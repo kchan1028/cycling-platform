@@ -1,0 +1,100 @@
+export interface CategoryEstimate {
+ category: string | null;
+ watts_per_kg: number | null;
+ reason: string;
+ bands: {category: string; min_watts_per_kg: number}[];
+}
+export interface Athlete {
+ id?: number;
+ name: string;
+ ftp: number;
+ weight_kg?: number;
+ weekly_hours: number;
+ primary_goal: string;
+ gender?: string;
+ a_race_date?: string | null;
+ performance_data_confirmed?: boolean;
+ category_estimate?: CategoryEstimate;
+}
+export interface Workout {
+ id: number;
+ athlete?: number;
+ name: string;
+ workout_type: string;
+ scheduled_date: string;
+ duration_minutes: number;
+ target_intensity: number;
+ status: string;
+ notes: string;
+}
+export interface Ride {
+ id: number;
+ name: string;
+ source: string;
+ started_at: string;
+ duration_seconds: number;
+ distance_km: number;
+ avg_power: number | null;
+ normalized_power: number | null;
+ avg_hr: number | null;
+ avg_cadence: number | null;
+ training_load: number;
+}
+export interface Dashboard {
+ athlete: Athlete;
+ state: {readiness: number; acute_load: number; chronic_load: number; form: number};
+ recommendation: {workout: Pick<Workout, 'name' | 'workout_type' | 'duration_minutes' | 'target_intensity'>; reasons: string[]};
+ upcoming: Workout[];
+}
+export interface ChallengeEvent {
+ id: number;
+ name: string;
+ description: string;
+ track: string;
+ starts_on: string;
+ ends_on: string;
+ participant_count: number;
+ registered: boolean;
+ status: 'active' | 'upcoming' | 'ended';
+}
+export interface LeaderboardEntry {registration_id: number; name: string; rank: number; xp: number; is_you: boolean}
+export interface Progression {
+ total_xp: number;
+ badges_earned: number;
+ rules: string;
+ tracks: {id: string; name: string; days: number; xp: number; level: number; next_goal: number | null; progress_percent: number; description: string; workout_type: string; badges: {name: string; days: number}[]}[];
+}
+export type CalendarView = 'month' | 'week' | 'day';
+export interface WorkoutStep {
+ id: number;
+ type: string;
+ durationVal?: number;
+ durationUnit?: string;
+ label?: string;
+ pwrLow?: number;
+ pwrHigh?: number;
+ cadence: string | number;
+ reps?: number;
+ onDurationVal?: number;
+ onDurationUnit?: string;
+ onLabel?: string;
+ onPwr?: number;
+ offDurationVal?: number;
+ offDurationUnit?: string;
+ offLabel?: string;
+ offPwr?: number;
+}
+export interface Performance {
+ athlete: Athlete;
+ w_kg: number;
+ progression: Progression;
+ power_curve: {duration: string; watts: number; w_kg: number; label: string}[];
+ power_zones: {zone: string; min: number; max: number; color: string}[];
+ peak_performances: {title: string; value: string; sub: string; detail: string; tag: string}[];
+ training_load: {ctl: number; atl: number; tsb: number; readiness: number};
+ hr_vs_power: {efficiency_factor: number; avg_hr: number; avg_np: number};
+ durability: {score: string; aerobic_decoupling_pct: number; fatigue_resistance: string};
+ workout_completion_pct: number;
+ cadence: {avg_rpm: number; optimal_range: string; status: string};
+ rpe: {avg_rpe: number; scale: string; description: string};
+}

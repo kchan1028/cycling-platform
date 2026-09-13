@@ -1,0 +1,231 @@
+from unittest.mock import patch
+from urllib.parse import parse_qs, urlparse
+
+from django.contrib.auth import get_user_model
+from django.test import TestCase, Client, override_settings
+
+from .models import Athlete, Workout
+
+
+@override_settings(STRAVA_CLIENT_ID='test', STRAVA_CLIENT_SECRET='test')
+class AccountTests(TestCase):
+    def setUp(self):
+        self.user = get_user_model().objects.create_user('rider', password='Ride-Better-482!')
+        self.other = get_user_model().objects.create_user('other', password='Ride-Better-482!')
+        self.athlete = Athlete.objects.create(user=self.user, name='Rider')
+        self.other_athlete = Athlete.objects.create(user=self.other, name='Other')
+        self.workout = Workout.objects.create(athlete=self.other_athlete, name='Private ride', scheduled_date='2026-09-13', workout_type='Endurance')
+        self.client.force_login(self.user)
+
+    def state(self):
+        response = self.client.get('/api/strava/connect/')
+        self.assertEqual(response.status_code, 200)
+        return parse_qs(urlparse(response.json()['auth_url']).query)['state'][0]
+
+    def test_login_register_logout_and_csrf(self):
+        client = Client(enforce_csrf_checks=True)
+        token = client.get('/api/auth/session/').json()['csrf_token']
+        payload = {'action': 'register', 'username': 'newrider', 'password': 'Unique-Ride-734!'}
+        self.assertEqual(client.post('/api/auth/session/', payload, content_type='application/json').status_code, 403)
+        response = client.post('/api/auth/session/', payload, content_type='application/json', HTTP_X_CSRFTOKEN=token)
+        self.assertEqual(response.status_code, 200)
+        self.assertTrue(Athlete.objects.filter(user__username='newrider').exists())
+        token = response.json()['csrf_token']
+        response = client.post('/api/auth/session/', {'action': 'logout'}, content_type='application/json', HTTP_X_CSRFTOKEN=token)
+        self.assertIsNone(response.json()['user'])
+        self.assertEqual(client.get('/api/dashboard/').status_code, 403)
+        response = client.post('/api/auth/session/', {**payload, 'action': 'login'}, content_type='application/json', HTTP_X_CSRFTOKEN=response.json()['csrf_token'])
+        self.assertEqual(response.json()['user']['username'], 'newrider')
+
+    def test_data_is_private_and_tokens_are_hidden(self):
+        self.assertEqual(self.client.get('/api/workouts/').json(), [])
+        self.assertEqual(self.client.get(f'/api/export-workout/{self.workout.pk}/').status_code, 404)
+        self.assertEqual(self.client.patch(f'/api/workouts/{self.workout.pk}/', {'name': 'changed'}, content_type='application/json').status_code, 404)
+        profile = self.client.get('/api/dashboard/').json()['athlete']
+        self.assertEqual(profile['id'], self.athlete.pk)
+        self.assertNotIn('strava_access_token', profile)
+        response = self.client.post('/api/workouts/', {'athlete': self.other_athlete.pk, 'name': 'Mine', 'scheduled_date': '2026-09-13', 'workout_type': 'Endurance'}, content_type='application/json')
+        self.assertEqual(response.status_code, 201)
+        self.assertEqual(response.json()['athlete'], self.athlete.pk)
+
+    @patch('training.views.sync_athlete_activities', return_value={'status': 'success'})
+    @patch('training.views.exchange_code_for_token', return_value={'athlete_id': 123, 'access_token': 'secret', 'refresh_token': 'refresh', 'expires_at': 1900000000})
+    def test_callback_binds_to_user_and_rejects_replay(self, exchange, sync):
+        state = self.state()
+        response = self.client.get('/api/strava/callback/', {'state': state, 'code': 'valid'})
+        self.assertEqual(response.status_code, 302)
+        self.athlete.refresh_from_db()
+        self.other_athlete.refresh_from_db()
+        self.assertEqual(self.athlete.strava_athlete_id, 123)
+        self.assertIsNone(self.other_athlete.strava_access_token)
+        self.assertEqual(self.client.get('/api/strava/callback/', {'state': state, 'code': 'valid'}).status_code, 400)
+        exchange.assert_called_once()
+        self.client.force_login(self.other)
+        state = self.state()
+        self.assertEqual(self.client.get('/api/strava/callback/', {'state': state, 'code': 'valid'}).status_code, 409)
+
+    @patch('training.views.exchange_code_for_token')
+    def test_invalid_expired_and_other_session_state(self, exchange):
+        state = self.state()
+        other_client = Client()
+        other_client.force_login(self.other)
+        self.assertEqual(other_client.get('/api/strava/callback/', {'state': state, 'code': 'x'}).status_code, 400)
+        self.assertEqual(self.client.get('/api/strava/callback/', {'state': str(self.other_athlete.pk), 'code': 'x'}).status_code, 400)
+        state = self.state()
+        session = self.client.session
+        session['strava_oauth'] = {**session['strava_oauth'], 'created': 0}
+        session.save()
+        self.assertEqual(self.client.get('/api/strava/callback/', {'state': state, 'code': 'x'}).status_code, 400)
+        exchange.assert_not_called()
+
+    def test_disconnect_only_affects_current_user(self):
+        self.other_athlete.strava_access_token = 'other-secret'
+        self.other_athlete.save()
+        self.assertEqual(self.client.post('/api/strava/disconnect/').status_code, 200)
+        self.other_athlete.refresh_from_db()
+        self.assertEqual(self.other_athlete.strava_access_token, 'other-secret')
+
+    def test_profile_update_validation_and_ownership(self):
+        url = f'/api/athletes/{self.athlete.pk}/'
+        response = self.client.patch(url, {
+            'name': 'Updated Rider', 'ftp': 280, 'weight_kg': 72.5,
+            'weekly_hours': 10, 'primary_goal': 'Gran Fondo',
+            'a_race_date': '2027-05-15',
+            'strava_athlete_id': 999,
+        }, content_type='application/json')
+        self.assertEqual(response.status_code, 200)
+        self.athlete.refresh_from_db()
+        self.assertEqual(self.athlete.name, 'Updated Rider')
+        self.assertEqual(self.athlete.ftp, 280)
+        self.assertIsNone(self.athlete.strava_athlete_id)
+        self.assertEqual(self.client.get(url).json()['a_race_date'], '2027-05-15')
+        self.assertEqual(self.client.patch(
+            f'/api/athletes/{self.other_athlete.pk}/',
+            {'name': 'Changed'}, content_type='application/json',
+        ).status_code, 404)
+        for invalid in [{'ftp': 0}, {'weight_kg': 0}, {'weekly_hours': -1}, {'weekly_hours': 169}]:
+            self.assertEqual(self.client.patch(url, invalid, content_type='application/json').status_code, 400)
+        self.assertEqual(self.client.patch(url, {'a_race_date': None}, content_type='application/json').status_code, 200)
+
+    def test_gender_and_category_estimate(self):
+        url = f'/api/athletes/{self.athlete.pk}/'
+        self.assertIsNone(self.client.get(url).json()['category_estimate']['category'])
+        response = self.client.patch(url, {
+            'gender': 'woman', 'ftp': 210, 'weight_kg': 60,
+            'performance_data_confirmed': True,
+        }, content_type='application/json')
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.json()['category_estimate']['category'], '2')
+        self.assertEqual(response.json()['category_estimate']['watts_per_kg'], 3.5)
+        response = self.client.patch(url, {'gender': 'man'}, content_type='application/json')
+        self.assertEqual(response.json()['category_estimate']['category'], '3')
+        response = self.client.patch(url, {'gender': 'nonbinary'}, content_type='application/json')
+        self.assertIsNone(response.json()['category_estimate']['category'])
+        self.assertEqual(self.client.patch(url, {'gender': 'invalid'}, content_type='application/json').status_code, 400)
+        self.other_athlete.refresh_from_db()
+        self.assertEqual(self.other_athlete.gender, '')
+
+    def test_category_boundaries_and_unconfirmed_defaults(self):
+        from .services.category import estimate_category, BANDS
+        for gender, bands in BANDS.items():
+            self.athlete.gender = gender
+            self.athlete.weight_kg = 100
+            self.athlete.performance_data_confirmed = True
+            for index, (label, lower) in enumerate(bands):
+                self.athlete.ftp = max(1, lower * 100)
+                self.assertEqual(estimate_category(self.athlete)['category'], label)
+                if index:
+                    self.athlete.ftp = lower * 100 - 1
+                    self.assertEqual(estimate_category(self.athlete)['category'], bands[index - 1][0])
+        self.athlete.performance_data_confirmed = False
+        self.assertIsNone(estimate_category(self.athlete)['category'])
+
+    def test_progression_counts_confirmed_days_and_reverses_rewards(self):
+        from datetime import date, timedelta
+        from .services.gamification import training_progress, TRACKS
+        today = date.today()
+        def create(athlete, kind, day=today, **extra):
+            return Workout.objects.create(athlete=athlete, name='Training', scheduled_date=day,
+                workout_type=kind, duration_minutes=60, status='completed', **extra)
+        for _, _, types, _ in TRACKS:
+            create(self.athlete, types[0], completion_confirmed=True)
+        sprint = create(self.athlete, 'Sprint', completion_confirmed=True)
+        create(self.athlete, 'Sprint')  # sample or legacy completion
+        create(self.athlete, 'Sprint', today + timedelta(days=1), completion_confirmed=True)
+        create(self.other_athlete, 'Sprint', completion_confirmed=True)
+        result = training_progress(self.athlete, today)
+        self.assertEqual(result['total_xp'], 175)
+        self.assertEqual(result['badges_earned'], 7)
+        self.assertTrue(all(t['days'] == 1 for t in result['tracks']))
+        # Repeated completion is idempotent.
+        url = f'/api/workouts/{sprint.pk}/'
+        for _ in range(2):
+            self.assertEqual(self.client.patch(url, {'status': 'completed'}, content_type='application/json').status_code, 200)
+        self.assertEqual(training_progress(self.athlete, today)['total_xp'], 175)
+        self.athlete.workouts.filter(workout_type='Sprint').exclude(pk=sprint.pk).delete()
+        self.client.patch(url, {'status': 'planned'}, content_type='application/json')
+        self.assertEqual(training_progress(self.athlete, today)['tracks'][0]['days'], 0)
+
+    def test_progression_milestones_and_read_only_confirmation(self):
+        from datetime import date, timedelta
+        from .services.gamification import training_progress
+        today = date.today()
+        for offset in range(3):
+            Workout.objects.create(athlete=self.athlete, name='VO2 session',
+                workout_type='VO2', scheduled_date=today-timedelta(days=offset),
+                duration_minutes=45, status='completed', completion_confirmed=True)
+        track = training_progress(self.athlete, today)['tracks'][2]
+        self.assertEqual(track['xp'], 75)
+        self.assertEqual(track['level'], 2)
+        self.assertEqual(track['next_goal'], 7)
+        self.assertEqual(track['progress_percent'], 0)
+        response = self.client.post('/api/workouts/', {
+            'name': 'Uncompleted', 'workout_type': 'Sprint',
+            'scheduled_date': str(today), 'status': 'planned', 'completion_confirmed': True,
+        }, content_type='application/json')
+        self.assertFalse(response.json()['completion_confirmed'])
+        self.assertEqual(self.client.get('/api/performance/').json()['progression']['total_xp'], 75)
+
+    def test_challenge_registration_and_leaderboard(self):
+        from datetime import date, timedelta
+        from .models import ChallengeRegistration
+        today = date.today()
+        payload = {'name': 'Sprint week', 'track': 'sprint', 'starts_on': str(today), 'ends_on': str(today + timedelta(days=7))}
+        response = self.client.post('/api/challenges/', payload, content_type='application/json')
+        self.assertEqual(response.status_code, 201)
+        event_id = response.json()['id']
+        base = f'/api/challenges/{event_id}/'
+        self.assertFalse(response.json()['registered'])
+        self.assertEqual(self.client.get(base + 'leaderboard/').json()['entries'], [])
+        for _ in range(2):
+            self.assertEqual(self.client.post(base + 'registration/').status_code, 200)
+        self.assertEqual(ChallengeRegistration.objects.filter(challenge_id=event_id).count(), 1)
+        for athlete in [self.athlete, self.athlete, self.other_athlete]:
+            Workout.objects.create(athlete=athlete, name='Sprint', workout_type='Sprint',
+                scheduled_date=today, duration_minutes=30, status='completed', completion_confirmed=True)
+        Workout.objects.create(athlete=self.athlete, name='Future', workout_type='Sprint',
+            scheduled_date=today+timedelta(days=1), duration_minutes=30, status='completed', completion_confirmed=True)
+        entries = self.client.get(base + 'leaderboard/').json()['entries']
+        self.assertEqual(len(entries), 1)
+        self.assertEqual(entries[0]['xp'], 25)
+        self.assertEqual(set(entries[0]), {'registration_id', 'name', 'is_you', 'xp', 'rank'})
+        self.client.force_login(self.other)
+        self.client.post(base + 'registration/')
+        entries = self.client.get(base + 'leaderboard/').json()['entries']
+        self.assertEqual([entry['rank'] for entry in entries], [1, 1])
+        self.assertEqual(self.client.delete(base + 'registration/').status_code, 200)
+        self.assertEqual(len(self.client.get(base + 'leaderboard/').json()['entries']), 1)
+        self.client.logout()
+        self.assertEqual(self.client.get('/api/challenges/').status_code, 403)
+
+    def test_challenge_date_and_track_validation(self):
+        from datetime import date, timedelta
+        from .models import Challenge
+        today = date.today()
+        payload = {'name': 'Test', 'track': 'all', 'starts_on': str(today), 'ends_on': str(today)}
+        for changes in [{'track': 'fake'}, {'ends_on': str(today-timedelta(days=1))}, {'starts_on': str(today-timedelta(days=1))}]:
+            self.assertEqual(self.client.post('/api/challenges/', {**payload, **changes}, content_type='application/json').status_code, 400)
+        event = Challenge.objects.create(creator=self.athlete, name='Closed', track='all',
+            starts_on=today-timedelta(days=4), ends_on=today-timedelta(days=1))
+        self.assertEqual(self.client.post(f'/api/challenges/{event.pk}/registration/').status_code, 400)
+        self.assertEqual(self.client.get('/api/challenges/999999/leaderboard/').status_code, 404)

@@ -1,0 +1,16 @@
+services:
+  backend:
+    build:
+      context: ./backend
+      dockerfile: Dockerfile
+    container_name: cycling_ai_backend
+    ports:
+      - "8000:8000"
+    volumes:
+      - ./backend:/app
+    environment:
+      - PYTHONUNBUFFERED=1
+      - STRAVA_CLIENT_ID=111989
+      - STRAVA_CLIENT_SECRET=9913a222e1f0bd2e5b067ef057629b50a1f909a3
+      - STRAVA_REDIRECT_URI=http://localhost:8000/api/strava/callback/
+    command: sh -c "python manage.py migrate && python manage.py runserver 0.0.0.0:8000"

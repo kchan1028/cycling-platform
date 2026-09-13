@@ -1,0 +1,213 @@
+from datetime import datetime, timezone
+
+import requests
+from django.conf import settings
+from django.utils import timezone as django_timezone
+
+from ..models import Activity
+
+
+def get_strava_auth_url(state):
+    from urllib.parse import urlencode
+    return "https://www.strava.com/oauth/authorize?" + urlencode({
+        'client_id': settings.STRAVA_CLIENT_ID,
+        'redirect_uri': settings.STRAVA_REDIRECT_URI,
+        'response_type': 'code',
+        'approval_prompt': 'auto',
+        'scope': 'read,activity:read_all',
+        'state': state,
+    })
+
+
+def exchange_code_for_token(code):
+    client_id = getattr(settings, 'STRAVA_CLIENT_ID', '')
+    client_secret = getattr(settings, 'STRAVA_CLIENT_SECRET', '')
+
+    if not client_id or not client_secret:
+        raise ValueError('Strava credentials are not configured')
+
+    url = "https://www.strava.com/oauth/token"
+    payload = {
+        'client_id': client_id,
+        'client_secret': client_secret,
+        'code': code,
+        'grant_type': 'authorization_code'
+    }
+    response = requests.post(url, data=payload, timeout=10)
+    response.raise_for_status()
+    data = response.json()
+
+    return {
+        'athlete_id': data.get('athlete', {}).get('id'),
+        'access_token': data.get('access_token'),
+        'refresh_token': data.get('refresh_token'),
+        'expires_at': data.get('expires_at'),
+    }
+
+
+def ensure_valid_token(athlete):
+    if not athlete.strava_access_token:
+        return None
+
+    now = django_timezone.now()
+    if athlete.strava_token_expires_at and athlete.strava_token_expires_at > now:
+        return athlete.strava_access_token
+
+    client_id = getattr(settings, 'STRAVA_CLIENT_ID', '')
+    client_secret = getattr(settings, 'STRAVA_CLIENT_SECRET', '')
+
+    if not client_id or not client_secret or athlete.strava_refresh_token == 'mock_refresh_token_xyz789':
+        return athlete.strava_access_token
+
+    url = "https://www.strava.com/oauth/token"
+    payload = {
+        'client_id': client_id,
+        'client_secret': client_secret,
+        'refresh_token': athlete.strava_refresh_token,
+        'grant_type': 'refresh_token'
+    }
+    try:
+        response = requests.post(url, data=payload, timeout=10)
+        response.raise_for_status()
+        data = response.json()
+
+        athlete.strava_access_token = data.get('access_token')
+        athlete.strava_refresh_token = data.get('refresh_token', athlete.strava_refresh_token)
+        expires_at = data.get('expires_at')
+        if expires_at:
+            athlete.strava_token_expires_at = datetime.fromtimestamp(expires_at, tz=timezone.utc)
+        athlete.save()
+        return athlete.strava_access_token
+    except Exception:
+        return athlete.strava_access_token
+
+
+def calculate_training_load(duration_seconds, avg_power=None, normalized_power=None, ftp=250):
+    power = normalized_power or avg_power
+    if power and ftp > 0:
+        intensity_factor = power / ftp
+        # TSS = (sec * NP * IF) / (FTP * 3600) * 100
+        tss = (duration_seconds * power * intensity_factor) / (ftp * 3600) * 100
+        return round(tss, 1)
+    # Fallback estimate based on time
+    hours = duration_seconds / 3600.0
+    return round(hours * 50.0, 1)
+
+
+def sync_athlete_activities(athlete, per_page=30):
+    access_token = ensure_valid_token(athlete)
+    if not access_token:
+        return {'status': 'error', 'message': 'Athlete is not connected to Strava.'}
+
+    if access_token == 'mock_access_token_abc123':
+        # Generate demo Strava activities if in mock mode
+        mock_activities = [
+            {
+                'id': 10001,
+                'name': 'Zwift - Pacer Group Ride with Coco',
+                'start_date': '2026-09-12T08:30:00Z',
+                'moving_time': 5400,
+                'distance': 42500.0,
+                'average_watts': 210.0,
+                'weighted_average_watts': 225.0,
+                'average_heartrate': 148.0,
+                'average_cadence': 88.0,
+            },
+            {
+                'id': 10002,
+                'name': 'Early Morning Outdoor Endurance Ride',
+                'start_date': '2026-09-10T17:00:00Z',
+                'moving_time': 3600,
+                'distance': 30000.0,
+                'average_watts': 195.0,
+                'weighted_average_watts': 205.0,
+                'average_heartrate': 142.0,
+                'average_cadence': 85.0,
+            },
+        ]
+        created_count = 0
+        for act in mock_activities:
+            started_at = datetime.fromisoformat(act['start_date'].replace('Z', '+00:00'))
+            load = calculate_training_load(
+                act['moving_time'],
+                act['average_watts'],
+                act['weighted_average_watts'],
+                ftp=athlete.ftp
+            )
+            _, created = Activity.objects.get_or_create(
+                strava_id=act['id'],
+                defaults={
+                    'athlete': athlete,
+                    'name': act['name'],
+                    'started_at': started_at,
+                    'duration_seconds': act['moving_time'],
+                    'distance_km': round(act['distance'] / 1000.0, 2),
+                    'avg_power': act['average_watts'],
+                    'normalized_power': act['weighted_average_watts'],
+                    'avg_hr': act['average_heartrate'],
+                    'avg_cadence': act['average_cadence'],
+                    'training_load': load,
+                    'source': 'strava',
+                }
+            )
+            if created:
+                created_count += 1
+        return {'status': 'success', 'synced': len(mock_activities), 'new': created_count}
+
+    headers = {'Authorization': f'Bearer {access_token}'}
+    url = f'https://www.strava.com/api/v3/athlete/activities?per_page={per_page}'
+    response = requests.get(url, headers=headers, timeout=10)
+    response.raise_for_status()
+    activities_data = response.json()
+
+    created_count = 0
+    updated_count = 0
+
+    for act in activities_data:
+        strava_id = act.get('id')
+        if not strava_id:
+            continue
+
+        start_date_str = act.get('start_date')
+        if not start_date_str:
+            continue
+
+        started_at = datetime.fromisoformat(start_date_str.replace('Z', '+00:00'))
+        name = act.get('name') or f"Strava Ride #{strava_id}"
+        duration = act.get('moving_time', act.get('elapsed_time', 0))
+        distance_km = round(act.get('distance', 0) / 1000.0, 2)
+        avg_power = act.get('average_watts')
+        norm_power = act.get('weighted_average_watts')
+        avg_hr = act.get('average_heartrate')
+        avg_cadence = act.get('average_cadence')
+
+        load = calculate_training_load(duration, avg_power, norm_power, ftp=athlete.ftp)
+
+        activity_obj, created = Activity.objects.update_or_create(
+            strava_id=strava_id,
+            athlete=athlete,
+            defaults={
+                'athlete': athlete,
+                'name': name,
+                'started_at': started_at,
+                'duration_seconds': duration,
+                'distance_km': distance_km,
+                'avg_power': avg_power,
+                'normalized_power': norm_power,
+                'avg_hr': avg_hr,
+                'avg_cadence': avg_cadence,
+                'training_load': load,
+                'source': 'strava',
+            }
+        )
+        if created:
+            created_count += 1
+        else:
+            updated_count += 1
+
+    return {
+        'status': 'success',
+        'synced': len(activities_data),
+        'new': created_count,
+        'updated': updated_count
+    }

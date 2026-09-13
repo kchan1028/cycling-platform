@@ -1,0 +1,99 @@
+import type {Athlete} from './types';
+import React, {useEffect, useState} from 'react';
+import {apiFetch, API_BASE} from './auth';
+import EstimatedCategory from './EstimatedCategory';
+
+export default function Profile({onSaved, onActivities}: {onSaved: (athlete: Athlete) => void; onActivities: () => void}) {
+ const [profile, setProfile] = useState<Athlete | null>(null);
+ const [username, setUsername] = useState('');
+ const [connection, setConnection] = useState<{connected: boolean; strava_athlete_id: number | null} | null>(null);
+ const [error, setError] = useState('');
+ const [message, setMessage] = useState('');
+ const [busy, setBusy] = useState(false);
+ const [loading, setLoading] = useState(true);
+
+ async function load() {
+  setLoading(true);
+  setError('');
+  try {
+   const [profiles, session, strava] = await Promise.all([
+    apiFetch(API_BASE + '/athletes/').then(r => r.json()),
+    apiFetch(API_BASE + '/auth/session/').then(r => r.json()),
+    apiFetch(API_BASE + '/strava/status/').then(r => r.json()),
+   ]);
+   if (!profiles.length) throw new Error('Your athlete profile could not be loaded.');
+   setProfile(profiles[0]);
+   setUsername(session.user.username);
+   setConnection(strava);
+  } catch (err) { setError(err.message); }
+  finally { setLoading(false); }
+ }
+ useEffect(() => {load();}, []);
+
+ async function save(event) {
+  event.preventDefault();
+  setBusy(true);
+  setError('');
+  setMessage('');
+  const fields = new FormData(event.currentTarget);
+  const payload = {
+   name: String(fields.get('name') || '').trim(),
+   gender: fields.get('gender'),
+   performance_data_confirmed: fields.get('performance_data_confirmed') === 'on',
+   ftp: Number(fields.get('ftp')),
+   weight_kg: Number(fields.get('weight_kg')),
+   weekly_hours: Number(fields.get('weekly_hours')),
+   primary_goal: String(fields.get('primary_goal') || '').trim(),
+   a_race_date: fields.get('a_race_date') || null,
+  };
+  try {
+   const updated = await apiFetch(API_BASE + '/athletes/' + profile.id + '/', {
+    method: 'PATCH', headers: {'Content-Type': 'application/json'}, body: JSON.stringify(payload),
+   }).then(r => r.json());
+   setProfile(updated);
+   onSaved(updated);
+   setMessage('Your profile has been saved.');
+  } catch (err) {setError(err.message);}
+  finally {setBusy(false);}
+ }
+
+ return <section className="profile-page">
+  <header><div><span className="kicker">YOUR ACCOUNT</span><h1>My profile</h1><p>Keep your athlete details and training goals up to date.</p></div></header>
+  {loading ? <p role="status">Loading your profile…</p> : <>
+   {error && <p className="profile-error" role="alert">{error}</p>}
+   {!profile ? <button onClick={load}>Try again</button> : <div className="profile-layout">
+    <form className="profile-panel" onSubmit={save}>
+     <h2>Athlete details</h2>
+     <p>Your FTP, weight, and available hours help personalize your training.</p>
+     <fieldset disabled={busy} className="profile-fields">
+      <label>Display name<input name="name" defaultValue={profile.name} required maxLength={120} autoComplete="name" /></label>
+      <label>Gender (optional)<select name="gender" defaultValue={profile.gender || ''}>
+       <option value="">Not specified</option>
+       <option value="woman">Woman</option>
+       <option value="man">Man</option>
+       <option value="nonbinary">Non-binary</option>
+       <option value="self_described">Self-described</option>
+       <option value="undisclosed">Prefer not to say</option>
+      </select></label>
+      <label>FTP (watts)<input name="ftp" type="number" defaultValue={profile.ftp} required min={1} max={2000} step={1} /></label>
+      <label>Weight (kg)<input name="weight_kg" type="number" defaultValue={profile.weight_kg} required min={1} max={500} step="any" /></label>
+      <label>Training hours per week<input name="weekly_hours" type="number" defaultValue={profile.weekly_hours} required min={0} max={168} step="any" /></label>
+      <label>Primary goal<input name="primary_goal" defaultValue={profile.primary_goal} required maxLength={120} placeholder="e.g. Gran Fondo" /></label>
+      <label>Target race date (optional)<input name="a_race_date" type="date" defaultValue={profile.a_race_date || ''} /></label>
+      <label className="profile-confirm"><input name="performance_data_confirmed" type="checkbox" defaultChecked={profile.performance_data_confirmed} />I confirm my FTP and weight reflect my current performance.</label>
+     </fieldset>
+     <div className="profile-actions"><button type="submit" disabled={busy}>{busy ? 'Saving…' : 'Save changes'}</button><span role="status">{message}</span></div>
+    </form>
+    <div className="profile-summary">
+     <EstimatedCategory profile={profile} />
+     <section className="profile-panel"><h2>Account</h2><p>Username</p><strong>{username}</strong><p>Your display name can be changed without changing your login.</p></section>
+     <section className="profile-panel"><h2>Strava connection</h2><strong className={connection?.connected ? 'profile-connected' : ''}>{connection?.connected ? 'Connected' : 'Not connected'}</strong>
+      <p>{connection?.connected ? 'Your Strava rides are linked to this account.' : 'Connect Strava to import rides into your training profile.'}</p>
+      {connection?.connected && <p>Strava athlete ID: {connection.strava_athlete_id}</p>}
+      <button type="button" className="outline" onClick={onActivities}>{connection?.connected ? 'Manage connection' : 'Connect Strava'}</button>
+     </section>
+    </div>
+   </div>}
+  </>}
+ </section>;
+}
