@@ -8,6 +8,7 @@ import Today from '../pages/Today';
 import Activities from '../pages/Activities';
 import Challenges from '../pages/Challenges';
 import PerformancePage from '../pages/Performance';
+import PerformanceTrends from '../pages/PerformanceTrends';
 import Lab from '../pages/Lab';
 import CalendarPage from '../pages/Calendar';
 import Coach from '../pages/Coach';
@@ -88,6 +89,8 @@ export default function AppRoutes({
    <Route path="/performance" element={perfData &&
     <PerformancePage perfData={perfData} onEditProfile={() => navigate('/profile')} onScheduleWorkout={handleScheduleWorkout} />
    } />
+
+   <Route path="/performance/trends" element={<PerformanceTrends />} />
 
    <Route path="/lab" element={<Lab perfData={perfData} />} />
 

@@ -20,6 +20,7 @@ from training.views import (
     upload_fit,
 )
 from training.views.challenges import challenges, leaderboard, registration
+from training.views.trends import performance_trends
 from training.views.workout_templates import WorkoutTemplateGroupViewSet, WorkoutTemplateViewSet
 from training.views.coach import (
     assign_training_plan,
@@ -44,6 +45,7 @@ urlpatterns=[
     path('',include(r.urls)),
     path('dashboard/',dashboard),
     path('performance/',performance_metrics),
+    path('performance/trends/',performance_trends),
     path('fit/upload/',upload_fit),
     path('strava/status/',strava_status),
     path('strava/connect/',strava_connect),

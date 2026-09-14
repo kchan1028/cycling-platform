@@ -1,6 +1,6 @@
 import React from 'react';
 import {NavLink} from 'react-router-dom';
-import {Activity, Award, BrainCircuit, CalendarDays, FlaskConical, Gauge, ShieldCheck, TrendingUp, Users, Zap} from 'lucide-react';
+import {Activity, Award, BrainCircuit, CalendarDays, FlaskConical, Gauge, GitCompare, ShieldCheck, TrendingUp, Users, Zap} from 'lucide-react';
 
 const navLinkClass = ({isActive}: {isActive: boolean}) => isActive ? 'active' : '';
 
@@ -19,6 +19,9 @@ export default function Sidebar({activitiesCount, athleteName, athletePrimaryGoa
     </NavLink>
     <NavLink to="/performance" className={navLinkClass}>
      <TrendingUp/>Performance
+    </NavLink>
+    <NavLink to="/performance/trends" className={navLinkClass}>
+     <GitCompare/>Performance Trends
     </NavLink>
     <NavLink to="/lab" className={navLinkClass}>
      <FlaskConical/>Performance Lab

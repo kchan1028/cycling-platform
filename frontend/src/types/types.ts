@@ -66,6 +66,24 @@ export interface Progression {
  rules: string;
  tracks: {id: string; name: string; days: number; xp: number; level: number; next_goal: number | null; progress_percent: number; description: string; workout_type: string; badges: {name: string; days: number}[]}[];
 }
+export interface PeriodStats {
+ start_date: string;
+ end_date: string;
+ ride_count: number;
+ total_distance_km: number;
+ total_duration_hours: number;
+ total_training_load: number;
+ avg_training_load_per_ride: number;
+ avg_power: number | null;
+ avg_normalized_power: number | null;
+ avg_hr: number | null;
+ avg_cadence: number | null;
+}
+export interface PerformanceTrends {
+ last_30_days: PeriodStats;
+ this_season: PeriodStats;
+ last_season: PeriodStats;
+}
 export type CalendarView = 'month' | 'week' | 'day';
 export interface WorkoutTemplate {
  id: number;
