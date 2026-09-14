@@ -3,14 +3,17 @@
 React + Django/DRF starter for an AI-assisted cycling training platform.
 
 ## What is included
-- Athlete profile model
+- Athlete profile model, with an `athlete`/`coach` role
 - Activities model
-- Planned workouts/calendar model
+- Planned workouts/calendar model with structured, steps-based workout templates
+- Coach/athlete relationships: a coach builds a roster, creates or reuses training
+  plan templates, and assigns them onto an athlete's calendar as a hidden draft
+  the coach can revise or delete before publishing it to the athlete
 - Daily fitness/fatigue/readiness state
 - Deterministic training recommendation engine
 - AI-coach explanation surface
 - FIT upload endpoint placeholder
-- React athlete dashboard
+- React athlete dashboard, routed with `react-router-dom`
 - API-backed dashboard with demo fallback
 
 ## Strava Integration
@@ -30,6 +33,43 @@ Configure the following environment variables in `.env` or Docker environment to
 - `GET /api/strava/callback/`: OAuth redirect callback handler
 - `POST /api/strava/sync/`: Sync activities and calculate TSS / training load
 - `GET/POST /api/strava/webhook/`: Real-time Strava activity webhook listener
+
+## Coaching
+
+An athlete registers with a role of **Athlete** or **Coach** (the registration
+form on the frontend includes this choice). A coach account gets a **My
+Athletes** area in the sidebar, split across two pages:
+
+- **My Athletes** (`/coaching`) — add an athlete to your roster by username,
+  view their calendar read-only, and assign one of your training plan
+  templates onto their calendar for a chosen week.
+- **Training Plan Templates** (`/coaching/templates`) — browse the built-in
+  templates plus any you've created, and build your own from scratch (one or
+  more sessions, each with a day offset, title, category, duration, and
+  intensity).
+
+Assigning a plan creates the athlete's workouts as **drafts**: they're written
+to the athlete's calendar immediately but stay invisible to the athlete (they
+won't appear in their calendar, dashboard, exports, or bike-computer sync)
+until the coach reviews the week and clicks **Publish**. While a plan is still
+in draft, the coach can delete any individual workout they don't want before
+publishing the rest.
+
+### Coach API Endpoints
+- `GET/POST /api/coach/athletes/`: list or add a coached athlete (by username)
+- `DELETE /api/coach/athletes/<id>/`: remove an athlete from the coach's roster
+- `GET /api/coach/athletes/<id>/workouts/`: read-only view of a coached athlete's calendar
+- `DELETE /api/coach/athletes/<id>/workouts/<workout_id>/`: remove a single draft workout before it's published
+- `POST /api/coach/athletes/<id>/assign-plan/`: apply a template onto the athlete's calendar as drafts, for a given `week_start`
+- `POST /api/coach/athletes/<id>/publish-drafts/`: make all of that athlete's drafted workouts visible to them
+- `GET/POST /api/coach/templates/`: list the coach's own templates (plus built-ins), or create a new one
+- `DELETE /api/coach/templates/<id>/`: delete a coach-authored template
+
+### Demo coach login
+Run `python manage.py seed_demo_coach` to create a `demo_coach` account
+(password `DemoCoach2024!`) already linked as coach to the existing `demo`
+athlete, useful for trying the coaching flow without registering a second
+account by hand.
 
 ## Backend
 
@@ -62,11 +102,10 @@ Vite normally runs at `http://localhost:5173`.
 1. Parse FIT files with `fitparse` or Garmin FIT SDK.
 2. Calculate NP, IF, training load, power curve and zone distribution.
 3. Add account recovery and email verification.
-4. Add real calendar CRUD and structured workout steps.
-5. Implement rolling acute/chronic load calculations.
-6. Integrate Garmin/Strava/Wahoo where their APIs and terms permit.
-7. Add LLM explanations only after deterministic recommendation logic.
-8. Add coach mode and manual override.
+4. Implement rolling acute/chronic load calculations.
+5. Integrate Garmin/Strava/Wahoo where their APIs and terms permit.
+6. Add LLM explanations only after deterministic recommendation logic.
+7. Give a coach visibility into an athlete's readiness/load state, not just their calendar.
 
 The recommendation engine intentionally does not ask an LLM to decide safe training load. The model should explain or contextualize deterministic training rules, not invent physiology calculations.
 
@@ -100,9 +139,20 @@ Verification: `python manage.py test training` and `cd frontend && npm run build
 
 ## Frontend TypeScript
 
-The frontend uses React with TypeScript. The entry point is
-`frontend/src/main.tsx`; shared API and component data types are in
-`frontend/src/types.ts`. Components use `.tsx`, and utilities/tests use `.ts`.
+The frontend uses React with TypeScript, routed with `react-router-dom`
+(`HashRouter`). `frontend/src/main.tsx` is bootstrap-only — it just mounts
+`App.tsx`, which wires up authentication (`src/auth/`), the route table
+(`src/routes/AppRoutes.tsx`), and the app shell. Shared API and component data
+types live in `frontend/src/types/types.ts`. Components use `.tsx`, and
+utilities/tests use `.ts`.
+
+The codebase follows these folder conventions:
+- `pages/` — one entry per route (e.g. `Today.tsx`, `Calendar.tsx`, `Coaching.tsx`).
+- `sections/` — a page-owned sub-component too large to inline (e.g. `TrainingCalendar.tsx`).
+- `components/` (and `components/layout/`) — pieces reused across pages, or shell chrome like the sidebar and footer.
+- `hooks/` — stateful React logic (e.g. `useWorkouts.ts`, `useWorkoutScheduler.ts`).
+- `api/` — thin data-fetching wrappers around `apiFetch`/`API_BASE`.
+- `utils/` — small stateless helpers (e.g. `calendarDates.ts`).
 
 From `frontend/`:
 - `npm run dev` starts Vite.
@@ -124,7 +174,11 @@ full strict-mode enforcement is not enabled.
 - `challenges.py`: event creation, registration, and leaderboard scoring.
 - `strava.py`: Strava authorization helpers and activity synchronization.
 
-HTTP handlers remain in `training/views.py` and `training/challenges.py`.
-Request validation, including `ChallengeInput`, lives in `training/serializers.py`.
-Services accept domain objects and dates and return data, without depending on
-HTTP requests or DRF responses.
+HTTP handlers live under `training/views/` (`__init__.py` for core
+athlete/activity/workout endpoints, `challenges.py`, `workout_templates.py`,
+and `coach.py` for the coaching endpoints). Request validation lives under
+`training/serializers/` the same way. Services accept domain objects and dates
+and return data, without depending on HTTP requests or DRF responses.
+
+Management commands live in `training/management/commands/`, including
+`seed_demo_coach` (see **Coaching** above).
