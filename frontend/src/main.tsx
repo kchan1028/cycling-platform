@@ -31,14 +31,14 @@ import {
  Zap
 } from 'lucide-react';
 import './styles.css';
-import type {Dashboard, Workout, Ride, WorkoutStep, Performance} from './types';
-import Profile from './Profile';
-import Challenges from './Challenges';
-import TrainingProgress from './TrainingProgress';
-import EstimatedCategory from './EstimatedCategory';
-import TrainingCalendar from './TrainingCalendar';
-import {dateKey, weekDays} from './calendarDates';
-import {AuthGate, apiFetch, API_BASE} from './auth';
+import type {Dashboard, Workout, Ride, WorkoutStep, Performance} from './types/types';
+import Profile from './pages/Profile';
+import Challenges from './pages/Challenges';
+import TrainingProgress from './pages/TrainingProgress';
+import EstimatedCategory from './pages/EstimatedCategory';
+import TrainingCalendar from './pages/TrainingCalendar';
+import {dateKey, weekDays} from './utils/calendarDates';
+import {AuthGate, apiFetch, API_BASE} from './auth/auth';
 
 const fallback: Dashboard={athlete:{name:'Demo Athlete',ftp:250,weekly_hours:8,primary_goal:'Criterium'},state:{readiness:76,acute_load:78,chronic_load:68,form:-10},recommendation:{workout:{name:'Aerobic Endurance',workout_type:'Endurance',duration_minutes:75,target_intensity:.68},reasons:['Current load supports productive endurance without adding excessive fatigue.']},upcoming:[]};
 
@@ -539,7 +539,7 @@ function App(){
   </aside>
 
   <main>
-   {activeTab === 'challenges' && <Challenges />} 
+   {activeTab === 'challenges' && <Challenges />}
    {activeTab === 'profile' && <Profile onSaved={updated => {
     setData(previous => ({...previous, athlete: updated}));
     loadDashboard();

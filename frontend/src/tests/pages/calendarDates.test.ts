@@ -1,6 +1,6 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
-import {dateKey, weekDays, calendarDays, navigateDate} from './calendarDates';
+import {dateKey, weekDays, calendarDays, navigateDate} from '../../utils/calendarDates';
 
 test('month navigation clamps end dates and crosses years', () => {
  assert.equal(dateKey(navigateDate(new Date(2024, 0, 31), 'month', 1)), '2024-02-29');

@@ -1,6 +1,6 @@
 import type {Workout, CalendarView} from './types';
 import React, {useState} from 'react';
-import {dateKey, calendarDays, navigateDate} from './calendarDates';
+import {dateKey, calendarDays, navigateDate} from '../utils/calendarDates';
 
 export default function TrainingCalendar({date, onDateChange, workouts, onAdd, onOpen, onToggle}: {date: Date; onDateChange: (date: Date) => void; workouts: Workout[]; onAdd: (date: string) => void; onOpen: (workout: Workout) => void; onToggle: (workout: Workout) => void}) {
  const [view, setView] = useState<CalendarView>('week');

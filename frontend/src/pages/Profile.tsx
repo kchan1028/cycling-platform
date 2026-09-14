@@ -1,6 +1,6 @@
-import type {Athlete} from './types';
+import type {Athlete} from '../types/types';
 import React, {useEffect, useState} from 'react';
-import {apiFetch, API_BASE} from './auth';
+import {apiFetch, API_BASE} from '../auth/auth';
 import EstimatedCategory from './EstimatedCategory';
 
 export default function Profile({onSaved, onActivities}: {onSaved: (athlete: Athlete) => void; onActivities: () => void}) {

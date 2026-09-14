@@ -1,4 +1,4 @@
-import type {CalendarView} from './types';
+import type {CalendarView} from '../types/types';
 export function dateKey(date: Date) {
  return [date.getFullYear(), String(date.getMonth() + 1).padStart(2, '0'), String(date.getDate()).padStart(2, '0')].join('-');
 }
