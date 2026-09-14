@@ -20,8 +20,20 @@ from training.views import (
     upload_fit,
 )
 from training.views.challenges import challenges, leaderboard, registration
+from training.views.workout_templates import WorkoutTemplateGroupViewSet, WorkoutTemplateViewSet
+from training.views.coach import (
+    assign_training_plan,
+    coach_templates,
+    coached_athlete_workouts,
+    coached_athletes,
+    delete_coach_draft_workout,
+    delete_coach_template,
+    publish_draft_workouts,
+    remove_coached_athlete,
+)
 
 r=DefaultRouter(); r.register('athletes',AthleteViewSet); r.register('activities',ActivityViewSet); r.register('workouts',WorkoutViewSet); r.register('states',DailyStateViewSet)
+r.register('workout-templates',WorkoutTemplateViewSet); r.register('workout-template-groups',WorkoutTemplateGroupViewSet)
 urlpatterns=[
     path('challenges/', challenges),
     path('challenges/<int:challenge_id>/registration/', registration),
@@ -39,4 +51,12 @@ urlpatterns=[
     path('strava/sync/',strava_sync),
     path('strava/disconnect/',strava_disconnect),
     path('strava/webhook/',strava_webhook),
+    path('coach/athletes/',coached_athletes),
+    path('coach/athletes/<int:athlete_id>/',remove_coached_athlete),
+    path('coach/athletes/<int:athlete_id>/workouts/',coached_athlete_workouts),
+    path('coach/athletes/<int:athlete_id>/workouts/<int:workout_id>/',delete_coach_draft_workout),
+    path('coach/athletes/<int:athlete_id>/assign-plan/',assign_training_plan),
+    path('coach/athletes/<int:athlete_id>/publish-drafts/',publish_draft_workouts),
+    path('coach/templates/',coach_templates),
+    path('coach/templates/<int:group_id>/',delete_coach_template),
 ]

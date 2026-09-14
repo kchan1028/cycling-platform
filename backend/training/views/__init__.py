@@ -61,6 +61,10 @@ class WorkoutViewSet(OwnedViewSet):
     queryset=Workout.objects.all().order_by('scheduled_date')
     serializer_class=WorkoutSerializer
 
+    def get_queryset(self):
+        # A coach's draft plan stays invisible to the athlete until published.
+        return super().get_queryset().filter(is_draft=False)
+
     def perform_create(self, serializer):
         serializer.save(athlete=current_athlete(self.request),
                         completion_confirmed=serializer.validated_data.get('status') == 'completed')
@@ -128,7 +132,7 @@ def dashboard(request):
                 notes=w['notes']
             )
 
-    upcoming=list(Workout.objects.filter(athlete=athlete).order_by('scheduled_date')[:7].values())
+    upcoming=list(Workout.objects.filter(athlete=athlete,is_draft=False).order_by('scheduled_date')[:7].values())
     return Response({'athlete':AthleteSerializer(athlete).data,'state':DailyStateSerializer(state).data,'recommendation':rec,'upcoming':upcoming})
 
 @api_view(['POST'])
@@ -390,7 +394,7 @@ from django.http import HttpResponse, HttpResponseRedirect, JsonResponse
 @api_view(['GET'])
 def export_workout(request, workout_id):
     try:
-        workout = Workout.objects.get(id=workout_id, athlete__user=request.user)
+        workout = Workout.objects.get(id=workout_id, athlete__user=request.user, is_draft=False)
     except Workout.DoesNotExist:
         return JsonResponse({'detail': 'Workout not found'}, status=404)
 
@@ -425,12 +429,12 @@ def sync_bike_computer(request):
 
     if workout_id:
         try:
-            workout = Workout.objects.get(id=workout_id, athlete__user=request.user)
+            workout = Workout.objects.get(id=workout_id, athlete__user=request.user, is_draft=False)
             workouts_to_sync = [workout]
         except Workout.DoesNotExist:
             return Response({'detail': 'Workout not found'}, status=404)
     else:
-        workouts_to_sync = list(Workout.objects.filter(athlete=athlete).order_by('scheduled_date')[:7])
+        workouts_to_sync = list(Workout.objects.filter(athlete=athlete,is_draft=False).order_by('scheduled_date')[:7])
 
     synced_items = []
     for w in workouts_to_sync:

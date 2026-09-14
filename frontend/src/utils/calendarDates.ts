@@ -2,6 +2,14 @@ import type {CalendarView} from '../types/types';
 export function dateKey(date: Date) {
  return [date.getFullYear(), String(date.getMonth() + 1).padStart(2, '0'), String(date.getDate()).padStart(2, '0')].join('-');
 }
+// The inverse of dateKey. Parses a plain "YYYY-MM-DD" string (e.g. from an
+// <input type="date">) as a local-time date. Don't use `new Date(key)` for
+// this: JS parses a date-only ISO string as UTC midnight, which reads back
+// as the previous day in any timezone behind UTC.
+export function parseDateKey(key: string) {
+ const [year, month, day] = key.split('-').map(Number);
+ return new Date(year, month - 1, day);
+}
 export function shiftDays(date: Date, count: number) {
  return new Date(date.getFullYear(), date.getMonth(), date.getDate() + count);
 }

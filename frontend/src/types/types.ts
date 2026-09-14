@@ -7,6 +7,7 @@ export interface CategoryEstimate {
 export interface Athlete {
  id?: number;
  name: string;
+ role?: 'athlete' | 'coach';
  ftp: number;
  weight_kg?: number;
  weekly_hours: number;
@@ -26,6 +27,7 @@ export interface Workout {
  target_intensity: number;
  status: string;
  notes: string;
+ is_draft?: boolean;
 }
 export interface Ride {
  id: number;
@@ -65,6 +67,26 @@ export interface Progression {
  tracks: {id: string; name: string; days: number; xp: number; level: number; next_goal: number | null; progress_percent: number; description: string; workout_type: string; badges: {name: string; days: number}[]}[];
 }
 export type CalendarView = 'month' | 'week' | 'day';
+export interface WorkoutTemplate {
+ id: number;
+ title: string;
+ workout_type: string;
+ duration_minutes: number;
+ target_intensity: number;
+ notes: string;
+ steps: WorkoutStep[];
+}
+export interface WorkoutTemplateGroupItem extends WorkoutTemplate {
+ day_offset: number;
+}
+export interface WorkoutTemplateGroup {
+ id: number;
+ key: string;
+ name: string;
+ description: string;
+ created_by?: number | null;
+ items: WorkoutTemplateGroupItem[];
+}
 export interface WorkoutStep {
  id: number;
  type: string;

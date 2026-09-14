@@ -1,6 +1,6 @@
 import type {ChallengeEvent, LeaderboardEntry} from '../types/types';
 import React, {useEffect, useState} from 'react';
-import {API_BASE, apiFetch} from '../auth/auth';
+import {API_BASE, apiFetch} from '../api';
 import {dateKey} from '../utils/calendarDates';
 
 const tracks = ['all', 'sprint', 'anaerobic', 'vo2max', 'threshold', 'endurance', 'durability', 'repeatability'];

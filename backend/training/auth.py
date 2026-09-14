@@ -39,6 +39,9 @@ def session(request):
                 return JsonResponse({'detail': 'Username and password are required.'}, status=400)
             username = username.strip()
             if action == 'register':
+                role = data.get('role', 'athlete')
+                if role not in ('athlete', 'coach'):
+                    return JsonResponse({'detail': 'Invalid role.'}, status=400)
                 user = get_user_model()(username=username)
                 try:
                     user.full_clean(exclude=['password'])
@@ -46,7 +49,7 @@ def session(request):
                     with transaction.atomic():
                         user.set_password(password)
                         user.save()
-                        Athlete.objects.create(user=user, name=username)
+                        Athlete.objects.create(user=user, name=username, role=role)
                 except ValidationError as exc:
                     return JsonResponse({'detail': ' '.join(exc.messages)}, status=400)
                 except IntegrityError:

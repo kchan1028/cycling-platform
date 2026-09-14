@@ -5,6 +5,7 @@ from django.db import models
 class Athlete(models.Model):
     user=models.OneToOneField(settings.AUTH_USER_MODEL,on_delete=models.CASCADE,null=True,blank=True,related_name="athlete")
     name=models.CharField(max_length=120)
+    role=models.CharField(max_length=10,default='athlete',choices=[('athlete','Athlete'),('coach','Coach')])
     gender = models.CharField(
         max_length=24, blank=True, default='',
         choices=[('woman', 'Woman'), ('man', 'Man'), ('nonbinary', 'Non-binary'),
@@ -45,6 +46,55 @@ class Workout(models.Model):
     status=models.CharField(max_length=32,default='planned')
     completion_confirmed=models.BooleanField(default=False)
     notes=models.TextField(blank=True)
+    is_draft=models.BooleanField(default=False)
+
+class WorkoutTemplate(models.Model):
+    title=models.CharField(max_length=160)
+    workout_type=models.CharField(max_length=80)
+    duration_minutes=models.PositiveIntegerField(default=60)
+    target_intensity=models.FloatField(default=.65)
+    notes=models.TextField(blank=True)
+    steps=models.JSONField(default=list, blank=True)
+    order=models.PositiveIntegerField(default=0)
+
+    class Meta:
+        ordering=['order','id']
+
+    def __str__(self):
+        return self.title
+
+
+class WorkoutTemplateGroup(models.Model):
+    key=models.SlugField(max_length=48,unique=True)
+    name=models.CharField(max_length=160)
+    description=models.TextField(blank=True)
+    order=models.PositiveIntegerField(default=0)
+    created_by=models.ForeignKey(Athlete,on_delete=models.CASCADE,null=True,blank=True,related_name='created_template_groups')
+
+    class Meta:
+        ordering=['order','id']
+
+    def __str__(self):
+        return self.name
+
+
+class WorkoutTemplateGroupItem(models.Model):
+    group=models.ForeignKey(WorkoutTemplateGroup,on_delete=models.CASCADE,related_name='items')
+    day_offset=models.PositiveSmallIntegerField(default=0)
+    title=models.CharField(max_length=160)
+    workout_type=models.CharField(max_length=80)
+    duration_minutes=models.PositiveIntegerField(default=60)
+    target_intensity=models.FloatField(default=.65)
+    notes=models.TextField(blank=True)
+    steps=models.JSONField(default=list, blank=True)
+    order=models.PositiveIntegerField(default=0)
+
+    class Meta:
+        ordering=['group','order','day_offset']
+
+    def __str__(self):
+        return f'{self.group.name}: {self.title}'
+
 
 class DailyState(models.Model):
     athlete=models.ForeignKey(Athlete,on_delete=models.CASCADE,related_name='daily_states')
@@ -58,6 +108,15 @@ class DailyState(models.Model):
 
     class Meta:
         unique_together=('athlete','date')
+
+
+class CoachAthlete(models.Model):
+    coach=models.ForeignKey(Athlete,on_delete=models.CASCADE,related_name='coached_athletes')
+    athlete=models.ForeignKey(Athlete,on_delete=models.CASCADE,related_name='coaches')
+    created_at=models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        constraints=[models.UniqueConstraint(fields=['coach','athlete'],name='unique_coach_athlete')]
 
 
 class Challenge(models.Model):

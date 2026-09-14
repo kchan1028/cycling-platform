@@ -18,8 +18,8 @@ class AthleteSerializer(serializers.ModelSerializer):
 
     class Meta:
         model=Athlete
-        fields=['id','name','gender','performance_data_confirmed','category_estimate','ftp','weight_kg','weekly_hours','primary_goal','a_race_date','strava_athlete_id','strava_token_expires_at']
-        read_only_fields=['strava_athlete_id','strava_token_expires_at']
+        fields=['id','name','role','gender','performance_data_confirmed','category_estimate','ftp','weight_kg','weekly_hours','primary_goal','a_race_date','strava_athlete_id','strava_token_expires_at']
+        read_only_fields=['role','strava_athlete_id','strava_token_expires_at']
 class ActivitySerializer(serializers.ModelSerializer):
     class Meta:
         model=Activity
@@ -29,7 +29,9 @@ class WorkoutSerializer(serializers.ModelSerializer):
     class Meta:
         model=Workout
         fields='__all__'
-        read_only_fields=['athlete', 'completion_confirmed']
+        # is_draft is only ever set by the coach-assignment/publish flow (training.views.coach),
+        # never directly by the athlete's own create/update requests.
+        read_only_fields=['athlete', 'completion_confirmed', 'is_draft']
 class DailyStateSerializer(serializers.ModelSerializer):
     class Meta:
         model=DailyState

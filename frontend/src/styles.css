@@ -14,6 +14,10 @@
 .auth-switch{border:0;background:transparent;color:#9cff78;width:100%;margin-top:14px}
 .auth-card small{color:#a2adbd}
 .auth-card .auth-error{color:#ff9090;margin:6px 0}
+.auth-role{border:1px solid #354055;border-radius:9px;padding:10px 13px;display:flex;gap:18px;margin-top:8px}
+.auth-role legend{font-size:12px;color:#a2adbd;padding:0 4px}
+.auth-role label{display:flex;align-items:center;gap:6px;margin-top:0;font-size:14px;color:#f5f7fb}
+.auth-role input{width:auto;padding:0}
 .auth-strava{border-top:1px solid #293344;margin-top:22px;padding-top:22px;font-size:13px}
 .auth-strava strong{color:#fc824b}
 .account-bar{display:flex;gap:16px;align-items:center;justify-content:flex-end;padding:10px 24px;background:#121823;color:#a2adbd;font-size:13px;flex-wrap:wrap}

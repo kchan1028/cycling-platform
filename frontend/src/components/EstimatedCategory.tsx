@@ -1,4 +1,4 @@
-import type {Athlete} from './types';
+import type {Athlete} from '../types/types';
 import React from 'react';
 
 export default function EstimatedCategory({profile, onEdit}: {profile: Athlete; onEdit?: () => void}) {

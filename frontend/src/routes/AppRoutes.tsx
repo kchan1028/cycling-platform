@@ -1,0 +1,118 @@
+import type React from 'react';
+import {Routes, Route, Navigate, useNavigate} from 'react-router-dom';
+import type {Athlete, Dashboard, Performance, Ride, Workout} from '../types/types';
+import type {WorkoutScheduler} from '../hooks/useWorkoutScheduler';
+import {dateKey} from '../utils/calendarDates';
+import Profile from '../pages/Profile';
+import Today from '../pages/Today';
+import Activities from '../pages/Activities';
+import Challenges from '../pages/Challenges';
+import PerformancePage from '../pages/Performance';
+import Lab from '../pages/Lab';
+import CalendarPage from '../pages/Calendar';
+import Coach from '../pages/Coach';
+import Coaching from '../pages/Coaching';
+import CoachingTemplates from '../pages/CoachingTemplates';
+import CoachAthleteCalendar from '../pages/CoachAthleteCalendar';
+
+interface StravaStatus {connected: boolean; loading: boolean; syncing: boolean; msg: string}
+
+// The app's routing table: each <Route> below owns exactly one entry in the
+// sidebar nav, addressable by its own URL instead of in-memory tab state.
+// Props are grouped by the hook they came from (see App.tsx) rather than
+// flattened, so it's clear at a glance which slice of state each page needs.
+export default function AppRoutes({
+ data, setData, api, activities,
+ loadDashboard, loadPerformance, loadWorkouts,
+ perfData, workouts, setWorkouts,
+ strava, onConnectStrava, onSyncStrava, onDisconnectStrava,
+ scheduler,
+}: {
+ data: Dashboard;
+ setData: React.Dispatch<React.SetStateAction<Dashboard>>;
+ api: string;
+ activities: Ride[];
+ loadDashboard: () => void;
+ loadPerformance: () => void;
+ loadWorkouts: () => void;
+ perfData: Performance | null;
+ workouts: Workout[];
+ setWorkouts: React.Dispatch<React.SetStateAction<Workout[]>>;
+ strava: StravaStatus;
+ onConnectStrava: () => void;
+ onSyncStrava: () => void;
+ onDisconnectStrava: () => void;
+ scheduler: WorkoutScheduler;
+}) {
+ const navigate = useNavigate();
+ const {athlete, state, recommendation} = data;
+ const athleteId = athlete.id ?? 1;
+ const {
+  calendarDate, setCalendarDate, showAddModal, setShowAddModal, deviceSyncStatus, setDeviceSyncStatus,
+  structuredStepMode, setStructuredStepMode, newWorkout, setNewWorkout,
+ } = scheduler;
+
+ const handleProfileSaved = (updated: Athlete) => {
+  setData(previous => ({...previous, athlete: updated}));
+  loadDashboard();
+  loadPerformance();
+ };
+
+ // Prefill a new workout from a training-progression track, then jump to the
+ // calendar's "schedule workout" modal to let the athlete confirm it.
+ const handleScheduleWorkout = (type: string) => {
+  setNewWorkout(previous => ({...previous, name: type + ' Session', workout_type: type, scheduled_date: dateKey(new Date()), notes: ''}));
+  setStructuredStepMode(false);
+  setShowAddModal(true);
+  navigate('/calendar');
+ };
+
+ return (
+  <Routes>
+   <Route path="/" element={<Navigate to="/today" replace />} />
+
+   <Route path="/challenges" element={<Challenges />} />
+
+   <Route path="/profile" element={<Profile onSaved={handleProfileSaved} onActivities={() => navigate('/activities')} />} />
+
+   <Route path="/today" element={
+    <Today
+     athlete={athlete} state={state} recommendation={recommendation} api={api}
+     activities={activities} strava={strava}
+     onConnectStrava={onConnectStrava} onSyncStrava={onSyncStrava} onDisconnectStrava={onDisconnectStrava}
+     setWorkouts={setWorkouts} setCalendarDate={setCalendarDate} setDeviceSyncStatus={setDeviceSyncStatus}
+     loadDashboard={loadDashboard}
+    />
+   } />
+
+   <Route path="/performance" element={perfData &&
+    <PerformancePage perfData={perfData} onEditProfile={() => navigate('/profile')} onScheduleWorkout={handleScheduleWorkout} />
+   } />
+
+   <Route path="/lab" element={<Lab perfData={perfData} />} />
+
+   <Route path="/activities" element={
+    <Activities activities={activities} strava={strava} onConnectStrava={onConnectStrava} onSyncStrava={onSyncStrava} onDisconnectStrava={onDisconnectStrava} />
+   } />
+
+   <Route path="/calendar" element={
+    <CalendarPage
+     athleteId={athleteId}
+     calendarDate={calendarDate} setCalendarDate={setCalendarDate}
+     workouts={workouts} setWorkouts={setWorkouts}
+     deviceSyncStatus={deviceSyncStatus} setDeviceSyncStatus={setDeviceSyncStatus}
+     newWorkout={newWorkout} setNewWorkout={setNewWorkout}
+     structuredStepMode={structuredStepMode} setStructuredStepMode={setStructuredStepMode}
+     showAddModal={showAddModal} setShowAddModal={setShowAddModal}
+     loadWorkouts={loadWorkouts} loadDashboard={loadDashboard} loadPerformance={loadPerformance}
+    />
+   } />
+
+   <Route path="/coach" element={<Coach onReturnToday={() => navigate('/today')} />} />
+
+   {athlete.role === 'coach' && <Route path="/coaching" element={<Coaching />} />}
+   {athlete.role === 'coach' && <Route path="/coaching/templates" element={<CoachingTemplates />} />}
+   {athlete.role === 'coach' && <Route path="/coaching/:athleteId" element={<CoachAthleteCalendar />} />}
+  </Routes>
+ );
+}

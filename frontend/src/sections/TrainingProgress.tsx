@@ -1,4 +1,4 @@
-import type {Progression} from './types';
+import type {Progression} from '../types/types';
 import React from 'react';
 import {Award, Zap} from 'lucide-react';
 

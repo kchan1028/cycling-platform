@@ -1,0 +1,39 @@
+import React from 'react';
+import type {Dashboard} from './types/types';
+import AppShell from './components/layout/AppShell';
+import AppRoutes from './routes/AppRoutes';
+import {useDashboard} from './hooks/useDashboard';
+import {usePerformance} from './hooks/usePerformance';
+import {useWorkouts} from './hooks/useWorkouts';
+import {useStrava} from './hooks/useStrava';
+import {useWorkoutScheduler} from './hooks/useWorkoutScheduler';
+
+const fallback: Dashboard={athlete:{name:'Demo Athlete',ftp:250,weekly_hours:8,primary_goal:'Criterium'},state:{readiness:76,acute_load:78,chronic_load:68,form:-10},recommendation:{workout:{name:'Aerobic Endurance',workout_type:'Endurance',duration_minutes:75,target_intensity:.68},reasons:['Current load supports productive endurance without adding excessive fatigue.']},upcoming:[]};
+
+// The application's composition root: wires the data-loading hooks together
+// and renders the persistent shell (sidebar) around whichever route is active.
+// Must be rendered inside a Router (see main.tsx) since several hooks below
+// and AppRoutes itself rely on router context (useLocation/useNavigate/Routes).
+export default function App() {
+ const {data, setData, api, activities, loadDashboard} = useDashboard(fallback);
+ const {perfData, loadPerformance} = usePerformance();
+ const {workouts, setWorkouts, loadWorkouts} = useWorkouts();
+ const scheduler = useWorkoutScheduler();
+ const {strava, handleConnectStrava, handleSyncStrava, handleDisconnectStrava} =
+  useStrava({loadDashboard, loadPerformance});
+
+ return (
+  <AppShell
+   activitiesCount={activities.length} athleteName={data.athlete.name} athletePrimaryGoal={data.athlete.primary_goal}
+   athleteRole={data.athlete.role}
+  >
+   <AppRoutes
+    data={data} setData={setData} api={api} activities={activities}
+    loadDashboard={loadDashboard} loadPerformance={loadPerformance} loadWorkouts={loadWorkouts}
+    perfData={perfData} workouts={workouts} setWorkouts={setWorkouts}
+    strava={strava} onConnectStrava={handleConnectStrava} onSyncStrava={handleSyncStrava} onDisconnectStrava={handleDisconnectStrava}
+    scheduler={scheduler}
+   />
+  </AppShell>
+ );
+}

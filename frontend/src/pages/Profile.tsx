@@ -1,7 +1,8 @@
 import type {Athlete} from '../types/types';
 import React, {useEffect, useState} from 'react';
-import {apiFetch, API_BASE} from '../auth/auth';
-import EstimatedCategory from './EstimatedCategory';
+import {apiFetch, API_BASE} from '../api';
+import {getStravaStatus} from '../api/strava';
+import EstimatedCategory from '../components/EstimatedCategory';
 
 export default function Profile({onSaved, onActivities}: {onSaved: (athlete: Athlete) => void; onActivities: () => void}) {
  const [profile, setProfile] = useState<Athlete | null>(null);
@@ -19,7 +20,7 @@ export default function Profile({onSaved, onActivities}: {onSaved: (athlete: Ath
    const [profiles, session, strava] = await Promise.all([
     apiFetch(API_BASE + '/athletes/').then(r => r.json()),
     apiFetch(API_BASE + '/auth/session/').then(r => r.json()),
-    apiFetch(API_BASE + '/strava/status/').then(r => r.json()),
+    getStravaStatus(),
    ]);
    if (!profiles.length) throw new Error('Your athlete profile could not be loaded.');
    setProfile(profiles[0]);
