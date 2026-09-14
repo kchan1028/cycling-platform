@@ -2,7 +2,7 @@ from unittest.mock import patch
 from urllib.parse import parse_qs, urlparse
 
 from django.contrib.auth import get_user_model
-from django.test import TestCase, Client, override_settings
+from django.test import Client, TestCase, override_settings
 
 from .models import Athlete, Workout
 
@@ -126,7 +126,7 @@ class AccountTests(TestCase):
         self.assertEqual(self.other_athlete.gender, '')
 
     def test_category_boundaries_and_unconfirmed_defaults(self):
-        from .services.category import estimate_category, BANDS
+        from .services.category import BANDS, estimate_category
         for gender, bands in BANDS.items():
             self.athlete.gender = gender
             self.athlete.weight_kg = 100
@@ -142,7 +142,8 @@ class AccountTests(TestCase):
 
     def test_progression_counts_confirmed_days_and_reverses_rewards(self):
         from datetime import date, timedelta
-        from .services.gamification import training_progress, TRACKS
+
+        from .services.gamification import TRACKS, training_progress
         today = date.today()
         def create(athlete, kind, day=today, **extra):
             return Workout.objects.create(athlete=athlete, name='Training', scheduled_date=day,
@@ -168,6 +169,7 @@ class AccountTests(TestCase):
 
     def test_progression_milestones_and_read_only_confirmation(self):
         from datetime import date, timedelta
+
         from .services.gamification import training_progress
         today = date.today()
         for offset in range(3):
@@ -188,6 +190,7 @@ class AccountTests(TestCase):
 
     def test_challenge_registration_and_leaderboard(self):
         from datetime import date, timedelta
+
         from .models import ChallengeRegistration
         today = date.today()
         payload = {'name': 'Sprint week', 'track': 'sprint', 'starts_on': str(today), 'ends_on': str(today + timedelta(days=7))}
@@ -220,6 +223,7 @@ class AccountTests(TestCase):
 
     def test_challenge_date_and_track_validation(self):
         from datetime import date, timedelta
+
         from .models import Challenge
         today = date.today()
         payload = {'name': 'Test', 'track': 'all', 'starts_on': str(today), 'ends_on': str(today)}

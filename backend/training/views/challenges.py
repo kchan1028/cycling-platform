@@ -4,12 +4,15 @@ from django.utils import timezone
 from rest_framework.decorators import api_view
 from rest_framework.response import Response
 
-from .auth import current_athlete
-from .models import Challenge
-from .serializers import ChallengeInput
-from .services.challenges import (
-    ChallengeEnded, challenge_leaderboard, challenge_summary,
-    create_challenge, set_registration,
+from training.auth import current_athlete
+from training.models import Challenge
+from training.serializers import ChallengeInput
+from training.services.challenges import (
+    ChallengeEnded,
+    challenge_leaderboard,
+    challenge_summary,
+    create_challenge,
+    set_registration,
 )
 
 

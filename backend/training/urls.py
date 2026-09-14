@@ -1,10 +1,8 @@
 from django.urls import include, path
 from rest_framework.routers import DefaultRouter
 
-from .auth import session
-from .challenges import challenges, registration, leaderboard
-
-from .views import (
+from training.auth import session
+from training.views import (
     ActivityViewSet,
     AthleteViewSet,
     DailyStateViewSet,
@@ -21,6 +19,7 @@ from .views import (
     sync_bike_computer,
     upload_fit,
 )
+from training.views.challenges import challenges, leaderboard, registration
 
 r=DefaultRouter(); r.register('athletes',AthleteViewSet); r.register('activities',ActivityViewSet); r.register('workouts',WorkoutViewSet); r.register('states',DailyStateViewSet)
 urlpatterns=[

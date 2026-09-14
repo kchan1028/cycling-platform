@@ -10,22 +10,22 @@ from rest_framework.permissions import AllowAny
 from rest_framework.response import Response
 from rest_framework.viewsets import ModelViewSet
 
-from .auth import current_athlete
-from .services.gamification import training_progress
-from .services.training import compute_pmc_for_athlete, recommendation
-from .models import Activity, Athlete, DailyState, Workout
-from .serializers import (
+from training.auth import current_athlete
+from training.models import Activity, Athlete, DailyState, Workout
+from training.serializers import (
     ActivitySerializer,
     AthleteSerializer,
     DailyStateSerializer,
     WorkoutSerializer,
 )
-from .services.strava import (
+from training.services.gamification import training_progress
+from training.services.strava import (
     exchange_code_for_token,
     get_strava_auth_url,
     sync_athlete_activities,
 )
-from .workout_exporter import (
+from training.services.training import compute_pmc_for_athlete, recommendation
+from training.workout_exporter import (
     generate_device_json,
     generate_erg_text,
     generate_zwo_xml,

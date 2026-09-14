@@ -1,8 +1,10 @@
-from rest_framework import serializers
-from .services.category import estimate_category
-from .models import Athlete,Activity,Workout,DailyState,Challenge
 from django.utils import timezone
-from .services.gamification import TRACKS
+from rest_framework import serializers
+
+from training.models import Activity, Athlete, Challenge, DailyState, Workout
+from training.services.category import estimate_category
+from training.services.gamification import TRACKS
+
 
 class AthleteSerializer(serializers.ModelSerializer):
     category_estimate = serializers.SerializerMethodField()
@@ -48,4 +50,3 @@ class ChallengeInput(serializers.ModelSerializer):
         if data['starts_on'] < timezone.now().date():
             raise serializers.ValidationError('Start date must be today or later.')
         return data
-
