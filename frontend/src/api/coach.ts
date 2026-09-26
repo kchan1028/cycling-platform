@@ -1,3 +1,4 @@
+import type {CanonicalStructure} from '../types/types';
 import {apiFetch, API_BASE} from './index';
 
 export function getCoachedAthletes() {
@@ -39,6 +40,7 @@ export interface NewTemplateItem {
  duration_minutes: number;
  target_intensity: number;
  notes?: string;
+ structure?: CanonicalStructure | null;
 }
 
 export function createCoachTemplate(name: string, description: string, items: NewTemplateItem[]) {
@@ -59,4 +61,22 @@ export function publishDraftPlan(athleteId: number) {
 
 export function deleteDraftWorkout(athleteId: number, workoutId: number) {
  return apiFetch(API_BASE + '/coach/athletes/' + athleteId + '/workouts/' + workoutId + '/', {method: 'DELETE'});
+}
+
+// Coach side: invitations athletes haven't accepted yet (name only).
+export function getCoachInvitations(): Promise<{id: number; athlete_id: number; name: string}[]> {
+ return apiFetch(API_BASE + '/coach/invitations/').then(r => r.json());
+}
+
+// Athlete side: coach invitations and current coaches.
+export interface CoachLink {id: number; coach_name: string; coach_username: string}
+export function getMyCoaches(): Promise<{invitations: CoachLink[]; coaches: CoachLink[]}> {
+ return apiFetch(API_BASE + '/my-coaches/').then(r => r.json());
+}
+export function acceptCoachInvitation(linkId: number) {
+ return apiFetch(API_BASE + '/my-coaches/' + linkId + '/', {method: 'POST'}).then(r => r.json());
+}
+// Declines a pending invitation or removes an existing coach.
+export function removeCoachLink(linkId: number) {
+ return apiFetch(API_BASE + '/my-coaches/' + linkId + '/', {method: 'DELETE'});
 }

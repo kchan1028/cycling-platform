@@ -1,10 +1,10 @@
 import React, {useEffect, useState} from 'react';
-import {Link, useLocation} from 'react-router-dom';
+import {Link} from 'react-router-dom';
 import {apiFetch, API_BASE, setCsrfToken} from '../api';
-import Home from '../pages/Home';
+import {CHALLENGES_ENABLED} from '../features';
+import {applyAppHead} from '../public/seo';
 
 export function AuthGate({children}: {children: React.ReactNode}) {
- const location = useLocation();
  const [user, setUser] = useState(null);
  const [loading, setLoading] = useState(true);
  const [register, setRegister] = useState(false);
@@ -24,6 +24,8 @@ export function AuthGate({children}: {children: React.ReactNode}) {
   finally { setLoading(false); }
  }
  useEffect(() => {
+  // The app and its sign-in screen are never search landing pages.
+  applyAppHead();
   refresh();
   const expired = () => { setUser(null); setError('Your session expired. Please sign in again.'); };
   window.addEventListener('session-expired', expired);
@@ -56,13 +58,12 @@ export function AuthGate({children}: {children: React.ReactNode}) {
 
  if (loading) return <div className="auth-page" role="status">Loading your account…</div>;
  if (user) return <>
-  <div className="account-bar"><Link to="/challenges">Challenges</Link><Link to="/profile">My profile</Link><span>Signed in as <strong>{user.username}</strong></span><button disabled={busy} onClick={() => changeSession({action: 'logout'})}>Log out</button>{error && <span role="alert">{error}</span>}</div>
+  <div className="account-bar">{CHALLENGES_ENABLED && <Link to="/challenges">Challenges</Link>}<Link to="/profile">My profile</Link><span>Signed in as <strong>{user.username}</strong></span><button disabled={busy} onClick={() => changeSession({action: 'logout'})}>Log out</button>{error && <span role="alert">{error}</span>}</div>
   {children}
  </>;
- if (location.pathname === '/') return <Home/>;
  return <main className="auth-page">
   <section className="auth-card">
-   <span className="kicker">SurgeIQ Lab · YOUR TRAINING SPACE</span>
+   <a href="/" style={{color:'#8ecbff', fontSize:'13px'}}>← SurgeIQ Lab home</a>
    <h1>{register ? 'Start your next chapter.' : 'Welcome back.'}</h1>
    <p>{register ? 'Create an account to keep your training in one place.' : 'Sign in to your rides, training plan, and progress.'}</p>
    <form onSubmit={submit}>

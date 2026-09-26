@@ -1,4 +1,21 @@
 services:
+  db:
+    image: postgres:17
+    container_name: cycling_ai_db
+    environment:
+      - POSTGRES_DB=cycling_ai
+      - POSTGRES_USER=postgres
+      - POSTGRES_PASSWORD=postgres
+    ports:
+      - "5432:5432"
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres -d cycling_ai"]
+      interval: 2s
+      timeout: 5s
+      retries: 15
+
   backend:
     build:
       context: ./backend
@@ -8,9 +25,18 @@ services:
       - "8000:8000"
     volumes:
       - ./backend:/app
+    depends_on:
+      db:
+        condition: service_healthy
     environment:
       - PYTHONUNBUFFERED=1
+      - DJANGO_DEBUG=${DJANGO_DEBUG:-true}
+      # Local Postgres by default; set DATABASE_URL in .env to point at Supabase.
+      - DATABASE_URL=${DATABASE_URL:-postgres://postgres:postgres@db:5432/cycling_ai}
       - STRAVA_CLIENT_ID=111989
       - STRAVA_CLIENT_SECRET=9913a222e1f0bd2e5b067ef057629b50a1f909a3
       - STRAVA_REDIRECT_URI=http://localhost:8000/api/strava/callback/
     command: sh -c "python manage.py migrate && python manage.py runserver 0.0.0.0:8000"
+
+volumes:
+  pgdata:

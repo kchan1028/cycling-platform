@@ -59,10 +59,21 @@
 .calendar-today{border-color:#8ecbff}
 .calendar-outside{background:#0c1017}
 .calendar-outside .calendar-date{color:#768295}
+.calendar-drop-target{border-color:#9cff78;background:#152016}
 .calendar-date{padding:4px 0 10px;background:transparent;color:#c8d4e4;font-size:12px;display:flex;flex-wrap:wrap;cursor:pointer;text-align:left}
 .calendar-date small{color:#9cff78}
+.calendar-events{display:flex;flex-direction:column;gap:6px;margin-bottom:8px}
+.calendar-event{display:flex;flex-direction:column;align-items:start;width:100%;text-align:left;font:inherit;background:#1a2332;border:1px solid #2d4059;border-left:3px solid #9cacc0;border-radius:8px;padding:6px 8px;cursor:pointer}
+button.calendar-event:hover{background:#1e2a3d}
+.calendar-event-race{border-left-color:#ff7070}
+.calendar-event-run{border-left-color:#ffb84d}
+.calendar-event-club{border-left-color:#8ecbff}
+.calendar-event-title{font-size:12px;font-weight:600;color:#eef3fa;overflow-wrap:anywhere}
+.calendar-event-location{color:#a7b6c8;font-size:10px}
 .calendar-workouts{flex:1}
 .calendar-workout{background:#1a2636;border:1px solid #2d4059;border-radius:8px;margin:8px 0;overflow:hidden}
+.calendar-workout[draggable=true]{cursor:grab}
+.calendar-workout.calendar-dragging{opacity:.45}
 .calendar-workout-open{display:flex;flex-direction:column;align-items:start;text-align:left;width:100%;background:transparent;color:#eef3fa;padding:10px;cursor:pointer;overflow-wrap:anywhere}
 .calendar-workout-open small{color:#8ecbff;font-size:10px;text-transform:uppercase}
 .calendar-workout-open strong{font-size:13px}

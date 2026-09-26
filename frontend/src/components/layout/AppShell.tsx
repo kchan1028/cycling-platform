@@ -5,7 +5,7 @@ export default function AppShell({activitiesCount, athleteName, athletePrimaryGo
  activitiesCount: number;
  athleteName: string;
  athletePrimaryGoal: string;
- athleteRole?: 'athlete' | 'coach';
+ athleteRole?: 'athlete' | 'coach' | 'admin';
  children: React.ReactNode;
 }) {
  return (

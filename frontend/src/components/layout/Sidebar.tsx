@@ -1,6 +1,8 @@
 import React from 'react';
 import {NavLink} from 'react-router-dom';
-import {Activity, Award, BrainCircuit, CalendarDays, FlaskConical, Gauge, GitCompare, ShieldCheck, TrendingUp, Users, Zap} from 'lucide-react';
+import {Activity, Award, BrainCircuit, CalendarDays, FlaskConical, Gauge, GitCompare, Megaphone, Search, ShieldCheck, TrendingUp, Users} from 'lucide-react';
+import BrandMark from '../BrandMark';
+import {AI_COACH_ENABLED, CHALLENGES_ENABLED, EVENTS_ENABLED} from '../../features';
 
 const navLinkClass = ({isActive}: {isActive: boolean}) => isActive ? 'active' : '';
 
@@ -8,11 +10,11 @@ export default function Sidebar({activitiesCount, athleteName, athletePrimaryGoa
  activitiesCount: number;
  athleteName: string;
  athletePrimaryGoal: string;
- athleteRole?: 'athlete' | 'coach';
+ athleteRole?: 'athlete' | 'coach' | 'admin';
 }) {
  return (
   <aside>
-   <div className="logo"><Zap/> SurgeIQ Lab</div>
+   <a href="/" className="logo" style={{color:'inherit', textDecoration:'none'}}><BrandMark size={26}/> SurgeIQ Lab</a>
    <nav>
     <NavLink to="/today" className={navLinkClass}>
      <Gauge/>Today
@@ -32,16 +34,28 @@ export default function Sidebar({activitiesCount, athleteName, athletePrimaryGoa
     <NavLink to="/calendar" className={navLinkClass}>
      <CalendarDays/>Calendar
     </NavLink>
+    {EVENTS_ENABLED && (
+     <NavLink to="/events/discover" className={navLinkClass}>
+      <Search/>Find Events
+     </NavLink>
+    )}
     {athleteRole === 'coach' && (
      <NavLink to="/coaching" className={navLinkClass}>
       <Users/>My Athletes
      </NavLink>
     )}
-    <NavLink to="/coach" className={navLinkClass}>
-     <BrainCircuit/>AI Coach
-    </NavLink>
+    {EVENTS_ENABLED && athleteRole === 'admin' && (
+     <NavLink to="/admin/announcements" className={navLinkClass}>
+      <Megaphone/>Announcements
+     </NavLink>
+    )}
+    {AI_COACH_ENABLED && (
+     <NavLink to="/coach" className={navLinkClass}>
+      <BrainCircuit/>AI Coach
+     </NavLink>
+    )}
     <NavLink to="/profile" className={navLinkClass}><ShieldCheck size={18}/> My profile</NavLink>
-    <NavLink to="/challenges" className={navLinkClass}><Award/> Challenges</NavLink>
+    {CHALLENGES_ENABLED && <NavLink to="/challenges" className={navLinkClass}><Award/> Challenges</NavLink>}
    </nav>
    <div className="athlete">{athleteName}<small>{athletePrimaryGoal}</small></div>
   </aside>

@@ -1,15 +1,21 @@
-import type {Workout, CalendarView} from '../types/types';
+import type {CalendarEvent, Workout, CalendarView} from '../types/types';
 import React, {useState} from 'react';
 import {X} from 'lucide-react';
 import {dateKey, calendarDays, navigateDate} from '../utils/calendarDates';
 
-export default function TrainingCalendar({date, onDateChange, workouts, onAdd, onOpen, onToggle, onDeleteDraft, readOnly}: {date: Date; onDateChange: (date: Date) => void; workouts: Workout[]; onAdd?: (date: string) => void; onOpen?: (workout: Workout) => void; onToggle?: (workout: Workout) => void; onDeleteDraft?: (workout: Workout) => void; readOnly?: boolean}) {
+const EVENT_TYPE_ICON: Record<string, string> = {race: '🏁', run: '🏃', club: '🚴', other: '📌'};
+
+export default function TrainingCalendar({date, onDateChange, workouts, events, onAdd, onOpen, onToggle, onDeleteDraft, onReschedule, onOpenEvent, readOnly}: {date: Date; onDateChange: (date: Date) => void; workouts: Workout[]; events?: CalendarEvent[]; onAdd?: (date: string) => void; onOpen?: (workout: Workout) => void; onToggle?: (workout: Workout) => void; onDeleteDraft?: (workout: Workout) => void; onReschedule?: (workout: Workout, newDate: string) => void; onOpenEvent?: (event: CalendarEvent) => void; readOnly?: boolean}) {
  const [view, setView] = useState<CalendarView>('week');
+ const draggable = !readOnly && !!onReschedule;
+ const [draggedWorkoutId, setDraggedWorkoutId] = useState<number | null>(null);
+ const [dragOverKey, setDragOverKey] = useState<string | null>(null);
  const days = calendarDays(date, view);
  const keys = new Set(days.filter(day => view !== 'month' || day.getMonth() === date.getMonth()).map(dateKey));
  const selected = workouts.filter(workout => keys.has(workout.scheduled_date));
  const minutes = selected.reduce((sum, workout) => sum + workout.duration_minutes, 0);
- const tss = workout => workout.workout_type === 'Rest' ? 0 : Math.round(workout.duration_minutes / 60 * (workout.target_intensity ?? .65) ** 2 * 100);
+ // TSS is a bike-power metric, so it doesn't apply to Rest or Strength days.
+ const tss = workout => workout.workout_type === 'Rest' || workout.workout_type === 'Strength' ? 0 : Math.round(workout.duration_minutes / 60 * (workout.target_intensity ?? .65) ** 2 * 100);
  const format = (day, options) => day.toLocaleDateString(undefined, options);
  const title = view === 'month' ? format(date, {month: 'long', year: 'numeric'})
   : view === 'day' ? format(date, {weekday: 'long', month: 'long', day: 'numeric', year: 'numeric'})
@@ -32,14 +38,45 @@ export default function TrainingCalendar({date, onDateChange, workouts, onAdd, o
     {days.map(day => {
      const key = dateKey(day);
      const daily = workouts.filter(workout => workout.scheduled_date === key);
+     const dailyEvents = (events || []).filter(evt => evt.event_date === key);
      const today = key === dateKey(new Date());
-     return <section key={key} className={'calendar-cell' + (today ? ' calendar-today' : '') + (view === 'month' && day.getMonth() !== date.getMonth() ? ' calendar-outside' : '')} aria-label={format(day, {dateStyle: 'full'})}>
+     return <section key={key} className={'calendar-cell' + (today ? ' calendar-today' : '') + (view === 'month' && day.getMonth() !== date.getMonth() ? ' calendar-outside' : '') + (dragOverKey === key ? ' calendar-drop-target' : '')} aria-label={format(day, {dateStyle: 'full'})}
+      onDragOver={draggable ? e => { e.preventDefault(); e.dataTransfer.dropEffect = 'move'; setDragOverKey(key); } : undefined}
+      onDragLeave={draggable ? e => { if (!e.currentTarget.contains(e.relatedTarget as Node)) setDragOverKey(current => current === key ? null : current); } : undefined}
+      onDrop={draggable ? e => {
+       e.preventDefault();
+       setDragOverKey(null);
+       const id = Number(e.dataTransfer.getData('text/plain'));
+       const dropped = workouts.find(w => w.id === id);
+       if (dropped && dropped.scheduled_date !== key) onReschedule(dropped, key);
+       setDraggedWorkoutId(null);
+      } : undefined}>
       <button className="calendar-date" aria-label={'View ' + format(day, {dateStyle: 'full'})} aria-current={today ? 'date' : undefined} onClick={() => {onDateChange(day); setView('day');}}>
        {format(day, {weekday: 'short', month: 'short', day: 'numeric'})}{today && <small>Today</small>}
       </button>
+      {dailyEvents.length > 0 && (
+       <div className="calendar-events">
+        {dailyEvents.map(evt => (
+         onOpenEvent ? (
+          <button key={evt.id} className={'calendar-event calendar-event-' + evt.event_type} onClick={() => onOpenEvent(evt)}>
+           <span className="calendar-event-title">{EVENT_TYPE_ICON[evt.event_type] || '📌'} {evt.title}</span>
+           {evt.location && <small className="calendar-event-location">{evt.location}</small>}
+          </button>
+         ) : (
+          <div key={evt.id} className={'calendar-event calendar-event-' + evt.event_type}>
+           <span className="calendar-event-title">{EVENT_TYPE_ICON[evt.event_type] || '📌'} {evt.title}</span>
+           {evt.location && <small className="calendar-event-location">{evt.location}</small>}
+          </div>
+         )
+        ))}
+       </div>
+      )}
       <div className="calendar-workouts">
-       {daily.length === 0 && <p className="calendar-empty">Rest / Open day</p>}
-       {daily.map(workout => <article key={workout.id} className="calendar-workout" style={workout.is_draft ? {borderStyle:'dashed', borderColor:'#ffb84d'} : undefined}>
+       {daily.length === 0 && dailyEvents.length === 0 && <p className="calendar-empty">Rest / Open day</p>}
+       {daily.map(workout => <article key={workout.id} className={'calendar-workout' + (draggedWorkoutId === workout.id ? ' calendar-dragging' : '')} style={workout.is_draft ? {borderStyle:'dashed', borderColor:'#ffb84d'} : undefined}
+        draggable={draggable}
+        onDragStart={draggable ? e => { setDraggedWorkoutId(workout.id); e.dataTransfer.effectAllowed = 'move'; e.dataTransfer.setData('text/plain', String(workout.id)); } : undefined}
+        onDragEnd={draggable ? () => { setDraggedWorkoutId(null); setDragOverKey(null); } : undefined}>
         {workout.is_draft && (
          <div style={{display:'flex', justifyContent:'space-between', alignItems:'center', padding:'6px 10px 0'}}>
           <span style={{fontSize:'9px', textTransform:'uppercase', fontWeight:700, color:'#ffb84d', letterSpacing:'.04em'}}>Draft · not visible to athlete</span>

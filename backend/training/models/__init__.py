@@ -3,9 +3,12 @@ from django.db import models
 
 
 class Athlete(models.Model):
+    # 'admin' can only ever be set by a superuser through Django admin
+    # (training.auth.session's self-registration explicitly rejects it) —
+    # it's the only role that can create a location-targeted announcement.
     user=models.OneToOneField(settings.AUTH_USER_MODEL,on_delete=models.CASCADE,null=True,blank=True,related_name="athlete")
     name=models.CharField(max_length=120)
-    role=models.CharField(max_length=10,default='athlete',choices=[('athlete','Athlete'),('coach','Coach')])
+    role=models.CharField(max_length=10,default='athlete',choices=[('athlete','Athlete'),('coach','Coach'),('admin','Admin')])
     gender = models.CharField(
         max_length=24, blank=True, default='',
         choices=[('woman', 'Woman'), ('man', 'Man'), ('nonbinary', 'Non-binary'),
@@ -17,6 +20,9 @@ class Athlete(models.Model):
     weekly_hours=models.FloatField(default=8)
     primary_goal=models.CharField(max_length=120,default='Road racing')
     a_race_date=models.DateField(null=True,blank=True)
+    # Free-text home city/region, e.g. "Denver, CO" — matched (case-insensitive,
+    # exact) against an announcement's target location to decide who sees it.
+    home_location=models.CharField(max_length=120,blank=True,default='')
     strava_athlete_id=models.BigIntegerField(null=True,blank=True,unique=True)
     strava_access_token=models.CharField(max_length=255,null=True,blank=True)
     strava_refresh_token=models.CharField(max_length=255,null=True,blank=True)
@@ -47,15 +53,35 @@ class Workout(models.Model):
     completion_confirmed=models.BooleanField(default=False)
     notes=models.TextField(blank=True)
     is_draft=models.BooleanField(default=False)
+    # Canonical structured workout (see training.services.workout_structure).
+    # Null for workouts created before this existed; those are normalized from
+    # `notes` at read time instead of being rewritten.
+    structure=models.JSONField(null=True,blank=True)
 
 class WorkoutTemplate(models.Model):
+    # Tags a template as the one the daily recommendation engine should hand
+    # out for that scenario (see training.services.training.recommendation),
+    # so which structured plan gets recommended is a DB row a coach/admin
+    # can retag or edit, not a value hardcoded in Python. Blank means "just a
+    # regular catalog entry, not used by the recommendation engine".
+    RECOMMENDATION_TAGS = [
+        ('recovery', 'Recovery: low readiness or high fatigue'),
+        ('low_completion', 'Recent completion below target'),
+        ('high_readiness', 'High readiness: quality intensity'),
+        ('default', 'Default steady-state recommendation'),
+    ]
+
     title=models.CharField(max_length=160)
     workout_type=models.CharField(max_length=80)
     duration_minutes=models.PositiveIntegerField(default=60)
     target_intensity=models.FloatField(default=.65)
     notes=models.TextField(blank=True)
+    # Deprecated: legacy step-builder shape, kept until `structure` is confirmed
+    # in every environment (see 0019_backfill_workout_structure). Not read by the app.
     steps=models.JSONField(default=list, blank=True)
+    structure=models.JSONField(null=True,blank=True)
     order=models.PositiveIntegerField(default=0)
+    recommendation_tag=models.CharField(max_length=32, blank=True, default='', choices=RECOMMENDATION_TAGS)
 
     class Meta:
         ordering=['order','id']
@@ -80,13 +106,15 @@ class WorkoutTemplateGroup(models.Model):
 
 class WorkoutTemplateGroupItem(models.Model):
     group=models.ForeignKey(WorkoutTemplateGroup,on_delete=models.CASCADE,related_name='items')
+    # Days from the plan's first Monday: week = day_offset // 7 + 1, weekday = day_offset % 7.
     day_offset=models.PositiveSmallIntegerField(default=0)
     title=models.CharField(max_length=160)
     workout_type=models.CharField(max_length=80)
     duration_minutes=models.PositiveIntegerField(default=60)
     target_intensity=models.FloatField(default=.65)
     notes=models.TextField(blank=True)
-    steps=models.JSONField(default=list, blank=True)
+    steps=models.JSONField(default=list, blank=True)  # Deprecated, see WorkoutTemplate.steps.
+    structure=models.JSONField(null=True,blank=True)
     order=models.PositiveIntegerField(default=0)
 
     class Meta:
@@ -113,6 +141,9 @@ class DailyState(models.Model):
 class CoachAthlete(models.Model):
     coach=models.ForeignKey(Athlete,on_delete=models.CASCADE,related_name='coached_athletes')
     athlete=models.ForeignKey(Athlete,on_delete=models.CASCADE,related_name='coaches')
+    # A coach adding an athlete creates an invitation; the coach gets no access
+    # to the athlete's profile or calendar until the athlete accepts it.
+    status=models.CharField(max_length=10,default='pending',choices=[('pending','Pending'),('active','Active')])
     created_at=models.DateTimeField(auto_now_add=True)
 
     class Meta:
@@ -136,3 +167,63 @@ class ChallengeRegistration(models.Model):
 
     class Meta:
         constraints = [models.UniqueConstraint(fields=['challenge', 'athlete'], name='unique_challenge_registration')]
+
+
+class Event(models.Model):
+    """A single-day calendar event distinct from a Workout — a race, run, or
+    club meetup rather than a training session. Three ways one gets created,
+    tracked by `visibility`:
+      - 'personal': an athlete or coach puts it on their own calendar
+        (athlete == created_by).
+      - 'assigned': a coach puts it directly on a coached athlete's calendar
+        (athlete == the coached athlete, created_by == the coach).
+      - 'announcement': an admin broadcasts it to every athlete whose
+        home_location matches `location` (athlete is null — it's not tied
+        to one person's calendar until matched, or joined, at read time).
+        Any admin (not just the one who created it) can view, edit, or
+        delete an announcement. Announcements are also the only events an
+        athlete can browse and join (see EventParticipant) — joining adds
+        it to their own calendar regardless of location match."""
+    EVENT_TYPES = [
+        ('race', 'Bike Race'),
+        ('run', 'Running Event'),
+        ('club', 'Club Event'),
+        ('other', 'Other'),
+    ]
+    VISIBILITY = [
+        ('personal', 'Personal'),
+        ('assigned', 'Coach Assigned'),
+        ('announcement', 'Announcement'),
+    ]
+
+    created_by = models.ForeignKey(Athlete, on_delete=models.CASCADE, related_name='created_events')
+    athlete = models.ForeignKey(Athlete, on_delete=models.CASCADE, null=True, blank=True, related_name='events')
+    visibility = models.CharField(max_length=16, choices=VISIBILITY, default='personal')
+    event_type = models.CharField(max_length=16, choices=EVENT_TYPES, default='other')
+    title = models.CharField(max_length=160)
+    description = models.TextField(blank=True)
+    event_date = models.DateField()
+    # For 'personal'/'assigned' this is just a free-text venue name; for
+    # 'announcement' it's the target home_location athletes are matched on.
+    location = models.CharField(max_length=120, blank=True, default='')
+    # Optional external link — race registration page, club site, route, etc.
+    link = models.URLField(max_length=500, blank=True, default='')
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ['event_date', 'id']
+
+    def __str__(self):
+        return self.title
+
+
+class EventParticipant(models.Model):
+    """An athlete who has joined an announcement event — surfaces it on
+    their own calendar (in addition to, or instead of, a plain home_location
+    match) and lets everyone see who else is going."""
+    event = models.ForeignKey(Event, on_delete=models.CASCADE, related_name='participants')
+    athlete = models.ForeignKey(Athlete, on_delete=models.CASCADE, related_name='joined_events')
+    joined_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        constraints = [models.UniqueConstraint(fields=['event', 'athlete'], name='unique_event_participant')]

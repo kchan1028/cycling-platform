@@ -8,7 +8,7 @@ import {useWorkouts} from './hooks/useWorkouts';
 import {useStrava} from './hooks/useStrava';
 import {useWorkoutScheduler} from './hooks/useWorkoutScheduler';
 
-const fallback: Dashboard={athlete:{name:'Demo Athlete',ftp:250,weekly_hours:8,primary_goal:'Criterium'},state:{readiness:76,acute_load:78,chronic_load:68,form:-10},recommendation:{workout:{name:'Aerobic Endurance',workout_type:'Endurance',duration_minutes:75,target_intensity:.68},reasons:['Current load supports productive endurance without adding excessive fatigue.']},upcoming:[]};
+const fallback: Dashboard={athlete:{name:'Demo Athlete',ftp:250,weekly_hours:8,primary_goal:'Criterium'},state:{readiness:76,acute_load:78,chronic_load:68,form:-10},recommendation:{workout:{name:'Aerobic Endurance',workout_type:'Endurance',duration_minutes:75,target_intensity:.68,notes:'10 min Z2 55-65% FTP\n55 min Z2 65-72% FTP\n10 min cooldown 50%'},reasons:['Current load supports productive endurance without adding excessive fatigue.']},upcoming:[],announcements:[]};
 
 // The application's composition root: wires the data-loading hooks together
 // and renders the persistent shell (sidebar) around whichever route is active.

@@ -13,7 +13,9 @@ from training.auth import current_athlete
 from training.models import Athlete, CoachAthlete, Workout, WorkoutTemplateGroup, WorkoutTemplateGroupItem
 from training.serializers import AthleteSerializer, WorkoutSerializer
 from training.serializers.coach import WorkoutTemplateGroupInput
+from training.serializers.events import EventSerializer
 from training.serializers.workout_templates import WorkoutTemplateGroupSerializer
+from training.services.workout_structure import normalize_plan_item, structure_of
 
 
 def _coach_or_none(request):
@@ -22,7 +24,8 @@ def _coach_or_none(request):
 
 
 def _coached_athlete_or_none(coach, athlete_id):
-    link = CoachAthlete.objects.filter(coach=coach, athlete_id=athlete_id).select_related('athlete').first()
+    # Only an accepted (active) link grants a coach any access to the athlete.
+    link = CoachAthlete.objects.filter(coach=coach, athlete_id=athlete_id, status='active').select_related('athlete').first()
     return link.athlete if link else None
 
 
@@ -44,13 +47,56 @@ def coached_athletes(request):
             return Response({'detail': 'That account is not an athlete account.'}, status=400)
         if target.id == coach.id:
             return Response({'detail': 'You cannot coach yourself.'}, status=400)
-        _, created = CoachAthlete.objects.get_or_create(coach=coach, athlete=target)
+        link, created = CoachAthlete.objects.get_or_create(coach=coach, athlete=target, defaults={'status': 'pending'})
         if not created:
-            return Response({'detail': 'You already coach this athlete.'}, status=400)
-        return Response(AthleteSerializer(target).data, status=201)
+            detail = 'You already coach this athlete.' if link.status == 'active' else 'An invitation is already waiting for this athlete.'
+            return Response({'detail': detail}, status=400)
+        # Nothing about the athlete beyond their name is shared until they accept.
+        return Response({'id': link.id, 'athlete_id': target.id, 'name': target.name, 'status': 'pending'}, status=201)
 
-    athletes = Athlete.objects.filter(coaches__coach=coach).order_by('name')
+    athletes = Athlete.objects.filter(coaches__coach=coach, coaches__status='active').order_by('name')
     return Response(AthleteSerializer(athletes, many=True).data)
+
+
+@api_view(['GET'])
+def coach_invitations(request):
+    """A coach's invitations that athletes haven't accepted yet (name only)."""
+    coach = _coach_or_none(request)
+    if not coach:
+        return Response({'detail': 'Only coach accounts have invitations.'}, status=403)
+    links = CoachAthlete.objects.filter(coach=coach, status='pending').select_related('athlete').order_by('created_at')
+    return Response([{'id': link.id, 'athlete_id': link.athlete_id, 'name': link.athlete.name} for link in links])
+
+
+@api_view(['GET'])
+def my_coaches(request):
+    """The signed-in athlete's pending coach invitations and active coaches."""
+    athlete = current_athlete(request)
+    links = CoachAthlete.objects.filter(athlete=athlete).select_related('coach__user').order_by('created_at')
+    def row(link):
+        return {'id': link.id, 'coach_name': link.coach.name, 'coach_username': link.coach.user.username if link.coach.user else ''}
+    return Response({
+        'invitations': [row(link) for link in links if link.status == 'pending'],
+        'coaches': [row(link) for link in links if link.status == 'active'],
+    })
+
+
+@api_view(['POST', 'DELETE'])
+def my_coach_link(request, link_id):
+    """POST accepts a pending invitation; DELETE declines it or removes a coach.
+    Only the athlete the link belongs to can change it."""
+    athlete = current_athlete(request)
+    link = CoachAthlete.objects.filter(id=link_id, athlete=athlete).first()
+    if not link:
+        return Response({'detail': 'Invitation not found.'}, status=404)
+    if request.method == 'DELETE':
+        link.delete()
+        return Response(status=204)
+    if link.status != 'pending':
+        return Response({'detail': 'This coach is already on your account.'}, status=400)
+    link.status = 'active'
+    link.save(update_fields=['status'])
+    return Response({'id': link.id, 'coach_name': link.coach.name, 'status': 'active'})
 
 
 @api_view(['DELETE'])
@@ -78,6 +124,7 @@ def coached_athlete_workouts(request, athlete_id):
     return Response({
         'athlete': AthleteSerializer(athlete).data,
         'workouts': WorkoutSerializer(workouts, many=True).data,
+        'events': EventSerializer(athlete.events.all(), many=True).data,
     })
 
 
@@ -114,6 +161,7 @@ def coach_templates(request):
                 duration_minutes=item['duration_minutes'],
                 target_intensity=item['target_intensity'],
                 notes=item.get('notes', ''),
+                structure=item.get('structure'),
             )
         return Response(WorkoutTemplateGroupSerializer(group).data, status=201)
 
@@ -173,6 +221,7 @@ def assign_training_plan(request, athlete_id):
             target_intensity=item.target_intensity,
             status='planned',
             notes=item.notes,
+            structure=structure_of(normalize_plan_item(item)),
             is_draft=True,
         )
         for item in group.items.all()

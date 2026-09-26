@@ -1,9 +1,19 @@
-import type {Workout, WorkoutStep, WorkoutTemplate, WorkoutTemplateGroup} from '../types/types';
+import type {CalendarEvent, CanonicalStructure, Workout, WorkoutTemplate, WorkoutTemplateGroup} from '../types/types';
 import React, {useEffect, useState} from 'react';
-import {Download, Plus, Radio, Sliders, Smartphone, Trash2, XCircle} from 'lucide-react';
+import {CalendarPlus, Download, Plus, Sliders, Trash2, XCircle} from 'lucide-react';
 import TrainingCalendar from '../sections/TrainingCalendar';
+import TrainingPlanBuilder from '../components/TrainingPlanBuilder';
+import EventForm from '../components/EventForm';
+import EventDetailModal from '../components/EventDetailModal';
+import BikeComputerPanel from '../components/BikeComputerPanel';
+import PlanOverview from '../components/workout/PlanOverview';
+import StructuredWorkoutEditor, {defaultStructure} from '../components/workout/StructuredWorkoutEditor';
+import {downloadTrainingPlanFitZip, downloadWorkoutsFitZip} from '../api/deviceExport';
+import {EVENTS_ENABLED} from '../features';
 import {dateKey, weekDays} from '../utils/calendarDates';
 import {apiFetch, API_BASE} from '../api';
+import {createTrainingPlan, deleteTrainingPlan, getMyTrainingPlans} from '../api/trainingPlans';
+import {createEvent, deleteEvent, getEvents, joinEvent, leaveEvent, updateEvent, type NewEventInput} from '../api/events';
 
 export interface NewWorkoutDraft {
  name: string;
@@ -12,11 +22,14 @@ export interface NewWorkoutDraft {
  duration_minutes: number;
  target_intensity: number;
  notes: string;
+ structure: CanonicalStructure | null;
 }
+
+const NON_RIDE_TYPES = ['Strength', 'Rest'];
 
 export default function CalendarPage({
  athleteId, calendarDate, setCalendarDate, workouts, setWorkouts, deviceSyncStatus, setDeviceSyncStatus,
- newWorkout, setNewWorkout, structuredStepMode, setStructuredStepMode, showAddModal, setShowAddModal,
+ newWorkout, setNewWorkout, showAddModal, setShowAddModal,
  loadWorkouts, loadDashboard, loadPerformance,
 }: {
  athleteId: number;
@@ -28,8 +41,6 @@ export default function CalendarPage({
  setDeviceSyncStatus: (status: string) => void;
  newWorkout: NewWorkoutDraft;
  setNewWorkout: React.Dispatch<React.SetStateAction<NewWorkoutDraft>>;
- structuredStepMode: boolean;
- setStructuredStepMode: (mode: boolean) => void;
  showAddModal: boolean;
  setShowAddModal: (show: boolean) => void;
  loadWorkouts: () => void;
@@ -39,14 +50,20 @@ export default function CalendarPage({
  const [workoutTemplates, setWorkoutTemplates] = useState<WorkoutTemplate[]>([]);
  const [templateGroups, setTemplateGroups] = useState<WorkoutTemplateGroup[]>([]);
  const [showPlanModal, setShowPlanModal] = useState(false);
+ const [showCreatePlanModal, setShowCreatePlanModal] = useState(false);
+ const [savingPlan, setSavingPlan] = useState(false);
+ const [events, setEvents] = useState<CalendarEvent[]>([]);
+ const [showAddEventModal, setShowAddEventModal] = useState(false);
+ const [viewEvent, setViewEvent] = useState<CalendarEvent | null>(null);
+ const [savingEvent, setSavingEvent] = useState(false);
+ const [joiningEvent, setJoiningEvent] = useState(false);
  const [exportModalWorkout, setExportModalWorkout] = useState<Workout | null>(null);
  const [confirmDeleteWorkout, setConfirmDeleteWorkout] = useState<Workout | null>(null);
- const [workoutSteps, setWorkoutSteps] = useState<WorkoutStep[]>([
-  { id: 1, type: 'steady', durationVal: 10, durationUnit: 'min', label: 'Z2 Warmup', pwrLow: 55, pwrHigh: 70, cadence: '' },
-  { id: 2, type: 'ramp', durationVal: 3, durationUnit: 'min', label: 'Ramp Build', pwrLow: 70, pwrHigh: 85, cadence: '' },
-  { id: 3, type: 'repeat', reps: 3, onDurationVal: 30, onDurationUnit: 'sec', onLabel: 'High Cadence', onPwr: 110, cadence: 105, offDurationVal: 60, offDurationUnit: 'sec', offLabel: 'Easy Recover', offPwr: 55 },
-  { id: 4, type: 'steady', durationVal: 2, durationUnit: 'min', label: 'Easy Cooldown', pwrLow: 50, pwrHigh: 55, cadence: '' }
- ]);
+ const [editingStructure, setEditingStructure] = useState<{workout: Workout; structure: CanonicalStructure} | null>(null);
+ const [structureError, setStructureError] = useState('');
+ const [structureVersion, setStructureVersion] = useState(0);
+
+ useEffect(() => { setEditingStructure(null); setStructureError(''); }, [exportModalWorkout?.id]);
 
  useEffect(() => {
   apiFetch(API_BASE + '/workout-templates/')
@@ -54,10 +71,13 @@ export default function CalendarPage({
    .then(setWorkoutTemplates)
    .catch(() => setWorkoutTemplates([]));
 
-  apiFetch(API_BASE + '/workout-template-groups/')
-   .then(r => r.json())
+  getMyTrainingPlans()
    .then(setTemplateGroups)
    .catch(() => setTemplateGroups([]));
+
+  if (EVENTS_ENABLED) getEvents()
+   .then(setEvents)
+   .catch(() => setEvents([]));
  }, []);
 
  const handleToggleWorkoutStatus = async (workout) => {
@@ -73,6 +93,22 @@ export default function CalendarPage({
    setDeviceSyncStatus('');
   } catch (error) {
    setDeviceSyncStatus('Unable to update workout: ' + error.message);
+  }
+ };
+
+ const handleRescheduleWorkout = async (workout, newDate) => {
+  try {
+   const updated = await apiFetch(API_BASE + '/workouts/' + workout.id + '/', {
+    method: 'PATCH',
+    headers: {'Content-Type': 'application/json'},
+    body: JSON.stringify({scheduled_date: newDate}),
+   }).then(response => response.json());
+   setWorkouts(previous => previous.map(item => item.id === updated.id ? updated : item));
+   loadDashboard();
+   loadPerformance();
+   setDeviceSyncStatus(`Moved "${workout.name}" to ${newDate}.`);
+  } catch (error) {
+   setDeviceSyncStatus('Unable to reschedule workout: ' + error.message);
   }
  };
 
@@ -112,7 +148,8 @@ export default function CalendarPage({
      duration_minutes: item.duration_minutes,
      target_intensity: item.target_intensity,
      status: 'planned',
-     notes: item.notes
+     notes: item.notes,
+     structure: item.structure
     })
    });
   });
@@ -124,55 +161,98 @@ export default function CalendarPage({
   });
  };
 
- const buildNotesFromSteps = (steps) => {
-  return steps.map(s => {
-   if (s.type === 'repeat') {
-    const cad = s.cadence ? ` ${s.cadence} rpm` : '';
-    return `${s.reps}x: ${s.onDurationVal} ${s.onDurationUnit} ${s.onLabel || 'hard'}${cad} / ${s.offDurationVal} ${s.offDurationUnit} ${s.offLabel || 'easy'}`;
-   } else if (s.type === 'ramp') {
-    return `${s.durationVal} ${s.durationUnit} ${s.label || 'build'} ${s.pwrLow} -> ${s.pwrHigh}%`;
-   } else {
-    const pwr = s.pwrLow && s.pwrHigh ? `${s.pwrLow}-${s.pwrHigh}% FTP` : s.pwrLow ? `${s.pwrLow}% FTP` : 'easy';
-    const cad = s.cadence ? ` ${s.cadence} rpm` : '';
-    return `${s.durationVal} ${s.durationUnit} ${s.label || 'Z2'}${cad} ${pwr}`;
-   }
-  }).join('\n');
+ const handleCreateTrainingPlan = async (name, description, items) => {
+  setSavingPlan(true);
+  try {
+   const created = await createTrainingPlan(name, description, items);
+   setTemplateGroups(previous => [...previous, created]);
+   setShowCreatePlanModal(false);
+   setDeviceSyncStatus(`Saved "${created.name}" — you can now apply it to your calendar below.`);
+  } catch (error) {
+   setDeviceSyncStatus('Unable to save plan: ' + error.message);
+  } finally {
+   setSavingPlan(false);
+  }
  };
 
- const calculateTotalStepDurationMins = (steps) => {
-  let totalSec = 0;
-  steps.forEach(s => {
-   if (s.type === 'repeat') {
-    const onSec = s.onDurationUnit === 'min' ? s.onDurationVal * 60 : s.onDurationVal;
-    const offSec = s.offDurationUnit === 'min' ? s.offDurationVal * 60 : s.offDurationVal;
-    totalSec += (onSec + offSec) * (s.reps || 1);
+ const handleDeleteTrainingPlan = async (group) => {
+  try {
+   await deleteTrainingPlan(group.id);
+   setTemplateGroups(previous => previous.filter(g => g.id !== group.id));
+  } catch (error) {
+   setDeviceSyncStatus('Unable to delete plan: ' + error.message);
+  }
+ };
+
+ const handleCreateEvent = async (input: NewEventInput) => {
+  setSavingEvent(true);
+  try {
+   const created = await createEvent(input);
+   setEvents(previous => [...previous, created]);
+   setShowAddEventModal(false);
+   setDeviceSyncStatus(`Added "${created.title}" to your calendar.`);
+  } catch (error) {
+   setDeviceSyncStatus('Unable to add event: ' + error.message);
+  } finally {
+   setSavingEvent(false);
+  }
+ };
+
+ const handleDeleteEvent = async (event: CalendarEvent) => {
+  try {
+   await deleteEvent(event.id);
+   setEvents(previous => previous.filter(e => e.id !== event.id));
+   setViewEvent(null);
+  } catch (error) {
+   setDeviceSyncStatus('Unable to delete event: ' + error.message);
+  }
+ };
+
+ const handleUpdateEvent = async (input: Partial<NewEventInput>) => {
+  if (!viewEvent) return;
+  setSavingEvent(true);
+  try {
+   const updated = await updateEvent(viewEvent.id, input);
+   setEvents(previous => previous.map(e => e.id === updated.id ? updated : e));
+   setViewEvent(null);
+   setDeviceSyncStatus(`Updated "${updated.title}".`);
+  } catch (error) {
+   setDeviceSyncStatus('Unable to update event: ' + error.message);
+  } finally {
+   setSavingEvent(false);
+  }
+ };
+
+ const handleToggleJoinEvent = async (event: CalendarEvent, joining: boolean) => {
+  setJoiningEvent(true);
+  try {
+   const updated = joining ? await joinEvent(event.id) : await leaveEvent(event.id);
+   setViewEvent(updated);
+   if (joining) {
+    setEvents(previous => previous.some(e => e.id === updated.id) ? previous.map(e => e.id === updated.id ? updated : e) : [...previous, updated]);
    } else {
-    const durSec = s.durationUnit === 'min' ? s.durationVal * 60 : s.durationVal;
-    totalSec += durSec;
+    // Leaving may drop it off "my calendar" entirely if it no longer matches my home location.
+    getEvents().then(setEvents).catch(() => {});
    }
-  });
-  return Math.round(totalSec / 60) || 15;
+  } catch (error) {
+   setDeviceSyncStatus('Unable to update your RSVP: ' + error.message);
+  } finally {
+   setJoiningEvent(false);
+  }
  };
 
  const handleCreateWorkout = (e) => {
   e.preventDefault();
   if (!newWorkout.name.trim()) return;
 
-  let finalNotes = newWorkout.notes;
-  let finalDuration = newWorkout.duration_minutes;
-
-  if (structuredStepMode && workoutSteps.length > 0) {
-   finalNotes = buildNotesFromSteps(workoutSteps);
-   finalDuration = calculateTotalStepDurationMins(workoutSteps);
-  }
-
   apiFetch(API_BASE + '/workouts/', {
    method: 'POST',
    headers: { 'Content-Type': 'application/json' },
    body: JSON.stringify({
     ...newWorkout,
-    duration_minutes: finalDuration,
-    notes: finalNotes,
+    // Duration/intensity of a ride are derived from its steps on the server.
+    structure: isRideWorkout ? (newWorkout.structure || defaultStructure()) : null,
+    duration_minutes: newWorkout.workout_type === 'Rest' ? 0 : newWorkout.duration_minutes,
     athlete: athleteId
    })
   })
@@ -187,42 +267,57 @@ export default function CalendarPage({
      workout_type: 'Endurance',
      duration_minutes: 60,
      target_intensity: 0.68,
-     notes: ''
+     notes: '',
+     structure: defaultStructure(),
     });
-   });
- };
-
- const handleSyncBikeComputer = (deviceName, workoutId = null) => {
-  setDeviceSyncStatus(`Syncing with ${deviceName}…`);
-  apiFetch(API_BASE + '/sync-bike-computer/', {
-   method: 'POST',
-   headers: { 'Content-Type': 'application/json' },
-   body: JSON.stringify({ device: deviceName, workout_id: workoutId })
-  })
-   .then(r => r.json())
-   .then(d => {
-    setDeviceSyncStatus(`✅ ${d.message || `Synced to ${deviceName}`}`);
-    setTimeout(() => setDeviceSyncStatus(''), 4000);
    })
-   .catch(() => {
-    setDeviceSyncStatus(`❌ Failed to sync to ${deviceName}`);
-    setTimeout(() => setDeviceSyncStatus(''), 4000);
-   });
+   .catch(error => setDeviceSyncStatus('Unable to save workout: ' + error.message));
  };
 
- const handleDownloadWorkoutFile = (workoutId, format, workoutName) => {
-  const cleanName = (workoutName || 'Workout').replace(/\s+/g, '_');
-  const url = `${API_BASE}/export-workout/${workoutId}/?format=${format}`;
+ const handleDownloadWeekFit = async () => {
+  const days = weekDays(calendarDate);
+  setDeviceSyncStatus('Preparing FIT files…');
+  try {
+   const {exported, skipped} = await downloadWorkoutsFitZip(dateKey(days[0]), dateKey(days[6]));
+   setDeviceSyncStatus(`Downloaded ${exported} FIT workout file${exported === 1 ? '' : 's'} (not sent to any device or account).` +
+    (skipped ? ` ${skipped} workout${skipped === 1 ? '' : 's'} need structured steps first — see SKIPPED.txt in the zip.` : ''));
+  } catch (error) {
+   setDeviceSyncStatus('FIT export failed: ' + error.message);
+  }
+ };
 
-  if (format === 'zwo' || format === 'erg') {
-   const a = document.createElement('a');
-   a.href = url;
-   a.download = `${cleanName}.${format}`;
-   document.body.appendChild(a);
-   a.click();
-   document.body.removeChild(a);
-  } else {
-   window.open(url, '_blank');
+ const handleDownloadPlanFit = async (group) => {
+  setDeviceSyncStatus(`Preparing FIT files for ${group.name}…`);
+  try {
+   const {exported, skipped} = await downloadTrainingPlanFitZip(group.id);
+   setDeviceSyncStatus(`Downloaded ${exported} FIT workout file${exported === 1 ? '' : 's'} for ${group.name}.` +
+    (skipped ? ` ${skipped} need structured steps first — see SKIPPED.txt.` : ''));
+  } catch (error) {
+   setDeviceSyncStatus('FIT export failed: ' + error.message);
+  }
+ };
+
+
+ // Rides are always built from structured steps; Strength and Rest have no
+ // bike-computer workout, so they keep a duration/notes form.
+ const isStrengthWorkout = newWorkout.workout_type === 'Strength';
+ const isRideWorkout = !NON_RIDE_TYPES.includes(newWorkout.workout_type);
+
+ const handleSaveStructure = async () => {
+  if (!editingStructure) return;
+  try {
+   const updated = await apiFetch(`${API_BASE}/workouts/${editingStructure.workout.id}/`, {
+    method: 'PATCH',
+    headers: {'Content-Type': 'application/json'},
+    body: JSON.stringify({structure: editingStructure.structure}),
+   }).then(r => r.json());
+   setWorkouts(previous => previous.map(w => w.id === updated.id ? updated : w));
+   setExportModalWorkout(updated);
+   setEditingStructure(null);
+   setStructureVersion(v => v + 1);
+   setStructureError('');
+  } catch (error) {
+   setStructureError(error.message);
   }
  };
 
@@ -232,18 +327,18 @@ export default function CalendarPage({
     <div>
      <span className="kicker">Interactive Schedule & Device Sync</span>
      <h1>Training Calendar</h1>
-     <p>Plan workouts, export structured intervals, or sync directly to your Garmin Edge or Wahoo ELEMNT bike computer.</p>
+     <p>Plan workouts and download them as structured FIT workouts for your bike computer.</p>
     </div>
     <div style={{display:'flex', gap:'10px', alignItems:'center', flexWrap:'wrap'}}>
-     <button onClick={() => handleSyncBikeComputer('Garmin Edge')} style={{background:'#1d2636', border:'1px solid #252e3e', color:'#8ecbff', padding:'10px 14px', borderRadius:'10px', fontWeight:600, cursor:'pointer', display:'flex', alignItems:'center', gap:'6px'}}>
-      <Radio size={16}/> Sync Week to Garmin
-     </button>
-     <button onClick={() => handleSyncBikeComputer('Wahoo ELEMNT')} style={{background:'#1d2636', border:'1px solid #252e3e', color:'#ffb84d', padding:'10px 14px', borderRadius:'10px', fontWeight:600, cursor:'pointer', display:'flex', alignItems:'center', gap:'6px'}}>
-      <Smartphone size={16}/> Sync Week to Wahoo
+     <button onClick={handleDownloadWeekFit} title="Downloads a .zip of FIT workout files for this week, named by date. Nothing is sent to Garmin or Wahoo." style={{background:'#1d2636', border:'1px solid #252e3e', color:'#8ecbff', padding:'10px 14px', borderRadius:'10px', fontWeight:600, cursor:'pointer', display:'flex', alignItems:'center', gap:'6px'}}>
+      <Download size={16}/> Download Week (.FIT)
      </button>
      <button onClick={() => setShowPlanModal(true)} style={{background:'#171e2c', border:'1px solid #252e3e', color:'#f5f7fb', padding:'10px 14px', borderRadius:'10px', fontWeight:600, cursor:'pointer', display:'flex', alignItems:'center', gap:'6px'}}>
       <Sliders size={16}/> Apply Training Plan
      </button>
+     {EVENTS_ENABLED && <button onClick={() => setShowAddEventModal(true)} style={{background:'#171e2c', border:'1px solid #252e3e', color:'#f5f7fb', padding:'10px 14px', borderRadius:'10px', fontWeight:600, cursor:'pointer', display:'flex', alignItems:'center', gap:'6px'}}>
+      <CalendarPlus size={16}/> Add Event
+     </button>}
      <button onClick={() => {setNewWorkout(prev => ({...prev, scheduled_date: dateKey(calendarDate)})); setShowAddModal(true);}} style={{background:'#9cff78', color:'#0c1017', border:'none', padding:'10px 16px', borderRadius:'10px', fontWeight:700, cursor:'pointer', display:'flex', alignItems:'center', gap:'6px'}}>
       <Plus size={18}/> Schedule Workout
      </button>
@@ -256,9 +351,42 @@ export default function CalendarPage({
     </div>
    )}
 
-   <TrainingCalendar date={calendarDate} onDateChange={setCalendarDate} workouts={workouts}
+   <TrainingCalendar date={calendarDate} onDateChange={setCalendarDate} workouts={workouts} events={events}
     onAdd={date => {setNewWorkout(prev => ({...prev, scheduled_date: date})); setShowAddModal(true);}}
-    onOpen={setExportModalWorkout} onToggle={handleToggleWorkoutStatus} />
+    onOpen={setExportModalWorkout} onToggle={handleToggleWorkoutStatus} onReschedule={handleRescheduleWorkout}
+    onOpenEvent={setViewEvent} />
+
+   {/* Modal for adding a race/run/club event to this athlete's own calendar */}
+   {showAddEventModal && (
+    <div style={{position:'fixed', top:0, left:0, right:0, bottom:0, background:'rgba(0,0,0,0.8)', display:'flex', alignItems:'center', justifyContent:'center', zIndex:1000}}>
+     <div style={{background:'#121823', border:'1px solid #252e3e', borderRadius:'18px', padding:'28px', maxWidth:'480px', width:'100%'}}>
+      <div style={{display:'flex', justifyContent:'space-between', alignItems:'center', marginBottom:'16px'}}>
+       <div>
+        <h3 style={{margin:0, fontSize:'20px', color:'#f5f7fb'}}>Add Event</h3>
+        <small style={{color:'#828d9d'}}>A race, run, or club meetup on your own calendar.</small>
+       </div>
+       <button onClick={() => setShowAddEventModal(false)} style={{background:'transparent', border:'none', color:'#828d9d', cursor:'pointer'}}>
+        <XCircle size={20}/>
+       </button>
+      </div>
+      <EventForm onSave={handleCreateEvent} saving={savingEvent} />
+     </div>
+    </div>
+   )}
+
+   {viewEvent && (
+    <EventDetailModal
+     event={viewEvent}
+     canEdit={viewEvent.created_by === athleteId}
+     onClose={() => setViewEvent(null)}
+     onSave={handleUpdateEvent}
+     onDelete={() => handleDeleteEvent(viewEvent)}
+     saving={savingEvent}
+     onJoin={() => handleToggleJoinEvent(viewEvent, true)}
+     onLeave={() => handleToggleJoinEvent(viewEvent, false)}
+     joining={joiningEvent}
+    />
+   )}
 
    {/* Modal / Dialog for Scheduling New Workout */}
    {showAddModal && (
@@ -288,12 +416,9 @@ export default function CalendarPage({
            workout_type: tmpl.workout_type,
            duration_minutes: tmpl.duration_minutes,
            target_intensity: tmpl.target_intensity,
-           notes: tmpl.notes
+           notes: tmpl.notes,
+           structure: tmpl.structure || prev.structure,
           }));
-          if (tmpl.steps && tmpl.steps.length > 0) {
-           setWorkoutSteps(tmpl.steps);
-           setStructuredStepMode(true);
-          }
          }
         }}
         style={{width:'100%', background:'#121823', border:'1px solid #252e3e', color:'#8ecbff', padding:'8px 10px', borderRadius:'8px', outline:'none', fontSize:'13px', cursor:'pointer'}}>
@@ -333,7 +458,10 @@ export default function CalendarPage({
          <label style={{fontSize:'12px', color:'#828d9d', display:'block', marginBottom:'4px'}}>Workout Category</label>
          <select
           value={newWorkout.workout_type}
-          onChange={e => setNewWorkout({ ...newWorkout, workout_type: e.target.value })}
+          onChange={e => {
+           const value = e.target.value;
+           setNewWorkout({ ...newWorkout, workout_type: value });
+          }}
           style={{width:'100%', background:'#171e2c', border:'1px solid #252e3e', color:'#f5f7fb', padding:'10px 12px', borderRadius:'10px', outline:'none'}}>
           <option value="Endurance">Endurance (Z2)</option>
           <option value="Sweet Spot">Sweet Spot</option>
@@ -344,280 +472,60 @@ export default function CalendarPage({
           <option value="Durability">Durability</option>
           <option value="Repeatability">Repeatability</option>
           <option value="Tempo">Tempo</option>
+          <option value="Strength">Strength Training</option>
           <option value="Recovery">Recovery</option>
           <option value="Rest">Rest Day</option>
          </select>
         </div>
        </div>
 
-       {/* Mode Toggle: Visual Step Builder vs Free Text */}
-       <div style={{display:'flex', justifyContent:'space-between', alignItems:'center', background:'#171e2c', padding:'8px 12px', borderRadius:'10px', border:'1px solid #252e3e'}}>
-        <span style={{fontSize:'12px', color:'#828d9d', fontWeight:600}}>Workout Structure Mode:</span>
-        <div style={{display:'flex', gap:'6px'}}>
-         <button
-          type="button"
-          onClick={() => setStructuredStepMode(true)}
-          style={{background: structuredStepMode ? '#1d2636' : '#121823', color: structuredStepMode ? '#9cff78' : '#828d9d', border:'1px solid #252e3e', padding:'4px 10px', borderRadius:'6px', fontSize:'12px', cursor:'pointer', fontWeight:600}}>
-          🔨 Step Builder
-         </button>
-         <button
-          type="button"
-          onClick={() => setStructuredStepMode(false)}
-          style={{background: !structuredStepMode ? '#1d2636' : '#121823', color: !structuredStepMode ? '#8ecbff' : '#828d9d', border:'1px solid #252e3e', padding:'4px 10px', borderRadius:'6px', fontSize:'12px', cursor:'pointer', fontWeight:600}}>
-          📝 Text Notes
-         </button>
-        </div>
-       </div>
-
-       {/* Interactive Visual Step Builder */}
-       {structuredStepMode ? (
-        <div style={{background:'#171e2c', border:'1px solid #252e3e', padding:'16px', borderRadius:'14px', display:'flex', flexDirection:'column', gap:'12px'}}>
-         <div style={{display:'flex', justifyContent:'space-between', alignItems:'center'}}>
-          <strong style={{fontSize:'13px', color:'#8ecbff'}}>Structured Interval Steps ({workoutSteps.length} steps):</strong>
-          <span style={{fontSize:'12px', color:'#9cff78', fontWeight:700}}>Total: {calculateTotalStepDurationMins(workoutSteps)} mins</span>
-         </div>
-
-         <div style={{display:'flex', flexDirection:'column', gap:'10px'}}>
-          {workoutSteps.map((st, idx) => (
-           <div key={st.id} style={{background:'#121823', border:'1px solid #202837', padding:'12px', borderRadius:'10px', display:'flex', flexDirection:'column', gap:'8px'}}>
-            <div style={{display:'flex', justifyContent:'space-between', alignItems:'center'}}>
-             <span style={{fontSize:'11px', color:'#828d9d', fontWeight:700, textTransform:'uppercase'}}>Step {idx + 1}: {st.type.toUpperCase()}</span>
-             <button
-              type="button"
-              onClick={() => setWorkoutSteps(workoutSteps.filter(s => s.id !== st.id))}
-              style={{background:'transparent', border:'none', color:'#ff6b6b', cursor:'pointer', fontSize:'12px'}}>
-              Remove
-             </button>
-            </div>
-
-            {st.type === 'repeat' ? (
-             /* Repeat Step Controls e.g. 3x: 30 sec high cadence 105 rpm / 60 sec easy */
-             <div style={{display:'grid', gridTemplateColumns:'1fr 1fr 1fr', gap:'8px'}}>
-              <div>
-               <small style={{color:'#828d9d', fontSize:'10px', display:'block'}}>Repeats (x)</small>
-               <input
-                type="number"
-                min="1"
-                max="20"
-                value={st.reps}
-                onChange={e => {
-                 const val = Number(e.target.value);
-                 setWorkoutSteps(workoutSteps.map(s => s.id === st.id ? { ...s, reps: val } : s));
-                }}
-                style={{width:'100%', background:'#171e2c', border:'1px solid #252e3e', color:'#f5f7fb', padding:'6px 8px', borderRadius:'6px', fontSize:'12px'}}
-               />
-              </div>
-              <div>
-               <small style={{color:'#828d9d', fontSize:'10px', display:'block'}}>On Duration ({st.onDurationUnit})</small>
-               <input
-                type="number"
-                min="1"
-                value={st.onDurationVal}
-                onChange={e => {
-                 const val = Number(e.target.value);
-                 setWorkoutSteps(workoutSteps.map(s => s.id === st.id ? { ...s, onDurationVal: val } : s));
-                }}
-                style={{width:'100%', background:'#171e2c', border:'1px solid #252e3e', color:'#f5f7fb', padding:'6px 8px', borderRadius:'6px', fontSize:'12px'}}
-               />
-              </div>
-              <div>
-               <small style={{color:'#828d9d', fontSize:'10px', display:'block'}}>On Power (% FTP)</small>
-               <input
-                type="number"
-                min="50"
-                max="200"
-                value={st.onPwr}
-                onChange={e => {
-                 const val = Number(e.target.value);
-                 setWorkoutSteps(workoutSteps.map(s => s.id === st.id ? { ...s, onPwr: val } : s));
-                }}
-                style={{width:'100%', background:'#171e2c', border:'1px solid #252e3e', color:'#9cff78', padding:'6px 8px', borderRadius:'6px', fontSize:'12px'}}
-               />
-              </div>
-
-              <div>
-               <small style={{color:'#828d9d', fontSize:'10px', display:'block'}}>Target Cadence (RPM)</small>
-               <input
-                type="number"
-                placeholder="e.g. 105"
-                value={st.cadence || ''}
-                onChange={e => {
-                 const val = Number(e.target.value);
-                 setWorkoutSteps(workoutSteps.map(s => s.id === st.id ? { ...s, cadence: val } : s));
-                }}
-                style={{width:'100%', background:'#171e2c', border:'1px solid #252e3e', color:'#ffb84d', padding:'6px 8px', borderRadius:'6px', fontSize:'12px'}}
-               />
-              </div>
-              <div>
-               <small style={{color:'#828d9d', fontSize:'10px', display:'block'}}>Off Duration ({st.offDurationUnit})</small>
-               <input
-                type="number"
-                min="1"
-                value={st.offDurationVal}
-                onChange={e => {
-                 const val = Number(e.target.value);
-                 setWorkoutSteps(workoutSteps.map(s => s.id === st.id ? { ...s, offDurationVal: val } : s));
-                }}
-                style={{width:'100%', background:'#171e2c', border:'1px solid #252e3e', color:'#f5f7fb', padding:'6px 8px', borderRadius:'6px', fontSize:'12px'}}
-               />
-              </div>
-              <div>
-               <small style={{color:'#828d9d', fontSize:'10px', display:'block'}}>Off Power (% FTP)</small>
-               <input
-                type="number"
-                min="30"
-                max="100"
-                value={st.offPwr}
-                onChange={e => {
-                 const val = Number(e.target.value);
-                 setWorkoutSteps(workoutSteps.map(s => s.id === st.id ? { ...s, offPwr: val } : s));
-                }}
-                style={{width:'100%', background:'#171e2c', border:'1px solid #252e3e', color:'#828d9d', padding:'6px 8px', borderRadius:'6px', fontSize:'12px'}}
-               />
-              </div>
-             </div>
-            ) : st.type === 'ramp' ? (
-             /* Ramp Step Controls e.g. 3 min build 70 -> 85% */
-             <div style={{display:'grid', gridTemplateColumns:'1fr 1fr 1fr', gap:'8px'}}>
-              <div>
-               <small style={{color:'#828d9d', fontSize:'10px', display:'block'}}>Duration ({st.durationUnit})</small>
-               <input
-                type="number"
-                min="1"
-                value={st.durationVal}
-                onChange={e => {
-                 const val = Number(e.target.value);
-                 setWorkoutSteps(workoutSteps.map(s => s.id === st.id ? { ...s, durationVal: val } : s));
-                }}
-                style={{width:'100%', background:'#171e2c', border:'1px solid #252e3e', color:'#f5f7fb', padding:'6px 8px', borderRadius:'6px', fontSize:'12px'}}
-               />
-              </div>
-              <div>
-               <small style={{color:'#828d9d', fontSize:'10px', display:'block'}}>Start Power (% FTP)</small>
-               <input
-                type="number"
-                min="30"
-                max="150"
-                value={st.pwrLow}
-                onChange={e => {
-                 const val = Number(e.target.value);
-                 setWorkoutSteps(workoutSteps.map(s => s.id === st.id ? { ...s, pwrLow: val } : s));
-                }}
-                style={{width:'100%', background:'#171e2c', border:'1px solid #252e3e', color:'#ffb84d', padding:'6px 8px', borderRadius:'6px', fontSize:'12px'}}
-               />
-              </div>
-              <div>
-               <small style={{color:'#828d9d', fontSize:'10px', display:'block'}}>End Power (% FTP)</small>
-               <input
-                type="number"
-                min="30"
-                max="180"
-                value={st.pwrHigh}
-                onChange={e => {
-                 const val = Number(e.target.value);
-                 setWorkoutSteps(workoutSteps.map(s => s.id === st.id ? { ...s, pwrHigh: val } : s));
-                }}
-                style={{width:'100%', background:'#171e2c', border:'1px solid #252e3e', color:'#9cff78', padding:'6px 8px', borderRadius:'6px', fontSize:'12px'}}
-               />
-              </div>
-             </div>
-            ) : (
-             /* Steady / Warmup / Cooldown Step Controls */
-             <div style={{display:'grid', gridTemplateColumns:'1fr 1fr 1fr', gap:'8px'}}>
-              <div>
-               <small style={{color:'#828d9d', fontSize:'10px', display:'block'}}>Duration ({st.durationUnit})</small>
-               <input
-                type="number"
-                min="1"
-                value={st.durationVal}
-                onChange={e => {
-                 const val = Number(e.target.value);
-                 setWorkoutSteps(workoutSteps.map(s => s.id === st.id ? { ...s, durationVal: val } : s));
-                }}
-                style={{width:'100%', background:'#171e2c', border:'1px solid #252e3e', color:'#f5f7fb', padding:'6px 8px', borderRadius:'6px', fontSize:'12px'}}
-               />
-              </div>
-              <div>
-               <small style={{color:'#828d9d', fontSize:'10px', display:'block'}}>Target Power Range (% FTP)</small>
-               <div style={{display:'flex', gap:'4px', alignItems:'center'}}>
-                <input
-                 type="number"
-                 min="30"
-                 max="200"
-                 value={st.pwrLow}
-                 onChange={e => {
-                  const val = Number(e.target.value);
-                  setWorkoutSteps(workoutSteps.map(s => s.id === st.id ? { ...s, pwrLow: val } : s));
-                 }}
-                 style={{width:'100%', background:'#171e2c', border:'1px solid #252e3e', color:'#8ecbff', padding:'6px 8px', borderRadius:'6px', fontSize:'12px'}}
-                />
-                <span style={{color:'#828d9d'}}>-</span>
-                <input
-                 type="number"
-                 min="30"
-                 max="200"
-                 value={st.pwrHigh || st.pwrLow}
-                 onChange={e => {
-                  const val = Number(e.target.value);
-                  setWorkoutSteps(workoutSteps.map(s => s.id === st.id ? { ...s, pwrHigh: val } : s));
-                 }}
-                 style={{width:'100%', background:'#171e2c', border:'1px solid #252e3e', color:'#8ecbff', padding:'6px 8px', borderRadius:'6px', fontSize:'12px'}}
-                />
-               </div>
-              </div>
-              <div>
-               <small style={{color:'#828d9d', fontSize:'10px', display:'block'}}>Step Label / Description</small>
-               <input
-                type="text"
-                placeholder="e.g. Z2 Warmup / Easy"
-                value={st.label}
-                onChange={e => {
-                 const val = e.target.value;
-                 setWorkoutSteps(workoutSteps.map(s => s.id === st.id ? { ...s, label: val } : s));
-                }}
-                style={{width:'100%', background:'#171e2c', border:'1px solid #252e3e', color:'#f5f7fb', padding:'6px 8px', borderRadius:'6px', fontSize:'12px'}}
-               />
-              </div>
-             </div>
-            )}
-           </div>
-          ))}
-         </div>
-
-         {/* Add Step Action Buttons */}
-         <div style={{display:'flex', gap:'8px', marginTop:'6px', flexWrap:'wrap'}}>
-          <button
-           type="button"
-           onClick={() => setWorkoutSteps([...workoutSteps, { id: Date.now(), type: 'steady', durationVal: 5, durationUnit: 'min', label: 'Z2 Steady', pwrLow: 65, pwrHigh: 75, cadence: '' }])}
-           style={{background:'#121823', border:'1px solid #252e3e', color:'#8ecbff', padding:'6px 12px', borderRadius:'8px', fontSize:'12px', cursor:'pointer', fontWeight:600}}>
-           + Add Steady Step
-          </button>
-          <button
-           type="button"
-           onClick={() => setWorkoutSteps([...workoutSteps, { id: Date.now(), type: 'ramp', durationVal: 3, durationUnit: 'min', label: 'Build Ramp', pwrLow: 70, pwrHigh: 90, cadence: '' }])}
-           style={{background:'#121823', border:'1px solid #252e3e', color:'#ffb84d', padding:'6px 12px', borderRadius:'8px', fontSize:'12px', cursor:'pointer', fontWeight:600}}>
-           + Add Build / Ramp
-          </button>
-          <button
-           type="button"
-           onClick={() => setWorkoutSteps([...workoutSteps, { id: Date.now(), type: 'repeat', reps: 3, onDurationVal: 30, onDurationUnit: 'sec', onLabel: 'High Cadence', onPwr: 110, cadence: 105, offDurationVal: 60, offDurationUnit: 'sec', offLabel: 'Easy', offPwr: 55 }])}
-           style={{background:'#121823', border:'1px solid #252e3e', color:'#ff7070', padding:'6px 12px', borderRadius:'8px', fontSize:'12px', cursor:'pointer', fontWeight:600}}>
-           + Add Repeat Set (e.g. 3x)
-          </button>
-         </div>
-        </div>
-       ) : (
+       {isRideWorkout ? (
         <div>
-         <label style={{fontSize:'12px', color:'#828d9d', display:'block', marginBottom:'4px'}}>Free Text Interval Structure</label>
-         <textarea
-          rows={5}
-          placeholder={`10 min Z2 55-70% FTP\n3 min build 70 -> 85%\n3x: 30 sec high cadence 105 rpm / 60 sec easy\n2 min easy`}
-          value={newWorkout.notes}
-          onChange={e => setNewWorkout({ ...newWorkout, notes: e.target.value })}
-          style={{width:'100%', background:'#171e2c', border:'1px solid #252e3e', color:'#8ecbff', padding:'10px 12px', borderRadius:'10px', outline:'none', resize:'none', fontFamily:'monospace', fontSize:'13px', lineHeight:'1.5'}}
+         <label style={{fontSize:'12px', color:'#828d9d', display:'block', marginBottom:'6px'}}>Workout steps</label>
+         <StructuredWorkoutEditor
+          value={newWorkout.structure || defaultStructure()}
+          onChange={structure => setNewWorkout({...newWorkout, structure})}
          />
         </div>
+       ) : (
+        <div style={{display:'grid', gridTemplateColumns: isStrengthWorkout ? '1fr 1fr' : '1fr', gap:'12px'}}>
+         <div>
+          <label style={{fontSize:'12px', color:'#828d9d', display:'block', marginBottom:'4px'}}>Duration (minutes)</label>
+          <input
+           type="number"
+           min={0}
+           max={240}
+           value={newWorkout.duration_minutes}
+           onChange={e => setNewWorkout({ ...newWorkout, duration_minutes: Number(e.target.value) })}
+           style={{width:'100%', background:'#171e2c', border:'1px solid #252e3e', color:'#f5f7fb', padding:'10px 12px', borderRadius:'10px', outline:'none'}}
+          />
+         </div>
+         {isStrengthWorkout && (
+          <div>
+           <label style={{fontSize:'12px', color:'#828d9d', display:'block', marginBottom:'4px'}}>Effort (RPE 1-10)</label>
+           <input
+            type="number"
+            min={0}
+            max={10}
+            value={Math.round(newWorkout.target_intensity * 10)}
+            onChange={e => setNewWorkout({ ...newWorkout, target_intensity: Number(e.target.value) / 10 })}
+            style={{width:'100%', background:'#171e2c', border:'1px solid #252e3e', color:'#f5f7fb', padding:'10px 12px', borderRadius:'10px', outline:'none'}}
+           />
+          </div>
+         )}
+        </div>
        )}
+
+       <div>
+        <label style={{fontSize:'12px', color:'#828d9d', display:'block', marginBottom:'4px'}}>{isStrengthWorkout ? 'Exercises (sets x reps, load)' : 'Coach notes (optional)'}</label>
+        <textarea
+         rows={isStrengthWorkout ? 5 : 3}
+         placeholder={isStrengthWorkout ? `Back Squat 4x6 @ 70kg\nRomanian Deadlift 3x8\nPlank 3x45s` : 'Purpose of the session, fuelling, terrain…'}
+         value={newWorkout.notes}
+         onChange={e => setNewWorkout({ ...newWorkout, notes: e.target.value })}
+         style={{width:'100%', background:'#171e2c', border:'1px solid #252e3e', color:'#c7cedb', padding:'10px 12px', borderRadius:'10px', outline:'none', resize:'vertical', fontFamily:'inherit', fontSize:'13px', lineHeight:'1.5'}}
+        />
+       </div>
 
        <div style={{display:'flex', gap:'10px', justifyContent:'flex-end', marginTop:'10px'}}>
         <button type="button" onClick={() => setShowAddModal(false)} style={{background:'transparent', border:'1px solid #252e3e', color:'#828d9d', padding:'10px 16px', borderRadius:'10px', cursor:'pointer'}}>
@@ -635,32 +543,53 @@ export default function CalendarPage({
    {/* Modal / Dialog for Applying Structured Multi-Week Bike Training Plan */}
    {showPlanModal && (
     <div style={{position:'fixed', top:0, left:0, right:0, bottom:0, background:'rgba(0,0,0,0.75)', display:'flex', alignItems:'center', justifyContent:'center', zIndex:1000}}>
-     <div style={{background:'#121823', border:'1px solid #252e3e', borderRadius:'18px', padding:'28px', maxWidth:'520px', width:'100%'}}>
+     <div style={{background:'#121823', border:'1px solid #252e3e', borderRadius:'18px', padding:'28px', maxWidth:'560px', width:'100%'}}>
       <div style={{display:'flex', justifyContent:'space-between', alignItems:'center', marginBottom:'16px'}}>
        <div>
-        <h3 style={{margin:0, fontSize:'20px', color:'#f5f7fb'}}>Apply Bike Training Plan</h3>
-        <small style={{color:'#828d9d'}}>Select a structured plan to auto-populate onto your calendar week.</small>
+        <h3 style={{margin:0, fontSize:'20px', color:'#f5f7fb'}}>Apply Training Plan</h3>
+        <small style={{color:'#828d9d'}}>Select a structured plan to auto-populate onto your calendar week, or build your own.</small>
        </div>
        <button onClick={() => setShowPlanModal(false)} style={{background:'transparent', border:'none', color:'#828d9d', cursor:'pointer'}}>
         <XCircle size={20}/>
        </button>
       </div>
 
-      <div style={{display:'flex', flexDirection:'column', gap:'14px', marginTop:'20px'}}>
+      <button
+       onClick={() => setShowCreatePlanModal(true)}
+       style={{background:'transparent', border:'1px dashed #35435a', color:'#9cacc0', padding:'10px', borderRadius:'10px', fontSize:'13px', cursor:'pointer', width:'100%', marginTop:'6px'}}>
+       + Create your own plan
+      </button>
+
+      <div style={{display:'flex', flexDirection:'column', gap:'14px', marginTop:'16px', maxHeight:'50vh', overflowY:'auto'}}>
        {templateGroups.map((group, i) => {
         const accent = i % 2 === 0 ? '#ff7070' : '#8ecbff';
         const sessionCount = group.items.filter(item => item.duration_minutes > 0).length;
         const estimatedTss = Math.round(group.items.reduce((sum, item) => sum + (item.duration_minutes / 60) * (item.target_intensity ** 2) * 100, 0));
         return (
-         <div key={group.id} style={{background:'#171e2c', border:'1px solid #252e3e', borderRadius:'14px', padding:'18px', display:'flex', justifyContent:'space-between', alignItems:'center'}}>
-          <div>
+         <div key={group.id} style={{background:'#171e2c', border:'1px solid #252e3e', borderRadius:'14px', padding:'18px', display:'flex', justifyContent:'space-between', alignItems:'flex-start', gap:'12px'}}>
+          <div style={{flex:1, minWidth:0}}>
            <strong style={{fontSize:'16px', color:accent, display:'block'}}>{group.name}</strong>
+           {!group.created_by && <span style={{fontSize:'10px', textTransform:'uppercase', color:'#828d9d', border:'1px solid #252e3e', padding:'2px 6px', borderRadius:'4px'}}>Built-in</span>}
            <small style={{color:'#828d9d', display:'block', marginTop:'2px'}}>{group.description}</small>
            <span style={{fontSize:'11px', color:'#8ecbff', marginTop:'6px', display:'inline-block'}}>{sessionCount} Scheduled Sessions • ~{estimatedTss} TSS</span>
+           <PlanOverview items={group.items}/>
           </div>
-          <button onClick={() => handleApplyTrainingPlan(group.key)} style={{background:accent, color:'#0c1017', border:'none', padding:'8px 14px', borderRadius:'10px', fontWeight:700, cursor:'pointer', whiteSpace:'nowrap'}}>
-           Apply Plan
-          </button>
+          <div style={{display:'flex', gap:'8px', alignItems:'center', flexShrink:0}}>
+           {group.created_by ? (
+            <button
+             onClick={() => handleDeleteTrainingPlan(group)}
+             title="Delete this plan"
+             style={{background:'transparent', border:'1px solid #252e3e', color:'#ff7070', padding:'8px', borderRadius:'8px', cursor:'pointer', display:'flex'}}>
+             <Trash2 size={14}/>
+            </button>
+           ) : null}
+           <button onClick={() => handleDownloadPlanFit(group)} title="Download this plan as a .zip of FIT workout files (named by plan day)" style={{background:'transparent', border:'1px solid #252e3e', color:'#8ecbff', padding:'8px', borderRadius:'8px', cursor:'pointer', display:'flex'}}>
+            <Download size={14}/>
+           </button>
+           <button onClick={() => handleApplyTrainingPlan(group.key)} style={{background:accent, color:'#0c1017', border:'none', padding:'8px 14px', borderRadius:'10px', fontWeight:700, cursor:'pointer', whiteSpace:'nowrap'}}>
+            Apply Plan
+           </button>
+          </div>
          </div>
         );
        })}
@@ -675,10 +604,33 @@ export default function CalendarPage({
     </div>
    )}
 
+   {/* Modal for building the athlete's own multi-day training plan */}
+   {showCreatePlanModal && (
+    <div style={{position:'fixed', top:0, left:0, right:0, bottom:0, background:'rgba(0,0,0,0.85)', display:'flex', alignItems:'center', justifyContent:'center', zIndex:1100, padding:'20px'}}>
+     <div style={{background:'#121823', border:'1px solid #252e3e', borderRadius:'18px', padding:'28px', maxWidth:'720px', width:'100%', maxHeight:'90vh', overflowY:'auto'}}>
+      <div style={{display:'flex', justifyContent:'space-between', alignItems:'center', marginBottom:'16px'}}>
+       <div>
+        <h3 style={{margin:0, fontSize:'20px', color:'#f5f7fb'}}>Create Your Own Training Plan</h3>
+        <small style={{color:'#828d9d'}}>Build a multi-day plan you can apply to any week on your calendar.</small>
+       </div>
+       <button onClick={() => setShowCreatePlanModal(false)} style={{background:'transparent', border:'none', color:'#828d9d', cursor:'pointer'}}>
+        <XCircle size={22}/>
+       </button>
+      </div>
+      <TrainingPlanBuilder
+       onSave={handleCreateTrainingPlan}
+       saving={savingPlan}
+       namePlaceholder="e.g. Off-Season Strength Block"
+       submitLabel="Save Plan"
+      />
+     </div>
+    </div>
+   )}
+
    {/* Modal for Workout Details & Bike Computer Export / Sync */}
    {exportModalWorkout && (
-    <div style={{position:'fixed', top:0, left:0, right:0, bottom:0, background:'rgba(0,0,0,0.75)', display:'flex', alignItems:'center', justifyContent:'center', zIndex:1000}}>
-     <div style={{background:'#121823', border:'1px solid #252e3e', borderRadius:'18px', padding:'28px', maxWidth:'520px', width:'100%'}}>
+    <div style={{position:'fixed', top:0, left:0, right:0, bottom:0, background:'rgba(0,0,0,0.75)', display:'flex', alignItems:'center', justifyContent:'center', zIndex:1000, padding:'16px'}}>
+     <div style={{background:'#121823', border:'1px solid #252e3e', borderRadius:'18px', padding:'28px', maxWidth:'680px', width:'100%', maxHeight:'92vh', overflowY:'auto'}}>
       <div style={{display:'flex', justifyContent:'space-between', alignItems:'center', marginBottom:'16px'}}>
        <div>
         <span className="kicker">{exportModalWorkout.workout_type} Session</span>
@@ -695,46 +647,37 @@ export default function CalendarPage({
         <strong style={{fontSize:'18px', color:'#f5f7fb'}}>{exportModalWorkout.duration_minutes} mins</strong>
        </div>
        <div>
-        <small style={{color:'#828d9d', display:'block', fontSize:'11px', textTransform:'uppercase'}}>Target Intensity</small>
-        <strong style={{fontSize:'18px', color:'#9cff78'}}>{Math.round((exportModalWorkout.target_intensity || 0.65) * 100)}% FTP</strong>
+        <small style={{color:'#828d9d', display:'block', fontSize:'11px', textTransform:'uppercase'}}>{exportModalWorkout.workout_type === 'Strength' ? 'Effort' : 'Target Intensity'}</small>
+        <strong style={{fontSize:'18px', color:'#9cff78'}}>
+         {exportModalWorkout.workout_type === 'Strength'
+          ? `${Math.round((exportModalWorkout.target_intensity || 0) * 10)} / 10 RPE`
+          : `${Math.round((exportModalWorkout.target_intensity || 0.65) * 100)}% FTP`}
+        </strong>
        </div>
       </div>
 
-      {/* Structured Interval Step Notes */}
-      <div style={{background:'#171e2c', border:'1px solid #252e3e', padding:'14px', borderRadius:'12px', marginBottom:'18px'}}>
-       <span style={{fontSize:'11px', color:'#828d9d', textTransform:'uppercase', fontWeight:700, display:'block', marginBottom:'6px'}}>⚡ Structured Interval Steps:</span>
-       <pre style={{margin:0, fontFamily:'monospace', fontSize:'13px', color:'#8ecbff', whiteSpace:'pre-wrap', wordBreak:'break-word', lineHeight:'1.5'}}>
-        {exportModalWorkout.notes || '15 min Z2 Warmup\n30 min Main Set\n15 min Cooldown'}
-       </pre>
-      </div>
+      {exportModalWorkout.notes && (
+       <div style={{background:'#171e2c', border:'1px solid #252e3e', padding:'14px', borderRadius:'12px', marginBottom:'18px'}}>
+        <span style={{fontSize:'11px', color:'#828d9d', textTransform:'uppercase', fontWeight:700, display:'block', marginBottom:'6px'}}>
+         {exportModalWorkout.workout_type === 'Strength' ? 'Exercises' : 'Coach notes'}
+        </span>
+        <p style={{margin:0, fontSize:'13px', color:'#c7cedb', whiteSpace:'pre-wrap', wordBreak:'break-word', lineHeight:'1.5'}}>{exportModalWorkout.notes}</p>
+       </div>
+      )}
 
-      {/* Bike Computer Export Actions */}
-      <span style={{fontSize:'11px', color:'#828d9d', textTransform:'uppercase', fontWeight:700, display:'block', marginBottom:'8px'}}>🚴 Export to Bike Computer or Smart Trainer:</span>
-      <div style={{display:'grid', gridTemplateColumns:'1fr 1fr', gap:'10px', marginBottom:'16px'}}>
-       <button
-        onClick={() => handleDownloadWorkoutFile(exportModalWorkout.id, 'zwo', exportModalWorkout.name)}
-        style={{background:'#1d2636', border:'1px solid #252e3e', color:'#9cff78', padding:'12px', borderRadius:'10px', fontWeight:600, cursor:'pointer', display:'flex', alignItems:'center', justifyContent:'center', gap:'6px', fontSize:'13px'}}>
-        <Download size={16}/> Download .ZWO
-       </button>
-       <button
-        onClick={() => handleDownloadWorkoutFile(exportModalWorkout.id, 'erg', exportModalWorkout.name)}
-        style={{background:'#1d2636', border:'1px solid #252e3e', color:'#8ecbff', padding:'12px', borderRadius:'10px', fontWeight:600, cursor:'pointer', display:'flex', alignItems:'center', justifyContent:'center', gap:'6px', fontSize:'13px'}}>
-        <Download size={16}/> Download .ERG
-       </button>
-      </div>
-
-      <div style={{display:'grid', gridTemplateColumns:'1fr 1fr', gap:'10px', marginBottom:'20px'}}>
-       <button
-        onClick={() => handleSyncBikeComputer('Garmin Edge', exportModalWorkout.id)}
-        style={{background:'#171e2c', border:'1px solid #252e3e', color:'#f5f7fb', padding:'10px', borderRadius:'10px', fontSize:'12px', cursor:'pointer', display:'flex', alignItems:'center', justifyContent:'center', gap:'6px'}}>
-        <Radio size={15} style={{color:'#8ecbff'}}/> Sync to Garmin Edge
-       </button>
-       <button
-        onClick={() => handleSyncBikeComputer('Wahoo ELEMNT', exportModalWorkout.id)}
-        style={{background:'#171e2c', border:'1px solid #252e3e', color:'#f5f7fb', padding:'10px', borderRadius:'10px', fontSize:'12px', cursor:'pointer', display:'flex', alignItems:'center', justifyContent:'center', gap:'6px'}}>
-        <Smartphone size={15} style={{color:'#ffb84d'}}/> Sync to Wahoo
-       </button>
-      </div>
+      {!NON_RIDE_TYPES.includes(exportModalWorkout.workout_type) && (editingStructure ? (
+       <div style={{background:'#171e2c', border:'1px solid #252e3e', padding:'14px', borderRadius:'12px', marginBottom:'18px'}}>
+        <StructuredWorkoutEditor value={editingStructure.structure} onChange={structure => setEditingStructure({...editingStructure, structure})}/>
+        {structureError && <p role="alert" style={{color:'#ff9090', fontSize:'12px', margin:'8px 0 0'}}>{structureError}</p>}
+        <div style={{display:'flex', gap:'8px', justifyContent:'flex-end', marginTop:'10px'}}>
+         <button type="button" onClick={() => { setEditingStructure(null); setStructureError(''); }} style={{background:'transparent', border:'1px solid #252e3e', color:'#828d9d', padding:'8px 14px', borderRadius:'10px', cursor:'pointer', fontSize:'12px'}}>Cancel</button>
+         <button type="button" onClick={handleSaveStructure} style={{background:'#9cff78', color:'#0c1017', border:'none', padding:'8px 14px', borderRadius:'10px', fontWeight:700, cursor:'pointer', fontSize:'12px'}}>Save steps</button>
+        </div>
+       </div>
+      ) : (
+       <BikeComputerPanel key={`${exportModalWorkout.id}-${structureVersion}`} workoutId={exportModalWorkout.id}
+        onEdit={structure => setEditingStructure({workout: exportModalWorkout, structure: structure || defaultStructure()})}/>
+      ))}
 
       <div style={{display:'flex', justifyContent:'space-between', alignItems:'center', paddingTop:'12px', borderTop:'1px solid #252e3e'}}>
        <div style={{display:'flex', gap:'8px'}}>

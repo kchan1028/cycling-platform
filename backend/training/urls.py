@@ -16,21 +16,39 @@ from training.views import (
     strava_status,
     strava_sync,
     strava_webhook,
-    sync_bike_computer,
     upload_fit,
 )
+from training.views.device_export import export_training_plan_fit, export_workouts_fit, workout_device
+from training.views.public_tools import public_fit_workout
 from training.views.challenges import challenges, leaderboard, registration
 from training.views.trends import performance_trends
-from training.views.workout_templates import WorkoutTemplateGroupViewSet, WorkoutTemplateViewSet
+from training.views.workout_templates import (
+    WorkoutTemplateGroupViewSet,
+    WorkoutTemplateViewSet,
+    delete_my_template,
+    my_templates,
+)
 from training.views.coach import (
     assign_training_plan,
     coach_templates,
     coached_athlete_workouts,
+    coach_invitations,
     coached_athletes,
+    my_coach_link,
+    my_coaches,
     delete_coach_draft_workout,
     delete_coach_template,
     publish_draft_workouts,
     remove_coached_athlete,
+)
+from training.views.events import (
+    announcement_detail,
+    announcements,
+    assign_event,
+    discover_events,
+    event_detail,
+    event_join,
+    events,
 )
 
 r=DefaultRouter(); r.register('athletes',AthleteViewSet); r.register('activities',ActivityViewSet); r.register('workouts',WorkoutViewSet); r.register('states',DailyStateViewSet)
@@ -41,7 +59,10 @@ urlpatterns=[
     path('challenges/<int:challenge_id>/leaderboard/', leaderboard),
     path('auth/session/', session),
     path('export-workout/<int:workout_id>/',export_workout),
-    path('sync-bike-computer/',sync_bike_computer),
+    path('workouts/export-fit/',export_workouts_fit),
+    path('public/fit-workout/',public_fit_workout),
+    path('workouts/<int:workout_id>/device/',workout_device),
+    path('training-plans/<int:group_id>/export-fit/',export_training_plan_fit),
     path('',include(r.urls)),
     path('dashboard/',dashboard),
     path('performance/',performance_metrics),
@@ -54,6 +75,9 @@ urlpatterns=[
     path('strava/disconnect/',strava_disconnect),
     path('strava/webhook/',strava_webhook),
     path('coach/athletes/',coached_athletes),
+    path('coach/invitations/',coach_invitations),
+    path('my-coaches/',my_coaches),
+    path('my-coaches/<int:link_id>/',my_coach_link),
     path('coach/athletes/<int:athlete_id>/',remove_coached_athlete),
     path('coach/athletes/<int:athlete_id>/workouts/',coached_athlete_workouts),
     path('coach/athletes/<int:athlete_id>/workouts/<int:workout_id>/',delete_coach_draft_workout),
@@ -61,4 +85,13 @@ urlpatterns=[
     path('coach/athletes/<int:athlete_id>/publish-drafts/',publish_draft_workouts),
     path('coach/templates/',coach_templates),
     path('coach/templates/<int:group_id>/',delete_coach_template),
+    path('training-plans/',my_templates),
+    path('training-plans/<int:group_id>/',delete_my_template),
+    path('events/',events),
+    path('events/discover/',discover_events),
+    path('events/<int:event_id>/',event_detail),
+    path('events/<int:event_id>/join/',event_join),
+    path('coach/athletes/<int:athlete_id>/events/',assign_event),
+    path('admin/announcements/',announcements),
+    path('admin/announcements/<int:event_id>/',announcement_detail),
 ]

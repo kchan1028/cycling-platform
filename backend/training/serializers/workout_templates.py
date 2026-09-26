@@ -7,13 +7,13 @@ from training.models import WorkoutTemplate, WorkoutTemplateGroup, WorkoutTempla
 class WorkoutTemplateSerializer(serializers.ModelSerializer):
     class Meta:
         model = WorkoutTemplate
-        fields = ['id', 'title', 'workout_type', 'duration_minutes', 'target_intensity', 'notes', 'steps']
+        fields = ['id', 'title', 'workout_type', 'duration_minutes', 'target_intensity', 'notes', 'structure']
 
 
 class WorkoutTemplateGroupItemSerializer(serializers.ModelSerializer):
     class Meta:
         model = WorkoutTemplateGroupItem
-        fields = ['id', 'day_offset', 'title', 'workout_type', 'duration_minutes', 'target_intensity', 'notes', 'steps']
+        fields = ['id', 'day_offset', 'title', 'workout_type', 'duration_minutes', 'target_intensity', 'notes', 'structure']
 
 
 class WorkoutTemplateGroupSerializer(serializers.ModelSerializer):

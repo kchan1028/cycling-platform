@@ -1,16 +1,27 @@
 import os
 from pathlib import Path
 
+import dj_database_url
+from django.core.exceptions import ImproperlyConfigured
+
 BASE_DIR=Path(__file__).resolve().parent.parent
 SECRET_KEY='dev-only-change-me'
-DEBUG=True
+# Off unless explicitly enabled: the debug error page shows the process
+# environment, which includes DATABASE_URL.
+DEBUG=os.environ.get('DJANGO_DEBUG', 'false').lower()=='true'
 ALLOWED_HOSTS=['*']
 INSTALLED_APPS=['django.contrib.contenttypes','django.contrib.auth','django.contrib.sessions','django.contrib.messages','django.contrib.staticfiles','corsheaders','rest_framework','training']
 MIDDLEWARE=['corsheaders.middleware.CorsMiddleware','django.middleware.security.SecurityMiddleware','django.contrib.sessions.middleware.SessionMiddleware','django.middleware.common.CommonMiddleware','django.middleware.csrf.CsrfViewMiddleware','django.contrib.auth.middleware.AuthenticationMiddleware','django.contrib.messages.middleware.MessageMiddleware']
 ROOT_URLCONF='core.urls'
-DATABASES={'default':{'ENGINE':'django.db.backends.sqlite3','NAME':BASE_DIR/'db.sqlite3'}}
+# PostgreSQL everywhere (Supabase in production, the docker-compose `db`
+# service locally). Supabase URLs should end in ?sslmode=require.
+if not os.environ.get('DATABASE_URL'):
+    raise ImproperlyConfigured('DATABASE_URL is not set. See .env.example.')
+DATABASES={'default':dj_database_url.config(conn_max_age=60, conn_health_checks=True)}
 CORS_ALLOWED_ORIGINS=[os.environ.get('FRONTEND_URL', 'http://localhost:5173')]
 CORS_ALLOW_CREDENTIALS=True
+# Lets the frontend read download filenames and export counts.
+CORS_EXPOSE_HEADERS=['Content-Disposition','X-Exported-Count','X-Skipped-Count']
 CSRF_TRUSTED_ORIGINS=CORS_ALLOWED_ORIGINS
 FRONTEND_URL=CORS_ALLOWED_ORIGINS[0]
 STATIC_URL='static/'

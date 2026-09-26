@@ -4,6 +4,7 @@ from rest_framework import serializers
 from training.models import Activity, Athlete, Challenge, DailyState, Workout
 from training.services.category import estimate_category
 from training.services.gamification import TRACKS
+from training.services.workout_structure import StructureError, summary, validate_structure
 
 
 class AthleteSerializer(serializers.ModelSerializer):
@@ -18,7 +19,7 @@ class AthleteSerializer(serializers.ModelSerializer):
 
     class Meta:
         model=Athlete
-        fields=['id','name','role','gender','performance_data_confirmed','category_estimate','ftp','weight_kg','weekly_hours','primary_goal','a_race_date','strava_athlete_id','strava_token_expires_at']
+        fields=['id','name','role','gender','performance_data_confirmed','category_estimate','ftp','weight_kg','weekly_hours','primary_goal','a_race_date','home_location','strava_athlete_id','strava_token_expires_at']
         read_only_fields=['role','strava_athlete_id','strava_token_expires_at']
 class ActivitySerializer(serializers.ModelSerializer):
     class Meta:
@@ -32,6 +33,33 @@ class WorkoutSerializer(serializers.ModelSerializer):
         # is_draft is only ever set by the coach-assignment/publish flow (training.views.coach),
         # never directly by the athlete's own create/update requests.
         read_only_fields=['athlete', 'completion_confirmed', 'is_draft']
+
+    def validate_structure(self, value):
+        return clean_structure(value)
+
+    def validate(self, attrs):
+        return apply_structure_summary(attrs)
+
+
+def clean_structure(value):
+    """Validates a client-supplied canonical structure (None clears it)."""
+    if value is None:
+        return None
+    try:
+        return validate_structure(value)
+    except StructureError as exc:
+        raise serializers.ValidationError(str(exc))
+
+
+def apply_structure_summary(attrs):
+    """Duration/intensity follow the structured steps instead of being entered separately."""
+    if attrs.get('structure'):
+        minutes, intensity = summary(attrs['structure'])
+        if minutes is not None:
+            attrs['duration_minutes'] = minutes
+        if intensity is not None:
+            attrs['target_intensity'] = intensity
+    return attrs
 class DailyStateSerializer(serializers.ModelSerializer):
     class Meta:
         model=DailyState

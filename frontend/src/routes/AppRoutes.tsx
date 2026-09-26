@@ -3,6 +3,7 @@ import {Routes, Route, Navigate, useNavigate} from 'react-router-dom';
 import type {Athlete, Dashboard, Performance, Ride, Workout} from '../types/types';
 import type {WorkoutScheduler} from '../hooks/useWorkoutScheduler';
 import {dateKey} from '../utils/calendarDates';
+import {defaultStructure} from '../components/workout/StructuredWorkoutEditor';
 import Profile from '../pages/Profile';
 import Today from '../pages/Today';
 import Activities from '../pages/Activities';
@@ -15,6 +16,9 @@ import Coach from '../pages/Coach';
 import Coaching from '../pages/Coaching';
 import CoachingTemplates from '../pages/CoachingTemplates';
 import CoachAthleteCalendar from '../pages/CoachAthleteCalendar';
+import AdminAnnouncements from '../pages/AdminAnnouncements';
+import DiscoverEvents from '../pages/DiscoverEvents';
+import {AI_COACH_ENABLED, CHALLENGES_ENABLED, EVENTS_ENABLED} from '../features';
 
 interface StravaStatus {connected: boolean; loading: boolean; syncing: boolean; msg: string}
 
@@ -50,7 +54,7 @@ export default function AppRoutes({
  const athleteId = athlete.id ?? 1;
  const {
   calendarDate, setCalendarDate, showAddModal, setShowAddModal, deviceSyncStatus, setDeviceSyncStatus,
-  structuredStepMode, setStructuredStepMode, newWorkout, setNewWorkout,
+  newWorkout, setNewWorkout,
  } = scheduler;
 
  const handleProfileSaved = (updated: Athlete) => {
@@ -62,8 +66,7 @@ export default function AppRoutes({
  // Prefill a new workout from a training-progression track, then jump to the
  // calendar's "schedule workout" modal to let the athlete confirm it.
  const handleScheduleWorkout = (type: string) => {
-  setNewWorkout(previous => ({...previous, name: type + ' Session', workout_type: type, scheduled_date: dateKey(new Date()), notes: ''}));
-  setStructuredStepMode(false);
+  setNewWorkout(previous => ({...previous, name: type + ' Session', workout_type: type, scheduled_date: dateKey(new Date()), notes: '', structure: defaultStructure()}));
   setShowAddModal(true);
   navigate('/calendar');
  };
@@ -72,17 +75,20 @@ export default function AppRoutes({
   <Routes>
    <Route path="/" element={<Navigate to="/today" replace />} />
 
-   <Route path="/challenges" element={<Challenges />} />
+   {CHALLENGES_ENABLED && <Route path="/challenges" element={<Challenges />} />}
+
+   {EVENTS_ENABLED && <Route path="/events/discover" element={<DiscoverEvents viewerAthleteId={athleteId} />} />}
 
    <Route path="/profile" element={<Profile onSaved={handleProfileSaved} onActivities={() => navigate('/activities')} />} />
 
    <Route path="/today" element={
     <Today
      athlete={athlete} state={state} recommendation={recommendation} api={api}
-     activities={activities} strava={strava}
+     activities={activities} strava={strava} announcements={data.announcements}
      onConnectStrava={onConnectStrava} onSyncStrava={onSyncStrava} onDisconnectStrava={onDisconnectStrava}
      setWorkouts={setWorkouts} setCalendarDate={setCalendarDate} setDeviceSyncStatus={setDeviceSyncStatus}
      loadDashboard={loadDashboard}
+     onAnnouncementChange={updated => setData(previous => ({...previous, announcements: previous.announcements.map(a => a.id === updated.id ? updated : a)}))}
     />
    } />
 
@@ -105,17 +111,17 @@ export default function AppRoutes({
      workouts={workouts} setWorkouts={setWorkouts}
      deviceSyncStatus={deviceSyncStatus} setDeviceSyncStatus={setDeviceSyncStatus}
      newWorkout={newWorkout} setNewWorkout={setNewWorkout}
-     structuredStepMode={structuredStepMode} setStructuredStepMode={setStructuredStepMode}
      showAddModal={showAddModal} setShowAddModal={setShowAddModal}
      loadWorkouts={loadWorkouts} loadDashboard={loadDashboard} loadPerformance={loadPerformance}
     />
    } />
 
-   <Route path="/coach" element={<Coach onReturnToday={() => navigate('/today')} />} />
+   {AI_COACH_ENABLED && <Route path="/coach" element={<Coach onReturnToday={() => navigate('/today')} />} />}
 
    {athlete.role === 'coach' && <Route path="/coaching" element={<Coaching />} />}
    {athlete.role === 'coach' && <Route path="/coaching/templates" element={<CoachingTemplates />} />}
-   {athlete.role === 'coach' && <Route path="/coaching/:athleteId" element={<CoachAthleteCalendar />} />}
+   {athlete.role === 'coach' && <Route path="/coaching/:athleteId" element={<CoachAthleteCalendar viewerAthleteId={athleteId} />} />}
+   {EVENTS_ENABLED && athlete.role === 'admin' && <Route path="/admin/announcements" element={<AdminAnnouncements />} />}
   </Routes>
  );
 }

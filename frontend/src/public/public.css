@@ -1,0 +1,147 @@
+/* Public site. Scoped under .pub so the app's global element styles
+   (main/header/button/h1 in styles.css) don't leak in, and vice versa. */
+.pub{--bg:#0c1017;--panel:#0f151f;--panel-2:#121823;--line:#202837;--line-2:#2a3445;--text:#f5f7fb;--body:#c7cedb;--muted:#8f99a8;
+ --green:#9cff78;--blue:#8ecbff;--warm:#ffb84d;--work:#ff9f5a;--red:#ff7070;--measure:68ch;
+ min-height:100vh;background:var(--bg);color:var(--text);font-family:'Archivo Variable',Archivo,system-ui,sans-serif;font-size:17px;line-height:1.6;
+ font-feature-settings:'ss01' 0;-webkit-font-smoothing:antialiased}
+.pub ::selection{background:var(--green);color:var(--bg)}
+.pub :focus-visible{outline:2px solid var(--green);outline-offset:3px;border-radius:4px}
+.pub{scrollbar-color:var(--line-2) var(--bg)}
+.pub a{color:var(--blue);text-decoration-thickness:1px;text-underline-offset:3px}
+.pub a:hover{color:var(--text)}
+.pub main{padding:0;max-width:none;margin:0}
+.pub header,.pub footer{display:block}
+.pub button{font:inherit;cursor:pointer}
+.pub h1,.pub h2,.pub h3{color:var(--text);font-stretch:110%;font-weight:800;text-wrap:balance;letter-spacing:-.025em;margin:0}
+.pub h1{font-size:clamp(2.3rem,5.2vw,4.3rem);line-height:1.02}
+.pub h2{font-size:clamp(1.55rem,2.8vw,2.3rem);line-height:1.1;margin-top:0}
+.pub h3{font-size:1.2rem;line-height:1.25;font-stretch:105%;letter-spacing:-.01em}
+.pub p,.pub li{color:var(--body)}
+.pub strong{color:var(--text)}
+.pub .num,.pub table{font-variant-numeric:tabular-nums}
+.pub .wrap{max-width:1160px;margin:0 auto;padding-inline:clamp(16px,4vw,48px)}
+.pub .measure{max-width:var(--measure)}
+.pub .lede{font-size:clamp(1.05rem,1.6vw,1.25rem);line-height:1.55;color:var(--body);max-width:60ch}
+.pub .muted{color:var(--muted)}
+.pub .small{font-size:.9rem}
+
+/* Header */
+.pub .site-header{position:sticky;top:0;z-index:20;background:rgba(12,16,23,.92);backdrop-filter:saturate(1.2) blur(8px);border-bottom:1px solid var(--line)}
+.pub .site-header .wrap{display:flex;align-items:center;gap:28px;min-height:64px}
+.pub .brand{display:flex;align-items:center;gap:10px;color:var(--text);text-decoration:none;font-weight:800;font-stretch:112%;font-size:1.15rem;letter-spacing:-.01em;white-space:nowrap}
+.pub .brand:hover{color:var(--text)}
+.pub .site-nav{display:flex;gap:22px;flex:1}
+.pub .site-nav a{color:var(--body);text-decoration:none;font-size:.95rem;font-weight:500;padding:6px 0;border-bottom:2px solid transparent}
+.pub .site-nav a:hover,.pub .site-nav a[aria-current="page"]{color:var(--text);border-bottom-color:var(--green)}
+.pub .header-actions{display:flex;gap:10px;align-items:center}
+@media(max-width:820px){
+ .pub .site-header .wrap{flex-wrap:wrap;gap:6px 16px;padding-block:10px}
+ .pub .site-nav{order:3;flex-basis:100%;overflow-x:auto;gap:18px;padding-bottom:2px;scrollbar-width:none}
+ .pub .header-actions{margin-left:auto}
+}
+
+/* Buttons */
+.pub .btn{display:inline-flex;align-items:center;gap:8px;border-radius:10px;padding:11px 18px;font-weight:700;font-size:.95rem;text-decoration:none;border:1px solid transparent;transition:background-color .15s,border-color .15s,color .15s}
+.pub .btn-primary{background:var(--green);color:var(--bg)}
+.pub .btn-primary:hover{background:#b8ff9e;color:var(--bg)}
+.pub .btn-ghost{background:transparent;color:var(--text);border-color:var(--line-2)}
+.pub .btn-ghost:hover{border-color:var(--muted);color:var(--text)}
+.pub .btn[disabled]{opacity:.5;cursor:not-allowed}
+.pub .btn-sm{padding:7px 13px;font-size:.88rem}
+
+/* Breadcrumbs */
+.pub .crumbs{font-size:.85rem;color:var(--muted);padding-top:22px}
+.pub .crumbs ol{list-style:none;display:flex;flex-wrap:wrap;gap:6px;margin:0;padding:0}
+.pub .crumbs li{color:var(--muted)}
+.pub .crumbs li+li::before{content:'/';margin-right:6px;color:var(--line-2)}
+.pub .crumbs a{color:var(--muted);text-decoration:none}
+.pub .crumbs a:hover{color:var(--text);text-decoration:underline}
+
+/* Page sections */
+.pub .page-head{padding:28px 0 36px;border-bottom:1px solid var(--line)}
+.pub .page-head h1{max-width:20ch}
+.pub .page-head .lede{margin-top:16px}
+.pub .dates{display:flex;gap:16px;flex-wrap:wrap;font-size:.85rem;color:var(--muted);margin-top:14px}
+.pub section.band{padding:clamp(48px,7vw,88px) 0;border-bottom:1px solid var(--line)}
+.pub .split{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.1fr);gap:clamp(28px,5vw,64px);align-items:start}
+@media(max-width:900px){.pub .split{grid-template-columns:1fr}}
+.pub .cols{display:grid;grid-template-columns:repeat(auto-fit,minmax(230px,1fr));gap:28px 36px;margin-top:28px}
+.pub .cols>div{border-top:2px solid var(--line-2);padding-top:14px}
+.pub .cols>div h3{margin-bottom:6px}
+.pub .cols>div p{margin:0;font-size:.97rem}
+
+/* Prose (guides, hubs) */
+.pub .prose{max-width:var(--measure)}
+.pub .prose h2{margin:2.4em 0 .5em;font-size:clamp(1.35rem,2.2vw,1.8rem)}
+.pub .prose h3{margin:1.8em 0 .4em}
+.pub .prose p{margin:0 0 1em}
+.pub .prose ul,.pub .prose ol{padding-left:1.25em;margin:0 0 1.1em}
+.pub .prose li{margin:.3em 0}
+.pub .article-layout{display:grid;grid-template-columns:minmax(0,var(--measure)) minmax(200px,260px);gap:clamp(32px,6vw,80px);padding:36px 0 64px;justify-content:space-between}
+@media(max-width:980px){.pub .article-layout{grid-template-columns:1fr}}
+.pub .aside{position:sticky;top:88px;align-self:start;font-size:.92rem}
+.pub .aside h2{font-size:.95rem;font-stretch:100%;letter-spacing:0;margin:0 0 8px;color:var(--muted);font-weight:700}
+.pub .aside ul{list-style:none;padding:0;margin:0 0 24px;display:grid;gap:8px}
+@media(max-width:980px){.pub .aside{position:static}}
+
+/* Figures and diagrams */
+.pub figure{margin:1.6em 0;background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:clamp(14px,2.4vw,22px)}
+.pub figcaption{font-size:.88rem;color:var(--muted);margin-top:12px;line-height:1.5}
+.pub .note{border:1px solid var(--line-2);border-radius:12px;padding:14px 16px;margin:1.4em 0;background:var(--panel-2)}
+.pub .note p:last-child{margin-bottom:0}
+.pub table{width:100%;border-collapse:collapse;font-size:.93rem;margin:1em 0 1.4em}
+.pub th{text-align:left;color:var(--muted);font-weight:600;font-size:.82rem;border-bottom:1px solid var(--line-2);padding:8px 10px 8px 0}
+.pub td{border-bottom:1px solid var(--line);padding:9px 10px 9px 0;color:var(--body);vertical-align:top}
+.pub .table-scroll{overflow-x:auto}
+.pub code{font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:.88em;background:var(--panel-2);border:1px solid var(--line);border-radius:5px;padding:1px 5px;color:var(--text)}
+
+/* Flow diagram */
+.pub .flow{list-style:none;display:flex;flex-wrap:wrap;gap:8px;align-items:stretch;padding:0;margin:0}
+.pub .flow li{flex:1 1 120px;background:var(--panel-2);border:1px solid var(--line-2);border-radius:10px;padding:10px 12px;color:var(--text);font-weight:700;font-size:.92rem;position:relative}
+.pub .flow li small{display:block;color:var(--muted);font-weight:500;font-size:.8rem;margin-top:2px}
+.pub .flow li:not(:last-child)::after{content:'';position:absolute;right:-7px;top:50%;width:6px;height:10px;background:var(--green);clip-path:polygon(0 0,100% 50%,0 100%);transform:translateY(-50%);z-index:1}
+@media(max-width:640px){.pub .flow{flex-direction:column}.pub .flow li:not(:last-child)::after{right:auto;left:18px;top:auto;bottom:-8px;width:10px;height:6px;clip-path:polygon(0 0,100% 0,50% 100%);transform:none}}
+
+/* Tools */
+.pub .tool{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.25fr);gap:clamp(20px,4vw,48px);padding:32px 0 48px;align-items:start}
+@media(max-width:900px){.pub .tool{grid-template-columns:1fr}}
+.pub .tool-results{position:sticky;top:84px;display:grid;gap:16px}
+@media(max-width:900px){.pub .tool-results{position:static}}
+.pub .field{display:grid;gap:6px;margin-bottom:14px}
+.pub .field label{font-size:.88rem;font-weight:600;color:var(--text)}
+.pub .field input{background:var(--panel-2);border:1px solid var(--line-2);color:var(--text);border-radius:10px;padding:11px 12px;font:inherit;font-variant-numeric:tabular-nums;max-width:220px}
+.pub .field input:focus{border-color:var(--green);outline:none}
+.pub .field small{color:var(--muted);font-size:.82rem}
+.pub .result{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:clamp(14px,2.4vw,22px)}
+.pub .stat-row{display:flex;flex-wrap:wrap;gap:24px;margin:4px 0 16px}
+.pub .stat-row div{display:grid}
+.pub .stat-row span{font-size:.8rem;color:var(--muted)}
+.pub .stat-row strong{font-size:1.5rem;font-stretch:108%;font-variant-numeric:tabular-nums}
+.pub .chips{display:flex;flex-wrap:wrap;gap:8px;margin:0 0 16px}
+.pub .chip{background:var(--panel-2);border:1px solid var(--line-2);color:var(--body);border-radius:999px;padding:6px 12px;font-size:.85rem}
+.pub .chip[aria-pressed="true"]{border-color:var(--green);color:var(--text)}
+
+/* Next steps: intentional continuation links */
+.pub .next{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:0;border-top:1px solid var(--line);margin-top:8px}
+.pub .next a{display:block;padding:16px 18px 18px 0;text-decoration:none;border-bottom:1px solid var(--line)}
+.pub .next a strong{display:block;color:var(--text);font-size:1rem}
+.pub .next a span{color:var(--muted);font-size:.9rem}
+.pub .next a:hover strong{color:var(--green)}
+
+/* Ads: only rendered when configured; clearly labelled, never inside tools */
+.pub .ad-slot{margin:40px 0;padding-top:10px;border-top:1px solid var(--line)}
+.pub .ad-slot>span{display:block;font-size:.72rem;color:var(--muted);margin-bottom:6px}
+
+/* Footer */
+.pub .site-footer{padding:56px 0 40px;border-top:1px solid var(--line);margin-top:0}
+.pub .footer-grid{display:grid;grid-template-columns:1.4fr repeat(4,1fr);gap:28px}
+@media(max-width:820px){.pub .footer-grid{grid-template-columns:1fr 1fr}}
+.pub .footer-grid h2{font-size:.85rem;font-stretch:100%;letter-spacing:0;color:var(--muted);margin:0 0 10px;font-weight:700}
+.pub .footer-grid ul{list-style:none;padding:0;margin:0;display:grid;gap:8px}
+.pub .footer-grid a{color:var(--body);text-decoration:none;font-size:.93rem}
+.pub .footer-grid a:hover{color:var(--text);text-decoration:underline}
+.pub .disclaimer{font-size:.84rem;color:var(--muted);max-width:70ch;margin-top:36px;line-height:1.55}
+
+/* Embedded app editor inside the public builder keeps its own styling */
+.pub .embedded-editor button{font-weight:600}
+@media(prefers-reduced-motion:reduce){.pub *{transition:none!important;scroll-behavior:auto!important}}

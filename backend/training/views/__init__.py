@@ -18,6 +18,8 @@ from training.serializers import (
     DailyStateSerializer,
     WorkoutSerializer,
 )
+from training.serializers.events import EventSerializer
+from training.services.events import matched_announcements_for
 from training.services.gamification import training_progress
 from training.services.strava import (
     exchange_code_for_token,
@@ -25,11 +27,8 @@ from training.services.strava import (
     sync_athlete_activities,
 )
 from training.services.training import compute_pmc_for_athlete, recommendation
-from training.workout_exporter import (
-    generate_device_json,
-    generate_erg_text,
-    generate_zwo_xml,
-)
+from training.services.workout_structure import normalize, structure_of
+from training.views.device_export import export_response, own_workout
 
 
 class AthleteViewSet(ModelViewSet):
@@ -111,17 +110,23 @@ def dashboard(request):
     if not Workout.objects.filter(athlete=athlete).exists():
         from datetime import timedelta
         sample_plan = [
-            {'offset': -2, 'name': 'Sweet Spot 3x12 min', 'type': 'Sweet Spot', 'dur': 75, 'intensity': 0.88, 'status': 'completed', 'notes': 'Target 88-92% FTP'},
-            {'offset': -1, 'name': 'Recovery Spin', 'type': 'Recovery', 'dur': 45, 'intensity': 0.50, 'status': 'completed', 'notes': 'Keep cadence high & easy'},
-            {'offset': 0, 'name': rec['workout']['name'], 'type': rec['workout']['workout_type'], 'dur': rec['workout']['duration_minutes'], 'intensity': rec['workout']['target_intensity'], 'status': 'planned', 'notes': 'Recommended based on daily readiness'},
-            {'offset': 1, 'name': 'VO2max 5x4 min Intervals', 'type': 'VO2', 'dur': 60, 'intensity': 1.12, 'status': 'planned', 'notes': 'Full aerobic effort with 4 min recovery'},
-            {'offset': 2, 'name': 'Zone 2 Endurance Ride', 'type': 'Endurance', 'dur': 90, 'intensity': 0.65, 'status': 'planned', 'notes': 'Focus on steady aerobic pacing'},
+            # Notes are written in step syntax so each sample is a structured workout.
+            {'offset': -2, 'name': 'Sweet Spot 3x12 min', 'type': 'Sweet Spot', 'dur': 71, 'intensity': 0.88, 'status': 'completed', 'notes': '10 min warmup 50-65%\n3x: 12 min 88-92% / 5 min easy 55%\n10 min cooldown <60%'},
+            {'offset': -1, 'name': 'Recovery Spin', 'type': 'Recovery', 'dur': 45, 'intensity': 0.50, 'status': 'completed', 'notes': '45 min easy spin <55% 90 rpm'},
+            {'offset': 0, 'name': rec['workout']['name'], 'type': rec['workout']['workout_type'], 'dur': rec['workout']['duration_minutes'], 'intensity': rec['workout']['target_intensity'], 'status': 'planned', 'notes': rec['workout'].get('notes') or 'Recommended based on daily readiness'},
+            {'offset': 1, 'name': 'VO2max 5x4 min Intervals', 'type': 'VO2', 'dur': 65, 'intensity': 1.12, 'status': 'planned', 'notes': '15 min warmup 50-65%\n5x: 4 min 110-120% / 4 min easy 50%\n10 min cooldown <60%'},
+            {'offset': 2, 'name': 'Zone 2 Endurance Ride', 'type': 'Endurance', 'dur': 90, 'intensity': 0.65, 'status': 'planned', 'notes': '90 min Z2 60-70%'},
             {'offset': 3, 'name': 'Rest & Recovery Day', 'type': 'Rest', 'dur': 0, 'intensity': 0.0, 'status': 'planned', 'notes': 'Stretching & nutrition'},
-            {'offset': 4, 'name': 'Over-Under Threshold 4x10 min', 'type': 'Threshold', 'dur': 75, 'intensity': 0.95, 'status': 'planned', 'notes': 'Alternating 95% and 105% FTP'},
-            {'offset': 5, 'name': 'Weekend Long Endurance Ride', 'type': 'Endurance', 'dur': 150, 'intensity': 0.68, 'status': 'planned', 'notes': 'Aerobic base building'},
+            {'offset': 4, 'name': 'Over-Under Threshold 4x10 min', 'type': 'Threshold', 'dur': 75, 'intensity': 0.95, 'status': 'planned', 'notes': '10 min warmup 50-65%\n5x: 1 min under 95% / 1 min over 105%\n5 min easy 55%\n5x: 1 min under 95% / 1 min over 105%\n5 min easy 55%\n5x: 1 min under 95% / 1 min over 105%\n5 min easy 55%\n5x: 1 min under 95% / 1 min over 105%\n10 min cooldown <60%'},
+            {'offset': 5, 'name': 'Weekend Long Endurance Ride', 'type': 'Endurance', 'dur': 150, 'intensity': 0.68, 'status': 'planned', 'notes': '150 min Z2 60-70%'},
         ]
         for w in sample_plan:
+            structure = structure_of(normalize(name=w['name'], workout_type=w['type'], notes=w['notes'],
+                                               duration_minutes=w['dur']))
+            if w['offset'] == 0 and rec['workout'].get('structure'):
+                structure = rec['workout']['structure']
             Workout.objects.create(
+                structure=structure,
                 athlete=athlete,
                 scheduled_date=today_date + timedelta(days=w['offset']),
                 name=w['name'],
@@ -133,7 +138,8 @@ def dashboard(request):
             )
 
     upcoming=list(Workout.objects.filter(athlete=athlete,is_draft=False).order_by('scheduled_date')[:7].values())
-    return Response({'athlete':AthleteSerializer(athlete).data,'state':DailyStateSerializer(state).data,'recommendation':rec,'upcoming':upcoming})
+    announcements=EventSerializer(matched_announcements_for(athlete), many=True, context={'athlete': athlete}).data
+    return Response({'athlete':AthleteSerializer(athlete).data,'state':DailyStateSerializer(state).data,'recommendation':rec,'upcoming':upcoming,'announcements':announcements})
 
 @api_view(['POST'])
 def upload_fit(request):
@@ -174,7 +180,7 @@ def strava_callback(request):
             or not secrets.compare_digest(state, pending['state'])):
         return Response({'detail': 'Invalid or expired Strava authorization. Please connect again.'}, status=400)
     if request.query_params.get('error'):
-        return HttpResponseRedirect(settings.FRONTEND_URL + '/?strava=cancelled')
+        return HttpResponseRedirect(settings.FRONTEND_URL + '/activities?strava=cancelled')
     code = request.query_params.get('code')
     if not code:
         return Response({'detail': 'Authorization code missing.'}, status=400)
@@ -199,7 +205,7 @@ def strava_callback(request):
 
         # Redirect to frontend dashboard if code came via GET query params
         if request.GET.get('code'):
-            return HttpResponseRedirect(settings.FRONTEND_URL + '/?strava=connected')
+            return HttpResponseRedirect(settings.FRONTEND_URL + '/activities?strava=connected')
 
         return Response({
             'status': 'connected',
@@ -393,66 +399,9 @@ from django.http import HttpResponse, HttpResponseRedirect, JsonResponse
 
 @api_view(['GET'])
 def export_workout(request, workout_id):
-    try:
-        workout = Workout.objects.get(id=workout_id, athlete__user=request.user, is_draft=False)
-    except Workout.DoesNotExist:
+    workout = own_workout(request, workout_id)
+    if not workout:
         return JsonResponse({'detail': 'Workout not found'}, status=404)
-
-    fmt = request.GET.get('format', 'zwo').lower()
-    ftp = workout.athlete.ftp or 250
-    filename = workout.name.replace(' ', '_').replace('/', '_')
-
-    if fmt == 'zwo':
-        xml_content = generate_zwo_xml(workout, ftp=ftp)
-        response = HttpResponse(xml_content, content_type='application/xml')
-        response['Content-Disposition'] = f'attachment; filename="{filename}.zwo"'
-        return response
-    elif fmt in ['erg', 'mrc']:
-        erg_content = generate_erg_text(workout, ftp=ftp)
-        response = HttpResponse(erg_content, content_type='text/plain')
-        response['Content-Disposition'] = f'attachment; filename="{filename}.erg"'
-        return response
-    elif fmt in ['garmin', 'wahoo', 'json']:
-        device_data = generate_device_json(workout, ftp=ftp)
-        return JsonResponse(device_data)
-    else:
-        return JsonResponse({'detail': 'Supported formats: zwo, erg, garmin, wahoo, json'}, status=400)
-
-@api_view(['POST'])
-def sync_bike_computer(request):
-    device = request.data.get('device', 'Garmin Edge').lower()
-    workout_id = request.data.get('workout_id')
-
-    athlete = current_athlete(request)
-    if not athlete:
-        return Response({'detail': 'No athlete profile found'}, status=400)
-
-    if workout_id:
-        try:
-            workout = Workout.objects.get(id=workout_id, athlete__user=request.user, is_draft=False)
-            workouts_to_sync = [workout]
-        except Workout.DoesNotExist:
-            return Response({'detail': 'Workout not found'}, status=404)
-    else:
-        workouts_to_sync = list(Workout.objects.filter(athlete=athlete,is_draft=False).order_by('scheduled_date')[:7])
-
-    synced_items = []
-    for w in workouts_to_sync:
-        dur = w.duration_minutes or 0
-        intensity = w.target_intensity or 0.65
-        ftp = athlete.ftp or 250
-        estimated_tss = round((dur * ftp * (intensity ** 2)) / (ftp * 60) * 100) if dur > 0 else 0
-        synced_items.append({
-            'workout_id': w.id,
-            'name': w.name,
-            'scheduled_date': str(w.scheduled_date),
-            'target_tss': estimated_tss
-        })
-
-    return Response({
-        'status': 'success',
-        'device': device.title(),
-        'synced_count': len(workouts_to_sync),
-        'workouts': synced_items,
-        'message': f'Successfully synced {len(workouts_to_sync)} workouts to {device.title()} bike computer.'
-    })
+    # Not `format`: DRF reserves ?format= for renderer selection and 404s on unknown values.
+    fmt = request.GET.get('file', 'fit').lower()
+    return export_response(workout, 'erg' if fmt == 'mrc' else fmt)

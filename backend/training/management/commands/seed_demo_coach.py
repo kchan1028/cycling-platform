@@ -24,7 +24,7 @@ class Command(BaseCommand):
 
         demo_athlete = Athlete.objects.filter(user__username='demo').first()
         if demo_athlete:
-            CoachAthlete.objects.get_or_create(coach=coach, athlete=demo_athlete)
+            CoachAthlete.objects.update_or_create(coach=coach, athlete=demo_athlete, defaults={'status': 'active'})
 
         self.stdout.write(self.style.SUCCESS(f'Demo coach ready — username: {USERNAME}  password: {PASSWORD}'))
         if demo_athlete:

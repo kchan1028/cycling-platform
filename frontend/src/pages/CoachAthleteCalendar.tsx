@@ -1,27 +1,71 @@
-import type {Athlete, Workout} from '../types/types';
+import type {Athlete, CalendarEvent, Workout, WorkoutTemplateGroup} from '../types/types';
 import React, {useEffect, useState} from 'react';
 import {Link, useParams} from 'react-router-dom';
-import {ChevronLeft, Send} from 'lucide-react';
+import {CalendarPlus, ChevronLeft, Send, XCircle} from 'lucide-react';
 import TrainingCalendar from '../sections/TrainingCalendar';
-import {deleteDraftWorkout, getCoachedAthleteWorkouts, publishDraftPlan} from '../api/coach';
+import AssignPlanControl from '../components/AssignPlanControl';
+import EventForm from '../components/EventForm';
+import EventDetailModal from '../components/EventDetailModal';
+import {EVENTS_ENABLED} from '../features';
+import {deleteDraftWorkout, getCoachTemplates, getCoachedAthleteWorkouts, publishDraftPlan} from '../api/coach';
+import {assignEvent, deleteEvent, updateEvent, type NewEventInput} from '../api/events';
 
-export default function CoachAthleteCalendar() {
+export default function CoachAthleteCalendar({viewerAthleteId}: {viewerAthleteId?: number}) {
  const {athleteId} = useParams();
  const [athlete, setAthlete] = useState<Athlete | null>(null);
  const [workouts, setWorkouts] = useState<Workout[]>([]);
+ const [events, setEvents] = useState<CalendarEvent[]>([]);
+ const [groups, setGroups] = useState<WorkoutTemplateGroup[]>([]);
  const [calendarDate, setCalendarDate] = useState(new Date());
  const [loading, setLoading] = useState(true);
  const [error, setError] = useState('');
  const [message, setMessage] = useState('');
  const [publishing, setPublishing] = useState(false);
+ const [showAddEventModal, setShowAddEventModal] = useState(false);
+ const [viewEvent, setViewEvent] = useState<CalendarEvent | null>(null);
+ const [savingEvent, setSavingEvent] = useState(false);
 
  useEffect(() => {
   setLoading(true);
-  getCoachedAthleteWorkouts(Number(athleteId))
-   .then(data => { setAthlete(data.athlete); setWorkouts(data.workouts); })
+  Promise.all([getCoachedAthleteWorkouts(Number(athleteId)), getCoachTemplates()])
+   .then(([data, templateGroups]) => { setAthlete(data.athlete); setWorkouts(data.workouts); setEvents(data.events || []); setGroups(templateGroups); })
    .catch(err => setError(err.message))
    .finally(() => setLoading(false));
  }, [athleteId]);
+
+ const handleCreateEvent = async (input: NewEventInput) => {
+  setSavingEvent(true);
+  setError('');
+  try {
+   const created = await assignEvent(Number(athleteId), input);
+   setEvents(previous => [...previous, created]);
+   setShowAddEventModal(false);
+   setMessage(`Added "${created.title}" to ${athlete?.name}'s calendar.`);
+  } catch (err) { setError(err.message); }
+  finally { setSavingEvent(false); }
+ };
+
+ const handleDeleteEvent = async (event: CalendarEvent) => {
+  setError('');
+  try {
+   await deleteEvent(event.id);
+   setEvents(previous => previous.filter(e => e.id !== event.id));
+   setViewEvent(null);
+  } catch (err) { setError(err.message); }
+ };
+
+ const handleUpdateEvent = async (input: Partial<NewEventInput>) => {
+  if (!viewEvent) return;
+  setSavingEvent(true);
+  setError('');
+  try {
+   const updated = await updateEvent(viewEvent.id, input);
+   setEvents(previous => previous.map(e => e.id === updated.id ? updated : e));
+   setViewEvent(null);
+   setMessage(`Updated "${updated.title}".`);
+  } catch (err) { setError(err.message); }
+  finally { setSavingEvent(false); }
+ };
 
  const draftCount = workouts.filter(w => w.is_draft).length;
 
@@ -57,14 +101,33 @@ export default function CoachAthleteCalendar() {
      <h1>{athlete ? `${athlete.name}'s Calendar` : 'Athlete Calendar'}</h1>
      <p>Draft workouts you've assigned stay hidden from {athlete?.name || 'the athlete'} until you publish them. Remove any you don't want before then.</p>
     </div>
-    {draftCount > 0 && (
-     <button
-      onClick={handlePublish}
-      disabled={publishing}
-      style={{background:'#9cff78', color:'#0c1017', border:'none', padding:'10px 18px', borderRadius:'10px', fontWeight:700, cursor:'pointer', display:'flex', alignItems:'center', gap:'6px', whiteSpace:'nowrap'}}>
-      <Send size={16}/> {publishing ? 'Publishing…' : `Publish ${draftCount} Draft Workout${draftCount === 1 ? '' : 's'}`}
-     </button>
-    )}
+    <div style={{display:'flex', gap:'10px', alignItems:'center', flexWrap:'wrap'}}>
+     {athlete && (
+      <AssignPlanControl
+       athleteId={athlete.id}
+       athleteName={athlete.name}
+       groups={groups}
+       onAssigned={(created, startDate, athleteName) => {
+        setError('');
+        setWorkouts(previous => [...previous, ...created]);
+        setMessage(`Added ${created.length} draft workouts to ${athleteName}'s calendar, starting ${startDate}. They're hidden from ${athleteName} until you review and publish.`);
+       }}
+      />
+     )}
+     {EVENTS_ENABLED && <button
+      onClick={() => setShowAddEventModal(true)}
+      style={{background:'transparent', border:'1px solid #252e3e', color:'#f5f7fb', padding:'10px 14px', borderRadius:'10px', fontWeight:600, cursor:'pointer', display:'flex', alignItems:'center', gap:'6px', whiteSpace:'nowrap'}}>
+      <CalendarPlus size={16}/> Add Event
+     </button>}
+     {draftCount > 0 && (
+      <button
+       onClick={handlePublish}
+       disabled={publishing}
+       style={{background:'#9cff78', color:'#0c1017', border:'none', padding:'10px 18px', borderRadius:'10px', fontWeight:700, cursor:'pointer', display:'flex', alignItems:'center', gap:'6px', whiteSpace:'nowrap'}}>
+       <Send size={16}/> {publishing ? 'Publishing…' : `Publish ${draftCount} Draft Workout${draftCount === 1 ? '' : 's'}`}
+      </button>
+     )}
+    </div>
    </header>
 
    {error && <p role="alert" style={{color:'#ff9090', margin:'16px 0 0'}}>{error}</p>}
@@ -74,8 +137,40 @@ export default function CoachAthleteCalendar() {
     <p style={{color:'#828d9d', marginTop:'20px'}}>Loading…</p>
    ) : (
     <div style={{marginTop:'20px'}}>
-     <TrainingCalendar date={calendarDate} onDateChange={setCalendarDate} workouts={workouts} onDeleteDraft={handleDeleteDraft} readOnly />
+     <TrainingCalendar
+      date={calendarDate} onDateChange={setCalendarDate} workouts={workouts} events={EVENTS_ENABLED ? events : []}
+      onDeleteDraft={handleDeleteDraft} onOpenEvent={setViewEvent}
+      readOnly
+     />
     </div>
+   )}
+
+   {showAddEventModal && (
+    <div style={{position:'fixed', top:0, left:0, right:0, bottom:0, background:'rgba(0,0,0,0.8)', display:'flex', alignItems:'center', justifyContent:'center', zIndex:1000}}>
+     <div style={{background:'#121823', border:'1px solid #252e3e', borderRadius:'18px', padding:'28px', maxWidth:'480px', width:'100%'}}>
+      <div style={{display:'flex', justifyContent:'space-between', alignItems:'center', marginBottom:'16px'}}>
+       <div>
+        <h3 style={{margin:0, fontSize:'20px', color:'#f5f7fb'}}>Add Event</h3>
+        <small style={{color:'#828d9d'}}>A race, run, or club meetup for {athlete?.name || 'this athlete'}'s calendar.</small>
+       </div>
+       <button onClick={() => setShowAddEventModal(false)} style={{background:'transparent', border:'none', color:'#828d9d', cursor:'pointer'}}>
+        <XCircle size={20}/>
+       </button>
+      </div>
+      <EventForm onSave={handleCreateEvent} saving={savingEvent} />
+     </div>
+    </div>
+   )}
+
+   {viewEvent && (
+    <EventDetailModal
+     event={viewEvent}
+     canEdit={viewEvent.created_by === viewerAthleteId}
+     onClose={() => setViewEvent(null)}
+     onSave={handleUpdateEvent}
+     onDelete={() => handleDeleteEvent(viewEvent)}
+     saving={savingEvent}
+    />
    )}
   </>
  );

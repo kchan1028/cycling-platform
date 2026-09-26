@@ -1,16 +1,21 @@
-import type {Athlete, Dashboard, Ride, Workout} from '../types/types';
+import type {Athlete, CalendarEvent, Dashboard, Ride, Workout} from '../types/types';
 import React, {useState} from 'react';
 import {useNavigate} from 'react-router-dom';
-import {BrainCircuit, ChevronRight, RefreshCw, Upload, Zap} from 'lucide-react';
+import {BrainCircuit, CalendarDays, ChevronRight, Megaphone, RefreshCw, Upload, Users, XCircle, Zap} from 'lucide-react';
 import {dateKey} from '../utils/calendarDates';
 import {apiFetch, API_BASE} from '../api';
+import {joinEvent, leaveEvent} from '../api/events';
+import {AI_COACH_ENABLED, EVENTS_ENABLED} from '../features';
+import WorkoutStepChart from '../components/workout/WorkoutStepChart';
 
 interface StravaStatus {connected: boolean; loading: boolean; syncing: boolean; msg: string}
 
+const EVENT_TYPE_LABEL: Record<string, string> = {race: 'Bike Race', run: 'Running Event', club: 'Club Event', other: 'Other'};
+
 export default function Today({
- athlete, state, recommendation, api, activities, strava,
+ athlete, state, recommendation, api, activities, strava, announcements,
  onConnectStrava, onSyncStrava, onDisconnectStrava,
- setWorkouts, setCalendarDate, setDeviceSyncStatus, loadDashboard,
+ setWorkouts, setCalendarDate, setDeviceSyncStatus, loadDashboard, onAnnouncementChange,
 }: {
  athlete: Athlete;
  state: Dashboard['state'];
@@ -18,6 +23,7 @@ export default function Today({
  api: string;
  activities: Ride[];
  strava: StravaStatus;
+ announcements: CalendarEvent[];
  onConnectStrava: () => void;
  onSyncStrava: () => void;
  onDisconnectStrava: () => void;
@@ -25,12 +31,32 @@ export default function Today({
  setCalendarDate: (date: Date) => void;
  setDeviceSyncStatus: (status: string) => void;
  loadDashboard: () => void;
+ onAnnouncementChange: (updated: CalendarEvent) => void;
 }) {
  const navigate = useNavigate();
  const [startingWorkout, setStartingWorkout] = useState(false);
  const [startWorkoutError, setStartWorkoutError] = useState('');
+ const [showWorkoutPreview, setShowWorkoutPreview] = useState(false);
+ const [joiningEventId, setJoiningEventId] = useState<number | null>(null);
 
- const handleStartWorkout = async () => {
+ const handleToggleJoin = async (event: CalendarEvent, joining: boolean) => {
+  setJoiningEventId(event.id);
+  try {
+   const updated = joining ? await joinEvent(event.id) : await leaveEvent(event.id);
+   onAnnouncementChange(updated);
+  } catch (error) {
+   setDeviceSyncStatus('Unable to update your RSVP: ' + error.message);
+  } finally {
+   setJoiningEventId(null);
+  }
+ };
+
+ const openWorkoutPreview = () => {
+  setStartWorkoutError('');
+  setShowWorkoutPreview(true);
+ };
+
+ const handleConfirmAddWorkout = async () => {
   if (startingWorkout) return;
   setStartingWorkout(true);
   setStartWorkoutError('');
@@ -55,7 +81,10 @@ export default function Today({
       ...recommended,
       scheduled_date: scheduledDate,
       status: 'planned',
-      notes: recommendation.reasons.join('\n'),
+      // Keep the recommended plan's own structured notes (parsed back into
+      // steps on export) so the workout stays exportable to a bike computer;
+      // fall back to the coach's reasoning only if the plan has none.
+      notes: recommended.notes || recommendation.reasons.join('\n'),
      }),
     }).then(response => response.json());
     calendarWorkouts = [...current, saved];
@@ -63,6 +92,7 @@ export default function Today({
    setWorkouts(calendarWorkouts);
    setCalendarDate(today);
    setDeviceSyncStatus(existing ? 'Today’s recommended workout is already on your calendar.' : 'Today’s recommended workout was added to your calendar.');
+   setShowWorkoutPreview(false);
    navigate('/calendar');
    loadDashboard();
   } catch (error) {
@@ -74,12 +104,105 @@ export default function Today({
 
  return (
   <>
-   <header><div><span className="kicker">Adaptive cycling coach</span><h1>Good morning, {athlete.name.split(' ')[0]}.</h1><p>Here’s what your training data says you should do today.</p></div><span className="api">{api}</span></header>
+   <header><div><span className="kicker">{AI_COACH_ENABLED ? 'Adaptive cycling coach' : 'Adaptive training'}</span><h1>Good morning, {athlete.name.split(' ')[0]}.</h1><p>Here’s what your training data says you should do today.</p></div><span className="api">{api}</span></header>
    <section className="stats"><Card label="Readiness" value={`${state.readiness}/100`} sub="Ready to train"/><Card label="FTP" value={`${athlete.ftp} W`} sub="Current threshold"/><Card label="Fitness" value={state.chronic_load} sub="Chronic load"/><Card label="Form" value={state.form} sub="Fitness − fatigue"/></section>
    <section className="grid">
-    <article className="today"><div className="row"><div><span className="kicker">Today’s recommendation</span><h2>{recommendation.workout.name}</h2></div><div className="score">{Math.round(recommendation.workout.target_intensity*100)}<small>% FTP</small></div></div><div className="meta"><span>{recommendation.workout.duration_minutes} min</span><span>{recommendation.workout.workout_type}</span></div><div className="workout"><div className="bar warm"></div><div className="bar tempo"></div><div className="bar hard"></div><div className="bar easy"></div><div className="bar hard"></div><div className="bar easy"></div><div className="bar hard"></div><div className="bar cool"></div></div><button onClick={handleStartWorkout} disabled={startingWorkout || api !== 'Live API'}>{startingWorkout ? 'Adding to calendar…' : 'Start workout'} <ChevronRight size={18}/></button>{startWorkoutError && <p role="alert" className="profile-error">{startWorkoutError}</p>}</article>
-    <article className="coach"><BrainCircuit/><span className="kicker">AI coach</span><h3>Why this workout?</h3>{recommendation.reasons.map(x=><p key={x}>{x}</p>)}<div className="prompt">Ask: “Can I go harder today?”</div></article>
+    <article className="today"><div className="row"><div><span className="kicker">Today’s recommendation</span><h2>{recommendation.workout.name}</h2></div><div className="score">{Math.round(recommendation.workout.target_intensity*100)}<small>% FTP</small></div></div><div className="meta"><span>{recommendation.workout.duration_minutes} min</span><span>{recommendation.workout.workout_type}</span></div><div style={{margin:'20px 0'}}>{recommendation.workout.structure ? <WorkoutStepChart structure={recommendation.workout.structure} compact/> : null}</div><button onClick={openWorkoutPreview}>Start workout <ChevronRight size={18}/></button></article>
+    <article className="coach">{AI_COACH_ENABLED && <BrainCircuit/>}<span className="kicker">{AI_COACH_ENABLED ? 'AI coach' : 'Recommendation insight'}</span><h3>Why this workout?</h3>{recommendation.reasons.map(x=><p key={x}>{x}</p>)}{AI_COACH_ENABLED && <div className="prompt">Ask: “Can I go harder today?”</div>}</article>
    </section>
+
+   {EVENTS_ENABLED && announcements.length > 0 && (
+    <section style={{marginTop:'25px'}}>
+     <article style={{background:'#121823', border:'1px solid #202837', borderRadius:'17px', padding:'25px'}}>
+      <div style={{display:'flex', justifyContent:'space-between', alignItems:'center', marginBottom:'16px'}}>
+       <div style={{display:'flex', alignItems:'center', gap:'8px'}}>
+        <Megaphone size={18} style={{color:'#ffb84d'}}/>
+        <h3 style={{margin:0, fontSize:'18px'}}>Announcements near you</h3>
+       </div>
+       <button onClick={() => navigate('/events/discover')} style={{background:'#1d2636', color:'#8ecbff', border:'1px solid #252e3e', padding:'8px 14px', borderRadius:'10px', fontSize:'13px', cursor:'pointer', fontWeight:600}}>Find more events &rarr;</button>
+      </div>
+      <div style={{display:'flex', flexDirection:'column', gap:'10px'}}>
+       {announcements.map(event => (
+        <div key={event.id} style={{display:'flex', justifyContent:'space-between', alignItems:'center', flexWrap:'wrap', gap:'12px', background:'#171e2c', padding:'12px 18px', borderRadius:'12px', border:'1px solid #252e3e'}}>
+         <div>
+          <div style={{display:'flex', alignItems:'center', gap:'8px', flexWrap:'wrap'}}>
+           <strong style={{fontSize:'15px', color:'#f5f7fb'}}>{event.title}</strong>
+           <span style={{fontSize:'10px', textTransform:'uppercase', color:'#828d9d', border:'1px solid #252e3e', padding:'2px 6px', borderRadius:'4px'}}>{EVENT_TYPE_LABEL[event.event_type] || event.event_type}</span>
+          </div>
+          <div style={{display:'flex', alignItems:'center', gap:'14px', flexWrap:'wrap', marginTop:'4px', fontSize:'12px', color:'#828d9d'}}>
+           <span style={{display:'flex', alignItems:'center', gap:'4px'}}><CalendarDays size={13}/> {event.event_date}</span>
+           <span style={{display:'flex', alignItems:'center', gap:'4px'}}><Users size={13}/> {event.participant_count} joined</span>
+          </div>
+         </div>
+         <button
+          onClick={() => handleToggleJoin(event, !event.joined)}
+          disabled={joiningEventId === event.id}
+          style={{background: event.joined ? 'transparent' : '#9cff78', color: event.joined ? '#828d9d' : '#0c1017', border: event.joined ? '1px solid #252e3e' : 'none', padding:'8px 16px', borderRadius:'10px', fontWeight:700, fontSize:'13px', cursor:'pointer', whiteSpace:'nowrap'}}>
+          {joiningEventId === event.id ? 'Please wait…' : event.joined ? '✓ Joined' : 'Join'}
+         </button>
+        </div>
+       ))}
+      </div>
+     </article>
+    </section>
+   )}
+
+   {showWorkoutPreview && (
+    <div style={{position:'fixed', top:0, left:0, right:0, bottom:0, background:'rgba(0,0,0,0.75)', display:'flex', alignItems:'center', justifyContent:'center', zIndex:1000}}>
+     <div style={{background:'#121823', border:'1px solid #252e3e', borderRadius:'18px', padding:'28px', maxWidth:'520px', width:'100%'}}>
+      <div style={{display:'flex', justifyContent:'space-between', alignItems:'center', marginBottom:'16px'}}>
+       <div>
+        <span className="kicker">{recommendation.workout.workout_type} Session</span>
+        <h3 style={{margin:'4px 0 0', fontSize:'22px', color:'#f5f7fb'}}>{recommendation.workout.name}</h3>
+       </div>
+       <button onClick={() => setShowWorkoutPreview(false)} style={{background:'transparent', border:'none', color:'#828d9d', cursor:'pointer'}}>
+        <XCircle size={22}/>
+       </button>
+      </div>
+
+      <div style={{display:'grid', gridTemplateColumns:'1fr 1fr', gap:'10px', background:'#171e2c', padding:'14px', borderRadius:'12px', border:'1px solid #252e3e', marginBottom:'16px', textAlign:'center'}}>
+       <div>
+        <small style={{color:'#828d9d', display:'block', fontSize:'11px', textTransform:'uppercase'}}>Duration</small>
+        <strong style={{fontSize:'18px', color:'#f5f7fb'}}>{recommendation.workout.duration_minutes} mins</strong>
+       </div>
+       <div>
+        <small style={{color:'#828d9d', display:'block', fontSize:'11px', textTransform:'uppercase'}}>Target Intensity</small>
+        <strong style={{fontSize:'18px', color:'#9cff78'}}>{Math.round(recommendation.workout.target_intensity * 100)}% FTP</strong>
+       </div>
+      </div>
+
+      <div style={{background:'#171e2c', border:'1px solid #252e3e', padding:'14px', borderRadius:'12px', marginBottom:'16px'}}>
+       <span style={{fontSize:'11px', color:'#828d9d', textTransform:'uppercase', fontWeight:700, display:'block', marginBottom:'6px'}}>Workout steps</span>
+       {recommendation.workout.structure
+        ? <WorkoutStepChart structure={recommendation.workout.structure} ftp={athlete.performance_data_confirmed ? athlete.ftp : null}/>
+        : <p style={{margin:0, fontSize:'13px', color:'#c7cedb', whiteSpace:'pre-wrap'}}>{recommendation.workout.notes}</p>}
+      </div>
+
+      <div style={{background:'#171e2c', border:'1px solid #252e3e', padding:'14px', borderRadius:'12px', marginBottom:'20px'}}>
+       <span style={{fontSize:'11px', color:'#828d9d', textTransform:'uppercase', fontWeight:700, display:'block', marginBottom:'6px'}}>Why this workout?</span>
+       {recommendation.reasons.map(reason => <p key={reason} style={{margin:'4px 0', fontSize:'13px', color:'#c7cedb'}}>{reason}</p>)}
+      </div>
+
+      {api !== 'Live API' && (
+       <p style={{color:'#ffb84d', fontSize:'12px', margin:'0 0 12px'}}>Not connected to the live API ({api}) — adding to your calendar may not be saved.</p>
+      )}
+      {startWorkoutError && <p role="alert" className="profile-error" style={{margin:'0 0 12px'}}>{startWorkoutError}</p>}
+
+      <div style={{display:'flex', justifyContent:'flex-end', gap:'10px'}}>
+       <button onClick={() => setShowWorkoutPreview(false)} style={{background:'transparent', border:'1px solid #252e3e', color:'#828d9d', padding:'10px 16px', borderRadius:'10px', cursor:'pointer'}}>
+        Cancel
+       </button>
+       <button
+        onClick={handleConfirmAddWorkout}
+        disabled={startingWorkout}
+        style={{background:'#9cff78', color:'#0c1017', border:'none', padding:'10px 20px', borderRadius:'10px', fontWeight:700, cursor:'pointer', display:'flex', alignItems:'center', gap:'6px'}}>
+        {startingWorkout ? 'Adding…' : 'Add to Calendar'} <ChevronRight size={16}/>
+       </button>
+      </div>
+     </div>
+    </div>
+   )}
+
    <section className="lower">
     <article><span className="kicker">Training load</span><h3>Fitness vs fatigue</h3><div className="load"><div><strong>{state.chronic_load}</strong><span>Fitness</span></div><div><strong>{state.acute_load}</strong><span>Fatigue</span></div><div><strong>{state.form}</strong><span>Form</span></div></div></article>
     <article>

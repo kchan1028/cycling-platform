@@ -2,6 +2,21 @@ from datetime import date, timedelta
 
 from django.utils import timezone
 
+from ..models import WorkoutTemplate
+from .workout_structure import normalize, normalize_template, structure_of
+
+# Only used if the tagged template row is missing from the DB (e.g. a fresh
+# database before migrations have run, or the row was deleted/retagged) so a
+# recommendation is always returned even then. Mirrors the structure of the
+# WorkoutTemplate rows tagged in 0013_workouttemplate_recommendation_tag so
+# behavior stays the same either way.
+FALLBACK_WORKOUTS = {
+    'recovery': {'name': 'Recovery Spin', 'workout_type': 'Recovery', 'duration_minutes': 45, 'target_intensity': 0.50, 'notes': '45 min easy spin 50% FTP'},
+    'low_completion': {'name': 'Endurance Reset', 'workout_type': 'Endurance', 'duration_minutes': 60, 'target_intensity': 0.62, 'notes': '10 min Z2 55-62% FTP\n45 min Z2 60-65% FTP\n5 min cooldown 50%'},
+    'high_readiness': {'name': 'VO2 5 x 4 min', 'workout_type': 'VO2', 'duration_minutes': 75, 'target_intensity': 1.15, 'notes': '15 min Z2 55-70% FTP\n5x: 4 min 110-120% / 4 min easy\n20 min cooldown 50%'},
+    'default': {'name': 'Aerobic Endurance', 'workout_type': 'Endurance', 'duration_minutes': 75, 'target_intensity': 0.68, 'notes': '10 min Z2 55-65% FTP\n55 min Z2 65-72% FTP\n10 min cooldown 50%'},
+}
+
 
 def compute_pmc_for_athlete(athlete, end_date=None):
     if end_date is None:
@@ -50,16 +65,37 @@ def compute_pmc_for_athlete(athlete, end_date=None):
 def recommendation(state, athlete):
     reasons = []
     if state.readiness < 55 or state.form < -25:
-        workout = {'name': 'Recovery Spin', 'workout_type': 'Recovery', 'duration_minutes': 45, 'target_intensity': 0.50}
+        tag = 'recovery'
         reasons.append('Readiness and fatigue suggest reducing intensity today.')
     elif state.workout_completion < .8:
-        workout = {'name': 'Endurance Reset', 'workout_type': 'Endurance', 'duration_minutes': 60, 'target_intensity': 0.62}
+        tag = 'low_completion'
         reasons.append('Recent workout completion was below 80%, so today prioritizes aerobic work.')
     elif state.readiness >= 80 and state.form > -10:
-        workout = {'name': 'VO2 5 x 4 min', 'workout_type': 'VO2', 'duration_minutes': 75, 'target_intensity': 1.15}
+        tag = 'high_readiness'
         reasons.append('Readiness is high and fatigue is controlled, making today suitable for quality intensity.')
     else:
-        workout = {'name': 'Aerobic Endurance', 'workout_type': 'Endurance', 'duration_minutes': 75, 'target_intensity': 0.68}
+        tag = 'default'
         reasons.append('Current load supports productive endurance without adding excessive fatigue.')
     reasons.append(f'Current FTP is {athlete.ftp} W and weekly availability is about {athlete.weekly_hours:g} hours.')
+
+    # Which structured plan backs each scenario is a DB row (tagged via
+    # WorkoutTemplate.recommendation_tag) rather than hardcoded here, so a
+    # coach/admin can retag or edit the plan without a code change. Falls
+    # back to a built-in equivalent only if that row is ever missing.
+    template = WorkoutTemplate.objects.filter(recommendation_tag=tag).order_by('order', 'id').first()
+    if template:
+        workout = {
+            'name': template.title,
+            'workout_type': template.workout_type,
+            'duration_minutes': template.duration_minutes,
+            'target_intensity': template.target_intensity,
+            'notes': template.notes,
+            'structure': structure_of(normalize_template(template)),
+        }
+    else:
+        fallback = FALLBACK_WORKOUTS[tag]
+        workout = {**fallback, 'structure': structure_of(normalize(
+            name=fallback['name'], workout_type=fallback['workout_type'], notes=fallback['notes'],
+            duration_minutes=fallback['duration_minutes']))}
+
     return {'workout': workout, 'reasons': reasons}

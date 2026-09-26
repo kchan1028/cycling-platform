@@ -71,6 +71,161 @@ Run `python manage.py seed_demo_coach` to create a `demo_coach` account
 athlete, useful for trying the coaching flow without registering a second
 account by hand.
 
+## Events & Announcements
+
+A calendar `Event` (a race, run, or club meetup) is distinct from a training
+`Workout` and can carry an optional external link (registration page, club
+site, route, etc.), shown on the calendar as "View link". There are three
+ways one gets onto a calendar:
+
+- **Personal** — any athlete or coach adds one to their own calendar from the
+  Calendar page's **Add Event** button.
+- **Coach assigned** — a coach adds one directly onto a coached athlete's
+  calendar from that athlete's Coach View page.
+- **Announcement** — an **admin** account broadcasts one to every athlete
+  whose profile **Home location** (set on their own Profile page) matches
+  the announcement's target location (case-insensitive, exact match).
+
+The `admin` role can't be self-registered — it's only ever granted by editing
+an existing athlete's role to Admin in Django admin (`/admin/`), or via the
+demo seed command below.
+
+### Event API Endpoints
+- `GET/POST /api/events/`: the current athlete's own events (personal +
+  assigned + matching announcements), or add a personal one
+- `DELETE /api/events/<id>/`: remove an event you created
+- `POST /api/coach/athletes/<id>/events/`: a coach adds an event directly to a coached athlete's calendar
+- `GET/POST /api/admin/announcements/`: admin-only — list or broadcast an announcement
+- `DELETE /api/admin/announcements/<id>/`: admin-only — remove an announcement
+
+### Demo admin login
+Run `python manage.py seed_demo_admin` to create a `demo_admin` account
+(password `DemoAdmin2024!`) for trying the announcement flow without manually
+promoting an account in Django admin.
+
+## Database
+
+The application uses **Supabase PostgreSQL** in production and a local PostgreSQL
+container in development. SQLite is no longer supported. Supabase is used only as
+managed Postgres: Django's ORM and migrations own the schema, and Django's own
+session auth is unchanged. No Supabase SDK is used.
+
+### Environment variables
+| Variable | Purpose |
+|---|---|
+| `DATABASE_URL` | Postgres connection string (required; Django refuses to start without it) |
+| `DJANGO_DEBUG` | `true` for local development only; leave unset/`false` in production |
+
+Copy `.env.example` to `.env` (git-ignored) for local overrides. In production,
+set these as secrets in the hosting platform, never in the repo.
+
+### Getting the Supabase connection string
+Supabase dashboard → your project → **Connect** → **Session pooler**. Use the URI,
+substitute the database password, and append `?sslmode=require`:
+```
+postgresql://postgres.<PROJECT-REF>:<DB-PASSWORD>@<POOLER-HOST>:5432/postgres?sslmode=require
+```
+Why session pooler: the backend is a long-running Django process, so it doesn't
+need transaction pooling (that's for serverless). Supabase's direct connection is
+IPv6-only unless you buy the IPv4 add-on, and Docker and most hosts are IPv4. The
+session pooler works over IPv4 and supports everything Django does. If your host
+has IPv6 or the add-on, the direct connection
+(`db.<PROJECT-REF>.supabase.co:5432`) also works.
+
+### Security model
+All database access goes through the trusted Django backend. The browser only
+calls the Django API and never receives database credentials. Django connects as
+the `postgres` role, which bypasses Row Level Security, so RLS policies are not
+what protects this data. Supabase's auto-generated Data API (PostgREST) could
+still expose tables in the `public` schema to anyone holding the project's anon
+key. In the Supabase dashboard, turn off the Data API, or remove `public` from
+its exposed schemas. Don't hand out the anon or service-role keys; this app
+doesn't need them.
+
+### Initializing a new environment
+```bash
+DATABASE_URL=... python manage.py migrate          # creates schema + seeded workout templates
+DATABASE_URL=... python manage.py seed_demo_coach  # optional demo accounts (not for production)
+DATABASE_URL=... python manage.py seed_demo_admin
+DATABASE_URL=... DJANGO_DEBUG=true python manage.py seed_test_users  # test_coach_N / test_athlete_N; --coaches 2 --athletes 6
+```
+
+### Local development
+`docker compose up --build` starts Postgres 17 (`db` service, data in the
+`pgdata` volume) and the backend, which runs migrations on start. To run Django
+outside Docker against that database:
+```bash
+export DATABASE_URL=postgres://postgres:postgres@localhost:5432/cycling_ai
+export DJANGO_DEBUG=true
+```
+
+### Migrating existing SQLite data (optional)
+`backend/db.sqlite3` currently holds only demo/dev data. Don't load it into
+production unless you mean to. To copy it into a Postgres database anyway:
+```bash
+cd backend
+# 1. Export from SQLite (dj-database-url accepts sqlite:// URLs for this one-off step):
+DATABASE_URL=sqlite:///db.sqlite3 python manage.py dumpdata --natural-foreign --natural-primary \
+  -e contenttypes -e auth.permission -e sessions --indent 2 > sqlite-export.json
+# 2. Create the schema in the target database:
+DATABASE_URL=... python manage.py migrate
+# 3. Import (primary keys and foreign keys are kept), then fix the ID sequences:
+DATABASE_URL=... python manage.py loaddata sqlite-export.json
+DATABASE_URL=... python manage.py sqlsequencereset auth training | DATABASE_URL=... python manage.py dbshell
+```
+Afterwards, check row counts per table against SQLite. Delete
+`sqlite-export.json` when done: it contains password hashes and Strava tokens.
+
+## Bike computer export
+
+Every workout, plan item and legacy workout goes through one normalization
+layer (`training/services/workout_structure.py`) into a **canonical structured
+workout**: warmup, work, recovery, rest and cooldown steps plus repeat blocks.
+Each step has a time, distance or open duration, a target (%FTP, watts, bpm,
+% max HR, or a power/HR zone) and an optional cadence range. The step chart
+in the workout modal and every exporter read this same data.
+
+- **Download .FIT** (`?format=fit`, `workouts/export-fit/?start&end`,
+  `training-plans/<id>/export-fit/`) writes FIT **Workout** files with
+  Garmin's official `garmin-fit-sdk`. Power stays %FTP, so the device applies
+  the rider's own FTP. To load one on a Garmin Edge, copy it to
+  `Garmin/NewFiles` over USB. FIT Workout files carry no date, so zips name
+  files by date or plan day.
+- **Existing workouts**: a workout uses its stored `structure` if it has one,
+  otherwise its notes, but only when every line parses (e.g.
+  `4x: 5 min 105-110% / 3 min 50-60%`). Otherwise it shows *Needs workout
+  details*; nothing is guessed. New workouts built in the step builder, and
+  plans applied from templates, store `structure`.
+- **Garmin Connect / Wahoo direct sync** are disabled in
+  `training/services/device_capabilities.py`. They need Garmin Training API
+  approval and an approved Wahoo Cloud API production app (plus Wahoo's plan
+  file spec). The adapters will take the canonical workout as input.
+
+## Public site
+
+The public pages (home, training and cycling hubs, guides, tools, athletes and
+coaches pages, about/contact/privacy/terms) live in `frontend/src/public/`,
+separate from the signed-in app. `src/public/site.ts` is the single registry of
+public URLs and their titles, descriptions, breadcrumbs and dates. It drives the
+page `<head>`, the JSON-LD structured data, the sitemap and pre-rendering.
+
+- **Routing:** path-based (`BrowserRouter`). Public pages render outside the
+  auth gate. App screens and the sign-in screen set `noindex`.
+- **Build:** `npm run build` builds the client, then an SSR bundle, then runs
+  `scripts/prerender.mjs`. That writes static HTML for every public page, plus
+  `dist/sitemap.xml`, `dist/robots.txt` and `dist/app.html`.
+- **Hosting:** serve the static files as they are, and use **`app.html`** as
+  the SPA fallback for every other path, so app routes are never served with
+  homepage content or indexed.
+- **Environment:** set these in `frontend/.env` (see `.env.example`):
+  `SITE_URL`/`VITE_SITE_URL` (required for correct canonical and sitemap URLs)
+  and `VITE_CONTACT_EMAIL`. Leave the `VITE_ADSENSE_*` variables unset until
+  ads are intended; ad slots and the privacy policy's advertising section
+  only appear when they are set.
+- **Brand assets:** `python3 scripts/generate-brand-assets.py <Archivo.ttf>`
+  regenerates the favicons, the Apple touch icon and `og-default.png` (it needs
+  Pillow).
+
 ## Backend
 
 ### Running with Docker (Recommended)
@@ -79,12 +234,14 @@ docker compose up --build
 ```
 
 ### Running Locally
+Requires a Postgres database (see [Database](#database)).
 ```bash
 cd backend
 python -m venv .venv
 source .venv/bin/activate
 pip install -r requirements.txt
-python manage.py makemigrations training
+export DATABASE_URL=postgres://postgres:postgres@localhost:5432/cycling_ai
+export DJANGO_DEBUG=true
 python manage.py migrate
 python manage.py runserver
 ```

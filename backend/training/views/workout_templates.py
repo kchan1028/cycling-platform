@@ -1,7 +1,16 @@
-"""Read-only endpoints for the workout template catalog and template groups."""
+"""Endpoints for the workout template catalog, template groups, and an
+athlete's own self-authored training plans."""
+import uuid
+
+from django.db.models import Q
+from django.utils.text import slugify
+from rest_framework.decorators import api_view
+from rest_framework.response import Response
 from rest_framework.viewsets import ReadOnlyModelViewSet
 
-from training.models import WorkoutTemplate, WorkoutTemplateGroup
+from training.auth import current_athlete
+from training.models import WorkoutTemplate, WorkoutTemplateGroup, WorkoutTemplateGroupItem
+from training.serializers.coach import WorkoutTemplateGroupInput
 from training.serializers.workout_templates import (
     WorkoutTemplateGroupSerializer,
     WorkoutTemplateSerializer,
@@ -14,7 +23,65 @@ class WorkoutTemplateViewSet(ReadOnlyModelViewSet):
 
 
 class WorkoutTemplateGroupViewSet(ReadOnlyModelViewSet):
-    # Coach-authored plans are only surfaced to that coach via /coach/templates/,
-    # not in this shared catalog every athlete's own "Apply Training Plan" uses.
+    # The plain built-in catalog. A coach's own authored plans are surfaced
+    # to them via /coach/templates/, and an athlete's own via
+    # /training-plans/, rather than in this shared read-only list.
     queryset = WorkoutTemplateGroup.objects.filter(created_by__isnull=True).prefetch_related('items')
     serializer_class = WorkoutTemplateGroupSerializer
+
+
+def _unique_template_key(name):
+    base = slugify(name)[:24] or 'plan'
+    return f'{base}-{uuid.uuid4().hex[:8]}'
+
+
+@api_view(['GET', 'POST'])
+def my_templates(request):
+    """An athlete's own training plan templates: the built-in plans plus any
+    multi-day plan this athlete has authored themselves (distinct from a
+    coach's own /coach/templates/, which they assign onto a coached
+    athlete's calendar rather than their own)."""
+    athlete = current_athlete(request)
+    if not athlete:
+        return Response({'detail': 'No athlete profile found.'}, status=400)
+
+    if request.method == 'POST':
+        serializer = WorkoutTemplateGroupInput(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        validated = serializer.validated_data
+
+        group = WorkoutTemplateGroup.objects.create(
+            key=_unique_template_key(validated['name']),
+            name=validated['name'],
+            description=validated.get('description', ''),
+            created_by=athlete,
+        )
+        for order, item in enumerate(validated['items']):
+            WorkoutTemplateGroupItem.objects.create(
+                group=group,
+                order=order,
+                day_offset=item['day_offset'],
+                title=item['title'],
+                workout_type=item['workout_type'],
+                duration_minutes=item['duration_minutes'],
+                target_intensity=item['target_intensity'],
+                notes=item.get('notes', ''),
+                structure=item.get('structure'),
+            )
+        return Response(WorkoutTemplateGroupSerializer(group).data, status=201)
+
+    groups = WorkoutTemplateGroup.objects.filter(
+        Q(created_by__isnull=True) | Q(created_by=athlete)
+    ).order_by('order', 'id').prefetch_related('items')
+    return Response(WorkoutTemplateGroupSerializer(groups, many=True).data)
+
+
+@api_view(['DELETE'])
+def delete_my_template(request, group_id):
+    athlete = current_athlete(request)
+    if not athlete:
+        return Response({'detail': 'No athlete profile found.'}, status=400)
+    deleted, _ = WorkoutTemplateGroup.objects.filter(id=group_id, created_by=athlete).delete()
+    if not deleted:
+        return Response({'detail': 'Template not found, or it is not one you created.'}, status=404)
+    return Response(status=204)

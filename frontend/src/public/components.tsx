@@ -1,0 +1,199 @@
+import type {CanonicalStructure} from '../types/types';
+import React, {useEffect} from 'react';
+import {Link, useLocation} from 'react-router-dom';
+import WorkoutStepChart from '../components/workout/WorkoutStepChart';
+import BrandMark from '../components/BrandMark';
+import {track} from './analytics';
+import {applyHead} from './seo';
+import {PageMeta, SITE_NAME} from './site';
+import {POWER_ZONES} from './training-data';
+
+const NAV = [
+ {to: '/training/', label: 'Training'},
+ {to: '/cycling/', label: 'Cycling'},
+ {to: '/tools/', label: 'Tools'},
+ {to: '/guides/', label: 'Guides'},
+ {to: '/coaches/', label: 'For coaches'},
+];
+
+export function PublicLayout({meta, children}: {meta: PageMeta; children: React.ReactNode}) {
+ const location = useLocation();
+ useEffect(() => { applyHead(meta); window.scrollTo(0, 0); }, [meta]);
+
+ // Links marked data-track report which resource a reader chose next.
+ const onClick = (event: React.MouseEvent) => {
+  const link = (event.target as HTMLElement).closest('a[data-track]') as HTMLAnchorElement | null;
+  if (link) track(link.dataset.track as any, {from: meta.path, to: link.getAttribute('href') || ''});
+ };
+
+ return (
+  <div className="pub" onClick={onClick}>
+   <a href="#content" className="btn btn-primary btn-sm" style={{position: 'absolute', left: '-9999px'}} onFocus={e => (e.currentTarget.style.left = '12px')} onBlur={e => (e.currentTarget.style.left = '-9999px')}>Skip to content</a>
+   <header className="site-header">
+    <div className="wrap">
+     <Link to="/" className="brand" aria-label={`${SITE_NAME} home`}><BrandMark/> {SITE_NAME}</Link>
+     <nav className="site-nav" aria-label="Main">
+      {NAV.map(item => (
+       <Link key={item.to} to={item.to} aria-current={location.pathname.startsWith(item.to) ? 'page' : undefined}>{item.label}</Link>
+      ))}
+     </nav>
+     <div className="header-actions">
+      <a className="btn btn-ghost btn-sm" href="/today" data-track="tool_to_signup">Log in</a>
+     </div>
+    </div>
+   </header>
+   <main id="content">
+    {meta.crumbs.length > 0 && <Breadcrumbs meta={meta}/>}
+    {children}
+   </main>
+   <Footer/>
+  </div>
+ );
+}
+
+export function Breadcrumbs({meta}: {meta: PageMeta}) {
+ const items = [{label: SITE_NAME, path: '/'}, ...meta.crumbs];
+ return (
+  <nav className="crumbs wrap" aria-label="Breadcrumb">
+   <ol>
+    {items.map((item, i) => (
+     <li key={item.path}>
+      {i === items.length - 1 ? <span aria-current="page">{item.label}</span> : <Link to={item.path}>{item.label}</Link>}
+     </li>
+    ))}
+   </ol>
+  </nav>
+ );
+}
+
+export function PageHead({meta, lede, children}: {meta: PageMeta; lede: React.ReactNode; children?: React.ReactNode}) {
+ return (
+  <div className="page-head wrap">
+   <h1>{meta.title}</h1>
+   <p className="lede">{lede}</p>
+   {meta.published && (
+    <p className="dates">
+     <span>Published <time dateTime={meta.published}>{formatDate(meta.published)}</time></span>
+     {meta.updated && meta.updated !== meta.published && <span>Updated <time dateTime={meta.updated}>{formatDate(meta.updated)}</time></span>}
+    </p>
+   )}
+   {children}
+  </div>
+ );
+}
+
+export const formatDate = (iso: string) =>
+ new Date(iso + 'T00:00:00Z').toLocaleDateString('en-GB', {day: 'numeric', month: 'long', year: 'numeric', timeZone: 'UTC'});
+
+// Intentional continuations — each says why you'd go there.
+export function NextSteps({title = 'Where to go next', items}: {title?: string; items: {to: string; label: string; why: string; event?: string}[]}) {
+ return (
+  <section aria-labelledby="next-title" style={{margin: '40px 0 0'}}>
+   <h2 id="next-title" style={{fontSize: '1.1rem', fontStretch: '100%', letterSpacing: 0, marginBottom: 10}}>{title}</h2>
+   <div className="next">
+    {items.map(item => (
+     <Link key={item.to} to={item.to} data-track={item.event || 'related_resource_selected'}>
+      <strong>{item.label}</strong><span>{item.why}</span>
+     </Link>
+    ))}
+   </div>
+  </section>
+ );
+}
+
+export function Flow({steps, label}: {steps: {title: string; detail?: string}[]; label: string}) {
+ return (
+  <ol className="flow" aria-label={label}>
+   {steps.map(s => <li key={s.title}>{s.title}{s.detail && <small>{s.detail}</small>}</li>)}
+  </ol>
+ );
+}
+
+// Zone scale drawn from the same zone table the app and calculator use.
+export function ZoneScale({ftp}: {ftp?: number | null}) {
+ const max = 150;
+ return (
+  <div role="img" aria-label="Power zones as a percentage of FTP">
+   <div style={{display: 'flex', height: 36, borderRadius: 8, overflow: 'hidden'}}>
+    {POWER_ZONES.map(z => (
+     <div key={z.zone} style={{flexGrow: z.high - z.low, flexBasis: 0, background: z.color, display: 'flex', alignItems: 'center', justifyContent: 'center', color: '#0c1017', fontWeight: 800, fontSize: '.8rem'}}>{z.zone}</div>
+    ))}
+   </div>
+   <div style={{position: 'relative', height: 40, fontSize: '.78rem', color: '#8f99a8'}} className="num">
+    {POWER_ZONES.slice(1).map(z => (
+     <span key={z.zone} style={{position: 'absolute', left: `${z.low / max * 100}%`, transform: 'translateX(-50%)', top: 4, textAlign: 'center', lineHeight: 1.25}}>
+      {z.low}%{ftp ? <><br/>{Math.round(ftp * z.low / 100)} W</> : null}
+     </span>
+    ))}
+   </div>
+  </div>
+ );
+}
+
+export function WorkoutFigure({structure, caption, ftp}: {structure: CanonicalStructure; caption: React.ReactNode; ftp?: number | null}) {
+ return (
+  <figure>
+   <WorkoutStepChart structure={structure} ftp={ftp}/>
+   <figcaption>{caption}</figcaption>
+  </figure>
+ );
+}
+
+// Renders nothing unless AdSense is configured. Placed only after useful
+// content (never inside tools/builders), labelled, and styled apart from controls.
+export function AdSlot({slot}: {slot: string}) {
+ const env = (import.meta as any).env || {};
+ const client = env.VITE_ADSENSE_CLIENT;
+ const slotId = env[`VITE_ADSENSE_SLOT_${slot.toUpperCase()}`];
+ useEffect(() => {
+  if (!client || !slotId) return;
+  if (!document.querySelector('script[data-adsense]')) {
+   const script = document.createElement('script');
+   script.async = true;
+   script.crossOrigin = 'anonymous';
+   script.src = `https://pagead2.googlesyndication.com/pagead/js/adsbygoogle.js?client=${encodeURIComponent(client)}`;
+   script.setAttribute('data-adsense', '');
+   document.head.appendChild(script);
+  }
+  try { ((window as any).adsbygoogle = (window as any).adsbygoogle || []).push({}); } catch { /* ad blocked */ }
+ }, [client, slotId]);
+ if (!client || !slotId) return null;
+ return (
+  <aside className="ad-slot wrap" aria-label="Advertisement">
+   <span>Advertisement</span>
+   <ins className="adsbygoogle" style={{display: 'block'}} data-ad-client={client} data-ad-slot={slotId} data-ad-format="auto" data-full-width-responsive="true"/>
+  </aside>
+ );
+}
+
+function Footer() {
+ const columns = [
+  {title: 'Learn', links: [['/training/', 'Structured training'], ['/cycling/', 'Cycling training'], ['/guides/', 'All guides'], ['/guides/fit-workout-files/', 'FIT workout files']]},
+  {title: 'Tools', links: [['/tools/power-zones/', 'Power zone calculator'], ['/tools/workout-builder/', 'Workout builder'], ['/tools/', 'All tools']]},
+  {title: 'Product', links: [['/athletes/', 'For athletes'], ['/coaches/', 'For coaches'], ['/today', 'Log in']]},
+  {title: 'Company', links: [['/about/', 'About'], ['/contact/', 'Contact'], ['/privacy/', 'Privacy'], ['/terms/', 'Terms']]},
+ ];
+ return (
+  <footer className="site-footer">
+   <div className="wrap">
+    <div className="footer-grid">
+     <div>
+      <Link to="/" className="brand"><BrandMark size={24}/> {SITE_NAME}</Link>
+      <p className="small muted" style={{marginTop: 10, maxWidth: '32ch'}}>Structured cycling workouts, training plans and FIT workout files.</p>
+     </div>
+     {columns.map(column => (
+      <nav key={column.title} aria-label={column.title}>
+       <h2>{column.title}</h2>
+       <ul>{column.links.map(([to, label]) => <li key={to}>{to === '/today' ? <a href={to}>{label}</a> : <Link to={to}>{label}</Link>}</li>)}</ul>
+      </nav>
+     ))}
+    </div>
+    <p className="disclaimer">
+     SurgeIQ Lab provides general training information and tools, not medical advice. Check with a qualified professional before
+     starting or changing a training programme, especially if you have a health condition, and stop if you feel unwell.
+     © {new Date().getFullYear()} {SITE_NAME}.
+    </p>
+   </div>
+  </footer>
+ );
+}

@@ -3,6 +3,7 @@ import React, {useEffect, useState} from 'react';
 import {apiFetch, API_BASE} from '../api';
 import {getStravaStatus} from '../api/strava';
 import EstimatedCategory from '../components/EstimatedCategory';
+import MyCoachesPanel from '../components/MyCoachesPanel';
 
 export default function Profile({onSaved, onActivities}: {onSaved: (athlete: Athlete) => void; onActivities: () => void}) {
  const [profile, setProfile] = useState<Athlete | null>(null);
@@ -46,6 +47,7 @@ export default function Profile({onSaved, onActivities}: {onSaved: (athlete: Ath
    weekly_hours: Number(fields.get('weekly_hours')),
    primary_goal: String(fields.get('primary_goal') || '').trim(),
    a_race_date: fields.get('a_race_date') || null,
+   home_location: String(fields.get('home_location') || '').trim(),
   };
   try {
    const updated = await apiFetch(API_BASE + '/athletes/' + profile.id + '/', {
@@ -81,12 +83,14 @@ export default function Profile({onSaved, onActivities}: {onSaved: (athlete: Ath
       <label>Training hours per week<input name="weekly_hours" type="number" defaultValue={profile.weekly_hours} required min={0} max={168} step="any" /></label>
       <label>Primary goal<input name="primary_goal" defaultValue={profile.primary_goal} required maxLength={120} placeholder="e.g. Gran Fondo" /></label>
       <label>Target race date (optional)<input name="a_race_date" type="date" defaultValue={profile.a_race_date || ''} /></label>
+      <label>Home location (optional)<input name="home_location" defaultValue={profile.home_location || ''} maxLength={120} placeholder="e.g. Denver, CO" /></label>
       <label className="profile-confirm"><input name="performance_data_confirmed" type="checkbox" defaultChecked={profile.performance_data_confirmed} />I confirm my FTP and weight reflect my current performance.</label>
      </fieldset>
      <div className="profile-actions"><button type="submit" disabled={busy}>{busy ? 'Saving…' : 'Save changes'}</button><span role="status">{message}</span></div>
     </form>
     <div className="profile-summary">
      <EstimatedCategory profile={profile} />
+     {profile?.role === 'athlete' && <MyCoachesPanel/>}
      <section className="profile-panel"><h2>Account</h2><p>Username</p><strong>{username}</strong><p>Your display name can be changed without changing your login.</p></section>
      <section className="profile-panel"><h2>Strava connection</h2><strong className={connection?.connected ? 'profile-connected' : ''}>{connection?.connected ? 'Connected' : 'Not connected'}</strong>
       <p>{connection?.connected ? 'Your Strava rides are linked to this account.' : 'Connect Strava to import rides into your training profile.'}</p>

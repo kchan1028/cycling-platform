@@ -7,13 +7,14 @@ export interface CategoryEstimate {
 export interface Athlete {
  id?: number;
  name: string;
- role?: 'athlete' | 'coach';
+ role?: 'athlete' | 'coach' | 'admin';
  ftp: number;
  weight_kg?: number;
  weekly_hours: number;
  primary_goal: string;
  gender?: string;
  a_race_date?: string | null;
+ home_location?: string;
  performance_data_confirmed?: boolean;
  category_estimate?: CategoryEstimate;
 }
@@ -28,6 +29,68 @@ export interface Workout {
  status: string;
  notes: string;
  is_draft?: boolean;
+ structure?: CanonicalStructure | null;
+}
+// Canonical structured workout (backend: training.services.workout_structure).
+// The step chart and every device export read this same shape.
+export type CanonicalTarget =
+ | {type: 'none'}
+ // low === 0 means "below high" (e.g. <60% FTP)
+ | {type: 'power_ftp' | 'power_watts' | 'hr_bpm' | 'hr_max_pct'; low: number; high: number}
+ | {type: 'power_zone' | 'hr_zone'; zone: number};
+export interface CanonicalStep {
+ kind: 'warmup' | 'work' | 'recovery' | 'rest' | 'cooldown';
+ label: string;
+ instruction?: string;
+ duration: {type: 'time'; seconds: number} | {type: 'distance'; meters: number} | {type: 'open'};
+ target: CanonicalTarget;
+ cadence: {low: number; high: number} | null;
+ ramp: boolean;
+}
+export interface CanonicalRepeat {kind: 'repeat'; count: number; steps: CanonicalStep[]}
+export interface CanonicalStructure {version: 1; steps: (CanonicalStep | CanonicalRepeat)[]}
+export interface CanonicalWorkout extends CanonicalStructure {
+ name: string;
+ description: string;
+ sport: 'cycling';
+ scheduled_date: string | null;
+ estimated_duration_seconds: number | null;
+}
+export interface ExportIssue {code: string; message: string; severity: 'blocking' | 'warning' | 'info'}
+export interface DevicePlatform {
+ key: string;
+ label: string;
+ kind: 'download' | 'sync';
+ help: string;
+ ready: boolean;
+ issues: ExportIssue[];
+}
+export interface WorkoutDeviceInfo {
+ status: 'ready' | 'needs_details' | 'not_applicable';
+ source: 'structure' | 'plan_steps' | 'notes' | null;
+ issues: ExportIssue[];
+ workout: CanonicalWorkout | null;
+ platforms: DevicePlatform[];
+ trainer_files: {key: string; label: string; ready: boolean; issues: ExportIssue[]}[];
+ unavailable: {key: string; label: string; help: string}[];
+ ftp: number | null; // only when the athlete has confirmed it
+}
+export interface CalendarEvent {
+ id: number;
+ title: string;
+ description: string;
+ event_type: 'race' | 'run' | 'club' | 'other';
+ event_date: string;
+ location: string;
+ link: string;
+ visibility: 'personal' | 'assigned' | 'announcement';
+ athlete: number | null;
+ created_by: number;
+ created_by_name: string;
+ created_at: string;
+ participant_count: number;
+ participant_names: string[];
+ joined: boolean;
 }
 export interface Ride {
  id: number;
@@ -45,8 +108,9 @@ export interface Ride {
 export interface Dashboard {
  athlete: Athlete;
  state: {readiness: number; acute_load: number; chronic_load: number; form: number};
- recommendation: {workout: Pick<Workout, 'name' | 'workout_type' | 'duration_minutes' | 'target_intensity'>; reasons: string[]};
+ recommendation: {workout: Pick<Workout, 'name' | 'workout_type' | 'duration_minutes' | 'target_intensity' | 'notes' | 'structure'>; reasons: string[]};
  upcoming: Workout[];
+ announcements: CalendarEvent[];
 }
 export interface ChallengeEvent {
  id: number;
@@ -92,7 +156,7 @@ export interface WorkoutTemplate {
  duration_minutes: number;
  target_intensity: number;
  notes: string;
- steps: WorkoutStep[];
+ structure: CanonicalStructure | null;
 }
 export interface WorkoutTemplateGroupItem extends WorkoutTemplate {
  day_offset: number;
@@ -104,25 +168,6 @@ export interface WorkoutTemplateGroup {
  description: string;
  created_by?: number | null;
  items: WorkoutTemplateGroupItem[];
-}
-export interface WorkoutStep {
- id: number;
- type: string;
- durationVal?: number;
- durationUnit?: string;
- label?: string;
- pwrLow?: number;
- pwrHigh?: number;
- cadence: string | number;
- reps?: number;
- onDurationVal?: number;
- onDurationUnit?: string;
- onLabel?: string;
- onPwr?: number;
- offDurationVal?: number;
- offDurationUnit?: string;
- offLabel?: string;
- offPwr?: number;
 }
 export interface Performance {
  athlete: Athlete;
