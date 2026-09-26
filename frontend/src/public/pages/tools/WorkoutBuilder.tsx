@@ -4,7 +4,7 @@ import {Link} from 'react-router-dom';
 import StructuredWorkoutEditor from '../../../components/workout/StructuredWorkoutEditor';
 import WorkoutStepChart from '../../../components/workout/WorkoutStepChart';
 import {formatSeconds} from '../../../components/workout/workoutFormat';
-import {AdSlot, NextSteps, PageHead, PublicLayout} from '../../components';
+import {AccountCta, AdSlot, NextSteps, PageHead, PublicLayout} from '../../components';
 import {track} from '../../analytics';
 import {downloadPublicFit} from '../../publicApi';
 import {pageMeta} from '../../site';
@@ -54,7 +54,7 @@ export default function WorkoutBuilder() {
 
  return (
   <PublicLayout meta={meta}>
-   <PageHead meta={meta} lede="Build a structured ride from warmup, work, recovery, repeat and cooldown steps. See its profile, estimate its training load, and download it as a FIT workout file — no account needed."/>
+   <PageHead meta={meta} lede="Build a structured ride from warmup, work, recovery, repeat and cooldown steps. See its profile, estimate its training load, and download it as a FIT workout file — free, with no account or subscription."/>
    <div className="wrap" style={{paddingTop: 28}}>
     <div className="chips" role="group" aria-label="Start from an example">
      {PRESETS.map(key => (
@@ -99,7 +99,7 @@ export default function WorkoutBuilder() {
      </div>
      <div style={{display: 'flex', gap: 10, flexWrap: 'wrap'}}>
       <button type="button" className="btn btn-primary" onClick={download} disabled={busy || structure.steps.length === 0}>{busy ? 'Generating…' : 'Download FIT workout'}</button>
-      <a className="btn btn-ghost" href="/today" data-track="tool_to_signup">Save it to a training plan</a>
+      <AccountCta className="btn btn-ghost" event="tool_to_signup">Save it to a training plan</AccountCta>
      </div>
      {status && <p role={status.tone === 'error' ? 'alert' : 'status'} style={{margin: 0, color: status.tone === 'error' ? '#ffb84d' : '#c7cedb'}} className="small">{status.text}</p>}
      <p className="small muted" style={{margin: 0}}>Downloading creates a file on this device only; nothing is sent to Garmin, Wahoo or any account, and the workout isn’t stored.</p>

@@ -3,7 +3,8 @@ import {DEFAULT_DESCRIPTION, fullTitle, OG_IMAGE, PageMeta, SITE_NAME, siteUrl} 
 // Head tags + JSON-LD for a public page. Rendered to strings by the
 // pre-renderer and applied to document.head by the client, so both agree.
 // Structured data only states facts the page itself shows: no ratings,
-// reviews, user counts, prices, FAQ or author credentials.
+// reviews, user counts, prices or author credentials. FAQ markup comes from
+// the same data the page renders, so it can't drift from the visible text.
 
 export interface HeadTag {tag: 'meta' | 'link'; attrs: Record<string, string>}
 
@@ -72,6 +73,12 @@ export function jsonLd(meta: PageMeta): object[] {
   blocks.push({
    '@context': 'https://schema.org', '@type': 'WebApplication', name: meta.title, url, description: meta.description,
    applicationCategory: 'SportsApplication', operatingSystem: 'Web browser', isPartOf: {'@type': 'WebSite', name: SITE_NAME, url: siteUrl() + '/'},
+  });
+ }
+ if (meta.faq?.length) {
+  blocks.push({
+   '@context': 'https://schema.org', '@type': 'FAQPage',
+   mainEntity: meta.faq.map(({q, a}) => ({'@type': 'Question', name: q, acceptedAnswer: {'@type': 'Answer', text: a}})),
   });
  }
  if (meta.crumbs.length) blocks.push(breadcrumbLd(meta));

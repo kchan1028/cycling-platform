@@ -37,6 +37,7 @@ export function AboutPage() {
     <li>Workouts download as FIT workout files for bike computers, or .ZWO / .ERG for trainer apps.</li>
     <li>Coaches author plans once and assign them to athletes as drafts before publishing.</li>
     <li>Rides imported from Strava sit next to the plan, with load, zones and trends.</li>
+    <li>The public tools and guides are free with no subscription, and accounts are planned to be free as well.</li>
    </ul>
    <h2>What it doesn’t do (yet)</h2>
    <ul>

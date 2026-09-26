@@ -3,6 +3,7 @@ import React, {useEffect} from 'react';
 import {Link, useLocation} from 'react-router-dom';
 import WorkoutStepChart from '../components/workout/WorkoutStepChart';
 import BrandMark from '../components/BrandMark';
+import {accountsEnabled} from '../features';
 import {track} from './analytics';
 import {applyHead} from './seo';
 import {PageMeta, SITE_NAME} from './site';
@@ -29,6 +30,10 @@ export function PublicLayout({meta, children}: {meta: PageMeta; children: React.
  return (
   <div className="pub" onClick={onClick}>
    <a href="#content" className="btn btn-primary btn-sm" style={{position: 'absolute', left: '-9999px'}} onFocus={e => (e.currentTarget.style.left = '12px')} onBlur={e => (e.currentTarget.style.left = '-9999px')}>Skip to content</a>
+   <p className="site-note">
+    <strong>Free today. More features coming soon.</strong>
+    {meta.path !== '/accounts/' && <Link to="/accounts/" data-track="related_resource_selected">See what’s coming</Link>}
+   </p>
    <header className="site-header">
     <div className="wrap">
      <Link to="/" className="brand" aria-label={`${SITE_NAME} home`}><BrandMark/> {SITE_NAME}</Link>
@@ -38,7 +43,7 @@ export function PublicLayout({meta, children}: {meta: PageMeta; children: React.
       ))}
      </nav>
      <div className="header-actions">
-      <a className="btn btn-ghost btn-sm" href="/today" data-track="tool_to_signup">Log in</a>
+      <AccountCta className="btn btn-ghost btn-sm" event="tool_to_signup">Log in</AccountCta>
      </div>
     </div>
    </header>
@@ -49,6 +54,13 @@ export function PublicLayout({meta, children}: {meta: PageMeta; children: React.
    <Footer/>
   </div>
  );
+}
+
+// A link into sign-in / sign-up while accounts are local-only (see features.ts).
+// Elsewhere it renders nothing, or the "coming soon" note when `soon` is set.
+export function AccountCta({className, event, soon, children}: {className: string; event: 'tool_to_signup' | 'training_plan_cta'; soon?: boolean; children: React.ReactNode}) {
+ if (!accountsEnabled()) return soon ? <p className="small muted" style={{margin: 0}}>Account features coming soon — <Link to="/accounts/">see what’s planned</Link>.</p> : null;
+ return <a className={className} href="/today" data-track={event}>{children}</a>;
 }
 
 export function Breadcrumbs({meta}: {meta: PageMeta}) {
@@ -169,8 +181,8 @@ export function AdSlot({slot}: {slot: string}) {
 function Footer() {
  const columns = [
   {title: 'Learn', links: [['/training/', 'Structured training'], ['/cycling/', 'Cycling training'], ['/guides/', 'All guides'], ['/guides/fit-workout-files/', 'FIT workout files']]},
-  {title: 'Tools', links: [['/tools/power-zones/', 'Power zone calculator'], ['/tools/workout-builder/', 'Workout builder'], ['/tools/', 'All tools']]},
-  {title: 'Product', links: [['/athletes/', 'For athletes'], ['/coaches/', 'For coaches'], ['/today', 'Log in']]},
+  {title: 'Tools', links: [['/tools/power-zones/', 'Power zone calculator'], ['/tools/climb-calculator/', 'Climb calculator'], ['/tools/workout-builder/', 'Workout builder'], ['/tools/', 'All tools']]},
+  {title: 'Product', links: [['/athletes/', 'For athletes'], ['/coaches/', 'For coaches'], ['/accounts/', 'Free accounts, coming soon'], ...(accountsEnabled() ? [['/today', 'Log in']] : [])]},
   {title: 'Company', links: [['/about/', 'About'], ['/contact/', 'Contact'], ['/privacy/', 'Privacy'], ['/terms/', 'Terms']]},
  ];
  return (
@@ -191,7 +203,7 @@ function Footer() {
     <p className="disclaimer">
      SurgeIQ Lab provides general training information and tools, not medical advice. Check with a qualified professional before
      starting or changing a training programme, especially if you have a health condition, and stop if you feel unwell.
-     © {new Date().getFullYear()} {SITE_NAME}.
+     © {new Date().getFullYear()} {SITE_NAME}. Built by <a href="https://yippify.com" rel="noopener">Yippify.com</a>.
     </p>
    </div>
   </footer>

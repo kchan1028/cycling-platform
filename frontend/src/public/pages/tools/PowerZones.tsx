@@ -27,7 +27,7 @@ export default function PowerZones() {
 
  return (
   <PublicLayout meta={meta}>
-   <PageHead meta={meta} lede="Enter your FTP to see your six power zones in watts. The zones match the ones SurgeIQ Lab uses in the app."/>
+   <PageHead meta={meta} lede="Enter your FTP to see your six power zones in watts — free, with no signup or subscription. The zones match the ones SurgeIQ Lab uses in the app."/>
    <div className="wrap tool">
     <form onSubmit={e => e.preventDefault()} aria-label="Power zone calculator">
      <div className="field">
@@ -116,6 +116,7 @@ export default function PowerZones() {
      <NextSteps items={[
       {to: '/tools/workout-builder/', label: 'Build a workout with these zones', why: 'Set %FTP targets and download a FIT file.'},
       {to: '/guides/ftp-and-power-zones/', label: 'FTP and power zones', why: 'How FTP is estimated and zones are derived.'},
+      {to: '/tools/climb-calculator/', label: 'Climb calculator', why: 'What your W/kg means on a real climb.'},
       {to: '/guides/endurance-threshold-vo2/', label: 'Workout types', why: 'Which zones each kind of session uses.'},
      ]}/>
     </div>

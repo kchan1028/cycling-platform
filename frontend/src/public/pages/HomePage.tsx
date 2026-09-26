@@ -1,7 +1,9 @@
 import React from 'react';
 import {Link} from 'react-router-dom';
 import WorkoutStepChart from '../../components/workout/WorkoutStepChart';
-import {Flow, NextSteps, PublicLayout} from '../components';
+import {AccountCta, Flow, NextSteps, PublicLayout} from '../components';
+import LoadChart from '../LoadChart';
+import StatsDemo from '../StatsDemo';
 import {pageMeta} from '../site';
 import {EXAMPLES} from '../training-data';
 
@@ -20,21 +22,19 @@ export default function HomePage() {
    <section className="band" style={{paddingTop: 'clamp(36px,6vw,72px)'}}>
     <div className="wrap split" style={{alignItems: 'center'}}>
      <div>
-      <h1>Train with structure. Understand your progress.</h1>
+      <h1>Your cycling stats. Free.</h1>
       <p className="lede" style={{marginTop: 20}}>
-       SurgeIQ Lab turns training goals into structured cycling workouts you can see, schedule and follow —
-       warmups, intervals, recoveries and targets — then loads them onto your bike computer as FIT workout files.
-       For self-coached riders and the coaches who plan for them.
+       Understand your ride without another subscription. Work out your power zones in watts, estimate how long a climb will take,
+       see what a workout will ask of you, and learn what the numbers mean — then turn them into structured workouts for your bike computer.
       </p>
       <div style={{display: 'flex', gap: 12, flexWrap: 'wrap', marginTop: 28}}>
-       <Link className="btn btn-primary" to="/tools/workout-builder/" data-track="related_resource_selected">Build a workout</Link>
-       <a className="btn btn-ghost" href="/today" data-track="tool_to_signup">Create an account</a>
+       <Link className="btn btn-primary" to="/tools/power-zones/" data-track="related_resource_selected">Get your cycling stats — free</Link>
+       <Link className="btn btn-ghost" to="/tools/workout-builder/" data-track="related_resource_selected">Build a workout</Link>
+       <AccountCta className="btn btn-ghost" event="tool_to_signup">Create an account</AccountCta>
       </div>
+      <p className="small muted" style={{marginTop: 14}}>No subscription. No complicated setup. Just useful cycling insights.</p>
      </div>
-     <figure style={{margin: 0}}>
-      <WorkoutStepChart structure={EXAMPLES.classic.structure}/>
-      <figcaption>A real workout from the app: 10 min warmup, 4 × 5 min at 105–110% FTP with 3 min recoveries, 10 min cooldown. This is the same data the FIT export encodes.</figcaption>
-     </figure>
+     <StatsDemo/>
     </div>
    </section>
 
@@ -47,6 +47,31 @@ export default function HomePage() {
       <div><h3>Execute</h3><p>Download any workout as a FIT workout file for a Garmin Edge, or as .ZWO / .ERG for trainer apps.</p></div>
       <div><h3>Track</h3><p>Import rides from Strava, mark sessions complete, and see training load, FTP-based zones and trends.</p></div>
      </div>
+    </div>
+   </section>
+
+   <section className="band" aria-labelledby="numbers-title">
+    <div className="wrap">
+     <div className="split">
+      <div>
+       <h2 id="numbers-title">See what your numbers mean</h2>
+       <p className="lede" style={{marginTop: 14}}>
+        Stats only help if you know what they’re telling you. Below is the training-load model SurgeIQ Lab uses, run on an example
+        12-week build, with each number explained in plain terms.
+       </p>
+      </div>
+      <dl className="defs">
+       <div><dt>Training load</dt><dd>How much a session asked of you: longer and harder rides score higher. An hour at FTP is about 100.</dd></div>
+       <div><dt>Fitness</dt><dd>Your load averaged over about six weeks. It rises slowly with consistent training, and falls slowly too.</dd></div>
+       <div><dt>Fatigue</dt><dd>Your load averaged over about a week. It jumps after hard days and clears quickly with rest.</dd></div>
+       <div><dt>Form</dt><dd>Fitness minus fatigue. Below zero you’re carrying fatigue, which is normal in a build; above zero you’re fresher, as in an easy week or before an event.</dd></div>
+      </dl>
+     </div>
+     <LoadChart/>
+     <p className="muted small" style={{marginTop: 20}}>
+      Load estimates for single workouts are free in the <Link to="/tools/workout-builder/">workout builder</Link> today. Tracking your own
+      fitness, fatigue and form over time is part of the <Link to="/accounts/">free accounts coming soon</Link>.
+     </p>
     </div>
    </section>
 
@@ -125,12 +150,17 @@ export default function HomePage() {
    <section className="band">
     <div className="wrap split">
      <div>
-      <h2>Tools you can use now</h2>
-      <p className="lede" style={{marginTop: 14}}>No account needed.</p>
+      <h2>Free cycling tools, no subscription</h2>
+      <p className="lede" style={{marginTop: 14}}>Tools for training and climbing. No account, no trial, no card details.</p>
+      <p>
+       Other cycling platforms may reserve advanced analytics for paid plans. SurgeIQ Lab is being built to make useful cycling insights
+       accessible for free. <Link to="/accounts/">What’s coming next →</Link>
+      </p>
      </div>
      <div className="next" style={{marginTop: 0}}>
       <Link to="/tools/workout-builder/" data-track="related_resource_selected"><strong>Structured workout builder</strong><span>Build intervals and repeats, see the profile, estimate load, download a FIT file.</span></Link>
       <Link to="/tools/power-zones/" data-track="related_resource_selected"><strong>Power zone calculator</strong><span>Your six FTP-based power zones in watts, with what each is for.</span></Link>
+      <Link to="/tools/climb-calculator/" data-track="related_resource_selected"><strong>Climb calculator</strong><span>Time, speed, VAM and W/kg for any climb, or the power a target time needs.</span></Link>
      </div>
     </div>
    </section>
@@ -168,7 +198,7 @@ export default function HomePage() {
       SurgeIQ Lab is an independent training product. <Link to="/about/">About SurgeIQ Lab</Link>.
      </p>
      <div style={{display: 'flex', gap: 12, flexWrap: 'wrap', marginTop: 20}}>
-      <a className="btn btn-primary" href="/today" data-track="training_plan_cta">Start planning your training</a>
+      <AccountCta className="btn btn-primary" event="training_plan_cta" soon>Start planning your training</AccountCta>
      </div>
     </div>
    </section>

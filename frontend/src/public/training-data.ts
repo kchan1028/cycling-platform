@@ -116,3 +116,37 @@ export function estimateLoad(structure: CanonicalStructure) {
   byZone,
  };
 }
+
+// Fitness, fatigue and form exactly as the app computes them (backend
+// compute_pmc_for_athlete): 42- and 7-day exponentially weighted averages of
+// daily training load; form is fitness minus fatigue.
+export function loadModel(daily: number[], start = 0) {
+ let fitness = start, fatigue = start;
+ return daily.map(load => {
+  fitness += (load - fitness) / 42;
+  fatigue += (load - fatigue) / 7;
+  return {load, fitness, fatigue, form: fitness - fatigue};
+ });
+}
+
+const sessionLoad = (key: string) => estimateLoad(EXAMPLES[key].structure)!.load!;
+// Monday to Sunday; null is a rest day.
+const BASE_WEEK = [null, 'endurance', 'recovery', 'endurance', null, 'endurance', 'recovery'];
+const BUILD_WEEK = [null, 'classic', 'endurance', 'threshold', 'recovery', 'endurance', 'endurance'];
+const EASY_WEEK = [null, 'endurance', null, 'recovery', null, 'endurance', 'recovery'];
+// Three 4-week blocks: sessions grow ~10% a week for three weeks, then an easy week.
+const BLOCK = [1, 1.1, 1.2, 0, 1.1, 1.2, 1.3, 0, 1.2, 1.3, 1.4, 0];
+
+export interface ExampleDay {week: number; day: number; load: number; fitness: number; fatigue: number; form: number}
+
+// An example 12-week build for a rider coming off steady base training, run
+// through the app's load model. Illustrative only — not a real athlete's data.
+export function exampleTrainingBlock(): ExampleDay[] {
+ const week = (days: (string | null)[], scale = 1) => days.map(key => key ? Math.round(sessionLoad(key) * scale) : 0);
+ const base = week(BASE_WEEK);
+ const baseAverage = base.reduce((a, b) => a + b, 0) / 7;
+ const block = BLOCK.flatMap(scale => scale ? week(BUILD_WEEK, scale) : week(EASY_WEEK));
+ // Four base weeks settle the averages before the block starts; only the block is returned.
+ return loadModel([...base, ...base, ...base, ...base, ...block], baseAverage).slice(28)
+  .map((point, i) => ({week: Math.floor(i / 7) + 1, day: i % 7, ...point}));
+}

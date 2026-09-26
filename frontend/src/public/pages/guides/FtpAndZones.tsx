@@ -20,7 +20,7 @@ export default function FtpAndZones() {
     {id: 'wkg', label: 'Watts per kilogram'},
     {id: 'limits', label: 'Limitations'},
    ]}
-   tools={[{to: '/tools/power-zones/', label: 'Power zone calculator'}, {to: '/tools/workout-builder/', label: 'Workout builder'}]}
+   tools={[{to: '/tools/power-zones/', label: 'Power zone calculator'}, {to: '/tools/climb-calculator/', label: 'Climb calculator'}, {to: '/tools/workout-builder/', label: 'Workout builder'}]}
    sources={[
     {label: 'Allen, H. & Coggan, A. — Training and Racing with a Power Meter (VeloPress)', note: 'origin of the FTP concept and the power-level system these zones follow'},
    ]}
@@ -70,7 +70,8 @@ export default function FtpAndZones() {
    <h2 id="wkg">Watts per kilogram</h2>
    <p>
     Dividing FTP by body weight gives watts per kilogram (W/kg), which matters most when climbing. It is useful for comparing your
-    own fitness over time; it says little on its own about flat-road or time-trial speed, where aerodynamics dominate.
+    own fitness over time; it says little on its own about flat-road or time-trial speed, where aerodynamics dominate. The
+    <Link to="/tools/climb-calculator/" data-track="guide_to_tool"> climb calculator</Link> shows how W/kg turns into time on a real climb.
    </p>
 
    <h2 id="limits">Limitations</h2>

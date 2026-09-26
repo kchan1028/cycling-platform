@@ -4,7 +4,7 @@
 
 export const SITE_NAME = 'SurgeIQ Lab';
 export const DEFAULT_DESCRIPTION =
- 'Structured cycling workouts, multi-week training plans and FIT workout files for bike computers — plus guides and tools that explain the training behind them.';
+ 'Free cycling stats and tools without another subscription: power zones, structured workouts, training plans and FIT workout files, plus guides that explain the numbers.';
 export const OG_IMAGE = '/og-default.png';
 
 // Production origin (no trailing slash). Set VITE_SITE_URL / SITE_URL at build time.
@@ -27,6 +27,7 @@ export interface PageMeta {
  updated?: string;           // change only when the content materially changes
  sitemap: boolean;
  noindex?: boolean;          // thin/navigational pages: reachable and followed, not indexed
+ faq?: {q: string; a: string}[];   // rendered on the page and mirrored as FAQPage structured data
 }
 
 const PUBLISHED = '2026-09-26';
@@ -37,10 +38,30 @@ const CYCLING = crumb('Cycling', '/cycling/');
 const TOOLS = crumb('Tools', '/tools/');
 const GUIDES = crumb('Guides', '/guides/');
 
+// Plain text: shown as-is on /accounts/ and in its FAQPage markup.
+const ACCOUNT_FAQ = [
+ {q: 'Are these tools free?',
+  a: 'Yes. The power zone calculator, the climb calculator, the workout builder and the guides are free to use, and the upcoming account features are planned to be free as well.'},
+ {q: 'Will I need a subscription to see my cycling stats?',
+  a: 'No. SurgeIQ Lab is being built so that useful cycling stats are free: power zones and workout load estimates today, and fitness, fatigue, form and ride history with the free accounts that are coming soon.'},
+ {q: 'Do I need an account today?',
+  a: 'No. The public tools work without an account, and they will keep working without one after accounts launch.'},
+ {q: 'Why would I create an account in the future?',
+  a: 'To keep what you build. An account will let you save workouts and training plans, schedule them on a calendar, keep your FTP and zones on file, import rides from Strava and follow your training load and history over time, from any device you sign in on.'},
+ {q: 'When will accounts be available?',
+  a: 'Coming very soon. Bookmark the site and check back for updates.'},
+ {q: 'What happens to what I enter in the tools today?',
+  a: 'Values you type into the calculators stay in your browser. When you download a FIT file from the workout builder, the workout is sent to our server only to build the file and is not stored. Nothing is kept between visits.'},
+ {q: 'Will coaches be able to use accounts?',
+  a: 'Yes. Coaches will be able to write multi-week plans once, assign them to athletes who accept an invitation, review them as drafts and publish them when they are ready.'},
+ {q: 'Will accounts sync with Strava or my bike computer?',
+  a: 'You will be able to import rides from Strava once you connect it. Workouts download as FIT files for bike computers such as a Garmin Edge, or as .ZWO and .ERG files for trainer apps. Direct sync with Garmin Connect or Wahoo is not available yet.'},
+];
+
 export const PAGES: PageMeta[] = [
  {path: '/', kind: 'website', sitemap: true, crumbs: [],
-  title: 'Structured Cycling Workouts & Training Plans',
-  description: 'Build structured cycling workouts, organise them into multi-week training plans, and download FIT workout files for your bike computer. For self-coached riders and coaches.'},
+  title: 'Free Cycling Stats, Power Zones & Structured Workouts',
+  description: 'Your cycling stats without another subscription: power zones in watts, workout load estimates, FIT files for your bike computer, and what the numbers mean.'},
 
  {path: '/training/', kind: 'hub', sitemap: true, crumbs: [TRAINING],
   title: 'Structured Training: Plans, Intensity, Recovery & Progression',
@@ -49,18 +70,23 @@ export const PAGES: PageMeta[] = [
   title: 'Cycling Training Plans & Structured Workouts',
   description: 'FTP-based cycling training explained: power, heart-rate and cadence targets, the main workout types with real examples, and getting workouts onto a bike computer.'},
 
- // Only two tools so far: a navigation page, not a destination. Index once it offers more.
+ // Only a few tools so far: a navigation page, not a destination. Index once it offers more.
  {path: '/tools/', kind: 'hub', sitemap: false, noindex: true, crumbs: [TOOLS],
   title: 'Cycling Training Tools',
-  description: 'Free interactive cycling training tools: an FTP power-zone calculator and a structured workout builder that exports FIT workout files.'},
+  description: 'Free cycling training tools with no signup or subscription: a power-zone calculator, a climb calculator and a workout builder that exports FIT files.'},
  {path: '/tools/power-zones/', kind: 'tool', sitemap: true, crumbs: [TOOLS, crumb('Power zone calculator', '/tools/power-zones/')],
   published: PUBLISHED, updated: PUBLISHED,
-  title: 'Cycling Power Zone Calculator (FTP Zones)',
-  description: 'Enter your FTP to get your cycling power zones in watts, with what each zone is used for and how to apply the numbers to structured workouts.'},
+  title: 'Free Cycling Power Zone Calculator (FTP Zones)',
+  description: 'Free, no signup: enter your FTP to get your cycling power zones in watts and W/kg, what each zone is for, and how to use them in structured workouts.'},
  {path: '/tools/workout-builder/', kind: 'tool', sitemap: true, crumbs: [TOOLS, crumb('Workout builder', '/tools/workout-builder/')],
   published: PUBLISHED, updated: PUBLISHED,
-  title: 'Structured Cycling Workout Builder with FIT Export',
-  description: 'Build a structured cycling workout step by step — warmup, intervals, repeats, cooldown — see it visualised, estimate training load, and download it as a FIT workout file.'},
+  title: 'Free Structured Cycling Workout Builder with FIT Export',
+  description: 'Build a structured cycling workout for free: warmup, intervals, repeats and cooldown. See it charted, estimate training load, and download a FIT workout file.'},
+
+ {path: '/tools/climb-calculator/', kind: 'tool', sitemap: true, crumbs: [TOOLS, crumb('Climb calculator', '/tools/climb-calculator/')],
+  published: PUBLISHED, updated: PUBLISHED,
+  title: 'Free Cycling Climb Calculator: Time, Power, VAM & W/kg',
+  description: 'Estimate how long a climb takes at your power, or the watts you need for a target time. Free, no signup: speed, VAM, W/kg and where your power goes.'},
 
  {path: '/guides/', kind: 'hub', sitemap: true, crumbs: [GUIDES],
   title: 'Cycling Training Guides',
@@ -96,6 +122,10 @@ export const PAGES: PageMeta[] = [
  {path: '/coaches/', kind: 'website', sitemap: true, crumbs: [crumb('For coaches', '/coaches/')],
   title: 'SurgeIQ Lab for Cycling Coaches',
   description: 'Author structured workouts and multi-week plans once, assign them to athletes as drafts, review, publish — and athletes export them to their own bike computers.'},
+
+ {path: '/accounts/', kind: 'website', sitemap: true, crumbs: [crumb('Free accounts', '/accounts/')], faq: ACCOUNT_FAQ,
+  title: 'Free Accounts Coming Soon: Save Workouts, Plans & Rides',
+  description: 'Free cycling stats, no subscription. Optional free accounts are coming soon to save workouts and plans, import rides from Strava and track training load.'},
 
  {path: '/about/', kind: 'trust', sitemap: true, crumbs: [crumb('About', '/about/')],
   title: 'About SurgeIQ Lab', description: 'Why SurgeIQ Lab exists, what it does today, what it does not do yet, and how the public guides and tools are written.'},

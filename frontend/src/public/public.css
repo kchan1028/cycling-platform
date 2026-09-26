@@ -26,6 +26,9 @@
 .pub .small{font-size:.9rem}
 
 /* Header */
+.pub .site-note{margin:0;padding:8px 16px;display:flex;flex-wrap:wrap;justify-content:center;gap:4px 12px;font-size:.86rem;background:var(--panel-2);border-bottom:1px solid var(--line);text-align:center}
+.pub .site-note strong{color:var(--green);font-weight:700}
+.pub .site-note a{font-weight:600}
 .pub .site-header{position:sticky;top:0;z-index:20;background:rgba(12,16,23,.92);backdrop-filter:saturate(1.2) blur(8px);border-bottom:1px solid var(--line)}
 .pub .site-header .wrap{display:flex;align-items:center;gap:28px;min-height:64px}
 .pub .brand{display:flex;align-items:center;gap:10px;color:var(--text);text-decoration:none;font-weight:800;font-stretch:112%;font-size:1.15rem;letter-spacing:-.01em;white-space:nowrap}
@@ -121,12 +124,83 @@
 .pub .chip{background:var(--panel-2);border:1px solid var(--line-2);color:var(--body);border-radius:999px;padding:6px 12px;font-size:.85rem}
 .pub .chip[aria-pressed="true"]{border-color:var(--green);color:var(--text)}
 
+/* Climb calculator */
+.pub .field-row{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:0 14px}
+.pub .field-row input{max-width:none;width:100%;box-sizing:border-box}
+.pub details.field summary{cursor:pointer;font-size:.88rem;font-weight:600;color:var(--blue)}
+.pub .result-title{font-size:.95rem;font-stretch:100%;letter-spacing:0;color:var(--muted);margin:18px 0 6px}
+.pub .split-legend{list-style:none;margin:0;padding:0;display:grid;gap:6px;font-size:.9rem}
+.pub .split-legend li{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.pub .split-legend i{width:10px;height:10px;border-radius:2px;flex:none}
+
 /* Next steps: intentional continuation links */
 .pub .next{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:0;border-top:1px solid var(--line);margin-top:8px}
 .pub .next a{display:block;padding:16px 18px 18px 0;text-decoration:none;border-bottom:1px solid var(--line)}
 .pub .next a strong{display:block;color:var(--text);font-size:1rem}
 .pub .next a span{color:var(--muted);font-size:.9rem}
 .pub .next a:hover strong{color:var(--green)}
+
+/* Definition list (plain-language explanations of a chart's numbers) */
+.pub .defs{margin:0;display:grid;gap:14px}
+.pub .defs dt{color:var(--text);font-weight:700}
+.pub .defs dd{margin:2px 0 0;color:var(--body);font-size:.97rem}
+
+/* Demo player (StatsDemo): the progress bar's animation is the scene timer */
+.pub .demo{--scene:4.5s;background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:clamp(14px,2.4vw,22px);display:grid;gap:14px;min-width:0}
+.pub .demo-head{display:flex;align-items:flex-start;justify-content:space-between;gap:12px}
+.pub .demo-tag{font-size:.75rem;font-weight:700;color:var(--green);letter-spacing:.04em;text-transform:uppercase}
+.pub .demo-title{margin:2px 0 0;color:var(--text);font-weight:800;font-stretch:108%;font-size:1.15rem;line-height:1.25}
+.pub .demo-stage{min-height:228px;display:grid;align-content:center}
+.pub .demo-ftp{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+.pub .demo-field{background:var(--panel-2);border:1px solid var(--line-2);border-radius:10px;padding:10px 12px;display:grid;gap:2px}
+.pub .demo-field>span{font-size:.8rem;color:var(--muted)}
+.pub .demo-field strong{font-size:1.4rem}
+.pub .demo-type{display:inline-block;animation:demo-type .6s steps(3) .2s both}
+.pub .demo-result{grid-column:1/-1}
+.pub .demo-result>strong{font-size:clamp(2.6rem,6vw,3.4rem);font-stretch:108%;line-height:1;color:var(--text)}
+.pub .demo-result>span{color:var(--muted);font-weight:700}
+.pub .demo-result p{margin:6px 0 0;font-size:.9rem}
+.pub .demo-zones{list-style:none;margin:0;padding:0;display:grid;gap:8px}
+.pub .demo-zones li{display:grid;grid-template-columns:minmax(0,8.5rem) minmax(0,1fr) 6.5rem;gap:10px;align-items:center;font-size:.86rem;color:var(--body)}
+.pub .demo-zone-name strong{color:var(--text)}
+.pub .demo-zone-track{height:10px}
+.pub .demo-bar{display:block;height:100%;border-radius:0 4px 4px 0;transform-origin:left;animation:demo-grow .6s cubic-bezier(.2,.7,.2,1) both}
+.pub .demo-zone-watts{text-align:right;color:var(--text)}
+.pub .demo-reveal{animation:demo-reveal 1.4s ease-in-out .2s both}
+.pub .demo-reveal>div>ol{display:none} /* chart only; the step list lives in the builder */
+.pub .demo-free{margin:16px 0 0;font-weight:700;color:var(--green)}
+.pub .demo-in{animation:demo-in .45s ease-out both}
+.pub .demo-steps{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px}
+.pub .demo-steps button{background:none;border:0;padding:6px 0 0;text-align:left;color:var(--muted);font-size:.8rem;font-weight:600;display:grid;gap:6px}
+.pub .demo-steps button[aria-current="step"],.pub .demo-steps button:hover{color:var(--text)}
+.pub .demo-track{display:block;height:3px;border-radius:2px;background:var(--line-2);overflow:hidden}
+.pub .demo-track span{display:block;height:100%;background:var(--green);transform-origin:left;transform:scaleX(0)}
+.pub .demo-steps .done .demo-track span{transform:scaleX(1)}
+.pub .demo-steps [aria-current="step"] .demo-track span{animation:demo-progress var(--scene) linear forwards}
+.pub .demo.paused .demo-track span{animation-play-state:paused}
+@keyframes demo-progress{to{transform:scaleX(1)}}
+@keyframes demo-in{from{opacity:0;transform:translateY(6px)}}
+@keyframes demo-grow{from{transform:scaleX(0)}}
+@keyframes demo-reveal{from{clip-path:inset(0 100% 0 0)}to{clip-path:inset(0 0 0 0)}}
+@keyframes demo-type{from{clip-path:inset(0 100% 0 0)}to{clip-path:inset(0 0 0 0)}}
+@media(max-width:520px){.pub .demo-zones li{grid-template-columns:minmax(0,1fr) 5.8rem}.pub .demo-zone-track{grid-column:1/-1;order:3}}
+/* Reduced motion: scenes appear without movement; the thin progress bar still times playback if Play is pressed. */
+@media(prefers-reduced-motion:reduce){.pub .demo-stage *{animation:none!important}}
+
+/* Load chart (LoadChart) */
+.pub .load-chart{margin:28px 0 0}
+.pub .chart-legend{display:flex;flex-wrap:wrap;gap:6px 18px;font-size:.84rem;color:var(--body);margin-bottom:10px}
+.pub .chart-legend span,.pub .chart-tip div{display:flex;align-items:center;gap:8px}
+.pub .chart-legend i,.pub .chart-tip i{display:inline-block;width:14px;height:2px;border-radius:1px;flex:none}
+.pub .chart-legend i.box,.pub .chart-tip i.box{width:10px;height:10px;border-radius:2px}
+.pub .chart-wrap{position:relative;touch-action:pan-y}
+.pub .chart-wrap svg{display:block;overflow:visible;font-variant-numeric:tabular-nums}
+.pub .chart-wrap svg:focus-visible{outline-offset:6px}
+.pub .chart-tip{position:absolute;top:6px;width:180px;display:grid;gap:3px;background:var(--panel-2);border:1px solid var(--line-2);border-radius:10px;padding:8px 10px;font-size:.82rem;color:var(--muted);pointer-events:none;box-shadow:0 6px 18px rgba(0,0,0,.35)}
+.pub .chart-tip strong{color:var(--text);font-variant-numeric:tabular-nums;min-width:2.2em}
+.pub .chart-table{margin-top:12px;font-size:.9rem}
+.pub .chart-table summary{cursor:pointer;color:var(--blue);font-weight:600}
+.pub .chart-table table{margin-bottom:6px}
 
 /* Ads: only rendered when configured; clearly labelled, never inside tools */
 .pub .ad-slot{margin:40px 0;padding-top:10px;border-top:1px solid var(--line)}

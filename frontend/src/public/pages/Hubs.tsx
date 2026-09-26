@@ -2,7 +2,7 @@ import React from 'react';
 import {Link} from 'react-router-dom';
 import Article from '../Article';
 import WorkoutStepChart from '../../components/workout/WorkoutStepChart';
-import {Flow, NextSteps, PageHead, PublicLayout, WorkoutFigure, ZoneScale} from '../components';
+import {AccountCta, Flow, NextSteps, PageHead, PublicLayout, WorkoutFigure, ZoneScale} from '../components';
 import {PAGES, pageMeta} from '../site';
 import {EXAMPLES} from '../training-data';
 
@@ -109,13 +109,14 @@ export function CyclingHub() {
     {id: 'plans', label: 'Cycling training plans'},
     {id: 'devices', label: 'Bike computers and FIT'},
    ]}
-   tools={[{to: '/tools/power-zones/', label: 'Power zone calculator'}, {to: '/tools/workout-builder/', label: 'Workout builder'}]}
+   tools={[{to: '/tools/power-zones/', label: 'Power zone calculator'}, {to: '/tools/climb-calculator/', label: 'Climb calculator'}, {to: '/tools/workout-builder/', label: 'Workout builder'}]}
   >
    <h2 id="ftp">FTP-based training</h2>
    <p>
     Most cycling targets are written as a percentage of functional threshold power (FTP), so one workout suits riders of any fitness.
     <Link to="/guides/ftp-and-power-zones/"> FTP and power zones</Link> explains how FTP is estimated and how zones follow from it; the
-    <Link to="/tools/power-zones/" data-track="guide_to_tool"> power zone calculator</Link> turns your FTP into watts.
+    <Link to="/tools/power-zones/" data-track="guide_to_tool"> power zone calculator</Link> turns your FTP into watts, and the
+    <Link to="/tools/climb-calculator/" data-track="guide_to_tool"> climb calculator</Link> shows what those watts mean on a real climb.
    </p>
 
    <h2 id="targets">Power, heart rate and cadence</h2>
@@ -174,7 +175,7 @@ function IndexPage({path, lede, children}: {path: string; lede: string; children
 
 export function ToolsIndex() {
  return (
-  <IndexPage path="/tools/" lede="Two tools built on the same workout model as the SurgeIQ Lab app. Both work without an account.">
+  <IndexPage path="/tools/" lede="Three free tools built on the same zones and workout model as the SurgeIQ Lab app. All work without an account or a subscription.">
    <div className="next">
     <Link to="/tools/workout-builder/" data-track="related_resource_selected">
      <strong>Structured workout builder</strong>
@@ -183,6 +184,10 @@ export function ToolsIndex() {
     <Link to="/tools/power-zones/" data-track="related_resource_selected">
      <strong>Power zone calculator</strong>
      <span>Enter your FTP to get your six power zones in watts, with watts per kilogram and what each zone is used for.</span>
+    </Link>
+    <Link to="/tools/climb-calculator/" data-track="related_resource_selected">
+     <strong>Climb calculator</strong>
+     <span>Estimate your time up a climb from your power and weight, or the power a target time needs, with speed, VAM, W/kg and where your watts go.</span>
     </Link>
    </div>
    <p className="muted small" style={{marginTop: 24}}>We only publish tools that do something useful. More will follow as the product supports them.</p>
@@ -220,7 +225,7 @@ export function AthletesPage() {
      <div><h2>Track</h2><p>Import rides from Strava, mark sessions complete, and see training load, zones based on your FTP, and trends. A daily suggestion leans easier when your logged readiness is low or fatigue is high.</p></div>
     </section>
     <div style={{padding: '8px 0 64px'}}>
-     <a className="btn btn-primary" href="/today" data-track="training_plan_cta">Create an account</a>
+     <AccountCta className="btn btn-primary" event="training_plan_cta" soon>Create an account</AccountCta>
      <NextSteps items={[
       {to: '/tools/workout-builder/', label: 'Try the workout builder', why: 'No account needed.'},
       {to: '/guides/structured-training/', label: 'Structured training', why: 'How the pieces fit.'},
@@ -249,7 +254,7 @@ export function CoachesPage() {
      <div><h2>Athletes stay in control of their accounts</h2><p>Athletes decide who coaches them: they accept invitations and can remove a coach at any time. Device exports belong to the athlete, and coaches never handle athletes’ device or Strava credentials.</p></div>
     </section>
     <div style={{padding: '8px 0 64px'}}>
-     <a className="btn btn-primary" href="/today" data-track="training_plan_cta">Create a coach account</a>
+     <AccountCta className="btn btn-primary" event="training_plan_cta" soon>Create a coach account</AccountCta>
      <NextSteps items={[
       {to: '/guides/read-a-structured-workout/', label: 'Reading structured workouts', why: 'Share with athletes new to structure.'},
       {to: '/tools/workout-builder/', label: 'Workout builder', why: 'Draft a session without signing in.'},
