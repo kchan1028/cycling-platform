@@ -1,13 +1,16 @@
 import type {Athlete} from '../types/types';
 import React, {useEffect, useState} from 'react';
-import {apiFetch, API_BASE} from '../api';
+import {apiFetch, API_BASE, setCsrfToken} from '../api';
 import {getStravaStatus} from '../api/strava';
 import EstimatedCategory from '../components/EstimatedCategory';
 import MyCoachesPanel from '../components/MyCoachesPanel';
+import PrivacyPanel from '../components/PrivacyPanel';
 
 export default function Profile({onSaved, onActivities}: {onSaved: (athlete: Athlete) => void; onActivities: () => void}) {
  const [profile, setProfile] = useState<Athlete | null>(null);
- const [username, setUsername] = useState('');
+ const [account, setAccount] = useState<{email: string; username: string; email_verified?: boolean; health_consent?: boolean} | null>(null);
+ const [accountMessage, setAccountMessage] = useState('');
+ const [accountError, setAccountError] = useState('');
  const [connection, setConnection] = useState<{connected: boolean; strava_athlete_id: number | null} | null>(null);
  const [error, setError] = useState('');
  const [message, setMessage] = useState('');
@@ -25,12 +28,37 @@ export default function Profile({onSaved, onActivities}: {onSaved: (athlete: Ath
    ]);
    if (!profiles.length) throw new Error('Your athlete profile could not be loaded.');
    setProfile(profiles[0]);
-   setUsername(session.user.username);
+   setAccount(session.user);
    setConnection(strava);
   } catch (err) { setError(err.message); }
   finally { setLoading(false); }
  }
  useEffect(() => {load();}, []);
+
+ // After a consent change: re-read the account flags and Strava link without reloading the page.
+ const refreshAccount = () => Promise.all([apiFetch(API_BASE + '/auth/session/').then(r => r.json()), getStravaStatus()])
+  .then(([session, strava]) => {setAccount(session.user); setConnection(strava);}).catch(() => {});
+
+ async function changeEmail(event) {
+  event.preventDefault();
+  const form = event.currentTarget;
+  const fields = new FormData(form);
+  setBusy(true);
+  setAccountError('');
+  setAccountMessage('');
+  try {
+   const data = await apiFetch(API_BASE + '/auth/session/', {
+    method: 'POST', headers: {'Content-Type': 'application/json'},
+    body: JSON.stringify({action: 'change_email', email: fields.get('email'), password: fields.get('password')}),
+   }).then(r => r.json());
+   setCsrfToken(data.csrf_token);
+   setAccount(data.user);
+   window.dispatchEvent(new CustomEvent('session-updated', {detail: data.user}));
+   form.reset();
+   setAccountMessage('Your login email has been updated. Check that inbox for a confirmation link.');
+  } catch (err) {setAccountError(err.message);}
+  finally {setBusy(false);}
+ }
 
  async function save(event) {
   event.preventDefault();
@@ -91,12 +119,25 @@ export default function Profile({onSaved, onActivities}: {onSaved: (athlete: Ath
     <div className="profile-summary">
      <EstimatedCategory profile={profile} />
      {profile?.role === 'athlete' && <MyCoachesPanel/>}
-     <section className="profile-panel"><h2>Account</h2><p>Username</p><strong>{username}</strong><p>Your display name can be changed without changing your login.</p></section>
+     <section className="profile-panel"><h2>Account</h2>
+      <p>Login email</p><strong>{account?.email || 'Not added yet'}</strong>
+      {account && !account.email && <p>You sign in with the username <strong>{account.username}</strong>. Add an email address to sign in with it instead.</p>}
+      <p>Only you can see your login email. Coaches and other riders see your display name, which you can change without changing your login.</p>
+      <form onSubmit={changeEmail}>
+       <fieldset disabled={busy} className="profile-fields">
+        <label>{account?.email ? 'New login email' : 'Email address'}<input name="email" type="email" required maxLength={150} autoComplete="email" autoCapitalize="none" spellCheck={false} placeholder="you@example.com" /></label>
+        <label>Current password<input name="password" type="password" required autoComplete="current-password" /></label>
+       </fieldset>
+       <div className="profile-actions"><button type="submit" disabled={busy}>{account?.email ? 'Change email' : 'Add email'}</button><span role="status">{accountMessage}</span></div>
+       {accountError && <p className="profile-error" role="alert">{accountError}</p>}
+      </form>
+     </section>
      <section className="profile-panel"><h2>Strava connection</h2><strong className={connection?.connected ? 'profile-connected' : ''}>{connection?.connected ? 'Connected' : 'Not connected'}</strong>
       <p>{connection?.connected ? 'Your Strava rides are linked to this account.' : 'Connect Strava to import rides into your training profile.'}</p>
       {connection?.connected && <p>Strava athlete ID: {connection.strava_athlete_id}</p>}
       <button type="button" className="outline" onClick={onActivities}>{connection?.connected ? 'Manage connection' : 'Connect Strava'}</button>
      </section>
+     <PrivacyPanel account={account} onChanged={refreshAccount} />
     </div>
    </div>}
   </>}

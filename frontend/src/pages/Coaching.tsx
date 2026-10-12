@@ -15,7 +15,7 @@ export default function Coaching() {
  const [athletes, setAthletes] = useState<Athlete[]>([]);
  const [invitations, setInvitations] = useState<{id: number; athlete_id: number; name: string}[]>([]);
  const [groups, setGroups] = useState<WorkoutTemplateGroup[]>([]);
- const [username, setUsername] = useState('');
+ const [email, setEmail] = useState('');
  const [loading, setLoading] = useState(true);
  const [error, setError] = useState('');
  const [message, setMessage] = useState('');
@@ -33,10 +33,10 @@ export default function Coaching() {
   setError('');
   setMessage('');
   try {
-   const invited = await addCoachedAthlete(username.trim());
+   const invited = await addCoachedAthlete(email.trim());
    setInvitations(previous => [...previous, invited]);
    setMessage(`Invitation sent to ${invited.name}. They’ll join your roster once they accept it from their profile.`);
-   setUsername('');
+   setEmail('');
   } catch (err) { setError(err.message); }
  };
 
@@ -73,9 +73,13 @@ export default function Coaching() {
     <form onSubmit={handleAddAthlete} style={{display:'flex', gap:'10px', flexWrap:'wrap'}}>
      <input
       type="text"
-      placeholder="Athlete's username"
-      value={username}
-      onChange={e => setUsername(e.target.value)}
+      inputMode="email"
+      aria-label="Athlete's email address"
+      placeholder="Athlete's email address"
+      autoCapitalize="none"
+      spellCheck={false}
+      value={email}
+      onChange={e => setEmail(e.target.value)}
       required
       style={{flex:'1 1 220px', background:'#171e2c', border:'1px solid #252e3e', color:'#f5f7fb', padding:'10px 12px', borderRadius:'10px', outline:'none'}}
      />
@@ -107,7 +111,7 @@ export default function Coaching() {
     ) : athletes.length === 0 ? (
      <div style={{textAlign:'center', padding:'30px 20px', color:'#828d9d'}}>
       <Users size={32} style={{margin:'0 auto 10px', opacity:0.5}}/>
-      <p style={{margin:0}}>No athletes yet. Invite one by their username above.</p>
+      <p style={{margin:0}}>No athletes yet. Invite one by their email address above.</p>
      </div>
     ) : (
      <div style={{display:'flex', flexDirection:'column', gap:'12px'}}>

@@ -3,6 +3,7 @@ import time
 from datetime import datetime, timezone
 
 from django.conf import settings
+from django.core.cache import cache
 from django.http import HttpResponse, HttpResponseRedirect
 from django.utils import timezone as django_timezone
 from rest_framework.decorators import api_view, permission_classes
@@ -22,8 +23,10 @@ from training.serializers.events import EventSerializer
 from training.services.events import matched_announcements_for
 from training.services.gamification import training_progress
 from training.services.strava import (
+    deauthorize,
     exchange_code_for_token,
     get_strava_auth_url,
+    purge_strava_data,
     sync_athlete_activities,
 )
 from training.services.training import compute_pmc_for_athlete, recommendation
@@ -141,12 +144,20 @@ def dashboard(request):
     announcements=EventSerializer(matched_announcements_for(athlete), many=True, context={'athlete': athlete}).data
     return Response({'athlete':AthleteSerializer(athlete).data,'state':DailyStateSerializer(state).data,'recommendation':rec,'upcoming':upcoming,'announcements':announcements})
 
+FIT_UPLOAD_MAX_BYTES=10*1024*1024
+HEALTH_CONSENT_REQUIRED={'detail': 'Turn on consent for training and heart-rate data in Profile before connecting Strava.'}
+
+
 @api_view(['POST'])
 def upload_fit(request):
     f=request.FILES.get('file')
     if not f:
         return Response({'detail':'Attach a .FIT file as file.'},status=400)
-    return Response({'status':'received','filename':f.name,'next':'Wire this endpoint to fitparse or Garmin FIT SDK parsing.'},status=202)
+    if not f.name.lower().endswith('.fit'):
+        return Response({'detail':'Only .FIT files are accepted.'},status=400)
+    if f.size>FIT_UPLOAD_MAX_BYTES:
+        return Response({'detail':'That file is larger than 10 MB.'},status=400)
+    return Response({'status':'received','filename':f.name[:120],'next':'Wire this endpoint to fitparse or Garmin FIT SDK parsing.'},status=202)
 
 @api_view(['GET'])
 def strava_status(request):
@@ -164,6 +175,8 @@ def strava_status(request):
 @api_view(['GET'])
 def strava_connect(request):
     athlete = current_athlete(request)
+    if not athlete.has_health_consent:
+        return Response(HEALTH_CONSENT_REQUIRED, status=403)
     if not settings.STRAVA_CLIENT_ID or not settings.STRAVA_CLIENT_SECRET:
         return Response({'detail': 'Strava credentials are not configured.'}, status=503)
     state = secrets.token_urlsafe(32)
@@ -185,6 +198,8 @@ def strava_callback(request):
     if not code:
         return Response({'detail': 'Authorization code missing.'}, status=400)
     athlete = current_athlete(request)
+    if not athlete.has_health_consent:
+        return Response(HEALTH_CONSENT_REQUIRED, status=403)
 
     try:
         token_info = exchange_code_for_token(code)
@@ -221,19 +236,18 @@ def strava_sync(request):
     athlete = current_athlete(request)
     if not athlete or not athlete.strava_access_token:
         return Response({'detail': 'Strava is not connected.'}, status=400)
+    if not athlete.has_health_consent:
+        return Response(HEALTH_CONSENT_REQUIRED, status=403)
 
     result = sync_athlete_activities(athlete)
     return Response(result)
 
 @api_view(['POST'])
 def strava_disconnect(request):
+    # Revokes the grant on Strava's side too, and removes imported Strava data.
     athlete = current_athlete(request)
-    if athlete:
-        athlete.strava_access_token = None
-        athlete.strava_refresh_token = None
-        athlete.strava_athlete_id = None
-        athlete.strava_token_expires_at = None
-        athlete.save()
+    deauthorize(athlete)
+    purge_strava_data(athlete)
     return Response({'status': 'disconnected'})
 
 @api_view(['GET'])
@@ -369,30 +383,49 @@ def performance_metrics(request):
         }
     })
 
+WEBHOOK_SYNC_COOLDOWN_SECONDS=60
+
+
 @api_view(['GET', 'POST'])
 @permission_classes([AllowAny])
 def strava_webhook(request):
     if request.method == 'GET':
         mode = request.GET.get('hub.mode')
-        token = request.GET.get('hub.verify_token')
+        token = request.GET.get('hub.verify_token') or ''
         challenge = request.GET.get('hub.challenge')
 
-        verify_token = getattr(settings, 'STRAVA_WEBHOOK_VERIFY_TOKEN', 'SurgeIQ Lab_strava_webhook_secret')
-        if mode == 'subscribe' and token == verify_token:
+        verify_token = settings.STRAVA_WEBHOOK_VERIFY_TOKEN
+        if mode == 'subscribe' and verify_token and secrets.compare_digest(token, verify_token):
             return Response({'hub.challenge': challenge})
         return Response({'detail': 'Invalid verify token'}, status=403)
 
-    elif request.method == 'POST':
-        event = request.data
-        object_type = event.get('object_type')
-        aspect_type = event.get('aspect_type')
-        owner_id = event.get('owner_id')
+    # Strava doesn't sign events, so they're treated only as hints: the event
+    # must name our subscription and a linked athlete, and anything fetched
+    # comes from Strava's API with that athlete's own token.
+    event = request.data if isinstance(request.data, dict) else {}
+    expected = settings.STRAVA_WEBHOOK_SUBSCRIPTION_ID
+    if expected and str(event.get('subscription_id')) != expected:
+        return Response({'status': 'ignored'}, status=200)
+    athlete = Athlete.objects.filter(strava_athlete_id=event.get('owner_id')).first() if event.get('owner_id') else None
+    if not athlete:
+        return Response({'status': 'ignored'}, status=200)
 
-        if object_type == 'activity' and aspect_type == 'create':
-            athlete = Athlete.objects.filter(strava_athlete_id=owner_id).first()
-            if athlete:
+    object_type = event.get('object_type')
+    aspect_type = event.get('aspect_type')
+    updates = event.get('updates') if isinstance(event.get('updates'), dict) else {}
+    if object_type == 'athlete' and str(updates.get('authorized')).lower() == 'false':
+        # The athlete revoked access on Strava: the token is already dead.
+        purge_strava_data(athlete)
+    elif object_type == 'activity' and aspect_type == 'delete':
+        athlete.activities.filter(strava_id=event.get('object_id'), source='strava').delete()
+    elif object_type == 'activity' and aspect_type in ('create', 'update') and athlete.has_health_consent:
+        # At most one sync per athlete per minute, however many events arrive.
+        if cache.add(f'strava-webhook-sync:{athlete.pk}', 1, WEBHOOK_SYNC_COOLDOWN_SECONDS):
+            try:
                 sync_athlete_activities(athlete)
-        return Response({'status': 'event processed'}, status=200)
+            except Exception:
+                pass
+    return Response({'status': 'event processed'}, status=200)
 
 from django.http import HttpResponse, HttpResponseRedirect, JsonResponse
 

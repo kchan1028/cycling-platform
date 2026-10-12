@@ -3,6 +3,9 @@ import {Link} from 'react-router-dom';
 import {apiFetch, API_BASE, setCsrfToken} from '../api';
 import {CHALLENGES_ENABLED} from '../features';
 import {applyAppHead} from '../public/seo';
+import AccountLinks, {isAccountLinkPath} from './AccountLinks';
+
+const THIS_YEAR = new Date().getFullYear();
 
 export function AuthGate({children}: {children: React.ReactNode}) {
  const [user, setUser] = useState(null);
@@ -11,6 +14,10 @@ export function AuthGate({children}: {children: React.ReactNode}) {
  const [error, setError] = useState('');
  const [busy, setBusy] = useState(false);
  const [hasCsrfToken, setHasCsrfToken] = useState(false);
+ const [forgot, setForgot] = useState(false);
+ const [notice, setNotice] = useState('');
+ const [birthYear, setBirthYear] = useState('');
+ const age = birthYear.length === 4 ? THIS_YEAR - Number(birthYear) : null;
 
  async function refresh() {
   setLoading(true);
@@ -28,19 +35,36 @@ export function AuthGate({children}: {children: React.ReactNode}) {
   applyAppHead();
   refresh();
   const expired = () => { setUser(null); setError('Your session expired. Please sign in again.'); };
+  // Profile changes the login email; keep the account bar in step.
+  const updated = (event: Event) => setUser((event as CustomEvent).detail);
   window.addEventListener('session-expired', expired);
-  return () => window.removeEventListener('session-expired', expired);
+  window.addEventListener('session-updated', updated);
+  return () => { window.removeEventListener('session-expired', expired); window.removeEventListener('session-updated', updated); };
  }, []);
 
  async function submit(event) {
   event.preventDefault();
   const fields = new FormData(event.currentTarget);
+  if (forgot) return requestReset(fields.get('email'));
   await changeSession({
    action: register ? 'register' : 'login',
-   username: fields.get('username'),
+   email: fields.get('email'),
    password: fields.get('password'),
-   ...(register ? {role: fields.get('role')} : {}),
+   ...(register ? {
+    name: fields.get('name'), role: fields.get('role'), birth_year: Number(fields.get('birth_year')),
+    health_consent: fields.get('health_consent') === 'on', guardian_consent: fields.get('guardian_consent') === 'on',
+   } : {}),
   });
+ }
+ async function requestReset(email) {
+  setBusy(true); setError(''); setNotice('');
+  try {
+   const data = await apiFetch(API_BASE + '/auth/password-reset/', {
+    method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({email}),
+   }).then(r => r.json());
+   setNotice(data.detail);
+  } catch (err) { setError(err.message); }
+  finally { setBusy(false); }
  }
  async function changeSession(payload) {
   setBusy(true);
@@ -56,32 +80,51 @@ export function AuthGate({children}: {children: React.ReactNode}) {
   finally { setBusy(false); }
  }
 
+ if (isAccountLinkPath(window.location.pathname)) return <AccountLinks hasCsrfToken={hasCsrfToken} />;
  if (loading) return <div className="auth-page" role="status">Loading your account…</div>;
  if (user) return <>
-  <div className="account-bar">{CHALLENGES_ENABLED && <Link to="/challenges">Challenges</Link>}<Link to="/profile">My profile</Link><span>Signed in as <strong>{user.username}</strong></span><button disabled={busy} onClick={() => changeSession({action: 'logout'})}>Log out</button>{error && <span role="alert">{error}</span>}</div>
+  <div className="account-bar">{CHALLENGES_ENABLED && <Link to="/challenges">Challenges</Link>}<Link to="/profile">My profile</Link><span>Signed in as <strong>{user.email || user.username}</strong></span>{user.email && user.email_verified === false && <Link to="/profile">Confirm your email</Link>}<button disabled={busy} onClick={() => changeSession({action: 'logout'})}>Log out</button>{error && <span role="alert">{error}</span>}</div>
   {children}
  </>;
  return <main className="auth-page">
   <section className="auth-card">
    <a href="/" style={{color:'#8ecbff', fontSize:'13px'}}>← SurgeIQ Lab home</a>
-   <h1>{register ? 'Start your next chapter.' : 'Welcome back.'}</h1>
-   <p>{register ? 'Create an account to keep your training in one place.' : 'Sign in to your rides, training plan, and progress.'}</p>
+   <h1>{forgot ? 'Reset your password.' : register ? 'Start your next chapter.' : 'Welcome back.'}</h1>
+   <p>{forgot ? 'Enter your login email and we’ll send a reset link.' : register ? 'Create an account to keep your training in one place.' : 'Sign in to your rides, training plan, and progress.'}</p>
    <form onSubmit={submit}>
-    <label htmlFor="username">Username</label>
-    <input id="username" name="username" autoComplete="username" required maxLength={150} />
-    <label htmlFor="password">Password</label>
-    <input id="password" name="password" type="password" autoComplete={register ? 'new-password' : 'current-password'} required minLength={register ? 8 : undefined} />
+    <label htmlFor="email">Email address</label>
+    {/* Plain text on login so accounts made before email sign-in can still enter their username. */}
+    <input id="email" name="email" type={register ? 'email' : 'text'} inputMode="email" autoComplete="username" autoCapitalize="none" spellCheck={false} placeholder="you@example.com" required maxLength={150} />
+    {!register && !forgot && <small>Signed up with a username before? Enter it here, then add your email in My profile.</small>}
+    {register && <>
+     <label htmlFor="name">Your name</label>
+     <input id="name" name="name" autoComplete="name" required maxLength={120} />
+     <small>Shown to coaches and on leaderboards. Your email stays private.</small>
+    </>}
+    {!forgot && <>
+     <label htmlFor="password">Password</label>
+     <input id="password" name="password" type="password" autoComplete={register ? 'new-password' : 'current-password'} required minLength={register ? 8 : undefined} />
+    </>}
     {register && <small>Use at least 8 characters and avoid common passwords.</small>}
+    {register && <>
+     <label htmlFor="birth_year">Year of birth</label>
+     <input id="birth_year" name="birth_year" type="number" inputMode="numeric" autoComplete="bday-year" required min={THIS_YEAR - 120} max={THIS_YEAR - 13} value={birthYear} onChange={e => setBirthYear(e.target.value)} aria-describedby="birth_year_help" />
+     <small id="birth_year_help">You must be 13 or older. Only the year is stored.</small>
+     {age !== null && age < 16 && <label className="auth-check"><input type="checkbox" name="guardian_consent" required/> My parent or guardian has agreed to me creating this account.</label>}
+     <label className="auth-check"><input type="checkbox" name="health_consent" required/> I agree to SurgeIQ Lab processing my training data, including heart rate and power, to plan and analyse my training, and showing it to coaches I accept. I can withdraw this in My profile. <a href="/privacy/" target="_blank" rel="noopener">Privacy policy</a> · <a href="/health-data-privacy/" target="_blank" rel="noopener">Health data policy</a></label>
+    </>}
     {register && <fieldset className="auth-role">
      <legend>I am signing up as a…</legend>
      <label><input type="radio" name="role" value="athlete" defaultChecked/> Athlete</label>
      <label><input type="radio" name="role" value="coach"/> Coach</label>
     </fieldset>}
     {error && <p className="auth-error" role="alert">{error}</p>}
-    <button className="auth-submit" disabled={busy || !hasCsrfToken}>{busy ? 'Please wait…' : register ? 'Create account' : 'Log in'}</button>
+    {notice && <p role="status">{notice}</p>}
+    <button className="auth-submit" disabled={busy || !hasCsrfToken}>{busy ? 'Please wait…' : forgot ? 'Email me a reset link' : register ? 'Create account' : 'Log in'}</button>
    </form>
+   {!register && <button className="auth-switch" onClick={() => {setForgot(!forgot); setError(''); setNotice('');}}>{forgot ? 'Back to log in' : 'Forgot your password?'}</button>}
    {!hasCsrfToken && <button onClick={refresh}>Retry connection</button>}
-   <button className="auth-switch" onClick={() => {setRegister(!register); setError('');}}>{register ? 'Already have an account? Log in' : 'New here? Create an account'}</button>
+   <button className="auth-switch" onClick={() => {setRegister(!register); setForgot(false); setError(''); setNotice('');}}>{register ? 'Already have an account? Log in' : 'New here? Create an account'}</button>
    <div className="auth-strava"><strong>Connect your Strava account</strong><p>After signing in, connect Strava from Activities to import rides into your personal training profile.</p></div>
   </section>
  </main>;

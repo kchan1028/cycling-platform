@@ -5,6 +5,7 @@ import WorkoutStepChart from '../../components/workout/WorkoutStepChart';
 import {AccountCta, Flow, NextSteps, PageHead, PublicLayout, WorkoutFigure, ZoneScale} from '../components';
 import {PAGES, pageMeta} from '../site';
 import {EXAMPLES} from '../training-data';
+import {GARMIN_SERIES} from './guides/garmin/shared';
 
 export function TrainingHub() {
  return (
@@ -137,7 +138,9 @@ export function CyclingHub() {
      </div>
     ))}
    </div>
-   <p><Link to="/guides/endurance-threshold-vo2/">Endurance vs threshold vs VO2max</Link> compares their purpose and structure in detail.</p>
+   <p><Link to="/guides/endurance-threshold-vo2/">Endurance vs threshold vs VO2max</Link> compares their purpose and structure in detail, and
+    <Link to="/guides/road-race-vs-criterium/"> road race vs criterium</Link> shows how they apply to racing — for example
+    <Link to="/guides/berkeley-omnium/"> the Berkeley Omnium</Link>, a road race and a crit on back-to-back days.</p>
 
    <h2 id="plans">Cycling training plans</h2>
    <p>
@@ -149,10 +152,14 @@ export function CyclingHub() {
    <h2 id="devices">Bike computers and FIT</h2>
    <p>
     Structured workouts reach a bike computer as FIT workout files. SurgeIQ Lab exports every structured ride as one, and a whole week or
-    plan as a zip of files named by date or plan day. Load them on a Garmin Edge over USB; direct Garmin Connect or Wahoo sync isn’t available.
+    plan as a zip of files named by date or plan day. Load them on a Garmin Edge over USB; Garmin Connect can’t import workout files, and direct
+    Garmin Connect or Wahoo sync isn’t available.
    </p>
    <Flow label="From workout to bike computer" steps={[{title: 'Workout'}, {title: 'FIT workout file'}, {title: 'Garmin/NewFiles'}, {title: 'Edge workouts'}]}/>
-   <p style={{marginTop: 14}}><Link to="/guides/fit-workout-files/" data-track="fit_info_viewed">What’s inside a FIT workout file →</Link></p>
+   <p style={{marginTop: 14}}>
+    Step by step, from download to the start of the first interval: <Link to="/guides/export-workout-to-garmin/">how to export a cycling workout to
+    your Garmin Edge</Link>. The file format itself: <Link to="/guides/fit-workout-files/" data-track="fit_info_viewed">what’s inside a FIT workout file</Link>.
+   </p>
 
    <NextSteps items={[
     {to: '/tools/workout-builder/', label: 'Workout builder', why: 'Build, visualise and download a workout.', event: 'guide_to_tool'},
@@ -195,15 +202,35 @@ export function ToolsIndex() {
  );
 }
 
+const GUIDE_GROUPS = [
+ {id: 'garmin', title: 'Getting workouts onto your Garmin',
+  intro: 'From a planned workout to a Garmin Edge and back: exporting it, Garmin Connect, the Garmin calendar, targets and FTP, riding intervals on real roads, and what to do when a workout doesn’t show up.',
+  paths: [...GARMIN_SERIES.map(g => g.path), '/guides/fit-workout-files/']},
+ {id: 'training', title: 'Structured training',
+  intro: 'How structured training works: FTP and zones, reading a workout, the main session types and where recovery fits.',
+  paths: ['/guides/structured-training/', '/guides/ftp-and-power-zones/', '/guides/read-a-structured-workout/', '/guides/endurance-threshold-vo2/', '/guides/recovery-in-training-plans/']},
+ {id: 'racing', title: 'Racing', intro: 'Race formats and preparing for specific races.',
+  paths: ['/guides/berkeley-omnium/', '/guides/road-race-vs-criterium/']},
+];
+
 export function GuidesIndex() {
  const guides = PAGES.filter(p => p.path.startsWith('/guides/') && p.path !== '/guides/');
+ const grouped = new Set(GUIDE_GROUPS.flatMap(g => g.paths));
+ const groups = [...GUIDE_GROUPS, {id: 'more', title: 'More guides', intro: '', paths: guides.map(g => g.path).filter(path => !grouped.has(path))}]
+  .filter(g => g.paths.length);
  return (
-  <IndexPage path="/guides/" lede="A small set of in-depth guides to structured cycling training, each linked to the tools that put it into practice.">
-   <div className="next">
-    {guides.map(g => (
-     <Link key={g.path} to={g.path} data-track="related_resource_selected"><strong>{g.title}</strong><span>{g.description}</span></Link>
-    ))}
-   </div>
+  <IndexPage path="/guides/" lede="In-depth guides to structured cycling training and to getting your workouts onto a bike computer, each linked to the tools that put it into practice.">
+   {groups.map(group => (
+    <section key={group.id} aria-labelledby={`group-${group.id}`} style={{marginBottom: 36}}>
+     <h2 id={`group-${group.id}`}>{group.title}</h2>
+     {group.intro && <p className="muted" style={{maxWidth: 760}}>{group.intro}</p>}
+     <div className="next">
+      {group.paths.map(path => guides.find(g => g.path === path)!).map(g => (
+       <Link key={g.path} to={g.path} data-track="related_resource_selected"><strong>{g.title}</strong><span>{g.description}</span></Link>
+      ))}
+     </div>
+    </section>
+   ))}
   </IndexPage>
  );
 }
@@ -221,7 +248,7 @@ export function AthletesPage() {
      <div><h2>Structure every ride</h2><p>Build workouts from warmup, work, recovery, repeat and cooldown steps, with %FTP, watts, heart-rate or cadence targets. Old free-text workouts are flagged until they have steps, so nothing reaches your bike computer half-defined.</p></div>
     </section>
     <section className="band split">
-     <div><h2>Ride it</h2><p>Download a workout — or a whole week — as FIT workout files for a Garmin Edge, or as .ZWO / .ERG for trainer apps.</p></div>
+     <div><h2>Ride it</h2><p>Download a workout — or a whole week — as FIT workout files for a Garmin Edge, or as .ZWO / .ERG for trainer apps. See <Link to="/guides/export-workout-to-garmin/">how to get a workout onto your Garmin Edge</Link>.</p></div>
      <div><h2>Track</h2><p>Import rides from Strava, mark sessions complete, and see training load, zones based on your FTP, and trends. A daily suggestion leans easier when your logged readiness is low or fatigue is high.</p></div>
     </section>
     <div style={{padding: '8px 0 64px'}}>
@@ -250,7 +277,7 @@ export function CoachesPage() {
      <WorkoutFigure structure={EXAMPLES.threshold.structure} caption="Targets stay as %FTP, so one plan fits every athlete; each athlete’s own FTP applies on their device."/>
     </section>
     <section className="band split">
-     <div><h2>Assign and publish</h2><p>Invite athletes by username; once they accept, assign a plan from a start date and it appears on their calendar as drafts only you can see. Remove or adjust drafts, then publish when ready.</p></div>
+     <div><h2>Assign and publish</h2><p>Invite athletes by email; once they accept, assign a plan from a start date and it appears on their calendar as drafts only you can see. Remove or adjust drafts, then publish when ready.</p></div>
      <div><h2>Athletes stay in control of their accounts</h2><p>Athletes decide who coaches them: they accept invitations and can remove a coach at any time. Device exports belong to the athlete, and coaches never handle athletes’ device or Strava credentials.</p></div>
     </section>
     <div style={{padding: '8px 0 64px'}}>

@@ -32,7 +32,9 @@ class WorkoutSerializer(serializers.ModelSerializer):
         fields='__all__'
         # is_draft is only ever set by the coach-assignment/publish flow (training.views.coach),
         # never directly by the athlete's own create/update requests.
-        read_only_fields=['athlete', 'completion_confirmed', 'is_draft']
+        # training_week/plan/completed_activity are owned by the weekly planner
+        # (training.services.coaching) and its adjust endpoint.
+        read_only_fields=['athlete', 'completion_confirmed', 'is_draft', 'training_week', 'plan', 'completed_activity']
 
     def validate_structure(self, value):
         return clean_structure(value)

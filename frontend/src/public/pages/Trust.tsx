@@ -63,12 +63,13 @@ export function ContactPage() {
    <h2>Email</h2>
    {CONTACT_EMAIL
     ? <p style={{fontSize: '1.2rem'}}><a href={`mailto:${CONTACT_EMAIL}`}>{CONTACT_EMAIL}</a></p>
-    : <p>Our support address is being set up. Until it is published here, please use the account you signed up with to reach us through the app.</p>}
+    : <p data-contact-missing="">Our support address is being set up and will be published here before accounts open.</p>}
    <h2>What to include</h2>
    <ul>
     <li><strong>Bug reports:</strong> what you did, what you expected, what happened, and your browser.</li>
     <li><strong>Workout or FIT file problems:</strong> the workout name and your bike computer model.</li>
-    <li><strong>Data requests</strong> (access, correction, deletion): send them from the email linked to your account, or include your username. See the <Link to="/privacy/">privacy policy</Link>.</li>
+    <li><strong>Data requests</strong> (access, correction, deletion): most can be done yourself under Privacy &amp; data in My profile. Otherwise, write from the email address you sign in with. See the <Link to="/privacy/">privacy policy</Link>.</li>
+    <li><strong>Privacy complaints:</strong> say that it’s a complaint. We acknowledge complaints within 30 days and reply as soon as we can.</li>
     <li><strong>Guide corrections:</strong> the page and the passage, with a source if you have one.</li>
    </ul>
    <p>Please don’t send passwords, and don’t use this address for medical emergencies.</p>
@@ -78,69 +79,203 @@ export function ContactPage() {
 
 export function PrivacyPage() {
  return (
-  <TrustPage path="/privacy/" lede="What SurgeIQ Lab stores, why, who else is involved, and your choices. This policy describes how the product actually works today.">
+  <TrustPage path="/privacy/" lede="What SurgeIQ Lab stores, why, who else is involved, how long we keep it, and your rights. This policy describes how the product actually works today.">
+   <h2>Who we are</h2>
+   <p>
+    SurgeIQ Lab (“we”) runs this website and app and is responsible for the personal data described here. For any privacy question,
+    request or complaint, contact <ContactLink/>.
+   </p>
+
    <h2>Browsing the public site</h2>
    <p>
-    The public pages and tools (guides, the power zone calculator and the workout builder) work without an account. Values you type into the
+    The public pages and tools (guides, the calculators and the workout builder) work without an account. Values you type into the
     calculators stay in your browser. When you download a FIT file from the workout builder, the workout is sent to our server only to build
-    the file and is not stored. We don’t use analytics or advertising cookies on these pages{ADS_ENABLED ? ' other than those described under “Advertising” below' : ''}.
+    the file and is not stored. We don’t use analytics cookies{ADS_ENABLED ? ', and advertising is described under “Advertising” below' : ' or advertising'}.
    </p>
 
    <h2>Your account</h2>
    <ul>
-    <li><strong>Sign-in details:</strong> your username and a hashed password (we never store the password itself), and whether you signed up as an athlete or coach.</li>
-    <li><strong>Profile:</strong> the details you choose to add — name, gender, FTP, weight, weekly training hours, goal, target race date and home location.</li>
-    <li><strong>Training data:</strong> your workouts and plans (including their structured steps), completion status, and daily training state such as readiness and load.</li>
+    <li><strong>Sign-in details:</strong> your email address, the display name you choose, a hashed password (we never store the password itself), whether you signed up as an athlete or coach, and whether you’ve confirmed your email.</li>
+    <li><strong>Age:</strong> your year of birth, so we can keep under-13s out and ask for a parent or guardian’s agreement for riders under 16. We don’t store your full date of birth.</li>
+    <li><strong>Profile:</strong> details you choose to add: gender, FTP, weight, weekly training hours, goal, target race date and home location.</li>
+    <li><strong>Training data:</strong> your workouts and plans, completion status, and daily training state such as load and readiness.</li>
+    <li><strong>Consent records:</strong> when you gave or withdrew consent to the processing of training and health-related data.</li>
    </ul>
-   <p>We use this data to run the product: to show your calendar, calculate zones and training load, suggest a daily session, and build workout files.</p>
+
+   <h2>Health-related data</h2>
+   <p>
+    Heart rate, power, FTP, weight and the load and readiness figures we calculate from them can reveal things about your health, so we treat
+    them as health data. We process them only with your explicit consent, given at sign-up, and only to run your training: to show it back to you,
+    calculate zones, load and readiness, plan sessions, and show it to coaches you accept. You can withdraw consent in My profile at any time;
+    doing so disconnects Strava and deletes your imported activities and readiness history. Washington, Nevada and Connecticut residents: see
+    our <Link to="/health-data-privacy/">consumer health data policy</Link>.
+   </p>
 
    <h2>Strava</h2>
    <p>
-    If you connect Strava, we store the access and refresh tokens Strava issues so we can import your activities, and we store a summary of each
-    imported ride: name, start time, duration, distance, average and normalised power, average heart rate, average cadence and a training-load
-    figure. Disconnecting Strava in the app removes the stored tokens. Strava’s own privacy policy covers data on Strava.
+    Connecting Strava is optional. If you connect it, we ask Strava for read access to your activities, including ones you’ve marked private,
+    and store the access and refresh tokens it issues (encrypted). For each imported activity we store the name, sport type, start time,
+    duration, distance, elevation gain, average and normalised power, best power over set durations, average and maximum heart rate,
+    average cadence, Strava’s relative effort, your description, and a training-load figure. We also store the heart-rate and power zones from
+    your Strava account. We don’t store GPS routes, maps or second-by-second data streams.
+   </p>
+   <p>
+    When you disconnect Strava, or revoke access from Strava’s settings, we revoke our access and delete the tokens, zones and every
+    activity imported from Strava. Activities you delete on Strava are deleted here too. Strava’s own privacy policy covers data on Strava.
    </p>
 
-   <h2>Coaches</h2>
+   <h2>Who can see your data</h2>
+   <ul>
+    <li><strong>Coaches:</strong> a coach can invite you by your email address. Until you accept, the coach sees only your display name and that the invitation is pending. Once you accept, the coach can see your profile, calendar, workouts and generated weekly plans (including the training analysis behind them), and can place draft workouts on your calendar. Removing a coach ends their access. Coaches never see your email, password or Strava tokens.</li>
+    <li><strong>Other riders:</strong> if you join an event or challenge, your display name appears on its participant list or leaderboard.</li>
+    <li><strong>Home location</strong> is used only to show you announcements for your area; it isn’t shown to other riders.</li>
+    <li>We don’t sell personal data or share it for targeted advertising, and we don’t use your training data to target ads.</li>
+   </ul>
+
+   <h2>Service providers</h2>
+   <ul>
+    <li><strong>Supabase</strong> hosts our PostgreSQL database.</li>
+    <li>Our <strong>application and website hosting providers</strong> run the server and deliver the pages.</li>
+    <li>Our <strong>email provider</strong> sends account emails (confirmation, password reset, retention notices).</li>
+    <li><strong>Strava</strong>, only if you connect it.</li>
+    {ADS_ENABLED && <li><strong>Google AdSense</strong> serves ads on public pages (see “Advertising”).</li>}
+   </ul>
    <p>
-    A coach can invite you by username. Until you accept the invitation in your profile, the coach sees only that the invitation exists — not
-    your profile or training. Once you accept, the coach can see your profile and training calendar and can place draft workouts on it that
-    you don’t see until the coach publishes them. You can remove a coach at any time, which ends their access. Coaches can’t see your
-    password or Strava tokens.
+    These providers process data on our instructions. Some are in the United States. If you’re in the EU, UK, Switzerland or Canada, your data
+    is transferred there. We rely on the EU–US Data Privacy Framework (and its UK extension) where the provider is certified, and on standard
+    contractual clauses otherwise.
    </p>
+
+   <h2>Legal bases (EU and UK)</h2>
+   <ul>
+    <li><strong>Contract:</strong> to provide your account, workouts, plans and files.</li>
+    <li><strong>Explicit consent:</strong> for health-related training data and Strava imports.</li>
+    <li><strong>Legitimate interests:</strong> to keep the service secure, for example rate-limiting sign-in attempts.</li>
+    {ADS_ENABLED && <li><strong>Consent:</strong> for advertising cookies, where the law requires it.</li>}
+   </ul>
 
    <h2>Cookies and browser storage</h2>
    <p>
-    We use two cookies that are necessary for signing in and security: a session cookie that keeps you signed in, and a CSRF cookie that protects
-    forms from cross-site attacks. We don’t use local storage or tracking cookies{ADS_ENABLED ? ', except advertising cookies set by Google as described below' : ''}.
+    We use two cookies that are needed for signing in and security: a session cookie that keeps you signed in, and a CSRF cookie that protects
+    forms from cross-site attacks. We don’t use local storage or tracking cookies{ADS_ENABLED ? ', apart from the advertising cookies described below' : ''}.
    </p>
 
    {ADS_ENABLED && (
     <>
      <h2>Advertising</h2>
      <p>
-      Some public pages show ads served by Google AdSense. Google and its partners may use cookies to serve ads based on your visits to this and
-      other websites. You can opt out of personalised advertising in Google’s Ads Settings. Ads are not shown inside the app or inside tools.
+      Some public pages show ads from Google AdSense, after the article or below some tools, never inside a tool and never in the signed-in
+      app. In the EEA, the UK and Switzerland we ask for your consent through a consent message before personalised ads or advertising
+      cookies are used. If your browser sends a Global Privacy Control signal, we ask Google to show only non-personalised ads. You can also
+      opt out of personalised advertising in Google’s Ads Settings.
      </p>
     </>
    )}
 
-   <h2>Where data is stored</h2>
-   <p>
-    Account and training data is stored in a managed PostgreSQL database hosted by our database provider (Supabase) and accessed only by our
-    application server. Workout file downloads are generated on our server.
-   </p>
-
-   <h2>Your choices</h2>
+   <h2>How long we keep data</h2>
    <ul>
-    <li>You can edit your profile and training data in the app at any time.</li>
-    <li>You can disconnect Strava in the app.</li>
-    <li>You can accept or decline coach invitations, and remove a coach, in your profile.</li>
-    <li>To request a copy of your data or deletion of your account, contact us via <ContactLink/> from the email linked to your account, or include your username.</li>
+    <li>Your account and training data: until you delete your account. Accounts not signed in to for 24 months are deleted, after an email warning 30 days beforehand.</li>
+    <li>Strava data: until you disconnect Strava, revoke access, delete the activity on Strava, or withdraw consent.</li>
+    <li>Sign-in sessions expire after two weeks.</li>
+    <li>Database backups kept by our hosting provider expire on their own schedule; deleted data disappears from them as they expire.</li>
    </ul>
 
+   <h2>Children and junior riders</h2>
+   <p>
+    You must be 13 or older to create an account. Riders under 16 must confirm that a parent or guardian agreed. Junior riders get the same
+    protections as everyone else: no ads in the app, no data sales, and coaches see their training only after they accept an invitation.
+    If you believe a child under 13 has an account, contact us and we will delete it.
+   </p>
+
+   <h2>Security</h2>
+   <p>
+    Connections use HTTPS, passwords are hashed, Strava tokens are encrypted, and sign-in attempts are rate-limited. If a breach affects your
+    data, we’ll notify you and the relevant regulators as the law requires.
+   </p>
+
+   <h2>Your rights</h2>
+   <ul>
+    <li><strong>Access and portability:</strong> download everything we store about you under Privacy &amp; data in My profile.</li>
+    <li><strong>Correction:</strong> edit your profile and training data in the app.</li>
+    <li><strong>Deletion:</strong> delete your account in My profile. It’s removed immediately, and our access to Strava is revoked.</li>
+    <li><strong>Withdraw consent:</strong> in My profile, at any time.</li>
+    <li><strong>Objection and restriction:</strong> contact us.</li>
+   </ul>
+   <p>
+    For anything you can’t do in the app, or to make a complaint, contact <ContactLink/>. We acknowledge complaints within 30 days and answer
+    requests within a month. You can also complain to your data protection authority: the ICO in the UK, your national authority in the EU, the
+    Office of the Privacy Commissioner of Canada, or the Commission d’accès à l’information in Quebec.
+   </p>
+
    <h2>Changes</h2>
-   <p>If we change how data is handled — for example by adding analytics or advertising — we will update this page first and change the “updated” date above.</p>
+   <p>If we change how data is handled, we’ll update this page first and change the “updated” date above. For material changes we’ll also tell account holders by email.</p>
+  </TrustPage>
+ );
+}
+
+export function HealthDataPage() {
+ return (
+  <TrustPage path="/health-data-privacy/" lede="Our consumer health data privacy policy, for residents of Washington, Nevada, Connecticut and anyone else who wants the detail.">
+   <h2>Health data we collect</h2>
+   <ul>
+    <li>Average and maximum heart rate, and heart-rate zones.</li>
+    <li>Power (average, normalised and best efforts), FTP and power zones.</li>
+    <li>Body weight, if you enter it.</li>
+    <li>Figures we calculate from these: training load, fitness, fatigue, readiness and relative effort.</li>
+   </ul>
+   <h2>Where it comes from</h2>
+   <p>From you (profile and workouts) and, if you connect it, from Strava.</p>
+   <h2>Why we collect and use it</h2>
+   <p>
+    Only to provide the training features you use: showing your data back to you, calculating zones, load and readiness, planning sessions and
+    building workout files. We don’t use it for advertising, and we don’t sell it.
+   </p>
+   <h2>Who we share it with</h2>
+   <ul>
+    <li>Coaches you have accepted.</li>
+    <li>Our service providers, which process it on our instructions: Supabase (database hosting), our application hosting provider and, for account emails only, our email provider.</li>
+   </ul>
+   <h2>Consent</h2>
+   <p>
+    We collect and share health data only with your consent, given at sign-up. You can withdraw it in My profile. That disconnects Strava and
+    deletes imported activities and readiness history.
+   </p>
+   <h2>Your rights</h2>
+   <ul>
+    <li>Confirm whether we process your health data, and get a copy (Download my data in My profile).</li>
+    <li>Get a list of the third parties and service providers we share it with (above).</li>
+    <li>Delete it (Delete my account in My profile, or withdraw consent).</li>
+    <li>Withdraw consent at any time.</li>
+   </ul>
+   <p>
+    To exercise a right we can’t handle in the app, contact <ContactLink/>. We respond within 45 days. If we decline a request, you can appeal by
+    replying to our answer. If you’re still unhappy after the appeal, you can contact your state Attorney General.
+   </p>
+  </TrustPage>
+ );
+}
+
+export function AccessibilityPage() {
+ return (
+  <TrustPage path="/accessibility/" lede="How accessible SurgeIQ Lab is, what we know isn’t right yet, and how to tell us about a problem.">
+   <h2>Our goal</h2>
+   <p>We aim to meet the Web Content Accessibility Guidelines (WCAG) 2.2 at level AA across the public site and the app.</p>
+   <h2>What we’ve done</h2>
+   <ul>
+    <li>Pages can be used with a keyboard, with visible focus and skip links.</li>
+    <li>Forms have labels, and errors are announced to screen readers.</li>
+    <li>Dialogs keep keyboard focus inside them and close with Escape.</li>
+    <li>Charts have text alternatives.</li>
+    <li>Text colours meet AA contrast on our dark backgrounds.</li>
+    <li>Sign-in uses a normal email and password, with no puzzles. Password managers and pasting work.</li>
+   </ul>
+   <h2>Known limitations</h2>
+   <p>
+    We haven’t had an independent audit yet, and haven’t tested every screen with every screen reader. Some charts summarise the data rather
+    than listing every value.
+   </p>
+   <h2>Tell us about a problem</h2>
+   <p>If something is hard to use, contact <ContactLink/> with the page and what happened. We’ll reply and fix what we can.</p>
   </TrustPage>
  );
 }

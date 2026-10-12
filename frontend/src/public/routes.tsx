@@ -2,7 +2,7 @@ import React from 'react';
 import {Route} from 'react-router-dom';
 import HomePage from './pages/HomePage';
 import {AthletesPage, CoachesPage, CyclingHub, GuidesIndex, ToolsIndex, TrainingHub} from './pages/Hubs';
-import {AboutPage, ContactPage, PrivacyPage, TermsPage} from './pages/Trust';
+import {AboutPage, AccessibilityPage, ContactPage, HealthDataPage, PrivacyPage, TermsPage} from './pages/Trust';
 import AccountsPage from './pages/Accounts';
 import PowerZones from './pages/tools/PowerZones';
 import WorkoutBuilder from './pages/tools/WorkoutBuilder';
@@ -13,6 +13,15 @@ import ReadWorkout from './pages/guides/ReadWorkout';
 import FitWorkoutFiles from './pages/guides/FitWorkoutFiles';
 import WorkoutTypes from './pages/guides/WorkoutTypes';
 import Recovery from './pages/guides/Recovery';
+import BerkeleyOmnium from './pages/guides/BerkeleyOmnium';
+import RoadRaceVsCriterium from './pages/guides/RoadRaceVsCriterium';
+import ExportToGarmin from './pages/guides/garmin/ExportToGarmin';
+import SendFromConnect from './pages/guides/garmin/SendFromConnect';
+import StartOnEdge from './pages/guides/garmin/StartOnEdge';
+import TrainingCalendar from './pages/guides/garmin/TrainingCalendar';
+import WorkoutTargets from './pages/guides/garmin/WorkoutTargets';
+import IntervalsOutdoors from './pages/guides/garmin/IntervalsOutdoors';
+import Troubleshooting from './pages/guides/garmin/Troubleshooting';
 import {PAGES} from './site';
 
 // Path -> page. Every entry must have metadata in site.ts (checked below), so
@@ -30,14 +39,25 @@ export const PUBLIC_COMPONENTS: Record<string, React.ComponentType> = {
  '/guides/ftp-and-power-zones/': FtpAndZones,
  '/guides/read-a-structured-workout/': ReadWorkout,
  '/guides/fit-workout-files/': FitWorkoutFiles,
+ '/guides/export-workout-to-garmin/': ExportToGarmin,
+ '/guides/send-workout-to-garmin-edge/': SendFromConnect,
+ '/guides/start-workout-garmin-edge/': StartOnEdge,
+ '/guides/garmin-training-calendar/': TrainingCalendar,
+ '/guides/garmin-workout-targets/': WorkoutTargets,
+ '/guides/structured-workouts-outdoors/': IntervalsOutdoors,
+ '/guides/garmin-workout-troubleshooting/': Troubleshooting,
  '/guides/endurance-threshold-vo2/': WorkoutTypes,
  '/guides/recovery-in-training-plans/': Recovery,
+ '/guides/berkeley-omnium/': BerkeleyOmnium,
+ '/guides/road-race-vs-criterium/': RoadRaceVsCriterium,
  '/athletes/': AthletesPage,
  '/coaches/': CoachesPage,
  '/accounts/': AccountsPage,
  '/about/': AboutPage,
  '/contact/': ContactPage,
  '/privacy/': PrivacyPage,
+ '/health-data-privacy/': HealthDataPage,
+ '/accessibility/': AccessibilityPage,
  '/terms/': TermsPage,
 };
 

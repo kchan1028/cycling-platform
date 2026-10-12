@@ -10,6 +10,7 @@ import PlanOverview from '../components/workout/PlanOverview';
 import StructuredWorkoutEditor, {defaultStructure} from '../components/workout/StructuredWorkoutEditor';
 import {downloadTrainingPlanFitZip, downloadWorkoutsFitZip} from '../api/deviceExport';
 import {EVENTS_ENABLED} from '../features';
+import {useDialog} from '../hooks/useDialog';
 import {dateKey, weekDays} from '../utils/calendarDates';
 import {apiFetch, API_BASE} from '../api';
 import {createTrainingPlan, deleteTrainingPlan, getMyTrainingPlans} from '../api/trainingPlans';
@@ -64,6 +65,12 @@ export default function CalendarPage({
  const [structureVersion, setStructureVersion] = useState(0);
 
  useEffect(() => { setEditingStructure(null); setStructureError(''); }, [exportModalWorkout?.id]);
+ const addEventDialogRef = useDialog(showAddEventModal, () => setShowAddEventModal(false));
+ const addWorkoutDialogRef = useDialog(showAddModal, () => setShowAddModal(false));
+ const planDialogRef = useDialog(showPlanModal, () => setShowPlanModal(false));
+ const createPlanDialogRef = useDialog(showCreatePlanModal, () => setShowCreatePlanModal(false));
+ const exportDialogRef = useDialog(!!exportModalWorkout, () => setExportModalWorkout(null));
+ const confirmDeleteDialogRef = useDialog(!!confirmDeleteWorkout, () => setConfirmDeleteWorkout(null));
 
  useEffect(() => {
   apiFetch(API_BASE + '/workout-templates/')
@@ -359,13 +366,13 @@ export default function CalendarPage({
    {/* Modal for adding a race/run/club event to this athlete's own calendar */}
    {showAddEventModal && (
     <div style={{position:'fixed', top:0, left:0, right:0, bottom:0, background:'rgba(0,0,0,0.8)', display:'flex', alignItems:'center', justifyContent:'center', zIndex:1000}}>
-     <div style={{background:'#121823', border:'1px solid #252e3e', borderRadius:'18px', padding:'28px', maxWidth:'480px', width:'100%'}}>
+     <div ref={addEventDialogRef} role="dialog" aria-modal="true" aria-labelledby="add-event-title" tabIndex={-1} style={{background:'#121823', border:'1px solid #252e3e', borderRadius:'18px', padding:'28px', maxWidth:'480px', width:'100%'}}>
       <div style={{display:'flex', justifyContent:'space-between', alignItems:'center', marginBottom:'16px'}}>
        <div>
-        <h3 style={{margin:0, fontSize:'20px', color:'#f5f7fb'}}>Add Event</h3>
+        <h3 id="add-event-title" style={{margin:0, fontSize:'20px', color:'#f5f7fb'}}>Add Event</h3>
         <small style={{color:'#828d9d'}}>A race, run, or club meetup on your own calendar.</small>
        </div>
-       <button onClick={() => setShowAddEventModal(false)} style={{background:'transparent', border:'none', color:'#828d9d', cursor:'pointer'}}>
+       <button type="button" aria-label="Close" onClick={() => setShowAddEventModal(false)} style={{background:'transparent', border:'none', color:'#828d9d', cursor:'pointer'}}>
         <XCircle size={20}/>
        </button>
       </div>
@@ -391,21 +398,22 @@ export default function CalendarPage({
    {/* Modal / Dialog for Scheduling New Workout */}
    {showAddModal && (
     <div style={{position:'fixed', top:0, left:0, right:0, bottom:0, background:'rgba(0,0,0,0.8)', display:'flex', alignItems:'center', justifyContent:'center', zIndex:1000}}>
-     <div style={{background:'#121823', border:'1px solid #252e3e', borderRadius:'18px', padding:'28px', maxWidth:'680px', width:'100%', maxHeight:'90vh', overflowY:'auto'}}>
+     <div ref={addWorkoutDialogRef} role="dialog" aria-modal="true" aria-labelledby="add-workout-title" tabIndex={-1} style={{background:'#121823', border:'1px solid #252e3e', borderRadius:'18px', padding:'28px', maxWidth:'680px', width:'100%', maxHeight:'90vh', overflowY:'auto'}}>
       <div style={{display:'flex', justifyContent:'space-between', alignItems:'center', marginBottom:'16px'}}>
        <div>
-        <h3 style={{margin:0, fontSize:'20px', color:'#f5f7fb'}}>Schedule Structured Workout</h3>
+        <h3 id="add-workout-title" style={{margin:0, fontSize:'20px', color:'#f5f7fb'}}>Schedule Structured Workout</h3>
         <small style={{color:'#828d9d'}}>Build step-by-step interval structures exportable to bike computers.</small>
        </div>
-       <button onClick={() => setShowAddModal(false)} style={{background:'transparent', border:'none', color:'#828d9d', cursor:'pointer'}}>
+       <button type="button" aria-label="Close" onClick={() => setShowAddModal(false)} style={{background:'transparent', border:'none', color:'#828d9d', cursor:'pointer'}}>
         <XCircle size={22}/>
        </button>
       </div>
 
       {/* Quick Load Bike Training Plan Template */}
       <div style={{marginBottom:'16px', background:'#171e2c', padding:'12px', borderRadius:'12px', border:'1px solid #252e3e'}}>
-       <label style={{fontSize:'12px', color:'#828d9d', display:'block', marginBottom:'6px', fontWeight:600}}>⚡ Quick Load Bike Training Preset:</label>
+       <label htmlFor="sched-preset" style={{fontSize:'12px', color:'#828d9d', display:'block', marginBottom:'6px', fontWeight:600}}>⚡ Quick Load Bike Training Preset:</label>
        <select
+        id="sched-preset"
         onChange={e => {
          const idx = e.target.value;
          if (idx !== '') {
@@ -421,7 +429,7 @@ export default function CalendarPage({
           }));
          }
         }}
-        style={{width:'100%', background:'#121823', border:'1px solid #252e3e', color:'#8ecbff', padding:'8px 10px', borderRadius:'8px', outline:'none', fontSize:'13px', cursor:'pointer'}}>
+        style={{width:'100%', background:'#121823', border:'1px solid #252e3e', color:'#8ecbff', padding:'8px 10px', borderRadius:'8px', fontSize:'13px', cursor:'pointer'}}>
         <option value="">-- Choose Preset Bike Workout --</option>
         {workoutTemplates.map((t, i) => (
          <option key={t.id} value={i}>{t.title} ({t.workout_type} - {t.duration_minutes}m @ {Math.round(t.target_intensity*100)}%)</option>
@@ -431,38 +439,41 @@ export default function CalendarPage({
 
       <form onSubmit={handleCreateWorkout} style={{display:'flex', flexDirection:'column', gap:'16px'}}>
        <div>
-        <label style={{fontSize:'12px', color:'#828d9d', display:'block', marginBottom:'4px'}}>Workout Title</label>
+        <label htmlFor="sched-title" style={{fontSize:'12px', color:'#828d9d', display:'block', marginBottom:'4px'}}>Workout Title</label>
         <input
+         id="sched-title"
          type="text"
          placeholder="e.g. High Cadence Build & Sprints"
          value={newWorkout.name}
          onChange={e => setNewWorkout({ ...newWorkout, name: e.target.value })}
          required
-         style={{width:'100%', background:'#171e2c', border:'1px solid #252e3e', color:'#f5f7fb', padding:'10px 12px', borderRadius:'10px', outline:'none'}}
+         style={{width:'100%', background:'#171e2c', border:'1px solid #252e3e', color:'#f5f7fb', padding:'10px 12px', borderRadius:'10px'}}
         />
        </div>
 
        <div style={{display:'grid', gridTemplateColumns:'1fr 1fr', gap:'12px'}}>
         <div>
-         <label style={{fontSize:'12px', color:'#828d9d', display:'block', marginBottom:'4px'}}>Scheduled Date</label>
+         <label htmlFor="sched-date" style={{fontSize:'12px', color:'#828d9d', display:'block', marginBottom:'4px'}}>Scheduled Date</label>
          <input
+          id="sched-date"
           type="date"
           value={newWorkout.scheduled_date}
           onChange={e => setNewWorkout({ ...newWorkout, scheduled_date: e.target.value })}
           required
-          style={{width:'100%', background:'#171e2c', border:'1px solid #252e3e', color:'#f5f7fb', padding:'10px 12px', borderRadius:'10px', outline:'none'}}
+          style={{width:'100%', background:'#171e2c', border:'1px solid #252e3e', color:'#f5f7fb', padding:'10px 12px', borderRadius:'10px'}}
          />
         </div>
 
         <div>
-         <label style={{fontSize:'12px', color:'#828d9d', display:'block', marginBottom:'4px'}}>Workout Category</label>
+         <label htmlFor="sched-type" style={{fontSize:'12px', color:'#828d9d', display:'block', marginBottom:'4px'}}>Workout Category</label>
          <select
+          id="sched-type"
           value={newWorkout.workout_type}
           onChange={e => {
            const value = e.target.value;
            setNewWorkout({ ...newWorkout, workout_type: value });
           }}
-          style={{width:'100%', background:'#171e2c', border:'1px solid #252e3e', color:'#f5f7fb', padding:'10px 12px', borderRadius:'10px', outline:'none'}}>
+          style={{width:'100%', background:'#171e2c', border:'1px solid #252e3e', color:'#f5f7fb', padding:'10px 12px', borderRadius:'10px'}}>
           <option value="Endurance">Endurance (Z2)</option>
           <option value="Sweet Spot">Sweet Spot</option>
           <option value="VO2">VO2max / High Cadence</option>
@@ -480,8 +491,8 @@ export default function CalendarPage({
        </div>
 
        {isRideWorkout ? (
-        <div>
-         <label style={{fontSize:'12px', color:'#828d9d', display:'block', marginBottom:'6px'}}>Workout steps</label>
+        <div role="group" aria-labelledby="sched-steps-label">
+         <div id="sched-steps-label" style={{fontSize:'12px', color:'#828d9d', display:'block', marginBottom:'6px'}}>Workout steps</div>
          <StructuredWorkoutEditor
           value={newWorkout.structure || defaultStructure()}
           onChange={structure => setNewWorkout({...newWorkout, structure})}
@@ -490,26 +501,28 @@ export default function CalendarPage({
        ) : (
         <div style={{display:'grid', gridTemplateColumns: isStrengthWorkout ? '1fr 1fr' : '1fr', gap:'12px'}}>
          <div>
-          <label style={{fontSize:'12px', color:'#828d9d', display:'block', marginBottom:'4px'}}>Duration (minutes)</label>
+          <label htmlFor="sched-duration" style={{fontSize:'12px', color:'#828d9d', display:'block', marginBottom:'4px'}}>Duration (minutes)</label>
           <input
+           id="sched-duration"
            type="number"
            min={0}
            max={240}
            value={newWorkout.duration_minutes}
            onChange={e => setNewWorkout({ ...newWorkout, duration_minutes: Number(e.target.value) })}
-           style={{width:'100%', background:'#171e2c', border:'1px solid #252e3e', color:'#f5f7fb', padding:'10px 12px', borderRadius:'10px', outline:'none'}}
+           style={{width:'100%', background:'#171e2c', border:'1px solid #252e3e', color:'#f5f7fb', padding:'10px 12px', borderRadius:'10px'}}
           />
          </div>
          {isStrengthWorkout && (
           <div>
-           <label style={{fontSize:'12px', color:'#828d9d', display:'block', marginBottom:'4px'}}>Effort (RPE 1-10)</label>
+           <label htmlFor="sched-effort" style={{fontSize:'12px', color:'#828d9d', display:'block', marginBottom:'4px'}}>Effort (RPE 1-10)</label>
            <input
+            id="sched-effort"
             type="number"
             min={0}
             max={10}
             value={Math.round(newWorkout.target_intensity * 10)}
             onChange={e => setNewWorkout({ ...newWorkout, target_intensity: Number(e.target.value) / 10 })}
-            style={{width:'100%', background:'#171e2c', border:'1px solid #252e3e', color:'#f5f7fb', padding:'10px 12px', borderRadius:'10px', outline:'none'}}
+            style={{width:'100%', background:'#171e2c', border:'1px solid #252e3e', color:'#f5f7fb', padding:'10px 12px', borderRadius:'10px'}}
            />
           </div>
          )}
@@ -517,13 +530,14 @@ export default function CalendarPage({
        )}
 
        <div>
-        <label style={{fontSize:'12px', color:'#828d9d', display:'block', marginBottom:'4px'}}>{isStrengthWorkout ? 'Exercises (sets x reps, load)' : 'Coach notes (optional)'}</label>
+        <label htmlFor="sched-notes" style={{fontSize:'12px', color:'#828d9d', display:'block', marginBottom:'4px'}}>{isStrengthWorkout ? 'Exercises (sets x reps, load)' : 'Coach notes (optional)'}</label>
         <textarea
+         id="sched-notes"
          rows={isStrengthWorkout ? 5 : 3}
          placeholder={isStrengthWorkout ? `Back Squat 4x6 @ 70kg\nRomanian Deadlift 3x8\nPlank 3x45s` : 'Purpose of the session, fuelling, terrain…'}
          value={newWorkout.notes}
          onChange={e => setNewWorkout({ ...newWorkout, notes: e.target.value })}
-         style={{width:'100%', background:'#171e2c', border:'1px solid #252e3e', color:'#c7cedb', padding:'10px 12px', borderRadius:'10px', outline:'none', resize:'vertical', fontFamily:'inherit', fontSize:'13px', lineHeight:'1.5'}}
+         style={{width:'100%', background:'#171e2c', border:'1px solid #252e3e', color:'#c7cedb', padding:'10px 12px', borderRadius:'10px', resize:'vertical', fontFamily:'inherit', fontSize:'13px', lineHeight:'1.5'}}
         />
        </div>
 
@@ -543,13 +557,13 @@ export default function CalendarPage({
    {/* Modal / Dialog for Applying Structured Multi-Week Bike Training Plan */}
    {showPlanModal && (
     <div style={{position:'fixed', top:0, left:0, right:0, bottom:0, background:'rgba(0,0,0,0.75)', display:'flex', alignItems:'center', justifyContent:'center', zIndex:1000}}>
-     <div style={{background:'#121823', border:'1px solid #252e3e', borderRadius:'18px', padding:'28px', maxWidth:'560px', width:'100%'}}>
+     <div ref={planDialogRef} role="dialog" aria-modal="true" aria-labelledby="apply-plan-title" tabIndex={-1} style={{background:'#121823', border:'1px solid #252e3e', borderRadius:'18px', padding:'28px', maxWidth:'560px', width:'100%'}}>
       <div style={{display:'flex', justifyContent:'space-between', alignItems:'center', marginBottom:'16px'}}>
        <div>
-        <h3 style={{margin:0, fontSize:'20px', color:'#f5f7fb'}}>Apply Training Plan</h3>
+        <h3 id="apply-plan-title" style={{margin:0, fontSize:'20px', color:'#f5f7fb'}}>Apply Training Plan</h3>
         <small style={{color:'#828d9d'}}>Select a structured plan to auto-populate onto your calendar week, or build your own.</small>
        </div>
-       <button onClick={() => setShowPlanModal(false)} style={{background:'transparent', border:'none', color:'#828d9d', cursor:'pointer'}}>
+       <button type="button" aria-label="Close" onClick={() => setShowPlanModal(false)} style={{background:'transparent', border:'none', color:'#828d9d', cursor:'pointer'}}>
         <XCircle size={20}/>
        </button>
       </div>
@@ -579,11 +593,12 @@ export default function CalendarPage({
             <button
              onClick={() => handleDeleteTrainingPlan(group)}
              title="Delete this plan"
+             aria-label={`Delete plan ${group.name}`}
              style={{background:'transparent', border:'1px solid #252e3e', color:'#ff7070', padding:'8px', borderRadius:'8px', cursor:'pointer', display:'flex'}}>
              <Trash2 size={14}/>
             </button>
            ) : null}
-           <button onClick={() => handleDownloadPlanFit(group)} title="Download this plan as a .zip of FIT workout files (named by plan day)" style={{background:'transparent', border:'1px solid #252e3e', color:'#8ecbff', padding:'8px', borderRadius:'8px', cursor:'pointer', display:'flex'}}>
+           <button onClick={() => handleDownloadPlanFit(group)} aria-label={`Download ${group.name} as FIT files`} title="Download this plan as a .zip of FIT workout files (named by plan day)" style={{background:'transparent', border:'1px solid #252e3e', color:'#8ecbff', padding:'8px', borderRadius:'8px', cursor:'pointer', display:'flex'}}>
             <Download size={14}/>
            </button>
            <button onClick={() => handleApplyTrainingPlan(group.key)} style={{background:accent, color:'#0c1017', border:'none', padding:'8px 14px', borderRadius:'10px', fontWeight:700, cursor:'pointer', whiteSpace:'nowrap'}}>
@@ -607,13 +622,13 @@ export default function CalendarPage({
    {/* Modal for building the athlete's own multi-day training plan */}
    {showCreatePlanModal && (
     <div style={{position:'fixed', top:0, left:0, right:0, bottom:0, background:'rgba(0,0,0,0.85)', display:'flex', alignItems:'center', justifyContent:'center', zIndex:1100, padding:'20px'}}>
-     <div style={{background:'#121823', border:'1px solid #252e3e', borderRadius:'18px', padding:'28px', maxWidth:'720px', width:'100%', maxHeight:'90vh', overflowY:'auto'}}>
+     <div ref={createPlanDialogRef} role="dialog" aria-modal="true" aria-labelledby="create-plan-title" tabIndex={-1} style={{background:'#121823', border:'1px solid #252e3e', borderRadius:'18px', padding:'28px', maxWidth:'720px', width:'100%', maxHeight:'90vh', overflowY:'auto'}}>
       <div style={{display:'flex', justifyContent:'space-between', alignItems:'center', marginBottom:'16px'}}>
        <div>
-        <h3 style={{margin:0, fontSize:'20px', color:'#f5f7fb'}}>Create Your Own Training Plan</h3>
+        <h3 id="create-plan-title" style={{margin:0, fontSize:'20px', color:'#f5f7fb'}}>Create Your Own Training Plan</h3>
         <small style={{color:'#828d9d'}}>Build a multi-day plan you can apply to any week on your calendar.</small>
        </div>
-       <button onClick={() => setShowCreatePlanModal(false)} style={{background:'transparent', border:'none', color:'#828d9d', cursor:'pointer'}}>
+       <button type="button" aria-label="Close" onClick={() => setShowCreatePlanModal(false)} style={{background:'transparent', border:'none', color:'#828d9d', cursor:'pointer'}}>
         <XCircle size={22}/>
        </button>
       </div>
@@ -630,13 +645,13 @@ export default function CalendarPage({
    {/* Modal for Workout Details & Bike Computer Export / Sync */}
    {exportModalWorkout && (
     <div style={{position:'fixed', top:0, left:0, right:0, bottom:0, background:'rgba(0,0,0,0.75)', display:'flex', alignItems:'center', justifyContent:'center', zIndex:1000, padding:'16px'}}>
-     <div style={{background:'#121823', border:'1px solid #252e3e', borderRadius:'18px', padding:'28px', maxWidth:'680px', width:'100%', maxHeight:'92vh', overflowY:'auto'}}>
+     <div ref={exportDialogRef} role="dialog" aria-modal="true" aria-labelledby="workout-detail-title" tabIndex={-1} style={{background:'#121823', border:'1px solid #252e3e', borderRadius:'18px', padding:'28px', maxWidth:'680px', width:'100%', maxHeight:'92vh', overflowY:'auto'}}>
       <div style={{display:'flex', justifyContent:'space-between', alignItems:'center', marginBottom:'16px'}}>
        <div>
         <span className="kicker">{exportModalWorkout.workout_type} Session</span>
-        <h3 style={{margin:'4px 0 0', fontSize:'22px', color:'#f5f7fb'}}>{exportModalWorkout.name}</h3>
+        <h3 id="workout-detail-title" style={{margin:'4px 0 0', fontSize:'22px', color:'#f5f7fb'}}>{exportModalWorkout.name}</h3>
        </div>
-       <button onClick={() => setExportModalWorkout(null)} style={{background:'transparent', border:'none', color:'#828d9d', cursor:'pointer'}}>
+       <button type="button" aria-label="Close" onClick={() => setExportModalWorkout(null)} style={{background:'transparent', border:'none', color:'#828d9d', cursor:'pointer'}}>
         <XCircle size={22}/>
        </button>
       </div>
@@ -703,11 +718,11 @@ export default function CalendarPage({
    {/* Confirm Delete Workout Dialog */}
    {confirmDeleteWorkout && (
     <div style={{position:'fixed', top:0, left:0, right:0, bottom:0, background:'rgba(0,0,0,0.75)', display:'flex', alignItems:'center', justifyContent:'center', zIndex:1100}}>
-     <div style={{background:'#121823', border:'1px solid #252e3e', borderRadius:'18px', padding:'26px', maxWidth:'420px', width:'100%'}}>
+     <div ref={confirmDeleteDialogRef} role="dialog" aria-modal="true" aria-labelledby="confirm-delete-title" tabIndex={-1} style={{background:'#121823', border:'1px solid #252e3e', borderRadius:'18px', padding:'26px', maxWidth:'420px', width:'100%'}}>
       <div style={{display:'flex', alignItems:'flex-start', gap:'12px', marginBottom:'18px'}}>
        <Trash2 size={20} style={{color:'#ff7070', flexShrink:0, marginTop:'2px'}}/>
        <div>
-        <h3 style={{margin:0, fontSize:'18px', color:'#f5f7fb'}}>Delete this workout?</h3>
+        <h3 id="confirm-delete-title" style={{margin:0, fontSize:'18px', color:'#f5f7fb'}}>Delete this workout?</h3>
         <p style={{margin:'8px 0 0', fontSize:'13px', color:'#828d9d', lineHeight:'1.5'}}>
          “{confirmDeleteWorkout.name}” will be removed from your calendar. This can’t be undone.
         </p>

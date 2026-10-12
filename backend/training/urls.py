@@ -2,6 +2,7 @@ from django.urls import include, path
 from rest_framework.routers import DefaultRouter
 
 from training.auth import session
+from training.views import account
 from training.views import (
     ActivityViewSet,
     AthleteViewSet,
@@ -22,6 +23,7 @@ from training.views.device_export import export_training_plan_fit, export_workou
 from training.views.public_tools import public_fit_workout
 from training.views.challenges import challenges, leaderboard, registration
 from training.views.trends import performance_trends
+from training.views.training_week import adjust_training_session, generate_training_week, training_week
 from training.views.workout_templates import (
     WorkoutTemplateGroupViewSet,
     WorkoutTemplateViewSet,
@@ -58,6 +60,13 @@ urlpatterns=[
     path('challenges/<int:challenge_id>/registration/', registration),
     path('challenges/<int:challenge_id>/leaderboard/', leaderboard),
     path('auth/session/', session),
+    path('auth/password-reset/', account.password_reset_request),
+    path('auth/password-reset/confirm/', account.password_reset_confirm),
+    path('auth/verify-email/', account.verify_email),
+    path('auth/verify-email/resend/', account.resend_verification),
+    path('account/export/', account.export_data),
+    path('account/delete/', account.delete_account),
+    path('account/health-consent/', account.health_consent),
     path('export-workout/<int:workout_id>/',export_workout),
     path('workouts/export-fit/',export_workouts_fit),
     path('public/fit-workout/',public_fit_workout),
@@ -67,6 +76,9 @@ urlpatterns=[
     path('dashboard/',dashboard),
     path('performance/',performance_metrics),
     path('performance/trends/',performance_trends),
+    path('training-week/',training_week),
+    path('training-week/generate/',generate_training_week),
+    path('training-week/sessions/<int:workout_id>/',adjust_training_session),
     path('fit/upload/',upload_fit),
     path('strava/status/',strava_status),
     path('strava/connect/',strava_connect),

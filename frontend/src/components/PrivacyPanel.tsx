@@ -1,0 +1,71 @@
+import React, {useState} from 'react';
+import {apiFetch, API_BASE} from '../api';
+
+type Account = {email: string; email_verified?: boolean; health_consent?: boolean} | null;
+
+const post = (path: string, body: object = {}) => apiFetch(API_BASE + path, {
+ method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify(body),
+}).then(r => r.json());
+
+// Data rights in one place: email confirmation, health-data consent,
+// a download of everything stored, and permanent account deletion.
+export default function PrivacyPanel({account, onChanged}: {account: Account; onChanged: () => void}) {
+ const [busy, setBusy] = useState(false);
+ const [message, setMessage] = useState('');
+ const [error, setError] = useState('');
+
+ async function run(task: () => Promise<string | void>) {
+  setBusy(true); setError(''); setMessage('');
+  try { const done = await task(); if (done) setMessage(done); }
+  catch (err) { setError(err.message); }
+  finally { setBusy(false); }
+ }
+
+ const resend = () => run(async () => (await post('/auth/verify-email/resend/')).detail);
+
+ const setConsent = (consent: boolean) => run(async () => {
+  if (!consent && !window.confirm('Withdrawing consent disconnects Strava and permanently deletes your imported activities and readiness history. Continue?')) return;
+  await post('/account/health-consent/', {consent});
+  onChanged();
+  return consent ? 'Consent recorded.' : 'Consent withdrawn and the related data deleted.';
+ });
+
+ const download = () => run(async () => {
+  const blob = await apiFetch(API_BASE + '/account/export/').then(r => r.blob());
+  const url = URL.createObjectURL(blob);
+  const link = Object.assign(document.createElement('a'), {href: url, download: 'surgeiq-lab-data.json'});
+  link.click();
+  URL.revokeObjectURL(url);
+  return 'Your data has been downloaded.';
+ });
+
+ const remove = (event: React.FormEvent<HTMLFormElement>) => {
+  event.preventDefault();
+  const password = new FormData(event.currentTarget).get('password');
+  run(async () => {
+   if (!window.confirm('Permanently delete your account and all of its training data? This cannot be undone.')) return;
+   await post('/account/delete/', {password});
+   window.location.assign('/');
+  });
+ };
+
+ return <section className="profile-panel" aria-labelledby="privacy-heading"><h2 id="privacy-heading">Privacy &amp; data</h2>
+  {account?.email && <>
+   <p>Email address: <strong>{account.email_verified ? 'confirmed' : 'not confirmed yet'}</strong></p>
+   {!account.email_verified && <button type="button" className="outline" disabled={busy} onClick={resend}>Resend confirmation email</button>}
+  </>}
+  <p>Training and heart-rate data: <strong>{account?.health_consent ? 'consent given' : 'no consent'}</strong>. It lets us import Strava activities and calculate load and readiness. See the <a href="/privacy/">privacy policy</a> and <a href="/health-data-privacy/">consumer health data policy</a>.</p>
+  <button type="button" className="outline" disabled={busy} onClick={() => setConsent(!account?.health_consent)}>{account?.health_consent ? 'Withdraw consent' : 'Give consent'}</button>
+  <p>Download a copy of everything stored about you (JSON).</p>
+  <button type="button" className="outline" disabled={busy} onClick={download}>Download my data</button>
+  <form onSubmit={remove}>
+   <p>Delete your account, activities, plans and coach links permanently. Strava access is revoked too.</p>
+   <fieldset disabled={busy} className="profile-fields">
+    <label>Current password<input name="password" type="password" required autoComplete="current-password" /></label>
+   </fieldset>
+   <div className="profile-actions"><button type="submit" disabled={busy}>Delete my account</button></div>
+  </form>
+  <p role="status">{message}</p>
+  {error && <p className="profile-error" role="alert">{error}</p>}
+ </section>;
+}

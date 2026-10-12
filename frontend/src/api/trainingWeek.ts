@@ -1,0 +1,20 @@
+import type {PlanPreferences, TrainingWeekResponse} from '../types/types';
+import {apiFetch, API_BASE} from './index';
+
+const json = (body: unknown): RequestInit => ({method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify(body)});
+
+export function getTrainingWeek(start?: string): Promise<TrainingWeekResponse> {
+ return apiFetch(API_BASE + '/training-week/' + (start ? `?start=${start}` : '')).then(r => r.json());
+}
+
+// Builds the week from the Strava data already stored for this account.
+export function generateTrainingWeek(start: string, preferences?: PlanPreferences): Promise<TrainingWeekResponse> {
+ return apiFetch(API_BASE + '/training-week/generate/', json({start, ...(preferences ? {preferences} : {})})).then(r => r.json());
+}
+
+export type SessionAction = 'move' | 'duration' | 'intensity' | 'reps' | 'replace' | 'rest' | 'delete';
+
+// The backend rebuilds the structured workout, so exports follow the edit.
+export function adjustSession(id: number, action: SessionAction, value?: string | number): Promise<TrainingWeekResponse> {
+ return apiFetch(`${API_BASE}/training-week/sessions/${id}/`, json({action, value})).then(r => r.json());
+}

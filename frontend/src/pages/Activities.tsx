@@ -151,7 +151,7 @@ export default function Activities({activities, strava, onConnectStrava, onSyncS
             <small style={{color:'#828d9d', display:'block', fontSize:'10px', textTransform:'uppercase'}}>Training Load</small>
             <strong style={{fontSize:'16px', color:'#8ecbff'}}>{act.training_load} TSS</strong>
            </div>
-           <button style={{background: isSelected ? '#202837' : '#121823', border:'1px solid #252e3e', color: isSelected ? '#8ecbff' : '#828d9d', padding:'6px 12px', borderRadius:'8px', fontSize:'12px', cursor:'pointer', fontWeight:600}}>
+           <button type="button" aria-expanded={!!isSelected} aria-controls={`telemetry-${act.id}`} style={{background: isSelected ? '#202837' : '#121823', border:'1px solid #252e3e', color: isSelected ? '#8ecbff' : '#828d9d', padding:'6px 12px', borderRadius:'8px', fontSize:'12px', cursor:'pointer', fontWeight:600}}>
             {isSelected ? 'Hide Telemetry Graph' : '📊 View Power & Cadence Graph'}
            </button>
           </div>
@@ -159,7 +159,7 @@ export default function Activities({activities, strava, onConnectStrava, onSyncS
 
          {/* Telemetry Multi-Stream Line Graph Section */}
          {isSelected && (
-          <div style={{marginTop:'20px', paddingTop:'16px', borderTop:'1px solid #252e3e'}}>
+          <div id={`telemetry-${act.id}`} style={{marginTop:'20px', paddingTop:'16px', borderTop:'1px solid #252e3e'}}>
            <div style={{display:'flex', justifyContent:'space-between', alignItems:'center', marginBottom:'12px'}}>
             <span style={{fontSize:'12px', color:'#828d9d', textTransform:'uppercase', fontWeight:700}}>Ride Telemetry Stream (Power, Heart Rate, Cadence)</span>
             <div style={{display:'flex', gap:'16px', fontSize:'12px', fontWeight:600}}>
@@ -171,7 +171,7 @@ export default function Activities({activities, strava, onConnectStrava, onSyncS
 
            {/* SVG Multi-Line Chart */}
            <div style={{background:'#121823', border:'1px solid #202837', borderRadius:'12px', padding:'20px 15px', position:'relative'}}>
-            <svg viewBox="0 0 800 180" style={{width:'100%', height:'180px', overflow:'visible'}}>
+            <svg viewBox="0 0 800 180" style={{width:'100%', height:'180px', overflow:'visible'}} role="img" aria-label={`Telemetry line chart for ${act.name || `activity ${act.id}`} over ${Math.round(act.duration_seconds/60)} minutes: power peaks at ${Math.round(Math.max(...telemetry.map(t => t.power)))} W${act.avg_power ? ` (avg ${Math.round(act.avg_power)} W)` : ''}, heart rate peaks at ${Math.round(Math.max(...telemetry.map(t => t.heartRate)))} bpm${act.avg_hr ? ` (avg ${Math.round(act.avg_hr)} bpm)` : ''}, cadence peaks at ${Math.round(Math.max(...telemetry.map(t => t.cadence)))} rpm${act.avg_cadence ? ` (avg ${Math.round(act.avg_cadence)} rpm)` : ''}.`}>
              {/* Horizontal Grid lines */}
              {[0, 0.25, 0.5, 0.75, 1.0].map((ratio, i) => (
               <line key={i} x1="0" y1={180 * (1 - ratio)} x2="800" y2={180 * (1 - ratio)} stroke="#1e2636" strokeDasharray="3 3" strokeWidth="1"/>

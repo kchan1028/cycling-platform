@@ -16,7 +16,7 @@ export default function MyCoachesPanel() {
  };
 
  if (!data) return error ? <section className="profile-panel"><h2>Coaches</h2><p role="alert">{error}</p></section> : null;
- const label = (link: CoachLink) => link.coach_name + (link.coach_username ? ` (@${link.coach_username})` : '');
+ const label = (link: CoachLink) => link.coach_name;
 
  return (
   <section className="profile-panel">
@@ -36,7 +36,7 @@ export default function MyCoachesPanel() {
      <button type="button" className="outline" onClick={() => act(() => removeCoachLink(link.id))}>Remove</button>
     </div>
    ))}
-   {data.invitations.length === 0 && data.coaches.length === 0 && <p>No coach has access to your training. A coach can invite you by username.</p>}
+   {data.invitations.length === 0 && data.coaches.length === 0 && <p>No coach has access to your training. A coach can invite you using the email address you sign in with.</p>}
    {error && <p role="alert">{error}</p>}
   </section>
  );

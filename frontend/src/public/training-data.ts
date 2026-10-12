@@ -74,6 +74,20 @@ export const EXAMPLES: Record<string, ExampleWorkout> = {
    step('recovery', min(5), ftp(0, 55), 'Easy spin'),
    step('cooldown', min(10), ftp(0, 60), 'Cooldown'),
   ]}},
+ critSurges: {key: 'critSurges', name: 'Crit surges 2 × 10', type: 'Anaerobic', summary: '2 sets of 10 × 20 s at 130–150% FTP, floating at 80–90% FTP between',
+  structure: {version: 1, steps: [
+   step('warmup', min(15), ftp(50, 70), 'Warmup'),
+   {kind: 'repeat', count: 10, steps: [
+    step('work', 20, ftp(130, 150), 'Corner exit', {cadence: {low: 100, high: 115}, instruction: 'Jump hard, as if sprinting out of a corner.'}),
+    step('work', 40, ftp(80, 90), 'Float', {instruction: 'Settle back to a crit cruising effort; don\'t freewheel.'}),
+   ]},
+   step('recovery', min(8), ftp(40, 55), 'Recover'),
+   {kind: 'repeat', count: 10, steps: [
+    step('work', 20, ftp(130, 150), 'Corner exit', {cadence: {low: 100, high: 115}}),
+    step('work', 40, ftp(80, 90), 'Float'),
+   ]},
+   step('cooldown', min(10), ftp(0, 60), 'Cooldown'),
+  ]}},
  openWarmup: {key: 'openWarmup', name: 'Lap-controlled warmup', type: 'Tempo', summary: 'Open warmup, then 2 × 15 min tempo',
   structure: {version: 1, steps: [
    {...step('warmup', 0, ftp(50, 65), 'Warmup until ready'), duration: {type: 'open'}, instruction: 'Press lap when warmed up.'},

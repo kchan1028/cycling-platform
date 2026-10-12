@@ -18,6 +18,7 @@ import CoachingTemplates from '../pages/CoachingTemplates';
 import CoachAthleteCalendar from '../pages/CoachAthleteCalendar';
 import AdminAnnouncements from '../pages/AdminAnnouncements';
 import DiscoverEvents from '../pages/DiscoverEvents';
+import WeeklyPlan from '../pages/WeeklyPlan';
 import {AI_COACH_ENABLED, CHALLENGES_ENABLED, EVENTS_ENABLED} from '../features';
 
 interface StravaStatus {connected: boolean; loading: boolean; syncing: boolean; msg: string}
@@ -99,6 +100,8 @@ export default function AppRoutes({
    <Route path="/performance/trends" element={<PerformanceTrends />} />
 
    <Route path="/lab" element={<Lab perfData={perfData} />} />
+
+   <Route path="/plan" element={<WeeklyPlan />} />
 
    <Route path="/activities" element={
     <Activities activities={activities} strava={strava} onConnectStrava={onConnectStrava} onSyncStrava={onSyncStrava} onDisconnectStrava={onDisconnectStrava} />

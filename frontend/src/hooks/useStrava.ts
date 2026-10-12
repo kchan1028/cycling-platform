@@ -37,7 +37,7 @@ export function useStrava({loadDashboard, loadPerformance}: {
      window.location.href = d.auth_url;
     }
    })
-   .catch(err => setStrava(prev => ({...prev, msg: `Failed to start Strava OAuth: ${err}`})));
+   .catch(err => setStrava(prev => ({...prev, msg: `Couldn't start the Strava connection: ${err.message}`})));
  };
 
  const handleSyncStrava = () => {
@@ -52,9 +52,10 @@ export function useStrava({loadDashboard, loadPerformance}: {
  };
 
  const handleDisconnectStrava = () => {
+  if (!window.confirm('Disconnecting revokes SurgeIQ Lab’s access on Strava and deletes the activities imported from it. Continue?')) return;
   disconnectStrava()
    .then(() => {
-    setStrava({connected: false, loading: false, syncing: false, msg: 'Disconnected from Strava.'});
+    setStrava({connected: false, loading: false, syncing: false, msg: 'Disconnected from Strava. Imported activities were deleted.'});
     loadDashboard();
     loadPerformance();
    })

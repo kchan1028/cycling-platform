@@ -102,7 +102,7 @@ export default function WorkoutTypes() {
    <NextSteps items={[
     {to: '/tools/workout-builder/', label: 'Try these in the builder', why: 'Load an example, adjust it, download a FIT file.', event: 'guide_to_tool'},
     {to: '/guides/recovery-in-training-plans/', label: 'Recovery in a plan', why: 'What makes hard sessions work.'},
-    {to: '/cycling/', label: 'Cycling hub', why: 'All cycling training topics in one place.'},
+    {to: '/guides/road-race-vs-criterium/', label: 'Road race vs criterium', why: 'How these workouts map to each kind of race.'},
    ]}/>
   </Article>
  );

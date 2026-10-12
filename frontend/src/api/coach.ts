@@ -5,11 +5,11 @@ export function getCoachedAthletes() {
  return apiFetch(API_BASE + '/coach/athletes/').then(r => r.json());
 }
 
-export function addCoachedAthlete(username: string) {
+export function addCoachedAthlete(email: string) {
  return apiFetch(API_BASE + '/coach/athletes/', {
   method: 'POST',
   headers: {'Content-Type': 'application/json'},
-  body: JSON.stringify({username}),
+  body: JSON.stringify({email}),
  }).then(r => r.json());
 }
 
@@ -69,7 +69,7 @@ export function getCoachInvitations(): Promise<{id: number; athlete_id: number; 
 }
 
 // Athlete side: coach invitations and current coaches.
-export interface CoachLink {id: number; coach_name: string; coach_username: string}
+export interface CoachLink {id: number; coach_name: string}
 export function getMyCoaches(): Promise<{invitations: CoachLink[]; coaches: CoachLink[]}> {
  return apiFetch(API_BASE + '/my-coaches/').then(r => r.json());
 }

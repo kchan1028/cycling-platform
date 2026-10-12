@@ -3,6 +3,7 @@ from urllib.parse import parse_qs, urlparse
 
 from django.contrib.auth import get_user_model
 from django.test import Client, TestCase, override_settings
+from django.utils import timezone
 
 from training.models import Athlete, Workout
 
@@ -12,8 +13,9 @@ class AccountTests(TestCase):
     def setUp(self):
         self.user = get_user_model().objects.create_user('rider', password='Ride-Better-482!')
         self.other = get_user_model().objects.create_user('other', password='Ride-Better-482!')
-        self.athlete = Athlete.objects.create(user=self.user, name='Rider')
-        self.other_athlete = Athlete.objects.create(user=self.other, name='Other')
+        consented = {'health_data_consent_at': timezone.now(), 'health_data_consent_version': 'test'}
+        self.athlete = Athlete.objects.create(user=self.user, name='Rider', **consented)
+        self.other_athlete = Athlete.objects.create(user=self.other, name='Other', **consented)
         self.workout = Workout.objects.create(athlete=self.other_athlete, name='Private ride', scheduled_date='2026-09-13', workout_type='Endurance')
         self.client.force_login(self.user)
 
@@ -25,17 +27,18 @@ class AccountTests(TestCase):
     def test_login_register_logout_and_csrf(self):
         client = Client(enforce_csrf_checks=True)
         token = client.get('/api/auth/session/').json()['csrf_token']
-        payload = {'action': 'register', 'username': 'newrider', 'password': 'Unique-Ride-734!'}
+        payload = {'action': 'register', 'email': 'newrider@example.com', 'name': 'New Rider', 'password': 'Unique-Ride-734!',
+                   'birth_year': 1990, 'health_consent': True}
         self.assertEqual(client.post('/api/auth/session/', payload, content_type='application/json').status_code, 403)
         response = client.post('/api/auth/session/', payload, content_type='application/json', HTTP_X_CSRFTOKEN=token)
         self.assertEqual(response.status_code, 200)
-        self.assertTrue(Athlete.objects.filter(user__username='newrider').exists())
+        self.assertTrue(Athlete.objects.filter(user__email='newrider@example.com').exists())
         token = response.json()['csrf_token']
         response = client.post('/api/auth/session/', {'action': 'logout'}, content_type='application/json', HTTP_X_CSRFTOKEN=token)
         self.assertIsNone(response.json()['user'])
         self.assertEqual(client.get('/api/dashboard/').status_code, 403)
         response = client.post('/api/auth/session/', {**payload, 'action': 'login'}, content_type='application/json', HTTP_X_CSRFTOKEN=response.json()['csrf_token'])
-        self.assertEqual(response.json()['user']['username'], 'newrider')
+        self.assertEqual(response.json()['user']['email'], 'newrider@example.com')
 
     def test_data_is_private_and_tokens_are_hidden(self):
         self.assertEqual(self.client.get('/api/workouts/').json(), [])
@@ -81,7 +84,9 @@ class AccountTests(TestCase):
     def test_disconnect_only_affects_current_user(self):
         self.other_athlete.strava_access_token = 'other-secret'
         self.other_athlete.save()
-        self.assertEqual(self.client.post('/api/strava/disconnect/').status_code, 200)
+        with patch('training.views.deauthorize') as deauthorize:
+            self.assertEqual(self.client.post('/api/strava/disconnect/').status_code, 200)
+        deauthorize.assert_called_once()
         self.other_athlete.refresh_from_db()
         self.assertEqual(self.other_athlete.strava_access_token, 'other-secret')
 

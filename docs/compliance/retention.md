@@ -1,0 +1,17 @@
+# Data retention
+
+| Data | Kept until | Mechanism |
+|---|---|---|
+| Account, profile, workouts, plans | Account deletion, or 24 months without sign-in (after a 30-day email warning) | `DELETE` via Profile → `account/delete/`; `manage.py purge_inactive_accounts --execute` |
+| Strava tokens, zones, imported activities | Disconnect, Strava deauthorization, activity deleted on Strava, or consent withdrawn | `purge_strava_data` (views, webhook, consent endpoint) |
+| Activities and readiness history | Consent withdrawal (above) or account deletion | `account/health-consent/` |
+| Sessions | 2 weeks (Django default) | `clearsessions`, run by the purge command |
+| Rate-limit counters | 15 minutes to 1 hour | `django_cache` table |
+| Database backups | Supabase plan's backup window | Provider-managed |
+
+## Scheduling
+Run daily from the host's scheduler (not set up yet):
+
+    python manage.py purge_inactive_accounts --execute
+
+Without `--execute` it only prints counts (dry run). It needs working email settings so warnings are delivered.

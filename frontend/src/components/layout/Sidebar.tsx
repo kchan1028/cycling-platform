@@ -1,23 +1,28 @@
 import React from 'react';
 import {NavLink} from 'react-router-dom';
-import {Activity, Award, BrainCircuit, CalendarDays, FlaskConical, Gauge, GitCompare, Megaphone, Search, ShieldCheck, TrendingUp, Users} from 'lucide-react';
+import {Activity, Award, BrainCircuit, CalendarDays, ClipboardList, FlaskConical, Gauge, GitCompare, Megaphone, Search, ShieldCheck, TrendingUp, Users} from 'lucide-react';
 import BrandMark from '../BrandMark';
 import {AI_COACH_ENABLED, CHALLENGES_ENABLED, EVENTS_ENABLED} from '../../features';
 
 const navLinkClass = ({isActive}: {isActive: boolean}) => isActive ? 'active' : '';
 
-export default function Sidebar({activitiesCount, athleteName, athletePrimaryGoal, athleteRole}: {
+export default function Sidebar({activitiesCount, athleteName, athletePrimaryGoal, athleteRole, open = false, onNavigate}: {
  activitiesCount: number;
  athleteName: string;
  athletePrimaryGoal: string;
  athleteRole?: 'athlete' | 'coach' | 'admin';
+ open?: boolean;
+ onNavigate?: () => void;
 }) {
  return (
-  <aside>
+  <aside id="app-sidebar" className={open ? 'open' : undefined}>
    <a href="/" className="logo" style={{color:'inherit', textDecoration:'none'}}><BrandMark size={26}/> SurgeIQ Lab</a>
-   <nav>
+   <nav aria-label="App" onClick={e => { if ((e.target as HTMLElement).closest('a')) onNavigate?.(); }}>
     <NavLink to="/today" className={navLinkClass}>
      <Gauge/>Today
+    </NavLink>
+    <NavLink to="/plan" className={navLinkClass}>
+     <ClipboardList/>This Week
     </NavLink>
     <NavLink to="/performance" className={navLinkClass}>
      <TrendingUp/>Performance

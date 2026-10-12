@@ -211,3 +211,29 @@ def sync_athlete_activities(athlete, per_page=30):
         'new': created_count,
         'updated': updated_count
     }
+
+
+def deauthorize(athlete):
+    """Revokes the app's Strava grant. Best effort: local data is removed
+    regardless, and a token Strava already revoked is not an error."""
+    token = athlete.strava_access_token
+    if not token or token == 'mock_access_token_abc123':
+        return
+    try:
+        requests.post('https://www.strava.com/oauth/deauthorize', data={'access_token': token}, timeout=10)
+    except requests.RequestException:
+        pass
+
+
+def purge_strava_data(athlete):
+    """Removes the Strava link and everything imported through it: tokens,
+    zones and Strava-sourced activities (Strava API Agreement: data obtained
+    through the API is deleted when the athlete revokes access)."""
+    athlete.activities.filter(source='strava').delete()
+    athlete.strava_access_token = None
+    athlete.strava_refresh_token = None
+    athlete.strava_athlete_id = None
+    athlete.strava_token_expires_at = None
+    athlete.training_zones = None
+    athlete.save(update_fields=['strava_access_token', 'strava_refresh_token', 'strava_athlete_id',
+                                'strava_token_expires_at', 'training_zones'])

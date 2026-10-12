@@ -1,5 +1,5 @@
 import type {NewEventInput} from '../api/events';
-import React, {useState} from 'react';
+import React, {useId, useState} from 'react';
 
 const EVENT_TYPES: {value: NewEventInput['event_type']; label: string}[] = [
  {value: 'race', label: 'Bike Race'},
@@ -30,6 +30,8 @@ export default function EventForm({onSave, saving, initial, locationLabel = 'Loc
  const [eventDate, setEventDate] = useState(initial?.event_date || '');
  const [location, setLocation] = useState(initial?.location || '');
  const [link, setLink] = useState(initial?.link || '');
+ const uid = useId();
+ const fid = (name: string) => `${uid}-${name}`;
 
  const handleSubmit = (event: React.FormEvent) => {
   event.preventDefault();
@@ -39,72 +41,80 @@ export default function EventForm({onSave, saving, initial, locationLabel = 'Loc
  return (
   <form onSubmit={handleSubmit} style={{display:'flex', flexDirection:'column', gap:'14px'}}>
    <div>
-    <label style={{fontSize:'12px', color:'#828d9d', display:'block', marginBottom:'4px'}}>Event Title</label>
+    <label htmlFor={fid('title')} style={{fontSize:'12px', color:'#828d9d', display:'block', marginBottom:'4px'}}>Event Title</label>
     <input
+     id={fid('title')}
      type="text"
      placeholder="e.g. Downtown Criterium"
      value={title}
      onChange={e => setTitle(e.target.value)}
      required
-     style={{width:'100%', background:'#171e2c', border:'1px solid #252e3e', color:'#f5f7fb', padding:'10px 12px', borderRadius:'10px', outline:'none'}}
+     style={{width:'100%', background:'#171e2c', border:'1px solid #252e3e', color:'#f5f7fb', padding:'10px 12px', borderRadius:'10px'}}
     />
    </div>
 
    <div style={{display:'grid', gridTemplateColumns:'1fr 1fr', gap:'12px'}}>
     <div>
-     <label style={{fontSize:'12px', color:'#828d9d', display:'block', marginBottom:'4px'}}>Event Type</label>
+     <label htmlFor={fid('type')} style={{fontSize:'12px', color:'#828d9d', display:'block', marginBottom:'4px'}}>Event Type</label>
      <select
+      id={fid('type')}
       value={eventType}
       onChange={e => setEventType(e.target.value as NewEventInput['event_type'])}
-      style={{width:'100%', background:'#171e2c', border:'1px solid #252e3e', color:'#f5f7fb', padding:'10px 12px', borderRadius:'10px', outline:'none'}}>
+      style={{width:'100%', background:'#171e2c', border:'1px solid #252e3e', color:'#f5f7fb', padding:'10px 12px', borderRadius:'10px'}}>
       {EVENT_TYPES.map(t => <option key={t.value} value={t.value}>{t.label}</option>)}
      </select>
     </div>
     <div>
-     <label style={{fontSize:'12px', color:'#828d9d', display:'block', marginBottom:'4px'}}>Date</label>
+     <label htmlFor={fid('date')} style={{fontSize:'12px', color:'#828d9d', display:'block', marginBottom:'4px'}}>Date</label>
      <input
+      id={fid('date')}
       type="date"
       value={eventDate}
       onChange={e => setEventDate(e.target.value)}
       required
-      style={{width:'100%', background:'#171e2c', border:'1px solid #252e3e', color:'#f5f7fb', padding:'10px 12px', borderRadius:'10px', outline:'none'}}
+      style={{width:'100%', background:'#171e2c', border:'1px solid #252e3e', color:'#f5f7fb', padding:'10px 12px', borderRadius:'10px'}}
      />
     </div>
    </div>
 
    <div>
-    <label style={{fontSize:'12px', color:'#828d9d', display:'block', marginBottom:'4px'}}>{locationLabel}</label>
+    <label htmlFor={fid('location')} style={{fontSize:'12px', color:'#828d9d', display:'block', marginBottom:'4px'}}>{locationLabel}</label>
     <input
+     id={fid('location')}
      type="text"
      placeholder={locationPlaceholder}
      value={location}
      onChange={e => setLocation(e.target.value)}
      required={locationRequired}
-     style={{width:'100%', background:'#171e2c', border:'1px solid #252e3e', color:'#f5f7fb', padding:'10px 12px', borderRadius:'10px', outline:'none'}}
+     aria-describedby={locationHelp ? fid('location-help') : undefined}
+     style={{width:'100%', background:'#171e2c', border:'1px solid #252e3e', color:'#f5f7fb', padding:'10px 12px', borderRadius:'10px'}}
     />
-    {locationHelp && <small style={{color:'#828d9d', display:'block', marginTop:'4px'}}>{locationHelp}</small>}
+    {locationHelp && <small id={fid('location-help')} style={{color:'#828d9d', display:'block', marginTop:'4px'}}>{locationHelp}</small>}
    </div>
 
    <div>
-    <label style={{fontSize:'12px', color:'#828d9d', display:'block', marginBottom:'4px'}}>External Link (optional)</label>
+    <label htmlFor={fid('link')} style={{fontSize:'12px', color:'#828d9d', display:'block', marginBottom:'4px'}}>External Link (optional)</label>
     <input
+     id={fid('link')}
      type="url"
      placeholder="e.g. https://usacycling.org/race/12345"
      value={link}
      onChange={e => setLink(e.target.value)}
-     style={{width:'100%', background:'#171e2c', border:'1px solid #252e3e', color:'#f5f7fb', padding:'10px 12px', borderRadius:'10px', outline:'none'}}
+     aria-describedby={fid('link-help')}
+     style={{width:'100%', background:'#171e2c', border:'1px solid #252e3e', color:'#f5f7fb', padding:'10px 12px', borderRadius:'10px'}}
     />
-    <small style={{color:'#828d9d', display:'block', marginTop:'4px'}}>Registration page, club site, or route — shown as a link on the calendar.</small>
+    <small id={fid('link-help')} style={{color:'#828d9d', display:'block', marginTop:'4px'}}>Registration page, club site, or route — shown as a link on the calendar.</small>
    </div>
 
    <div>
-    <label style={{fontSize:'12px', color:'#828d9d', display:'block', marginBottom:'4px'}}>Description (optional)</label>
+    <label htmlFor={fid('description')} style={{fontSize:'12px', color:'#828d9d', display:'block', marginBottom:'4px'}}>Description (optional)</label>
     <textarea
+     id={fid('description')}
      rows={2}
      placeholder="Any details worth noting"
      value={description}
      onChange={e => setDescription(e.target.value)}
-     style={{width:'100%', background:'#171e2c', border:'1px solid #252e3e', color:'#f5f7fb', padding:'10px 12px', borderRadius:'10px', outline:'none', resize:'vertical', fontFamily:'inherit'}}
+     style={{width:'100%', background:'#171e2c', border:'1px solid #252e3e', color:'#f5f7fb', padding:'10px 12px', borderRadius:'10px', resize:'vertical', fontFamily:'inherit'}}
     />
    </div>
 

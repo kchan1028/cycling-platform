@@ -33,10 +33,12 @@ services:
       - DJANGO_DEBUG=${DJANGO_DEBUG:-true}
       # Local Postgres by default; set DATABASE_URL in .env to point at Supabase.
       - DATABASE_URL=${DATABASE_URL:-postgres://postgres:postgres@db:5432/cycling_ai}
-      - STRAVA_CLIENT_ID=111989
-      - STRAVA_CLIENT_SECRET=9913a222e1f0bd2e5b067ef057629b50a1f909a3
+      # Strava credentials come from .env; never commit them here.
+      - STRAVA_CLIENT_ID=${STRAVA_CLIENT_ID:-}
+      - STRAVA_CLIENT_SECRET=${STRAVA_CLIENT_SECRET:-}
+      - STRAVA_WEBHOOK_VERIFY_TOKEN=${STRAVA_WEBHOOK_VERIFY_TOKEN:-}
       - STRAVA_REDIRECT_URI=http://localhost:8000/api/strava/callback/
-    command: sh -c "python manage.py migrate && python manage.py runserver 0.0.0.0:8000"
+    command: sh -c "python manage.py migrate && python manage.py createcachetable && python manage.py runserver 0.0.0.0:8000"
 
 volumes:
   pgdata:

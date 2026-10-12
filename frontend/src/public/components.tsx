@@ -152,13 +152,22 @@ export function WorkoutFigure({structure, caption, ftp}: {structure: CanonicalSt
 }
 
 // Renders nothing unless AdSense is configured. Placed only after useful
-// content (never inside tools/builders), labelled, and styled apart from controls.
+// content (never inside tools/builders or the signed-in app), labelled, and
+// styled apart from controls.
+// Consent: before setting VITE_ADSENSE_CLIENT, publish the "European
+// regulations" (Google-certified TCF CMP, for EEA/UK/CH) and "US state
+// regulations" messages under Privacy & messaging in AdSense; the ad tag then
+// shows them and holds personalised ads until consent.
 export function AdSlot({slot}: {slot: string}) {
  const env = (import.meta as any).env || {};
  const client = env.VITE_ADSENSE_CLIENT;
  const slotId = env[`VITE_ADSENSE_SLOT_${slot.toUpperCase()}`];
  useEffect(() => {
   if (!client || !slotId) return;
+  const ads = (window as any).adsbygoogle = (window as any).adsbygoogle || [];
+  // Global Privacy Control is an opt-out of sale/sharing under US state laws:
+  // ask Google for non-personalised ads only. Must be set before the tag loads.
+  if ((navigator as any).globalPrivacyControl) ads.requestNonPersonalizedAds = 1;
   if (!document.querySelector('script[data-adsense]')) {
    const script = document.createElement('script');
    script.async = true;
@@ -183,7 +192,8 @@ function Footer() {
   {title: 'Learn', links: [['/training/', 'Structured training'], ['/cycling/', 'Cycling training'], ['/guides/', 'All guides'], ['/guides/fit-workout-files/', 'FIT workout files']]},
   {title: 'Tools', links: [['/tools/power-zones/', 'Power zone calculator'], ['/tools/climb-calculator/', 'Climb calculator'], ['/tools/workout-builder/', 'Workout builder'], ['/tools/', 'All tools']]},
   {title: 'Product', links: [['/athletes/', 'For athletes'], ['/coaches/', 'For coaches'], ['/accounts/', 'Free accounts, coming soon'], ...(accountsEnabled() ? [['/today', 'Log in']] : [])]},
-  {title: 'Company', links: [['/about/', 'About'], ['/contact/', 'Contact'], ['/privacy/', 'Privacy'], ['/terms/', 'Terms']]},
+  {title: 'Racing', links: [['/guides/berkeley-omnium/', 'Racing the Berkeley Omnium'], ['/guides/road-race-vs-criterium/', 'Road race vs criterium'], ['https://berkeleyomnium.com', 'Berkeley Omnium']]},
+  {title: 'Company', links: [['/about/', 'About'], ['/contact/', 'Contact'], ['/privacy/', 'Privacy'], ['/health-data-privacy/', 'Health data privacy'], ['/accessibility/', 'Accessibility'], ['/terms/', 'Terms']]},
  ];
  return (
   <footer className="site-footer">
@@ -196,7 +206,7 @@ function Footer() {
      {columns.map(column => (
       <nav key={column.title} aria-label={column.title}>
        <h2>{column.title}</h2>
-       <ul>{column.links.map(([to, label]) => <li key={to}>{to === '/today' ? <a href={to}>{label}</a> : <Link to={to}>{label}</Link>}</li>)}</ul>
+       <ul>{column.links.map(([to, label]) => <li key={to}>{to.startsWith('http') ? <a href={to} rel="noopener">{label}</a> : to === '/today' ? <a href={to}>{label}</a> : <Link to={to}>{label}</Link>}</li>)}</ul>
       </nav>
      ))}
     </div>

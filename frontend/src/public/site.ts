@@ -31,6 +31,8 @@ export interface PageMeta {
 }
 
 const PUBLISHED = '2026-09-26';
+const RACING_PUBLISHED = '2026-09-30';
+const GARMIN_PUBLISHED = '2026-10-05';
 
 const crumb = (label: string, path: string) => ({label, path});
 const TRAINING = crumb('Training', '/training/');
@@ -39,6 +41,24 @@ const TOOLS = crumb('Tools', '/tools/');
 const GUIDES = crumb('Guides', '/guides/');
 
 // Plain text: shown as-is on /accounts/ and in its FAQPage markup.
+// Every answer states only facts published by the race organizer (see the guide's sources).
+const OMNIUM_FAQ = [
+ {q: 'What is the Berkeley Omnium?',
+  a: 'The Berkeley Omnium is a two-day bike racing weekend in Berkeley, California, organized by the Berkeley Bicycle Club. Day 1 is the Berkeley Hills Road Race and Day 2 is the Berkeley Streets Criterium, and results from both combine into an overall Omnium standing. The 2027 Omnium is April 17–18, 2027.'},
+ {q: 'What is the Berkeley Hills Road Race?',
+  a: 'The Berkeley Hills Road Race (BHRR) is Day 1 of the Berkeley Omnium: a road race over the Three Bears climbs (Baby Bear, Mama Bear and Papa Bear) on Bear Creek Road near Orinda, typically decided on Papa Bear.'},
+ {q: 'How old is the Berkeley Hills Road Race?',
+  a: 'It was first held in 1957, promoted by Peter Rich, and the 2026 race was its 70th edition. The Berkeley Bicycle Club has organized it since the club formed in 1979.'},
+ {q: 'What is the Berkeley Streets Criterium?',
+  a: 'The Berkeley Streets Criterium is Day 2 of the Berkeley Omnium: many short laps of a closed circuit on Berkeley Way and McGee Avenue beside Ohlone Park, where tight corners keep the field together and finishes often come down to a sprint.'},
+ {q: 'What is the difference between a road race and a criterium?',
+  a: 'A road race is a long race over open roads, often with climbing, where the field breaks apart over hours. A criterium is a shorter race of many laps on a short closed circuit, where the bunch stays together and repeated surges out of corners lead to a sprint.'},
+ {q: 'Can spectators watch the Berkeley Omnium?',
+  a: 'Yes. Both days are free to watch, and the criterium is the easiest to follow in person because the field passes the same corners and finish line every lap.'},
+ {q: 'Can junior and collegiate cyclists race the Berkeley Omnium?',
+  a: 'Yes. In 2026 the Omnium had junior fields racing age-appropriate distances and, for the first time, collegiate fields at both races. 2027 categories will be posted with registration on BikeReg.'},
+];
+
 const ACCOUNT_FAQ = [
  {q: 'Are these tools free?',
   a: 'Yes. The power zone calculator, the climb calculator, the workout builder and the guides are free to use, and the upcoming account features are planned to be free as well.'},
@@ -56,6 +76,48 @@ const ACCOUNT_FAQ = [
   a: 'Yes. Coaches will be able to write multi-week plans once, assign them to athletes who accept an invitation, review them as drafts and publish them when they are ready.'},
  {q: 'Will accounts sync with Strava or my bike computer?',
   a: 'You will be able to import rides from Strava once you connect it. Workouts download as FIT files for bike computers such as a Garmin Edge, or as .ZWO and .ERG files for trainer apps. Direct sync with Garmin Connect or Wahoo is not available yet.'},
+];
+
+// Plain text: rendered on the guides and mirrored as FAQPage markup. Garmin
+// behaviour follows Garmin's Edge 540/840/1040/1050 manuals (sources on each guide).
+const GARMIN_EXPORT_FAQ = [
+ {q: 'How do I send a cycling workout to my Garmin Edge?',
+  a: 'Download the workout as a FIT workout file, connect the Edge to a computer with its USB cable and copy the file into the Garmin/NewFiles folder. After you disconnect, it appears under Training › Workouts. A workout built in Garmin Connect goes the other way: open it, select Send to Device, then sync the Edge.'},
+ {q: 'Can Garmin Connect import a structured workout file?',
+  a: 'No. Garmin documents no way to import a FIT workout file into Garmin Connect; its import feature is for activity files, meaning rides that already happened. Copy the workout file straight onto the Edge over USB, or rebuild the workout in Garmin Connect’s workout editor.'},
+ {q: 'Can I import a FIT file as a Garmin workout?',
+  a: 'Yes, onto the Edge itself rather than into Garmin Connect. A FIT workout file (not a FIT activity or course file) copied into the Garmin/NewFiles folder of a compatible Edge shows up in its workout list. Uploading the same file to Garmin Connect won’t turn it into a workout.'},
+ {q: 'How do I start a workout on a Garmin Edge?',
+  a: 'On the Edge 540, 840, 1040 and 1050, select Training › Workouts, choose the workout, select Ride, then press the start button. The Edge shows each step, its target and your current numbers, and beeps before the next step begins.'},
+ {q: 'Can Garmin workouts use power targets?',
+  a: 'Yes. Garmin cycling workouts can target power as well as heart rate and cadence. A power target written as a percentage of FTP is turned into watts using the FTP set on your Edge, so check that number before you ride.'},
+ {q: 'Can I schedule workouts on the Garmin Connect calendar?',
+  a: 'Yes. Workouts in Garmin Connect can be scheduled on its calendar, and scheduled workouts sent to an Edge appear in the Edge’s training calendar. A FIT file copied over USB carries no date, so it appears in the workout list instead.'},
+ {q: 'Can I use Garmin workouts outdoors?',
+  a: 'Yes. The Edge steps you through a workout on the road just as it does on a trainer, but the road has to suit the session: long threshold intervals need a climb or a stretch without stops, and no interval is worth riding through a red light.'},
+ {q: 'Does SurgeIQ Lab sync workouts directly to Garmin Connect?',
+  a: 'No. SurgeIQ Lab downloads workouts as FIT workout files that you copy onto your Edge. Sending workouts straight to Garmin Connect would need approval for Garmin’s Training API, which SurgeIQ Lab doesn’t have.'},
+];
+
+const GARMIN_TROUBLE_FAQ = [
+ {q: 'Why isn’t my workout showing up on my Garmin Edge?',
+  a: 'Usually because it never reached the device. A Garmin Connect workout only arrives after you select Send to Device and the Edge syncs; a FIT file only arrives if it was copied into the Garmin/NewFiles folder and the Edge was disconnected properly. Then look under Training › Workouts, not only the training calendar.'},
+ {q: 'Why is my workout in Garmin Connect but not on my Edge?',
+  a: 'Saving a workout in Garmin Connect doesn’t send it. Open the workout, select Send to Device (or the send icon), choose your Edge, then sync it through the Garmin Connect app, over Wi‑Fi if you have set that up, or with Garmin Express over USB.'},
+ {q: 'Why won’t Garmin Connect import my workout file?',
+  a: 'Garmin Connect’s import is for activity files: rides that already happened. A FIT workout file describes a ride you haven’t done yet, and a course file is a route. Copy the workout file onto the Edge over USB instead, or rebuild the workout in Garmin Connect.'},
+ {q: 'Why does my Garmin keep saying I’m above or below the target?',
+  a: 'Power changes with every pedal stroke and every change in gradient, so a narrow range on instant power sets off alerts constantly. Watch a smoothed power field, ride the middle of the range, and check that the FTP on the Edge matches the one the workout was written for.'},
+ {q: 'What happens to my Garmin workouts when my FTP changes?',
+  a: 'Targets written as a percentage of FTP, which is how SurgeIQ Lab exports them, follow the FTP set on your Edge: update that number and the watts move with it. Targets typed in as fixed watts in Garmin Connect stay where they are until you edit the workout.'},
+ {q: 'How do I skip an interval on a Garmin Edge?',
+  a: 'Press the lap button to end the current step and start the next one. On the Edge 840, 1040 and 1050 you can also swipe up from the bottom of the workout screen to pause the step, repeat the previous step or move to the next; on the Edge 540, hold the menu button for the same options.'},
+ {q: 'I missed an interval. How do I redo it?',
+  a: 'Use the previous-step control (swipe up on the Edge 840, 1040 and 1050, or hold the menu button on the Edge 540) to end the current step and repeat the previous one. If traffic or a descent ate the interval, riding the rest of the session as planned usually beats cramming it back in.'},
+ {q: 'Why did my workout disappear or change after I edited it?',
+  a: 'An edited workout is a new version that has to reach the Edge again. Send it from Garmin Connect again, or download the new FIT file and copy it over, then delete the old copy on the Edge so you don’t start the wrong one.'},
+ {q: 'Why doesn’t my Mac see my Garmin Edge?',
+  a: 'Garmin’s Edge 1040 manual says Mac computers don’t detect the device by default and points Mac users to Garmin Express for working with its files. On Windows the Edge shows up as a portable device or drive you can copy files to.'},
 ];
 
 export const PAGES: PageMeta[] = [
@@ -90,7 +152,7 @@ export const PAGES: PageMeta[] = [
 
  {path: '/guides/', kind: 'hub', sitemap: true, crumbs: [GUIDES],
   title: 'Cycling Training Guides',
-  description: 'In-depth guides to structured cycling training: FTP and power zones, reading structured workouts, FIT workout files, workout types and recovery.'},
+  description: 'In-depth guides to structured cycling training: FTP and power zones, reading workouts, getting workouts onto a Garmin Edge, workout types and recovery.'},
  {path: '/guides/structured-training/', kind: 'article', sitemap: true, crumbs: [GUIDES, crumb('Structured training', '/guides/structured-training/')],
   published: PUBLISHED, updated: PUBLISHED,
   title: 'Understanding Structured Training',
@@ -106,7 +168,35 @@ export const PAGES: PageMeta[] = [
  {path: '/guides/fit-workout-files/', kind: 'article', sitemap: true, crumbs: [GUIDES, crumb('FIT workout files', '/guides/fit-workout-files/')],
   published: PUBLISHED, updated: PUBLISHED,
   title: 'What Is a FIT Workout File? How Structured Workouts Reach a Bike Computer',
-  description: 'How a structured cycling workout becomes a FIT workout file: workout vs activity files, workout steps, power and heart-rate targets, repeats, and loading it onto a Garmin Edge.'},
+  description: 'How a structured cycling workout becomes a FIT workout file: workout vs activity files, workout steps, how power and heart-rate targets and repeats are stored.'},
+ {path: '/guides/export-workout-to-garmin/', kind: 'article', sitemap: true, crumbs: [GUIDES, crumb('Export a workout to Garmin', '/guides/export-workout-to-garmin/')],
+  published: GARMIN_PUBLISHED, updated: GARMIN_PUBLISHED, faq: GARMIN_EXPORT_FAQ,
+  title: 'How to Export a Cycling Workout to Your Garmin Edge',
+  description: 'Get a structured workout from SurgeIQ Lab onto a Garmin Edge for tomorrow’s ride: download the FIT file, copy it over USB or rebuild it in Garmin Connect.'},
+ {path: '/guides/send-workout-to-garmin-edge/', kind: 'article', sitemap: true, crumbs: [GUIDES, crumb('Send a workout from Garmin Connect', '/guides/send-workout-to-garmin-edge/')],
+  published: GARMIN_PUBLISHED, updated: GARMIN_PUBLISHED,
+  title: 'How to Send a Workout From Garmin Connect to Your Edge',
+  description: 'Build a cycling workout in Garmin Connect on your phone or the website, send it to your Edge, and make sure it has actually synced before you ride.'},
+ {path: '/guides/start-workout-garmin-edge/', kind: 'article', sitemap: true, crumbs: [GUIDES, crumb('Start a workout on your Edge', '/guides/start-workout-garmin-edge/')],
+  published: GARMIN_PUBLISHED, updated: GARMIN_PUBLISHED,
+  title: 'How to Start a Structured Workout on a Garmin Edge',
+  description: 'Where to find a workout on an Edge 540, 840, 1040 or 1050, how to start it, what the screen shows, and how to skip, repeat or end a step mid-ride.'},
+ {path: '/guides/garmin-training-calendar/', kind: 'article', sitemap: true, crumbs: [GUIDES, crumb('Garmin training calendar', '/guides/garmin-training-calendar/')],
+  published: GARMIN_PUBLISHED, updated: GARMIN_PUBLISHED,
+  title: 'How to Put a Cycling Training Plan on the Garmin Calendar',
+  description: 'How a week of cycling workouts gets onto the Garmin Connect calendar and your Edge, what Garmin supports, and what SurgeIQ Lab can and can’t do today.'},
+ {path: '/guides/garmin-workout-targets/', kind: 'article', sitemap: true, crumbs: [GUIDES, crumb('Garmin workout targets', '/guides/garmin-workout-targets/')],
+  published: GARMIN_PUBLISHED, updated: GARMIN_PUBLISHED,
+  title: 'Power, Heart Rate and Cadence Targets in Garmin Workouts',
+  description: 'What power, heart-rate and cadence targets look like on a Garmin Edge, when each makes sense, and why the FTP on your Edge decides the watts you see.'},
+ {path: '/guides/structured-workouts-outdoors/', kind: 'article', sitemap: true, crumbs: [GUIDES, crumb('Intervals outdoors', '/guides/structured-workouts-outdoors/')],
+  published: GARMIN_PUBLISHED, updated: GARMIN_PUBLISHED,
+  title: 'How to Ride Structured Interval Workouts Outdoors',
+  description: 'The same workout rides differently on the road. Match intervals to terrain, deal with lights and descents, and know when to change or stop the session.'},
+ {path: '/guides/garmin-workout-troubleshooting/', kind: 'article', sitemap: true, crumbs: [GUIDES, crumb('Garmin workout troubleshooting', '/guides/garmin-workout-troubleshooting/')],
+  published: GARMIN_PUBLISHED, updated: GARMIN_PUBLISHED, faq: GARMIN_TROUBLE_FAQ,
+  title: 'Garmin Workout Not Showing on Your Edge? Troubleshooting',
+  description: 'Fixes for Garmin workout problems: missing on the Edge, constant target alerts, FTP changes, skipping intervals, and files Garmin Connect won’t import.'},
  {path: '/guides/endurance-threshold-vo2/', kind: 'article', sitemap: true, crumbs: [GUIDES, crumb('Endurance, threshold and VO2max', '/guides/endurance-threshold-vo2/')],
   published: PUBLISHED, updated: PUBLISHED,
   title: 'Endurance vs Threshold vs VO2max Workouts',
@@ -115,6 +205,15 @@ export const PAGES: PageMeta[] = [
   published: PUBLISHED, updated: PUBLISHED,
   title: 'How Recovery Fits Into a Training Plan',
   description: 'Recovery at every level of a plan: between intervals, recovery rides, rest days and lighter weeks — and how to adjust when you are not absorbing training.'},
+
+ {path: '/guides/berkeley-omnium/', kind: 'article', sitemap: true, crumbs: [GUIDES, crumb('Berkeley Omnium', '/guides/berkeley-omnium/')],
+  published: RACING_PUBLISHED, updated: RACING_PUBLISHED, faq: OMNIUM_FAQ,
+  title: 'Racing the Berkeley Omnium: Berkeley Hills Road Race & Berkeley Streets Criterium',
+  description: 'A rider’s guide to the Berkeley Omnium, the Bay Area’s two-day race weekend: the historic Berkeley Hills Road Race, the Berkeley Streets Criterium, and how to train for both.'},
+ {path: '/guides/road-race-vs-criterium/', kind: 'article', sitemap: true, crumbs: [GUIDES, crumb('Road race vs criterium', '/guides/road-race-vs-criterium/')],
+  published: RACING_PUBLISHED, updated: RACING_PUBLISHED,
+  title: 'Road Race vs Criterium: What’s Different and How to Train for Each',
+  description: 'How road races and criteriums differ in course, tactics and power demands, and how to train for long climbing races versus repeated crit surges and sprints.'},
 
  {path: '/athletes/', kind: 'website', sitemap: true, crumbs: [crumb('For athletes', '/athletes/')],
   title: 'SurgeIQ Lab for Self-Coached Cyclists',
@@ -132,8 +231,14 @@ export const PAGES: PageMeta[] = [
  {path: '/contact/', kind: 'trust', sitemap: true, crumbs: [crumb('Contact', '/contact/')],
   title: 'Contact SurgeIQ Lab', description: 'How to reach SurgeIQ Lab with questions, bug reports, data requests or corrections to our guides.'},
  {path: '/privacy/', kind: 'trust', sitemap: true, crumbs: [crumb('Privacy', '/privacy/')],
-  published: PUBLISHED, updated: PUBLISHED,
-  title: 'Privacy Policy', description: 'What data SurgeIQ Lab stores, why, which third parties are involved, the cookies it uses, and your choices.'},
+  published: PUBLISHED, updated: '2026-10-12',
+  title: 'Privacy Policy', description: 'What data SurgeIQ Lab stores, why, who can see it, how long it is kept, the cookies it uses, and your privacy rights.'},
+ {path: '/health-data-privacy/', kind: 'trust', sitemap: true, crumbs: [crumb('Health data privacy', '/health-data-privacy/')],
+  published: '2026-10-12', updated: '2026-10-12',
+  title: 'Consumer Health Data Privacy Policy', description: 'The heart-rate, power and training data SurgeIQ Lab collects, why, who it is shared with, and how to access or delete it.'},
+ {path: '/accessibility/', kind: 'trust', sitemap: true, crumbs: [crumb('Accessibility', '/accessibility/')],
+  published: '2026-10-12', updated: '2026-10-12',
+  title: 'Accessibility Statement', description: 'How accessible SurgeIQ Lab is, its known limitations, and how to report an accessibility problem.'},
  {path: '/terms/', kind: 'trust', sitemap: true, crumbs: [crumb('Terms', '/terms/')],
   published: PUBLISHED, updated: PUBLISHED,
   title: 'Terms of Use', description: 'The terms for using SurgeIQ Lab, including the fitness disclaimer, accounts, your content and third-party services.'},

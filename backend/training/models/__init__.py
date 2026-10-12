@@ -1,6 +1,8 @@
 from django.conf import settings
 from django.db import models
 
+from training.fields import EncryptedTextField
+
 
 class Athlete(models.Model):
     # 'admin' can only ever be set by a superuser through Django admin
@@ -24,9 +26,34 @@ class Athlete(models.Model):
     # exact) against an announcement's target location to decide who sees it.
     home_location=models.CharField(max_length=120,blank=True,default='')
     strava_athlete_id=models.BigIntegerField(null=True,blank=True,unique=True)
-    strava_access_token=models.CharField(max_length=255,null=True,blank=True)
-    strava_refresh_token=models.CharField(max_length=255,null=True,blank=True)
+    strava_access_token=EncryptedTextField(null=True,blank=True)
+    strava_refresh_token=EncryptedTextField(null=True,blank=True)
     strava_token_expires_at=models.DateTimeField(null=True,blank=True)
+    # Snapshot of the rider's Strava training zones as last imported:
+    # {"source": "strava", "fetched_on", "ftp", "ftp_is_estimated",
+    #  "ftp_unchanged_since", "hr_zone_source", "hr_zones": [[min, max|null], ...]}.
+    # Read by the weekly planner; never invented when Strava has no value.
+    training_zones=models.JSONField(null=True,blank=True)
+    # Year only (data minimisation): sign-up requires 13+, and riders under 16
+    # confirm a parent or guardian agreed (GDPR Art. 8's highest default age).
+    birth_year=models.PositiveSmallIntegerField(null=True,blank=True)
+    guardian_consent_at=models.DateTimeField(null=True,blank=True)
+    # Explicit consent to process heart-rate, power and other training data
+    # (GDPR Art. 9, WA MHMDA); null means not given or withdrawn.
+    health_data_consent_at=models.DateTimeField(null=True,blank=True)
+    health_data_consent_version=models.CharField(max_length=16,blank=True,default='')
+    email_verified_at=models.DateTimeField(null=True,blank=True)
+    # Set when the inactive-account deletion warning is emailed; see purge_inactive_accounts.
+    retention_notice_sent_at=models.DateTimeField(null=True,blank=True)
+
+    @property
+    def has_health_consent(self):
+        return self.health_data_consent_at is not None
+
+    @property
+    def is_minor(self):
+        from django.utils import timezone
+        return self.birth_year is not None and timezone.now().year - self.birth_year < 18
 
 class Activity(models.Model):
     athlete=models.ForeignKey(Athlete,on_delete=models.CASCADE,related_name='activities')
@@ -41,6 +68,35 @@ class Activity(models.Model):
     avg_cadence=models.FloatField(null=True,blank=True)
     training_load=models.FloatField(default=0)
     source=models.CharField(max_length=32,default='fit')
+    # Strava sport type (Ride, VirtualRide, Run, WeightTraining, ...). Older
+    # rows only ever held rides.
+    sport_type=models.CharField(max_length=32,default='Ride')
+    elevation_m=models.FloatField(null=True,blank=True)
+    max_hr=models.FloatField(null=True,blank=True)
+    relative_effort=models.PositiveIntegerField(null=True,blank=True)
+    # Best mean power for the durations Strava reported, e.g. {"5min": 276, "20min": 222}.
+    power_bests=models.JSONField(null=True,blank=True)
+    description=models.TextField(blank=True,default='')
+
+
+class TrainingWeek(models.Model):
+    """One generated week (Monday start) and the analysis behind it. Its
+    sessions are ordinary Workouts linked by `training_week`, so the calendar,
+    editor and device export keep working on them unchanged."""
+    athlete=models.ForeignKey(Athlete,on_delete=models.CASCADE,related_name='training_weeks')
+    week_start=models.DateField()
+    objective=models.CharField(max_length=32)
+    # Metrics, athlete state, load checks and data gaps, each item tagged with
+    # its provenance ('strava' | 'calculated' | 'coach'); see training.services.coaching.
+    analysis=models.JSONField(default=dict)
+    coach_notes=models.JSONField(default=dict)
+    generator_version=models.CharField(max_length=16)
+    reviewed=models.BooleanField(default=False)
+    created_at=models.DateTimeField(auto_now_add=True)
+    updated_at=models.DateTimeField(auto_now=True)
+
+    class Meta:
+        unique_together=('athlete','week_start')
 
 class Workout(models.Model):
     athlete=models.ForeignKey(Athlete,on_delete=models.CASCADE,related_name='workouts')
@@ -57,6 +113,13 @@ class Workout(models.Model):
     # Null for workouts created before this existed; those are normalized from
     # `notes` at read time instead of being rewritten.
     structure=models.JSONField(null=True,blank=True)
+    # Set for sessions generated into a TrainingWeek. `plan` holds the session
+    # type, its parameters (so edits regenerate the structure), purpose, the
+    # data-based reason it was chosen and HR/RPE guidance.
+    training_week=models.ForeignKey(TrainingWeek,on_delete=models.CASCADE,null=True,blank=True,related_name='sessions')
+    plan=models.JSONField(null=True,blank=True)
+    # Planned vs completed: the Strava activity that fulfilled this session.
+    completed_activity=models.ForeignKey(Activity,on_delete=models.SET_NULL,null=True,blank=True,related_name='planned_workouts')
 
 class WorkoutTemplate(models.Model):
     # Tags a template as the one the daily recommendation engine should hand

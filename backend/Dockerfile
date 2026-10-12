@@ -16,5 +16,6 @@ COPY . /app/
 # Expose Django port
 EXPOSE 8000
 
-# Run migrations and start the Django development server
-CMD ["sh", "-c", "python manage.py migrate && python manage.py runserver 0.0.0.0:8000"]
+# Run migrations, ensure the cache table (rate limits) and serve with gunicorn.
+# docker-compose overrides this with runserver for local development.
+CMD ["sh", "-c", "python manage.py migrate && python manage.py createcachetable && gunicorn core.wsgi --bind 0.0.0.0:8000 --workers 3 --access-logfile -"]

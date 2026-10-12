@@ -183,3 +183,56 @@ export interface Performance {
  cadence: {avg_rpm: number; optimal_range: string; status: string};
  rpe: {avg_rpe: number; scale: string; description: string};
 }
+
+// ---- Weekly plan (backend: training.services.coaching) ----
+export type Provenance = 'strava' | 'calculated' | 'coach';
+export interface SourcedValue {label: string; value: string | number; source: Provenance; detail: string}
+export interface LoadCheck {label: string; planned: string; recent: string; change: string; status: 'ok' | 'watch' | 'spike'; note: string}
+export interface SessionGuidance {summary?: string; primary?: string; power?: string; hr?: string; rpe?: string; talk?: string}
+export interface StrengthExercise {name: string; sets: number; reps: string; rest: string}
+export interface PlanSession {
+ id: number;
+ date: string;
+ title: string;
+ workout_type: string;
+ session_type: string | null;
+ duration_minutes: number;
+ hard: boolean;
+ purpose: string;
+ why: string;
+ guidance: SessionGuidance;
+ params: Record<string, unknown>;
+ edited: boolean;
+ original: {title: string; why: string} | null;
+ structure: CanonicalStructure | null;
+ exportable: boolean;
+ exercises: StrengthExercise[] | null;
+ status: 'planned' | 'completed' | 'missed' | 'rest';
+ completed: {name: string; minutes: number; difference_minutes: number; avg_hr: number | null; avg_watts: number | null; distance_km: number; strava_id: number | null} | null;
+}
+export interface TrainingWeek {
+ id: number;
+ week_start: string;
+ week_end: string;
+ objective: string;
+ reviewed: boolean;
+ generated_at: string;
+ analysis: {
+  objective_label: string;
+  objective_reason: string;
+  review_note?: string;
+  ftp_status: 'current' | 'possibly_stale' | 'estimated' | 'missing';
+  target_mode: 'power' | 'hr' | 'rpe';
+  assessments: Record<string, SourcedValue>;
+  snapshot: {last_8_weeks: SourcedValue[]; last_7_days: SourcedValue[]};
+  observations: SourcedValue[];
+  data_gaps: string[];
+ };
+ coach_notes: {objective: string; hardest: string[]; recovery: string; watch: string[]; change_triggers: string[]};
+ load_checks: LoadCheck[];
+ totals: {ride_minutes: number; ride_days: number; hard_sessions: number; long_ride: {date: string; minutes: number} | null;
+  strength_sessions: number; strength_minutes: number; completed: number};
+ days: {date: string; weekday: string; sessions: PlanSession[]}[];
+}
+export interface PlanPreferences {rest_days: number[]; ride_days: number[]; strength_per_week: number}
+export interface TrainingWeekResponse {week_start: string; week: TrainingWeek | null; has_activities: boolean; preferences: Partial<PlanPreferences>}

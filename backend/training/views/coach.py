@@ -9,13 +9,16 @@ from django.utils.text import slugify
 from rest_framework.decorators import api_view
 from rest_framework.response import Response
 
-from training.auth import current_athlete
+from training.auth import current_athlete, normalize_email
 from training.models import Athlete, CoachAthlete, Workout, WorkoutTemplateGroup, WorkoutTemplateGroupItem
 from training.serializers import AthleteSerializer, WorkoutSerializer
 from training.serializers.coach import WorkoutTemplateGroupInput
 from training.serializers.events import EventSerializer
 from training.serializers.workout_templates import WorkoutTemplateGroupSerializer
+from training.services import account
 from training.services.workout_structure import normalize_plan_item, structure_of
+
+COACH_INVITES_PER_HOUR = 30
 
 
 def _coach_or_none(request):
@@ -36,15 +39,20 @@ def coached_athletes(request):
         return Response({'detail': 'Only coach accounts can manage a roster of athletes.'}, status=403)
 
     if request.method == 'POST':
-        username = (request.data.get('username') or '').strip()
-        if not username:
-            return Response({'detail': 'username is required.'}, status=400)
-        try:
-            target = Athlete.objects.get(user__username=username)
-        except Athlete.DoesNotExist:
-            return Response({'detail': 'No athlete found with that username.'}, status=404)
-        if target.role != 'athlete':
-            return Response({'detail': 'That account is not an athlete account.'}, status=400)
+        identifier = request.data.get('email', request.data.get('username'))
+        identifier = identifier.strip() if isinstance(identifier, str) else ''
+        if not identifier:
+            return Response({'detail': 'Enter the athlete’s email address.'}, status=400)
+        # By login email; an exact old-style username still finds an athlete
+        # who signed up before email sign-in and hasn't added an email.
+        target = (Athlete.objects.filter(user__email__iexact=normalize_email(identifier)).first() if '@' in identifier else None) \
+            or Athlete.objects.filter(user__username=identifier).first()
+        # One answer for "no account" and "not an athlete", and a cap on
+        # lookups, so invites can't be used to probe which emails are registered.
+        if account.hit('coach-invite', coach.pk, COACH_INVITES_PER_HOUR, window=3600):
+            return Response({'detail': 'Too many invitations. Try again later.'}, status=429)
+        if not target or target.role != 'athlete':
+            return Response({'detail': 'No athlete account uses that email address.'}, status=404)
         if target.id == coach.id:
             return Response({'detail': 'You cannot coach yourself.'}, status=400)
         link, created = CoachAthlete.objects.get_or_create(coach=coach, athlete=target, defaults={'status': 'pending'})
@@ -72,9 +80,10 @@ def coach_invitations(request):
 def my_coaches(request):
     """The signed-in athlete's pending coach invitations and active coaches."""
     athlete = current_athlete(request)
-    links = CoachAthlete.objects.filter(athlete=athlete).select_related('coach__user').order_by('created_at')
+    links = CoachAthlete.objects.filter(athlete=athlete).select_related('coach').order_by('created_at')
+    # Display name only: a coach's username is now their login email.
     def row(link):
-        return {'id': link.id, 'coach_name': link.coach.name, 'coach_username': link.coach.user.username if link.coach.user else ''}
+        return {'id': link.id, 'coach_name': link.coach.name}
     return Response({
         'invitations': [row(link) for link in links if link.status == 'pending'],
         'coaches': [row(link) for link in links if link.status == 'active'],

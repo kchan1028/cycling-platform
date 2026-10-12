@@ -1,0 +1,208 @@
+import type {SourcedValue, TrainingWeek, TrainingWeekResponse} from '../types/types';
+import React, {useEffect, useState} from 'react';
+import {Link} from 'react-router-dom';
+import {ChevronLeft, ChevronRight, Download, RefreshCw} from 'lucide-react';
+import {generateTrainingWeek, getTrainingWeek} from '../api/trainingWeek';
+import {downloadWorkoutsFitZip} from '../api/deviceExport';
+import SessionCard from '../components/week/SessionCard';
+import {addDays, formatMinutes, PROVENANCE, shiftWeek, shortDate, weekRange} from '../components/week/weekFormat';
+
+function Source({source}: {source: SourcedValue['source']}) {
+ return <span className={`wk-src ${source}`} title={PROVENANCE[source].title}>{PROVENANCE[source].label}</span>;
+}
+
+function Facts({items}: {items: SourcedValue[]}) {
+ return (
+  <dl className="wk-facts">
+   {items.map(item => (
+    <div key={item.label} title={item.detail || undefined}>
+     <dt>{item.label}{item.detail && <small>{item.detail}</small>}</dt>
+     <dd>{String(item.value)}<Source source={item.source}/></dd>
+    </div>
+   ))}
+  </dl>
+ );
+}
+
+function Summary({week}: {week: TrainingWeek}) {
+ const t = week.totals;
+ const long = t.long_ride;
+ const longDay = long ? week.days.find(d => d.date === long.date)?.weekday : null;
+ return (
+  <section className="wk-summary" aria-label="This week at a glance">
+   <div className="wk-stat wk-goal"><span>Goal</span><strong>{week.analysis.objective_label}</strong></div>
+   <div className="wk-stat"><span>Planned cycling</span><strong>{formatMinutes(t.ride_minutes)}</strong><small>{t.ride_days} riding days</small></div>
+   <div className="wk-stat"><span>Hard sessions</span><strong>{t.hard_sessions}</strong></div>
+   <div className="wk-stat"><span>Long ride</span><strong>{longDay || '—'}</strong>{long && <small>{formatMinutes(long.minutes)}</small>}</div>
+   <div className="wk-stat"><span>Strength</span><strong>{t.strength_sessions}</strong>{t.strength_sessions > 0 && <small>~{formatMinutes(t.strength_minutes)} total</small>}</div>
+  </section>
+ );
+}
+
+function CoachNotes({week}: {week: TrainingWeek}) {
+ const n = week.coach_notes;
+ return (
+  <section className="wk-box">
+   <h2>Coach’s notes <Source source="coach"/></h2>
+   <p><strong>Objective.</strong> {n.objective}</p>
+   {n.hardest?.length > 0 && <p><strong>Hardest sessions.</strong> {n.hardest.join('; ')}.</p>}
+   {n.recovery && <p><strong>Recovery.</strong> {n.recovery}</p>}
+   {n.watch?.length > 0 && <><p style={{marginBottom:'4px'}}><strong>What to watch</strong></p><ul>{n.watch.map(w => <li key={w}>{w}</li>)}</ul></>}
+   {n.change_triggers?.length > 0 && <><p style={{marginBottom:'4px'}}><strong>What would change the plan</strong></p><ul>{n.change_triggers.map(c => <li key={c}>{c}</li>)}</ul></>}
+  </section>
+ );
+}
+
+function LoadChecks({week}: {week: TrainingWeek}) {
+ return (
+  <section className="wk-box">
+   <h2>Load check vs recent training <Source source="calculated"/></h2>
+   <div className="wk-checks">
+    {week.load_checks.map(c => (
+     <div key={c.label} className="wk-check">
+      <span className={`wk-status ${c.status}`}>{c.status}</span>
+      <div><strong>{c.label}:</strong> {c.planned} <span style={{color:'#828d9d'}}>({c.change})</span>
+       <br/><span style={{color:'#828d9d'}}>{c.recent}</span>{c.note && <><br/>{c.note}</>}</div>
+     </div>
+    ))}
+   </div>
+  </section>
+ );
+}
+
+function Assessment({week}: {week: TrainingWeek}) {
+ const a = week.analysis;
+ return (
+  <section className="wk-box">
+   <h2>Current fitness</h2>
+   <p>{a.objective_reason}</p>
+   <dl className="wk-assess">
+    {Object.entries(a.assessments).map(([key, item]) => (
+     <div key={key}><dt>{item.label} <Source source={item.source}/></dt><dd><strong>{String(item.value)}</strong> — {item.detail}</dd></div>
+    ))}
+   </dl>
+   {a.observations.length > 0 && (
+    <>
+     <p style={{marginBottom:'4px'}}><strong>Observations</strong> (described, not diagnosed)</p>
+     <ul>{a.observations.map(o => <li key={o.label}>{o.detail}</li>)}</ul>
+    </>
+   )}
+  </section>
+ );
+}
+
+function DataUsed({week}: {week: TrainingWeek}) {
+ const s = week.analysis.snapshot;
+ return (
+  <section className="wk-box">
+   <h2>Training data used</h2>
+   <p style={{marginTop:0}}>Last 8 weeks</p>
+   <Facts items={s.last_8_weeks}/>
+   <p>Last 7 days</p>
+   <Facts items={s.last_7_days}/>
+   <p style={{marginBottom:'4px'}}><strong>Not available or incomplete</strong></p>
+   <ul>{week.analysis.data_gaps.map(g => <li key={g}>{g}</li>)}</ul>
+  </section>
+ );
+}
+
+function GarminExport({week}: {week: TrainingWeek}) {
+ const [message, setMessage] = useState('');
+ const download = async () => {
+  setMessage('');
+  try {
+   const {exported, skipped} = await downloadWorkoutsFitZip(week.week_start, week.week_end);
+   setMessage(`Downloaded ${exported} workout file${exported === 1 ? '' : 's'}${skipped ? ` (${skipped} without a device workout skipped)` : ''}.`);
+  } catch (err) { setMessage(err.message); }
+ };
+ return (
+  <section className="wk-box">
+   <h2>Garmin export</h2>
+   <p><strong>Download workout</strong> — each ride’s “Export to Garmin” gives a FIT workout file with its warm-up, intervals, targets, recoveries and cool-down. On a Garmin Edge, connect by USB and copy it to the <code>Garmin/NewFiles</code> folder.</p>
+   <button type="button" className="outline" onClick={download}><Download size={16}/> All rides this week (.zip)</button>
+   {message && <p role="status">{message}</p>}
+   <p><strong>Sync to Garmin</strong> — not available yet. Sending workouts to Garmin Connect needs Garmin’s Training API (developer program approval), which SurgeIQ Lab doesn’t have. Downloads never send anything to an account.</p>
+   <p>Strength sessions aren’t bike-computer workouts, so they aren’t exported.</p>
+   <p><Link to="/guides/export-workout-to-garmin/">Step by step: getting a workout onto your Edge and starting it</Link></p>
+  </section>
+ );
+}
+
+export default function WeeklyPlan() {
+ const [data, setData] = useState<TrainingWeekResponse | null>(null);
+ const [start, setStart] = useState<string | undefined>();
+ const [error, setError] = useState('');
+ const [busy, setBusy] = useState(false);
+
+ useEffect(() => {
+  setError('');
+  getTrainingWeek(start).then(setData).catch(err => setError(err.message));
+ }, [start]);
+
+ const generate = async () => {
+  if (!data) return;
+  if (data.week && !window.confirm('Rebuild this week from your latest data? Sessions you edited or haven’t done yet are replaced; completed ones stay.')) return;
+  setBusy(true); setError('');
+  try { setData(await generateTrainingWeek(data.week_start)); }
+  catch (err) { setError(err.message); }
+  finally { setBusy(false); }
+ };
+
+ if (!data) return error ? <p role="alert" style={{color:'#ff9090'}}>{error}</p> : <p role="status">Loading this week…</p>;
+ const week = data.week;
+ const today = new Date();
+ const todayKey = `${today.getFullYear()}-${String(today.getMonth() + 1).padStart(2, '0')}-${String(today.getDate()).padStart(2, '0')}`;
+
+ return (
+  <section className="wk-page">
+   <header>
+    <div>
+     <span className="kicker">This week</span>
+     <h1>{weekRange(data.week_start, addDays(data.week_start, 6))}</h1>
+     <p>{week ? `Planned from your Strava data · generated ${new Date(week.generated_at).toLocaleDateString()}${week.reviewed ? ' · coach-reviewed' : ''}` : 'No plan for this week yet.'}</p>
+    </div>
+    <div className="wk-toolbar">
+     <button type="button" className="outline" aria-label="Previous week" onClick={() => setStart(shiftWeek(data.week_start, -1))}><ChevronLeft size={16}/></button>
+     <button type="button" className="outline" aria-label="Next week" onClick={() => setStart(shiftWeek(data.week_start, 1))}><ChevronRight size={16}/></button>
+     {data.has_activities && (
+      <button type="button" className={week ? 'outline' : undefined} disabled={busy} onClick={generate}>
+       <RefreshCw size={16} className={busy ? 'spin' : undefined}/> {week ? 'Rebuild' : 'Generate this week'}
+      </button>
+     )}
+    </div>
+   </header>
+   {error && <p role="alert" style={{color:'#ff9090'}}>{error}</p>}
+   {!week && !data.has_activities && (
+    <section className="wk-box" style={{marginTop:'24px'}}>
+     <h2>No training data yet</h2>
+     <p>The plan is built from your recent rides. Connect Strava from Activities (or run the weekly-training-plan skill) and come back.</p>
+    </section>
+   )}
+   {week && (
+    <>
+     <Summary week={week}/>
+     <div className="wk-layout">
+      <div className="wk-days">
+       {week.days.map(day => (
+        <article key={day.date} className={`wk-day${day.date === todayKey ? ' is-today' : ''}`} aria-label={`${day.weekday} ${shortDate(day.date)}`}>
+         <div><div className="wk-day-name">{day.weekday}</div><div className="wk-day-date">{shortDate(day.date)}{day.date === todayKey ? ' · today' : ''}</div></div>
+         <div>
+          {day.sessions.length === 0 && <p className="wk-line">Nothing planned</p>}
+          {day.sessions.map(s => <SessionCard key={s.id} session={s} days={week.days} onChange={setData}/>)}
+         </div>
+        </article>
+       ))}
+      </div>
+      <div className="wk-side">
+       <CoachNotes week={week}/>
+       <LoadChecks week={week}/>
+       <Assessment week={week}/>
+       <DataUsed week={week}/>
+       <GarminExport week={week}/>
+      </div>
+     </div>
+    </>
+   )}
+  </section>
+ );
+}

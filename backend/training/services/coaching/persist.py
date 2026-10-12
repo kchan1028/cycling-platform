@@ -1,0 +1,377 @@
+"""Database side of the weekly planner: Strava import, saving a plan as a
+TrainingWeek with ordinary Workout rows, editing a session (the structure is
+rebuilt so the device export follows), and planned vs completed."""
+import json
+from dataclasses import asdict, is_dataclass
+from datetime import date, datetime, timedelta
+from types import SimpleNamespace
+
+from django.db import transaction
+from django.utils import timezone
+
+from training.models import Activity, TrainingWeek, Workout
+from training.services.workout_structure import NO_DEVICE_WORKOUT_TYPES, summary as structure_summary
+
+from . import GENERATOR_VERSION
+from . import planner, sessions as lib
+from .state import build_state
+from .types import RIDE_SPORTS, STRENGTH_SPORTS, ActivityRecord, PlannedSession, Zones
+
+DAY = planner.DAY
+INTENSITY_OF = {'rest': 0, 'strength': 0, 'recovery': .5, 'endurance': .65, 'endurance_cadence': .65,
+                'long_controlled': .7, 'tempo': .8, 'sweet_spot': .9, 'threshold': .97, 'vo2': 1.1}
+DURATION_TYPES = ('recovery', 'endurance', 'endurance_cadence', 'long_controlled')
+REPS_TYPES = ('endurance_cadence', *lib.INTERVALS)
+RIDE_TYPES = tuple(t for t in lib.SESSION_TYPES if t != 'strength')
+
+
+class AdjustError(ValueError):
+    pass
+
+
+def to_json(value):
+    def default(obj):
+        if isinstance(obj, (date, datetime)):
+            return obj.isoformat()
+        if is_dataclass(obj):
+            return asdict(obj)
+        raise TypeError(type(obj))
+    return json.loads(json.dumps(value, default=default))
+
+
+def week_start_for(day):
+    return day - timedelta(days=day.weekday())
+
+
+# ---------------------------------------------------------------- inputs
+
+def local_day(dt):
+    return timezone.localtime(dt).date() if timezone.is_aware(dt) else dt.date()
+
+
+def activities_for(athlete, since, until):
+    rows = athlete.activities.filter(started_at__date__gte=since, started_at__date__lt=until)
+    return [ActivityRecord(
+        id=a.id, strava_id=a.strava_id, name=a.name, sport_type=a.sport_type or 'Ride',
+        started_at=timezone.localtime(a.started_at) if timezone.is_aware(a.started_at) else a.started_at,
+        moving_seconds=a.duration_seconds, distance_m=(a.distance_km or 0) * 1000, elevation_m=a.elevation_m,
+        avg_watts=a.avg_power, avg_hr=a.avg_hr, max_hr=a.max_hr, avg_cadence=a.avg_cadence,
+        relative_effort=a.relative_effort, power_bests=a.power_bests or {}, description=a.description or '',
+    ) for a in rows]
+
+
+def zones_for(athlete):
+    data = athlete.training_zones or {}
+    if not data:
+        # No Strava zones imported: only an FTP the athlete confirmed counts.
+        return Zones(ftp=athlete.ftp if athlete.performance_data_confirmed else None)
+    since = data.get('ftp_unchanged_since')
+    return Zones(ftp=data.get('ftp'), ftp_is_estimated=data.get('ftp_is_estimated'),
+                 ftp_unchanged_since=date.fromisoformat(since) if since else None,
+                 hr_zones=data.get('hr_zones'), hr_zone_source=data.get('hr_zone_source', ''))
+
+
+def athlete_state(athlete, week_start):
+    activities = activities_for(athlete, week_start - timedelta(weeks=8), week_start)
+    return build_state(activities, zones_for(athlete), week_start, {'a_race_date': athlete.a_race_date})
+
+
+def last_preferences(athlete):
+    week = athlete.training_weeks.order_by('-week_start').first()
+    return (week.analysis.get('preferences') if week else None) or {}
+
+
+# ------------------------------------------------------------ generation
+
+def generate(athlete, week_start, prefs=None, review=None, save=True):
+    prefs = last_preferences(athlete) if prefs is None else prefs
+    plan = planner.build_plan(athlete_state(athlete, week_start), prefs)
+    if review:
+        plan = planner.apply_review(plan, review)
+    week = save_plan(athlete, plan, prefs, reviewed=bool(review), review_note=(review or {}).get('note', '')) if save else None
+    return plan, week
+
+
+def analysis_json(plan, prefs, review_note=''):
+    state = plan.state
+    facts = {k: v for k, v in state.facts.items() if isinstance(v, (int, float, str, type(None)))}
+    return to_json({
+        'objective_label': plan.objective_label, 'objective_reason': plan.objective_reason,
+        'target_minutes': plan.target_minutes, 'preferences': prefs, 'review_note': review_note,
+        'ftp_status': state.ftp_status, 'target_mode': state.target_mode, 'zones': state.zones,
+        'assessments': state.assessments, 'snapshot': state.snapshot, 'observations': state.observations,
+        'data_gaps': state.data_gaps, 'load_checks': plan.load_checks, 'targets': planner.targets_context(state),
+        'facts': facts,
+    })
+
+
+def _notes(session):
+    if session.session_type == 'strength':
+        return session.params.get('notes', '')
+    g = session.guidance
+    if session.session_type == 'rest':
+        return ''
+    lines = [g.get('summary', '')]
+    lines += [f"{name}: {g[key]}" for key, name in (('hr', 'HR'), ('power', 'Power'), ('rpe', 'RPE'), ('talk', 'Talk test')) if g.get(key)]
+    return '\n'.join(line for line in lines if line)
+
+
+def _intensity(session_type, structure):
+    if structure:
+        _, value = structure_summary(structure)
+        if value is not None:
+            return value
+    return INTENSITY_OF[session_type]
+
+
+def _plan_json(session, edited=False):
+    return to_json({'session_type': session.session_type, 'purpose': session.purpose, 'why': session.why,
+                    'guidance': session.guidance, 'params': session.params, 'hard': session.hard, 'edited': edited})
+
+
+def save_plan(athlete, plan, prefs, reviewed=False, review_note=''):
+    with transaction.atomic():
+        week, _ = TrainingWeek.objects.update_or_create(
+            athlete=athlete, week_start=plan.week_start,
+            defaults={'objective': plan.objective, 'analysis': analysis_json(plan, prefs, review_note),
+                      'coach_notes': to_json(plan.coach_notes), 'generator_version': GENERATOR_VERSION,
+                      'reviewed': reviewed})
+        # Regenerating replaces planned sessions but never one already done.
+        week.sessions.filter(completed_activity__isnull=True).delete()
+        done = {(w.scheduled_date, w.workout_type == 'Strength') for w in week.sessions.all()}
+        for session in plan.sessions:
+            if (session.day, session.session_type == 'strength') in done:
+                continue
+            Workout.objects.create(
+                athlete=athlete, training_week=week, scheduled_date=session.day, name=session.title,
+                workout_type=session.workout_type, duration_minutes=session.duration_minutes,
+                target_intensity=_intensity(session.session_type, session.structure), notes=_notes(session),
+                structure=session.structure, plan=_plan_json(session))
+        match_completed(week)
+    return week
+
+
+# ----------------------------------------------------------------- edits
+
+def adjust(workout, action, value=None):
+    """Edit a generated session. Returns the workout, or None when deleted."""
+    week = workout.training_week
+    plan = dict(workout.plan or {})
+    if not week or not plan:
+        raise AdjustError('Only sessions from a weekly plan can be adjusted here.')
+    session_type = plan['session_type']
+    params = dict(plan.get('params') or {})
+    original = plan.get('original') or {'title': workout.name, 'why': plan.get('why', '')}
+    if action == 'delete':
+        workout.delete()
+        return None
+    if action == 'move':
+        try:
+            day = date.fromisoformat(str(value))
+        except ValueError:
+            raise AdjustError('Choose a date in this week.')
+        if not week.week_start <= day <= week.week_start + timedelta(days=6):
+            raise AdjustError('Choose a date in this week.')
+        workout.scheduled_date = day
+        workout.completed_activity = None
+        workout.status = 'planned'
+        workout.save(update_fields=['scheduled_date', 'completed_activity', 'status'])
+        match_completed(week)
+        return workout
+    if session_type == 'strength':
+        raise AdjustError('Strength sessions can be moved or deleted.')
+    if action == 'rest':
+        session_type, params = 'rest', {}
+    elif action == 'replace':
+        if value not in RIDE_TYPES:
+            raise AdjustError('Unknown workout type.')
+        keep = {'duration_min': params['duration_min']} if 'duration_min' in params and value in DURATION_TYPES else {}
+        session_type, params = value, keep
+    elif action == 'duration':
+        if session_type not in DURATION_TYPES:
+            raise AdjustError('Change the number of intervals instead.' if session_type in lib.INTERVALS else 'This session has no duration to change.')
+        params['duration_min'] = _int(value, 20, 360)
+    elif action == 'intensity':
+        if session_type == 'rest':
+            raise AdjustError('A rest day has no intensity.')
+        params['intensity'] = max(-3, min(2, int(params.get('intensity', 0)) + _int(value, -3, 3)))
+    elif action == 'reps':
+        if session_type not in REPS_TYPES:
+            raise AdjustError('This session has no intervals.')
+        params['reps'] = max(1, min(12, int(params.get('reps') or lib.defaults(session_type)['reps']) + _int(value, -5, 5)))
+        if session_type == 'endurance_cadence':
+            params['duration_min'] = max(params.get('duration_min', 60), 15 + 5 * params['reps'])
+    else:
+        raise AdjustError('Unknown change.')
+    ctx = week.analysis.get('targets') or {'mode': 'rpe'}
+    structure, title, workout_type, summary_line, params = lib.build(session_type, params, ctx)
+    minutes = round(lib_seconds(structure) / 60) if structure else 0
+    workout.structure = structure
+    workout.name = title
+    workout.workout_type = workout_type
+    workout.duration_minutes = minutes
+    workout.target_intensity = _intensity(session_type, structure)
+    session = PlannedSession(workout.scheduled_date, session_type, title, workout_type, minutes,
+                             session_type in lib.HARD_TYPES, lib.PURPOSE[session_type], plan.get('why', ''),
+                             {**lib.guidance(session_type, ctx), 'summary': summary_line}, params, structure)
+    workout.notes = _notes(session)
+    workout.plan = {**_plan_json(session, edited=True), 'original': original}
+    workout.save()
+    return workout
+
+
+def lib_seconds(structure):
+    from training.services.workout_structure import estimated_seconds
+    return estimated_seconds(structure) or 0
+
+
+def _int(value, low, high):
+    try:
+        number = int(value)
+    except (TypeError, ValueError):
+        raise AdjustError('Enter a whole number.')
+    if not low <= number <= high:
+        raise AdjustError(f'Enter a number between {low} and {high}.')
+    return number
+
+
+# ---------------------------------------------------- planned vs completed
+
+def match_completed(week):
+    """Links each planned session to the activity that fulfilled it (same day,
+    same kind, closest duration). The comparison is what adaptive planning
+    will build on; nothing is adjusted automatically yet."""
+    start, end = week.week_start, week.week_start + timedelta(days=7)
+    activities = list(Activity.objects.filter(athlete=week.athlete, started_at__date__gte=start, started_at__date__lt=end))
+    linked = set(Workout.objects.filter(completed_activity__in=activities).values_list('completed_activity_id', flat=True))
+    for workout in week.sessions.filter(completed_activity__isnull=True).exclude(workout_type='Rest').order_by('scheduled_date', 'id'):
+        sports = STRENGTH_SPORTS if workout.workout_type == 'Strength' else RIDE_SPORTS
+        candidates = [a for a in activities if a.id not in linked and a.sport_type in sports
+                      and local_day(a.started_at) == workout.scheduled_date]
+        if candidates:
+            best = min(candidates, key=lambda a: abs(a.duration_seconds / 60 - workout.duration_minutes))
+            workout.completed_activity = best
+            workout.status = 'completed'
+            workout.save(update_fields=['completed_activity', 'status'])
+            linked.add(best.id)
+
+
+# ------------------------------------------------------------ API payload
+
+def _session_json(workout, today):
+    plan = workout.plan or {}
+    activity = workout.completed_activity
+    rest = workout.workout_type == 'Rest'
+    status = ('rest' if rest else 'completed' if activity else
+              'missed' if workout.scheduled_date < today else 'planned')
+    completed = None
+    if activity:
+        minutes = round(activity.duration_seconds / 60)
+        completed = {'name': activity.name, 'minutes': minutes, 'difference_minutes': minutes - workout.duration_minutes,
+                     'avg_hr': activity.avg_hr, 'avg_watts': activity.avg_power, 'distance_km': activity.distance_km,
+                     'strava_id': activity.strava_id}
+    params = plan.get('params') or {}
+    return {
+        'id': workout.id, 'date': workout.scheduled_date.isoformat(), 'title': workout.name,
+        'workout_type': workout.workout_type, 'session_type': plan.get('session_type'),
+        'duration_minutes': workout.duration_minutes, 'hard': bool(plan.get('hard')), 'purpose': plan.get('purpose', ''),
+        'why': plan.get('why', ''), 'guidance': plan.get('guidance') or {}, 'params': params,
+        'edited': bool(plan.get('edited')), 'original': plan.get('original'), 'structure': workout.structure,
+        'exportable': bool(workout.structure) and workout.workout_type not in NO_DEVICE_WORKOUT_TYPES,
+        'exercises': params.get('exercises'), 'status': status, 'completed': completed,
+    }
+
+
+def week_payload(week, today=None):
+    today = today or timezone.localdate()
+    workouts = list(week.sessions.select_related('completed_activity').order_by('scheduled_date', 'id'))
+    sessions = [_session_json(w, today) for w in workouts]
+    rides = [s for s in sessions if s['workout_type'] not in ('Rest', 'Strength')]
+    strength = [s for s in sessions if s['workout_type'] == 'Strength']
+    long = max(rides, key=lambda s: s['duration_minutes'], default=None)
+    # Load checks follow edits, so they're recomputed from the current sessions.
+    current = [PlannedSession(date.fromisoformat(s['date']), s['session_type'] or 'endurance', s['title'], s['workout_type'],
+                              s['duration_minutes'], s['hard'], '', '', {}, {}, None) for s in sessions]
+    facts = week.analysis.get('facts') or {}
+    checks = planner.load_checks(current, SimpleNamespace(facts=facts)) if facts else []
+    days = []
+    for offset in range(7):
+        day = week.week_start + timedelta(days=offset)
+        days.append({'date': day.isoformat(), 'weekday': DAY[offset],
+                     'sessions': [s for s in sessions if s['date'] == day.isoformat()]})
+    analysis = {k: v for k, v in week.analysis.items() if k not in ('facts', 'load_checks')}
+    return {
+        'id': week.id, 'week_start': week.week_start.isoformat(),
+        'week_end': (week.week_start + timedelta(days=6)).isoformat(),
+        'objective': week.objective, 'reviewed': week.reviewed, 'generated_at': week.updated_at.isoformat(),
+        'analysis': analysis, 'coach_notes': week.coach_notes, 'load_checks': to_json(checks),
+        'totals': {
+            'ride_minutes': sum(s['duration_minutes'] for s in rides),
+            'ride_days': len({s['date'] for s in rides}),
+            'hard_sessions': sum(1 for s in rides if s['hard']),
+            'long_ride': {'date': long['date'], 'minutes': long['duration_minutes']} if long else None,
+            'strength_sessions': len(strength),
+            'strength_minutes': sum(s['duration_minutes'] for s in strength),
+            'completed': sum(1 for s in sessions if s['status'] == 'completed'),
+        },
+        'days': days,
+    }
+
+
+# --------------------------------------------------------- Strava import
+
+def import_strava(athlete, payload):
+    """Upserts activities and zones from a Strava MCP export (see the
+    weekly-training-plan skill for the shape). Returns counts."""
+    zones = payload.get('zones') or {}
+    athlete.training_zones = {
+        'source': 'strava', 'fetched_on': payload.get('pulled_at'), 'ftp': zones.get('ftp'),
+        'ftp_is_estimated': zones.get('ftp_is_estimated'), 'ftp_unchanged_since': zones.get('ftp_unchanged_since'),
+        'hr_zone_source': zones.get('hr_zone_source', ''), 'hr_zones': zones.get('hr_zones'),
+    }
+    fields = ['training_zones']
+    profile = payload.get('athlete') or {}
+    # Strava values replace the app's defaults only until the athlete confirms their own.
+    if not athlete.performance_data_confirmed:
+        if zones.get('ftp'):
+            athlete.ftp = int(zones['ftp'])
+            fields.append('ftp')
+        if profile.get('weight_kg'):
+            athlete.weight_kg = round(float(profile['weight_kg']), 1)
+            fields.append('weight_kg')
+    athlete.save(update_fields=fields)
+
+    created = updated = 0
+    skipped = []
+    days = set()
+    for item in payload.get('activities') or []:
+        try:
+            strava_id = int(item['id'])
+            started = datetime.fromisoformat(item['start_local'])
+            moving = int(item['moving_time'])
+        except (KeyError, TypeError, ValueError):
+            skipped.append(f"{item.get('id', '?')}: missing id, start_local or moving_time")
+            continue
+        existing = Activity.objects.filter(strava_id=strava_id).first()
+        if existing and existing.athlete_id != athlete.id:
+            skipped.append(f'{strava_id}: already belongs to another account')
+            continue
+        if timezone.is_naive(started):
+            started = timezone.make_aware(started)
+        defaults = {
+            'athlete': athlete, 'name': (item.get('name') or 'Activity')[:255], 'started_at': started,
+            'duration_seconds': moving, 'distance_km': (item.get('distance') or 0) / 1000,
+            'sport_type': (item.get('sport_type') or 'Ride')[:32], 'elevation_m': item.get('elevation_gain'),
+            'avg_power': item.get('avg_watts') if item.get('has_power', True) else None,
+            'avg_hr': item.get('avg_hr') if item.get('has_heartrate', True) else None,
+            'max_hr': item.get('max_hr'), 'avg_cadence': item.get('avg_cadence'),
+            'relative_effort': item.get('relative_effort'), 'power_bests': item.get('power_bests') or None,
+            'description': item.get('description') or '', 'source': 'strava',
+        }
+        _, was_created = Activity.objects.update_or_create(strava_id=strava_id, defaults=defaults)
+        created += was_created
+        updated += not was_created
+        days.add(started.date())
+    for week in athlete.training_weeks.filter(week_start__in={week_start_for(d) for d in days}):
+        match_completed(week)
+    return {'created': created, 'updated': updated, 'skipped': skipped}

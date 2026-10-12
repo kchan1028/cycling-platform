@@ -11,7 +11,7 @@ import {pageMeta} from '../../site';
 import {estimateLoad, EXAMPLES, POWER_ZONES} from '../../training-data';
 
 const meta = pageMeta('/tools/workout-builder/');
-const PRESETS = ['classic', 'threshold', 'vo2', 'endurance', 'sprints', 'recovery', 'openWarmup'];
+const PRESETS = ['classic', 'threshold', 'vo2', 'endurance', 'sprints', 'critSurges', 'recovery', 'openWarmup'];
 const clone = (s: CanonicalStructure): CanonicalStructure => JSON.parse(JSON.stringify(s));
 
 export default function WorkoutBuilder() {
@@ -113,7 +113,7 @@ export default function WorkoutBuilder() {
       <li>Start from an example or add steps with the buttons under the editor.</li>
       <li>Give each step a duration — time, distance, or “lap button” to end it yourself — and a target.</li>
       <li>Use <strong>Repeat block</strong> for intervals; change the count instead of copying steps.</li>
-      <li>Download the FIT workout and copy it to your bike computer.</li>
+      <li>Download the FIT workout and copy it to your bike computer (<Link to="/guides/export-workout-to-garmin/">how to get it onto a Garmin Edge</Link>).</li>
      </ol>
 
      <h2 id="interpret">Reading the results</h2>

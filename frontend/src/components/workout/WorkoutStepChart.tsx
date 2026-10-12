@@ -2,14 +2,22 @@ import type {CanonicalStep, CanonicalStructure, CanonicalTarget} from '../../typ
 import React from 'react';
 import {formatCadence, formatDuration, formatTarget, isRepeat, KIND_COLOR, KIND_LABEL, layoutSeconds} from './workoutFormat';
 
-// Relative bar height: %FTP where known, otherwise a neutral height.
-function barHeight(target: CanonicalTarget) {
+const NO_TARGET_HEIGHT: Record<CanonicalStep['kind'], number> = {warmup: 30, work: 55, recovery: 22, rest: 15, cooldown: 25};
+
+// Relative bar height: %FTP where known, heart rate scaled between 90 and
+// 200 bpm, otherwise by step kind so an RPE-only workout still has a shape.
+function barHeight(target: CanonicalTarget, kind: CanonicalStep['kind']) {
  if (target.type === 'power_ftp') {
   const level = target.low === 0 ? target.high : (target.low + target.high) / 2;
   return Math.min(100, Math.max(12, level / 1.5));
  }
  if (target.type === 'power_zone') return Math.min(100, target.zone * 14);
- return 35;
+ if (target.type === 'hr_bpm') {
+  const level = target.low === 0 ? target.high - 8 : (target.low + target.high) / 2;
+  return Math.min(100, Math.max(12, (level - 90) / 110 * 100));
+ }
+ if (target.type === 'hr_zone') return Math.min(100, target.zone * 18);
+ return NO_TARGET_HEIGHT[kind];
 }
 
 function Bar({step, flex, ftp}: {step: CanonicalStep; flex: number; ftp?: number | null}) {
@@ -18,7 +26,7 @@ function Bar({step, flex, ftp}: {step: CanonicalStep; flex: number; ftp?: number
   ? `polygon(0 ${100 - Math.round(t.low / t.high * 100)}%, 100% 0, 100% 100%, 0 100%)` : undefined;
  return (
   <div title={`${KIND_LABEL[step.kind]}${step.label ? ` · ${step.label}` : ''} · ${formatDuration(step)} · ${formatTarget(t, step.ramp, ftp)}`}
-   style={{flexGrow: flex, flexBasis: 0, minWidth: '3px', height: `${barHeight(t)}%`, background: KIND_COLOR[step.kind],
+   style={{flexGrow: flex, flexBasis: 0, minWidth: '3px', height: `${barHeight(t, step.kind)}%`, background: KIND_COLOR[step.kind],
     borderRadius: '3px 3px 0 0', clipPath: rampClip, opacity: step.duration.type === 'time' ? 1 : 0.7}}/>
  );
 }

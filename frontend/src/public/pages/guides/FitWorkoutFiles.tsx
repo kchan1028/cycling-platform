@@ -138,9 +138,11 @@ export default function FitWorkoutFiles() {
    <h2 id="device">Getting it onto a device</h2>
    <ul>
     <li><strong>Garmin Edge:</strong> connect by USB and copy the file into the <code>Garmin/NewFiles</code> folder; the device files it under workouts after you disconnect.</li>
-    <li><strong>Garmin Connect / Wahoo direct sync:</strong> not available in SurgeIQ Lab. Both require approval through their developer programmes.</li>
+    <li><strong>Garmin Connect:</strong> it can’t import a workout file. Rebuild the workout in its editor and send it from there instead.</li>
+    <li><strong>Direct Garmin Connect / Wahoo sync:</strong> not available in SurgeIQ Lab. Both require approval through their developer programmes.</li>
     <li><strong>Trainer apps:</strong> SurgeIQ Lab can also export .ZWO (Zwift) and .ERG files for indoor sessions.</li>
    </ul>
+   <p>The full route, from download to starting the workout on the bike, is in <Link to="/guides/export-workout-to-garmin/">how to export a cycling workout to your Garmin Edge</Link>.</p>
 
    <h2 id="limits">Limitations</h2>
    <ul>
@@ -151,6 +153,7 @@ export default function FitWorkoutFiles() {
    </ul>
 
    <NextSteps items={[
+    {to: '/guides/export-workout-to-garmin/', label: 'Export a workout to your Garmin', why: 'USB or Garmin Connect, step by step.'},
     {to: '/tools/workout-builder/', label: 'Build and download a FIT workout', why: 'Try it with your own intervals.', event: 'guide_to_tool'},
     {to: '/guides/read-a-structured-workout/', label: 'Reading structured workouts', why: 'Notation and charts explained.'},
     {to: '/tools/power-zones/', label: 'Check your zones', why: 'Make sure the device FTP matches yours.', event: 'guide_to_tool'},
