@@ -207,7 +207,7 @@ export default function WattsPerKilogram() {
    <NextSteps items={[
     {to: '/tools/climb-calculator/', label: 'Climb calculator', why: 'What your W/kg means on a real climb.', event: 'guide_to_tool'},
     {to: '/tools/power-zones/', label: 'Power zone calculator', why: 'Your zones in watts and your W/kg at FTP.', event: 'guide_to_tool'},
-    {to: '/guides/ftp-and-power-zones/', label: 'FTP and power zones', why: 'How FTP is estimated, and its limits.'},
+    {to: '/guides/pacing-a-climb/', label: 'Pacing a climb', why: 'How to spend your watts on the way up.'},
    ]}/>
   </Article>
  );
