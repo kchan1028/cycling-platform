@@ -28,8 +28,9 @@ writeFileSync(join(dist, 'app.html'), template.replace(SEO_BLOCK,
 for (const page of PAGES) {
  const {html, head} = render(page.path);
  // The privacy policy and contact page are the channel for data requests and
- // complaints, so a production build must publish a real address.
- if (page.path === '/contact/' && html.includes('data-contact-missing') && !site.includes('localhost')) {
+ // complaints, so a production build must publish a real address. Set
+ // ALLOW_NO_CONTACT_EMAIL=1 only while accounts are off (no personal data held).
+ if (page.path === '/contact/' && html.includes('data-contact-missing') && !site.includes('localhost') && process.env.ALLOW_NO_CONTACT_EMAIL !== '1') {
   throw new Error('[prerender] VITE_CONTACT_EMAIL is not set. Set it in frontend/.env before a production build.');
  }
  const out = template.replace(SEO_BLOCK, head).replace('<!--app-->', html);

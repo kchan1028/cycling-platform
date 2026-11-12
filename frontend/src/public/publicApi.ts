@@ -1,5 +1,10 @@
 import type {CanonicalStructure, ExportIssue} from '../types/types';
 import {API_BASE} from '../api';
+import {isLocalhost} from '../features';
+
+const UNAVAILABLE = 'FIT download is temporarily unavailable. Please try again later.';
+// Without a configured API (public site deployed on its own), only local dev has a server to call.
+const apiConfigured = () => Boolean((import.meta as any).env?.VITE_API_BASE_URL) || isLocalhost();
 
 // Public, no-account endpoints: turn a structured workout into a FIT workout
 // file (or its message preview). Nothing is stored server-side.
@@ -9,9 +14,10 @@ export interface FitPreview {
 }
 
 async function post(body: object) {
+ if (!apiConfigured()) throw new Error(UNAVAILABLE);
  const response = await fetch(API_BASE + '/public/fit-workout/', {
   method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify(body),
- });
+ }).catch(() => { throw new Error(UNAVAILABLE); });
  if (!response.ok) {
   const data = await response.json().catch(() => ({}));
   throw new Error(data.detail || 'The workout could not be converted.');
