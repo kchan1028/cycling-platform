@@ -37,6 +37,7 @@ const WKG_PUBLISHED = '2026-11-12';
 const HR_PUBLISHED = '2026-11-12';
 const SWEET_SPOT_PUBLISHED = '2026-11-12';
 const LOAD_PUBLISHED = '2026-11-12';
+const CADENCE_PUBLISHED = '2026-11-12';
 
 const crumb = (label: string, path: string) => ({label, path});
 const TRAINING = crumb('Training', '/training/');
@@ -164,6 +165,16 @@ const LOAD_FAQ = [
   a: 'Fitness is a running average of daily load, so any week with less training lowers it a little. The drop in a single easy week is small, and fatigue falls much faster, which is why form recovers. The fitness you built doesn’t disappear in a few easy days.'},
 ];
 
+// Plain text: follow-up questions the cadence guide's body doesn't answer outright.
+const CADENCE_FAQ = [
+ {q: 'Do I need a cadence sensor?',
+  a: 'Only to see the number. Many power meters and smart trainers report cadence; otherwise a small sensor on the crank does. You can still ride cadence drills by feel without one, but a cadence target in a workout needs a sensor to show whether you are in range.'},
+ {q: 'Is high-cadence pedalling always better?',
+  a: 'No. A higher cadence lowers the force on each pedal stroke but raises the cost of moving your legs faster. Which works better depends on the rider, the power and the terrain. Riders differ widely, and there is no cadence that suits everyone.'},
+ {q: 'Why does my cadence drop on climbs?',
+  a: 'On a steep climb you go slower, so in your lowest gear the cranks turn more slowly for the same power. Lower gearing lets you keep a higher cadence uphill if you prefer it.'},
+];
+
 export const PAGES: PageMeta[] = [
  {path: '/', kind: 'website', sitemap: true, crumbs: [],
   title: 'Free Cycling Stats, Power Zones & Structured Workouts',
@@ -265,6 +276,10 @@ export const PAGES: PageMeta[] = [
   published: LOAD_PUBLISHED, updated: LOAD_PUBLISHED, faq: LOAD_FAQ,
   title: 'Training Load, Fitness and Fatigue Explained',
   description: 'How training load scores a ride, how fitness and fatigue average it over 42 and 7 days, what form means, and how to use the trend to plan easy weeks.'},
+ {path: '/guides/cycling-cadence/', kind: 'article', sitemap: true, crumbs: [GUIDES, crumb('Cycling cadence', '/guides/cycling-cadence/')],
+  published: CADENCE_PUBLISHED, updated: CADENCE_PUBLISHED, faq: CADENCE_FAQ,
+  title: 'Cycling Cadence: Is There a Best RPM?',
+  description: 'What cycling cadence is, how it trades against pedal force, why no single rpm is best for everyone, and how cadence targets work in structured workouts.'},
 
  {path: '/guides/berkeley-omnium/', kind: 'article', sitemap: true, crumbs: [GUIDES, crumb('Berkeley Omnium', '/guides/berkeley-omnium/')],
   published: RACING_PUBLISHED, updated: RACING_PUBLISHED, faq: OMNIUM_FAQ,
