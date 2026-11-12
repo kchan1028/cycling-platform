@@ -16,6 +16,7 @@ import Recovery from './pages/guides/Recovery';
 import BerkeleyOmnium from './pages/guides/BerkeleyOmnium';
 import RoadRaceVsCriterium from './pages/guides/RoadRaceVsCriterium';
 import WattsPerKilogram from './pages/guides/WattsPerKilogram';
+import HeartRateZones from './pages/guides/HeartRateZones';
 import ExportToGarmin from './pages/guides/garmin/ExportToGarmin';
 import SendFromConnect from './pages/guides/garmin/SendFromConnect';
 import StartOnEdge from './pages/guides/garmin/StartOnEdge';
@@ -50,6 +51,7 @@ export const PUBLIC_COMPONENTS: Record<string, React.ComponentType> = {
  '/guides/endurance-threshold-vo2/': WorkoutTypes,
  '/guides/recovery-in-training-plans/': Recovery,
  '/guides/watts-per-kilogram/': WattsPerKilogram,
+ '/guides/heart-rate-zones/': HeartRateZones,
  '/guides/berkeley-omnium/': BerkeleyOmnium,
  '/guides/road-race-vs-criterium/': RoadRaceVsCriterium,
  '/athletes/': AthletesPage,

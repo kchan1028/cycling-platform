@@ -34,6 +34,7 @@ const PUBLISHED = '2026-09-26';
 const RACING_PUBLISHED = '2026-09-30';
 const GARMIN_PUBLISHED = '2026-10-05';
 const WKG_PUBLISHED = '2026-11-12';
+const HR_PUBLISHED = '2026-11-12';
 
 const crumb = (label: string, path: string) => ({label, path});
 const TRAINING = crumb('Training', '/training/');
@@ -131,6 +132,16 @@ const WKG_FAQ = [
   a: 'Indoors on a fixed trainer there is no hill or wind to fight, so W/kg does not change how hard a workout feels; workouts are set in watts or %FTP. It is still useful as a fitness measure, and indoor apps that simulate climbs use your weight to set virtual speed.'},
 ];
 
+// Plain text: follow-up questions the heart rate zones guide's body doesn't answer outright.
+const HR_FAQ = [
+ {q: 'Is heart rate zone 2 the same as power zone 2?',
+  a: 'Not exactly. Both are meant for steady endurance riding, but they are anchored to different numbers: power zones to FTP, heart rate zones to threshold or maximum heart rate. On a given day the same power can land in different heart rate zones, depending on heat, fatigue and how long you have been riding.'},
+ {q: 'Why are my cycling heart rate zones different from my running zones?',
+  a: 'Many people reach a lower threshold and maximum heart rate on the bike than when running, so a running test gives the wrong anchor for cycling. Joe Friel recommends finding threshold heart rate separately for each sport, and his zone percentages differ between the two.'},
+ {q: 'How often should I retest my threshold heart rate?',
+  a: 'Retest when your fitness has clearly changed, such as at the start of a new training block. Joe Friel suggests testing early in the base and build periods. Test under similar conditions each time, because heat, fatigue and caffeine all move heart rate.'},
+];
+
 export const PAGES: PageMeta[] = [
  {path: '/', kind: 'website', sitemap: true, crumbs: [],
   title: 'Free Cycling Stats, Power Zones & Structured Workouts',
@@ -220,6 +231,10 @@ export const PAGES: PageMeta[] = [
   published: WKG_PUBLISHED, updated: WKG_PUBLISHED, faq: WKG_FAQ,
   title: 'Watts per Kilogram (W/kg) in Cycling Explained',
   description: 'What W/kg is, why it predicts climbing speed but not flat speed, how FTP W/kg ratings work, and how to raise yours without putting your health at risk.'},
+ {path: '/guides/heart-rate-zones/', kind: 'article', sitemap: true, crumbs: [GUIDES, crumb('Heart rate zones', '/guides/heart-rate-zones/')],
+  published: HR_PUBLISHED, updated: HR_PUBLISHED, faq: HR_FAQ,
+  title: 'Heart Rate Zones for Cycling: How to Set and Use Them',
+  description: 'How to set cycling heart rate zones from a threshold test or maximum heart rate, why zone systems disagree, and when heart rate beats power as a target.'},
 
  {path: '/guides/berkeley-omnium/', kind: 'article', sitemap: true, crumbs: [GUIDES, crumb('Berkeley Omnium', '/guides/berkeley-omnium/')],
   published: RACING_PUBLISHED, updated: RACING_PUBLISHED, faq: OMNIUM_FAQ,
