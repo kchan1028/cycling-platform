@@ -57,7 +57,7 @@ export default function HomePage() {
        <h2 id="numbers-title">See what your numbers mean</h2>
        <p className="lede" style={{marginTop: 14}}>
         Stats only help if you know what they’re telling you. Below is the training-load model SurgeIQ Lab uses, run on an example
-        12-week build, with each number explained in plain terms.
+        12-week build, with each number explained in plain terms. The <Link to="/guides/training-load-fitness-fatigue/">training load guide</Link> goes further.
        </p>
       </div>
       <dl className="defs">
