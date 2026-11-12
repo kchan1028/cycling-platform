@@ -35,6 +35,7 @@ const RACING_PUBLISHED = '2026-09-30';
 const GARMIN_PUBLISHED = '2026-10-05';
 const WKG_PUBLISHED = '2026-11-12';
 const HR_PUBLISHED = '2026-11-12';
+const SWEET_SPOT_PUBLISHED = '2026-11-12';
 
 const crumb = (label: string, path: string) => ({label, path});
 const TRAINING = crumb('Training', '/training/');
@@ -142,6 +143,16 @@ const HR_FAQ = [
   a: 'Retest when your fitness has clearly changed, such as at the start of a new training block. Joe Friel suggests testing early in the base and build periods. Test under similar conditions each time, because heat, fatigue and caffeine all move heart rate.'},
 ];
 
+// Plain text: follow-up questions the sweet spot guide's body doesn't answer outright.
+const SWEET_SPOT_FAQ = [
+ {q: 'Is sweet spot the same as tempo?',
+  a: 'No. Tempo is 75–90% of FTP in the zones SurgeIQ Lab uses, and sweet spot overlaps only its upper end before running into the bottom of the threshold zone. Sweet spot is harder than most tempo riding and is usually done in shorter blocks.'},
+ {q: 'How often can I do sweet spot workouts?',
+  a: 'Many plans use one to three sweet spot sessions a week, with easy days between them. How many you can absorb depends on your total training, sleep and other stress. If easy rides start to feel hard, do fewer.'},
+ {q: 'Should I adjust sweet spot targets when my FTP changes?',
+  a: 'Yes. Sweet spot is a percentage of FTP, so when your FTP goes up or down, the watts for the same session change with it. Workouts written as %FTP update automatically when you change the FTP on your bike computer or in your plan.'},
+];
+
 export const PAGES: PageMeta[] = [
  {path: '/', kind: 'website', sitemap: true, crumbs: [],
   title: 'Free Cycling Stats, Power Zones & Structured Workouts',
@@ -235,6 +246,10 @@ export const PAGES: PageMeta[] = [
   published: HR_PUBLISHED, updated: HR_PUBLISHED, faq: HR_FAQ,
   title: 'Heart Rate Zones for Cycling: How to Set and Use Them',
   description: 'How to set cycling heart rate zones from a threshold test or maximum heart rate, why zone systems disagree, and when heart rate beats power as a target.'},
+ {path: '/guides/sweet-spot-training/', kind: 'article', sitemap: true, crumbs: [GUIDES, crumb('Sweet spot training', '/guides/sweet-spot-training/')],
+  published: SWEET_SPOT_PUBLISHED, updated: SWEET_SPOT_PUBLISHED, faq: SWEET_SPOT_FAQ,
+  title: 'Sweet Spot Training: What It Is and When to Use It',
+  description: 'What sweet spot training is (84–97% or 88–94% of FTP), why coaches use it, how to structure sessions, and why it works best as one part of a plan.'},
 
  {path: '/guides/berkeley-omnium/', kind: 'article', sitemap: true, crumbs: [GUIDES, crumb('Berkeley Omnium', '/guides/berkeley-omnium/')],
   published: RACING_PUBLISHED, updated: RACING_PUBLISHED, faq: OMNIUM_FAQ,
