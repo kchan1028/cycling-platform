@@ -33,6 +33,7 @@ export interface PageMeta {
 const PUBLISHED = '2026-09-26';
 const RACING_PUBLISHED = '2026-09-30';
 const GARMIN_PUBLISHED = '2026-10-05';
+const WKG_PUBLISHED = '2026-11-12';
 
 const crumb = (label: string, path: string) => ({label, path});
 const TRAINING = crumb('Training', '/training/');
@@ -120,6 +121,16 @@ const GARMIN_TROUBLE_FAQ = [
   a: 'Garmin’s Edge 1040 manual says Mac computers don’t detect the device by default and points Mac users to Garmin Express for working with its files. On Windows the Edge shows up as a portable device or drive you can copy files to.'},
 ];
 
+// Plain text: only follow-up questions the W/kg guide's body doesn't answer outright.
+const WKG_FAQ = [
+ {q: 'How do I calculate my watts per kilogram?',
+  a: 'Divide your power in watts by your body weight in kilograms. For FTP W/kg, use your FTP: 250 W divided by 70 kg is 3.57 W/kg. If you weigh yourself in pounds, divide by 2.205 to get kilograms first.'},
+ {q: 'Should I use my weight with or without the bike?',
+  a: 'Quote W/kg with body weight, because that is the convention and keeps numbers comparable. When estimating climb times, use total mass (rider, bike and kit), because the bike has to go up the hill too.'},
+ {q: 'Does W/kg matter for indoor training?',
+  a: 'Indoors on a fixed trainer there is no hill or wind to fight, so W/kg does not change how hard a workout feels; workouts are set in watts or %FTP. It is still useful as a fitness measure, and indoor apps that simulate climbs use your weight to set virtual speed.'},
+];
+
 export const PAGES: PageMeta[] = [
  {path: '/', kind: 'website', sitemap: true, crumbs: [],
   title: 'Free Cycling Stats, Power Zones & Structured Workouts',
@@ -205,6 +216,10 @@ export const PAGES: PageMeta[] = [
   published: PUBLISHED, updated: PUBLISHED,
   title: 'How Recovery Fits Into a Training Plan',
   description: 'Recovery at every level of a plan: between intervals, recovery rides, rest days and lighter weeks — and how to adjust when you are not absorbing training.'},
+ {path: '/guides/watts-per-kilogram/', kind: 'article', sitemap: true, crumbs: [GUIDES, crumb('Watts per kilogram', '/guides/watts-per-kilogram/')],
+  published: WKG_PUBLISHED, updated: WKG_PUBLISHED, faq: WKG_FAQ,
+  title: 'Watts per Kilogram (W/kg) in Cycling Explained',
+  description: 'What W/kg is, why it predicts climbing speed but not flat speed, how FTP W/kg ratings work, and how to raise yours without putting your health at risk.'},
 
  {path: '/guides/berkeley-omnium/', kind: 'article', sitemap: true, crumbs: [GUIDES, crumb('Berkeley Omnium', '/guides/berkeley-omnium/')],
   published: RACING_PUBLISHED, updated: RACING_PUBLISHED, faq: OMNIUM_FAQ,

@@ -229,7 +229,8 @@ export default function ClimbCalculator() {
       That’s why power-to-weight (<abbr title="watts per kilogram">W/kg</abbr>) is the number most climbers watch: once gravity dominates, climb time
       depends mostly on power divided by total mass. Aerodynamics still counts on shallow gradients and fast climbs, which is why the drag area
       is adjustable under <em>Model assumptions</em>. <Link to="/tools/power-zones/" data-track="related_resource_selected">The power zone calculator</Link> shows
-      your W/kg at FTP.
+      your W/kg at FTP, and <Link to="/guides/watts-per-kilogram/" data-track="related_resource_selected">watts per kilogram explained</Link> shows
+      where W/kg stops predicting speed.
      </p>
 
      <h2 id="pacing">Pacing a climb</h2>

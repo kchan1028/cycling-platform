@@ -71,7 +71,8 @@ export default function FtpAndZones() {
    <p>
     Dividing FTP by body weight gives watts per kilogram (W/kg), which matters most when climbing. It is useful for comparing your
     own fitness over time; it says little on its own about flat-road or time-trial speed, where aerodynamics dominate. The
-    <Link to="/tools/climb-calculator/" data-track="guide_to_tool"> climb calculator</Link> shows how W/kg turns into time on a real climb.
+    <Link to="/tools/climb-calculator/" data-track="guide_to_tool"> climb calculator</Link> shows how W/kg turns into time on a real climb, and
+    <Link to="/guides/watts-per-kilogram/"> watts per kilogram explained</Link> covers when W/kg matters and when it doesn’t.
    </p>
 
    <h2 id="limits">Limitations</h2>
