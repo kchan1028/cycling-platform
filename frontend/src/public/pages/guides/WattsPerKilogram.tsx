@@ -24,7 +24,7 @@ export default function WattsPerKilogram() {
  const bodyRatio = (RIDER_A.watts / RIDER_A.kg) / (RIDER_B.watts / RIDER_B.kg) - 1;
  const systemRatio = (RIDER_A.watts / (RIDER_A.kg + BIKE_KG)) / (RIDER_B.watts / (RIDER_B.kg + BIKE_KG)) - 1;
  const t = tradeoffs();
- const wattsPerKg = 3.5 / t.watts35 * t.bodyKg;
+ const wattsForOneKg = 3.5 / t.watts35 * t.bodyKg;
 
  return (
   <Article
@@ -180,7 +180,7 @@ export default function WattsPerKilogram() {
      </tbody>
     </table>
    </div>
-   <p>On this climb, 1 kg is worth about {Math.round(wattsPerKg)} W.</p>
+   <p>On this climb, 1 kg is worth about {Math.round(wattsForOneKg)} W.</p>
    <p>
     Power comes from consistent training: building aerobic endurance, then adding threshold and VO2max work.
     <Link to="/guides/endurance-threshold-vo2/"> Endurance, threshold and VO2max</Link> explains each type, and
