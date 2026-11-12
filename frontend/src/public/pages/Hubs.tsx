@@ -124,7 +124,7 @@ export function CyclingHub() {
    <ul>
     <li><strong>Power</strong> responds instantly and is the most precise target for intervals. Write it as %FTP for portability or watts for one rider.</li>
     <li><strong>Heart rate</strong> lags effort by a minute or more, so it suits long steady work better than short intervals. Use bpm or % of max heart rate; <Link to="/guides/heart-rate-zones/">heart rate zones</Link> explains how to set them.</li>
-    <li><strong>Cadence</strong> is a secondary target: “5 min at 90–95% FTP, 95–105 rpm” practises pedalling speed at a given power.</li>
+    <li><strong>Cadence</strong> is a secondary target: “5 min at 90–95% FTP, 95–105 rpm” practises pedalling speed at a given power. See <Link to="/guides/cycling-cadence/">cycling cadence</Link>.</li>
    </ul>
    <p>SurgeIQ Lab workouts support all three, including power and cadence on the same step.</p>
 
@@ -207,8 +207,8 @@ const GUIDE_GROUPS = [
   intro: 'From a planned workout to a Garmin Edge and back: exporting it, Garmin Connect, the Garmin calendar, targets and FTP, riding intervals on real roads, and what to do when a workout doesn’t show up.',
   paths: [...GARMIN_SERIES.map(g => g.path), '/guides/fit-workout-files/']},
  {id: 'training', title: 'Structured training',
-  intro: 'How structured training works: FTP and zones, heart rate zones, watts per kilogram, reading a workout, the main session types including sweet spot, training load and fatigue, and where recovery fits.',
-  paths: ['/guides/structured-training/', '/guides/ftp-and-power-zones/', '/guides/heart-rate-zones/', '/guides/watts-per-kilogram/', '/guides/read-a-structured-workout/', '/guides/endurance-threshold-vo2/', '/guides/sweet-spot-training/', '/guides/training-load-fitness-fatigue/', '/guides/recovery-in-training-plans/']},
+  intro: 'How structured training works: FTP and zones, heart rate zones, watts per kilogram, cadence, reading a workout, the main session types including sweet spot, training load and fatigue, and where recovery fits.',
+  paths: ['/guides/structured-training/', '/guides/ftp-and-power-zones/', '/guides/heart-rate-zones/', '/guides/watts-per-kilogram/', '/guides/cycling-cadence/', '/guides/read-a-structured-workout/', '/guides/endurance-threshold-vo2/', '/guides/sweet-spot-training/', '/guides/training-load-fitness-fatigue/', '/guides/recovery-in-training-plans/']},
  {id: 'racing', title: 'Racing', intro: 'Race formats and preparing for specific races.',
   paths: ['/guides/berkeley-omnium/', '/guides/road-race-vs-criterium/']},
 ];
