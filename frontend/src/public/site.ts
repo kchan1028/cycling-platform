@@ -36,6 +36,7 @@ const GARMIN_PUBLISHED = '2026-10-05';
 const WKG_PUBLISHED = '2026-11-12';
 const HR_PUBLISHED = '2026-11-12';
 const SWEET_SPOT_PUBLISHED = '2026-11-12';
+const LOAD_PUBLISHED = '2026-11-12';
 
 const crumb = (label: string, path: string) => ({label, path});
 const TRAINING = crumb('Training', '/training/');
@@ -153,6 +154,16 @@ const SWEET_SPOT_FAQ = [
   a: 'Yes. Sweet spot is a percentage of FTP, so when your FTP goes up or down, the watts for the same session change with it. Workouts written as %FTP update automatically when you change the FTP on your bike computer or in your plan.'},
 ];
 
+// Plain text: follow-up questions the training load guide's body doesn't answer outright.
+const LOAD_FAQ = [
+ {q: 'What is a good fitness number?',
+  a: 'There isn’t one. Fitness is an average of your own training load, so it depends on how much you train, your FTP and how load is calculated. Two riders with the same number can be very different. Compare your fitness with your own history, not with other riders.'},
+ {q: 'How negative should form get?',
+  a: 'There is no universal limit. Form below zero during a hard week is normal. A dip that stays deep for weeks, especially with poor sleep, low motivation or falling performance, is a sign to ease off. Use form alongside how you feel, not instead of it.'},
+ {q: 'Why does my fitness drop in a rest week?',
+  a: 'Fitness is a running average of daily load, so any week with less training lowers it a little. The drop in a single easy week is small, and fatigue falls much faster, which is why form recovers. The fitness you built doesn’t disappear in a few easy days.'},
+];
+
 export const PAGES: PageMeta[] = [
  {path: '/', kind: 'website', sitemap: true, crumbs: [],
   title: 'Free Cycling Stats, Power Zones & Structured Workouts',
@@ -250,6 +261,10 @@ export const PAGES: PageMeta[] = [
   published: SWEET_SPOT_PUBLISHED, updated: SWEET_SPOT_PUBLISHED, faq: SWEET_SPOT_FAQ,
   title: 'Sweet Spot Training: What It Is and When to Use It',
   description: 'What sweet spot training is (84–97% or 88–94% of FTP), why coaches use it, how to structure sessions, and why it works best as one part of a plan.'},
+ {path: '/guides/training-load-fitness-fatigue/', kind: 'article', sitemap: true, crumbs: [GUIDES, crumb('Training load, fitness and fatigue', '/guides/training-load-fitness-fatigue/')],
+  published: LOAD_PUBLISHED, updated: LOAD_PUBLISHED, faq: LOAD_FAQ,
+  title: 'Training Load, Fitness and Fatigue Explained',
+  description: 'How training load scores a ride, how fitness and fatigue average it over 42 and 7 days, what form means, and how to use the trend to plan easy weeks.'},
 
  {path: '/guides/berkeley-omnium/', kind: 'article', sitemap: true, crumbs: [GUIDES, crumb('Berkeley Omnium', '/guides/berkeley-omnium/')],
   published: RACING_PUBLISHED, updated: RACING_PUBLISHED, faq: OMNIUM_FAQ,
