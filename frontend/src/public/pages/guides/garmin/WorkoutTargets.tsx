@@ -49,6 +49,7 @@ export default function WorkoutTargets() {
    <p>
     Heart rate lags, though. In a 3-minute VO2max interval it’s still climbing when the interval ends, so a heart-rate target would tell you to go
     harder the whole time. Heat, caffeine, sleep and the last few days of training move it too. For short hard work, use power or plain effort.
+    <Link to="/guides/heart-rate-zones/">Heart rate zones for cycling</Link> covers how to set the zones these targets use.
    </p>
 
    <h2 id="cadence">Cadence targets</h2>
