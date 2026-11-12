@@ -38,6 +38,7 @@ const HR_PUBLISHED = '2026-11-12';
 const SWEET_SPOT_PUBLISHED = '2026-11-12';
 const LOAD_PUBLISHED = '2026-11-12';
 const CADENCE_PUBLISHED = '2026-11-12';
+const PACING_PUBLISHED = '2026-11-12';
 
 const crumb = (label: string, path: string) => ({label, path});
 const TRAINING = crumb('Training', '/training/');
@@ -175,6 +176,16 @@ const CADENCE_FAQ = [
   a: 'On a steep climb you go slower, so in your lowest gear the cranks turn more slowly for the same power. Lower gearing lets you keep a higher cadence uphill if you prefer it.'},
 ];
 
+// Plain text: follow-up questions the climb pacing guide's body doesn't answer outright.
+const PACING_FAQ = [
+ {q: 'Should I stand or sit on a long climb?',
+  a: 'Most riders sit for most of a long climb and stand for short steep ramps or to stretch their legs. Standing lets you use your body weight and change muscles, but on a long climb it usually costs more energy at the same speed. Mix the two as the gradient and your legs suggest.'},
+ {q: 'How do I pace a climb without a power meter?',
+  a: 'Use perceived effort: start at a pace you could talk in short sentences and hold it until the last few minutes. Heart rate helps after the first few minutes, once it has caught up with the effort. Speed is the least useful guide, because it changes with every bend and ramp.'},
+ {q: 'Does the same advice apply to short climbs?',
+  a: 'Partly. On climbs of a few minutes you can ride well above FTP, and in a race positioning and attacks matter more than even pacing. Even pacing matters most on climbs long enough that going too hard early cannot be recovered before the top.'},
+];
+
 export const PAGES: PageMeta[] = [
  {path: '/', kind: 'website', sitemap: true, crumbs: [],
   title: 'Free Cycling Stats, Power Zones & Structured Workouts',
@@ -280,6 +291,10 @@ export const PAGES: PageMeta[] = [
   published: CADENCE_PUBLISHED, updated: CADENCE_PUBLISHED, faq: CADENCE_FAQ,
   title: 'Cycling Cadence: Is There a Best RPM?',
   description: 'What cycling cadence is, how it trades against pedal force, why no single rpm is best for everyone, and how cadence targets work in structured workouts.'},
+ {path: '/guides/pacing-a-climb/', kind: 'article', sitemap: true, crumbs: [GUIDES, crumb('Pacing a climb', '/guides/pacing-a-climb/')],
+  published: PACING_PUBLISHED, updated: PACING_PUBLISHED, faq: PACING_FAQ,
+  title: 'How to Pace a Long Climb on a Bike',
+  description: 'Pick a target power by climb length, hold it evenly, push slightly harder on steep sections, and avoid the fast start, with numbers from a climb model.'},
 
  {path: '/guides/berkeley-omnium/', kind: 'article', sitemap: true, crumbs: [GUIDES, crumb('Berkeley Omnium', '/guides/berkeley-omnium/')],
   published: RACING_PUBLISHED, updated: RACING_PUBLISHED, faq: OMNIUM_FAQ,

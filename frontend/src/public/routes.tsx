@@ -20,6 +20,7 @@ import HeartRateZones from './pages/guides/HeartRateZones';
 import SweetSpot from './pages/guides/SweetSpot';
 import TrainingLoad from './pages/guides/TrainingLoad';
 import Cadence from './pages/guides/Cadence';
+import ClimbPacing from './pages/guides/ClimbPacing';
 import ExportToGarmin from './pages/guides/garmin/ExportToGarmin';
 import SendFromConnect from './pages/guides/garmin/SendFromConnect';
 import StartOnEdge from './pages/guides/garmin/StartOnEdge';
@@ -58,6 +59,7 @@ export const PUBLIC_COMPONENTS: Record<string, React.ComponentType> = {
  '/guides/sweet-spot-training/': SweetSpot,
  '/guides/training-load-fitness-fatigue/': TrainingLoad,
  '/guides/cycling-cadence/': Cadence,
+ '/guides/pacing-a-climb/': ClimbPacing,
  '/guides/berkeley-omnium/': BerkeleyOmnium,
  '/guides/road-race-vs-criterium/': RoadRaceVsCriterium,
  '/athletes/': AthletesPage,
