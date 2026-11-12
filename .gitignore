@@ -5,3 +5,4 @@ design-md/
 *.sqlite3
 sqlite-export.json
 dist-ssr/
+.aws-static-deploy.local
