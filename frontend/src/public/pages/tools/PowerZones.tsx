@@ -33,7 +33,7 @@ export default function PowerZones() {
      <div className="field">
       <label htmlFor="ftp">Your FTP (watts)</label>
       <input id="ftp" inputMode="numeric" type="number" min={50} max={700} placeholder="e.g. 250" value={ftpText} onChange={e => onFtp(e.target.value)}/>
-      <small>Not sure? See <Link to="/guides/ftp-and-power-zones/">how FTP is estimated</Link>.</small>
+      <small>Not sure? See <Link to="/guides/ftp-test/">how to test your FTP</Link>.</small>
      </div>
      <div className="field">
       <label htmlFor="weight">Body weight (kg, optional)</label>
