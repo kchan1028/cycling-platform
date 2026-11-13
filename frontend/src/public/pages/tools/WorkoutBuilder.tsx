@@ -141,6 +141,7 @@ export default function WorkoutBuilder() {
       {to: '/guides/read-a-structured-workout/', label: 'Reading a structured workout', why: 'Notation, ranges, ramps and repeats.'},
       {to: '/tools/power-zones/', label: 'Power zone calculator', why: 'Turn %FTP targets into watts.'},
       {to: '/guides/fit-workout-files/', label: 'FIT workout files', why: 'How your download is built.', event: 'fit_info_viewed'},
+      {to: '/guides/ftp-test/', label: 'Build an FTP test', why: 'The 20-minute and 8-minute tests as workouts.'},
      ]}/>
     </div>
    </div>

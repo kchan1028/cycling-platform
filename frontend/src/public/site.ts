@@ -39,6 +39,7 @@ const SWEET_SPOT_PUBLISHED = '2026-11-12';
 const LOAD_PUBLISHED = '2026-11-12';
 const CADENCE_PUBLISHED = '2026-11-12';
 const PACING_PUBLISHED = '2026-11-12';
+const FTP_TEST_PUBLISHED = '2026-11-13';
 
 const crumb = (label: string, path: string) => ({label, path});
 const TRAINING = crumb('Training', '/training/');
@@ -147,6 +148,17 @@ const HR_FAQ = [
 ];
 
 // Plain text: follow-up questions the sweet spot guide's body doesn't answer outright.
+const FTP_TEST_FAQ = [
+ {q: 'Can I estimate FTP without doing a test?',
+  a: 'Yes, roughly. A hard, steady effort of 20 minutes or more from a recent race or ride gives a usable estimate with the same 95% factor, as long as you rode it all-out and evenly. Some bike computers and apps also estimate FTP from ride data. Those estimates are convenient but less controlled than a dedicated test.'},
+ {q: 'How do I find my threshold without a power meter?',
+  a: 'Use heart rate instead. A 30-minute test gives your lactate threshold heart rate (LTHR), and heart rate zones are set as a percentage of it. SurgeIQ Lab’s heart rate zones guide explains the test and the zones.'},
+ {q: 'Why did my ramp test give a higher FTP than my 20-minute test?',
+  a: 'A ramp test ends after a few minutes near your maximum, so strong short-term power raises the result. The 20-minute test leans more on sustained aerobic power. Neither number is wrong, but they aren’t interchangeable. Pick one protocol and track that.'},
+ {q: 'Should FTP be tested on a climb or on the flat?',
+  a: 'Either works if the road lets you ride without stopping. Many riders produce a little more power climbing, because the steady resistance is easier to push against. Use the same kind of road each time.'},
+];
+
 const SWEET_SPOT_FAQ = [
  {q: 'Is sweet spot the same as tempo?',
   a: 'No. Tempo is 75–90% of FTP in the zones SurgeIQ Lab uses, and sweet spot overlaps only its upper end before running into the bottom of the threshold zone. Sweet spot is harder than most tempo riding and is usually done in shorter blocks.'},
@@ -227,6 +239,10 @@ export const PAGES: PageMeta[] = [
   published: PUBLISHED, updated: PUBLISHED,
   title: 'Cycling FTP and Power Zones Explained',
   description: 'What functional threshold power (FTP) is, how it is commonly estimated, how power zones are derived from it, and the limits of zone-based training.'},
+ {path: '/guides/ftp-test/', kind: 'article', sitemap: true, crumbs: [GUIDES, crumb('FTP test', '/guides/ftp-test/')],
+  published: FTP_TEST_PUBLISHED, updated: FTP_TEST_PUBLISHED, faq: FTP_TEST_FAQ,
+  title: 'How to Test Your FTP: 20-Minute, Ramp and 8-Minute',
+  description: 'How the 20-minute, ramp and 8-minute FTP tests work, how each converts to FTP, how to prepare and pace one, and how often to retest your zones.'},
  {path: '/guides/read-a-structured-workout/', kind: 'article', sitemap: true, crumbs: [GUIDES, crumb('Reading a structured workout', '/guides/read-a-structured-workout/')],
   published: PUBLISHED, updated: PUBLISHED,
   title: 'How to Read a Structured Cycling Workout',

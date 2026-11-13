@@ -18,6 +18,7 @@ import RoadRaceVsCriterium from './pages/guides/RoadRaceVsCriterium';
 import WattsPerKilogram from './pages/guides/WattsPerKilogram';
 import HeartRateZones from './pages/guides/HeartRateZones';
 import SweetSpot from './pages/guides/SweetSpot';
+import FtpTest from './pages/guides/FtpTest';
 import TrainingLoad from './pages/guides/TrainingLoad';
 import Cadence from './pages/guides/Cadence';
 import ClimbPacing from './pages/guides/ClimbPacing';
@@ -57,6 +58,7 @@ export const PUBLIC_COMPONENTS: Record<string, React.ComponentType> = {
  '/guides/watts-per-kilogram/': WattsPerKilogram,
  '/guides/heart-rate-zones/': HeartRateZones,
  '/guides/sweet-spot-training/': SweetSpot,
+ '/guides/ftp-test/': FtpTest,
  '/guides/training-load-fitness-fatigue/': TrainingLoad,
  '/guides/cycling-cadence/': Cadence,
  '/guides/pacing-a-climb/': ClimbPacing,

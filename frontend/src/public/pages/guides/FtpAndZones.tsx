@@ -40,7 +40,10 @@ export default function FtpAndZones() {
     <li><strong>Race or hard-effort data</strong> — sustained power from recent hard efforts of a similar length.</li>
     <li><strong>Ramp tests</strong> — short, step-increasing tests used by many training apps; the conversion to FTP varies by protocol.</li>
    </ul>
-   <p>Whichever method you use, use it consistently, and re-estimate when training clearly feels easier or harder than intended.</p>
+   <p>
+    Whichever method you use, use it consistently, and re-estimate when training clearly feels easier or harder than intended.
+    <Link to="/guides/ftp-test/"> How to test your FTP</Link> compares the 20-minute, ramp and 8-minute tests step by step.
+   </p>
 
    <h2 id="zones">From FTP to zones</h2>
    <p>Zones divide the range of power into bands with different training purposes. SurgeIQ Lab uses six levels as a percentage of FTP:</p>

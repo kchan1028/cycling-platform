@@ -62,7 +62,8 @@ export default function HeartRateZones() {
     <li>
      Lactate threshold heart rate (LTHR), the heart rate you can hold for a hard effort of about an hour. Joe Friel’s field test is a 30-minute
      solo time trial ridden as a race; your average heart rate over the last 20 minutes approximates LTHR. Because it comes from a sustained
-     effort, it lines up well with how training actually feels.
+     effort, it lines up well with how training actually feels. With a power meter, the equivalent is an
+     <Link to="/guides/ftp-test/"> FTP test</Link>.
     </li>
     <li>
      Maximum heart rate, measured during an all-out effort. It works as an anchor if the number is real, but reaching a true maximum is very
