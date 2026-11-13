@@ -21,7 +21,7 @@ test('the ramp profile’s best rolling minute matches the worked example', () =
  // Expand the work steps to per-second watts, then take the best 60 s window.
  const perSecond: number[] = [];
  for (const s of rampTest().steps) {
-  if (s.kind === 'repeat' || s.kind !== 'work' || s.duration.type !== 'time' || s.target.type !== 'power_ftp') continue;
+  if (s.kind !== 'work' || s.duration.type !== 'time' || s.target.type !== 'power_ftp') continue;
   for (let i = 0; i < s.duration.seconds; i++) perSecond.push(EXAMPLE_FTP * s.target.low / 100);
  }
  let best = 0;

@@ -83,7 +83,7 @@ export default function FtpTest() {
    </p>
    <div className="table-scroll">
     <table>
-     <thead><tr><th></th><th>20-minute test</th><th>Ramp test</th><th>8-minute test</th></tr></thead>
+     <thead><tr><td></td><th scope="col">20-minute test</th><th scope="col">Ramp test</th><th scope="col">8-minute test</th></tr></thead>
      <tbody>
       <tr><th scope="row">The effort</th><td>20 min all-out, evenly paced</td><td>Target rises every minute until you can’t hold it</td><td>2 × 8 min all-out, 10 min easy between</td></tr>
       <tr><th scope="row">FTP =</th><td>95% of 20-min average</td><td>75% of best 1-min power</td><td>90% of the higher 8-min average</td></tr>
