@@ -200,6 +200,10 @@ export function ToolsIndex() {
      <strong>Heart rate zone calculator</strong>
      <span>Enter your threshold or maximum heart rate to get your cycling zones in bpm, using Friel’s LTHR zones, max-HR bands or heart rate reserve.</span>
     </Link>
+    <Link to="/tools/gear-calculator/" data-track="related_resource_selected">
+     <strong>Gear calculator</strong>
+     <span>Chainrings, cassette and tyre size in; speed at your cadence, metres per pedal turn, gear inches and the step between cogs out.</span>
+    </Link>
    </div>
    <p className="muted small" style={{marginTop: 24}}>We only publish tools that do something useful. More will follow as the product supports them.</p>
   </IndexPage>

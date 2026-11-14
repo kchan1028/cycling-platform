@@ -214,7 +214,7 @@ export const PAGES: PageMeta[] = [
  // Only a few tools so far: a navigation page, not a destination. Index once it offers more.
  {path: '/tools/', kind: 'hub', sitemap: false, noindex: true, crumbs: [TOOLS],
   title: 'Cycling Training Tools',
-  description: 'Free cycling training tools with no signup or subscription: power and heart rate zone calculators, a climb calculator and a workout builder that exports FIT files.'},
+  description: 'Free cycling training tools with no signup or subscription: power and heart rate zone calculators, climb and gear calculators, and a workout builder that exports FIT files.'},
  {path: '/tools/power-zones/', kind: 'tool', sitemap: true, crumbs: [TOOLS, crumb('Power zone calculator', '/tools/power-zones/')],
   published: PUBLISHED, updated: PUBLISHED,
   title: 'Free Cycling Power Zone Calculator (FTP Zones)',
@@ -233,6 +233,11 @@ export const PAGES: PageMeta[] = [
   published: TOOLS_PUBLISHED, updated: TOOLS_PUBLISHED,
   title: "Free Cycling Heart Rate Zone Calculator (LTHR or Max HR)",
   description: "Free, no signup: get your cycling heart rate zones in bpm from threshold heart rate (LTHR), maximum heart rate or heart rate reserve, and how to use them."},
+
+ {path: '/tools/gear-calculator/', kind: 'tool', sitemap: true, crumbs: [TOOLS, crumb('Gear calculator', '/tools/gear-calculator/')],
+  published: TOOLS_PUBLISHED, updated: TOOLS_PUBLISHED,
+  title: "Free Bike Gear Calculator: Speed at Cadence & Gear Inches",
+  description: "Free, no signup: enter chainrings, cassette and tyre size to see speed at any cadence, metres per pedal turn, gear inches and the jump between cogs."},
 
  {path: '/guides/', kind: 'hub', sitemap: true, crumbs: [GUIDES],
   title: 'Cycling Training Guides',

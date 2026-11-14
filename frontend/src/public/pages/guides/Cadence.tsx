@@ -58,7 +58,7 @@ export default function Cadence() {
     {id: 'change', label: 'Changing your cadence'},
     {id: 'faq', label: 'Questions'},
    ]}
-   tools={[{to: '/tools/workout-builder/', label: 'Build a cadence workout'}]}
+   tools={[{to: '/tools/workout-builder/', label: 'Build a cadence workout'}, {to: '/tools/gear-calculator/', label: 'Gear and cadence speeds'}]}
    sources={[
     {label: 'Ansley, L. & Cangley, P. (2009). Determinants of “optimal” cadence during cycling. European Journal of Sport Science, 9(2), 61–85',
      href: 'https://doi.org/10.1080/17461390802684325', note: 'why “optimal” cadence depends on what is measured and on power output'},
