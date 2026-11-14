@@ -204,6 +204,10 @@ export function ToolsIndex() {
      <strong>Gear calculator</strong>
      <span>Chainrings, cassette and tyre size in; speed at your cadence, metres per pedal turn, gear inches and the step between cogs out.</span>
     </Link>
+    <Link to="/tools/training-load-planner/" data-track="related_resource_selected">
+     <strong>Training load planner</strong>
+     <span>Plan a block in hours a week, with build and easy weeks, and see how fitness, fatigue and form would respond.</span>
+    </Link>
    </div>
    <p className="muted small" style={{marginTop: 24}}>We only publish tools that do something useful. More will follow as the product supports them.</p>
   </IndexPage>

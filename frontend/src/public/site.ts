@@ -214,7 +214,7 @@ export const PAGES: PageMeta[] = [
  // Only a few tools so far: a navigation page, not a destination. Index once it offers more.
  {path: '/tools/', kind: 'hub', sitemap: false, noindex: true, crumbs: [TOOLS],
   title: 'Cycling Training Tools',
-  description: 'Free cycling training tools with no signup or subscription: power and heart rate zone calculators, climb and gear calculators, and a workout builder that exports FIT files.'},
+  description: 'Free cycling training tools with no signup or subscription: power and heart rate zone calculators, climb and gear calculators, a training load planner and a workout builder that exports FIT files.'},
  {path: '/tools/power-zones/', kind: 'tool', sitemap: true, crumbs: [TOOLS, crumb('Power zone calculator', '/tools/power-zones/')],
   published: PUBLISHED, updated: PUBLISHED,
   title: 'Free Cycling Power Zone Calculator (FTP Zones)',
@@ -238,6 +238,11 @@ export const PAGES: PageMeta[] = [
   published: TOOLS_PUBLISHED, updated: TOOLS_PUBLISHED,
   title: "Free Bike Gear Calculator: Speed at Cadence & Gear Inches",
   description: "Free, no signup: enter chainrings, cassette and tyre size to see speed at any cadence, metres per pedal turn, gear inches and the jump between cogs."},
+
+ {path: '/tools/training-load-planner/', kind: 'tool', sitemap: true, crumbs: [TOOLS, crumb('Training load planner', '/tools/training-load-planner/')],
+  published: TOOLS_PUBLISHED, updated: TOOLS_PUBLISHED,
+  title: "Free Training Load Planner: Fitness, Fatigue and Form",
+  description: "Free, no signup: plan a cycling training block in hours a week and see how fitness, fatigue and form respond, with build weeks and easy weeks."},
 
  {path: '/guides/', kind: 'hub', sitemap: true, crumbs: [GUIDES],
   title: 'Cycling Training Guides',

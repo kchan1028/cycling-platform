@@ -34,6 +34,7 @@ export default function TrainingLoad() {
     {id: 'faq', label: 'Questions'},
    ]}
    tools={[
+    {to: '/tools/training-load-planner/', label: 'Training load planner'},
     {to: '/tools/workout-builder/', label: 'Estimate a workout’s load'},
     {to: '/tools/power-zones/', label: 'Power zone calculator'},
    ]}
