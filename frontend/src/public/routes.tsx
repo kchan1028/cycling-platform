@@ -22,6 +22,7 @@ import WattsPerKilogram from './pages/guides/WattsPerKilogram';
 import HeartRateZones from './pages/guides/HeartRateZones';
 import SweetSpot from './pages/guides/SweetSpot';
 import FtpTest from './pages/guides/FtpTest';
+import PolarizedVsPyramidal from './pages/guides/PolarizedVsPyramidal';
 import TrainingLoad from './pages/guides/TrainingLoad';
 import Cadence from './pages/guides/Cadence';
 import ClimbPacing from './pages/guides/ClimbPacing';
@@ -65,6 +66,7 @@ export const PUBLIC_COMPONENTS: Record<string, React.ComponentType> = {
  '/guides/heart-rate-zones/': HeartRateZones,
  '/guides/sweet-spot-training/': SweetSpot,
  '/guides/ftp-test/': FtpTest,
+ '/guides/polarized-vs-pyramidal-training/': PolarizedVsPyramidal,
  '/guides/training-load-fitness-fatigue/': TrainingLoad,
  '/guides/cycling-cadence/': Cadence,
  '/guides/pacing-a-climb/': ClimbPacing,

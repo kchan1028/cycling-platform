@@ -219,8 +219,8 @@ const GUIDE_GROUPS = [
   intro: 'From a planned workout to a Garmin Edge and back: exporting it, Garmin Connect, the Garmin calendar, targets and FTP, riding intervals on real roads, and what to do when a workout doesn’t show up.',
   paths: [...GARMIN_SERIES.map(g => g.path), '/guides/fit-workout-files/']},
  {id: 'training', title: 'Structured training',
-  intro: 'How structured training works: FTP and zones, heart rate zones, watts per kilogram, cadence, reading a workout, the main session types including sweet spot, training load and fatigue, and where recovery fits.',
-  paths: ['/guides/structured-training/', '/guides/ftp-and-power-zones/', '/guides/ftp-test/', '/guides/heart-rate-zones/', '/guides/watts-per-kilogram/', '/guides/cycling-cadence/', '/guides/read-a-structured-workout/', '/guides/endurance-threshold-vo2/', '/guides/sweet-spot-training/', '/guides/training-load-fitness-fatigue/', '/guides/recovery-in-training-plans/']},
+  intro: 'How structured training works: FTP and zones, heart rate zones, watts per kilogram, cadence, reading a workout, the main session types including sweet spot, how to split intensity across a week, training load and fatigue, and where recovery fits.',
+  paths: ['/guides/structured-training/', '/guides/ftp-and-power-zones/', '/guides/ftp-test/', '/guides/heart-rate-zones/', '/guides/watts-per-kilogram/', '/guides/cycling-cadence/', '/guides/read-a-structured-workout/', '/guides/endurance-threshold-vo2/', '/guides/sweet-spot-training/', '/guides/polarized-vs-pyramidal-training/', '/guides/training-load-fitness-fatigue/', '/guides/recovery-in-training-plans/']},
  {id: 'racing', title: 'Racing', intro: 'Race formats, pacing climbs and preparing for specific races.',
   paths: ['/guides/berkeley-omnium/', '/guides/road-race-vs-criterium/', '/guides/pacing-a-climb/']},
 ];
