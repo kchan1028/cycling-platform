@@ -31,6 +31,7 @@ export default function HeartRateZones() {
     {id: 'faq', label: 'Questions'},
    ]}
    tools={[
+    {to: '/tools/heart-rate-zones/', label: 'Heart rate zone calculator'},
     {to: '/tools/workout-builder/', label: 'Build a heart-rate workout'},
     {to: '/tools/power-zones/', label: 'Power zone calculator'},
    ]}

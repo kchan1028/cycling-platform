@@ -182,7 +182,7 @@ function IndexPage({path, lede, children}: {path: string; lede: string; children
 
 export function ToolsIndex() {
  return (
-  <IndexPage path="/tools/" lede="Three free tools built on the same zones and workout model as the SurgeIQ Lab app. All work without an account or a subscription.">
+  <IndexPage path="/tools/" lede="Free cycling calculators and a workout builder, built on the same zones and workout model as the SurgeIQ Lab app. All work without an account or a subscription.">
    <div className="next">
     <Link to="/tools/workout-builder/" data-track="related_resource_selected">
      <strong>Structured workout builder</strong>
@@ -195,6 +195,10 @@ export function ToolsIndex() {
     <Link to="/tools/climb-calculator/" data-track="related_resource_selected">
      <strong>Climb calculator</strong>
      <span>Estimate your time up a climb from your power and weight, or the power a target time needs, with speed, VAM, W/kg and where your watts go.</span>
+    </Link>
+    <Link to="/tools/heart-rate-zones/" data-track="related_resource_selected">
+     <strong>Heart rate zone calculator</strong>
+     <span>Enter your threshold or maximum heart rate to get your cycling zones in bpm, using Friel’s LTHR zones, max-HR bands or heart rate reserve.</span>
     </Link>
    </div>
    <p className="muted small" style={{marginTop: 24}}>We only publish tools that do something useful. More will follow as the product supports them.</p>

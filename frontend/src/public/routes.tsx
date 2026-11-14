@@ -7,6 +7,7 @@ import AccountsPage from './pages/Accounts';
 import PowerZones from './pages/tools/PowerZones';
 import WorkoutBuilder from './pages/tools/WorkoutBuilder';
 import ClimbCalculator from './pages/tools/ClimbCalculator';
+import HeartRateZoneCalculator from './pages/tools/HeartRateZoneCalculator';
 import StructuredTraining from './pages/guides/StructuredTraining';
 import FtpAndZones from './pages/guides/FtpAndZones';
 import ReadWorkout from './pages/guides/ReadWorkout';
@@ -41,6 +42,7 @@ export const PUBLIC_COMPONENTS: Record<string, React.ComponentType> = {
  '/tools/power-zones/': PowerZones,
  '/tools/workout-builder/': WorkoutBuilder,
  '/tools/climb-calculator/': ClimbCalculator,
+ '/tools/heart-rate-zones/': HeartRateZoneCalculator,
  '/guides/': GuidesIndex,
  '/guides/structured-training/': StructuredTraining,
  '/guides/ftp-and-power-zones/': FtpAndZones,
