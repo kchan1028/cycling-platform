@@ -4,50 +4,75 @@ import {AdSlot, NextSteps, PageHead, PublicLayout, WorkoutFigure, ZoneScale} fro
 import {track} from '../../analytics';
 import {pageMeta} from '../../site';
 import {EXAMPLES, POWER_ZONES} from '../../training-data';
+import {FTP_TESTS, ftpFrom} from '../../ftpTest';
 
 const meta = pageMeta('/tools/power-zones/');
 
 export default function PowerZones() {
+ const [mode, setMode] = useState<'ftp' | 'test'>('ftp');
+ const [testKey, setTestKey] = useState<typeof FTP_TESTS[number]['key']>('twenty');
+ const [testText, setTestText] = useState('');
  const [ftpText, setFtpText] = useState('');
  const [weightText, setWeightText] = useState('');
  const started = useRef(false);
  const completed = useRef(false);
 
- const ftp = Number(ftpText);
+ const test = FTP_TESTS.find(t => t.key === testKey)!;
+ const testPower = Number(testText);
+ const testValid = testText.trim() !== '' && Number.isFinite(testPower) && testPower >= 60 && testPower <= 1500;
+ const ftp = mode === 'test' ? (testValid ? ftpFrom(testPower, test.factor) : NaN) : Number(ftpText);
  const weight = Number(weightText);
  const valid = Number.isFinite(ftp) && ftp >= 50 && ftp <= 700;
  const wkg = valid && weight >= 30 && weight <= 200 ? ftp / weight : null;
 
- const onFtp = (value: string) => {
-  setFtpText(value);
+ const note = (n: number) => {
   if (!started.current) { started.current = true; track('calculator_started', {tool: 'power_zones'}); }
-  const n = Number(value);
   if (!completed.current && n >= 50 && n <= 700) { completed.current = true; track('calculator_completed', {tool: 'power_zones'}); }
  };
+ const onFtp = (value: string) => { setFtpText(value); note(Number(value)); };
+ const onTest = (value: string) => { setTestText(value); const n = Number(value); note(n >= 60 && n <= 1500 ? ftpFrom(n, test.factor) : NaN); };
 
  return (
   <PublicLayout meta={meta}>
-   <PageHead meta={meta} lede="Enter your FTP to see your six power zones in watts — free, with no signup or subscription. The zones match the ones SurgeIQ Lab uses in the app."/>
+   <PageHead meta={meta} lede="Enter your FTP, or the result of a 20-minute, ramp or 8-minute test, to see your six power zones in watts. Free, with no signup or subscription; the zones match the ones SurgeIQ Lab uses in the app."/>
    <div className="wrap tool">
     <form onSubmit={e => e.preventDefault()} aria-label="Power zone calculator">
-     <div className="field">
-      <label htmlFor="ftp">Your FTP (watts)</label>
-      <input id="ftp" inputMode="numeric" type="number" min={50} max={700} placeholder="e.g. 250" value={ftpText} onChange={e => onFtp(e.target.value)}/>
-      <small>Not sure? See <Link to="/guides/ftp-test/">how to test your FTP</Link>.</small>
+     <div className="chips" role="group" aria-label="Start from">
+      <button type="button" className="chip" aria-pressed={mode === 'ftp'} onClick={() => setMode('ftp')}>I know my FTP</button>
+      <button type="button" className="chip" aria-pressed={mode === 'test'} onClick={() => setMode('test')}>From a test result</button>
      </div>
+     {mode === 'ftp' ? (
+      <div className="field">
+       <label htmlFor="ftp">Your FTP (watts)</label>
+       <input id="ftp" inputMode="numeric" type="number" min={50} max={700} placeholder="e.g. 250" value={ftpText} onChange={e => onFtp(e.target.value)}/>
+       <small>Not sure? See <Link to="/guides/ftp-test/">how to test your FTP</Link>.</small>
+      </div>
+     ) : (
+      <>
+       <div className="chips" role="group" aria-label="Which test?">
+        {FTP_TESTS.map(t => <button key={t.key} type="button" className="chip" aria-pressed={testKey === t.key} onClick={() => setTestKey(t.key)}>{t.name}</button>)}
+       </div>
+       <div className="field">
+        <label htmlFor="test">Your {test.basis} (watts)</label>
+        <input id="test" inputMode="numeric" type="number" min={60} max={1500} placeholder={`e.g. ${test.tested}`} value={testText} onChange={e => onTest(e.target.value)}/>
+        <small>FTP is {Math.round(test.factor * 100)}% of this. <Link to="/guides/ftp-test/">How each test works</Link>.</small>
+       </div>
+      </>
+     )}
      <div className="field">
       <label htmlFor="weight">Body weight (kg, optional)</label>
       <input id="weight" inputMode="decimal" type="number" min={30} max={200} placeholder="e.g. 72" value={weightText} onChange={e => setWeightText(e.target.value)}/>
       <small>Only used to show watts per kilogram. Nothing you enter is sent or stored.</small>
      </div>
-     {ftpText && !valid && <p role="alert" style={{color: '#ffb84d'}}>Enter an FTP between 50 and 700 W.</p>}
+     {mode === 'ftp' && ftpText && !valid && <p role="alert" style={{color: '#ffb84d'}}>Enter an FTP between 50 and 700 W.</p>}
+     {mode === 'test' && testText && !valid && <p role="alert" style={{color: '#ffb84d'}}>Enter a test power that gives an FTP between 50 and 700 W.</p>}
     </form>
 
     <div className="result" aria-live="polite">
      {valid ? (
       <>
        <div className="stat-row">
-        <div><span>FTP</span><strong>{ftp} W</strong></div>
+        <div><span>FTP</span><strong>{ftp} W</strong>{mode === 'test' && <small className="muted num">{testPower} W × {test.factor.toFixed(2)}</small>}</div>
         {wkg && <div><span>Watts per kg</span><strong>{wkg.toFixed(2)}</strong></div>}
        </div>
        <ZoneScale ftp={ftp}/>
@@ -110,7 +135,8 @@ export default function PowerZones() {
      <p>
       Boundaries are 55, 75, 90, 105, 120 and 150% of FTP, following Allen and Coggan’s power levels (<em>Training and Racing with a
       Power Meter</em>) as implemented in SurgeIQ Lab. The app shows six zones and does not display a separate neuromuscular level.
-      Watts are rounded to the nearest whole number.
+      Watts are rounded to the nearest whole number. From a test result, FTP is 95% of 20-minute average power, 75% of the best minute of a
+      ramp test, or 90% of the higher 8-minute effort, as explained in <Link to="/guides/ftp-test/">how to test your FTP</Link>.
      </p>
 
      <NextSteps items={[
