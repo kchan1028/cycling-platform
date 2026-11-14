@@ -39,6 +39,7 @@ const SWEET_SPOT_PUBLISHED = '2026-11-12';
 const LOAD_PUBLISHED = '2026-11-12';
 const CADENCE_PUBLISHED = '2026-11-12';
 const PACING_PUBLISHED = '2026-11-12';
+const TOOLS_PUBLISHED = '2026-11-13';
 const FTP_TEST_PUBLISHED = '2026-11-13';
 
 const crumb = (label: string, path: string) => ({label, path});
@@ -213,7 +214,7 @@ export const PAGES: PageMeta[] = [
  // Only a few tools so far: a navigation page, not a destination. Index once it offers more.
  {path: '/tools/', kind: 'hub', sitemap: false, noindex: true, crumbs: [TOOLS],
   title: 'Cycling Training Tools',
-  description: 'Free cycling training tools with no signup or subscription: a power-zone calculator, a climb calculator and a workout builder that exports FIT files.'},
+  description: 'Free cycling training tools with no signup or subscription: power and heart rate zone calculators, a climb calculator and a workout builder that exports FIT files.'},
  {path: '/tools/power-zones/', kind: 'tool', sitemap: true, crumbs: [TOOLS, crumb('Power zone calculator', '/tools/power-zones/')],
   published: PUBLISHED, updated: PUBLISHED,
   title: 'Free Cycling Power Zone Calculator (FTP Zones)',
@@ -227,6 +228,11 @@ export const PAGES: PageMeta[] = [
   published: PUBLISHED, updated: PUBLISHED,
   title: 'Free Cycling Climb Calculator: Time, Power, VAM & W/kg',
   description: 'Estimate how long a climb takes at your power, or the watts you need for a target time. Free, no signup: speed, VAM, W/kg and where your power goes.'},
+
+ {path: '/tools/heart-rate-zones/', kind: 'tool', sitemap: true, crumbs: [TOOLS, crumb('Heart rate zone calculator', '/tools/heart-rate-zones/')],
+  published: TOOLS_PUBLISHED, updated: TOOLS_PUBLISHED,
+  title: "Free Cycling Heart Rate Zone Calculator (LTHR or Max HR)",
+  description: "Free, no signup: get your cycling heart rate zones in bpm from threshold heart rate (LTHR), maximum heart rate or heart rate reserve, and how to use them."},
 
  {path: '/guides/', kind: 'hub', sitemap: true, crumbs: [GUIDES],
   title: 'Cycling Training Guides',

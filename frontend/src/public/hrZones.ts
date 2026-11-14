@@ -54,3 +54,12 @@ export function enduranceInBpm(): CanonicalStructure {
   step('cooldown', 10, 0, z2.low!, 'Cooldown'),
  ]};
 }
+
+// Calculator helpers: the same three systems for any rider's numbers.
+// Friel's names for his cycling zones (TrainingPeaks quick guide).
+export const FRIEL_NAMES: Record<string, string> = {
+ '1': 'Recovery', '2': 'Aerobic', '3': 'Tempo', '4': 'Sub-threshold', '5a': 'Super-threshold', '5b': 'Aerobic capacity', '5c': 'Anaerobic capacity',
+};
+// Plain descriptions for the five 50–100% bands (max HR or heart rate reserve).
+export const FIVE_ZONE_NAMES = ['Very easy', 'Easy', 'Moderate', 'Hard', 'Maximum'];
+export const reserve = (maxHr: number, restHr: number) => GARMIN_MAX.map(z => ({zone: z.zone, low: karvonen(z.low, maxHr, restHr), high: karvonen(z.high, maxHr, restHr)}));
