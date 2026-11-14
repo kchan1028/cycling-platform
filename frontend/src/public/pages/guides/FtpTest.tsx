@@ -207,7 +207,7 @@ export default function FtpTest() {
    </section>
 
    <NextSteps items={[
-    {to: '/tools/power-zones/', label: 'Power zone calculator', why: 'Turn your new FTP into zones in watts.', event: 'guide_to_tool'},
+    {to: '/tools/power-zones/', label: 'Power zone calculator', why: 'Enter your test result to get FTP and zones in watts.', event: 'guide_to_tool'},
     {to: '/tools/workout-builder/', label: 'Workout builder', why: 'Build the test and download it as a FIT file.', event: 'guide_to_tool'},
     {to: '/guides/ftp-and-power-zones/', label: 'FTP and power zones', why: 'What FTP is and how zones follow from it.'},
    ]}/>
