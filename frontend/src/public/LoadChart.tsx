@@ -13,11 +13,17 @@ const DAYS = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
 const M = {left: 34, right: 16, top: 10};
 const TOP_H = 190, GAP = 34, FORM_H = 96, AXIS_H = 24;
 const HEIGHT = M.top + TOP_H + GAP + FORM_H + AXIS_H;
-const LOAD_MAX = 100;
 const signed = (v: number) => (v > 0 ? '+' : v < 0 ? '−' : '') + Math.abs(Math.round(v));
 
-export default function LoadChart() {
- const days = useMemo(exampleTrainingBlock, []);
+const EXAMPLE_CAPTION = 'An example rider, not real data: three 4-week blocks in which sessions grow about 10% a week, each followed by an easy week. Daily load comes from the example workouts’ load estimates; fitness and fatigue are the same 42- and 7-day weighted averages the app uses.';
+
+// Defaults to the guide's example block; the training load planner passes its own days.
+export default function LoadChart({days: given, caption = EXAMPLE_CAPTION, label}: {days?: ExampleDay[]; caption?: React.ReactNode; label?: string} = {}) {
+ const example = useMemo(exampleTrainingBlock, []);
+ const days = given ?? example;
+ const weeks = Math.ceil(days.length / 7);
+ const LOAD_MAX = Math.max(100, Math.ceil(Math.max(...days.map(d => Math.max(d.load, d.fitness, d.fatigue))) / 40) * 40);   // ticks land on multiples of 10
+ const ticks = [0, .25, .5, .75, 1].map(f => Math.round(LOAD_MAX * f));
  const wrap = useRef<HTMLDivElement>(null);
  const [width, setWidth] = useState(720);
  const [active, setActive] = useState<number | null>(null);
@@ -43,7 +49,7 @@ export default function LoadChart() {
   const h = v / LOAD_MAX * TOP_H, r = Math.min(barW / 2, 4, h), x0 = x(i) - barW / 2, base = M.top + TOP_H;
   return `M${x0},${base}V${base - h + r}Q${x0},${base - h} ${x0 + r},${base - h}H${x0 + barW - r}Q${x0 + barW},${base - h} ${x0 + barW},${base - h + r}V${base}Z`;
  };
- const weekStep = plotW < 420 ? 2 : 1;
+ const weekStep = Math.max(1, Math.ceil(weeks * 48 / plotW));
  // Direct labels sit where the two lines are furthest apart, so they never collide.
  const apart = days.reduce((best, day, i) => day.fatigue - day.fitness > days[best].fatigue - days[best].fitness ? i : best, 0);
  const fitnessRange = [Math.round(days[0].fitness), Math.round(Math.max(...days.map(day => day.fitness)))];
@@ -72,8 +78,8 @@ export default function LoadChart() {
    <div ref={wrap} className="chart-wrap" onPointerMove={e => pick(e.clientX)} onPointerLeave={() => setActive(null)}>
     <svg width="100%" height={HEIGHT} viewBox={`0 0 ${width} ${HEIGHT}`} role="img" tabIndex={0} onKeyDown={onKey}
      onFocus={() => setActive(a => a ?? n - 1)} onBlur={() => setActive(null)}
-     aria-label={`Example 12-week training block. Fitness rises from ${fitnessRange[0]} to ${fitnessRange[1]}. Fatigue climbs in each build week and drops in each easy week; form turns positive in the easy weeks. Use the left and right arrow keys to read each day; the table below lists the weekly values.`}>
-     {[0, 25, 50, 75, 100].map(v => (
+     aria-label={label ?? `Example 12-week training block. Fitness rises from ${fitnessRange[0]} to ${fitnessRange[1]}. Fatigue climbs in each build week and drops in each easy week; form turns positive in the easy weeks. Use the left and right arrow keys to read each day; the table below lists the weekly values.`}>
+     {ticks.map(v => (
       <g key={v}>
        <line x1={M.left} x2={width - M.right} y1={yTop(v)} y2={yTop(v)} stroke={C.grid}/>
        <text x={M.left - 8} y={yTop(v) + 4} textAnchor="end" fill={C.axis} fontSize="11">{v}</text>
@@ -98,7 +104,7 @@ export default function LoadChart() {
      <path d={`${line('form', yForm)}L${x(n - 1)},${yForm(0)}L${x(0)},${yForm(0)}Z`} fill={C.form} fillOpacity=".12"/>
      <path d={line('form', yForm)} fill="none" stroke={C.form} strokeWidth="2" strokeLinejoin="round" strokeLinecap="round"/>
 
-     {Array.from({length: 12}, (_, w) => w).filter(w => w % weekStep === 0).map(w => (
+     {Array.from({length: weeks}, (_, w) => w).filter(w => w % weekStep === 0).map(w => (
       <text key={w} x={x(w * 7)} y={HEIGHT - 6} fill={C.axis} fontSize="11">{`Wk ${w + 1}`}</text>
      ))}
 
@@ -119,18 +125,15 @@ export default function LoadChart() {
      </div>
     )}
    </div>
-   <figcaption>
-    An example rider, not real data: three 4-week blocks in which sessions grow about 10% a week, each followed by an easy week. Daily load
-    comes from the example workouts’ load estimates; fitness and fatigue are the same 42- and 7-day weighted averages the app uses.
-   </figcaption>
+   <figcaption>{caption}</figcaption>
    <details className="chart-table">
     <summary>Show the weekly numbers</summary>
     <div className="table-scroll">
      <table>
       <thead><tr><th>Week</th><th>Weekly load</th><th>Fitness</th><th>Fatigue</th><th>Form</th></tr></thead>
       <tbody>
-       {Array.from({length: 12}, (_, w) => {
-        const week = days.slice(w * 7, w * 7 + 7), end = week[6];
+       {Array.from({length: weeks}, (_, w) => {
+        const week = days.slice(w * 7, w * 7 + 7), end = week[week.length - 1];
         return <tr key={w}><td>{w + 1}</td><td>{week.reduce((a, b) => a + b.load, 0)}</td><td>{Math.round(end.fitness)}</td><td>{Math.round(end.fatigue)}</td><td>{signed(end.form)}</td></tr>;
        })}
       </tbody>
