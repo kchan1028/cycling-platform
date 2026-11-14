@@ -190,7 +190,7 @@ export function AdSlot({slot}: {slot: string}) {
 function Footer() {
  const columns = [
   {title: 'Learn', links: [['/training/', 'Structured training'], ['/cycling/', 'Cycling training'], ['/guides/', 'All guides'], ['/guides/fit-workout-files/', 'FIT workout files']]},
-  {title: 'Tools', links: [['/tools/power-zones/', 'Power zone calculator'], ['/tools/climb-calculator/', 'Climb calculator'], ['/tools/workout-builder/', 'Workout builder'], ['/tools/heart-rate-zones/', 'Heart rate zone calculator'], ['/tools/', 'All tools']]},
+  {title: 'Tools', links: [['/tools/power-zones/', 'Power zone calculator'], ['/tools/climb-calculator/', 'Climb calculator'], ['/tools/workout-builder/', 'Workout builder'], ['/tools/heart-rate-zones/', 'Heart rate zone calculator'], ['/tools/gear-calculator/', 'Gear calculator'], ['/tools/', 'All tools']]},
   {title: 'Product', links: [['/athletes/', 'For athletes'], ['/coaches/', 'For coaches'], ['/accounts/', 'Free accounts, coming soon'], ...(accountsEnabled() ? [['/today', 'Log in']] : [])]},
   {title: 'Racing', links: [['/guides/berkeley-omnium/', 'Racing the Berkeley Omnium'], ['/guides/road-race-vs-criterium/', 'Road race vs criterium'], ['https://berkeleyomnium.com', 'Berkeley Omnium']]},
   {title: 'Company', links: [['/about/', 'About'], ['/contact/', 'Contact'], ['/privacy/', 'Privacy'], ['/health-data-privacy/', 'Health data privacy'], ['/accessibility/', 'Accessibility'], ['/terms/', 'Terms']]},
