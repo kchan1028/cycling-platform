@@ -175,7 +175,7 @@ function IndexPage({path, lede, children}: {path: string; lede: string; children
  return (
   <PublicLayout meta={meta}>
    <PageHead meta={meta} lede={lede}/>
-   <div className="wrap" style={{padding: '12px 0 64px'}}>{children}</div>
+   <div className="wrap" style={{paddingBlock: '12px 64px'}}>{children}</div>
   </PublicLayout>
  );
 }
@@ -221,7 +221,7 @@ export function GuidesIndex() {
  return (
   <IndexPage path="/guides/" lede="In-depth guides to structured cycling training and to getting your workouts onto a bike computer, each linked to the tools that put it into practice.">
    {groups.map(group => (
-    <section key={group.id} aria-labelledby={`group-${group.id}`} style={{marginBottom: 36}}>
+    <section key={group.id} aria-labelledby={`group-${group.id}`} className="hub-group">
      <h2 id={`group-${group.id}`}>{group.title}</h2>
      {group.intro && <p className="muted" style={{maxWidth: 760}}>{group.intro}</p>}
      <div className="next">

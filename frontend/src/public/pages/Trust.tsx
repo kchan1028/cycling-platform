@@ -12,7 +12,7 @@ function TrustPage({path, lede, children}: {path: string; lede: string; children
  return (
   <PublicLayout meta={meta}>
    <PageHead meta={meta} lede={lede}/>
-   <div className="wrap" style={{padding: '28px 0 72px'}}><div className="prose">{children}</div></div>
+   <div className="wrap" style={{paddingBlock: '28px 72px'}}><div className="prose">{children}</div></div>
   </PublicLayout>
  );
 }

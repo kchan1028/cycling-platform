@@ -137,11 +137,20 @@
 .pub .split-legend i{width:10px;height:10px;border-radius:2px;flex:none}
 
 /* Next steps: intentional continuation links */
-.pub .next{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:0;border-top:1px solid var(--line);margin-top:8px}
-.pub .next a{display:block;padding:16px 18px 18px 0;text-decoration:none;border-bottom:1px solid var(--line)}
-.pub .next a strong{display:block;color:var(--text);font-size:1rem}
-.pub .next a span{color:var(--muted);font-size:.9rem}
+.pub .next{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,280px),1fr));gap:12px;margin-top:16px}
+.pub .next a{display:block;padding:16px 18px 18px;text-decoration:none;background:var(--panel);border:1px solid var(--line);border-radius:12px;transition:border-color .15s}
+.pub .next a strong{display:block;color:var(--text);font-size:1rem;line-height:1.35;margin-bottom:6px}
+.pub .next a span{color:var(--muted);font-size:.9rem;line-height:1.5}
+.pub .next a:hover{border-color:var(--green)}
 .pub .next a:hover strong{color:var(--green)}
+.pub .next a:focus-visible{outline:2px solid var(--green);outline-offset:2px}
+
+/* Hub index groups */
+.pub .hub-group{padding-block:32px 8px}
+.pub .hub-group + .hub-group{border-top:1px solid var(--line);margin-top:32px}
+.pub .hub-group > p{max-width:68ch;margin-top:8px}
+/* Long hub lists: keep each card to three lines of description (full text stays in the DOM) */
+.pub .hub-group .next a span{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:3;line-clamp:3;overflow:hidden}
 
 /* Definition list (plain-language explanations of a chart's numbers) */
 .pub .defs{margin:0;display:grid;gap:14px}
