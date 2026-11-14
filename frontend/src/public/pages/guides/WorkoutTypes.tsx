@@ -90,7 +90,10 @@ export default function WorkoutTypes() {
      </tbody>
     </table>
    </div>
-   <p>This is an illustration of the principle, not a plan to follow; the right mix depends on your goal, history and available time.</p>
+   <p>
+    This is an illustration of the principle, not a plan to follow; the right mix depends on your goal, history and available time.
+    <Link to="/guides/polarized-vs-pyramidal-training/"> Polarized vs pyramidal training</Link> compares the two common ways to split a week’s intensity.
+   </p>
 
    <h2 id="mistakes">Common mistakes</h2>
    <ul>

@@ -105,8 +105,8 @@ export default function HeartRateZones() {
    <p>
     The two systems don’t line up. Friel’s zone 2, meant for endurance riding, is {range(z2.low, z2.high)} bpm for this rider; Garmin’s zone 2
     is {range(g[1].low, g[1].high)} bpm, which Friel’s table would put in zone 1. A third method, heart rate reserve (Karvonen), takes resting
-    heart rate into account: 60–70% of reserve is {karvonen(60)}–{karvonen(70)} bpm. Put “zone 2” from each side by side and the spread is
-    clear:
+    heart rate into account: 60–70% of reserve is {karvonen(60)}–{karvonen(70)} bpm. (Zone 2 here is not the moderate zone 2 of the three-zone model used in <Link to="/guides/polarized-vs-pyramidal-training/">polarized and pyramidal
+    training</Link>.) Put “zone 2” from each side by side and the spread is clear:
    </p>
    <ZoneTwoChart/>
    <p>

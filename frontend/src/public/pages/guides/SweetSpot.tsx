@@ -110,7 +110,8 @@ export default function SweetSpot() {
     </li>
     <li>
      It doesn’t train the top end. Short climbs, attacks and sprints need harder work above threshold, which sweet spot never reaches. Some coaches
-     argue that riders who do mostly sweet spot eventually plateau and need a change of stimulus.
+     argue that riders who do mostly sweet spot eventually plateau and need a change of stimulus;
+     see <Link to="/guides/polarized-vs-pyramidal-training/">polarized vs pyramidal training</Link> for how the two approaches compare.
     </li>
     <li>
      It still causes fatigue. Several sweet spot days in a row add up, and the moderate feel makes that easy to miss. Plan easier days and

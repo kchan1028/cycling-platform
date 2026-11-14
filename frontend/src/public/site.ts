@@ -41,6 +41,7 @@ const CADENCE_PUBLISHED = '2026-11-12';
 const PACING_PUBLISHED = '2026-11-12';
 const TOOLS_PUBLISHED = '2026-11-13';
 const FTP_TEST_PUBLISHED = '2026-11-13';
+const TID_PUBLISHED = '2026-11-14';
 
 const crumb = (label: string, path: string) => ({label, path});
 const TRAINING = crumb('Training', '/training/');
@@ -149,6 +150,15 @@ const HR_FAQ = [
 ];
 
 // Plain text: follow-up questions the sweet spot guide's body doesn't answer outright.
+const TID_FAQ = [
+ {q: 'Is zone 2 training the same as polarized training?',
+  a: 'No. In cycling, “zone 2” usually means an endurance ride in a five- or six-zone system, which falls in the easy zone 1 of the three-zone model. Polarized training uses a lot of easy riding like that, but it also includes hard interval sessions. Long easy rides on their own are endurance training.'},
+ {q: 'Is riding at tempo or sweet spot a waste of time?',
+  a: 'No. Moderate work is the middle layer of a pyramidal plan, and both pyramidal and polarized distributions have produced improvements in studies. The usual problem is easy rides that drift into tempo every day and leave too little energy for the planned hard work.'},
+ {q: 'Can I follow a polarized or pyramidal plan with heart rate instead of power?',
+  a: 'Yes. The three zones are defined by physiological thresholds, so they can be set with heart rate as well as power. Expect heart rate to show fewer hard minutes during short intervals, because it rises more slowly than power.'},
+];
+
 const FTP_TEST_FAQ = [
  {q: 'Can I estimate FTP without doing a test?',
   a: 'Yes, roughly. A hard, steady effort of 20 minutes or more from a recent race or ride gives a usable estimate with the same 95% factor, as long as you rode it all-out and evenly. Some bike computers and apps also estimate FTP from ride data. Those estimates are convenient but less controlled than a dedicated test.'},
@@ -255,6 +265,10 @@ export const PAGES: PageMeta[] = [
   published: PUBLISHED, updated: PUBLISHED,
   title: 'Cycling FTP and Power Zones Explained',
   description: 'What functional threshold power (FTP) is, how it is commonly estimated, how power zones are derived from it, and the limits of zone-based training.'},
+ {path: '/guides/polarized-vs-pyramidal-training/', kind: 'article', sitemap: true, crumbs: [GUIDES, crumb('Polarized vs pyramidal', '/guides/polarized-vs-pyramidal-training/')],
+  published: TID_PUBLISHED, updated: TID_PUBLISHED, faq: TID_FAQ,
+  title: 'Polarized vs Pyramidal Training: Splitting Intensity',
+  description: 'Polarized and pyramidal training both keep most riding easy; they differ in where the hard work goes. What the research shows and how to split your week.'},
  {path: '/guides/ftp-test/', kind: 'article', sitemap: true, crumbs: [GUIDES, crumb('FTP test', '/guides/ftp-test/')],
   published: FTP_TEST_PUBLISHED, updated: FTP_TEST_PUBLISHED, faq: FTP_TEST_FAQ,
   title: 'How to Test Your FTP: 20-Minute, Ramp and 8-Minute',
