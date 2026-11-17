@@ -1,6 +1,6 @@
-// Product-learning events for the public site. There is no analytics
-// provider in this project yet: events go to window.gtag only if a provider
-// is added later, and are otherwise no-ops. Nothing is stored locally.
+// Product-learning events for the public site. Events go to Google Analytics
+// through window.gtag, which prerender.mjs adds to public pages when
+// VITE_GA_MEASUREMENT_ID is set; otherwise they are no-ops. Nothing is stored locally.
 export type PublicEvent =
  | 'calculator_started' | 'calculator_completed' | 'workout_example_viewed'
  | 'guide_to_tool' | 'tool_to_signup' | 'fit_info_viewed' | 'training_plan_cta'

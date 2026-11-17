@@ -21,6 +21,26 @@ const {render, PAGES} = await import(pathToFileURL(join(root, 'dist-ssr', 'entry
 const template = readFileSync(join(dist, 'index.html'), 'utf8');
 const SEO_BLOCK = /<!--seo-->[\s\S]*?<!--\/seo-->/;
 
+// Google Analytics 4, public pages only: app.html never gets it, and moving from
+// the public site into the app is a full page load, so app routes aren't tracked.
+// Consent Mode v2: analytics cookies are denied by default in the EEA, UK and
+// Switzerland (GA sends cookieless pings) and for browsers sending Global Privacy
+// Control; granted elsewhere. Ad storage stays denied everywhere.
+const GA_ID = process.env.VITE_GA_MEASUREMENT_ID || '';
+if (GA_ID && !/^G-[A-Z0-9]{4,}$/.test(GA_ID)) throw new Error(`[prerender] VITE_GA_MEASUREMENT_ID looks wrong: ${GA_ID}`);
+const CONSENT_REGIONS = ['AT','BE','BG','HR','CY','CZ','DK','EE','FI','FR','DE','GR','HU','IE','IT','LV','LT','LU','MT','NL','PL','PT','RO','SK','SI','ES','SE','IS','LI','NO','GB','CH'];
+const GA_TAG = GA_ID ? `
+    <script>
+      window.dataLayer = window.dataLayer || [];
+      function gtag(){dataLayer.push(arguments);}
+      var ads = {ad_storage: 'denied', ad_user_data: 'denied', ad_personalization: 'denied'};
+      gtag('consent', 'default', Object.assign({analytics_storage: 'denied', region: ${JSON.stringify(CONSENT_REGIONS)}}, ads));
+      gtag('consent', 'default', Object.assign({analytics_storage: navigator.globalPrivacyControl ? 'denied' : 'granted'}, ads));
+      gtag('js', new Date());
+      gtag('config', '${GA_ID}');
+    </script>
+    <script async src="https://www.googletagmanager.com/gtag/js?id=${GA_ID}"></script>` : '';
+
 // App shell: never indexed, never pre-rendered.
 writeFileSync(join(dist, 'app.html'), template.replace(SEO_BLOCK,
  '<title>SurgeIQ Lab</title>\n    <meta name="robots" content="noindex, nofollow">'));
@@ -33,7 +53,7 @@ for (const page of PAGES) {
  if (page.path === '/contact/' && html.includes('data-contact-missing') && !site.includes('localhost') && process.env.ALLOW_NO_CONTACT_EMAIL !== '1') {
   throw new Error('[prerender] VITE_CONTACT_EMAIL is not set. Set it in frontend/.env before a production build.');
  }
- const out = template.replace(SEO_BLOCK, head).replace('<!--app-->', html);
+ const out = template.replace(SEO_BLOCK, head + GA_TAG).replace('<!--app-->', html);
  const file = page.path === '/' ? join(dist, 'index.html') : join(dist, page.path, 'index.html');
  mkdirSync(dirname(file), {recursive: true});
  writeFileSync(file, out);
@@ -47,4 +67,4 @@ writeFileSync(join(dist, 'sitemap.xml'),
 // App screens carry noindex themselves; robots.txt only keeps crawlers out of the API.
 writeFileSync(join(dist, 'robots.txt'), `User-agent: *\nAllow: /\nDisallow: /api/\n\nSitemap: ${site}/sitemap.xml\n`);
 
-console.log(`[prerender] ${PAGES.length} public pages, sitemap with ${urls.length} URLs, app.html shell.`);
+console.log(`[prerender] ${PAGES.length} public pages, sitemap with ${urls.length} URLs, app.html shell${GA_ID ? `, Google Analytics ${GA_ID} on public pages` : ', no analytics'}.`);
