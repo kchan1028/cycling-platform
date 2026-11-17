@@ -57,7 +57,8 @@ export default function Recovery() {
    <p>
     Many plans build load for a few weeks and then include a lighter week with less volume and fewer hard sessions, before building again.
     The exact rhythm varies by rider and coach; the principle is that load rises in steps with room to absorb it.
-    <Link to="/guides/training-load-fitness-fatigue/"> Training load, fitness and fatigue</Link> shows what an easy week does to the numbers.
+    <Link to="/guides/training-load-fitness-fatigue/"> Training load, fitness and fatigue</Link> shows what an easy week does to the numbers, and
+    <Link to="/guides/season-periodization/"> planning a season</Link> shows where lighter weeks fit around base, build and taper.
    </p>
 
    <h2 id="adjust">When to adjust</h2>

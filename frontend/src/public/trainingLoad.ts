@@ -33,7 +33,7 @@ export const INTENSITIES = [
  {value: 0.8, label: 'Several hard sessions a week'},
 ];
 // Which weekdays (0 = Monday) carry the rides, spread through the week.
-const RIDE_DAYS: Record<number, number[]> = {
+export const RIDE_DAYS: Record<number, number[]> = {
  2: [2, 5], 3: [1, 3, 5], 4: [1, 3, 5, 6], 5: [1, 2, 3, 5, 6], 6: [1, 2, 3, 4, 5, 6], 7: [0, 1, 2, 3, 4, 5, 6],
 };
 export const EASY_WEEK_SCALE = 0.6;
@@ -73,4 +73,39 @@ export function planSummary(p: PlanInput) {
  const lowest = ends.reduce((lo, d) => (d.form < lo.form ? d : lo), ends[0]);
  const startFitness = p.recentHours * loadPerHourAt(p.intensity) / 7;
  return {days, startFitness, endFitness: ends[ends.length - 1].fitness, lowestForm: lowest.form, lowestWeek: lowest.week, endForm: ends[ends.length - 1].form, hours: weeklyHours(p)};
+}
+
+// ---- Season example (periodization guide) ---------------------------------
+// A 16-week season for a rider on about 8 hours a week, five rides a week:
+// 8 weeks base, 6 weeks build, 2 weeks taper. Illustrative, not a plan.
+export const SEASON = {
+ hours: 8, rideDays: 5, recentHours: 6,
+ phases: [
+  {label: 'Base', from: 1, to: 8, intensity: 0.68},
+  {label: 'Build', from: 9, to: 14, intensity: 0.75},
+  {label: 'Taper', from: 15, to: 16, intensity: 0.75},
+ ],
+ taperCuts: [0.4, 0.6], // volume cut in the last two weeks (Bosquet et al. 2007: 41–60%)
+};
+
+// Hours per week: base grows 5% a build week with every 4th week easy; build holds
+// the base's top level (easy every 4th week); the taper cuts that level by 40% then 60%.
+export function seasonWeeks() {
+ const base = weeklyHours({weeks: 8, hours: SEASON.hours, intensity: 0.68, rideDays: SEASON.rideDays, growthPct: 5, easyEvery: 4, recentHours: SEASON.recentHours});
+ const top = Math.max(...base);
+ const build = Array.from({length: 6}, (_, w) => (w % 4 === 3 ? top * EASY_WEEK_SCALE : top));
+ const taper = SEASON.taperCuts.map(c => top * (1 - c));
+ const hours = [...base, ...build, ...taper];
+ return hours.map((h, i) => {
+  const phase = SEASON.phases.find(p => i + 1 >= p.from && i + 1 <= p.to)!;
+  return {week: i + 1, hours: h, phase: phase.label, intensity: phase.intensity};
+ });
+}
+
+export function seasonDays() {
+ const days = RIDE_DAYS[SEASON.rideDays];
+ const daily = seasonWeeks().flatMap(w => Array.from({length: 7}, (_, d) =>
+  days.includes(d) ? Math.round(w.hours / SEASON.rideDays * loadPerHourAt(w.intensity)) : 0));
+ const start = SEASON.recentHours * loadPerHourAt(0.68) / 7;
+ return loadModel(daily, start).map((point, i) => ({week: Math.floor(i / 7) + 1, day: i % 7, ...point}));
 }

@@ -158,7 +158,7 @@ export default function PolarizedVsPyramidal() {
     <li>With more hours, the extra time goes into easy volume, and two hard interval days a week becomes a sound polarized structure for a trained rider.</li>
     <li>
      Through a season, many plans run pyramidal in base and build phases, then shift towards polarized in the weeks before a target event,
-     the sequence that did best in the Filipas study.
+     the sequence that did best in the Filipas study. See <Link to="/guides/season-periodization/">planning a season</Link> for the phases.
     </li>
    </ul>
    <p>

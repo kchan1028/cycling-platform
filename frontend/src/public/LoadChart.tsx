@@ -18,7 +18,10 @@ const signed = (v: number) => (v > 0 ? '+' : v < 0 ? '−' : '') + Math.abs(Math
 const EXAMPLE_CAPTION = 'An example rider, not real data: three 4-week blocks in which sessions grow about 10% a week, each followed by an easy week. Daily load comes from the example workouts’ load estimates; fitness and fatigue are the same 42- and 7-day weighted averages the app uses.';
 
 // Defaults to the guide's example block; the training load planner passes its own days.
-export default function LoadChart({days: given, caption = EXAMPLE_CAPTION, label}: {days?: ExampleDay[]; caption?: React.ReactNode; label?: string} = {}) {
+// Optional shaded phases (weeks are 1-based and inclusive), e.g. base / build / taper.
+export interface ChartPhase {label: string; from: number; to: number}
+
+export default function LoadChart({days: given, caption = EXAMPLE_CAPTION, label, phases}: {days?: ExampleDay[]; caption?: React.ReactNode; label?: string; phases?: ChartPhase[]} = {}) {
  const example = useMemo(exampleTrainingBlock, []);
  const days = given ?? example;
  const weeks = Math.ceil(days.length / 7);
@@ -79,6 +82,13 @@ export default function LoadChart({days: given, caption = EXAMPLE_CAPTION, label
     <svg width="100%" height={HEIGHT} viewBox={`0 0 ${width} ${HEIGHT}`} role="img" tabIndex={0} onKeyDown={onKey}
      onFocus={() => setActive(a => a ?? n - 1)} onBlur={() => setActive(null)}
      aria-label={label ?? `Example 12-week training block. Fitness rises from ${fitnessRange[0]} to ${fitnessRange[1]}. Fatigue climbs in each build week and drops in each easy week; form turns positive in the easy weeks. Use the left and right arrow keys to read each day; the table below lists the weekly values.`}>
+     {phases?.map((p, i) => (
+      <g key={p.label}>
+       <rect x={x((p.from - 1) * 7) - plotW / n / 2} y={M.top} width={(p.to - p.from + 1) * 7 * plotW / n} height={TOP_H} fill={i % 2 ? '#141b27' : '#111823'}/>
+       <text x={x((p.from - 1) * 7) - plotW / n / 2 + 6} y={M.top + 14} fill={C.axis} fontSize="11" fontWeight="600">{p.label}</text>
+       {i > 0 && <line x1={x((p.from - 1) * 7) - plotW / n / 2} x2={x((p.from - 1) * 7) - plotW / n / 2} y1={M.top} y2={formTop + FORM_H} stroke="#3a4557" strokeDasharray="4 4"/>}
+      </g>
+     ))}
      {ticks.map(v => (
       <g key={v}>
        <line x1={M.left} x2={width - M.right} y1={yTop(v)} y2={yTop(v)} stroke={C.grid}/>
