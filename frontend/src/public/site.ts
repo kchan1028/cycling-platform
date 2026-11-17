@@ -42,6 +42,7 @@ const PACING_PUBLISHED = '2026-11-12';
 const TOOLS_PUBLISHED = '2026-11-13';
 const FTP_TEST_PUBLISHED = '2026-11-13';
 const TID_PUBLISHED = '2026-11-14';
+const SEASON_PUBLISHED = '2026-11-17';
 
 const crumb = (label: string, path: string) => ({label, path});
 const TRAINING = crumb('Training', '/training/');
@@ -150,6 +151,15 @@ const HR_FAQ = [
 ];
 
 // Plain text: follow-up questions the sweet spot guide's body doesn't answer outright.
+const SEASON_FAQ = [
+ {q: 'How do I plan a season with several races?',
+  a: 'Rank them. Many coaches give each race a priority: a full taper only for the one or two that matter most, a few easier days before the next tier, and no change at all for races used as training. Racing every weekend leaves little room for a long build, so most riders accept that only some races will be peaks.'},
+ {q: 'How long should a base phase be?',
+  a: 'As long as the time to the event allows after the build and taper. With 16 weeks to go, about half of it is a common split. A shorter base still works; it just limits how much the build can add.'},
+ {q: 'Should I taper for a short event like a criterium?',
+  a: 'Usually yes, often for a shorter time. A week of reduced volume with some race-pace efforts is a common approach for a short, intense race. The tapering studies behind the two-week guideline weren’t specific to criteriums, so treat the length as a starting point.'},
+];
+
 const TID_FAQ = [
  {q: 'Is zone 2 training the same as polarized training?',
   a: 'No. In cycling, “zone 2” usually means an endurance ride in a five- or six-zone system, which falls in the easy zone 1 of the three-zone model. Polarized training uses a lot of easy riding like that, but it also includes hard interval sessions. Long easy rides on their own are endurance training.'},
@@ -265,6 +275,10 @@ export const PAGES: PageMeta[] = [
   published: PUBLISHED, updated: PUBLISHED,
   title: 'Cycling FTP and Power Zones Explained',
   description: 'What functional threshold power (FTP) is, how it is commonly estimated, how power zones are derived from it, and the limits of zone-based training.'},
+ {path: '/guides/season-periodization/', kind: 'article', sitemap: true, crumbs: [GUIDES, crumb('Season periodization', '/guides/season-periodization/')],
+  published: SEASON_PUBLISHED, updated: SEASON_PUBLISHED, faq: SEASON_FAQ,
+  title: 'Cycling Periodization: Base, Build, Peak and Taper',
+  description: 'How to plan a cycling season backwards from your event: a base of easy volume, a build of race-specific work, and a two-week taper that keeps intensity.'},
  {path: '/guides/polarized-vs-pyramidal-training/', kind: 'article', sitemap: true, crumbs: [GUIDES, crumb('Polarized vs pyramidal', '/guides/polarized-vs-pyramidal-training/')],
   published: TID_PUBLISHED, updated: TID_PUBLISHED, faq: TID_FAQ,
   title: 'Polarized vs Pyramidal Training: Splitting Intensity',

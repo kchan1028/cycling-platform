@@ -118,7 +118,7 @@ export default function TrainingLoad() {
     </li>
     <li>
      Taper before events. Cutting volume for the last week or so while keeping some intensity lets fatigue fall faster than fitness, so form
-     turns positive when it matters.
+     turns positive when it matters. <Link to="/guides/season-periodization/">Planning a season</Link> covers how long to taper and what to cut.
     </li>
     <li>
      Trust how you feel. The model only sees the training it is given. It doesn’t know about poor sleep, heat, illness or work stress. If
