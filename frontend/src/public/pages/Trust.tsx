@@ -6,6 +6,7 @@ import {pageMeta} from '../site';
 const env = (import.meta as any).env || {};
 const CONTACT_EMAIL: string | undefined = env.VITE_CONTACT_EMAIL;
 const ADS_ENABLED = Boolean(env.VITE_ADSENSE_CLIENT);
+const GA_ENABLED = Boolean(env.VITE_GA_MEASUREMENT_ID);
 
 function TrustPage({path, lede, children}: {path: string; lede: string; children: React.ReactNode}) {
  const meta = pageMeta(path);
@@ -90,7 +91,9 @@ export function PrivacyPage() {
    <p>
     The public pages and tools (guides, the calculators and the workout builder) work without an account. Values you type into the
     calculators stay in your browser. When you download a FIT file from the workout builder, the workout is sent to our server only to build
-    the file and is not stored. We don’t use analytics cookies{ADS_ENABLED ? ', and advertising is described under “Advertising” below' : ' or advertising'}.
+    the file and is not stored.{GA_ENABLED
+     ? ' We use Google Analytics on the public pages to count visits and see which guides and tools are used. It records the pages you view and which tool you open, never the values you type, and it isn’t loaded in the signed-in app.'
+     : ' We don’t use analytics cookies.'}{ADS_ENABLED ? ' Advertising is described under “Advertising” below.' : GA_ENABLED ? '' : ' We don’t show advertising.'}
    </p>
 
    <h2>Your account</h2>
@@ -138,6 +141,7 @@ export function PrivacyPage() {
     <li>Our <strong>application and website hosting providers</strong> run the server and deliver the pages.</li>
     <li>Our <strong>email provider</strong> sends account emails (confirmation, password reset, retention notices).</li>
     <li><strong>Strava</strong>, only if you connect it.</li>
+    {GA_ENABLED && <li><strong>Google Analytics</strong> measures visits to the public pages.</li>}
     {ADS_ENABLED && <li><strong>Google AdSense</strong> serves ads on public pages (see “Advertising”).</li>}
    </ul>
    <p>
@@ -151,13 +155,16 @@ export function PrivacyPage() {
     <li><strong>Contract:</strong> to provide your account, workouts, plans and files.</li>
     <li><strong>Explicit consent:</strong> for health-related training data and Strava imports.</li>
     <li><strong>Legitimate interests:</strong> to keep the service secure, for example rate-limiting sign-in attempts.</li>
+    {GA_ENABLED && <li><strong>Legitimate interests:</strong> to understand which public pages and tools are used. In the EU, EEA, UK and Switzerland this is measured without analytics cookies.</li>}
     {ADS_ENABLED && <li><strong>Consent:</strong> for advertising cookies, where the law requires it.</li>}
    </ul>
 
    <h2>Cookies and browser storage</h2>
    <p>
     We use two cookies that are needed for signing in and security: a session cookie that keeps you signed in, and a CSRF cookie that protects
-    forms from cross-site attacks. We don’t use local storage or tracking cookies{ADS_ENABLED ? ', apart from the advertising cookies described below' : ''}.
+    forms from cross-site attacks. We don’t use local storage.{GA_ENABLED
+     ? ' On the public pages, Google Analytics sets its own cookies (_ga and _ga_ followed by an ID) to tell visits apart, except for visitors in the EU, EEA, UK and Switzerland and for browsers that send a Global Privacy Control signal, who are measured without cookies.'
+     : ' We don’t use tracking cookies.'}{ADS_ENABLED ? ' Advertising cookies are described below.' : ''}
    </p>
 
    {ADS_ENABLED && (
