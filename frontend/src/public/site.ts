@@ -288,7 +288,7 @@ export const PAGES: PageMeta[] = [
  {path: '/guides/erg-vs-slope-mode/', kind: 'article', sitemap: true, crumbs: [GUIDES, crumb('ERG vs slope mode', '/guides/erg-vs-slope-mode/')],
   published: ERG_PUBLISHED, updated: ERG_PUBLISHED, faq: ERG_FAQ,
   title: 'ERG Mode vs Slope Mode: Riding Workouts on a Trainer',
-  description: 'ERG mode holds your target watts for you; slope mode makes you hold them. When to use each for intervals, sprints and pacing, and how workout files set the watts.'},
+  description: 'ERG mode holds your watts for you; slope mode leaves them to you. When to use each for intervals, sprints and pacing, and how workout files set the watts.'},
  {path: '/guides/season-periodization/', kind: 'article', sitemap: true, crumbs: [GUIDES, crumb('Season periodization', '/guides/season-periodization/')],
   published: SEASON_PUBLISHED, updated: SEASON_PUBLISHED, faq: SEASON_FAQ,
   title: 'Cycling Periodization: Base, Build, Peak and Taper',
