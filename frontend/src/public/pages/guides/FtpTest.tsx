@@ -193,7 +193,7 @@ export default function FtpTest() {
    <p>
     “No target” leaves the effort open, so your bike computer records it without alerting you to a range. For the 8-minute test, replace
     steps 2–4 with two 8-minute no-target work steps and a 10-minute recovery between them. A ramp test is easier to run in a trainer app that
-    controls a smart trainer in ERG mode.
+    controls a smart trainer in <Link to="/guides/erg-vs-slope-mode/">ERG mode</Link>.
    </p>
 
    <section aria-labelledby="faq">

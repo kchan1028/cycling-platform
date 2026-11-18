@@ -84,7 +84,8 @@ export default function SeasonPeriodization() {
     longer runway, the base gets longer or the season holds two cycles, each ending in its own event.
    </p>
    <p>
-    In SurgeIQ Lab a plan runs up to 12 weeks, so a 16-week season is two plans back to back: one for base, one for build and taper.
+    SurgeIQ Lab’s training plans, part of the <Link to="/accounts/">free accounts</Link> that are coming soon, run up to 12 weeks, so a
+    16-week season would be two plans back to back: one for base, one for build and taper.
    </p>
 
    <h2 id="base">Base builds aerobic fitness with mostly easy volume</h2>
