@@ -43,6 +43,7 @@ const TOOLS_PUBLISHED = '2026-11-13';
 const FTP_TEST_PUBLISHED = '2026-11-13';
 const TID_PUBLISHED = '2026-11-14';
 const SEASON_PUBLISHED = '2026-11-17';
+const ERG_PUBLISHED = '2026-11-18';
 
 const crumb = (label: string, path: string) => ({label, path});
 const TRAINING = crumb('Training', '/training/');
@@ -151,6 +152,15 @@ const HR_FAQ = [
 ];
 
 // Plain text: follow-up questions the sweet spot guide's body doesn't answer outright.
+const ERG_FAQ = [
+ {q: 'Is ERG mode cheating?',
+  a: 'No. ERG holds the power so you don’t have to pace it, but your body still produces every watt. The training effect of an interval at a given power is the same; what you miss is practice at pacing, which is why many riders do some sessions without it.'},
+ {q: 'Why does my power read higher than the target in ERG?',
+  a: 'Usually the target is below the trainer’s minimum resistance in that gear. Shift to an easier gear or a smaller chainring. If the power reading is unsteady instead, check that the app is reading power from one device, not mixing a power meter and the trainer.'},
+ {q: 'Which gear should I use in ERG mode?',
+  a: 'One that lets you hold your normal cadence comfortably, usually a middle gear. A bigger gear spins the flywheel faster, which smooths changes in resistance but makes very easy targets harder to reach; a small gear does the opposite.'},
+];
+
 const SEASON_FAQ = [
  {q: 'How do I plan a season with several races?',
   a: 'Rank them. Many coaches give each race a priority: a full taper only for the one or two that matter most, a few easier days before the next tier, and no change at all for races used as training. Racing every weekend leaves little room for a long build, so most riders accept that only some races will be peaks.'},
@@ -275,6 +285,10 @@ export const PAGES: PageMeta[] = [
   published: PUBLISHED, updated: PUBLISHED,
   title: 'Cycling FTP and Power Zones Explained',
   description: 'What functional threshold power (FTP) is, how it is commonly estimated, how power zones are derived from it, and the limits of zone-based training.'},
+ {path: '/guides/erg-vs-slope-mode/', kind: 'article', sitemap: true, crumbs: [GUIDES, crumb('ERG vs slope mode', '/guides/erg-vs-slope-mode/')],
+  published: ERG_PUBLISHED, updated: ERG_PUBLISHED, faq: ERG_FAQ,
+  title: 'ERG Mode vs Slope Mode: Riding Workouts on a Trainer',
+  description: 'ERG mode holds your target watts for you; slope mode makes you hold them. When to use each for intervals, sprints and pacing, and how workout files set the watts.'},
  {path: '/guides/season-periodization/', kind: 'article', sitemap: true, crumbs: [GUIDES, crumb('Season periodization', '/guides/season-periodization/')],
   published: SEASON_PUBLISHED, updated: SEASON_PUBLISHED, faq: SEASON_FAQ,
   title: 'Cycling Periodization: Base, Build, Peak and Taper',

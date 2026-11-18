@@ -79,7 +79,8 @@ export default function Cadence() {
    <ForceChart/>
    <p>
     That is the trade every rider makes, usually without thinking about it. A lower cadence asks more of your muscles on each stroke; a higher
-    cadence asks your heart, lungs and coordination to keep the legs turning faster. Gears let you choose where on that trade you ride.
+    cadence asks your heart, lungs and coordination to keep the legs turning faster. Gears let you choose where on that trade you ride. On a smart trainer in ERG mode the power is fixed, so cadence changes only the force;
+    see <Link to="/guides/erg-vs-slope-mode/">ERG vs slope mode</Link>.
    </p>
 
    <h2 id="best">There is no single best cadence; it depends on what you measure and how hard you ride</h2>

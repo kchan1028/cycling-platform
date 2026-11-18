@@ -29,7 +29,8 @@ export default function IntervalsOutdoors() {
    <h2 id="difference">Trainer vs road</h2>
    <p>
     Indoors, the workout is the only thing happening. A smart trainer can even hold the watts for you: Garmin’s Edge manuals describe pairing one
-    and following a workout with the resistance set for you. Every interval starts on time and ends on time.
+    and following a workout with the resistance set for you (<Link to="/guides/erg-vs-slope-mode/">ERG vs slope mode</Link> explains the trade-offs). Every interval
+    starts on time and ends on time.
    </p>
    <p>
     Outdoors, the gradient changes, the wind changes, cars appear, the road tips downhill just as the interval starts. Power is noisier, intervals
