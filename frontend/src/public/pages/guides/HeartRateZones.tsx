@@ -3,13 +3,13 @@ import {Link} from 'react-router-dom';
 import Article from '../../Article';
 import {NextSteps, WorkoutFigure} from '../../components';
 import {pageMeta} from '../../site';
-import {RIDER, ageMax220, ageMaxTanaka, enduranceInBpm, friel, garmin, karvonen} from '../../hrZones';
+import {FRIEL_BIKE, RIDER, ageMax220, ageMaxTanaka, enduranceInBpm, friel, garmin, karvonen} from '../../hrZones';
 import {ZoneTwoChart} from '../../HrCharts';
 
 const meta = pageMeta('/guides/heart-rate-zones/');
 
 const range = (low: number | null, high: number | null) => low === null ? `below ${high}` : high === null ? `above ${low}` : `${low}–${high}`;
-const FRIEL_PCT = ['below 81%', '81–89%', '90–93%', '94–99%', '100–102%', '103–106%', 'above 106%'];
+const FRIEL_PCT = FRIEL_BIKE.map(z => !z.low ? `below ${z.high}%` : z.high === null ? `above ${z.low}%` : `${z.low}–${z.high}%`);
 
 export default function HeartRateZones() {
  const f = friel(), g = garmin();

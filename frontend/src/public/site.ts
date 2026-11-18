@@ -146,7 +146,7 @@ const HR_FAQ = [
  {q: 'Is heart rate zone 2 the same as power zone 2?',
   a: 'Not exactly. Both are meant for steady endurance riding, but they are anchored to different numbers: power zones to FTP, heart rate zones to threshold or maximum heart rate. On a given day the same power can land in different heart rate zones, depending on heat, fatigue and how long you have been riding.'},
  {q: 'Why are my cycling heart rate zones different from my running zones?',
-  a: 'Many people reach a lower threshold and maximum heart rate on the bike than when running, so a running test gives the wrong anchor for cycling. Joe Friel recommends finding threshold heart rate separately for each sport, and his zone percentages differ between the two.'},
+  a: 'Heart rate at a given effort is often different on the bike and on foot, so a threshold found in a running test is the wrong anchor for cycling. Joe Friel recommends finding threshold heart rate separately for each sport, and his zone percentages differ between the two.'},
  {q: 'How often should I retest my threshold heart rate?',
   a: 'Retest when your fitness has clearly changed, such as at the start of a new training block. Joe Friel suggests testing early in the base and build periods. Test under similar conditions each time, because heat, fatigue and caffeine all move heart rate.'},
 ];
