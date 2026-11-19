@@ -91,7 +91,7 @@ export default function Cadence() {
     The optimum rises with power output, which is part of why riders spin faster in hard efforts and sprints than on easy rides.
    </p>
    <p>
-    In practice, terrain decides a lot. Steep climbs pull cadence down because the gears run out; fast group riding and sprints push it up.
+    In practice, terrain decides a lot. Steep climbs pull cadence down because the gears run out (see <Link to="/guides/gearing-for-climbs/">gearing for climbs</Link>); fast group riding and sprints push it up.
     A cadence you choose freely, for the power you are riding at, is a reasonable place to start. Trying to hold one fixed number for every
     ride works against how the body actually behaves.
    </p>

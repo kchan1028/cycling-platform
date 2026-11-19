@@ -221,8 +221,8 @@ const GUIDE_GROUPS = [
  {id: 'training', title: 'Structured training',
   intro: 'How structured training works: FTP and zones, heart rate zones, watts per kilogram, cadence, riding workouts on a smart trainer, reading a workout, the main session types including sweet spot, how to split intensity across a week, planning a season, training load and fatigue, and where recovery fits.',
   paths: ['/guides/structured-training/', '/guides/ftp-and-power-zones/', '/guides/ftp-test/', '/guides/heart-rate-zones/', '/guides/watts-per-kilogram/', '/guides/cycling-cadence/', '/guides/erg-vs-slope-mode/', '/guides/read-a-structured-workout/', '/guides/endurance-threshold-vo2/', '/guides/sweet-spot-training/', '/guides/polarized-vs-pyramidal-training/', '/guides/season-periodization/', '/guides/training-load-fitness-fatigue/', '/guides/recovery-in-training-plans/']},
- {id: 'racing', title: 'Racing', intro: 'Race formats, pacing climbs and preparing for specific races.',
-  paths: ['/guides/berkeley-omnium/', '/guides/road-race-vs-criterium/', '/guides/pacing-a-climb/']},
+ {id: 'racing', title: 'Racing', intro: 'Race formats, pacing climbs, gearing for climbs and preparing for specific races.',
+  paths: ['/guides/berkeley-omnium/', '/guides/road-race-vs-criterium/', '/guides/pacing-a-climb/', '/guides/gearing-for-climbs/']},
 ];
 
 export function GuidesIndex() {

@@ -157,7 +157,8 @@ export default function GearCalculator() {
       Work backwards from the climb. The <Link to="/tools/climb-calculator/">climb calculator</Link> gives your speed on a gradient at your
       power; find that speed in your easiest gear here and check the cadence it needs. If your easiest gear forces a cadence well below what you
       normally ride, a smaller chainring or bigger cog will make long climbs easier on your legs. The <Link to="/guides/cycling-cadence/">cadence
-      guide</Link> explains why the same watts feel different at different cadences.
+      guide</Link> explains why the same watts feel different at different cadences, and <Link to="/guides/gearing-for-climbs/">gearing for climbs</Link> works through
+      the whole calculation with examples.
      </p>
 
      <h2 id="method">Methodology</h2>
