@@ -25,6 +25,7 @@ import FtpTest from './pages/guides/FtpTest';
 import PolarizedVsPyramidal from './pages/guides/PolarizedVsPyramidal';
 import SeasonPeriodization from './pages/guides/SeasonPeriodization';
 import ErgVsSlope from './pages/guides/ErgVsSlope';
+import GearingForClimbs from './pages/guides/GearingForClimbs';
 import TrainingLoad from './pages/guides/TrainingLoad';
 import Cadence from './pages/guides/Cadence';
 import ClimbPacing from './pages/guides/ClimbPacing';
@@ -71,6 +72,7 @@ export const PUBLIC_COMPONENTS: Record<string, React.ComponentType> = {
  '/guides/polarized-vs-pyramidal-training/': PolarizedVsPyramidal,
  '/guides/season-periodization/': SeasonPeriodization,
  '/guides/erg-vs-slope-mode/': ErgVsSlope,
+ '/guides/gearing-for-climbs/': GearingForClimbs,
  '/guides/training-load-fitness-fatigue/': TrainingLoad,
  '/guides/cycling-cadence/': Cadence,
  '/guides/pacing-a-climb/': ClimbPacing,

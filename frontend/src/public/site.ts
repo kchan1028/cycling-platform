@@ -44,6 +44,7 @@ const FTP_TEST_PUBLISHED = '2026-11-13';
 const TID_PUBLISHED = '2026-11-14';
 const SEASON_PUBLISHED = '2026-11-17';
 const ERG_PUBLISHED = '2026-11-18';
+const GEARING_PUBLISHED = '2026-11-19';
 
 const crumb = (label: string, path: string) => ({label, path});
 const TRAINING = crumb('Training', '/training/');
@@ -152,6 +153,15 @@ const HR_FAQ = [
 ];
 
 // Plain text: follow-up questions the sweet spot guide's body doesn't answer outright.
+const GEARING_FAQ = [
+ {q: 'Is a compact chainset enough for hilly rides?',
+  a: 'It depends on your speed on the steepest climbs, not on the chainset alone. A compact (50/34) with a 28-tooth cog suits a rider climbing at around 3 W/kg on gradients up to about 8%. Riders who climb slower, or face longer and steeper roads, usually need a bigger largest cog as well.'},
+ {q: 'Does a lower gear make climbing easier?',
+  a: 'It makes each pedal stroke lighter, because you turn the cranks faster for the same speed. The power to climb at a given speed stays the same; a lower gear lets you produce it at a cadence you can sustain.'},
+ {q: 'Should I stand up on steep climbs instead?',
+  a: 'Standing lets you use your body weight for short, steep sections, and many riders alternate between sitting and standing. On a long climb, being able to sit at a sustainable cadence is what makes the climb manageable, which is what the right gearing provides.'},
+];
+
 const ERG_FAQ = [
  {q: 'Is ERG mode cheating?',
   a: 'No. ERG holds the power so you don’t have to pace it, but your body still produces every watt. The training effect of an interval at a given power is the same; what you miss is practice at pacing, which is why many riders do some sessions without it.'},
@@ -285,6 +295,10 @@ export const PAGES: PageMeta[] = [
   published: PUBLISHED, updated: PUBLISHED,
   title: 'Cycling FTP and Power Zones Explained',
   description: 'What functional threshold power (FTP) is, how it is commonly estimated, how power zones are derived from it, and the limits of zone-based training.'},
+ {path: '/guides/gearing-for-climbs/', kind: 'article', sitemap: true, crumbs: [GUIDES, crumb('Gearing for climbs', '/guides/gearing-for-climbs/')],
+  published: GEARING_PUBLISHED, updated: GEARING_PUBLISHED, faq: GEARING_FAQ,
+  title: 'Gearing for Climbs: How Low Do Your Gears Need to Go?',
+  description: 'Your climbing speed sets the gear you need. Work out speed from W/kg and gradient, pick a cadence you can hold, then find the chainring and cog to match.'},
  {path: '/guides/erg-vs-slope-mode/', kind: 'article', sitemap: true, crumbs: [GUIDES, crumb('ERG vs slope mode', '/guides/erg-vs-slope-mode/')],
   published: ERG_PUBLISHED, updated: ERG_PUBLISHED, faq: ERG_FAQ,
   title: 'ERG Mode vs Slope Mode: Riding Workouts on a Trainer',

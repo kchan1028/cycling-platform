@@ -143,6 +143,7 @@ export default function ClimbPacing() {
     {to: '/tools/climb-calculator/', label: 'Climb calculator', why: 'How long a climb takes at your power.', event: 'guide_to_tool'},
     {to: '/guides/watts-per-kilogram/', label: 'Watts per kilogram', why: 'Why power-to-weight decides climbs.'},
     {to: '/guides/sweet-spot-training/', label: 'Sweet spot training', why: 'Long steady efforts that build climbing fitness.'},
+    {to: '/guides/gearing-for-climbs/', label: 'Gearing for climbs', why: 'Gears low enough to hold your cadence on the steepest climb.'},
    ]}/>
   </Article>
  );

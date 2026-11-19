@@ -238,7 +238,8 @@ export default function ClimbCalculator() {
       On a steady gradient, holding an even power is close to the most efficient way to the top; if the gradient varies, pushing slightly
       harder on the steep ramps and easing a little on the flatter sections can help. The mistake most riders make is starting too hard: the
       first minutes feel easy, and the cost arrives later. Pace by power, not speed, because speed swings with every change in gradient.
-      <Link to="/guides/pacing-a-climb/" data-track="related_resource_selected">How to pace a long climb</Link> works through the numbers.
+      <Link to="/guides/pacing-a-climb/" data-track="related_resource_selected">How to pace a long climb</Link> works through the numbers,
+      and <Link to="/guides/gearing-for-climbs/" data-track="related_resource_selected">gearing for climbs</Link> turns your climbing speed into the gears you need.
      </p>
      <ul>
       <li><strong>Climbs up to about 20 minutes:</strong> efforts around threshold (Z4) are common for trained riders.</li>
