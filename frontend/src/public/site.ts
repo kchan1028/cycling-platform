@@ -45,6 +45,7 @@ const TID_PUBLISHED = '2026-11-14';
 const SEASON_PUBLISHED = '2026-11-17';
 const ERG_PUBLISHED = '2026-11-18';
 const GEARING_PUBLISHED = '2026-11-19';
+const INDOOR_PUBLISHED = '2026-11-24';
 
 const crumb = (label: string, path: string) => ({label, path});
 const TRAINING = crumb('Training', '/training/');
@@ -153,6 +154,15 @@ const HR_FAQ = [
 ];
 
 // Plain text: follow-up questions the sweet spot guide's body doesn't answer outright.
+const INDOOR_FAQ = [
+ {q: 'Should I use my indoor or outdoor FTP?',
+  a: 'Use the FTP that matches where you ride the workout. If most of your structured work is indoors, base those targets on an indoor test. If the two tests come out within a few percent, one FTP is fine for both.'},
+ {q: 'Is indoor training less effective?',
+  a: 'No. The power you produce is what trains you, wherever you produce it. A lower indoor number just means the same training effect comes at slightly lower watts on the trainer, so set the targets to match.'},
+ {q: 'Does ERG mode affect the gap?',
+  a: 'ERG holds the target power, so it changes how a workout feels rather than how much power you can produce. If ERG targets set from your outdoor FTP feel too hard, the targets are too high for indoors.'},
+];
+
 const GEARING_FAQ = [
  {q: 'Is a compact chainset enough for hilly rides?',
   a: 'It depends on your speed on the steepest climbs, not on the chainset alone. A compact (50/34) with a 28-tooth cog suits a rider climbing at around 3 W/kg on gradients up to about 8%. Riders who climb slower, or face longer and steeper roads, usually need a bigger largest cog as well.'},
@@ -295,6 +305,10 @@ export const PAGES: PageMeta[] = [
   published: PUBLISHED, updated: PUBLISHED,
   title: 'Cycling FTP and Power Zones Explained',
   description: 'What functional threshold power (FTP) is, how it is commonly estimated, how power zones are derived from it, and the limits of zone-based training.'},
+ {path: '/guides/indoor-vs-outdoor-power/', kind: 'article', sitemap: true, crumbs: [GUIDES, crumb('Indoor vs outdoor power', '/guides/indoor-vs-outdoor-power/')],
+  published: INDOOR_PUBLISHED, updated: INDOOR_PUBLISHED, faq: INDOOR_FAQ,
+  title: 'Why Is My Power Lower Indoors? Indoor vs Outdoor Power',
+  description: 'Many riders hold less power on a trainer than on the road, but not all. Why the gap happens, how big it can be, and how to set targets and test fairly.'},
  {path: '/guides/gearing-for-climbs/', kind: 'article', sitemap: true, crumbs: [GUIDES, crumb('Gearing for climbs', '/guides/gearing-for-climbs/')],
   published: GEARING_PUBLISHED, updated: GEARING_PUBLISHED, faq: GEARING_FAQ,
   title: 'Gearing for Climbs: How Low Do Your Gears Need to Go?',

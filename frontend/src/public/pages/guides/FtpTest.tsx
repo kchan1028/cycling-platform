@@ -139,7 +139,8 @@ export default function FtpTest() {
     <li>Fuel and drink as you would before a hard training session.</li>
     <li>Use the same power meter, and run a zero offset (calibration) before you start. Two power meters can read a few percent apart, so compare results from the same one.</li>
     <li>
-     Test in the same place. Many riders hold less power indoors than outdoors, mainly because of heat and a fixed position. If you do your
+     Test in the same place. Many riders hold less power indoors than outdoors, mainly because of heat and a fixed position
+     (<Link to="/guides/indoor-vs-outdoor-power/">why power is often lower indoors</Link>). If you do your
      structured work indoors, test indoors with a fan. Outdoors, use a road or climb with no stops, junctions or descents.
     </li>
     <li>Use the same protocol: a 20-minute result and a ramp result for the same rider can differ by more than a real change in fitness.</li>
