@@ -26,6 +26,7 @@ import PolarizedVsPyramidal from './pages/guides/PolarizedVsPyramidal';
 import SeasonPeriodization from './pages/guides/SeasonPeriodization';
 import ErgVsSlope from './pages/guides/ErgVsSlope';
 import GearingForClimbs from './pages/guides/GearingForClimbs';
+import IndoorVsOutdoorPower from './pages/guides/IndoorVsOutdoorPower';
 import TrainingLoad from './pages/guides/TrainingLoad';
 import Cadence from './pages/guides/Cadence';
 import ClimbPacing from './pages/guides/ClimbPacing';
@@ -73,6 +74,7 @@ export const PUBLIC_COMPONENTS: Record<string, React.ComponentType> = {
  '/guides/season-periodization/': SeasonPeriodization,
  '/guides/erg-vs-slope-mode/': ErgVsSlope,
  '/guides/gearing-for-climbs/': GearingForClimbs,
+ '/guides/indoor-vs-outdoor-power/': IndoorVsOutdoorPower,
  '/guides/training-load-fitness-fatigue/': TrainingLoad,
  '/guides/cycling-cadence/': Cadence,
  '/guides/pacing-a-climb/': ClimbPacing,

@@ -95,7 +95,8 @@ export default function ErgVsSlope() {
     </li>
    </ul>
    <p>
-    Riding without ERG doesn’t make a workout less structured. You still follow the same steps and targets; you just hold them yourself.
+    Riding without ERG doesn’t make a workout less structured. You still follow the same steps and targets; you just hold them yourself. If
+    your targets feel harder indoors in any mode, see <Link to="/guides/indoor-vs-outdoor-power/">why power is often lower indoors</Link>.
    </p>
 
    <h2 id="files">The workout file and the app’s FTP decide the watts</h2>
