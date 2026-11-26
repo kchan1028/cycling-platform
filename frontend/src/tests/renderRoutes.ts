@@ -33,7 +33,7 @@ export async function renderer(hostname?: string) {
  const module = {exports: {} as {render: (path: string) => string}};
  vm.runInNewContext(await bundle, {
   module, exports: module.exports, require: createRequire(import.meta.url),
-  process, console, TextEncoder, TextDecoder, setTimeout, clearTimeout, URL, URLSearchParams,
+  process, console, TextEncoder, TextDecoder, setTimeout, clearTimeout, URL, URLSearchParams, structuredClone,
   ...(hostname ? {window: {location: {hostname, origin: 'https://' + hostname}}} : {}),
  });
  return module.exports.render;
