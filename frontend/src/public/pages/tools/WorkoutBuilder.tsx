@@ -12,7 +12,7 @@ import {estimateLoad, EXAMPLES, POWER_ZONES} from '../../training-data';
 
 const meta = pageMeta('/tools/workout-builder/');
 const PRESETS = ['classic', 'threshold', 'vo2', 'endurance', 'sprints', 'critSurges', 'recovery', 'openWarmup'];
-const clone = (s: CanonicalStructure): CanonicalStructure => JSON.parse(JSON.stringify(s));
+const clone = (s: CanonicalStructure): CanonicalStructure => structuredClone(s);
 
 export default function WorkoutBuilder() {
  const [name, setName] = useState(EXAMPLES.classic.name);
