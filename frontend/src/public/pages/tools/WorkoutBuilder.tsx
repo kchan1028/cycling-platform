@@ -119,7 +119,7 @@ export default function WorkoutBuilder() {
      <h2 id="interpret">Reading the results</h2>
      <ul>
       <li><strong>Duration</strong> adds up every timed step, including repeats. Distance or lap-based steps make it open-ended.</li>
-      <li><strong>Average intensity</strong> is the time-weighted average of the %FTP targets (range midpoints).</li>
+      <li><strong>Average intensity</strong> is the time-weighted average of the %FTP targets (range midpoints). Ride files measure a finished ride with <Link to="/guides/normalized-power/">normalized power</Link> instead, which comes out higher for interval sessions.</li>
       <li><strong>Estimated load</strong> is hours × intensity² × 100 per step, summed — a training-stress-style estimate that assumes you ride each step at its target. It is shown only when every step is timed with a %FTP target.</li>
      </ul>
 
