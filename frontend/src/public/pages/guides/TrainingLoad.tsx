@@ -70,7 +70,8 @@ export default function TrainingLoad() {
     </table>
    </div>
    <p>
-    Training Stress Score (TSS), used by TrainingPeaks and others, is built the same way. Load depends on your FTP: if your FTP is set too low,
+    Training Stress Score (TSS), used by TrainingPeaks and others, is built the same way. For a ride you’ve done, intensity comes from
+    {' '}<Link to="/guides/normalized-power/">normalized power</Link>, which counts hard efforts for more than average power does. Load depends on your FTP: if your FTP is set too low,
     every ride looks harder than it was. <Link to="/guides/ftp-and-power-zones/">FTP and power zones</Link> covers how to keep it current. Rides
     without power need another estimate, from heart rate or perceived effort, and those are less precise.
    </p>

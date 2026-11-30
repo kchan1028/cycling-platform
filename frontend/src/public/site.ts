@@ -45,6 +45,7 @@ const TID_PUBLISHED = '2026-11-14';
 const SEASON_PUBLISHED = '2026-11-17';
 const ERG_PUBLISHED = '2026-11-18';
 const GEARING_PUBLISHED = '2026-11-19';
+const NP_PUBLISHED = '2026-11-30';
 const INDOOR_PUBLISHED = '2026-11-24';
 
 const crumb = (label: string, path: string) => ({label, path});
@@ -161,6 +162,15 @@ const INDOOR_FAQ = [
   a: 'No. The power you produce is what trains you, wherever you produce it. A lower indoor number just means the same training effect comes at slightly lower watts on the trainer, so set the targets to match.'},
  {q: 'Does ERG mode affect the gap?',
   a: 'ERG holds the target power, so it changes how a workout feels rather than how much power you can produce. If ERG targets set from your outdoor FTP feel too hard, the targets are too high for indoors.'},
+];
+
+const NP_FAQ = [
+ {q: 'Is normalized power the same as Strava’s weighted average power?',
+  a: 'They’re closely related. Strava’s API documentation describes its weighted average power as similar to normalized power. The two follow the same idea of weighting hard efforts more, but each platform has its own calculation details, so the numbers can differ by a few watts for the same ride.'},
+ {q: 'Can normalized power be lower than average power?',
+  a: 'Almost never. On a perfectly steady ride the two are equal, and any variation pushes normalized power above average power. Small differences in how the first 30 seconds of a ride are handled can very occasionally put it a watt or so below.'},
+ {q: 'Is a higher normalized power always better?',
+  a: 'No. A higher normalized power means a harder ride relative to its length, not a better one. Easy rides are meant to have a low normalized power and intensity factor; what matters is whether each ride matched its purpose.'},
 ];
 
 const GEARING_FAQ = [
@@ -309,6 +319,10 @@ export const PAGES: PageMeta[] = [
   published: INDOOR_PUBLISHED, updated: INDOOR_PUBLISHED, faq: INDOOR_FAQ,
   title: 'Why Is My Power Lower Indoors? Indoor vs Outdoor Power',
   description: 'Many riders hold less power on a trainer than on the road, but not all. Why the gap happens, how big it can be, and how to set targets and test fairly.'},
+ {path: '/guides/normalized-power/', kind: 'article', sitemap: true, crumbs: [GUIDES, crumb('Normalized power', '/guides/normalized-power/')],
+  published: NP_PUBLISHED, updated: NP_PUBLISHED, faq: NP_FAQ,
+  title: 'Why Is Normalized Power Higher Than Average Power?',
+  description: 'Normalized power counts hard efforts for more than easy riding, so it sits above average power on varied rides. Intensity factor is NP divided by FTP.'},
  {path: '/guides/gearing-for-climbs/', kind: 'article', sitemap: true, crumbs: [GUIDES, crumb('Gearing for climbs', '/guides/gearing-for-climbs/')],
   published: GEARING_PUBLISHED, updated: GEARING_PUBLISHED, faq: GEARING_FAQ,
   title: 'Gearing for Climbs: How Low Do Your Gears Need to Go?',
