@@ -29,7 +29,7 @@ export function powerSeries(structure: CanonicalStructure, ftp = FTP): number[] 
 }
 
 // 30-second rolling averages, one per second once the first window is full.
-export function rollingAverage(watts: number[], window = WINDOW_S): number[] {
+function rollingAverage(watts: number[], window = WINDOW_S): number[] {
  const out: number[] = [];
  let sum = 0;
  watts.forEach((w, i) => {
