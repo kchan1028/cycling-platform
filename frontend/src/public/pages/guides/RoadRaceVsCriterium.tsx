@@ -92,7 +92,9 @@ export default function RoadRaceVsCriterium() {
    <h2 id="train-crit">Training for criteriums</h2>
    <p>
     Crit fitness is about repeatability: going well above FTP for a few seconds out of each corner, recovering while the pace is still high,
-    then doing it again. Sessions of short surges with a “float” at tempo between them rehearse that pattern, and sprint work sharpens the
+    then doing it again. Each surge spends part of a limited reserve of work above threshold, which <Link
+    to="/guides/critical-power-w-prime/">critical power and W′</Link> describe, and the float between surges decides how much comes back.
+    Sessions of short surges with a “float” at tempo between them rehearse that pattern, and sprint work sharpens the
     finish. Endurance still matters, because a crit gets harder as the efforts pile up.
    </p>
    <WorkoutFigure structure={EXAMPLES.critSurges.structure} caption="Crit surges 2 × 10: 20 s at 130–150% FTP out of each “corner”, floating at 80–90% FTP between."/>

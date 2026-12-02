@@ -46,6 +46,7 @@ const SEASON_PUBLISHED = '2026-11-17';
 const ERG_PUBLISHED = '2026-11-18';
 const GEARING_PUBLISHED = '2026-11-19';
 const NP_PUBLISHED = '2026-11-30';
+const CP_PUBLISHED = '2026-12-02';
 const INDOOR_PUBLISHED = '2026-11-24';
 
 const crumb = (label: string, path: string) => ({label, path});
@@ -171,6 +172,15 @@ const NP_FAQ = [
   a: 'Almost never. On a perfectly steady ride the two are equal, and any variation pushes normalized power above average power. Small differences in how the first 30 seconds of a ride are handled can very occasionally put it a watt or so below.'},
  {q: 'Is a higher normalized power always better?',
   a: 'No. A higher normalized power means a harder ride relative to its length, not a better one. Easy rides are meant to have a low normalized power and intensity factor; what matters is whether each ride matched its purpose.'},
+];
+
+const CP_FAQ = [
+ {q: 'Is critical power the same as FTP?',
+  a: 'No, though they are close. Both mark roughly the highest power you can sustain for a long time. In one study of trained cyclists, critical power averaged 7 W higher than FTP, but for individual riders the difference ranged from about 19 W lower to 33 W higher. Use one or the other consistently rather than swapping between them.'},
+ {q: 'What happens when W′ runs out?',
+  a: 'You can no longer hold any power above critical power. You can keep riding, but only at or below critical power until some W′ has come back. In a race, that is the moment you get dropped from a surge you would have followed earlier.'},
+ {q: 'Why do apps show different W′ balance numbers for the same ride?',
+  a: 'Because they start from different estimates of critical power and W′, and use different versions of the W′ balance model. A few watts’ difference in critical power changes how fast W′ drains and refills. Compare rides within one app rather than between apps.'},
 ];
 
 const GEARING_FAQ = [
@@ -323,6 +333,10 @@ export const PAGES: PageMeta[] = [
   published: NP_PUBLISHED, updated: NP_PUBLISHED, faq: NP_FAQ,
   title: 'Why Is Normalized Power Higher Than Average Power?',
   description: 'Normalized power counts hard efforts for more than easy riding, so it sits above average power on varied rides. Intensity factor is NP divided by FTP.'},
+ {path: '/guides/critical-power-w-prime/', kind: 'article', sitemap: true, crumbs: [GUIDES, crumb('Critical power and W′', '/guides/critical-power-w-prime/')],
+  published: CP_PUBLISHED, updated: CP_PUBLISHED, faq: CP_FAQ,
+  title: 'What Is W′ (W Prime)? Critical Power in Cycling',
+  description: 'Critical power is the most you can hold without draining a fixed reserve called W′. How surges spend W′, how it refills, and how to estimate both.'},
  {path: '/guides/gearing-for-climbs/', kind: 'article', sitemap: true, crumbs: [GUIDES, crumb('Gearing for climbs', '/guides/gearing-for-climbs/')],
   published: GEARING_PUBLISHED, updated: GEARING_PUBLISHED, faq: GEARING_FAQ,
   title: 'Gearing for Climbs: How Low Do Your Gears Need to Go?',
