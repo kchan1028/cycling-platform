@@ -122,7 +122,8 @@ export default function ClimbPacing() {
     The first minutes of a climb feel easy, which is exactly why riders overdo them. On an 8 km climb at 7%, riding the first third
     20% harder, at {Math.round(f20.fast.watts[0])} W ({pctFtp(f20.fast.watts[0])}% of FTP), and then easing to {Math.round(f20.fast.watts[1])} W to
     keep the same average costs only about {Math.round(f20.lost)} seconds in the model. The real cost isn’t in the physics: riding well above
-    threshold early builds fatigue that often forces a much bigger slowdown later, which the model doesn’t capture.
+    threshold early builds fatigue that often forces a much bigger slowdown later, which the model doesn’t capture. Above <Link
+    to="/guides/critical-power-w-prime/">critical power</Link>, close to FTP, every second draws on a limited reserve that refills only slowly.
    </p>
    <p>
     So start at or slightly below your target, settle in for the first few minutes, and only lift the pace once the top is close enough that

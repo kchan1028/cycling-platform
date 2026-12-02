@@ -130,7 +130,7 @@ export default function NormalizedPower() {
     <li>
      <strong>It hides the shape of a ride.</strong> One number can’t tell you whether a session was three long intervals or thirty short
      sprints. A review of power-meter data in cycling found that simple summary numbers “cannot reflect a session’s variable distribution of
-     power output” (Passfield et al., 2017). Look at time in each <Link to="/tools/power-zones/">power zone</Link> or at the power trace as well.
+     power output” (Passfield et al., 2017). Look at time in each <Link to="/tools/power-zones/">power zone</Link> or at the power trace as well. A <Link to="/guides/critical-power-w-prime/">W′ balance</Link> line is another way to see how hard efforts added up.
     </li>
     <li>
      <strong>It’s for looking back, not for pacing.</strong> Pace intervals by their target power. Chasing a normalized power number during a
