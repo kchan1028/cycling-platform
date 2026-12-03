@@ -97,6 +97,17 @@ export const EXAMPLES: Record<string, ExampleWorkout> = {
    ]},
    step('cooldown', min(10), ftp(0, 60), 'Cooldown'),
   ]}},
+ raceWarmup: {key: 'raceWarmup', name: 'Race warm-up 21', type: 'Warmup', summary: 'Build to threshold, two 15 s openers, 5 min easy',
+  structure: {version: 1, steps: [
+   step('warmup', min(8), ftp(50, 65), 'Build'),
+   step('warmup', min(4), ftp(75, 85), 'Tempo'),
+   step('warmup', min(2), ftp(95, 100), 'Threshold'),
+   {kind: 'repeat', count: 2, steps: [
+    step('work', 15, ftp(120, 150), 'Opener', {instruction: 'Short and sharp; not a full sprint.'}),
+    step('recovery', 45, ftp(50, 60), 'Easy'),
+   ]},
+   step('recovery', min(5), ftp(50, 60), 'Settle', {instruction: 'Easy until the start.'}),
+  ]}},
 };
 
 // Training-load estimate used by the public builder, matching the approach

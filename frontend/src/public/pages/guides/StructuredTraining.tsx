@@ -36,7 +36,7 @@ export default function StructuredTraining() {
    <h2 id="anatomy">Anatomy of a session</h2>
    <p>Most structured rides use the same building blocks:</p>
    <ul>
-    <li><strong>Warmup</strong> — a gradual start so the hard work begins with the body ready for it.</li>
+    <li><strong>Warmup</strong> — a gradual start so the hard work begins with the body ready for it (<Link to="/guides/cycling-warm-up/">how long a warm-up should be</Link>).</li>
     <li><strong>Work intervals</strong> — the purpose of the session, at a defined intensity.</li>
     <li><strong>Recoveries</strong> — easy riding between work intervals; their length is part of the workout’s design, not dead time.</li>
     <li><strong>Repeat blocks</strong> — a group of steps done several times, like “4 × (5 min hard + 3 min easy)”.</li>
