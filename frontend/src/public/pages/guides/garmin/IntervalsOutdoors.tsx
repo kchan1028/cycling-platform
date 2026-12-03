@@ -70,7 +70,7 @@ export default function IntervalsOutdoors() {
    <h2 id="setup">Set the Edge up for the road</h2>
    <ul>
     <li><strong>One workout screen, few fields, big numbers:</strong> step time remaining, target, smoothed power, heart rate. You should be able to read it in a glance, then look back at the road.</li>
-    <li><strong>Use the warm-up to get there.</strong> If the session needs a climb fifteen minutes from home, that’s your warm-up. If the warm-up ends early, press Lap at the bottom of the climb instead of starting the first interval on the way through town.</li>
+    <li><strong>Use the warm-up to get there.</strong> If the session needs a climb fifteen minutes from home, that’s your <Link to="/guides/cycling-warm-up/">warm-up</Link>. If the warm-up ends early, press Lap at the bottom of the climb instead of starting the first interval on the way through town.</li>
     <li><strong>Trust the beeps.</strong> The Edge counts down and beeps before each step. That’s your cue to check the road ahead, not to stare at the screen.</li>
    </ul>
 

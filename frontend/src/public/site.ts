@@ -47,6 +47,7 @@ const ERG_PUBLISHED = '2026-11-18';
 const GEARING_PUBLISHED = '2026-11-19';
 const NP_PUBLISHED = '2026-11-30';
 const CP_PUBLISHED = '2026-12-02';
+const WARMUP_PUBLISHED = '2026-12-03';
 const INDOOR_PUBLISHED = '2026-11-24';
 
 const crumb = (label: string, path: string) => ({label, path});
@@ -172,6 +173,15 @@ const NP_FAQ = [
   a: 'Almost never. On a perfectly steady ride the two are equal, and any variation pushes normalized power above average power. Small differences in how the first 30 seconds of a ride are handled can very occasionally put it a watt or so below.'},
  {q: 'Is a higher normalized power always better?',
   a: 'No. A higher normalized power means a harder ride relative to its length, not a better one. Easy rides are meant to have a low normalized power and intensity factor; what matters is whether each ride matched its purpose.'},
+];
+
+const WARMUP_FAQ = [
+ {q: 'Does warming up prevent injury in cycling?',
+  a: 'The cycling research on warm-ups measures performance, not injury. Studies of injury prevention come mostly from running and team sports, so there isn’t good evidence either way for cycling. The main reasons to warm up on a bike are that the first hard efforts feel easier and go better.'},
+ {q: 'How should I warm up on an indoor trainer?',
+  a: 'The same way as outdoors: a gradual build, one or two short efforts, then a few easy minutes. In ERG mode, short openers are hard to do because the trainer takes a few seconds to change resistance, so many riders switch to slope or resistance mode for them.'},
+ {q: 'Do I need a longer warm-up on a cold day?',
+  a: 'Usually a little longer at the easy end, and keep warm clothing on until shortly before the start. Muscle temperature drops quickly in the cold once you stop, so the gap between the end of the warm-up and the start matters more.'},
 ];
 
 const CP_FAQ = [
@@ -337,6 +347,10 @@ export const PAGES: PageMeta[] = [
   published: CP_PUBLISHED, updated: CP_PUBLISHED, faq: CP_FAQ,
   title: 'What Is W′ (W Prime)? Critical Power in Cycling',
   description: 'Critical power is the most you can hold without draining a fixed reserve called W′. How surges spend W′, how it refills, and how to estimate both.'},
+ {path: '/guides/cycling-warm-up/', kind: 'article', sitemap: true, crumbs: [GUIDES, crumb('Cycling warm-up', '/guides/cycling-warm-up/')],
+  published: WARMUP_PUBLISHED, updated: WARMUP_PUBLISHED, faq: WARMUP_FAQ,
+  title: 'How Long Should a Cycling Warm-Up Be? What to Include',
+  description: 'Most cycling warm-ups need 10 to 20 minutes: an easy build, a few short hard efforts, then a few easy minutes. How to fit it to the session or race.'},
  {path: '/guides/gearing-for-climbs/', kind: 'article', sitemap: true, crumbs: [GUIDES, crumb('Gearing for climbs', '/guides/gearing-for-climbs/')],
   published: GEARING_PUBLISHED, updated: GEARING_PUBLISHED, faq: GEARING_FAQ,
   title: 'Gearing for Climbs: How Low Do Your Gears Need to Go?',

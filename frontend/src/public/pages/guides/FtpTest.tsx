@@ -185,7 +185,7 @@ export default function FtpTest() {
     download it as a FIT workout file for a bike computer. These steps describe the builder as of November 2026:
    </p>
    <ol>
-    <li>Add a warmup step of about 20 minutes at 50–65% of FTP.</li>
+    <li>Add a warmup step of about 20 minutes at 50–65% of FTP (the <Link to="/guides/cycling-warm-up/">warm-up guide</Link> covers adding short openers).</li>
     <li>Add a work step of 5 minutes with <strong>No target</strong>, and the instruction “All-out, evenly paced.”</li>
     <li>Add a recovery step of 10 minutes below 55% of FTP.</li>
     <li>Add a work step of 20 minutes with <strong>No target</strong>, and the instruction “Best even effort.”</li>

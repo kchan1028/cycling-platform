@@ -30,7 +30,7 @@ export default function ReadWorkout() {
     <li><strong>4 ×</strong> — the part in brackets is done four times.</li>
     <li><strong>5 min @ 105–110% FTP</strong> — the work interval: five minutes, holding power between 105% and 110% of FTP.</li>
     <li><strong>/ 3 min @ 50–60%</strong> — the recovery after each work interval.</li>
-    <li>Warmup and cooldown bracket the main set.</li>
+    <li>Warmup and cooldown bracket the main set (<Link to="/guides/cycling-warm-up/">what goes in a warm-up</Link>).</li>
    </ul>
    <p>Total time: 10 + 4 × (5 + 3) + 10 = 52 minutes, of which 20 minutes are work.</p>
 
