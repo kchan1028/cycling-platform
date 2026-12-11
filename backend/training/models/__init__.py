@@ -128,6 +128,8 @@ class Workout(models.Model):
     # Ids of the copy last sent to Garmin Connect, so a resend replaces it.
     garmin_workout_id=models.CharField(max_length=64,blank=True,default='')
     garmin_schedule_id=models.CharField(max_length=64,blank=True,default='')
+    # True after a sync with Garmin failed: the copy there may not match this workout.
+    garmin_out_of_date=models.BooleanField(default=False)
     # Planned vs completed: the Strava activity that fulfilled this session.
     completed_activity=models.ForeignKey(Activity,on_delete=models.SET_NULL,null=True,blank=True,related_name='planned_workouts')
 

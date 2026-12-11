@@ -242,17 +242,48 @@ class GarminKeepInSyncTests(TestCase):
         self.assertEqual((response.status_code, response.json()['garmin_sync']), (200, 'failed'))
         self.workout.refresh_from_db()
         self.assertEqual(self.workout.scheduled_date, date(2026, 12, 16))
+        self.assertTrue(self.workout.garmin_out_of_date)
+
+    def test_identical_retry_after_a_failure_syncs(self):
+        with self.fake_garmin(fail=True):
+            self.patch_workout({'scheduled_date': '2026-12-16'})
+        with self.fake_garmin():
+            response = self.patch_workout({'scheduled_date': '2026-12-16'})
+        self.assertEqual(response.json()['garmin_sync'], 'updated')
+        self.workout.refresh_from_db()
+        self.assertEqual((self.workout.garmin_workout_id, self.workout.garmin_out_of_date), ('556', False))
+
+    def test_failed_schedule_keeps_the_new_copy_tracked(self):
+        def fake(method, url, **kwargs):
+            if method == 'POST' and url == garmin.SCHEDULE_URL:
+                raise garmin.requests.ConnectionError('down')
+            return reply(200, {'workoutId': 556}) if method == 'POST' else reply(204)
+        with patch('training.services.garmin.requests.request', side_effect=fake):
+            self.patch_workout({'scheduled_date': '2026-12-16'})
+        self.workout.refresh_from_db()
+        self.assertEqual((self.workout.garmin_workout_id, self.workout.garmin_schedule_id,
+                          self.workout.garmin_out_of_date), ('556', '', True))
+
+    def test_replacement_uses_the_current_garmin_ids_not_a_stale_copy(self):
+        stale = Workout.objects.get(pk=self.workout.pk)   # still holds 555 / 777
+        Workout.objects.filter(pk=self.workout.pk).update(garmin_workout_id='600', garmin_schedule_id='700')
+        with self.fake_garmin():
+            garmin.sync_change(stale)
+        self.assertEqual([c[:2] for c in self.calls[:2]], [('DELETE', '/training-api/schedule/700'),
+                                                          ('DELETE', '/training-api/workout/600')])
 
     def test_deleting_a_sent_workout_deletes_the_garmin_copy(self):
         with self.fake_garmin():
-            self.assertEqual(self.client.delete(f'/api/workouts/{self.workout.id}/').status_code, 204)
+            response = self.client.delete(f'/api/workouts/{self.workout.id}/')
+        self.assertEqual((response.status_code, response.json()['garmin_sync']), (200, 'removed'))
         self.assertEqual([c[:2] for c in self.calls], [('DELETE', '/training-api/schedule/777'),
                                                       ('DELETE', '/training-api/workout/555')])
         self.assertFalse(Workout.objects.filter(pk=self.workout.pk).exists())
 
-    def test_deleting_still_works_when_garmin_is_down(self):
+    def test_deleting_still_works_when_garmin_is_down_and_says_so(self):
         with self.fake_garmin(fail=True):
-            self.assertEqual(self.client.delete(f'/api/workouts/{self.workout.id}/').status_code, 204)
+            response = self.client.delete(f'/api/workouts/{self.workout.id}/')
+        self.assertEqual((response.status_code, response.json()['garmin_sync']), (200, 'failed'))
         self.assertFalse(Workout.objects.filter(pk=self.workout.pk).exists())
 
     def test_unsent_workout_never_calls_garmin(self):

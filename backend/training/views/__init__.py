@@ -80,7 +80,7 @@ class WorkoutViewSet(OwnedViewSet):
         before = garmin_service.garmin_snapshot(serializer.instance)
         workout = serializer.save(athlete=current_athlete(self.request), **extra)
         # A copy already on Garmin is replaced (or removed) when what it shows changed.
-        self.garmin_sync = (garmin_service.sync_change(workout) if garmin_service.garmin_snapshot(workout) != before
+        self.garmin_sync = (garmin_service.sync_change(workout) if garmin_service.needs_sync(workout, before)
                             else 'unchanged')
 
     def update(self, request, *args, **kwargs):
@@ -88,10 +88,12 @@ class WorkoutViewSet(OwnedViewSet):
         response.data['garmin_sync'] = getattr(self, 'garmin_sync', 'unchanged')
         return response
 
-    def perform_destroy(self, instance):
-        sent = (instance.athlete, instance.garmin_workout_id, instance.garmin_schedule_id)
-        instance.delete()
-        garmin_service.remove_from_garmin(*sent)
+    def destroy(self, request, *args, **kwargs):
+        # 200 with what happened on Garmin, so the calendar can say so truthfully.
+        workout = self.get_object()
+        sent = (workout.athlete, workout.garmin_workout_id, workout.garmin_schedule_id)
+        workout.delete()
+        return Response({'garmin_sync': garmin_service.remove_from_garmin(*sent)})
 
 
 class DailyStateViewSet(OwnedViewSet):

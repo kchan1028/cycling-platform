@@ -131,12 +131,15 @@ export default function CalendarPage({
 
  const handleDeleteWorkout = async (workout) => {
   try {
-   await apiFetch(API_BASE + '/workouts/' + workout.id + '/', {method: 'DELETE'});
+   const deleted = await apiFetch(API_BASE + '/workouts/' + workout.id + '/', {method: 'DELETE'}).then(r => r.json());
    setWorkouts(previous => previous.filter(item => item.id !== workout.id));
    setExportModalWorkout(null);
    loadDashboard();
    loadPerformance();
-   setDeviceSyncStatus(workout.garmin_workout_id ? 'Workout removed from your calendar and Garmin Connect.' : 'Workout removed from your calendar.');
+   setDeviceSyncStatus(
+    deleted.garmin_sync === 'removed' ? 'Workout removed from your calendar and Garmin Connect.'
+    : deleted.garmin_sync === 'failed' ? 'Workout removed from your calendar. Couldn’t reach Garmin Connect, so delete it there too.'
+    : 'Workout removed from your calendar.');
   } catch (error) {
    setDeviceSyncStatus('Unable to delete workout: ' + error.message);
   }
