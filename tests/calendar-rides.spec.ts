@@ -1,4 +1,6 @@
 // @covers frontend/src/components/RideDetailModal.tsx
+// @covers frontend/src/components/RideIntervalAnalysis.tsx
+// @covers frontend/src/api/rideAnalysis.ts
 // @covers frontend/src/sections/TrainingCalendar.tsx
 // @covers frontend/src/pages/Calendar.tsx
 // @covers frontend/src/routes/AppRoutes.tsx
@@ -629,4 +631,147 @@ test('offers only free cycling workouts and keeps the current match when saving 
  await expect.poll(() => refreshes.activities).toBe(baseline.activities + 1);
  await expect.poll(() => refreshes.performance).toBe(baseline.performance + 1);
  expect(attempts).toEqual([83, 83]);
+});
+
+test('analyzes samples in planned intervals from a linked ride FIT file @smoke', async ({page}) => {
+ const today = weekDates(FIXED_NOW).today;
+ const ride = {id: 101, name: 'Trainer Ride', source: 'fit', started_at: atLocal(today, 8, 0), duration_seconds: 3600};
+ const matched = {...workout(102, 'Threshold', today, 'completed', 'Threshold', 60), completed_activity: ride.id};
+ await stubApi(page, [ride], [matched]);
+ await page.route('http://localhost:8000/api/activities/101/interval-analysis/', route => {
+  expect(route.request().method()).toBe('POST');
+  expect(route.request().headers()['content-type']).toContain('multipart/form-data');
+  return route.fulfill({json: {workout_id: matched.id, intervals: [{
+   start_seconds: 0,
+   step: {kind: 'work', label: 'First effort', duration: {type: 'time', seconds: 300},
+          target: {type: 'power_watts', low: 200, high: 220}},
+   actual: {power: {average: 210, samples: 75}, heart_rate: null, cadence: {average: 0, samples: 12}},
+  }] }});
+ });
+ await openCalendar(page);
+ await page.getByRole('button', {name: 'Ride details: Trainer Ride'}).click();
+ const analyze = page.getByRole('button', {name: 'Analyze FIT file'});
+ await expect(analyze).toBeDisabled();
+ await page.getByLabel('Ride FIT file').setInputFiles({name:'ride.fit', mimeType:'application/octet-stream', buffer:Buffer.from('fit')});
+ await analyze.click();
+ const dialog = page.getByRole('dialog', {name: 'Trainer Ride'});
+ await expect(dialog.getByRole('status')).toHaveText('1 intervals analyzed');
+ const table = dialog.getByRole('region', {name: 'Interval comparison'}).getByRole('table');
+ await expect(table.getByRole('rowheader', {name: /First effort.*5 min/})).toBeVisible();
+ await expect(table.getByText('200–220 W', {exact: true})).toBeVisible();
+ await expect(table.getByText('210 W', {exact: true})).toBeVisible();
+ await expect(table.getByText('75 samples', {exact: true})).toBeVisible();
+ await expect(table.getByText('0 rpm', {exact: true})).toBeVisible();
+ await expect(table.getByText('—', {exact: true})).toBeVisible();
+});
+
+test('hides interval analysis until a workout is linked to the ride @smoke', async ({page}) => {
+ const today = weekDates(FIXED_NOW).today;
+ const ride = {id: 111, name: 'Loose Ride', source: 'fit', started_at: atLocal(today, 9, 0), duration_seconds: 1800};
+ await stubApi(page, [ride], [workout(112, 'Endurance', today, 'planned', 'Endurance', 60)]);
+ await openCalendar(page);
+ await page.getByRole('button', {name: 'Ride details: Loose Ride'}).click();
+ const dialog = page.getByRole('dialog', {name: 'Loose Ride'});
+ await expect(dialog.getByRole('heading', {name: 'Planned vs. actual'})).toHaveCount(0);
+ await expect(dialog.getByRole('heading', {name: 'Interval analysis'})).toHaveCount(0);
+ await expect(dialog.getByLabel('Ride FIT file')).toHaveCount(0);
+ await expect(dialog.getByRole('button', {name: 'Analyze FIT file'})).toHaveCount(0);
+});
+
+test('shows a failed FIT comparison and clears it when the file changes @smoke', async ({page}) => {
+ const today = weekDates(FIXED_NOW).today;
+ const ride = {id: 121, name: 'Repeat Ride', source: 'fit', started_at: atLocal(today, 7, 30), duration_seconds: 3600};
+ const matched = {...workout(122, 'Sweet Spot', today, 'completed', 'Threshold', 60), completed_activity: ride.id};
+ await stubApi(page, [ride], [matched]);
+ let mismatch = false;
+ await page.route('http://localhost:8000/api/activities/121/interval-analysis/', route => {
+  expect(route.request().method()).toBe('POST');
+  expect(route.request().headers()['content-type']).toContain('multipart/form-data');
+  expect(route.request().headers()['x-csrftoken']).toBe('test');
+  expect(route.request().postData() ?? '').toContain('filename="ride.fit"');
+  if (!mismatch) {
+   return route.fulfill({status: 422, json: {detail: 'Choose the original FIT file for this ride.'}});
+  }
+  return route.fulfill({json: {workout_id: matched.id + 1, intervals: []}});
+ });
+ await openCalendar(page);
+ await page.getByRole('button', {name: 'Ride details: Repeat Ride'}).click();
+ const dialog = page.getByRole('dialog', {name: 'Repeat Ride'});
+ const file = dialog.getByLabel('Ride FIT file');
+ const analyze = dialog.getByRole('button', {name: 'Analyze FIT file'});
+ await expect(file).toHaveAttribute('accept', '.fit');
+ await expect(dialog.getByText('Use the original ride FIT file.')).toBeVisible();
+ await file.setInputFiles({name: 'ride.fit', mimeType: 'application/octet-stream', buffer: Buffer.from('fit')});
+ await analyze.click();
+ await expect(dialog.getByRole('alert')).toHaveText('Choose the original FIT file for this ride.');
+ await expect(dialog.getByRole('region', {name: 'Interval comparison'})).toHaveCount(0);
+ await expect(dialog.getByRole('status')).toHaveText('');
+ await expect(analyze).toBeEnabled();
+
+ mismatch = true;
+ await analyze.click();
+ await expect(dialog.getByRole('alert')).toHaveText('The workout match changed. Reopen the ride and try again.');
+ await expect(dialog.getByRole('region', {name: 'Interval comparison'})).toHaveCount(0);
+
+ await file.setInputFiles({name: 'other.fit', mimeType: 'application/octet-stream', buffer: Buffer.from('fit')});
+ await expect(dialog.getByRole('alert')).toHaveCount(0);
+ await expect(dialog.getByRole('status')).toHaveText('');
+ await expect(analyze).toBeEnabled();
+});
+
+test('disables interval analysis while the comparison runs, then lists each window', async ({page}) => {
+ const today = weekDates(FIXED_NOW).today;
+ const ride = {id: 131, name: 'Window Ride', source: 'fit', started_at: atLocal(today, 6, 15), duration_seconds: 2400};
+ const matched = {...workout(132, 'VO2', today, 'completed', 'VO2', 40), completed_activity: ride.id};
+ await stubApi(page, [ride], [matched]);
+ let release = () => {};
+ const gate = new Promise<void>(resolve => { release = resolve; });
+ await page.route('http://localhost:8000/api/activities/131/interval-analysis/', async route => {
+  await gate;
+  await route.fulfill({json: {workout_id: matched.id, intervals: [
+   {
+    start_seconds: 0,
+    step: {kind: 'recovery', duration: {type: 'time', seconds: 90},
+           target: {type: 'power_watts', low: 120, high: 120}, cadence: {low: 85, high: 95}},
+    actual: {power: {average: 118, samples: 1}, heart_rate: {average: 140, samples: 1}, cadence: null},
+   },
+   {
+    start_seconds: 90,
+    step: {kind: 'work', label: 'Second effort', duration: {type: 'time', seconds: 300},
+           target: {type: 'power_watts', low: 200, high: 260}, ramp: true},
+    actual: {power: null, heart_rate: null, cadence: {average: 90, samples: 2}},
+   },
+  ]}});
+ });
+ await openCalendar(page);
+ await page.getByRole('button', {name: 'Ride details: Window Ride'}).click();
+ const dialog = page.getByRole('dialog', {name: 'Window Ride'});
+ await dialog.getByLabel('Ride FIT file').setInputFiles({
+  name: 'windows.fit', mimeType: 'application/octet-stream', buffer: Buffer.from('fit'),
+ });
+ const analyze = dialog.getByRole('button', {name: 'Analyze FIT file'});
+ const pending = analyze.click();
+ try {
+  await expect(dialog.getByRole('button', {name: 'Analyzing…'})).toBeDisabled();
+  await expect(dialog.getByLabel('Ride FIT file')).toBeDisabled();
+ } finally {
+  release();
+ }
+ await pending;
+ await expect(dialog.getByRole('status')).toHaveText('2 intervals analyzed');
+ const table = dialog.getByRole('region', {name: 'Interval comparison'}).getByRole('table');
+ const recovery = table.getByRole('row').nth(1);
+ await expect(recovery.getByRole('rowheader', {name: /Recovery.*1 min 30 s/})).toBeVisible();
+ await expect(recovery.getByRole('cell', {name: '120 W 85–95 rpm', exact: true})).toBeVisible();
+ await expect(recovery.getByText('118 W', {exact: true})).toBeVisible();
+ await expect(recovery.getByText('140 bpm', {exact: true})).toBeVisible();
+ await expect(recovery.getByText('1 sample', {exact: true})).toHaveCount(2);
+ await expect(recovery.getByText('—', {exact: true})).toHaveCount(1);
+ const effort = table.getByRole('row').nth(2);
+ await expect(effort.getByRole('rowheader', {name: /Second effort.*5 min/})).toBeVisible();
+ await expect(effort.getByText('Ramp 200→260 W', {exact: true})).toBeVisible();
+ await expect(effort.getByText('90 rpm', {exact: true})).toBeVisible();
+ await expect(effort.getByText('2 samples', {exact: true})).toBeVisible();
+ await expect(effort.getByText('—', {exact: true})).toHaveCount(2);
+ await expect(table.getByRole('caption')).toHaveText(/A dash means there were no samples/);
 });

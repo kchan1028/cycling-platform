@@ -4,6 +4,7 @@ import {XCircle} from 'lucide-react';
 import {useDialog} from '../hooks/useDialog';
 import {dateKey} from '../utils/calendarDates';
 import {formatRideDuration} from '../sections/TrainingCalendar';
+import RideIntervalAnalysis from './RideIntervalAnalysis';
 
 // Details of an imported ride, opened from the calendar. Values come straight
 // from the import. Only an explicit activity link qualifies for comparison.
@@ -114,6 +115,8 @@ export default function RideDetailModal({ride, matchedWorkout, matchCandidates, 
       )}
      </div>
     </form>
+
+    {matchedWorkout && <RideIntervalAnalysis key={matchedWorkout.id} rideId={ride.id} workoutId={matchedWorkout.id}/>}
 
     {(!matchedWorkout || otherPlanned.length > 0) && (
      <div style={{marginTop:'16px', borderTop:'1px solid #252e3e', paddingTop:'14px'}}>

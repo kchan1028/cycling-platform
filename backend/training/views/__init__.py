@@ -29,6 +29,7 @@ from training.services.coaching.types import RIDE_SPORTS
 from training.services.events import matched_announcements_for
 from training.services.fit_import import ConsentRequired, FitImportError, import_activity
 from training.services.gamification import training_progress
+from training.services.interval_analysis import compare_fit
 from training.services.strava import (
     deauthorize,
     exchange_code_for_token,
@@ -65,6 +66,21 @@ class OwnedViewSet(ModelViewSet):
 class ActivityViewSet(OwnedViewSet):
     queryset=Activity.objects.all().order_by('-started_at')
     serializer_class=ActivitySerializer
+
+    @action(detail=True, methods=['post'], url_path='interval-analysis')
+    def interval_analysis(self, request, pk=None):
+        ride = self.get_object()
+        if not ride.athlete.has_health_consent:
+            return Response({'detail': 'Turn on consent for training and heart-rate data in Profile before analyzing rides.'}, status=403)
+        workout = ride.planned_workouts.filter(athlete_id=ride.athlete_id, is_draft=False).order_by('pk').first()
+        if workout is None:
+            raise ValidationError({'detail': 'Link a cycling workout to the ride first.'})
+        fit_file = checked_fit_file(request)
+        try:
+            intervals = compare_fit(ride, workout, fit_file.read())
+        except FitImportError as exc:
+            return Response({'detail': str(exc)}, status=422)
+        return Response({'workout_id': workout.pk, 'intervals': intervals})
 
     @action(detail=True, methods=['put'], url_path='workout-match')
     @transaction.atomic
@@ -229,15 +245,20 @@ FIT_UPLOAD_MAX_BYTES=10*1024*1024
 HEALTH_CONSENT_REQUIRED={'detail': 'Turn on consent for training and heart-rate data in Profile before connecting Strava.'}
 
 
+def checked_fit_file(request):
+    fit_file = request.FILES.get('file')
+    if not fit_file:
+        raise ValidationError({'detail': 'Attach a .FIT file as file.'})
+    if not fit_file.name.lower().endswith('.fit'):
+        raise ValidationError({'detail': 'Only .FIT files are accepted.'})
+    if fit_file.size > FIT_UPLOAD_MAX_BYTES:
+        raise ValidationError({'detail': 'That file is larger than 10 MB.'})
+    return fit_file
+
+
 @api_view(['POST'])
 def upload_fit(request):
-    f=request.FILES.get('file')
-    if not f:
-        return Response({'detail':'Attach a .FIT file as file.'},status=400)
-    if not f.name.lower().endswith('.fit'):
-        return Response({'detail':'Only .FIT files are accepted.'},status=400)
-    if f.size>FIT_UPLOAD_MAX_BYTES:
-        return Response({'detail':'That file is larger than 10 MB.'},status=400)
+    f = checked_fit_file(request)
     athlete=current_athlete(request)
     if not athlete.has_health_consent:
         return Response({'detail':'Turn on consent for training and heart-rate data in Profile before importing rides.'},status=403)
