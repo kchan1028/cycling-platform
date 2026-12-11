@@ -41,9 +41,13 @@ function Summary({week}: {week: TrainingWeek}) {
 
 function CoachNotes({week}: {week: TrainingWeek}) {
  const n = week.coach_notes;
+ const kept = week.analysis.kept_scheduled || [];
  return (
   <section className="wk-box">
    <h2>Coach’s notes <Source source="coach"/></h2>
+   {kept.length > 0 && (
+    <p><strong>Built around your workouts.</strong> {kept.map(k => `${k.title} (${shortDate(k.date)}, ${formatMinutes(k.minutes)})`).join('; ')}: no other ride was planned on those days, and their time counts toward this week’s target.</p>
+   )}
    <p><strong>Objective.</strong> {n.objective}</p>
    {n.hardest?.length > 0 && <p><strong>Hardest sessions.</strong> {n.hardest.join('; ')}.</p>}
    {n.recovery && <p><strong>Recovery.</strong> {n.recovery}</p>}
@@ -121,7 +125,7 @@ function GarminExport({week}: {week: TrainingWeek}) {
    <p><strong>Download workout</strong> — each ride’s “Export to Garmin” gives a FIT workout file with its warm-up, intervals, targets, recoveries and cool-down. On a Garmin Edge, connect by USB and copy it to the <code>Garmin/NewFiles</code> folder.</p>
    <button type="button" className="outline" onClick={download}><Download size={16}/> All rides this week (.zip)</button>
    {message && <p role="status">{message}</p>}
-   <p><strong>Sync to Garmin</strong> — not available yet. Sending workouts to Garmin Connect needs Garmin’s Training API (developer program approval), which SurgeIQ Lab doesn’t have. Downloads never send anything to an account.</p>
+   <p><strong>Send to Garmin or Wahoo</strong> — connect them from your dashboard, then use each ride’s export panel. Downloads never send anything to an account.</p>
    <p>Strength sessions aren’t bike-computer workouts, so they aren’t exported.</p>
    <p><Link to="/guides/export-workout-to-garmin/">Step by step: getting a workout onto your Edge and starting it</Link></p>
   </section>
@@ -141,7 +145,7 @@ export default function WeeklyPlan() {
 
  const generate = async () => {
   if (!data) return;
-  if (data.week && !window.confirm('Rebuild this week from your latest data? Sessions you edited or haven’t done yet are replaced; completed ones stay.')) return;
+  if (data.week && !window.confirm('Rebuild this week from your latest data? Generated sessions you edited or haven’t done yet are replaced; completed ones and workouts you scheduled yourself stay.')) return;
   setBusy(true); setError('');
   try { setData(await generateTrainingWeek(data.week_start)); }
   catch (err) { setError(err.message); }
@@ -172,6 +176,13 @@ export default function WeeklyPlan() {
     </div>
    </header>
    {error && <p role="alert" style={{color:'#ff9090'}}>{error}</p>}
+   {!week && data.scheduled.length > 0 && (
+    <section className="wk-box" style={{marginTop:'24px'}}>
+     <h2>Already on your calendar</h2>
+     <p style={{marginTop:0}}>{data.has_activities ? 'Generate this week to plan the other days around these.' : 'Import rides to plan the rest of the week around these.'}</p>
+     {data.scheduled.map(s => <SessionCard key={s.id} session={s} days={[]} onChange={setData}/>)}
+    </section>
+   )}
    {!week && !data.has_activities && (
     <section className="wk-box" style={{marginTop:'24px'}}>
      <h2>No training data yet</h2>

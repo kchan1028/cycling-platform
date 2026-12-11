@@ -1,0 +1,73 @@
+"""This Week shows the rider's own workouts alongside generated sessions, and
+generating a week plans around them instead of booking the same day twice."""
+from datetime import timedelta
+
+from training.models import Athlete, Workout
+from training.tests.test_weekly_plan import PREFS, WEEK, WeekApiTests, d
+
+
+class ThisWeekManualWorkoutTests(WeekApiTests):
+    def manual(self, offset, name='My threshold', minutes=60, workout_type='Threshold', intensity=0.9, **kw):
+        return Workout.objects.create(athlete=self.athlete, scheduled_date=d(offset), name=name,
+                                      workout_type=workout_type, duration_minutes=minutes,
+                                      target_intensity=intensity, **kw)
+
+    def sessions_on(self, week, offset):
+        return week['days'][offset]['sessions']
+
+    def test_own_workouts_show_before_a_week_is_generated(self):
+        self.manual(2)
+        data = self.client.get('/api/training-week/', {'start': WEEK.isoformat()}).json()
+        self.assertIsNone(data['week'])
+        self.assertEqual([(s['title'], s['source']) for s in data['scheduled']], [('My threshold', 'manual')])
+
+    def test_generated_week_includes_own_workouts_and_counts_them(self):
+        own = self.manual(2)
+        week = self.generate()
+        tuesday = self.sessions_on(week, 2)
+        self.assertEqual([(s['id'], s['source']) for s in tuesday if s['workout_type'] != 'Strength'],
+                         [(own.id, 'manual')])
+        self.assertTrue(next(s for s in tuesday if s['id'] == own.id)['hard'])   # 90% FTP
+        ride_minutes = sum(s['duration_minutes'] for day in week['days'] for s in day['sessions']
+                           if s['workout_type'] not in ('Rest', 'Strength'))
+        self.assertEqual(week['totals']['ride_minutes'], ride_minutes)
+        self.assertEqual(week['analysis']['kept_scheduled'],
+                         [{'date': d(2).isoformat(), 'title': 'My threshold', 'minutes': 60}])
+
+    def test_generation_doesnt_book_a_second_ride_on_an_own_ride_day(self):
+        self.manual(3, minutes=90)
+        week = self.generate()
+        generated_on_wed = [s for s in self.sessions_on(week, 3)
+                            if s['source'] == 'generated' and s['workout_type'] not in ('Rest', 'Strength')]
+        self.assertEqual(generated_on_wed, [])
+
+    def test_own_minutes_count_toward_the_weekly_target(self):
+        baseline = self.generate()['analysis']['target_minutes']
+        Workout.objects.filter(training_week__isnull=False).delete()
+        self.manual(3, minutes=90)
+        with_own = self.generate()['analysis']['target_minutes']
+        self.assertEqual(with_own, max(60, baseline - 90))
+
+    def test_rebuilding_keeps_own_workouts(self):
+        own = self.manual(2)
+        self.generate()
+        self.generate()
+        self.assertTrue(Workout.objects.filter(pk=own.pk, training_week__isnull=True).exists())
+
+    def test_drafts_other_weeks_and_other_riders_are_left_out(self):
+        self.manual(2, name='Coach draft', is_draft=True)
+        Workout.objects.create(athlete=self.athlete, scheduled_date=WEEK + timedelta(days=8), name='Next week',
+                               workout_type='Endurance', duration_minutes=60)
+        Workout.objects.create(athlete=Athlete.objects.get(user=self.other), scheduled_date=d(2), name='Theirs',
+                               workout_type='Endurance', duration_minutes=60)
+        titles = {s['title'] for day in self.generate()['days'] for s in day['sessions']}
+        self.assertFalse(titles & {'Coach draft', 'Next week', 'Theirs'})
+
+    def test_own_workout_completed_in_calendar_shows_as_done(self):
+        own = self.manual(2, status='completed', completion_confirmed=True)
+        week = self.generate()
+        self.assertEqual(next(s for s in self.sessions_on(week, 2) if s['id'] == own.id)['status'], 'completed')
+
+    def test_preferences_still_apply(self):
+        week = self.generate()
+        self.assertEqual(week['analysis']['preferences'], PREFS)

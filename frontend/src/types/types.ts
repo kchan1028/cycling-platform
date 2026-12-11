@@ -203,6 +203,7 @@ export interface PlanSession {
  session_type: string | null;
  duration_minutes: number;
  hard: boolean;
+ source: 'generated' | 'manual';   // manual: scheduled by the rider in Calendar
  purpose: string;
  why: string;
  guidance: SessionGuidance;
@@ -232,6 +233,7 @@ export interface TrainingWeek {
   snapshot: {last_8_weeks: SourcedValue[]; last_7_days: SourcedValue[]};
   observations: SourcedValue[];
   data_gaps: string[];
+  kept_scheduled?: {date: string; title: string; minutes: number}[];
  };
  coach_notes: {objective: string; hardest: string[]; recovery: string; watch: string[]; change_triggers: string[]};
  load_checks: LoadCheck[];
@@ -240,4 +242,4 @@ export interface TrainingWeek {
  days: {date: string; weekday: string; sessions: PlanSession[]}[];
 }
 export interface PlanPreferences {rest_days: number[]; ride_days: number[]; strength_per_week: number}
-export interface TrainingWeekResponse {week_start: string; week: TrainingWeek | null; has_activities: boolean; preferences: Partial<PlanPreferences>}
+export interface TrainingWeekResponse {week_start: string; week: TrainingWeek | null; scheduled: PlanSession[]; has_activities: boolean; preferences: Partial<PlanPreferences>}

@@ -5,7 +5,7 @@ import type {PlanSession} from '../../types/types';
 
 const session = (over: Partial<PlanSession>): PlanSession => ({
  id: 1, date: '2026-10-06', title: 'Endurance ride', workout_type: 'Endurance', session_type: 'endurance',
- duration_minutes: 60, hard: false, purpose: '', why: '', guidance: {summary: '133–150 bpm'}, params: {},
+ duration_minutes: 60, hard: false, source: 'generated', purpose: '', why: '', guidance: {summary: '133–150 bpm'}, params: {},
  edited: false, original: null, structure: null, exportable: true, exercises: null, status: 'planned', completed: null, ...over,
 });
 

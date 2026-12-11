@@ -9,7 +9,7 @@ from rest_framework.response import Response
 from training.auth import current_athlete
 from training.models import Workout
 from training.services.coaching.persist import (
-    AdjustError, adjust, generate, last_preferences, week_payload, week_start_for,
+    AdjustError, adjust, generate, last_preferences, manual_workouts, session_json, week_payload, week_start_for,
 )
 
 
@@ -43,7 +43,12 @@ def clean_preferences(data):
 
 def _response(athlete, start):
     week = athlete.training_weeks.filter(week_start=start).first()
+    # Without a generated week, the rider's own workouts still show (the week
+    # payload includes them once it exists).
+    today = timezone.localdate()
+    scheduled = [] if week else [session_json(w, today) for w in manual_workouts(athlete, start)]
     return Response({'week_start': start.isoformat(), 'week': week_payload(week) if week else None,
+                     'scheduled': scheduled,
                      'has_activities': athlete.activities.exists(), 'preferences': last_preferences(athlete)})
 
 

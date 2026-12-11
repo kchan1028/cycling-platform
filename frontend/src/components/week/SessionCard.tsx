@@ -1,5 +1,6 @@
 import type {PlanSession, TrainingWeekResponse} from '../../types/types';
 import React, {useState} from 'react';
+import {Link} from 'react-router-dom';
 import BikeComputerPanel from '../BikeComputerPanel';
 import WorkoutStepChart from '../workout/WorkoutStepChart';
 import {adjustSession, type SessionAction} from '../../api/trainingWeek';
@@ -102,6 +103,7 @@ export default function SessionCard({session, days, onChange}: {session: PlanSes
     {session.status === 'completed' && <span className="wk-tag is-done">Done</span>}
     {session.status === 'missed' && <span className="wk-tag is-missed">Not recorded</span>}
     {session.edited && <span className="wk-tag">Edited</span>}
+    {session.source === 'manual' && <span className="wk-tag" title="Scheduled by you in Calendar">Your workout</span>}
    </h3>
    <p className="wk-line">{sessionLine(session)}</p>
    {session.completed && (
@@ -118,6 +120,7 @@ export default function SessionCard({session, days, onChange}: {session: PlanSes
     {session.why && tab('why', 'Why this workout?')}
     {session.session_type && tab('edit', 'Edit')}
     {session.exportable && tab('export', 'Export to Garmin')}
+    {session.source === 'manual' && <Link to="/calendar">Edit in Calendar</Link>}
    </div>
    {panel === 'view' && (
     <div className="wk-panel">

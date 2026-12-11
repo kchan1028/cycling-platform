@@ -84,9 +84,31 @@ def last_preferences(athlete):
 
 # ------------------------------------------------------------ generation
 
+def manual_workouts(athlete, week_start):
+    """Workouts the rider scheduled themselves (Calendar, templates) in this
+    week: not generated, not a coach's unpublished draft."""
+    return athlete.workouts.filter(training_week__isnull=True, is_draft=False,
+                                   scheduled_date__range=(week_start, week_start + timedelta(days=6))) \
+        .select_related('completed_activity').order_by('scheduled_date', 'id')
+
+
+def _fixed_rides(manual):
+    """weekday -> minutes of the rider's own rides (strength and rest don't
+    take a riding day)."""
+    fixed = {}
+    for workout in manual:
+        if workout.workout_type not in ('Rest', 'Strength'):
+            day = workout.scheduled_date.weekday()
+            fixed[day] = fixed.get(day, 0) + workout.duration_minutes
+    return fixed
+
+
 def generate(athlete, week_start, prefs=None, review=None, save=True):
     prefs = last_preferences(athlete) if prefs is None else prefs
-    plan = planner.build_plan(athlete_state(athlete, week_start), prefs)
+    manual = list(manual_workouts(athlete, week_start))
+    plan = planner.build_plan(athlete_state(athlete, week_start), prefs, fixed=_fixed_rides(manual))
+    plan.kept = [{'date': w.scheduled_date.isoformat(), 'title': w.name, 'minutes': w.duration_minutes}
+                 for w in manual if w.workout_type not in ('Rest', 'Strength')]
     if review:
         plan = planner.apply_review(plan, review)
     week = save_plan(athlete, plan, prefs, reviewed=bool(review), review_note=(review or {}).get('note', '')) if save else None
@@ -102,7 +124,7 @@ def analysis_json(plan, prefs, review_note=''):
         'ftp_status': state.ftp_status, 'target_mode': state.target_mode, 'zones': state.zones,
         'assessments': state.assessments, 'snapshot': state.snapshot, 'observations': state.observations,
         'data_gaps': state.data_gaps, 'load_checks': plan.load_checks, 'targets': planner.targets_context(state),
-        'facts': facts,
+        'facts': facts, 'kept_scheduled': plan.kept,
     })
 
 
@@ -280,11 +302,18 @@ def match_completed(week):
 
 # ------------------------------------------------------------ API payload
 
-def _session_json(workout, today):
+# A rider's own workout counts as hard at or above this share of FTP
+# (threshold and up); generated sessions say so themselves.
+MANUAL_HARD_INTENSITY = 0.88
+
+
+def session_json(workout, today):
     plan = workout.plan or {}
+    manual = workout.training_week_id is None
     activity = workout.completed_activity
     rest = workout.workout_type == 'Rest'
-    status = ('rest' if rest else 'completed' if activity else
+    done = activity or (manual and workout.status == 'completed')
+    status = ('rest' if rest else 'completed' if done else
               'missed' if workout.scheduled_date < today else 'planned')
     completed = None
     if activity:
@@ -296,7 +325,9 @@ def _session_json(workout, today):
     return {
         'id': workout.id, 'date': workout.scheduled_date.isoformat(), 'title': workout.name,
         'workout_type': workout.workout_type, 'session_type': plan.get('session_type'),
-        'duration_minutes': workout.duration_minutes, 'hard': bool(plan.get('hard')), 'purpose': plan.get('purpose', ''),
+        'duration_minutes': workout.duration_minutes,
+        'hard': bool(plan.get('hard')) if not manual else (workout.target_intensity or 0) >= MANUAL_HARD_INTENSITY,
+        'source': 'manual' if manual else 'generated', 'purpose': plan.get('purpose', ''),
         'why': plan.get('why', ''), 'guidance': plan.get('guidance') or {}, 'params': params,
         'edited': bool(plan.get('edited')), 'original': plan.get('original'), 'structure': workout.structure,
         'exportable': bool(workout.structure) and workout.workout_type not in NO_DEVICE_WORKOUT_TYPES,
@@ -305,9 +336,13 @@ def _session_json(workout, today):
 
 
 def week_payload(week, today=None):
+    """The week as the rider will ride it: generated sessions and the
+    workouts they scheduled themselves, together in days, totals and checks."""
     today = today or timezone.localdate()
-    workouts = list(week.sessions.select_related('completed_activity').order_by('scheduled_date', 'id'))
-    sessions = [_session_json(w, today) for w in workouts]
+    workouts = sorted(list(week.sessions.select_related('completed_activity')) +
+                      list(manual_workouts(week.athlete, week.week_start)),
+                      key=lambda w: (w.scheduled_date, w.training_week_id is None, w.id))
+    sessions = [session_json(w, today) for w in workouts]
     rides = [s for s in sessions if s['workout_type'] not in ('Rest', 'Strength')]
     strength = [s for s in sessions if s['workout_type'] == 'Strength']
     long = max(rides, key=lambda s: s['duration_minutes'], default=None)

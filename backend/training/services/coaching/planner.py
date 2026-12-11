@@ -28,6 +28,11 @@ RECOVERY_MINUTES = 30
 MAX_MID_MINUTES = 90
 
 
+# Floor for the generated part of a week when the rider's own rides already
+# cover most of the target, so the planner still has something to lay out.
+MIN_GENERATED_MINUTES = 60
+
+
 def round15(minutes):
     return int(round(minutes / 15) * 15)
 
@@ -404,12 +409,20 @@ def make_session(day, role, session_type, params, ctx, state, prefs, plan_total,
                           params, structure)
 
 
-def build_plan(state, prefs=None):
+def build_plan(state, prefs=None, fixed=None):
+    """fixed: {weekday: ride minutes} the rider already scheduled themselves.
+    Those days get no generated ride, and their minutes count toward the
+    week's target so the week isn't planned twice."""
     prefs = prefs or {}
+    fixed = fixed or {}
     ctx = targets_context(state)
     objective, reason = choose_objective(state)
     label = OBJECTIVES[objective][0]
     target = target_minutes(state, objective)
+    if fixed:
+        prefs = {**prefs, 'rest_days': sorted(set(prefs.get('rest_days') or []) | set(fixed)),
+                 'ride_days': [d for d in (prefs.get('ride_days') or []) if d not in fixed]}
+        target = max(MIN_GENERATED_MINUTES, target - sum(fixed.values()))
     roles = layout(state, objective, prefs, target)
     allocation = allocate(roles, target, state, objective, ctx)
     days = {d: state.as_of + timedelta(days=d) for d in range(7)}
@@ -417,7 +430,10 @@ def build_plan(state, prefs=None):
     for session_type, params in allocation.values():
         structure, *_ = lib.build(session_type, params, ctx)
         planned_total += round(_seconds(structure) / 60) if structure else 0
-    plan_sessions = [make_session(days[d], roles[d], *allocation[d], ctx, state, prefs, planned_total) for d in range(7)]
+    # A day the rider already rides themselves gets no generated session at all
+    # (not even a rest day next to their own workout).
+    plan_sessions = [make_session(days[d], roles[d], *allocation[d], ctx, state, prefs, planned_total)
+                     for d in range(7) if d not in fixed]
     picked = strength_days(roles, prefs, set(prefs.get('rest_days') or []))
     level = 'intro' if state.facts['strength_8w'] == 0 else 'restart' if state.facts['strength_4w'] == 0 else 'regular'
     for index, d in enumerate(picked):
