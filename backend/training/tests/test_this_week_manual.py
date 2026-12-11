@@ -231,3 +231,16 @@ class ThisWeekManualWorkoutTests(WeekApiTests):
         self.manual(2, minutes=baseline)
         plan, _ = generate(self.athlete, WEEK, PREFS, review={'note': 'checked'})
         self.assertIn('1 riding days', plan.coach_notes['objective'])
+
+    def test_trimming_keeps_using_the_time_left(self):
+        from training.services.coaching import planner
+        from training.services.coaching.state import build_state
+        from training.tests.test_weekly_plan import STALE, rebuilding, steady
+        for acts in (steady(), rebuilding()):
+            for left in range(90, 241, 15):
+                full = planner.build_plan(build_state(acts, STALE, WEEK), {'ride_days': [1, 2, 3, 4, 5, 6]}).target_minutes
+                plan = planner.build_plan(build_state(acts, STALE, WEEK), {'ride_days': [1, 2, 3, 4, 5, 6]},
+                                          fixed={5: full - left})
+                generated = sum(s.duration_minutes for s in plan.sessions if s.session_type not in ('rest', 'strength'))
+                self.assertLessEqual(generated, left + planner.BUDGET_TOLERANCE, left)
+                self.assertGreaterEqual(generated, left // 2, left)   # trimming doesn't leave most of the time unused

@@ -492,15 +492,25 @@ def build_plan(state, prefs=None, fixed=None, fixed_hard=None, fixed_titles=None
         # Hard sessions have a fixed length, so what was generated can still run
         # past what the rider's own rides left. Drop the easiest generated rides
         # (then hard ones) until it fits.
+        dropped = []
         while planned_total > target + BUDGET_TOLERANCE:
             ride_days = [d for d, r in roles.items() if r != 'rest']
             if not ride_days:
                 break
             drop = min(ride_days, key=lambda d: (roles[d] in EASIER_ROLE or roles[d] in ('long', 'long_hard'),
                                                  allocation[d][1].get('duration_min', 0), d))
+            dropped.append((drop, roles[drop]))
             roles[drop] = 'rest'
             allocation = allocate(roles, target, state, objective, ctx)
             planned_total = _generated_minutes(allocation, ctx)
+        # Once a big session is gone, an easier ride dropped before it may fit
+        # again: try them back, most recently dropped first.
+        for day, role in reversed(dropped[:-1]):
+            trial = {**roles, day: role}
+            trial_allocation = allocate(trial, target, state, objective, ctx)
+            if _generated_minutes(trial_allocation, ctx) <= target + BUDGET_TOLERANCE:
+                roles, allocation = trial, trial_allocation
+                planned_total = _generated_minutes(allocation, ctx)
     days = {d: state.as_of + timedelta(days=d) for d in range(7)}
     # A day the rider already rides themselves gets no generated session at all
     # (not even a rest day next to their own workout).
