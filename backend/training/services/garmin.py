@@ -118,14 +118,20 @@ def connect(athlete, code, code_verifier):
     user_id = fetch_user_id(data['access_token'])
     if Athlete.objects.filter(garmin_user_id=user_id).exclude(pk=athlete.pk).exists():
         return False
-    if athlete.garmin_user_id and athlete.garmin_user_id != user_id:
-        # A different Garmin account: links and queued removals belong to the old
-        # one, which this token can't reach.
-        purge_garmin_data(athlete)
-    athlete.garmin_user_id = user_id
-    _store_tokens(athlete, data)
-    athlete.save(update_fields=['garmin_user_id', 'garmin_access_token', 'garmin_refresh_token',
-                                'garmin_token_expires_at'])
+    # Under the athlete lock every Garmin exchange takes (_locked_step), so an
+    # account switch can't interleave with a send.
+    with transaction.atomic():
+        locked = Athlete.objects.select_for_update().get(pk=athlete.pk)
+        if locked.garmin_user_id and locked.garmin_user_id != user_id:
+            # A different Garmin account: links and queued removals belong to the
+            # old one, which this token can't reach.
+            purge_garmin_data(locked)
+        locked.garmin_user_id = user_id
+        _store_tokens(locked, data)
+        locked.save(update_fields=['garmin_user_id', 'garmin_access_token', 'garmin_refresh_token',
+                                   'garmin_token_expires_at'])
+    for field in ('garmin_user_id', 'garmin_access_token', 'garmin_refresh_token', 'garmin_token_expires_at'):
+        setattr(athlete, field, getattr(locked, field))
     return True
 
 
@@ -342,7 +348,8 @@ def queue_removal(athlete, garmin_workout_id, garmin_schedule_id):
                                                 garmin_schedule_id=garmin_schedule_id or '')
 
 
-DRAIN_BATCH = 5   # per call, so a backlog never makes one request slow
+DRAIN_BATCH = 5            # per call, so a backlog never makes one request slow
+DRAIN_BUDGET_SECONDS = 5   # and no more than this, even when Garmin is down
 
 
 def _drain(athlete, token, only=None):
@@ -356,22 +363,25 @@ def _drain(athlete, token, only=None):
     if only is not None:
         queue = queue.filter(pk=only.pk)
     order = (models.F('last_attempt_at').asc(nulls_first=True), 'created_at')
+    deadline = timezone.now() + timedelta(seconds=DRAIN_BUDGET_SECONDS)
     for pending in list(queue.order_by(*order)[:DRAIN_BATCH]):
+        if timezone.now() >= deadline:
+            return False
+        # Progress is written with queryset updates, which are harmless if a
+        # concurrent request already finished (and deleted) this entry.
+        entry = type(pending).objects.filter(pk=pending.pk)
         try:
             if pending.garmin_schedule_id:
                 _call('DELETE', f'{SCHEDULE_URL}/{pending.garmin_schedule_id}', token)
-                # Progress is kept, so a retry resumes at the workout delete.
-                pending.garmin_schedule_id = ''
-                pending.save(update_fields=['garmin_schedule_id'])
+                entry.update(garmin_schedule_id='')   # a retry resumes at the workout delete
             _call('DELETE', f'{WORKOUT_URL}/{pending.garmin_workout_id}', token)
         except GarminAuthLost:
             raise
         except (GarminError, requests.RequestException):
             ok = False
-            pending.last_attempt_at = timezone.now()
-            pending.save(update_fields=['last_attempt_at'])
+            entry.update(last_attempt_at=timezone.now())
             continue
-        pending.delete()
+        entry.delete()
     return ok
 
 
@@ -421,9 +431,12 @@ def _locked_step(workout, step):
     step(locked, token) edits the locked row's Garmin fields and returns a
     value. Any failure marks the workout out of date (saved), then is raised;
     a rejected grant (401) disconnects Garmin."""
-    from ..models import Workout
+    from ..models import Athlete, Workout
     error, lost, result, token = None, False, None, None
     with transaction.atomic():
+        # Athlete row first (then the workout): every Garmin exchange for a rider,
+        # and connect(), run one at a time.
+        Athlete.objects.select_for_update().filter(pk=workout.athlete_id).first()
         locked = Workout.objects.select_for_update().select_related('athlete').filter(pk=workout.pk).first()
         if locked is None:
             raise WorkoutGone('This workout was deleted.')
@@ -481,23 +494,33 @@ def _replace_copy(workout, mode):
             issue['severity'] == 'blocking' for issue in check(normalized['workout'], locked.athlete))
         if mode == 'send' and not ready:
             raise GarminError('This workout can’t be sent to Garmin as it is.')
+        if not ready:
+            # Can't be sent any more: its copy joins the removal queue, which
+            # retries on its own, so nothing asks the rider to send it again.
+            queued = queue_removal(locked.athlete, locked.garmin_workout_id, locked.garmin_schedule_id)
+            locked.garmin_workout_id = locked.garmin_schedule_id = ''
+            locked.garmin_out_of_date = False
+            return ('removed', queued)
         if locked.garmin_schedule_id:
             _call('DELETE', f'{SCHEDULE_URL}/{locked.garmin_schedule_id}', token)
             locked.garmin_schedule_id = ''
         if locked.garmin_workout_id:
             _call('DELETE', f'{WORKOUT_URL}/{locked.garmin_workout_id}', token)
             locked.garmin_workout_id = ''
-        if not ready:
-            locked.garmin_out_of_date = False
-            return None
         locked.garmin_out_of_date = True   # until it's scheduled
         created = _call('POST', WORKOUT_URL, token, json=build_workout(normalized['workout'], locked.athlete))
         locked.garmin_workout_id = _id_from(created, 'workoutId', 'id')
         return locked.garmin_workout_id, garmin_snapshot(locked)
 
     created = _locked_step(workout, replace)
-    if created is None:
-        return 'removed'
+    if created[0] == 'removed':
+        queued = created[1]
+        if queued is None:
+            return 'removed'
+        outcome = flush_removals(workout.athlete, only=queued)
+        if outcome == 'failed':
+            return 'removal_pending'   # queued; retried on the dashboard's status checks
+        return 'removed' if outcome in ('removed', 'unchanged') else outcome
     created_id, built_from = created
 
     def schedule(locked, token):
@@ -545,7 +568,8 @@ def garmin_snapshot(workout):
 def sync_change(workout):
     """After a sent workout is edited or moved, replaces the Garmin copy, or
     removes it when the workout can no longer be sent. Returns 'unchanged'
-    (never sent, or Garmin not connected), 'updated', 'removed', 'superseded'
+    (never sent, or Garmin not connected), 'updated', 'removed', 'removal_pending'
+    (the copy couldn't be removed yet and is queued), 'superseded'
     (a newer edit or send is replacing the copy), 'disconnected'
     (Garmin rejected our access, so it was disconnected) or 'failed' (Garmin
     couldn't be reached; the workout stays marked out of date and the next

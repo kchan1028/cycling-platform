@@ -590,3 +590,32 @@ class GarminKeepInSyncTests(TestCase):
         stale_athlete.garmin_user_id = None
         pending = garmin.queue_removal(stale_athlete, '555', '777')
         self.assertEqual((pending.garmin_user_id, pending.garmin_workout_id), ('g-1', '555'))
+
+    def test_unsendable_workout_whose_removal_fails_is_queued_not_flagged(self):
+        from training.models import PendingGarminDeletion
+        with self.fake_garmin(fail=True):
+            response = self.patch_workout({'structure': None, 'notes': 'ride how you feel'})
+        self.assertEqual(response.json()['garmin_sync'], 'removal_pending')
+        self.workout.refresh_from_db()
+        self.assertEqual((self.workout.garmin_workout_id, self.workout.garmin_out_of_date), ('', False))
+        self.assertEqual(list(PendingGarminDeletion.objects.values_list('garmin_workout_id', flat=True)), ['555'])
+
+    def test_drain_tolerates_an_entry_finished_by_another_request(self):
+        from training.models import PendingGarminDeletion
+        PendingGarminDeletion.objects.create(athlete=self.athlete, garmin_user_id='g-1',
+                                             garmin_workout_id='555', garmin_schedule_id='777')
+
+        def fake(method, url, **kwargs):
+            PendingGarminDeletion.objects.all().delete()   # the other request finished it
+            return reply(500, {}) if '/workout/' in url else reply(204)
+
+        with patch('training.services.garmin.requests.request', side_effect=fake):
+            garmin.flush_removals(self.athlete)   # no error
+        self.assertFalse(PendingGarminDeletion.objects.exists())
+
+    def test_drain_stops_at_its_time_budget(self):
+        from training.models import PendingGarminDeletion
+        PendingGarminDeletion.objects.create(athlete=self.athlete, garmin_user_id='g-1', garmin_workout_id='555')
+        with patch.object(garmin, 'DRAIN_BUDGET_SECONDS', 0), self.fake_garmin():
+            self.assertEqual(garmin.flush_removals(self.athlete), 'failed')
+        self.assertEqual(self.calls, [])
