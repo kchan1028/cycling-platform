@@ -20,6 +20,7 @@ frontend/src/pages/Calendar.tsx=tests/calendar-rides.spec.ts
 frontend/src/pages/Today.tsx=tests/calendar-rides.spec.ts
 frontend/src/pages/Today.tsx=tests/fit-upload.spec.ts
 frontend/src/pages/WeeklyPlan.tsx=tests/weekly-plan-season.spec.ts
+frontend/src/pages/activities.css=tests/calendar-rides.spec.ts
 frontend/src/public/components.tsx=tests/public-header.spec.ts
 frontend/src/public/pages/Trust.tsx=tests/fit-upload.spec.ts
 frontend/src/routes/AppRoutes.tsx=tests/calendar-rides.spec.ts
