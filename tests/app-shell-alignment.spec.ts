@@ -91,7 +91,7 @@ async function stubSignedIn(page: Page) {
 // `main { margin: auto }` centers a short column in the shell. The bug only
 // shows when the shell is taller than that column, so the viewport is grown
 // past the content before the edges are compared.
-async function expectMainFlushWithShellTop(page: Page) {
+async function expectMainFlushWithShellTop(page: Page, firstContent = 'h1') {
  const main = page.locator('.shell > main');
  await expect(main).toBeVisible();
  const width = page.viewportSize()?.width ?? 1280;
@@ -103,10 +103,10 @@ async function expectMainFlushWithShellTop(page: Page) {
  });
  await page.setViewportSize({width, height: intrinsic + 640});
  await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => resolve(undefined))));
- const box = await main.evaluate(el => {
+ const box = await main.evaluate((el, selector) => {
   const shell = el.parentElement!.getBoundingClientRect();
   const mainBox = el.getBoundingClientRect();
-  const heading = el.querySelector('h1')!.getBoundingClientRect();
+  const heading = el.querySelector(selector)!.getBoundingClientRect();
   const last = el.lastElementChild!.getBoundingClientRect();
   return {
    shellTop: shell.top,
@@ -116,7 +116,7 @@ async function expectMainFlushWithShellTop(page: Page) {
    contentBottom: last.bottom,
    viewportHeight: window.innerHeight,
   };
- });
+ }, firstContent);
  expect(box.shellHeight).toBeGreaterThanOrEqual(box.viewportHeight - 1);
  expect(box.shellHeight).toBeGreaterThan(box.contentBottom - box.shellTop + 200);
  expect(box.mainTop).toBeCloseTo(box.shellTop, 0);
@@ -143,7 +143,7 @@ test('signed-in app pages pin the main column to the top of the shell @smoke', a
  await page.goto(baseURL + '/activities');
  await expect(page.getByRole('heading', {name: 'Activities (0)'})).toBeVisible();
  await expect(page.getByRole('button', {name: 'Connect Strava'})).toBeVisible();
- await expectMainFlushWithShellTop(page);
+ await expectMainFlushWithShellTop(page, '[aria-label="Activity summary"]');
 });
 
 test('a narrow signed-in page still starts at the top of the shell @smoke', async ({page}) => {

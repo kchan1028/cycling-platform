@@ -25,6 +25,7 @@ class Athlete(models.Model):
     # Free-text home city/region, e.g. "Denver, CO" — matched (case-insensitive,
     # exact) against an announcement's target location to decide who sees it.
     home_location=models.CharField(max_length=120,blank=True,default='')
+    distance_unit = models.CharField(max_length=2, choices=[('km', 'Kilometers'), ('mi', 'Miles')], default='km')
     strava_athlete_id=models.BigIntegerField(null=True,blank=True,unique=True)
     strava_access_token=EncryptedTextField(null=True,blank=True)
     strava_refresh_token=EncryptedTextField(null=True,blank=True)

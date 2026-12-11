@@ -75,6 +75,7 @@ export default function Profile({onSaved, onActivities}: {onSaved: (athlete: Ath
    weekly_hours: Number(fields.get('weekly_hours')),
    primary_goal: String(fields.get('primary_goal') || '').trim(),
    a_race_date: fields.get('a_race_date') || null,
+   distance_unit: fields.get('distance_unit'),
    home_location: String(fields.get('home_location') || '').trim(),
   };
   try {
@@ -108,6 +109,10 @@ export default function Profile({onSaved, onActivities}: {onSaved: (athlete: Ath
       </select></label>
       <label>FTP (watts)<input name="ftp" type="number" defaultValue={profile.ftp} required min={1} max={2000} step={1} /></label>
       <label>Weight (kg)<input name="weight_kg" type="number" defaultValue={profile.weight_kg} required min={1} max={500} step="any" /></label>
+      <label>Distance units<select name="distance_unit" defaultValue={profile.distance_unit ?? 'km'}>
+       <option value="km">Kilometers (km)</option>
+       <option value="mi">Miles (mi)</option>
+      </select></label>
       <label>Training hours per week<input name="weekly_hours" type="number" defaultValue={profile.weekly_hours} required min={0} max={168} step="any" /></label>
       <label>Primary goal<input name="primary_goal" defaultValue={profile.primary_goal} required maxLength={120} placeholder="e.g. Gran Fondo" /></label>
       <label>Target race date (optional)<input name="a_race_date" type="date" defaultValue={profile.a_race_date || ''} /></label>

@@ -1,3 +1,4 @@
+import {formatDistance, useDistanceUnit} from '../utils/distance';
 import type {PeriodStats, PerformanceTrends as PerformanceTrendsData} from '../types/types';
 import React, {useState} from 'react';
 import {GitCompare} from 'lucide-react';
@@ -30,6 +31,7 @@ const formatValue = (value: number | null, unit: string) => {
 };
 
 export default function PerformanceTrends() {
+ const distanceUnit = useDistanceUnit();
  const trends = usePerformanceTrends();
  const [activePeriod, setActivePeriod] = useState<PeriodKey>('last_30_days');
 
@@ -60,7 +62,7 @@ export default function PerformanceTrends() {
 
      <section className="stats" style={{marginBottom:'25px'}}>
       <Card label="Rides" value={trends[activePeriod].ride_count} sub="Logged activities"/>
-      <Card label="Total Distance" value={`${trends[activePeriod].total_distance_km} km`} sub="Distance covered"/>
+      <Card label="Total Distance" value={formatDistance(trends[activePeriod].total_distance_km, distanceUnit)} sub="Distance covered"/>
       <Card label="Total Training Load" value={`${trends[activePeriod].total_training_load} TSS`} sub={`${trends[activePeriod].avg_training_load_per_ride} TSS / ride avg`}/>
       <Card label="Total Time" value={`${trends[activePeriod].total_duration_hours} hrs`} sub="Time in the saddle"/>
      </section>
@@ -91,7 +93,9 @@ export default function PerformanceTrends() {
            <td style={{padding:'10px 12px', color:'#f5f7fb', fontSize:'13px', borderBottom:'1px solid #171e2c'}}>{metric.label}</td>
            {PERIODS.map(period => (
             <td key={period.key} style={{textAlign:'right', padding:'10px 12px', fontSize:'13px', fontWeight: activePeriod === period.key ? 700 : 500, color: activePeriod === period.key ? '#9cff78' : '#f5f7fb', borderBottom:'1px solid #171e2c'}}>
-             {formatValue(trends[period.key][metric.key], metric.unit)}
+             {metric.key === 'total_distance_km' && trends[period.key].total_distance_km != null
+              ? formatDistance(trends[period.key].total_distance_km, distanceUnit)
+              : formatValue(trends[period.key][metric.key], metric.unit)}
             </td>
            ))}
           </tr>

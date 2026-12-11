@@ -1,3 +1,5 @@
+// @covers frontend/src/utils/distance.ts
+// @covers frontend/src/pages/Profile.tsx
 // @covers frontend/src/components/ActivityDateField.tsx
 // @covers frontend/src/pages/activities.css
 // @covers frontend/src/components/DeviceConnection.tsx
@@ -1608,7 +1610,7 @@ test('paginates Activities and combines name, source, and date filters @smoke', 
  await expect(log.getByRole('button', {name: 'View ride details: Tempo 33'})).toBeVisible();
  await expect(log.getByRole('button', {name: 'View ride details: Tempo 35'})).toBeVisible();
  await expect(summaryValue(page, 'Total Rides')).toHaveText('42');
- await expect(summaryValue(page, 'Total Distance')).toHaveText('1050 km');
+ await expect(summaryValue(page, 'Total Distance')).toHaveText('1,050 km');
  await expect(summaryValue(page, 'Total Load')).toHaveText('1680 TSS');
 
  await search.fill('mountain');
@@ -1929,4 +1931,39 @@ test('returns to the first page when the activity type changes', async ({page}) 
  await expect(section.getByRole('button', {name: 'View ride details: Run 1', exact: true})).toBeVisible();
  await expect(section.getByRole('button', {name: 'View ride details: Run 21', exact: true})).toHaveCount(0);
  await expect(section.getByRole('button', {name: 'View ride details: Ride 1', exact: true})).toHaveCount(0);
+});
+
+test('saves miles in the profile and shows converted distances at the top of Activities', async ({page}) => {
+ await stubApi(page, [{
+  id: 801, name: 'Ten Mile Ride', started_at: FIXED_NOW.toISOString(), duration_seconds: 3600,
+  source: 'fit', distance_km: 16.09344, training_load: 40,
+ }], []);
+ await page.route('http://localhost:8000/api/my-coaches/', route => route.fulfill({json: {invitations: [], coaches: []}}));
+ let profile = {...dashboard.athlete, weight_kg: 75, distance_unit: 'km'};
+ await page.route('http://localhost:8000/api/athletes/**', async route => {
+  if (route.request().method() === 'PATCH') {
+   const update = route.request().postDataJSON();
+   expect(update.distance_unit).toBe('mi');
+   profile = {...profile, ...update};
+  }
+  await route.fulfill({json: route.request().url().endsWith('/athletes/') ? [profile] : profile});
+ });
+ await page.route('http://localhost:8000/api/dashboard/', route => route.fulfill({json: {...dashboard, athlete: profile}}));
+
+ await page.goto(baseURL + '/profile');
+ const units = page.getByLabel('Distance units');
+ await expect(units).toHaveValue('km');
+ await units.selectOption('mi');
+ await page.getByRole('button', {name: 'Save changes'}).click();
+ await expect(page.getByText('Your profile has been saved.')).toBeVisible();
+
+ await page.goto(baseURL + '/activities');
+ const summary = page.getByRole('region', {name: 'Activity summary'});
+ const list = page.getByRole('region', {name: 'Activities (1)'});
+ await expect(summary.getByText('10 mi', {exact: true})).toBeVisible();
+ await expect(list.getByText(/• 10 mi$/)).toBeVisible();
+ expect(await summary.evaluate(element => element.getBoundingClientRect().bottom))
+  .toBeLessThan(await list.evaluate(element => element.getBoundingClientRect().top));
+ await page.getByRole('button', {name: 'View ride details: Ten Mile Ride'}).click();
+ await expect(stat(page.getByRole('dialog'), 'Distance')).toHaveText('10.0 mi');
 });

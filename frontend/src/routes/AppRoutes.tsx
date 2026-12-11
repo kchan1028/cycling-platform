@@ -4,6 +4,7 @@ import type {Athlete, Dashboard, Performance, Ride, Workout} from '../types/type
 import type {WorkoutScheduler} from '../hooks/useWorkoutScheduler';
 import {dateKey} from '../utils/calendarDates';
 import {defaultStructure} from '../components/workout/StructuredWorkoutEditor';
+import {DistanceUnitContext} from '../utils/distance';
 import Profile from '../pages/Profile';
 import Today from '../pages/Today';
 import Activities from '../pages/Activities';
@@ -82,6 +83,7 @@ export default function AppRoutes({
  };
 
  return (
+  <DistanceUnitContext.Provider value={athlete.distance_unit ?? 'km'}>
   <Routes>
    <Route path="/" element={<Navigate to="/today" replace />} />
 
@@ -136,5 +138,6 @@ export default function AppRoutes({
    {athlete.role === 'coach' && <Route path="/coaching/:athleteId" element={<CoachAthleteCalendar viewerAthleteId={athleteId} />} />}
    {EVENTS_ENABLED && athlete.role === 'admin' && <Route path="/admin/announcements" element={<AdminAnnouncements />} />}
   </Routes>
+  </DistanceUnitContext.Provider>
  );
 }

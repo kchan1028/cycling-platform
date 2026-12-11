@@ -1,3 +1,4 @@
+import {formatDistance, useDistanceUnit} from '../utils/distance';
 import type {Ride, Workout} from '../types/types';
 import React, {useEffect, useState} from 'react';
 import {XCircle} from 'lucide-react';
@@ -15,6 +16,7 @@ export default function RideDetailModal({ride, workouts, onMatch, onClose}: {
  onMatch: (workoutId: number | null) => Promise<void>;
  onClose: () => void;
 }) {
+ const distanceUnit = useDistanceUnit();
  const dialogRef = useDialog(true, onClose);
  const started = new Date(ride.started_at);
  const rideDate = dateKey(started);
@@ -49,7 +51,7 @@ export default function RideDetailModal({ride, workouts, onMatch, onClose}: {
  const differenceMinutes = Math.round(ride.duration_seconds / 60) - (matchedWorkout?.duration_minutes ?? 0);
  const stats: [string, string][] = [
   ['Duration', formatRideDuration(ride.duration_seconds)],
-  ['Distance', ride.distance_km != null ? `${ride.distance_km.toFixed(1)} km` : ''],
+  ['Distance', ride.distance_km != null ? formatDistance(ride.distance_km, distanceUnit, 1, 1) : ''],
   ['Avg power', ride.avg_power != null ? `${Math.round(ride.avg_power)} W` : ''],
   ['Normalized power', ride.normalized_power != null ? `${Math.round(ride.normalized_power)} W` : ''],
   ['Avg heart rate', ride.avg_hr != null ? `${Math.round(ride.avg_hr)} bpm` : ''],
