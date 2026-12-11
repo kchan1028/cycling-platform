@@ -1,0 +1,359 @@
+// @covers frontend/src/components/RideDetailModal.tsx
+// @covers frontend/src/sections/TrainingCalendar.tsx
+// @covers frontend/src/pages/Calendar.tsx
+// @covers frontend/src/routes/AppRoutes.tsx
+import {expect, test, type Locator, type Page} from '@playwright/test';
+import {spawn, type ChildProcess} from 'node:child_process';
+import net from 'node:net';
+import path from 'node:path';
+
+// One fixed moment and timezone for both the fixtures (built here in Node) and
+// the browser clock, so a run across midnight or a week boundary can't move
+// the seeded rides out of the cells the tests look in.
+const TIMEZONE = 'America/Los_Angeles';
+process.env.TZ = TIMEZONE;
+const FIXED_NOW = new Date(2026, 11, 9, 12, 0, 0);   // Wednesday 9 Dec 2026, noon
+test.use({timezoneId: TIMEZONE});
+
+const frontendDir = path.resolve(process.cwd(), 'frontend');
+const signedInUser = {email: 'rider@example.com', username: 'rider', email_verified: true};
+const dashboard = {
+ athlete: {id: 7, name: 'Demo Athlete', ftp: 250, weekly_hours: 8, primary_goal: 'Criterium', role: 'athlete'},
+ state: {readiness: 76, acute_load: 78, chronic_load: 68, form: -10},
+ recommendation: {workout: {name: 'Aerobic Endurance', workout_type: 'Endurance', duration_minutes: 75, target_intensity: 0.68, notes: ''}, reasons: []},
+ upcoming: [],
+ announcements: [],
+};
+
+let devServer: ChildProcess | undefined;
+let baseURL = '';
+
+function freePort(): Promise<number> {
+ return new Promise((resolve, reject) => {
+  const server = net.createServer();
+  server.once('error', reject);
+  server.listen(0, '127.0.0.1', () => {
+   const address = server.address();
+   if (!address || typeof address === 'string') {
+    server.close();
+    reject(new Error('Could not reserve a port for the dev server'));
+    return;
+   }
+   const {port} = address;
+   server.close(error => error ? reject(error) : resolve(port));
+  });
+ });
+}
+
+async function startVite(): Promise<void> {
+ const port = await freePort();
+ const url = `http://127.0.0.1:${port}`;
+ let log = '';
+ const child = spawn(process.execPath, [
+  path.join(frontendDir, 'node_modules/vite/bin/vite.js'),
+  '--host', '127.0.0.1',
+  '--port', String(port),
+  '--strictPort',
+ ], {
+  cwd: frontendDir,
+  stdio: ['ignore', 'pipe', 'pipe'],
+  env: {...process.env, BROWSER: 'none'},
+ });
+ child.stdout?.on('data', chunk => { log += chunk; });
+ child.stderr?.on('data', chunk => { log += chunk; });
+ try {
+  const deadline = Date.now() + 20_000;
+  while (Date.now() < deadline) {
+   if (child.exitCode != null) throw new Error(`Vite exited early\n${log}`);
+   try {
+    const response = await fetch(url);
+    if (response.ok) {
+     devServer = child;
+     baseURL = url;
+     return;
+    }
+   } catch {
+    // The server is not accepting connections yet.
+   }
+   await new Promise(resolve => setTimeout(resolve, 200));
+  }
+  throw new Error(`Vite did not start\n${log}`);
+ } catch (error) {
+  child.kill('SIGTERM');
+  throw error;
+ }
+}
+
+function dateKey(day: Date) {
+ return [day.getFullYear(), String(day.getMonth() + 1).padStart(2, '0'), String(day.getDate()).padStart(2, '0')].join('-');
+}
+
+function addDays(day: Date, count: number) {
+ return new Date(day.getFullYear(), day.getMonth(), day.getDate() + count);
+}
+
+function mondayOf(day: Date) {
+ return addDays(day, -((day.getDay() + 6) % 7));
+}
+
+// Local wall time, so the ride lands on the same calendar day the browser shows.
+function atLocal(day: Date, hours: number, minutes: number, seconds = 0) {
+ return new Date(day.getFullYear(), day.getMonth(), day.getDate(), hours, minutes, seconds).toISOString();
+}
+
+function weekDates(today: Date) {
+ const monday = mondayOf(today);
+ const week = Array.from({length: 7}, (_, index) => addDays(monday, index));
+ const other = week.find(day => dateKey(day) !== dateKey(today)) ?? addDays(today, 1);
+ const empty = week.find(day => dateKey(day) !== dateKey(today) && dateKey(day) !== dateKey(other)) ?? addDays(today, 2);
+ return {today, other, empty, outside: addDays(monday, -21)};
+}
+
+function workout(id: number, name: string, day: Date, status: string, type: string, minutes: number) {
+ return {
+  id, name, workout_type: type, scheduled_date: dateKey(day), duration_minutes: minutes,
+  target_intensity: 0.7, status, notes: '',
+ };
+}
+
+async function stubApi(page: Page, activities: unknown[], workouts: unknown[]) {
+ await page.route('http://localhost:8000/**', async route => {
+  const url = route.request().url();
+  const body = url.includes('/auth/session/') ? {user: signedInUser, csrf_token: 'test'}
+   : url.includes('/activities/') ? activities
+   : url.includes('/workouts/') ? workouts
+   : url.includes('/dashboard/') ? dashboard
+   : url.includes('/training-plans/') || url.includes('/workout-templates/') ? []
+   : url.includes('/strava/status/') ? {connected: false}
+   : {};
+  await route.fulfill({status: 200, contentType: 'application/json', body: JSON.stringify(body)});
+ });
+}
+
+async function openCalendar(page: Page) {
+ await page.clock.setFixedTime(FIXED_NOW);
+ await page.goto(baseURL + '/calendar');
+ await expect(page.getByRole('region', {name: 'Training calendar'})).toBeVisible();
+}
+
+function stat(dialog: Locator, label: string) {
+ return dialog.locator('dt', {hasText: new RegExp('^' + label + '$')}).locator('xpath=..').locator('dd');
+}
+
+test.beforeAll(async () => {
+ await startVite();
+});
+
+test.afterAll(() => {
+ devServer?.kill('SIGTERM');
+});
+
+test('imported rides open on their day, round duration, and list only the plan for that day @smoke', async ({page}) => {
+ const today = FIXED_NOW;
+ const days = weekDates(today);
+ // 1:59:31 rounds to 2h 00m. Splitting the remainder first would show 1h 60m.
+ const hillRepeats = {
+  id: 11, name: 'Hill Repeats', source: 'strava', started_at: atLocal(days.today, 8, 15, 31),
+  duration_seconds: 7171, distance_km: 42.2, avg_power: 211, normalized_power: 230,
+  avg_hr: null, avg_cadence: 89, training_load: 95,
+ };
+ const unplanned = {
+  id: 12, name: 'Unplanned Cruise', source: 'strava', started_at: atLocal(days.empty, 9, 0),
+  duration_seconds: 3600, distance_km: null, avg_power: null, normalized_power: null,
+  avg_hr: null, avg_cadence: null, training_load: null,
+ };
+ const workouts = [
+  workout(1, 'Sweet Spot Intervals', days.today, 'completed', 'Threshold', 50),
+  workout(2, 'Long Endurance', days.other, 'planned', 'Endurance', 180),
+ ];
+ await stubApi(page, [hillRepeats, unplanned], workouts);
+ await openCalendar(page);
+
+ const todayCell = page.locator('section.calendar-today');
+ const hill = todayCell.getByRole('button', {name: 'Ride details: Hill Repeats'});
+ await expect(hill.locator('small')).toHaveText('Strava ride');
+ await expect(hill.locator('strong')).toHaveText('Hill Repeats');
+ await expect(hill.locator('span')).toHaveText('2h 00m · 42.2 km · 211 W');
+ await expect(hill).not.toContainText('1h 60m');
+ await expect(todayCell).not.toContainText('Rest / Open day');
+ await expect(page.getByRole('button', {name: 'Mark planned: Sweet Spot Intervals'})).toBeVisible();
+ await expect(page.getByRole('button', {name: 'Mark completed: Long Endurance'})).toBeVisible();
+
+ const cruise = page.getByRole('button', {name: 'Ride details: Unplanned Cruise'});
+ await expect(cruise.locator('span')).toHaveText('1h 00m');
+ await expect(cruise.locator('xpath=ancestor::section[1]')).not.toContainText('Rest / Open day');
+ await expect(page.locator('p.calendar-empty')).toHaveCount(4);
+ // 7171s + 3600s is 3h 0m. The summary does not pad the minutes the way a chip does.
+ await expect(page.locator('.calendar-summary span', {hasText: 'Ridden:'}).locator('strong')).toHaveText('3h 0m');
+
+ await hill.click();
+ const dialog = page.getByRole('dialog');
+ await expect(dialog).toBeVisible();
+ await expect(dialog.locator('.kicker')).toHaveText('Strava ride');
+ await expect(dialog.getByRole('heading', {name: 'Hill Repeats'})).toBeVisible();
+ await expect(stat(dialog, 'Duration')).toHaveText('2h 00m');
+ await expect(stat(dialog, 'Distance')).toHaveText('42.2 km');
+ await expect(stat(dialog, 'Avg power')).toHaveText('211 W');
+ await expect(stat(dialog, 'Normalized power')).toHaveText('230 W');
+ await expect(stat(dialog, 'Avg cadence')).toHaveText('89 rpm');
+ await expect(stat(dialog, 'Training load')).toHaveText('95 TSS');
+ await expect(dialog.locator('dt', {hasText: 'Avg heart rate'})).toHaveCount(0);
+ await expect(dialog.getByRole('listitem')).toHaveCount(1);
+ await expect(dialog.getByRole('listitem')).toHaveText('Sweet Spot Intervals (Threshold, 50 min), marked completed');
+ await expect(dialog.getByText('Long Endurance')).toHaveCount(0);
+ await expect(dialog.getByText('Nothing was planned for this day.')).toHaveCount(0);
+ await dialog.getByRole('button', {name: 'Close'}).click();
+ await expect(page.getByRole('dialog')).toHaveCount(0);
+
+ await cruise.click();
+ const cruiseDialog = page.getByRole('dialog');
+ await expect(cruiseDialog.getByRole('heading', {name: 'Unplanned Cruise'})).toBeVisible();
+ await expect(stat(cruiseDialog, 'Duration')).toHaveText('1h 00m');
+ await expect(cruiseDialog.locator('dt', {hasText: 'Distance'})).toHaveCount(0);
+ await expect(cruiseDialog.locator('dt', {hasText: 'Avg power'})).toHaveCount(0);
+ await expect(cruiseDialog.getByText('Nothing was planned for this day.')).toBeVisible();
+ await expect(cruiseDialog.getByRole('listitem')).toHaveCount(0);
+ await expect(cruiseDialog.getByText('Sweet Spot Intervals')).toHaveCount(0);
+ await expect(cruiseDialog.getByText('Long Endurance')).toHaveCount(0);
+ await expect(cruiseDialog.getByText('marked completed')).toHaveCount(0);
+});
+
+test('recorded zeros stay, missing metrics stay hidden, and other weeks stay off the calendar @smoke', async ({page}) => {
+ const today = FIXED_NOW;
+ const days = weekDates(today);
+ const zeroSpin = {
+  id: 21, name: 'Zero Spin', source: 'garmin', started_at: atLocal(days.today, 6, 0),
+  duration_seconds: 0, distance_km: 0, avg_power: 0, normalized_power: null,
+  avg_hr: 0, avg_cadence: 0, training_load: 0,
+ };
+ // 90s is 1.5 minutes and rounds to 2. Two of them sum to 3 minutes, not 4.
+ const shortBlast = {
+  id: 22, name: 'Short Blast', source: 'strava', started_at: atLocal(days.today, 8, 30),
+  duration_seconds: 90, distance_km: null, avg_power: null, normalized_power: null,
+  avg_hr: null, avg_cadence: null, training_load: null,
+ };
+ const secondLap = {
+  id: 23, name: 'Second Lap', source: 'strava', started_at: atLocal(days.empty, 10, 0),
+  duration_seconds: 90, distance_km: 12.5, avg_power: 150, normalized_power: null,
+  avg_hr: null, avg_cadence: null, training_load: null,
+ };
+ const oldFondo = {
+  id: 24, name: 'Old Fondo', source: 'strava', started_at: atLocal(days.outside, 7, 0),
+  duration_seconds: 36000, distance_km: 160, avg_power: 180, normalized_power: 190,
+  avg_hr: 140, avg_cadence: 80, training_load: 280,
+ };
+ await stubApi(page, [shortBlast, oldFondo, zeroSpin, secondLap], [
+  workout(3, 'Long Endurance', days.other, 'planned', 'Endurance', 180),
+ ]);
+ await openCalendar(page);
+
+ const todayCell = page.locator('section.calendar-today');
+ const rideButtons = todayCell.getByRole('button', {name: /^Ride details:/});
+ await expect(rideButtons).toHaveCount(2);
+ await expect(rideButtons.nth(0)).toHaveAccessibleName('Ride details: Zero Spin');
+ await expect(rideButtons.nth(1)).toHaveAccessibleName('Ride details: Short Blast');
+ const zero = rideButtons.nth(0);
+ await expect(zero.locator('small')).toHaveText('Ride');
+ await expect(zero.locator('span')).toHaveText('0 min · 0.0 km · 0 W');
+ await expect(rideButtons.nth(1).locator('span')).toHaveText('2 min');
+ await expect(page.getByRole('button', {name: 'Ride details: Second Lap'}).locator('span')).toHaveText('2 min · 12.5 km · 150 W');
+ await expect(page.getByRole('button', {name: 'Ride details: Old Fondo'})).toHaveCount(0);
+ await expect(page.locator('.calendar-summary span', {hasText: 'Ridden:'}).locator('strong')).toHaveText('0h 3m');
+ await expect(page.locator('.calendar-summary')).not.toContainText('0h 4m');
+ await expect(page.locator('p.calendar-empty')).toHaveCount(4);
+
+ await zero.click();
+ const dialog = page.getByRole('dialog');
+ await expect(dialog.locator('.kicker')).toHaveText('Ride');
+ await expect(stat(dialog, 'Duration')).toHaveText('0 min');
+ await expect(stat(dialog, 'Distance')).toHaveText('0.0 km');
+ await expect(stat(dialog, 'Avg power')).toHaveText('0 W');
+ await expect(stat(dialog, 'Avg heart rate')).toHaveText('0 bpm');
+ await expect(stat(dialog, 'Avg cadence')).toHaveText('0 rpm');
+ await expect(stat(dialog, 'Training load')).toHaveText('0 TSS');
+ await expect(dialog.locator('dt', {hasText: 'Normalized power'})).toHaveCount(0);
+ await expect(dialog.getByText('Nothing was planned for this day.')).toBeVisible();
+ await expect(dialog.getByText('Long Endurance')).toHaveCount(0);
+
+ await dialog.getByRole('button', {name: 'Close'}).click();
+ await page.getByRole('button', {name: 'Ride details: Short Blast'}).click();
+ const shortDialog = page.getByRole('dialog');
+ await expect(stat(shortDialog, 'Duration')).toHaveText('2 min');
+ await expect(shortDialog.locator('dt', {hasText: 'Distance'})).toHaveCount(0);
+ await expect(shortDialog.locator('dt', {hasText: 'Avg power'})).toHaveCount(0);
+ await expect(shortDialog.locator('dt', {hasText: 'Normalized power'})).toHaveCount(0);
+ await expect(shortDialog.locator('dt', {hasText: 'Avg heart rate'})).toHaveCount(0);
+ await expect(shortDialog.locator('dt', {hasText: 'Avg cadence'})).toHaveCount(0);
+ await expect(shortDialog.locator('dt', {hasText: 'Training load'})).toHaveCount(0);
+ await expect(shortDialog.getByText('Long Endurance')).toHaveCount(0);
+});
+
+test('a late local ride stays on its start day, rounds recorded stats, and leaves an unfinished workout unmarked @smoke', async ({page}) => {
+ const today = FIXED_NOW;
+ const days = weekDates(today);
+ // 23:40 local is 07:40 the next day in UTC. The ride still belongs to Wednesday.
+ const nightRide = {
+  id: 31, name: 'Night Ride', source: 'strava', started_at: atLocal(days.today, 23, 40),
+  duration_seconds: 3689, distance_km: 18.24, avg_power: 187.6, normalized_power: 230.4,
+  avg_hr: 148.6, avg_cadence: 89.2, training_load: 94.6,
+ };
+ const fridaySpin = {
+  id: 32, name: 'Friday Spin', source: 'strava', started_at: atLocal(addDays(days.today, 2), 12, 0),
+  duration_seconds: 150, distance_km: null, avg_power: null, normalized_power: null,
+  avg_hr: null, avg_cadence: null, training_load: null,
+ };
+ // 20:00 local on 30 Nov is 04:00 the next day in UTC, and that Monday sits in
+ // December's month grid without belonging to December's ridden total.
+ const lateFondo = {
+  id: 33, name: 'Late Fondo', source: 'strava', started_at: atLocal(new Date(2026, 10, 30), 20, 0),
+  duration_seconds: 3600, distance_km: 40, avg_power: 160, normalized_power: null,
+  avg_hr: null, avg_cadence: null, training_load: null,
+ };
+ const workouts = [
+  workout(4, 'Recovery Spin', days.today, 'planned', 'Endurance', 45),
+  workout(5, 'Sweet Spot Intervals', days.today, 'completed', 'Threshold', 50),
+  workout(6, 'Long Endurance', addDays(days.today, 1), 'planned', 'Endurance', 180),
+ ];
+ await stubApi(page, [fridaySpin, lateFondo, nightRide], workouts);
+ await openCalendar(page);
+
+ const wednesday = page.locator('section[aria-label="Wednesday, December 9, 2026"]');
+ const thursday = page.locator('section[aria-label="Thursday, December 10, 2026"]');
+ const night = wednesday.getByRole('button', {name: 'Ride details: Night Ride'});
+ await expect(night.locator('span')).toHaveText('1h 01m · 18.2 km · 188 W');
+ await expect(thursday.getByRole('button', {name: 'Ride details: Night Ride'})).toHaveCount(0);
+ await expect(page.getByRole('button', {name: 'Ride details: Late Fondo'})).toHaveCount(0);
+ await expect(page.getByRole('button', {name: 'Ride details: Friday Spin'}).locator('span')).toHaveText('3 min');
+ // 3689s + 150s rounds to 64 minutes. The summary does not pad the way a chip does.
+ await expect(page.locator('.calendar-summary span', {hasText: 'Ridden:'}).locator('strong')).toHaveText('1h 4m');
+
+ await night.click();
+ const dialog = page.getByRole('dialog');
+ await expect(dialog.getByText(/Wednesday, December 9 at 11:40\sPM/)).toBeVisible();
+ await expect(stat(dialog, 'Duration')).toHaveText('1h 01m');
+ await expect(stat(dialog, 'Distance')).toHaveText('18.2 km');
+ await expect(stat(dialog, 'Avg power')).toHaveText('188 W');
+ await expect(stat(dialog, 'Normalized power')).toHaveText('230 W');
+ await expect(stat(dialog, 'Avg heart rate')).toHaveText('149 bpm');
+ await expect(stat(dialog, 'Avg cadence')).toHaveText('89 rpm');
+ await expect(stat(dialog, 'Training load')).toHaveText('95 TSS');
+ await expect(dialog.getByRole('listitem')).toHaveText([
+  'Recovery Spin (Endurance, 45 min)',
+  'Sweet Spot Intervals (Threshold, 50 min), marked completed',
+ ]);
+ await expect(dialog.getByText('Long Endurance')).toHaveCount(0);
+ await dialog.getByRole('button', {name: 'Close'}).click();
+ await expect(page.getByRole('dialog')).toHaveCount(0);
+
+ await page.getByRole('button', {name: 'Month', exact: true}).click();
+ const november30 = page.locator('section[aria-label="Monday, November 30, 2026"]');
+ await expect(november30.getByRole('button', {name: 'Ride details: Late Fondo'})).toBeVisible();
+ await expect(page.locator('section[aria-label="Tuesday, December 1, 2026"]').getByRole('button', {name: 'Ride details: Late Fondo'})).toHaveCount(0);
+ await expect(page.locator('.calendar-summary span', {hasText: 'Ridden:'}).locator('strong')).toHaveText('1h 4m');
+
+ await page.getByRole('button', {name: 'View Wednesday, December 9, 2026'}).click();
+ await expect(page.getByRole('button', {name: 'Ride details: Night Ride'})).toBeVisible();
+ await expect(page.getByRole('button', {name: 'Ride details: Friday Spin'})).toHaveCount(0);
+ await expect(page.getByRole('button', {name: 'Ride details: Late Fondo'})).toHaveCount(0);
+ await expect(page.locator('.calendar-summary span', {hasText: 'Ridden:'}).locator('strong')).toHaveText('1h 1m');
+});

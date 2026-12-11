@@ -71,6 +71,13 @@ button.calendar-event:hover{background:#1e2a3d}
 .calendar-event-title{font-size:12px;font-weight:600;color:#eef3fa;overflow-wrap:anywhere}
 .calendar-event-location{color:#a7b6c8;font-size:10px}
 .calendar-workouts{flex:1}
+.calendar-rides{display:flex;flex-direction:column;gap:6px;margin-bottom:8px}
+.calendar-ride{display:flex;flex-direction:column;align-items:start;gap:2px;width:100%;text-align:left;font:inherit;color:#eef3fa;background:#15211c;border:1px solid #27412f;border-left:3px solid #9cff78;border-radius:8px;padding:7px 9px;overflow-wrap:anywhere}
+button.calendar-ride{cursor:pointer}
+button.calendar-ride:hover{background:#192a22}
+.calendar-ride small{color:#9cff78;font-size:9px;font-weight:700;text-transform:uppercase;letter-spacing:.04em}
+.calendar-ride strong{font-size:12px}
+.calendar-ride span{color:#a7b6c8;font-size:11px}
 .calendar-workout{background:#1a2636;border:1px solid #2d4059;border-radius:8px;margin:8px 0;overflow:hidden}
 .calendar-workout[draggable=true]{cursor:grab}
 .calendar-workout.calendar-dragging{opacity:.45}

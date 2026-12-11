@@ -1,11 +1,32 @@
-import type {CalendarEvent, Workout, CalendarView} from '../types/types';
+import type {CalendarEvent, Ride, Workout, CalendarView} from '../types/types';
 import React, {useState} from 'react';
 import {X} from 'lucide-react';
 import {dateKey, calendarDays, navigateDate} from '../utils/calendarDates';
 
 const EVENT_TYPE_ICON: Record<string, string> = {race: '🏁', run: '🏃', club: '🚴', other: '📌'};
 
-export default function TrainingCalendar({date, onDateChange, workouts, events, onAdd, onOpen, onToggle, onDeleteDraft, onReschedule, onOpenEvent, readOnly}: {date: Date; onDateChange: (date: Date) => void; workouts: Workout[]; events?: CalendarEvent[]; onAdd?: (date: string) => void; onOpen?: (workout: Workout) => void; onToggle?: (workout: Workout) => void; onDeleteDraft?: (workout: Workout) => void; onReschedule?: (workout: Workout, newDate: string) => void; onOpenEvent?: (event: CalendarEvent) => void; readOnly?: boolean}) {
+// Rounds to whole minutes before splitting, so 1:59:31 reads 2h 00m, not 1h 60m.
+const splitMinutes = (seconds: number) => {
+ const total = Math.round(seconds / 60);
+ return [Math.floor(total / 60), total % 60];
+};
+
+export const formatRideDuration = (seconds: number) => {
+ const [h, m] = splitMinutes(seconds);
+ return h ? `${h}h ${String(m).padStart(2, '0')}m` : `${m} min`;
+};
+
+// A ride belongs to the day it started in the rider's own timezone.
+const rideDay = (ride: Ride) => dateKey(new Date(ride.started_at));
+
+// A recorded zero is shown; only a metric the ride didn't record (null) is left out.
+export const rideSummary = (ride: Ride) => [
+ formatRideDuration(ride.duration_seconds),
+ ride.distance_km != null ? `${ride.distance_km.toFixed(1)} km` : '',
+ ride.avg_power != null ? `${Math.round(ride.avg_power)} W` : '',
+].filter(Boolean).join(' · ');
+
+export default function TrainingCalendar({date, onDateChange, workouts, events, rides, onOpenRide, onAdd, onOpen, onToggle, onDeleteDraft, onReschedule, onOpenEvent, readOnly}: {date: Date; onDateChange: (date: Date) => void; workouts: Workout[]; events?: CalendarEvent[]; rides?: Ride[]; onOpenRide?: (ride: Ride) => void; onAdd?: (date: string) => void; onOpen?: (workout: Workout) => void; onToggle?: (workout: Workout) => void; onDeleteDraft?: (workout: Workout) => void; onReschedule?: (workout: Workout, newDate: string) => void; onOpenEvent?: (event: CalendarEvent) => void; readOnly?: boolean}) {
  const [view, setView] = useState<CalendarView>('week');
  const draggable = !readOnly && !!onReschedule;
  const [draggedWorkoutId, setDraggedWorkoutId] = useState<number | null>(null);
@@ -14,6 +35,7 @@ export default function TrainingCalendar({date, onDateChange, workouts, events, 
  const keys = new Set(days.filter(day => view !== 'month' || day.getMonth() === date.getMonth()).map(dateKey));
  const selected = workouts.filter(workout => keys.has(workout.scheduled_date));
  const minutes = selected.reduce((sum, workout) => sum + workout.duration_minutes, 0);
+ const riddenSeconds = (rides || []).filter(ride => keys.has(rideDay(ride))).reduce((sum, ride) => sum + ride.duration_seconds, 0);
  // TSS is a bike-power metric, so it doesn't apply to Rest or Strength days.
  const tss = workout => workout.workout_type === 'Rest' || workout.workout_type === 'Strength' ? 0 : Math.round(workout.duration_minutes / 60 * (workout.target_intensity ?? .65) ** 2 * 100);
  const format = (day, options) => day.toLocaleDateString(undefined, options);
@@ -32,13 +54,14 @@ export default function TrainingCalendar({date, onDateChange, workouts, events, 
     <button aria-label={'Next ' + view} onClick={() => onDateChange(navigateDate(date, view, 1))}>Next ›</button>
    </div>
   </div>
-  <div className="calendar-summary" aria-live="polite"><span>Scheduled: <strong>{Math.floor(minutes / 60)}h {minutes % 60}m</strong></span><span>Estimated load: <strong>{selected.reduce((sum, workout) => sum + tss(workout), 0)} TSS</strong></span><span>Completed: <strong>{selected.filter(workout => workout.status === 'completed').length} / {selected.length}</strong></span></div>
+  <div className="calendar-summary" aria-live="polite"><span>Scheduled: <strong>{Math.floor(minutes / 60)}h {minutes % 60}m</strong></span><span>Estimated load: <strong>{selected.reduce((sum, workout) => sum + tss(workout), 0)} TSS</strong></span><span>Completed: <strong>{selected.filter(workout => workout.status === 'completed').length} / {selected.length}</strong></span>{rides && <span>Ridden: <strong>{splitMinutes(riddenSeconds)[0]}h {splitMinutes(riddenSeconds)[1]}m</strong></span>}</div>
   <div className="calendar-scroll">
    <div className={'calendar-grid calendar-' + view}>
     {days.map(day => {
      const key = dateKey(day);
      const daily = workouts.filter(workout => workout.scheduled_date === key);
      const dailyEvents = (events || []).filter(evt => evt.event_date === key);
+     const dailyRides = (rides || []).filter(ride => rideDay(ride) === key).sort((a, b) => a.started_at.localeCompare(b.started_at));
      const today = key === dateKey(new Date());
      return <section key={key} className={'calendar-cell' + (today ? ' calendar-today' : '') + (view === 'month' && day.getMonth() !== date.getMonth() ? ' calendar-outside' : '') + (dragOverKey === key ? ' calendar-drop-target' : '')} aria-label={format(day, {dateStyle: 'full'})}
       onDragOver={draggable ? e => { e.preventDefault(); e.dataTransfer.dropEffect = 'move'; setDragOverKey(key); } : undefined}
@@ -71,8 +94,22 @@ export default function TrainingCalendar({date, onDateChange, workouts, events, 
         ))}
        </div>
       )}
+      {dailyRides.length > 0 && (
+       <div className="calendar-rides">
+        {dailyRides.map(ride => {
+         const body = <>
+          <small>{ride.source === 'strava' ? 'Strava ride' : 'Ride'}</small>
+          <strong>{ride.name}</strong>
+          <span>{rideSummary(ride)}</span>
+         </>;
+         return onOpenRide
+          ? <button key={ride.id} className="calendar-ride" aria-label={'Ride details: ' + ride.name} onClick={() => onOpenRide(ride)}>{body}</button>
+          : <div key={ride.id} className="calendar-ride">{body}</div>;
+        })}
+       </div>
+      )}
       <div className="calendar-workouts">
-       {daily.length === 0 && dailyEvents.length === 0 && <p className="calendar-empty">Rest / Open day</p>}
+       {daily.length === 0 && dailyEvents.length === 0 && dailyRides.length === 0 && <p className="calendar-empty">Rest / Open day</p>}
        {daily.map(workout => <article key={workout.id} className={'calendar-workout' + (draggedWorkoutId === workout.id ? ' calendar-dragging' : '')} style={workout.is_draft ? {borderStyle:'dashed', borderColor:'#ffb84d'} : undefined}
         draggable={draggable}
         onDragStart={draggable ? e => { setDraggedWorkoutId(workout.id); e.dataTransfer.effectAllowed = 'move'; e.dataTransfer.setData('text/plain', String(workout.id)); } : undefined}
