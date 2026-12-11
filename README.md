@@ -12,7 +12,7 @@ React + Django/DRF starter for an AI-assisted cycling training platform.
 - Daily fitness/fatigue/readiness state
 - Deterministic training recommendation engine
 - AI-coach explanation surface
-- Ride import from .FIT activity files (summary only, duplicate-aware) and from Strava
+- Ride import from Strava, recent completed Wahoo workout summaries, and uploaded FIT files
 - Send workouts to Garmin Connect (Training API), kept in step when a workout is moved, edited or deleted
 - React athlete dashboard, routed with `react-router-dom`
 - API-backed dashboard with demo fallback
@@ -31,6 +31,10 @@ Configure the following environment variables in `.env` or Docker environment to
 - `WAHOO_CLIENT_ID` / `WAHOO_CLIENT_SECRET`: Wahoo Cloud API app client id and secret. "Send to Wahoo" stays hidden until both are set.
 - `WAHOO_REDIRECT_URI`: Wahoo OAuth callback, registered on the app in the Wahoo developer portal (default: `http://localhost:8000/api/wahoo/callback/`; production: `https://getsurgeiq.com/api/wahoo/callback/`)
 - `GARMIN_REDIRECT_URI`: Garmin OAuth callback, registered in the Garmin developer portal (default: `http://localhost:8000/api/garmin/callback/`; production: `https://getsurgeiq.com/api/garmin/callback/` or your API host)
+
+### Direct ride import from Wahoo
+
+Connect Wahoo from Activities and choose **Import Wahoo rides**. Reconnect if you previously connected for workout send, since ride import requires the additional `workouts_read` scope. Import scans up to 90 recent workout records and keeps completed cycling summaries. It skips known Wahoo IDs and rides already imported from Strava or FIT with a start within two minutes. If Strava later supplies a match for a Wahoo ride, SurgeIQ Lab keeps the ride and workout link and switches its summary to Strava. Wahoo only shares workouts recorded through supported Wahoo sources.
 
 ### API Endpoints
 - `GET /api/strava/status/`: Get Strava connection status for the athlete

@@ -3,6 +3,7 @@ consent, password reset and email verification."""
 import json
 
 from django.conf import settings
+from django.db import transaction
 from django.contrib.auth import get_user_model, logout
 from django.contrib.auth.forms import SetPasswordForm
 from django.contrib.auth.tokens import default_token_generator
@@ -98,12 +99,14 @@ def health_consent(request):
         athlete.save(update_fields=['health_data_consent_at', 'health_data_consent_version'])
     elif request.data.get('consent') is False:
         deauthorize(athlete)
-        purge_strava_data(athlete)
-        athlete.activities.all().delete()
-        athlete.daily_states.all().delete()
-        athlete.health_data_consent_at = None
-        athlete.health_data_consent_version = ''
-        athlete.save(update_fields=['health_data_consent_at', 'health_data_consent_version'])
+        with transaction.atomic():
+            athlete = Athlete.objects.select_for_update().get(pk=athlete.pk)
+            purge_strava_data(athlete)
+            athlete.activities.all().delete()
+            athlete.daily_states.all().delete()
+            athlete.health_data_consent_at = None
+            athlete.health_data_consent_version = ''
+            athlete.save(update_fields=['health_data_consent_at', 'health_data_consent_version'])
     else:
         return Response({'detail': 'Send consent as true or false.'}, status=400)
     return Response({'health_consent': athlete.has_health_consent})

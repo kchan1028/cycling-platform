@@ -7,20 +7,15 @@ Decoded with Garmin's FIT SDK (`garmin-fit-sdk`), the same package that writes
 our FIT Workout files.
 """
 import hashlib
-from datetime import timedelta
 from pathlib import Path
 
 from django.db import transaction
 from garmin_fit_sdk import Decoder, Stream
 
 from ..models import Activity, Athlete
+from .activity_matching import nearby_ride
 from .strava import calculate_training_load
 
-# A probable duplicate from another source (e.g. Strava): same sport and a start
-# within two minutes. Durations aren't compared: Strava reports moving time and
-# a FIT file timer time, which differ for the same ride. Because this is a
-# guess, the rider can import anyway (force=True) when it's wrong.
-DUPLICATE_WINDOW = timedelta(minutes=2)
 SPORT_TYPES = {'cycling': 'Ride', 'running': 'Run', 'walking': 'Walk', 'swimming': 'Swim', 'training': 'Workout'}
 
 
@@ -94,21 +89,10 @@ def _sport_type(session):
     return sport
 
 
-def _sport_family(sport_type):
-    # Strava and FIT name bike rides several ways (Ride, VirtualRide, GravelRide,
-    # EBikeRide...); they are one family. Anything else must match exactly.
-    return 'ride' if 'ride' in (sport_type or '').lower() else (sport_type or '').lower()
-
-
-def _same_ride(activity, started_at, sport_type):
-    return (_sport_family(activity.sport_type) == _sport_family(sport_type)
-            and abs((activity.started_at - started_at).total_seconds()) <= DUPLICATE_WINDOW.total_seconds())
-
-
 def import_activity(athlete, data, filename, force=False):
     """Returns (activity, outcome): 'imported', 'same_file' (this exact file is
     already imported; never overridable) or 'probable' (see below). A probable duplicate already on file (see
-    _same_ride) is returned instead, unless force: the rider has seen which ride
+    nearby_ride) is returned instead, unless force: the rider has seen which ride
     it matched and chose to import anyway. The exact same file (same SHA-256)
     is never imported twice, forced or not."""
     digest = hashlib.sha256(data).hexdigest()
@@ -137,9 +121,7 @@ def import_activity(athlete, data, filename, force=False):
         if same_file:
             return same_file, 'same_file'
         if not force:
-            nearby = athlete.activities.filter(started_at__range=(started_at - DUPLICATE_WINDOW,
-                                                                  started_at + DUPLICATE_WINDOW))
-            existing = next((a for a in nearby if _same_ride(a, started_at, sport)), None)
+            existing = nearby_ride(athlete.activities, started_at, sport)
             if existing:
                 return existing, 'probable'
         return _create(athlete, first, started_at, duration, distance_m, sport, filename, digest), 'imported'

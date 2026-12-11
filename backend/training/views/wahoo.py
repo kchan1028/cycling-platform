@@ -11,7 +11,7 @@ from rest_framework.decorators import api_view
 from rest_framework.response import Response
 
 from training.auth import current_athlete
-from training.services import wahoo
+from training.services import wahoo, wahoo_import
 from training.services.exporters import blocking
 from training.services.workout_structure import normalize_workout
 from training.views.device_export import _format_issues, own_workout
@@ -56,6 +56,26 @@ def wahoo_callback(request):
     except (wahoo.WahooError, requests.RequestException, ValueError):
         return _back(back, 'error')
     return _back(back, 'connected' if linked else 'linked_elsewhere')
+
+
+@api_view(['POST'])
+def wahoo_sync(request):
+    athlete = current_athlete(request)
+    if not wahoo.is_configured():
+        return Response({'detail': 'Wahoo is not configured.'}, status=503)
+    try:
+        result = wahoo_import.sync_recent(athlete)
+    except wahoo_import.WahooImportConsentRequired as err:
+        return Response({'detail': str(err)}, status=403)
+    except wahoo.WahooPermissionDenied:
+        return Response({'detail': 'Reconnect Wahoo and allow workout history, then try again.'}, status=403)
+    except wahoo.WahooAuthLost as err:
+        return Response({'detail': str(err)}, status=409)
+    except wahoo.WahooError as err:
+        return Response({'detail': str(err)}, status=502)
+    except requests.RequestException:
+        return Response({'detail': 'Couldn’t reach Wahoo. Try again in a moment.'}, status=502)
+    return Response(result)
 
 
 @api_view(['POST'])

@@ -266,7 +266,7 @@ export default function Today({
       </button>
      )}
      <DeviceConnection provider="garmin"/>
-     <DeviceConnection provider="wahoo"/>
+     <DeviceConnection provider="wahoo" onActivitiesChange={loadDashboard}/>
     </article>
    </section>
 

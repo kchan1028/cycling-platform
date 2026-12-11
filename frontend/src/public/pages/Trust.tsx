@@ -38,12 +38,12 @@ export function AboutPage() {
     <li>Workouts download as FIT workout files for bike computers, or .ZWO / .ERG for trainer apps.</li>
     <li>If you connect Garmin or Wahoo, a workout can go straight to your Garmin Connect calendar or Wahoo account and sync to your watch, Edge or ELEMNT.</li>
     <li>Coaches author plans once and assign them to athletes as drafts before publishing.</li>
-    <li>Rides imported from Strava sit next to the plan, with load, zones and trends.</li>
+    <li>Imported rides sit next to the plan, with load, zones and trends.</li>
     <li>The public tools and guides are free with no subscription, and accounts are planned to be free as well.</li>
    </ul>
    <h2>What it doesn’t do (yet)</h2>
    <ul>
-    <li>No ride import from Garmin or Wahoo: rides come in through Strava or a .FIT file you upload.</li>
+    <li>Garmin ride import is unavailable. Import rides from Strava, Wahoo, or a FIT file.</li>
     <li>No running workouts with pace targets.</li>
     <li>It doesn’t diagnose, treat or give medical advice, and it doesn’t promise performance gains.</li>
    </ul>
@@ -147,10 +147,13 @@ export function PrivacyPage() {
     your ELEMNT or in the Wahoo app. Wahoo receives the workout’s name, steps, durations and targets (power as a share of the FTP you
     confirmed, or in watts, heart rate in bpm, cadence), your FTP when a step uses it, and the date it’s scheduled for. We store your Wahoo
     user ID, the access and refresh tokens Wahoo issues (encrypted), and the IDs of each workout we sent, so sending it again replaces the old
-    copy. We don’t read rides, health data or location from Wahoo. Wahoo may use the data it receives as described in its own privacy policy.
+    copy. When you choose to import Wahoo rides, we fetch your recent workouts with your consent and keep only completed cycling summaries.
+    We store each ride’s Wahoo ID, name,
+    sport type, start time, duration, distance, ascent, power, heart rate, cadence and training load when available. Wahoo may use the data it
+    receives as described in its own privacy policy.
    </p>
    <p>
-    When you disconnect Wahoo or delete your account, we revoke our access on Wahoo’s side and delete the tokens and IDs. Deleting a workout
+    When you disconnect Wahoo or delete your account, we revoke our access on Wahoo’s side and delete the tokens, IDs, and imported Wahoo rides. Deleting a workout
     here removes it from Wahoo too; workouts already in your Wahoo account otherwise stay there until you remove them.
    </p>
 
@@ -261,6 +264,7 @@ export function HealthDataPage() {
    </ul>
    <h2>Where it comes from</h2>
    <p>From you (profile, workouts, and rides you upload as .FIT files) and, if you connect it, from Strava. From an uploaded ride we keep the same summary as a Strava import, never the GPS track.</p>
+   <p>If you connect Wahoo and import rides, we keep completed cycling summaries, including available power, heart rate and cadence averages.</p>
    <h2>Why we collect and use it</h2>
    <p>
     Only to provide the training features you use: showing your data back to you, calculating zones, load and readiness, planning sessions and
