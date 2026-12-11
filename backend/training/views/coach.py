@@ -111,6 +111,15 @@ def coach_roster(request):
     return Response({'week_start': start.isoformat(), 'week_end': end.isoformat(), 'athletes': roster})
 
 
+def plan_workout_fields(group, week_start):
+    """The workouts a plan places from week_start, as model field values."""
+    return [{'scheduled_date': week_start + timedelta(days=item.day_offset), 'name': item.title,
+             'workout_type': item.workout_type, 'duration_minutes': item.duration_minutes,
+             'target_intensity': item.target_intensity, 'status': 'planned', 'notes': item.notes,
+             'structure': structure_of(normalize_plan_item(item))}
+            for item in group.items.all()]
+
+
 def _coached_athlete_or_none(coach, athlete_id):
     # Only an accepted (active) link grants a coach any access to the athlete.
     link = CoachAthlete.objects.filter(coach=coach, athlete_id=athlete_id, status='active').select_related('athlete').first()
@@ -305,22 +314,8 @@ def assign_training_plan(request, athlete_id):
         today = timezone.now().date()
         week_start = today - timedelta(days=today.weekday())
 
-    created = [
-        Workout.objects.create(
-            athlete=athlete,
-            scheduled_date=week_start + timedelta(days=item.day_offset),
-            name=item.title,
-            workout_type=item.workout_type,
-            duration_minutes=item.duration_minutes,
-            target_intensity=item.target_intensity,
-            status='planned',
-            notes=item.notes,
-            structure=structure_of(normalize_plan_item(item)),
-            is_draft=True,
-            assigned_by=coach,
-        )
-        for item in group.items.all()
-    ]
+    created = [Workout.objects.create(athlete=athlete, is_draft=True, assigned_by=coach, **fields)
+               for fields in plan_workout_fields(group, week_start)]
 
     return Response(WorkoutSerializer(created, many=True).data, status=201)
 
