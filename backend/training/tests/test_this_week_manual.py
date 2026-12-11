@@ -111,3 +111,21 @@ class ThisWeekManualWorkoutTests(WeekApiTests):
         self.assertEqual(cycling(week['load_checks']), cycling(without))   # no cycling time added
         strength = next(c for c in week['load_checks'] if 'trength' in c['label'])
         self.assertIn('3 sessions', strength['planned'])                     # counted as strength instead
+
+    def test_no_generated_hard_session_next_to_an_own_hard_workout(self):
+        base = self.generate()
+        hard_day = next(i for i, day in enumerate(base['days'])
+                        if any(s['hard'] and s['source'] == 'generated' for s in day['sessions']))
+        Workout.objects.filter(training_week__isnull=False).delete()
+        own_day = hard_day + 1 if hard_day < 6 else hard_day - 1
+        self.manual(own_day, minutes=60, intensity=0.95)
+        week = self.generate()
+        for offset in (own_day - 1, own_day + 1):
+            if 0 <= offset <= 6:
+                self.assertFalse(any(s['hard'] and s['source'] == 'generated' for s in self.sessions_on(week, offset)))
+
+    def test_own_hard_workouts_use_up_the_weeks_hard_sessions(self):
+        self.manual(1, minutes=60, intensity=0.95)
+        week = self.generate()
+        self.assertFalse(any(s['hard'] and s['source'] == 'generated' for day in week['days'] for s in day['sessions']))
+        self.assertEqual(week['totals']['hard_sessions'], 1)   # the rider's own

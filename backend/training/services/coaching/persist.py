@@ -93,14 +93,16 @@ def manual_workouts(athlete, week_start):
 
 
 def _fixed_rides(manual):
-    """weekday -> minutes of the rider's own rides (strength and rest don't
-    take a riding day)."""
-    fixed = {}
+    """(weekday -> minutes, hard weekdays) of the rider's own rides (strength
+    and rest don't take a riding day)."""
+    fixed, hard = {}, set()
     for workout in manual:
         if workout.workout_type not in ('Rest', 'Strength'):
             day = workout.scheduled_date.weekday()
             fixed[day] = fixed.get(day, 0) + workout.duration_minutes
-    return fixed
+            if (workout.target_intensity or 0) >= MANUAL_HARD_INTENSITY:
+                hard.add(day)
+    return fixed, hard
 
 
 def _kept(manual):
@@ -111,7 +113,8 @@ def _kept(manual):
 def generate(athlete, week_start, prefs=None, review=None, save=True):
     prefs = last_preferences(athlete) if prefs is None else prefs
     manual = list(manual_workouts(athlete, week_start))
-    plan = planner.build_plan(athlete_state(athlete, week_start), prefs, fixed=_fixed_rides(manual))
+    fixed, fixed_hard = _fixed_rides(manual)
+    plan = planner.build_plan(athlete_state(athlete, week_start), prefs, fixed=fixed, fixed_hard=fixed_hard)
     plan.kept = _kept(manual)
     if review:
         plan = planner.apply_review(plan, review)
