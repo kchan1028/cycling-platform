@@ -1,6 +1,7 @@
 import type {CanonicalStructure} from '../types/types';
-import React, {useEffect} from 'react';
-import {Link, useLocation} from 'react-router-dom';
+import React, {useEffect, useState} from 'react';
+import {Link, useLocation, useNavigate} from 'react-router-dom';
+import {API_BASE} from '../api';
 import WorkoutStepChart from '../components/workout/WorkoutStepChart';
 import BrandMark from '../components/BrandMark';
 import {accountsEnabled} from '../features';
@@ -17,9 +18,30 @@ const NAV = [
  {to: '/coaches/', label: 'For coaches'},
 ];
 
+// True once the session check finds a signed-in user. Only asked where
+// accounts exist (see features.ts); everywhere else it stays false.
+function useSignedIn() {
+ const [signedIn, setSignedIn] = useState(false);
+ useEffect(() => {
+  if (!accountsEnabled()) return;
+  let active = true;
+  fetch(API_BASE + '/auth/session/', {credentials: 'include'})
+   .then(r => (r.ok ? r.json() : null))
+   .then(data => { if (active) setSignedIn(!!data?.user); })
+   .catch(() => {});
+  return () => { active = false; };
+ }, []);
+ return signedIn;
+}
+
 export function PublicLayout({meta, children}: {meta: PageMeta; children: React.ReactNode}) {
  const location = useLocation();
+ const navigate = useNavigate();
+ const signedIn = useSignedIn();
  useEffect(() => { applyHead(meta); window.scrollTo(0, 0); }, [meta]);
+ // A signed-in rider opening the home page (a new browser window, the logo)
+ // is sent to their dashboard; every other public page stays readable.
+ useEffect(() => { if (signedIn && meta.path === '/') navigate('/today', {replace: true}); }, [signedIn, meta.path, navigate]);
 
  // Links marked data-track report which resource a reader chose next.
  const onClick = (event: React.MouseEvent) => {
@@ -43,7 +65,9 @@ export function PublicLayout({meta, children}: {meta: PageMeta; children: React.
       ))}
      </nav>
      <div className="header-actions">
-      <AccountCta className="btn btn-ghost btn-sm" event="tool_to_signup">Log in</AccountCta>
+      {signedIn
+       ? <Link className="btn btn-primary btn-sm" to="/today">Dashboard</Link>
+       : <AccountCta className="btn btn-ghost btn-sm" event="tool_to_signup">Log in</AccountCta>}
      </div>
     </div>
    </header>
