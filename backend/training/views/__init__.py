@@ -29,8 +29,9 @@ from training.services.coaching.types import RIDE_SPORTS
 from training.services.events import matched_announcements_for
 from training.services.fit_import import ConsentRequired, FitImportError, import_activity
 from training.services.gamification import training_progress
-from training.services.interval_analysis import compare_fit
+from training.services.interval_analysis import IntervalAnalysisError, compare_fit, compare_strava
 from training.services.strava import (
+    StravaStreamError,
     deauthorize,
     exchange_code_for_token,
     get_strava_auth_url,
@@ -75,11 +76,18 @@ class ActivityViewSet(OwnedViewSet):
         workout = ride.planned_workouts.filter(athlete_id=ride.athlete_id, is_draft=False).order_by('pk').first()
         if workout is None:
             raise ValidationError({'detail': 'Link a cycling workout to the ride first.'})
-        fit_file = checked_fit_file(request)
         try:
-            intervals = compare_fit(ride, workout, fit_file.read())
-        except FitImportError as exc:
+            if request.data.get('source') == 'strava':
+                if ride.source != 'strava' or not ride.strava_id:
+                    raise ValidationError({'detail': 'Choose an imported Strava ride.'})
+                intervals = compare_strava(ride, workout)
+            else:
+                fit_file = checked_fit_file(request)
+                intervals = compare_fit(ride, workout, fit_file.read())
+        except (FitImportError, IntervalAnalysisError) as exc:
             return Response({'detail': str(exc)}, status=422)
+        except StravaStreamError as exc:
+            return Response({'detail': str(exc)}, status=exc.status_code)
         return Response({'workout_id': workout.pk, 'intervals': intervals})
 
     @action(detail=True, methods=['put'], url_path='workout-match')

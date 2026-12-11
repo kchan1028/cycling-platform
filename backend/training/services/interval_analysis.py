@@ -1,13 +1,19 @@
-"""Compare a planned workout with FIT sensor samples by elapsed-time window."""
+"""Compare a planned workout with ride sensor samples by elapsed-time window."""
 from bisect import bisect_right
 from hashlib import sha256
 from math import isfinite
 
 from .fit_import import FitImportError, _decode, _same_ride, _sport_type, _summary
 from .workout_structure import normalize_workout
+from .strava import get_activity_streams
 
 MAX_INTERVALS = 500
 METRICS = ('power', 'heart_rate', 'cadence')
+STRAVA_METRICS = {'power': 'watts', 'heart_rate': 'heartrate', 'cadence': 'cadence'}
+
+
+class IntervalAnalysisError(ValueError):
+    pass
 
 
 def _timed_steps(workout):
@@ -41,27 +47,14 @@ def compare_fit(ride, workout, data):
     if not isinstance(elapsed_seconds, (int, float)) or not isfinite(elapsed_seconds) or elapsed_seconds <= 0:
         raise FitImportError('This FIT file does not report the elapsed time of the cycling session.')
 
-    ends = []
-    elapsed = 0
-    for step in steps:
-        elapsed += step['duration']['seconds']
-        ends.append(elapsed)
-    samples = [dict.fromkeys(METRICS, 0) for _ in steps]
-    totals = [dict.fromkeys(METRICS, 0) for _ in steps]
+    comparison = _Comparison(steps)
 
     def collect(record):
         timestamp = record.get('timestamp')
-        if timestamp is None:
-            return
-        second = (timestamp - start).total_seconds()
-        if not 0 <= second < min(elapsed_seconds, ends[-1]):
-            return
-        index = bisect_right(ends, second)
-        for metric in METRICS:
-            value = record.get(metric)
-            if isinstance(value, (int, float)) and isfinite(value):
-                samples[index][metric] += 1
-                totals[index][metric] += value
+        if timestamp is not None:
+            second = (timestamp - start).total_seconds()
+            if 0 <= second < elapsed_seconds:
+                comparison.add(second, record)
 
     # Read the validated bytes again so the session boundaries are known before
     # collecting records. Only the counters survive each decoder callback.
@@ -71,18 +64,75 @@ def compare_fit(ride, workout, data):
         raise FitImportError('The FIT sensor records could not be read.') from exc
     if errors:
         raise FitImportError('The FIT sensor records are damaged or incomplete.')
-    if not any(any(counts.values()) for counts in samples):
-        raise FitImportError('There are no power, heart rate, or cadence samples in the planned workout windows.')
+    return comparison.results()
 
-    return [
-        {
-            'step': step,
-            'start_seconds': end - step['duration']['seconds'],
-            'actual': {
-                metric: {'average': round(total[metric] / counts[metric]), 'samples': counts[metric]}
-                if counts[metric] else None
-                for metric in METRICS
-            },
+
+class _Comparison:
+    def __init__(self, steps):
+        self.steps = steps
+        self.ends = []
+        elapsed = 0
+        for step in steps:
+            elapsed += step['duration']['seconds']
+            self.ends.append(elapsed)
+        self.samples = [dict.fromkeys(METRICS, 0) for _ in steps]
+        self.totals = [dict.fromkeys(METRICS, 0) for _ in steps]
+
+    def add(self, second, record):
+        if not 0 <= second < self.ends[-1]:
+            return
+        index = bisect_right(self.ends, second)
+        for metric in METRICS:
+            value = record.get(metric)
+            if _sample_number(value):
+                self.samples[index][metric] += 1
+                self.totals[index][metric] += value
+
+    def results(self):
+        if not any(any(counts.values()) for counts in self.samples):
+            raise IntervalAnalysisError('There are no power, heart rate, or cadence samples in the planned workout windows.')
+        return [
+            {
+                'step': step,
+                'start_seconds': end - step['duration']['seconds'],
+                'actual': {
+                    metric: {'average': round(total[metric] / counts[metric]), 'samples': counts[metric]}
+                    if counts[metric] else None
+                    for metric in METRICS
+                },
+            }
+            for step, end, counts, total in zip(self.steps, self.ends, self.samples, self.totals)
+        ]
+
+
+def _sample_number(value):
+    return isinstance(value, (int, float)) and not isinstance(value, bool) and isfinite(value)
+
+
+def compare_strava(ride, workout):
+    comparison = _Comparison(_timed_steps(workout))
+    streams = get_activity_streams(ride.athlete, ride.strava_id)
+    if isinstance(streams, list):
+        streams = {
+            stream['type']: stream for stream in streams
+            if isinstance(stream, dict) and isinstance(stream.get('type'), str)
         }
-        for step, end, counts, total in zip(steps, ends, samples, totals)
-    ]
+    if not isinstance(streams, dict):
+        raise IntervalAnalysisError('Strava returned unreadable ride streams.')
+
+    def stream_data(name):
+        stream = streams.get(name)
+        return stream.get('data') if isinstance(stream, dict) else None
+
+    times = stream_data('time')
+    if not isinstance(times, list) or not times:
+        raise IntervalAnalysisError('Strava did not provide elapsed time samples for this ride.')
+    aligned = {}
+    for metric, name in STRAVA_METRICS.items():
+        values = stream_data(name)
+        if isinstance(values, list) and len(values) == len(times):
+            aligned[metric] = values
+    for index, second in enumerate(times):
+        if _sample_number(second):
+            comparison.add(second, {metric: values[index] for metric, values in aligned.items()})
+    return comparison.results()

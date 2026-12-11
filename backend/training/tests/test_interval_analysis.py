@@ -1,4 +1,5 @@
 from datetime import timedelta
+from unittest.mock import patch
 from hashlib import sha256
 
 from django.contrib.auth import get_user_model
@@ -104,3 +105,52 @@ class IntervalAnalysisTests(TestCase):
         self.athlete.health_data_consent_at = None
         self.athlete.save(update_fields=['health_data_consent_at'])
         self.assertEqual(self.analyze(data).status_code, 403)
+
+    def test_strava_uses_elapsed_samples_and_ignores_unaligned_streams(self):
+
+        self.ride.source = 'strava'
+        self.ride.strava_id = 1024
+        self.ride.save(update_fields=['source', 'strava_id'])
+        self.athlete.strava_access_token = 'example-test-token'
+        self.athlete.save(update_fields=['strava_access_token'])
+        self.assertEqual(self.match(self.first.pk).status_code, 200)
+        with patch('training.services.strava.requests.get') as request:
+            upstream = request.return_value
+            upstream.status_code = 200
+            upstream.json.return_value = {
+                'time': {'data': [0, 20, 30, 45, 75]},
+                'watts': {'data': [200, 240, 0, 260, None]},
+                'heartrate': {'data': [140, 145]},
+                'cadence': {'data': [90, 94, 80, None, 86]},
+            }
+            response = self.client.post(f'/api/activities/{self.ride.pk}/interval-analysis/', {'source': 'strava'})
+        self.assertEqual(response.status_code, 200, response.content)
+        request.assert_called_once_with(
+            'https://www.strava.com/api/v3/activities/1024/streams',
+            params={'keys': 'time,watts,heartrate,cadence', 'key_by_type': 'true'},
+            headers={'Authorization': 'Bearer example-test-token'}, timeout=10,
+        )
+        result = response.json()['intervals']
+        self.assertEqual(result[0]['actual']['power'], {'average': 220, 'samples': 2})
+        self.assertEqual(result[1]['actual']['power'], {'average': 0, 'samples': 1})
+        self.assertEqual(result[3]['actual']['cadence'], {'average': 86, 'samples': 1})
+        self.assertIsNone(result[0]['actual']['heart_rate'])
+        self.assertIsNone(result[4]['actual']['power'])
+
+    def test_strava_errors_and_ineligible_rides_are_reported(self):
+
+        self.assertEqual(self.match(self.first.pk).status_code, 200)
+        url = f'/api/activities/{self.ride.pk}/interval-analysis/'
+        with patch('training.services.strava.requests.get') as request:
+            self.assertEqual(self.client.post(url, {'source': 'strava'}).status_code, 400)
+            self.ride.source = 'strava'
+            self.ride.strava_id = 1024
+            self.ride.save(update_fields=['source', 'strava_id'])
+            self.assertEqual(self.client.post(url, {'source': 'strava'}).status_code, 422)
+            request.assert_not_called()
+            self.athlete.strava_access_token = 'example-test-token'
+            self.athlete.save(update_fields=['strava_access_token'])
+            for upstream_status, status in [(401, 422), (429, 429)]:
+                with self.subTest(upstream_status=upstream_status):
+                    request.return_value.status_code = upstream_status
+                    self.assertEqual(self.client.post(url, {'source': 'strava'}).status_code, status)

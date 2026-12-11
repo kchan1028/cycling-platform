@@ -651,6 +651,7 @@ test('analyzes samples in planned intervals from a linked ride FIT file @smoke',
  await openCalendar(page);
  await page.getByRole('button', {name: 'Ride details: Trainer Ride'}).click();
  const analyze = page.getByRole('button', {name: 'Analyze FIT file'});
+ await expect(page.getByRole('button', {name: 'Analyze from Strava'})).toHaveCount(0);
  await expect(analyze).toBeDisabled();
  await page.getByLabel('Ride FIT file').setInputFiles({name:'ride.fit', mimeType:'application/octet-stream', buffer:Buffer.from('fit')});
  await analyze.click();
@@ -663,11 +664,12 @@ test('analyzes samples in planned intervals from a linked ride FIT file @smoke',
  await expect(table.getByText('75 samples', {exact: true})).toBeVisible();
  await expect(table.getByText('0 rpm', {exact: true})).toBeVisible();
  await expect(table.getByText('—', {exact: true})).toBeVisible();
+ await expect(table.getByRole('caption')).toHaveText(/FIT sample averages/);
 });
 
 test('hides interval analysis until a workout is linked to the ride @smoke', async ({page}) => {
  const today = weekDates(FIXED_NOW).today;
- const ride = {id: 111, name: 'Loose Ride', source: 'fit', started_at: atLocal(today, 9, 0), duration_seconds: 1800};
+ const ride = {id: 111, name: 'Loose Ride', source: 'strava', started_at: atLocal(today, 9, 0), duration_seconds: 1800};
  await stubApi(page, [ride], [workout(112, 'Endurance', today, 'planned', 'Endurance', 60)]);
  await openCalendar(page);
  await page.getByRole('button', {name: 'Ride details: Loose Ride'}).click();
@@ -676,6 +678,7 @@ test('hides interval analysis until a workout is linked to the ride @smoke', asy
  await expect(dialog.getByRole('heading', {name: 'Interval analysis'})).toHaveCount(0);
  await expect(dialog.getByLabel('Ride FIT file')).toHaveCount(0);
  await expect(dialog.getByRole('button', {name: 'Analyze FIT file'})).toHaveCount(0);
+ await expect(dialog.getByRole('button', {name: 'Analyze from Strava'})).toHaveCount(0);
 });
 
 test('shows a failed FIT comparison and clears it when the file changes @smoke', async ({page}) => {
@@ -774,4 +777,100 @@ test('disables interval analysis while the comparison runs, then lists each wind
  await expect(effort.getByText('2 samples', {exact: true})).toBeVisible();
  await expect(effort.getByText('—', {exact: true})).toHaveCount(2);
  await expect(table.getByRole('caption')).toHaveText(/A dash means there were no samples/);
+});
+
+test('analyzes linked Strava rides without selecting a FIT file @smoke', async ({page}) => {
+ const today = weekDates(FIXED_NOW).today;
+ const ride = {id: 151, name: 'Strava Intervals', source: 'strava', started_at: atLocal(today, 8, 0), duration_seconds: 3600};
+ const matched = {...workout(152, 'Threshold', today, 'completed', 'Threshold', 60), completed_activity: ride.id};
+ await stubApi(page, [ride], [matched]);
+ await page.route('http://localhost:8000/api/activities/151/interval-analysis/', route => {
+  const body = route.request().postData() ?? '';
+  expect(route.request().method()).toBe('POST');
+  expect(body).toContain('name="source"');
+  expect(body).toContain('strava');
+  expect(body).not.toContain('name="file"');
+  return route.fulfill({json: {workout_id: matched.id, intervals: [{
+   start_seconds: 0,
+   step: {kind: 'work', label: 'First interval', duration: {type: 'time', seconds: 300}, target: {type: 'none'}},
+   actual: {power: {average: 210, samples: 75}, heart_rate: null, cadence: null},
+  }]}});
+ });
+ await openCalendar(page);
+ await page.getByRole('button', {name: 'Ride details: Strava Intervals'}).click();
+ await page.getByRole('button', {name: 'Analyze from Strava'}).click();
+ await expect(page.getByText('Strava sample averages', {exact: false})).toBeVisible();
+ await expect(page.getByRole('region', {name: 'Interval comparison'}).getByText('210 W', {exact: true})).toBeVisible();
+ await expect(page.getByRole('button', {name: 'Analyze FIT file'})).toBeDisabled();
+});
+
+test('disables Strava and FIT analysis while Strava samples load', async ({page}) => {
+ const today = weekDates(FIXED_NOW).today;
+ const ride = {id: 161, name: 'Loading Intervals', source: 'strava', started_at: atLocal(today, 8, 15), duration_seconds: 3600};
+ const matched = {...workout(162, 'Sweet Spot', today, 'completed', 'Threshold', 45), completed_activity: ride.id};
+ await stubApi(page, [ride], [matched]);
+ let release = () => {};
+ const gate = new Promise<void>(resolve => { release = resolve; });
+ await page.route('http://localhost:8000/api/activities/161/interval-analysis/', async route => {
+  const body = route.request().postData() ?? '';
+  expect(route.request().method()).toBe('POST');
+  expect(body).toContain('name="source"');
+  expect(body).toContain('strava');
+  expect(body).not.toContain('name="file"');
+  await gate;
+  await route.fulfill({json: {workout_id: matched.id, intervals: [{
+   start_seconds: 0,
+   step: {kind: 'work', label: 'Held effort', duration: {type: 'time', seconds: 480}, target: {type: 'none'}},
+   actual: {power: {average: 240, samples: 40}, heart_rate: null, cadence: null},
+  }]}});
+ });
+ await openCalendar(page);
+ await page.getByRole('button', {name: 'Ride details: Loading Intervals'}).click();
+ const dialog = page.getByRole('dialog', {name: 'Loading Intervals'});
+ const pending = dialog.getByRole('button', {name: 'Analyze from Strava'}).click();
+ try {
+  await expect(dialog.getByRole('button', {name: 'Loading Strava samples…'})).toBeDisabled();
+  await expect(dialog.getByLabel('Ride FIT file')).toBeDisabled();
+  await expect(dialog.getByRole('button', {name: 'Analyze FIT file'})).toBeDisabled();
+  await expect(dialog.getByRole('button', {name: 'Analyzing…'})).toHaveCount(0);
+  await expect(dialog.getByRole('status')).toHaveText('');
+ } finally {
+  release();
+ }
+ await pending;
+ await expect(dialog.getByRole('status')).toHaveText('1 intervals analyzed');
+ await expect(dialog.getByRole('region', {name: 'Interval comparison'}).getByRole('caption')).toHaveText(/Strava sample averages/);
+ await expect(dialog.getByRole('button', {name: 'Analyze from Strava'})).toBeEnabled();
+ await expect(dialog.getByLabel('Ride FIT file')).toBeEnabled();
+});
+
+test('shows a failed Strava comparison and leaves FIT analysis available @smoke', async ({page}) => {
+ const today = weekDates(FIXED_NOW).today;
+ const ride = {id: 171, name: 'Missing Streams', source: 'strava', started_at: atLocal(today, 7, 45), duration_seconds: 2400};
+ const matched = {...workout(172, 'Tempo', today, 'completed', 'Tempo', 40), completed_activity: ride.id};
+ await stubApi(page, [ride], [matched]);
+ await page.route('http://localhost:8000/api/activities/171/interval-analysis/', route => {
+  const body = route.request().postData() ?? '';
+  expect(route.request().method()).toBe('POST');
+  expect(route.request().headers()['content-type']).toContain('multipart/form-data');
+  expect(route.request().headers()['x-csrftoken']).toBe('test');
+  expect(body).toContain('name="source"');
+  expect(body).toContain('strava');
+  expect(body).not.toContain('name="file"');
+  return route.fulfill({
+   status: 422,
+   json: {detail: 'Connect Strava with access to this ride, or analyze its FIT file.'},
+  });
+ });
+ await openCalendar(page);
+ await page.getByRole('button', {name: 'Ride details: Missing Streams'}).click();
+ const dialog = page.getByRole('dialog', {name: 'Missing Streams'});
+ await dialog.getByRole('button', {name: 'Analyze from Strava'}).click();
+ await expect(dialog.getByRole('alert')).toHaveText('Connect Strava with access to this ride, or analyze its FIT file.');
+ await expect(dialog.getByRole('region', {name: 'Interval comparison'})).toHaveCount(0);
+ await expect(dialog.getByRole('status')).toHaveText('');
+ await expect(dialog.getByRole('button', {name: 'Analyze from Strava'})).toBeEnabled();
+ await expect(dialog.getByLabel('Ride FIT file')).toBeEnabled();
+ await expect(dialog.getByRole('button', {name: 'Analyze FIT file'})).toBeDisabled();
+ await expect(dialog.getByText('Use the original ride FIT file.')).toBeVisible();
 });
