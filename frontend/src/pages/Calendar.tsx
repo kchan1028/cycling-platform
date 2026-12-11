@@ -29,6 +29,16 @@ export interface NewWorkoutDraft {
 
 const NON_RIDE_TYPES = ['Strength', 'Rest'];
 
+// What happened to the copy on Garmin Connect after an edit (see WorkoutViewSet.update).
+const GARMIN_NOTE: Record<string, string> = {
+ updated: ' Updated on Garmin Connect too.',
+ removed: ' Removed from Garmin Connect, because it can no longer be sent there.',
+ failed: ' Couldn’t reach Garmin Connect, so the copy there may be out of date. Open the workout and send it again.',
+ disconnected: ' Garmin Connect rejected our access, so it was disconnected and not updated. Reconnect Garmin from your dashboard.',
+ superseded: ' A newer change to this workout is updating Garmin Connect.',
+ removal_pending: ' It can no longer be sent to Garmin, and its copy there couldn’t be removed yet. We’ll keep trying.',
+};
+
 export default function CalendarPage({
  athleteId, calendarDate, setCalendarDate, workouts, setWorkouts, deviceSyncStatus, setDeviceSyncStatus,
  newWorkout, setNewWorkout, showAddModal, setShowAddModal,
@@ -116,7 +126,7 @@ export default function CalendarPage({
    setWorkouts(previous => previous.map(item => item.id === updated.id ? updated : item));
    loadDashboard();
    loadPerformance();
-   setDeviceSyncStatus(`Moved "${workout.name}" to ${newDate}.`);
+   setDeviceSyncStatus(`Moved "${workout.name}" to ${newDate}.` + (GARMIN_NOTE[updated.garmin_sync] || ''));
   } catch (error) {
    setDeviceSyncStatus('Unable to reschedule workout: ' + error.message);
   }
@@ -124,12 +134,16 @@ export default function CalendarPage({
 
  const handleDeleteWorkout = async (workout) => {
   try {
-   await apiFetch(API_BASE + '/workouts/' + workout.id + '/', {method: 'DELETE'});
+   const deleted = await apiFetch(API_BASE + '/workouts/' + workout.id + '/', {method: 'DELETE'}).then(r => r.json());
    setWorkouts(previous => previous.filter(item => item.id !== workout.id));
    setExportModalWorkout(null);
    loadDashboard();
    loadPerformance();
-   setDeviceSyncStatus('Workout removed from your calendar.');
+   setDeviceSyncStatus(
+    deleted.garmin_sync === 'removed' ? 'Workout removed from your calendar and Garmin Connect.'
+    : deleted.garmin_sync === 'failed' ? 'Workout removed from your calendar. Couldn’t reach Garmin Connect yet; we’ll keep trying to remove it there.'
+    : deleted.garmin_sync === 'disconnected' ? 'Workout removed from your calendar. Garmin Connect rejected our access and was disconnected, so remove it there by hand.'
+    : 'Workout removed from your calendar.');
   } catch (error) {
    setDeviceSyncStatus('Unable to delete workout: ' + error.message);
   }
@@ -326,6 +340,7 @@ export default function CalendarPage({
    setEditingStructure(null);
    setStructureVersion(v => v + 1);
    setStructureError('');
+   if (GARMIN_NOTE[updated.garmin_sync]) setDeviceSyncStatus(`Saved "${updated.name}".` + GARMIN_NOTE[updated.garmin_sync]);
   } catch (error) {
    setStructureError(error.message);
   }

@@ -86,6 +86,21 @@ class Activity(models.Model):
     source_file_sha256=models.CharField(max_length=64,blank=True,default='',db_index=True)
 
 
+class PendingGarminDeletion(models.Model):
+    """A copy on Garmin Connect whose workout was deleted here. Queued in the
+    same transaction as the delete, removed right after, and kept for retry
+    on the rider's next Garmin action if that fails
+    (training.services.garmin.flush_removals)."""
+    athlete=models.ForeignKey(Athlete,on_delete=models.CASCADE,related_name='pending_garmin_deletions')
+    # The Garmin account the copy lives in; only that account's token can remove it.
+    garmin_user_id=models.CharField(max_length=64)
+    garmin_workout_id=models.CharField(max_length=64)
+    garmin_schedule_id=models.CharField(max_length=64,blank=True,default='')
+    created_at=models.DateTimeField(auto_now_add=True)
+    # Retries go oldest-attempt first, so items that keep failing don't starve the rest.
+    last_attempt_at=models.DateTimeField(null=True,blank=True)
+
+
 class TrainingWeek(models.Model):
     """One generated week (Monday start) and the analysis behind it. Its
     sessions are ordinary Workouts linked by `training_week`, so the calendar,
@@ -128,6 +143,8 @@ class Workout(models.Model):
     # Ids of the copy last sent to Garmin Connect, so a resend replaces it.
     garmin_workout_id=models.CharField(max_length=64,blank=True,default='')
     garmin_schedule_id=models.CharField(max_length=64,blank=True,default='')
+    # True after a sync with Garmin failed: the copy there may not match this workout.
+    garmin_out_of_date=models.BooleanField(default=False)
     # Planned vs completed: the Strava activity that fulfilled this session.
     completed_activity=models.ForeignKey(Activity,on_delete=models.SET_NULL,null=True,blank=True,related_name='planned_workouts')
 

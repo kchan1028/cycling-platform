@@ -4,9 +4,11 @@ from datetime import datetime, timezone
 
 from django.conf import settings
 from django.core.cache import cache
+from django.db import transaction
 from django.http import HttpResponse, HttpResponseRedirect
 from django.utils import timezone as django_timezone
 from rest_framework.decorators import api_view, permission_classes
+from rest_framework.exceptions import NotFound
 from rest_framework.permissions import AllowAny
 from rest_framework.response import Response
 from rest_framework.viewsets import ModelViewSet
@@ -20,6 +22,7 @@ from training.serializers import (
     WorkoutSerializer,
 )
 from training.serializers.events import EventSerializer
+from training.services import garmin as garmin_service
 from training.services.events import matched_announcements_for
 from training.services.fit_import import ConsentRequired, FitImportError, import_activity
 from training.services.gamification import training_progress
@@ -76,7 +79,33 @@ class WorkoutViewSet(OwnedViewSet):
         extra = {}
         if 'status' in serializer.validated_data:
             extra['completion_confirmed'] = serializer.validated_data['status'] == 'completed'
-        serializer.save(athlete=current_athlete(self.request), **extra)
+        with transaction.atomic():
+            # The edit is applied to the freshly locked row, so it can't write a
+            # stale copy of other fields (another edit's date, a send's Garmin ids).
+            locked = Workout.objects.select_for_update().filter(pk=serializer.instance.pk).first()
+            if locked is None:
+                raise NotFound('Workout not found')   # deleted while this edit was on its way
+            before = garmin_service.garmin_snapshot(locked)
+            serializer.instance = locked
+            workout = serializer.save(athlete=current_athlete(self.request), **extra)
+            if garmin_service.garmin_snapshot(workout) != before:
+                garmin_service.mark_needs_sync(workout.pk)   # same transaction as the edit
+        try:
+            workout.refresh_from_db(fields=garmin_service.GARMIN_FIELDS)
+        except Workout.DoesNotExist:
+            raise NotFound('Workout not found')   # deleted right after this edit
+        # A copy on Garmin is replaced (or removed) when it's marked as needing it,
+        # by this edit or by an earlier one whose sync didn't finish.
+        self.garmin_sync = garmin_service.sync_change(workout) if workout.garmin_out_of_date else 'unchanged'
+
+    def update(self, request, *args, **kwargs):
+        response = super().update(request, *args, **kwargs)
+        response.data['garmin_sync'] = getattr(self, 'garmin_sync', 'unchanged')
+        return response
+
+    def destroy(self, request, *args, **kwargs):
+        # 200 with what happened on Garmin, so the calendar can say so truthfully.
+        return Response({'garmin_sync': garmin_service.delete_workout(self.get_object())})
 
 
 class DailyStateViewSet(OwnedViewSet):

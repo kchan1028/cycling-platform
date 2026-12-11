@@ -34,7 +34,9 @@ class WorkoutSerializer(serializers.ModelSerializer):
         # never directly by the athlete's own create/update requests.
         # training_week/plan/completed_activity are owned by the weekly planner
         # (training.services.coaching) and its adjust endpoint.
-        read_only_fields=['athlete', 'completion_confirmed', 'is_draft', 'training_week', 'plan', 'completed_activity']
+        # garmin_* ids are set only by the Garmin send/sync service (training.services.garmin).
+        read_only_fields=['athlete', 'completion_confirmed', 'is_draft', 'training_week', 'plan', 'completed_activity',
+                          'garmin_workout_id', 'garmin_schedule_id', 'garmin_out_of_date']
 
     def validate_structure(self, value):
         return clean_structure(value)

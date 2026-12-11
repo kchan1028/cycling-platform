@@ -66,6 +66,7 @@ export interface DevicePlatform {
  issues: ExportIssue[];
  connected?: boolean; // sync platforms only
  sent?: boolean;      // garmin: this workout is already on the rider's Garmin calendar
+ out_of_date?: boolean; // garmin: the last sync failed, so the copy there may not match
  scheduled_date?: string; // garmin: the date it's scheduled for (YYYY-MM-DD)
 }
 export interface WorkoutDeviceInfo {

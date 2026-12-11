@@ -10,6 +10,7 @@ from django.db import transaction
 from django.utils import timezone
 
 from training.models import Activity, TrainingWeek, Workout
+from training.services import garmin
 from training.services.workout_structure import NO_DEVICE_WORKOUT_TYPES, summary as structure_summary
 
 from . import GENERATOR_VERSION
@@ -137,7 +138,19 @@ def save_plan(athlete, plan, prefs, reviewed=False, review_note=''):
                       'coach_notes': to_json(plan.coach_notes), 'generator_version': GENERATOR_VERSION,
                       'reviewed': reviewed})
         # Regenerating replaces planned sessions but never one already done.
-        week.sessions.filter(completed_activity__isnull=True).delete()
+        # Locked, so a Garmin replacement running at the same time finishes first
+        # and its current ids are the ones removed.
+        # Athlete row first, then the workouts: the lock order every Garmin exchange
+        # uses, so regeneration can't deadlock with a send.
+        type(athlete).objects.select_for_update().filter(pk=athlete.pk).first()
+        replaced = list(week.sessions.filter(completed_activity__isnull=True).select_for_update())
+        # Their Garmin copies are queued in this transaction (so the ids can't be
+        # lost) and removed once the new week is saved; failures stay queued.
+        Workout.objects.filter(pk__in=[w.pk for w in replaced]).delete()
+        queued = [garmin.queue_removal(athlete, w.garmin_workout_id, w.garmin_schedule_id) for w in replaced]
+        if any(queued):
+            # One bounded pass (garmin.DRAIN_BATCH); the rest go on the dashboard's status checks.
+            transaction.on_commit(lambda: garmin.flush_removals(athlete))
         done = {(w.scheduled_date, w.workout_type == 'Strength') for w in week.sessions.all()}
         for session in plan.sessions:
             if (session.day, session.session_type == 'strength') in done:
@@ -163,7 +176,7 @@ def adjust(workout, action, value=None):
     params = dict(plan.get('params') or {})
     original = plan.get('original') or {'title': workout.name, 'why': plan.get('why', '')}
     if action == 'delete':
-        workout.delete()
+        garmin.delete_workout(workout)
         return None
     if action == 'move':
         try:
@@ -175,8 +188,11 @@ def adjust(workout, action, value=None):
         workout.scheduled_date = day
         workout.completed_activity = None
         workout.status = 'planned'
-        workout.save(update_fields=['scheduled_date', 'completed_activity', 'status'])
+        with transaction.atomic():
+            workout.save(update_fields=['scheduled_date', 'completed_activity', 'status'])
+            garmin.mark_needs_sync(workout.pk)
         match_completed(week)
+        garmin.sync_change(workout)
         return workout
     if session_type == 'strength':
         raise AdjustError('Strength sessions can be moved or deleted.')
@@ -216,7 +232,13 @@ def adjust(workout, action, value=None):
                              {**lib.guidance(session_type, ctx), 'summary': summary_line}, params, structure)
     workout.notes = _notes(session)
     workout.plan = {**_plan_json(session, edited=True), 'original': original}
-    workout.save()
+    # Only the edited fields: a full save could write stale Garmin ids over a
+    # concurrent send's (garmin._replace_copy owns those).
+    with transaction.atomic():
+        workout.save(update_fields=['structure', 'name', 'workout_type', 'duration_minutes', 'target_intensity',
+                                    'notes', 'plan'])
+        garmin.mark_needs_sync(workout.pk)
+    garmin.sync_change(workout)
     return workout
 
 
