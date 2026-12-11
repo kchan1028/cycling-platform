@@ -18,26 +18,29 @@ const NAV = [
  {to: '/coaches/', label: 'For coaches'},
 ];
 
-// True once the session check finds a signed-in user. Only asked where
-// accounts exist (see features.ts); everywhere else it stays false.
-function useSignedIn() {
- const [signedIn, setSignedIn] = useState(false);
+type SessionState = 'checking' | 'signed-in' | 'signed-out';
+
+// Whether a rider is signed in. Only asked where accounts exist (see
+// features.ts); everywhere else, and on any error, the answer is signed-out.
+function useSession(): SessionState {
+ const [session, setSession] = useState<SessionState>(() => (accountsEnabled() ? 'checking' : 'signed-out'));
  useEffect(() => {
   if (!accountsEnabled()) return;
   let active = true;
   fetch(API_BASE + '/auth/session/', {credentials: 'include'})
    .then(r => (r.ok ? r.json() : null))
-   .then(data => { if (active) setSignedIn(!!data?.user); })
-   .catch(() => {});
+   .then(data => { if (active) setSession(data?.user ? 'signed-in' : 'signed-out'); })
+   .catch(() => { if (active) setSession('signed-out'); });
   return () => { active = false; };
  }, []);
- return signedIn;
+ return session;
 }
 
 export function PublicLayout({meta, children}: {meta: PageMeta; children: React.ReactNode}) {
  const location = useLocation();
  const navigate = useNavigate();
- const signedIn = useSignedIn();
+ const session = useSession();
+ const signedIn = session === 'signed-in';
  useEffect(() => { applyHead(meta); window.scrollTo(0, 0); }, [meta]);
  // A signed-in rider opening the home page (a new browser window, the logo)
  // is sent to their dashboard; every other public page stays readable.
@@ -56,7 +59,7 @@ export function PublicLayout({meta, children}: {meta: PageMeta; children: React.
     <strong>Free today. More features coming soon.</strong>
     {meta.path !== '/accounts/' && <Link to="/accounts/" data-track="related_resource_selected">See what’s coming</Link>}
    </p>
-   <header className="site-header">
+   <header className="site-header" data-session={session}>
     <div className="wrap">
      <Link to="/" className="brand" aria-label={`${SITE_NAME} home`}><BrandMark/> {SITE_NAME}</Link>
      <nav className="site-nav" aria-label="Main">

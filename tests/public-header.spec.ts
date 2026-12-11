@@ -85,12 +85,10 @@ function publicHeader(page: Page) {
  return page.locator('header.site-header');
 }
 
-// The header starts logged out, then updates when the session check finishes.
-// Wait until that result has been painted before asserting it stayed logged out.
+// The header reports the session check's result in data-session, so
+// signed-out assertions only run after the app has processed the response.
 async function settleAfterSession(page: Page) {
- await page.evaluate(() => new Promise<void>(resolve => {
-  requestAnimationFrame(() => requestAnimationFrame(() => resolve()));
- }));
+ await expect(publicHeader(page)).toHaveAttribute('data-session', 'signed-out');
 }
 
 test('a signed-in visit to the public home opens the dashboard @smoke', async ({page}) => {
