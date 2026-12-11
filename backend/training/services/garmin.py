@@ -363,49 +363,22 @@ def flush_removals(athlete):
         return 'failed'
 
 
-def _replace_copy(workout, mode):
-    """The one place a Garmin copy is created, replaced or removed for an
-    existing workout. mode 'send' (the rider pressed Send) or 'sync' (after an
-    edit). Returns 'updated' or 'removed'.
-
-    The workout row is locked for the whole exchange and everything (Garmin
-    ids, content, readiness) is read from the locked row, so concurrent edits
-    apply in order and can't orphan a copy. The token refresh happens inside
-    the same error handling, so any failure marks the workout out of date.
-    Whatever state a failed exchange reached is saved, then the error raised.
-    A rejected grant (401) disconnects Garmin."""
+def _locked_step(workout, step):
+    """Runs one Garmin exchange with the workout row locked and commits
+    whatever it reached, so ids Garmin issued are saved as soon as possible.
+    step(locked, token) edits the locked row's Garmin fields and returns a
+    value. Any failure marks the workout out of date (saved), then is raised;
+    a rejected grant (401) disconnects Garmin."""
     from ..models import Workout
-    from .workout_structure import normalize_workout
     athlete = workout.athlete
-    error, lost, outcome = None, False, None
+    error, lost, result = None, False, None
     with transaction.atomic():
         locked = Workout.objects.select_for_update().select_related('athlete').filter(pk=workout.pk).first()
         if locked is None:
             raise WorkoutGone('This workout was deleted.')
         try:
             token = valid_token(athlete)
-            _drain(athlete, token)
-            normalized = normalize_workout(locked)
-            ready = normalized['status'] == 'ready' and not any(
-                issue['severity'] == 'blocking' for issue in check(normalized['workout'], locked.athlete))
-            if mode == 'send' and not ready:
-                raise GarminError('This workout can’t be sent to Garmin as it is.')
-            if locked.garmin_schedule_id:
-                _call('DELETE', f'{SCHEDULE_URL}/{locked.garmin_schedule_id}', token)
-                locked.garmin_schedule_id = ''
-            if locked.garmin_workout_id:
-                _call('DELETE', f'{WORKOUT_URL}/{locked.garmin_workout_id}', token)
-                locked.garmin_workout_id = ''
-            if ready:
-                created = _call('POST', WORKOUT_URL, token, json=build_workout(normalized['workout'], locked.athlete))
-                locked.garmin_workout_id = _id_from(created, 'workoutId', 'id')
-                garmin_id = locked.garmin_workout_id
-                scheduled = _call('POST', SCHEDULE_URL, token, json={
-                    'workoutId': int(garmin_id) if garmin_id.isdigit() else garmin_id,
-                    'date': locked.scheduled_date.isoformat()})
-                locked.garmin_schedule_id = _id_from(scheduled, 'workoutScheduleId', 'scheduleId', 'id')
-            locked.garmin_out_of_date = False
-            outcome = 'updated' if ready else 'removed'
+            result = step(locked, token)
         except GarminAuthLost:
             lost = True   # purge below, outside this transaction, so it isn't rolled back
         except (GarminError, requests.RequestException) as exc:
@@ -421,7 +394,68 @@ def _replace_copy(workout, mode):
         setattr(workout, field, getattr(locked, field))
     if error:
         raise error
-    return outcome
+    return result
+
+
+def _replace_copy(workout, mode):
+    """The one place a Garmin copy is created, replaced or removed for an
+    existing workout. mode 'send' (the rider pressed Send) or 'sync' (after an
+    edit). Returns 'updated' or 'removed'.
+
+    Two committed steps, each with the workout row locked and everything
+    (Garmin ids, content, readiness) read from that row, so concurrent edits
+    apply in order and can't orphan a copy:
+      1. remove the old copy and create the new workout; its Garmin id is
+         committed before scheduling, so a crash can't lose it;
+      2. schedule it, unless a concurrent replacement took over meanwhile.
+    The workout stays marked out of date until step 2 succeeds."""
+    from .workout_structure import normalize_workout
+
+    def replace(locked, token):
+        _drain(locked.athlete, token)
+        normalized = normalize_workout(locked)
+        ready = normalized['status'] == 'ready' and not any(
+            issue['severity'] == 'blocking' for issue in check(normalized['workout'], locked.athlete))
+        if mode == 'send' and not ready:
+            raise GarminError('This workout can’t be sent to Garmin as it is.')
+        if locked.garmin_schedule_id:
+            _call('DELETE', f'{SCHEDULE_URL}/{locked.garmin_schedule_id}', token)
+            locked.garmin_schedule_id = ''
+        if locked.garmin_workout_id:
+            _call('DELETE', f'{WORKOUT_URL}/{locked.garmin_workout_id}', token)
+            locked.garmin_workout_id = ''
+        if not ready:
+            locked.garmin_out_of_date = False
+            return None
+        locked.garmin_out_of_date = True   # until it's scheduled
+        created = _call('POST', WORKOUT_URL, token, json=build_workout(normalized['workout'], locked.athlete))
+        locked.garmin_workout_id = _id_from(created, 'workoutId', 'id')
+        return locked.garmin_workout_id
+
+    created_id = _locked_step(workout, replace)
+    if created_id is None:
+        return 'removed'
+
+    def schedule(locked, token):
+        if locked.garmin_workout_id != created_id or locked.garmin_schedule_id:
+            return   # a concurrent replacement owns the copy now
+        scheduled = _call('POST', SCHEDULE_URL, token, json={
+            'workoutId': int(created_id) if created_id.isdigit() else created_id,
+            'date': locked.scheduled_date.isoformat()})
+        locked.garmin_schedule_id = _id_from(scheduled, 'workoutScheduleId', 'scheduleId', 'id')
+        locked.garmin_out_of_date = False
+
+    _locked_step(workout, schedule)
+    return 'updated'
+
+
+def mark_needs_sync(workout_id):
+    """Marks a workout with a Garmin copy as needing a sync. Called in the same
+    transaction as the edit, so a crash before the sync runs can't leave
+    Garmin stale unnoticed; sync_change clears it on success."""
+    from ..models import Workout
+    Workout.objects.filter(pk=workout_id).filter(models.Q(garmin_workout_id__gt='') | models.Q(garmin_out_of_date=True)) \
+        .update(garmin_out_of_date=True)
 
 
 def send_workout(workout):
@@ -441,11 +475,6 @@ SYNCED_FIELDS = ('scheduled_date', 'name', 'workout_type', 'structure', 'notes',
 
 def garmin_snapshot(workout):
     return {field: getattr(workout, field) for field in SYNCED_FIELDS}
-
-
-def needs_sync(workout, before):
-    """An edit changed what Garmin shows, or an earlier sync failed."""
-    return garmin_snapshot(workout) != before or workout.garmin_out_of_date
 
 
 def sync_change(workout):

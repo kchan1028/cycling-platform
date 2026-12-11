@@ -430,3 +430,30 @@ class GarminKeepInSyncTests(TestCase):
         Workout.objects.filter(pk=self.workout.pk).delete()
         with patch.object(WorkoutViewSet, 'get_object', return_value=stale), self.fake_garmin():
             self.assertEqual(self.patch_workout({'scheduled_date': '2026-12-16'}).status_code, 404)
+
+    def test_status_edit_from_a_stale_load_does_not_restore_an_old_date(self):
+        from training.views import WorkoutViewSet
+        stale = Workout.objects.get(pk=self.workout.pk)                  # date 14 Dec
+        Workout.objects.filter(pk=self.workout.pk).update(scheduled_date=date(2026, 12, 16))
+        with patch.object(WorkoutViewSet, 'get_object', return_value=stale), self.fake_garmin():
+            self.patch_workout({'status': 'completed'})
+        self.workout.refresh_from_db()
+        self.assertEqual((self.workout.scheduled_date, self.workout.status), (date(2026, 12, 16), 'completed'))
+
+    def test_edit_is_marked_for_sync_before_the_sync_runs(self):
+        with patch('training.services.garmin.sync_change', side_effect=RuntimeError('worker died')):
+            with self.assertRaises(RuntimeError):
+                self.patch_workout({'scheduled_date': '2026-12-16'})
+        self.workout.refresh_from_db()
+        self.assertEqual((self.workout.scheduled_date, self.workout.garmin_out_of_date), (date(2026, 12, 16), True))
+
+    def test_created_garmin_id_survives_a_crash_while_scheduling(self):
+        def fake(method, url, **kwargs):
+            if method == 'POST' and url == garmin.SCHEDULE_URL:
+                raise RuntimeError('worker died')
+            return reply(200, {'workoutId': 556}) if method == 'POST' else reply(204)
+        with patch('training.services.garmin.requests.request', side_effect=fake):
+            with self.assertRaises(RuntimeError):
+                garmin.sync_change(self.workout)
+        self.workout.refresh_from_db()
+        self.assertEqual((self.workout.garmin_workout_id, self.workout.garmin_out_of_date), ('556', True))

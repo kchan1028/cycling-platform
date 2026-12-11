@@ -185,7 +185,9 @@ def adjust(workout, action, value=None):
         workout.scheduled_date = day
         workout.completed_activity = None
         workout.status = 'planned'
-        workout.save(update_fields=['scheduled_date', 'completed_activity', 'status'])
+        with transaction.atomic():
+            workout.save(update_fields=['scheduled_date', 'completed_activity', 'status'])
+            garmin.mark_needs_sync(workout.pk)
         match_completed(week)
         garmin.sync_change(workout)
         return workout
@@ -229,8 +231,10 @@ def adjust(workout, action, value=None):
     workout.plan = {**_plan_json(session, edited=True), 'original': original}
     # Only the edited fields: a full save could write stale Garmin ids over a
     # concurrent send's (garmin._replace_copy owns those).
-    workout.save(update_fields=['structure', 'name', 'workout_type', 'duration_minutes', 'target_intensity',
-                                'notes', 'plan'])
+    with transaction.atomic():
+        workout.save(update_fields=['structure', 'name', 'workout_type', 'duration_minutes', 'target_intensity',
+                                    'notes', 'plan'])
+        garmin.mark_needs_sync(workout.pk)
     garmin.sync_change(workout)
     return workout
 

@@ -80,18 +80,20 @@ class WorkoutViewSet(OwnedViewSet):
         if 'status' in serializer.validated_data:
             extra['completion_confirmed'] = serializer.validated_data['status'] == 'completed'
         with transaction.atomic():
-            # Locked and refreshed, so this save can't write stale Garmin ids over
-            # ones a concurrent send just committed.
+            # The edit is applied to the freshly locked row, so it can't write a
+            # stale copy of other fields (another edit's date, a send's Garmin ids).
             locked = Workout.objects.select_for_update().filter(pk=serializer.instance.pk).first()
             if locked is None:
                 raise NotFound('Workout not found')   # deleted while this edit was on its way
-            for field in garmin_service.GARMIN_FIELDS:
-                setattr(serializer.instance, field, getattr(locked, field))
             before = garmin_service.garmin_snapshot(locked)
+            serializer.instance = locked
             workout = serializer.save(athlete=current_athlete(self.request), **extra)
-        # A copy already on Garmin is replaced (or removed) when what it shows changed.
-        self.garmin_sync = (garmin_service.sync_change(workout) if garmin_service.needs_sync(workout, before)
-                            else 'unchanged')
+            if garmin_service.garmin_snapshot(workout) != before:
+                garmin_service.mark_needs_sync(workout.pk)   # same transaction as the edit
+        workout.refresh_from_db(fields=garmin_service.GARMIN_FIELDS)
+        # A copy on Garmin is replaced (or removed) when it's marked as needing it,
+        # by this edit or by an earlier one whose sync didn't finish.
+        self.garmin_sync = garmin_service.sync_change(workout) if workout.garmin_out_of_date else 'unchanged'
 
     def update(self, request, *args, **kwargs):
         response = super().update(request, *args, **kwargs)
