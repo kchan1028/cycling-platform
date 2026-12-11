@@ -25,6 +25,8 @@ export default function CoachRoster({athletesKey}: {athletesKey: string}) {
   // A late answer for a week the coach already left must not replace the current one.
   let current = true;
   setError('');
+  // Moving to another week: hide the old one while the new one loads.
+  setData(d => (d && start && d.week_start !== start ? null : d));
   // On failure, drop the previous week so the heading and sessions never show another week than the one asked for.
   getCoachRoster(start).then(d => { if (current) setData(d); }).catch(err => { if (current) { setData(null); setError(err.message); } });
   return () => { current = false; };
@@ -49,6 +51,7 @@ export default function CoachRoster({athletesKey}: {athletesKey: string}) {
      {error} <button type="button" className="outline" onClick={() => setAttempt(n => n + 1)}>Try again</button>
     </p>
    )}
+   {!data && !error && <p style={{color:'#828d9d'}}>Loading…</p>}
    {data && data.athletes.length === 0 && <p style={{color:'#828d9d'}}>No active athletes yet. Athletes appear here once they accept your invitation.</p>}
    {data?.athletes.map(({athlete, sessions, totals}) => (
     <article key={athlete.id} aria-label={athlete.name} style={{borderTop:'1px solid #252e3e', padding:'14px 0 4px', marginTop:'12px'}}>
