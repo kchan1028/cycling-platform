@@ -417,13 +417,16 @@ def add_ride_feedback(request, athlete_id, activity_id):
     coach, athlete, error = _coach_and_athlete(request, athlete_id)
     if error:
         return error
-    ride = athlete.activities.filter(pk=activity_id, sport_type__in=RIDE_SPORTS).first()
-    if not ride:
-        return Response({'detail': 'Ride not found.'}, status=404)
     body, error = _feedback_body(request)
     if error:
         return error
-    return Response(feedback_json(RideFeedback.objects.create(activity=ride, coach=coach, body=body)), status=201)
+    # Locking the ride keeps it from being deleted between the lookup and the insert.
+    with transaction.atomic():
+        ride = athlete.activities.select_for_update().filter(pk=activity_id, sport_type__in=RIDE_SPORTS).first()
+        if not ride:
+            return Response({'detail': 'Ride not found.'}, status=404)
+        note = RideFeedback.objects.create(activity=ride, coach=coach, body=body)
+    return Response(feedback_json(note), status=201)
 
 
 @api_view(['PATCH', 'DELETE'])
@@ -432,16 +435,20 @@ def ride_feedback_detail(request, athlete_id, activity_id, feedback_id):
     coach, athlete, error = _coach_and_athlete(request, athlete_id)
     if error:
         return error
-    note = RideFeedback.objects.filter(pk=feedback_id, coach=coach, activity_id=activity_id,
-                                       activity__athlete=athlete).select_related('coach').first()
-    if not note:
-        return Response({'detail': 'Feedback not found.'}, status=404)
-    if request.method == 'DELETE':
-        note.delete()
-        return Response(status=204)
-    body, error = _feedback_body(request)
-    if error:
-        return error
-    note.body = body
-    note.save(update_fields=['body', 'updated_at'])
+    body = None
+    if request.method == 'PATCH':
+        body, error = _feedback_body(request)
+        if error:
+            return error
+    # Locked so a delete of the note or its ride elsewhere can't land between lookup and write.
+    with transaction.atomic():
+        note = RideFeedback.objects.select_for_update().filter(
+            pk=feedback_id, coach=coach, activity_id=activity_id, activity__athlete=athlete).first()
+        if not note:
+            return Response({'detail': 'Feedback not found.'}, status=404)
+        if request.method == 'DELETE':
+            note.delete()
+            return Response(status=204)
+        note.body = body
+        note.save(update_fields=['body', 'updated_at'])
     return Response(feedback_json(note))
