@@ -109,14 +109,16 @@ function rawBody(request: Request): string {
 // Stubs the signed-in app. `onUpload` answers POST /api/fit/upload/.
 // Activity reloads after the first one return the imported ride.
 async function stubApp(page: Page, onUpload: (request: Request, index: number) => {status: number; json: unknown} | Promise<{status: number; json: unknown}>) {
- const uploads: {body: string; csrf: string | undefined}[] = [];
+ const uploads: {body: string; csrf: string | undefined; method: string; path: string}[] = [];
  let activityFetches = 0;
  await page.route('http://localhost:8000/**', async route => {
   const request = route.request();
   const url = request.url();
-  if (url.includes('/fit/upload/')) {
+  if (url.includes('/fit/upload')) {
+   // Recorded as sent, so tests assert the exact method and path rather than a substring.
    const index = uploads.length;
-   uploads.push({body: rawBody(request), csrf: request.headers()['x-csrftoken']});
+   uploads.push({body: rawBody(request), csrf: request.headers()['x-csrftoken'],
+                 method: request.method(), path: new URL(url).pathname});
    const reply = await onUpload(request, index);
    await route.fulfill({status: reply.status, contentType: 'application/json', body: JSON.stringify(reply.json)});
    return;
@@ -189,6 +191,7 @@ test('an uploaded .FIT ride is posted once, shown on Today, and can be chosen ag
  await expect(input).toHaveValue('');
  expect(api.uploads).toHaveLength(1);
  expect(api.uploads[0].csrf).toBe('test');
+ expect(api.uploads[0]).toMatchObject({method: 'POST', path: '/api/fit/upload/'});
  expect(api.uploads[0].body).toContain('name="file"');
  expect(api.uploads[0].body).toContain('filename="morning-loop.fit"');
  expect(api.uploads[0].body).toContain('fit-bytes-morning');
@@ -199,6 +202,7 @@ test('an uploaded .FIT ride is posted once, shown on Today, and can be chosen ag
  await expect.poll(() => api.uploads.length).toBe(2);
  await expect(page.getByRole('status')).toHaveText(IMPORTED);
  expect(api.uploads[1].csrf).toBe('test');
+ expect(api.uploads[1]).toMatchObject({method: 'POST', path: '/api/fit/upload/'});
  expect(api.uploads[1].body).toContain('filename="morning-loop.fit"');
  expect(api.uploads[1].body).not.toContain('name="force"');
  expect(api.activityFetches()).toBe(3);
@@ -227,9 +231,11 @@ test('a probable match can be imported anyway @smoke', async ({page}) => {
  await expect(anyway).toHaveCount(0);
  await expect(page.getByRole('heading', {name: 'Synced Activities (1)'})).toBeVisible();
  expect(api.uploads[1].csrf).toBe('test');
+ expect(api.uploads[1]).toMatchObject({method: 'POST', path: '/api/fit/upload/'});
  expect(api.uploads[1].body).toContain('filename="morning-loop.fit"');
  expect(api.uploads[1].body).toContain('fit-bytes-morning');
- expect(api.uploads[1].body).toMatch(/name="force"\r\n\r\ntrue/);
+ // The force field is exactly "true": the part ends right after it.
+ expect(api.uploads[1].body).toMatch(/name="force"\r\n\r\ntrue\r\n--/);
  expect(api.activityFetches()).toBe(2);
 });
 
@@ -237,6 +243,8 @@ test('an exact file match says the file was already imported and offers no overr
  const api = await stubApp(page, () => ({status: 200, json: {status: 'duplicate', reason: 'same_file', activity: {name: RIDE, started_at: STARTED}}}));
  await openToday(page);
  await chooseFit(page);
+ await expect.poll(() => api.uploads.length).toBe(1);
+ expect(api.uploads[0]).toMatchObject({method: 'POST', path: '/api/fit/upload/'});
  await expect(page.getByRole('status')).toHaveText(SAME_FILE);
  await expect(page.getByRole('button', {name: IMPORT_ANYWAY})).toHaveCount(0);
  await expect(page.getByRole('heading', {name: /Synced Activities/})).toHaveCount(0);
@@ -249,6 +257,8 @@ test('a refused upload shows the server reason and keeps the rider signed in', a
  const api = await stubApp(page, () => ({status: 403, json: {detail: CONSENT}}));
  await openToday(page);
  await chooseFit(page);
+ await expect.poll(() => api.uploads.length).toBe(1);
+ expect(api.uploads[0]).toMatchObject({method: 'POST', path: '/api/fit/upload/'});
 
  await expect(page.getByRole('alert')).toHaveText(CONSENT);
  await expect(page.getByRole('status')).toHaveCount(0);
