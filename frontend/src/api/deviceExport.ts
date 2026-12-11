@@ -34,6 +34,10 @@ export function downloadTrainingPlanFitZip(groupId: number) {
 }
 
 // Garmin Connect (Training API): these do send data to Garmin, unlike the downloads above.
+export function getGarminStatus(): Promise<{configured: boolean; connected: boolean}> {
+ return apiFetch(API_BASE + '/garmin/status/').then(r => r.json());
+}
+
 export function connectGarmin(returnTo: string): Promise<{auth_url: string}> {
  return apiFetch(`${API_BASE}/garmin/connect/?return_to=${encodeURIComponent(returnTo)}`).then(r => r.json());
 }

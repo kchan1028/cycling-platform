@@ -7,6 +7,7 @@ import {apiFetch, API_BASE} from '../api';
 import {joinEvent, leaveEvent} from '../api/events';
 import {AI_COACH_ENABLED, EVENTS_ENABLED} from '../features';
 import WorkoutStepChart from '../components/workout/WorkoutStepChart';
+import GarminConnection from '../components/GarminConnection';
 
 interface StravaStatus {connected: boolean; loading: boolean; syncing: boolean; msg: string}
 
@@ -206,7 +207,7 @@ export default function Today({
    <section className="lower">
     <article><span className="kicker">Training load</span><h3>Fitness vs fatigue</h3><div className="load"><div><strong>{state.chronic_load}</strong><span>Fitness</span></div><div><strong>{state.acute_load}</strong><span>Fatigue</span></div><div><strong>{state.form}</strong><span>Form</span></div></div></article>
     <article>
-     <span className="kicker">Import rides</span>
+     <span className="kicker">Connections</span>
      <h3>Connect your training data</h3>
      <p>Connect Strava to automatically sync your activities and training load.</p>
      {strava.msg && <p style={{color:'#9cff78', fontSize:'13px', margin:'8px 0'}}>{strava.msg}</p>}
@@ -225,6 +226,7 @@ export default function Today({
       )}
       <button className="outline"><Upload size={17}/> Upload FIT file</button>
      </div>
+     <GarminConnection/>
     </article>
    </section>
 
