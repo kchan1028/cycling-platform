@@ -16,6 +16,8 @@
 // @covers frontend/src/pages/Calendar.tsx
 // @covers frontend/src/routes/AppRoutes.tsx
 // @covers frontend/src/api/workouts.ts
+// @covers frontend/src/styles.css
+// @covers frontend/src/utils/calendarDates.ts
 import {expect, test, type Locator, type Page} from '@playwright/test';
 import {spawn, type ChildProcess} from 'node:child_process';
 import net from 'node:net';
@@ -1929,4 +1931,111 @@ test('returns to the first page when the activity type changes', async ({page}) 
  await expect(section.getByRole('button', {name: 'View ride details: Run 1', exact: true})).toBeVisible();
  await expect(section.getByRole('button', {name: 'View ride details: Run 21', exact: true})).toHaveCount(0);
  await expect(section.getByRole('button', {name: 'View ride details: Ride 1', exact: true})).toHaveCount(0);
+});
+
+test('jumps to imported rides in a past year and browses by month on mobile @smoke', async ({page}) => {
+ const makeRide = (id: number, name: string, day: Date) => ({
+  id, name, started_at: atLocal(day, 11, 0), duration_seconds: 3600, distance_km: 30, source: 'strava',
+ });
+ await stubApi(page, [
+  makeRide(301, 'July 2023 ride', new Date(2023, 6, 15)),
+  makeRide(302, 'October 2023 ride', new Date(2023, 9, 15)),
+  makeRide(303, 'Current ride', FIXED_NOW),
+ ], []);
+ await page.setViewportSize({width: 320, height: 800});
+ await openCalendar(page);
+ const calendar = page.getByRole('region', {name: 'Training calendar'});
+ const jump = calendar.getByRole('group', {name: 'Jump to month and year'});
+ const year = jump.getByRole('combobox', {name: 'Year'});
+ const month = jump.getByRole('combobox', {name: 'Month'});
+ await year.selectOption('2023');
+ await expect(calendar.getByRole('heading', {name: 'October 2023'})).toBeVisible();
+ await expect(calendar.getByRole('button', {name: 'Ride details: October 2023 ride'})).toBeVisible();
+ await expect(calendar.getByRole('button', {name: 'Ride details: Current ride'})).toHaveCount(0);
+ await month.selectOption('6');
+ await expect(calendar.getByRole('heading', {name: 'July 2023'})).toBeVisible();
+ await expect(calendar.getByRole('button', {name: 'Ride details: July 2023 ride'})).toBeVisible();
+ await calendar.getByRole('button', {name: 'Next month'}).click();
+ await expect(month).toHaveValue('7');
+ await calendar.getByRole('button', {name: 'Today', exact: true}).click();
+ await expect(year).toHaveValue('2026');
+ await expect(month).toHaveValue('11');
+});
+
+test('keeps the open month when a year has no rides and jumps to the latest ride month @smoke', async ({page}) => {
+ const makeRide = (id: number, name: string, day: Date) => ({
+  id, name, started_at: atLocal(day, 11, 0), duration_seconds: 3600, distance_km: 30, source: 'strava',
+ });
+ await stubApi(page, [
+  makeRide(401, 'October 2023 ride', new Date(2023, 9, 15)),
+  makeRide(402, 'Current ride', FIXED_NOW),
+  {id: 403, name: 'Undated ride', started_at: 'not-a-date', duration_seconds: 60, distance_km: 1, source: 'strava'},
+ ], [
+  // Jan 1 must stay in 2024. Parsing the date as UTC would show it on Dec 31, 2023.
+  workout(411, 'New Year', new Date(2024, 0, 1), 'planned', 'Endurance', 60),
+  workout(412, 'Spring Base', new Date(2028, 2, 15), 'planned', 'Endurance', 90),
+ ]);
+ await openCalendar(page);
+ const calendar = page.getByRole('region', {name: 'Training calendar'});
+ const views = calendar.getByRole('group', {name: 'Calendar view'});
+ const jump = calendar.getByRole('group', {name: 'Jump to month and year'});
+ const year = jump.getByRole('combobox', {name: 'Year'});
+ const month = jump.getByRole('combobox', {name: 'Month'});
+ const yearsThrough2023 = ['2028', '2027', '2026', '2025', '2024', '2023'];
+ await expect(year.locator('option')).toHaveText(yearsThrough2023);
+ await expect(month.locator('option')).toHaveText([
+  'January', 'February', 'March', 'April', 'May', 'June',
+  'July', 'August', 'September', 'October', 'November', 'December',
+ ]);
+ await expect(month.locator('option').first()).toHaveAttribute('value', '0');
+ await expect(month.locator('option').last()).toHaveAttribute('value', '11');
+ expect((await month.boundingBox())?.height ?? 0).toBeGreaterThanOrEqual(40);
+ expect((await year.boundingBox())?.height ?? 0).toBeGreaterThanOrEqual(40);
+ await expect(views.getByRole('button', {name: 'Week'})).toHaveAttribute('aria-pressed', 'true');
+ await expect(calendar.getByRole('heading', {name: 'Dec 7, 2026 – Dec 13, 2026'})).toBeVisible();
+ await expect(year).toHaveValue('2026');
+ await expect(month).toHaveValue('11');
+
+ for (let step = 0; step < 4; step += 1) await calendar.getByRole('button', {name: 'Next week'}).click();
+ await expect(calendar.getByRole('heading', {name: 'Jan 4, 2027 – Jan 10, 2027'})).toBeVisible();
+ await expect(views.getByRole('button', {name: 'Week'})).toHaveAttribute('aria-pressed', 'true');
+ await expect(year).toHaveValue('2027');
+ await expect(month).toHaveValue('0');
+
+ await year.selectOption('2024');
+ await expect(views.getByRole('button', {name: 'Month'})).toHaveAttribute('aria-pressed', 'true');
+ await expect(views.getByRole('button', {name: 'Week'})).toHaveAttribute('aria-pressed', 'false');
+ await expect(calendar.getByRole('heading', {name: 'January 2024'})).toBeVisible();
+ await expect(month).toHaveValue('0');
+ await expect(calendar.getByRole('button', {name: 'Mark completed: New Year'})).toBeVisible();
+ await expect(calendar.getByRole('button', {name: 'Mark completed: Spring Base'})).toHaveCount(0);
+
+ await year.selectOption('2028');
+ await expect(calendar.getByRole('heading', {name: 'January 2028'})).toBeVisible();
+ await expect(calendar.getByRole('button', {name: 'Mark completed: Spring Base'})).toHaveCount(0);
+ await month.selectOption('2');
+ await expect(calendar.getByRole('heading', {name: 'March 2028'})).toBeVisible();
+ await expect(calendar.getByRole('button', {name: 'Mark completed: Spring Base'})).toBeVisible();
+ await expect(calendar.getByRole('button', {name: 'Mark completed: New Year'})).toHaveCount(0);
+
+ await year.selectOption('2023');
+ await expect(calendar.getByRole('heading', {name: 'October 2023'})).toBeVisible();
+ await expect(month).toHaveValue('9');
+ await expect(calendar.getByRole('button', {name: 'Ride details: October 2023 ride'})).toBeVisible();
+ await expect(calendar.getByRole('button', {name: 'Mark completed: Spring Base'})).toHaveCount(0);
+
+ await month.selectOption('0');
+ await expect(calendar.getByRole('heading', {name: 'January 2023'})).toBeVisible();
+ await calendar.getByRole('button', {name: 'Previous month'}).click();
+ await expect(calendar.getByRole('heading', {name: 'December 2022'})).toBeVisible();
+ await expect(year).toHaveValue('2022');
+ await expect(month).toHaveValue('11');
+ await expect(year.locator('option')).toHaveText(['2028', '2027', '2026', '2025', '2024', '2023', '2022']);
+
+ await calendar.getByRole('button', {name: 'Today', exact: true}).click();
+ await expect(calendar.getByRole('heading', {name: 'December 2026'})).toBeVisible();
+ await expect(views.getByRole('button', {name: 'Month'})).toHaveAttribute('aria-pressed', 'true');
+ await expect(year).toHaveValue('2026');
+ await expect(month).toHaveValue('11');
+ await expect(year.locator('option')).toHaveText(yearsThrough2023);
 });

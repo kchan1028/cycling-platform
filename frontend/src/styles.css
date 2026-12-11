@@ -48,6 +48,10 @@
 .calendar-controls{display:flex;gap:5px;flex-wrap:wrap}
 .calendar-controls button{background:#171e2c;color:#bec8d8;border:1px solid #303d50;cursor:pointer}
 .calendar-controls button[aria-pressed=true]{background:#9cff78;color:#0c1017}
+.calendar-period{display:flex;gap:10px;flex-wrap:wrap;margin-top:14px}
+.calendar-period label{display:grid;gap:4px;color:#bec8d8;font-size:13px}
+.calendar-period select{min-height:40px;padding:6px 10px;color:#f5f7fb;background:#171e2c;border:1px solid #303d50;border-radius:8px;font-size:16px;color-scheme:dark}
+.calendar-period select:focus-visible{outline:2px solid #8ecbff;outline-offset:2px}
 .calendar-summary{display:flex;gap:24px;flex-wrap:wrap;margin:18px 0;color:#929dac;font-size:13px}
 .calendar-summary strong{color:#d7e3f2}
 .calendar-scroll{overflow-x:auto;padding-bottom:12px}

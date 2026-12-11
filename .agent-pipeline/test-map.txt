@@ -30,3 +30,5 @@ frontend/src/public/pages/Trust.tsx=tests/fit-upload.spec.ts
 frontend/src/routes/AppRoutes.tsx=tests/calendar-rides.spec.ts
 frontend/src/sections/TrainingCalendar.tsx=tests/calendar-rides.spec.ts
 frontend/src/styles.css=tests/app-shell-alignment.spec.ts
+frontend/src/styles.css=tests/calendar-rides.spec.ts
+frontend/src/utils/calendarDates.ts=tests/calendar-rides.spec.ts
