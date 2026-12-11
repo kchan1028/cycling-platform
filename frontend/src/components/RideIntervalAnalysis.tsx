@@ -3,7 +3,7 @@ import {analyzeRide, type RecordedAverage, type RideInterval} from '../api/rideA
 import {formatCadence, formatDuration, formatTarget, KIND_LABEL} from './workout/workoutFormat';
 
 function RecordedMetric({value, unit}: {value: RecordedAverage | null; unit: string}) {
- if (!value) return <span>—</span>;
+ if (!value) return <span title="No samples">—</span>;
  return <><span>{value.average} {unit}</span><br/><small>{value.samples} {value.samples === 1 ? 'sample' : 'samples'}</small></>;
 }
 
@@ -44,47 +44,56 @@ export default function RideIntervalAnalysis({rideId, workoutId, canAnalyzeStrav
      {pending === 'strava' ? 'Loading Strava samples…' : 'Analyze from Strava'}
     </button>
    )}
-   <form onSubmit={event => {
-    event.preventDefault();
-    if (file) void analyze(file);
-   }} style={{display:'grid', gap:'8px'}}>
-    <label htmlFor="ride-analysis-fit">Ride FIT file</label>
-    <small style={{color:'#c7cedb'}}>Use the original ride FIT file.</small>
-    <input id="ride-analysis-fit" type="file" accept=".fit" disabled={pending !== null} style={{maxWidth:'100%'}}
-     onChange={event => {
-      setFile(event.target.files?.[0] ?? null);
-      setIntervals([]);
-      setError('');
-     }}/>
-    <div><button type="submit" disabled={!file || pending !== null}>{pending === 'fit' ? 'Analyzing…' : 'Analyze FIT file'}</button></div>
-   </form>
+   <details className="ride-detail-disclosure ride-analysis-fit" open={!canAnalyzeStrava}>
+    <summary tabIndex={0}>Analyze a FIT recording</summary>
+    <form onSubmit={event => {
+     event.preventDefault();
+     if (file) void analyze(file);
+    }}>
+     <label htmlFor="ride-analysis-fit">Ride FIT file</label>
+     <small style={{color:'#c7cedb'}}>Use the original ride FIT file.</small>
+     <input id="ride-analysis-fit" type="file" accept=".fit" disabled={pending !== null} style={{maxWidth:'100%'}}
+      onChange={event => {
+       setFile(event.target.files?.[0] ?? null);
+       setIntervals([]);
+       setError('');
+      }}/>
+     <div><button type="submit" disabled={!file || pending !== null}>{pending === 'fit' ? 'Analyzing…' : 'Analyze FIT file'}</button></div>
+    </form>
+   </details>
    {error && <p role="alert" style={{color:'#ff9090'}}>{error}</p>}
    <div role="status" style={{marginTop:'8px', fontSize:'13px'}}>
     {intervals.length > 0 && `${intervals.length} intervals analyzed`}
    </div>
    {intervals.length > 0 && (
-    <div style={{overflowX:'auto'}} role="region" aria-label="Interval comparison" tabIndex={0}>
-     <table className="wk-table" style={{minWidth:'420px'}}>
-      <caption style={{textAlign:'left', color:'#c7cedb', padding:'8px 0'}}>
+    <div className="ride-interval-results" role="region" aria-label="Interval comparison">
+     <table className="ride-interval-table" role="table">
+      <caption>
        {resultsSource} sample averages within each planned window. A dash means there were no samples for that metric.
       </caption>
-      <thead>
-       <tr>
-        <th scope="col">Planned step</th>
-        <th scope="col">Planned target</th>
-        <th scope="col">Actual power</th>
-        <th scope="col">Actual HR</th>
-        <th scope="col">Actual cadence</th>
+      <thead role="rowgroup">
+       <tr role="row">
+        <th scope="col" role="columnheader">Planned step</th>
+        <th scope="col" role="columnheader">Planned target</th>
+        <th scope="col" role="columnheader">Actual power</th>
+        <th scope="col" role="columnheader">Actual HR</th>
+        <th scope="col" role="columnheader">Actual cadence</th>
        </tr>
       </thead>
-      <tbody>
+      <tbody role="rowgroup">
        {intervals.map(({step, start_seconds, actual}, index) => (
-        <tr key={start_seconds}>
-         <th scope="row">{index + 1}. {step.label || KIND_LABEL[step.kind]}<br/>{formatDuration(step)}</th>
-         <td>{formatTarget(step.target, step.ramp)}{step.cadence && <><br/>{formatCadence(step)}</>}</td>
-         <td><RecordedMetric value={actual.power} unit="W"/></td>
-         <td><RecordedMetric value={actual.heart_rate} unit="bpm"/></td>
-         <td><RecordedMetric value={actual.cadence} unit="rpm"/></td>
+        <tr key={start_seconds} role="row">
+         <th scope="row" role="rowheader" className="ride-interval-step">
+          <span>{index + 1}. {step.label || KIND_LABEL[step.kind]}</span>
+          <small>{formatDuration(step)}</small>
+         </th>
+         <td role="cell" className="ride-interval-target">
+          <span className="ride-interval-mobile-label" aria-hidden="true">Planned target</span>
+          <span>{formatTarget(step.target, step.ramp)}</span>{step.cadence && <><br/>{formatCadence(step)}</>}
+         </td>
+         <td role="cell"><span className="ride-interval-mobile-label" aria-hidden="true">Power</span><RecordedMetric value={actual.power} unit="W"/></td>
+         <td role="cell"><span className="ride-interval-mobile-label" aria-hidden="true">Heart rate</span><RecordedMetric value={actual.heart_rate} unit="bpm"/></td>
+         <td role="cell"><span className="ride-interval-mobile-label" aria-hidden="true">Cadence</span><RecordedMetric value={actual.cadence} unit="rpm"/></td>
         </tr>
        ))}
       </tbody>

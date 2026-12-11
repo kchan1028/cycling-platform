@@ -1,3 +1,4 @@
+// @covers frontend/src/components/rideDetails.css
 // @covers frontend/src/components/RideDetailModal.tsx
 // @covers frontend/src/components/RideIntervalAnalysis.tsx
 // @covers frontend/src/api/rideAnalysis.ts
@@ -511,6 +512,7 @@ test('links a ride, corrects the match, and removes it @smoke', async ({page}) =
  await select.selectOption('72');
  await dialog.getByRole('button', {name: 'Link workout'}).click();
  await expect(comparison.getByText('Interval session', {exact: true})).toBeVisible();
+ await dialog.getByText('Edit workout match', {exact: true}).click();
 
  await dialog.getByLabel('Workout date').fill(dateKey(other));
  await select.selectOption('73');
@@ -571,6 +573,7 @@ test('offers only free cycling workouts and keeps the current match when saving 
  expect(refreshes.performance).toBe(0);
  await page.getByRole('button', {name: 'Ride details: Evening Ride'}).click();
  const dialog = page.getByRole('dialog', {name: 'Evening Ride'});
+ await dialog.getByText('Edit workout match', {exact: true}).click();
  const comparison = dialog.getByRole('region', {name: 'Planned vs. actual'});
  const select = dialog.getByLabel('Cycling workout');
  const update = dialog.getByRole('button', {name: 'Update match'});
@@ -779,7 +782,8 @@ test('disables interval analysis while the comparison runs, then lists each wind
  await expect(table.getByRole('caption')).toHaveText(/A dash means there were no samples/);
 });
 
-test('analyzes linked Strava rides without selecting a FIT file @smoke', async ({page}) => {
+test('shows readable Strava interval results on a narrow phone @smoke', async ({page}) => {
+ await page.setViewportSize({width: 320, height: 700});
  const today = weekDates(FIXED_NOW).today;
  const ride = {id: 151, name: 'Strava Intervals', source: 'strava', started_at: atLocal(today, 8, 0), duration_seconds: 3600};
  const matched = {...workout(152, 'Threshold', today, 'completed', 'Threshold', 60), completed_activity: ride.id};
@@ -798,9 +802,19 @@ test('analyzes linked Strava rides without selecting a FIT file @smoke', async (
  });
  await openCalendar(page);
  await page.getByRole('button', {name: 'Ride details: Strava Intervals'}).click();
- await page.getByRole('button', {name: 'Analyze from Strava'}).click();
+ const dialog = page.getByRole('dialog', {name: 'Strava Intervals'});
+ await expect(dialog.getByLabel('Workout date')).toBeHidden();
+ await expect(dialog.getByLabel('Ride FIT file')).toBeHidden();
+ await dialog.getByRole('button', {name: 'Analyze from Strava'}).click();
  await expect(page.getByText('Strava sample averages', {exact: false})).toBeVisible();
- await expect(page.getByRole('region', {name: 'Interval comparison'}).getByText('210 W', {exact: true})).toBeVisible();
+ const comparison = dialog.getByRole('region', {name: 'Interval comparison'});
+ await expect(comparison.getByText('210 W', {exact: true})).toBeVisible();
+ await expect(comparison.getByText('Power', {exact: true})).toBeVisible();
+ const widths = await dialog.evaluate(element => ({scroll: element.scrollWidth, client: element.clientWidth}));
+ expect(widths.scroll).toBe(widths.client);
+ await dialog.evaluate(element => { element.scrollTop = element.scrollHeight; });
+ await expect(dialog.getByRole('button', {name: 'Close'})).toBeInViewport();
+ await page.getByText('Analyze a FIT recording', {exact: true}).click();
  await expect(page.getByRole('button', {name: 'Analyze FIT file'})).toBeDisabled();
 });
 
@@ -827,6 +841,7 @@ test('disables Strava and FIT analysis while Strava samples load', async ({page}
  await openCalendar(page);
  await page.getByRole('button', {name: 'Ride details: Loading Intervals'}).click();
  const dialog = page.getByRole('dialog', {name: 'Loading Intervals'});
+ await dialog.getByText('Analyze a FIT recording', {exact: true}).click();
  const pending = dialog.getByRole('button', {name: 'Analyze from Strava'}).click();
  try {
   await expect(dialog.getByRole('button', {name: 'Loading Strava samples…'})).toBeDisabled();
@@ -870,6 +885,7 @@ test('shows a failed Strava comparison and leaves FIT analysis available @smoke'
  await expect(dialog.getByRole('region', {name: 'Interval comparison'})).toHaveCount(0);
  await expect(dialog.getByRole('status')).toHaveText('');
  await expect(dialog.getByRole('button', {name: 'Analyze from Strava'})).toBeEnabled();
+ await dialog.getByText('Analyze a FIT recording', {exact: true}).click();
  await expect(dialog.getByLabel('Ride FIT file')).toBeEnabled();
  await expect(dialog.getByRole('button', {name: 'Analyze FIT file'})).toBeDisabled();
  await expect(dialog.getByText('Use the original ride FIT file.')).toBeVisible();
