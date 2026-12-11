@@ -1,10 +1,11 @@
-import type {CalendarEvent, CanonicalStructure, Workout, WorkoutTemplate, WorkoutTemplateGroup} from '../types/types';
+import type {CalendarEvent, CanonicalStructure, Ride, Workout, WorkoutTemplate, WorkoutTemplateGroup} from '../types/types';
 import React, {useEffect, useState} from 'react';
 import {CalendarPlus, Download, Plus, Sliders, Trash2, XCircle} from 'lucide-react';
 import TrainingCalendar from '../sections/TrainingCalendar';
 import TrainingPlanBuilder from '../components/TrainingPlanBuilder';
 import EventForm from '../components/EventForm';
 import EventDetailModal from '../components/EventDetailModal';
+import RideDetailModal from '../components/RideDetailModal';
 import BikeComputerPanel from '../components/BikeComputerPanel';
 import PlanOverview from '../components/workout/PlanOverview';
 import StructuredWorkoutEditor, {defaultStructure} from '../components/workout/StructuredWorkoutEditor';
@@ -31,7 +32,7 @@ const NON_RIDE_TYPES = ['Strength', 'Rest'];
 export default function CalendarPage({
  athleteId, calendarDate, setCalendarDate, workouts, setWorkouts, deviceSyncStatus, setDeviceSyncStatus,
  newWorkout, setNewWorkout, showAddModal, setShowAddModal,
- loadWorkouts, loadDashboard, loadPerformance,
+ loadWorkouts, loadDashboard, loadPerformance, rides = [],
 }: {
  athleteId: number;
  calendarDate: Date;
@@ -47,7 +48,9 @@ export default function CalendarPage({
  loadWorkouts: () => void;
  loadDashboard: () => void;
  loadPerformance: () => void;
+ rides?: Ride[];
 }) {
+ const [viewRide, setViewRide] = useState<Ride | null>(null);
  const [workoutTemplates, setWorkoutTemplates] = useState<WorkoutTemplate[]>([]);
  const [templateGroups, setTemplateGroups] = useState<WorkoutTemplateGroup[]>([]);
  const [showPlanModal, setShowPlanModal] = useState(false);
@@ -361,7 +364,12 @@ export default function CalendarPage({
    <TrainingCalendar date={calendarDate} onDateChange={setCalendarDate} workouts={workouts} events={events}
     onAdd={date => {setNewWorkout(prev => ({...prev, scheduled_date: date})); setShowAddModal(true);}}
     onOpen={setExportModalWorkout} onToggle={handleToggleWorkoutStatus} onReschedule={handleRescheduleWorkout}
-    onOpenEvent={setViewEvent} />
+    onOpenEvent={setViewEvent} rides={rides} onOpenRide={setViewRide} />
+
+   {viewRide && (
+    <RideDetailModal ride={viewRide} onClose={() => setViewRide(null)}
+     planned={workouts.filter(w => w.scheduled_date === dateKey(new Date(viewRide.started_at)))} />
+   )}
 
    {/* Modal for adding a race/run/club event to this athlete's own calendar */}
    {showAddEventModal && (

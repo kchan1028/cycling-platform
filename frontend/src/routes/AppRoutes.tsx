@@ -116,6 +116,7 @@ export default function AppRoutes({
      newWorkout={newWorkout} setNewWorkout={setNewWorkout}
      showAddModal={showAddModal} setShowAddModal={setShowAddModal}
      loadWorkouts={loadWorkouts} loadDashboard={loadDashboard} loadPerformance={loadPerformance}
+     rides={activities}
     />
    } />
 
