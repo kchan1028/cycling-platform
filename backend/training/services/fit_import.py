@@ -6,6 +6,7 @@ second-by-second records are read or saved.
 Decoded with Garmin's FIT SDK (`garmin-fit-sdk`), the same package that writes
 our FIT Workout files.
 """
+import hashlib
 from datetime import timedelta
 from pathlib import Path
 
@@ -91,13 +92,7 @@ def _sport_family(sport_type):
     return 'ride' if 'ride' in (sport_type or '').lower() else (sport_type or '').lower()
 
 
-def _same_ride(activity, started_at, duration, sport_type):
-    if activity.source == 'fit':
-        # A repeat upload of the same file has the same start second and moving
-        # time; anything else is a different recording. The fuzzy rule below is for the
-        # same ride arriving from another source, such as Strava.
-        return (activity.started_at == started_at and activity.duration_seconds == duration
-                and _sport_family(activity.sport_type) == _sport_family(sport_type))
+def _same_ride(activity, started_at, sport_type):
     return (_sport_family(activity.sport_type) == _sport_family(sport_type)
             and abs((activity.started_at - started_at).total_seconds()) <= DUPLICATE_WINDOW.total_seconds())
 
@@ -105,8 +100,9 @@ def _same_ride(activity, started_at, duration, sport_type):
 def import_activity(athlete, data, filename, force=False):
     """Returns (activity, created). A probable duplicate already on file (see
     _same_ride) is returned instead, unless force: the rider has seen which ride
-    it matched and chose to import anyway. An exact repeat of a FIT file already
-    uploaded is never imported twice."""
+    it matched and chose to import anyway. The exact same file (same SHA-256)
+    is never imported twice, forced or not."""
+    digest = hashlib.sha256(data).hexdigest()
     sessions = _summary(data)
     # A multisport file has one session per leg. Only the cycling leg is
     # imported (or the first leg if none is cycling), so its power, time and
@@ -128,16 +124,19 @@ def import_activity(athlete, data, filename, force=False):
         # Consent may have been withdrawn while the file was being decoded.
         if not locked.has_health_consent:
             raise ConsentRequired('Turn on consent for training and heart-rate data in Profile before importing rides.')
-        nearby = athlete.activities.filter(started_at__range=(started_at - DUPLICATE_WINDOW,
-                                                              started_at + DUPLICATE_WINDOW))
-        existing = next((a for a in nearby if _same_ride(a, started_at, duration, sport)
-                         and (not force or a.source == 'fit')), None)
-        if existing:
-            return existing, False
-        return _create(athlete, first, started_at, duration, distance_m, sport, filename), True
+        same_file = athlete.activities.filter(source_file_sha256=digest).first()
+        if same_file:
+            return same_file, False
+        if not force:
+            nearby = athlete.activities.filter(started_at__range=(started_at - DUPLICATE_WINDOW,
+                                                                  started_at + DUPLICATE_WINDOW))
+            existing = next((a for a in nearby if _same_ride(a, started_at, sport)), None)
+            if existing:
+                return existing, False
+        return _create(athlete, first, started_at, duration, distance_m, sport, filename, digest), True
 
 
-def _create(athlete, first, started_at, duration, distance_m, sport, filename):
+def _create(athlete, first, started_at, duration, distance_m, sport, filename, digest):
     avg_power, norm_power = _number(first.get('avg_power')), _number(first.get('normalized_power'))
     name = Path(filename).stem.replace('_', ' ').strip()[:255] or 'Uploaded ride'
 
@@ -156,4 +155,5 @@ def _create(athlete, first, started_at, duration, distance_m, sport, filename):
         training_load=calculate_training_load(duration, avg_power, norm_power, ftp=athlete.ftp),
         source='fit',
         sport_type=sport,
+        source_file_sha256=digest,
     )

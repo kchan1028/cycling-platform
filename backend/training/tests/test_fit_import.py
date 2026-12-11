@@ -107,15 +107,22 @@ class FitImportTests(TestCase):
         ride = Activity.objects.get(athlete=self.athlete)
         self.assertEqual((ride.duration_seconds, ride.distance_km, ride.sport_type), (3600, 30.0, 'Ride'))
 
-    def test_short_fit_rides_close_together_are_both_kept(self):
-        first = self.upload(fit_file(total_timer_time=60), name='a.fit')
-        second = self.upload(fit_file(start=START + timedelta(seconds=90), total_timer_time=60), name='b.fit')
-        self.assertEqual((first.status_code, second.status_code), (201, 201))
+    def force_upload(self, data, name='ride.fit'):
+        return self.client.post('/api/fit/upload/', {'file': SimpleUploadedFile(name, data), 'force': 'true'})
+
+    def test_different_fit_file_with_identical_summary_can_be_imported_anyway(self):
+        # Same start, length and sport, different power: a different recording.
+        self.assertEqual(self.upload(fit_file()).status_code, 201)
+        other = fit_file(avg_power=150, normalized_power=160)
+        self.assertEqual(self.upload(other, name='other.fit').json()['status'], 'duplicate')
+        self.assertEqual(self.force_upload(other, name='other.fit').status_code, 201)
         self.assertEqual(Activity.objects.filter(athlete=self.athlete).count(), 2)
 
-    def test_fit_rides_with_the_same_start_but_different_length_are_both_kept(self):
-        self.assertEqual(self.upload(fit_file(total_timer_time=1200), name='short.fit').status_code, 201)
-        self.assertEqual(self.upload(fit_file(total_timer_time=3600), name='long.fit').status_code, 201)
+    def test_nearby_fit_rides_are_flagged_and_can_both_be_kept(self):
+        self.assertEqual(self.upload(fit_file(total_timer_time=60), name='a.fit').status_code, 201)
+        later = fit_file(start=START + timedelta(seconds=90), total_timer_time=60)
+        self.assertEqual(self.upload(later, name='b.fit').json()['status'], 'duplicate')
+        self.assertEqual(self.force_upload(later, name='b.fit').status_code, 201)
         self.assertEqual(Activity.objects.filter(athlete=self.athlete).count(), 2)
 
     def test_reuploading_the_same_fit_file_is_a_duplicate(self):
