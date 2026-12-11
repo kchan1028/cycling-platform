@@ -34,6 +34,11 @@ class Athlete(models.Model):
     garmin_access_token=EncryptedTextField(null=True,blank=True)
     garmin_refresh_token=EncryptedTextField(null=True,blank=True)
     garmin_token_expires_at=models.DateTimeField(null=True,blank=True)
+    # Wahoo Cloud API: sends workouts to the rider's ELEMNT / Wahoo app.
+    wahoo_user_id=models.CharField(max_length=64,null=True,blank=True,unique=True)
+    wahoo_access_token=EncryptedTextField(null=True,blank=True)
+    wahoo_refresh_token=EncryptedTextField(null=True,blank=True)
+    wahoo_token_expires_at=models.DateTimeField(null=True,blank=True)
     # Snapshot of the rider's Strava training zones as last imported:
     # {"source": "strava", "fetched_on", "ftp", "ftp_is_estimated",
     #  "ftp_unchanged_since", "hr_zone_source", "hr_zones": [[min, max|null], ...]}.
@@ -145,6 +150,11 @@ class Workout(models.Model):
     garmin_schedule_id=models.CharField(max_length=64,blank=True,default='')
     # True after a sync with Garmin failed: the copy there may not match this workout.
     garmin_out_of_date=models.BooleanField(default=False)
+    # Ids of the copy last sent to Wahoo (plan + the workout that schedules it), so a resend replaces it.
+    wahoo_plan_id=models.CharField(max_length=64,blank=True,default='')
+    wahoo_workout_id=models.CharField(max_length=64,blank=True,default='')
+    # The date that copy is scheduled for on Wahoo (it doesn't follow later moves here).
+    wahoo_scheduled_date=models.DateField(null=True,blank=True)
     # Planned vs completed: the Strava activity that fulfilled this session.
     completed_activity=models.ForeignKey(Activity,on_delete=models.SET_NULL,null=True,blank=True,related_name='planned_workouts')
 

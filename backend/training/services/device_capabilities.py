@@ -2,9 +2,8 @@
 from this table instead of scattering platform conditionals, and a platform is
 only offered when `available` is True.
 
-Garmin (Training API) is offered once its credentials are configured; see
-training.services.garmin. Wahoo Cloud API still needs developer-program
-approval, so it stays off. The canonical workout from
+Garmin (Training API) and Wahoo (Cloud API) are each offered once their
+credentials are configured; see training.services.garmin / .wahoo. The canonical workout from
 training.services.workout_structure is every adapter's input.
 """
 
@@ -34,19 +33,23 @@ PLATFORMS = {
     'wahoo': {
         'label': 'Send to Wahoo',
         'kind': 'sync',
-        'available': False,
+        'available': None,              # when WAHOO_CLIENT_ID/SECRET are set
         'structured_workout': True,
         'full_training_plan': False,
         'scheduled_date': True,
         'direct_sync': True,
-        'help': 'Requires an approved Wahoo Cloud API production app and Wahoo\'s plan file specification.',
+        'help': ('Adds the workout to your Wahoo account on its date. Your ELEMNT shows it from that day '
+                 'to six days ahead, once it syncs.'),
     },
 }
 
 
 def _is_available(key, spec):
     if spec['available'] is None:
-        from training.services.garmin import is_configured
+        if key == 'wahoo':
+            from training.services.wahoo import is_configured
+        else:
+            from training.services.garmin import is_configured
         return is_configured()
     return spec['available']
 

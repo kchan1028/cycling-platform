@@ -23,6 +23,7 @@ from training.serializers import (
 )
 from training.serializers.events import EventSerializer
 from training.services import garmin as garmin_service
+from training.services import wahoo as wahoo_service
 from training.services.events import matched_announcements_for
 from training.services.fit_import import ConsentRequired, FitImportError, import_activity
 from training.services.gamification import training_progress
@@ -36,6 +37,7 @@ from training.services.strava import (
 from training.services.training import compute_pmc_for_athlete, recommendation
 from training.services.workout_structure import normalize, structure_of
 from training.views.device_export import export_response, own_workout
+from training.views.garmin import state_matches
 
 
 class AthleteViewSet(ModelViewSet):
@@ -105,7 +107,17 @@ class WorkoutViewSet(OwnedViewSet):
 
     def destroy(self, request, *args, **kwargs):
         # 200 with what happened on Garmin, so the calendar can say so truthfully.
-        return Response({'garmin_sync': garmin_service.delete_workout(self.get_object())})
+        workout = self.get_object()
+        with transaction.atomic():
+            # Same locks as a Wahoo or Garmin send (athlete, then workout), so a send
+            # running now finishes first and its new ids are the ones removed.
+            Athlete.objects.select_for_update().filter(pk=workout.athlete_id).first()
+            locked = Workout.objects.select_for_update().filter(pk=workout.pk).first()
+            if locked is None:
+                raise NotFound('Workout not found')
+            on_wahoo = (workout.athlete, locked.wahoo_plan_id, locked.wahoo_workout_id)
+            garmin_sync = garmin_service.delete_workout(locked)
+        return Response({'garmin_sync': garmin_sync, 'wahoo_sync': wahoo_service.remove_workout(*on_wahoo)})
 
 
 class DailyStateViewSet(OwnedViewSet):
@@ -233,7 +245,7 @@ def strava_callback(request):
     state = request.query_params.get('state', '')
     if (not pending or pending['user_id'] != request.user.pk
             or time.time() - pending['created'] > 600
-            or not secrets.compare_digest(state, pending['state'])):
+            or not state_matches(state, pending['state'])):
         return Response({'detail': 'Invalid or expired Strava authorization. Please connect again.'}, status=400)
     if request.query_params.get('error'):
         return HttpResponseRedirect(settings.FRONTEND_URL + '/activities?strava=cancelled')

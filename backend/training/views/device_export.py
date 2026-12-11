@@ -10,13 +10,14 @@ from rest_framework.response import Response
 
 from training.auth import current_athlete
 from training.models import Workout, WorkoutTemplateGroup
-from training.services import garmin
+from training.services import garmin, wahoo
 from training.services.device_capabilities import available_platforms, unavailable_platforms
 from training.services.exporters import EXPORTERS, blocking
 from training.services.workout_structure import normalize_plan_item, normalize_workout
 
 # Readiness checks: every download format plus the direct-sync targets.
-CHECKS = {**{key: exporter.check for key, exporter in EXPORTERS.items()}, 'garmin': garmin.check}
+CHECKS = {**{key: exporter.check for key, exporter in EXPORTERS.items()}, 'garmin': garmin.check,
+          'wahoo': wahoo.check}
 MAX_RANGE_DAYS = 62
 DAY_NAMES = ['mon', 'tue', 'wed', 'thu', 'fri', 'sat', 'sun']
 TRAINER_FILES = {'zwo': 'Download .ZWO', 'erg': 'Download .ERG'}
@@ -68,6 +69,12 @@ def workout_device(request, workout_id):
             platform.update(connected=garmin.is_connected(athlete), sent=bool(workout.garmin_schedule_id),
                             out_of_date=workout.garmin_out_of_date,
                             scheduled_date=workout.scheduled_date.isoformat())
+        elif platform['key'] == 'wahoo':
+            sent_for = workout.wahoo_scheduled_date
+            platform.update(connected=wahoo.is_connected(athlete), sent=bool(workout.wahoo_workout_id),
+                            scheduled_date=sent_for.isoformat() if sent_for else None,
+                            # Wahoo copies don't follow edits: moved since sending means resend.
+                            out_of_date=bool(workout.wahoo_workout_id and sent_for != workout.scheduled_date))
     return Response({**readiness, 'ftp': ftp})
 
 

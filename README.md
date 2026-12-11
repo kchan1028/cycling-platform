@@ -28,6 +28,8 @@ Configure the following environment variables in `.env` or Docker environment to
 - `STRAVA_REDIRECT_URI`: OAuth callback URL (default: `http://localhost:8000/api/strava/callback/`)
 - `STRAVA_WEBHOOK_VERIFY_TOKEN`: Verification token for Strava webhooks
 - `GARMIN_CLIENT_ID` / `GARMIN_CLIENT_SECRET`: Garmin Connect Developer Program consumer key and secret. "Send to Garmin Connect" stays hidden until both are set.
+- `WAHOO_CLIENT_ID` / `WAHOO_CLIENT_SECRET`: Wahoo Cloud API app client id and secret. "Send to Wahoo" stays hidden until both are set.
+- `WAHOO_REDIRECT_URI`: Wahoo OAuth callback, registered on the app in the Wahoo developer portal (default: `http://localhost:8000/api/wahoo/callback/`; production: `https://getsurgeiq.com/api/wahoo/callback/`)
 - `GARMIN_REDIRECT_URI`: Garmin OAuth callback, registered in the Garmin developer portal (default: `http://localhost:8000/api/garmin/callback/`; production: `https://getsurgeiq.com/api/garmin/callback/` or your API host)
 
 ### API Endpoints
@@ -203,10 +205,12 @@ in the workout modal and every exporter read this same data.
   `GARMIN_CLIENT_ID`/`GARMIN_CLIENT_SECRET` are set; see
   `training/services/garmin.py`. A sent workout follows later moves, edits and
   deletes; failures mark it out of date and removals are queued and retried.
-- **Wahoo** direct sync is disabled in
-  `training/services/device_capabilities.py` until an approved Wahoo Cloud API
-  production app (plus Wahoo's plan file spec). The adapter will take the
-  canonical workout as input.
+- **Wahoo** direct sync (Cloud API) is offered once
+  `WAHOO_CLIENT_ID`/`WAHOO_CLIENT_SECRET` are set; see
+  `training/services/wahoo.py`. The canonical workout becomes a plan.json
+  (version 1.0.0) scheduled on its date; resending replaces it and deleting the
+  workout removes it. Unlike Garmin, later edits aren't followed automatically:
+  send again after editing.
 
 ## Public site
 
@@ -266,7 +270,7 @@ Vite normally runs at `http://localhost:5173`.
 1. Calculate NP, IF, training load, power curve and zone distribution.
 2. Add account recovery and email verification.
 3. Implement rolling acute/chronic load calculations.
-4. Send workouts to Wahoo once its Cloud API app is approved.
+4. Keep Wahoo copies in step with edits, as Garmin's are.
 5. Add LLM explanations only after deterministic recommendation logic.
 6. Give a coach visibility into an athlete's readiness/load state, not just their calendar.
 

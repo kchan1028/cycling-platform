@@ -1,5 +1,6 @@
 import type {WorkoutDeviceInfo} from '../types/types';
 import {apiFetch, API_BASE} from './index';
+import type {Provider} from '../components/providers';
 
 export function getWorkoutDevice(workoutId: number): Promise<WorkoutDeviceInfo> {
  return apiFetch(API_BASE + '/workouts/' + workoutId + '/device/').then(r => r.json());
@@ -33,19 +34,19 @@ export function downloadTrainingPlanFitZip(groupId: number) {
  return download(`${API_BASE}/training-plans/${groupId}/export-fit/`, 'training_plan.zip');
 }
 
-// Garmin Connect (Training API): these do send data to Garmin, unlike the downloads above.
-export function getGarminStatus(): Promise<{configured: boolean; connected: boolean; pending_removals: number}> {
- return apiFetch(API_BASE + '/garmin/status/').then(r => r.json());
+// Direct sync (Garmin Connect, Wahoo): these do send data to the provider, unlike the downloads above.
+export function getProviderStatus(provider: Provider): Promise<{configured: boolean; connected: boolean; pending_removals?: number}> {
+ return apiFetch(`${API_BASE}/${provider}/status/`).then(r => r.json());
 }
 
-export function connectGarmin(returnTo: string): Promise<{auth_url: string}> {
- return apiFetch(`${API_BASE}/garmin/connect/?return_to=${encodeURIComponent(returnTo)}`).then(r => r.json());
+export function connectProvider(provider: Provider, returnTo: string): Promise<{auth_url: string}> {
+ return apiFetch(`${API_BASE}/${provider}/connect/?return_to=${encodeURIComponent(returnTo)}`).then(r => r.json());
 }
 
-export function disconnectGarmin() {
- return apiFetch(API_BASE + '/garmin/disconnect/', {method: 'POST'}).then(r => r.json());
+export function disconnectProvider(provider: Provider) {
+ return apiFetch(`${API_BASE}/${provider}/disconnect/`, {method: 'POST'}).then(r => r.json());
 }
 
-export function sendWorkoutToGarmin(workoutId: number): Promise<{status: 'sent'; scheduled_date: string}> {
- return apiFetch(`${API_BASE}/workouts/${workoutId}/garmin/`, {method: 'POST'}).then(r => r.json());
+export function sendWorkoutToProvider(provider: Provider, workoutId: number): Promise<{status: 'sent'; scheduled_date: string}> {
+ return apiFetch(`${API_BASE}/workouts/${workoutId}/${provider}/`, {method: 'POST'}).then(r => r.json());
 }

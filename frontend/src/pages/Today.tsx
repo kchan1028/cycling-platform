@@ -8,7 +8,7 @@ import {joinEvent, leaveEvent} from '../api/events';
 import {uploadFitActivity} from '../api/dashboard';
 import {AI_COACH_ENABLED, EVENTS_ENABLED} from '../features';
 import WorkoutStepChart from '../components/workout/WorkoutStepChart';
-import GarminConnection from '../components/GarminConnection';
+import DeviceConnection from '../components/DeviceConnection';
 
 interface StravaStatus {connected: boolean; loading: boolean; syncing: boolean; msg: string}
 
@@ -265,7 +265,8 @@ export default function Today({
        It's a different ride: import anyway
       </button>
      )}
-     <GarminConnection/>
+     <DeviceConnection provider="garmin"/>
+     <DeviceConnection provider="wahoo"/>
     </article>
    </section>
 
