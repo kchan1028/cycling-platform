@@ -4,6 +4,7 @@ import json
 from datetime import datetime, timezone as dt_timezone
 
 from django.contrib.auth import get_user_model
+from django.db import connection
 from django.test import Client, TestCase
 
 from training.models import Activity, Athlete, CoachAthlete, RideFeedback
@@ -84,6 +85,14 @@ class RideFeedbackTests(TestCase):
         rides = self.client.get(f'/api/coach/athletes/{self.ath.id}/rides/').json()
         self.assertEqual([r['id'] for r in rides], [self.ride.id])
         self.assertEqual(self.post(self.url(ride=run), 'x').status_code, 404)
+
+    def test_postgres_cascades_feedback_with_its_ride(self):
+        if connection.vendor != 'postgresql':
+            self.skipTest('database-level cascade is PostgreSQL only')
+        with connection.cursor() as cursor:
+            cursor.execute("""SELECT confdeltype FROM pg_constraint WHERE conrelid = 'training_ridefeedback'::regclass
+                              AND confrelid = 'training_activity'::regclass""")
+            self.assertEqual(cursor.fetchall(), [('c',)])
 
     def test_removed_coach_can_no_longer_comment(self):
         CoachAthlete.objects.filter(coach=self.coach, athlete=self.ath).delete()
