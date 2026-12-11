@@ -246,7 +246,7 @@ export function HealthDataPage() {
     <li>Figures we calculate from these: training load, fitness, fatigue, readiness and relative effort.</li>
    </ul>
    <h2>Where it comes from</h2>
-   <p>From you (profile and workouts) and, if you connect it, from Strava.</p>
+   <p>From you (profile, workouts, and rides you upload as .FIT files) and, if you connect it, from Strava. From an uploaded ride we keep the same summary as a Strava import, never the GPS track.</p>
    <h2>Why we collect and use it</h2>
    <p>
     Only to provide the training features you use: showing your data back to you, calculating zones, load and readiness, planning sessions and

@@ -1,0 +1,81 @@
+"""FIT activity upload: a recorded ride becomes an Activity; duplicates, workout
+files, missing consent and bad files are refused with a clear reason."""
+from datetime import datetime, timedelta, timezone
+
+from django.contrib.auth import get_user_model
+from django.core.files.uploadedfile import SimpleUploadedFile
+from django.test import Client, TestCase
+from django.utils import timezone as django_timezone
+from garmin_fit_sdk import Encoder, Profile
+
+from training.models import Activity, Athlete
+
+START = datetime(2026, 12, 9, 15, 0, tzinfo=timezone.utc)
+
+
+def fit_file(file_type='activity', start=START, **session):
+    encoder = Encoder()
+    encoder.on_mesg(Profile['mesg_num']['FILE_ID'], {'type': file_type, 'manufacturer': 'development', 'product': 0,
+                                                     'serial_number': 1, 'time_created': start})
+    if file_type == 'activity':
+        encoder.on_mesg(Profile['mesg_num']['SESSION'], {
+            'timestamp': start, 'start_time': start, 'sport': 'cycling', 'sub_sport': 'virtual_activity',
+            'total_timer_time': 3600.4, 'total_elapsed_time': 3700, 'total_distance': 30500.0,
+            'avg_power': 200, 'normalized_power': 215, 'avg_heart_rate': 140, 'max_heart_rate': 170,
+            'avg_cadence': 88, 'total_ascent': 300, **session})
+        encoder.on_mesg(Profile['mesg_num']['ACTIVITY'], {'timestamp': start, 'num_sessions': 1, 'type': 'manual'})
+    return encoder.close()
+
+
+class FitImportTests(TestCase):
+    def setUp(self):
+        self.user = get_user_model().objects.create_user('rider', password='pw-12345678')
+        self.athlete = Athlete.objects.create(user=self.user, name='Rider', ftp=250,
+                                              health_data_consent_at=django_timezone.now())
+        self.client = Client(); self.client.force_login(self.user)
+
+    def upload(self, data, name='Morning_ride.fit'):
+        return self.client.post('/api/fit/upload/', {'file': SimpleUploadedFile(name, data)})
+
+    def test_ride_is_imported_with_its_summary(self):
+        response = self.upload(fit_file())
+        self.assertEqual(response.status_code, 201, response.content)
+        ride = Activity.objects.get(athlete=self.athlete)
+        self.assertEqual((ride.name, ride.source, ride.sport_type), ('Morning ride', 'fit', 'VirtualRide'))
+        self.assertEqual((ride.started_at, ride.duration_seconds, ride.distance_km), (START, 3600, 30.5))
+        self.assertEqual((ride.avg_power, ride.normalized_power, ride.avg_hr, ride.max_hr), (200, 215, 140, 170))
+        self.assertEqual((ride.avg_cadence, ride.elevation_m), (88, 300))
+        self.assertGreater(ride.training_load, 0)
+
+    def test_same_ride_is_not_imported_twice(self):
+        Activity.objects.create(athlete=self.athlete, name='From Strava', started_at=START + timedelta(seconds=40),
+                                duration_seconds=3600, source='strava')
+        response = self.upload(fit_file())
+        self.assertEqual((response.status_code, response.json()['status']), (200, 'duplicate'))
+        self.assertEqual(Activity.objects.filter(athlete=self.athlete).count(), 1)
+
+    def test_another_riders_ride_at_the_same_time_is_not_a_duplicate(self):
+        other = Athlete.objects.create(user=get_user_model().objects.create_user('other', password='pw-12345678'), name='O')
+        Activity.objects.create(athlete=other, name='Theirs', started_at=START, duration_seconds=3600)
+        self.assertEqual(self.upload(fit_file()).status_code, 201)
+        self.assertEqual(Activity.objects.filter(athlete=other).count(), 1)
+
+    def test_workout_file_is_refused(self):
+        response = self.upload(fit_file(file_type='workout'))
+        self.assertEqual(response.status_code, 422)
+        self.assertIn('not a recorded ride', response.json()['detail'])
+
+    def test_garbage_and_wrong_extension_are_refused(self):
+        self.assertEqual(self.upload(b'not a fit file at all').status_code, 422)
+        self.assertEqual(self.upload(fit_file(), name='ride.gpx').status_code, 400)
+        self.assertFalse(Activity.objects.exists())
+
+    def test_consent_is_required(self):
+        Athlete.objects.filter(pk=self.athlete.pk).update(health_data_consent_at=None)
+        self.assertEqual(self.upload(fit_file()).status_code, 403)
+        self.assertFalse(Activity.objects.exists())
+
+    def test_signed_out_upload_is_refused(self):
+        self.assertIn(Client().post('/api/fit/upload/', {'file': SimpleUploadedFile('r.fit', fit_file())}).status_code,
+                      (401, 403))
+        self.assertFalse(Activity.objects.exists())

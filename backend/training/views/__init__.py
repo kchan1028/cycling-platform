@@ -21,6 +21,7 @@ from training.serializers import (
 )
 from training.serializers.events import EventSerializer
 from training.services.events import matched_announcements_for
+from training.services.fit_import import FitImportError, import_activity
 from training.services.gamification import training_progress
 from training.services.strava import (
     deauthorize,
@@ -157,7 +158,15 @@ def upload_fit(request):
         return Response({'detail':'Only .FIT files are accepted.'},status=400)
     if f.size>FIT_UPLOAD_MAX_BYTES:
         return Response({'detail':'That file is larger than 10 MB.'},status=400)
-    return Response({'status':'received','filename':f.name[:120],'next':'Wire this endpoint to fitparse or Garmin FIT SDK parsing.'},status=202)
+    athlete=current_athlete(request)
+    if not athlete.has_health_consent:
+        return Response({'detail':'Turn on consent for training and heart-rate data in Profile before importing rides.'},status=403)
+    try:
+        activity,created=import_activity(athlete,f.read(),f.name)
+    except FitImportError as e:
+        return Response({'detail':str(e)},status=422)
+    return Response({'status':'imported' if created else 'duplicate','activity':ActivitySerializer(activity).data},
+                    status=201 if created else 200)
 
 @api_view(['GET'])
 def strava_status(request):
