@@ -37,6 +37,7 @@ def garmin_status(request):
     # a rejected grant disconnects Garmin here.
     if athlete:
         garmin.flush_removals(athlete)
+        athlete.refresh_from_db()   # the flush may have disconnected Garmin
     connected = garmin.is_connected(athlete)
     return Response({'configured': garmin.is_configured(), 'connected': connected,
                      'pending_removals': athlete.pending_garmin_deletions.count() if athlete else 0})

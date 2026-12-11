@@ -484,3 +484,41 @@ class GarminKeepInSyncTests(TestCase):
 
         with patch.object(Workout, 'refresh_from_db', deleted_meanwhile), self.fake_garmin():
             self.assertEqual(self.patch_workout({'scheduled_date': '2026-12-16'}).status_code, 404)
+
+    def test_a_401_for_an_old_token_does_not_undo_a_reconnect(self):
+        stale = Workout.objects.select_related('athlete').get(pk=self.workout.pk)   # athlete token 'access'
+
+        def fake(method, url, headers=None, **kwargs):
+            # Garmin rejects the old token; meanwhile the rider reconnected.
+            Athlete.objects.filter(pk=self.athlete.pk).update(garmin_access_token='new-access',
+                                                              garmin_token_expires_at=timezone.now() + timedelta(hours=1))
+            return reply(401, {})
+
+        Athlete.objects.filter(pk=self.athlete.pk).update(garmin_access_token='access')
+        with patch('training.services.garmin.requests.request', side_effect=fake):
+            self.assertEqual(garmin.sync_change(stale), 'disconnected')
+        self.athlete.refresh_from_db()
+        self.assertEqual(self.athlete.garmin_access_token, 'new-access')
+
+    def test_one_failing_removal_does_not_block_the_rest(self):
+        from training.models import PendingGarminDeletion
+        PendingGarminDeletion.objects.create(athlete=self.athlete, garmin_workout_id='bad')
+        PendingGarminDeletion.objects.create(athlete=self.athlete, garmin_workout_id='good')
+
+        def fake(method, url, **kwargs):
+            return reply(403, {}) if url.endswith('/bad') else reply(204)
+
+        with patch('training.services.garmin.requests.request', side_effect=fake):
+            self.assertEqual(garmin.flush_removals(self.athlete), 'failed')
+        self.assertEqual(list(PendingGarminDeletion.objects.values_list('garmin_workout_id', flat=True)), ['bad'])
+
+    def test_delete_reports_its_own_removal_not_the_queues(self):
+        from training.models import PendingGarminDeletion
+        PendingGarminDeletion.objects.create(athlete=self.athlete, garmin_workout_id='bad')
+
+        def fake(method, url, **kwargs):
+            return reply(403, {}) if url.endswith('/bad') else reply(204)
+
+        with patch('training.services.garmin.requests.request', side_effect=fake):
+            response = self.client.delete(f'/api/workouts/{self.workout.id}/')
+        self.assertEqual(response.json()['garmin_sync'], 'removed')
