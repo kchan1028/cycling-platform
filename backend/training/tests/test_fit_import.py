@@ -61,6 +61,23 @@ class FitImportTests(TestCase):
         self.assertEqual(self.upload(fit_file()).status_code, 201)
         self.assertEqual(Activity.objects.filter(athlete=self.athlete).count(), 2)
 
+    def test_a_run_at_the_same_time_does_not_hide_the_ride(self):
+        Activity.objects.create(athlete=self.athlete, name='Run', started_at=START, duration_seconds=3600,
+                                source='strava', sport_type='Run')
+        self.assertEqual(self.upload(fit_file()).status_code, 201)
+        self.assertEqual(Activity.objects.filter(athlete=self.athlete).count(), 2)
+
+    def test_cycling_leg_without_start_time_is_refused_cleanly(self):
+        encoder = Encoder()
+        encoder.on_mesg(Profile['mesg_num']['FILE_ID'], {'type': 'activity', 'manufacturer': 'development',
+                                                         'product': 0, 'serial_number': 1, 'time_created': START})
+        encoder.on_mesg(Profile['mesg_num']['SESSION'], {'timestamp': START, 'start_time': START, 'sport': 'running',
+                        'total_timer_time': 600})
+        encoder.on_mesg(Profile['mesg_num']['SESSION'], {'timestamp': START, 'sport': 'cycling', 'total_timer_time': 3600})
+        response = self.upload(encoder.close())
+        self.assertEqual(response.status_code, 422)
+        self.assertFalse(Activity.objects.exists())
+
     def test_multisport_file_imports_only_the_cycling_leg(self):
         encoder = Encoder()
         encoder.on_mesg(Profile['mesg_num']['FILE_ID'], {'type': 'activity', 'manufacturer': 'development',

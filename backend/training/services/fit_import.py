@@ -39,7 +39,7 @@ def _summary(data):
         raise FitImportError('That’s a FIT workout or settings file, not a recorded ride. '
                              'Upload the .FIT file of a ride you’ve finished.')
     sessions = messages.get('session_mesgs') or []
-    if not sessions or not sessions[0].get('start_time'):
+    if not sessions:
         raise FitImportError('That ride file has no session summary to import.')
     return sessions
 
@@ -48,9 +48,23 @@ def _number(value):
     return float(value) if isinstance(value, (int, float)) else None
 
 
-def _same_ride(activity, started_at, duration):
+def _sport_type(session):
+    sport = SPORT_TYPES.get(str(session.get('sport')), str(session.get('sport') or 'Ride').replace('_', ' ').title())
+    if sport == 'Ride' and session.get('sub_sport') == 'virtual_activity':
+        sport = 'VirtualRide'
+    return sport
+
+
+def _sport_family(sport_type):
+    # Strava and FIT name bike rides several ways (Ride, VirtualRide, GravelRide,
+    # EBikeRide...); they are one family. Anything else must match exactly.
+    return 'ride' if 'ride' in (sport_type or '').lower() else (sport_type or '').lower()
+
+
+def _same_ride(activity, started_at, duration, sport_type):
     tolerance = max(MIN_DURATION_TOLERANCE_S, duration * DURATION_TOLERANCE)
-    return (abs((activity.started_at - started_at).total_seconds()) <= DUPLICATE_WINDOW.total_seconds()
+    return (_sport_family(activity.sport_type) == _sport_family(sport_type)
+            and abs((activity.started_at - started_at).total_seconds()) <= DUPLICATE_WINDOW.total_seconds()
             and abs(activity.duration_seconds - duration) <= tolerance)
 
 
@@ -62,7 +76,10 @@ def import_activity(athlete, data, filename):
     # imported (or the first leg if none is cycling), so its power, time and
     # distance always describe the same effort.
     first = next((s for s in sessions if s.get('sport') == 'cycling'), sessions[0])
-    started_at = first['start_time']
+    started_at = first.get('start_time')
+    if not started_at:
+        raise FitImportError('That ride file has no start time to import.')
+    sport = _sport_type(first)
     duration = round(_number(first.get('total_timer_time')) or 0)
     distance_m = _number(first.get('total_distance')) or 0
     if duration <= 0:
@@ -74,17 +91,14 @@ def import_activity(athlete, data, filename):
         Athlete.objects.select_for_update().filter(pk=athlete.pk).first()
         nearby = athlete.activities.filter(started_at__range=(started_at - DUPLICATE_WINDOW,
                                                               started_at + DUPLICATE_WINDOW))
-        existing = next((a for a in nearby if _same_ride(a, started_at, duration)), None)
+        existing = next((a for a in nearby if _same_ride(a, started_at, duration, sport)), None)
         if existing:
             return existing, False
-        return _create(athlete, first, started_at, duration, distance_m, filename), True
+        return _create(athlete, first, started_at, duration, distance_m, sport, filename), True
 
 
-def _create(athlete, first, started_at, duration, distance_m, filename):
+def _create(athlete, first, started_at, duration, distance_m, sport, filename):
     avg_power, norm_power = _number(first.get('avg_power')), _number(first.get('normalized_power'))
-    sport = SPORT_TYPES.get(str(first.get('sport')), str(first.get('sport') or 'Ride').replace('_', ' ').title())
-    if sport == 'Ride' and first.get('sub_sport') == 'virtual_activity':
-        sport = 'VirtualRide'
     name = Path(filename).stem.replace('_', ' ').strip()[:255] or 'Uploaded ride'
 
     return Activity.objects.create(
