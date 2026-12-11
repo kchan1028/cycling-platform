@@ -122,3 +122,32 @@ class WeekSuggestionTests(WeekApiTests):
         offset = (hard.scheduled_date - WEEK).days
         s = next(x for x in self.read(offset)['suggestions'] if x['key'].startswith('ranlong:'))
         self.assertEqual(s['workout_id'], hard.id)
+
+    def test_a_target_moved_to_another_day_isnt_changed_under_the_old_approval(self):
+        self.generate()
+        hard = self.hard_session()
+        offset = (hard.scheduled_date - WEEK).days + 1
+        old = self.read(offset)['suggestions'][0]
+        target = Workout.objects.get(pk=old['workout_id'])
+        moved_to = d(5) if target.scheduled_date == d(6) else d(6)
+        Workout.objects.filter(pk=target.pk).update(scheduled_date=moved_to)
+        self.assertEqual(self.apply(offset, [old['key']]).json()['skipped'], [old['key']])
+
+    def test_a_failed_marker_rolls_back_the_replacement(self):
+        self.generate()
+        hard = self.hard_session()
+        offset = (hard.scheduled_date - WEEK).days + 1
+        s = self.read(offset)['suggestions'][0]
+        before = Workout.objects.get(pk=s['workout_id']).plan['session_type']
+        real_filter = Workout.objects.filter
+
+        def missing_source(*args, **kwargs):
+            if kwargs.get('pk') == hard.id:
+                return real_filter(pk=-1)
+            return real_filter(*args, **kwargs)
+
+        from training.services.coaching import adjustments
+        with self.at(offset), patch.object(adjustments.Workout.objects, 'filter', side_effect=missing_source):
+            applied, skipped = adjustments.apply(hard.training_week, [s['key']], d(offset))
+        self.assertEqual((applied, skipped), ([], [s['key']]))
+        self.assertEqual(Workout.objects.get(pk=s['workout_id']).plan['session_type'], before)

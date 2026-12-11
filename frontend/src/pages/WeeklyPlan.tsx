@@ -244,7 +244,8 @@ export default function WeeklyPlan() {
    {week && (
     <>
      <Summary week={week}/>
-     <Suggestions start={data.week_start} suggestions={data.suggestions || []} onChange={setData}/>
+     <Suggestions start={data.week_start} suggestions={data.suggestions || []}
+      onChange={r => setData(current => current && current.week_start === r.week_start ? r : current)}/>
      <div className="wk-layout">
       <div className="wk-days">
        {week.days.map(day => (
