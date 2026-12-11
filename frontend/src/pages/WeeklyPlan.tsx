@@ -34,7 +34,7 @@ function Summary({week}: {week: TrainingWeek}) {
    {week.analysis.season && (
     <div className="wk-stat" title={week.analysis.season.applied
      ? `This block aims to ${week.analysis.season.purpose}.`
-     : `This week puts ${week.analysis.objective_label.toLowerCase()} first; the ${week.analysis.season.label.toLowerCase()} block resumes after.`}>
+     : `This week’s plan comes from your recent riding (${week.analysis.objective_label.toLowerCase()}) rather than the ${week.analysis.season.label.toLowerCase()} block.`}>
      <span>Season</span><strong>{week.analysis.season.label} block</strong>
      <small>{week.analysis.season.weeks_to_race === 0 ? 'race week' : `${week.analysis.season.weeks_to_race} wk to A race`}</small>
     </div>

@@ -76,6 +76,7 @@ def choose_objective(state):
                             f"{f['last7_hard_days']} hard days; this week absorbs it.")
     # Race week comes after absorbing a spike: recovery first, even before a race.
     if f['race_in_days'] is not None and 0 <= f['race_in_days'] <= 13:
+        state.season_block = season.block_for(f['race_in_days'])   # the taper chose this week
         return 'race_preparation', f"Your target race is in {f['race_in_days']} days."
     if a['fitness'].value == 'rebuilding' or a['consistency'].value == 'low':
         reason = (f"Fitness is {a['fitness'].value}: {a['fitness'].detail} Consistency is {a['consistency'].value}: "
@@ -85,6 +86,7 @@ def choose_objective(state):
         return 'rebuild_consistency', reason + " The aim is regular riding at about last week's volume, not more intensity."
     block = season.block_for(f['race_in_days'])
     if block:
+        state.season_block = block   # recorded so the week can say the block chose it
         weeks = f"{block.weeks_to_race} week{'s' if block.weeks_to_race != 1 else ''}"
         return block.objective, (f"{block.label} block: {weeks} to your A race, so this week aims to "
                                  f"{block.purpose}.")
@@ -494,7 +496,9 @@ def build_plan(state, prefs=None, fixed=None, fixed_hard=None, fixed_titles=None
                           'Threshold' if d in fixed_hard else 'Endurance', minutes, d in fixed_hard, '', '', {}, {}, None)
            for d, minutes in sorted(fixed.items())]
     whole_week = sorted(plan_sessions + own, key=lambda s: (s.day, s.session_type == 'strength'))
+    plan_season_applied = getattr(state, 'season_block', None) is not None
     return TrainingWeekPlan(
+        season_applied=plan_season_applied,
         week_start=state.as_of, objective=objective, objective_label=label, objective_reason=reason,
         target_minutes=target, sessions=plan_sessions, load_checks=load_checks(whole_week, state),
         coach_notes=coach_notes(whole_week, state, objective, label, ctx), state=state,

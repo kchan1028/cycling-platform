@@ -141,13 +141,13 @@ def generate(athlete, week_start, prefs=None, review=None, save=True):
     return plan, week
 
 
-def _season_json(race_in_days, objective):
+def _season_json(race_in_days, applied):
     block = season.block_for(race_in_days)
     if not block:
         return None
-    # applied: False when a safety rule (recovery, rebuilding) set this week instead.
+    # applied: whether the block chose this week (False when another rule did).
     return {'block': block.key, 'label': block.label, 'weeks_to_race': block.weeks_to_race, 'purpose': block.purpose,
-            'applied': objective == block.objective}
+            'applied': applied}
 
 
 def analysis_json(plan, prefs, review_note=''):
@@ -160,7 +160,7 @@ def analysis_json(plan, prefs, review_note=''):
         'assessments': state.assessments, 'snapshot': state.snapshot, 'observations': state.observations,
         'data_gaps': state.data_gaps, 'load_checks': plan.load_checks, 'targets': planner.targets_context(state),
         'facts': facts, 'kept_scheduled': plan.kept,
-        'season': _season_json(state.facts.get('race_in_days'), plan.objective), 'own_schedule': plan.own_schedule,
+        'season': _season_json(state.facts.get('race_in_days'), plan.season_applied), 'own_schedule': plan.own_schedule,
     })
 
 

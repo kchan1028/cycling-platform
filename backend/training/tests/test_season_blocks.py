@@ -51,7 +51,8 @@ class SeasonBlockTests(TestCase):
         spike = steady() + [ride(d(-1 - i), 150, relative_effort=200, avg_hr=170, avg_watts=260) for i in range(5)]
         self.assertEqual(objective(spike, 6)[0], 'recovery')
 
-    def test_week_says_when_safety_overrode_the_block(self):
-        from training.services.coaching.persist import _season_json
-        self.assertFalse(_season_json(49, 'recovery')['applied'])
-        self.assertTrue(_season_json(49, 'threshold_development')['applied'])
+    def test_week_records_whether_the_block_chose_it(self):
+        plan = lambda acts, days: planner.build_plan(build_state(acts, STALE, WEEK, {'a_race_date': WEEK + timedelta(days=days)}))
+        self.assertTrue(plan(steady(), 49).season_applied)
+        self.assertFalse(plan(rebuilding(), 49).season_applied)          # rebuilding chose it
+        self.assertFalse(plan([], 100).season_applied)                    # no rides: aerobic base, but not from the block
