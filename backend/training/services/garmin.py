@@ -19,6 +19,7 @@ from urllib.parse import urlencode
 
 import requests
 from django.conf import settings
+from django.db import transaction
 from django.utils import timezone
 
 from .exporters.fit import iter_steps
@@ -124,20 +125,36 @@ def connect(athlete, code, code_verifier):
     return True
 
 
+def _fresh(athlete):
+    expires = athlete.garmin_token_expires_at
+    return bool(expires and expires - REFRESH_MARGIN > timezone.now())
+
+
 def valid_token(athlete):
     if not is_connected(athlete):
         raise GarminAuthLost('Garmin is not connected.')
-    expires = athlete.garmin_token_expires_at
-    if expires and expires - REFRESH_MARGIN > timezone.now():
+    if _fresh(athlete):
         return athlete.garmin_access_token
-    try:
-        data = _token_request({'grant_type': 'refresh_token', 'refresh_token': athlete.garmin_refresh_token})
-    except GarminAuthLost:
+    from ..models import Athlete
+    # Garmin rotates the refresh token on every use, so two requests refreshing
+    # at once would make the second look revoked. The row lock serializes them.
+    lost = False
+    with transaction.atomic():
+        locked = Athlete.objects.select_for_update().get(pk=athlete.pk)
+        if not _fresh(locked):
+            try:
+                data = _token_request({'grant_type': 'refresh_token', 'refresh_token': locked.garmin_refresh_token})
+            except GarminAuthLost:
+                lost = True
+            else:
+                _store_tokens(locked, data)
+                locked.save(update_fields=['garmin_access_token', 'garmin_refresh_token', 'garmin_token_expires_at'])
+    if lost:
         purge_garmin_data(athlete)
-        raise
-    # Garmin rotates the refresh token on every use, so the new pair is saved at once.
-    _store_tokens(athlete, data)
-    athlete.save(update_fields=['garmin_access_token', 'garmin_refresh_token', 'garmin_token_expires_at'])
+        raise GarminAuthLost('Garmin no longer accepts this connection. Connect Garmin again.')
+    athlete.garmin_access_token = locked.garmin_access_token
+    athlete.garmin_refresh_token = locked.garmin_refresh_token
+    athlete.garmin_token_expires_at = locked.garmin_token_expires_at
     return athlete.garmin_access_token
 
 
@@ -276,7 +293,10 @@ def _call(method, url, token, **kwargs):
         raise GarminError('Garmin is rate limiting requests. Try again in a few minutes.')
     if not response.ok:
         raise GarminError(f'Garmin rejected the request (HTTP {response.status_code}).')
-    return response.json() if response.content else None
+    try:
+        return response.json() if response.content else None
+    except ValueError:
+        raise GarminError('Garmin sent a response we could not read.')
 
 
 def _id_from(data, *keys):
@@ -304,7 +324,8 @@ def send_workout(workout, canonical):
     workout.garmin_workout_id = _id_from(created, 'workoutId', 'id')
     # Saved before scheduling, so a failed schedule can't leave an untracked copy on Garmin.
     workout.save(update_fields=['garmin_workout_id', 'garmin_schedule_id'])
-    scheduled = _call('POST', SCHEDULE_URL, token, json={'workoutId': int(workout.garmin_workout_id),
+    workout_id = workout.garmin_workout_id
+    scheduled = _call('POST', SCHEDULE_URL, token, json={'workoutId': int(workout_id) if workout_id.isdigit() else workout_id,
                                                          'date': workout.scheduled_date.isoformat()})
     workout.garmin_schedule_id = _id_from(scheduled, 'workoutScheduleId', 'scheduleId', 'id')
     workout.save(update_fields=['garmin_schedule_id'])

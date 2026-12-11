@@ -22,7 +22,7 @@ STATE_TTL_SECONDS = 600
 def _return_path(value):
     # Only a same-site path, so the callback can't be used as an open redirect.
     if isinstance(value, str) and value.startswith('/') and not value.startswith('//') and '\\' not in value:
-        return value[:200]
+        return value.split('?')[0].split('#')[0][:200]
     return '/calendar'
 
 

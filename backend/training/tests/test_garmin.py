@@ -132,6 +132,13 @@ class GarminTests(TestCase):
         self.assertEqual([c[:2] for c in calls[:2]], [('DELETE', '/training-api/schedule/777'),
                                                       ('DELETE', '/training-api/workout/555')])
 
+    def test_unreadable_garmin_response_is_a_clean_error(self):
+        self.connect_athlete()
+        bad = reply(200, {}); bad.json.side_effect = ValueError('not json')
+        with patch('training.services.garmin.requests.request', return_value=bad):
+            response = self.client.post(f'/api/workouts/{self.workout.id}/garmin/')
+        self.assertEqual(response.status_code, 502)
+
     def test_send_requires_owner_and_connection(self):
         other = Client(); other.force_login(self.other_user)
         self.assertEqual(other.post(f'/api/workouts/{self.workout.id}/garmin/').status_code, 404)
