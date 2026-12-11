@@ -163,13 +163,15 @@ def upload_fit(request):
         return Response({'detail':'Turn on consent for training and heart-rate data in Profile before importing rides.'},status=403)
     try:
         force=str(request.data.get('force','')).lower() in ('1','true')
-        activity,created=import_activity(athlete,f.read(),f.name,force=force)
+        activity,outcome=import_activity(athlete,f.read(),f.name,force=force)
     except ConsentRequired as e:
         return Response({'detail':str(e)},status=403)
     except FitImportError as e:
         return Response({'detail':str(e)},status=422)
-    return Response({'status':'imported' if created else 'duplicate','activity':ActivitySerializer(activity).data},
-                    status=201 if created else 200)
+    if outcome=='imported':
+        return Response({'status':'imported','activity':ActivitySerializer(activity).data},status=201)
+    # reason: 'same_file' can't be overridden; 'probable' can be, with force.
+    return Response({'status':'duplicate','reason':outcome,'activity':ActivitySerializer(activity).data},status=200)
 
 @api_view(['GET'])
 def strava_status(request):

@@ -102,7 +102,8 @@ def _same_ride(activity, started_at, sport_type):
 
 
 def import_activity(athlete, data, filename, force=False):
-    """Returns (activity, created). A probable duplicate already on file (see
+    """Returns (activity, outcome): 'imported', 'same_file' (this exact file is
+    already imported; never overridable) or 'probable' (see below). A probable duplicate already on file (see
     _same_ride) is returned instead, unless force: the rider has seen which ride
     it matched and chose to import anyway. The exact same file (same SHA-256)
     is never imported twice, forced or not."""
@@ -130,14 +131,14 @@ def import_activity(athlete, data, filename, force=False):
             raise ConsentRequired('Turn on consent for training and heart-rate data in Profile before importing rides.')
         same_file = athlete.activities.filter(source_file_sha256=digest).first()
         if same_file:
-            return same_file, False
+            return same_file, 'same_file'
         if not force:
             nearby = athlete.activities.filter(started_at__range=(started_at - DUPLICATE_WINDOW,
                                                                   started_at + DUPLICATE_WINDOW))
             existing = next((a for a in nearby if _same_ride(a, started_at, sport)), None)
             if existing:
-                return existing, False
-        return _create(athlete, first, started_at, duration, distance_m, sport, filename, digest), True
+                return existing, 'probable'
+        return _create(athlete, first, started_at, duration, distance_m, sport, filename, digest), 'imported'
 
 
 def _create(athlete, first, started_at, duration, distance_m, sport, filename, digest):

@@ -59,7 +59,8 @@ class FitImportTests(TestCase):
         # the rider sees the match and can force the import.
         Activity.objects.create(athlete=self.athlete, name='Strava', started_at=START,
                                 duration_seconds=180, source='strava')
-        self.assertEqual(self.upload(fit_file(total_timer_time=60)).json()['status'], 'duplicate')
+        probable = self.upload(fit_file(total_timer_time=60)).json()
+        self.assertEqual((probable['status'], probable['reason']), ('duplicate', 'probable'))
         forced = self.client.post('/api/fit/upload/', {'file': SimpleUploadedFile('effort.fit', fit_file(total_timer_time=60)),
                                                        'force': 'true'})
         self.assertEqual(forced.status_code, 201)
@@ -127,7 +128,8 @@ class FitImportTests(TestCase):
 
     def test_reuploading_the_same_fit_file_is_a_duplicate(self):
         self.assertEqual(self.upload(fit_file()).status_code, 201)
-        self.assertEqual(self.upload(fit_file()).json()['status'], 'duplicate')
+        again = self.upload(fit_file()).json()
+        self.assertEqual((again['status'], again['reason']), ('duplicate', 'same_file'))
         self.assertEqual(Activity.objects.filter(athlete=self.athlete).count(), 1)
 
     def test_records_are_not_kept_in_memory(self):

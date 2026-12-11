@@ -51,10 +51,13 @@ export default function Today({
    if (result.status === 'imported') {
     setFitUpload({busy: false, ok: true, msg: `Imported "${result.activity.name}" (${day}). It's on your calendar and in Activities.`});
     loadDashboard();
-   } else {
-    // Offer "Import anyway" unless it was already forced (an exact repeat of a file already uploaded).
-    setFitUpload({busy: false, ok: true, duplicateOf: force ? undefined : file,
+   } else if (result.reason === 'probable') {
+    // Only a guess: the rider can import it anyway if it's a different ride.
+    setFitUpload({busy: false, ok: true, duplicateOf: file,
      msg: `This looks like "${result.activity.name}" (${day}), which is already in your activities, so nothing was added.`});
+   } else {
+    setFitUpload({busy: false, ok: true,
+     msg: `You've already imported this file ("${result.activity.name}", ${day}), so nothing was added.`});
    }
   } catch (err) {
    setFitUpload({busy: false, ok: false, msg: err.message});

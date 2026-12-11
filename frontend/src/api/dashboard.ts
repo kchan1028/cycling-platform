@@ -10,7 +10,7 @@ export function getActivities() {
 
 // Imports a recorded ride (.FIT activity file). 201 = imported, 200 = a ride
 // already on file looks like the same one; force imports it anyway.
-export function uploadFitActivity(file: File, force = false): Promise<{status: 'imported' | 'duplicate'; activity: {name: string; started_at: string}}> {
+export function uploadFitActivity(file: File, force = false): Promise<{status: 'imported' | 'duplicate'; reason?: 'same_file' | 'probable'; activity: {name: string; started_at: string}}> {
  const body = new FormData();
  body.append('file', file);
  if (force) body.append('force', 'true');
