@@ -37,7 +37,7 @@ class WorkoutSerializer(serializers.ModelSerializer):
         # garmin_* ids are set only by the Garmin send/sync service (training.services.garmin).
         read_only_fields=['athlete', 'completion_confirmed', 'is_draft', 'training_week', 'plan', 'completed_activity',
                           'garmin_workout_id', 'garmin_schedule_id', 'garmin_out_of_date',
-                          'wahoo_plan_id', 'wahoo_workout_id']
+                          'wahoo_plan_id', 'wahoo_workout_id', 'wahoo_scheduled_date']
 
     def validate_structure(self, value):
         return clean_structure(value)

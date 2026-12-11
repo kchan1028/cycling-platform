@@ -9,6 +9,7 @@ export const PROVIDERS: Record<Provider, {
  sent: string;           // after a successful send
  scheduledFor: string;   // "<scheduledFor> Sat 12 Dec"
  confirmDisconnect: string;
+ outOfDate: string;      // when the copy there no longer matches this workout
 }> = {
  garmin: {
   name: 'Garmin',
@@ -18,6 +19,7 @@ export const PROVIDERS: Record<Provider, {
   sent: 'Sent. Your watch or Edge gets it on its next sync with Garmin Connect.',
   scheduledFor: 'On your Garmin Connect calendar for',
   confirmDisconnect: 'Disconnect Garmin? Workouts already on your Garmin calendar stay there.',
+  outOfDate: 'Garmin Connect may not match this workout: the last update didn’t reach Garmin. Send it again.',
  },
  wahoo: {
   name: 'Wahoo',
@@ -27,6 +29,7 @@ export const PROVIDERS: Record<Provider, {
   sent: 'Sent. Your ELEMNT shows it from its date to six days ahead, once it syncs.',
   scheduledFor: 'Scheduled in your Wahoo account for',
   confirmDisconnect: 'Disconnect Wahoo? Workouts already in your Wahoo account stay there.',
+  outOfDate: 'This workout moved after it was sent to Wahoo. Send it again to update your ELEMNT.',
  },
 };
 

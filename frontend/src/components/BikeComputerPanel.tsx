@@ -99,7 +99,7 @@ export default function BikeComputerPanel({workoutId, onEdit}: {workoutId: numbe
     </button>
     {platform.out_of_date ? (
      <p style={{flexBasis:'100%', color:'#ffb84d', fontSize:'12px', margin:0, display:'flex', alignItems:'center', gap:'4px'}}>
-      <AlertTriangle size={14}/> {meta.name} may not match this workout: the last update didn’t reach {meta.name}. Send it again.
+      <AlertTriangle size={14}/> {meta.outOfDate}
      </p>
     ) : platform.sent && platform.scheduled_date && (
      <p style={{flexBasis:'100%', color:'#9cff78', fontSize:'12px', margin:0, display:'flex', alignItems:'center', gap:'4px'}}>

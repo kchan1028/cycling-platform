@@ -186,12 +186,56 @@ class WahooTests(TestCase):
     def test_disconnect_revokes_and_clears_links(self):
         self.connect_athlete()
         Workout.objects.filter(pk=self.workout.pk).update(wahoo_plan_id='31', wahoo_workout_id='41')
-        with patch('training.services.wahoo.requests.delete') as delete:
-            self.client.post('/api/wahoo/disconnect/')
-        self.assertEqual(delete.call_args.args[0], wahoo.PERMISSIONS_URL)
+        with self.fake_wahoo():
+            self.assertEqual(self.client.post('/api/wahoo/disconnect/').status_code, 200)
+        self.assertEqual(self.calls[0][:2], ('DELETE', '/v1/permissions'))
         self.athlete.refresh_from_db(); self.workout.refresh_from_db()
         self.assertIsNone(self.athlete.wahoo_access_token)
         self.assertEqual(self.workout.wahoo_plan_id, '')
+
+    def test_disconnect_keeps_the_connection_when_wahoo_cant_be_reached(self):
+        self.connect_athlete()
+        with patch('training.services.wahoo.requests.request', side_effect=wahoo.requests.ConnectionError('down')):
+            self.assertEqual(self.client.post('/api/wahoo/disconnect/').status_code, 502)
+        self.athlete.refresh_from_db()
+        self.assertEqual(self.athlete.wahoo_access_token, 'access')
+
+    def test_disconnect_refreshes_an_expired_token_before_revoking(self):
+        self.connect_athlete(expires_in=timedelta(minutes=-1))
+        with patch('training.services.wahoo.requests.post', return_value=reply(200, {
+                'access_token': 'fresh', 'refresh_token': 'r2', 'expires_in': 7200})), self.fake_wahoo() as request:
+            self.client.post('/api/wahoo/disconnect/')
+        self.assertEqual(request.call_args.kwargs['headers']['Authorization'], 'Bearer fresh')
+
+    def test_rejected_access_during_a_send_disconnects(self):
+        self.connect_athlete()
+        with patch('training.services.wahoo.requests.request', return_value=reply(401, {})):
+            response = self.client.post(f'/api/workouts/{self.workout.id}/wahoo/')
+        self.assertEqual(response.json()['code'], 'wahoo_not_connected')
+        self.athlete.refresh_from_db()
+        self.assertIsNone(self.athlete.wahoo_access_token)
+
+    def test_failed_schedule_keeps_the_uploaded_plan_tracked(self):
+        self.connect_athlete()
+
+        def fake(method, url, **kwargs):
+            if url == wahoo.WORKOUTS_URL:
+                return reply(500, {})
+            return reply(200, {'id': 31})
+
+        with patch('training.services.wahoo.requests.request', side_effect=fake):
+            self.assertEqual(self.client.post(f'/api/workouts/{self.workout.id}/wahoo/').status_code, 502)
+        self.workout.refresh_from_db()
+        self.assertEqual((self.workout.wahoo_plan_id, self.workout.wahoo_workout_id), ('31', ''))
+
+    def test_panel_shows_the_date_sent_and_flags_a_later_move(self):
+        self.connect_athlete()
+        with self.fake_wahoo():
+            self.client.post(f'/api/workouts/{self.workout.id}/wahoo/')
+        Workout.objects.filter(pk=self.workout.pk).update(scheduled_date=date(2026, 12, 16))
+        info = self.client.get(f'/api/workouts/{self.workout.id}/device/').json()
+        platform = next(p for p in info['platforms'] if p['key'] == 'wahoo')
+        self.assertEqual((platform['scheduled_date'], platform['out_of_date']), ('2026-12-14', True))
 
     def test_device_info_offers_wahoo_only_when_configured(self):
         keys = [p['key'] for p in self.client.get(f'/api/workouts/{self.workout.id}/device/').json()['platforms']]

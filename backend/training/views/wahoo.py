@@ -61,7 +61,9 @@ def wahoo_callback(request):
 @api_view(['POST'])
 def wahoo_disconnect(request):
     athlete = current_athlete(request)
-    wahoo.deauthorize(athlete)
+    if wahoo.deauthorize(athlete) == 'failed':
+        return Response({'detail': 'Couldn’t reach Wahoo to revoke our access, so Wahoo is still connected. '
+                                   'Try again in a moment.'}, status=502)
     wahoo.purge_wahoo_data(athlete)
     return Response({'status': 'disconnected'})
 

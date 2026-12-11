@@ -153,6 +153,8 @@ class Workout(models.Model):
     # Ids of the copy last sent to Wahoo (plan + the workout that schedules it), so a resend replaces it.
     wahoo_plan_id=models.CharField(max_length=64,blank=True,default='')
     wahoo_workout_id=models.CharField(max_length=64,blank=True,default='')
+    # The date that copy is scheduled for on Wahoo (it doesn't follow later moves here).
+    wahoo_scheduled_date=models.DateField(null=True,blank=True)
     # Planned vs completed: the Strava activity that fulfilled this session.
     completed_activity=models.ForeignKey(Activity,on_delete=models.SET_NULL,null=True,blank=True,related_name='planned_workouts')
 

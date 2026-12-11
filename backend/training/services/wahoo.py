@@ -154,19 +154,35 @@ def valid_token(athlete):
 
 
 def deauthorize(athlete):
-    """Revokes our access on Wahoo's side. Best effort: local data is removed
-    regardless."""
+    """Revokes our access on Wahoo's side, with a fresh token. Returns 'revoked'
+    (or 'unchanged' if Wahoo wasn't connected or already refused our grant) or
+    'failed' when Wahoo couldn't be reached: a disconnect then keeps the
+    credentials so the rider can retry, while account deletion goes ahead."""
     if not is_connected(athlete):
-        return
+        return 'unchanged'
     try:
-        requests.delete(PERMISSIONS_URL, headers={'Authorization': f'Bearer {athlete.wahoo_access_token}'},
-                        timeout=TIMEOUT)
-    except requests.RequestException:
-        pass
+        _call('DELETE', PERMISSIONS_URL, valid_token(athlete))
+    except WahooAuthLost:
+        return 'unchanged'   # the grant is already gone on Wahoo's side
+    except (WahooError, requests.RequestException):
+        return 'failed'
+    return 'revoked'
 
 
 def _clear_links(athlete):
-    athlete.workouts.exclude(wahoo_plan_id='').update(wahoo_plan_id='', wahoo_workout_id='')
+    athlete.workouts.exclude(wahoo_plan_id='', wahoo_workout_id='') \
+        .update(wahoo_plan_id='', wahoo_workout_id='', wahoo_scheduled_date=None)
+
+
+def _disconnect_if_current(athlete, rejected_token):
+    """After a 401 on an API call: disconnects, unless the rider reconnected
+    meanwhile (the rejected token is no longer the one on file). Checked and
+    done under the athlete row lock."""
+    from ..models import Athlete
+    with transaction.atomic():
+        current = Athlete.objects.select_for_update().filter(pk=athlete.pk).first()
+        if current is not None and current.wahoo_access_token == rejected_token:
+            purge_wahoo_data(current)
 
 
 def purge_wahoo_data(athlete):
@@ -288,44 +304,63 @@ def _remove(token, plan_id, workout_id):
 
 
 def send_workout(workout, canonical):
-    """Uploads the plan and schedules it on the workout's date. A workout sent
-    before is replaced, so resending after an edit leaves no stale copy. Ids
-    are saved as soon as Wahoo issues them. Uses the workout row lock so two
-    sends of the same workout run one after the other."""
-    from ..models import Workout
+    """Uploads the plan and schedules it on the workout's date; returns that
+    date. A workout sent before is replaced, so resending after an edit leaves
+    no stale copy.
+
+    The whole replacement runs with the athlete row, then the workout row,
+    locked, so two sends of the same workout run one after the other. Ids are
+    recorded as Wahoo issues them and whatever state was reached is saved even
+    when a call fails, then the error is raised. A 401 disconnects Wahoo."""
+    from ..models import Athlete, Workout
     athlete = workout.athlete
     # Outside the transaction below: a refused refresh disconnects Wahoo, and
     # that must not be rolled back with it.
     token = valid_token(athlete)
+    error, lost = None, False
     with transaction.atomic():
+        Athlete.objects.select_for_update().filter(pk=athlete.pk).first()
         locked = Workout.objects.select_for_update().get(pk=workout.pk)
-        _remove(token, locked.wahoo_plan_id, locked.wahoo_workout_id)
-        locked.wahoo_plan_id = locked.wahoo_workout_id = ''
-        locked.save(update_fields=['wahoo_plan_id', 'wahoo_workout_id'])
-    plan_json = json.dumps(build_plan(canonical, athlete)).encode()
-    stamp = timezone.now()
-    plan = _call('POST', PLANS_URL, token, data={
-        'plan[file]': 'data:application/json;base64,' + base64.b64encode(plan_json).decode(),
-        'plan[filename]': 'plan.json',
-        # Unique per upload; Wahoo uses it to tell plans apart.
-        'plan[external_id]': f'surgeiq-{workout.pk}-{int(stamp.timestamp())}',
-        'plan[provider_updated_at]': stamp.isoformat(),
-    })
-    Workout.objects.filter(pk=workout.pk).update(wahoo_plan_id=_id(plan))
-    # Midday UTC keeps the scheduled day the same for riders in almost every timezone.
-    starts = datetime.combine(locked.scheduled_date, time(12, 0), tzinfo=dt_timezone.utc)
-    scheduled = _call('POST', WORKOUTS_URL, token, data={
-        'workout[name]': locked.name[:100],
-        'workout[workout_token]': f'surgeiq-{workout.pk}-{int(stamp.timestamp())}',
-        'workout[workout_type_id]': WORKOUT_TYPE_BIKING,
-        'workout[starts]': starts.isoformat(),
-        'workout[minutes]': max(1, locked.duration_minutes or 1),
-        'workout[plan_id]': _id(plan),
-    })
-    Workout.objects.filter(pk=workout.pk).update(wahoo_workout_id=_id(scheduled))
-    workout.wahoo_plan_id, workout.wahoo_workout_id = _id(plan), _id(scheduled)
-    workout.scheduled_date = locked.scheduled_date
-    return locked.scheduled_date
+        try:
+            _remove(token, locked.wahoo_plan_id, locked.wahoo_workout_id)
+            locked.wahoo_plan_id = locked.wahoo_workout_id = ''
+            locked.wahoo_scheduled_date = None
+            plan_json = json.dumps(build_plan(canonical, athlete)).encode()
+            stamp = timezone.now()
+            plan = _call('POST', PLANS_URL, token, data={
+                'plan[file]': 'data:application/json;base64,' + base64.b64encode(plan_json).decode(),
+                'plan[filename]': 'plan.json',
+                # Unique per upload; Wahoo uses it to tell plans apart.
+                'plan[external_id]': f'surgeiq-{workout.pk}-{int(stamp.timestamp())}',
+                'plan[provider_updated_at]': stamp.isoformat(),
+            })
+            locked.wahoo_plan_id = _id(plan)
+            # Midday UTC keeps the scheduled day the same for riders in almost every timezone.
+            starts = datetime.combine(locked.scheduled_date, time(12, 0), tzinfo=dt_timezone.utc)
+            scheduled = _call('POST', WORKOUTS_URL, token, data={
+                'workout[name]': locked.name[:100],
+                'workout[workout_token]': f'surgeiq-{workout.pk}-{int(stamp.timestamp())}',
+                'workout[workout_type_id]': WORKOUT_TYPE_BIKING,
+                'workout[starts]': starts.isoformat(),
+                'workout[minutes]': max(1, locked.duration_minutes or 1),
+                'workout[plan_id]': locked.wahoo_plan_id,
+            })
+            locked.wahoo_workout_id = _id(scheduled)
+            locked.wahoo_scheduled_date = locked.scheduled_date
+        except WahooAuthLost:
+            lost = True   # disconnect below, outside this transaction
+        except (WahooError, requests.RequestException) as exc:
+            error = exc
+        if not lost:
+            locked.save(update_fields=['wahoo_plan_id', 'wahoo_workout_id', 'wahoo_scheduled_date'])
+    if lost:
+        _disconnect_if_current(athlete, token)
+        raise WahooAuthLost('Wahoo no longer accepts this connection. Connect Wahoo again.')
+    workout.wahoo_plan_id, workout.wahoo_workout_id = locked.wahoo_plan_id, locked.wahoo_workout_id
+    workout.wahoo_scheduled_date = locked.wahoo_scheduled_date
+    if error:
+        raise error
+    return locked.wahoo_scheduled_date
 
 
 def remove_workout(athlete, plan_id, workout_id):
@@ -333,8 +368,14 @@ def remove_workout(athlete, plan_id, workout_id):
     returns 'removed', 'unchanged' (nothing sent or not connected) or 'failed'."""
     if not (plan_id or workout_id) or not is_connected(athlete):
         return 'unchanged'
+    token = None
     try:
-        _remove(valid_token(athlete), plan_id, workout_id)
+        token = valid_token(athlete)
+        _remove(token, plan_id, workout_id)
+    except WahooAuthLost:
+        if token is not None:
+            _disconnect_if_current(athlete, token)
+        return 'failed'
     except (WahooError, requests.RequestException):
         return 'failed'
     return 'removed'
