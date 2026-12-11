@@ -31,6 +31,12 @@ function Summary({week}: {week: TrainingWeek}) {
  return (
   <section className="wk-summary" aria-label="This week at a glance">
    <div className="wk-stat wk-goal"><span>Goal</span><strong>{week.analysis.objective_label}</strong></div>
+   {week.analysis.season && (
+    <div className="wk-stat" title={`This week aims to ${week.analysis.season.purpose}.`}>
+     <span>Season</span><strong>{week.analysis.season.label} block</strong>
+     <small>{week.analysis.season.weeks_to_race === 0 ? 'race week' : `${week.analysis.season.weeks_to_race} wk to A race`}</small>
+    </div>
+   )}
    <div className="wk-stat"><span>Planned cycling</span><strong>{formatMinutes(t.ride_minutes)}</strong><small>{t.ride_days} riding days</small></div>
    <div className="wk-stat"><span>Hard sessions</span><strong>{t.hard_sessions}</strong></div>
    <div className="wk-stat"><span>Long ride</span><strong>{longDay || '—'}</strong>{long && <small>{formatMinutes(long.minutes)}</small>}</div>

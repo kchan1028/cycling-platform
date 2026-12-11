@@ -5,6 +5,7 @@ from datetime import timedelta
 
 from . import sessions as lib
 from .state import fmt_hours, pct_change
+from . import season
 from .types import LoadCheck, PlannedSession, TrainingWeekPlan
 
 DAY = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday']
@@ -81,6 +82,11 @@ def choose_objective(state):
         if a['intensity'].value == 'high':
             reason += ' Recent riding was already mostly hard, so the extra riding this week is easy.'
         return 'rebuild_consistency', reason + " The aim is regular riding at about last week's volume, not more intensity."
+    block = season.block_for(f['race_in_days'])
+    if block:
+        weeks = f"{block.weeks_to_race} week{'s' if block.weeks_to_race != 1 else ''}"
+        return block.objective, (f"{block.label} block: {weeks} to your A race, so this week aims to "
+                                 f"{block.purpose}.")
     if a['intensity'].value == 'insufficient':
         return 'resume_intensity', f"Consistency is {a['consistency'].value} but {a['intensity'].detail}"
     if a['endurance'].value == 'low':
