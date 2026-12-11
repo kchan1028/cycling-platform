@@ -28,8 +28,8 @@ RECOVERY_MINUTES = 30
 MAX_MID_MINUTES = 90
 
 
-# Floor for the generated part of a week when the rider's own rides already
-# cover most of the target, so the planner still has something to lay out.
+# Below this, what's left of the weekly target after the rider's own rides
+# isn't worth a generated ride.
 MIN_GENERATED_MINUTES = 60
 
 
@@ -422,7 +422,13 @@ def build_plan(state, prefs=None, fixed=None):
     if fixed:
         prefs = {**prefs, 'rest_days': sorted(set(prefs.get('rest_days') or []) | set(fixed)),
                  'ride_days': [d for d in (prefs.get('ride_days') or []) if d not in fixed]}
-        target = max(MIN_GENERATED_MINUTES, target - sum(fixed.values()))
+        remaining = target - sum(fixed.values())
+        if remaining < MIN_GENERATED_MINUTES:
+            # The rider's own rides already cover the week (or leave less than a
+            # session's worth): plan no further rides.
+            prefs = {**prefs, 'rest_days': list(range(7)), 'ride_days': []}
+            remaining = 0
+        target = remaining
     roles = layout(state, objective, prefs, target)
     allocation = allocate(roles, target, state, objective, ctx)
     days = {d: state.as_of + timedelta(days=d) for d in range(7)}

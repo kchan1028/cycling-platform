@@ -103,12 +103,16 @@ def _fixed_rides(manual):
     return fixed
 
 
+def _kept(manual):
+    return [{'date': w.scheduled_date.isoformat(), 'title': w.name, 'minutes': w.duration_minutes}
+            for w in manual if w.workout_type not in ('Rest', 'Strength')]
+
+
 def generate(athlete, week_start, prefs=None, review=None, save=True):
     prefs = last_preferences(athlete) if prefs is None else prefs
     manual = list(manual_workouts(athlete, week_start))
     plan = planner.build_plan(athlete_state(athlete, week_start), prefs, fixed=_fixed_rides(manual))
-    plan.kept = [{'date': w.scheduled_date.isoformat(), 'title': w.name, 'minutes': w.duration_minutes}
-                 for w in manual if w.workout_type not in ('Rest', 'Strength')]
+    plan.kept = _kept(manual)
     if review:
         plan = planner.apply_review(plan, review)
     week = save_plan(athlete, plan, prefs, reviewed=bool(review), review_note=(review or {}).get('note', '')) if save else None
@@ -357,6 +361,11 @@ def week_payload(week, today=None):
         days.append({'date': day.isoformat(), 'weekday': DAY[offset],
                      'sessions': [s for s in sessions if s['date'] == day.isoformat()]})
     analysis = {k: v for k, v in week.analysis.items() if k not in ('facts', 'load_checks')}
+    # The rider's own rides as they are now; if they changed since the week was
+    # generated, the plan around them may no longer fit.
+    kept_now = _kept([w for w in workouts if w.training_week_id is None])
+    analysis['kept_scheduled'] = kept_now
+    analysis['schedule_changed'] = kept_now != week.analysis.get('kept_scheduled', [])
     return {
         'id': week.id, 'week_start': week.week_start.isoformat(),
         'week_end': (week.week_start + timedelta(days=6)).isoformat(),

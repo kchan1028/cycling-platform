@@ -45,8 +45,24 @@ class ThisWeekManualWorkoutTests(WeekApiTests):
         baseline = self.generate()['analysis']['target_minutes']
         Workout.objects.filter(training_week__isnull=False).delete()
         self.manual(3, minutes=90)
-        with_own = self.generate()['analysis']['target_minutes']
-        self.assertEqual(with_own, max(60, baseline - 90))
+        self.assertEqual(self.generate()['analysis']['target_minutes'], baseline - 90)
+
+    def test_no_extra_rides_when_own_rides_cover_the_target(self):
+        baseline = self.generate()['analysis']['target_minutes']
+        Workout.objects.filter(training_week__isnull=False).delete()
+        self.manual(2, minutes=baseline)
+        week = self.generate()
+        generated_rides = [s for day in week['days'] for s in day['sessions']
+                           if s['source'] == 'generated' and s['workout_type'] not in ('Rest', 'Strength')]
+        self.assertEqual((generated_rides, week['analysis']['target_minutes']), ([], 0))
+
+    def test_note_follows_calendar_changes_after_generation(self):
+        own = self.manual(2)
+        self.assertFalse(self.generate()['analysis']['schedule_changed'])
+        Workout.objects.filter(pk=own.pk).update(scheduled_date=d(4))
+        week = self.client.get('/api/training-week/', {'start': WEEK.isoformat()}).json()['week']
+        self.assertTrue(week['analysis']['schedule_changed'])
+        self.assertEqual(week['analysis']['kept_scheduled'][0]['date'], d(4).isoformat())
 
     def test_rebuilding_keeps_own_workouts(self):
         own = self.manual(2)

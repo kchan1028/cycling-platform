@@ -45,7 +45,9 @@ function CoachNotes({week}: {week: TrainingWeek}) {
  return (
   <section className="wk-box">
    <h2>Coach’s notes <Source source="coach"/></h2>
-   {kept.length > 0 && (
+   {week.analysis.schedule_changed ? (
+    <p style={{color:'#ffb84d'}}><strong>Your Calendar workouts changed</strong> since this week was generated. Rebuild to plan the other days around them.</p>
+   ) : kept.length > 0 && (
     <p><strong>Built around your workouts.</strong> {kept.map(k => `${k.title} (${shortDate(k.date)}, ${formatMinutes(k.minutes)})`).join('; ')}: no other ride was planned on those days, and their time counts toward this week’s target.</p>
    )}
    <p><strong>Objective.</strong> {n.objective}</p>
