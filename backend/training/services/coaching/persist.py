@@ -141,12 +141,13 @@ def save_plan(athlete, plan, prefs, reviewed=False, review_note=''):
         # Locked, so a Garmin replacement running at the same time finishes first
         # and its current ids are the ones removed.
         replaced = list(week.sessions.filter(completed_activity__isnull=True).select_for_update())
-        sent = [(w.garmin_workout_id, w.garmin_schedule_id) for w in replaced if w.garmin_workout_id]
+        # Their Garmin copies are queued in this transaction (so the ids can't be
+        # lost) and removed once the new week is saved; failures stay queued.
+        for w in replaced:
+            garmin.queue_removal(athlete, w.garmin_workout_id, w.garmin_schedule_id)
         Workout.objects.filter(pk__in=[w.pk for w in replaced]).delete()
-        # Copies already on Garmin go once the new week is saved; a failed
-        # removal is queued for retry (garmin.remove_from_garmin).
-        for ids in sent:
-            transaction.on_commit(lambda ids=ids: garmin.remove_from_garmin(athlete, *ids))
+        if any(w.garmin_workout_id for w in replaced):
+            transaction.on_commit(lambda: garmin.flush_removals(athlete))
         done = {(w.scheduled_date, w.workout_type == 'Strength') for w in week.sessions.all()}
         for session in plan.sessions:
             if (session.day, session.session_type == 'strength') in done:
@@ -226,7 +227,10 @@ def adjust(workout, action, value=None):
                              {**lib.guidance(session_type, ctx), 'summary': summary_line}, params, structure)
     workout.notes = _notes(session)
     workout.plan = {**_plan_json(session, edited=True), 'original': original}
-    workout.save()
+    # Only the edited fields: a full save could write stale Garmin ids over a
+    # concurrent send's (garmin._replace_copy owns those).
+    workout.save(update_fields=['structure', 'name', 'workout_type', 'duration_minutes', 'target_intensity',
+                                'notes', 'plan'])
     garmin.sync_change(workout)
     return workout
 

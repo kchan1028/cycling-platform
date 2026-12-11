@@ -381,3 +381,37 @@ class GarminKeepInSyncTests(TestCase):
         with patch('training.services.garmin.requests.delete'):
             self.client.post('/api/garmin/disconnect/')
         self.assertFalse(PendingGarminDeletion.objects.exists())
+
+    # ------------------------------------------------------ concurrency
+
+    def test_edit_saved_with_a_stale_instance_keeps_the_current_garmin_ids(self):
+        from training.views import WorkoutViewSet
+        stale = Workout.objects.get(pk=self.workout.pk)          # loaded before a send commits
+        Workout.objects.filter(pk=self.workout.pk).update(garmin_workout_id='600', garmin_schedule_id='700')
+        with patch.object(WorkoutViewSet, 'get_object', return_value=stale), self.fake_garmin():
+            self.patch_workout({'status': 'completed'})
+        self.workout.refresh_from_db()
+        self.assertEqual((self.workout.garmin_workout_id, self.workout.garmin_schedule_id), ('600', '700'))
+
+    def test_removal_is_recorded_with_the_delete_even_if_the_worker_dies(self):
+        from training.models import PendingGarminDeletion
+        with patch('training.services.garmin.flush_removals', side_effect=RuntimeError('worker died')):
+            with self.assertRaises(RuntimeError):
+                garmin.delete_workout(self.workout)
+        self.assertFalse(Workout.objects.filter(pk=self.workout.pk).exists())
+        self.assertEqual(list(PendingGarminDeletion.objects.values_list('garmin_workout_id', flat=True)), ['555'])
+
+    def test_sending_a_workout_deleted_meanwhile_is_handled(self):
+        stale = Workout.objects.get(pk=self.workout.pk)
+        Workout.objects.filter(pk=self.workout.pk).delete()
+        with self.fake_garmin():
+            self.assertEqual(garmin.sync_change(stale), 'unchanged')
+            with self.assertRaises(garmin.WorkoutGone):
+                garmin.send_workout(stale)
+
+    def test_rejected_access_during_queued_cleanup_disconnects(self):
+        from training.models import PendingGarminDeletion
+        PendingGarminDeletion.objects.create(athlete=self.athlete, garmin_workout_id='555')
+        with patch('training.services.garmin.requests.request', return_value=reply(401, {})):
+            status = self.client.get('/api/garmin/status/').json()
+        self.assertEqual((status['connected'], status['pending_removals']), (False, 0))

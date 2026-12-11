@@ -4,6 +4,7 @@ from datetime import datetime, timezone
 
 from django.conf import settings
 from django.core.cache import cache
+from django.db import transaction
 from django.http import HttpResponse, HttpResponseRedirect
 from django.utils import timezone as django_timezone
 from rest_framework.decorators import api_view, permission_classes
@@ -77,8 +78,14 @@ class WorkoutViewSet(OwnedViewSet):
         extra = {}
         if 'status' in serializer.validated_data:
             extra['completion_confirmed'] = serializer.validated_data['status'] == 'completed'
-        before = garmin_service.garmin_snapshot(serializer.instance)
-        workout = serializer.save(athlete=current_athlete(self.request), **extra)
+        with transaction.atomic():
+            # Locked and refreshed, so this save can't write stale Garmin ids over
+            # ones a concurrent send just committed.
+            locked = Workout.objects.select_for_update().get(pk=serializer.instance.pk)
+            for field in garmin_service.GARMIN_FIELDS:
+                setattr(serializer.instance, field, getattr(locked, field))
+            before = garmin_service.garmin_snapshot(locked)
+            workout = serializer.save(athlete=current_athlete(self.request), **extra)
         # A copy already on Garmin is replaced (or removed) when what it shows changed.
         self.garmin_sync = (garmin_service.sync_change(workout) if garmin_service.needs_sync(workout, before)
                             else 'unchanged')

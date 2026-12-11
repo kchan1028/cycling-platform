@@ -33,14 +33,11 @@ def _back(path, outcome):
 @api_view(['GET'])
 def garmin_status(request):
     athlete = current_athlete(request)
+    # Removals that failed earlier are retried whenever the dashboard checks in;
+    # a rejected grant disconnects Garmin here.
+    if athlete:
+        garmin.flush_removals(athlete)
     connected = garmin.is_connected(athlete)
-    if connected and athlete.pending_garmin_deletions.exists():
-        # Removals that failed earlier are retried whenever the dashboard checks in.
-        try:
-            garmin.retry_pending_deletions(athlete, garmin.valid_token(athlete))
-        except (garmin.GarminError, requests.RequestException):
-            pass
-        connected = garmin.is_connected(athlete)
     return Response({'configured': garmin.is_configured(), 'connected': connected,
                      'pending_removals': athlete.pending_garmin_deletions.count() if athlete else 0})
 
@@ -99,6 +96,8 @@ def send_workout_to_garmin(request, workout_id):
                                    'This workout can’t be sent to Garmin.', 'issues': issues}, status=422)
     try:
         garmin.send_workout(workout)
+    except garmin.WorkoutGone:
+        return Response({'detail': 'Workout not found'}, status=404)
     except garmin.GarminAuthLost as err:
         return Response({'detail': str(err), 'code': 'garmin_not_connected'}, status=409)
     except garmin.GarminError as err:

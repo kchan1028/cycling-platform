@@ -87,9 +87,10 @@ class Activity(models.Model):
 
 
 class PendingGarminDeletion(models.Model):
-    """A copy on Garmin Connect whose workout was deleted here but couldn't be
-    removed from Garmin at the time. Retried on the rider's next Garmin action
-    (training.services.garmin.retry_pending_deletions)."""
+    """A copy on Garmin Connect whose workout was deleted here. Queued in the
+    same transaction as the delete, removed right after, and kept for retry
+    on the rider's next Garmin action if that fails
+    (training.services.garmin.flush_removals)."""
     athlete=models.ForeignKey(Athlete,on_delete=models.CASCADE,related_name='pending_garmin_deletions')
     garmin_workout_id=models.CharField(max_length=64)
     garmin_schedule_id=models.CharField(max_length=64,blank=True,default='')
