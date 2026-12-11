@@ -28,7 +28,7 @@ export const PROVIDERS: Record<Provider, {
   connectedNote: 'Wahoo is connected. Open a workout in your calendar and choose Send to Wahoo.',
   sent: 'Sent. Your ELEMNT shows it from its date to six days ahead, once it syncs.',
   scheduledFor: 'Scheduled in your Wahoo account for',
-  confirmDisconnect: 'Disconnect Wahoo? Workouts already in your Wahoo account stay there.',
+  confirmDisconnect: 'Disconnect Wahoo? Imported Wahoo rides will be removed from SurgeIQ Lab. Workouts already in your Wahoo account stay there.',
   outOfDate: 'This workout moved after it was sent to Wahoo. Send it again to update your ELEMNT.',
  },
 };

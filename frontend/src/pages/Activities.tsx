@@ -2,13 +2,15 @@ import type {Ride, Workout} from '../types/types';
 import React, {useState} from 'react';
 import {Activity, Filter, Heart, RefreshCw, Zap} from 'lucide-react';
 import RideDetailModal from '../components/RideDetailModal';
+import DeviceConnection from '../components/DeviceConnection';
 
 interface StravaStatus {connected: boolean; loading: boolean; syncing: boolean; msg: string}
 
-export default function Activities({activities, workouts, onRideMatch, strava, onConnectStrava, onSyncStrava, onDisconnectStrava}: {
+export default function Activities({activities, workouts, onRideMatch, onActivitiesChange, strava, onConnectStrava, onSyncStrava, onDisconnectStrava}: {
  activities: Ride[];
  workouts: Workout[];
  onRideMatch: (rideId: number, workoutId: number | null) => Promise<void>;
+ onActivitiesChange: () => void;
  strava: StravaStatus;
  onConnectStrava: () => void;
  onSyncStrava: () => void;
@@ -18,11 +20,14 @@ export default function Activities({activities, workouts, onRideMatch, strava, o
  const [selectedActivityId, setSelectedActivityId] = useState<number | null>(null);
  const selectedActivity = activities.find(ride => ride.id === selectedActivityId);
 
- const filteredActivities = filterSource === 'all'
+ const hasWahooRides = activities.some(ride => ride.source === 'wahoo');
+ const activeFilter = filterSource === 'wahoo' && !hasWahooRides ? 'all' : filterSource;
+ const filteredActivities = activeFilter === 'all'
   ? activities
-  : activities.filter(a => a.source.toLowerCase() === filterSource.toLowerCase());
+  : activities.filter(a => a.source.toLowerCase() === activeFilter);
 
  const totalDist = activities.reduce((acc, a) => acc + (a.distance_km || 0), 0);
+ const sources = [strava.connected ? 'Strava' : '', hasWahooRides ? 'Wahoo' : '', 'FIT'].filter(Boolean).join(' + ');
  const totalTSS = activities.reduce((acc, a) => acc + (a.training_load || 0), 0);
 
  return (
@@ -31,7 +36,7 @@ export default function Activities({activities, workouts, onRideMatch, strava, o
     <div>
      <span className="kicker">Rides & Workouts</span>
      <h1>Activities Page</h1>
-     <p>View, filter, and manage all your synced activities from Strava and FIT uploads.</p>
+     <p>View and filter your imported activities.</p>
     </div>
     <div style={{display:'flex', gap:'10px', alignItems:'center'}}>
      {strava.connected ? (
@@ -51,21 +56,28 @@ export default function Activities({activities, workouts, onRideMatch, strava, o
 
    {strava.msg && <p style={{color:'#9cff78', fontSize:'14px', margin:'16px 0 0'}}>{strava.msg}</p>}
 
+   <DeviceConnection provider="wahoo" showRideImport onActivitiesChange={onActivitiesChange}/>
+
    <section className="stats" style={{margin:'25px 0'}}>
     <Card label="Total Rides" value={activities.length} sub="Synced activities"/>
     <Card label="Total Distance" value={`${Math.round(totalDist)} km`} sub="Cumulative distance"/>
     <Card label="Total Load" value={`${Math.round(totalTSS)} TSS`} sub="Cumulative load"/>
-    <Card label="Sources" value={strava.connected ? "Strava + FIT" : "FIT only"} sub="Connected integrations"/>
+    <Card label="Sources" value={sources === 'FIT' ? 'FIT only' : sources} sub="Connected integrations"/>
    </section>
 
    <section style={{background:'#121823', border:'1px solid #202837', borderRadius:'17px', padding:'25px'}}>
     <div style={{display:'flex', justifyContent:'space-between', alignItems:'center', marginBottom:'20px', flexWrap:'wrap', gap:'15px'}}>
      <h3 style={{margin:0, fontSize:'22px'}}>Activity Log ({filteredActivities.length})</h3>
-     <div style={{display:'flex', gap:'10px', alignItems:'center'}}>
+     <div style={{display:'flex', flexWrap:'wrap', gap:'10px', alignItems:'center'}}>
       <Filter size={16} style={{color:'#828d9d'}}/>
       <span style={{fontSize:'13px', color:'#828d9d'}}>Filter source:</span>
-      <button onClick={()=>setFilterSource('all')} style={{background:filterSource==='all'?'#1d2636':'#121823', color:filterSource==='all'?'#8ecbff':'#828d9d', border:'1px solid #202837', padding:'6px 12px', borderRadius:'8px', cursor:'pointer', fontSize:'13px'}}>All</button>
+      <button onClick={()=>setFilterSource('all')} style={{background:activeFilter==='all'?'#1d2636':'#121823', color:activeFilter==='all'?'#8ecbff':'#828d9d', border:'1px solid #202837', padding:'6px 12px', borderRadius:'8px', cursor:'pointer', fontSize:'13px'}}>All</button>
       <button onClick={()=>setFilterSource('strava')} style={{background:filterSource==='strava'?'#1d2636':'#121823', color:filterSource==='strava'?'#fc4c02':'#828d9d', border:'1px solid #202837', padding:'6px 12px', borderRadius:'8px', cursor:'pointer', fontSize:'13px'}}>Strava</button>
+      {hasWahooRides && (
+       <button type="button" className="outline" aria-pressed={activeFilter === 'wahoo'} onClick={() => setFilterSource('wahoo')} style={{padding:'6px 12px', fontSize:'13px'}}>
+        Wahoo
+       </button>
+      )}
       <button onClick={()=>setFilterSource('fit')} style={{background:filterSource==='fit'?'#1d2636':'#121823', color:filterSource==='fit'?'#8ecbff':'#828d9d', border:'1px solid #202837', padding:'6px 12px', borderRadius:'8px', cursor:'pointer', fontSize:'13px'}}>FIT File</button>
      </div>
     </div>

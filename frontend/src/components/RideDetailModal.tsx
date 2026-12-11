@@ -62,7 +62,7 @@ export default function RideDetailModal({ride, workouts, onMatch, onClose}: {
    <div ref={dialogRef} className="ride-detail-dialog" role="dialog" aria-modal="true" aria-labelledby="ride-detail-title" tabIndex={-1}>
     <div className="ride-detail-heading">
      <div>
-      <span className="kicker">{ride.source === 'strava' ? 'Strava ride' : 'Ride'}</span>
+      <span className="kicker">{ride.source === 'strava' ? 'Strava ride' : ride.source === 'wahoo' ? 'Wahoo ride' : 'Ride'}</span>
       <h3 id="ride-detail-title" style={{margin:'4px 0 2px', fontSize:'22px', color:'#f5f7fb'}}>{ride.name || `Activity #${ride.id}`}</h3>
       <p style={{margin:0, color:'#828d9d', fontSize:'13px'}}>
        {started.toLocaleDateString(undefined, {weekday: 'long', day: 'numeric', month: 'long'})} at {started.toLocaleTimeString(undefined, {hour: 'numeric', minute: '2-digit'})}

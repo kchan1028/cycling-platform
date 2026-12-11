@@ -75,7 +75,7 @@ class WahooTests(TestCase):
 
     def test_connect_asks_only_for_the_scopes_it_needs_and_binds_to_user(self):
         params = self.start_connect()
-        self.assertEqual(params['scope'], ['user_read plans_write workouts_write'])
+        self.assertEqual(params['scope'], ['user_read plans_write workouts_write workouts_read'])
         self.assertEqual(params['code_challenge_method'], ['S256'])
         verifier = self.client.session['wahoo_oauth']['verifier']
         with patch('training.services.wahoo.requests.post', return_value=reply(200, {

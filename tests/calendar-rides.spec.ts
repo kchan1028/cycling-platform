@@ -1,4 +1,10 @@
+// @covers frontend/src/components/DeviceConnection.tsx
+// @covers frontend/src/components/providers.ts
+// @covers frontend/src/api/deviceExport.ts
+// @covers backend/training/services/wahoo.py
+// @covers backend/training/services/strava.py
 // @covers frontend/src/pages/Activities.tsx
+// @covers frontend/src/pages/Today.tsx
 // @covers frontend/src/hooks/useWorkouts.ts
 // @covers frontend/src/components/rideDetails.css
 // @covers frontend/src/components/RideDetailModal.tsx
@@ -152,6 +158,24 @@ function activityStats(page: Page, name: string) {
 
 function metric(card: Locator, label: string) {
  return card.locator('small', {hasText: new RegExp('^' + label + '$')}).locator('xpath=..').locator('strong');
+}
+
+function sourcesValue(page: Page) {
+ return page.locator('article.card', {has: page.locator('span', {hasText: /^Sources$/})}).locator('strong');
+}
+
+const WAHOO_DISCONNECT_CONFIRM = 'Disconnect Wahoo? Imported Wahoo rides will be removed from SurgeIQ Lab. Workouts already in your Wahoo account stay there.';
+const WAHOO_DISCONNECT_FAILED = 'Couldn’t reach Wahoo to revoke our access, so Wahoo is still connected. Try again in a moment.';
+
+// confirm() blocks the click until the dialog is answered.
+async function answerConfirm(page: Page, click: () => Promise<void>, accept: boolean) {
+ const dialogPromise = page.waitForEvent('dialog');
+ const clickPromise = click();
+ const dialog = await dialogPromise;
+ const message = dialog.message();
+ await (accept ? dialog.accept() : dialog.dismiss());
+ await clickPromise;
+ return message;
 }
 
 test.beforeAll(async () => {
@@ -1197,4 +1221,335 @@ test('links and removes a workout match from Activities @smoke', async ({page}) 
  expect(requests).toEqual([212, null]);
  await expect.poll(() => refreshes.dashboard).toBe(baseline.dashboard + 2);
  await expect(page).toHaveURL(/\/activities$/);
+});
+
+test('imports recent Wahoo rides on Activities and shows them in Calendar @smoke', async ({page}) => {
+ const today = weekDates(FIXED_NOW).today;
+ const activities = [{id: 204, name: 'Strava Coffee Ride', source: 'strava', started_at: atLocal(today, 7, 0),
+  duration_seconds: 1800, distance_km: 10, training_load: 10}];
+ await stubApi(page, activities, []);
+ await page.route('http://localhost:8000/api/wahoo/status/', route =>
+  route.fulfill({json: {configured: true, connected: true}}));
+ let imports = 0;
+ await page.route('http://localhost:8000/api/wahoo/sync/', route => {
+  expect(route.request().method()).toBe('POST');
+  expect(route.request().headers()['x-csrftoken']).toBe('test');
+  imports += 1;
+  activities.push({id: 205, name: 'Wahoo Endurance Ride', source: 'wahoo', started_at: atLocal(today, 15, 0),
+   duration_seconds: 3600, distance_km: 27, training_load: 45});
+  return route.fulfill({json: {imported: 1, duplicates: 1}});
+ });
+
+ await page.clock.setFixedTime(FIXED_NOW);
+ await page.goto(baseURL + '/activities');
+ const importButton = page.getByRole('button', {name: 'Import Wahoo rides'});
+ await importButton.click();
+ await expect(page.getByRole('status')).toHaveText('Imported 1 Wahoo ride. Skipped 1 already in your log.');
+ await expect(sourcesValue(page)).toHaveText('Wahoo + FIT');
+ const wahooFilter = page.getByRole('button', {name: 'Wahoo', exact: true});
+ await expect(wahooFilter).toHaveAttribute('aria-pressed', 'false');
+ await wahooFilter.click();
+ await expect(wahooFilter).toHaveAttribute('aria-pressed', 'true');
+ const ride = page.getByRole('button', {name: 'View ride details: Wahoo Endurance Ride'});
+ await expect(ride).toBeVisible();
+ await expect(page.getByRole('button', {name: 'View ride details: Strava Coffee Ride'})).toHaveCount(0);
+ await ride.click();
+ const dialog = page.getByRole('dialog', {name: 'Wahoo Endurance Ride'});
+ await expect(dialog.getByText('Wahoo ride', {exact: true})).toBeVisible();
+ await dialog.getByRole('button', {name: 'Close'}).click();
+
+ await page.getByRole('link', {name: 'Calendar', exact: true}).click();
+ const calendarRide = page.getByRole('button', {name: 'Ride details: Wahoo Endurance Ride'});
+ await expect(calendarRide).toBeVisible();
+ await expect(calendarRide.locator('small')).toHaveText('Wahoo ride');
+ await expect(page.getByRole('button', {name: 'Ride details: Strava Coffee Ride'}).locator('small')).toHaveText('Strava ride');
+ expect(imports).toBe(1);
+});
+
+test('reports an empty Wahoo import, then imports more than one ride', async ({page}) => {
+ const today = weekDates(FIXED_NOW).today;
+ const activities = [{id: 210, name: 'Strava Coffee Ride', source: 'strava', started_at: atLocal(today, 7, 0),
+  duration_seconds: 1800, distance_km: 10, training_load: 10}];
+ await stubApi(page, activities, []);
+ await page.route('http://localhost:8000/api/strava/status/', route => route.fulfill({json: {connected: true}}));
+ await page.route('http://localhost:8000/api/wahoo/status/', route =>
+  route.fulfill({json: {configured: true, connected: true}}));
+ let releaseHold = () => {};
+ const hold = new Promise<void>(resolve => { releaseHold = resolve; });
+ let step = 0;
+ await page.route('http://localhost:8000/api/wahoo/sync/', async route => {
+  expect(route.request().method()).toBe('POST');
+  expect(route.request().headers()['x-csrftoken']).toBe('test');
+  const current = step;
+  step += 1;
+  if (current === 0) await hold;
+  if (current === 2) {
+   activities.push(
+    {id: 211, name: 'Wahoo Tempo', source: 'wahoo', started_at: atLocal(today, 12, 0),
+     duration_seconds: 2400, distance_km: 20, training_load: 40},
+    {id: 212, name: 'Wahoo Climb', source: 'wahoo', started_at: atLocal(today, 16, 0),
+     duration_seconds: 3000, distance_km: 22, training_load: 55},
+   );
+  }
+  const body = [
+   {imported: 0, duplicates: 0},
+   {imported: 0, duplicates: 2},
+   {imported: 2, duplicates: 0},
+  ][current];
+  await route.fulfill({json: body});
+ });
+
+ await page.clock.setFixedTime(FIXED_NOW);
+ await page.goto(baseURL + '/activities');
+ await expect(sourcesValue(page)).toHaveText('Strava + FIT');
+ await expect(page.getByRole('button', {name: 'Wahoo', exact: true})).toHaveCount(0);
+ try {
+  await page.getByRole('button', {name: 'Import Wahoo rides'}).click();
+  await expect(page.getByRole('button', {name: 'Importing Wahoo rides…'})).toBeDisabled();
+  await expect(page.getByRole('button', {name: 'Disconnect Wahoo'})).toBeDisabled();
+  await expect(page.getByRole('button', {name: 'Reconnect Wahoo'})).toBeDisabled();
+ } finally {
+  releaseHold();
+ }
+ await expect(page.getByRole('status')).toHaveText('No new Wahoo rides.');
+ await expect(page.getByRole('button', {name: 'View ride details: Strava Coffee Ride'})).toBeVisible();
+
+ await page.getByRole('button', {name: 'Import Wahoo rides'}).click();
+ await expect(page.getByRole('status')).toHaveText('No new Wahoo rides. Skipped 2 already in your log.');
+ await expect(page.getByRole('button', {name: 'Wahoo', exact: true})).toHaveCount(0);
+
+ await page.getByRole('button', {name: 'Import Wahoo rides'}).click();
+ await expect(page.getByRole('status')).toHaveText('Imported 2 Wahoo rides.');
+ await expect(sourcesValue(page)).toHaveText('Strava + Wahoo + FIT');
+ await expect(page.getByRole('heading', {name: 'Activity Log (3)'})).toBeVisible();
+ await page.getByRole('button', {name: 'Wahoo', exact: true}).click();
+ await expect(page.getByRole('button', {name: 'View ride details: Wahoo Tempo'})).toBeVisible();
+ await expect(page.getByRole('button', {name: 'View ride details: Wahoo Climb'})).toBeVisible();
+ await expect(page.getByRole('button', {name: 'View ride details: Strava Coffee Ride'})).toHaveCount(0);
+ expect(step).toBe(3);
+});
+
+test('shows a Wahoo import error and hides import when the connection is gone', async ({page}) => {
+ const today = weekDates(FIXED_NOW).today;
+ const activities = [{id: 220, name: 'Strava Coffee Ride', source: 'strava', started_at: atLocal(today, 7, 0),
+  duration_seconds: 1800, distance_km: 10, training_load: 10}];
+ await stubApi(page, activities, []);
+ let connected = true;
+ let statusReads = 0;
+ await page.route('http://localhost:8000/api/wahoo/status/', async route => {
+  statusReads += 1;
+  await route.fulfill({json: {configured: true, connected}});
+ });
+ let attempt = 0;
+ await page.route('http://localhost:8000/api/wahoo/sync/', async route => {
+  const detail = attempt === 0
+   ? 'Turn on consent for training and heart-rate data in Profile before importing rides.'
+   : 'Reconnect Wahoo and allow workout history, then try again.';
+  if (attempt === 1) connected = false;
+  attempt += 1;
+  await route.fulfill({status: 403, contentType: 'application/json', body: JSON.stringify({detail})});
+ });
+
+ await page.clock.setFixedTime(FIXED_NOW);
+ await page.goto(baseURL + '/activities');
+ await expect(page.getByRole('button', {name: 'Import Wahoo rides'})).toBeEnabled();
+ await page.getByRole('button', {name: 'Import Wahoo rides'}).click();
+ await expect(page.getByRole('status')).toHaveText('Turn on consent for training and heart-rate data in Profile before importing rides.');
+ await expect(page.getByRole('button', {name: 'Import Wahoo rides'})).toBeEnabled();
+ await expect(page.getByRole('heading', {name: 'Activity Log (1)'})).toBeVisible();
+ await expect.poll(() => statusReads).toBe(2);
+
+ await page.getByRole('button', {name: 'Import Wahoo rides'}).click();
+ await expect(page.getByRole('status')).toHaveText('Reconnect Wahoo and allow workout history, then try again.');
+ await expect(page.getByRole('button', {name: 'Import Wahoo rides'})).toHaveCount(0);
+ await expect(page.getByRole('button', {name: 'Connect Wahoo'})).toBeVisible();
+ await expect(page.getByRole('button', {name: 'View ride details: Strava Coffee Ride'})).toBeVisible();
+ await expect.poll(() => statusReads).toBe(3);
+ expect(attempt).toBe(2);
+});
+
+test('disconnecting Wahoo asks before deleting imported rides @smoke', async ({page}) => {
+ const today = weekDates(FIXED_NOW).today;
+ const activities = [
+  {id: 230, name: 'Strava Coffee Ride', source: 'strava', started_at: atLocal(today, 7, 0),
+   duration_seconds: 1800, distance_km: 10, training_load: 10},
+  {id: 231, name: 'Wahoo Lunch Ride', source: 'wahoo', started_at: atLocal(today, 12, 0),
+   duration_seconds: 3600, distance_km: 30, training_load: 50},
+ ];
+ await stubApi(page, activities, []);
+ await page.route('http://localhost:8000/api/wahoo/status/', route =>
+  route.fulfill({json: {configured: true, connected: true}}));
+ let posts = 0;
+ let fail = true;
+ await page.route('http://localhost:8000/api/wahoo/disconnect/', async route => {
+  expect(route.request().method()).toBe('POST');
+  expect(route.request().headers()['x-csrftoken']).toBe('test');
+  posts += 1;
+  if (fail) {
+   await route.fulfill({status: 502, contentType: 'application/json', body: JSON.stringify({detail: WAHOO_DISCONNECT_FAILED})});
+   return;
+  }
+  const index = activities.findIndex(ride => ride.source === 'wahoo');
+  activities.splice(index, 1);
+  await route.fulfill({json: {status: 'disconnected'}});
+ });
+
+ await page.clock.setFixedTime(FIXED_NOW);
+ await page.goto(baseURL + '/activities');
+ await page.getByRole('button', {name: 'Wahoo', exact: true}).click();
+ await expect(page.getByRole('button', {name: 'View ride details: Strava Coffee Ride'})).toHaveCount(0);
+
+ const disconnect = () => page.getByRole('button', {name: 'Disconnect Wahoo'}).click();
+ expect(await answerConfirm(page, disconnect, false)).toBe(WAHOO_DISCONNECT_CONFIRM);
+ expect(posts).toBe(0);
+ await expect(page.getByRole('button', {name: 'View ride details: Wahoo Lunch Ride'})).toBeVisible();
+ await expect(page.getByRole('button', {name: 'View ride details: Strava Coffee Ride'})).toHaveCount(0);
+
+ expect(await answerConfirm(page, disconnect, true)).toBe(WAHOO_DISCONNECT_CONFIRM);
+ await expect(page.getByRole('status')).toHaveText(WAHOO_DISCONNECT_FAILED);
+ expect(posts).toBe(1);
+ await expect(page.getByRole('button', {name: 'Import Wahoo rides'})).toBeEnabled();
+ await expect(page.getByRole('button', {name: 'View ride details: Wahoo Lunch Ride'})).toBeVisible();
+
+ fail = false;
+ expect(await answerConfirm(page, disconnect, true)).toBe(WAHOO_DISCONNECT_CONFIRM);
+ await expect(page.getByRole('status')).toHaveText('Wahoo disconnected.');
+ await expect(page.getByRole('button', {name: 'Import Wahoo rides'})).toHaveCount(0);
+ await expect(page.getByRole('button', {name: 'Wahoo', exact: true})).toHaveCount(0);
+ await expect(page.getByRole('button', {name: 'Connect Wahoo'})).toBeVisible();
+ await expect(page.getByRole('button', {name: 'View ride details: Wahoo Lunch Ride'})).toHaveCount(0);
+ await expect(page.getByRole('button', {name: 'View ride details: Strava Coffee Ride'})).toBeVisible();
+ await expect(page.getByRole('heading', {name: 'Activity Log (1)'})).toBeVisible();
+ await expect(sourcesValue(page)).toHaveText('FIT only');
+ expect(posts).toBe(2);
+});
+
+test('Activities shows Wahoo import only when Wahoo is configured and connected', async ({page}) => {
+ await stubApi(page, [], []);
+ const hidden = page.waitForResponse(response => response.url().includes('/api/wahoo/status/'));
+ await page.clock.setFixedTime(FIXED_NOW);
+ await page.goto(baseURL + '/activities');
+ await hidden;
+ await expect(page.getByRole('heading', {name: 'Activities Page'})).toBeVisible();
+ await expect(page.getByRole('button', {name: 'Import Wahoo rides'})).toHaveCount(0);
+ await expect(page.getByRole('button', {name: 'Connect Wahoo'})).toHaveCount(0);
+ await expect(page.getByText('Bring recent completed rides into your activity log from Wahoo.')).toHaveCount(0);
+
+ await page.route('http://localhost:8000/api/wahoo/status/', route =>
+  route.fulfill({json: {configured: true, connected: false}}));
+ await page.route('http://localhost:8000/api/wahoo/connect/**', async route => {
+  expect(route.request().method()).toBe('GET');
+  expect(new URL(route.request().url()).searchParams.get('return_to')).toBe('/activities');
+  await route.fulfill({json: {auth_url: baseURL + '/activities?oauth=started'}});
+ });
+ await page.goto(baseURL + '/activities');
+ await expect(page.getByText('Bring recent completed rides into your activity log from Wahoo.')).toBeVisible();
+ await expect(page.getByRole('button', {name: 'Import Wahoo rides'})).toHaveCount(0);
+ await expect(page.getByRole('button', {name: 'Wahoo', exact: true})).toHaveCount(0);
+ await expect(sourcesValue(page)).toHaveText('FIT only');
+ await page.getByRole('button', {name: 'Connect Wahoo'}).click();
+ await expect(page).toHaveURL(/\/activities\?oauth=started$/);
+});
+
+test('Today keeps Wahoo for sending workouts, and Activities offers ride import', async ({page}) => {
+ const today = weekDates(FIXED_NOW).today;
+ const activities = [{id: 240, name: 'Wahoo Lunch Ride', source: 'wahoo', started_at: atLocal(today, 12, 0),
+  duration_seconds: 3600, distance_km: 30, training_load: 50}];
+ await stubApi(page, activities, []);
+ let connected = true;
+ await page.route('http://localhost:8000/api/wahoo/status/', route =>
+  route.fulfill({json: {configured: true, connected}}));
+ await page.route('http://localhost:8000/api/wahoo/connect/**', async route => {
+  expect(new URL(route.request().url()).searchParams.get('return_to')).toBe('/activities');
+  await route.fulfill({json: {auth_url: baseURL + '/activities?oauth=started'}});
+ });
+ await page.route('http://localhost:8000/api/wahoo/disconnect/', async route => {
+  expect(route.request().method()).toBe('POST');
+  expect(route.request().headers()['x-csrftoken']).toBe('test');
+  connected = false;
+  activities.splice(0, activities.length);
+  await route.fulfill({json: {status: 'disconnected'}});
+ });
+
+ await page.clock.setFixedTime(FIXED_NOW);
+ await page.goto(baseURL + '/today?wahoo=connected');
+ await expect(page.getByRole('heading', {name: 'Connect your training data'})).toBeVisible();
+ await expect(page.getByRole('status')).toHaveText('Wahoo connected. Open a workout in your calendar to send it to Wahoo.');
+ await expect(page.getByText('Wahoo is connected. Open a workout in your calendar and choose Send to Wahoo.')).toBeVisible();
+ await expect(page.getByRole('button', {name: 'Import Wahoo rides'})).toHaveCount(0);
+ await expect(page.getByRole('button', {name: 'Disconnect Wahoo'})).toBeEnabled();
+ await expect(page.getByText('Wahoo Lunch Ride', {exact: true})).toBeVisible();
+ await expect(page).toHaveURL(/\/today$/);
+
+ await page.goto(baseURL + '/activities?wahoo=connected');
+ await expect(page.getByRole('status')).toHaveText('Wahoo connected. You can now import recent rides.');
+ await expect(page.getByText('Bring recent completed rides into your activity log from Wahoo.')).toBeVisible();
+ await expect(page.getByRole('button', {name: 'Import Wahoo rides'})).toBeEnabled();
+ await expect(page.getByRole('button', {name: 'Reconnect Wahoo'})).toBeEnabled();
+ await expect(sourcesValue(page)).toHaveText('Wahoo + FIT');
+ await expect(page).toHaveURL(/\/activities$/);
+ await page.getByRole('button', {name: 'Reconnect Wahoo'}).click();
+ await expect(page).toHaveURL(/\/activities\?oauth=started$/);
+
+ await page.goto(baseURL + '/activities?wahoo=error');
+ await expect(page.getByRole('status')).toHaveText('Wahoo connection failed. Please try again.');
+ await expect(page.getByRole('button', {name: 'Import Wahoo rides'})).toBeEnabled();
+ await expect(page).toHaveURL(/\/activities$/);
+
+ await page.goto(baseURL + '/today');
+ expect(await answerConfirm(page, () => page.getByRole('button', {name: 'Disconnect Wahoo'}).click(), true)).toBe(WAHOO_DISCONNECT_CONFIRM);
+ await expect(page.getByRole('status')).toHaveText('Wahoo disconnected.');
+ await expect(page.getByText('Wahoo Lunch Ride', {exact: true})).toHaveCount(0);
+ await expect(page.getByRole('heading', {name: /Synced Activities/})).toHaveCount(0);
+ await expect(page.getByRole('button', {name: 'Import Wahoo rides'})).toHaveCount(0);
+ await expect(page.getByRole('button', {name: 'Connect Wahoo'})).toBeVisible();
+});
+
+test('a later Strava sync keeps the Wahoo ride and its workout link', async ({page}) => {
+ const today = weekDates(FIXED_NOW).today;
+ const ride = {id: 250, name: 'Wahoo Endurance', source: 'wahoo', started_at: atLocal(today, 9, 0),
+  duration_seconds: 3600, distance_km: 28, training_load: 45};
+ const activities = [ride];
+ const plan = [{...workout(9, 'Endurance', today, 'completed', 'Endurance', 60), completed_activity: 250}];
+ await stubApi(page, activities, plan);
+ await page.route('http://localhost:8000/api/strava/status/', route => route.fulfill({json: {connected: true}}));
+ await page.route('http://localhost:8000/api/wahoo/status/', route =>
+  route.fulfill({json: {configured: true, connected: true}}));
+ await page.route('http://localhost:8000/api/strava/sync/', async route => {
+  expect(route.request().method()).toBe('POST');
+  expect(route.request().headers()['x-csrftoken']).toBe('test');
+  ride.source = 'strava';
+  ride.name = 'Morning Loop';
+  await route.fulfill({json: {synced: 1, new: 0, updated: 1}});
+ });
+ await page.route('http://localhost:8000/api/wahoo/disconnect/', async route => {
+  expect(route.request().method()).toBe('POST');
+  const removed = activities.filter(item => item.source === 'wahoo');
+  for (const item of removed) activities.splice(activities.indexOf(item), 1);
+  await route.fulfill({json: {status: 'disconnected'}});
+ });
+
+ await page.clock.setFixedTime(FIXED_NOW);
+ await page.goto(baseURL + '/activities');
+ await expect(sourcesValue(page)).toHaveText('Strava + Wahoo + FIT');
+ await page.getByRole('button', {name: 'View ride details: Wahoo Endurance'}).click();
+ let dialog = page.getByRole('dialog', {name: 'Wahoo Endurance'});
+ await expect(dialog.getByText('Wahoo ride', {exact: true})).toBeVisible();
+ await expect(dialog.getByRole('region', {name: 'Planned vs. actual'}).getByText('Endurance', {exact: true})).toBeVisible();
+ await dialog.getByRole('button', {name: 'Close'}).click();
+
+ await page.getByRole('button', {name: 'Sync Strava'}).click();
+ await expect(page.getByText('Synced 1 activities (0 new).')).toBeVisible();
+ await expect(page.getByRole('button', {name: 'Wahoo', exact: true})).toHaveCount(0);
+ await expect(sourcesValue(page)).toHaveText('Strava + FIT');
+ await page.getByRole('button', {name: 'View ride details: Morning Loop'}).click();
+ dialog = page.getByRole('dialog', {name: 'Morning Loop'});
+ await expect(dialog.getByText('Strava ride', {exact: true})).toBeVisible();
+ await expect(dialog.getByRole('region', {name: 'Planned vs. actual'}).getByText('Endurance', {exact: true})).toBeVisible();
+ await dialog.getByRole('button', {name: 'Close'}).click();
+
+ expect(await answerConfirm(page, () => page.getByRole('button', {name: 'Disconnect Wahoo'}).click(), true)).toBe(WAHOO_DISCONNECT_CONFIRM);
+ await expect(page.getByRole('status')).toHaveText('Wahoo disconnected.');
+ await expect(page.getByRole('button', {name: 'View ride details: Morning Loop'})).toBeVisible();
+ await expect(page.getByRole('heading', {name: 'Activity Log (1)'})).toBeVisible();
 });

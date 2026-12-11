@@ -113,7 +113,7 @@ export default function AppRoutes({
    <Route path="/plan" element={<WeeklyPlan />} />
 
    <Route path="/activities" element={
-    <Activities activities={activities} workouts={workouts} onRideMatch={handleRideMatch} strava={strava} onConnectStrava={onConnectStrava} onSyncStrava={onSyncStrava} onDisconnectStrava={onDisconnectStrava} />
+    <Activities activities={activities} workouts={workouts} onRideMatch={handleRideMatch} onActivitiesChange={loadDashboard} strava={strava} onConnectStrava={onConnectStrava} onSyncStrava={onSyncStrava} onDisconnectStrava={onDisconnectStrava} />
    } />
 
    <Route path="/calendar" element={

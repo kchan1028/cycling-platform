@@ -3,7 +3,8 @@ from bisect import bisect_right
 from hashlib import sha256
 from math import isfinite
 
-from .fit_import import FitImportError, _decode, _same_ride, _sport_type, _summary
+from .activity_matching import same_ride
+from .fit_import import FitImportError, _decode, _sport_type, _summary
 from .workout_structure import normalize_workout
 from .strava import get_activity_streams
 
@@ -41,7 +42,7 @@ def compare_fit(ride, workout, data):
     sessions = _summary(data)
     session = next((item for item in sessions if item.get('sport') == 'cycling'), None)
     start = session.get('start_time') if session else None
-    if not start or not _same_ride(ride, start, _sport_type(session)):
+    if not start or not same_ride(ride, start, _sport_type(session)):
         raise FitImportError('This FIT file does not match the selected cycling ride.')
     elapsed_seconds = session.get('total_elapsed_time')
     if not isinstance(elapsed_seconds, (int, float)) or not isfinite(elapsed_seconds) or elapsed_seconds <= 0:

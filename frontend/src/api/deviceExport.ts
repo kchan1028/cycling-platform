@@ -50,3 +50,7 @@ export function disconnectProvider(provider: Provider) {
 export function sendWorkoutToProvider(provider: Provider, workoutId: number): Promise<{status: 'sent'; scheduled_date: string}> {
  return apiFetch(`${API_BASE}/workouts/${workoutId}/${provider}/`, {method: 'POST'}).then(r => r.json());
 }
+
+export function importWahooRides(): Promise<{imported: number; duplicates: number}> {
+ return apiFetch(`${API_BASE}/wahoo/sync/`, {method:'POST'}).then(response => response.json());
+}

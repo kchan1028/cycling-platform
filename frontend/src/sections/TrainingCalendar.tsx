@@ -98,7 +98,7 @@ export default function TrainingCalendar({date, onDateChange, workouts, events, 
        <div className="calendar-rides">
         {dailyRides.map(ride => {
          const body = <>
-          <small>{ride.source === 'strava' ? 'Strava ride' : 'Ride'}</small>
+          <small>{ride.source === 'strava' ? 'Strava ride' : ride.source === 'wahoo' ? 'Wahoo ride' : 'Ride'}</small>
           <strong>{ride.name}</strong>
           <span>{rideSummary(ride)}</span>
          </>;
