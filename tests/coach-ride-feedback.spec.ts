@@ -529,3 +529,45 @@ test('a ride with no coach feedback field hides the section', async ({page}) => 
  await expect(dialog.getByRole('heading', {name: 'Bare Spin'})).toBeVisible();
  await expect(dialog.getByRole('region', {name: 'Coach feedback'})).toHaveCount(0);
 });
+
+test('a coach edits one note at a time on a ride, and another ride stays editable @smoke', async ({page}) => {
+ const first = note(5, 3, 'Coach Kim', 'Keep the cadence up.', TUE);
+ const second = note(10, 3, 'Coach Kim', 'Ease into the start.', MON);
+ const tempoPair = ride(21, 'Tempo', MON, 5400, {
+  distance_km: 42.2, avg_power: 180, normalized_power: 210, training_load: 80,
+  feedback: [first, second],
+ });
+ const spin = ride(22, 'Easy Spin', TUE, 2700, {
+  feedback: [note(11, 3, 'Coach Kim', 'Stay smooth.', TUE)],
+ });
+ const state = coachState({ridesFor: () => ({status: 200, body: [tempoPair, spin]})});
+ await installCoach(page, state);
+ await page.goto(baseURL + '/coaching/11');
+
+ const region = page.getByRole('region', {name: 'Recent rides'});
+ const tempoDetails = region.locator('details', {has: page.locator('summary', {hasText: 'Tempo'})});
+ const spinDetails = region.locator('details', {has: page.locator('summary', {hasText: 'Easy Spin'})});
+ await tempoDetails.locator('summary').click();
+ await spinDetails.locator('summary').click();
+
+ const kept = tempoDetails.locator('blockquote', {hasText: 'Keep the cadence up.'});
+ const eased = tempoDetails.locator('blockquote', {hasText: 'Ease into the start.'});
+ await kept.getByRole('button', {name: 'Edit'}).click();
+ await expect(tempoDetails.getByLabel('Edit your feedback')).toHaveValue('Keep the cadence up.');
+ await expect(eased.getByRole('button', {name: 'Edit'})).toBeDisabled();
+ await expect(tempoDetails.getByRole('button', {name: 'Edit'})).toHaveCount(1);
+
+ const spinNote = spinDetails.locator('blockquote', {hasText: 'Stay smooth.'});
+ await expect(spinNote.getByRole('button', {name: 'Edit'})).toBeEnabled();
+ await spinNote.getByRole('button', {name: 'Edit'}).click();
+ await expect(spinDetails.getByLabel('Edit your feedback')).toHaveValue('Stay smooth.');
+ await expect(tempoDetails.getByLabel('Edit your feedback')).toHaveValue('Keep the cadence up.');
+
+ await tempoDetails.getByRole('button', {name: 'Cancel'}).click();
+ await expect(kept.getByRole('button', {name: 'Edit'})).toBeEnabled();
+ await expect(eased.getByRole('button', {name: 'Edit'})).toBeEnabled();
+ await expect(spinDetails.getByLabel('Edit your feedback')).toHaveValue('Stay smooth.');
+ await spinDetails.getByRole('button', {name: 'Cancel'}).click();
+ await expect(spinNote.getByRole('button', {name: 'Edit'})).toBeEnabled();
+ expect(state.writes).toHaveLength(0);
+});
