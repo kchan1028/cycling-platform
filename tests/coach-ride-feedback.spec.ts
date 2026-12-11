@@ -378,7 +378,7 @@ test('no rides, a failed load, and a rejected note stay on the recent rides pane
  expect(state.writes.map(write => write.method)).toEqual(['POST']);
 });
 
-test('the recent rides panel follows the loaded athlete and drops a late response', async ({page}) => {
+test('the recent rides panel shows only the athlete being viewed, even when an earlier athlete\u2019s rides arrive late', async ({page}) => {
  let release = () => {};
  const held = new Promise<void>(resolve => { release = resolve; });
  const state = coachState({holdFor: '11', hold: held});
@@ -399,7 +399,7 @@ test('the recent rides panel follows the loaded athlete and drops a late respons
   const late = page.waitForResponse(response => response.url().includes('/coach/athletes/11/rides/') && response.request().method() === 'GET');
   release();
   await late;
-  // The ignored response resolves after paint; wait so a stale setState would have landed.
+  // The panel is keyed by athlete, so Ann's late rides can't reach Bo's panel; give them time to arrive anyway.
   await page.evaluate(() => new Promise(resolve => setTimeout(resolve, 150)));
   await expect(region.locator('summary strong')).toHaveText(['Bo Spin']);
   await expect(page.getByText('Tempo', {exact: true})).toHaveCount(0);
