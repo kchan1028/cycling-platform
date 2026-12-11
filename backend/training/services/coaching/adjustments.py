@@ -78,6 +78,10 @@ def _can_make_up(missed, day, workouts, longest, today, also_hard=()):
         return False
     if not _upcoming(day, today) or _type(day) not in EASY_TYPES or day.duration_minutes == longest:
         return False
+    # Not the day after a ride that ran long: that day should stay easy.
+    if any(_overage(w) is not None and local_day(w.completed_activity.started_at) + timedelta(days=1) == day.scheduled_date
+           for w in workouts if w.training_week_id):
+        return False
     hard_days = {_ridden_on(w) for w in workouts if w.pk != missed.pk and _is_hard(w) and not _missed(w, today)}
     return not any(abs((day.scheduled_date - h).days) <= 1 for h in hard_days | set(also_hard))
 
@@ -115,7 +119,9 @@ def propose(week, today):
         suggestions.append({
             # The change and the target's date are in the key, so approval for one
             # change can't be used for a different one.
-            'key': f'missed:{missed.id}:{day.id}:{day.scheduled_date.isoformat()}:{_type(missed)}',
+            # The target's date and current type are in the key too: a target
+            # edited since the list was shown no longer matches.
+            'key': f'missed:{missed.id}:{day.id}:{day.scheduled_date.isoformat()}:{_type(day)}:{_type(missed)}',
             'workout_id': day.id, 'action': 'replace', 'value': _type(missed), 'title': _label(day),
             'change': f'{day.name} becomes a {kind} session',
             'reason': (f'{_label(missed)} wasn’t recorded. {DAY[day.scheduled_date.weekday()]} is an easy day '
@@ -129,7 +135,7 @@ def propose(week, today):
         taken.add(nxt.id)
         ridden = local_day(done.completed_activity.started_at)
         suggestions.append({
-            'key': f'ranlong:{done.id}:{nxt.id}:{nxt.scheduled_date.isoformat()}:endurance',
+            'key': f'ranlong:{done.id}:{nxt.id}:{nxt.scheduled_date.isoformat()}:{_type(nxt)}:endurance',
             'workout_id': nxt.id, 'action': 'replace', 'value': 'endurance', 'title': _label(nxt),
             'change': f'{nxt.name} becomes an endurance ride',
             'reason': (f'{_label(done)} ran {_overage(done)} min longer than planned (ridden '
@@ -143,14 +149,15 @@ def _still_valid(key, week, today):
     (not by re-running the whole list, so leaving another suggestion out or
     applying in a different order can't block it). Returns (target, value)."""
     try:
-        kind, source_id, target_id, target_date, value = key.split(':')
+        kind, source_id, target_id, target_date, target_type, value = key.split(':')
         source_id, target_id = int(source_id), int(target_id)
     except ValueError:
         return None
     workouts, generated, longest = _context(week, today)
     by_id = {w.pk: w for w in generated}
     source, target = by_id.get(source_id), by_id.get(target_id)
-    if not source or not target or target.scheduled_date.isoformat() != target_date:
+    if (not source or not target or target.scheduled_date.isoformat() != target_date
+            or _type(target) != target_type):
         return None
     if kind == 'missed' and value == _type(source) and _can_make_up(source, target, workouts, longest, today):
         return target, value

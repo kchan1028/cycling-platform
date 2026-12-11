@@ -86,8 +86,8 @@ class WeekSuggestionTests(WeekApiTests):
 
     def test_stale_or_unknown_keys_are_skipped(self):
         self.generate()
-        response = self.apply(0, ['missed:1:2']).json()
-        self.assertEqual((response['applied'], response['skipped']), ([], ['missed:1:2']))
+        response = self.apply(0, ['missed:1:2:2026-10-08:endurance:vo2']).json()
+        self.assertEqual((response['applied'], response['skipped']), ([], ['missed:1:2:2026-10-08:endurance:vo2']))
 
     def test_apply_needs_a_list_and_an_existing_week(self):
         self.assertEqual(self.apply(0, 'nope').status_code, 400)
@@ -161,3 +161,30 @@ class WeekSuggestionTests(WeekApiTests):
         suggestions = self.read(offset)['suggestions']
         for s in suggestions:   # each one applies on its own
             self.assertTrue(adjustments._still_valid(s['key'], hard.training_week, d(offset)))
+
+    def test_a_target_edited_since_the_preview_isnt_changed(self):
+        self.generate()
+        hard = self.hard_session()
+        offset = (hard.scheduled_date - WEEK).days + 1
+        old = self.read(offset)['suggestions'][0]
+        target = Workout.objects.get(pk=old['workout_id'])
+        Workout.objects.filter(pk=target.pk).update(plan={**target.plan, 'session_type': 'recovery'
+                                                          if target.plan['session_type'] != 'recovery' else 'endurance'})
+        self.assertEqual(self.apply(offset, [old['key']]).json()['skipped'], [old['key']])
+
+    def test_no_make_up_on_the_day_after_a_ride_that_ran_long(self):
+        from training.services.coaching import adjustments
+        self.generate()
+        hard = self.hard_session()
+        offset = (hard.scheduled_date - WEEK).days + 1
+        s = self.read(offset)['suggestions'][0]
+        target = Workout.objects.get(pk=s['workout_id'])
+        # Any earlier session, ridden long on the day before the target.
+        before = next(w for w in self.generated() if w.pk not in (hard.pk, target.pk)
+                      and w.workout_type not in ('Rest', 'Strength') and not (w.plan or {}).get('hard'))
+        ride = Activity.objects.create(athlete=self.athlete, name='Long one', sport_type='Ride',
+                                       started_at=timezone.make_aware(datetime.combine(target.scheduled_date - timedelta(days=1), time(9))),
+                                       duration_seconds=(before.duration_minutes + 90) * 60)
+        Workout.objects.filter(pk=before.pk).update(completed_activity=ride, status='completed')
+        later = offset
+        self.assertNotIn(target.id, {x['workout_id'] for x in self.read(later)['suggestions'] if x['key'].startswith('missed:')})
