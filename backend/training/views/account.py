@@ -20,6 +20,7 @@ from rest_framework.throttling import AnonRateThrottle, UserRateThrottle
 from training.auth import current_athlete, normalize_email
 from training.models import Athlete
 from training.services import account
+from training.services import garmin
 from training.services.strava import deauthorize, purge_strava_data
 
 # Never exported: secrets, and internal bookkeeping with no meaning to the rider.
@@ -74,6 +75,7 @@ def delete_account(request):
     athlete = Athlete.objects.filter(user=request.user).first()
     if athlete:
         deauthorize(athlete)
+        garmin.deregister(athlete)
     user = request.user
     logout(request)
     user.delete()

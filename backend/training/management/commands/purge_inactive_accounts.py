@@ -7,6 +7,7 @@ from django.core.management.base import BaseCommand
 from django.db.models import Q
 from django.utils import timezone
 
+from training.services import garmin
 from training.services.strava import deauthorize
 
 INACTIVE_AFTER_DAYS = 730   # 24 months without signing in
@@ -58,4 +59,5 @@ class Command(BaseCommand):
         for user in to_delete:
             if hasattr(user, 'athlete'):
                 deauthorize(user.athlete)
+                garmin.deregister(user.athlete)
             user.delete()

@@ -1,0 +1,331 @@
+"""Garmin Connect Developer Program: OAuth 2.0 (PKCE) and the Training API,
+which sends a structured workout to the rider's Garmin Connect calendar so it
+syncs to their watch or Edge.
+
+Garmin's specs sit behind the developer-portal login. Every URL and field name
+Garmin defines is kept in this module so they can be checked against the
+"OAuth2 PKCE" and "Training API" PDFs in one place.
+
+Workout payload: canonical workout (training.services.workout_structure) ->
+Training API workout JSON. Power is sent in watts from the rider's confirmed
+FTP, the same rule as the .zwo export, so nothing depends on how Garmin spells
+a percent-of-FTP target.
+"""
+import base64
+import hashlib
+import secrets
+from datetime import timedelta
+from urllib.parse import urlencode
+
+import requests
+from django.conf import settings
+from django.db import transaction
+from django.utils import timezone
+
+from .exporters.fit import iter_steps
+from .exporters.trainer import FTP_REQUIRED, _ftp
+
+AUTHORIZE_URL = 'https://connect.garmin.com/oauth2Confirm'
+TOKEN_URL = 'https://diauth.garmin.com/di-oauth2-service/oauth/token'
+API_BASE = 'https://apis.garmin.com'
+USER_ID_URL = API_BASE + '/wellness-api/rest/user/id'
+REGISTRATION_URL = API_BASE + '/wellness-api/rest/user/registration'
+WORKOUT_URL = API_BASE + '/training-api/workout'
+SCHEDULE_URL = API_BASE + '/training-api/schedule'
+
+PROVIDER = 'SurgeIQ Lab'
+REFRESH_MARGIN = timedelta(seconds=600)   # Garmin asks for a refresh at least 10 minutes before expiry
+TIMEOUT = 15
+MAX_STEPS = 100                           # Training API limit per workout, repeats included
+
+INTENSITY = {'warmup': 'WARMUP', 'work': 'ACTIVE', 'recovery': 'RECOVERY', 'rest': 'REST', 'cooldown': 'COOLDOWN'}
+OPEN_LOW = {'POWER': 1, 'HEART_RATE': 30}  # "below X" targets need a low end
+
+
+class GarminError(Exception):
+    """A message safe to show the rider."""
+
+
+class GarminAuthLost(GarminError):
+    """The grant is gone (revoked or expired); the rider must connect again."""
+
+
+def is_configured():
+    return bool(settings.GARMIN_CLIENT_ID and settings.GARMIN_CLIENT_SECRET)
+
+
+def is_connected(athlete):
+    return bool(athlete and athlete.garmin_access_token)
+
+
+# ------------------------------------------------------------------ OAuth
+
+def new_pkce_pair():
+    verifier = secrets.token_urlsafe(64)
+    challenge = base64.urlsafe_b64encode(hashlib.sha256(verifier.encode()).digest()).rstrip(b'=').decode()
+    return verifier, challenge
+
+
+def auth_url(state, code_challenge):
+    return AUTHORIZE_URL + '?' + urlencode({
+        'client_id': settings.GARMIN_CLIENT_ID,
+        'response_type': 'code',
+        'redirect_uri': settings.GARMIN_REDIRECT_URI,
+        'state': state,
+        'code_challenge': code_challenge,
+        'code_challenge_method': 'S256',
+    })
+
+
+def _token_request(fields):
+    response = requests.post(TOKEN_URL, data={
+        **fields, 'client_id': settings.GARMIN_CLIENT_ID, 'client_secret': settings.GARMIN_CLIENT_SECRET,
+    }, timeout=TIMEOUT)
+    if response.status_code in (400, 401):
+        raise GarminAuthLost('Garmin no longer accepts this connection. Connect Garmin again.')
+    response.raise_for_status()
+    data = response.json()
+    if not data.get('access_token'):
+        raise GarminError('Garmin returned an incomplete token response.')
+    return data
+
+
+def _store_tokens(athlete, data):
+    athlete.garmin_access_token = data['access_token']
+    athlete.garmin_refresh_token = data.get('refresh_token') or athlete.garmin_refresh_token
+    athlete.garmin_token_expires_at = timezone.now() + timedelta(seconds=int(data.get('expires_in') or 3600))
+
+
+def exchange_code(code, code_verifier):
+    return _token_request({'grant_type': 'authorization_code', 'code': code,
+                           'code_verifier': code_verifier, 'redirect_uri': settings.GARMIN_REDIRECT_URI})
+
+
+def fetch_user_id(access_token):
+    response = requests.get(USER_ID_URL, headers={'Authorization': f'Bearer {access_token}'}, timeout=TIMEOUT)
+    response.raise_for_status()
+    user_id = response.json().get('userId')
+    if not user_id:
+        raise GarminError('Garmin did not return a user id.')
+    return str(user_id)
+
+
+def connect(athlete, code, code_verifier):
+    """Exchanges the code and links the Garmin user. Returns False if that
+    Garmin user is already linked to another SurgeIQ Lab account."""
+    from ..models import Athlete
+    data = exchange_code(code, code_verifier)
+    user_id = fetch_user_id(data['access_token'])
+    if Athlete.objects.filter(garmin_user_id=user_id).exclude(pk=athlete.pk).exists():
+        return False
+    athlete.garmin_user_id = user_id
+    _store_tokens(athlete, data)
+    athlete.save(update_fields=['garmin_user_id', 'garmin_access_token', 'garmin_refresh_token',
+                                'garmin_token_expires_at'])
+    return True
+
+
+def _fresh(athlete):
+    expires = athlete.garmin_token_expires_at
+    return bool(expires and expires - REFRESH_MARGIN > timezone.now())
+
+
+def valid_token(athlete):
+    if not is_connected(athlete):
+        raise GarminAuthLost('Garmin is not connected.')
+    if _fresh(athlete):
+        return athlete.garmin_access_token
+    from ..models import Athlete
+    # Garmin rotates the refresh token on every use, so two requests refreshing
+    # at once would make the second look revoked. The row lock serializes them.
+    lost = False
+    with transaction.atomic():
+        locked = Athlete.objects.select_for_update().get(pk=athlete.pk)
+        if not _fresh(locked):
+            try:
+                data = _token_request({'grant_type': 'refresh_token', 'refresh_token': locked.garmin_refresh_token})
+            except GarminAuthLost:
+                lost = True
+            else:
+                _store_tokens(locked, data)
+                locked.save(update_fields=['garmin_access_token', 'garmin_refresh_token', 'garmin_token_expires_at'])
+    if lost:
+        purge_garmin_data(athlete)
+        raise GarminAuthLost('Garmin no longer accepts this connection. Connect Garmin again.')
+    athlete.garmin_access_token = locked.garmin_access_token
+    athlete.garmin_refresh_token = locked.garmin_refresh_token
+    athlete.garmin_token_expires_at = locked.garmin_token_expires_at
+    return athlete.garmin_access_token
+
+
+def deregister(athlete):
+    """Ends the grant on Garmin's side. Best effort, like Strava's deauthorize:
+    local data is removed regardless."""
+    if not is_connected(athlete):
+        return
+    try:
+        requests.delete(REGISTRATION_URL, headers={'Authorization': f'Bearer {athlete.garmin_access_token}'},
+                        timeout=TIMEOUT)
+    except requests.RequestException:
+        pass
+
+
+def purge_garmin_data(athlete):
+    athlete.workouts.exclude(garmin_workout_id='').update(garmin_workout_id='', garmin_schedule_id='')
+    athlete.garmin_user_id = None
+    athlete.garmin_access_token = None
+    athlete.garmin_refresh_token = None
+    athlete.garmin_token_expires_at = None
+    athlete.save(update_fields=['garmin_user_id', 'garmin_access_token', 'garmin_refresh_token',
+                                'garmin_token_expires_at'])
+
+
+# ------------------------------------------------------- workout payload
+
+def _issue(code, message, severity='blocking'):
+    return {'code': code, 'message': message, 'severity': severity}
+
+
+def _step_count(steps):
+    return sum(1 + len(step['steps']) if step['kind'] == 'repeat' else 1 for step in steps)
+
+
+def check(workout, athlete):
+    issues = []
+    if _step_count(workout['steps']) > MAX_STEPS:
+        issues.append(_issue('too_many_steps', f'Garmin accepts up to {MAX_STEPS} steps per workout.'))
+    needs_ftp = False
+    for step in iter_steps(workout['steps']):
+        target = step['target']
+        if target['type'] == 'hr_max_pct':
+            issues.append(_issue('unsupported_target', f'Garmin needs heart rate in bpm or as a zone: '
+                                                       f'"{step["label"] or step["kind"]}" uses % of max heart rate.'))
+        needs_ftp = needs_ftp or target['type'] == 'power_ftp'
+        if step['ramp']:
+            issues.append(_issue('ramp_as_range', f'Garmin has no ramp step: "{step["label"] or step["kind"]}" '
+                                                  f'is sent as a steady range.', 'warning'))
+    if needs_ftp and not _ftp(athlete):
+        issues.append(FTP_REQUIRED)
+    return issues
+
+
+def _range(kind, low, high):
+    return {'targetType': kind, 'targetValueLow': round(low) or OPEN_LOW[kind], 'targetValueHigh': round(high)}
+
+
+def _target(target, ftp):
+    ttype = target['type']
+    if ttype == 'none':
+        return {'targetType': 'OPEN'}
+    if ttype == 'power_zone':
+        return {'targetType': 'POWER_ZONE', 'targetValue': target['zone']}
+    if ttype == 'hr_zone':
+        return {'targetType': 'HEART_RATE_ZONE', 'targetValue': target['zone']}
+    if ttype == 'power_ftp':
+        return _range('POWER', target['low'] * ftp / 100, target['high'] * ftp / 100)
+    if ttype == 'power_watts':
+        return _range('POWER', target['low'], target['high'])
+    if ttype == 'hr_bpm':
+        return _range('HEART_RATE', target['low'], target['high'])
+    raise ValueError(f'Unsupported target type {ttype!r}')
+
+
+def _duration(duration):
+    if duration['type'] == 'time':
+        return {'durationType': 'TIME', 'durationValue': duration['seconds']}
+    if duration['type'] == 'distance':
+        return {'durationType': 'DISTANCE', 'durationValue': duration['meters']}
+    return {'durationType': 'OPEN'}
+
+
+def _description(step):
+    text = ' · '.join(part for part in (step['label'], step.get('instruction')) if part)
+    return text[:512] or None
+
+
+def build_workout(workout, athlete):
+    """Training API workout JSON. stepOrder runs across the whole workout,
+    repeat steps and their children included."""
+    ftp = _ftp(athlete)
+    order = 0
+
+    def executable(step):
+        nonlocal order
+        order += 1
+        mesg = {'type': 'WorkoutStep', 'stepOrder': order, 'intensity': INTENSITY[step['kind']],
+                'description': _description(step), **_duration(step['duration'])}
+        target = _target(step['target'], ftp)
+        cadence = step['cadence']
+        if target['targetType'] == 'OPEN' and cadence:
+            target, cadence = {'targetType': 'CADENCE', 'targetValueLow': cadence['low'],
+                               'targetValueHigh': cadence['high']}, None
+        mesg.update(target)
+        if cadence:
+            mesg.update(secondaryTargetType='CADENCE', secondaryTargetValueLow=cadence['low'],
+                        secondaryTargetValueHigh=cadence['high'])
+        return mesg
+
+    steps = []
+    for step in workout['steps']:
+        if step['kind'] == 'repeat':
+            order += 1
+            repeat = {'type': 'WorkoutRepeatStep', 'stepOrder': order, 'repeatType': 'REPEAT_UNTIL_STEPS_CMPLT',
+                      'repeatValue': step['count'], 'steps': []}
+            repeat['steps'] = [executable(child) for child in step['steps']]
+            steps.append(repeat)
+        else:
+            steps.append(executable(step))
+    return {'workoutName': workout['name'][:80], 'description': (workout.get('description') or '')[:1024] or None,
+            'sport': 'CYCLING', 'workoutProvider': PROVIDER, 'workoutSourceId': PROVIDER, 'steps': steps}
+
+
+# ------------------------------------------------------------ Training API
+
+def _call(method, url, token, **kwargs):
+    response = requests.request(method, url, headers={'Authorization': f'Bearer {token}'}, timeout=TIMEOUT, **kwargs)
+    if response.status_code == 401:
+        raise GarminAuthLost('Garmin no longer accepts this connection. Connect Garmin again.')
+    if response.status_code == 403:
+        raise GarminError('Garmin refused: check that "Workout import" is allowed for SurgeIQ Lab in Garmin Connect.')
+    if response.status_code == 404 and method == 'DELETE':
+        return None   # already gone on Garmin's side
+    if response.status_code == 429:
+        raise GarminError('Garmin is rate limiting requests. Try again in a few minutes.')
+    if not response.ok:
+        raise GarminError(f'Garmin rejected the request (HTTP {response.status_code}).')
+    try:
+        return response.json() if response.content else None
+    except ValueError:
+        raise GarminError('Garmin sent a response we could not read.')
+
+
+def _id_from(data, *keys):
+    if isinstance(data, (int, str)):
+        return str(data)
+    for key in keys:
+        if isinstance(data, dict) and data.get(key) is not None:
+            return str(data[key])
+    raise GarminError('Garmin did not return an id.')
+
+
+def send_workout(workout, canonical):
+    """Creates the workout in Garmin Connect and schedules it on its date. A
+    workout sent before is replaced, so resending after an edit never leaves a
+    stale copy on the rider's calendar."""
+    athlete = workout.athlete
+    token = valid_token(athlete)
+    if workout.garmin_schedule_id:
+        _call('DELETE', f'{SCHEDULE_URL}/{workout.garmin_schedule_id}', token)
+    if workout.garmin_workout_id:
+        _call('DELETE', f'{WORKOUT_URL}/{workout.garmin_workout_id}', token)
+    workout.garmin_workout_id = workout.garmin_schedule_id = ''
+
+    created = _call('POST', WORKOUT_URL, token, json=build_workout(canonical, athlete))
+    workout.garmin_workout_id = _id_from(created, 'workoutId', 'id')
+    # Saved before scheduling, so a failed schedule can't leave an untracked copy on Garmin.
+    workout.save(update_fields=['garmin_workout_id', 'garmin_schedule_id'])
+    workout_id = workout.garmin_workout_id
+    scheduled = _call('POST', SCHEDULE_URL, token, json={'workoutId': int(workout_id) if workout_id.isdigit() else workout_id,
+                                                         'date': workout.scheduled_date.isoformat()})
+    workout.garmin_schedule_id = _id_from(scheduled, 'workoutScheduleId', 'scheduleId', 'id')
+    workout.save(update_fields=['garmin_schedule_id'])

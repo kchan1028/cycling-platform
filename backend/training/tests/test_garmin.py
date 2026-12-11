@@ -1,0 +1,182 @@
+"""Garmin Connect: OAuth PKCE binding, the Training API payload, sending and
+resending workouts, token refresh and disconnect."""
+from datetime import date, timedelta
+from unittest.mock import MagicMock, patch
+from urllib.parse import parse_qs, urlparse
+
+from django.contrib.auth import get_user_model
+from django.test import Client, TestCase, override_settings
+from django.utils import timezone
+
+from training.models import Athlete, Workout
+from training.services import garmin
+from training.services.workout_structure import normalize_workout, validate_structure
+from training.tests.test_workout_export import CLASSIC
+
+CONFIGURED = override_settings(GARMIN_CLIENT_ID='cid', GARMIN_CLIENT_SECRET='secret',
+                               GARMIN_REDIRECT_URI='https://example.test/api/garmin/callback/',
+                               FRONTEND_URL='https://example.test')
+
+
+def reply(status=200, payload=None):
+    response = MagicMock(status_code=status, ok=200 <= status < 300, content=b'{}' if payload is not None else b'')
+    response.json.return_value = payload
+    return response
+
+
+@CONFIGURED
+class GarminTests(TestCase):
+    def setUp(self):
+        users = get_user_model().objects
+        self.user = users.create_user('rider', password='pw-12345678')
+        self.other_user = users.create_user('other', password='pw-12345678')
+        self.athlete = Athlete.objects.create(user=self.user, name='Rider', ftp=200, performance_data_confirmed=True)
+        self.other = Athlete.objects.create(user=self.other_user, name='Other')
+        self.workout = Workout.objects.create(athlete=self.athlete, scheduled_date=date(2026, 12, 14), name='VO2',
+                                              workout_type='VO2', structure=validate_structure(CLASSIC))
+        self.client = Client(); self.client.force_login(self.user)
+
+    def connect_athlete(self, expires_in=timedelta(hours=1)):
+        self.athlete.garmin_user_id = 'g-1'
+        self.athlete.garmin_access_token = 'access'
+        self.athlete.garmin_refresh_token = 'refresh'
+        self.athlete.garmin_token_expires_at = timezone.now() + expires_in
+        self.athlete.save()
+
+    # ---------------------------------------------------------------- OAuth
+
+    def start_connect(self):
+        url = self.client.get('/api/garmin/connect/', {'return_to': '/calendar'}).json()['auth_url']
+        return parse_qs(urlparse(url).query)
+
+    def test_connect_sends_pkce_and_callback_binds_to_user(self):
+        params = self.start_connect()
+        self.assertEqual(params['code_challenge_method'], ['S256'])
+        verifier = self.client.session['garmin_oauth']['verifier']
+        with patch('training.services.garmin.requests.post', return_value=reply(200, {
+                'access_token': 'a', 'refresh_token': 'r', 'expires_in': 86400})) as post, \
+             patch('training.services.garmin.requests.get', return_value=reply(200, {'userId': 'g-42'})):
+            response = self.client.get('/api/garmin/callback/', {'state': params['state'][0], 'code': 'c'})
+        self.assertEqual(response.url, 'https://example.test/calendar?garmin=connected')
+        sent = post.call_args.kwargs['data']
+        self.assertEqual((sent['code_verifier'], sent['grant_type']), (verifier, 'authorization_code'))
+        self.athlete.refresh_from_db()
+        self.assertEqual((self.athlete.garmin_user_id, self.athlete.garmin_access_token), ('g-42', 'a'))
+
+    def test_callback_rejects_bad_state_replay_and_other_user(self):
+        params = self.start_connect()
+        self.assertEqual(self.client.get('/api/garmin/callback/', {'state': 'wrong', 'code': 'c'}).status_code, 400)
+        # The state was consumed by the failed attempt, so the real one can't be replayed.
+        self.assertEqual(self.client.get('/api/garmin/callback/', {'state': params['state'][0], 'code': 'c'}).status_code, 400)
+        params = self.start_connect()
+        other = Client(); other.force_login(self.other_user)
+        self.assertEqual(other.get('/api/garmin/callback/', {'state': params['state'][0], 'code': 'c'}).status_code, 400)
+
+    def test_return_to_cannot_redirect_off_site(self):
+        self.client.get('/api/garmin/connect/', {'return_to': '//evil.test/x'})
+        self.assertEqual(self.client.session['garmin_oauth']['return_to'], '/calendar')
+
+    def test_garmin_user_linked_to_another_account_is_refused(self):
+        Athlete.objects.filter(pk=self.other.pk).update(garmin_user_id='g-42')
+        params = self.start_connect()
+        with patch('training.services.garmin.requests.post', return_value=reply(200, {'access_token': 'a'})), \
+             patch('training.services.garmin.requests.get', return_value=reply(200, {'userId': 'g-42'})):
+            response = self.client.get('/api/garmin/callback/', {'state': params['state'][0], 'code': 'c'})
+        self.assertIn('garmin=linked_elsewhere', response.url)
+        self.athlete.refresh_from_db()
+        self.assertIsNone(self.athlete.garmin_access_token)
+
+    # -------------------------------------------------------------- payload
+
+    def test_payload_uses_watts_from_confirmed_ftp_and_flat_step_order(self):
+        payload = garmin.build_workout(normalize_workout(self.workout)['workout'], self.athlete)
+        self.assertEqual(payload['sport'], 'CYCLING')
+        warmup, repeat, cooldown = payload['steps']
+        self.assertEqual((warmup['targetType'], warmup['targetValueLow'], warmup['targetValueHigh']), ('POWER', 100, 130))
+        self.assertEqual((warmup['durationType'], warmup['durationValue']), ('TIME', 600))
+        self.assertEqual((repeat['type'], repeat['repeatValue'], repeat['stepOrder']), ('WorkoutRepeatStep', 4, 2))
+        work = repeat['steps'][0]
+        self.assertEqual((work['stepOrder'], work['targetValueLow'], work['targetValueHigh']), (3, 210, 220))
+        self.assertEqual((work['secondaryTargetType'], work['secondaryTargetValueLow']), ('CADENCE', 90))
+        self.assertEqual(cooldown['stepOrder'], 5)
+        self.assertEqual(cooldown['durationType'], 'OPEN')
+        self.assertEqual(cooldown['targetValueLow'], 1)   # "below 60%" still needs a low end
+
+    def test_percent_ftp_needs_confirmed_ftp(self):
+        self.athlete.performance_data_confirmed = False
+        codes = [i['code'] for i in garmin.check(normalize_workout(self.workout)['workout'], self.athlete)]
+        self.assertIn('ftp_required', codes)
+
+    # ----------------------------------------------------------------- send
+
+    def test_send_creates_and_schedules_then_resend_replaces(self):
+        self.connect_athlete()
+        calls = []
+
+        def fake(method, url, **kwargs):
+            calls.append((method, url.replace(garmin.API_BASE, ''), kwargs.get('json')))
+            if method == 'POST' and url == garmin.WORKOUT_URL:
+                return reply(200, {'workoutId': 555})
+            if method == 'POST':
+                return reply(200, 777)
+            return reply(204)
+
+        with patch('training.services.garmin.requests.request', side_effect=fake):
+            response = self.client.post(f'/api/workouts/{self.workout.id}/garmin/')
+            self.assertEqual(response.status_code, 200, response.content)
+            self.workout.refresh_from_db()
+            self.assertEqual((self.workout.garmin_workout_id, self.workout.garmin_schedule_id), ('555', '777'))
+            self.assertEqual(calls[1][2], {'workoutId': 555, 'date': '2026-12-14'})
+            calls.clear()
+            self.client.post(f'/api/workouts/{self.workout.id}/garmin/')
+        self.assertEqual([c[:2] for c in calls[:2]], [('DELETE', '/training-api/schedule/777'),
+                                                      ('DELETE', '/training-api/workout/555')])
+
+    def test_unreadable_garmin_response_is_a_clean_error(self):
+        self.connect_athlete()
+        bad = reply(200, {}); bad.json.side_effect = ValueError('not json')
+        with patch('training.services.garmin.requests.request', return_value=bad):
+            response = self.client.post(f'/api/workouts/{self.workout.id}/garmin/')
+        self.assertEqual(response.status_code, 502)
+
+    def test_send_requires_owner_and_connection(self):
+        other = Client(); other.force_login(self.other_user)
+        self.assertEqual(other.post(f'/api/workouts/{self.workout.id}/garmin/').status_code, 404)
+        self.assertEqual(self.client.post(f'/api/workouts/{self.workout.id}/garmin/').status_code, 409)
+
+    def test_expired_token_is_refreshed_and_rotated(self):
+        self.connect_athlete(expires_in=timedelta(minutes=5))
+        with patch('training.services.garmin.requests.post', return_value=reply(200, {
+                'access_token': 'new', 'refresh_token': 'new-refresh', 'expires_in': 86400})) as post:
+            self.assertEqual(garmin.valid_token(self.athlete), 'new')
+        self.assertEqual(post.call_args.kwargs['data']['refresh_token'], 'refresh')
+        self.athlete.refresh_from_db()
+        self.assertEqual(self.athlete.garmin_refresh_token, 'new-refresh')
+
+    def test_refused_refresh_disconnects(self):
+        self.connect_athlete(expires_in=timedelta(minutes=-1))
+        with patch('training.services.garmin.requests.post', return_value=reply(400, {})):
+            response = self.client.post(f'/api/workouts/{self.workout.id}/garmin/')
+        self.assertEqual(response.json()['code'], 'garmin_not_connected')
+        self.athlete.refresh_from_db()
+        self.assertIsNone(self.athlete.garmin_user_id)
+
+    def test_disconnect_deregisters_and_clears_links(self):
+        self.connect_athlete()
+        Workout.objects.filter(pk=self.workout.pk).update(garmin_workout_id='555', garmin_schedule_id='777')
+        with patch('training.services.garmin.requests.delete') as delete:
+            self.client.post('/api/garmin/disconnect/')
+        self.assertEqual(delete.call_args.args[0], garmin.REGISTRATION_URL)
+        self.athlete.refresh_from_db(); self.workout.refresh_from_db()
+        self.assertIsNone(self.athlete.garmin_access_token)
+        self.assertEqual(self.workout.garmin_workout_id, '')
+
+    # ------------------------------------------------------------ readiness
+
+    def test_device_info_offers_garmin_only_when_configured(self):
+        keys = [p['key'] for p in self.client.get(f'/api/workouts/{self.workout.id}/device/').json()['platforms']]
+        self.assertIn('garmin', keys)
+        with override_settings(GARMIN_CLIENT_ID=''):
+            info = self.client.get(f'/api/workouts/{self.workout.id}/device/').json()
+        self.assertNotIn('garmin', [p['key'] for p in info['platforms']])
+        self.assertIn('garmin', [p['key'] for p in info['unavailable']])

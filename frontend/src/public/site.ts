@@ -91,7 +91,7 @@ const ACCOUNT_FAQ = [
  {q: 'Will coaches be able to use accounts?',
   a: 'Yes. Coaches will be able to write multi-week plans once, assign them to athletes who accept an invitation, review them as drafts and publish them when they are ready.'},
  {q: 'Will accounts sync with Strava or my bike computer?',
-  a: 'You will be able to import rides from Strava once you connect it. Workouts download as FIT files for bike computers such as a Garmin Edge, or as .ZWO and .ERG files for trainer apps. Direct sync with Garmin Connect or Wahoo is not available yet.'},
+  a: 'You will be able to import rides from Strava once you connect it. Workouts download as FIT files for bike computers such as a Garmin Edge, or as .ZWO and .ERG files for trainer apps. If you connect Garmin, you can also send a workout straight to your Garmin Connect calendar. Direct sync with Wahoo is not available yet.'},
 ];
 
 // Plain text: rendered on the guides and mirrored as FAQPage markup. Garmin
@@ -465,7 +465,7 @@ export const PAGES: PageMeta[] = [
  {path: '/contact/', kind: 'trust', sitemap: true, crumbs: [crumb('Contact', '/contact/')],
   title: 'Contact SurgeIQ Lab', description: 'How to reach SurgeIQ Lab with questions, bug reports, data requests or corrections to our guides.'},
  {path: '/privacy/', kind: 'trust', sitemap: true, crumbs: [crumb('Privacy', '/privacy/')],
-  published: PUBLISHED, updated: '2026-10-12',
+  published: PUBLISHED, updated: '2026-12-11',
   title: 'Privacy Policy', description: 'What data SurgeIQ Lab stores, why, who can see it, how long it is kept, the cookies it uses, and your privacy rights.'},
  {path: '/health-data-privacy/', kind: 'trust', sitemap: true, crumbs: [crumb('Health data privacy', '/health-data-privacy/')],
   published: '2026-10-12', updated: '2026-10-12',

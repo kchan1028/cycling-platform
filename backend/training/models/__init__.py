@@ -29,6 +29,11 @@ class Athlete(models.Model):
     strava_access_token=EncryptedTextField(null=True,blank=True)
     strava_refresh_token=EncryptedTextField(null=True,blank=True)
     strava_token_expires_at=models.DateTimeField(null=True,blank=True)
+    # Garmin Connect (Training API): sends workouts to the rider's Garmin calendar.
+    garmin_user_id=models.CharField(max_length=64,null=True,blank=True,unique=True)
+    garmin_access_token=EncryptedTextField(null=True,blank=True)
+    garmin_refresh_token=EncryptedTextField(null=True,blank=True)
+    garmin_token_expires_at=models.DateTimeField(null=True,blank=True)
     # Snapshot of the rider's Strava training zones as last imported:
     # {"source": "strava", "fetched_on", "ftp", "ftp_is_estimated",
     #  "ftp_unchanged_since", "hr_zone_source", "hr_zones": [[min, max|null], ...]}.
@@ -118,6 +123,9 @@ class Workout(models.Model):
     # data-based reason it was chosen and HR/RPE guidance.
     training_week=models.ForeignKey(TrainingWeek,on_delete=models.CASCADE,null=True,blank=True,related_name='sessions')
     plan=models.JSONField(null=True,blank=True)
+    # Ids of the copy last sent to Garmin Connect, so a resend replaces it.
+    garmin_workout_id=models.CharField(max_length=64,blank=True,default='')
+    garmin_schedule_id=models.CharField(max_length=64,blank=True,default='')
     # Planned vs completed: the Strava activity that fulfilled this session.
     completed_activity=models.ForeignKey(Activity,on_delete=models.SET_NULL,null=True,blank=True,related_name='planned_workouts')
 
