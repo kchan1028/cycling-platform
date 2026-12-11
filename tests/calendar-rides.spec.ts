@@ -1933,7 +1933,7 @@ test('returns to the first page when the activity type changes', async ({page}) 
  await expect(section.getByRole('button', {name: 'View ride details: Ride 1', exact: true})).toHaveCount(0);
 });
 
-test('saves miles in the profile and shows converted distances at the top of Activities', async ({page}) => {
+test('saves miles in the profile and shows converted distances at the top of Activities @smoke', async ({page}) => {
  await stubApi(page, [{
   id: 801, name: 'Ten Mile Ride', started_at: FIXED_NOW.toISOString(), duration_seconds: 3600,
   source: 'fit', distance_km: 16.09344, training_load: 40,
