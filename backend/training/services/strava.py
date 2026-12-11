@@ -2,9 +2,11 @@ from datetime import datetime, timezone
 
 import requests
 from django.conf import settings
+from django.db import transaction
 from django.utils import timezone as django_timezone
 
-from ..models import Activity
+from ..models import Activity, Athlete
+from .activity_matching import nearby_ride
 
 
 def get_strava_auth_url(state):
@@ -188,8 +190,16 @@ def sync_athlete_activities(athlete, per_page=30):
     url = f'https://www.strava.com/api/v3/athlete/activities?per_page={per_page}'
     response = requests.get(url, headers=headers, timeout=10)
     response.raise_for_status()
-    activities_data = response.json()
+    return _save_synced_activities(athlete, response.json())
 
+
+@transaction.atomic
+def _save_synced_activities(athlete, activities_data):
+    locked = Athlete.objects.select_for_update().filter(pk=athlete.pk).first()
+    if (not locked or not locked.has_health_consent or not locked.strava_access_token
+            or locked.strava_athlete_id != athlete.strava_athlete_id):
+        return {'status': 'error', 'message': 'Strava connection or training data consent changed.'}
+    athlete = locked
     created_count = 0
     updated_count = 0
 
@@ -203,6 +213,10 @@ def sync_athlete_activities(athlete, per_page=30):
             continue
 
         started_at = datetime.fromisoformat(start_date_str.replace('Z', '+00:00'))
+        sport_type = str(act.get('sport_type') or act.get('type') or 'Ride')[:32]
+        if not athlete.activities.filter(strava_id=strava_id).exists() and nearby_ride(
+                athlete.activities.filter(source='wahoo'), started_at, sport_type):
+            continue
         name = act.get('name') or f"Strava Ride #{strava_id}"
         duration = act.get('moving_time', act.get('elapsed_time', 0))
         distance_km = round(act.get('distance', 0) / 1000.0, 2)
@@ -228,6 +242,7 @@ def sync_athlete_activities(athlete, per_page=30):
                 'avg_cadence': avg_cadence,
                 'training_load': load,
                 'source': 'strava',
+                'sport_type': sport_type,
             }
         )
         if created:

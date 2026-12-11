@@ -3,13 +3,12 @@ rider's Wahoo account, where it shows on their ELEMNT or in the Wahoo app.
 
 Docs: https://cloud-api.wahooligan.com/ (API) and the "plan.json" file format
 (https://cloud-api.wahooligan.com/docs/plan-json-format.pdf, version 1.0.0).
-Every URL and field name Wahoo defines is kept in this module.
 
 A workout goes to Wahoo in two records: a plan (the plan.json file, built from
 the canonical workout) and a workout that schedules it on a date. Wahoo only
 shows a plan on the device from its scheduled day to six days ahead.
 
-Rides are not read from Wahoo: they come in through Strava or .FIT upload.
+Ride summaries use the workout-history scope on the same connection.
 """
 import base64
 import hashlib
@@ -34,7 +33,7 @@ USER_URL = API_BASE + '/v1/user'
 PERMISSIONS_URL = API_BASE + '/v1/permissions'
 PLANS_URL = API_BASE + '/v1/plans'
 WORKOUTS_URL = API_BASE + '/v1/workouts'
-SCOPES = 'user_read plans_write workouts_write'
+SCOPES = 'user_read plans_write workouts_write workouts_read'
 
 PLAN_VERSION = '1.0.0'
 FAMILY_BIKING = 0
@@ -52,6 +51,10 @@ class WahooError(Exception):
 
 class WahooAuthLost(WahooError):
     """The grant is gone (revoked or expired); the rider must connect again."""
+
+
+class WahooPermissionDenied(WahooError):
+    """The app or its grant lacks permission for the requested resource."""
 
 
 class WorkoutGone(WahooError):
@@ -132,6 +135,7 @@ def _link(athlete, user_id, data):
         locked = Athlete.objects.select_for_update().get(pk=athlete.pk)
         if locked.wahoo_user_id and locked.wahoo_user_id != user_id:
             _clear_links(locked)   # links belong to a different Wahoo account
+            locked.activities.filter(source='wahoo').delete()
         locked.wahoo_user_id = user_id
         _store_tokens(locked, data)
         locked.save(update_fields=['wahoo_user_id', 'wahoo_access_token', 'wahoo_refresh_token',
@@ -200,8 +204,12 @@ def _disconnect_if_current(athlete, rejected_token):
             purge_wahoo_data(current)
 
 
+@transaction.atomic
 def purge_wahoo_data(athlete):
+    from ..models import Athlete
+    Athlete.objects.select_for_update().get(pk=athlete.pk)
     _clear_links(athlete)
+    athlete.activities.filter(source='wahoo').delete()
     athlete.wahoo_user_id = None
     athlete.wahoo_access_token = None
     athlete.wahoo_refresh_token = None
@@ -295,6 +303,8 @@ def _call(method, url, token, **kwargs):
         raise WahooAuthLost('Wahoo no longer accepts this connection. Connect Wahoo again.')
     if response.status_code == 404 and method == 'DELETE':
         return None   # already gone on Wahoo's side
+    if response.status_code == 403:
+        raise WahooPermissionDenied('Wahoo did not grant access to this resource.')
     if response.status_code == 429:
         raise WahooError('Wahoo is rate limiting requests. Try again in a few minutes.')
     if not response.ok:

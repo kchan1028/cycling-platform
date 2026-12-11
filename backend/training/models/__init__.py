@@ -68,6 +68,7 @@ class Athlete(models.Model):
 class Activity(models.Model):
     athlete=models.ForeignKey(Athlete,on_delete=models.CASCADE,related_name='activities')
     strava_id=models.BigIntegerField(null=True,blank=True,unique=True)
+    wahoo_activity_id=models.BigIntegerField(null=True,blank=True,unique=True)
     name=models.CharField(max_length=255,default='Cycling Activity')
     started_at=models.DateTimeField()
     duration_seconds=models.PositiveIntegerField()

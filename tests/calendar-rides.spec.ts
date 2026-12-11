@@ -1,3 +1,4 @@
+// @covers frontend/src/components/DeviceConnection.tsx
 // @covers frontend/src/pages/Activities.tsx
 // @covers frontend/src/hooks/useWorkouts.ts
 // @covers frontend/src/components/rideDetails.css
@@ -1197,4 +1198,40 @@ test('links and removes a workout match from Activities @smoke', async ({page}) 
  expect(requests).toEqual([212, null]);
  await expect.poll(() => refreshes.dashboard).toBe(baseline.dashboard + 2);
  await expect(page).toHaveURL(/\/activities$/);
+});
+
+test('imports recent Wahoo rides on Activities and shows them in Calendar @smoke', async ({page}) => {
+ const today = weekDates(FIXED_NOW).today;
+ const activities = [{id: 204, name: 'Strava Coffee Ride', source: 'strava', started_at: atLocal(today, 7, 0),
+  duration_seconds: 1800, distance_km: 10, training_load: 10}];
+ await stubApi(page, activities, []);
+ await page.route('http://localhost:8000/api/wahoo/status/', route =>
+  route.fulfill({json: {configured: true, connected: true}}));
+ let imports = 0;
+ await page.route('http://localhost:8000/api/wahoo/sync/', route => {
+  expect(route.request().method()).toBe('POST');
+  expect(route.request().headers()['x-csrftoken']).toBe('test');
+  imports += 1;
+  activities.push({id: 205, name: 'Wahoo Endurance Ride', source: 'wahoo', started_at: atLocal(today, 15, 0),
+   duration_seconds: 3600, distance_km: 27, training_load: 45});
+  return route.fulfill({json: {imported: 1, duplicates: 1}});
+ });
+
+ await page.clock.setFixedTime(FIXED_NOW);
+ await page.goto(baseURL + '/activities');
+ const importButton = page.getByRole('button', {name: 'Import Wahoo rides'});
+ await importButton.click();
+ await expect(page.getByRole('status')).toHaveText('Imported 1 Wahoo ride. Skipped 1 already in your log.');
+ await page.getByRole('button', {name: 'Wahoo', exact: true}).click();
+ const ride = page.getByRole('button', {name: 'View ride details: Wahoo Endurance Ride'});
+ await expect(ride).toBeVisible();
+ await expect(page.getByRole('button', {name: 'View ride details: Strava Coffee Ride'})).toHaveCount(0);
+ await ride.click();
+ const dialog = page.getByRole('dialog', {name: 'Wahoo Endurance Ride'});
+ await expect(dialog.getByText('Wahoo ride', {exact: true})).toBeVisible();
+ await dialog.getByRole('button', {name: 'Close'}).click();
+
+ await page.getByRole('link', {name: 'Calendar', exact: true}).click();
+ await expect(page.getByRole('button', {name: 'Ride details: Wahoo Endurance Ride'})).toBeVisible();
+ expect(imports).toBe(1);
 });

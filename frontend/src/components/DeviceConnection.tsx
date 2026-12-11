@@ -1,6 +1,6 @@
 import React, {useEffect, useState} from 'react';
 import {Link2} from 'lucide-react';
-import {connectProvider, disconnectProvider, getProviderStatus} from '../api/deviceExport';
+import {connectProvider, disconnectProvider, getProviderStatus, importWahooRides} from '../api/deviceExport';
 import {PROVIDERS, type Provider} from './providers';
 
 const outcomeText = (name: string): Record<string, string> => ({
@@ -12,10 +12,16 @@ const outcomeText = (name: string): Record<string, string> => ({
 
 // Connect or disconnect a service workouts can be sent to (Garmin Connect, Wahoo).
 // Hidden when the server has no credentials for it.
-export default function DeviceConnection({provider}: {provider: Provider}) {
+export default function DeviceConnection({provider, onActivitiesChange, showRideImport = false}: {
+ provider: Provider;
+ onActivitiesChange?: () => void;
+ showRideImport?: boolean;
+}) {
  const meta = PROVIDERS[provider];
+ const canImportRides = provider === 'wahoo' && showRideImport;
  const [status, setStatus] = useState<{configured: boolean; connected: boolean; pending_removals?: number} | null>(null);
  const [busy, setBusy] = useState(false);
+ const [importing, setImporting] = useState(false);
  const [message, setMessage] = useState('');
 
  useEffect(() => {
@@ -24,12 +30,12 @@ export default function DeviceConnection({provider}: {provider: Provider}) {
   const params = new URLSearchParams(window.location.search);
   const outcome = params.get(provider);
   if (outcome) {
-   setMessage(outcomeText(meta.name)[outcome] || '');
+   setMessage(canImportRides && outcome === 'connected' ? 'Wahoo connected. You can now import recent rides.' : outcomeText(meta.name)[outcome] || '');
    params.delete(provider);
    const query = params.toString();
    window.history.replaceState({}, document.title, window.location.pathname + (query ? '?' + query : '') + window.location.hash);
   }
- }, [provider]);
+ }, [provider, canImportRides, meta.name]);
 
  if (!status?.configured) return null;
  const pending = status.pending_removals || 0;
@@ -43,22 +49,51 @@ export default function DeviceConnection({provider}: {provider: Provider}) {
  const disconnect = async () => {
   if (!window.confirm(meta.confirmDisconnect)) return;
   setBusy(true); setMessage('');
-  try { await disconnectProvider(provider); setStatus({...status, connected: false}); setMessage(`${meta.name} disconnected.`); }
+  try {
+   await disconnectProvider(provider);
+   setStatus({...status, connected: false});
+   setMessage(`${meta.name} disconnected.`);
+   onActivitiesChange?.();
+  }
   catch (err) { setMessage(err.message); }
   finally { setBusy(false); }
  };
 
+ const importRides = async () => {
+  setImporting(true);
+  setMessage('');
+  try {
+   const result = await importWahooRides();
+   onActivitiesChange?.();
+   const imported = result.imported ? `Imported ${result.imported} Wahoo ${result.imported === 1 ? 'ride' : 'rides'}.` : 'No new Wahoo rides.';
+   setMessage(result.duplicates ? `${imported} Skipped ${result.duplicates} already in your log.` : imported);
+  } catch (err) {
+   setMessage(err.message);
+   getProviderStatus(provider).then(setStatus).catch(() => {});
+  } finally {
+   setImporting(false);
+  }
+ };
+
  return (
   <div style={{marginTop:'16px', paddingTop:'14px', borderTop:'1px solid #252e3e'}}>
-   <p style={{margin:'0 0 10px'}}>{status.connected ? meta.connectedNote : meta.pitch}</p>
+   <p style={{margin:'0 0 10px'}}>{canImportRides ? 'Bring recent completed rides into your activity log from Wahoo.' : status.connected ? meta.connectedNote : meta.pitch}</p>
    {message && <p role="status" style={{color:'#9cff78', fontSize:'13px', margin:'0 0 10px'}}>{message}</p>}
    {status.connected && pending > 0 && (
     <p role="status" style={{color:'#ffb84d', fontSize:'13px', margin:'0 0 10px'}}>
      {pending === 1 ? '1 deleted workout is' : `${pending} deleted workouts are`} still in your {meta.name} account because {meta.name} couldn’t be reached. We’ll keep trying each time you open your dashboard.
     </p>
    )}
+   {status.connected && canImportRides && (
+    <div style={{display:'flex', flexWrap:'wrap', gap:'8px', marginBottom:'8px'}}>
+     <button type="button" onClick={importRides} disabled={busy || importing}>
+      {importing ? 'Importing Wahoo rides…' : 'Import Wahoo rides'}
+     </button>
+     <button type="button" className="outline" onClick={connect} disabled={busy || importing}>Reconnect Wahoo</button>
+    </div>
+   )}
    {status.connected ? (
-    <button onClick={disconnect} disabled={busy} style={{background:'transparent', color:'#ff6b6b', border:'1px solid #3b2228', padding:'8px 14px', borderRadius:'10px', fontSize:'13px', cursor:'pointer'}}>
+    <button onClick={disconnect} disabled={busy || importing} style={{background:'transparent', color:'#ff6b6b', border:'1px solid #3b2228', padding:'8px 14px', borderRadius:'10px', fontSize:'13px', cursor:'pointer'}}>
      Disconnect {meta.name}
     </button>
    ) : (

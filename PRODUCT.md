@@ -1,7 +1,7 @@
 # SurgeIQ Lab — Product context
 
 ## What it is
-A structured-training web app for endurance cyclists and their coaches. Athletes and coaches build workouts from structured steps (warmup, work, recovery, repeat blocks, cooldown) with %FTP, watts, heart-rate or cadence targets; organise them into multi-week training plans; schedule them on a calendar; and download them as FIT Workout files for bike computers (plus .ZWO/.ERG for trainer apps). Coaches assign plans to athletes as drafts, then publish. Rides can be imported from Strava.
+A structured-training web app for endurance cyclists and their coaches. Athletes and coaches build workouts from structured steps (warmup, work, recovery, repeat blocks, cooldown) with %FTP, watts, heart-rate or cadence targets; organise them into multi-week training plans; schedule them on a calendar; and download them as FIT Workout files for bike computers (plus .ZWO/.ERG for trainer apps). Coaches assign plans to athletes as drafts, then publish. Rides can be imported from Strava, Wahoo, or an uploaded FIT file.
 
 ## Who it's for
 - Self-coached cyclists who want their plan as executable, structured workouts.
@@ -10,7 +10,7 @@ A structured-training web app for endurance cyclists and their coaches. Athletes
 ## What it is not (today)
 - Not an AI coach (that feature is disabled; don't market it).
 - Workouts can be sent to Garmin Connect (Training API) and to Wahoo (Cloud API: ELEMNT / Wahoo app).
-- Rides are imported from Strava or uploaded as .FIT files; there is no ride import from Garmin or Wahoo.
+- Wahoo import reads summaries of recent completed cycling rides. Garmin ride import still needs Activity API access.
 - No running pace targets; strength sessions are scheduled with notes and RPE only.
 - Events and Challenges are disabled.
 
@@ -26,7 +26,7 @@ TrainingPeaks and Intervals.icu both offer season periodization. [TrainingPeaks 
 
 ### Riders can see how they executed a workout and where it was sent
 
-Link the completed ride to the scheduled session where the match is clear, and let the rider correct it. When the source provides samples, show planned versus actual interval duration and intensity alongside the relevant power, heart rate, or cadence. Give riders a visible send status for each connected device provider, including when an edit leaves the device copy out of date and when a retry is needed. Evaluate direct ride import from Garmin and Wahoo once provider access and duplicate handling are confirmed.
+Link the completed ride to the scheduled session where the match is clear, and let the rider correct it. When the source provides samples, show planned versus actual interval duration and intensity alongside the relevant power, heart rate, or cadence. Give riders a visible send status for each connected device provider, including when an edit leaves the device copy out of date and when a retry is needed. Support direct Wahoo ride import with duplicate detection. Evaluate Garmin ride import after Activity API access is confirmed.
 
 Intervals.icu offers interval detection, configurable charts, and device integrations. TrainingPeaks documents workout sync capabilities by device. [Intervals.icu features](https://www.intervals.icu/pricing/) · [TrainingPeaks device compatibility](https://help.trainingpeaks.com/hc/en-us/articles/360001652912-Structured-Workout-Builder-Device-and-App-Compatibility)
 
