@@ -127,6 +127,8 @@ async function openCoaching(page: Page, options: {
  roster: (start: string | null) => RosterResult | Promise<RosterResult>;
  removed?: string[];
  rosterUrls?: string[];
+ templates?: unknown[];
+ assigned?: {url: string; body: unknown}[];
 }) {
  await page.unroute('http://localhost:8000/**');
  await page.route('http://localhost:8000/**', async route => {
@@ -143,13 +145,19 @@ async function openCoaching(page: Page, options: {
    await route.fulfill({status: result.status, contentType: 'application/json', body: JSON.stringify(result.body)});
    return;
   }
+  if (url.includes('/assign-plan/') && method === 'POST') {
+   options.assigned?.push({url, body: route.request().postDataJSON()});
+   await route.fulfill({status: 200, contentType: 'application/json', body: JSON.stringify([{id: 99}])});
+   return;
+  }
   if (url.includes('/coach/athletes/') && method === 'DELETE') {
    options.removed?.push(url);
    await route.fulfill({status: 200, contentType: 'application/json', body: '{}'});
    return;
   }
   const body = url.includes('/coach/athletes/') ? options.athletes()
-   : url.includes('/coach/templates/') || url.includes('/coach/invitations/') || url.includes('/activities/') ? []
+   : url.includes('/coach/templates/') ? (options.templates ?? [])
+   : url.includes('/coach/invitations/') || url.includes('/activities/') ? []
    : url.includes('/dashboard/') ? dashboard
    : url.includes('/strava/status/') ? {connected: false}
    : {};
@@ -341,4 +349,73 @@ test('reloads the week when an athlete is removed from the roster', async ({page
  await expect(page.getByRole('heading', {name: 'Roster (1)'})).toBeVisible();
  await expect.poll(() => calls).toBe(3);
  expect(removed.some(url => url.endsWith('/coach/athletes/12/'))).toBe(true);
+});
+
+test('hides the previous week while the next one loads @smoke', async ({page}) => {
+ let release!: () => void;
+ const gate = new Promise<void>(resolve => { release = () => resolve(); });
+ let nextStarted = false;
+ const roster = await openCoaching(page, {
+  athletes: () => [person(11, 'Ann')],
+  roster: async start => {
+   if (start === '2026-12-14') {
+    nextStarted = true;
+    await gate;
+    return json(200, week('2026-12-14', '2026-12-20', [{athlete: {id: 21, name: 'Bea'}, sessions: [session(21, '2026-12-14', 'Tempo', 'planned', 50)], totals: {...zero, planned: 1}}]));
+   }
+   return json(200, week('2026-12-07', '2026-12-13', [ann]));
+  },
+ });
+ await expect(roster.getByRole('article', {name: 'Ann'})).toContainText('Dec 7 · Endurance · 1h');
+
+ await roster.getByRole('button', {name: 'Next week'}).click();
+ await expect.poll(() => nextStarted).toBe(true);
+ await expect(roster.getByRole('heading')).toHaveText('Week of Dec 14');
+ await expect(roster.getByText('Loading…')).toBeVisible();
+ await expect(roster.getByRole('article')).toHaveCount(0);
+ await expect(roster.getByRole('button', {name: 'Previous week'})).toBeVisible();
+ await expect(roster.getByRole('button', {name: 'Next week'})).toBeVisible();
+
+ release();
+ await expect(roster.getByRole('heading')).toHaveText('Dec 14–20');
+ await expect(roster.getByText('Loading…')).toHaveCount(0);
+ await expect(roster.getByRole('article', {name: 'Bea'})).toContainText('PlannedDec 14 · Tempo · 50m');
+ await expect(roster.getByRole('article', {name: 'Ann'})).toHaveCount(0);
+});
+
+test('reloads the week after a plan is assigned @smoke', async ({page}) => {
+ let calls = 0;
+ const assigned: {url: string; body: {group_key?: string; week_start?: string}}[] = [];
+ const roster = await openCoaching(page, {
+  athletes: () => [person(11, 'Ann')],
+  templates: [{id: 1, key: 'base', name: 'Base block', description: 'Easy weeks', items: []}],
+  assigned,
+  roster: () => {
+   calls += 1;
+   const sessions = assigned.length ? [session(4, '2026-12-12', 'Tempo', 'draft', 75)] : [];
+   return json(200, week('2026-12-07', '2026-12-13', [{
+    athlete: {id: 11, name: 'Ann'},
+    sessions,
+    totals: assigned.length ? {...zero, drafts: 1} : zero,
+   }]));
+  },
+ });
+ const annCard = roster.getByRole('article', {name: 'Ann'});
+ await expect(annCard).toContainText('Nothing scheduled this week.');
+ await expect.poll(() => calls).toBe(2);
+
+ await page.getByRole('button', {name: 'Assign a plan…', exact: true}).click();
+ await page.getByText('Easy weeks').click();
+ await expect(page.getByRole('heading', {name: 'Assign "Base block"'})).toBeVisible();
+ const startDate = await page.locator('input[type="date"]').inputValue();
+ const again = page.waitForResponse(response => response.url().includes('/coach/roster/'));
+ await page.getByRole('button', {name: 'Assign Plan', exact: true}).click();
+ await again;
+
+ await expect(page.getByText(`Added 1 draft workouts to Ann's calendar, starting ${startDate}.`)).toBeVisible();
+ await expect(annCard).toContainText('0 done · 0 missed · 0 to come · 1 draft');
+ await expect(annCard.getByRole('listitem')).toHaveText(['DraftDec 12 · Tempo · 1h 15m']);
+ await expect(annCard).not.toContainText('Nothing scheduled this week.');
+ await expect.poll(() => calls).toBe(3);
+ expect(assigned).toEqual([{url: expect.stringContaining('/coach/athletes/11/assign-plan/'), body: {group_key: 'base', week_start: startDate}}]);
 });
