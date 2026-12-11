@@ -223,3 +223,11 @@ class ThisWeekManualWorkoutTests(WeekApiTests):
         notes = self.generate()['coach_notes']
         self.assertIn('1 hard day', notes['objective'])
         self.assertTrue(any('AM threshold' in h for h in notes['hardest']) and any('PM VO2' in h for h in notes['hardest']))
+
+    def test_coach_review_keeps_own_rides_in_the_notes(self):
+        from training.services.coaching.persist import generate
+        baseline = self.generate()['analysis']['target_minutes']
+        Workout.objects.filter(training_week__isnull=False).delete()
+        self.manual(2, minutes=baseline)
+        plan, _ = generate(self.athlete, WEEK, PREFS, review={'note': 'checked'})
+        self.assertIn('1 riding days', plan.coach_notes['objective'])

@@ -524,7 +524,7 @@ def build_plan(state, prefs=None, fixed=None, fixed_hard=None, fixed_titles=None
     whole_week = sorted(plan_sessions + own, key=lambda s: (s.day, s.session_type == 'strength'))
     plan_season_applied = getattr(state, 'season_block', None) is not None
     return TrainingWeekPlan(
-        season_applied=plan_season_applied,
+        season_applied=plan_season_applied, own_sessions=own,
         week_start=state.as_of, objective=objective, objective_label=label, objective_reason=reason,
         target_minutes=target, sessions=plan_sessions, load_checks=load_checks(whole_week, state),
         coach_notes=coach_notes(whole_week, state, objective, label, ctx), state=state,
@@ -533,7 +533,9 @@ def build_plan(state, prefs=None, fixed=None, fixed_hard=None, fixed_titles=None
 
 def apply_review(plan, review):
     """A coach's second pass: replace or retune sessions by date and override
-    notes. Load checks are recomputed from the reviewed sessions."""
+    notes. The coach's choices stand as given, including over the generated
+    ride budget (the recomputed load checks show the effect). Load checks and
+    notes are recomputed from the reviewed sessions plus the rider's own rides."""
     ctx = targets_context(plan.state)
     for day_text, change in (review.get('sessions') or {}).items():
         day = _parse_day(day_text)
@@ -554,8 +556,9 @@ def apply_review(plan, review):
     plan.sessions.sort(key=lambda s: (s.day, s.session_type == 'strength'))
     if review.get('objective_reason'):
         plan.objective_reason = review['objective_reason']
-    plan.load_checks = load_checks(plan.sessions, plan.state)
-    plan.coach_notes = {**coach_notes(plan.sessions, plan.state, plan.objective, plan.objective_label, ctx),
+    whole_week = sorted(plan.sessions + plan.own_sessions, key=lambda s: (s.day, s.session_type == 'strength'))
+    plan.load_checks = load_checks(whole_week, plan.state)
+    plan.coach_notes = {**coach_notes(whole_week, plan.state, plan.objective, plan.objective_label, ctx),
                         **(review.get('coach_notes') or {})}
     return plan
 
