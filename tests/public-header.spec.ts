@@ -34,10 +34,13 @@ function freePort(): Promise<number> {
 }
 
 // `pageHost` can differ from the address Vite binds. accounts-off.localhost
-// resolves to loopback, and it is not a host where accounts are offered.
+// resolves to loopback in the browser, and it is not a host where accounts are
+// offered. Readiness is probed on the bound address, since Node's resolver may
+// not resolve wildcard .localhost names.
 async function startVite(listenHost: string, pageHost = listenHost): Promise<{child: ChildProcess; url: string}> {
  const port = await freePort();
  const url = `http://${pageHost}:${port}`;
+ const probeURL = `http://${listenHost}:${port}`;
  let log = '';
  const child = spawn(process.execPath, [
   path.join(frontendDir, 'node_modules/vite/bin/vite.js'),
@@ -56,7 +59,7 @@ async function startVite(listenHost: string, pageHost = listenHost): Promise<{ch
   while (Date.now() < deadline) {
    if (child.exitCode != null) throw new Error(`Vite exited early\n${log}`);
    try {
-    const response = await fetch(url);
+    const response = await fetch(probeURL);
     if (response.ok) return {child, url};
    } catch {
     // The server is not accepting connections yet.
@@ -73,7 +76,7 @@ async function startVite(listenHost: string, pageHost = listenHost): Promise<{ch
 function ensureOffAccountsServer(): Promise<void> {
  if (offAccountsURL) return Promise.resolve();
  if (!offAccountsReady) {
-  offAccountsReady = startVite('localhost', 'accounts-off.localhost').then(started => {
+  offAccountsReady = startVite('127.0.0.1', 'accounts-off.localhost').then(started => {
    offAccountsServer = started.child;
    offAccountsURL = started.url;
   }).catch(error => {
