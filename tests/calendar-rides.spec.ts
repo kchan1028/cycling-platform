@@ -1,3 +1,4 @@
+// @covers frontend/src/pages/activities.css
 // @covers frontend/src/components/DeviceConnection.tsx
 // @covers frontend/src/components/providers.ts
 // @covers frontend/src/api/deviceExport.ts
@@ -1430,7 +1431,7 @@ test('Activities shows Wahoo import only when Wahoo is configured and connected'
  await page.clock.setFixedTime(FIXED_NOW);
  await page.goto(baseURL + '/activities');
  await hidden;
- await expect(page.getByRole('heading', {name: 'Activities Page'})).toBeVisible();
+ await expect(page.getByRole('heading', {name: 'Activity Log (0)'})).toBeVisible();
  await expect(page.getByRole('button', {name: 'Import Wahoo rides'})).toHaveCount(0);
  await expect(page.getByRole('button', {name: 'Connect Wahoo'})).toHaveCount(0);
  await expect(page.getByText('Bring recent completed rides into your activity log from Wahoo.')).toHaveCount(0);
@@ -1552,4 +1553,52 @@ test('a later Strava sync keeps the Wahoo ride and its workout link', async ({pa
  await expect(page.getByRole('status')).toHaveText('Wahoo disconnected.');
  await expect(page.getByRole('button', {name: 'View ride details: Morning Loop'})).toBeVisible();
  await expect(page.getByRole('heading', {name: 'Activity Log (1)'})).toBeVisible();
+});
+
+test('paginates Activities and combines name, source, and date filters @smoke', async ({page}) => {
+ const today = weekDates(FIXED_NOW).today;
+ const activities = Array.from({length: 42}, (_, index) => ({
+  id: 401 + index,
+  name: index % 2 === 0 ? `Tempo ${index + 1}` : `Recovery ${index + 1}`,
+  source: index < 30 ? 'strava' : 'fit',
+  started_at: atLocal(addDays(today, -index), 7, 0),
+  duration_seconds: 3600,
+  distance_km: 25,
+  training_load: 40,
+ }));
+ await stubApi(page, activities, []);
+ await page.setViewportSize({width: 390, height: 844});
+ await page.goto(baseURL + '/activities');
+ const log = page.getByRole('region', {name: /^Activity Log/});
+ const pages = log.getByRole('navigation', {name: 'Activity pages'});
+ const next = pages.getByRole('button', {name: 'Next'});
+ const previous = pages.getByRole('button', {name: 'Previous'});
+ await expect(page.getByRole('heading', {name: 'Activities Page', exact: true})).toHaveCount(0);
+ await expect(log.getByText('Showing 1–20 of 42')).toBeVisible();
+ await expect(log.getByRole('button', {name: /^View ride details:/})).toHaveCount(20);
+ await expect(previous).toBeDisabled();
+ await next.click();
+ await expect(log.getByText('Showing 21–40 of 42')).toBeVisible();
+ await next.click();
+ await expect(log.getByText('Showing 41–42 of 42')).toBeVisible();
+ await expect(next).toBeDisabled();
+
+ const search = log.getByRole('searchbox', {name: 'Search activities'});
+ await search.fill(' tEmPo ');
+ await expect(log.getByText('Showing 1–20 of 21')).toBeVisible();
+ await expect(previous).toBeDisabled();
+ await log.getByRole('button', {name: 'FIT File', exact: true}).click();
+ await expect(log.getByText('Showing 1–6 of 6')).toBeVisible();
+ await log.getByLabel('From date').fill(dateKey(addDays(today, -35)));
+ await log.getByLabel('To date').fill(dateKey(addDays(today, -32)));
+ await expect(log.getByText('Showing 1–2 of 2')).toBeVisible();
+ await expect(log.getByRole('button', {name: 'View ride details: Tempo 33'})).toBeVisible();
+ await expect(log.getByRole('button', {name: 'View ride details: Tempo 35'})).toBeVisible();
+
+ await search.fill('mountain');
+ await expect(log.getByText('No activities match these filters.')).toBeVisible();
+ await log.getByRole('button', {name: 'Clear filters'}).click();
+ await expect(log.getByText('Showing 1–20 of 42')).toBeVisible();
+ await expect(log.getByLabel('From date')).toHaveValue('');
+ await expect(log.getByRole('button', {name: 'All', exact: true})).toHaveAttribute('aria-pressed', 'true');
 });

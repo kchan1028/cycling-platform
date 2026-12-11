@@ -1,0 +1,99 @@
+.activities-sync,
+.activity-log-controls,
+.activity-log-sources,
+.activity-log-pagination nav {
+ display: flex;
+ flex-wrap: wrap;
+ align-items: center;
+ gap: 8px;
+}
+
+.activity-log {
+ background: #121823;
+ border: 1px solid #202837;
+ border-radius: 17px;
+ padding: clamp(12px, 3vw, 25px);
+}
+
+.activity-log h1 {
+ margin: 0 0 16px;
+ font-size: 22px;
+}
+
+.activity-log-fields {
+ display: grid;
+ grid-template-columns: repeat(auto-fit, minmax(min(100%, 160px), 1fr));
+ gap: 10px;
+ margin-bottom: 12px;
+}
+
+.activity-log-fields label {
+ display: grid;
+ gap: 4px;
+ min-width: 0;
+ color: #b7c2d2;
+ font-size: 13px;
+}
+
+.activity-log-fields input {
+ width: 100%;
+ min-width: 0;
+ min-height: 40px;
+ padding: 6px 8px;
+ border: 1px solid #313b4c;
+ border-radius: 8px;
+ background: #171e2c;
+ color: #f5f7fb;
+ color-scheme: dark;
+ font: inherit;
+ font-size: 16px;
+}
+
+.activity-log-controls {
+ justify-content: space-between;
+}
+
+.activity-log-controls button {
+ min-height: 36px;
+ padding: 6px 10px;
+ font-size: 13px;
+}
+
+.activity-log-sources button[aria-pressed="true"] {
+ background: #253754;
+ border-color: #678bb8;
+ color: #e4f2ff;
+}
+
+.activity-log-pagination {
+ margin-block: 14px;
+ color: #b7c2d2;
+ font-size: 13px;
+}
+
+.activity-log-pagination nav {
+ display: flex;
+}
+
+.activity-log-pagination p,
+.activity-log-empty p {
+ margin: 0;
+}
+
+.activity-log-pagination button:disabled {
+ opacity: .5;
+}
+
+.activity-log-rows {
+ display: grid;
+ gap: 12px;
+}
+
+.activity-log-empty {
+ display: grid;
+ justify-items: center;
+ gap: 8px;
+ padding: 32px 8px;
+ text-align: center;
+ color: #b7c2d2;
+}
