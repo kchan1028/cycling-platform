@@ -287,3 +287,73 @@ test('recorded zeros stay, missing metrics stay hidden, and other weeks stay off
  await expect(shortDialog.locator('dt', {hasText: 'Training load'})).toHaveCount(0);
  await expect(shortDialog.getByText('Long Endurance')).toHaveCount(0);
 });
+
+test('a late local ride stays on its start day, rounds recorded stats, and leaves an unfinished workout unmarked @smoke', async ({page}) => {
+ const today = FIXED_NOW;
+ const days = weekDates(today);
+ // 23:40 local is 07:40 the next day in UTC. The ride still belongs to Wednesday.
+ const nightRide = {
+  id: 31, name: 'Night Ride', source: 'strava', started_at: atLocal(days.today, 23, 40),
+  duration_seconds: 3689, distance_km: 18.24, avg_power: 187.6, normalized_power: 230.4,
+  avg_hr: 148.6, avg_cadence: 89.2, training_load: 94.6,
+ };
+ const fridaySpin = {
+  id: 32, name: 'Friday Spin', source: 'strava', started_at: atLocal(addDays(days.today, 2), 12, 0),
+  duration_seconds: 150, distance_km: null, avg_power: null, normalized_power: null,
+  avg_hr: null, avg_cadence: null, training_load: null,
+ };
+ // 20:00 local on 30 Nov is 04:00 the next day in UTC, and that Monday sits in
+ // December's month grid without belonging to December's ridden total.
+ const lateFondo = {
+  id: 33, name: 'Late Fondo', source: 'strava', started_at: atLocal(new Date(2026, 10, 30), 20, 0),
+  duration_seconds: 3600, distance_km: 40, avg_power: 160, normalized_power: null,
+  avg_hr: null, avg_cadence: null, training_load: null,
+ };
+ const workouts = [
+  workout(4, 'Recovery Spin', days.today, 'planned', 'Endurance', 45),
+  workout(5, 'Sweet Spot Intervals', days.today, 'completed', 'Threshold', 50),
+  workout(6, 'Long Endurance', addDays(days.today, 1), 'planned', 'Endurance', 180),
+ ];
+ await stubApi(page, [fridaySpin, lateFondo, nightRide], workouts);
+ await openCalendar(page);
+
+ const wednesday = page.locator('section[aria-label="Wednesday, December 9, 2026"]');
+ const thursday = page.locator('section[aria-label="Thursday, December 10, 2026"]');
+ const night = wednesday.getByRole('button', {name: 'Ride details: Night Ride'});
+ await expect(night.locator('span')).toHaveText('1h 01m · 18.2 km · 188 W');
+ await expect(thursday.getByRole('button', {name: 'Ride details: Night Ride'})).toHaveCount(0);
+ await expect(page.getByRole('button', {name: 'Ride details: Late Fondo'})).toHaveCount(0);
+ await expect(page.getByRole('button', {name: 'Ride details: Friday Spin'}).locator('span')).toHaveText('3 min');
+ // 3689s + 150s rounds to 64 minutes. The summary does not pad the way a chip does.
+ await expect(page.locator('.calendar-summary span', {hasText: 'Ridden:'}).locator('strong')).toHaveText('1h 4m');
+
+ await night.click();
+ const dialog = page.getByRole('dialog');
+ await expect(dialog.getByText(/Wednesday, December 9 at 11:40\sPM/)).toBeVisible();
+ await expect(stat(dialog, 'Duration')).toHaveText('1h 01m');
+ await expect(stat(dialog, 'Distance')).toHaveText('18.2 km');
+ await expect(stat(dialog, 'Avg power')).toHaveText('188 W');
+ await expect(stat(dialog, 'Normalized power')).toHaveText('230 W');
+ await expect(stat(dialog, 'Avg heart rate')).toHaveText('149 bpm');
+ await expect(stat(dialog, 'Avg cadence')).toHaveText('89 rpm');
+ await expect(stat(dialog, 'Training load')).toHaveText('95 TSS');
+ await expect(dialog.getByRole('listitem')).toHaveText([
+  'Recovery Spin (Endurance, 45 min)',
+  'Sweet Spot Intervals (Threshold, 50 min), marked completed',
+ ]);
+ await expect(dialog.getByText('Long Endurance')).toHaveCount(0);
+ await dialog.getByRole('button', {name: 'Close'}).click();
+ await expect(page.getByRole('dialog')).toHaveCount(0);
+
+ await page.getByRole('button', {name: 'Month', exact: true}).click();
+ const november30 = page.locator('section[aria-label="Monday, November 30, 2026"]');
+ await expect(november30.getByRole('button', {name: 'Ride details: Late Fondo'})).toBeVisible();
+ await expect(page.locator('section[aria-label="Tuesday, December 1, 2026"]').getByRole('button', {name: 'Ride details: Late Fondo'})).toHaveCount(0);
+ await expect(page.locator('.calendar-summary span', {hasText: 'Ridden:'}).locator('strong')).toHaveText('1h 4m');
+
+ await page.getByRole('button', {name: 'View Wednesday, December 9, 2026'}).click();
+ await expect(page.getByRole('button', {name: 'Ride details: Night Ride'})).toBeVisible();
+ await expect(page.getByRole('button', {name: 'Ride details: Friday Spin'})).toHaveCount(0);
+ await expect(page.getByRole('button', {name: 'Ride details: Late Fondo'})).toHaveCount(0);
+ await expect(page.locator('.calendar-summary span', {hasText: 'Ridden:'}).locator('strong')).toHaveText('1h 1m');
+});
