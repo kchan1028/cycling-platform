@@ -83,7 +83,9 @@ def send_workout_to_wahoo(request, workout_id):
         return Response({'detail': ' '.join(i['message'] for i in blocking(issues)) or
                                    'This workout can’t be sent to Wahoo.', 'issues': issues}, status=422)
     try:
-        scheduled = wahoo.send_workout(workout, normalized['workout'])
+        scheduled = wahoo.send_workout(workout)
+    except wahoo.WorkoutGone:
+        return Response({'detail': 'Workout not found'}, status=404)
     except wahoo.WahooAuthLost as err:
         return Response({'detail': str(err), 'code': 'wahoo_not_connected'}, status=409)
     except wahoo.WahooError as err:

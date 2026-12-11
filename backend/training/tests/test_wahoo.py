@@ -269,3 +269,29 @@ class WahooTests(TestCase):
             response = self.client.post(f'/api/workouts/{self.workout.id}/wahoo/')
         self.assertEqual(response.status_code, 502)
         self.assertEqual(self.calls, [])
+
+    def test_send_uses_the_workout_as_saved_under_the_lock(self):
+        self.connect_athlete()
+        stale = Workout.objects.select_related('athlete').get(pk=self.workout.pk)
+        Workout.objects.filter(pk=self.workout.pk).update(name='Edited meanwhile')
+        with self.fake_wahoo():
+            wahoo.send_workout(stale)
+        encoded = self.calls[0][2]['plan[file]'].split('base64,', 1)[1]
+        self.assertEqual(json.loads(base64.b64decode(encoded))['header']['name'], 'Edited meanwhile')
+
+    def test_sending_a_workout_deleted_meanwhile_is_a_404(self):
+        self.connect_athlete()
+        from training.views import wahoo as wahoo_views
+        stale = Workout.objects.select_related('athlete').get(pk=self.workout.pk)
+        Workout.objects.filter(pk=self.workout.pk).delete()
+        with patch.object(wahoo_views, 'own_workout', return_value=stale), self.fake_wahoo():
+            self.assertEqual(self.client.post(f'/api/workouts/{self.workout.id}/wahoo/').status_code, 404)
+
+    def test_simultaneous_link_of_the_same_wahoo_user_is_linked_elsewhere_not_a_500(self):
+        from django.db import IntegrityError
+        params = self.start_connect()
+        with patch('training.services.wahoo.requests.post', return_value=reply(200, {'access_token': 'a'})), \
+             patch('training.services.wahoo.requests.get', return_value=reply(200, {'id': 77})), \
+             patch.object(wahoo, '_link', side_effect=IntegrityError('unique')):
+            response = self.client.get('/api/wahoo/callback/', {'state': params['state'][0], 'code': 'c'})
+        self.assertIn('wahoo=linked_elsewhere', response.url)

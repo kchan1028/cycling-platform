@@ -20,11 +20,12 @@ from urllib.parse import urlencode
 
 import requests
 from django.conf import settings
-from django.db import transaction
+from django.db import IntegrityError, transaction
 from django.utils import timezone
 
 from .exporters.fit import iter_steps
 from .exporters.trainer import FTP_REQUIRED, _ftp
+from .workout_structure import normalize_workout
 
 API_BASE = 'https://api.wahooligan.com'
 AUTHORIZE_URL = API_BASE + '/oauth/authorize'
@@ -51,6 +52,10 @@ class WahooError(Exception):
 
 class WahooAuthLost(WahooError):
     """The grant is gone (revoked or expired); the rider must connect again."""
+
+
+class WorkoutGone(WahooError):
+    """The workout was deleted while it was being sent."""
 
 
 def is_configured():
@@ -114,6 +119,15 @@ def connect(athlete, code, code_verifier):
         raise WahooError('Wahoo did not return a user id.')
     if Athlete.objects.filter(wahoo_user_id=user_id).exclude(pk=athlete.pk).exists():
         return False
+    try:
+        _link(athlete, user_id, data)
+    except IntegrityError:
+        return False   # another account linked this Wahoo user at the same moment
+    return True
+
+
+def _link(athlete, user_id, data):
+    from ..models import Athlete
     with transaction.atomic():
         locked = Athlete.objects.select_for_update().get(pk=athlete.pk)
         if locked.wahoo_user_id and locked.wahoo_user_id != user_id:
@@ -122,7 +136,6 @@ def connect(athlete, code, code_verifier):
         _store_tokens(locked, data)
         locked.save(update_fields=['wahoo_user_id', 'wahoo_access_token', 'wahoo_refresh_token',
                                    'wahoo_token_expires_at'])
-    return True
 
 
 def valid_token(athlete):
@@ -305,7 +318,7 @@ def _remove(token, plan_id, workout_id):
         _call('DELETE', f'{PLANS_URL}/{plan_id}', token)
 
 
-def send_workout(workout, canonical):
+def send_workout(workout):
     """Uploads the plan and schedules it on the workout's date; returns that
     date. A workout sent before is replaced, so resending after an edit leaves
     no stale copy.
@@ -325,17 +338,26 @@ def send_workout(workout, canonical):
     error, lost = None, False
     with transaction.atomic():
         current = Athlete.objects.select_for_update().filter(pk=athlete.pk).first()
-        locked = Workout.objects.select_for_update().get(pk=workout.pk)
+        locked = Workout.objects.select_for_update().filter(pk=workout.pk).first()
+        if locked is None:
+            raise WorkoutGone('This workout was deleted.')
         try:
             # Under the lock: still the same Wahoo account? (A reconnect in between
             # would send to the old account and save its ids against the new one.)
             if current is None or not current.wahoo_access_token or current.wahoo_user_id != account:
                 raise WahooError('Wahoo was reconnected while this workout was being sent. Send it again.')
             token = current.wahoo_access_token
+            # Built from the locked row, so an edit made meanwhile can't send old
+            # steps on a new date.
+            normalized = normalize_workout(locked)
+            problems = [i['message'] for i in check(normalized['workout'], current) if i['severity'] == 'blocking'] \
+                if normalized['status'] == 'ready' else ['This workout needs its steps before it can be sent.']
+            if problems:
+                raise WahooError(' '.join(problems))
             _remove(token, locked.wahoo_plan_id, locked.wahoo_workout_id)
             locked.wahoo_plan_id = locked.wahoo_workout_id = ''
             locked.wahoo_scheduled_date = None
-            plan_json = json.dumps(build_plan(canonical, athlete)).encode()
+            plan_json = json.dumps(build_plan(normalized['workout'], current)).encode()
             stamp = timezone.now()
             plan = _call('POST', PLANS_URL, token, data={
                 'plan[file]': 'data:application/json;base64,' + base64.b64encode(plan_json).decode(),
