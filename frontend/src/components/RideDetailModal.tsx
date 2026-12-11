@@ -5,12 +5,17 @@ import {useDialog} from '../hooks/useDialog';
 import {formatRideDuration} from '../sections/TrainingCalendar';
 
 // Details of an imported ride, opened from the calendar. Values come straight
-// from the import; a metric the ride didn't record (null) is left out, never
-// estimated. Planned workouts are listed for context only: nothing here claims
-// this ride was one of them.
-export default function RideDetailModal({ride, planned, onClose}: {ride: Ride; planned: Workout[]; onClose: () => void}) {
+// from the import. Only an explicit activity link qualifies for comparison.
+export default function RideDetailModal({ride, matchedWorkout, planned, onClose}: {
+ ride: Ride;
+ matchedWorkout?: Workout;
+ planned: Workout[];
+ onClose: () => void;
+}) {
  const dialogRef = useDialog(true, onClose);
  const started = new Date(ride.started_at);
+ const otherPlanned = planned.filter(workout => workout.id !== matchedWorkout?.id);
+ const differenceMinutes = Math.round(ride.duration_seconds / 60) - (matchedWorkout?.duration_minutes ?? 0);
  const stats: [string, string][] = [
   ['Duration', formatRideDuration(ride.duration_seconds)],
   ['Distance', ride.distance_km != null ? `${ride.distance_km.toFixed(1)} km` : ''],
@@ -47,20 +52,34 @@ export default function RideDetailModal({ride, planned, onClose}: {ride: Ride; p
      ))}
     </dl>
 
-    <div style={{marginTop:'16px', borderTop:'1px solid #252e3e', paddingTop:'14px'}}>
-     <span style={{fontSize:'11px', color:'#828d9d', textTransform:'uppercase', fontWeight:700}}>Planned that day</span>
-     {planned.length === 0
-      ? <p style={{margin:'6px 0 0', color:'#c7cedb', fontSize:'13px'}}>Nothing was planned for this day.</p>
-      : (
-       <ul style={{margin:'6px 0 0', paddingLeft:'18px', color:'#c7cedb', fontSize:'13px', lineHeight:1.6}}>
-        {planned.map(workout => (
-         <li key={workout.id}>
-          {workout.name} ({workout.workout_type}, {workout.duration_minutes} min){workout.status === 'completed' ? ', marked completed' : ''}
-         </li>
-        ))}
-       </ul>
-      )}
-    </div>
+    {matchedWorkout && (
+     <section aria-labelledby="ride-comparison-title" style={{marginTop:'16px', background:'#171e2c', border:'1px solid #252e3e', borderRadius:'12px', padding:'12px'}}>
+      <h4 id="ride-comparison-title" style={{margin:'0 0 6px', fontSize:'14px'}}>Planned vs. actual</h4>
+      <p style={{margin:'0 0 8px', color:'#c7cedb', fontSize:'13px'}}>{matchedWorkout.name}</p>
+      <dl style={{display:'grid', gridTemplateColumns:'repeat(auto-fit, minmax(112px, 1fr))', gap:'8px', margin:0, fontSize:'13px'}}>
+       <div><dt>Planned duration</dt><dd style={{margin:0, fontWeight:700}}>{formatRideDuration(matchedWorkout.duration_minutes * 60)}</dd></div>
+       <div><dt>Actual duration</dt><dd style={{margin:0, fontWeight:700}}>{formatRideDuration(ride.duration_seconds)}</dd></div>
+       <div><dt>Time difference</dt><dd style={{margin:0, fontWeight:700}}>{differenceMinutes === 0 ? 'On target' : `${Math.abs(differenceMinutes)} min ${differenceMinutes > 0 ? 'longer' : 'shorter'}`}</dd></div>
+      </dl>
+     </section>
+    )}
+
+    {(!matchedWorkout || otherPlanned.length > 0) && (
+     <div style={{marginTop:'16px', borderTop:'1px solid #252e3e', paddingTop:'14px'}}>
+      <span style={{fontSize:'11px', color:'#828d9d', textTransform:'uppercase', fontWeight:700}}>{matchedWorkout ? 'Also planned that day' : 'Planned that day'}</span>
+      {otherPlanned.length === 0
+       ? <p style={{margin:'6px 0 0', color:'#c7cedb', fontSize:'13px'}}>Nothing was planned for this day.</p>
+       : (
+        <ul style={{margin:'6px 0 0', paddingLeft:'18px', color:'#c7cedb', fontSize:'13px', lineHeight:1.6}}>
+         {otherPlanned.map(workout => (
+          <li key={workout.id}>
+           {workout.name} ({workout.workout_type}, {workout.duration_minutes} min){workout.status === 'completed' ? ', marked completed' : ''}
+          </li>
+         ))}
+        </ul>
+       )}
+     </div>
+    )}
    </div>
   </div>
  );

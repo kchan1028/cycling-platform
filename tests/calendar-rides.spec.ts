@@ -198,6 +198,7 @@ test('imported rides open on their day, round duration, and list only the plan f
  await expect(stat(dialog, 'Avg cadence')).toHaveText('89 rpm');
  await expect(stat(dialog, 'Training load')).toHaveText('95 TSS');
  await expect(dialog.locator('dt', {hasText: 'Avg heart rate'})).toHaveCount(0);
+ await expect(dialog.getByRole('region', {name: 'Planned vs. actual'})).toHaveCount(0);
  await expect(dialog.getByRole('listitem')).toHaveCount(1);
  await expect(dialog.getByRole('listitem')).toHaveText('Sweet Spot Intervals (Threshold, 50 min), marked completed');
  await expect(dialog.getByText('Long Endurance')).toHaveCount(0);
@@ -411,4 +412,22 @@ test('searches workout presets by name and type before loading one @smoke', asyn
  await expect(presets).toBeEnabled();
  await expect(presets.getByRole('option', {name: 'Long Endurance (Endurance - 90m @ 65%)'})).toHaveCount(1);
  await expect(presets.getByRole('option', {name: 'Hill Repeats (VO2 - 45m @ 112%)'})).toHaveCount(1);
+});
+
+test('compares ride duration with the linked workout @smoke', async ({page}) => {
+ const {today} = weekDates(FIXED_NOW);
+ const ride = {id: 41, name: 'Morning Ride', source: 'strava', started_at: atLocal(today, 8, 0), duration_seconds: 3300};
+ const sameDay = {...workout(31, 'Sweet Spot', today, 'planned', 'Threshold', 50), completed_activity: null};
+ const matched = {...workout(32, 'Endurance', today, 'completed', 'Endurance', 60), completed_activity: ride.id};
+
+ await stubApi(page, [ride], [sameDay, matched]);
+ await openCalendar(page);
+ await page.getByRole('button', {name: 'Ride details: Morning Ride'}).click();
+ const dialog = page.getByRole('dialog', {name: 'Morning Ride'});
+ const comparison = dialog.getByRole('region', {name: 'Planned vs. actual'});
+ await expect(comparison.getByText('Endurance', {exact: true})).toBeVisible();
+ await expect(stat(comparison, 'Planned duration')).toHaveText('1h 00m');
+ await expect(stat(comparison, 'Actual duration')).toHaveText('55 min');
+ await expect(stat(comparison, 'Time difference')).toHaveText('5 min shorter');
+ await expect(dialog.getByRole('listitem')).toHaveText('Sweet Spot (Threshold, 50 min)');
 });

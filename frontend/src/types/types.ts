@@ -29,6 +29,7 @@ export interface Workout {
  status: string;
  notes: string;
  is_draft?: boolean;
+ completed_activity?: number | null;
  structure?: CanonicalStructure | null;
 }
 // Canonical structured workout (backend: training.services.workout_structure).
