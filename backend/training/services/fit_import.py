@@ -34,18 +34,20 @@ class ConsentRequired(FitImportError):
 
 FILE_ID_MESG = 0
 SESSION_MESG = 18
+RECORD_MESG = 20
 
 
-def _decode(data):
+def _decode(data, record_listener=None):
     """Decodes only what the import needs: the first file ID, the first session
     and the first cycling session (at most three messages). The SDK stores
     every message it reads, so everything is dropped as it arrives and a large
-    or hostile file can't fill memory. Relies on Decoder._messages, which is
+    or hostile file can't fill memory. A record listener can aggregate sensor
+    values before each record is discarded. Relies on Decoder._messages, which is
     why garmin-fit-sdk is pinned to one major version."""
     decoder = Decoder(Stream.from_byte_array(bytearray(data)))
     kept = {'file_id_mesgs': [], 'session_mesgs': []}
 
-    def keep_summary_only(mesg_num, message):
+    def handle_message(mesg_num, message):
         sessions = kept['session_mesgs']
         if mesg_num == FILE_ID_MESG and not kept['file_id_mesgs']:
             kept['file_id_mesgs'].append(message)
@@ -53,10 +55,12 @@ def _decode(data):
                 not sessions or (message.get('sport') == 'cycling'
                                  and not any(s.get('sport') == 'cycling' for s in sessions))):
             sessions.append(message)
+        elif mesg_num == RECORD_MESG and record_listener is not None:
+            record_listener(message)
         for stored in decoder._messages.values():
             stored.clear()
 
-    _, errors = decoder.read(merge_heart_rates=False, mesg_listener=keep_summary_only)
+    _, errors = decoder.read(merge_heart_rates=False, mesg_listener=handle_message)
     return kept, errors
 
 
