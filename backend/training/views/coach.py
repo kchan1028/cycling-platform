@@ -375,7 +375,7 @@ def feedback_json(note):
 
 
 def _feedback_body(request):
-    body = request.data.get('body')
+    body = request.data.get('body') if isinstance(request.data, dict) else None
     body = body.strip() if isinstance(body, str) else ''
     if not body:
         return None, Response({'detail': 'Write some feedback first.'}, status=400)

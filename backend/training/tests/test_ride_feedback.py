@@ -62,6 +62,8 @@ class RideFeedbackTests(TestCase):
     def test_empty_and_overlong_feedback_is_rejected(self):
         for body in ['   ', 'x' * 2001, None]:
             self.assertEqual(self.post(self.url(), body).status_code, 400)
+        for payload in ['[]', 'null', '"text"']:
+            self.assertEqual(self.client.post(self.url(), payload, content_type='application/json').status_code, 400)
         self.assertFalse(RideFeedback.objects.exists())
 
     def test_only_the_author_edits_or_deletes(self):
