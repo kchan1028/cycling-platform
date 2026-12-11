@@ -82,7 +82,7 @@ export function removeCoachLink(linkId: number) {
 }
 
 export interface RosterSession {id: number; date: string; name: string; workout_type: string; duration_minutes: number;
- status: 'completed' | 'missed' | 'planned' | 'draft' | 'rest'; from_coach: boolean; changes: string[]}
+ status: 'completed' | 'missed' | 'planned' | 'draft' | 'rest' | 'moved_out'; from_coach: boolean; changes: string[]}
 export interface RosterAthlete {athlete: {id: number; name: string}; sessions: RosterSession[];
  totals: {completed: number; missed: number; planned: number; drafts: number; changed: number}}
 

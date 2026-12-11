@@ -10,6 +10,7 @@ const STATUS: Record<string, {label: string; color: string}> = {
  planned: {label: 'Planned', color: '#8ecbff'},
  draft: {label: 'Draft', color: '#ffb84d'},
  rest: {label: 'Rest', color: '#828d9d'},
+ moved_out: {label: 'Moved', color: '#ffb84d'},
 };
 
 // The coach's week at a glance: who completed, missed or changed a session.
@@ -19,8 +20,11 @@ export default function CoachRoster() {
  const [error, setError] = useState('');
 
  useEffect(() => {
+  // A late answer for a week the coach already left must not replace the current one.
+  let current = true;
   setError('');
-  getCoachRoster(start).then(setData).catch(err => setError(err.message));
+  getCoachRoster(start).then(d => { if (current) setData(d); }).catch(err => { if (current) setError(err.message); });
+  return () => { current = false; };
  }, [start]);
 
  return (

@@ -72,3 +72,12 @@ class CoachRosterTests(TestCase):
         self.client.post(f'/api/coach/athletes/{self.ath.id}/publish-drafts/')   # no drafts left: no new baseline
         w.refresh_from_db()
         self.assertEqual(w.assigned_snapshot['duration_minutes'], 60)
+
+    def test_session_moved_to_another_week_shows_as_changed_in_its_original_week(self):
+        w = self.workout(6, is_draft=True, assigned_by=self.coach)            # Sunday
+        self.client.post(f'/api/coach/athletes/{self.ath.id}/publish-drafts/')
+        Workout.objects.filter(pk=w.pk).update(scheduled_date=MONDAY + timedelta(days=7))   # to next Monday
+        ann = self.roster()['athletes'][0]
+        session = next(s for s in ann['sessions'] if s['id'] == w.id)
+        self.assertEqual((session['status'], session['changes']), ('moved_out', ['moved from Sun 13 Dec']))
+        self.assertEqual(ann['totals'], {'completed': 0, 'missed': 0, 'planned': 0, 'drafts': 0, 'changed': 1})

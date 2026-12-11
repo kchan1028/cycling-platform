@@ -4,7 +4,9 @@ import uuid
 from datetime import date, timedelta
 
 from django.db import transaction
-from django.db.models import Q
+from django.db.models import CharField, Q
+from django.db.models.functions import Cast
+from django.db.models.fields.json import KeyTextTransform
 from django.utils import timezone
 from django.utils.text import slugify
 from rest_framework.decorators import api_view
@@ -80,12 +82,18 @@ def coach_roster(request):
     for link in links:
         athlete = link.athlete
         sessions = []
-        for w in athlete.workouts.filter(scheduled_date__range=(start, end)).order_by('scheduled_date', 'id'):
+        # Also coach sessions published for this week that the athlete moved to
+        # another week: they count as changed here, not toward adherence.
+        published_here = Q(assigned_by=coach, published_date__gte=start.isoformat(), published_date__lte=end.isoformat())
+        workouts = athlete.workouts.alias(published_date=Cast(KeyTextTransform('date', 'assigned_snapshot'), CharField())) \
+            .filter(Q(scheduled_date__range=(start, end)) | published_here).order_by('scheduled_date', 'id')
+        for w in workouts:
             changes = athlete_changes(w) if w.assigned_by_id == coach.id else []
+            in_week = start <= w.scheduled_date <= end
             sessions.append({'id': w.id, 'date': w.scheduled_date.isoformat(), 'name': w.name,
                              'workout_type': w.workout_type, 'duration_minutes': w.duration_minutes,
-                             'status': _roster_status(w, today), 'from_coach': w.assigned_by_id == coach.id,
-                             'changes': changes})
+                             'status': _roster_status(w, today) if in_week else 'moved_out',
+                             'from_coach': w.assigned_by_id == coach.id, 'changes': changes})
         count = lambda status: sum(1 for s in sessions if s['status'] == status)
         roster.append({'athlete': {'id': athlete.id, 'name': athlete.name}, 'sessions': sessions,
                        'totals': {'completed': count('completed'), 'missed': count('missed'), 'planned': count('planned'),
