@@ -6,3 +6,11 @@ design-md/
 sqlite-export.json
 dist-ssr/
 .aws-static-deploy.local
+
+# Playwright
+test-results/
+playwright-report/
+
+# Python bytecode
+__pycache__/
+*.pyc

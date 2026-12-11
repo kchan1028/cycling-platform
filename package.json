@@ -1,0 +1,11 @@
+{
+  "name": "cycling-ai-platform-e2e",
+  "private": true,
+  "description": "Playwright browser tests for the frontend (tests/). The app itself lives in frontend/ and backend/.",
+  "scripts": {
+    "test:e2e": "playwright test"
+  },
+  "devDependencies": {
+    "@playwright/test": "1.56.1"
+  }
+}
