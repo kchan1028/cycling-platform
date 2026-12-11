@@ -419,8 +419,8 @@ def coach_notes(plan_sessions, state, objective, label, ctx):
         triggers.append('Before structured threshold work, set a current FTP (a test, or a fresh all-out 20-minute effort).')
     return {
         'objective': (f"{label}: {len({s.day for s in rides})} riding days, {fmt_hours(total / 60)} of cycling "
-                      f"({_fmt_change(pct_change(total / 60, f['last7_hours']), 'vs last week')}), {len(hard)} hard day"
-                      f"{'s' if len(hard) != 1 else ''}" + (f", plus {len(strength)} strength sessions." if strength else '.')),
+                      f"({_fmt_change(pct_change(total / 60, f['last7_hours']), 'vs last week')}), {len({s.day for s in hard})} hard day"
+                      f"{'s' if len({s.day for s in hard}) != 1 else ''}" + (f", plus {len(strength)} strength sessions." if strength else '.')),
         'hardest': hardest,
         'recovery': '; '.join(part for part in [
             f"{', '.join(DAY[s.day.weekday()] for s in rest)} off" if rest else '',

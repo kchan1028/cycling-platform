@@ -216,3 +216,10 @@ class ThisWeekManualWorkoutTests(WeekApiTests):
         plan = planner.build_plan(state(), {'ride_days': [1, 2, 3, 4, 5, 6]}, fixed={0: full - 120})
         generated = sum(s.duration_minutes for s in plan.sessions if s.session_type not in ('rest', 'strength'))
         self.assertLessEqual(generated, plan.target_minutes + planner.BUDGET_TOLERANCE)
+
+    def test_two_own_hard_rides_on_one_day_are_one_hard_day(self):
+        self.manual(2, name='AM threshold', minutes=60, intensity=0.95)
+        self.manual(2, name='PM VO2', minutes=45, intensity=1.05)
+        notes = self.generate()['coach_notes']
+        self.assertIn('1 hard day', notes['objective'])
+        self.assertTrue(any('AM threshold' in h for h in notes['hardest']) and any('PM VO2' in h for h in notes['hardest']))
