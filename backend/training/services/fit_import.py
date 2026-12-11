@@ -93,10 +93,11 @@ def _sport_family(sport_type):
 
 def _same_ride(activity, started_at, duration, sport_type):
     if activity.source == 'fit':
-        # Two separately recorded FIT files never share a start second, so a
-        # repeat upload is an exact match; the fuzzy rule below is only for the
+        # A repeat upload of the same file has the same start second and moving
+        # time; anything else is a different recording. The fuzzy rule below is for the
         # same ride arriving from another source, such as Strava.
-        return activity.started_at == started_at and _sport_family(activity.sport_type) == _sport_family(sport_type)
+        return (activity.started_at == started_at and activity.duration_seconds == duration
+                and _sport_family(activity.sport_type) == _sport_family(sport_type))
     tolerance = max(MIN_DURATION_TOLERANCE_S, duration * DURATION_TOLERANCE)
     return (_sport_family(activity.sport_type) == _sport_family(sport_type)
             and abs((activity.started_at - started_at).total_seconds()) <= DUPLICATE_WINDOW.total_seconds()

@@ -97,6 +97,11 @@ class FitImportTests(TestCase):
         self.assertEqual((first.status_code, second.status_code), (201, 201))
         self.assertEqual(Activity.objects.filter(athlete=self.athlete).count(), 2)
 
+    def test_fit_rides_with_the_same_start_but_different_length_are_both_kept(self):
+        self.assertEqual(self.upload(fit_file(total_timer_time=1200), name='short.fit').status_code, 201)
+        self.assertEqual(self.upload(fit_file(total_timer_time=3600), name='long.fit').status_code, 201)
+        self.assertEqual(Activity.objects.filter(athlete=self.athlete).count(), 2)
+
     def test_reuploading_the_same_fit_file_is_a_duplicate(self):
         self.assertEqual(self.upload(fit_file()).status_code, 201)
         self.assertEqual(self.upload(fit_file()).json()['status'], 'duplicate')
