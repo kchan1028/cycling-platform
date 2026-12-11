@@ -235,6 +235,7 @@ export interface TrainingWeek {
   data_gaps: string[];
   kept_scheduled?: {date: string; title: string; minutes: number; hard: boolean}[];
   schedule_changed?: boolean;   // own workouts changed since this week was generated
+  season?: {block: 'base' | 'build' | 'peak' | 'taper'; label: string; weeks_to_race: number; purpose: string; applied: boolean} | null;
  };
  coach_notes: {objective: string; hardest: string[]; recovery: string; watch: string[]; change_triggers: string[]};
  load_checks: LoadCheck[];

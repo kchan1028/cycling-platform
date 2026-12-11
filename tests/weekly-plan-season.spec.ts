@@ -1,0 +1,204 @@
+// @covers frontend/src/pages/WeeklyPlan.tsx
+import {expect, test, type Locator, type Page} from '@playwright/test';
+import {spawn, type ChildProcess} from 'node:child_process';
+import net from 'node:net';
+import path from 'node:path';
+
+const frontendDir = path.resolve(process.cwd(), 'frontend');
+const signedInUser = {email: 'rider@example.com', username: 'rider', email_verified: true};
+const dashboard = {
+ athlete: {id: 7, name: 'Demo Athlete', ftp: 250, weekly_hours: 8, primary_goal: 'Criterium', role: 'athlete'},
+ state: {readiness: 76, acute_load: 78, chronic_load: 68, form: -10},
+ recommendation: {workout: {name: 'Aerobic Endurance', workout_type: 'Endurance', duration_minutes: 75, target_intensity: 0.68, notes: ''}, reasons: []},
+ upcoming: [],
+ announcements: [],
+};
+
+type Season = {
+ block: 'base' | 'build' | 'peak' | 'taper';
+ label: string;
+ weeks_to_race: number;
+ purpose: string;
+ applied: boolean;
+} | null;
+
+let devServer: ChildProcess | undefined;
+let baseURL = '';
+
+function freePort(): Promise<number> {
+ return new Promise((resolve, reject) => {
+  const server = net.createServer();
+  server.once('error', reject);
+  server.listen(0, '127.0.0.1', () => {
+   const address = server.address();
+   if (!address || typeof address === 'string') {
+    server.close();
+    reject(new Error('Could not reserve a port for the dev server'));
+    return;
+   }
+   const {port} = address;
+   server.close(error => error ? reject(error) : resolve(port));
+  });
+ });
+}
+
+async function startVite(): Promise<void> {
+ const port = await freePort();
+ const url = `http://127.0.0.1:${port}`;
+ let log = '';
+ const child = spawn(process.execPath, [
+  path.join(frontendDir, 'node_modules/vite/bin/vite.js'),
+  '--host', '127.0.0.1',
+  '--port', String(port),
+  '--strictPort',
+ ], {
+  cwd: frontendDir,
+  stdio: ['ignore', 'pipe', 'pipe'],
+  env: {...process.env, BROWSER: 'none'},
+ });
+ child.stdout?.on('data', chunk => { log += chunk; });
+ child.stderr?.on('data', chunk => { log += chunk; });
+ try {
+  const deadline = Date.now() + 20_000;
+  while (Date.now() < deadline) {
+   if (child.exitCode != null) throw new Error(`Vite exited early\n${log}`);
+   try {
+    const response = await fetch(url);
+    if (response.ok) {
+     devServer = child;
+     baseURL = url;
+     return;
+    }
+   } catch {
+    // The server is not accepting connections yet.
+   }
+   await new Promise(resolve => setTimeout(resolve, 200));
+  }
+  throw new Error(`Vite did not start\n${log}`);
+ } catch (error) {
+  child.kill('SIGTERM');
+  throw error;
+ }
+}
+
+const WEEKDAYS = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'];
+
+function trainingWeek(season: Season, objectiveLabel: string) {
+ return {
+  week_start: '2026-12-07',
+  week: {
+   id: 1,
+   week_start: '2026-12-07',
+   week_end: '2026-12-13',
+   objective: 'threshold_development',
+   reviewed: false,
+   generated_at: '2026-12-07T15:00:00Z',
+   analysis: {
+    objective_label: objectiveLabel,
+    objective_reason: 'The week follows the season block unless a safety rule chose it.',
+    ftp_status: 'current',
+    target_mode: 'power',
+    assessments: {},
+    snapshot: {last_8_weeks: [], last_7_days: []},
+    observations: [],
+    data_gaps: [],
+    kept_scheduled: [],
+    season,
+   },
+   coach_notes: {objective: objectiveLabel, hardest: [], recovery: '', watch: [], change_triggers: []},
+   load_checks: [],
+   totals: {ride_minutes: 360, ride_days: 4, hard_sessions: 2, long_ride: null, strength_sessions: 0, strength_minutes: 0, completed: 0},
+   days: WEEKDAYS.map((weekday, index) => ({
+    date: `2026-12-${String(7 + index).padStart(2, '0')}`,
+    weekday,
+    sessions: [],
+   })),
+  },
+  scheduled: [],
+  suggestions: [],
+  has_activities: true,
+  preferences: {},
+ };
+}
+
+async function openPlan(page: Page, season: Season, objectiveLabel: string) {
+ // Replace any stub from an earlier navigation, so each case gets only its own fixture.
+ await page.unroute('http://localhost:8000/**');
+ await page.route('http://localhost:8000/**', async route => {
+  const url = route.request().url();
+  const body = url.includes('/auth/session/') ? {user: signedInUser, csrf_token: 'test'}
+   : url.includes('/training-week/') ? trainingWeek(season, objectiveLabel)
+   : url.includes('/activities/') ? []
+   : url.includes('/dashboard/') ? dashboard
+   : url.includes('/strava/status/') ? {connected: false}
+   : {};
+  await route.fulfill({status: 200, contentType: 'application/json', body: JSON.stringify(body)});
+ });
+ await page.goto(baseURL + '/plan');
+ return page.getByRole('region', {name: 'This week at a glance'});
+}
+
+function seasonStat(glance: Locator) {
+ return glance.locator('.wk-stat').filter({hasText: /^Season/});
+}
+
+test.beforeAll(async () => {
+ await startVite();
+});
+
+test.afterAll(() => {
+ devServer?.kill('SIGTERM');
+});
+
+test('an applied season block names the block, the weeks left, and what it is for @smoke', async ({page}) => {
+ const glance = await openPlan(page, {
+  block: 'build', label: 'Build', weeks_to_race: 7, purpose: 'raise threshold with structured hard sessions', applied: true,
+ }, 'Threshold development');
+ await expect(glance).toBeVisible();
+ await expect(glance.locator('.wk-goal strong')).toHaveText('Threshold development');
+ const season = seasonStat(glance);
+ await expect(season.locator('strong')).toHaveText('Build block');
+ await expect(season.locator('small')).toHaveText('7 wk to A race');
+ await expect(season).toHaveAttribute('title', 'This block aims to raise threshold with structured hard sessions.');
+ await expect(glance.getByText('Planned cycling')).toBeVisible();
+ await expect(glance.getByText('6h')).toBeVisible();
+});
+
+test('race week says race week, and one week out still counts the week @smoke', async ({page}) => {
+ const raceWeek = await openPlan(page, {
+  block: 'taper', label: 'Taper', weeks_to_race: 0, purpose: 'cut volume so you arrive fresh', applied: true,
+ }, 'Race preparation');
+ await expect(raceWeek).toBeVisible();
+ const taper = seasonStat(raceWeek);
+ await expect(taper.locator('strong')).toHaveText('Taper block');
+ await expect(taper.locator('small')).toHaveText('race week');
+ await expect(taper).not.toContainText('0 wk');
+ await expect(taper).toHaveAttribute('title', 'This block aims to cut volume so you arrive fresh.');
+
+ const oneOut = await openPlan(page, {
+  block: 'taper', label: 'Taper', weeks_to_race: 1, purpose: 'cut volume so you arrive fresh', applied: true,
+ }, 'Race preparation');
+ await expect(seasonStat(oneOut).locator('small')).toHaveText('1 wk to A race');
+});
+
+test('a week the block did not choose keeps the block and says which goal overrode it @smoke', async ({page}) => {
+ const glance = await openPlan(page, {
+  block: 'build', label: 'Build', weeks_to_race: 7, purpose: 'raise threshold with structured hard sessions', applied: false,
+ }, 'Recovery');
+ await expect(glance).toBeVisible();
+ await expect(glance.locator('.wk-goal strong')).toHaveText('Recovery');
+ const season = seasonStat(glance);
+ await expect(season.locator('strong')).toHaveText('Build block');
+ await expect(season.locator('small')).toHaveText('7 wk to A race');
+ await expect(season).toHaveAttribute(
+  'title',
+  'This week\u2019s plan comes from your recent riding (recovery) rather than the build block.',
+ );
+});
+
+test('no upcoming race leaves the season stat off the week', async ({page}) => {
+ const glance = await openPlan(page, null, 'Aerobic base');
+ await expect(glance).toBeVisible();
+ await expect(glance.locator('.wk-goal strong')).toHaveText('Aerobic base');
+ await expect(seasonStat(glance)).toHaveCount(0);
+});

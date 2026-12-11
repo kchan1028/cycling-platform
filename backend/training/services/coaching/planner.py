@@ -5,6 +5,7 @@ from datetime import timedelta
 
 from . import sessions as lib
 from .state import fmt_hours, pct_change
+from . import season
 from .types import LoadCheck, PlannedSession, TrainingWeekPlan
 
 DAY = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday']
@@ -69,18 +70,26 @@ def choose_objective(state):
     a, f = state.assessments, state.facts
     if not f['avg8_hours']:
         return 'aerobic_base', 'There are no rides in the last 8 weeks, so the week starts with easy aerobic riding.'
-    if f['race_in_days'] is not None and 0 <= f['race_in_days'] <= 13:
-        return 'race_preparation', f"Your target race is in {f['race_in_days']} days."
     if f['last7_hours'] >= 1.5 * f['avg8_hours'] and f['last7_hard_days'] >= 2:
         return 'recovery', (f"Last week ({fmt_hours(f['last7_hours'])}) was "
                             f"{pct_change(f['last7_hours'], f['avg8_hours']):+.0%} above your 8-week average with "
                             f"{f['last7_hard_days']} hard days; this week absorbs it.")
+    # Race week comes after absorbing a spike: recovery first, even before a race.
+    if f['race_in_days'] is not None and 0 <= f['race_in_days'] <= 13:
+        state.season_block = season.block_for(f['race_in_days'])   # the taper chose this week
+        return 'race_preparation', f"Your target race is in {f['race_in_days']} days."
     if a['fitness'].value == 'rebuilding' or a['consistency'].value == 'low':
         reason = (f"Fitness is {a['fitness'].value}: {a['fitness'].detail} Consistency is {a['consistency'].value}: "
                   f"{a['consistency'].detail}")
         if a['intensity'].value == 'high':
             reason += ' Recent riding was already mostly hard, so the extra riding this week is easy.'
         return 'rebuild_consistency', reason + " The aim is regular riding at about last week's volume, not more intensity."
+    block = season.block_for(f['race_in_days'])
+    if block:
+        state.season_block = block   # recorded so the week can say the block chose it
+        weeks = f"{block.weeks_to_race} week{'s' if block.weeks_to_race != 1 else ''}"
+        return block.objective, (f"{block.label} block: {weeks} to your A race, so this week aims to "
+                                 f"{block.purpose}.")
     if a['intensity'].value == 'insufficient':
         return 'resume_intensity', f"Consistency is {a['consistency'].value} but {a['intensity'].detail}"
     if a['endurance'].value == 'low':
@@ -487,7 +496,9 @@ def build_plan(state, prefs=None, fixed=None, fixed_hard=None, fixed_titles=None
                           'Threshold' if d in fixed_hard else 'Endurance', minutes, d in fixed_hard, '', '', {}, {}, None)
            for d, minutes in sorted(fixed.items())]
     whole_week = sorted(plan_sessions + own, key=lambda s: (s.day, s.session_type == 'strength'))
+    plan_season_applied = getattr(state, 'season_block', None) is not None
     return TrainingWeekPlan(
+        season_applied=plan_season_applied,
         week_start=state.as_of, objective=objective, objective_label=label, objective_reason=reason,
         target_minutes=target, sessions=plan_sessions, load_checks=load_checks(whole_week, state),
         coach_notes=coach_notes(whole_week, state, objective, label, ctx), state=state,

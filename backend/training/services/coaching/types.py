@@ -156,3 +156,4 @@ class TrainingWeekPlan:
     state: AthleteState
     kept: list = field(default_factory=list)   # the rider's own rides the plan was built around
     own_schedule: list = field(default_factory=list)   # all own workouts generation depended on
+    season_applied: bool = False   # the season block chose this week's objective

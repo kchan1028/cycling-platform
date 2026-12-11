@@ -14,7 +14,7 @@ from training.services import garmin
 from training.services.workout_structure import NO_DEVICE_WORKOUT_TYPES, summary as structure_summary
 
 from . import GENERATOR_VERSION
-from . import planner, sessions as lib
+from . import planner, season, sessions as lib
 from .state import build_state
 from .types import RIDE_SPORTS, STRENGTH_SPORTS, ActivityRecord, PlannedSession, Zones
 
@@ -141,6 +141,15 @@ def generate(athlete, week_start, prefs=None, review=None, save=True):
     return plan, week
 
 
+def _season_json(race_in_days, applied):
+    block = season.block_for(race_in_days)
+    if not block:
+        return None
+    # applied: whether the block chose this week (False when another rule did).
+    return {'block': block.key, 'label': block.label, 'weeks_to_race': block.weeks_to_race, 'purpose': block.purpose,
+            'applied': applied}
+
+
 def analysis_json(plan, prefs, review_note=''):
     state = plan.state
     facts = {k: v for k, v in state.facts.items() if isinstance(v, (int, float, str, type(None)))}
@@ -150,7 +159,8 @@ def analysis_json(plan, prefs, review_note=''):
         'ftp_status': state.ftp_status, 'target_mode': state.target_mode, 'zones': state.zones,
         'assessments': state.assessments, 'snapshot': state.snapshot, 'observations': state.observations,
         'data_gaps': state.data_gaps, 'load_checks': plan.load_checks, 'targets': planner.targets_context(state),
-        'facts': facts, 'kept_scheduled': plan.kept, 'own_schedule': plan.own_schedule,
+        'facts': facts, 'kept_scheduled': plan.kept,
+        'season': _season_json(state.facts.get('race_in_days'), plan.season_applied), 'own_schedule': plan.own_schedule,
     })
 
 
