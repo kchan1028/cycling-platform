@@ -35,7 +35,8 @@
  font-size: 13px;
 }
 
-.activity-log-fields input {
+.activity-log-fields input,
+.activity-log-fields select {
  width: 100%;
  min-width: 0;
  min-height: 40px;
@@ -96,4 +97,123 @@
  padding: 32px 8px;
  text-align: center;
  color: #b7c2d2;
+}
+
+.activity-date-field {
+ display: grid;
+ gap: 4px;
+ align-content: start;
+ min-width: 0;
+}
+
+.activity-date-field small {
+ color: #ff9c9c;
+}
+
+.activity-date-input {
+ display: grid;
+ grid-template-columns: minmax(0, 1fr) 40px;
+ border: 1px solid #313b4c;
+ border-radius: 8px;
+ background: #171e2c;
+}
+
+.activity-date-input input {
+ border: 0;
+ background: transparent;
+}
+
+.activity-date-input > button {
+ justify-content: center;
+ padding: 0;
+ border-radius: 0 7px 7px 0;
+ background: transparent;
+ color: #a9c9f5;
+ cursor: pointer;
+}
+
+.activity-date-overlay {
+ position: fixed;
+ inset: 0;
+ z-index: 1000;
+ display: grid;
+ place-items: center;
+ padding: 12px;
+ background: rgb(0 0 0 / 70%);
+}
+
+.activity-date-dialog {
+ width: min(100%, 360px);
+ max-height: calc(100dvh - 24px);
+ overflow-y: auto;
+ padding: 16px;
+ border: 1px solid #313b4c;
+ border-radius: 16px;
+ background: #121823;
+ box-shadow: 0 16px 48px rgb(0 0 0 / 40%);
+}
+
+.activity-date-heading,
+.activity-date-month {
+ display: flex;
+ align-items: center;
+ justify-content: space-between;
+ gap: 8px;
+ margin-bottom: 12px;
+}
+
+.activity-date-heading h2 {
+ margin: 0;
+ font-size: 18px;
+}
+
+.activity-date-heading button,
+.activity-date-month button {
+ flex: 0 0 36px;
+ justify-content: center;
+ height: 36px;
+ padding: 0;
+}
+
+.activity-date-month select {
+ width: auto;
+ flex: 1 1 auto;
+ font-size: 14px;
+}
+
+.activity-date-grid {
+ display: grid;
+ grid-template-columns: repeat(7, minmax(0, 1fr));
+ gap: 4px;
+ text-align: center;
+}
+
+.activity-date-grid > span {
+ color: #b7c2d2;
+ font-size: 11px;
+ padding-block: 6px;
+}
+
+.activity-date-grid button {
+ display: grid;
+ place-items: center;
+ min-height: 36px;
+ padding: 0;
+ border: 1px solid transparent;
+ border-radius: 8px;
+ background: #171e2c;
+ color: #f5f7fb;
+ font: inherit;
+ font-size: 14px;
+ cursor: pointer;
+}
+
+.activity-date-grid button:hover,
+.activity-date-grid button[aria-current="date"] {
+ border-color: #678bb8;
+}
+
+.activity-date-grid button[aria-pressed="true"] {
+ background: #d9ff70;
+ color: #0c1017;
 }

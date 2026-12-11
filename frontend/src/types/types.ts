@@ -109,6 +109,7 @@ export interface Ride {
  avg_hr: number | null;
  avg_cadence: number | null;
  training_load: number;
+ sport_type?: string;
 }
 export interface Dashboard {
  athlete: Athlete;
