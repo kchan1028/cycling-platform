@@ -107,6 +107,14 @@ class FitImportTests(TestCase):
         self.assertEqual(self.upload(fit_file(), name='ride.gpx').status_code, 400)
         self.assertFalse(Activity.objects.exists())
 
+    def test_damaged_file_with_a_readable_summary_is_refused(self):
+        data = bytearray(fit_file())
+        data[-1] ^= 0xFF   # break the file CRC; the session is still decodable
+        response = self.upload(bytes(data))
+        self.assertEqual(response.status_code, 422)
+        self.assertIn('damaged', response.json()['detail'])
+        self.assertFalse(Activity.objects.exists())
+
     def test_consent_is_required(self):
         Athlete.objects.filter(pk=self.athlete.pk).update(health_data_consent_at=None)
         self.assertEqual(self.upload(fit_file()).status_code, 403)

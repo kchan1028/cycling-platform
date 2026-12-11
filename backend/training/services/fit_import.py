@@ -32,8 +32,10 @@ def _summary(data):
         messages, errors = Decoder(Stream.from_byte_array(bytearray(data))).read()
     except Exception:
         raise FitImportError('That file couldn’t be read as a FIT file.')
-    if errors and not messages.get('session_mesgs'):
-        raise FitImportError('That file couldn’t be read as a FIT file.')
+    if errors:
+        # A truncated or corrupted file can still yield a partial summary; never import from it.
+        raise FitImportError('That FIT file is damaged or incomplete, so it wasn’t imported. '
+                             'Export the ride again from your device or app and retry.')
     file_type = (messages.get('file_id_mesgs') or [{}])[0].get('type')
     if file_type != 'activity':
         raise FitImportError('That’s a FIT workout or settings file, not a recorded ride. '
