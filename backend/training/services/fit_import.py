@@ -9,12 +9,17 @@ our FIT Workout files.
 from datetime import timedelta
 from pathlib import Path
 
+from django.db import transaction
 from garmin_fit_sdk import Decoder, Stream
 
-from ..models import Activity
+from ..models import Activity, Athlete
 from .strava import calculate_training_load
 
-DUPLICATE_WINDOW = timedelta(minutes=2)   # same ride already imported, e.g. via Strava
+# The same ride already imported (e.g. via Strava): a start within two minutes
+# and a moving time within 10% (at least 2 minutes) of each other.
+DUPLICATE_WINDOW = timedelta(minutes=2)
+DURATION_TOLERANCE = 0.10
+MIN_DURATION_TOLERANCE_S = 120
 SPORT_TYPES = {'cycling': 'Ride', 'running': 'Run', 'walking': 'Walk', 'swimming': 'Swim', 'training': 'Workout'}
 
 
@@ -43,29 +48,46 @@ def _number(value):
     return float(value) if isinstance(value, (int, float)) else None
 
 
-def import_activity(athlete, data, filename):
-    """Returns (activity, created). A ride already on file within two minutes
-    of the same start time is returned instead of being imported twice."""
-    sessions = _summary(data)
-    first = sessions[0]
-    started_at = first['start_time']
-    existing = athlete.activities.filter(started_at__range=(started_at - DUPLICATE_WINDOW,
-                                                            started_at + DUPLICATE_WINDOW)).first()
-    if existing:
-        return existing, False
+def _same_ride(activity, started_at, duration):
+    tolerance = max(MIN_DURATION_TOLERANCE_S, duration * DURATION_TOLERANCE)
+    return (abs((activity.started_at - started_at).total_seconds()) <= DUPLICATE_WINDOW.total_seconds()
+            and abs(activity.duration_seconds - duration) <= tolerance)
 
-    # A multisport file has one session per leg; the ride is their sum.
-    duration = round(sum(_number(s.get('total_timer_time')) or 0 for s in sessions))
-    distance_m = sum(_number(s.get('total_distance')) or 0 for s in sessions)
+
+def import_activity(athlete, data, filename):
+    """Returns (activity, created). The same ride already on file (see
+    _same_ride) is returned instead of being imported twice."""
+    sessions = _summary(data)
+    # A multisport file has one session per leg. Only the cycling leg is
+    # imported (or the first leg if none is cycling), so its power, time and
+    # distance always describe the same effort.
+    first = next((s for s in sessions if s.get('sport') == 'cycling'), sessions[0])
+    started_at = first['start_time']
+    duration = round(_number(first.get('total_timer_time')) or 0)
+    distance_m = _number(first.get('total_distance')) or 0
     if duration <= 0:
         raise FitImportError('That ride file has no recorded time.')
+
+    # The athlete row lock serializes concurrent uploads, so the same file sent
+    # twice at once can't pass the duplicate check in both requests.
+    with transaction.atomic():
+        Athlete.objects.select_for_update().filter(pk=athlete.pk).first()
+        nearby = athlete.activities.filter(started_at__range=(started_at - DUPLICATE_WINDOW,
+                                                              started_at + DUPLICATE_WINDOW))
+        existing = next((a for a in nearby if _same_ride(a, started_at, duration)), None)
+        if existing:
+            return existing, False
+        return _create(athlete, first, started_at, duration, distance_m, filename), True
+
+
+def _create(athlete, first, started_at, duration, distance_m, filename):
     avg_power, norm_power = _number(first.get('avg_power')), _number(first.get('normalized_power'))
     sport = SPORT_TYPES.get(str(first.get('sport')), str(first.get('sport') or 'Ride').replace('_', ' ').title())
     if sport == 'Ride' and first.get('sub_sport') == 'virtual_activity':
         sport = 'VirtualRide'
     name = Path(filename).stem.replace('_', ' ').strip()[:255] or 'Uploaded ride'
 
-    activity = Activity.objects.create(
+    return Activity.objects.create(
         athlete=athlete,
         name=name,
         started_at=started_at,
@@ -81,4 +103,3 @@ def import_activity(athlete, data, filename):
         source='fit',
         sport_type=sport,
     )
-    return activity, True

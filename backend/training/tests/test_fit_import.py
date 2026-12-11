@@ -54,6 +54,26 @@ class FitImportTests(TestCase):
         self.assertEqual((response.status_code, response.json()['status']), (200, 'duplicate'))
         self.assertEqual(Activity.objects.filter(athlete=self.athlete).count(), 1)
 
+    def test_a_different_ride_starting_at_the_same_time_is_imported(self):
+        # Same start, but a 20-minute spin vs the hour-long ride: not the same activity.
+        Activity.objects.create(athlete=self.athlete, name='Warm-up spin', started_at=START,
+                                duration_seconds=1200, source='strava')
+        self.assertEqual(self.upload(fit_file()).status_code, 201)
+        self.assertEqual(Activity.objects.filter(athlete=self.athlete).count(), 2)
+
+    def test_multisport_file_imports_only_the_cycling_leg(self):
+        encoder = Encoder()
+        encoder.on_mesg(Profile['mesg_num']['FILE_ID'], {'type': 'activity', 'manufacturer': 'development',
+                                                         'product': 0, 'serial_number': 1, 'time_created': START})
+        run_start = START + timedelta(hours=1)
+        encoder.on_mesg(Profile['mesg_num']['SESSION'], {'timestamp': START, 'start_time': START, 'sport': 'cycling',
+                        'total_timer_time': 3600, 'total_distance': 30000.0, 'avg_power': 200, 'normalized_power': 210})
+        encoder.on_mesg(Profile['mesg_num']['SESSION'], {'timestamp': run_start, 'start_time': run_start,
+                        'sport': 'running', 'total_timer_time': 1800, 'total_distance': 5000.0})
+        self.assertEqual(self.upload(encoder.close()).status_code, 201)
+        ride = Activity.objects.get(athlete=self.athlete)
+        self.assertEqual((ride.duration_seconds, ride.distance_km, ride.sport_type), (3600, 30.0, 'Ride'))
+
     def test_another_riders_ride_at_the_same_time_is_not_a_duplicate(self):
         other = Athlete.objects.create(user=get_user_model().objects.create_user('other', password='pw-12345678'), name='O')
         Activity.objects.create(athlete=other, name='Theirs', started_at=START, duration_seconds=3600)
