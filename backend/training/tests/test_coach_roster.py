@@ -88,3 +88,10 @@ class CoachRosterTests(TestCase):
         Workout.objects.filter(pk=w.pk).update(duration_minutes=40)
         session = next(s for s in self.roster()['athletes'][0]['sessions'] if s['id'] == w.id)
         self.assertEqual(session['changes'], ['60 → 40 min'])
+
+    def test_intensity_type_and_notes_edits_show(self):
+        w = self.workout(4, is_draft=True, assigned_by=self.coach, notes='3x10 at threshold')
+        self.client.post(f'/api/coach/athletes/{self.ath.id}/publish-drafts/')
+        Workout.objects.filter(pk=w.pk).update(workout_type='Recovery', target_intensity=0.5, notes='easy spin')
+        session = next(s for s in self.roster()['athletes'][0]['sessions'] if s['id'] == w.id)
+        self.assertEqual(session['changes'], ['type changed from Endurance', 'intensity changed', 'steps or notes edited'])

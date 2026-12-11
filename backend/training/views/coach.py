@@ -31,7 +31,9 @@ def _coach_or_none(request):
 
 def _snapshot(workout):
     return {'date': workout.scheduled_date.isoformat(), 'name': workout.name,
-            'duration_minutes': workout.duration_minutes, 'structure': workout.structure}
+            'duration_minutes': workout.duration_minutes, 'structure': workout.structure,
+            'workout_type': workout.workout_type, 'target_intensity': workout.target_intensity,
+            'notes': workout.notes}
 
 
 def athlete_changes(workout):
@@ -46,8 +48,13 @@ def athlete_changes(workout):
         changes.append(f"renamed from “{before['name']}”")
     if now['duration_minutes'] != before['duration_minutes']:
         changes.append(f"{before['duration_minutes']} → {now['duration_minutes']} min")
-    if now['structure'] != before['structure']:
-        changes.append('steps edited')
+    if now['workout_type'] != before.get('workout_type', now['workout_type']):
+        changes.append(f"type changed from {before['workout_type']}")
+    if now['target_intensity'] != before.get('target_intensity', now['target_intensity']):
+        changes.append('intensity changed')
+    # Older workouts keep their steps in notes, so a notes edit can be a steps edit.
+    if now['structure'] != before['structure'] or now['notes'] != before.get('notes', now['notes']):
+        changes.append('steps or notes edited')
     return changes
 
 
