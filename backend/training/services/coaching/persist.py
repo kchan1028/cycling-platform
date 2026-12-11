@@ -131,8 +131,12 @@ def generate(athlete, week_start, prefs=None, review=None, save=True):
     # Strength already on the calendar counts toward the weekly strength preference.
     own_strength = sum(1 for w in manual if w.workout_type == 'Strength')
     plan_prefs = {**prefs, 'strength_per_week': max(0, (prefs.get('strength_per_week') or 0) - own_strength)}
+    own_rides = [{'day': w.scheduled_date.weekday(), 'minutes': w.duration_minutes, 'title': w.name,
+                  'hard': (w.target_intensity or 0) >= MANUAL_HARD_INTENSITY}
+                 for w in manual if w.workout_type not in ('Rest', 'Strength')]
+    own_strength_days = sorted({w.scheduled_date.weekday() for w in manual if w.workout_type == 'Strength'})
     plan = planner.build_plan(athlete_state(athlete, week_start), plan_prefs, fixed=fixed, fixed_hard=fixed_hard,
-                              fixed_titles=titles)
+                              fixed_titles=titles, own_rides=own_rides, own_strength=own_strength_days)
     plan.kept = _kept(manual)
     plan.own_schedule = _own_schedule(manual)
     if review:

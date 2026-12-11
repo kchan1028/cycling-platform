@@ -181,3 +181,38 @@ class ThisWeekManualWorkoutTests(WeekApiTests):
         self.manual(4, name='Gym', workout_type='Strength', minutes=45, intensity=0.5)
         week = self.client.get('/api/training-week/', {'start': WEEK.isoformat()}).json()['week']
         self.assertTrue(week['analysis']['schedule_changed'])
+
+    def test_generated_strength_keeps_its_distance_from_own_strength(self):
+        self.manual(3, name='Gym', workout_type='Strength', minutes=45, intensity=0.5)
+        week = self.generate()
+        generated_strength = [i for i, day in enumerate(week['days']) for s in day['sessions']
+                              if s['workout_type'] == 'Strength' and s['source'] == 'generated']
+        self.assertTrue(all(abs(i - 3) >= 2 for i in generated_strength), generated_strength)
+
+    def test_generated_rides_never_run_well_past_the_time_left(self):
+        baseline = self.generate()['analysis']['target_minutes']
+        Workout.objects.filter(training_week__isnull=False).delete()
+        self.manual(2, minutes=baseline - 75, intensity=0.6)   # easy own ride, 75 min left
+        week = self.generate()
+        generated = sum(s['duration_minutes'] for day in week['days'] for s in day['sessions']
+                        if s['source'] == 'generated' and s['workout_type'] not in ('Rest', 'Strength'))
+        self.assertLessEqual(generated, 75 + 15)
+
+    def test_two_own_rides_on_one_day_stay_two_rides_on_one_day(self):
+        baseline = self.generate()['analysis']['target_minutes']
+        Workout.objects.filter(training_week__isnull=False).delete()
+        self.manual(2, name='Morning spin', minutes=baseline // 2, intensity=0.6)
+        self.manual(2, name='Evening threshold', minutes=baseline - baseline // 2, intensity=0.95)
+        week = self.generate()
+        self.assertIn('1 riding days', week['coach_notes']['objective'])
+        self.assertTrue(any('Evening threshold' in h for h in week['coach_notes']['hardest']))
+
+    def test_planner_drops_rides_until_the_generated_week_fits_what_is_left(self):
+        from training.services.coaching import planner
+        from training.services.coaching.state import build_state
+        from training.tests.test_weekly_plan import STALE, steady
+        state = lambda: build_state(steady(), STALE, WEEK)
+        full = planner.build_plan(state(), {'ride_days': [1, 2, 3, 4, 5, 6]}).target_minutes
+        plan = planner.build_plan(state(), {'ride_days': [1, 2, 3, 4, 5, 6]}, fixed={0: full - 120})
+        generated = sum(s.duration_minutes for s in plan.sessions if s.session_type not in ('rest', 'strength'))
+        self.assertLessEqual(generated, plan.target_minutes + planner.BUDGET_TOLERANCE)
