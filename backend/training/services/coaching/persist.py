@@ -140,6 +140,9 @@ def save_plan(athlete, plan, prefs, reviewed=False, review_note=''):
         # Regenerating replaces planned sessions but never one already done.
         # Locked, so a Garmin replacement running at the same time finishes first
         # and its current ids are the ones removed.
+        # Athlete row first, then the workouts: the lock order every Garmin exchange
+        # uses, so regeneration can't deadlock with a send.
+        type(athlete).objects.select_for_update().filter(pk=athlete.pk).first()
         replaced = list(week.sessions.filter(completed_activity__isnull=True).select_for_update())
         # Their Garmin copies are queued in this transaction (so the ids can't be
         # lost) and removed once the new week is saved; failures stay queued.

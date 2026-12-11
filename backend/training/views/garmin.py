@@ -40,7 +40,7 @@ def garmin_status(request):
         athlete.refresh_from_db()   # the flush may have disconnected Garmin
     connected = garmin.is_connected(athlete)
     return Response({'configured': garmin.is_configured(), 'connected': connected,
-                     'pending_removals': athlete.pending_garmin_deletions.count() if athlete else 0})
+                     'pending_removals': garmin.pending_for_account(athlete).count() if connected else 0})
 
 
 @api_view(['GET'])

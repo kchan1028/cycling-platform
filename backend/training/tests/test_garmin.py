@@ -374,11 +374,17 @@ class GarminKeepInSyncTests(TestCase):
             persist.adjust(self.workout, 'delete')
         self.assertEqual(list(PendingGarminDeletion.objects.values_list('garmin_workout_id', flat=True)), ['555'])
 
-    def test_disconnect_drops_queued_removals(self):
+    def test_queued_removals_survive_a_disconnect_and_run_when_the_account_returns(self):
         from training.models import PendingGarminDeletion
         PendingGarminDeletion.objects.create(athlete=self.athlete, garmin_user_id='g-1', garmin_workout_id='1')
         with patch('training.services.garmin.requests.delete'):
             self.client.post('/api/garmin/disconnect/')
+        self.assertTrue(PendingGarminDeletion.objects.exists())
+        with patch('training.services.garmin.requests.post', return_value=reply(200, {'access_token': 'a2'})), \
+             patch('training.services.garmin.requests.get', return_value=reply(200, {'userId': 'g-1'})):
+            garmin.connect(self.athlete, 'code', 'verifier')
+        with self.fake_garmin():
+            self.assertEqual(garmin.flush_removals(self.athlete), 'removed')
         self.assertFalse(PendingGarminDeletion.objects.exists())
 
     # ------------------------------------------------------ concurrency
@@ -414,6 +420,8 @@ class GarminKeepInSyncTests(TestCase):
         with patch('training.services.garmin.requests.request', return_value=reply(401, {})):
             status = self.client.get('/api/garmin/status/').json()
         self.assertEqual((status['connected'], status['pending_removals']), (False, 0))
+        # Kept for a reconnect of the same account, so the copy can still be removed.
+        self.assertTrue(PendingGarminDeletion.objects.filter(garmin_workout_id='555').exists())
 
     def test_weekly_plan_edit_with_an_instance_from_before_the_first_send_still_syncs(self):
         Workout.objects.filter(pk=self.workout.pk).update(garmin_workout_id='', garmin_schedule_id='')
@@ -537,7 +545,9 @@ class GarminKeepInSyncTests(TestCase):
             self.assertTrue(garmin.connect(self.athlete, 'code', 'verifier'))
         self.workout.refresh_from_db(); self.athlete.refresh_from_db()
         self.assertEqual((self.athlete.garmin_user_id, self.workout.garmin_workout_id), ('g-2', ''))
-        self.assertFalse(PendingGarminDeletion.objects.exists())
+        # The old account's entry is kept for that account, but not counted or sent for this one.
+        self.assertTrue(PendingGarminDeletion.objects.filter(garmin_user_id='g-1').exists())
+        self.assertEqual(garmin.pending_for_account(self.athlete).count(), 0)
 
     def test_send_reports_the_date_garmin_was_given(self):
         from training.views import garmin as garmin_views
@@ -619,3 +629,11 @@ class GarminKeepInSyncTests(TestCase):
         with patch.object(garmin, 'DRAIN_BUDGET_SECONDS', 0), self.fake_garmin():
             self.assertEqual(garmin.flush_removals(self.athlete), 'failed')
         self.assertEqual(self.calls, [])
+
+    def test_sync_after_an_account_switch_cleared_the_link_does_nothing(self):
+        stale = Workout.objects.get(pk=self.workout.pk)
+        # A switch cleared the link between the eligibility check and the lock.
+        with patch.object(garmin, 'is_connected', return_value=True), self.fake_garmin():
+            Workout.objects.filter(pk=self.workout.pk).update(garmin_workout_id='', garmin_schedule_id='')
+            outcome = garmin._replace_copy(stale, 'sync')
+        self.assertEqual((outcome, self.calls), ('unchanged', []))
