@@ -775,3 +775,26 @@ test('disables interval analysis while the comparison runs, then lists each wind
  await expect(effort.getByText('—', {exact: true})).toHaveCount(2);
  await expect(table.getByRole('caption')).toHaveText(/A dash means there were no samples/);
 });
+
+test('analyzes linked Strava rides without selecting a FIT file @smoke', async ({page}) => {
+ const today = weekDates(FIXED_NOW).today;
+ const ride = {id: 151, name: 'Strava Intervals', source: 'strava', started_at: atLocal(today, 8, 0), duration_seconds: 3600};
+ const matched = {...workout(152, 'Threshold', today, 'completed', 'Threshold', 60), completed_activity: ride.id};
+ await stubApi(page, [ride], [matched]);
+ await page.route('http://localhost:8000/api/activities/151/interval-analysis/', route => {
+  expect(route.request().method()).toBe('POST');
+  expect(route.request().postData()).toContain('name="source"');
+  expect(route.request().postData()).not.toContain('name="file"');
+  return route.fulfill({json: {workout_id: matched.id, intervals: [{
+   start_seconds: 0,
+   step: {kind: 'work', label: 'First interval', duration: {type: 'time', seconds: 300}, target: {type: 'none'}},
+   actual: {power: {average: 210, samples: 75}, heart_rate: null, cadence: null},
+  }]}});
+ });
+ await openCalendar(page);
+ await page.getByRole('button', {name: 'Ride details: Strava Intervals'}).click();
+ await page.getByRole('button', {name: 'Analyze from Strava'}).click();
+ await expect(page.getByText('Strava sample averages', {exact: false})).toBeVisible();
+ await expect(page.getByRole('region', {name: 'Interval comparison'}).getByText('210 W', {exact: true})).toBeVisible();
+ await expect(page.getByRole('button', {name: 'Analyze FIT file'})).toBeDisabled();
+});
