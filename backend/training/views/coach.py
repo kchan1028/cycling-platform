@@ -388,6 +388,12 @@ def _feedback_body(request):
     return body, None
 
 
+def _link_still_active(coach, athlete):
+    # Locks the link for the rest of the transaction, so the athlete can't
+    # revoke it between this check and the feedback write.
+    return CoachAthlete.objects.select_for_update().filter(coach=coach, athlete=athlete, status='active').exists()
+
+
 def _coach_and_athlete(request, athlete_id):
     coach = _coach_or_none(request)
     if not coach:
@@ -422,6 +428,8 @@ def add_ride_feedback(request, athlete_id, activity_id):
         return error
     # Locking the ride keeps it from being deleted between the lookup and the insert.
     with transaction.atomic():
+        if not _link_still_active(coach, athlete):
+            return Response({'detail': 'You do not coach this athlete.'}, status=404)
         ride = athlete.activities.select_for_update().filter(pk=activity_id, sport_type__in=RIDE_SPORTS).first()
         if not ride:
             return Response({'detail': 'Ride not found.'}, status=404)
@@ -442,6 +450,8 @@ def ride_feedback_detail(request, athlete_id, activity_id, feedback_id):
             return error
     # Locked so a delete of the note or its ride elsewhere can't land between lookup and write.
     with transaction.atomic():
+        if not _link_still_active(coach, athlete):
+            return Response({'detail': 'You do not coach this athlete.'}, status=404)
         note = RideFeedback.objects.select_for_update().filter(
             pk=feedback_id, coach=coach, activity_id=activity_id, activity__athlete=athlete).first()
         if not note:
