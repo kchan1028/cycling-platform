@@ -393,7 +393,8 @@ export default function CalendarPage({
 
    {viewRide && (
     <RideDetailModal ride={viewRide} onClose={() => setViewRide(null)}
-     planned={workouts.filter(w => w.scheduled_date === dateKey(new Date(viewRide.started_at)))} />
+     matchedWorkout={workouts.find(workout => workout.completed_activity === viewRide.id)}
+     planned={workouts.filter(workout => workout.scheduled_date === dateKey(new Date(viewRide.started_at)))} />
    )}
 
    {/* Modal for adding a race/run/club event to this athlete's own calendar */}
