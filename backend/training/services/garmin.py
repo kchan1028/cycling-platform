@@ -455,7 +455,12 @@ def sync_change(workout):
     (Garmin rejected our access, so it was disconnected) or 'failed' (Garmin
     couldn't be reached; the workout stays marked out of date and the next
     edit or an identical retry tries again)."""
-    if not (workout.garmin_workout_id or workout.garmin_out_of_date) or not is_connected(workout.athlete):
+    from ..models import Workout
+    # Decide from the saved row: this instance may have been loaded before a
+    # first send committed and still show no Garmin copy.
+    current = Workout.objects.filter(pk=workout.pk).values('garmin_workout_id', 'garmin_out_of_date').first()
+    if current is None or not (current['garmin_workout_id'] or current['garmin_out_of_date']) \
+            or not is_connected(workout.athlete):
         return 'unchanged'
     try:
         return _replace_copy(workout, 'sync')

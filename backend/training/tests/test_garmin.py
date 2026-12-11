@@ -345,7 +345,8 @@ class GarminKeepInSyncTests(TestCase):
         from training.models import PendingGarminDeletion
         with self.fake_garmin(fail=True):
             self.assertEqual(self.client.delete(f'/api/workouts/{self.workout.id}/').json()['garmin_sync'], 'failed')
-        self.assertEqual(self.client.get('/api/garmin/status/').json()['pending_removals'], 1)
+            # Still unreachable when the dashboard checks in: the removal stays queued.
+            self.assertEqual(self.client.get('/api/garmin/status/').json()['pending_removals'], 1)
         other = Workout.objects.create(athlete=self.athlete, scheduled_date=date(2026, 12, 15), name='Other',
                                        workout_type='VO2', structure=validate_structure(CLASSIC),
                                        garmin_workout_id='900', garmin_schedule_id='901')
@@ -415,3 +416,17 @@ class GarminKeepInSyncTests(TestCase):
         with patch('training.services.garmin.requests.request', return_value=reply(401, {})):
             status = self.client.get('/api/garmin/status/').json()
         self.assertEqual((status['connected'], status['pending_removals']), (False, 0))
+
+    def test_weekly_plan_edit_with_an_instance_from_before_the_first_send_still_syncs(self):
+        Workout.objects.filter(pk=self.workout.pk).update(garmin_workout_id='', garmin_schedule_id='')
+        stale = Workout.objects.get(pk=self.workout.pk)       # loaded before the send
+        Workout.objects.filter(pk=self.workout.pk).update(garmin_workout_id='555', garmin_schedule_id='777')
+        with self.fake_garmin():
+            self.assertEqual(garmin.sync_change(stale), 'updated')
+
+    def test_editing_a_workout_deleted_meanwhile_is_a_404(self):
+        from training.views import WorkoutViewSet
+        stale = Workout.objects.get(pk=self.workout.pk)
+        Workout.objects.filter(pk=self.workout.pk).delete()
+        with patch.object(WorkoutViewSet, 'get_object', return_value=stale), self.fake_garmin():
+            self.assertEqual(self.patch_workout({'scheduled_date': '2026-12-16'}).status_code, 404)

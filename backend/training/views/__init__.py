@@ -8,6 +8,7 @@ from django.db import transaction
 from django.http import HttpResponse, HttpResponseRedirect
 from django.utils import timezone as django_timezone
 from rest_framework.decorators import api_view, permission_classes
+from rest_framework.exceptions import NotFound
 from rest_framework.permissions import AllowAny
 from rest_framework.response import Response
 from rest_framework.viewsets import ModelViewSet
@@ -81,7 +82,9 @@ class WorkoutViewSet(OwnedViewSet):
         with transaction.atomic():
             # Locked and refreshed, so this save can't write stale Garmin ids over
             # ones a concurrent send just committed.
-            locked = Workout.objects.select_for_update().get(pk=serializer.instance.pk)
+            locked = Workout.objects.select_for_update().filter(pk=serializer.instance.pk).first()
+            if locked is None:
+                raise NotFound('Workout not found')   # deleted while this edit was on its way
             for field in garmin_service.GARMIN_FIELDS:
                 setattr(serializer.instance, field, getattr(locked, field))
             before = garmin_service.garmin_snapshot(locked)
