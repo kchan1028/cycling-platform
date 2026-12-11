@@ -34,6 +34,18 @@ const fitFile = {
  mimeType: 'application/octet-stream',
  buffer: Buffer.from('fit-bytes-morning'),
 };
+const eveningFile = {
+ name: 'evening-loop.fit',
+ mimeType: 'application/octet-stream',
+ buffer: Buffer.from('fit-bytes-evening'),
+};
+// 06:30 UTC is 23:30 the previous evening in Los Angeles: Sunday 14 June, not Monday 15 June.
+const LATE = '2026-06-15T06:30:00.000Z';
+const NIGHT = 'Night Ride';
+const EVENING = 'Evening Loop';
+const NIGHT_IMPORTED = `Imported "${NIGHT}" (${DAY}). It's on your calendar and in Activities.`;
+const EVENING_PROBABLE = `This looks like "${EVENING}" (${DAY}), which is already in your activities, so nothing was added.`;
+const EVENING_IMPORTED = `Imported "${EVENING}" (${DAY}). It's on your calendar and in Activities.`;
 
 const morning = {
  id: 41, name: RIDE, source: 'fit', started_at: STARTED,
@@ -108,7 +120,7 @@ function rawBody(request: Request): string {
 
 // Stubs the signed-in app. `onUpload` answers POST /api/fit/upload/.
 // Activity reloads after the first one return the imported ride.
-async function stubApp(page: Page, onUpload: (request: Request, index: number) => {status: number; json: unknown} | Promise<{status: number; json: unknown}>) {
+async function stubApp(page: Page, onUpload: (request: Request, index: number) => {status: number; json: unknown} | Promise<{status: number; json: unknown}>, importedActivities: unknown[] = [morning]) {
  const uploads: {body: string; csrf: string | undefined; method: string; path: string}[] = [];
  let activityFetches = 0;
  await page.route('http://localhost:8000/**', async route => {
@@ -124,7 +136,7 @@ async function stubApp(page: Page, onUpload: (request: Request, index: number) =
    return;
   }
   const body = url.includes('/auth/session/') ? {user: signedInUser, csrf_token: 'test'}
-   : url.includes('/activities/') ? (activityFetches++ === 0 ? [] : [morning])
+   : url.includes('/activities/') ? (activityFetches++ === 0 ? [] : importedActivities)
    : url.includes('/dashboard/') ? dashboard
    : url.includes('/strava/status/') ? {connected: false}
    : url.includes('/garmin/status/') ? {configured: false, connected: false}
@@ -144,10 +156,10 @@ async function openToday(page: Page) {
  await expect(page.getByRole('button', {name: 'Upload FIT file'})).toBeEnabled();
 }
 
-async function chooseFit(page: Page) {
+async function chooseFit(page: Page, file: typeof fitFile = fitFile) {
  const chooser = page.waitForEvent('filechooser');
  await page.getByRole('button', {name: 'Upload FIT file'}).click();
- await (await chooser).setFiles(fitFile);
+ await (await chooser).setFiles(file);
 }
 
 test.beforeAll(async () => {
@@ -269,6 +281,81 @@ test('a refused upload shows the server reason and keeps the rider signed in', a
  expect(api.uploads).toHaveLength(1);
  expect(api.uploads[0].body).toContain('filename="morning-loop.fit"');
  expect(api.activityFetches()).toBe(1);
+});
+
+test('a ride that starts on the next UTC day is labeled with the rider\'s local day', async ({page}) => {
+ const night = {
+  id: 42, name: NIGHT, source: 'fit', started_at: LATE,
+  duration_seconds: 3600, distance_km: 28.5, avg_power: 180, normalized_power: 190,
+  avg_hr: 140, avg_cadence: 85, training_load: 50,
+ };
+ const api = await stubApp(page, () => ({status: 201, json: {status: 'imported', activity: {name: NIGHT, started_at: LATE}}}), [night]);
+ await openToday(page);
+ await chooseFit(page, {name: 'night-ride.fit', mimeType: 'application/octet-stream', buffer: Buffer.from('fit-bytes-night')});
+
+ await expect(page.getByRole('status')).toHaveText(NIGHT_IMPORTED);
+ await expect(page.getByRole('alert')).toHaveCount(0);
+ await expect(page.getByRole('heading', {name: 'Synced Activities (1)'})).toBeVisible();
+ await expect(page.getByText(NIGHT, {exact: true})).toBeVisible();
+ await expect(page.getByText('6/14/2026 • 60 mins • 28.5 km')).toBeVisible();
+ await expect(page.locator('.api')).toHaveText('Live API');
+ expect(api.uploads).toHaveLength(1);
+ expect(api.uploads[0]).toMatchObject({method: 'POST', path: '/api/fit/upload/'});
+ expect(api.uploads[0].body).toContain('filename="night-ride.fit"');
+ expect(api.uploads[0].body).not.toContain('name="force"');
+ await expect.poll(() => api.activityFetches()).toBe(2);
+});
+
+test('a later file replaces a probable match, and import anyway forces only that file', async ({page}) => {
+ let release = () => {};
+ const hold = new Promise<void>(resolve => { release = resolve; });
+ const api = await stubApp(page, async (_request, index) => {
+  if (index === 0) return {status: 200, json: {status: 'duplicate', reason: 'probable', activity: {name: RIDE, started_at: STARTED}}};
+  if (index === 1) {
+   await hold;
+   return {status: 200, json: {status: 'duplicate', reason: 'probable', activity: {name: EVENING, started_at: STARTED}}};
+  }
+  return {status: 201, json: {status: 'imported', activity: {name: EVENING, started_at: STARTED}}};
+ });
+ await openToday(page);
+ await chooseFit(page);
+
+ await expect(page.getByRole('status')).toHaveText(PROBABLE);
+ await expect(page.getByRole('button', {name: IMPORT_ANYWAY})).toBeEnabled();
+ expect(api.uploads).toHaveLength(1);
+ expect(api.uploads[0].body).toContain('filename="morning-loop.fit"');
+ expect(api.uploads[0].body).not.toContain('name="force"');
+ expect(api.activityFetches()).toBe(1);
+
+ await chooseFit(page, eveningFile);
+ await expect(page.getByRole('button', {name: 'Importing…'})).toBeDisabled();
+ await expect(page.getByRole('status')).toHaveText('Importing evening-loop.fit…');
+ await expect(page.getByRole('button', {name: IMPORT_ANYWAY})).toHaveCount(0);
+ await expect.poll(() => api.uploads.length).toBe(2);
+ expect(api.uploads[1]).toMatchObject({method: 'POST', path: '/api/fit/upload/'});
+ expect(api.uploads[1].body).toContain('filename="evening-loop.fit"');
+ expect(api.uploads[1].body).toContain('fit-bytes-evening');
+ expect(api.uploads[1].body).not.toContain('morning-loop.fit');
+ expect(api.uploads[1].body).not.toContain('name="force"');
+ release();
+
+ await expect(page.getByRole('status')).toHaveText(EVENING_PROBABLE);
+ await expect(page.getByRole('alert')).toHaveCount(0);
+ const anyway = page.getByRole('button', {name: IMPORT_ANYWAY});
+ await expect(anyway).toBeEnabled();
+ expect(api.activityFetches()).toBe(1);
+
+ await anyway.click();
+ await expect.poll(() => api.uploads.length).toBe(3);
+ await expect(page.getByRole('status')).toHaveText(EVENING_IMPORTED);
+ await expect(anyway).toHaveCount(0);
+ expect(api.uploads[2].csrf).toBe('test');
+ expect(api.uploads[2]).toMatchObject({method: 'POST', path: '/api/fit/upload/'});
+ expect(api.uploads[2].body).toContain('filename="evening-loop.fit"');
+ expect(api.uploads[2].body).toContain('fit-bytes-evening');
+ expect(api.uploads[2].body).not.toContain('morning-loop.fit');
+ expect(api.uploads[2].body).toMatch(/name="force"\r\n\r\ntrue\r\n--/);
+ await expect.poll(() => api.activityFetches()).toBe(2);
 });
 
 test('the health data policy says an uploaded ride keeps a summary and not the GPS track', async ({page}) => {
