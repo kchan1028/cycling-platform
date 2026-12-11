@@ -3,7 +3,10 @@ templates, and assign those plans onto an athlete's calendar."""
 import uuid
 from datetime import date, timedelta
 
-from django.db.models import Q
+from django.db import transaction
+from django.db.models import CharField, Q
+from django.db.models.functions import Cast
+from django.db.models.fields.json import KeyTextTransform
 from django.utils import timezone
 from django.utils.text import slugify
 from rest_framework.decorators import api_view
@@ -24,6 +27,85 @@ COACH_INVITES_PER_HOUR = 30
 def _coach_or_none(request):
     athlete = current_athlete(request)
     return athlete if athlete.role == 'coach' else None
+
+
+def _snapshot(workout):
+    return {'date': workout.scheduled_date.isoformat(), 'name': workout.name,
+            'duration_minutes': workout.duration_minutes, 'structure': workout.structure,
+            'workout_type': workout.workout_type, 'target_intensity': workout.target_intensity,
+            'notes': workout.notes}
+
+
+def athlete_changes(workout):
+    """How the athlete changed a coach-published workout, in plain words."""
+    before = workout.assigned_snapshot
+    if not before:
+        return []
+    now, changes = _snapshot(workout), []
+    if now['date'] != before['date']:
+        changes.append(f"moved from {date.fromisoformat(before['date']).strftime('%a %-d %b')}")
+    if now['name'] != before['name']:
+        changes.append(f"renamed from “{before['name']}”")
+    if now['duration_minutes'] != before['duration_minutes']:
+        changes.append(f"{before['duration_minutes']} → {now['duration_minutes']} min")
+    if now['workout_type'] != before.get('workout_type', now['workout_type']):
+        changes.append(f"type changed from {before['workout_type']}")
+    if now['target_intensity'] != before.get('target_intensity', now['target_intensity']):
+        changes.append('intensity changed')
+    # Older workouts keep their steps in notes, so a notes edit can be a steps edit.
+    if now['structure'] != before['structure'] or now['notes'] != before.get('notes', now['notes']):
+        changes.append('steps or notes edited')
+    return changes
+
+
+def _roster_status(workout, today):
+    if workout.is_draft:
+        return 'draft'
+    if workout.completed_activity_id or workout.status == 'completed':
+        return 'completed'
+    if workout.workout_type == 'Rest':
+        return 'rest'
+    return 'missed' if workout.scheduled_date < today else 'planned'
+
+
+@api_view(['GET'])
+def coach_roster(request):
+    """Each active athlete's week: completed, missed, still planned, and coach
+    sessions the athlete changed. ?start=YYYY-MM-DD picks the week (Monday)."""
+    coach = _coach_or_none(request)
+    if not coach:
+        return Response({'detail': 'Only coach accounts can view a roster.'}, status=403)
+    today = timezone.localdate()
+    try:
+        day = date.fromisoformat(request.GET['start']) if request.GET.get('start') else today
+    except ValueError:
+        return Response({'detail': 'start must be an ISO date (YYYY-MM-DD).'}, status=400)
+    start = day - timedelta(days=day.weekday())
+    if start > date.max - timedelta(days=6):
+        return Response({'detail': 'start must be an ISO date (YYYY-MM-DD).'}, status=400)
+    end = start + timedelta(days=6)
+    links = CoachAthlete.objects.filter(coach=coach, status='active').select_related('athlete').order_by('athlete__name')
+    roster = []
+    for link in links:
+        athlete = link.athlete
+        sessions = []
+        # Also coach sessions published for this week that the athlete moved to
+        # another week: they count as changed here, not toward adherence.
+        published_here = Q(assigned_by=coach, published_date__gte=start.isoformat(), published_date__lte=end.isoformat())
+        workouts = athlete.workouts.alias(published_date=Cast(KeyTextTransform('date', 'assigned_snapshot'), CharField())) \
+            .filter(Q(scheduled_date__range=(start, end)) | published_here).order_by('scheduled_date', 'id')
+        for w in workouts:
+            changes = athlete_changes(w) if w.assigned_by_id == coach.id else []
+            in_week = start <= w.scheduled_date <= end
+            sessions.append({'id': w.id, 'date': w.scheduled_date.isoformat(), 'name': w.name,
+                             'workout_type': w.workout_type, 'duration_minutes': w.duration_minutes,
+                             'status': _roster_status(w, today) if in_week else 'moved_out',
+                             'from_coach': w.assigned_by_id == coach.id, 'changes': changes})
+        count = lambda status: sum(1 for s in sessions if s['status'] == status)
+        roster.append({'athlete': {'id': athlete.id, 'name': athlete.name}, 'sessions': sessions,
+                       'totals': {'completed': count('completed'), 'missed': count('missed'), 'planned': count('planned'),
+                                  'drafts': count('draft'), 'changed': sum(1 for s in sessions if s['changes'])}})
+    return Response({'week_start': start.isoformat(), 'week_end': end.isoformat(), 'athletes': roster})
 
 
 def _coached_athlete_or_none(coach, athlete_id):
@@ -232,6 +314,7 @@ def assign_training_plan(request, athlete_id):
             notes=item.notes,
             structure=structure_of(normalize_plan_item(item)),
             is_draft=True,
+            assigned_by=coach,
         )
         for item in group.items.all()
     ]
@@ -249,8 +332,19 @@ def publish_draft_workouts(request, athlete_id):
     if not athlete:
         return Response({'detail': 'You do not coach this athlete.'}, status=404)
 
-    draft_ids = list(athlete.workouts.filter(is_draft=True).values_list('id', flat=True))
-    Workout.objects.filter(id__in=draft_ids).update(is_draft=False)
+    # Snapshot (what the coach published, so later athlete edits show on the
+    # roster) and publish in one locked step, only for rows still drafts: a
+    # second publish running at the same time can't take an athlete-edited
+    # workout as the baseline.
+    draft_ids = []
+    with transaction.atomic():
+        for workout in Workout.objects.select_for_update().filter(athlete=athlete, is_draft=True):
+            workout.assigned_snapshot = _snapshot(workout)
+            workout.is_draft = False
+            # Drafts from before assigned_by existed: the publishing coach owns them.
+            workout.assigned_by_id = workout.assigned_by_id or coach.id
+            workout.save(update_fields=['assigned_snapshot', 'is_draft', 'assigned_by'])
+            draft_ids.append(workout.id)
     # Re-fetch rather than reuse the pre-update queryset results, which would
     # still carry the stale in-memory is_draft=True from before the UPDATE.
     published = Workout.objects.filter(id__in=draft_ids).order_by('scheduled_date')

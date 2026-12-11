@@ -158,6 +158,11 @@ class Workout(models.Model):
     wahoo_workout_id=models.CharField(max_length=64,blank=True,default='')
     # The date that copy is scheduled for on Wahoo (it doesn't follow later moves here).
     wahoo_scheduled_date=models.DateField(null=True,blank=True)
+    # Set when a coach assigned this workout; the snapshot (date, name,
+    # duration, structure) is taken at publish, so the roster can show when
+    # the athlete changed it.
+    assigned_by=models.ForeignKey(Athlete,on_delete=models.SET_NULL,null=True,blank=True,related_name='assigned_workouts')
+    assigned_snapshot=models.JSONField(null=True,blank=True)
     # The cycling or strength activity linked to this session.
     completed_activity=models.ForeignKey(Activity,on_delete=models.SET_NULL,null=True,blank=True,related_name='planned_workouts')
 

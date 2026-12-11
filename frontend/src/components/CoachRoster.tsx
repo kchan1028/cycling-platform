@@ -1,0 +1,81 @@
+import React, {useEffect, useState} from 'react';
+import {Link} from 'react-router-dom';
+import {ChevronLeft, ChevronRight} from 'lucide-react';
+import {getCoachRoster, type RosterAthlete} from '../api/coach';
+import {formatMinutes, shiftWeek, shortDate, weekRange} from './week/weekFormat';
+
+const STATUS: Record<string, {label: string; color: string}> = {
+ completed: {label: 'Done', color: '#9cff78'},
+ missed: {label: 'Missed', color: '#ff9090'},
+ planned: {label: 'Planned', color: '#8ecbff'},
+ draft: {label: 'Draft', color: '#ffb84d'},
+ rest: {label: 'Rest', color: '#828d9d'},
+ moved_out: {label: 'Moved', color: '#ffb84d'},
+};
+
+// The coach's week at a glance: who completed, missed or changed a session.
+// reloadKey changes when the coach adds or removes an athlete or assigns a plan, to reload.
+export default function CoachRoster({reloadKey}: {reloadKey: string}) {
+ const [start, setStart] = useState<string | undefined>();
+ const [data, setData] = useState<{week_start: string; week_end: string; athletes: RosterAthlete[]} | null>(null);
+ const [error, setError] = useState('');
+ const [attempt, setAttempt] = useState(0);
+
+ useEffect(() => {
+  // A late answer for a week the coach already left must not replace the current one.
+  let current = true;
+  setError('');
+  // Moving to another week: hide the old one while the new one loads.
+  setData(d => (d && start && d.week_start !== start ? null : d));
+  // On failure, drop the previous week so the heading and sessions never show another week than the one asked for.
+  getCoachRoster(start).then(d => { if (current) setData(d); }).catch(err => { if (current) { setData(null); setError(err.message); } });
+  return () => { current = false; };
+ }, [start, attempt, reloadKey]);
+
+ return (
+  <section aria-label="Roster this week" style={{background:'#121823', border:'1px solid #202837', borderRadius:'17px', padding:'25px', marginBottom:'25px'}}>
+   <div style={{display:'flex', justifyContent:'space-between', alignItems:'center', gap:'10px', flexWrap:'wrap'}}>
+    <div>
+     <span className="kicker">Roster</span>
+     <h3 style={{margin:'4px 0 0'}}>{data ? weekRange(data.week_start, data.week_end) : start ? `Week of ${shortDate(start)}` : 'This week'}</h3>
+    </div>
+    {(start || data) && (
+     <div style={{display:'flex', gap:'6px'}}>
+      <button type="button" className="outline" aria-label="Previous week" onClick={() => setStart(shiftWeek(start ?? data!.week_start, -1))}><ChevronLeft size={16}/></button>
+      <button type="button" className="outline" aria-label="Next week" onClick={() => setStart(shiftWeek(start ?? data!.week_start, 1))}><ChevronRight size={16}/></button>
+     </div>
+    )}
+   </div>
+   {error && (
+    <p role="alert" style={{color:'#ff9090'}}>
+     {error} <button type="button" className="outline" onClick={() => setAttempt(n => n + 1)}>Try again</button>
+    </p>
+   )}
+   {!data && !error && <p style={{color:'#828d9d'}}>Loading…</p>}
+   {data && data.athletes.length === 0 && <p style={{color:'#828d9d'}}>No active athletes yet. Athletes appear here once they accept your invitation.</p>}
+   {data?.athletes.map(({athlete, sessions, totals}) => (
+    <article key={athlete.id} aria-label={athlete.name} style={{borderTop:'1px solid #252e3e', padding:'14px 0 4px', marginTop:'12px'}}>
+     <div style={{display:'flex', justifyContent:'space-between', gap:'10px', flexWrap:'wrap'}}>
+      <strong><Link to={`/coaching/${athlete.id}`}>{athlete.name}</Link></strong>
+      <span style={{color:'#a2adbd', fontSize:'13px'}}>
+       {totals.completed} done · {totals.missed} missed · {totals.planned} to come
+       {totals.drafts > 0 && ` · ${totals.drafts} draft${totals.drafts === 1 ? '' : 's'}`}
+       {totals.changed > 0 && <span style={{color:'#ffb84d'}}> · {totals.changed} changed by athlete</span>}
+      </span>
+     </div>
+     {sessions.length === 0 ? <p style={{color:'#828d9d', fontSize:'13px', margin:'6px 0'}}>Nothing scheduled this week.</p> : (
+      <ul style={{listStyle:'none', padding:0, margin:'8px 0', display:'grid', gap:'4px'}}>
+       {sessions.map(s => (
+        <li key={s.id} style={{fontSize:'13px', color:'#c7cedb'}}>
+         <span style={{color:STATUS[s.status].color, fontWeight:600, display:'inline-block', minWidth:'64px'}}>{STATUS[s.status].label}</span>
+         {shortDate(s.date)} · {s.name} · {formatMinutes(s.duration_minutes)}
+         {s.changes.length > 0 && <span style={{color:'#ffb84d'}}> · athlete {s.changes.join(', ')}</span>}
+        </li>
+       ))}
+      </ul>
+     )}
+    </article>
+   ))}
+  </section>
+ );
+}
