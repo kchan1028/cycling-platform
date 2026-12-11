@@ -1,0 +1,94 @@
+"""Suggested changes after a missed or changed ride: proposed with a reason,
+applied only when the rider chooses, never touching completed sessions or the
+rider's own workouts."""
+from datetime import datetime, time, timedelta
+from unittest.mock import patch
+
+from django.utils import timezone
+
+from training.models import Activity, Workout
+from training.tests.test_weekly_plan import WEEK, WeekApiTests, d
+
+
+class WeekSuggestionTests(WeekApiTests):
+    def at(self, offset):
+        """Pretend today is WEEK + offset."""
+        return patch('training.views.training_week.timezone.localdate', return_value=d(offset))
+
+    def read(self, offset):
+        with self.at(offset):
+            return self.client.get('/api/training-week/', {'start': WEEK.isoformat()}).json()
+
+    def apply(self, offset, keys):
+        with self.at(offset):
+            return self.client.post('/api/training-week/suggestions/apply/', {'start': WEEK.isoformat(), 'keys': keys},
+                                    content_type='application/json')
+
+    def generated(self):
+        return list(Workout.objects.filter(training_week__isnull=False).order_by('scheduled_date', 'id'))
+
+    def hard_session(self):
+        return next(w for w in self.generated() if (w.plan or {}).get('hard'))
+
+    def test_no_suggestions_when_the_week_is_on_track(self):
+        self.generate()
+        self.assertEqual(self.read(0)['suggestions'], [])
+
+    def test_missed_hard_session_is_offered_on_a_later_easy_day(self):
+        self.generate()
+        hard = self.hard_session()
+        offset = (hard.scheduled_date - WEEK).days + 1          # the day after it, nothing recorded
+        suggestions = self.read(offset)['suggestions']
+        self.assertEqual(len(suggestions), 1)
+        s = suggestions[0]
+        target = Workout.objects.get(pk=s['workout_id'])
+        self.assertGreater(target.scheduled_date, hard.scheduled_date)
+        self.assertEqual((s['action'], s['value']), ('replace', hard.plan['session_type']))
+        self.assertIn('wasn’t recorded', s['reason'])
+        self.assertIn(target.plan['session_type'], ('endurance', 'endurance_cadence', 'recovery'))
+
+    def test_nothing_changes_until_applied_and_then_it_is_not_suggested_again(self):
+        self.generate()
+        hard = self.hard_session()
+        offset = (hard.scheduled_date - WEEK).days + 1
+        s = self.read(offset)['suggestions'][0]
+        before = Workout.objects.get(pk=s['workout_id']).plan['session_type']
+        self.assertNotEqual(before, s['value'])                  # reading changed nothing
+        response = self.apply(offset, [s['key']]).json()
+        self.assertEqual((response['applied'], response['skipped']), ([s['key']], []))
+        self.assertEqual(Workout.objects.get(pk=s['workout_id']).plan['session_type'], s['value'])
+        self.assertEqual(response['suggestions'], [])
+
+    def test_ride_that_ran_long_eases_the_next_days_hard_session(self):
+        self.generate()
+        hard = self.hard_session()
+        before = next(w for w in self.generated() if w.scheduled_date == hard.scheduled_date - timedelta(days=1)
+                      and w.workout_type not in ('Rest', 'Strength'))
+        ride = Activity.objects.create(athlete=self.athlete, name='Big day', sport_type='Ride',
+                                       started_at=timezone.make_aware(datetime.combine(before.scheduled_date, time(9))),
+                                       duration_seconds=(before.duration_minutes + 90) * 60)
+        Workout.objects.filter(pk=before.pk).update(completed_activity=ride, status='completed')
+        offset = (hard.scheduled_date - WEEK).days               # the hard day itself, still to come
+        s = next(x for x in self.read(offset)['suggestions'] if x['key'].startswith('ranlong:'))
+        self.assertEqual((s['workout_id'], s['value']), (hard.id, 'endurance'))
+        self.assertIn('90 min longer', s['reason'])
+
+    def test_completed_and_own_workouts_are_never_changed(self):
+        self.generate()
+        hard = self.hard_session()
+        offset = (hard.scheduled_date - WEEK).days + 1
+        own = Workout.objects.create(athlete=self.athlete, scheduled_date=d(min(6, offset + 1)), name='Mine',
+                                     workout_type='Endurance', duration_minutes=45, target_intensity=0.6)
+        ids = {s['workout_id'] for s in self.read(offset)['suggestions']}
+        self.assertNotIn(own.id, ids)
+        done = {w.id for w in Workout.objects.filter(completed_activity__isnull=False)}
+        self.assertFalse(ids & done)
+
+    def test_stale_or_unknown_keys_are_skipped(self):
+        self.generate()
+        response = self.apply(0, ['missed:1:2']).json()
+        self.assertEqual((response['applied'], response['skipped']), ([], ['missed:1:2']))
+
+    def test_apply_needs_a_list_and_an_existing_week(self):
+        self.assertEqual(self.apply(0, 'nope').status_code, 400)
+        self.assertEqual(self.apply(0, []).status_code, 404)

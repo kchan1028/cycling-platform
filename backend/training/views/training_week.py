@@ -7,6 +7,7 @@ from rest_framework.decorators import api_view
 from rest_framework.response import Response
 
 from training.auth import current_athlete
+from training.services.coaching import adjustments
 from training.models import Workout
 from training.services.coaching.persist import (
     AdjustError, adjust, generate, last_preferences, manual_workouts, session_json, week_payload, week_start_for,
@@ -50,7 +51,7 @@ def _response(athlete, start):
     today = timezone.localdate()
     scheduled = [] if week else [session_json(w, today) for w in manual_workouts(athlete, start)]
     return Response({'week_start': start.isoformat(), 'week': week_payload(week) if week else None,
-                     'scheduled': scheduled,
+                     'scheduled': scheduled, 'suggestions': adjustments.propose(week, today) if week else [],
                      'has_activities': athlete.activities.exists(), 'preferences': last_preferences(athlete)})
 
 
@@ -94,3 +95,20 @@ def adjust_training_session(request, workout_id):
     except AdjustError as exc:
         return Response({'detail': str(exc)}, status=400)
     return _response(athlete, start)
+
+
+@api_view(['POST'])
+def apply_suggestions(request):
+    """{"start": date, "keys": [...]}: applies the chosen suggested changes."""
+    athlete = current_athlete(request)
+    start = _start(request.data.get('start'))
+    keys = request.data.get('keys')
+    if not start or not isinstance(keys, list) or not all(isinstance(k, str) for k in keys):
+        return Response({'detail': 'start must be a date and keys a list of suggestion keys.'}, status=400)
+    week = athlete.training_weeks.filter(week_start=start).first()
+    if not week:
+        return Response({'detail': 'No plan for this week.'}, status=404)
+    applied, skipped = adjustments.apply(week, keys, timezone.localdate())
+    response = _response(athlete, start)
+    response.data.update(applied=applied, skipped=skipped)
+    return response
