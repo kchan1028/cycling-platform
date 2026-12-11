@@ -1,4 +1,5 @@
 // @covers frontend/src/public/components.tsx
+// @covers frontend/src/features.ts
 import {expect, test, type Page} from '@playwright/test';
 import {spawn, type ChildProcess} from 'node:child_process';
 import net from 'node:net';
@@ -9,6 +10,11 @@ const signedInUser = {email: 'rider@example.com', username: 'rider', email_verif
 
 let devServer: ChildProcess | undefined;
 let baseURL = '';
+// Accounts exist only on localhost and 127.0.0.1. This host still resolves
+// here, so the public site can be opened with accounts switched off.
+let offAccountsServer: ChildProcess | undefined;
+let offAccountsURL = '';
+let offAccountsReady: Promise<void> | undefined;
 
 function freePort(): Promise<number> {
  return new Promise((resolve, reject) => {
@@ -27,13 +33,15 @@ function freePort(): Promise<number> {
  });
 }
 
-test.beforeAll(async () => {
+// `pageHost` can differ from the address Vite binds. accounts-off.localhost
+// resolves to loopback, and it is not a host where accounts are offered.
+async function startVite(listenHost: string, pageHost = listenHost): Promise<{child: ChildProcess; url: string}> {
  const port = await freePort();
- baseURL = `http://127.0.0.1:${port}`;
+ const url = `http://${pageHost}:${port}`;
  let log = '';
- devServer = spawn(process.execPath, [
+ const child = spawn(process.execPath, [
   path.join(frontendDir, 'node_modules/vite/bin/vite.js'),
-  '--host', '127.0.0.1',
+  '--host', listenHost,
   '--port', String(port),
   '--strictPort',
  ], {
@@ -41,24 +49,50 @@ test.beforeAll(async () => {
   stdio: ['ignore', 'pipe', 'pipe'],
   env: {...process.env, BROWSER: 'none'},
  });
- devServer.stdout?.on('data', chunk => { log += chunk; });
- devServer.stderr?.on('data', chunk => { log += chunk; });
- const deadline = Date.now() + 20_000;
- while (Date.now() < deadline) {
-  if (devServer.exitCode != null) throw new Error(`Vite exited early\n${log}`);
-  try {
-   const response = await fetch(baseURL);
-   if (response.ok) return;
-  } catch {
-   // The server is not accepting connections yet.
+ child.stdout?.on('data', chunk => { log += chunk; });
+ child.stderr?.on('data', chunk => { log += chunk; });
+ try {
+  const deadline = Date.now() + 20_000;
+  while (Date.now() < deadline) {
+   if (child.exitCode != null) throw new Error(`Vite exited early\n${log}`);
+   try {
+    const response = await fetch(url);
+    if (response.ok) return {child, url};
+   } catch {
+    // The server is not accepting connections yet.
+   }
+   await new Promise(resolve => setTimeout(resolve, 200));
   }
-  await new Promise(resolve => setTimeout(resolve, 200));
+  throw new Error(`Vite did not start\n${log}`);
+ } catch (error) {
+  child.kill('SIGTERM');
+  throw error;
  }
- throw new Error(`Vite did not start\n${log}`);
+}
+
+function ensureOffAccountsServer(): Promise<void> {
+ if (offAccountsURL) return Promise.resolve();
+ if (!offAccountsReady) {
+  offAccountsReady = startVite('localhost', 'accounts-off.localhost').then(started => {
+   offAccountsServer = started.child;
+   offAccountsURL = started.url;
+  }).catch(error => {
+   offAccountsReady = undefined;
+   throw error;
+  });
+ }
+ return offAccountsReady;
+}
+
+test.beforeAll(async () => {
+ const started = await startVite('127.0.0.1');
+ devServer = started.child;
+ baseURL = started.url;
 });
 
 test.afterAll(() => {
  devServer?.kill('SIGTERM');
+ offAccountsServer?.kill('SIGTERM');
 });
 
 // The public header asks the API origin directly. Everything except the session
@@ -171,4 +205,61 @@ test('a failed session request leaves the public header logged out', async ({pag
  await expect(page).toHaveURL(/\/guides\/$/);
  await expect(publicHeader(page).getByRole('link', {name: 'Log in'})).toBeVisible();
  await expect(publicHeader(page).getByRole('link', {name: 'Dashboard'})).toHaveCount(0);
+});
+
+test('the public home stays up while the session check is still in flight', async ({page}) => {
+ let release = () => {};
+ const gate = new Promise<void>(resolve => { release = resolve; });
+ await page.route('http://localhost:8000/**', async route => {
+  if (!route.request().url().includes('/auth/session/')) {
+   await route.fulfill({status: 404, contentType: 'application/json', body: '{}'});
+   return;
+  }
+  await gate;
+  await route.fulfill({
+   status: 200,
+   contentType: 'application/json',
+   body: JSON.stringify({user: signedInUser, csrf_token: 'test'}),
+  });
+ });
+
+ try {
+  await page.goto(baseURL + '/');
+  await expect(publicHeader(page)).toHaveAttribute('data-session', 'checking');
+  await expect(page).toHaveURL(baseURL + '/');
+  await expect(page.getByRole('heading', {name: 'Your cycling stats. Free.'})).toBeVisible();
+  await expect(publicHeader(page).getByRole('link', {name: 'Log in'})).toBeVisible();
+  await expect(publicHeader(page).getByRole('link', {name: 'Dashboard'})).toHaveCount(0);
+  release();
+  await expect(page).toHaveURL(/\/today$/);
+  await expect(page.getByText('Signed in as').locator('strong')).toHaveText('rider@example.com');
+ } finally {
+  release();
+ }
+});
+
+test('a host where accounts are off ignores a signed-in session', async ({page}) => {
+ await ensureOffAccountsServer();
+ let sessionCalls = 0;
+ await page.route('http://localhost:8000/**', async route => {
+  if (route.request().url().includes('/auth/session/')) sessionCalls += 1;
+  await route.fulfill({
+   status: 200,
+   contentType: 'application/json',
+   body: JSON.stringify({user: signedInUser, csrf_token: 'test'}),
+  });
+ });
+ const sessionRequest = page.waitForRequest(
+  request => request.url().includes('/auth/session/'),
+  {timeout: 800},
+ ).then(() => 'called', () => 'silent');
+
+ await page.goto(offAccountsURL + '/');
+ await expect(page.getByRole('heading', {name: 'Your cycling stats. Free.'})).toBeVisible();
+ await expect(publicHeader(page)).toHaveAttribute('data-session', 'signed-out');
+ expect(await sessionRequest).toBe('silent');
+ expect(sessionCalls).toBe(0);
+ await expect(page).toHaveURL(offAccountsURL + '/');
+ await expect(publicHeader(page).getByRole('link', {name: 'Dashboard'})).toHaveCount(0);
+ await expect(publicHeader(page).getByRole('link', {name: 'Log in'})).toHaveCount(0);
 });
