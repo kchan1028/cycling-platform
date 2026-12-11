@@ -1,10 +1,11 @@
 import type {Athlete, CalendarEvent, Dashboard, Ride, Workout} from '../types/types';
-import React, {useState} from 'react';
+import React, {useRef, useState} from 'react';
 import {useNavigate} from 'react-router-dom';
 import {BrainCircuit, CalendarDays, ChevronRight, Megaphone, RefreshCw, Upload, Users, XCircle, Zap} from 'lucide-react';
 import {dateKey} from '../utils/calendarDates';
 import {apiFetch, API_BASE} from '../api';
 import {joinEvent, leaveEvent} from '../api/events';
+import {uploadFitActivity} from '../api/dashboard';
 import {AI_COACH_ENABLED, EVENTS_ENABLED} from '../features';
 import WorkoutStepChart from '../components/workout/WorkoutStepChart';
 import GarminConnection from '../components/GarminConnection';
@@ -39,6 +40,35 @@ export default function Today({
  const [startWorkoutError, setStartWorkoutError] = useState('');
  const [showWorkoutPreview, setShowWorkoutPreview] = useState(false);
  const [joiningEventId, setJoiningEventId] = useState<number | null>(null);
+ const fitInput = useRef<HTMLInputElement>(null);
+ const [fitUpload, setFitUpload] = useState<{busy: boolean; msg: string; ok: boolean; duplicateOf?: File}>({busy: false, msg: '', ok: true});
+
+ const importFit = async (file: File, force = false) => {
+  setFitUpload({busy: true, msg: `Importing ${file.name}…`, ok: true});
+  try {
+   const result = await uploadFitActivity(file, force);
+   const day = new Date(result.activity.started_at).toLocaleDateString(undefined, {weekday: 'short', day: 'numeric', month: 'short'});
+   if (result.status === 'imported') {
+    setFitUpload({busy: false, ok: true, msg: `Imported "${result.activity.name}" (${day}). It's on your calendar and in Activities.`});
+    loadDashboard();
+   } else if (result.reason === 'probable') {
+    // Only a guess: the rider can import it anyway if it's a different ride.
+    setFitUpload({busy: false, ok: true, duplicateOf: file,
+     msg: `This looks like "${result.activity.name}" (${day}), which is already in your activities, so nothing was added.`});
+   } else {
+    setFitUpload({busy: false, ok: true,
+     msg: `You've already imported this file ("${result.activity.name}", ${day}), so nothing was added.`});
+   }
+  } catch (err) {
+   setFitUpload({busy: false, ok: false, msg: err.message});
+  }
+ };
+
+ const handleFitFile = (event: React.ChangeEvent<HTMLInputElement>) => {
+  const file = event.target.files?.[0];
+  event.target.value = '';   // choosing the same file again still fires onChange
+  if (file) importFit(file);
+ };
 
  const handleToggleJoin = async (event: CalendarEvent, joining: boolean) => {
   setJoiningEventId(event.id);
@@ -224,8 +254,17 @@ export default function Today({
         <Zap size={17}/> Connect Strava
        </button>
       )}
-      <button className="outline"><Upload size={17}/> Upload FIT file</button>
+      <button className="outline" onClick={() => fitInput.current?.click()} disabled={fitUpload.busy}>
+       <Upload size={17}/> {fitUpload.busy ? 'Importing…' : 'Upload FIT file'}
+      </button>
+      <input ref={fitInput} type="file" accept=".fit,.FIT" hidden onChange={handleFitFile} aria-label="Ride FIT file"/>
      </div>
+     {fitUpload.msg && <p role={fitUpload.ok ? 'status' : 'alert'} style={{color: fitUpload.ok ? '#9cff78' : '#ff9090', fontSize:'13px', margin:'8px 0 0'}}>{fitUpload.msg}</p>}
+     {fitUpload.duplicateOf && !fitUpload.busy && (
+      <button className="outline" onClick={() => importFit(fitUpload.duplicateOf!, true)} style={{marginTop:'8px'}}>
+       It's a different ride: import anyway
+      </button>
+     )}
      <GarminConnection/>
     </article>
    </section>

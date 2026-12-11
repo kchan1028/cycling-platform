@@ -21,6 +21,7 @@ from training.serializers import (
 )
 from training.serializers.events import EventSerializer
 from training.services.events import matched_announcements_for
+from training.services.fit_import import ConsentRequired, FitImportError, import_activity
 from training.services.gamification import training_progress
 from training.services.strava import (
     deauthorize,
@@ -157,7 +158,20 @@ def upload_fit(request):
         return Response({'detail':'Only .FIT files are accepted.'},status=400)
     if f.size>FIT_UPLOAD_MAX_BYTES:
         return Response({'detail':'That file is larger than 10 MB.'},status=400)
-    return Response({'status':'received','filename':f.name[:120],'next':'Wire this endpoint to fitparse or Garmin FIT SDK parsing.'},status=202)
+    athlete=current_athlete(request)
+    if not athlete.has_health_consent:
+        return Response({'detail':'Turn on consent for training and heart-rate data in Profile before importing rides.'},status=403)
+    try:
+        force=str(request.data.get('force','')).lower() in ('1','true')
+        activity,outcome=import_activity(athlete,f.read(),f.name,force=force)
+    except ConsentRequired as e:
+        return Response({'detail':str(e)},status=403)
+    except FitImportError as e:
+        return Response({'detail':str(e)},status=422)
+    if outcome=='imported':
+        return Response({'status':'imported','activity':ActivitySerializer(activity).data},status=201)
+    # reason: 'same_file' can't be overridden; 'probable' can be, with force.
+    return Response({'status':'duplicate','reason':outcome,'activity':ActivitySerializer(activity).data},status=200)
 
 @api_view(['GET'])
 def strava_status(request):
