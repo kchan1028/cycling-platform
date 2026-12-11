@@ -494,9 +494,10 @@ class GarminKeepInSyncTests(TestCase):
 
         Athlete.objects.filter(pk=self.athlete.pk).update(garmin_access_token='access')
         with patch('training.services.garmin.requests.request', side_effect=fake):
-            self.assertEqual(garmin.sync_change(stale), 'disconnected')
-        self.athlete.refresh_from_db()
+            self.assertEqual(garmin.sync_change(stale), 'failed')   # not "disconnected": the new connection stands
+        self.athlete.refresh_from_db(); self.workout.refresh_from_db()
         self.assertEqual(self.athlete.garmin_access_token, 'new-access')
+        self.assertTrue(self.workout.garmin_out_of_date)
 
     def test_one_failing_removal_does_not_block_the_rest(self):
         from training.models import PendingGarminDeletion
@@ -546,3 +547,46 @@ class GarminKeepInSyncTests(TestCase):
             response = self.client.post(f'/api/workouts/{self.workout.id}/garmin/')
         self.assertEqual(response.json()['scheduled_date'], '2026-12-18')
         self.assertEqual(self.calls[-1][2]['date'], '2026-12-18')
+
+    def test_failing_removals_rotate_so_later_ones_are_tried(self):
+        from training.models import PendingGarminDeletion
+        for n in range(garmin.DRAIN_BATCH):
+            PendingGarminDeletion.objects.create(athlete=self.athlete, garmin_user_id='g-1', garmin_workout_id=f'bad{n}')
+        PendingGarminDeletion.objects.create(athlete=self.athlete, garmin_user_id='g-1', garmin_workout_id='good')
+
+        def fake(method, url, **kwargs):
+            return reply(403, {}) if '/bad' in url else reply(204)
+
+        with patch('training.services.garmin.requests.request', side_effect=fake):
+            garmin.flush_removals(self.athlete)   # the five failing ones, now marked as attempted
+            garmin.flush_removals(self.athlete)   # the untried one goes first
+        self.assertFalse(PendingGarminDeletion.objects.filter(garmin_workout_id='good').exists())
+
+    def test_a_retry_resumes_after_the_schedule_was_already_removed(self):
+        from training.models import PendingGarminDeletion
+        PendingGarminDeletion.objects.create(athlete=self.athlete, garmin_user_id='g-1',
+                                             garmin_workout_id='555', garmin_schedule_id='777')
+        calls = []
+
+        def first(method, url, **kwargs):
+            calls.append(url)
+            return reply(204) if '/schedule/' in url else reply(500, {})
+
+        def second(method, url, **kwargs):
+            calls.append(url)
+            return reply(204)
+
+        with patch('training.services.garmin.requests.request', side_effect=first):
+            garmin.flush_removals(self.athlete)
+        calls.clear()
+        with patch('training.services.garmin.requests.request', side_effect=second):
+            garmin.flush_removals(self.athlete)
+        self.assertEqual([u.replace(garmin.API_BASE, '') for u in calls], ['/training-api/workout/555'])
+        self.assertFalse(PendingGarminDeletion.objects.exists())
+
+    def test_queueing_uses_the_current_account_not_a_stale_copy(self):
+        stale_athlete = Athlete.objects.get(pk=self.athlete.pk)
+        stale_athlete.garmin_access_token = None   # loaded before Garmin was (re)connected
+        stale_athlete.garmin_user_id = None
+        pending = garmin.queue_removal(stale_athlete, '555', '777')
+        self.assertEqual((pending.garmin_user_id, pending.garmin_workout_id), ('g-1', '555'))

@@ -333,11 +333,13 @@ def queue_removal(athlete, garmin_workout_id, garmin_schedule_id):
     local delete, so the ids can't be lost; flush_removals then does the work
     and a failed removal simply stays queued."""
     from ..models import PendingGarminDeletion
-    if garmin_workout_id and is_connected(athlete):
-        return PendingGarminDeletion.objects.create(athlete=athlete, garmin_user_id=athlete.garmin_user_id or '',
-                                                    garmin_workout_id=garmin_workout_id,
-                                                    garmin_schedule_id=garmin_schedule_id or '')
-    return None
+    if not garmin_workout_id:
+        return None
+    # The account as it is now: the caller's copy may predate a (re)connect.
+    current = _fresh_athlete(athlete)
+    return PendingGarminDeletion.objects.create(athlete=current, garmin_user_id=current.garmin_user_id or '',
+                                                garmin_workout_id=garmin_workout_id,
+                                                garmin_schedule_id=garmin_schedule_id or '')
 
 
 DRAIN_BATCH = 5   # per call, so a backlog never makes one request slow
@@ -353,13 +355,21 @@ def _drain(athlete, token, only=None):
     queue = athlete.pending_garmin_deletions.filter(garmin_user_id=athlete.garmin_user_id or '')
     if only is not None:
         queue = queue.filter(pk=only.pk)
-    for pending in list(queue.order_by('created_at')[:DRAIN_BATCH]):
+    order = (models.F('last_attempt_at').asc(nulls_first=True), 'created_at')
+    for pending in list(queue.order_by(*order)[:DRAIN_BATCH]):
         try:
-            _delete_remote(token, pending.garmin_workout_id, pending.garmin_schedule_id)
+            if pending.garmin_schedule_id:
+                _call('DELETE', f'{SCHEDULE_URL}/{pending.garmin_schedule_id}', token)
+                # Progress is kept, so a retry resumes at the workout delete.
+                pending.garmin_schedule_id = ''
+                pending.save(update_fields=['garmin_schedule_id'])
+            _call('DELETE', f'{WORKOUT_URL}/{pending.garmin_workout_id}', token)
         except GarminAuthLost:
             raise
         except (GarminError, requests.RequestException):
             ok = False
+            pending.last_attempt_at = timezone.now()
+            pending.save(update_fields=['last_attempt_at'])
             continue
         pending.delete()
     return ok
@@ -432,13 +442,17 @@ def _locked_step(workout, step):
         if not lost:
             locked.save(update_fields=GARMIN_FIELDS)
     if lost:
-        # A refused refresh already disconnected (valid_token); a 401 on a call
-        # disconnects only if that token is still the current one.
-        if token is not None:
-            _disconnect_if_current(athlete, token)
-        raise GarminAuthLost('Garmin no longer accepts this connection. Connect Garmin again.')
+        # A refused refresh already disconnected (valid_token). A 401 on a call
+        # disconnects only if that token is still the current one; otherwise the
+        # rider reconnected meanwhile, so this is just a failed attempt.
+        if token is None or _disconnect_if_current(athlete, token):
+            raise GarminAuthLost('Garmin no longer accepts this connection. Connect Garmin again.')
+        Workout.objects.filter(pk=workout.pk).update(garmin_out_of_date=True)
+        workout.garmin_out_of_date = True
+        raise GarminError('Garmin was reconnected while this update ran. Try again.')
     for field in GARMIN_FIELDS:
         setattr(workout, field, getattr(locked, field))
+    workout.scheduled_date = locked.scheduled_date   # the date this exchange used
     if error:
         raise error
     return result

@@ -105,7 +105,6 @@ def send_workout_to_garmin(request, workout_id):
         return Response({'detail': str(err)}, status=502)
     except requests.RequestException:
         return Response({'detail': 'Couldn’t reach Garmin. Try again in a moment.'}, status=502)
-    workout.refresh_from_db(fields=['scheduled_date'])   # the date Garmin was given
     if outcome == 'superseded':
         return Response({'detail': 'This workout changed while it was being sent. Send it again.'}, status=409)
     return Response({'status': 'sent', 'scheduled_date': workout.scheduled_date.isoformat(),

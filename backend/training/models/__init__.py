@@ -97,6 +97,8 @@ class PendingGarminDeletion(models.Model):
     garmin_workout_id=models.CharField(max_length=64)
     garmin_schedule_id=models.CharField(max_length=64,blank=True,default='')
     created_at=models.DateTimeField(auto_now_add=True)
+    # Retries go oldest-attempt first, so items that keep failing don't starve the rest.
+    last_attempt_at=models.DateTimeField(null=True,blank=True)
 
 
 class TrainingWeek(models.Model):
