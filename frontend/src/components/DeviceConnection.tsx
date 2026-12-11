@@ -77,7 +77,7 @@ export default function DeviceConnection({provider, onActivitiesChange, showRide
 
  return (
   <div style={{marginTop:'16px', paddingTop:'14px', borderTop:'1px solid #252e3e'}}>
-   <p style={{margin:'0 0 10px'}}>{canImportRides ? 'Bring recent completed rides into your activity log from Wahoo.' : status.connected ? meta.connectedNote : meta.pitch}</p>
+   <p style={{margin:'0 0 10px'}}>{canImportRides ? 'Import recent completed rides from Wahoo.' : status.connected ? meta.connectedNote : meta.pitch}</p>
    {message && <p role="status" style={{color:'#9cff78', fontSize:'13px', margin:'0 0 10px'}}>{message}</p>}
    {status.connected && pending > 0 && (
     <p role="status" style={{color:'#ffb84d', fontSize:'13px', margin:'0 0 10px'}}>

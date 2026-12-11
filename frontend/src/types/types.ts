@@ -109,6 +109,7 @@ export interface Ride {
  avg_hr: number | null;
  avg_cadence: number | null;
  training_load: number;
+ sport_type?: string;
  coach_feedback?: RideFeedbackNote[];
 }
 // A coach's note on a ride. coach_id is only sent to coaches.
