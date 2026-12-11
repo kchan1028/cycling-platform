@@ -429,5 +429,52 @@ test('compares ride duration with the linked workout @smoke', async ({page}) => 
  await expect(stat(comparison, 'Planned duration')).toHaveText('1h 00m');
  await expect(stat(comparison, 'Actual duration')).toHaveText('55 min');
  await expect(stat(comparison, 'Time difference')).toHaveText('5 min shorter');
+ await expect(dialog.getByText('Also planned that day', {exact: true})).toBeVisible();
+ await expect(dialog.getByText('Planned that day', {exact: true})).toHaveCount(0);
  await expect(dialog.getByRole('listitem')).toHaveText('Sweet Spot (Threshold, 50 min)');
+});
+
+test('calls a rounded duration on target and hides the day list when nothing else was planned @smoke', async ({page}) => {
+ const {today, other} = weekDates(FIXED_NOW);
+ // 29s past 50 minutes still rounds to 50, so the link is on target.
+ const ride = {id: 51, name: 'Tempo Ride', source: 'strava', started_at: atLocal(today, 7, 30), duration_seconds: 50 * 60 + 29};
+ const matched = {...workout(41, 'Tempo', today, 'completed', 'Tempo', 50), completed_activity: ride.id};
+ const elsewhere = {...workout(42, 'Long Endurance', other, 'planned', 'Endurance', 180), completed_activity: null};
+
+ await stubApi(page, [ride], [elsewhere, matched]);
+ await openCalendar(page);
+ await page.getByRole('button', {name: 'Ride details: Tempo Ride'}).click();
+ const dialog = page.getByRole('dialog', {name: 'Tempo Ride'});
+ const comparison = dialog.getByRole('region', {name: 'Planned vs. actual'});
+ await expect(comparison.getByText('Tempo', {exact: true})).toBeVisible();
+ await expect(stat(comparison, 'Planned duration')).toHaveText('50 min');
+ await expect(stat(comparison, 'Actual duration')).toHaveText('50 min');
+ await expect(stat(comparison, 'Time difference')).toHaveText('On target');
+ await expect(dialog.getByRole('listitem')).toHaveCount(0);
+ await expect(dialog.getByText('Nothing was planned for this day.')).toHaveCount(0);
+ await expect(dialog.getByText('Also planned that day', {exact: true})).toHaveCount(0);
+ await expect(dialog.getByText('Planned that day', {exact: true})).toHaveCount(0);
+ await expect(dialog.getByText('Long Endurance')).toHaveCount(0);
+});
+
+test('counts a rounded-up ride as longer and compares a link from another day', async ({page}) => {
+ const {today, other} = weekDates(FIXED_NOW);
+ // 45:30 rounds to 46 minutes, one minute over the linked plan.
+ const ride = {id: 61, name: 'Overtime Ride', source: 'garmin', started_at: atLocal(today, 18, 0), duration_seconds: 45 * 60 + 30};
+ const sameDay = {...workout(51, 'Sweet Spot', today, 'completed', 'Threshold', 40), completed_activity: 999};
+ const matched = {...workout(52, 'Vo2 Repeats', other, 'completed', 'VO2', 45), completed_activity: ride.id};
+
+ await stubApi(page, [ride], [sameDay, matched]);
+ await openCalendar(page);
+ await page.getByRole('button', {name: 'Ride details: Overtime Ride'}).click();
+ const dialog = page.getByRole('dialog', {name: 'Overtime Ride'});
+ const comparison = dialog.getByRole('region', {name: 'Planned vs. actual'});
+ await expect(comparison.getByText('Vo2 Repeats', {exact: true})).toBeVisible();
+ await expect(comparison.getByText('Sweet Spot')).toHaveCount(0);
+ await expect(stat(comparison, 'Planned duration')).toHaveText('45 min');
+ await expect(stat(comparison, 'Actual duration')).toHaveText('46 min');
+ await expect(stat(comparison, 'Time difference')).toHaveText('1 min longer');
+ await expect(dialog.getByText('Also planned that day', {exact: true})).toBeVisible();
+ await expect(dialog.getByRole('listitem')).toHaveText('Sweet Spot (Threshold, 40 min), marked completed');
+ await expect(dialog.getByText('Vo2 Repeats')).toHaveCount(1);
 });
