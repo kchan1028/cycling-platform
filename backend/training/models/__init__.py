@@ -78,6 +78,8 @@ class Activity(models.Model):
     avg_cadence=models.FloatField(null=True,blank=True)
     training_load=models.FloatField(default=0)
     source=models.CharField(max_length=32,default='fit')
+    # A rider chose a workout or explicitly left this ride unmatched.
+    workout_match_manual=models.BooleanField(default=False)
     # Strava sport type (Ride, VirtualRide, Run, WeightTraining, ...). Older
     # rows only ever held rides.
     sport_type=models.CharField(max_length=32,default='Ride')
@@ -155,7 +157,7 @@ class Workout(models.Model):
     wahoo_workout_id=models.CharField(max_length=64,blank=True,default='')
     # The date that copy is scheduled for on Wahoo (it doesn't follow later moves here).
     wahoo_scheduled_date=models.DateField(null=True,blank=True)
-    # Planned vs completed: the Strava activity that fulfilled this session.
+    # The cycling or strength activity linked to this session.
     completed_activity=models.ForeignKey(Activity,on_delete=models.SET_NULL,null=True,blank=True,related_name='planned_workouts')
 
 class WorkoutTemplate(models.Model):

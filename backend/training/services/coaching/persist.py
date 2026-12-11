@@ -9,7 +9,7 @@ from types import SimpleNamespace
 from django.db import transaction
 from django.utils import timezone
 
-from training.models import Activity, TrainingWeek, Workout
+from training.models import Activity, Athlete, TrainingWeek, Workout
 from training.services import garmin
 from training.services.workout_structure import NO_DEVICE_WORKOUT_TYPES, summary as structure_summary
 
@@ -185,10 +185,13 @@ def adjust(workout, action, value=None):
             raise AdjustError('Choose a date in this week.')
         if not week.week_start <= day <= week.week_start + timedelta(days=6):
             raise AdjustError('Choose a date in this week.')
-        workout.scheduled_date = day
-        workout.completed_activity = None
-        workout.status = 'planned'
         with transaction.atomic():
+            Athlete.objects.select_for_update().get(pk=workout.athlete_id)
+            workout = Workout.objects.select_for_update().get(pk=workout.pk)
+            workout.scheduled_date = day
+            if not (workout.completed_activity and workout.completed_activity.workout_match_manual):
+                workout.completed_activity = None
+                workout.status = 'completed' if workout.completion_confirmed else 'planned'
             workout.save(update_fields=['scheduled_date', 'completed_activity', 'status'])
             garmin.mark_needs_sync(workout.pk)
         match_completed(week)
@@ -259,12 +262,17 @@ def _int(value, low, high):
 
 # ---------------------------------------------------- planned vs completed
 
+@transaction.atomic
 def match_completed(week):
     """Links each planned session to the activity that fulfilled it (same day,
     same kind, closest duration). The comparison is what adaptive planning
     will build on; nothing is adjusted automatically yet."""
     start, end = week.week_start, week.week_start + timedelta(days=7)
-    activities = list(Activity.objects.filter(athlete=week.athlete, started_at__date__gte=start, started_at__date__lt=end))
+    Athlete.objects.select_for_update().get(pk=week.athlete_id)
+    activities = list(Activity.objects.filter(
+        athlete_id=week.athlete_id, started_at__date__gte=start, started_at__date__lt=end,
+        workout_match_manual=False,
+    ))
     linked = set(Workout.objects.filter(completed_activity__in=activities).values_list('completed_activity_id', flat=True))
     for workout in week.sessions.filter(completed_activity__isnull=True).exclude(workout_type='Rest').order_by('scheduled_date', 'id'):
         sports = STRENGTH_SPORTS if workout.workout_type == 'Strength' else RIDE_SPORTS

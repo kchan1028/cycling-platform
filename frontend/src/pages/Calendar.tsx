@@ -14,6 +14,7 @@ import {EVENTS_ENABLED} from '../features';
 import {useDialog} from '../hooks/useDialog';
 import {dateKey, weekDays} from '../utils/calendarDates';
 import {apiFetch, API_BASE} from '../api';
+import {setRideWorkoutMatch} from '../api/workouts';
 import {createTrainingPlan, deleteTrainingPlan, getMyTrainingPlans} from '../api/trainingPlans';
 import {createEvent, deleteEvent, getEvents, joinEvent, leaveEvent, updateEvent, type NewEventInput} from '../api/events';
 
@@ -394,6 +395,15 @@ export default function CalendarPage({
    {viewRide && (
     <RideDetailModal ride={viewRide} onClose={() => setViewRide(null)}
      matchedWorkout={workouts.find(workout => workout.completed_activity === viewRide.id)}
+     matchCandidates={workouts.filter(workout => !NON_RIDE_TYPES.includes(workout.workout_type)
+      && (workout.completed_activity == null || workout.completed_activity === viewRide.id))}
+     onMatch={async workoutId => {
+      const updated = await setRideWorkoutMatch(viewRide.id, workoutId);
+      const byId = new Map(updated.map(workout => [workout.id, workout]));
+      setWorkouts(previous => previous.map(workout => byId.get(workout.id) ?? workout));
+      loadDashboard();
+      loadPerformance();
+     }}
      planned={workouts.filter(workout => workout.scheduled_date === dateKey(new Date(viewRide.started_at)))} />
    )}
 
