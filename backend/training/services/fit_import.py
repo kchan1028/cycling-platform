@@ -37,18 +37,22 @@ SESSION_MESG = 18
 
 
 def _decode(data):
-    """Decodes only what the import needs. The SDK stores every message it
-    reads; record messages (one per second of riding) are dropped as they
-    arrive, so a large file can't fill memory. Relies on Decoder._messages,
-    which is why garmin-fit-sdk is pinned to one major version."""
+    """Decodes only what the import needs: the first file ID, the first session
+    and the first cycling session (at most three messages). The SDK stores
+    every message it reads, so everything is dropped as it arrives and a large
+    or hostile file can't fill memory. Relies on Decoder._messages, which is
+    why garmin-fit-sdk is pinned to one major version."""
     decoder = Decoder(Stream.from_byte_array(bytearray(data)))
     kept = {'file_id_mesgs': [], 'session_mesgs': []}
 
     def keep_summary_only(mesg_num, message):
-        if mesg_num == FILE_ID_MESG:
+        sessions = kept['session_mesgs']
+        if mesg_num == FILE_ID_MESG and not kept['file_id_mesgs']:
             kept['file_id_mesgs'].append(message)
-        elif mesg_num == SESSION_MESG:
-            kept['session_mesgs'].append(message)
+        elif mesg_num == SESSION_MESG and (
+                not sessions or (message.get('sport') == 'cycling'
+                                 and not any(s.get('sport') == 'cycling' for s in sessions))):
+            sessions.append(message)
         for stored in decoder._messages.values():
             stored.clear()
 

@@ -144,6 +144,20 @@ class FitImportTests(TestCase):
         self.assertEqual(set(kept), {'file_id_mesgs', 'session_mesgs'})
         self.assertEqual(len(kept['session_mesgs']), 1)
 
+    def test_at_most_three_summary_messages_are_kept(self):
+        from training.services.fit_import import _decode
+        encoder = Encoder()
+        for _ in range(50):
+            encoder.on_mesg(Profile['mesg_num']['FILE_ID'], {'type': 'activity', 'manufacturer': 'development',
+                                                             'product': 0, 'serial_number': 1, 'time_created': START})
+        for sport in ['running'] * 100 + ['cycling'] * 100:
+            encoder.on_mesg(Profile['mesg_num']['SESSION'], {'timestamp': START, 'start_time': START, 'sport': sport,
+                            'total_timer_time': 60})
+        kept, errors = _decode(encoder.close())
+        self.assertEqual(errors, [])
+        self.assertEqual(len(kept['file_id_mesgs']), 1)
+        self.assertEqual([s['sport'] for s in kept['session_mesgs']], ['running', 'cycling'])
+
     def test_consent_withdrawn_during_import_saves_nothing(self):
         from unittest.mock import patch
         from training.services import fit_import
