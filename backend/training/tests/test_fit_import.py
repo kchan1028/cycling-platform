@@ -54,6 +54,13 @@ class FitImportTests(TestCase):
         self.assertEqual((response.status_code, response.json()['status']), (200, 'duplicate'))
         self.assertEqual(Activity.objects.filter(athlete=self.athlete).count(), 1)
 
+    def test_short_fit_effort_inside_a_longer_strava_ride_is_kept(self):
+        # A 60 s FIT effort and a 180 s Strava ride with the same start.
+        Activity.objects.create(athlete=self.athlete, name='Strava', started_at=START,
+                                duration_seconds=180, source='strava')
+        self.assertEqual(self.upload(fit_file(total_timer_time=60)).status_code, 201)
+        self.assertEqual(Activity.objects.filter(athlete=self.athlete).count(), 2)
+
     def test_short_strava_ride_that_does_not_overlap_is_not_a_duplicate(self):
         # A 30 s Strava ride, then a 60 s FIT ride starting 90 s later: no overlap.
         Activity.objects.create(athlete=self.athlete, name='Sprint test', started_at=START,
