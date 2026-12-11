@@ -122,6 +122,8 @@ function trainingWeek(season: Season, objectiveLabel: string) {
 }
 
 async function openPlan(page: Page, season: Season, objectiveLabel: string) {
+ // Replace any stub from an earlier navigation, so each case gets only its own fixture.
+ await page.unroute('http://localhost:8000/**');
  await page.route('http://localhost:8000/**', async route => {
   const url = route.request().url();
   const body = url.includes('/auth/session/') ? {user: signedInUser, csrf_token: 'test'}
