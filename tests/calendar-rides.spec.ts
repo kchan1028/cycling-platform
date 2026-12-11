@@ -357,3 +357,32 @@ test('a late local ride stays on its start day, rounds recorded stats, and leave
  await expect(page.getByRole('button', {name: 'Ride details: Late Fondo'})).toHaveCount(0);
  await expect(page.locator('.calendar-summary span', {hasText: 'Ridden:'}).locator('strong')).toHaveText('1h 1m');
 });
+
+test('searches workout presets by name and type before loading one @smoke', async ({page}) => {
+ await stubApi(page, [], []);
+ await page.route('http://localhost:8000/api/workout-templates/', route => route.fulfill({json: [
+  {id: 12, title: 'Long Endurance', workout_type: 'Endurance', duration_minutes: 90, target_intensity: 0.65, notes: ''},
+  {id: 87, title: 'Hill Repeats', workout_type: 'VO2', duration_minutes: 45, target_intensity: 1.12, notes: 'Ride seated.'},
+ ]}));
+ await openCalendar(page);
+ await page.getByRole('button', {name: 'Schedule Workout'}).click();
+ const dialog = page.getByRole('dialog', {name: 'Schedule Structured Workout'});
+ const search = dialog.getByRole('searchbox', {name: 'Search workout presets'});
+ const presets = dialog.getByRole('combobox', {name: 'Workout preset', exact: true});
+
+ await expect(presets.getByRole('option')).toHaveCount(3);
+ await search.fill('  VO2 hill  ');
+ await expect(dialog.getByRole('status')).toHaveText('1 matching preset');
+ await presets.selectOption('87');
+ await expect(dialog.getByLabel('Workout Title')).toHaveValue('Hill Repeats');
+ await expect(dialog.getByLabel('Coach notes (optional)')).toHaveValue('Ride seated.');
+
+ await search.fill('nonexistent');
+ await expect(dialog.getByRole('status')).toHaveText('No matching presets');
+ await expect(presets).toBeDisabled();
+
+ await dialog.getByRole('button', {name: 'Close'}).click();
+ await page.getByRole('button', {name: 'Schedule Workout'}).click();
+ await expect(search).toHaveValue('');
+ await expect(presets.getByRole('option')).toHaveCount(3);
+});

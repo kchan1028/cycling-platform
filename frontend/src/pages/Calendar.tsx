@@ -62,6 +62,12 @@ export default function CalendarPage({
 }) {
  const [viewRide, setViewRide] = useState<Ride | null>(null);
  const [workoutTemplates, setWorkoutTemplates] = useState<WorkoutTemplate[]>([]);
+ const [presetSearch, setPresetSearch] = useState('');
+ const presetTerms = presetSearch.toLowerCase().split(/\s+/).filter(Boolean);
+ const matchingPresets = workoutTemplates.filter(preset => {
+  const searchableText = `${preset.title} ${preset.workout_type}`.toLowerCase();
+  return presetTerms.every(term => searchableText.includes(term));
+ });
  const [templateGroups, setTemplateGroups] = useState<WorkoutTemplateGroup[]>([]);
  const [showPlanModal, setShowPlanModal] = useState(false);
  const [showCreatePlanModal, setShowCreatePlanModal] = useState(false);
@@ -77,6 +83,7 @@ export default function CalendarPage({
  const [structureError, setStructureError] = useState('');
  const [structureVersion, setStructureVersion] = useState(0);
 
+ useEffect(() => { if (!showAddModal) setPresetSearch(''); }, [showAddModal]);
  useEffect(() => { setEditingStructure(null); setStructureError(''); }, [exportModalWorkout?.id]);
  const addEventDialogRef = useDialog(showAddEventModal, () => setShowAddEventModal(false));
  const addWorkoutDialogRef = useDialog(showAddModal, () => setShowAddModal(false));
@@ -434,13 +441,22 @@ export default function CalendarPage({
 
       {/* Quick Load Bike Training Plan Template */}
       <div style={{marginBottom:'16px', background:'#171e2c', padding:'12px', borderRadius:'12px', border:'1px solid #252e3e'}}>
-       <label htmlFor="sched-preset" style={{fontSize:'12px', color:'#828d9d', display:'block', marginBottom:'6px', fontWeight:600}}>⚡ Quick Load Bike Training Preset:</label>
+       <label htmlFor="sched-preset-search" style={{fontSize:'12px', color:'#a2adbd', display:'block', marginBottom:'4px'}}>Search workout presets</label>
+       <input
+        id="sched-preset-search"
+        type="search"
+        value={presetSearch}
+        onChange={e => setPresetSearch(e.target.value)}
+        placeholder="Name or workout type"
+        style={{width:'100%', background:'#121823', border:'1px solid #252e3e', color:'#f5f7fb', padding:'8px 10px', borderRadius:'8px', marginBottom:'8px'}}
+       />
+       <label htmlFor="sched-preset" style={{fontSize:'12px', color:'#828d9d', display:'block', marginBottom:'6px', fontWeight:600}}>Workout preset</label>
        <select
         id="sched-preset"
+        disabled={!matchingPresets.length}
         onChange={e => {
-         const idx = e.target.value;
-         if (idx !== '') {
-          const tmpl = workoutTemplates[Number(idx)];
+         const tmpl = matchingPresets.find(preset => String(preset.id) === e.target.value);
+         if (tmpl) {
           setNewWorkout(prev => ({
            ...prev,
            name: tmpl.title,
@@ -453,11 +469,16 @@ export default function CalendarPage({
          }
         }}
         style={{width:'100%', background:'#121823', border:'1px solid #252e3e', color:'#8ecbff', padding:'8px 10px', borderRadius:'8px', fontSize:'13px', cursor:'pointer'}}>
-        <option value="">-- Choose Preset Bike Workout --</option>
-        {workoutTemplates.map((t, i) => (
-         <option key={t.id} value={i}>{t.title} ({t.workout_type} - {t.duration_minutes}m @ {Math.round(t.target_intensity*100)}%)</option>
+        <option value="">Choose a workout preset</option>
+        {matchingPresets.map(t => (
+         <option key={t.id} value={t.id}>{t.title} ({t.workout_type} - {t.duration_minutes}m @ {Math.round(t.target_intensity*100)}%)</option>
         ))}
        </select>
+       <div role="status" style={{color:'#a2adbd', fontSize:'12px'}}>
+        {presetTerms.length > 0 && (matchingPresets.length === 0
+         ? 'No matching presets'
+         : `${matchingPresets.length} matching preset${matchingPresets.length === 1 ? '' : 's'}`)}
+       </div>
       </div>
 
       <form onSubmit={handleCreateWorkout} style={{display:'flex', flexDirection:'column', gap:'16px'}}>
