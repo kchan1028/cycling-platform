@@ -138,10 +138,13 @@ def save_plan(athlete, plan, prefs, reviewed=False, review_note=''):
                       'coach_notes': to_json(plan.coach_notes), 'generator_version': GENERATOR_VERSION,
                       'reviewed': reviewed})
         # Regenerating replaces planned sessions but never one already done.
-        replaced = week.sessions.filter(completed_activity__isnull=True)
-        sent = [(w.garmin_workout_id, w.garmin_schedule_id) for w in replaced.exclude(garmin_workout_id='')]
-        replaced.delete()
-        # Copies already on Garmin go once the new week is saved.
+        # Locked, so a Garmin replacement running at the same time finishes first
+        # and its current ids are the ones removed.
+        replaced = list(week.sessions.filter(completed_activity__isnull=True).select_for_update())
+        sent = [(w.garmin_workout_id, w.garmin_schedule_id) for w in replaced if w.garmin_workout_id]
+        Workout.objects.filter(pk__in=[w.pk for w in replaced]).delete()
+        # Copies already on Garmin go once the new week is saved; a failed
+        # removal is queued for retry (garmin.remove_from_garmin).
         for ids in sent:
             transaction.on_commit(lambda ids=ids: garmin.remove_from_garmin(athlete, *ids))
         done = {(w.scheduled_date, w.workout_type == 'Strength') for w in week.sessions.all()}
@@ -169,9 +172,7 @@ def adjust(workout, action, value=None):
     params = dict(plan.get('params') or {})
     original = plan.get('original') or {'title': workout.name, 'why': plan.get('why', '')}
     if action == 'delete':
-        sent = (workout.athlete, workout.garmin_workout_id, workout.garmin_schedule_id)
-        workout.delete()
-        garmin.remove_from_garmin(*sent)
+        garmin.delete_workout(workout)
         return None
     if action == 'move':
         try:

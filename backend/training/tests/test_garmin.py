@@ -314,3 +314,70 @@ class GarminKeepInSyncTests(TestCase):
             persist.adjust(self.workout, 'delete')
         self.assertEqual([c[:2] for c in self.calls], [('DELETE', '/training-api/schedule/778'),
                                                       ('DELETE', '/training-api/workout/556')])
+
+    # ---------------------------------------------------- failure handling
+
+    def test_token_refresh_failure_marks_the_workout_out_of_date(self):
+        Athlete.objects.filter(pk=self.athlete.pk).update(garmin_token_expires_at=timezone.now())
+        with patch('training.services.garmin.requests.post', side_effect=garmin.requests.ConnectionError('down')):
+            response = self.patch_workout({'scheduled_date': '2026-12-16'})
+        self.assertEqual(response.json()['garmin_sync'], 'failed')
+        self.workout.refresh_from_db()
+        self.assertTrue(self.workout.garmin_out_of_date)
+
+    def test_rejected_access_disconnects_garmin(self):
+        with patch('training.services.garmin.requests.request', return_value=reply(401, {})):
+            response = self.patch_workout({'scheduled_date': '2026-12-16'})
+        self.assertEqual(response.json()['garmin_sync'], 'disconnected')
+        self.athlete.refresh_from_db(); self.workout.refresh_from_db()
+        self.assertIsNone(self.athlete.garmin_access_token)
+        self.assertEqual(self.workout.garmin_workout_id, '')
+
+    def test_payload_comes_from_the_saved_workout_not_a_stale_copy(self):
+        stale = Workout.objects.get(pk=self.workout.pk)
+        Workout.objects.filter(pk=self.workout.pk).update(name='Newer name')
+        with self.fake_garmin():
+            garmin.sync_change(stale)
+        created = next(c for c in self.calls if c[0] == 'POST' and c[1] == '/training-api/workout')
+        self.assertEqual(created[2]['workoutName'], 'Newer name')
+
+    def test_failed_removal_is_queued_retried_and_reported(self):
+        from training.models import PendingGarminDeletion
+        with self.fake_garmin(fail=True):
+            self.assertEqual(self.client.delete(f'/api/workouts/{self.workout.id}/').json()['garmin_sync'], 'failed')
+        self.assertEqual(self.client.get('/api/garmin/status/').json()['pending_removals'], 1)
+        other = Workout.objects.create(athlete=self.athlete, scheduled_date=date(2026, 12, 15), name='Other',
+                                       workout_type='VO2', structure=validate_structure(CLASSIC),
+                                       garmin_workout_id='900', garmin_schedule_id='901')
+        self.calls.clear()
+        with self.fake_garmin():
+            garmin.sync_change(other)   # the next Garmin action retries the queue first
+        self.assertEqual([c[:2] for c in self.calls[:2]], [('DELETE', '/training-api/schedule/777'),
+                                                          ('DELETE', '/training-api/workout/555')])
+        self.assertFalse(PendingGarminDeletion.objects.exists())
+
+    def test_dashboard_status_check_retries_queued_removals(self):
+        from training.models import PendingGarminDeletion
+        PendingGarminDeletion.objects.create(athlete=self.athlete, garmin_workout_id='555', garmin_schedule_id='777')
+        with self.fake_garmin():
+            status = self.client.get('/api/garmin/status/').json()
+        self.assertEqual(status['pending_removals'], 0)
+        self.assertEqual([c[0] for c in self.calls], ['DELETE', 'DELETE'])
+
+    def test_weekly_plan_delete_failure_is_queued(self):
+        from training.models import PendingGarminDeletion, TrainingWeek
+        from training.services.coaching import persist
+        week = TrainingWeek.objects.create(athlete=self.athlete, week_start=date(2026, 12, 14), objective='base',
+                                           generator_version='test')
+        Workout.objects.filter(pk=self.workout.pk).update(training_week=week, plan={'session_type': 'endurance'})
+        self.workout.refresh_from_db()
+        with self.fake_garmin(fail=True):
+            persist.adjust(self.workout, 'delete')
+        self.assertEqual(list(PendingGarminDeletion.objects.values_list('garmin_workout_id', flat=True)), ['555'])
+
+    def test_disconnect_drops_queued_removals(self):
+        from training.models import PendingGarminDeletion
+        PendingGarminDeletion.objects.create(athlete=self.athlete, garmin_workout_id='1')
+        with patch('training.services.garmin.requests.delete'):
+            self.client.post('/api/garmin/disconnect/')
+        self.assertFalse(PendingGarminDeletion.objects.exists())

@@ -86,6 +86,16 @@ class Activity(models.Model):
     source_file_sha256=models.CharField(max_length=64,blank=True,default='',db_index=True)
 
 
+class PendingGarminDeletion(models.Model):
+    """A copy on Garmin Connect whose workout was deleted here but couldn't be
+    removed from Garmin at the time. Retried on the rider's next Garmin action
+    (training.services.garmin.retry_pending_deletions)."""
+    athlete=models.ForeignKey(Athlete,on_delete=models.CASCADE,related_name='pending_garmin_deletions')
+    garmin_workout_id=models.CharField(max_length=64)
+    garmin_schedule_id=models.CharField(max_length=64,blank=True,default='')
+    created_at=models.DateTimeField(auto_now_add=True)
+
+
 class TrainingWeek(models.Model):
     """One generated week (Monday start) and the analysis behind it. Its
     sessions are ordinary Workouts linked by `training_week`, so the calendar,

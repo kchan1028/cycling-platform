@@ -12,7 +12,7 @@ const OUTCOME: Record<string, string> = {
 // Connect or disconnect Garmin (Training API: sends workouts to Garmin Connect).
 // Hidden when the server has no Garmin credentials.
 export default function GarminConnection() {
- const [status, setStatus] = useState<{configured: boolean; connected: boolean} | null>(null);
+ const [status, setStatus] = useState<{configured: boolean; connected: boolean; pending_removals: number} | null>(null);
  const [busy, setBusy] = useState(false);
  const [message, setMessage] = useState('');
 
@@ -52,6 +52,11 @@ export default function GarminConnection() {
      : 'Connect Garmin to send planned workouts to your watch or Edge.'}
    </p>
    {message && <p role="status" style={{color:'#9cff78', fontSize:'13px', margin:'0 0 10px'}}>{message}</p>}
+   {status.connected && status.pending_removals > 0 && (
+    <p role="status" style={{color:'#ffb84d', fontSize:'13px', margin:'0 0 10px'}}>
+     {status.pending_removals === 1 ? '1 deleted workout is' : `${status.pending_removals} deleted workouts are`} still on your Garmin Connect calendar because Garmin couldn’t be reached. We’ll keep trying each time you open your dashboard.
+    </p>
+   )}
    {status.connected ? (
     <button onClick={disconnect} disabled={busy} style={{background:'transparent', color:'#ff6b6b', border:'1px solid #3b2228', padding:'8px 14px', borderRadius:'10px', fontSize:'13px', cursor:'pointer'}}>
      Disconnect Garmin

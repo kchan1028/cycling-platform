@@ -90,10 +90,7 @@ class WorkoutViewSet(OwnedViewSet):
 
     def destroy(self, request, *args, **kwargs):
         # 200 with what happened on Garmin, so the calendar can say so truthfully.
-        workout = self.get_object()
-        sent = (workout.athlete, workout.garmin_workout_id, workout.garmin_schedule_id)
-        workout.delete()
-        return Response({'garmin_sync': garmin_service.remove_from_garmin(*sent)})
+        return Response({'garmin_sync': garmin_service.delete_workout(self.get_object())})
 
 
 class DailyStateViewSet(OwnedViewSet):

@@ -34,6 +34,7 @@ const GARMIN_NOTE: Record<string, string> = {
  updated: ' Updated on Garmin Connect too.',
  removed: ' Removed from Garmin Connect, because it can no longer be sent there.',
  failed: ' Couldn’t reach Garmin Connect, so the copy there may be out of date. Open the workout and send it again.',
+ disconnected: ' Garmin Connect rejected our access, so it was disconnected and not updated. Reconnect Garmin from your dashboard.',
 };
 
 export default function CalendarPage({
@@ -138,7 +139,8 @@ export default function CalendarPage({
    loadPerformance();
    setDeviceSyncStatus(
     deleted.garmin_sync === 'removed' ? 'Workout removed from your calendar and Garmin Connect.'
-    : deleted.garmin_sync === 'failed' ? 'Workout removed from your calendar. Couldn’t reach Garmin Connect, so delete it there too.'
+    : deleted.garmin_sync === 'failed' ? 'Workout removed from your calendar. Couldn’t reach Garmin Connect yet; we’ll keep trying to remove it there.'
+    : deleted.garmin_sync === 'disconnected' ? 'Workout removed from your calendar. Garmin Connect rejected our access and was disconnected, so remove it there by hand.'
     : 'Workout removed from your calendar.');
   } catch (error) {
    setDeviceSyncStatus('Unable to delete workout: ' + error.message);
