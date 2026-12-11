@@ -1,6 +1,7 @@
 import type {CanonicalStructure} from '../types/types';
-import React, {useEffect} from 'react';
-import {Link, useLocation} from 'react-router-dom';
+import React, {useEffect, useState} from 'react';
+import {Link, useLocation, useNavigate} from 'react-router-dom';
+import {API_BASE} from '../api';
 import WorkoutStepChart from '../components/workout/WorkoutStepChart';
 import BrandMark from '../components/BrandMark';
 import {accountsEnabled} from '../features';
@@ -17,9 +18,33 @@ const NAV = [
  {to: '/coaches/', label: 'For coaches'},
 ];
 
+type SessionState = 'checking' | 'signed-in' | 'signed-out';
+
+// Whether a rider is signed in. Only asked where accounts exist (see
+// features.ts); everywhere else, and on any error, the answer is signed-out.
+function useSession(): SessionState {
+ const [session, setSession] = useState<SessionState>(() => (accountsEnabled() ? 'checking' : 'signed-out'));
+ useEffect(() => {
+  if (!accountsEnabled()) return;
+  let active = true;
+  fetch(API_BASE + '/auth/session/', {credentials: 'include'})
+   .then(r => (r.ok ? r.json() : null))
+   .then(data => { if (active) setSession(data?.user ? 'signed-in' : 'signed-out'); })
+   .catch(() => { if (active) setSession('signed-out'); });
+  return () => { active = false; };
+ }, []);
+ return session;
+}
+
 export function PublicLayout({meta, children}: {meta: PageMeta; children: React.ReactNode}) {
  const location = useLocation();
+ const navigate = useNavigate();
+ const session = useSession();
+ const signedIn = session === 'signed-in';
  useEffect(() => { applyHead(meta); window.scrollTo(0, 0); }, [meta]);
+ // A signed-in rider opening the home page (a new browser window, the logo)
+ // is sent to their dashboard; every other public page stays readable.
+ useEffect(() => { if (signedIn && meta.path === '/') navigate('/today', {replace: true}); }, [signedIn, meta.path, navigate]);
 
  // Links marked data-track report which resource a reader chose next.
  const onClick = (event: React.MouseEvent) => {
@@ -34,7 +59,7 @@ export function PublicLayout({meta, children}: {meta: PageMeta; children: React.
     <strong>Free today. More features coming soon.</strong>
     {meta.path !== '/accounts/' && <Link to="/accounts/" data-track="related_resource_selected">See what’s coming</Link>}
    </p>
-   <header className="site-header">
+   <header className="site-header" data-session={session}>
     <div className="wrap">
      <Link to="/" className="brand" aria-label={`${SITE_NAME} home`}><BrandMark/> {SITE_NAME}</Link>
      <nav className="site-nav" aria-label="Main">
@@ -43,7 +68,9 @@ export function PublicLayout({meta, children}: {meta: PageMeta; children: React.
       ))}
      </nav>
      <div className="header-actions">
-      <AccountCta className="btn btn-ghost btn-sm" event="tool_to_signup">Log in</AccountCta>
+      {signedIn
+       ? <Link className="btn btn-primary btn-sm" to="/today">Dashboard</Link>
+       : <AccountCta className="btn btn-ghost btn-sm" event="tool_to_signup">Log in</AccountCta>}
      </div>
     </div>
    </header>
