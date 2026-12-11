@@ -37,7 +37,7 @@ EASIER_ROLE = {'hard_mid': 'endurance', 'long_hard': 'long'}
 MIN_SESSION_MINUTES = 30   # allocate() never plans a ride shorter than this
 
 
-def _ease_around(roles, fixed_hard, max_hard):
+def _ease_around(roles, fixed_hard, max_hard, hard_count=None):
     """Generated hard sessions give way to the rider's own hard workouts: none
     on the day before or after one, and the rider's own hard workouts come
     out of the week's hard-session allowance first (mid-week hard days are
@@ -46,7 +46,7 @@ def _ease_around(roles, fixed_hard, max_hard):
         return roles
     roles = {d: EASIER_ROLE.get(role, role) if {d - 1, d, d + 1} & fixed_hard else role
              for d, role in roles.items()}
-    allowed = max(0, max_hard - len(fixed_hard))
+    allowed = max(0, max_hard - (len(fixed_hard) if hard_count is None else hard_count))
     hard_days = sorted((d for d, role in roles.items() if role in EASIER_ROLE),
                        key=lambda d: (roles[d] == 'long_hard', d))
     for d in hard_days[:max(0, len(hard_days) - allowed)]:
@@ -438,6 +438,7 @@ def build_plan(state, prefs=None, fixed=None, fixed_hard=None, fixed_titles=None
     generated hard session off the days either side."""
     prefs = prefs or {}
     fixed = fixed or {}
+    hard_count = len(fixed_hard or ())   # one entry per hard session, so two on a day count twice
     fixed_hard = set(fixed_hard or ())
     ctx = targets_context(state)
     objective, reason = choose_objective(state)
@@ -463,7 +464,7 @@ def build_plan(state, prefs=None, fixed=None, fixed_hard=None, fixed_titles=None
         no_rides = remaining < MIN_GENERATED_MINUTES or bool(chosen and not open_days)
         target = 0 if no_rides else remaining
     roles = {d: 'rest' for d in range(7)} if no_rides else layout(state, objective, ride_prefs, target)
-    roles = _ease_around(roles, fixed_hard, OBJECTIVES[objective][1])
+    roles = _ease_around(roles, fixed_hard, OBJECTIVES[objective][1], hard_count)
     allocation = allocate(roles, target, state, objective, ctx)
     days = {d: state.as_of + timedelta(days=d) for d in range(7)}
     planned_total = 0

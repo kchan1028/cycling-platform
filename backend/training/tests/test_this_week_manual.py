@@ -163,3 +163,15 @@ class ThisWeekManualWorkoutTests(WeekApiTests):
 
     def test_a_week_past_the_end_of_the_calendar_is_a_400(self):
         self.assertEqual(self.client.get('/api/training-week/', {'start': '9999-12-31'}).status_code, 400)
+
+    def test_two_own_hard_rides_on_one_day_use_two_hard_slots(self):
+        from training.services.coaching import planner
+        roles = {0: 'rest', 1: 'hard_mid', 2: 'endurance', 3: 'endurance', 4: 'endurance', 5: 'long_hard', 6: 'rest'}
+        eased = planner._ease_around(roles, {3}, max_hard=2, hard_count=2)
+        self.assertFalse(any(r in ('hard_mid', 'long_hard') for r in eased.values()))
+
+    def test_own_strength_counts_toward_the_strength_preference(self):
+        self.manual(1, name='Gym', workout_type='Strength', minutes=45, intensity=0.5)
+        week = self.generate()
+        self.assertEqual(week['totals']['strength_sessions'], PREFS['strength_per_week'])
+        self.assertEqual(week['analysis']['preferences'], PREFS)   # the saved preference is unchanged

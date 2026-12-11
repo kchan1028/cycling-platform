@@ -93,15 +93,15 @@ def manual_workouts(athlete, week_start):
 
 
 def _fixed_rides(manual):
-    """(weekday -> minutes, hard weekdays) of the rider's own rides (strength
-    and rest don't take a riding day)."""
-    fixed, hard = {}, set()
+    """(weekday -> minutes, weekday of each hard ride) of the rider's own rides
+    (strength and rest don't take a riding day)."""
+    fixed, hard = {}, []
     for workout in manual:
         if workout.workout_type not in ('Rest', 'Strength'):
             day = workout.scheduled_date.weekday()
             fixed[day] = fixed.get(day, 0) + workout.duration_minutes
             if (workout.target_intensity or 0) >= MANUAL_HARD_INTENSITY:
-                hard.add(day)
+                hard.append(day)
     return fixed, hard
 
 
@@ -121,7 +121,10 @@ def generate(athlete, week_start, prefs=None, review=None, save=True):
     for w in manual:
         if w.workout_type not in ('Rest', 'Strength'):
             titles.setdefault(w.scheduled_date.weekday(), w.name)
-    plan = planner.build_plan(athlete_state(athlete, week_start), prefs, fixed=fixed, fixed_hard=fixed_hard,
+    # Strength already on the calendar counts toward the weekly strength preference.
+    own_strength = sum(1 for w in manual if w.workout_type == 'Strength')
+    plan_prefs = {**prefs, 'strength_per_week': max(0, (prefs.get('strength_per_week') or 0) - own_strength)}
+    plan = planner.build_plan(athlete_state(athlete, week_start), plan_prefs, fixed=fixed, fixed_hard=fixed_hard,
                               fixed_titles=titles)
     plan.kept = _kept(manual)
     if review:
