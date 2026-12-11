@@ -89,7 +89,7 @@ function RideFeedbackItem({athleteId, ride, viewerId, onChange}: {
        {note.coach_name}, {new Date(note.created_at).toLocaleDateString(undefined, {day: 'numeric', month: 'short'})}
        {note.coach_id === viewerId && (
         <>
-         <button type="button" className="outline" disabled={busy} onClick={() => setEditing({id: note.id, body: note.body})}>Edit</button>
+         <button type="button" className="outline" disabled={busy || editing !== null} onClick={() => setEditing({id: note.id, body: note.body})}>Edit</button>
          <button type="button" className="outline" disabled={busy} onClick={() => remove(note.id)}>Delete</button>
         </>
        )}
