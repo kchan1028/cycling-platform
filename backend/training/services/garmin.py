@@ -400,14 +400,17 @@ def _locked_step(workout, step):
 def _replace_copy(workout, mode):
     """The one place a Garmin copy is created, replaced or removed for an
     existing workout. mode 'send' (the rider pressed Send) or 'sync' (after an
-    edit). Returns 'updated' or 'removed'.
+    edit). Returns 'updated', 'removed' or 'superseded'.
 
     Two committed steps, each with the workout row locked and everything
     (Garmin ids, content, readiness) read from that row, so concurrent edits
     apply in order and can't orphan a copy:
       1. remove the old copy and create the new workout; its Garmin id is
          committed before scheduling, so a crash can't lose it;
-      2. schedule it, unless a concurrent replacement took over meanwhile.
+      2. schedule it, only if the row still has that copy and the content it
+         was built from; otherwise an edit or another replacement took over,
+         the workout stays marked out of date for that one to finish, and the
+         result is 'superseded'.
     The workout stays marked out of date until step 2 succeeds."""
     from .workout_structure import normalize_workout
 
@@ -430,23 +433,25 @@ def _replace_copy(workout, mode):
         locked.garmin_out_of_date = True   # until it's scheduled
         created = _call('POST', WORKOUT_URL, token, json=build_workout(normalized['workout'], locked.athlete))
         locked.garmin_workout_id = _id_from(created, 'workoutId', 'id')
-        return locked.garmin_workout_id
+        return locked.garmin_workout_id, garmin_snapshot(locked)
 
-    created_id = _locked_step(workout, replace)
-    if created_id is None:
+    created = _locked_step(workout, replace)
+    if created is None:
         return 'removed'
+    created_id, built_from = created
 
     def schedule(locked, token):
-        if locked.garmin_workout_id != created_id or locked.garmin_schedule_id:
-            return   # a concurrent replacement owns the copy now
+        if (locked.garmin_workout_id != created_id or locked.garmin_schedule_id
+                or garmin_snapshot(locked) != built_from):
+            return 'superseded'   # flag left set: the newer change replaces the copy
         scheduled = _call('POST', SCHEDULE_URL, token, json={
             'workoutId': int(created_id) if created_id.isdigit() else created_id,
             'date': locked.scheduled_date.isoformat()})
         locked.garmin_schedule_id = _id_from(scheduled, 'workoutScheduleId', 'scheduleId', 'id')
         locked.garmin_out_of_date = False
+        return 'updated'
 
-    _locked_step(workout, schedule)
-    return 'updated'
+    return _locked_step(workout, schedule)
 
 
 def mark_needs_sync(workout_id):
@@ -461,8 +466,8 @@ def mark_needs_sync(workout_id):
 def send_workout(workout):
     """Creates the workout in Garmin Connect and schedules it on its date. A
     workout sent before is replaced, so resending after an edit never leaves a
-    stale copy on the rider's calendar."""
-    _replace_copy(workout, 'send')
+    stale copy on the rider's calendar. Returns 'updated' or 'superseded'."""
+    return _replace_copy(workout, 'send')
 
 
 # ------------------------------------------------- keeping Garmin in step
@@ -480,7 +485,8 @@ def garmin_snapshot(workout):
 def sync_change(workout):
     """After a sent workout is edited or moved, replaces the Garmin copy, or
     removes it when the workout can no longer be sent. Returns 'unchanged'
-    (never sent, or Garmin not connected), 'updated', 'removed', 'disconnected'
+    (never sent, or Garmin not connected), 'updated', 'removed', 'superseded'
+    (a newer edit or send is replacing the copy), 'disconnected'
     (Garmin rejected our access, so it was disconnected) or 'failed' (Garmin
     couldn't be reached; the workout stays marked out of date and the next
     edit or an identical retry tries again)."""

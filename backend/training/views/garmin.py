@@ -95,7 +95,7 @@ def send_workout_to_garmin(request, workout_id):
         return Response({'detail': ' '.join(i['message'] for i in blocking(issues)) or
                                    'This workout can’t be sent to Garmin.', 'issues': issues}, status=422)
     try:
-        garmin.send_workout(workout)
+        outcome = garmin.send_workout(workout)
     except garmin.WorkoutGone:
         return Response({'detail': 'Workout not found'}, status=404)
     except garmin.GarminAuthLost as err:
@@ -104,5 +104,7 @@ def send_workout_to_garmin(request, workout_id):
         return Response({'detail': str(err)}, status=502)
     except requests.RequestException:
         return Response({'detail': 'Couldn’t reach Garmin. Try again in a moment.'}, status=502)
+    if outcome == 'superseded':
+        return Response({'detail': 'This workout changed while it was being sent. Send it again.'}, status=409)
     return Response({'status': 'sent', 'scheduled_date': workout.scheduled_date.isoformat(),
                      'garmin_workout_id': workout.garmin_workout_id})

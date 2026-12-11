@@ -457,3 +457,30 @@ class GarminKeepInSyncTests(TestCase):
                 garmin.sync_change(self.workout)
         self.workout.refresh_from_db()
         self.assertEqual((self.workout.garmin_workout_id, self.workout.garmin_out_of_date), ('556', True))
+
+    def test_edit_between_create_and_schedule_is_not_scheduled_with_old_content(self):
+        real_call = garmin._call
+
+        def call(method, url, token, **kwargs):
+            result = real_call(method, url, token, **kwargs)
+            if method == 'POST' and url == garmin.WORKOUT_URL:
+                # An edit commits right after Garmin created the copy.
+                Workout.objects.filter(pk=self.workout.pk).update(name='Edited meanwhile', garmin_out_of_date=True)
+            return result
+
+        with self.fake_garmin(), patch('training.services.garmin._call', side_effect=call):
+            outcome = garmin.sync_change(self.workout)
+        self.assertEqual(outcome, 'superseded')
+        self.assertFalse(any(c[1] == '/training-api/schedule' and c[0] == 'POST' for c in self.calls))
+        self.workout.refresh_from_db()
+        self.assertTrue(self.workout.garmin_out_of_date)   # the edit's own sync will replace the copy
+
+    def test_edit_of_a_workout_deleted_right_after_saving_is_a_404(self):
+        real_refresh = Workout.refresh_from_db
+
+        def deleted_meanwhile(instance, *args, **kwargs):
+            Workout.objects.filter(pk=instance.pk).delete()
+            return real_refresh(instance, *args, **kwargs)
+
+        with patch.object(Workout, 'refresh_from_db', deleted_meanwhile), self.fake_garmin():
+            self.assertEqual(self.patch_workout({'scheduled_date': '2026-12-16'}).status_code, 404)

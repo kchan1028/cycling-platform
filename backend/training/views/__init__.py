@@ -90,7 +90,10 @@ class WorkoutViewSet(OwnedViewSet):
             workout = serializer.save(athlete=current_athlete(self.request), **extra)
             if garmin_service.garmin_snapshot(workout) != before:
                 garmin_service.mark_needs_sync(workout.pk)   # same transaction as the edit
-        workout.refresh_from_db(fields=garmin_service.GARMIN_FIELDS)
+        try:
+            workout.refresh_from_db(fields=garmin_service.GARMIN_FIELDS)
+        except Workout.DoesNotExist:
+            raise NotFound('Workout not found')   # deleted right after this edit
         # A copy on Garmin is replaced (or removed) when it's marked as needing it,
         # by this edit or by an earlier one whose sync didn't finish.
         self.garmin_sync = garmin_service.sync_change(workout) if workout.garmin_out_of_date else 'unchanged'

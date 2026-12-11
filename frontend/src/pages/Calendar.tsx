@@ -35,6 +35,7 @@ const GARMIN_NOTE: Record<string, string> = {
  removed: ' Removed from Garmin Connect, because it can no longer be sent there.',
  failed: ' Couldn’t reach Garmin Connect, so the copy there may be out of date. Open the workout and send it again.',
  disconnected: ' Garmin Connect rejected our access, so it was disconnected and not updated. Reconnect Garmin from your dashboard.',
+ superseded: ' A newer change to this workout is updating Garmin Connect.',
 };
 
 export default function CalendarPage({
