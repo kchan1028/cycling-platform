@@ -5,18 +5,20 @@ import {useDialog} from '../hooks/useDialog';
 import {formatRideDuration} from '../sections/TrainingCalendar';
 
 // Details of an imported ride, opened from the calendar. Values come straight
-// from the import; a metric the ride didn't record is left out, never estimated.
+// from the import; a metric the ride didn't record (null) is left out, never
+// estimated. Planned workouts are listed for context only: nothing here claims
+// this ride was one of them.
 export default function RideDetailModal({ride, planned, onClose}: {ride: Ride; planned: Workout[]; onClose: () => void}) {
  const dialogRef = useDialog(true, onClose);
  const started = new Date(ride.started_at);
  const stats: [string, string][] = [
   ['Duration', formatRideDuration(ride.duration_seconds)],
-  ['Distance', ride.distance_km ? `${ride.distance_km.toFixed(1)} km` : ''],
-  ['Avg power', ride.avg_power ? `${Math.round(ride.avg_power)} W` : ''],
-  ['Normalized power', ride.normalized_power ? `${Math.round(ride.normalized_power)} W` : ''],
-  ['Avg heart rate', ride.avg_hr ? `${Math.round(ride.avg_hr)} bpm` : ''],
-  ['Avg cadence', ride.avg_cadence ? `${Math.round(ride.avg_cadence)} rpm` : ''],
-  ['Training load', ride.training_load ? `${Math.round(ride.training_load)} TSS` : ''],
+  ['Distance', ride.distance_km != null ? `${ride.distance_km.toFixed(1)} km` : ''],
+  ['Avg power', ride.avg_power != null ? `${Math.round(ride.avg_power)} W` : ''],
+  ['Normalized power', ride.normalized_power != null ? `${Math.round(ride.normalized_power)} W` : ''],
+  ['Avg heart rate', ride.avg_hr != null ? `${Math.round(ride.avg_hr)} bpm` : ''],
+  ['Avg cadence', ride.avg_cadence != null ? `${Math.round(ride.avg_cadence)} rpm` : ''],
+  ['Training load', ride.training_load != null ? `${Math.round(ride.training_load)} TSS` : ''],
  ].filter((stat): stat is [string, string] => !!stat[1]);
 
  return (
@@ -53,8 +55,7 @@ export default function RideDetailModal({ride, planned, onClose}: {ride: Ride; p
        <ul style={{margin:'6px 0 0', paddingLeft:'18px', color:'#c7cedb', fontSize:'13px', lineHeight:1.6}}>
         {planned.map(workout => (
          <li key={workout.id}>
-          {workout.name}: {workout.duration_minutes} min planned, {formatRideDuration(ride.duration_seconds)} ridden
-          {workout.status === 'completed' ? ' (marked completed)' : ''}
+          {workout.name} ({workout.workout_type}, {workout.duration_minutes} min){workout.status === 'completed' ? ', marked completed' : ''}
          </li>
         ))}
        </ul>

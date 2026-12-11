@@ -5,18 +5,25 @@ import {dateKey, calendarDays, navigateDate} from '../utils/calendarDates';
 
 const EVENT_TYPE_ICON: Record<string, string> = {race: '🏁', run: '🏃', club: '🚴', other: '📌'};
 
+// Rounds to whole minutes before splitting, so 1:59:31 reads 2h 00m, not 1h 60m.
+const splitMinutes = (seconds: number) => {
+ const total = Math.round(seconds / 60);
+ return [Math.floor(total / 60), total % 60];
+};
+
 export const formatRideDuration = (seconds: number) => {
- const h = Math.floor(seconds / 3600), m = Math.round((seconds % 3600) / 60);
+ const [h, m] = splitMinutes(seconds);
  return h ? `${h}h ${String(m).padStart(2, '0')}m` : `${m} min`;
 };
 
 // A ride belongs to the day it started in the rider's own timezone.
 const rideDay = (ride: Ride) => dateKey(new Date(ride.started_at));
 
+// A recorded zero is shown; only a metric the ride didn't record (null) is left out.
 export const rideSummary = (ride: Ride) => [
  formatRideDuration(ride.duration_seconds),
- ride.distance_km ? `${ride.distance_km.toFixed(1)} km` : '',
- ride.avg_power ? `${Math.round(ride.avg_power)} W` : '',
+ ride.distance_km != null ? `${ride.distance_km.toFixed(1)} km` : '',
+ ride.avg_power != null ? `${Math.round(ride.avg_power)} W` : '',
 ].filter(Boolean).join(' · ');
 
 export default function TrainingCalendar({date, onDateChange, workouts, events, rides, onOpenRide, onAdd, onOpen, onToggle, onDeleteDraft, onReschedule, onOpenEvent, readOnly}: {date: Date; onDateChange: (date: Date) => void; workouts: Workout[]; events?: CalendarEvent[]; rides?: Ride[]; onOpenRide?: (ride: Ride) => void; onAdd?: (date: string) => void; onOpen?: (workout: Workout) => void; onToggle?: (workout: Workout) => void; onDeleteDraft?: (workout: Workout) => void; onReschedule?: (workout: Workout, newDate: string) => void; onOpenEvent?: (event: CalendarEvent) => void; readOnly?: boolean}) {
@@ -47,7 +54,7 @@ export default function TrainingCalendar({date, onDateChange, workouts, events, 
     <button aria-label={'Next ' + view} onClick={() => onDateChange(navigateDate(date, view, 1))}>Next ›</button>
    </div>
   </div>
-  <div className="calendar-summary" aria-live="polite"><span>Scheduled: <strong>{Math.floor(minutes / 60)}h {minutes % 60}m</strong></span><span>Estimated load: <strong>{selected.reduce((sum, workout) => sum + tss(workout), 0)} TSS</strong></span><span>Completed: <strong>{selected.filter(workout => workout.status === 'completed').length} / {selected.length}</strong></span>{rides && <span>Ridden: <strong>{Math.floor(riddenSeconds / 3600)}h {Math.round((riddenSeconds % 3600) / 60)}m</strong></span>}</div>
+  <div className="calendar-summary" aria-live="polite"><span>Scheduled: <strong>{Math.floor(minutes / 60)}h {minutes % 60}m</strong></span><span>Estimated load: <strong>{selected.reduce((sum, workout) => sum + tss(workout), 0)} TSS</strong></span><span>Completed: <strong>{selected.filter(workout => workout.status === 'completed').length} / {selected.length}</strong></span>{rides && <span>Ridden: <strong>{splitMinutes(riddenSeconds)[0]}h {splitMinutes(riddenSeconds)[1]}m</strong></span>}</div>
   <div className="calendar-scroll">
    <div className={'calendar-grid calendar-' + view}>
     {days.map(day => {
