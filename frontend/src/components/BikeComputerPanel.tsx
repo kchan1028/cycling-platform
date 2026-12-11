@@ -1,7 +1,8 @@
 import type {CanonicalStructure, DevicePlatform, ExportIssue, WorkoutDeviceInfo} from '../types/types';
 import React, {useEffect, useState} from 'react';
 import {AlertTriangle, CheckCircle2, Download, Info, Link2, Pencil, Send} from 'lucide-react';
-import {connectGarmin, disconnectGarmin, downloadWorkoutFile, getWorkoutDevice, sendWorkoutToGarmin} from '../api/deviceExport';
+import {connectProvider, disconnectProvider, downloadWorkoutFile, getWorkoutDevice, sendWorkoutToProvider} from '../api/deviceExport';
+import {isProvider, PROVIDERS, type Provider} from './providers';
 import WorkoutStepChart from './workout/WorkoutStepChart';
 
 function Issues({issues, severity}: {issues: ExportIssue[]; severity: ExportIssue['severity']}) {
@@ -15,7 +16,7 @@ function Issues({issues, severity}: {issues: ExportIssue[]; severity: ExportIssu
 }
 
 // "2026-12-12" -> "Sat 12 Dec", read as a calendar date (no timezone shift).
-const garminDate = (iso: string) =>
+const calendarDay = (iso: string) =>
  new Date(iso + 'T12:00:00').toLocaleDateString(undefined, {weekday: 'short', day: 'numeric', month: 'short'});
 
 const buttonStyle = (ready: boolean): React.CSSProperties => ({
@@ -30,7 +31,7 @@ export default function BikeComputerPanel({workoutId, onEdit}: {workoutId: numbe
  const [error, setError] = useState('');
  const [message, setMessage] = useState('');
  const [busy, setBusy] = useState('');
- const [garminMessage, setGarminMessage] = useState<{text: string; ok: boolean} | null>(null);
+ const [syncMessage, setSyncMessage] = useState<{provider: string; text: string; ok: boolean} | null>(null);
 
  useEffect(() => {
   setInfo(null); setError(''); setMessage('');
@@ -52,59 +53,62 @@ export default function BikeComputerPanel({workoutId, onEdit}: {workoutId: numbe
   finally { setBusy(''); }
  };
 
- const startGarminConnect = async () => {
-  setBusy('garmin'); setMessage('');
-  try { window.location.href = (await connectGarmin(window.location.pathname)).auth_url; }
+ const startConnect = async (provider: Provider) => {
+  setBusy(provider); setMessage('');
+  try { window.location.href = (await connectProvider(provider, window.location.pathname)).auth_url; }
   catch (err) { setMessage(err.message); setBusy(''); }
  };
 
- const sendToGarmin = async () => {
-  setBusy('garmin'); setGarminMessage(null);
+ const sendTo = async (provider: Provider) => {
+  setBusy(provider); setSyncMessage(null);
   try {
-   await sendWorkoutToGarmin(workoutId);
-   setGarminMessage({ok: true, text: 'Sent. Your watch or Edge gets it on its next sync with Garmin Connect.'});
-  } catch (err) { setGarminMessage({ok: false, text: err.message}); }
+   await sendWorkoutToProvider(provider, workoutId);
+   setSyncMessage({provider, ok: true, text: PROVIDERS[provider].sent});
+  } catch (err) { setSyncMessage({provider, ok: false, text: err.message}); }
   await reload();
   setBusy('');
  };
 
- const garminDisconnect = async () => {
-  if (!window.confirm('Disconnect Garmin? Workouts already on your Garmin calendar stay there.')) return;
-  setBusy('garmin'); setMessage('');
-  try { await disconnectGarmin(); setGarminMessage({ok: true, text: 'Garmin disconnected.'}); await reload(); }
+ const disconnect = async (provider: Provider) => {
+  if (!window.confirm(PROVIDERS[provider].confirmDisconnect)) return;
+  setBusy(provider); setMessage('');
+  try { await disconnectProvider(provider); setSyncMessage({provider, ok: true, text: `${PROVIDERS[provider].name} disconnected.`}); await reload(); }
   catch (err) { setMessage(err.message); }
   finally { setBusy(''); }
  };
 
  const syncButton = (platform: DevicePlatform) => {
+  if (!isProvider(platform.key)) return null;
+  const provider = platform.key, meta = PROVIDERS[provider];
   if (!platform.connected) {
    return (
-    <button disabled={!!busy} onClick={startGarminConnect} style={buttonStyle(true)}>
-     <Link2 size={16}/> {busy === platform.key ? 'Opening Garmin…' : 'Connect Garmin'}
+    <button disabled={!!busy} onClick={() => startConnect(provider)} style={buttonStyle(true)}>
+     <Link2 size={16}/> {busy === provider ? `Opening ${meta.name}…` : `Connect ${meta.name}`}
     </button>
    );
   }
+  const note = syncMessage?.provider === provider ? syncMessage : null;
   return (
    <div style={{display:'flex', alignItems:'center', gap:'12px', flexWrap:'wrap'}}>
-    <button disabled={!platform.ready || !!busy} onClick={sendToGarmin} style={buttonStyle(platform.ready)}>
-     <Send size={16}/> {busy === platform.key ? 'Sending…' : platform.sent ? 'Send to Garmin again' : platform.label}
+    <button disabled={!platform.ready || !!busy} onClick={() => sendTo(provider)} style={buttonStyle(platform.ready)}>
+     <Send size={16}/> {busy === provider ? 'Sending…' : platform.sent ? `Send to ${meta.name} again` : platform.label}
     </button>
-    <button type="button" disabled={!!busy} onClick={garminDisconnect}
+    <button type="button" disabled={!!busy} onClick={() => disconnect(provider)}
      style={{background:'transparent', border:'none', color:'#828d9d', fontSize:'12px', cursor:'pointer', textDecoration:'underline', padding:0}}>
-     Disconnect Garmin
+     Disconnect {meta.name}
     </button>
     {platform.out_of_date ? (
      <p style={{flexBasis:'100%', color:'#ffb84d', fontSize:'12px', margin:0, display:'flex', alignItems:'center', gap:'4px'}}>
-      <AlertTriangle size={14}/> Garmin Connect may not match this workout: the last update didn’t reach Garmin. Send it again.
+      <AlertTriangle size={14}/> {meta.name} may not match this workout: the last update didn’t reach {meta.name}. Send it again.
      </p>
     ) : platform.sent && platform.scheduled_date && (
      <p style={{flexBasis:'100%', color:'#9cff78', fontSize:'12px', margin:0, display:'flex', alignItems:'center', gap:'4px'}}>
-      <CheckCircle2 size={14}/> On your Garmin Connect calendar for {garminDate(platform.scheduled_date)}
+      <CheckCircle2 size={14}/> {meta.scheduledFor} {calendarDay(platform.scheduled_date)}
      </p>
     )}
-    {garminMessage && (
-     <p role={garminMessage.ok ? 'status' : 'alert'} style={{flexBasis:'100%', color: garminMessage.ok ? '#c7cedb' : '#ff9090', fontSize:'12px', margin:0}}>
-      {garminMessage.text}
+    {note && (
+     <p role={note.ok ? 'status' : 'alert'} style={{flexBasis:'100%', color: note.ok ? '#c7cedb' : '#ff9090', fontSize:'12px', margin:0}}>
+      {note.text}
      </p>
     )}
    </div>

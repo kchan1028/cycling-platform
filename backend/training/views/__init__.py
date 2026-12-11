@@ -23,6 +23,7 @@ from training.serializers import (
 )
 from training.serializers.events import EventSerializer
 from training.services import garmin as garmin_service
+from training.services import wahoo as wahoo_service
 from training.services.events import matched_announcements_for
 from training.services.fit_import import ConsentRequired, FitImportError, import_activity
 from training.services.gamification import training_progress
@@ -105,7 +106,10 @@ class WorkoutViewSet(OwnedViewSet):
 
     def destroy(self, request, *args, **kwargs):
         # 200 with what happened on Garmin, so the calendar can say so truthfully.
-        return Response({'garmin_sync': garmin_service.delete_workout(self.get_object())})
+        workout = self.get_object()
+        on_wahoo = (workout.athlete, workout.wahoo_plan_id, workout.wahoo_workout_id)
+        garmin_sync = garmin_service.delete_workout(workout)
+        return Response({'garmin_sync': garmin_sync, 'wahoo_sync': wahoo_service.remove_workout(*on_wahoo)})
 
 
 class DailyStateViewSet(OwnedViewSet):

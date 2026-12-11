@@ -91,7 +91,7 @@ const ACCOUNT_FAQ = [
  {q: 'Will coaches be able to use accounts?',
   a: 'Yes. Coaches will be able to write multi-week plans once, assign them to athletes who accept an invitation, review them as drafts and publish them when they are ready.'},
  {q: 'Will accounts sync with Strava or my bike computer?',
-  a: 'You will be able to import rides from Strava once you connect it. Workouts download as FIT files for bike computers such as a Garmin Edge, or as .ZWO and .ERG files for trainer apps. If you connect Garmin, you can also send a workout straight to your Garmin Connect calendar. Direct sync with Wahoo is not available yet.'},
+  a: 'You will be able to import rides from Strava once you connect it. Workouts download as FIT files for bike computers such as a Garmin Edge, or as .ZWO and .ERG files for trainer apps. If you connect Garmin or Wahoo, you can also send a workout straight to your Garmin Connect calendar or your Wahoo ELEMNT.'},
 ];
 
 // Plain text: rendered on the guides and mirrored as FAQPage markup. Garmin

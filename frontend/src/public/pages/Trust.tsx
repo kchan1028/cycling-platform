@@ -36,14 +36,14 @@ export function AboutPage() {
     <li>Every ride is built from structured steps — durations and targets, with real repeat blocks.</li>
     <li>Plans arrange those workouts over weeks and apply them to a calendar.</li>
     <li>Workouts download as FIT workout files for bike computers, or .ZWO / .ERG for trainer apps.</li>
-    <li>If you connect Garmin, a workout can go straight to your Garmin Connect calendar and sync to your watch or Edge.</li>
+    <li>If you connect Garmin or Wahoo, a workout can go straight to your Garmin Connect calendar or Wahoo account and sync to your watch, Edge or ELEMNT.</li>
     <li>Coaches author plans once and assign them to athletes as drafts before publishing.</li>
     <li>Rides imported from Strava sit next to the plan, with load, zones and trends.</li>
     <li>The public tools and guides are free with no subscription, and accounts are planned to be free as well.</li>
    </ul>
    <h2>What it doesn’t do (yet)</h2>
    <ul>
-    <li>No direct sync to Wahoo, which needs developer-programme approval, and no ride import from Garmin (rides come in through Strava).</li>
+    <li>No ride import from Garmin or Wahoo: rides come in through Strava or a .FIT file you upload.</li>
     <li>No running workouts with pace targets.</li>
     <li>It doesn’t diagnose, treat or give medical advice, and it doesn’t promise performance gains.</li>
    </ul>
@@ -141,6 +141,19 @@ export function PrivacyPage() {
     your Garmin calendar stay there until you remove them in Garmin Connect. Garmin’s own privacy policy covers data on Garmin.
    </p>
 
+   <h2>Wahoo</h2>
+   <p>
+    Connecting Wahoo is optional. If you connect it, we can send a workout you choose to your Wahoo account, and from there it shows on
+    your ELEMNT or in the Wahoo app. Wahoo receives the workout’s name, steps, durations and targets (power as a share of the FTP you
+    confirmed, or in watts, heart rate in bpm, cadence), your FTP when a step uses it, and the date it’s scheduled for. We store your Wahoo
+    user ID, the access and refresh tokens Wahoo issues (encrypted), and the IDs of each workout we sent, so sending it again replaces the old
+    copy. We don’t read rides, health data or location from Wahoo. Wahoo may use the data it receives as described in its own privacy policy.
+   </p>
+   <p>
+    When you disconnect Wahoo or delete your account, we revoke our access on Wahoo’s side and delete the tokens and IDs. Deleting a workout
+    here removes it from Wahoo too; workouts already in your Wahoo account otherwise stay there until you remove them.
+   </p>
+
    <h2>Who can see your data</h2>
    <ul>
     <li><strong>Coaches:</strong> a coach can invite you by your email address. Until you accept, the coach sees only your display name and that the invitation is pending. Once you accept, the coach can see your profile, calendar, workouts and generated weekly plans (including the training analysis behind them), and can place draft workouts on your calendar. Removing a coach ends their access. Coaches never see your email, password or Strava tokens.</li>
@@ -156,6 +169,7 @@ export function PrivacyPage() {
     <li>Our <strong>email provider</strong> sends account emails (confirmation, password reset, retention notices).</li>
     <li><strong>Strava</strong>, only if you connect it.</li>
     <li><strong>Garmin</strong>, only if you connect it, and only for workouts you send.</li>
+    <li><strong>Wahoo</strong>, only if you connect it, and only for workouts you send.</li>
     {GA_ENABLED && <li><strong>Google Analytics</strong> measures visits to the public pages.</li>}
     {ADS_ENABLED && <li><strong>Google AdSense</strong> serves ads on public pages (see “Advertising”).</li>}
    </ul>
@@ -211,7 +225,7 @@ export function PrivacyPage() {
 
    <h2>Security</h2>
    <p>
-    Connections use HTTPS, passwords are hashed, Strava and Garmin tokens are encrypted, and sign-in attempts are rate-limited. If a breach affects your
+    Connections use HTTPS, passwords are hashed, Strava, Garmin and Wahoo tokens are encrypted, and sign-in attempts are rate-limited. If a breach affects your
     data, we’ll notify you and the relevant regulators as the law requires.
    </p>
 
@@ -219,7 +233,7 @@ export function PrivacyPage() {
    <ul>
     <li><strong>Access and portability:</strong> download everything we store about you under Privacy &amp; data in My profile.</li>
     <li><strong>Correction:</strong> edit your profile and training data in the app.</li>
-    <li><strong>Deletion:</strong> delete your account in My profile. It’s removed immediately, and our access to Strava and Garmin is revoked.</li>
+    <li><strong>Deletion:</strong> delete your account in My profile. It’s removed immediately, and our access to Strava, Garmin and Wahoo is revoked.</li>
     <li><strong>Withdraw consent:</strong> in My profile, at any time.</li>
     <li><strong>Objection and restriction:</strong> contact us.</li>
    </ul>

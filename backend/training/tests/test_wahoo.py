@@ -1,0 +1,201 @@
+"""Wahoo Cloud API: OAuth binding, the plan.json mapping, sending, resending,
+removal on delete, token refresh and disconnect."""
+import base64
+import json
+from datetime import date, timedelta
+from unittest.mock import MagicMock, patch
+from urllib.parse import parse_qs, urlparse
+
+from django.contrib.auth import get_user_model
+from django.test import Client, TestCase, override_settings
+from django.utils import timezone
+
+from training.models import Athlete, Workout
+from training.services import wahoo
+from training.services.workout_structure import normalize_workout, validate_structure
+from training.tests.test_workout_export import CLASSIC
+
+CONFIGURED = override_settings(WAHOO_CLIENT_ID='wid', WAHOO_CLIENT_SECRET='wsecret',
+                               WAHOO_REDIRECT_URI='https://example.test/api/wahoo/callback/',
+                               FRONTEND_URL='https://example.test')
+TIMED = {'version': 1, 'steps': [
+    {'kind': 'warmup', 'label': 'Warmup', 'duration': {'type': 'time', 'seconds': 600},
+     'target': {'type': 'power_ftp', 'low': 50, 'high': 65}},
+    {'kind': 'repeat', 'count': 4, 'steps': [
+        {'kind': 'work', 'label': 'Work', 'duration': {'type': 'time', 'seconds': 300},
+         'target': {'type': 'power_ftp', 'low': 105, 'high': 110}, 'cadence': {'low': 90, 'high': 100}},
+        {'kind': 'recovery', 'label': 'Rec', 'duration': {'type': 'time', 'seconds': 180},
+         'target': {'type': 'power_watts', 'low': 120, 'high': 140}}]},
+    {'kind': 'cooldown', 'label': 'Cool', 'duration': {'type': 'distance', 'meters': 2000},
+     'target': {'type': 'hr_bpm', 'low': 0, 'high': 130}},
+]}
+
+
+def reply(status=200, payload=None):
+    response = MagicMock(status_code=status, ok=200 <= status < 300, content=b'{}' if payload is not None else b'')
+    response.json.return_value = payload
+    return response
+
+
+@CONFIGURED
+class WahooTests(TestCase):
+    def setUp(self):
+        users = get_user_model().objects
+        self.user = users.create_user('rider', password='pw-12345678')
+        self.other_user = users.create_user('other', password='pw-12345678')
+        self.athlete = Athlete.objects.create(user=self.user, name='Rider', ftp=250, performance_data_confirmed=True)
+        self.other = Athlete.objects.create(user=self.other_user, name='Other')
+        self.workout = Workout.objects.create(athlete=self.athlete, scheduled_date=date(2026, 12, 14), name='VO2',
+                                              workout_type='VO2', duration_minutes=60,
+                                              structure=validate_structure(TIMED))
+        self.client = Client(); self.client.force_login(self.user)
+        self.calls = []
+
+    def connect_athlete(self, expires_in=timedelta(hours=1)):
+        Athlete.objects.filter(pk=self.athlete.pk).update(
+            wahoo_user_id='w-1', wahoo_access_token='access', wahoo_refresh_token='refresh',
+            wahoo_token_expires_at=timezone.now() + expires_in)
+        self.athlete.refresh_from_db()
+
+    def fake_wahoo(self):
+        def fake(method, url, **kwargs):
+            self.calls.append((method, url.replace(wahoo.API_BASE, ''), kwargs.get('data')))
+            if method == 'POST' and url == wahoo.PLANS_URL:
+                return reply(200, {'id': 31})
+            if method == 'POST':
+                return reply(200, {'id': 41})
+            return reply(204)
+        return patch('training.services.wahoo.requests.request', side_effect=fake)
+
+    # ---------------------------------------------------------------- OAuth
+
+    def start_connect(self):
+        url = self.client.get('/api/wahoo/connect/', {'return_to': '/today'}).json()['auth_url']
+        return parse_qs(urlparse(url).query)
+
+    def test_connect_asks_only_for_the_scopes_it_needs_and_binds_to_user(self):
+        params = self.start_connect()
+        self.assertEqual(params['scope'], ['user_read plans_write workouts_write'])
+        self.assertEqual(params['code_challenge_method'], ['S256'])
+        verifier = self.client.session['wahoo_oauth']['verifier']
+        with patch('training.services.wahoo.requests.post', return_value=reply(200, {
+                'access_token': 'a', 'refresh_token': 'r', 'expires_in': 7200})) as post, \
+             patch('training.services.wahoo.requests.get', return_value=reply(200, {'id': 77})):
+            response = self.client.get('/api/wahoo/callback/', {'state': params['state'][0], 'code': 'c'})
+        self.assertEqual(response.url, 'https://example.test/today?wahoo=connected')
+        self.assertEqual(post.call_args.kwargs['data']['code_verifier'], verifier)
+        self.athlete.refresh_from_db()
+        self.assertEqual((self.athlete.wahoo_user_id, self.athlete.wahoo_access_token), ('77', 'a'))
+
+    def test_callback_rejects_bad_state_and_another_user(self):
+        self.start_connect()
+        self.assertEqual(self.client.get('/api/wahoo/callback/', {'state': 'wrong', 'code': 'c'}).status_code, 400)
+        params = self.start_connect()
+        other = Client(); other.force_login(self.other_user)
+        self.assertEqual(other.get('/api/wahoo/callback/', {'state': params['state'][0], 'code': 'c'}).status_code, 400)
+
+    def test_wahoo_user_linked_elsewhere_is_refused(self):
+        Athlete.objects.filter(pk=self.other.pk).update(wahoo_user_id='77')
+        params = self.start_connect()
+        with patch('training.services.wahoo.requests.post', return_value=reply(200, {'access_token': 'a'})), \
+             patch('training.services.wahoo.requests.get', return_value=reply(200, {'id': 77})):
+            response = self.client.get('/api/wahoo/callback/', {'state': params['state'][0], 'code': 'c'})
+        self.assertIn('wahoo=linked_elsewhere', response.url)
+
+    # ------------------------------------------------------------ plan.json
+
+    def test_plan_follows_the_plan_json_format(self):
+        plan = wahoo.build_plan(normalize_workout(self.workout)['workout'], self.athlete)
+        self.assertEqual(plan['header']['version'], '1.0.0')
+        self.assertEqual((plan['header']['workout_type_family'], plan['header']['ftp']), (0, 250))
+        warmup, repeat, cooldown = plan['intervals']
+        self.assertEqual((warmup['exit_trigger_type'], warmup['exit_trigger_value'], warmup['intensity_type']),
+                         ('time', 600, 'wu'))
+        self.assertEqual(warmup['targets'], [{'type': 'ftp', 'low': 0.5, 'high': 0.65}])
+        # "repeat" counts iterations AFTER the first: 4x -> 3.
+        self.assertEqual((repeat['exit_trigger_type'], repeat['exit_trigger_value']), ('repeat', 3))
+        work, rec = repeat['intervals']
+        self.assertEqual([t['type'] for t in work['targets']], ['ftp', 'rpm'])   # power first, the ELEMNT uses it
+        self.assertEqual(rec['targets'], [{'type': 'watts', 'low': 120, 'high': 140}])
+        self.assertEqual((cooldown['exit_trigger_type'], cooldown['exit_trigger_value']), ('distance', 2000))
+        self.assertEqual(cooldown['targets'], [{'type': 'hr', 'low': 0, 'high': 130}])
+
+    def test_what_wahoo_cant_express_is_reported(self):
+        canonical = normalize_workout(Workout(athlete=self.athlete, scheduled_date=date(2026, 12, 14), name='x',
+                                              workout_type='x', structure=validate_structure(CLASSIC)))['workout']
+        codes = [i['code'] for i in wahoo.check(canonical, self.athlete)]
+        self.assertIn('unsupported_duration', codes)   # CLASSIC ends with an open cooldown
+        self.athlete.performance_data_confirmed = False
+        self.assertIn('ftp_required', [i['code'] for i in wahoo.check(canonical, self.athlete)])
+
+    # ----------------------------------------------------------------- send
+
+    def test_send_uploads_the_plan_and_schedules_it_then_resend_replaces(self):
+        self.connect_athlete()
+        with self.fake_wahoo():
+            response = self.client.post(f'/api/workouts/{self.workout.id}/wahoo/')
+        self.assertEqual(response.status_code, 200, response.content)
+        plan_call, schedule_call = self.calls
+        encoded = plan_call[2]['plan[file]'].split('base64,', 1)[1]
+        self.assertEqual(json.loads(base64.b64decode(encoded))['header']['name'], 'VO2')
+        self.assertEqual(schedule_call[2]['workout[plan_id]'], '31')
+        self.assertEqual(schedule_call[2]['workout[starts]'], '2026-12-14T12:00:00+00:00')
+        self.workout.refresh_from_db()
+        self.assertEqual((self.workout.wahoo_plan_id, self.workout.wahoo_workout_id), ('31', '41'))
+        self.calls.clear()
+        with self.fake_wahoo():
+            self.client.post(f'/api/workouts/{self.workout.id}/wahoo/')
+        self.assertEqual([c[:2] for c in self.calls[:2]], [('DELETE', '/v1/workouts/41'), ('DELETE', '/v1/plans/31')])
+
+    def test_send_requires_owner_and_connection(self):
+        other = Client(); other.force_login(self.other_user)
+        self.assertEqual(other.post(f'/api/workouts/{self.workout.id}/wahoo/').status_code, 404)
+        self.assertEqual(self.client.post(f'/api/workouts/{self.workout.id}/wahoo/').status_code, 409)
+
+    def test_deleting_a_sent_workout_removes_it_from_wahoo(self):
+        self.connect_athlete()
+        Workout.objects.filter(pk=self.workout.pk).update(wahoo_plan_id='31', wahoo_workout_id='41')
+        with self.fake_wahoo():
+            response = self.client.delete(f'/api/workouts/{self.workout.id}/')
+        self.assertEqual(response.json()['wahoo_sync'], 'removed')
+        self.assertEqual([c[:2] for c in self.calls], [('DELETE', '/v1/workouts/41'), ('DELETE', '/v1/plans/31')])
+
+    def test_wahoo_ids_cannot_be_set_through_the_api(self):
+        self.client.patch(f'/api/workouts/{self.workout.id}/', {'wahoo_plan_id': '9'}, content_type='application/json')
+        self.workout.refresh_from_db()
+        self.assertEqual(self.workout.wahoo_plan_id, '')
+
+    # ------------------------------------------------------- tokens, status
+
+    def test_expired_token_is_refreshed_and_rotated(self):
+        self.connect_athlete(expires_in=timedelta(minutes=1))
+        with patch('training.services.wahoo.requests.post', return_value=reply(200, {
+                'access_token': 'new', 'refresh_token': 'new-refresh', 'expires_in': 7200})):
+            self.assertEqual(wahoo.valid_token(self.athlete), 'new')
+        self.athlete.refresh_from_db()
+        self.assertEqual(self.athlete.wahoo_refresh_token, 'new-refresh')
+
+    def test_refused_refresh_disconnects(self):
+        self.connect_athlete(expires_in=timedelta(minutes=-1))
+        with patch('training.services.wahoo.requests.post', return_value=reply(400, {})):
+            response = self.client.post(f'/api/workouts/{self.workout.id}/wahoo/')
+        self.assertEqual(response.json()['code'], 'wahoo_not_connected')
+        self.athlete.refresh_from_db()
+        self.assertIsNone(self.athlete.wahoo_user_id)
+
+    def test_disconnect_revokes_and_clears_links(self):
+        self.connect_athlete()
+        Workout.objects.filter(pk=self.workout.pk).update(wahoo_plan_id='31', wahoo_workout_id='41')
+        with patch('training.services.wahoo.requests.delete') as delete:
+            self.client.post('/api/wahoo/disconnect/')
+        self.assertEqual(delete.call_args.args[0], wahoo.PERMISSIONS_URL)
+        self.athlete.refresh_from_db(); self.workout.refresh_from_db()
+        self.assertIsNone(self.athlete.wahoo_access_token)
+        self.assertEqual(self.workout.wahoo_plan_id, '')
+
+    def test_device_info_offers_wahoo_only_when_configured(self):
+        keys = [p['key'] for p in self.client.get(f'/api/workouts/{self.workout.id}/device/').json()['platforms']]
+        self.assertIn('wahoo', keys)
+        with override_settings(WAHOO_CLIENT_ID=''):
+            info = self.client.get(f'/api/workouts/{self.workout.id}/device/').json()
+        self.assertNotIn('wahoo', [p['key'] for p in info['platforms']])

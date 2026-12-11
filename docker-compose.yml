@@ -41,6 +41,9 @@ services:
       - GARMIN_CLIENT_ID=${GARMIN_CLIENT_ID:-}
       - GARMIN_CLIENT_SECRET=${GARMIN_CLIENT_SECRET:-}
       - GARMIN_REDIRECT_URI=http://localhost:8000/api/garmin/callback/
+      - WAHOO_CLIENT_ID=${WAHOO_CLIENT_ID:-}
+      - WAHOO_CLIENT_SECRET=${WAHOO_CLIENT_SECRET:-}
+      - WAHOO_REDIRECT_URI=http://localhost:8000/api/wahoo/callback/
     command: sh -c "python manage.py migrate && python manage.py createcachetable && python manage.py runserver 0.0.0.0:8000"
 
 volumes:

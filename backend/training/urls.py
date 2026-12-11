@@ -20,6 +20,7 @@ from training.views import (
     upload_fit,
 )
 from training.views.garmin import garmin_callback, garmin_connect, garmin_disconnect, garmin_status, send_workout_to_garmin
+from training.views.wahoo import send_workout_to_wahoo, wahoo_callback, wahoo_connect, wahoo_disconnect, wahoo_status
 from training.views.device_export import export_training_plan_fit, export_workouts_fit, workout_device
 from training.views.public_tools import public_fit_workout
 from training.views.challenges import challenges, leaderboard, registration
@@ -73,6 +74,7 @@ urlpatterns=[
     path('public/fit-workout/',public_fit_workout),
     path('workouts/<int:workout_id>/device/',workout_device),
     path('workouts/<int:workout_id>/garmin/',send_workout_to_garmin),
+    path('workouts/<int:workout_id>/wahoo/',send_workout_to_wahoo),
     path('training-plans/<int:group_id>/export-fit/',export_training_plan_fit),
     path('',include(r.urls)),
     path('dashboard/',dashboard),
@@ -92,6 +94,10 @@ urlpatterns=[
     path('garmin/connect/',garmin_connect),
     path('garmin/callback/',garmin_callback),
     path('garmin/disconnect/',garmin_disconnect),
+    path('wahoo/status/',wahoo_status),
+    path('wahoo/connect/',wahoo_connect),
+    path('wahoo/callback/',wahoo_callback),
+    path('wahoo/disconnect/',wahoo_disconnect),
     path('coach/athletes/',coached_athletes),
     path('coach/invitations/',coach_invitations),
     path('my-coaches/',my_coaches),

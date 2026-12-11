@@ -139,11 +139,14 @@ export default function CalendarPage({
    setExportModalWorkout(null);
    loadDashboard();
    loadPerformance();
-   setDeviceSyncStatus(
+   const garminNote =
     deleted.garmin_sync === 'removed' ? 'Workout removed from your calendar and Garmin Connect.'
     : deleted.garmin_sync === 'failed' ? 'Workout removed from your calendar. Couldn’t reach Garmin Connect yet; we’ll keep trying to remove it there.'
     : deleted.garmin_sync === 'disconnected' ? 'Workout removed from your calendar. Garmin Connect rejected our access and was disconnected, so remove it there by hand.'
-    : 'Workout removed from your calendar.');
+    : 'Workout removed from your calendar.';
+   const wahooNote = deleted.wahoo_sync === 'removed' ? ' Removed from Wahoo too.'
+    : deleted.wahoo_sync === 'failed' ? ' Couldn’t reach Wahoo, so remove it in the Wahoo app.' : '';
+   setDeviceSyncStatus(garminNote + wahooNote);
   } catch (error) {
    setDeviceSyncStatus('Unable to delete workout: ' + error.message);
   }

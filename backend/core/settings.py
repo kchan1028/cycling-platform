@@ -86,6 +86,11 @@ GARMIN_CLIENT_ID = os.environ.get('GARMIN_CLIENT_ID', '')
 GARMIN_CLIENT_SECRET = os.environ.get('GARMIN_CLIENT_SECRET', '')
 GARMIN_REDIRECT_URI = os.environ.get('GARMIN_REDIRECT_URI', 'http://localhost:8000/api/garmin/callback/')
 
+# Wahoo Cloud API (send workouts to ELEMNT / Wahoo app). Off until these are set.
+WAHOO_CLIENT_ID = os.environ.get('WAHOO_CLIENT_ID', '')
+WAHOO_CLIENT_SECRET = os.environ.get('WAHOO_CLIENT_SECRET', '')
+WAHOO_REDIRECT_URI = os.environ.get('WAHOO_REDIRECT_URI', 'http://localhost:8000/api/wahoo/callback/')
+
 # Email sign-in first; ModelBackend keeps username sign-in for accounts that
 # predate it and haven't added an email yet (see training.auth.EmailBackend).
 AUTHENTICATION_BACKENDS = ['training.auth.EmailBackend', 'django.contrib.auth.backends.ModelBackend']
