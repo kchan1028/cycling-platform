@@ -1,7 +1,7 @@
 import type {CalendarEvent, Ride, Workout, CalendarView} from '../types/types';
 import React, {useState} from 'react';
 import {X} from 'lucide-react';
-import {dateKey, calendarDays, navigateDate} from '../utils/calendarDates';
+import {dateKey, calendarDays, navigateDate, parseDateKey} from '../utils/calendarDates';
 
 const EVENT_TYPE_ICON: Record<string, string> = {race: '🏁', run: '🏃', club: '🚴', other: '📌'};
 
@@ -42,6 +42,31 @@ export default function TrainingCalendar({date, onDateChange, workouts, events, 
  const title = view === 'month' ? format(date, {month: 'long', year: 'numeric'})
   : view === 'day' ? format(date, {weekday: 'long', month: 'long', day: 'numeric', year: 'numeric'})
   : format(days[0], {month: 'short', day: 'numeric', year: 'numeric'}) + ' – ' + format(days[6], {month: 'short', day: 'numeric', year: 'numeric'});
+ const year = date.getFullYear();
+ const month = date.getMonth();
+ const currentYear = new Date().getFullYear();
+ const latestRideMonth = new Map<number, number>();
+ let firstYear = Math.min(year, currentYear);
+ let lastYear = Math.max(year, currentYear);
+ const includeYear = (value: number) => {
+  if (!Number.isFinite(value)) return;
+  firstYear = Math.min(firstYear, value);
+  lastYear = Math.max(lastYear, value);
+ };
+ for (const ride of rides ?? []) {
+  const started = new Date(ride.started_at);
+  const rideYear = started.getFullYear();
+  includeYear(rideYear);
+  latestRideMonth.set(rideYear, Math.max(latestRideMonth.get(rideYear) ?? 0, started.getMonth()));
+ }
+ for (const workout of workouts) includeYear(parseDateKey(workout.scheduled_date).getFullYear());
+ for (const event of events ?? []) includeYear(parseDateKey(event.event_date).getFullYear());
+
+ const jumpToMonth = (targetYear: number, targetMonth: number) => {
+  onDateChange(new Date(targetYear, targetMonth, 1));
+  setView('month');
+ };
+
  return <section className="training-calendar" aria-label="Training calendar">
   <div className="calendar-toolbar">
    <h2 aria-live="polite">{title}</h2>
@@ -53,6 +78,26 @@ export default function TrainingCalendar({date, onDateChange, workouts, events, 
     <button onClick={() => onDateChange(new Date())}>Today</button>
     <button aria-label={'Next ' + view} onClick={() => onDateChange(navigateDate(date, view, 1))}>Next ›</button>
    </div>
+  </div>
+  <div className="calendar-period" role="group" aria-label="Jump to month and year">
+   <label>Month
+    <select value={month} onChange={event => jumpToMonth(year, Number(event.target.value))}>
+     {Array.from({length: 12}, (_, index) => (
+      <option key={index} value={index}>{format(new Date(year, index, 1), {month: 'long'})}</option>
+     ))}
+    </select>
+   </label>
+   <label>Year
+    <select value={year} onChange={event => {
+     const nextYear = Number(event.target.value);
+     jumpToMonth(nextYear, latestRideMonth.get(nextYear) ?? month);
+    }}>
+     {Array.from({length: lastYear - firstYear + 1}, (_, index) => {
+      const option = lastYear - index;
+      return <option key={option} value={option}>{option}</option>;
+     })}
+    </select>
+   </label>
   </div>
   <div className="calendar-summary" aria-live="polite"><span>Scheduled: <strong>{Math.floor(minutes / 60)}h {minutes % 60}m</strong></span><span>Estimated load: <strong>{selected.reduce((sum, workout) => sum + tss(workout), 0)} TSS</strong></span><span>Completed: <strong>{selected.filter(workout => workout.status === 'completed').length} / {selected.length}</strong></span>{rides && <span>Ridden: <strong>{splitMinutes(riddenSeconds)[0]}h {splitMinutes(riddenSeconds)[1]}m</strong></span>}</div>
   <div className="calendar-scroll">

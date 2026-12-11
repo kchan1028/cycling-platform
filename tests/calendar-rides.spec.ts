@@ -1930,3 +1930,32 @@ test('returns to the first page when the activity type changes', async ({page}) 
  await expect(section.getByRole('button', {name: 'View ride details: Run 21', exact: true})).toHaveCount(0);
  await expect(section.getByRole('button', {name: 'View ride details: Ride 1', exact: true})).toHaveCount(0);
 });
+
+test('jumps to imported rides in a past year and browses by month on mobile', async ({page}) => {
+ const makeRide = (id: number, name: string, day: Date) => ({
+  id, name, started_at: atLocal(day, 11, 0), duration_seconds: 3600, distance_km: 30, source: 'strava',
+ });
+ await stubApi(page, [
+  makeRide(301, 'July 2023 ride', new Date(2023, 6, 15)),
+  makeRide(302, 'October 2023 ride', new Date(2023, 9, 15)),
+  makeRide(303, 'Current ride', FIXED_NOW),
+ ], []);
+ await page.setViewportSize({width: 320, height: 800});
+ await openCalendar(page);
+ const calendar = page.getByRole('region', {name: 'Training calendar'});
+ const jump = calendar.getByRole('group', {name: 'Jump to month and year'});
+ const year = jump.getByRole('combobox', {name: 'Year'});
+ const month = jump.getByRole('combobox', {name: 'Month'});
+ await year.selectOption('2023');
+ await expect(calendar.getByRole('heading', {name: 'October 2023'})).toBeVisible();
+ await expect(calendar.getByRole('button', {name: 'Ride details: October 2023 ride'})).toBeVisible();
+ await expect(calendar.getByRole('button', {name: 'Ride details: Current ride'})).toHaveCount(0);
+ await month.selectOption('6');
+ await expect(calendar.getByRole('heading', {name: 'July 2023'})).toBeVisible();
+ await expect(calendar.getByRole('button', {name: 'Ride details: July 2023 ride'})).toBeVisible();
+ await calendar.getByRole('button', {name: 'Next month'}).click();
+ await expect(month).toHaveValue('7');
+ await calendar.getByRole('button', {name: 'Today', exact: true}).click();
+ await expect(year).toHaveValue('2026');
+ await expect(month).toHaveValue('11');
+});
