@@ -10,6 +10,7 @@ from django.db import transaction
 from django.utils import timezone
 
 from training.models import Activity, TrainingWeek, Workout
+from training.services import garmin
 from training.services.workout_structure import NO_DEVICE_WORKOUT_TYPES, summary as structure_summary
 
 from . import GENERATOR_VERSION
@@ -137,7 +138,12 @@ def save_plan(athlete, plan, prefs, reviewed=False, review_note=''):
                       'coach_notes': to_json(plan.coach_notes), 'generator_version': GENERATOR_VERSION,
                       'reviewed': reviewed})
         # Regenerating replaces planned sessions but never one already done.
-        week.sessions.filter(completed_activity__isnull=True).delete()
+        replaced = week.sessions.filter(completed_activity__isnull=True)
+        sent = [(w.garmin_workout_id, w.garmin_schedule_id) for w in replaced.exclude(garmin_workout_id='')]
+        replaced.delete()
+        # Copies already on Garmin go once the new week is saved.
+        for ids in sent:
+            transaction.on_commit(lambda ids=ids: garmin.remove_from_garmin(athlete, *ids))
         done = {(w.scheduled_date, w.workout_type == 'Strength') for w in week.sessions.all()}
         for session in plan.sessions:
             if (session.day, session.session_type == 'strength') in done:
@@ -163,7 +169,9 @@ def adjust(workout, action, value=None):
     params = dict(plan.get('params') or {})
     original = plan.get('original') or {'title': workout.name, 'why': plan.get('why', '')}
     if action == 'delete':
+        sent = (workout.athlete, workout.garmin_workout_id, workout.garmin_schedule_id)
         workout.delete()
+        garmin.remove_from_garmin(*sent)
         return None
     if action == 'move':
         try:
@@ -177,6 +185,7 @@ def adjust(workout, action, value=None):
         workout.status = 'planned'
         workout.save(update_fields=['scheduled_date', 'completed_activity', 'status'])
         match_completed(week)
+        garmin.sync_change(workout)
         return workout
     if session_type == 'strength':
         raise AdjustError('Strength sessions can be moved or deleted.')
@@ -217,6 +226,7 @@ def adjust(workout, action, value=None):
     workout.notes = _notes(session)
     workout.plan = {**_plan_json(session, edited=True), 'original': original}
     workout.save()
+    garmin.sync_change(workout)
     return workout
 
 

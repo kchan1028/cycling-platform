@@ -20,6 +20,7 @@ export interface Athlete {
 }
 export interface Workout {
  id: number;
+ garmin_workout_id?: string; // set when a copy is on the rider's Garmin Connect calendar
  athlete?: number;
  name: string;
  workout_type: string;

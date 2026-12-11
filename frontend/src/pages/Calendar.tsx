@@ -29,6 +29,13 @@ export interface NewWorkoutDraft {
 
 const NON_RIDE_TYPES = ['Strength', 'Rest'];
 
+// What happened to the copy on Garmin Connect after an edit (see WorkoutViewSet.update).
+const GARMIN_NOTE: Record<string, string> = {
+ updated: ' Updated on Garmin Connect too.',
+ removed: ' Removed from Garmin Connect, because it can no longer be sent there.',
+ failed: ' Couldn’t reach Garmin Connect, so the copy there may be out of date. Open the workout and send it again.',
+};
+
 export default function CalendarPage({
  athleteId, calendarDate, setCalendarDate, workouts, setWorkouts, deviceSyncStatus, setDeviceSyncStatus,
  newWorkout, setNewWorkout, showAddModal, setShowAddModal,
@@ -116,7 +123,7 @@ export default function CalendarPage({
    setWorkouts(previous => previous.map(item => item.id === updated.id ? updated : item));
    loadDashboard();
    loadPerformance();
-   setDeviceSyncStatus(`Moved "${workout.name}" to ${newDate}.`);
+   setDeviceSyncStatus(`Moved "${workout.name}" to ${newDate}.` + (GARMIN_NOTE[updated.garmin_sync] || ''));
   } catch (error) {
    setDeviceSyncStatus('Unable to reschedule workout: ' + error.message);
   }
@@ -129,7 +136,7 @@ export default function CalendarPage({
    setExportModalWorkout(null);
    loadDashboard();
    loadPerformance();
-   setDeviceSyncStatus('Workout removed from your calendar.');
+   setDeviceSyncStatus(workout.garmin_workout_id ? 'Workout removed from your calendar and Garmin Connect.' : 'Workout removed from your calendar.');
   } catch (error) {
    setDeviceSyncStatus('Unable to delete workout: ' + error.message);
   }
@@ -326,6 +333,7 @@ export default function CalendarPage({
    setEditingStructure(null);
    setStructureVersion(v => v + 1);
    setStructureError('');
+   if (GARMIN_NOTE[updated.garmin_sync]) setDeviceSyncStatus(`Saved "${updated.name}".` + GARMIN_NOTE[updated.garmin_sync]);
   } catch (error) {
    setStructureError(error.message);
   }

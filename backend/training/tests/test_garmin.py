@@ -180,3 +180,106 @@ class GarminTests(TestCase):
             info = self.client.get(f'/api/workouts/{self.workout.id}/device/').json()
         self.assertNotIn('garmin', [p['key'] for p in info['platforms']])
         self.assertIn('garmin', [p['key'] for p in info['unavailable']])
+
+
+@CONFIGURED
+class GarminKeepInSyncTests(TestCase):
+    """A workout already on Garmin follows edits, moves and deletes."""
+
+    def setUp(self):
+        self.user = get_user_model().objects.create_user('rider2', password='pw-12345678')
+        self.athlete = Athlete.objects.create(user=self.user, name='Rider', ftp=200, performance_data_confirmed=True,
+                                              garmin_user_id='g-1', garmin_access_token='access',
+                                              garmin_refresh_token='refresh',
+                                              garmin_token_expires_at=timezone.now() + timedelta(hours=1))
+        self.workout = Workout.objects.create(athlete=self.athlete, scheduled_date=date(2026, 12, 14), name='VO2',
+                                              workout_type='VO2', structure=validate_structure(CLASSIC),
+                                              garmin_workout_id='555', garmin_schedule_id='777')
+        self.client = Client(); self.client.force_login(self.user)
+        self.calls = []
+
+    def fake_garmin(self, fail=False):
+        def fake(method, url, **kwargs):
+            self.calls.append((method, url.replace(garmin.API_BASE, ''), kwargs.get('json')))
+            if fail:
+                raise garmin.requests.ConnectionError('down')
+            if method == 'POST' and url == garmin.WORKOUT_URL:
+                return reply(200, {'workoutId': 556})
+            if method == 'POST':
+                return reply(200, 778)
+            return reply(204)
+        return patch('training.services.garmin.requests.request', side_effect=fake)
+
+    def patch_workout(self, body):
+        return self.client.patch(f'/api/workouts/{self.workout.id}/', body, content_type='application/json')
+
+    def test_moving_a_sent_workout_replaces_the_garmin_copy(self):
+        with self.fake_garmin():
+            response = self.patch_workout({'scheduled_date': '2026-12-16'})
+        self.assertEqual(response.json()['garmin_sync'], 'updated')
+        self.assertEqual([c[:2] for c in self.calls[:2]], [('DELETE', '/training-api/schedule/777'),
+                                                          ('DELETE', '/training-api/workout/555')])
+        self.assertEqual(self.calls[-1][2], {'workoutId': 556, 'date': '2026-12-16'})
+        self.workout.refresh_from_db()
+        self.assertEqual((self.workout.garmin_workout_id, self.workout.garmin_schedule_id), ('556', '778'))
+
+    def test_status_change_does_not_touch_garmin(self):
+        with self.fake_garmin():
+            response = self.patch_workout({'status': 'completed'})
+        self.assertEqual((response.json()['garmin_sync'], self.calls), ('unchanged', []))
+
+    def test_workout_that_can_no_longer_be_sent_is_removed_from_garmin(self):
+        with self.fake_garmin():
+            response = self.patch_workout({'structure': None, 'notes': 'ride how you feel'})
+        self.assertEqual(response.json()['garmin_sync'], 'removed')
+        self.assertEqual([c[0] for c in self.calls], ['DELETE', 'DELETE'])
+        self.workout.refresh_from_db()
+        self.assertEqual(self.workout.garmin_workout_id, '')
+
+    def test_garmin_unreachable_keeps_the_move_and_reports_it(self):
+        with self.fake_garmin(fail=True):
+            response = self.patch_workout({'scheduled_date': '2026-12-16'})
+        self.assertEqual((response.status_code, response.json()['garmin_sync']), (200, 'failed'))
+        self.workout.refresh_from_db()
+        self.assertEqual(self.workout.scheduled_date, date(2026, 12, 16))
+
+    def test_deleting_a_sent_workout_deletes_the_garmin_copy(self):
+        with self.fake_garmin():
+            self.assertEqual(self.client.delete(f'/api/workouts/{self.workout.id}/').status_code, 204)
+        self.assertEqual([c[:2] for c in self.calls], [('DELETE', '/training-api/schedule/777'),
+                                                      ('DELETE', '/training-api/workout/555')])
+        self.assertFalse(Workout.objects.filter(pk=self.workout.pk).exists())
+
+    def test_deleting_still_works_when_garmin_is_down(self):
+        with self.fake_garmin(fail=True):
+            self.assertEqual(self.client.delete(f'/api/workouts/{self.workout.id}/').status_code, 204)
+        self.assertFalse(Workout.objects.filter(pk=self.workout.pk).exists())
+
+    def test_unsent_workout_never_calls_garmin(self):
+        Workout.objects.filter(pk=self.workout.pk).update(garmin_workout_id='', garmin_schedule_id='')
+        with self.fake_garmin():
+            self.patch_workout({'scheduled_date': '2026-12-16'})
+            self.client.delete(f'/api/workouts/{self.workout.id}/')
+        self.assertEqual(self.calls, [])
+
+    def test_garmin_ids_cannot_be_set_through_the_api(self):
+        with self.fake_garmin():
+            self.patch_workout({'garmin_workout_id': '999', 'garmin_schedule_id': '888'})
+        self.workout.refresh_from_db()
+        self.assertEqual((self.workout.garmin_workout_id, self.workout.garmin_schedule_id), ('555', '777'))
+
+    def test_weekly_plan_move_and_delete_follow_to_garmin(self):
+        from training.models import TrainingWeek
+        from training.services.coaching import persist
+        week = TrainingWeek.objects.create(athlete=self.athlete, week_start=date(2026, 12, 14), objective='base',
+                                           generator_version='test')
+        Workout.objects.filter(pk=self.workout.pk).update(training_week=week, plan={'session_type': 'endurance'})
+        self.workout.refresh_from_db()
+        with self.fake_garmin():
+            persist.adjust(self.workout, 'move', '2026-12-17')
+            self.assertEqual(self.calls[-1][2], {'workoutId': 556, 'date': '2026-12-17'})
+            self.calls.clear()
+            self.workout.refresh_from_db()
+            persist.adjust(self.workout, 'delete')
+        self.assertEqual([c[:2] for c in self.calls], [('DELETE', '/training-api/schedule/778'),
+                                                      ('DELETE', '/training-api/workout/556')])

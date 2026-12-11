@@ -329,3 +329,58 @@ def send_workout(workout, canonical):
                                                          'date': workout.scheduled_date.isoformat()})
     workout.garmin_schedule_id = _id_from(scheduled, 'workoutScheduleId', 'scheduleId', 'id')
     workout.save(update_fields=['garmin_schedule_id'])
+
+
+# ------------------------------------------------- keeping Garmin in step
+
+# Edits that change what the rider would see on Garmin. Status, notes-only
+# completion flags and the like don't trigger a resend.
+SYNCED_FIELDS = ('scheduled_date', 'name', 'workout_type', 'structure', 'notes', 'duration_minutes',
+                 'target_intensity')
+
+
+def garmin_snapshot(workout):
+    return {field: getattr(workout, field) for field in SYNCED_FIELDS}
+
+
+def remove_from_garmin(athlete, garmin_workout_id, garmin_schedule_id):
+    """Deletes a copy we sent. Best effort: a deleted SurgeIQ Lab workout is
+    gone either way, and Garmin treats an already-missing copy as success."""
+    if not garmin_workout_id or not is_connected(athlete):
+        return
+    try:
+        token = valid_token(athlete)
+        if garmin_schedule_id:
+            _call('DELETE', f'{SCHEDULE_URL}/{garmin_schedule_id}', token)
+        _call('DELETE', f'{WORKOUT_URL}/{garmin_workout_id}', token)
+    except (GarminError, requests.RequestException):
+        pass
+
+
+def sync_change(workout):
+    """After a sent workout is edited or moved, replaces the Garmin copy, or
+    removes it when the workout can no longer be sent. Returns 'unchanged'
+    (never sent, or Garmin not connected), 'updated', 'removed' or 'failed'
+    (Garmin couldn't be reached; the old copy may still be on Garmin)."""
+    from .workout_structure import normalize_workout
+    athlete = workout.athlete
+    if not workout.garmin_workout_id or not is_connected(athlete):
+        return 'unchanged'
+    normalized = normalize_workout(workout)
+    ready = normalized['status'] == 'ready' and not any(
+        issue['severity'] == 'blocking' for issue in check(normalized['workout'], athlete))
+    try:
+        if ready:
+            send_workout(workout, normalized['workout'])
+            return 'updated'
+        token = valid_token(athlete)
+        if workout.garmin_schedule_id:
+            _call('DELETE', f'{SCHEDULE_URL}/{workout.garmin_schedule_id}', token)
+        _call('DELETE', f'{WORKOUT_URL}/{workout.garmin_workout_id}', token)
+    except GarminAuthLost:
+        return 'unchanged'   # the connection is gone and its links were cleared
+    except (GarminError, requests.RequestException):
+        return 'failed'
+    workout.garmin_workout_id = workout.garmin_schedule_id = ''
+    workout.save(update_fields=['garmin_workout_id', 'garmin_schedule_id'])
+    return 'removed'

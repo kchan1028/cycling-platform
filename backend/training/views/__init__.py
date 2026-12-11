@@ -20,6 +20,7 @@ from training.serializers import (
     WorkoutSerializer,
 )
 from training.serializers.events import EventSerializer
+from training.services import garmin as garmin_service
 from training.services.events import matched_announcements_for
 from training.services.fit_import import ConsentRequired, FitImportError, import_activity
 from training.services.gamification import training_progress
@@ -76,7 +77,21 @@ class WorkoutViewSet(OwnedViewSet):
         extra = {}
         if 'status' in serializer.validated_data:
             extra['completion_confirmed'] = serializer.validated_data['status'] == 'completed'
-        serializer.save(athlete=current_athlete(self.request), **extra)
+        before = garmin_service.garmin_snapshot(serializer.instance)
+        workout = serializer.save(athlete=current_athlete(self.request), **extra)
+        # A copy already on Garmin is replaced (or removed) when what it shows changed.
+        self.garmin_sync = (garmin_service.sync_change(workout) if garmin_service.garmin_snapshot(workout) != before
+                            else 'unchanged')
+
+    def update(self, request, *args, **kwargs):
+        response = super().update(request, *args, **kwargs)
+        response.data['garmin_sync'] = getattr(self, 'garmin_sync', 'unchanged')
+        return response
+
+    def perform_destroy(self, instance):
+        sent = (instance.athlete, instance.garmin_workout_id, instance.garmin_schedule_id)
+        instance.delete()
+        garmin_service.remove_from_garmin(*sent)
 
 
 class DailyStateViewSet(OwnedViewSet):
