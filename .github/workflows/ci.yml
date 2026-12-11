@@ -51,7 +51,8 @@ jobs:
 
   e2e:
     name: Playwright
-    runs-on: ubuntu-latest
+    # Pinned: ubuntu-latest moved to 26.04, which @playwright/test 1.56 can't install browsers on.
+    runs-on: ubuntu-24.04
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@v4
