@@ -65,7 +65,7 @@ class OwnedViewSet(ModelViewSet):
 
 
 class ActivityViewSet(OwnedViewSet):
-    queryset=Activity.objects.all().order_by('-started_at')
+    queryset=Activity.objects.prefetch_related('feedback__coach').order_by('-started_at')
     serializer_class=ActivitySerializer
 
     @action(detail=True, methods=['post'], url_path='interval-analysis')

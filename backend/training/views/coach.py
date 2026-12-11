@@ -13,15 +13,18 @@ from rest_framework.decorators import api_view
 from rest_framework.response import Response
 
 from training.auth import current_athlete, normalize_email
-from training.models import Athlete, CoachAthlete, Workout, WorkoutTemplateGroup, WorkoutTemplateGroupItem
+from training.models import Athlete, CoachAthlete, RideFeedback, Workout, WorkoutTemplateGroup, WorkoutTemplateGroupItem
 from training.serializers import AthleteSerializer, WorkoutSerializer
 from training.serializers.coach import WorkoutTemplateGroupInput
 from training.serializers.events import EventSerializer
 from training.serializers.workout_templates import WorkoutTemplateGroupSerializer
 from training.services import account
+from training.services.coaching.types import RIDE_SPORTS
 from training.services.workout_structure import normalize_plan_item, structure_of
 
 COACH_INVITES_PER_HOUR = 30
+RECENT_RIDES = 20
+FEEDBACK_MAX_CHARS = 2000
 
 
 def _coach_or_none(request):
@@ -365,3 +368,97 @@ def delete_coach_draft_workout(request, athlete_id, workout_id):
     if not deleted:
         return Response({'detail': 'Draft workout not found. Published workouts cannot be removed this way.'}, status=404)
     return Response(status=204)
+
+
+def feedback_json(note):
+    return {'id': note.id, 'coach_id': note.coach_id, 'coach_name': note.coach.name, 'body': note.body,
+            'created_at': note.created_at.isoformat(), 'updated_at': note.updated_at.isoformat()}
+
+
+def _feedback_body(request):
+    body = request.data.get('body') if isinstance(request.data, dict) else None
+    body = body.strip() if isinstance(body, str) else ''
+    if not body:
+        return None, Response({'detail': 'Write some feedback first.'}, status=400)
+    if len(body) > FEEDBACK_MAX_CHARS:
+        return None, Response({'detail': f'Keep feedback under {FEEDBACK_MAX_CHARS} characters.'}, status=400)
+    # The database can't store a NUL byte or a lone surrogate half.
+    if '\x00' in body or any('\ud800' <= ch <= '\udfff' for ch in body):
+        return None, Response({'detail': 'Feedback contains characters that can’t be saved.'}, status=400)
+    return body, None
+
+
+def _link_still_active(coach, athlete):
+    # Locks the link for the rest of the transaction, so the athlete can't
+    # revoke it between this check and the feedback write.
+    return CoachAthlete.objects.select_for_update().filter(coach=coach, athlete=athlete, status='active').exists()
+
+
+def _coach_and_athlete(request, athlete_id):
+    coach = _coach_or_none(request)
+    if not coach:
+        return None, None, Response({'detail': 'Only coach accounts can give ride feedback.'}, status=403)
+    athlete = _coached_athlete_or_none(coach, athlete_id)
+    if not athlete:
+        return None, None, Response({'detail': 'You do not coach this athlete.'}, status=404)
+    return coach, athlete, None
+
+
+@api_view(['GET'])
+def coached_athlete_rides(request, athlete_id):
+    """The athlete's most recent rides with every coach's feedback on them."""
+    coach, athlete, error = _coach_and_athlete(request, athlete_id)
+    if error:
+        return error
+    rides = athlete.activities.filter(sport_type__in=RIDE_SPORTS).order_by('-started_at', '-id').prefetch_related('feedback__coach')[:RECENT_RIDES]
+    return Response([{'id': ride.id, 'name': ride.name, 'sport_type': ride.sport_type,
+                      'started_at': ride.started_at.isoformat(), 'duration_seconds': ride.duration_seconds,
+                      'distance_km': ride.distance_km, 'avg_power': ride.avg_power,
+                      'normalized_power': ride.normalized_power, 'training_load': ride.training_load,
+                      'feedback': [feedback_json(note) for note in ride.feedback.all()]} for ride in rides])
+
+
+@api_view(['POST'])
+def add_ride_feedback(request, athlete_id, activity_id):
+    coach, athlete, error = _coach_and_athlete(request, athlete_id)
+    if error:
+        return error
+    body, error = _feedback_body(request)
+    if error:
+        return error
+    # Locking the ride keeps it from being deleted between the lookup and the insert.
+    with transaction.atomic():
+        if not _link_still_active(coach, athlete):
+            return Response({'detail': 'You do not coach this athlete.'}, status=404)
+        ride = athlete.activities.select_for_update().filter(pk=activity_id, sport_type__in=RIDE_SPORTS).first()
+        if not ride:
+            return Response({'detail': 'Ride not found.'}, status=404)
+        note = RideFeedback.objects.create(activity=ride, coach=coach, body=body)
+    return Response(feedback_json(note), status=201)
+
+
+@api_view(['PATCH', 'DELETE'])
+def ride_feedback_detail(request, athlete_id, activity_id, feedback_id):
+    """A coach edits or deletes only their own feedback."""
+    coach, athlete, error = _coach_and_athlete(request, athlete_id)
+    if error:
+        return error
+    body = None
+    if request.method == 'PATCH':
+        body, error = _feedback_body(request)
+        if error:
+            return error
+    # Locked so a delete of the note or its ride elsewhere can't land between lookup and write.
+    with transaction.atomic():
+        if not _link_still_active(coach, athlete):
+            return Response({'detail': 'You do not coach this athlete.'}, status=404)
+        note = RideFeedback.objects.select_for_update().filter(
+            pk=feedback_id, coach=coach, activity_id=activity_id, activity__athlete=athlete).first()
+        if not note:
+            return Response({'detail': 'Feedback not found.'}, status=404)
+        if request.method == 'DELETE':
+            note.delete()
+            return Response(status=204)
+        note.body = body
+        note.save(update_fields=['body', 'updated_at'])
+    return Response(feedback_json(note))

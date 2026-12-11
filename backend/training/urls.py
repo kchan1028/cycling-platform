@@ -34,6 +34,9 @@ from training.views.workout_templates import (
 )
 from training.views.coach import (
     coach_roster,
+    coached_athlete_rides,
+    add_ride_feedback,
+    ride_feedback_detail,
     assign_training_plan,
     coach_templates,
     coached_athlete_workouts,
@@ -103,6 +106,9 @@ urlpatterns=[
     path('wahoo/disconnect/',wahoo_disconnect),
     path('coach/athletes/',coached_athletes),
     path('coach/roster/',coach_roster),
+    path('coach/athletes/<int:athlete_id>/rides/',coached_athlete_rides),
+    path('coach/athletes/<int:athlete_id>/rides/<int:activity_id>/feedback/',add_ride_feedback),
+    path('coach/athletes/<int:athlete_id>/rides/<int:activity_id>/feedback/<int:feedback_id>/',ride_feedback_detail),
     path('coach/invitations/',coach_invitations),
     path('my-coaches/',my_coaches),
     path('my-coaches/<int:link_id>/',my_coach_link),
