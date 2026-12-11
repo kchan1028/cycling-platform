@@ -1,38 +1,37 @@
 from django.db import migrations
 
-# Django cascades deletes in Python, so a note inserted while a ride is being
-# deleted would be missed and fail the delete. On PostgreSQL the database
-# cascades too, so that late note goes with the ride.
-DB_CASCADE = '''
+# Django cascades deletes in Python, so a note inserted while its ride or its
+# coach's account is being deleted would be missed and fail that delete. On
+# PostgreSQL the database cascades too, so the late note goes with it.
+KEYS = [('activity_id', 'training_activity'), ('coach_id', 'training_athlete')]
+
+
+def _replace_key(schema_editor, column, target, on_delete):
+    schema_editor.execute(f'''
 DO $$
 DECLARE fk text;
 BEGIN
-  SELECT conname INTO fk FROM pg_constraint
-   WHERE conrelid = 'training_ridefeedback'::regclass AND contype = 'f'
-     AND confrelid = 'training_activity'::regclass;
+  SELECT c.conname INTO fk FROM pg_constraint c
+    JOIN pg_attribute a ON a.attrelid = c.conrelid AND a.attnum = c.conkey[1]
+   WHERE c.conrelid = 'training_ridefeedback'::regclass AND c.contype = 'f' AND a.attname = '{column}';
   EXECUTE format('ALTER TABLE training_ridefeedback DROP CONSTRAINT %I', fk);
-  ALTER TABLE training_ridefeedback ADD CONSTRAINT training_ridefeedback_activity_db_cascade
-    FOREIGN KEY (activity_id) REFERENCES training_activity (id) ON DELETE CASCADE DEFERRABLE INITIALLY DEFERRED;
+  ALTER TABLE training_ridefeedback ADD CONSTRAINT training_ridefeedback_{column}_fk
+    FOREIGN KEY ({column}) REFERENCES {target} (id) {on_delete} DEFERRABLE INITIALLY DEFERRED;
 END $$;
-'''
-
-
-# Back to a plain deferred foreign key, as Django creates it.
-NO_DB_CASCADE = '''
-ALTER TABLE training_ridefeedback DROP CONSTRAINT training_ridefeedback_activity_db_cascade;
-ALTER TABLE training_ridefeedback ADD CONSTRAINT training_ridefeedback_activity_id_fk_training_activity_id
-  FOREIGN KEY (activity_id) REFERENCES training_activity (id) DEFERRABLE INITIALLY DEFERRED;
-'''
-
-
-def remove_db_cascade(apps, schema_editor):
-    if schema_editor.connection.vendor == 'postgresql':
-        schema_editor.execute(NO_DB_CASCADE, params=None)
+''', params=None)
 
 
 def add_db_cascade(apps, schema_editor):
     if schema_editor.connection.vendor == 'postgresql':
-        schema_editor.execute(DB_CASCADE, params=None)
+        for column, target in KEYS:
+            _replace_key(schema_editor, column, target, 'ON DELETE CASCADE')
+
+
+def remove_db_cascade(apps, schema_editor):
+    # Back to plain deferred keys, as Django creates them.
+    if schema_editor.connection.vendor == 'postgresql':
+        for column, target in KEYS:
+            _replace_key(schema_editor, column, target, '')
 
 
 class Migration(migrations.Migration):

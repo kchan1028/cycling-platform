@@ -86,13 +86,13 @@ class RideFeedbackTests(TestCase):
         self.assertEqual([r['id'] for r in rides], [self.ride.id])
         self.assertEqual(self.post(self.url(ride=run), 'x').status_code, 404)
 
-    def test_postgres_cascades_feedback_with_its_ride(self):
+    def test_postgres_cascades_feedback_with_its_ride_and_coach(self):
         if connection.vendor != 'postgresql':
             self.skipTest('database-level cascade is PostgreSQL only')
         with connection.cursor() as cursor:
             cursor.execute("""SELECT confdeltype FROM pg_constraint WHERE conrelid = 'training_ridefeedback'::regclass
-                              AND confrelid = 'training_activity'::regclass""")
-            self.assertEqual(cursor.fetchall(), [('c',)])
+                              AND contype = 'f'""")
+            self.assertEqual(cursor.fetchall(), [('c',), ('c',)])        # ride and coach
 
     def test_removed_coach_can_no_longer_comment(self):
         CoachAthlete.objects.filter(coach=self.coach, athlete=self.ath).delete()
