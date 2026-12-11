@@ -476,9 +476,11 @@ test('a rejected edit or delete leaves the note in place and shows the error', a
  await tempoDetails.getByRole('button', {name: 'Cancel'}).click();
  await expect(mine).toContainText('Keep the cadence up.');
 
+ // A different message, so the edit's alert can't satisfy the delete check.
+ state.rejectWrite = 'Feedback already deleted.';
  await mine.getByRole('button', {name: 'Delete'}).click();
- await expect(tempoDetails.getByRole('alert')).toHaveText('Feedback not found.');
- await expect(mine).toBeVisible();
+ await expect(tempoDetails.getByRole('alert')).toHaveText('Feedback already deleted.');
+ await expect(mine).toContainText('Keep the cadence up.');
  await expect(tempoDetails.locator('blockquote', {hasText: 'Nice line from Sam.'}).getByRole('button')).toHaveCount(0);
  expect(state.writes.map(write => write.method)).toEqual(['PATCH', 'DELETE']);
 });
@@ -501,7 +503,7 @@ test('sending feedback stays on Saving until the note is stored, and does not se
   await pending;
   const saving = easyDetails.getByRole('button', {name: 'Saving…'});
   await expect(saving).toBeDisabled();
-  expect(state.writes).toHaveLength(1);
+  await expect.poll(() => state.writes.length).toBe(1);
   releaseWrite();
   const saved = easyDetails.locator('blockquote', {hasText: 'Stay seated.'});
   await expect(saved).toBeVisible();
