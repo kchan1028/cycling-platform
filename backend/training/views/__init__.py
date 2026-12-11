@@ -7,8 +7,8 @@ from django.core.cache import cache
 from django.db import transaction
 from django.http import HttpResponse, HttpResponseRedirect
 from django.utils import timezone as django_timezone
-from rest_framework.decorators import api_view, permission_classes
-from rest_framework.exceptions import NotFound
+from rest_framework.decorators import action, api_view, permission_classes
+from rest_framework.exceptions import NotFound, ValidationError
 from rest_framework.permissions import AllowAny
 from rest_framework.response import Response
 from rest_framework.viewsets import ModelViewSet
@@ -19,11 +19,13 @@ from training.serializers import (
     ActivitySerializer,
     AthleteSerializer,
     DailyStateSerializer,
+    RideWorkoutMatchInput,
     WorkoutSerializer,
 )
 from training.serializers.events import EventSerializer
 from training.services import garmin as garmin_service
 from training.services import wahoo as wahoo_service
+from training.services.coaching.types import RIDE_SPORTS
 from training.services.events import matched_announcements_for
 from training.services.fit_import import ConsentRequired, FitImportError, import_activity
 from training.services.gamification import training_progress
@@ -35,7 +37,7 @@ from training.services.strava import (
     sync_athlete_activities,
 )
 from training.services.training import compute_pmc_for_athlete, recommendation
-from training.services.workout_structure import normalize, structure_of
+from training.services.workout_structure import NO_DEVICE_WORKOUT_TYPES, normalize, structure_of
 from training.views.device_export import export_response, own_workout
 from training.views.garmin import state_matches
 
@@ -63,6 +65,43 @@ class OwnedViewSet(ModelViewSet):
 class ActivityViewSet(OwnedViewSet):
     queryset=Activity.objects.all().order_by('-started_at')
     serializer_class=ActivitySerializer
+
+    @action(detail=True, methods=['put'], url_path='workout-match')
+    @transaction.atomic
+    def workout_match(self, request, pk=None):
+        match = RideWorkoutMatchInput(data=request.data)
+        match.is_valid(raise_exception=True)
+        workout_id = match.validated_data['workout_id']
+        athlete = current_athlete(request)
+        # Automatic matching and device operations take the same athlete lock.
+        Athlete.objects.select_for_update().get(pk=athlete.pk)
+        ride = self.get_object()
+        if ride.sport_type not in RIDE_SPORTS:
+            raise ValidationError({'detail': 'Choose a cycling activity.'})
+        workouts = Workout.objects.select_for_update().filter(athlete=athlete, is_draft=False)
+        target = None
+        if workout_id is not None:
+            target = workouts.exclude(workout_type__in=NO_DEVICE_WORKOUT_TYPES).filter(pk=workout_id).first()
+            if target is None:
+                raise NotFound('Cycling workout not found.')
+            if target.completed_activity_id not in (None, ride.pk):
+                raise ValidationError({'detail': 'This workout is already linked to another ride.'})
+
+        previous = workouts.filter(completed_activity=ride).exclude(pk=workout_id)
+        changed = list(previous)
+        for workout in changed:
+            workout.completed_activity = None
+            workout.status = 'completed' if workout.completion_confirmed else 'planned'
+            workout.save(update_fields=['completed_activity', 'status'])
+        if target is not None:
+            target.completed_activity = ride
+            target.status = 'completed'
+            target.save(update_fields=['completed_activity', 'status'])
+            changed.append(target)
+        if not ride.workout_match_manual:
+            ride.workout_match_manual = True
+            ride.save(update_fields=['workout_match_manual'])
+        return Response(WorkoutSerializer(changed, many=True).data)
 
 
 class WorkoutViewSet(OwnedViewSet):
