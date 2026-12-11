@@ -1599,6 +1599,9 @@ test('paginates Activities and combines name, source, and date filters @smoke', 
  expect(await log.evaluate(el => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(1);
  await search.fill(' tEmPo ');
  await expect(log.getByText('Showing 1–20 of 21')).toBeVisible();
+ await expect(summaryValue(page, 'Total Rides')).toHaveText('21');
+ await expect(summaryValue(page, 'Total Distance')).toHaveText('525 km');
+ await expect(summaryValue(page, 'Total Load')).toHaveText('840 TSS');
  await expect(previous).toBeDisabled();
  await log.getByRole('button', {name: 'FIT File', exact: true}).click();
  await expect(log.getByRole('button', {name: 'FIT File', exact: true})).toHaveAttribute('aria-pressed', 'true');
@@ -1609,14 +1612,20 @@ test('paginates Activities and combines name, source, and date filters @smoke', 
  await expect(log.getByText('Showing 1–2 of 2')).toBeVisible();
  await expect(log.getByRole('button', {name: 'View ride details: Tempo 33'})).toBeVisible();
  await expect(log.getByRole('button', {name: 'View ride details: Tempo 35'})).toBeVisible();
- await expect(summaryValue(page, 'Total Rides')).toHaveText('42');
- await expect(summaryValue(page, 'Total Distance')).toHaveText('1050 km');
- await expect(summaryValue(page, 'Total Load')).toHaveText('1680 TSS');
+ await expect(summaryValue(page, 'Total Rides')).toHaveText('2');
+ await expect(summaryValue(page, 'Total Distance')).toHaveText('50 km');
+ await expect(summaryValue(page, 'Total Load')).toHaveText('80 TSS');
 
  await search.fill('mountain');
  await expect(log.getByText('No activities match these filters.')).toBeVisible();
+ await expect(summaryValue(page, 'Total Rides')).toHaveText('0');
+ await expect(summaryValue(page, 'Total Distance')).toHaveText('0 km');
+ await expect(summaryValue(page, 'Total Load')).toHaveText('0 TSS');
  await log.getByRole('button', {name: 'Clear filters'}).click();
  await expect(log.getByText('Showing 1–20 of 42')).toBeVisible();
+ await expect(summaryValue(page, 'Total Rides')).toHaveText('42');
+ await expect(summaryValue(page, 'Total Distance')).toHaveText('1050 km');
+ await expect(summaryValue(page, 'Total Load')).toHaveText('1680 TSS');
  await expect(search).toHaveValue('');
  await expect(log.getByRole('textbox', {name: 'From date'})).toHaveValue('');
  await expect(log.getByRole('textbox', {name: 'To date'})).toHaveValue('');
@@ -1647,9 +1656,9 @@ test('finds an unnamed activity by number and applies one date bound @smoke', as
  await expect(log.getByText('Showing 1–1 of 1')).toBeVisible();
  await expect(log.getByRole('button', {name: 'View ride details: Activity #502'})).toBeVisible();
  await expect(log.getByRole('button', {name: 'View ride details: River Loop'})).toHaveCount(0);
- await expect(summaryValue(page, 'Total Rides')).toHaveText('3');
- await expect(summaryValue(page, 'Total Distance')).toHaveText('80 km');
- await expect(summaryValue(page, 'Total Load')).toHaveText('135 TSS');
+ await expect(summaryValue(page, 'Total Rides')).toHaveText('1');
+ await expect(summaryValue(page, 'Total Distance')).toHaveText('10 km');
+ await expect(summaryValue(page, 'Total Load')).toHaveText('15 TSS');
 
  await search.fill('');
  await log.getByRole('button', {name: 'Strava', exact: true}).click();
