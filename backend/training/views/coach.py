@@ -13,7 +13,7 @@ from rest_framework.decorators import api_view
 from rest_framework.response import Response
 
 from training.auth import current_athlete, normalize_email
-from training.models import Athlete, CoachAthlete, Workout, WorkoutTemplateGroup, WorkoutTemplateGroupItem
+from training.models import Athlete, CoachAthlete, RideFeedback, Workout, WorkoutTemplateGroup, WorkoutTemplateGroupItem
 from training.serializers import AthleteSerializer, WorkoutSerializer
 from training.serializers.coach import WorkoutTemplateGroupInput
 from training.serializers.events import EventSerializer
@@ -22,6 +22,8 @@ from training.services import account
 from training.services.workout_structure import normalize_plan_item, structure_of
 
 COACH_INVITES_PER_HOUR = 30
+RECENT_RIDES = 20
+FEEDBACK_MAX_CHARS = 2000
 
 
 def _coach_or_none(request):
@@ -365,3 +367,77 @@ def delete_coach_draft_workout(request, athlete_id, workout_id):
     if not deleted:
         return Response({'detail': 'Draft workout not found. Published workouts cannot be removed this way.'}, status=404)
     return Response(status=204)
+
+
+def feedback_json(note):
+    return {'id': note.id, 'coach_id': note.coach_id, 'coach_name': note.coach.name, 'body': note.body,
+            'created_at': note.created_at.isoformat(), 'updated_at': note.updated_at.isoformat()}
+
+
+def _feedback_body(request):
+    body = request.data.get('body')
+    body = body.strip() if isinstance(body, str) else ''
+    if not body:
+        return None, Response({'detail': 'Write some feedback first.'}, status=400)
+    if len(body) > FEEDBACK_MAX_CHARS:
+        return None, Response({'detail': f'Keep feedback under {FEEDBACK_MAX_CHARS} characters.'}, status=400)
+    return body, None
+
+
+def _coach_and_athlete(request, athlete_id):
+    coach = _coach_or_none(request)
+    if not coach:
+        return None, None, Response({'detail': 'Only coach accounts can give ride feedback.'}, status=403)
+    athlete = _coached_athlete_or_none(coach, athlete_id)
+    if not athlete:
+        return None, None, Response({'detail': 'You do not coach this athlete.'}, status=404)
+    return coach, athlete, None
+
+
+@api_view(['GET'])
+def coached_athlete_rides(request, athlete_id):
+    """The athlete's most recent rides with every coach's feedback on them."""
+    coach, athlete, error = _coach_and_athlete(request, athlete_id)
+    if error:
+        return error
+    rides = athlete.activities.order_by('-started_at', '-id').prefetch_related('feedback__coach')[:RECENT_RIDES]
+    return Response([{'id': ride.id, 'name': ride.name, 'sport_type': ride.sport_type,
+                      'started_at': ride.started_at.isoformat(), 'duration_seconds': ride.duration_seconds,
+                      'distance_km': ride.distance_km, 'avg_power': ride.avg_power,
+                      'normalized_power': ride.normalized_power, 'training_load': ride.training_load,
+                      'feedback': [feedback_json(note) for note in ride.feedback.all()]} for ride in rides])
+
+
+@api_view(['POST'])
+def add_ride_feedback(request, athlete_id, activity_id):
+    coach, athlete, error = _coach_and_athlete(request, athlete_id)
+    if error:
+        return error
+    ride = athlete.activities.filter(pk=activity_id).first()
+    if not ride:
+        return Response({'detail': 'Ride not found.'}, status=404)
+    body, error = _feedback_body(request)
+    if error:
+        return error
+    return Response(feedback_json(RideFeedback.objects.create(activity=ride, coach=coach, body=body)), status=201)
+
+
+@api_view(['PATCH', 'DELETE'])
+def ride_feedback_detail(request, athlete_id, activity_id, feedback_id):
+    """A coach edits or deletes only their own feedback."""
+    coach, athlete, error = _coach_and_athlete(request, athlete_id)
+    if error:
+        return error
+    note = RideFeedback.objects.filter(pk=feedback_id, coach=coach, activity_id=activity_id,
+                                       activity__athlete=athlete).select_related('coach').first()
+    if not note:
+        return Response({'detail': 'Feedback not found.'}, status=404)
+    if request.method == 'DELETE':
+        note.delete()
+        return Response(status=204)
+    body, error = _feedback_body(request)
+    if error:
+        return error
+    note.body = body
+    note.save(update_fields=['body', 'updated_at'])
+    return Response(feedback_json(note))

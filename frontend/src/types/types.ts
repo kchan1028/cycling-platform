@@ -109,7 +109,10 @@ export interface Ride {
  avg_hr: number | null;
  avg_cadence: number | null;
  training_load: number;
+ coach_feedback?: RideFeedbackNote[];
 }
+// A coach's note on a ride. coach_id is only sent to coaches.
+export interface RideFeedbackNote {id: number; coach_id?: number; coach_name: string; body: string; created_at: string; updated_at: string}
 export interface Dashboard {
  athlete: Athlete;
  state: {readiness: number; acute_load: number; chronic_load: number; form: number};

@@ -4,6 +4,7 @@ import {Link, useParams} from 'react-router-dom';
 import {CalendarPlus, ChevronLeft, Send, XCircle} from 'lucide-react';
 import TrainingCalendar from '../sections/TrainingCalendar';
 import AssignPlanControl from '../components/AssignPlanControl';
+import CoachRideFeedback from '../components/CoachRideFeedback';
 import EventForm from '../components/EventForm';
 import EventDetailModal from '../components/EventDetailModal';
 import {EVENTS_ENABLED} from '../features';
@@ -144,6 +145,7 @@ export default function CoachAthleteCalendar({viewerAthleteId}: {viewerAthleteId
      />
     </div>
    )}
+   {athlete && <CoachRideFeedback athleteId={Number(athleteId)} athleteName={athlete.name} viewerId={viewerAthleteId}/>}
 
    {showAddEventModal && (
     <div style={{position:'fixed', top:0, left:0, right:0, bottom:0, background:'rgba(0,0,0,0.8)', display:'flex', alignItems:'center', justifyContent:'center', zIndex:1000}}>
