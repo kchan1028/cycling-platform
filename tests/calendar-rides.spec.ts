@@ -476,5 +476,46 @@ test('counts a rounded-up ride as longer and compares a link from another day', 
  await expect(stat(comparison, 'Time difference')).toHaveText('1 min longer');
  await expect(dialog.getByText('Also planned that day', {exact: true})).toBeVisible();
  await expect(dialog.getByRole('listitem')).toHaveText('Sweet Spot (Threshold, 40 min), marked completed');
- await expect(dialog.getByText('Vo2 Repeats')).toHaveCount(1);
+ await expect(dialog.getByRole('listitem').filter({hasText: 'Vo2 Repeats'})).toHaveCount(0);
+});
+
+test('links a ride, corrects the match, and removes it @smoke', async ({page}) => {
+ const {today, other} = weekDates(FIXED_NOW);
+ const ride = {id: 71, name: 'Lunch Ride', source: 'strava', started_at: atLocal(today, 12, 0), duration_seconds: 3600};
+ const scheduled = [
+  {...workout(72, 'Interval session', today, 'planned', 'VO2', 45), completed_activity: null as number | null},
+  {...workout(73, 'Endurance session', other, 'planned', 'Endurance', 60), completed_activity: null as number | null},
+ ];
+ await stubApi(page, [ride], scheduled);
+ const requests: (number | null)[] = [];
+ await page.route('http://localhost:8000/api/activities/71/workout-match/', async route => {
+  expect(route.request().method()).toBe('PUT');
+  const {workout_id} = route.request().postDataJSON();
+  requests.push(workout_id);
+  const changed = scheduled.filter(item => item.id === workout_id || item.completed_activity === ride.id);
+  for (const item of changed) {
+   item.completed_activity = item.id === workout_id ? ride.id : null;
+   item.status = item.completed_activity ? 'completed' : 'planned';
+  }
+  await route.fulfill({json: changed});
+ });
+
+ await openCalendar(page);
+ await page.getByRole('button', {name: 'Ride details: Lunch Ride'}).click();
+ const dialog = page.getByRole('dialog', {name: 'Lunch Ride'});
+ const comparison = dialog.getByRole('region', {name: 'Planned vs. actual'});
+ const select = dialog.getByLabel('Cycling workout');
+ await select.selectOption('72');
+ await dialog.getByRole('button', {name: 'Link workout'}).click();
+ await expect(comparison.getByText('Interval session', {exact: true})).toBeVisible();
+
+ await dialog.getByLabel('Workout date').fill(dateKey(other));
+ await select.selectOption('73');
+ await dialog.getByRole('button', {name: 'Update match'}).click();
+ await expect(comparison.getByText('Endurance session', {exact: true})).toBeVisible();
+ await expect(dialog.getByRole('listitem')).toHaveText('Interval session (VO2, 45 min)');
+
+ await dialog.getByRole('button', {name: 'Remove match'}).click();
+ await expect(comparison).toHaveCount(0);
+ expect(requests).toEqual([72, 73, null]);
 });

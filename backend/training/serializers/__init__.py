@@ -25,7 +25,13 @@ class ActivitySerializer(serializers.ModelSerializer):
     class Meta:
         model=Activity
         fields='__all__'
-        read_only_fields=['athlete']
+        read_only_fields=['athlete', 'workout_match_manual']
+
+
+class RideWorkoutMatchInput(serializers.Serializer):
+    workout_id = serializers.IntegerField(min_value=1, allow_null=True)
+
+
 class WorkoutSerializer(serializers.ModelSerializer):
     class Meta:
         model=Workout

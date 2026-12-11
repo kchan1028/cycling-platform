@@ -1,19 +1,40 @@
 import type {Ride, Workout} from '../types/types';
-import React from 'react';
+import React, {useState} from 'react';
 import {XCircle} from 'lucide-react';
 import {useDialog} from '../hooks/useDialog';
+import {dateKey} from '../utils/calendarDates';
 import {formatRideDuration} from '../sections/TrainingCalendar';
 
 // Details of an imported ride, opened from the calendar. Values come straight
 // from the import. Only an explicit activity link qualifies for comparison.
-export default function RideDetailModal({ride, matchedWorkout, planned, onClose}: {
+export default function RideDetailModal({ride, matchedWorkout, matchCandidates, planned, onMatch, onClose}: {
  ride: Ride;
  matchedWorkout?: Workout;
+ matchCandidates: Workout[];
  planned: Workout[];
+ onMatch: (workoutId: number | null) => Promise<void>;
  onClose: () => void;
 }) {
  const dialogRef = useDialog(true, onClose);
  const started = new Date(ride.started_at);
+ const [workoutDate, setWorkoutDate] = useState(matchedWorkout?.scheduled_date ?? dateKey(started));
+ const [selection, setSelection] = useState(matchedWorkout ? String(matchedWorkout.id) : '');
+ const [saving, setSaving] = useState(false);
+ const [error, setError] = useState('');
+ const options = matchCandidates.filter(workout => workout.scheduled_date === workoutDate);
+
+ async function saveMatch(workoutId: number | null) {
+  setSaving(true);
+  setError('');
+  try {
+   await onMatch(workoutId);
+   setSelection(workoutId === null ? '' : String(workoutId));
+  } catch (err) {
+   setError(err.message);
+  } finally {
+   setSaving(false);
+  }
+ }
  const otherPlanned = planned.filter(workout => workout.id !== matchedWorkout?.id);
  const differenceMinutes = Math.round(ride.duration_seconds / 60) - (matchedWorkout?.duration_minutes ?? 0);
  const stats: [string, string][] = [
@@ -63,6 +84,36 @@ export default function RideDetailModal({ride, matchedWorkout, planned, onClose}
       </dl>
      </section>
     )}
+
+    <form onSubmit={event => {
+     event.preventDefault();
+     if (!saving && options.some(workout => String(workout.id) === selection)) void saveMatch(Number(selection));
+    }} style={{display:'grid', gap:'8px', marginTop:'16px'}}>
+     <h4 style={{margin:0, fontSize:'14px'}}>Workout match</h4>
+     <label htmlFor="ride-match-date">Workout date</label>
+     <input id="ride-match-date" type="date" value={workoutDate} disabled={saving}
+      onChange={event => {
+       setWorkoutDate(event.target.value);
+       setSelection('');
+      }}
+      style={{width:'100%', padding:'8px', border:'1px solid #313b4c', borderRadius:'8px', background:'#171e2c', color:'#f5f7fb', colorScheme:'dark'}}/>
+     <label htmlFor="ride-match-workout">Cycling workout</label>
+     <select id="ride-match-workout" value={selection} onChange={event => setSelection(event.target.value)}
+      disabled={saving || options.length === 0}
+      style={{width:'100%', padding:'8px', border:'1px solid #313b4c', borderRadius:'8px', background:'#171e2c', color:'#f5f7fb'}}>
+      <option value="">{options.length ? 'Choose a workout' : 'No available workouts on this date'}</option>
+      {options.map(workout => <option key={workout.id} value={workout.id}>{workout.name} ({workout.duration_minutes} min)</option>)}
+     </select>
+     {error && <p role="alert" style={{margin:0, color:'#ff9090'}}>{error}</p>}
+     <div style={{display:'flex', flexWrap:'wrap', gap:'8px'}}>
+      <button type="submit" disabled={saving || !selection || Number(selection) === matchedWorkout?.id}>
+       {matchedWorkout ? 'Update match' : 'Link workout'}
+      </button>
+      {matchedWorkout && (
+       <button type="button" className="outline" disabled={saving} onClick={() => void saveMatch(null)}>Remove match</button>
+      )}
+     </div>
+    </form>
 
     {(!matchedWorkout || otherPlanned.length > 0) && (
      <div style={{marginTop:'16px', borderTop:'1px solid #252e3e', paddingTop:'14px'}}>
