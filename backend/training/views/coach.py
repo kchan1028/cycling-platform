@@ -3,6 +3,7 @@ templates, and assign those plans onto an athlete's calendar."""
 import uuid
 from datetime import date, timedelta
 
+from django.db import transaction
 from django.db.models import Q
 from django.utils import timezone
 from django.utils.text import slugify
@@ -316,12 +317,17 @@ def publish_draft_workouts(request, athlete_id):
     if not athlete:
         return Response({'detail': 'You do not coach this athlete.'}, status=404)
 
-    draft_ids = list(athlete.workouts.filter(is_draft=True).values_list('id', flat=True))
-    # What the coach published, so later athlete edits show on the roster.
-    for workout in Workout.objects.filter(id__in=draft_ids):
-        workout.assigned_snapshot = _snapshot(workout)
-        workout.save(update_fields=['assigned_snapshot'])
-    Workout.objects.filter(id__in=draft_ids).update(is_draft=False)
+    # Snapshot (what the coach published, so later athlete edits show on the
+    # roster) and publish in one locked step, only for rows still drafts: a
+    # second publish running at the same time can't take an athlete-edited
+    # workout as the baseline.
+    draft_ids = []
+    with transaction.atomic():
+        for workout in Workout.objects.select_for_update().filter(athlete=athlete, is_draft=True):
+            workout.assigned_snapshot = _snapshot(workout)
+            workout.is_draft = False
+            workout.save(update_fields=['assigned_snapshot', 'is_draft'])
+            draft_ids.append(workout.id)
     # Re-fetch rather than reuse the pre-update queryset results, which would
     # still carry the stale in-memory is_draft=True from before the UPDATE.
     published = Workout.objects.filter(id__in=draft_ids).order_by('scheduled_date')

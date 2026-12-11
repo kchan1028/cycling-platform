@@ -64,3 +64,11 @@ class CoachRosterTests(TestCase):
         self.assertEqual(athlete_client.get('/api/coach/roster/').status_code, 403)
         self.assertEqual(self.client.get('/api/coach/roster/', {'start': 'nope'}).status_code, 400)
         self.assertEqual(self.client.get('/api/coach/roster/', {'start': '9999-12-31'}).status_code, 400)
+
+    def test_publishing_again_keeps_the_original_baseline(self):
+        w = self.workout(4, is_draft=True, assigned_by=self.coach)
+        self.client.post(f'/api/coach/athletes/{self.ath.id}/publish-drafts/')
+        Workout.objects.filter(pk=w.pk).update(duration_minutes=30)       # athlete edits
+        self.client.post(f'/api/coach/athletes/{self.ath.id}/publish-drafts/')   # no drafts left: no new baseline
+        w.refresh_from_db()
+        self.assertEqual(w.assigned_snapshot['duration_minutes'], 60)
