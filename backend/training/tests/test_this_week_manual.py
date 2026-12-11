@@ -175,3 +175,9 @@ class ThisWeekManualWorkoutTests(WeekApiTests):
         week = self.generate()
         self.assertEqual(week['totals']['strength_sessions'], PREFS['strength_per_week'])
         self.assertEqual(week['analysis']['preferences'], PREFS)   # the saved preference is unchanged
+
+    def test_adding_own_strength_after_generation_flags_a_rebuild(self):
+        self.assertFalse(self.generate()['analysis']['schedule_changed'])
+        self.manual(4, name='Gym', workout_type='Strength', minutes=45, intensity=0.5)
+        week = self.client.get('/api/training-week/', {'start': WEEK.isoformat()}).json()['week']
+        self.assertTrue(week['analysis']['schedule_changed'])

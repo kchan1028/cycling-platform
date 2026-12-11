@@ -113,6 +113,13 @@ def _kept(manual):
             for w in manual if w.workout_type not in ('Rest', 'Strength')]
 
 
+def _own_schedule(manual):
+    """Everything about the rider's own workouts that generation depends on
+    (rides and strength), to tell when a rebuild is due."""
+    return [[w.scheduled_date.isoformat(), w.workout_type, w.duration_minutes,
+             (w.target_intensity or 0) >= MANUAL_HARD_INTENSITY] for w in manual if w.workout_type != 'Rest']
+
+
 def generate(athlete, week_start, prefs=None, review=None, save=True):
     prefs = last_preferences(athlete) if prefs is None else prefs
     manual = list(manual_workouts(athlete, week_start))
@@ -127,6 +134,7 @@ def generate(athlete, week_start, prefs=None, review=None, save=True):
     plan = planner.build_plan(athlete_state(athlete, week_start), plan_prefs, fixed=fixed, fixed_hard=fixed_hard,
                               fixed_titles=titles)
     plan.kept = _kept(manual)
+    plan.own_schedule = _own_schedule(manual)
     if review:
         plan = planner.apply_review(plan, review)
     week = save_plan(athlete, plan, prefs, reviewed=bool(review), review_note=(review or {}).get('note', '')) if save else None
@@ -142,7 +150,7 @@ def analysis_json(plan, prefs, review_note=''):
         'ftp_status': state.ftp_status, 'target_mode': state.target_mode, 'zones': state.zones,
         'assessments': state.assessments, 'snapshot': state.snapshot, 'observations': state.observations,
         'data_gaps': state.data_gaps, 'load_checks': plan.load_checks, 'targets': planner.targets_context(state),
-        'facts': facts, 'kept_scheduled': plan.kept,
+        'facts': facts, 'kept_scheduled': plan.kept, 'own_schedule': plan.own_schedule,
     })
 
 
@@ -387,12 +395,12 @@ def week_payload(week, today=None):
         day = week.week_start + timedelta(days=offset)
         days.append({'date': day.isoformat(), 'weekday': DAY[offset],
                      'sessions': [s for s in sessions if s['date'] == day.isoformat()]})
-    analysis = {k: v for k, v in week.analysis.items() if k not in ('facts', 'load_checks')}
+    analysis = {k: v for k, v in week.analysis.items() if k not in ('facts', 'load_checks', 'own_schedule')}
     # The rider's own rides as they are now; if they changed since the week was
     # generated, the plan around them may no longer fit.
-    kept_now = _kept([w for w in workouts if w.training_week_id is None])
-    analysis['kept_scheduled'] = kept_now
-    analysis['schedule_changed'] = kept_now != week.analysis.get('kept_scheduled', [])
+    own_now = [w for w in workouts if w.training_week_id is None]
+    analysis['kept_scheduled'] = _kept(own_now)
+    analysis['schedule_changed'] = _own_schedule(own_now) != week.analysis.get('own_schedule', [])
     return {
         'id': week.id, 'week_start': week.week_start.isoformat(),
         'week_end': (week.week_start + timedelta(days=6)).isoformat(),

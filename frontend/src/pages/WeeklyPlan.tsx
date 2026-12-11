@@ -182,7 +182,12 @@ export default function WeeklyPlan() {
     <section className="wk-box" style={{marginTop:'24px'}}>
      <h2>Already on your calendar</h2>
      <p style={{marginTop:0}}>{data.has_activities ? 'Generate this week to plan the other days around these.' : 'Import rides to plan the rest of the week around these.'}</p>
-     {data.scheduled.map(s => <SessionCard key={s.id} session={s} days={[]} onChange={setData}/>)}
+     {[...new Set(data.scheduled.map(s => s.date))].map(date => (
+      <article key={date} className="wk-day" aria-label={shortDate(date)}>
+       <div><div className="wk-day-name">{new Date(date + 'T12:00:00').toLocaleDateString(undefined, {weekday: 'short'})}</div><div className="wk-day-date">{shortDate(date)}</div></div>
+       <div>{data.scheduled.filter(s => s.date === date).map(s => <SessionCard key={s.id} session={s} days={[]} onChange={setData}/>)}</div>
+      </article>
+     ))}
     </section>
    )}
    {!week && !data.has_activities && (
