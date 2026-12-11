@@ -1,8 +1,8 @@
-import type {SourcedValue, TrainingWeek, TrainingWeekResponse} from '../types/types';
+import type {SourcedValue, TrainingWeek, TrainingWeekResponse, WeekSuggestion} from '../types/types';
 import React, {useEffect, useState} from 'react';
 import {Link} from 'react-router-dom';
 import {ChevronLeft, ChevronRight, Download, RefreshCw} from 'lucide-react';
-import {generateTrainingWeek, getTrainingWeek} from '../api/trainingWeek';
+import {applySuggestions, generateTrainingWeek, getTrainingWeek} from '../api/trainingWeek';
 import {downloadWorkoutsFitZip} from '../api/deviceExport';
 import SessionCard from '../components/week/SessionCard';
 import {addDays, formatMinutes, PROVENANCE, shiftWeek, shortDate, weekRange} from '../components/week/weekFormat';
@@ -35,6 +35,51 @@ function Summary({week}: {week: TrainingWeek}) {
    <div className="wk-stat"><span>Hard sessions</span><strong>{t.hard_sessions}</strong></div>
    <div className="wk-stat"><span>Long ride</span><strong>{longDay || '—'}</strong>{long && <small>{formatMinutes(long.minutes)}</small>}</div>
    <div className="wk-stat"><span>Strength</span><strong>{t.strength_sessions}</strong>{t.strength_sessions > 0 && <small>~{formatMinutes(t.strength_minutes)} total</small>}</div>
+  </section>
+ );
+}
+
+// Proposed changes after a missed or changed ride. Nothing changes until the
+// rider applies them; the server recomputes each one before applying.
+function Suggestions({start, suggestions, onChange}: {start: string; suggestions: WeekSuggestion[]; onChange: (r: TrainingWeekResponse) => void}) {
+ const [chosen, setChosen] = useState<string[]>(suggestions.map(s => s.key));
+ const [busy, setBusy] = useState(false);
+ const [message, setMessage] = useState('');
+ useEffect(() => { setChosen(suggestions.map(s => s.key)); }, [suggestions]);
+ if (!suggestions.length) {
+  // Keep the outcome of the last apply visible after the list empties.
+  return message ? <p role="status" style={{marginTop:'16px', color:'#9cff78'}}>{message}</p> : null;
+ }
+ const toggle = (key: string) => setChosen(c => c.includes(key) ? c.filter(k => k !== key) : [...c, key]);
+ const apply = async () => {
+  setBusy(true); setMessage('');
+  try {
+   const result = await applySuggestions(start, chosen);
+   onChange(result);
+   setMessage(result.skipped.length
+    ? `Applied ${result.applied.length}. ${result.skipped.length} no longer fit the week and were skipped.`
+    : `Applied ${result.applied.length} change${result.applied.length === 1 ? '' : 's'}.`);
+  } catch (err) { setMessage(err.message); }
+  finally { setBusy(false); }
+ };
+ return (
+  <section className="wk-box" aria-label="Suggested changes" style={{marginTop:'16px', borderColor:'#ffb84d'}}>
+   <h2>Suggested changes</h2>
+   <p style={{marginTop:0}}>Your week changed. Review these before anything is updated; completed sessions and your own workouts stay as they are.</p>
+   <ul style={{listStyle:'none', padding:0, margin:0, display:'grid', gap:'10px'}}>
+    {suggestions.map(s => (
+     <li key={s.key}>
+      <label style={{display:'flex', gap:'10px', alignItems:'start', cursor:'pointer'}}>
+       <input type="checkbox" checked={chosen.includes(s.key)} onChange={() => toggle(s.key)} style={{marginTop:'4px'}}/>
+       <span><strong style={{color:'#f5f7fb'}}>{s.title}:</strong> {s.change}<br/><span style={{color:'#828d9d'}}>{s.reason}</span></span>
+      </label>
+     </li>
+    ))}
+   </ul>
+   <button type="button" onClick={apply} disabled={busy || !chosen.length} style={{marginTop:'12px'}}>
+    {busy ? 'Applying…' : `Apply ${chosen.length === suggestions.length ? 'all' : 'selected'}`}
+   </button>
+   {message && <p role="status">{message}</p>}
   </section>
  );
 }
@@ -199,6 +244,8 @@ export default function WeeklyPlan() {
    {week && (
     <>
      <Summary week={week}/>
+     <Suggestions start={data.week_start} suggestions={data.suggestions || []}
+      onChange={r => setData(current => current && current.week_start === r.week_start ? r : current)}/>
      <div className="wk-layout">
       <div className="wk-days">
        {week.days.map(day => (

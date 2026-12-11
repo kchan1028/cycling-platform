@@ -243,4 +243,5 @@ export interface TrainingWeek {
  days: {date: string; weekday: string; sessions: PlanSession[]}[];
 }
 export interface PlanPreferences {rest_days: number[]; ride_days: number[]; strength_per_week: number}
-export interface TrainingWeekResponse {week_start: string; week: TrainingWeek | null; scheduled: PlanSession[]; has_activities: boolean; preferences: Partial<PlanPreferences>}
+export interface WeekSuggestion {key: string; workout_id: number; action: string; value: string; title: string; change: string; reason: string}
+export interface TrainingWeekResponse {week_start: string; week: TrainingWeek | null; scheduled: PlanSession[]; suggestions: WeekSuggestion[]; has_activities: boolean; preferences: Partial<PlanPreferences>}

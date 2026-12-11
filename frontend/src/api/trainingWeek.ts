@@ -18,3 +18,9 @@ export type SessionAction = 'move' | 'duration' | 'intensity' | 'reps' | 'replac
 export function adjustSession(id: number, action: SessionAction, value?: string | number): Promise<TrainingWeekResponse> {
  return apiFetch(`${API_BASE}/training-week/sessions/${id}/`, json({action, value})).then(r => r.json());
 }
+
+// Applies the chosen suggested changes; the server recomputes them first and
+// skips any that no longer apply.
+export function applySuggestions(start: string, keys: string[]): Promise<TrainingWeekResponse & {applied: string[]; skipped: string[]}> {
+ return apiFetch(API_BASE + '/training-week/suggestions/apply/', json({start, keys})).then(r => r.json());
+}

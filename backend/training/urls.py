@@ -25,7 +25,7 @@ from training.views.device_export import export_training_plan_fit, export_workou
 from training.views.public_tools import public_fit_workout
 from training.views.challenges import challenges, leaderboard, registration
 from training.views.trends import performance_trends
-from training.views.training_week import adjust_training_session, generate_training_week, training_week
+from training.views.training_week import adjust_training_session, apply_suggestions, generate_training_week, training_week
 from training.views.workout_templates import (
     WorkoutTemplateGroupViewSet,
     WorkoutTemplateViewSet,
@@ -83,6 +83,7 @@ urlpatterns=[
     path('training-week/',training_week),
     path('training-week/generate/',generate_training_week),
     path('training-week/sessions/<int:workout_id>/',adjust_training_session),
+    path('training-week/suggestions/apply/',apply_suggestions),
     path('fit/upload/',upload_fit),
     path('strava/status/',strava_status),
     path('strava/connect/',strava_connect),
