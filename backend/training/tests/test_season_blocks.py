@@ -45,3 +45,13 @@ class SeasonBlockTests(TestCase):
         # Base adds more volume than build (planner.OBJECTIVES factors 1.10 vs 1.05).
         self.assertGreaterEqual(base.target_minutes, build.target_minutes)
         self.assertLessEqual(sum(s.hard for s in base.sessions), planner.OBJECTIVES['aerobic_base'][1])
+
+    def test_recovery_comes_before_race_week(self):
+        from training.tests.test_weekly_plan import ride, d
+        spike = steady() + [ride(d(-1 - i), 150, relative_effort=200, avg_hr=170, avg_watts=260) for i in range(5)]
+        self.assertEqual(objective(spike, 6)[0], 'recovery')
+
+    def test_week_says_when_safety_overrode_the_block(self):
+        from training.services.coaching.persist import _season_json
+        self.assertFalse(_season_json(49, 'recovery')['applied'])
+        self.assertTrue(_season_json(49, 'threshold_development')['applied'])

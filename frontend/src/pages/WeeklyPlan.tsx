@@ -32,7 +32,9 @@ function Summary({week}: {week: TrainingWeek}) {
   <section className="wk-summary" aria-label="This week at a glance">
    <div className="wk-stat wk-goal"><span>Goal</span><strong>{week.analysis.objective_label}</strong></div>
    {week.analysis.season && (
-    <div className="wk-stat" title={`This week aims to ${week.analysis.season.purpose}.`}>
+    <div className="wk-stat" title={week.analysis.season.applied
+     ? `This block aims to ${week.analysis.season.purpose}.`
+     : `This week puts ${week.analysis.objective_label.toLowerCase()} first; the ${week.analysis.season.label.toLowerCase()} block resumes after.`}>
      <span>Season</span><strong>{week.analysis.season.label} block</strong>
      <small>{week.analysis.season.weeks_to_race === 0 ? 'race week' : `${week.analysis.season.weeks_to_race} wk to A race`}</small>
     </div>

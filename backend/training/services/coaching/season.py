@@ -3,20 +3,21 @@
 Each week falls in a block, and the block sets the week's objective, which in
 turn sets the weekly volume target and how many hard sessions it holds
 (planner.OBJECTIVES). Safety comes first: a week that has to absorb a spike
-or rebuild consistency keeps that objective whatever the block.
+is a recovery week whatever the block, and rebuilding consistency comes
+before every block except the taper (race week keeps race preparation).
 
-    weeks to race   block   objective
-    11 or more      base    aerobic_base           1 hard, volume up
-    5-10            build   threshold_development  2 hard
-    2-4             peak    vo2_development        2 hard
-    0-1             taper   race_preparation       reduced volume
+    weeks to race   block   objective              (hard sessions at most)
+    11 or more      base    aerobic_base           1, volume up
+    5-10            build   threshold_development  2
+    2-4             peak    vo2_development        2
+    0-1             taper   race_preparation       2, reduced volume
 """
 from dataclasses import dataclass
 
 BLOCKS = (
     # (from weeks to race, key, label, objective, what the block is for)
-    (11, 'base', 'Base', 'aerobic_base', 'build aerobic volume with one hard session a week'),
-    (5, 'build', 'Build', 'threshold_development', 'raise threshold with two hard sessions a week'),
+    (11, 'base', 'Base', 'aerobic_base', 'build aerobic volume, with most riding easy'),
+    (5, 'build', 'Build', 'threshold_development', 'raise threshold with structured hard sessions'),
     (2, 'peak', 'Peak', 'vo2_development', 'sharpen with race-like efforts while volume holds'),
     (0, 'taper', 'Taper', 'race_preparation', 'cut volume so you arrive fresh'),
 )

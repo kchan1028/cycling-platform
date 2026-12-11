@@ -70,12 +70,13 @@ def choose_objective(state):
     a, f = state.assessments, state.facts
     if not f['avg8_hours']:
         return 'aerobic_base', 'There are no rides in the last 8 weeks, so the week starts with easy aerobic riding.'
-    if f['race_in_days'] is not None and 0 <= f['race_in_days'] <= 13:
-        return 'race_preparation', f"Your target race is in {f['race_in_days']} days."
     if f['last7_hours'] >= 1.5 * f['avg8_hours'] and f['last7_hard_days'] >= 2:
         return 'recovery', (f"Last week ({fmt_hours(f['last7_hours'])}) was "
                             f"{pct_change(f['last7_hours'], f['avg8_hours']):+.0%} above your 8-week average with "
                             f"{f['last7_hard_days']} hard days; this week absorbs it.")
+    # Race week comes after absorbing a spike: recovery first, even before a race.
+    if f['race_in_days'] is not None and 0 <= f['race_in_days'] <= 13:
+        return 'race_preparation', f"Your target race is in {f['race_in_days']} days."
     if a['fitness'].value == 'rebuilding' or a['consistency'].value == 'low':
         reason = (f"Fitness is {a['fitness'].value}: {a['fitness'].detail} Consistency is {a['consistency'].value}: "
                   f"{a['consistency'].detail}")
