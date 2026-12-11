@@ -14,7 +14,8 @@ const STATUS: Record<string, {label: string; color: string}> = {
 };
 
 // The coach's week at a glance: who completed, missed or changed a session.
-export default function CoachRoster() {
+// athletesKey changes when the coach adds or removes an athlete, to reload.
+export default function CoachRoster({athletesKey}: {athletesKey: string}) {
  const [start, setStart] = useState<string | undefined>();
  const [data, setData] = useState<{week_start: string; week_end: string; athletes: RosterAthlete[]} | null>(null);
  const [error, setError] = useState('');
@@ -24,21 +25,22 @@ export default function CoachRoster() {
   // A late answer for a week the coach already left must not replace the current one.
   let current = true;
   setError('');
-  getCoachRoster(start).then(d => { if (current) setData(d); }).catch(err => { if (current) setError(err.message); });
+  // On failure, drop the previous week so the heading and sessions never show another week than the one asked for.
+  getCoachRoster(start).then(d => { if (current) setData(d); }).catch(err => { if (current) { setData(null); setError(err.message); } });
   return () => { current = false; };
- }, [start, attempt]);
+ }, [start, attempt, athletesKey]);
 
  return (
   <section aria-label="Roster this week" style={{background:'#121823', border:'1px solid #202837', borderRadius:'17px', padding:'25px', marginBottom:'25px'}}>
    <div style={{display:'flex', justifyContent:'space-between', alignItems:'center', gap:'10px', flexWrap:'wrap'}}>
     <div>
      <span className="kicker">Roster</span>
-     <h3 style={{margin:'4px 0 0'}}>{data ? weekRange(data.week_start, data.week_end) : 'This week'}</h3>
+     <h3 style={{margin:'4px 0 0'}}>{data ? weekRange(data.week_start, data.week_end) : start ? `Week of ${shortDate(start)}` : 'This week'}</h3>
     </div>
-    {data && (
+    {(start || data) && (
      <div style={{display:'flex', gap:'6px'}}>
-      <button type="button" className="outline" aria-label="Previous week" onClick={() => setStart(shiftWeek(start ?? data.week_start, -1))}><ChevronLeft size={16}/></button>
-      <button type="button" className="outline" aria-label="Next week" onClick={() => setStart(shiftWeek(start ?? data.week_start, 1))}><ChevronRight size={16}/></button>
+      <button type="button" className="outline" aria-label="Previous week" onClick={() => setStart(shiftWeek(start ?? data!.week_start, -1))}><ChevronLeft size={16}/></button>
+      <button type="button" className="outline" aria-label="Next week" onClick={() => setStart(shiftWeek(start ?? data!.week_start, 1))}><ChevronRight size={16}/></button>
      </div>
     )}
    </div>

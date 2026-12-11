@@ -104,7 +104,7 @@ export default function Coaching() {
     </section>
    )}
 
-   <CoachRoster/>
+   <CoachRoster athletesKey={athletes.map(a => a.id).join(',')}/>
    <section style={{background:'#121823', border:'1px solid #202837', borderRadius:'17px', padding:'25px'}}>
     <h3 style={{margin:'0 0 16px', fontSize:'18px'}}>Roster ({athletes.length})</h3>
 
