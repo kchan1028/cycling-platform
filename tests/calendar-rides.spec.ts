@@ -630,3 +630,33 @@ test('offers only free cycling workouts and keeps the current match when saving 
  await expect.poll(() => refreshes.performance).toBe(baseline.performance + 1);
  expect(attempts).toEqual([83, 83]);
 });
+
+test('analyzes samples in planned intervals from a linked ride FIT file @smoke', async ({page}) => {
+ const today = weekDates(FIXED_NOW).today;
+ const ride = {id: 101, name: 'Trainer Ride', source: 'fit', started_at: atLocal(today, 8, 0), duration_seconds: 3600};
+ const matched = {...workout(102, 'Threshold', today, 'completed', 'Threshold', 60), completed_activity: ride.id};
+ await stubApi(page, [ride], [matched]);
+ await page.route('http://localhost:8000/api/activities/101/interval-analysis/', route => {
+  expect(route.request().method()).toBe('POST');
+  expect(route.request().headers()['content-type']).toContain('multipart/form-data');
+  return route.fulfill({json: {workout_id: matched.id, intervals: [{
+   start_seconds: 0,
+   step: {kind: 'work', label: 'First effort', duration: {type: 'time', seconds: 300},
+          target: {type: 'power_watts', low: 200, high: 220}},
+   actual: {power: {average: 210, samples: 75}, heart_rate: null, cadence: {average: 0, samples: 12}},
+  }] }});
+ });
+ await openCalendar(page);
+ await page.getByRole('button', {name: 'Ride details: Trainer Ride'}).click();
+ const analyze = page.getByRole('button', {name: 'Analyze FIT file'});
+ await expect(analyze).toBeDisabled();
+ await page.getByLabel('Ride FIT file').setInputFiles({name:'ride.fit', mimeType:'application/octet-stream', buffer:Buffer.from('fit')});
+ await analyze.click();
+ const table = page.getByRole('region', {name: 'Interval comparison'}).getByRole('table');
+ await expect(table.getByRole('rowheader', {name: /First effort.*5 min/})).toBeVisible();
+ await expect(table.getByText('200–220 W', {exact: true})).toBeVisible();
+ await expect(table.getByText('210 W', {exact: true})).toBeVisible();
+ await expect(table.getByText('75 samples', {exact: true})).toBeVisible();
+ await expect(table.getByText('0 rpm', {exact: true})).toBeVisible();
+ await expect(table.getByText('—', {exact: true})).toBeVisible();
+});
