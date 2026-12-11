@@ -20,6 +20,7 @@ import AdminAnnouncements from '../pages/AdminAnnouncements';
 import DiscoverEvents from '../pages/DiscoverEvents';
 import WeeklyPlan from '../pages/WeeklyPlan';
 import {AI_COACH_ENABLED, CHALLENGES_ENABLED, EVENTS_ENABLED} from '../features';
+import {setRideWorkoutMatch} from '../api/workouts';
 
 interface StravaStatus {connected: boolean; loading: boolean; syncing: boolean; msg: string}
 
@@ -57,6 +58,14 @@ export default function AppRoutes({
   calendarDate, setCalendarDate, showAddModal, setShowAddModal, deviceSyncStatus, setDeviceSyncStatus,
   newWorkout, setNewWorkout,
  } = scheduler;
+
+ const handleRideMatch = async (rideId: number, workoutId: number | null) => {
+  const updated = await setRideWorkoutMatch(rideId, workoutId);
+  const byId = new Map(updated.map(workout => [workout.id, workout]));
+  setWorkouts(previous => previous.map(workout => byId.get(workout.id) ?? workout));
+  loadDashboard();
+  loadPerformance();
+ };
 
  const handleProfileSaved = (updated: Athlete) => {
   setData(previous => ({...previous, athlete: updated}));
@@ -104,7 +113,7 @@ export default function AppRoutes({
    <Route path="/plan" element={<WeeklyPlan />} />
 
    <Route path="/activities" element={
-    <Activities activities={activities} strava={strava} onConnectStrava={onConnectStrava} onSyncStrava={onSyncStrava} onDisconnectStrava={onDisconnectStrava} />
+    <Activities activities={activities} workouts={workouts} onRideMatch={handleRideMatch} strava={strava} onConnectStrava={onConnectStrava} onSyncStrava={onSyncStrava} onDisconnectStrava={onDisconnectStrava} />
    } />
 
    <Route path="/calendar" element={
@@ -116,7 +125,7 @@ export default function AppRoutes({
      newWorkout={newWorkout} setNewWorkout={setNewWorkout}
      showAddModal={showAddModal} setShowAddModal={setShowAddModal}
      loadWorkouts={loadWorkouts} loadDashboard={loadDashboard} loadPerformance={loadPerformance}
-     rides={activities}
+     rides={activities} onRideMatch={handleRideMatch}
     />
    } />
 

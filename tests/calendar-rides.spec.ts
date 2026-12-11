@@ -1,3 +1,5 @@
+// @covers frontend/src/pages/Activities.tsx
+// @covers frontend/src/hooks/useWorkouts.ts
 // @covers frontend/src/components/rideDetails.css
 // @covers frontend/src/components/RideDetailModal.tsx
 // @covers frontend/src/components/RideIntervalAnalysis.tsx
@@ -142,6 +144,14 @@ async function openCalendar(page: Page) {
 
 function stat(dialog: Locator, label: string) {
  return dialog.locator('dt', {hasText: new RegExp('^' + label + '$')}).locator('xpath=..').locator('dd');
+}
+
+function activityStats(page: Page, name: string) {
+ return page.locator('div', {has: page.getByRole('button', {name: 'View ride details: ' + name})}).last();
+}
+
+function metric(card: Locator, label: string) {
+ return card.locator('small', {hasText: new RegExp('^' + label + '$')}).locator('xpath=..').locator('strong');
 }
 
 test.beforeAll(async () => {
@@ -1016,4 +1026,175 @@ test('shows interval labels on a phone and column headers on a wide screen @smok
  expect(backToTable).not.toBeNull();
  expect(backToTable!.width).toBeGreaterThan(200);
  await expectNoSideScroll(dialog);
+});
+
+test('opens linked ride analysis directly from Activities @smoke', async ({page}) => {
+ const {today, other} = weekDates(FIXED_NOW);
+ const ride = {id: 191, name: 'Before Work Ride', source: 'strava', started_at: atLocal(today, 7, 0), duration_seconds: 3600};
+ const matched = {...workout(192, 'Tempo session', other, 'completed', 'Tempo', 60), completed_activity: ride.id};
+ await stubApi(page, [ride], [matched]);
+ let releaseWorkouts = () => {};
+ const workoutsReady = new Promise<void>(resolve => { releaseWorkouts = resolve; });
+ await page.route('http://localhost:8000/api/workouts/', async route => {
+  await workoutsReady;
+  await route.fulfill({json: [matched]});
+ });
+ await page.route('http://localhost:8000/api/activities/191/interval-analysis/', route => {
+  expect(route.request().method()).toBe('POST');
+  return route.fulfill({json: {workout_id: matched.id, intervals: [{
+   start_seconds: 0,
+   step: {kind: 'work', label: 'Tempo effort', duration: {type: 'time', seconds: 240}, target: {type: 'none'}},
+   actual: {power: {average: 188, samples: 240}, heart_rate: null, cadence: null},
+  }]}});
+ });
+
+ await page.clock.setFixedTime(FIXED_NOW);
+ await page.goto(baseURL + '/activities');
+ const trigger = page.getByRole('button', {name: 'View ride details: Before Work Ride'});
+ try {
+  await trigger.focus();
+  await trigger.press('Enter');
+  await expect(page.getByRole('dialog', {name: 'Before Work Ride'})).toBeVisible();
+ } finally {
+  releaseWorkouts();
+ }
+ const dialog = page.getByRole('dialog', {name: 'Before Work Ride'});
+ await expect(dialog.getByRole('region', {name: 'Planned vs. actual'}).getByText('Tempo session')).toBeVisible();
+ await dialog.getByText('Edit workout match', {exact: true}).click();
+ await expect(dialog.getByLabel('Workout date')).toHaveValue(dateKey(other));
+ await expect(dialog.getByLabel('Cycling workout')).toHaveValue('192');
+ await dialog.getByRole('button', {name: 'Analyze from Strava'}).click();
+ await expect(dialog.getByRole('region', {name: 'Interval comparison'}).getByText('188 W', {exact: true})).toBeVisible();
+
+ await dialog.getByRole('button', {name: 'Close'}).click();
+ await expect(dialog).toHaveCount(0);
+ await expect(trigger).toBeFocused();
+ await expect(page).toHaveURL(/\/activities$/);
+});
+
+test('shows an unnamed activity by its number, with recorded stats and blanks for missing ones @smoke', async ({page}) => {
+ const today = weekDates(FIXED_NOW).today;
+ const recorded = {
+  id: 201, name: 'Saturday Hills', source: 'strava', started_at: atLocal(today, 9, 30),
+  duration_seconds: 5400, distance_km: 40.2, avg_power: 210.4, normalized_power: 228.6,
+  avg_hr: 151.2, avg_cadence: 88.6, training_load: 95,
+ };
+ const unnamed = {
+  id: 204, name: '', source: 'fit', started_at: atLocal(today, 16, 0),
+  duration_seconds: 1800, distance_km: 12, avg_power: null, normalized_power: null,
+  avg_hr: null, avg_cadence: null, training_load: 20,
+ };
+ await stubApi(page, [recorded, unnamed], []);
+
+ await page.clock.setFixedTime(FIXED_NOW);
+ await page.goto(baseURL + '/activities');
+ await expect(page.getByRole('heading', {name: 'Activity Log (2)'})).toBeVisible();
+ await expect(page.getByRole('dialog')).toHaveCount(0);
+ await expect(page.getByText(/90 mins • 40\.2 km/)).toBeVisible();
+ await expect(page.getByText(/30 mins • 12 km/)).toBeVisible();
+
+ const hills = activityStats(page, 'Saturday Hills');
+ await expect(metric(hills, 'Avg Power')).toHaveText('210 W');
+ await expect(metric(hills, 'Norm Power')).toHaveText('229 W');
+ await expect(metric(hills, 'Avg HR')).toHaveText('151');
+ await expect(metric(hills, 'Avg Cadence')).toHaveText('89 rpm');
+ await expect(metric(hills, 'Training Load')).toHaveText('95 TSS');
+
+ const blank = activityStats(page, 'Activity #204');
+ await expect(page.getByText('Activity #204', {exact: true})).toBeVisible();
+ await expect(metric(blank, 'Avg Power')).toHaveText('—');
+ await expect(metric(blank, 'Norm Power')).toHaveText('—');
+ await expect(metric(blank, 'Avg HR')).toHaveText('—');
+ await expect(metric(blank, 'Avg Cadence')).toHaveText('—');
+ await expect(metric(blank, 'Training Load')).toHaveText('20 TSS');
+
+ await page.getByRole('button', {name: 'View ride details: Activity #204'}).click();
+ const unnamedDialog = page.getByRole('dialog', {name: 'Activity #204'});
+ await expect(unnamedDialog.locator('.kicker')).toHaveText('Ride');
+ await expect(stat(unnamedDialog, 'Distance')).toHaveText('12.0 km');
+ await expect(stat(unnamedDialog, 'Avg power')).toHaveCount(0);
+ await unnamedDialog.getByRole('button', {name: 'Close'}).click();
+ await expect(unnamedDialog).toHaveCount(0);
+
+ await page.getByRole('button', {name: 'View ride details: Saturday Hills'}).click();
+ const hillsDialog = page.getByRole('dialog', {name: 'Saturday Hills'});
+ await expect(hillsDialog.locator('.kicker')).toHaveText('Strava ride');
+ await expect(stat(hillsDialog, 'Avg power')).toHaveText('210 W');
+ await expect(stat(hillsDialog, 'Normalized power')).toHaveText('229 W');
+ await expect(stat(hillsDialog, 'Avg heart rate')).toHaveText('151 bpm');
+ await expect(stat(hillsDialog, 'Avg cadence')).toHaveText('89 rpm');
+ await expect(stat(hillsDialog, 'Training load')).toHaveText('95 TSS');
+});
+
+test('links and removes a workout match from Activities @smoke', async ({page}) => {
+ const today = weekDates(FIXED_NOW).today;
+ const ride = {
+  id: 211, name: 'Lunch Ride', source: 'strava', started_at: atLocal(today, 12, 0),
+  duration_seconds: 3720, distance_km: 28, avg_power: 190, normalized_power: 200,
+  avg_hr: 140, avg_cadence: 85, training_load: 60,
+ };
+ const scheduled = [
+  {...workout(212, 'Sweet Spot', today, 'planned', 'Threshold', 50), completed_activity: null as number | null},
+  {...workout(213, 'Gym', today, 'planned', 'Strength', 30), completed_activity: null as number | null},
+ ];
+ await stubApi(page, [ride], scheduled);
+ const requests: (number | null)[] = [];
+ const refreshes = {dashboard: 0, activities: 0, performance: 0};
+ page.on('request', request => {
+  if (request.method() !== 'GET') return;
+  const url = request.url();
+  if (url.includes('/api/dashboard/')) refreshes.dashboard += 1;
+  else if (url.endsWith('/api/activities/')) refreshes.activities += 1;
+  else if (url.includes('/api/performance/')) refreshes.performance += 1;
+ });
+ await page.route('http://localhost:8000/api/activities/211/workout-match/', async route => {
+  expect(route.request().method()).toBe('PUT');
+  const {workout_id} = route.request().postDataJSON();
+  requests.push(workout_id);
+  const changed = scheduled.filter(item => item.id === workout_id || item.completed_activity === ride.id);
+  for (const item of changed) {
+   item.completed_activity = item.id === workout_id ? ride.id : null;
+   item.status = item.completed_activity ? 'completed' : 'planned';
+  }
+  await route.fulfill({json: changed});
+ });
+
+ await page.clock.setFixedTime(FIXED_NOW);
+ await page.goto(baseURL + '/activities');
+ await expect(page.getByRole('heading', {name: 'Activity Log (1)'})).toBeVisible();
+ const baseline = {...refreshes};
+ await page.getByRole('button', {name: 'View ride details: Lunch Ride'}).click();
+ const dialog = page.getByRole('dialog', {name: 'Lunch Ride'});
+ const comparison = dialog.getByRole('region', {name: 'Planned vs. actual'});
+ const select = dialog.getByLabel('Cycling workout');
+ await expect(select.locator('option')).toHaveText(['Choose a workout', 'Sweet Spot (50 min)']);
+ await expect(dialog.getByRole('listitem')).toHaveText([
+  'Sweet Spot (Threshold, 50 min)',
+  'Gym (Strength, 30 min)',
+ ]);
+
+ await select.selectOption('212');
+ await dialog.getByRole('button', {name: 'Link workout'}).click();
+ await expect(comparison.getByText('Sweet Spot', {exact: true})).toBeVisible();
+ await expect(dialog).toBeVisible();
+ await expect.poll(() => refreshes.dashboard).toBe(baseline.dashboard + 1);
+ await expect.poll(() => refreshes.activities).toBe(baseline.activities + 1);
+ await expect.poll(() => refreshes.performance).toBe(baseline.performance + 1);
+
+ await dialog.getByText('Edit workout match', {exact: true}).click();
+ await expect(select).toHaveValue('212');
+ await expect(dialog.getByRole('button', {name: 'Update match'})).toBeDisabled();
+ await dialog.getByRole('button', {name: 'Remove match'}).click();
+ await expect(comparison).toHaveCount(0);
+ await expect(select).toBeVisible();
+ await expect(select).toHaveValue('');
+ await expect(dialog.getByRole('button', {name: 'Link workout'})).toBeVisible();
+ await expect(dialog.getByRole('button', {name: 'Remove match'})).toHaveCount(0);
+ await expect(dialog.getByRole('listitem')).toHaveText([
+  'Sweet Spot (Threshold, 50 min)',
+  'Gym (Strength, 30 min)',
+ ]);
+ expect(requests).toEqual([212, null]);
+ await expect.poll(() => refreshes.dashboard).toBe(baseline.dashboard + 2);
+ await expect(page).toHaveURL(/\/activities$/);
 });

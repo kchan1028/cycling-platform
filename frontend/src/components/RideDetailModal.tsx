@@ -1,5 +1,5 @@
 import type {Ride, Workout} from '../types/types';
-import React, {useState} from 'react';
+import React, {useEffect, useState} from 'react';
 import {XCircle} from 'lucide-react';
 import {useDialog} from '../hooks/useDialog';
 import {dateKey} from '../utils/calendarDates';
@@ -9,35 +9,43 @@ import './rideDetails.css';
 
 // Details of an imported ride, opened from the calendar. Values come straight
 // from the import. Only an explicit activity link qualifies for comparison.
-export default function RideDetailModal({ride, matchedWorkout, matchCandidates, planned, onMatch, onClose}: {
+export default function RideDetailModal({ride, workouts, onMatch, onClose}: {
  ride: Ride;
- matchedWorkout?: Workout;
- matchCandidates: Workout[];
- planned: Workout[];
+ workouts: Workout[];
  onMatch: (workoutId: number | null) => Promise<void>;
  onClose: () => void;
 }) {
  const dialogRef = useDialog(true, onClose);
  const started = new Date(ride.started_at);
- const [workoutDate, setWorkoutDate] = useState(matchedWorkout?.scheduled_date ?? dateKey(started));
- const [selection, setSelection] = useState(matchedWorkout ? String(matchedWorkout.id) : '');
+ const rideDate = dateKey(started);
+ const matchedWorkout = workouts.find(workout => workout.completed_activity === ride.id);
+ const matchedDate = matchedWorkout?.scheduled_date ?? rideDate;
+ const matchedSelection = matchedWorkout ? String(matchedWorkout.id) : '';
+ const [workoutDate, setWorkoutDate] = useState(matchedDate);
+ const [selection, setSelection] = useState(matchedSelection);
  const [saving, setSaving] = useState(false);
  const [error, setError] = useState('');
- const options = matchCandidates.filter(workout => workout.scheduled_date === workoutDate);
+ const options = workouts.filter(workout => workout.scheduled_date === workoutDate
+  && workout.workout_type !== 'Strength' && workout.workout_type !== 'Rest'
+  && (workout.completed_activity == null || workout.completed_activity === ride.id));
+
+ useEffect(() => {
+  setWorkoutDate(matchedDate);
+  setSelection(matchedSelection);
+ }, [matchedDate, matchedSelection]);
 
  async function saveMatch(workoutId: number | null) {
   setSaving(true);
   setError('');
   try {
    await onMatch(workoutId);
-   setSelection(workoutId === null ? '' : String(workoutId));
   } catch (err) {
    setError(err.message);
   } finally {
    setSaving(false);
   }
  }
- const otherPlanned = planned.filter(workout => workout.id !== matchedWorkout?.id);
+ const otherPlanned = workouts.filter(workout => workout.scheduled_date === rideDate && workout.id !== matchedWorkout?.id);
  const differenceMinutes = Math.round(ride.duration_seconds / 60) - (matchedWorkout?.duration_minutes ?? 0);
  const stats: [string, string][] = [
   ['Duration', formatRideDuration(ride.duration_seconds)],
@@ -55,7 +63,7 @@ export default function RideDetailModal({ride, matchedWorkout, matchCandidates, 
     <div className="ride-detail-heading">
      <div>
       <span className="kicker">{ride.source === 'strava' ? 'Strava ride' : 'Ride'}</span>
-      <h3 id="ride-detail-title" style={{margin:'4px 0 2px', fontSize:'22px', color:'#f5f7fb'}}>{ride.name}</h3>
+      <h3 id="ride-detail-title" style={{margin:'4px 0 2px', fontSize:'22px', color:'#f5f7fb'}}>{ride.name || `Activity #${ride.id}`}</h3>
       <p style={{margin:0, color:'#828d9d', fontSize:'13px'}}>
        {started.toLocaleDateString(undefined, {weekday: 'long', day: 'numeric', month: 'long'})} at {started.toLocaleTimeString(undefined, {hour: 'numeric', minute: '2-digit'})}
       </p>

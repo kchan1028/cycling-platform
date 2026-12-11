@@ -14,7 +14,6 @@ import {EVENTS_ENABLED} from '../features';
 import {useDialog} from '../hooks/useDialog';
 import {dateKey, weekDays} from '../utils/calendarDates';
 import {apiFetch, API_BASE} from '../api';
-import {setRideWorkoutMatch} from '../api/workouts';
 import {createTrainingPlan, deleteTrainingPlan, getMyTrainingPlans} from '../api/trainingPlans';
 import {createEvent, deleteEvent, getEvents, joinEvent, leaveEvent, updateEvent, type NewEventInput} from '../api/events';
 
@@ -43,7 +42,7 @@ const GARMIN_NOTE: Record<string, string> = {
 export default function CalendarPage({
  athleteId, calendarDate, setCalendarDate, workouts, setWorkouts, deviceSyncStatus, setDeviceSyncStatus,
  newWorkout, setNewWorkout, showAddModal, setShowAddModal,
- loadWorkouts, loadDashboard, loadPerformance, rides = [],
+ loadWorkouts, loadDashboard, loadPerformance, onRideMatch, rides = [],
 }: {
  athleteId: number;
  calendarDate: Date;
@@ -59,6 +58,7 @@ export default function CalendarPage({
  loadWorkouts: () => void;
  loadDashboard: () => void;
  loadPerformance: () => void;
+ onRideMatch: (rideId: number, workoutId: number | null) => Promise<void>;
  rides?: Ride[];
 }) {
  const [viewRide, setViewRide] = useState<Ride | null>(null);
@@ -393,18 +393,8 @@ export default function CalendarPage({
     onOpenEvent={setViewEvent} rides={rides} onOpenRide={setViewRide} />
 
    {viewRide && (
-    <RideDetailModal ride={viewRide} onClose={() => setViewRide(null)}
-     matchedWorkout={workouts.find(workout => workout.completed_activity === viewRide.id)}
-     matchCandidates={workouts.filter(workout => !NON_RIDE_TYPES.includes(workout.workout_type)
-      && (workout.completed_activity == null || workout.completed_activity === viewRide.id))}
-     onMatch={async workoutId => {
-      const updated = await setRideWorkoutMatch(viewRide.id, workoutId);
-      const byId = new Map(updated.map(workout => [workout.id, workout]));
-      setWorkouts(previous => previous.map(workout => byId.get(workout.id) ?? workout));
-      loadDashboard();
-      loadPerformance();
-     }}
-     planned={workouts.filter(workout => workout.scheduled_date === dateKey(new Date(viewRide.started_at)))} />
+    <RideDetailModal ride={viewRide} workouts={workouts} onClose={() => setViewRide(null)}
+     onMatch={workoutId => onRideMatch(viewRide.id, workoutId)} />
    )}
 
    {/* Modal for adding a race/run/club event to this athlete's own calendar */}
