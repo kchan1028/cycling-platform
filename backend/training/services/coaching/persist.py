@@ -143,10 +143,10 @@ def save_plan(athlete, plan, prefs, reviewed=False, review_note=''):
         replaced = list(week.sessions.filter(completed_activity__isnull=True).select_for_update())
         # Their Garmin copies are queued in this transaction (so the ids can't be
         # lost) and removed once the new week is saved; failures stay queued.
-        for w in replaced:
-            garmin.queue_removal(athlete, w.garmin_workout_id, w.garmin_schedule_id)
         Workout.objects.filter(pk__in=[w.pk for w in replaced]).delete()
-        if any(w.garmin_workout_id for w in replaced):
+        queued = [garmin.queue_removal(athlete, w.garmin_workout_id, w.garmin_schedule_id) for w in replaced]
+        if any(queued):
+            # One bounded pass (garmin.DRAIN_BATCH); the rest go on the dashboard's status checks.
             transaction.on_commit(lambda: garmin.flush_removals(athlete))
         done = {(w.scheduled_date, w.workout_type == 'Strength') for w in week.sessions.all()}
         for session in plan.sessions:

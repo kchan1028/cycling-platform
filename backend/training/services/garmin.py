@@ -118,6 +118,10 @@ def connect(athlete, code, code_verifier):
     user_id = fetch_user_id(data['access_token'])
     if Athlete.objects.filter(garmin_user_id=user_id).exclude(pk=athlete.pk).exists():
         return False
+    if athlete.garmin_user_id and athlete.garmin_user_id != user_id:
+        # A different Garmin account: links and queued removals belong to the old
+        # one, which this token can't reach.
+        purge_garmin_data(athlete)
     athlete.garmin_user_id = user_id
     _store_tokens(athlete, data)
     athlete.save(update_fields=['garmin_user_id', 'garmin_access_token', 'garmin_refresh_token',
@@ -330,17 +334,26 @@ def queue_removal(athlete, garmin_workout_id, garmin_schedule_id):
     and a failed removal simply stays queued."""
     from ..models import PendingGarminDeletion
     if garmin_workout_id and is_connected(athlete):
-        return PendingGarminDeletion.objects.create(athlete=athlete, garmin_workout_id=garmin_workout_id,
+        return PendingGarminDeletion.objects.create(athlete=athlete, garmin_user_id=athlete.garmin_user_id or '',
+                                                    garmin_workout_id=garmin_workout_id,
                                                     garmin_schedule_id=garmin_schedule_id or '')
     return None
 
 
-def _drain(athlete, token):
-    """Tries every queued removal. One that fails (Garmin down, or a 403 for
+DRAIN_BATCH = 5   # per call, so a backlog never makes one request slow
+
+
+def _drain(athlete, token, only=None):
+    """Tries queued removals for the connected Garmin account (at most
+    DRAIN_BATCH, or just `only`). One that fails (Garmin down, or a 403 for
     that one workout) stays queued without blocking the others. Returns True
-    when the queue is empty; a rejected grant raises GarminAuthLost."""
+    when every attempted removal succeeded; a rejected grant raises
+    GarminAuthLost."""
     ok = True
-    for pending in list(athlete.pending_garmin_deletions.order_by('created_at')):
+    queue = athlete.pending_garmin_deletions.filter(garmin_user_id=athlete.garmin_user_id or '')
+    if only is not None:
+        queue = queue.filter(pk=only.pk)
+    for pending in list(queue.order_by('created_at')[:DRAIN_BATCH]):
         try:
             _delete_remote(token, pending.garmin_workout_id, pending.garmin_schedule_id)
         except GarminAuthLost:
@@ -359,25 +372,30 @@ def _fresh_athlete(athlete):
 
 def _disconnect_if_current(athlete, rejected_token):
     """Disconnects Garmin after a 401, but only if the rejected token is still
-    the one on file: a reconnect that happened meanwhile is kept."""
-    current = _fresh_athlete(athlete)
-    if current.garmin_access_token == rejected_token:
+    the one on file. The check and the disconnect run under one row lock, and
+    connect() saves the same row, so a reconnect can't slip in between."""
+    from ..models import Athlete
+    with transaction.atomic():
+        current = Athlete.objects.select_for_update().filter(pk=athlete.pk).first()
+        if current is None or current.garmin_access_token != rejected_token:
+            return False
         purge_garmin_data(current)
         return True
-    return False
 
 
-def flush_removals(athlete):
+def flush_removals(athlete, only=None):
     """Works through the removal queue. Returns 'unchanged' (nothing queued or
     Garmin not connected), 'removed', 'failed' (some stay queued for the next
     try) or 'disconnected' (Garmin rejected our access; it was disconnected)."""
     athlete = _fresh_athlete(athlete)
     if not is_connected(athlete) or not athlete.pending_garmin_deletions.exists():
         return 'unchanged'
+    if only is not None and not type(only).objects.filter(pk=only.pk).exists():
+        return 'removed'
     token = None
     try:
         token = valid_token(athlete)
-        return 'removed' if _drain(athlete, token) else 'failed'
+        return 'removed' if _drain(athlete, token, only) else 'failed'
     except GarminAuthLost:
         # A refresh that Garmin refused already disconnected (valid_token).
         if token is None or _disconnect_if_current(athlete, token):
@@ -444,7 +462,6 @@ def _replace_copy(workout, mode):
     from .workout_structure import normalize_workout
 
     def replace(locked, token):
-        _drain(locked.athlete, token)
         normalized = normalize_workout(locked)
         ready = normalized['status'] == 'ready' and not any(
             issue['severity'] == 'blocking' for issue in check(normalized['workout'], locked.athlete))
@@ -550,8 +567,6 @@ def delete_workout(workout):
         locked.delete()
     if pending is None:
         return 'unchanged'
-    outcome = flush_removals(athlete)
-    if outcome == 'disconnected':
-        return outcome
-    # This workout's own removal, whatever happened to the rest of the queue.
-    return 'failed' if type(pending).objects.filter(pk=pending.pk).exists() else 'removed'
+    # Only this workout's removal runs now; any backlog is left to the
+    # dashboard's status check, so a delete stays quick.
+    return flush_removals(athlete, only=pending)

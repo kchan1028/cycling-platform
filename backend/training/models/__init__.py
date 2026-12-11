@@ -92,6 +92,8 @@ class PendingGarminDeletion(models.Model):
     on the rider's next Garmin action if that fails
     (training.services.garmin.flush_removals)."""
     athlete=models.ForeignKey(Athlete,on_delete=models.CASCADE,related_name='pending_garmin_deletions')
+    # The Garmin account the copy lives in; only that account's token can remove it.
+    garmin_user_id=models.CharField(max_length=64)
     garmin_workout_id=models.CharField(max_length=64)
     garmin_schedule_id=models.CharField(max_length=64,blank=True,default='')
     created_at=models.DateTimeField(auto_now_add=True)
