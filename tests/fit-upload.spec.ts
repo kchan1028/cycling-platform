@@ -1,0 +1,268 @@
+// @covers frontend/src/pages/Today.tsx
+// @covers frontend/src/api/dashboard.ts
+// @covers frontend/src/public/pages/Trust.tsx
+import {expect, test, type Page, type Request} from '@playwright/test';
+import {spawn, type ChildProcess} from 'node:child_process';
+import net from 'node:net';
+import path from 'node:path';
+
+const TIMEZONE = 'America/Los_Angeles';
+test.use({timezoneId: TIMEZONE, locale: 'en-US'});
+
+const frontendDir = path.resolve(process.cwd(), 'frontend');
+const signedInUser = {email: 'rider@example.com', username: 'rider', email_verified: true};
+const dashboard = {
+ athlete: {id: 7, name: 'Demo Athlete', ftp: 250, weekly_hours: 8, primary_goal: 'Criterium', role: 'athlete'},
+ state: {readiness: 76, acute_load: 78, chronic_load: 68, form: -10},
+ recommendation: {workout: {name: 'Aerobic Endurance', workout_type: 'Endurance', duration_minutes: 75, target_intensity: 0.68, notes: ''}, reasons: []},
+ upcoming: [],
+ announcements: [],
+};
+
+// 15:30 UTC is 08:30 in Los Angeles on Sunday 14 June 2026.
+const STARTED = '2026-06-14T15:30:00.000Z';
+const DAY = 'Sun, Jun 14';
+const RIDE = 'Morning Loop';
+const IMPORTED = `Imported "${RIDE}" (${DAY}). It's on your calendar and in Activities.`;
+const PROBABLE = `This looks like "${RIDE}" (${DAY}), which is already in your activities, so nothing was added.`;
+const SAME_FILE = `You've already imported this file ("${RIDE}", ${DAY}), so nothing was added.`;
+const CONSENT = 'Turn on consent for training and heart-rate data in Profile before importing rides.';
+const IMPORT_ANYWAY = "It's a different ride: import anyway";
+
+const fitFile = {
+ name: 'morning-loop.fit',
+ mimeType: 'application/octet-stream',
+ buffer: Buffer.from('fit-bytes-morning'),
+};
+
+const morning = {
+ id: 41, name: RIDE, source: 'fit', started_at: STARTED,
+ duration_seconds: 5400, distance_km: 42.2, avg_power: 198, normalized_power: 214,
+ avg_hr: 142, avg_cadence: 88, training_load: 86,
+};
+
+let devServer: ChildProcess | undefined;
+let baseURL = '';
+
+function freePort(): Promise<number> {
+ return new Promise((resolve, reject) => {
+  const server = net.createServer();
+  server.once('error', reject);
+  server.listen(0, '127.0.0.1', () => {
+   const address = server.address();
+   if (!address || typeof address === 'string') {
+    server.close();
+    reject(new Error('Could not reserve a port for the dev server'));
+    return;
+   }
+   const {port} = address;
+   server.close(error => error ? reject(error) : resolve(port));
+  });
+ });
+}
+
+async function startVite(): Promise<void> {
+ const port = await freePort();
+ const url = `http://127.0.0.1:${port}`;
+ let log = '';
+ const child = spawn(process.execPath, [
+  path.join(frontendDir, 'node_modules/vite/bin/vite.js'),
+  '--host', '127.0.0.1',
+  '--port', String(port),
+  '--strictPort',
+ ], {
+  cwd: frontendDir,
+  stdio: ['ignore', 'pipe', 'pipe'],
+  env: {...process.env, BROWSER: 'none'},
+ });
+ child.stdout?.on('data', chunk => { log += chunk; });
+ child.stderr?.on('data', chunk => { log += chunk; });
+ try {
+  const deadline = Date.now() + 20_000;
+  while (Date.now() < deadline) {
+   if (child.exitCode != null) throw new Error(`Vite exited early\n${log}`);
+   try {
+    const response = await fetch(url);
+    if (response.ok) {
+     devServer = child;
+     baseURL = url;
+     return;
+    }
+   } catch {
+    // The server is not accepting connections yet.
+   }
+   await new Promise(resolve => setTimeout(resolve, 200));
+  }
+  throw new Error(`Vite did not start\n${log}`);
+ } catch (error) {
+  child.kill('SIGTERM');
+  throw error;
+ }
+}
+
+function rawBody(request: Request): string {
+ const buffer = request.postDataBuffer();
+ if (!buffer) throw new Error('FIT upload had no body');
+ return buffer.toString('latin1');
+}
+
+// Stubs the signed-in app. `onUpload` answers POST /api/fit/upload/.
+// Activity reloads after the first one return the imported ride.
+async function stubApp(page: Page, onUpload: (request: Request, index: number) => {status: number; json: unknown} | Promise<{status: number; json: unknown}>) {
+ const uploads: {body: string; csrf: string | undefined}[] = [];
+ let activityFetches = 0;
+ await page.route('http://localhost:8000/**', async route => {
+  const request = route.request();
+  const url = request.url();
+  if (url.includes('/fit/upload/')) {
+   const index = uploads.length;
+   uploads.push({body: rawBody(request), csrf: request.headers()['x-csrftoken']});
+   const reply = await onUpload(request, index);
+   await route.fulfill({status: reply.status, contentType: 'application/json', body: JSON.stringify(reply.json)});
+   return;
+  }
+  const body = url.includes('/auth/session/') ? {user: signedInUser, csrf_token: 'test'}
+   : url.includes('/activities/') ? (activityFetches++ === 0 ? [] : [morning])
+   : url.includes('/dashboard/') ? dashboard
+   : url.includes('/strava/status/') ? {connected: false}
+   : url.includes('/garmin/status/') ? {configured: false, connected: false}
+   : {};
+  await route.fulfill({status: 200, contentType: 'application/json', body: JSON.stringify(body)});
+ });
+ return {
+  uploads,
+  activityFetches: () => activityFetches,
+ };
+}
+
+async function openToday(page: Page) {
+ await page.goto(baseURL + '/today');
+ await expect(page.locator('.api')).toHaveText('Live API');
+ await expect(page.getByRole('heading', {name: 'Good morning, Demo.'})).toBeVisible();
+ await expect(page.getByRole('button', {name: 'Upload FIT file'})).toBeEnabled();
+}
+
+async function chooseFit(page: Page) {
+ const chooser = page.waitForEvent('filechooser');
+ await page.getByRole('button', {name: 'Upload FIT file'}).click();
+ await (await chooser).setFiles(fitFile);
+}
+
+test.beforeAll(async () => {
+ await startVite();
+});
+
+test.afterAll(() => {
+ devServer?.kill('SIGTERM');
+});
+
+test('an uploaded .FIT ride is posted once, shown on Today, and can be chosen again @smoke', async ({page}) => {
+ let release = () => {};
+ const hold = new Promise<void>(resolve => { release = resolve; });
+ let held = true;
+ const api = await stubApp(page, async () => {
+  if (held) {
+   held = false;
+   await hold;
+  }
+  return {status: 201, json: {status: 'imported', activity: {name: RIDE, started_at: STARTED}}};
+ });
+ await openToday(page);
+ const input = page.getByLabel('Ride FIT file');
+ await expect(input).toHaveAttribute('accept', '.fit,.FIT');
+ await expect(input).toHaveValue('');
+ await expect(page.getByRole('heading', {name: /Synced Activities/})).toHaveCount(0);
+
+ await chooseFit(page);
+ await expect(page.getByRole('button', {name: 'Importing…'})).toBeDisabled();
+ await expect(page.getByRole('button', {name: 'Upload FIT file'})).toHaveCount(0);
+ await expect(page.getByRole('status')).toHaveText('Importing morning-loop.fit…');
+ await expect(input).toHaveValue('');
+ release();
+
+ await expect(page.getByRole('status')).toHaveText(IMPORTED);
+ await expect(page.getByRole('alert')).toHaveCount(0);
+ await expect(page.getByRole('button', {name: IMPORT_ANYWAY})).toHaveCount(0);
+ await expect(page.getByRole('button', {name: 'Upload FIT file'})).toBeEnabled();
+ await expect(page.getByRole('heading', {name: 'Synced Activities (1)'})).toBeVisible();
+ await expect(page.getByText(RIDE, {exact: true})).toBeVisible();
+ await expect(input).toHaveValue('');
+ expect(api.uploads).toHaveLength(1);
+ expect(api.uploads[0].csrf).toBe('test');
+ expect(api.uploads[0].body).toContain('name="file"');
+ expect(api.uploads[0].body).toContain('filename="morning-loop.fit"');
+ expect(api.uploads[0].body).toContain('fit-bytes-morning');
+ expect(api.uploads[0].body).not.toContain('name="force"');
+ expect(api.activityFetches()).toBe(2);
+
+ await chooseFit(page);
+ await expect.poll(() => api.uploads.length).toBe(2);
+ await expect(page.getByRole('status')).toHaveText(IMPORTED);
+ expect(api.uploads[1].csrf).toBe('test');
+ expect(api.uploads[1].body).toContain('filename="morning-loop.fit"');
+ expect(api.uploads[1].body).not.toContain('name="force"');
+ expect(api.activityFetches()).toBe(3);
+});
+
+test('a probable match can be imported anyway @smoke', async ({page}) => {
+ const api = await stubApp(page, (_request, index) => {
+  if (index === 0) return {status: 200, json: {status: 'duplicate', reason: 'probable', activity: {name: RIDE, started_at: STARTED}}};
+  return {status: 201, json: {status: 'imported', activity: {name: RIDE, started_at: STARTED}}};
+ });
+ await openToday(page);
+ await chooseFit(page);
+
+ await expect(page.getByRole('status')).toHaveText(PROBABLE);
+ await expect(page.getByRole('alert')).toHaveCount(0);
+ await expect(page.getByRole('heading', {name: /Synced Activities/})).toHaveCount(0);
+ expect(api.uploads).toHaveLength(1);
+ expect(api.uploads[0].body).not.toContain('name="force"');
+ expect(api.activityFetches()).toBe(1);
+ const anyway = page.getByRole('button', {name: IMPORT_ANYWAY});
+ await expect(anyway).toBeEnabled();
+
+ await anyway.click();
+ await expect.poll(() => api.uploads.length).toBe(2);
+ await expect(page.getByRole('status')).toHaveText(IMPORTED);
+ await expect(anyway).toHaveCount(0);
+ await expect(page.getByRole('heading', {name: 'Synced Activities (1)'})).toBeVisible();
+ expect(api.uploads[1].csrf).toBe('test');
+ expect(api.uploads[1].body).toContain('filename="morning-loop.fit"');
+ expect(api.uploads[1].body).toContain('fit-bytes-morning');
+ expect(api.uploads[1].body).toMatch(/name="force"\r\n\r\ntrue/);
+ expect(api.activityFetches()).toBe(2);
+});
+
+test('an exact file match says the file was already imported and offers no override', async ({page}) => {
+ const api = await stubApp(page, () => ({status: 200, json: {status: 'duplicate', reason: 'same_file', activity: {name: RIDE, started_at: STARTED}}}));
+ await openToday(page);
+ await chooseFit(page);
+ await expect(page.getByRole('status')).toHaveText(SAME_FILE);
+ await expect(page.getByRole('button', {name: IMPORT_ANYWAY})).toHaveCount(0);
+ await expect(page.getByRole('heading', {name: /Synced Activities/})).toHaveCount(0);
+ expect(api.uploads).toHaveLength(1);
+ expect(api.uploads[0].body).not.toContain('name="force"');
+ expect(api.activityFetches()).toBe(1);
+});
+
+test('a refused upload shows the server reason and keeps the rider signed in', async ({page}) => {
+ const api = await stubApp(page, () => ({status: 403, json: {detail: CONSENT}}));
+ await openToday(page);
+ await chooseFit(page);
+
+ await expect(page.getByRole('alert')).toHaveText(CONSENT);
+ await expect(page.getByRole('status')).toHaveCount(0);
+ await expect(page.getByRole('button', {name: 'Upload FIT file'})).toBeEnabled();
+ await expect(page.getByRole('button', {name: IMPORT_ANYWAY})).toHaveCount(0);
+ await expect(page.getByText('Signed in as')).toBeVisible();
+ await expect(page.getByRole('heading', {name: /Synced Activities/})).toHaveCount(0);
+ expect(api.uploads).toHaveLength(1);
+ expect(api.uploads[0].body).toContain('filename="morning-loop.fit"');
+ expect(api.activityFetches()).toBe(1);
+});
+
+test('the health data policy says an uploaded ride keeps a summary and not the GPS track', async ({page}) => {
+ await page.goto(baseURL + '/health-data-privacy/');
+ await expect(page.getByRole('heading', {name: 'Where it comes from'})).toBeVisible();
+ await expect(page.getByText('From you (profile, workouts, and rides you upload as .FIT files) and, if you connect it, from Strava. From an uploaded ride we keep the same summary as a Strava import, never the GPS track.')).toBeVisible();
+});
