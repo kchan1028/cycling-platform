@@ -15,3 +15,7 @@ export function syncStrava() {
 export function disconnectStrava() {
  return apiFetch(API_BASE + '/strava/disconnect/', {method: 'POST'}).then(r => r.json());
 }
+
+export function importStravaHistoryPage(): Promise<{done: boolean; scanned: number; imported: number}> {
+ return apiFetch(API_BASE + '/strava/history/', {method:'POST'}).then(response => response.json());
+}

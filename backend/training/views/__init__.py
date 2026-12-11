@@ -31,10 +31,12 @@ from training.services.fit_import import ConsentRequired, FitImportError, import
 from training.services.gamification import training_progress
 from training.services.interval_analysis import IntervalAnalysisError, compare_fit, compare_strava
 from training.services.strava import (
+    StravaHistoryError,
     StravaStreamError,
     deauthorize,
     exchange_code_for_token,
     get_strava_auth_url,
+    import_history_page,
     purge_strava_data,
     sync_athlete_activities,
 )
@@ -282,6 +284,16 @@ def upload_fit(request):
     # reason: 'same_file' can't be overridden; 'probable' can be, with force.
     return Response({'status':'duplicate','reason':outcome,'activity':ActivitySerializer(activity).data},status=200)
 
+STRAVA_HISTORY_SESSION_KEY = 'strava_history'
+
+
+def _strava_history_checkpoint(request, athlete):
+    checkpoint = request.session.get(STRAVA_HISTORY_SESSION_KEY)
+    if checkpoint and checkpoint['athlete_id'] == athlete.pk and checkpoint['strava_id'] == athlete.strava_athlete_id:
+        return checkpoint
+    return None
+
+
 @api_view(['GET'])
 def strava_status(request):
     athlete = current_athlete(request)
@@ -290,6 +302,7 @@ def strava_status(request):
     connected = bool(athlete.strava_access_token)
     return Response({
         'connected': connected,
+        'history_pending': connected and _strava_history_checkpoint(request, athlete) is not None,
         'athlete_id': athlete.id,
         'strava_athlete_id': athlete.strava_athlete_id,
         'token_expires_at': athlete.strava_token_expires_at,
@@ -366,11 +379,41 @@ def strava_sync(request):
     return Response(result)
 
 @api_view(['POST'])
+def strava_history(request):
+    athlete = current_athlete(request)
+    if not athlete.strava_access_token:
+        return Response({'detail': 'Connect Strava before importing history.'}, status=409)
+    if not athlete.has_health_consent:
+        return Response(HEALTH_CONSENT_REQUIRED, status=403)
+    checkpoint = _strava_history_checkpoint(request, athlete) or {
+        'athlete_id': athlete.pk, 'strava_id': athlete.strava_athlete_id,
+        'before': int(time.time()) + 1, 'page': 1, 'scanned': 0, 'imported': 0,
+    }
+    try:
+        result = import_history_page(athlete, checkpoint['page'], checkpoint['before'])
+    except StravaHistoryError as exc:
+        return Response({'detail': str(exc)}, status=exc.status_code)
+
+    checkpoint['scanned'] += result['synced']
+    checkpoint['imported'] += result['new']
+    # Strava can return a short, nonempty page before the history is exhausted.
+    done = result['synced'] == 0
+    if done:
+        request.session.pop(STRAVA_HISTORY_SESSION_KEY, None)
+    else:
+        checkpoint['page'] += 1
+        request.session[STRAVA_HISTORY_SESSION_KEY] = checkpoint
+
+    return Response({'done': done, 'scanned': checkpoint['scanned'], 'imported': checkpoint['imported']})
+
+
+@api_view(['POST'])
 def strava_disconnect(request):
     # Revokes the grant on Strava's side too, and removes imported Strava data.
     athlete = current_athlete(request)
     deauthorize(athlete)
     purge_strava_data(athlete)
+    request.session.pop(STRAVA_HISTORY_SESSION_KEY, None)
     return Response({'status': 'disconnected'})
 
 @api_view(['GET'])

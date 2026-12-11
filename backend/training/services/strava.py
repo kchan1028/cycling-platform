@@ -51,37 +51,37 @@ def ensure_valid_token(athlete):
     if not athlete.strava_access_token:
         return None
 
-    now = django_timezone.now()
-    if athlete.strava_token_expires_at and athlete.strava_token_expires_at > now:
+    if athlete.strava_token_expires_at is None or athlete.strava_token_expires_at > django_timezone.now():
         return athlete.strava_access_token
 
     client_id = getattr(settings, 'STRAVA_CLIENT_ID', '')
     client_secret = getattr(settings, 'STRAVA_CLIENT_SECRET', '')
-
     if not client_id or not client_secret or athlete.strava_refresh_token == 'mock_refresh_token_xyz789':
-        return athlete.strava_access_token
+        return None
 
-    url = "https://www.strava.com/oauth/token"
-    payload = {
-        'client_id': client_id,
-        'client_secret': client_secret,
-        'refresh_token': athlete.strava_refresh_token,
-        'grant_type': 'refresh_token'
-    }
-    try:
-        response = requests.post(url, data=payload, timeout=10)
-        response.raise_for_status()
-        data = response.json()
+    with transaction.atomic():
+        locked = Athlete.objects.select_for_update().filter(pk=athlete.pk).first()
+        if not locked or not locked.strava_access_token or locked.strava_athlete_id != athlete.strava_athlete_id:
+            return None
+        if locked.strava_token_expires_at and locked.strava_token_expires_at > django_timezone.now():
+            return locked.strava_access_token
 
-        athlete.strava_access_token = data.get('access_token')
-        athlete.strava_refresh_token = data.get('refresh_token', athlete.strava_refresh_token)
-        expires_at = data.get('expires_at')
-        if expires_at:
-            athlete.strava_token_expires_at = datetime.fromtimestamp(expires_at, tz=timezone.utc)
-        athlete.save()
-        return athlete.strava_access_token
-    except Exception:
-        return athlete.strava_access_token
+        try:
+            response = requests.post('https://www.strava.com/oauth/token', data={
+                'client_id': client_id,
+                'client_secret': client_secret,
+                'grant_type': 'refresh_token',
+                'refresh_token': locked.strava_refresh_token,
+            }, timeout=10)
+            response.raise_for_status()
+            data = response.json()
+            locked.strava_access_token = data['access_token']
+            locked.strava_refresh_token = data['refresh_token']
+            locked.strava_token_expires_at = datetime.fromtimestamp(data['expires_at'], tz=timezone.utc)
+        except (requests.RequestException, KeyError, TypeError, ValueError, OverflowError, OSError):
+            return None
+        locked.save(update_fields=['strava_access_token', 'strava_refresh_token', 'strava_token_expires_at'])
+        return locked.strava_access_token
 
 
 class StravaStreamError(ValueError):
@@ -193,6 +193,47 @@ def sync_athlete_activities(athlete, per_page=30):
     return _save_synced_activities(athlete, response.json())
 
 
+HISTORY_PAGE_SIZE = 200
+
+
+class StravaHistoryError(ValueError):
+    def __init__(self, message, status_code):
+        super().__init__(message)
+        self.status_code = status_code
+
+
+def import_history_page(athlete, page, before):
+    if athlete.strava_access_token == 'mock_access_token_abc123':
+        raise StravaHistoryError('Connect a Strava account to import its history.', 409)
+    token = ensure_valid_token(athlete)
+    if not token:
+        raise StravaHistoryError('Reconnect Strava before resuming your history import.', 409)
+    try:
+        response = requests.get(
+            'https://www.strava.com/api/v3/athlete/activities',
+            params={'per_page': HISTORY_PAGE_SIZE, 'page': page, 'before': before},
+            headers={'Authorization': f'Bearer {token}'},
+            timeout=15,
+        )
+        if response.status_code == 429:
+            raise StravaHistoryError('Strava is rate-limiting requests. Wait before resuming your history import.', 429)
+        if response.status_code in (401, 403):
+            raise StravaHistoryError('Strava refused access. Reconnect Strava before resuming.', 409)
+        response.raise_for_status()
+        activities = response.json()
+    except StravaHistoryError:
+        raise
+    except (requests.RequestException, ValueError) as exc:
+        raise StravaHistoryError('Could not load history from Strava. Resume to retry this page.', 502) from exc
+
+    if not isinstance(activities, list) or not all(isinstance(item, dict) for item in activities):
+        raise StravaHistoryError('Strava returned an unreadable activity list. Resume to retry this page.', 502)
+    result = _save_synced_activities(athlete, activities)
+    if result['status'] == 'error':
+        raise StravaHistoryError(result['message'], 409)
+    return result
+
+
 @transaction.atomic
 def _save_synced_activities(athlete, activities_data):
     locked = Athlete.objects.select_for_update().filter(pk=athlete.pk).first()
@@ -212,15 +253,25 @@ def _save_synced_activities(athlete, activities_data):
         if not start_date_str:
             continue
 
-        started_at = datetime.fromisoformat(start_date_str.replace('Z', '+00:00'))
+        try:
+            started_at = datetime.fromisoformat(start_date_str.replace('Z', '+00:00'))
+        except (AttributeError, ValueError):
+            continue
+        if django_timezone.is_naive(started_at):
+            continue
         sport_type = str(act.get('sport_type') or act.get('type') or 'Ride')[:32]
         existing = athlete.activities.filter(strava_id=strava_id).first()
         wahoo_copy = None if existing else nearby_ride(
             athlete.activities.filter(source='wahoo'), started_at, sport_type,
         )
-        name = act.get('name') or f"Strava Ride #{strava_id}"
-        duration = act.get('moving_time', act.get('elapsed_time', 0))
-        distance_km = round(act.get('distance', 0) / 1000.0, 2)
+        if not existing and not wahoo_copy and nearby_ride(
+                athlete.activities.filter(source='fit'), started_at, sport_type):
+            continue
+        name = (act.get('name') or f"Strava Ride #{strava_id}")[:255]
+        duration = act.get('moving_time')
+        if duration is None:
+            duration = act.get('elapsed_time') or 0
+        distance_km = round((act.get('distance') or 0) / 1000.0, 2)
         avg_power = act.get('average_watts')
         norm_power = act.get('weighted_average_watts')
         avg_hr = act.get('average_heartrate')
@@ -274,10 +325,12 @@ def deauthorize(athlete):
         pass
 
 
+@transaction.atomic
 def purge_strava_data(athlete):
     """Removes the Strava link and everything imported through it: tokens,
     zones and Strava-sourced activities (Strava API Agreement: data obtained
     through the API is deleted when the athlete revokes access)."""
+    Athlete.objects.select_for_update().get(pk=athlete.pk)
     athlete.activities.filter(source='strava').delete()
     athlete.strava_access_token = None
     athlete.strava_refresh_token = None
