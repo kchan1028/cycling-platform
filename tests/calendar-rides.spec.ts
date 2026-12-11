@@ -371,11 +371,25 @@ test('searches workout presets by name and type before loading one @smoke', asyn
  const presets = dialog.getByRole('combobox', {name: 'Workout preset', exact: true});
 
  await expect(presets.getByRole('option')).toHaveCount(3);
+ await expect(dialog.getByRole('status')).toHaveText('');
+ await expect(presets.getByRole('option', {name: 'Long Endurance (Endurance - 90m @ 65%)'})).toHaveCount(1);
+ await expect(presets.getByRole('option', {name: 'Hill Repeats (VO2 - 45m @ 112%)'})).toHaveCount(1);
+
  await search.fill('  VO2 hill  ');
  await expect(dialog.getByRole('status')).toHaveText('1 matching preset');
+ await expect(presets.getByRole('option')).toHaveCount(2);
+ await expect(presets.getByRole('option', {name: 'Hill Repeats (VO2 - 45m @ 112%)'})).toHaveCount(1);
+ await expect(presets.getByRole('option', {name: 'Long Endurance (Endurance - 90m @ 65%)'})).toHaveCount(0);
  await presets.selectOption('87');
  await expect(dialog.getByLabel('Workout Title')).toHaveValue('Hill Repeats');
  await expect(dialog.getByLabel('Coach notes (optional)')).toHaveValue('Ride seated.');
+ await expect(dialog.getByLabel('Workout Category')).toHaveValue('VO2');
+
+ // Each word has to match. A name from one preset and a type from the other matches nothing.
+ await search.fill('endurance vo2');
+ await expect(dialog.getByRole('status')).toHaveText('No matching presets');
+ await expect(presets).toBeDisabled();
+ await expect(presets.getByRole('option')).toHaveCount(1);
 
  await search.fill('nonexistent');
  await expect(dialog.getByRole('status')).toHaveText('No matching presets');
@@ -384,5 +398,17 @@ test('searches workout presets by name and type before loading one @smoke', asyn
  await dialog.getByRole('button', {name: 'Close'}).click();
  await page.getByRole('button', {name: 'Schedule Workout'}).click();
  await expect(search).toHaveValue('');
+ await expect(dialog.getByRole('status')).toHaveText('');
  await expect(presets.getByRole('option')).toHaveCount(3);
+
+ await search.fill('   ');
+ await expect(dialog.getByRole('status')).toHaveText('');
+ await expect(presets).toBeEnabled();
+ await expect(presets.getByRole('option')).toHaveCount(3);
+
+ await search.fill('e');
+ await expect(dialog.getByRole('status')).toHaveText('2 matching presets');
+ await expect(presets).toBeEnabled();
+ await expect(presets.getByRole('option', {name: 'Long Endurance (Endurance - 90m @ 65%)'})).toHaveCount(1);
+ await expect(presets.getByRole('option', {name: 'Hill Repeats (VO2 - 45m @ 112%)'})).toHaveCount(1);
 });
