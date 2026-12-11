@@ -64,6 +64,8 @@ export interface DevicePlatform {
  help: string;
  ready: boolean;
  issues: ExportIssue[];
+ connected?: boolean; // sync platforms only
+ sent?: boolean;      // garmin: this workout is already on the rider's Garmin calendar
 }
 export interface WorkoutDeviceInfo {
  status: 'ready' | 'needs_details' | 'not_applicable';

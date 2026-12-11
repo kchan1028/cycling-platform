@@ -1,7 +1,7 @@
-import type {CanonicalStructure, ExportIssue, WorkoutDeviceInfo} from '../types/types';
+import type {CanonicalStructure, DevicePlatform, ExportIssue, WorkoutDeviceInfo} from '../types/types';
 import React, {useEffect, useState} from 'react';
-import {AlertTriangle, CheckCircle2, Download, Info, Pencil} from 'lucide-react';
-import {downloadWorkoutFile, getWorkoutDevice} from '../api/deviceExport';
+import {AlertTriangle, CheckCircle2, Download, Info, Link2, Pencil, Send} from 'lucide-react';
+import {connectGarmin, disconnectGarmin, downloadWorkoutFile, getWorkoutDevice, sendWorkoutToGarmin} from '../api/deviceExport';
 import WorkoutStepChart from './workout/WorkoutStepChart';
 
 function Issues({issues, severity}: {issues: ExportIssue[]; severity: ExportIssue['severity']}) {
@@ -32,6 +32,8 @@ export default function BikeComputerPanel({workoutId, onEdit}: {workoutId: numbe
   getWorkoutDevice(workoutId).then(setInfo).catch(err => setError(err.message));
  }, [workoutId]);
 
+ const reload = () => getWorkoutDevice(workoutId).then(setInfo).catch(err => setError(err.message));
+
  if (error) return <p role="alert" style={{color:'#ff9090', fontSize:'13px'}}>{error}</p>;
  if (!info) return <p role="status" style={{color:'#828d9d', fontSize:'13px'}}>Checking workout structure…</p>;
  if (info.status === 'not_applicable') return null;
@@ -40,9 +42,54 @@ export default function BikeComputerPanel({workoutId, onEdit}: {workoutId: numbe
   setBusy(format); setMessage('');
   try {
    await downloadWorkoutFile(workoutId, format);
-   setMessage(`${label.replace('Download ', '')} file downloaded to this computer. It has not been sent to Garmin, Wahoo or any account.`);
+   setMessage(`${label.replace('Download ', '')} file downloaded to this computer. Downloading doesn’t send it to Garmin, Wahoo or any account.`);
   } catch (err) { setMessage(err.message); }
   finally { setBusy(''); }
+ };
+
+ const startGarminConnect = async () => {
+  setBusy('garmin'); setMessage('');
+  try { window.location.href = (await connectGarmin(window.location.pathname)).auth_url; }
+  catch (err) { setMessage(err.message); setBusy(''); }
+ };
+
+ const sendToGarmin = async () => {
+  setBusy('garmin'); setMessage('');
+  try {
+   const result = await sendWorkoutToGarmin(workoutId);
+   setMessage(`Sent to your Garmin Connect calendar for ${result.scheduled_date}. Your watch or Edge gets it on its next sync.`);
+   await reload();
+  } catch (err) { setMessage(err.message); await reload(); }
+  finally { setBusy(''); }
+ };
+
+ const garminDisconnect = async () => {
+  if (!window.confirm('Disconnect Garmin? Workouts already on your Garmin calendar stay there.')) return;
+  setBusy('garmin'); setMessage('');
+  try { await disconnectGarmin(); setMessage('Garmin disconnected.'); await reload(); }
+  catch (err) { setMessage(err.message); }
+  finally { setBusy(''); }
+ };
+
+ const syncButton = (platform: DevicePlatform) => {
+  if (!platform.connected) {
+   return (
+    <button disabled={!!busy} onClick={startGarminConnect} style={buttonStyle(true)}>
+     <Link2 size={16}/> {busy === platform.key ? 'Opening Garmin…' : 'Connect Garmin'}
+    </button>
+   );
+  }
+  return (
+   <div style={{display:'flex', alignItems:'center', gap:'12px', flexWrap:'wrap'}}>
+    <button disabled={!platform.ready || !!busy} onClick={sendToGarmin} style={buttonStyle(platform.ready)}>
+     <Send size={16}/> {busy === platform.key ? 'Sending…' : platform.sent ? 'Send to Garmin again' : platform.label}
+    </button>
+    <button type="button" disabled={!!busy} onClick={garminDisconnect}
+     style={{background:'transparent', border:'none', color:'#828d9d', fontSize:'12px', cursor:'pointer', textDecoration:'underline', padding:0}}>
+     Disconnect Garmin
+    </button>
+   </div>
+  );
  };
 
  return (
@@ -65,9 +112,11 @@ export default function BikeComputerPanel({workoutId, onEdit}: {workoutId: numbe
 
    {info.platforms.map(platform => (
     <div key={platform.key} style={{marginTop:'12px'}}>
-     <button disabled={!platform.ready || !!busy} onClick={() => download(platform.key, platform.label)} style={buttonStyle(platform.ready)}>
-      <Download size={16}/> {busy === platform.key ? 'Generating…' : platform.label}
-     </button>
+     {platform.kind === 'sync' ? syncButton(platform) : (
+      <button disabled={!platform.ready || !!busy} onClick={() => download(platform.key, platform.label)} style={buttonStyle(platform.ready)}>
+       <Download size={16}/> {busy === platform.key ? 'Generating…' : platform.label}
+      </button>
+     )}
      {info.status === 'ready' && <Issues issues={platform.issues} severity="blocking"/>}
      <Issues issues={platform.issues} severity="warning"/>
      <p style={{color:'#828d9d', fontSize:'12px', margin:'6px 0 0', lineHeight:1.5}}>{platform.help}</p>
@@ -98,7 +147,7 @@ export default function BikeComputerPanel({workoutId, onEdit}: {workoutId: numbe
    {info.unavailable.length > 0 && (
     <p style={{color:'#5f6b7c', fontSize:'11px', margin:'10px 0 0', display:'flex', gap:'6px', lineHeight:1.5}}>
      <Info size={13} style={{flexShrink:0, marginTop:'2px'}}/>
-     Sending directly to Garmin Connect or Wahoo isn’t available yet; downloading a file never sends it to an account.
+     Sending directly to {info.unavailable.map(p => p.label.replace('Send to ', '')).join(' or ')} isn’t available yet; downloading a file never sends it to an account.
     </p>
    )}
   </section>

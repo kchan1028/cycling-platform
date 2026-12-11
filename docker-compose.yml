@@ -38,6 +38,9 @@ services:
       - STRAVA_CLIENT_SECRET=${STRAVA_CLIENT_SECRET:-}
       - STRAVA_WEBHOOK_VERIFY_TOKEN=${STRAVA_WEBHOOK_VERIFY_TOKEN:-}
       - STRAVA_REDIRECT_URI=http://localhost:8000/api/strava/callback/
+      - GARMIN_CLIENT_ID=${GARMIN_CLIENT_ID:-}
+      - GARMIN_CLIENT_SECRET=${GARMIN_CLIENT_SECRET:-}
+      - GARMIN_REDIRECT_URI=http://localhost:8000/api/garmin/callback/
     command: sh -c "python manage.py migrate && python manage.py createcachetable && python manage.py runserver 0.0.0.0:8000"
 
 volumes:

@@ -2,10 +2,10 @@
 from this table instead of scattering platform conditionals, and a platform is
 only offered when `available` is True.
 
-Garmin Training API and Wahoo Cloud API both require developer-program
-approval we don't have yet, so direct sync is off. Flip `available` (and add the
-OAuth connection + adapter) once approved; the canonical workout from
-training.services.workout_structure is the adapter input either way.
+Garmin (Training API) is offered once its credentials are configured; see
+training.services.garmin. Wahoo Cloud API still needs developer-program
+approval, so it stays off. The canonical workout from
+training.services.workout_structure is every adapter's input.
 """
 
 PLATFORMS = {
@@ -23,12 +23,13 @@ PLATFORMS = {
     'garmin': {
         'label': 'Send to Garmin Connect',
         'kind': 'sync',
-        'available': False,
+        'available': None,              # when GARMIN_CLIENT_ID/SECRET are set
         'structured_workout': True,
         'full_training_plan': True,
         'scheduled_date': True,
         'direct_sync': True,
-        'help': 'Requires Garmin Connect Developer Program (Training API) approval.',
+        'help': ('Adds the workout to your Garmin Connect calendar on its date. Your watch or Edge gets it '
+                 'on its next sync.'),
     },
     'wahoo': {
         'label': 'Send to Wahoo',
@@ -43,5 +44,16 @@ PLATFORMS = {
 }
 
 
+def _is_available(key, spec):
+    if spec['available'] is None:
+        from training.services.garmin import is_configured
+        return is_configured()
+    return spec['available']
+
+
 def available_platforms():
-    return [{'key': key, **spec} for key, spec in PLATFORMS.items() if spec['available']]
+    return [{'key': key, **spec, 'available': True} for key, spec in PLATFORMS.items() if _is_available(key, spec)]
+
+
+def unavailable_platforms():
+    return [{'key': key, **spec, 'available': False} for key, spec in PLATFORMS.items() if not _is_available(key, spec)]

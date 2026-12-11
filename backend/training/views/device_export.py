@@ -10,10 +10,13 @@ from rest_framework.response import Response
 
 from training.auth import current_athlete
 from training.models import Workout, WorkoutTemplateGroup
-from training.services.device_capabilities import PLATFORMS, available_platforms
+from training.services import garmin
+from training.services.device_capabilities import available_platforms, unavailable_platforms
 from training.services.exporters import EXPORTERS, blocking
 from training.services.workout_structure import normalize_plan_item, normalize_workout
 
+# Readiness checks: every download format plus the direct-sync targets.
+CHECKS = {**{key: exporter.check for key, exporter in EXPORTERS.items()}, 'garmin': garmin.check}
 MAX_RANGE_DAYS = 62
 DAY_NAMES = ['mon', 'tue', 'wed', 'thu', 'fri', 'sat', 'sun']
 TRAINER_FILES = {'zwo': 'Download .ZWO', 'erg': 'Download .ERG'}
@@ -33,7 +36,7 @@ def _slug(text):
 def _format_issues(normalized, key, athlete):
     issues = list(normalized['issues'])
     if normalized['status'] == 'ready':
-        issues += EXPORTERS[key].check(normalized['workout'], athlete)
+        issues += CHECKS[key](normalized['workout'], athlete)
     return issues
 
 
@@ -49,8 +52,7 @@ def _readiness(normalized, athlete):
         trainer_files.append({'key': key, 'label': label, 'issues': issues,
                               'ready': normalized['status'] == 'ready' and not blocking(issues)})
     return {**normalized, 'platforms': platforms, 'trainer_files': trainer_files,
-            'unavailable': [{'key': k, 'label': v['label'], 'help': v['help']}
-                            for k, v in PLATFORMS.items() if not v['available']]}
+            'unavailable': [{'key': p['key'], 'label': p['label'], 'help': p['help']} for p in unavailable_platforms()]}
 
 
 @api_view(['GET'])
@@ -60,7 +62,11 @@ def workout_device(request, workout_id):
         return Response({'detail': 'Workout not found'}, status=404)
     athlete = workout.athlete
     ftp = athlete.ftp if athlete.performance_data_confirmed else None
-    return Response({**_readiness(normalize_workout(workout), athlete), 'ftp': ftp})
+    readiness = _readiness(normalize_workout(workout), athlete)
+    for platform in readiness['platforms']:
+        if platform['key'] == 'garmin':
+            platform.update(connected=garmin.is_connected(athlete), sent=bool(workout.garmin_schedule_id))
+    return Response({**readiness, 'ftp': ftp})
 
 
 def export_response(workout, fmt):

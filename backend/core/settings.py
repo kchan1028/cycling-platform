@@ -81,6 +81,11 @@ STRAVA_WEBHOOK_VERIFY_TOKEN = os.environ.get('STRAVA_WEBHOOK_VERIFY_TOKEN', '')
 # The push subscription id Strava returned; webhook events for any other id are ignored.
 STRAVA_WEBHOOK_SUBSCRIPTION_ID = os.environ.get('STRAVA_WEBHOOK_SUBSCRIPTION_ID', '')
 
+# Garmin Connect Developer Program (Training API). Off until these are set.
+GARMIN_CLIENT_ID = os.environ.get('GARMIN_CLIENT_ID', '')
+GARMIN_CLIENT_SECRET = os.environ.get('GARMIN_CLIENT_SECRET', '')
+GARMIN_REDIRECT_URI = os.environ.get('GARMIN_REDIRECT_URI', 'http://localhost:8000/api/garmin/callback/')
+
 # Email sign-in first; ModelBackend keeps username sign-in for accounts that
 # predate it and haven't added an email yet (see training.auth.EmailBackend).
 AUTHENTICATION_BACKENDS = ['training.auth.EmailBackend', 'django.contrib.auth.backends.ModelBackend']

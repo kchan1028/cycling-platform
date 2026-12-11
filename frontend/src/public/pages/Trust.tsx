@@ -36,13 +36,14 @@ export function AboutPage() {
     <li>Every ride is built from structured steps — durations and targets, with real repeat blocks.</li>
     <li>Plans arrange those workouts over weeks and apply them to a calendar.</li>
     <li>Workouts download as FIT workout files for bike computers, or .ZWO / .ERG for trainer apps.</li>
+    <li>If you connect Garmin, a workout can go straight to your Garmin Connect calendar and sync to your watch or Edge.</li>
     <li>Coaches author plans once and assign them to athletes as drafts before publishing.</li>
     <li>Rides imported from Strava sit next to the plan, with load, zones and trends.</li>
     <li>The public tools and guides are free with no subscription, and accounts are planned to be free as well.</li>
    </ul>
    <h2>What it doesn’t do (yet)</h2>
    <ul>
-    <li>No direct sync to Garmin Connect or Wahoo — those need developer-programme approval.</li>
+    <li>No direct sync to Wahoo, which needs developer-programme approval, and no ride import from Garmin (rides come in through Strava).</li>
     <li>No running workouts with pace targets.</li>
     <li>It doesn’t diagnose, treat or give medical advice, and it doesn’t promise performance gains.</li>
    </ul>
@@ -127,6 +128,19 @@ export function PrivacyPage() {
     activity imported from Strava. Activities you delete on Strava are deleted here too. Strava’s own privacy policy covers data on Strava.
    </p>
 
+   <h2>Garmin Connect</h2>
+   <p>
+    Connecting Garmin is optional. If you connect it, we can send a workout you choose to your Garmin Connect calendar, and from there it
+    syncs to your watch or bike computer. Garmin receives the workout’s name, steps, durations and targets (power in watts, worked out from the FTP
+    you confirmed, heart rate or cadence) and the date it’s scheduled for. We store your Garmin user ID, the access and refresh tokens Garmin
+    issues (encrypted), and the ID of each workout we sent, so sending it again replaces the old copy. We don’t read activities or health data
+    from Garmin.
+   </p>
+   <p>
+    When you disconnect Garmin or delete your account, we end our access on Garmin’s side and delete the tokens and IDs. Workouts already on
+    your Garmin calendar stay there until you remove them in Garmin Connect. Garmin’s own privacy policy covers data on Garmin.
+   </p>
+
    <h2>Who can see your data</h2>
    <ul>
     <li><strong>Coaches:</strong> a coach can invite you by your email address. Until you accept, the coach sees only your display name and that the invitation is pending. Once you accept, the coach can see your profile, calendar, workouts and generated weekly plans (including the training analysis behind them), and can place draft workouts on your calendar. Removing a coach ends their access. Coaches never see your email, password or Strava tokens.</li>
@@ -141,6 +155,7 @@ export function PrivacyPage() {
     <li>Our <strong>application and website hosting providers</strong> run the server and deliver the pages.</li>
     <li>Our <strong>email provider</strong> sends account emails (confirmation, password reset, retention notices).</li>
     <li><strong>Strava</strong>, only if you connect it.</li>
+    <li><strong>Garmin</strong>, only if you connect it, and only for workouts you send.</li>
     {GA_ENABLED && <li><strong>Google Analytics</strong> measures visits to the public pages.</li>}
     {ADS_ENABLED && <li><strong>Google AdSense</strong> serves ads on public pages (see “Advertising”).</li>}
    </ul>
@@ -196,7 +211,7 @@ export function PrivacyPage() {
 
    <h2>Security</h2>
    <p>
-    Connections use HTTPS, passwords are hashed, Strava tokens are encrypted, and sign-in attempts are rate-limited. If a breach affects your
+    Connections use HTTPS, passwords are hashed, Strava and Garmin tokens are encrypted, and sign-in attempts are rate-limited. If a breach affects your
     data, we’ll notify you and the relevant regulators as the law requires.
    </p>
 
@@ -204,7 +219,7 @@ export function PrivacyPage() {
    <ul>
     <li><strong>Access and portability:</strong> download everything we store about you under Privacy &amp; data in My profile.</li>
     <li><strong>Correction:</strong> edit your profile and training data in the app.</li>
-    <li><strong>Deletion:</strong> delete your account in My profile. It’s removed immediately, and our access to Strava is revoked.</li>
+    <li><strong>Deletion:</strong> delete your account in My profile. It’s removed immediately, and our access to Strava and Garmin is revoked.</li>
     <li><strong>Withdraw consent:</strong> in My profile, at any time.</li>
     <li><strong>Objection and restriction:</strong> contact us.</li>
    </ul>

@@ -26,6 +26,8 @@ Configure the following environment variables in `.env` or Docker environment to
 - `STRAVA_CLIENT_SECRET`: Your Strava Application Client Secret
 - `STRAVA_REDIRECT_URI`: OAuth callback URL (default: `http://localhost:8000/api/strava/callback/`)
 - `STRAVA_WEBHOOK_VERIFY_TOKEN`: Verification token for Strava webhooks
+- `GARMIN_CLIENT_ID` / `GARMIN_CLIENT_SECRET`: Garmin Connect Developer Program consumer key and secret. "Send to Garmin Connect" stays hidden until both are set.
+- `GARMIN_REDIRECT_URI`: Garmin OAuth callback, registered in the Garmin developer portal (default: `http://localhost:8000/api/garmin/callback/`; production: `https://getsurgeiq.com/api/garmin/callback/` or your API host)
 
 ### API Endpoints
 - `GET /api/strava/status/`: Get Strava connection status for the athlete
