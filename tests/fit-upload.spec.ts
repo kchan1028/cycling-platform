@@ -196,7 +196,7 @@ test('an uploaded .FIT ride is posted once, shown on Today, and can be chosen ag
  expect(api.uploads[0].body).toContain('filename="morning-loop.fit"');
  expect(api.uploads[0].body).toContain('fit-bytes-morning');
  expect(api.uploads[0].body).not.toContain('name="force"');
- expect(api.activityFetches()).toBe(2);
+ await expect.poll(() => api.activityFetches()).toBe(2);
 
  await chooseFit(page);
  await expect.poll(() => api.uploads.length).toBe(2);
@@ -205,7 +205,7 @@ test('an uploaded .FIT ride is posted once, shown on Today, and can be chosen ag
  expect(api.uploads[1]).toMatchObject({method: 'POST', path: '/api/fit/upload/'});
  expect(api.uploads[1].body).toContain('filename="morning-loop.fit"');
  expect(api.uploads[1].body).not.toContain('name="force"');
- expect(api.activityFetches()).toBe(3);
+ await expect.poll(() => api.activityFetches()).toBe(3);
 });
 
 test('a probable match can be imported anyway @smoke', async ({page}) => {
@@ -236,7 +236,7 @@ test('a probable match can be imported anyway @smoke', async ({page}) => {
  expect(api.uploads[1].body).toContain('fit-bytes-morning');
  // The force field is exactly "true": the part ends right after it.
  expect(api.uploads[1].body).toMatch(/name="force"\r\n\r\ntrue\r\n--/);
- expect(api.activityFetches()).toBe(2);
+ await expect.poll(() => api.activityFetches()).toBe(2);
 });
 
 test('an exact file match says the file was already imported and offers no override', async ({page}) => {
