@@ -1,0 +1,11 @@
+# SurgeIQ Lab feature inventory
+
+SurgeIQ Lab has the core tools to generate a cycling week, import rides, send structured workouts, and publish plans to an athlete. The gaps below follow the [product requirements](PRODUCT.md#competitive-product-gaps). See the [roadmap](ROADMAP.md) for the proposed order.
+
+| Area | Implemented on main | Proposed gap |
+| --- | --- | --- |
+| [Planning](PRODUCT.md#riders-can-reconcile-the-week-they-planned-with-the-week-they-rode) | This Week generates and edits sessions from ride history. Calendar supports manual scheduling, searchable presets, and multi-week templates. Generated sessions can match completed rides. | Show manual and generated sessions together. Preview changes after missed or changed rides. Carry season goals into weekly targets. |
+| [Ride analysis and devices](PRODUCT.md#riders-can-see-how-they-executed-a-workout-and-where-it-was-sent) | Strava and summary-level FIT ride import, load and performance trends, FIT/ZWO/ERG workout export, and direct Garmin workout send with edit and removal handling. | Correct planned-to-actual ride matches and compare interval execution where samples are available. Show provider send and retry status. Validate direct Wahoo workout sync and assess Garmin and Wahoo ride import. |
+| [Coaching](PRODUCT.md#coaches-can-review-a-roster-and-reuse-plans-without-losing-athlete-edits) | Coaches can view athletes, reuse training templates, assign draft sessions, and publish them to an athlete’s calendar. | Add roster-level adherence review, feedback on rides, and bulk plan assignment and updates with a publish preview. |
+
+The Wahoo development branch contains a workout-send adapter. Provider access and end-to-end delivery still need confirmation before Wahoo can be listed as available.

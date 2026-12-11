@@ -14,6 +14,28 @@ A structured-training web app for endurance cyclists and their coaches. Athletes
 - No running pace targets; strength sessions are scheduled with notes and RPE only.
 - Events and Challenges are disabled.
 
+## Competitive product gaps
+
+Help cyclists plan a week from recent rides, adjust it when their schedule changes, and get the next workout onto their bike computer. Coaches should be able to review the same information across their roster. The [feature inventory](FEATURE.md) records what exists today, and the [roadmap](ROADMAP.md) proposes an order for the work.
+
+### Riders can reconcile the week they planned with the week they rode
+
+This Week should show manually scheduled workouts alongside generated sessions and completed rides. If a ride runs long or an interval session gets missed, show the proposed changes and the reason for each one. Let the rider review changes before applying them and preserve completed sessions. For season planning, use a goal event to lay out training blocks and carry their targets into the weekly plan.
+
+TrainingPeaks and Intervals.icu both offer season periodization. [TrainingPeaks Annual Training Plan](https://help.trainingpeaks.com/hc/en-us/articles/224662768-Annual-Training-Plan-ATP-Methodologies) · [Intervals.icu planning](https://www.intervals.icu/features/plan/)
+
+### Riders can see how they executed a workout and where it was sent
+
+Link the completed ride to the scheduled session where the match is clear, and let the rider correct it. When the source provides samples, show planned versus actual interval duration and intensity alongside the relevant power, heart rate, or cadence. Give riders a visible send status for each connected device provider, including when an edit leaves the device copy out of date and when a retry is needed. Evaluate direct ride import from Garmin and Wahoo once provider access and duplicate handling are confirmed.
+
+Intervals.icu offers interval detection, configurable charts, and device integrations. TrainingPeaks documents workout sync capabilities by device. [Intervals.icu features](https://www.intervals.icu/pricing/) · [TrainingPeaks device compatibility](https://help.trainingpeaks.com/hc/en-us/articles/360001652912-Structured-Workout-Builder-Device-and-App-Compatibility)
+
+### Coaches can review a roster and reuse plans without losing athlete edits
+
+Show coaches which athletes completed, missed, or changed a planned session. Let coaches leave feedback on a ride, assign a reusable plan to several athletes, and preview who will receive an update before publishing. Preserve completed workouts and surface athlete-specific edits before a bulk update replaces them.
+
+TrainingPeaks supports shared dynamic plans and a plan marketplace. Intervals.icu supports bulk plan application and team coaching. [TrainingPeaks dynamic plans](https://help.trainingpeaks.com/hc/en-us/articles/204072414-Dynamic-Training-Plans) · [TrainingPeaks Coach Edition](https://www.trainingpeaks.com/get-started-coach/) · [Intervals.icu planning](https://www.intervals.icu/features/plan/)
+
 ## Public site purpose
 A genuinely useful training knowledge base and product site: accurate guides, interactive tools built on the product's own workout model, and honest product explanation. No SEO filler, no fabricated reviews/ratings/user counts, no claims of performance improvement or AdSense approval.
 
