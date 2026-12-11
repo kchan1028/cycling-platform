@@ -33,6 +33,7 @@ from training.views.workout_templates import (
     my_templates,
 )
 from training.views.coach import (
+    coach_roster,
     assign_training_plan,
     coach_templates,
     coached_athlete_workouts,
@@ -100,6 +101,7 @@ urlpatterns=[
     path('wahoo/callback/',wahoo_callback),
     path('wahoo/disconnect/',wahoo_disconnect),
     path('coach/athletes/',coached_athletes),
+    path('coach/roster/',coach_roster),
     path('coach/invitations/',coach_invitations),
     path('my-coaches/',my_coaches),
     path('my-coaches/<int:link_id>/',my_coach_link),

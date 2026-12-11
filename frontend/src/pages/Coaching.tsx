@@ -1,5 +1,6 @@
 import type {Athlete, WorkoutTemplateGroup} from '../types/types';
 import React, {useEffect, useState} from 'react';
+import CoachRoster from '../components/CoachRoster';
 import {Link} from 'react-router-dom';
 import {CalendarDays, ClipboardList, UserPlus, Users, X} from 'lucide-react';
 import AssignPlanControl from '../components/AssignPlanControl';
@@ -103,6 +104,7 @@ export default function Coaching() {
     </section>
    )}
 
+   <CoachRoster/>
    <section style={{background:'#121823', border:'1px solid #202837', borderRadius:'17px', padding:'25px'}}>
     <h3 style={{margin:'0 0 16px', fontSize:'18px'}}>Roster ({athletes.length})</h3>
 

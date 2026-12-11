@@ -1,0 +1,66 @@
+"""Coach roster: each active athlete's week (completed, missed, planned,
+drafts) and the coach sessions the athlete changed after publishing."""
+from datetime import date, timedelta
+from unittest.mock import patch
+
+from django.contrib.auth import get_user_model
+from django.test import Client, TestCase
+
+from training.models import Athlete, CoachAthlete, Workout
+
+MONDAY = date(2026, 12, 7)
+
+
+class CoachRosterTests(TestCase):
+    def setUp(self):
+        User = get_user_model()
+        self.coach_user = User.objects.create_user('coach', password='pw-12345678')
+        self.coach = Athlete.objects.create(user=self.coach_user, name='Coach', role='coach')
+        self.ath = Athlete.objects.create(user=User.objects.create_user('a', password='pw-12345678'), name='Ann')
+        self.pending = Athlete.objects.create(user=User.objects.create_user('p', password='pw-12345678'), name='Pat')
+        CoachAthlete.objects.create(coach=self.coach, athlete=self.ath, status='active')
+        CoachAthlete.objects.create(coach=self.coach, athlete=self.pending, status='pending')
+        self.client = Client(); self.client.force_login(self.coach_user)
+
+    def workout(self, offset, **kw):
+        kw.setdefault('name', 'Endurance'); kw.setdefault('workout_type', 'Endurance'); kw.setdefault('duration_minutes', 60)
+        return Workout.objects.create(athlete=self.ath, scheduled_date=MONDAY + timedelta(days=offset), **kw)
+
+    def roster(self, today=MONDAY + timedelta(days=3)):
+        with patch('training.views.coach.timezone.localdate', return_value=today):
+            return self.client.get('/api/coach/roster/', {'start': MONDAY.isoformat()}).json()
+
+    def test_roster_shows_only_active_athletes_and_their_week(self):
+        self.workout(0, status='completed')
+        self.workout(1)                       # before "today" (Thu), not done: missed
+        self.workout(5)                       # still to come
+        self.workout(9)                       # next week: left out
+        data = self.roster()
+        self.assertEqual([a['athlete']['name'] for a in data['athletes']], ['Ann'])
+        self.assertEqual(data['athletes'][0]['totals'],
+                         {'completed': 1, 'missed': 1, 'planned': 1, 'drafts': 0, 'changed': 0})
+
+    def test_athlete_changes_to_a_published_coach_session_show(self):
+        w = self.workout(4, name='Threshold', is_draft=True, assigned_by=self.coach)
+        self.client.post(f'/api/coach/athletes/{self.ath.id}/publish-drafts/')
+        Workout.objects.filter(pk=w.pk).update(scheduled_date=MONDAY + timedelta(days=6), duration_minutes=45)
+        session = next(s for s in self.roster()['athletes'][0]['sessions'] if s['id'] == w.id)
+        self.assertTrue(session['from_coach'])
+        self.assertEqual(session['changes'], ['moved from Fri 11 Dec', '60 → 45 min'])
+
+    def test_unchanged_and_own_sessions_show_no_changes(self):
+        w = self.workout(4, is_draft=True, assigned_by=self.coach)
+        self.client.post(f'/api/coach/athletes/{self.ath.id}/publish-drafts/')
+        own = self.workout(2, name='My ride')
+        sessions = {s['id']: s for s in self.roster()['athletes'][0]['sessions']}
+        self.assertEqual((sessions[w.id]['changes'], sessions[own.id]['from_coach']), ([], False))
+
+    def test_drafts_are_counted_as_drafts(self):
+        self.workout(5, is_draft=True, assigned_by=self.coach)
+        self.assertEqual(self.roster()['athletes'][0]['totals']['drafts'], 1)
+
+    def test_only_coaches_and_valid_dates(self):
+        athlete_client = Client(); athlete_client.force_login(self.ath.user)
+        self.assertEqual(athlete_client.get('/api/coach/roster/').status_code, 403)
+        self.assertEqual(self.client.get('/api/coach/roster/', {'start': 'nope'}).status_code, 400)
+        self.assertEqual(self.client.get('/api/coach/roster/', {'start': '9999-12-31'}).status_code, 400)
