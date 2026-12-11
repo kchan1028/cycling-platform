@@ -307,7 +307,10 @@ test('ignores a roster response for a week the coach has already left', async ({
 
  const late = page.waitForResponse(response => response.url().includes('start=2026-12-14'));
  release.get('2026-12-14')!();
- await late;
+ // Wait for the body to arrive and the app to run its handlers and render,
+ // so a late response that wrongly replaced the week would show by now.
+ await (await late).finished();
+ await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(() => setTimeout(resolve, 100)))));
  await expect(roster.getByRole('heading')).toHaveText('Dec 21–27');
  await expect(roster.getByRole('article', {name: 'Cy'})).toBeVisible();
  await expect(roster.getByRole('article', {name: 'Bea'})).toHaveCount(0);
