@@ -38,13 +38,19 @@ EASIER_ROLE = {'hard_mid': 'endurance', 'long_hard': 'long'}
 
 def _ease_around(roles, fixed_hard, max_hard):
     """Generated hard sessions give way to the rider's own hard workouts: none
-    the day before or after one, and none at all once the rider's own hard
-    workouts reach the week's hard-session allowance."""
+    on the day before or after one, and the rider's own hard workouts come
+    out of the week's hard-session allowance first (mid-week hard days are
+    eased before a hard long ride)."""
     if not fixed_hard:
         return roles
-    all_taken = len(fixed_hard) >= max_hard
-    return {d: EASIER_ROLE.get(role, role) if all_taken or {d - 1, d, d + 1} & fixed_hard else role
-            for d, role in roles.items()}
+    roles = {d: EASIER_ROLE.get(role, role) if {d - 1, d, d + 1} & fixed_hard else role
+             for d, role in roles.items()}
+    allowed = max(0, max_hard - len(fixed_hard))
+    hard_days = sorted((d for d, role in roles.items() if role in EASIER_ROLE),
+                       key=lambda d: (roles[d] == 'long_hard', d))
+    for d in hard_days[:max(0, len(hard_days) - allowed)]:
+        roles[d] = EASIER_ROLE[roles[d]]
+    return roles
 
 
 def round15(minutes):

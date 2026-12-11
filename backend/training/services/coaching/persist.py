@@ -106,7 +106,10 @@ def _fixed_rides(manual):
 
 
 def _kept(manual):
-    return [{'date': w.scheduled_date.isoformat(), 'title': w.name, 'minutes': w.duration_minutes}
+    """The rider's own rides as generation used them: day, length and whether
+    they're hard, so a later change to any of those is noticed."""
+    return [{'date': w.scheduled_date.isoformat(), 'title': w.name, 'minutes': w.duration_minutes,
+             'hard': (w.target_intensity or 0) >= MANUAL_HARD_INTENSITY}
             for w in manual if w.workout_type not in ('Rest', 'Strength')]
 
 

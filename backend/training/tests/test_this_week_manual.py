@@ -32,7 +32,7 @@ class ThisWeekManualWorkoutTests(WeekApiTests):
                            if s['workout_type'] not in ('Rest', 'Strength'))
         self.assertEqual(week['totals']['ride_minutes'], ride_minutes)
         self.assertEqual(week['analysis']['kept_scheduled'],
-                         [{'date': d(2).isoformat(), 'title': 'My threshold', 'minutes': 60}])
+                         [{'date': d(2).isoformat(), 'title': 'My threshold', 'minutes': 60, 'hard': True}])
 
     def test_generation_doesnt_book_a_second_ride_on_an_own_ride_day(self):
         self.manual(3, minutes=90)
@@ -129,3 +129,17 @@ class ThisWeekManualWorkoutTests(WeekApiTests):
         week = self.generate()
         self.assertFalse(any(s['hard'] and s['source'] == 'generated' for day in week['days'] for s in day['sessions']))
         self.assertEqual(week['totals']['hard_sessions'], 1)   # the rider's own
+
+    def test_own_hard_workouts_come_out_of_the_allowance_wherever_they_fall(self):
+        from training.services.coaching import planner
+        roles = {0: 'rest', 1: 'hard_mid', 2: 'endurance', 3: 'endurance', 4: 'endurance', 5: 'long_hard', 6: 'rest'}
+        eased = planner._ease_around(roles, {3}, max_hard=2)   # own hard Thursday, not adjacent to either
+        self.assertEqual(sum(r in ('hard_mid', 'long_hard') for r in eased.values()), 1)
+        self.assertEqual(eased[5], 'long_hard')                  # the mid-week one gives way first
+
+    def test_making_an_own_ride_harder_flags_the_week_for_rebuild(self):
+        own = self.manual(2, intensity=0.8)
+        self.assertFalse(self.generate()['analysis']['schedule_changed'])
+        Workout.objects.filter(pk=own.pk).update(target_intensity=0.95)
+        week = self.client.get('/api/training-week/', {'start': WEEK.isoformat()}).json()['week']
+        self.assertTrue(week['analysis']['schedule_changed'])

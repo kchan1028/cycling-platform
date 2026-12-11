@@ -233,7 +233,7 @@ export interface TrainingWeek {
   snapshot: {last_8_weeks: SourcedValue[]; last_7_days: SourcedValue[]};
   observations: SourcedValue[];
   data_gaps: string[];
-  kept_scheduled?: {date: string; title: string; minutes: number}[];
+  kept_scheduled?: {date: string; title: string; minutes: number; hard: boolean}[];
   schedule_changed?: boolean;   // own workouts changed since this week was generated
  };
  coach_notes: {objective: string; hardest: string[]; recovery: string; watch: string[]; change_triggers: string[]};
