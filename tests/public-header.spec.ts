@@ -252,15 +252,25 @@ test('a host where accounts are off ignores a signed-in session', async ({page})
    body: JSON.stringify({user: signedInUser, csrf_token: 'test'}),
   });
  });
- const sessionRequest = page.waitForRequest(
-  request => request.url().includes('/auth/session/'),
-  {timeout: 800},
- ).then(() => 'called', () => 'silent');
+ // Count session fetches in the page itself, from before any app code runs.
+ await page.addInitScript(() => {
+  const w = window as unknown as {__sessionFetches: number};
+  w.__sessionFetches = 0;
+  const original = window.fetch.bind(window);
+  window.fetch = (input, init) => {
+   if (String(input instanceof Request ? input.url : input).includes('/auth/session/')) w.__sessionFetches += 1;
+   return original(input, init);
+  };
+ });
 
  await page.goto(offAccountsURL + '/');
  await expect(page.getByRole('heading', {name: 'Your cycling stats. Free.'})).toBeVisible();
  await expect(publicHeader(page)).toHaveAttribute('data-session', 'signed-out');
- expect(await sessionRequest).toBe('silent');
+ // The header is mounted, so its mount effects have been scheduled. networkidle
+ // only resolves after the page has made no requests for 500 ms, which a fetch
+ // started by those effects would break, so by then any session check has begun.
+ await page.waitForLoadState('networkidle');
+ expect(await page.evaluate(() => (window as unknown as {__sessionFetches: number}).__sessionFetches)).toBe(0);
  expect(sessionCalls).toBe(0);
  await expect(page).toHaveURL(offAccountsURL + '/');
  await expect(publicHeader(page).getByRole('link', {name: 'Dashboard'})).toHaveCount(0);
