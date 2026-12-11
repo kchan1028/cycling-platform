@@ -3,10 +3,14 @@ import React, {useEffect, useState} from 'react';
 import {Activity, Heart, RefreshCw, Zap} from 'lucide-react';
 import RideDetailModal from '../components/RideDetailModal';
 import DeviceConnection from '../components/DeviceConnection';
+import ActivityDateField, {isActivityDate} from '../components/ActivityDateField';
 import {dateKey} from '../utils/calendarDates';
 import './activities.css';
 
 const ACTIVITIES_PER_PAGE = 20;
+
+const activityType = (ride: Ride) => ride.sport_type?.trim() || 'Ride';
+const typeLabel = (type: string) => type.replace(/([A-Z])([A-Z][a-z])/g, '$1 $2').replace(/([a-z0-9])([A-Z])/g, '$1 $2').replaceAll('_', ' ');
 
 interface StravaStatus {connected: boolean; loading: boolean; syncing: boolean; msg: string}
 
@@ -21,6 +25,7 @@ export default function Activities({activities, workouts, onRideMatch, onActivit
  onDisconnectStrava: () => void;
 }) {
  const [filterSource, setFilterSource] = useState('all');
+ const [filterType, setFilterType] = useState('');
  const [search, setSearch] = useState('');
  const [startDate, setStartDate] = useState('');
  const [endDate, setEndDate] = useState('');
@@ -31,13 +36,22 @@ export default function Activities({activities, workouts, onRideMatch, onActivit
  const hasWahooRides = activities.some(ride => ride.source === 'wahoo');
  const activeFilter = filterSource === 'wahoo' && !hasWahooRides ? 'all' : filterSource;
  const query = search.trim().toLowerCase();
- const hasFilters = Boolean(query || startDate || endDate || activeFilter !== 'all');
+ const types = [...new Set(activities.map(activityType))].sort((left, right) => typeLabel(left).localeCompare(typeLabel(right)));
+ const activeType = types.includes(filterType) ? filterType : '';
+ const from = isActivityDate(startDate) ? startDate : '';
+ const to = isActivityDate(endDate) ? endDate : '';
+ const hasFilters = Boolean(query || startDate || endDate || activeType || activeFilter !== 'all');
+ const earliestYear = activities.reduce((earliest, ride) => {
+  const year = new Date(ride.started_at).getFullYear();
+  return year < earliest ? year : earliest;
+ }, new Date().getFullYear());
  const filteredActivities = activities.filter(activity => {
   if (activeFilter !== 'all' && activity.source.toLowerCase() !== activeFilter) return false;
+  if (activeType && activityType(activity) !== activeType) return false;
   if (query && !(activity.name || `Activity #${activity.id}`).toLowerCase().includes(query)) return false;
-  if (!startDate && !endDate) return true;
+  if (!from && !to) return true;
   const day = dateKey(new Date(activity.started_at));
-  return (!startDate || day >= startDate) && (!endDate || day <= endDate);
+  return (!from || day >= from) && (!to || day <= to);
  });
  const pageCount = Math.max(1, Math.ceil(filteredActivities.length / ACTIVITIES_PER_PAGE));
  const page = Math.min(requestedPage, pageCount);
@@ -56,6 +70,7 @@ export default function Activities({activities, workouts, onRideMatch, onActivit
   setStartDate('');
   setEndDate('');
   setFilterSource('all');
+  setFilterType('');
   setPage(1);
  };
 
@@ -85,7 +100,7 @@ export default function Activities({activities, workouts, onRideMatch, onActivit
    <DeviceConnection provider="wahoo" showRideImport onActivitiesChange={onActivitiesChange}/>
 
    <section className="activity-log" aria-labelledby="activity-log-heading">
-    <h1 id="activity-log-heading">Activity Log ({filteredActivities.length})</h1>
+    <h1 id="activity-log-heading">Activities ({filteredActivities.length})</h1>
     <div className="activity-log-fields">
      <label>
       Search activities
@@ -93,13 +108,16 @@ export default function Activities({activities, workouts, onRideMatch, onActivit
        placeholder="Activity name"/>
      </label>
      <label>
-      From date
-      <input type="date" value={startDate} onChange={event => { setStartDate(event.target.value); setPage(1); }}/>
+      Activity type
+      <select value={activeType} onChange={event => { setFilterType(event.target.value); setPage(1); }}>
+       <option value="">All types</option>
+       {types.map(type => <option key={type} value={type}>{typeLabel(type)}</option>)}
+      </select>
      </label>
-     <label>
-      To date
-      <input type="date" value={endDate} onChange={event => { setEndDate(event.target.value); setPage(1); }}/>
-     </label>
+     <ActivityDateField label="From date" value={startDate} earliestYear={earliestYear} initialDate={to}
+      onChange={value => { setStartDate(value); setPage(1); }}/>
+     <ActivityDateField label="To date" value={endDate} earliestYear={earliestYear} initialDate={from}
+      onChange={value => { setEndDate(value); setPage(1); }}/>
     </div>
     <div className="activity-log-controls">
      <div className="activity-log-sources" role="group" aria-label="Activity source">

@@ -8,6 +8,7 @@ frontend/src/api/dashboard.ts=tests/fit-upload.spec.ts
 frontend/src/api/deviceExport.ts=tests/calendar-rides.spec.ts
 frontend/src/api/rideAnalysis.ts=tests/calendar-rides.spec.ts
 frontend/src/api/workouts.ts=tests/calendar-rides.spec.ts
+frontend/src/components/ActivityDateField.tsx=tests/calendar-rides.spec.ts
 frontend/src/components/CoachRoster.tsx=tests/coach-roster.spec.ts
 frontend/src/components/DeviceConnection.tsx=tests/calendar-rides.spec.ts
 frontend/src/components/RideDetailModal.tsx=tests/calendar-rides.spec.ts
