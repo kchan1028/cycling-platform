@@ -65,7 +65,8 @@ def workout_device(request, workout_id):
     readiness = _readiness(normalize_workout(workout), athlete)
     for platform in readiness['platforms']:
         if platform['key'] == 'garmin':
-            platform.update(connected=garmin.is_connected(athlete), sent=bool(workout.garmin_schedule_id))
+            platform.update(connected=garmin.is_connected(athlete), sent=bool(workout.garmin_schedule_id),
+                            scheduled_date=workout.scheduled_date.isoformat())
     return Response({**readiness, 'ftp': ftp})
 
 

@@ -14,6 +14,10 @@ function Issues({issues, severity}: {issues: ExportIssue[]; severity: ExportIssu
  );
 }
 
+// "2026-12-12" -> "Sat 12 Dec", read as a calendar date (no timezone shift).
+const garminDate = (iso: string) =>
+ new Date(iso + 'T12:00:00').toLocaleDateString(undefined, {weekday: 'short', day: 'numeric', month: 'short'});
+
 const buttonStyle = (ready: boolean): React.CSSProperties => ({
  background:'#1d2636', border:'1px solid #252e3e', color: ready ? '#9cff78' : '#5f6b7c', padding:'10px 14px', borderRadius:'10px',
  fontWeight:600, cursor: ready ? 'pointer' : 'not-allowed', display:'flex', alignItems:'center', gap:'6px', fontSize:'13px',
@@ -26,6 +30,7 @@ export default function BikeComputerPanel({workoutId, onEdit}: {workoutId: numbe
  const [error, setError] = useState('');
  const [message, setMessage] = useState('');
  const [busy, setBusy] = useState('');
+ const [garminMessage, setGarminMessage] = useState<{text: string; ok: boolean} | null>(null);
 
  useEffect(() => {
   setInfo(null); setError(''); setMessage('');
@@ -54,19 +59,19 @@ export default function BikeComputerPanel({workoutId, onEdit}: {workoutId: numbe
  };
 
  const sendToGarmin = async () => {
-  setBusy('garmin'); setMessage('');
+  setBusy('garmin'); setGarminMessage(null);
   try {
-   const result = await sendWorkoutToGarmin(workoutId);
-   setMessage(`Sent to your Garmin Connect calendar for ${result.scheduled_date}. Your watch or Edge gets it on its next sync.`);
-   await reload();
-  } catch (err) { setMessage(err.message); await reload(); }
-  finally { setBusy(''); }
+   await sendWorkoutToGarmin(workoutId);
+   setGarminMessage({ok: true, text: 'Sent. Your watch or Edge gets it on its next sync with Garmin Connect.'});
+  } catch (err) { setGarminMessage({ok: false, text: err.message}); }
+  await reload();
+  setBusy('');
  };
 
  const garminDisconnect = async () => {
   if (!window.confirm('Disconnect Garmin? Workouts already on your Garmin calendar stay there.')) return;
   setBusy('garmin'); setMessage('');
-  try { await disconnectGarmin(); setMessage('Garmin disconnected.'); await reload(); }
+  try { await disconnectGarmin(); setGarminMessage({ok: true, text: 'Garmin disconnected.'}); await reload(); }
   catch (err) { setMessage(err.message); }
   finally { setBusy(''); }
  };
@@ -88,6 +93,16 @@ export default function BikeComputerPanel({workoutId, onEdit}: {workoutId: numbe
      style={{background:'transparent', border:'none', color:'#828d9d', fontSize:'12px', cursor:'pointer', textDecoration:'underline', padding:0}}>
      Disconnect Garmin
     </button>
+    {platform.sent && platform.scheduled_date && (
+     <p style={{flexBasis:'100%', color:'#9cff78', fontSize:'12px', margin:0, display:'flex', alignItems:'center', gap:'4px'}}>
+      <CheckCircle2 size={14}/> On your Garmin Connect calendar for {garminDate(platform.scheduled_date)}
+     </p>
+    )}
+    {garminMessage && (
+     <p role={garminMessage.ok ? 'status' : 'alert'} style={{flexBasis:'100%', color: garminMessage.ok ? '#c7cedb' : '#ff9090', fontSize:'12px', margin:0}}>
+      {garminMessage.text}
+     </p>
+    )}
    </div>
   );
  };
