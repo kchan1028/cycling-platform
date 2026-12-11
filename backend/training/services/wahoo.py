@@ -135,7 +135,7 @@ def _link(athlete, user_id, data):
         locked = Athlete.objects.select_for_update().get(pk=athlete.pk)
         if locked.wahoo_user_id and locked.wahoo_user_id != user_id:
             _clear_links(locked)   # links belong to a different Wahoo account
-            locked.activities.filter(source='wahoo').delete()
+            _clear_imports(locked)
         locked.wahoo_user_id = user_id
         _store_tokens(locked, data)
         locked.save(update_fields=['wahoo_user_id', 'wahoo_access_token', 'wahoo_refresh_token',
@@ -204,12 +204,17 @@ def _disconnect_if_current(athlete, rejected_token):
             purge_wahoo_data(current)
 
 
+def _clear_imports(athlete):
+    athlete.activities.filter(source='wahoo').delete()
+    athlete.activities.filter(wahoo_activity_id__isnull=False).update(wahoo_activity_id=None)
+
+
 @transaction.atomic
 def purge_wahoo_data(athlete):
     from ..models import Athlete
     Athlete.objects.select_for_update().get(pk=athlete.pk)
     _clear_links(athlete)
-    athlete.activities.filter(source='wahoo').delete()
+    _clear_imports(athlete)
     athlete.wahoo_user_id = None
     athlete.wahoo_access_token = None
     athlete.wahoo_refresh_token = None

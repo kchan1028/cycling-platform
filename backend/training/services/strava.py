@@ -214,9 +214,10 @@ def _save_synced_activities(athlete, activities_data):
 
         started_at = datetime.fromisoformat(start_date_str.replace('Z', '+00:00'))
         sport_type = str(act.get('sport_type') or act.get('type') or 'Ride')[:32]
-        if not athlete.activities.filter(strava_id=strava_id).exists() and nearby_ride(
-                athlete.activities.filter(source='wahoo'), started_at, sport_type):
-            continue
+        existing = athlete.activities.filter(strava_id=strava_id).first()
+        wahoo_copy = None if existing else nearby_ride(
+            athlete.activities.filter(source='wahoo'), started_at, sport_type,
+        )
         name = act.get('name') or f"Strava Ride #{strava_id}"
         duration = act.get('moving_time', act.get('elapsed_time', 0))
         distance_km = round(act.get('distance', 0) / 1000.0, 2)
@@ -227,28 +228,31 @@ def _save_synced_activities(athlete, activities_data):
 
         load = calculate_training_load(duration, avg_power, norm_power, ftp=athlete.ftp)
 
-        activity_obj, created = Activity.objects.update_or_create(
-            strava_id=strava_id,
-            athlete=athlete,
-            defaults={
-                'athlete': athlete,
-                'name': name,
-                'started_at': started_at,
-                'duration_seconds': duration,
-                'distance_km': distance_km,
-                'avg_power': avg_power,
-                'normalized_power': norm_power,
-                'avg_hr': avg_hr,
-                'avg_cadence': avg_cadence,
-                'training_load': load,
-                'source': 'strava',
-                'sport_type': sport_type,
-            }
-        )
-        if created:
-            created_count += 1
-        else:
+        fields = {
+            'name': name,
+            'started_at': started_at,
+            'duration_seconds': duration,
+            'distance_km': distance_km,
+            'avg_power': avg_power,
+            'normalized_power': norm_power,
+            'avg_hr': avg_hr,
+            'avg_cadence': avg_cadence,
+            'training_load': load,
+            'source': 'strava',
+            'sport_type': sport_type,
+        }
+        if wahoo_copy:
+            # Retain the activity id and workout match. Replace Wahoo's summary
+            # with Strava data so revoking Wahoo access can remove its data.
+            fields.update(strava_id=strava_id, elevation_m=act.get('total_elevation_gain'))
+            Activity.objects.filter(pk=wahoo_copy.pk).update(**fields)
             updated_count += 1
+        elif existing:
+            Activity.objects.filter(pk=existing.pk).update(**fields)
+            updated_count += 1
+        else:
+            Activity.objects.create(athlete=athlete, strava_id=strava_id, **fields)
+            created_count += 1
 
     return {
         'status': 'success',

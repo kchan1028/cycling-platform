@@ -34,7 +34,7 @@ Configure the following environment variables in `.env` or Docker environment to
 
 ### Direct ride import from Wahoo
 
-Connect Wahoo from Activities and choose **Import Wahoo rides**. Reconnect if you previously connected for workout send, since ride import requires the additional `workouts_read` scope. Import scans up to 90 recent workout records and keeps completed cycling summaries. It skips known Wahoo IDs and rides already imported from Strava or FIT with a start within two minutes. Wahoo only shares workouts recorded through supported Wahoo sources.
+Connect Wahoo from Activities and choose **Import Wahoo rides**. Reconnect if you previously connected for workout send, since ride import requires the additional `workouts_read` scope. Import scans up to 90 recent workout records and keeps completed cycling summaries. It skips known Wahoo IDs and rides already imported from Strava or FIT with a start within two minutes. If Strava later supplies a match for a Wahoo ride, SurgeIQ Lab keeps the ride and workout link and switches its summary to Strava. Wahoo only shares workouts recorded through supported Wahoo sources.
 
 ### API Endpoints
 - `GET /api/strava/status/`: Get Strava connection status for the athlete

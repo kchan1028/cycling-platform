@@ -5,7 +5,7 @@ from django.contrib.auth import get_user_model
 from django.test import TestCase
 from django.utils import timezone as django_timezone
 
-from training.models import Activity, Athlete
+from training.models import Activity, Athlete, Workout
 from training.services.strava import _save_synced_activities
 from training.tests.test_wahoo import CONFIGURED, reply
 
@@ -65,13 +65,23 @@ class WahooImportTests(TestCase):
             self.assertEqual([call.kwargs['params']['page'] for call in upstream.call_args_list], [1, 2])
         self.assertEqual(self.athlete.activities.filter(source='wahoo').get().wahoo_activity_id, 103)
 
-    def test_later_strava_sync_does_not_duplicate_wahoo_ride(self):
-        self.athlete.activities.create(source='wahoo', started_at=START, duration_seconds=3600, wahoo_activity_id=101)
+    def test_later_strava_sync_reuses_the_ride_and_preserves_its_match(self):
+        ride = self.athlete.activities.create(source='wahoo', started_at=START, duration_seconds=3600,
+                                             wahoo_activity_id=101, elevation_m=250)
+        workout = Workout.objects.create(athlete=self.athlete, scheduled_date=START.date(),
+                                         name='Endurance', workout_type='Endurance', completed_activity=ride)
         result = _save_synced_activities(self.athlete, [
             {'id': 300, 'start_date': START.isoformat(), 'moving_time': 3500, 'sport_type': 'Ride'},
         ])
-        self.assertEqual(result['new'], 0)
-        self.assertEqual(self.athlete.activities.count(), 1)
+        self.assertEqual((result['new'], result['updated']), (0, 1))
+        with patch('training.services.wahoo.requests.request', return_value=reply(204)):
+            self.assertEqual(self.client.post('/api/wahoo/disconnect/').status_code, 200)
+        imported = self.athlete.activities.get()
+        self.assertEqual((imported.pk, imported.source, imported.strava_id), (ride.pk, 'strava', 300))
+        self.assertIsNone(imported.wahoo_activity_id)
+        self.assertIsNone(imported.elevation_m)
+        workout.refresh_from_db()
+        self.assertEqual(workout.completed_activity_id, ride.pk)
 
     def test_requires_consent_and_reports_history_permission(self):
         with patch('training.services.wahoo.requests.request', return_value=reply(403)) as upstream:
