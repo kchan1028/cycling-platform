@@ -1744,3 +1744,189 @@ test('filters by activity type and chooses a date from an earlier year @smoke', 
  await expect(type).toHaveValue('');
  await expect(section.getByRole('heading', {name: 'Activities (3)'})).toBeVisible();
 });
+
+test('ignores an impossible typed date and filters on a real one @smoke', async ({page}) => {
+ const today = weekDates(FIXED_NOW).today;
+ const activities = [
+  {id: 611, name: 'Day Before', source: 'fit', started_at: new Date(2024, 1, 28, 12).toISOString()},
+  {id: 612, name: 'Leap Ride', source: 'strava', started_at: new Date(2024, 1, 29, 12).toISOString()},
+  {id: 613, name: 'Today Ride', source: 'strava', started_at: atLocal(today, 7, 0)},
+ ].map(item => ({...item, duration_seconds: 1800, distance_km: 5, training_load: 10}));
+ await stubApi(page, activities, []);
+ await page.clock.setFixedTime(FIXED_NOW);
+ await page.goto(baseURL + '/activities');
+ const section = page.getByRole('region', {name: /^Activities \(/});
+ const from = section.getByRole('textbox', {name: 'From date'});
+ const to = section.getByRole('textbox', {name: 'To date'});
+ await expect(from).toHaveAttribute('placeholder', 'YYYY-MM-DD');
+ await expect(from).toHaveAttribute('maxlength', '10');
+ await expect(section.getByRole('heading', {name: 'Activities (3)'})).toBeVisible();
+
+ await from.fill('2024-02-30');
+ await from.blur();
+ await expect(from).toHaveAttribute('aria-invalid', 'true');
+ await expect(section.getByText('Enter a date as YYYY-MM-DD.')).toBeVisible();
+ await expect(section.getByRole('button', {name: 'View ride details: Day Before'})).toBeVisible();
+ await expect(section.getByRole('button', {name: 'Clear filters'})).toBeVisible();
+
+ await from.fill('2024-02-29');
+ await from.blur();
+ await expect(from).toHaveAttribute('aria-invalid', 'false');
+ await expect(section.getByText('Enter a date as YYYY-MM-DD.')).toHaveCount(0);
+ await expect(section.getByRole('heading', {name: 'Activities (2)'})).toBeVisible();
+ await expect(section.getByRole('button', {name: 'View ride details: Day Before'})).toHaveCount(0);
+ await expect(section.getByRole('button', {name: 'View ride details: Leap Ride'})).toBeVisible();
+ await expect(section.getByRole('button', {name: 'View ride details: Today Ride'})).toBeVisible();
+
+ await to.fill('2024-02-30');
+ await to.blur();
+ await expect(to).toHaveAttribute('aria-invalid', 'true');
+ await expect(section.getByRole('heading', {name: 'Activities (2)'})).toBeVisible();
+ await section.getByRole('button', {name: 'Open to date calendar'}).click();
+ const endCalendar = page.getByRole('dialog', {name: 'Choose to date'});
+ await expect(endCalendar.getByRole('combobox', {name: 'Year'})).toHaveValue('2024');
+ await expect(endCalendar.getByRole('combobox', {name: 'Month'})).toHaveValue('1');
+ await page.keyboard.press('Escape');
+ await expect(endCalendar).toHaveCount(0);
+
+ await to.fill('2024-02-29');
+ await to.blur();
+ await expect(section.getByText('Enter a date as YYYY-MM-DD.')).toHaveCount(0);
+ await expect(section.getByRole('heading', {name: 'Activities (1)'})).toBeVisible();
+ await expect(section.getByRole('button', {name: 'View ride details: Leap Ride'})).toBeVisible();
+ await expect(section.getByRole('button', {name: 'View ride details: Today Ride'})).toHaveCount(0);
+
+ await section.getByRole('button', {name: 'Clear filters'}).click();
+ await expect(from).toHaveValue('');
+ await expect(to).toHaveValue('');
+ await expect(from).toHaveAttribute('aria-invalid', 'false');
+ await expect(section.getByRole('button', {name: 'Clear filters'})).toHaveCount(0);
+ await expect(section.getByRole('heading', {name: 'Activities (3)'})).toBeVisible();
+});
+
+test('names each sport once, stacks it with source, and keeps the calendar in range', async ({page}) => {
+ const today = weekDates(FIXED_NOW).today;
+ const activities = [
+  {id: 701, name: 'Plain Ride', source: 'strava', started_at: atLocal(today, 8, 0)},
+  {id: 702, name: 'Blank Type', source: 'fit', sport_type: '   ', started_at: atLocal(today, 9, 0)},
+  {id: 703, name: 'Trimmed Run', source: 'strava', sport_type: ' Run ', started_at: atLocal(today, 10, 0)},
+  {id: 704, name: 'Fire Road', source: 'fit', sport_type: 'MountainBikeRide', started_at: new Date(2024, 2, 4, 12).toISOString()},
+  {id: 705, name: 'Gravel Loop', source: 'strava', sport_type: 'gravel_ride', started_at: new Date(2024, 0, 15, 12).toISOString()},
+  {id: 706, name: 'E Bike Commute', source: 'wahoo', sport_type: 'EBikeRide', started_at: atLocal(today, 11, 0)},
+ ].map(item => ({...item, duration_seconds: 1800, distance_km: 5, training_load: 10}));
+ await stubApi(page, activities, []);
+ await page.setViewportSize({width: 320, height: 720});
+ await page.clock.setFixedTime(FIXED_NOW);
+ await page.goto(baseURL + '/activities');
+ const section = page.getByRole('region', {name: /^Activities \(/});
+ const type = section.getByRole('combobox', {name: 'Activity type'});
+ await expect(type.locator('option')).toHaveText([
+  'All types', 'E Bike Ride', 'gravel ride', 'Mountain Bike Ride', 'Ride', 'Run',
+ ]);
+ await type.selectOption('Ride');
+ await expect(section.getByRole('heading', {name: 'Activities (2)'})).toBeVisible();
+ await expect(section.getByRole('button', {name: 'View ride details: Plain Ride'})).toBeVisible();
+ await expect(section.getByRole('button', {name: 'View ride details: Blank Type'})).toBeVisible();
+ await expect(section.getByRole('button', {name: 'View ride details: Trimmed Run'})).toHaveCount(0);
+
+ await type.selectOption('EBikeRide');
+ await section.getByRole('button', {name: 'Wahoo', exact: true}).click();
+ await expect(section.getByRole('heading', {name: 'Activities (1)'})).toBeVisible();
+ await expect(section.getByRole('button', {name: 'View ride details: E Bike Commute'})).toBeVisible();
+ await section.getByRole('button', {name: 'FIT File', exact: true}).click();
+ await expect(section.getByRole('heading', {name: 'Activities (0)'})).toBeVisible();
+ await expect(section.getByText('No activities match these filters.')).toBeVisible();
+ await section.getByRole('button', {name: 'Clear filters'}).click();
+ await expect(type).toHaveValue('');
+ await expect(section.getByRole('button', {name: 'All', exact: true})).toHaveAttribute('aria-pressed', 'true');
+
+ const fromCalendar = section.getByRole('button', {name: 'Open from date calendar'});
+ await fromCalendar.click();
+ const calendar = page.getByRole('dialog', {name: 'Choose from date'});
+ await expect(calendar).toHaveAttribute('aria-modal', 'true');
+ const box = await calendar.boundingBox();
+ expect(box).toBeTruthy();
+ expect(box!.x).toBeGreaterThanOrEqual(0);
+ expect(box!.y).toBeGreaterThanOrEqual(0);
+ expect(box!.x + box!.width).toBeLessThanOrEqual(320);
+ expect(box!.y + box!.height).toBeLessThanOrEqual(720);
+ await expect(calendar.getByRole('combobox', {name: 'Year'}).locator('option')).toHaveText(['2026', '2025', '2024']);
+ await expect(calendar.getByRole('combobox', {name: 'Year'})).toHaveValue('2026');
+ await expect(calendar.getByRole('combobox', {name: 'Month'})).toHaveValue('11');
+ await expect(calendar.getByRole('group', {name: 'December 2026'})).toBeVisible();
+ const weekdays = calendar.getByRole('group', {name: 'December 2026'}).locator('span');
+ await expect(weekdays.nth(0)).toHaveText('Mon');
+ await expect(weekdays.nth(6)).toHaveText('Sun');
+ await expect(calendar.getByRole('button', {name: /December 1, 2026/})).toBeVisible();
+ await expect(calendar.getByRole('button', {name: /November 30, 2026/})).toHaveCount(0);
+ const todayButton = calendar.getByRole('button', {name: /December 9, 2026/});
+ await expect(todayButton).toHaveAttribute('aria-current', 'date');
+ await expect(todayButton).toHaveAttribute('aria-pressed', 'false');
+ await expect(calendar.getByRole('button', {name: 'Next month'})).toBeDisabled();
+ await expect(calendar.getByRole('button', {name: 'Previous month'})).toBeEnabled();
+ await expect(calendar.getByRole('button', {name: 'Close calendar'})).toBeFocused();
+ await page.keyboard.press('Shift+Tab');
+ await expect(calendar.getByRole('button', {name: /December 31, 2026/})).toBeFocused();
+ await page.keyboard.press('Tab');
+ await expect(calendar.getByRole('button', {name: 'Close calendar'})).toBeFocused();
+ await calendar.locator('xpath=..').click({position: {x: 2, y: 2}});
+ await expect(calendar).toHaveCount(0);
+ await expect(fromCalendar).toBeFocused();
+ await expect(section.getByRole('textbox', {name: 'From date'})).toHaveValue('');
+
+ await fromCalendar.click();
+ await page.getByRole('dialog', {name: 'Choose from date'}).getByRole('button', {name: 'Close calendar'}).click();
+ await expect(fromCalendar).toBeFocused();
+
+ await fromCalendar.click();
+ const picker = page.getByRole('dialog', {name: 'Choose from date'});
+ await picker.getByRole('combobox', {name: 'Year'}).selectOption('2024');
+ await picker.getByRole('combobox', {name: 'Month'}).selectOption('0');
+ await expect(picker.getByRole('button', {name: 'Previous month'})).toBeDisabled();
+ await expect(picker.getByRole('button', {name: 'Next month'})).toBeEnabled();
+ await expect(picker.getByRole('button', {name: /December 31, 2023/})).toHaveCount(0);
+ await picker.getByRole('button', {name: /January 15, 2024/}).click();
+ await expect(picker).toHaveCount(0);
+ await expect(section.getByRole('textbox', {name: 'From date'})).toHaveValue('2024-01-15');
+ await fromCalendar.click();
+ await expect(page.getByRole('dialog', {name: 'Choose from date'}).getByRole('button', {name: /January 15, 2024/})).toHaveAttribute('aria-pressed', 'true');
+ await page.keyboard.press('Escape');
+
+ await section.getByRole('button', {name: 'Open to date calendar'}).click();
+ const endCalendar = page.getByRole('dialog', {name: 'Choose to date'});
+ await expect(endCalendar.getByRole('combobox', {name: 'Year'})).toHaveValue('2024');
+ await expect(endCalendar.getByRole('combobox', {name: 'Month'})).toHaveValue('0');
+ await expect(endCalendar.getByRole('button', {name: 'Previous month'})).toBeDisabled();
+ await endCalendar.getByRole('button', {name: /January 15, 2024/}).click();
+ await expect(section.getByRole('heading', {name: 'Activities (1)'})).toBeVisible();
+ await expect(section.getByRole('button', {name: 'View ride details: Gravel Loop'})).toBeVisible();
+ await expect(section.getByRole('button', {name: 'View ride details: Fire Road'})).toHaveCount(0);
+});
+
+test('returns to the first page when the activity type changes', async ({page}) => {
+ const today = weekDates(FIXED_NOW).today;
+ const ride = (id: number, name: string, sport: string) => ({
+  id, name, source: 'strava', sport_type: sport, started_at: atLocal(today, 8, 0),
+  duration_seconds: 1800, distance_km: 5, training_load: 10,
+ });
+ const activities = [
+  ...Array.from({length: 25}, (_, index) => ride(800 + index, `Run ${index + 1}`, 'Run')),
+  ...Array.from({length: 25}, (_, index) => ride(900 + index, `Ride ${index + 1}`, 'Ride')),
+ ];
+ await stubApi(page, activities, []);
+ await page.clock.setFixedTime(FIXED_NOW);
+ await page.goto(baseURL + '/activities');
+ const section = page.getByRole('region', {name: /^Activities \(/});
+ const pages = section.getByRole('navigation', {name: 'Activity pages'});
+ await expect(section.getByText('Showing 1–20 of 50')).toBeVisible();
+ await pages.getByRole('button', {name: 'Next'}).click();
+ await expect(section.getByText('Showing 21–40 of 50')).toBeVisible();
+ await section.getByRole('combobox', {name: 'Activity type'}).selectOption('Run');
+ await expect(section.getByRole('heading', {name: 'Activities (25)'})).toBeVisible();
+ await expect(section.getByText('Showing 1–20 of 25')).toBeVisible();
+ await expect(section.getByText('Page 1 of 2')).toBeVisible();
+ await expect(pages.getByRole('button', {name: 'Previous'})).toBeDisabled();
+ await expect(section.getByRole('button', {name: 'View ride details: Run 1', exact: true})).toBeVisible();
+ await expect(section.getByRole('button', {name: 'View ride details: Run 21', exact: true})).toHaveCount(0);
+ await expect(section.getByRole('button', {name: 'View ride details: Ride 1', exact: true})).toHaveCount(0);
+});
