@@ -116,7 +116,7 @@ export default function RideDetailModal({ride, matchedWorkout, matchCandidates, 
      </div>
     </form>
 
-    {matchedWorkout && <RideIntervalAnalysis key={matchedWorkout.id} rideId={ride.id} workoutId={matchedWorkout.id}/>}
+    {matchedWorkout && <RideIntervalAnalysis key={matchedWorkout.id} rideId={ride.id} workoutId={matchedWorkout.id} canAnalyzeStrava={ride.source === 'strava'}/>}
 
     {(!matchedWorkout || otherPlanned.length > 0) && (
      <div style={{marginTop:'16px', borderTop:'1px solid #252e3e', paddingTop:'14px'}}>

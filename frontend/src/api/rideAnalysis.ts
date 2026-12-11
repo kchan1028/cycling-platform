@@ -8,9 +8,10 @@ export type RideInterval = {
  actual: Record<'power' | 'heart_rate' | 'cadence', RecordedAverage | null>;
 };
 
-export async function analyzeRideFit(rideId: number, workoutId: number, file: File): Promise<RideInterval[]> {
+export async function analyzeRide(rideId: number, workoutId: number, source: 'strava' | File): Promise<RideInterval[]> {
  const body = new FormData();
- body.append('file', file);
+ if (source === 'strava') body.append('source', source);
+ else body.append('file', source);
  const response = await apiFetch(`${API_BASE}/activities/${rideId}/interval-analysis/`, {method: 'POST', body});
  const result: {workout_id: number; intervals: RideInterval[]} = await response.json();
  if (result.workout_id !== workoutId) throw new Error('The workout match changed. Reopen the ride and try again.');

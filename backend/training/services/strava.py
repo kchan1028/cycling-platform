@@ -82,6 +82,36 @@ def ensure_valid_token(athlete):
         return athlete.strava_access_token
 
 
+class StravaStreamError(ValueError):
+    def __init__(self, message, status_code):
+        super().__init__(message)
+        self.status_code = status_code
+
+
+def get_activity_streams(athlete, strava_id):
+    token = ensure_valid_token(athlete)
+    if not token or token == 'mock_access_token_abc123':
+        raise StravaStreamError('Connect Strava with access to this ride, or analyze its FIT file.', 422)
+
+    try:
+        response = requests.get(
+            f'https://www.strava.com/api/v3/activities/{strava_id}/streams',
+            params={'keys': 'time,watts,heartrate,cadence', 'key_by_type': 'true'},
+            headers={'Authorization': f'Bearer {token}'},
+            timeout=10,
+        )
+        if response.status_code in (401, 403, 404):
+            raise StravaStreamError('Strava could not share this ride. Check your connection or use its FIT file.', 422)
+        if response.status_code == 429:
+            raise StravaStreamError('Strava is limiting requests. Try again later or use the FIT file.', 429)
+        response.raise_for_status()
+        return response.json()
+    except StravaStreamError:
+        raise
+    except (requests.RequestException, ValueError) as exc:
+        raise StravaStreamError('Could not read ride streams from Strava. Try again later.', 502) from exc
+
+
 def calculate_training_load(duration_seconds, avg_power=None, normalized_power=None, ftp=250):
     power = normalized_power or avg_power
     if power and ftp > 0:
