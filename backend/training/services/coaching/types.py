@@ -154,3 +154,5 @@ class TrainingWeekPlan:
     load_checks: list           # [LoadCheck]
     coach_notes: dict           # objective, hardest, recovery, watch, change_triggers
     state: AthleteState
+    kept: list = field(default_factory=list)   # the rider's own rides the plan was built around
+    own_schedule: list = field(default_factory=list)   # all own workouts generation depended on
