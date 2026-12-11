@@ -92,3 +92,33 @@ class WeekSuggestionTests(WeekApiTests):
     def test_apply_needs_a_list_and_an_existing_week(self):
         self.assertEqual(self.apply(0, 'nope').status_code, 400)
         self.assertEqual(self.apply(0, []).status_code, 404)
+
+    def test_a_session_marked_complete_in_calendar_is_never_a_target(self):
+        self.generate()
+        hard = self.hard_session()
+        offset = (hard.scheduled_date - WEEK).days + 1
+        target = Workout.objects.get(pk=self.read(offset)['suggestions'][0]['workout_id'])
+        Workout.objects.filter(pk=target.pk).update(status='completed')
+        self.assertNotIn(target.id, {s['workout_id'] for s in self.read(offset)['suggestions']})
+
+    def test_a_changed_suggestion_cant_be_applied_under_the_old_key(self):
+        self.generate()
+        hard = self.hard_session()
+        offset = (hard.scheduled_date - WEEK).days + 1
+        old = self.read(offset)['suggestions'][0]
+        Workout.objects.filter(pk=hard.pk).update(plan={**hard.plan, 'session_type': 'vo2'})
+        response = self.apply(offset, [old['key']]).json()
+        self.assertEqual(response['skipped'], [old['key']])
+
+    def test_ran_long_uses_the_day_the_ride_happened(self):
+        self.generate()
+        hard = self.hard_session()
+        earlier = next(w for w in self.generated() if w.scheduled_date < hard.scheduled_date - timedelta(days=1)
+                       and w.workout_type not in ('Rest', 'Strength'))
+        ride = Activity.objects.create(athlete=self.athlete, name='Moved ride', sport_type='Ride',
+                                       started_at=timezone.make_aware(datetime.combine(hard.scheduled_date - timedelta(days=1), time(9))),
+                                       duration_seconds=(earlier.duration_minutes + 90) * 60)
+        Workout.objects.filter(pk=earlier.pk).update(completed_activity=ride, status='completed')
+        offset = (hard.scheduled_date - WEEK).days
+        s = next(x for x in self.read(offset)['suggestions'] if x['key'].startswith('ranlong:'))
+        self.assertEqual(s['workout_id'], hard.id)

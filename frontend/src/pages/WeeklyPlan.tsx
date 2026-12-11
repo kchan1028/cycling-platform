@@ -46,7 +46,10 @@ function Suggestions({start, suggestions, onChange}: {start: string; suggestions
  const [busy, setBusy] = useState(false);
  const [message, setMessage] = useState('');
  useEffect(() => { setChosen(suggestions.map(s => s.key)); }, [suggestions]);
- if (!suggestions.length) return null;
+ if (!suggestions.length) {
+  // Keep the outcome of the last apply visible after the list empties.
+  return message ? <p role="status" style={{marginTop:'16px', color:'#9cff78'}}>{message}</p> : null;
+ }
  const toggle = (key: string) => setChosen(c => c.includes(key) ? c.filter(k => k !== key) : [...c, key]);
  const apply = async () => {
   setBusy(true); setMessage('');

@@ -16,7 +16,7 @@ from datetime import timedelta
 
 from training.models import Workout
 
-from .persist import AdjustError, DAY, MANUAL_HARD_INTENSITY, adjust
+from .persist import AdjustError, DAY, MANUAL_HARD_INTENSITY, adjust, local_day
 
 EASY_TYPES = ('endurance', 'endurance_cadence', 'recovery')
 RAN_LONG_MINUTES = 30
@@ -54,24 +54,30 @@ def propose(week, today):
     workouts = _week_workouts(week)
     generated = [w for w in workouts if w.training_week_id == week.id]
     upcoming = [w for w in generated if w.scheduled_date >= today and not w.completed_activity_id
-                and w.workout_type not in ('Rest', 'Strength')]
+                and w.status != 'completed' and w.workout_type not in ('Rest', 'Strength')]
     longest = max((w.duration_minutes for w in generated if w.workout_type not in ('Rest', 'Strength')), default=0)
-    suggestions, taken = [], set()
+    suggestions, taken, made_hard = [], set(), set()
 
     # A missed hard session moves onto a later easy day.
     for missed in sorted(generated, key=lambda w: w.scheduled_date):
         if not (_is_hard(missed) and _missed(missed, today)) or (missed.plan or {}).get('made_up_on'):
             continue
         # Hard days that still count: done or still to come (other missed ones don't).
+        # Hard days that still count: done or still to come (other missed ones
+        # don't), plus days earlier suggestions in this list would make hard.
         hard_days = {w.scheduled_date for w in workouts if w is not missed and _is_hard(w) and not _missed(w, today)}
+        hard_days |= made_hard
         for day in sorted(upcoming, key=lambda w: w.scheduled_date):
             if (day.id in taken or _type(day) not in EASY_TYPES or day.duration_minutes == longest
                     or any(abs((day.scheduled_date - h).days) <= 1 for h in hard_days)):
                 continue
             taken.add(day.id)
+            made_hard.add(day.scheduled_date)
             kind = (_type(missed) or 'hard').replace('_', ' ')
             suggestions.append({
-                'key': f'missed:{missed.id}:{day.id}', 'workout_id': day.id, 'action': 'replace',
+                # The change itself is in the key, so a suggestion that has since
+                # become a different change can't be applied under the old approval.
+                'key': f'missed:{missed.id}:{day.id}:{_type(missed)}', 'workout_id': day.id, 'action': 'replace',
                 'value': _type(missed), 'title': _label(day),
                 'change': f'{day.name} becomes a {kind} session',
                 'reason': (f'{_label(missed)} wasn’t recorded. {DAY[day.scheduled_date.weekday()]} is an easy day '
@@ -87,14 +93,16 @@ def propose(week, today):
         over = round(activity.duration_seconds / 60) - done.duration_minutes
         if over < max(RAN_LONG_MINUTES, RAN_LONG_SHARE * done.duration_minutes):
             continue
+        ridden = local_day(activity.started_at)   # the day it was actually ridden
         for nxt in upcoming:
-            if nxt.id in taken or nxt.scheduled_date != done.scheduled_date + timedelta(days=1) or not _is_hard(nxt):
+            if nxt.id in taken or nxt.scheduled_date != ridden + timedelta(days=1) or not _is_hard(nxt):
                 continue
             taken.add(nxt.id)
             suggestions.append({
-                'key': f'ranlong:{done.id}:{nxt.id}', 'workout_id': nxt.id, 'action': 'replace', 'value': 'endurance',
+                'key': f'ranlong:{done.id}:{nxt.id}:endurance', 'workout_id': nxt.id, 'action': 'replace', 'value': 'endurance',
                 'title': _label(nxt), 'change': f'{nxt.name} becomes an endurance ride',
-                'reason': (f'{_label(done)} ran {over} min longer than planned. An easy ride the next day keeps '
+                'reason': (f'{_label(done)} ran {over} min longer than planned (ridden {DAY[ridden.weekday()]}). '
+                           f'An easy ride the next day keeps '
                            f'hard work off tired legs.'),
             })
     return suggestions
