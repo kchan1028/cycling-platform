@@ -4,7 +4,10 @@ export interface CategoryEstimate {
  reason: string;
  bands: {category: string; min_watts_per_kg: number}[];
 }
+export type DistanceUnit = 'km' | 'mi';
+
 export interface Athlete {
+ distance_unit?: DistanceUnit;
  id?: number;
  name: string;
  role?: 'athlete' | 'coach' | 'admin';
