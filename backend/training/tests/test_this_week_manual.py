@@ -87,3 +87,27 @@ class ThisWeekManualWorkoutTests(WeekApiTests):
     def test_preferences_still_apply(self):
         week = self.generate()
         self.assertEqual(week['analysis']['preferences'], PREFS)
+
+    def test_own_rides_on_every_chosen_day_leave_no_generated_rides_on_other_days(self):
+        for offset in PREFS['ride_days']:
+            self.manual(offset, minutes=30)
+        week = self.generate()
+        generated_rides = [s for day in week['days'] for s in day['sessions']
+                           if s['source'] == 'generated' and s['workout_type'] not in ('Rest', 'Strength')]
+        self.assertEqual(generated_rides, [])
+
+    def test_strength_is_still_planned_when_own_rides_cover_the_target(self):
+        baseline = self.generate()['analysis']['target_minutes']
+        Workout.objects.filter(training_week__isnull=False).delete()
+        self.manual(2, minutes=baseline)
+        week = self.generate()
+        self.assertEqual(week['totals']['strength_sessions'], PREFS['strength_per_week'])
+
+    def test_own_strength_workout_isnt_counted_as_cycling(self):
+        without = self.generate()['load_checks']
+        self.manual(4, name='Gym', workout_type='Strength', minutes=45, intensity=0.5)
+        week = self.client.get('/api/training-week/', {'start': WEEK.isoformat()}).json()['week']
+        cycling = lambda checks: [c for c in checks if 'trength' not in c['label']]
+        self.assertEqual(cycling(week['load_checks']), cycling(without))   # no cycling time added
+        strength = next(c for c in week['load_checks'] if 'trength' in c['label'])
+        self.assertIn('3 sessions', strength['planned'])                     # counted as strength instead

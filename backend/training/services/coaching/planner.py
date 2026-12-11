@@ -419,17 +419,20 @@ def build_plan(state, prefs=None, fixed=None):
     objective, reason = choose_objective(state)
     label = OBJECTIVES[objective][0]
     target = target_minutes(state, objective)
+    # Only ride placement sees the rider's own ride days as taken; the rider's
+    # real preferences still drive strength and everything else.
+    ride_prefs, no_rides = prefs, False
     if fixed:
-        prefs = {**prefs, 'rest_days': sorted(set(prefs.get('rest_days') or []) | set(fixed)),
-                 'ride_days': [d for d in (prefs.get('ride_days') or []) if d not in fixed]}
+        chosen = prefs.get('ride_days') or []
+        open_days = [d for d in chosen if d not in fixed]
+        ride_prefs = {**prefs, 'rest_days': sorted(set(prefs.get('rest_days') or []) | set(fixed)),
+                      'ride_days': open_days}
         remaining = target - sum(fixed.values())
-        if remaining < MIN_GENERATED_MINUTES:
-            # The rider's own rides already cover the week (or leave less than a
-            # session's worth): plan no further rides.
-            prefs = {**prefs, 'rest_days': list(range(7)), 'ride_days': []}
-            remaining = 0
-        target = remaining
-    roles = layout(state, objective, prefs, target)
+        # No further rides when the rider's own rides cover the target (or leave
+        # less than a session's worth), or fill every riding day they chose.
+        no_rides = remaining < MIN_GENERATED_MINUTES or bool(chosen and not open_days)
+        target = 0 if no_rides else remaining
+    roles = {d: 'rest' for d in range(7)} if no_rides else layout(state, objective, ride_prefs, target)
     allocation = allocate(roles, target, state, objective, ctx)
     days = {d: state.as_of + timedelta(days=d) for d in range(7)}
     planned_total = 0

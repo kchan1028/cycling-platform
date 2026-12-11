@@ -339,6 +339,11 @@ def session_json(workout, today):
     }
 
 
+def _kind_of(workout_type):
+    """Session kind for a rider's own workout, which has no plan to say so."""
+    return {'Strength': 'strength', 'Rest': 'rest'}.get(workout_type, 'endurance')
+
+
 def week_payload(week, today=None):
     """The week as the rider will ride it: generated sessions and the
     workouts they scheduled themselves, together in days, totals and checks."""
@@ -351,7 +356,7 @@ def week_payload(week, today=None):
     strength = [s for s in sessions if s['workout_type'] == 'Strength']
     long = max(rides, key=lambda s: s['duration_minutes'], default=None)
     # Load checks follow edits, so they're recomputed from the current sessions.
-    current = [PlannedSession(date.fromisoformat(s['date']), s['session_type'] or 'endurance', s['title'], s['workout_type'],
+    current = [PlannedSession(date.fromisoformat(s['date']), s['session_type'] or _kind_of(s['workout_type']), s['title'], s['workout_type'],
                               s['duration_minutes'], s['hard'], '', '', {}, {}, None) for s in sessions]
     facts = week.analysis.get('facts') or {}
     checks = planner.load_checks(current, SimpleNamespace(facts=facts)) if facts else []
