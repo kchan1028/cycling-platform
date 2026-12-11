@@ -54,27 +54,28 @@ class FitImportTests(TestCase):
         self.assertEqual((response.status_code, response.json()['status']), (200, 'duplicate'))
         self.assertEqual(Activity.objects.filter(athlete=self.athlete).count(), 1)
 
-    def test_short_fit_effort_inside_a_longer_strava_ride_is_kept(self):
-        # A 60 s FIT effort and a 180 s Strava ride with the same start.
+    def test_probable_duplicate_can_be_imported_anyway(self):
+        # A 60 s FIT effort starting with a 180 s Strava ride looks like the same ride;
+        # the rider sees the match and can force the import.
         Activity.objects.create(athlete=self.athlete, name='Strava', started_at=START,
                                 duration_seconds=180, source='strava')
-        self.assertEqual(self.upload(fit_file(total_timer_time=60)).status_code, 201)
+        self.assertEqual(self.upload(fit_file(total_timer_time=60)).json()['status'], 'duplicate')
+        forced = self.client.post('/api/fit/upload/', {'file': SimpleUploadedFile('effort.fit', fit_file(total_timer_time=60)),
+                                                       'force': 'true'})
+        self.assertEqual(forced.status_code, 201)
         self.assertEqual(Activity.objects.filter(athlete=self.athlete).count(), 2)
 
-    def test_short_strava_ride_that_does_not_overlap_is_not_a_duplicate(self):
-        # A 30 s Strava ride, then a 60 s FIT ride starting 90 s later: no overlap.
-        Activity.objects.create(athlete=self.athlete, name='Sprint test', started_at=START,
-                                duration_seconds=30, source='strava')
-        response = self.upload(fit_file(start=START + timedelta(seconds=90), total_timer_time=60))
-        self.assertEqual(response.status_code, 201)
-        self.assertEqual(Activity.objects.filter(athlete=self.athlete).count(), 2)
+    def test_moving_time_vs_timer_time_still_matches_the_strava_ride(self):
+        # Same ride: Strava counts 45 min of moving time, the FIT timer an hour.
+        Activity.objects.create(athlete=self.athlete, name='Strava', started_at=START,
+                                duration_seconds=2700, source='strava')
+        self.assertEqual(self.upload(fit_file()).json()['status'], 'duplicate')
 
-    def test_a_different_ride_starting_at_the_same_time_is_imported(self):
-        # Same start, but a 20-minute spin vs the hour-long ride: not the same activity.
-        Activity.objects.create(athlete=self.athlete, name='Warm-up spin', started_at=START,
-                                duration_seconds=1200, source='strava')
+    def test_force_never_imports_the_same_fit_file_twice(self):
         self.assertEqual(self.upload(fit_file()).status_code, 201)
-        self.assertEqual(Activity.objects.filter(athlete=self.athlete).count(), 2)
+        again = self.client.post('/api/fit/upload/', {'file': SimpleUploadedFile('r.fit', fit_file()), 'force': 'true'})
+        self.assertEqual(again.json()['status'], 'duplicate')
+        self.assertEqual(Activity.objects.filter(athlete=self.athlete).count(), 1)
 
     def test_a_run_at_the_same_time_does_not_hide_the_ride(self):
         Activity.objects.create(athlete=self.athlete, name='Run', started_at=START, duration_seconds=3600,

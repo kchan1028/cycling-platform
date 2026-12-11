@@ -8,9 +8,11 @@ export function getActivities() {
  return apiFetch(API_BASE + '/activities/').then(r => r.json());
 }
 
-// Imports a recorded ride (.FIT activity file). 201 = imported, 200 = already on file.
-export function uploadFitActivity(file: File): Promise<{status: 'imported' | 'duplicate'; activity: {name: string; started_at: string}}> {
+// Imports a recorded ride (.FIT activity file). 201 = imported, 200 = a ride
+// already on file looks like the same one; force imports it anyway.
+export function uploadFitActivity(file: File, force = false): Promise<{status: 'imported' | 'duplicate'; activity: {name: string; started_at: string}}> {
  const body = new FormData();
  body.append('file', file);
+ if (force) body.append('force', 'true');
  return apiFetch(API_BASE + '/fit/upload/', {method: 'POST', body}).then(r => r.json());
 }

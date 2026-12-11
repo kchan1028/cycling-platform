@@ -162,7 +162,8 @@ def upload_fit(request):
     if not athlete.has_health_consent:
         return Response({'detail':'Turn on consent for training and heart-rate data in Profile before importing rides.'},status=403)
     try:
-        activity,created=import_activity(athlete,f.read(),f.name)
+        force=str(request.data.get('force','')).lower() in ('1','true')
+        activity,created=import_activity(athlete,f.read(),f.name,force=force)
     except ConsentRequired as e:
         return Response({'detail':str(e)},status=403)
     except FitImportError as e:

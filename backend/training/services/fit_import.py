@@ -15,12 +15,11 @@ from garmin_fit_sdk import Decoder, Stream
 from ..models import Activity, Athlete
 from .strava import calculate_training_load
 
-# The same ride already imported from another source (e.g. Strava): same sport,
-# a start within two minutes, and each recording covering at least 80% of the
-# other's time. Scales with ride length, so short efforts are never merged
-# into a longer ride.
+# A probable duplicate from another source (e.g. Strava): same sport and a start
+# within two minutes. Durations aren't compared: Strava reports moving time and
+# a FIT file timer time, which differ for the same ride. Because this is a
+# guess, the rider can import anyway (force=True) when it's wrong.
 DUPLICATE_WINDOW = timedelta(minutes=2)
-MIN_OVERLAP = 0.8
 SPORT_TYPES = {'cycling': 'Ride', 'running': 'Run', 'walking': 'Walk', 'swimming': 'Swim', 'training': 'Workout'}
 
 
@@ -99,20 +98,15 @@ def _same_ride(activity, started_at, duration, sport_type):
         # same ride arriving from another source, such as Strava.
         return (activity.started_at == started_at and activity.duration_seconds == duration
                 and _sport_family(activity.sport_type) == _sport_family(sport_type))
-    # The same ride from another source (see DUPLICATE_WINDOW / MIN_OVERLAP).
-    # Measured against the longer recording, so neither can be a short effort
-    # inside or beside the other.
-    other_end = activity.started_at + timedelta(seconds=activity.duration_seconds)
-    end = started_at + timedelta(seconds=duration)
-    overlap = (min(end, other_end) - max(started_at, activity.started_at)).total_seconds()
     return (_sport_family(activity.sport_type) == _sport_family(sport_type)
-            and abs((activity.started_at - started_at).total_seconds()) <= DUPLICATE_WINDOW.total_seconds()
-            and overlap >= MIN_OVERLAP * max(duration, activity.duration_seconds))
+            and abs((activity.started_at - started_at).total_seconds()) <= DUPLICATE_WINDOW.total_seconds())
 
 
-def import_activity(athlete, data, filename):
-    """Returns (activity, created). The same ride already on file (see
-    _same_ride) is returned instead of being imported twice."""
+def import_activity(athlete, data, filename, force=False):
+    """Returns (activity, created). A probable duplicate already on file (see
+    _same_ride) is returned instead, unless force: the rider has seen which ride
+    it matched and chose to import anyway. An exact repeat of a FIT file already
+    uploaded is never imported twice."""
     sessions = _summary(data)
     # A multisport file has one session per leg. Only the cycling leg is
     # imported (or the first leg if none is cycling), so its power, time and
@@ -136,7 +130,8 @@ def import_activity(athlete, data, filename):
             raise ConsentRequired('Turn on consent for training and heart-rate data in Profile before importing rides.')
         nearby = athlete.activities.filter(started_at__range=(started_at - DUPLICATE_WINDOW,
                                                               started_at + DUPLICATE_WINDOW))
-        existing = next((a for a in nearby if _same_ride(a, started_at, duration, sport)), None)
+        existing = next((a for a in nearby if _same_ride(a, started_at, duration, sport)
+                         and (not force or a.source == 'fit')), None)
         if existing:
             return existing, False
         return _create(athlete, first, started_at, duration, distance_m, sport, filename), True
