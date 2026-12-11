@@ -14,8 +14,8 @@ const STATUS: Record<string, {label: string; color: string}> = {
 };
 
 // The coach's week at a glance: who completed, missed or changed a session.
-// athletesKey changes when the coach adds or removes an athlete, to reload.
-export default function CoachRoster({athletesKey}: {athletesKey: string}) {
+// reloadKey changes when the coach adds or removes an athlete or assigns a plan, to reload.
+export default function CoachRoster({reloadKey}: {reloadKey: string}) {
  const [start, setStart] = useState<string | undefined>();
  const [data, setData] = useState<{week_start: string; week_end: string; athletes: RosterAthlete[]} | null>(null);
  const [error, setError] = useState('');
@@ -30,7 +30,7 @@ export default function CoachRoster({athletesKey}: {athletesKey: string}) {
   // On failure, drop the previous week so the heading and sessions never show another week than the one asked for.
   getCoachRoster(start).then(d => { if (current) setData(d); }).catch(err => { if (current) { setData(null); setError(err.message); } });
   return () => { current = false; };
- }, [start, attempt, athletesKey]);
+ }, [start, attempt, reloadKey]);
 
  return (
   <section aria-label="Roster this week" style={{background:'#121823', border:'1px solid #202837', borderRadius:'17px', padding:'25px', marginBottom:'25px'}}>
