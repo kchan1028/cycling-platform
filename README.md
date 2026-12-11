@@ -12,7 +12,8 @@ React + Django/DRF starter for an AI-assisted cycling training platform.
 - Daily fitness/fatigue/readiness state
 - Deterministic training recommendation engine
 - AI-coach explanation surface
-- FIT upload endpoint placeholder
+- Ride import from .FIT activity files (summary only, duplicate-aware) and from Strava
+- Send workouts to Garmin Connect (Training API), kept in step when a workout is moved, edited or deleted
 - React athlete dashboard, routed with `react-router-dom`
 - API-backed dashboard with demo fallback
 
@@ -198,10 +199,14 @@ in the workout modal and every exporter read this same data.
   `4x: 5 min 105-110% / 3 min 50-60%`). Otherwise it shows *Needs workout
   details*; nothing is guessed. New workouts built in the step builder, and
   plans applied from templates, store `structure`.
-- **Garmin Connect / Wahoo direct sync** are disabled in
-  `training/services/device_capabilities.py`. They need Garmin Training API
-  approval and an approved Wahoo Cloud API production app (plus Wahoo's plan
-  file spec). The adapters will take the canonical workout as input.
+- **Garmin Connect** direct sync (Training API) is offered once
+  `GARMIN_CLIENT_ID`/`GARMIN_CLIENT_SECRET` are set; see
+  `training/services/garmin.py`. A sent workout follows later moves, edits and
+  deletes; failures mark it out of date and removals are queued and retried.
+- **Wahoo** direct sync is disabled in
+  `training/services/device_capabilities.py` until an approved Wahoo Cloud API
+  production app (plus Wahoo's plan file spec). The adapter will take the
+  canonical workout as input.
 
 ## Public site
 
@@ -258,13 +263,12 @@ npm run dev
 Vite normally runs at `http://localhost:5173`.
 
 ## Important next steps
-1. Parse FIT files with `fitparse` or Garmin FIT SDK.
-2. Calculate NP, IF, training load, power curve and zone distribution.
-3. Add account recovery and email verification.
-4. Implement rolling acute/chronic load calculations.
-5. Integrate Garmin/Strava/Wahoo where their APIs and terms permit.
-6. Add LLM explanations only after deterministic recommendation logic.
-7. Give a coach visibility into an athlete's readiness/load state, not just their calendar.
+1. Calculate NP, IF, training load, power curve and zone distribution.
+2. Add account recovery and email verification.
+3. Implement rolling acute/chronic load calculations.
+4. Send workouts to Wahoo once its Cloud API app is approved.
+5. Add LLM explanations only after deterministic recommendation logic.
+6. Give a coach visibility into an athlete's readiness/load state, not just their calendar.
 
 The recommendation engine intentionally does not ask an LLM to decide safe training load. The model should explain or contextualize deterministic training rules, not invent physiology calculations.
 

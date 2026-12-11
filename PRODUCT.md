@@ -9,7 +9,8 @@ A structured-training web app for endurance cyclists and their coaches. Athletes
 
 ## What it is not (today)
 - Not an AI coach (that feature is disabled; don't market it).
-- No direct Garmin Connect / Wahoo sync yet (needs developer-program approval).
+- Workouts can be sent to Garmin Connect (Training API); no direct Wahoo sync yet (needs developer-program approval).
+- Rides are imported from Strava or uploaded as .FIT files; there is no ride import from Garmin or Wahoo.
 - No running pace targets; strength sessions are scheduled with notes and RPE only.
 - Events and Challenges are disabled.
 
