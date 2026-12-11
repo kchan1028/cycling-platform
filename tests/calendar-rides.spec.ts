@@ -7,6 +7,14 @@ import {spawn, type ChildProcess} from 'node:child_process';
 import net from 'node:net';
 import path from 'node:path';
 
+// One fixed moment and timezone for both the fixtures (built here in Node) and
+// the browser clock, so a run across midnight or a week boundary can't move
+// the seeded rides out of the cells the tests look in.
+const TIMEZONE = 'America/Los_Angeles';
+process.env.TZ = TIMEZONE;
+const FIXED_NOW = new Date(2026, 11, 9, 12, 0, 0);   // Wednesday 9 Dec 2026, noon
+test.use({timezoneId: TIMEZONE});
+
 const frontendDir = path.resolve(process.cwd(), 'frontend');
 const signedInUser = {email: 'rider@example.com', username: 'rider', email_verified: true};
 const dashboard = {
@@ -123,6 +131,7 @@ async function stubApi(page: Page, activities: unknown[], workouts: unknown[]) {
 }
 
 async function openCalendar(page: Page) {
+ await page.clock.setFixedTime(FIXED_NOW);
  await page.goto(baseURL + '/calendar');
  await expect(page.getByRole('region', {name: 'Training calendar'})).toBeVisible();
 }
@@ -140,7 +149,7 @@ test.afterAll(() => {
 });
 
 test('imported rides open on their day, round duration, and list only the plan for that day @smoke', async ({page}) => {
- const today = new Date();
+ const today = FIXED_NOW;
  const days = weekDates(today);
  // 1:59:31 rounds to 2h 00m. Splitting the remainder first would show 1h 60m.
  const hillRepeats = {
@@ -210,7 +219,7 @@ test('imported rides open on their day, round duration, and list only the plan f
 });
 
 test('recorded zeros stay, missing metrics stay hidden, and other weeks stay off the calendar @smoke', async ({page}) => {
- const today = new Date();
+ const today = FIXED_NOW;
  const days = weekDates(today);
  const zeroSpin = {
   id: 21, name: 'Zero Spin', source: 'garmin', started_at: atLocal(days.today, 6, 0),
