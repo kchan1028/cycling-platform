@@ -2,6 +2,7 @@
 // @covers frontend/src/sections/TrainingCalendar.tsx
 // @covers frontend/src/pages/Calendar.tsx
 // @covers frontend/src/routes/AppRoutes.tsx
+// @covers frontend/src/api/workouts.ts
 import {expect, test, type Locator, type Page} from '@playwright/test';
 import {spawn, type ChildProcess} from 'node:child_process';
 import net from 'node:net';
@@ -518,4 +519,114 @@ test('links a ride, corrects the match, and removes it @smoke', async ({page}) =
  await dialog.getByRole('button', {name: 'Remove match'}).click();
  await expect(comparison).toHaveCount(0);
  expect(requests).toEqual([72, 73, null]);
+});
+
+test('offers only free cycling workouts and keeps the current match when saving fails @smoke', async ({page}) => {
+ const {today, other, empty} = weekDates(FIXED_NOW);
+ const ride = {id: 81, name: 'Evening Ride', source: 'strava', started_at: atLocal(today, 18, 30), duration_seconds: 3600};
+ const scheduled = [
+  {...workout(82, 'Tempo', other, 'completed', 'Tempo', 55), completed_activity: ride.id as number | null},
+  {...workout(83, 'Sweet Spot', today, 'planned', 'Threshold', 40), completed_activity: null},
+  {...workout(84, 'Gym', today, 'planned', 'Strength', 30), completed_activity: null},
+  {...workout(85, 'Rest day', today, 'planned', 'Rest', 0), completed_activity: null},
+  {...workout(86, 'Taken Intervals', today, 'completed', 'VO2', 45), completed_activity: 999},
+ ];
+ await stubApi(page, [ride], scheduled);
+ const refreshes = {dashboard: 0, activities: 0, performance: 0};
+ page.on('request', request => {
+  if (request.method() !== 'GET') return;
+  const url = request.url();
+  if (url.includes('/api/dashboard/')) refreshes.dashboard += 1;
+  else if (url.endsWith('/api/activities/')) refreshes.activities += 1;
+  else if (url.includes('/api/performance/')) refreshes.performance += 1;
+ });
+ const attempts: number[] = [];
+ let releaseFailure = () => {};
+ const failureGate = new Promise<void>(resolve => { releaseFailure = resolve; });
+ await page.route('http://localhost:8000/api/activities/81/workout-match/', async route => {
+  expect(route.request().method()).toBe('PUT');
+  expect(route.request().headers()['x-csrftoken']).toBe('test');
+  const {workout_id} = route.request().postDataJSON();
+  expect(workout_id).toBe(83);
+  attempts.push(workout_id);
+  if (attempts.length === 1) {
+   await failureGate;
+   await route.fulfill({status: 400, json: {detail: 'This workout is already linked to another ride.'}});
+   return;
+  }
+  const tempo = scheduled[0];
+  const sweet = scheduled[1];
+  tempo.completed_activity = null;
+  tempo.status = 'planned';
+  sweet.completed_activity = ride.id;
+  sweet.status = 'completed';
+  await route.fulfill({json: [tempo, sweet]});
+ });
+
+ await openCalendar(page);
+ await expect.poll(() => refreshes.dashboard).toBe(1);
+ await expect.poll(() => refreshes.activities).toBe(1);
+ expect(refreshes.performance).toBe(0);
+ await page.getByRole('button', {name: 'Ride details: Evening Ride'}).click();
+ const dialog = page.getByRole('dialog', {name: 'Evening Ride'});
+ const comparison = dialog.getByRole('region', {name: 'Planned vs. actual'});
+ const select = dialog.getByLabel('Cycling workout');
+ const update = dialog.getByRole('button', {name: 'Update match'});
+ await expect(dialog.getByLabel('Workout date')).toHaveValue(dateKey(other));
+ await expect(select).toHaveValue('82');
+ await expect(select.locator('option')).toHaveText(['Choose a workout', 'Tempo (55 min)']);
+ await expect(update).toBeDisabled();
+ await expect(dialog.getByRole('button', {name: 'Link workout'})).toHaveCount(0);
+ await expect(stat(comparison, 'Planned duration')).toHaveText('55 min');
+ await expect(dialog.getByRole('listitem')).toHaveText([
+  'Sweet Spot (Threshold, 40 min)',
+  'Gym (Strength, 30 min)',
+  'Rest day (Rest, 0 min)',
+  'Taken Intervals (VO2, 45 min), marked completed',
+ ]);
+
+ await dialog.getByLabel('Workout date').fill(dateKey(today));
+ await expect(select).toHaveValue('');
+ await expect(select.locator('option')).toHaveText(['Choose a workout', 'Sweet Spot (40 min)']);
+ await expect(update).toBeDisabled();
+
+ await dialog.getByLabel('Workout date').fill(dateKey(empty));
+ await expect(select).toBeDisabled();
+ await expect(select.locator('option')).toHaveText('No available workouts on this date');
+ await expect(update).toBeDisabled();
+
+ await dialog.getByLabel('Workout date').fill(dateKey(other));
+ await expect(select).toHaveValue('');
+ await select.selectOption('82');
+ await expect(update).toBeDisabled();
+
+ await dialog.getByLabel('Workout date').fill(dateKey(today));
+ await select.selectOption('83');
+ await expect(update).toBeEnabled();
+ const baseline = {...refreshes};
+ try {
+  await update.click();
+  await expect(update).toBeDisabled();
+  await expect(dialog.getByLabel('Workout date')).toBeDisabled();
+  await expect(select).toBeDisabled();
+  await expect(dialog.getByRole('button', {name: 'Remove match'})).toBeDisabled();
+ } finally {
+  releaseFailure();
+ }
+ await expect(dialog.getByRole('alert')).toHaveText('This workout is already linked to another ride.');
+ await expect(comparison.getByText('Tempo', {exact: true})).toBeVisible();
+ await expect(stat(comparison, 'Planned duration')).toHaveText('55 min');
+ expect(refreshes).toEqual(baseline);
+ await expect(update).toBeEnabled();
+
+ await update.click();
+ await expect(comparison.getByText('Sweet Spot', {exact: true})).toBeVisible();
+ await expect(stat(comparison, 'Planned duration')).toHaveText('40 min');
+ await expect(dialog.getByRole('alert')).toHaveCount(0);
+ await expect(dialog.getByRole('listitem').filter({hasText: 'Sweet Spot'})).toHaveCount(0);
+ await expect(dialog.getByRole('listitem').filter({hasText: 'Gym'})).toHaveCount(1);
+ await expect.poll(() => refreshes.dashboard).toBe(baseline.dashboard + 1);
+ await expect.poll(() => refreshes.activities).toBe(baseline.activities + 1);
+ await expect.poll(() => refreshes.performance).toBe(baseline.performance + 1);
+ expect(attempts).toEqual([83, 83]);
 });
