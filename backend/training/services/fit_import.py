@@ -27,9 +27,37 @@ class FitImportError(ValueError):
     """A message safe to show the rider."""
 
 
+class ConsentRequired(FitImportError):
+    """Health-data consent was withdrawn before the ride could be saved."""
+
+
+FILE_ID_MESG = 0
+SESSION_MESG = 18
+
+
+def _decode(data):
+    """Decodes only what the import needs. The SDK stores every message it
+    reads; record messages (one per second of riding) are dropped as they
+    arrive, so a large file can't fill memory. Relies on Decoder._messages,
+    which is why garmin-fit-sdk is pinned to one major version."""
+    decoder = Decoder(Stream.from_byte_array(bytearray(data)))
+    kept = {'file_id_mesgs': [], 'session_mesgs': []}
+
+    def keep_summary_only(mesg_num, message):
+        if mesg_num == FILE_ID_MESG:
+            kept['file_id_mesgs'].append(message)
+        elif mesg_num == SESSION_MESG:
+            kept['session_mesgs'].append(message)
+        for stored in decoder._messages.values():
+            stored.clear()
+
+    _, errors = decoder.read(merge_heart_rates=False, mesg_listener=keep_summary_only)
+    return kept, errors
+
+
 def _summary(data):
     try:
-        messages, errors = Decoder(Stream.from_byte_array(bytearray(data))).read()
+        messages, errors = _decode(data)
     except Exception:
         raise FitImportError('That file couldn’t be read as a FIT file.')
     if errors:
@@ -64,6 +92,11 @@ def _sport_family(sport_type):
 
 
 def _same_ride(activity, started_at, duration, sport_type):
+    if activity.source == 'fit':
+        # Two separately recorded FIT files never share a start second, so a
+        # repeat upload is an exact match; the fuzzy rule below is only for the
+        # same ride arriving from another source, such as Strava.
+        return activity.started_at == started_at and _sport_family(activity.sport_type) == _sport_family(sport_type)
     tolerance = max(MIN_DURATION_TOLERANCE_S, duration * DURATION_TOLERANCE)
     return (_sport_family(activity.sport_type) == _sport_family(sport_type)
             and abs((activity.started_at - started_at).total_seconds()) <= DUPLICATE_WINDOW.total_seconds()
@@ -90,7 +123,10 @@ def import_activity(athlete, data, filename):
     # The athlete row lock serializes concurrent uploads, so the same file sent
     # twice at once can't pass the duplicate check in both requests.
     with transaction.atomic():
-        Athlete.objects.select_for_update().filter(pk=athlete.pk).first()
+        locked = Athlete.objects.select_for_update().get(pk=athlete.pk)
+        # Consent may have been withdrawn while the file was being decoded.
+        if not locked.has_health_consent:
+            raise ConsentRequired('Turn on consent for training and heart-rate data in Profile before importing rides.')
         nearby = athlete.activities.filter(started_at__range=(started_at - DUPLICATE_WINDOW,
                                                               started_at + DUPLICATE_WINDOW))
         existing = next((a for a in nearby if _same_ride(a, started_at, duration, sport)), None)

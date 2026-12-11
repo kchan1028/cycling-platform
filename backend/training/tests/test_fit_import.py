@@ -91,6 +91,46 @@ class FitImportTests(TestCase):
         ride = Activity.objects.get(athlete=self.athlete)
         self.assertEqual((ride.duration_seconds, ride.distance_km, ride.sport_type), (3600, 30.0, 'Ride'))
 
+    def test_short_fit_rides_close_together_are_both_kept(self):
+        first = self.upload(fit_file(total_timer_time=60), name='a.fit')
+        second = self.upload(fit_file(start=START + timedelta(seconds=90), total_timer_time=60), name='b.fit')
+        self.assertEqual((first.status_code, second.status_code), (201, 201))
+        self.assertEqual(Activity.objects.filter(athlete=self.athlete).count(), 2)
+
+    def test_reuploading_the_same_fit_file_is_a_duplicate(self):
+        self.assertEqual(self.upload(fit_file()).status_code, 201)
+        self.assertEqual(self.upload(fit_file()).json()['status'], 'duplicate')
+        self.assertEqual(Activity.objects.filter(athlete=self.athlete).count(), 1)
+
+    def test_records_are_not_kept_in_memory(self):
+        from training.services.fit_import import _decode
+        encoder = Encoder()
+        encoder.on_mesg(Profile['mesg_num']['FILE_ID'], {'type': 'activity', 'manufacturer': 'development',
+                                                         'product': 0, 'serial_number': 1, 'time_created': START})
+        for second in range(500):
+            encoder.on_mesg(Profile['mesg_num']['RECORD'], {'timestamp': START + timedelta(seconds=second), 'power': 200})
+        encoder.on_mesg(Profile['mesg_num']['SESSION'], {'timestamp': START, 'start_time': START, 'sport': 'cycling',
+                        'total_timer_time': 500})
+        kept, errors = _decode(encoder.close())
+        self.assertEqual(errors, [])
+        self.assertEqual(set(kept), {'file_id_mesgs', 'session_mesgs'})
+        self.assertEqual(len(kept['session_mesgs']), 1)
+
+    def test_consent_withdrawn_during_import_saves_nothing(self):
+        from unittest.mock import patch
+        from training.services import fit_import
+        real_decode = fit_import._decode
+
+        def decode_then_withdraw(data):
+            result = real_decode(data)
+            Athlete.objects.filter(pk=self.athlete.pk).update(health_data_consent_at=None)
+            return result
+
+        with patch.object(fit_import, '_decode', decode_then_withdraw):
+            response = self.upload(fit_file())
+        self.assertEqual(response.status_code, 403)
+        self.assertFalse(Activity.objects.exists())
+
     def test_another_riders_ride_at_the_same_time_is_not_a_duplicate(self):
         other = Athlete.objects.create(user=get_user_model().objects.create_user('other', password='pw-12345678'), name='O')
         Activity.objects.create(athlete=other, name='Theirs', started_at=START, duration_seconds=3600)

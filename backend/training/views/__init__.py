@@ -21,7 +21,7 @@ from training.serializers import (
 )
 from training.serializers.events import EventSerializer
 from training.services.events import matched_announcements_for
-from training.services.fit_import import FitImportError, import_activity
+from training.services.fit_import import ConsentRequired, FitImportError, import_activity
 from training.services.gamification import training_progress
 from training.services.strava import (
     deauthorize,
@@ -163,6 +163,8 @@ def upload_fit(request):
         return Response({'detail':'Turn on consent for training and heart-rate data in Profile before importing rides.'},status=403)
     try:
         activity,created=import_activity(athlete,f.read(),f.name)
+    except ConsentRequired as e:
+        return Response({'detail':str(e)},status=403)
     except FitImportError as e:
         return Response({'detail':str(e)},status=422)
     return Response({'status':'imported' if created else 'duplicate','activity':ActivitySerializer(activity).data},
