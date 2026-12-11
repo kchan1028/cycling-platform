@@ -141,7 +141,7 @@ test('signed-in app pages pin the main column to the top of the shell @smoke', a
  await expectMainFlushWithShellTop(page);
 
  await page.goto(baseURL + '/activities');
- await expect(page.getByRole('heading', {name: 'Activities Page'})).toBeVisible();
+ await expect(page.getByRole('heading', {name: 'Activity Log (0)'})).toBeVisible();
  await expect(page.getByRole('button', {name: 'Connect Strava'})).toBeVisible();
  await expectMainFlushWithShellTop(page);
 });
