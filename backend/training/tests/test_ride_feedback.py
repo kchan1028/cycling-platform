@@ -62,6 +62,8 @@ class RideFeedbackTests(TestCase):
     def test_empty_and_overlong_feedback_is_rejected(self):
         for body in ['   ', 'x' * 2001, None]:
             self.assertEqual(self.post(self.url(), body).status_code, 400)
+        for body in ['bad\x00byte', 'lone \ud800 half']:
+            self.assertEqual(self.post(self.url(), body).status_code, 400)
         for payload in ['[]', 'null', '"text"']:
             self.assertEqual(self.client.post(self.url(), payload, content_type='application/json').status_code, 400)
         self.assertFalse(RideFeedback.objects.exists())
@@ -75,6 +77,13 @@ class RideFeedbackTests(TestCase):
         self.assertEqual(self.client.delete(self.url(note=theirs)).status_code, 404)
         self.assertEqual(self.client.delete(self.url(note=mine)).status_code, 204)
         self.assertEqual(list(RideFeedback.objects.values_list('body', flat=True)), ['Theirs'])
+
+    def test_only_rides_not_runs_or_strength(self):
+        run = Activity.objects.create(athlete=self.ath, name='Run', sport_type='Run', duration_seconds=1800,
+                                      started_at=datetime(2026, 12, 9, 8, tzinfo=dt_timezone.utc))
+        rides = self.client.get(f'/api/coach/athletes/{self.ath.id}/rides/').json()
+        self.assertEqual([r['id'] for r in rides], [self.ride.id])
+        self.assertEqual(self.post(self.url(ride=run), 'x').status_code, 404)
 
     def test_removed_coach_can_no_longer_comment(self):
         CoachAthlete.objects.filter(coach=self.coach, athlete=self.ath).delete()

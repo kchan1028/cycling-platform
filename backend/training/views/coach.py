@@ -19,6 +19,7 @@ from training.serializers.coach import WorkoutTemplateGroupInput
 from training.serializers.events import EventSerializer
 from training.serializers.workout_templates import WorkoutTemplateGroupSerializer
 from training.services import account
+from training.services.coaching.types import RIDE_SPORTS
 from training.services.workout_structure import normalize_plan_item, structure_of
 
 COACH_INVITES_PER_HOUR = 30
@@ -381,6 +382,9 @@ def _feedback_body(request):
         return None, Response({'detail': 'Write some feedback first.'}, status=400)
     if len(body) > FEEDBACK_MAX_CHARS:
         return None, Response({'detail': f'Keep feedback under {FEEDBACK_MAX_CHARS} characters.'}, status=400)
+    # The database can't store a NUL byte or a lone surrogate half.
+    if '\x00' in body or any('\ud800' <= ch <= '\udfff' for ch in body):
+        return None, Response({'detail': 'Feedback contains characters that can’t be saved.'}, status=400)
     return body, None
 
 
@@ -400,7 +404,7 @@ def coached_athlete_rides(request, athlete_id):
     coach, athlete, error = _coach_and_athlete(request, athlete_id)
     if error:
         return error
-    rides = athlete.activities.order_by('-started_at', '-id').prefetch_related('feedback__coach')[:RECENT_RIDES]
+    rides = athlete.activities.filter(sport_type__in=RIDE_SPORTS).order_by('-started_at', '-id').prefetch_related('feedback__coach')[:RECENT_RIDES]
     return Response([{'id': ride.id, 'name': ride.name, 'sport_type': ride.sport_type,
                       'started_at': ride.started_at.isoformat(), 'duration_seconds': ride.duration_seconds,
                       'distance_km': ride.distance_km, 'avg_power': ride.avg_power,
@@ -413,7 +417,7 @@ def add_ride_feedback(request, athlete_id, activity_id):
     coach, athlete, error = _coach_and_athlete(request, athlete_id)
     if error:
         return error
-    ride = athlete.activities.filter(pk=activity_id).first()
+    ride = athlete.activities.filter(pk=activity_id, sport_type__in=RIDE_SPORTS).first()
     if not ride:
         return Response({'detail': 'Ride not found.'}, status=404)
     body, error = _feedback_body(request)
