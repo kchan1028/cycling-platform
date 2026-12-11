@@ -140,12 +140,14 @@ def valid_token(athlete):
             try:
                 data = _token_request({'grant_type': 'refresh_token', 'refresh_token': locked.wahoo_refresh_token})
             except WahooAuthLost:
-                refused = True   # disconnect below, outside this transaction, so it isn't rolled back
+                # Cleared while the lock is still held, so a reconnect can't slip in
+                # between; nothing is raised inside the transaction, so it commits.
+                purge_wahoo_data(locked)
+                refused = True
             else:
                 _store_tokens(locked, data)
                 locked.save(update_fields=['wahoo_access_token', 'wahoo_refresh_token', 'wahoo_token_expires_at'])
     if refused:
-        purge_wahoo_data(locked)
         raise WahooAuthLost('Wahoo no longer accepts this connection. Connect Wahoo again.')
     athlete.wahoo_access_token = locked.wahoo_access_token
     athlete.wahoo_refresh_token = locked.wahoo_refresh_token
@@ -316,12 +318,20 @@ def send_workout(workout, canonical):
     athlete = workout.athlete
     # Outside the transaction below: a refused refresh disconnects Wahoo, and
     # that must not be rolled back with it.
+    # The account first, then the token: a reconnect at any point after this
+    # read shows up as a different account under the lock below.
+    account = Athlete.objects.filter(pk=athlete.pk).values_list('wahoo_user_id', flat=True).first()
     token = valid_token(athlete)
     error, lost = None, False
     with transaction.atomic():
-        Athlete.objects.select_for_update().filter(pk=athlete.pk).first()
+        current = Athlete.objects.select_for_update().filter(pk=athlete.pk).first()
         locked = Workout.objects.select_for_update().get(pk=workout.pk)
         try:
+            # Under the lock: still the same Wahoo account? (A reconnect in between
+            # would send to the old account and save its ids against the new one.)
+            if current is None or not current.wahoo_access_token or current.wahoo_user_id != account:
+                raise WahooError('Wahoo was reconnected while this workout was being sent. Send it again.')
+            token = current.wahoo_access_token
             _remove(token, locked.wahoo_plan_id, locked.wahoo_workout_id)
             locked.wahoo_plan_id = locked.wahoo_workout_id = ''
             locked.wahoo_scheduled_date = None

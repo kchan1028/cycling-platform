@@ -243,3 +243,29 @@ class WahooTests(TestCase):
         with override_settings(WAHOO_CLIENT_ID=''):
             info = self.client.get(f'/api/workouts/{self.workout.id}/device/').json()
         self.assertNotIn('wahoo', [p['key'] for p in info['platforms']])
+
+    def test_data_export_contains_no_oauth_tokens(self):
+        self.connect_athlete()
+        Athlete.objects.filter(pk=self.athlete.pk).update(garmin_access_token='g-secret', garmin_refresh_token='g-r')
+        body = self.client.get('/api/account/export/').content.decode()
+        for secret in ('access', 'refresh', 'g-secret', 'g-r'):
+            self.assertNotIn(f'"{secret}"', body)
+        self.assertIn('"wahoo_connected": true', body)
+
+    def test_malformed_state_is_a_400_not_a_500(self):
+        self.start_connect()
+        self.assertEqual(self.client.get('/api/wahoo/callback/', {'state': 'é' * 10, 'code': 'c'}).status_code, 400)
+
+    def test_send_stops_if_wahoo_was_reconnected_to_another_account_meanwhile(self):
+        self.connect_athlete()
+        real_valid_token = wahoo.valid_token
+
+        def token_then_switch(athlete):
+            token = real_valid_token(athlete)
+            Athlete.objects.filter(pk=self.athlete.pk).update(wahoo_user_id='w-2', wahoo_access_token='other')
+            return token
+
+        with patch.object(wahoo, 'valid_token', token_then_switch), self.fake_wahoo():
+            response = self.client.post(f'/api/workouts/{self.workout.id}/wahoo/')
+        self.assertEqual(response.status_code, 502)
+        self.assertEqual(self.calls, [])

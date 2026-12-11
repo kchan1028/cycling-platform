@@ -19,6 +19,14 @@ from training.services.exporters import blocking
 STATE_TTL_SECONDS = 600
 
 
+def state_matches(given, expected):
+    """Constant-time state check that treats malformed input (non-ASCII, not a
+    string) as a mismatch instead of raising."""
+    if not isinstance(given, str) or not isinstance(expected, str):
+        return False
+    return secrets.compare_digest(given.encode(), expected.encode())
+
+
 def _return_path(value):
     # Only a same-site path, so the callback can't be used as an open redirect.
     if isinstance(value, str) and value.startswith('/') and not value.startswith('//') and '\\' not in value:
@@ -60,7 +68,7 @@ def garmin_callback(request):
     state = request.query_params.get('state', '')
     if (not pending or pending['user_id'] != request.user.pk
             or time.time() - pending['created'] > STATE_TTL_SECONDS
-            or not secrets.compare_digest(state, pending['state'])):
+            or not state_matches(state, pending['state'])):
         return Response({'detail': 'Invalid or expired Garmin authorization. Please connect again.'}, status=400)
     back = pending['return_to']
     code = request.query_params.get('code')

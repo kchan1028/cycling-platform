@@ -23,8 +23,10 @@ from training.services import account
 from training.services import garmin, wahoo
 from training.services.strava import deauthorize, purge_strava_data
 
-# Never exported: secrets, and internal bookkeeping with no meaning to the rider.
-EXPORT_EXCLUDE = {'strava_access_token', 'strava_refresh_token'}
+# Never exported: secrets (every provider's OAuth tokens), and internal
+# bookkeeping with no meaning to the rider.
+EXPORT_EXCLUDE = {f'{provider}_{kind}_token' for provider in ('strava', 'garmin', 'wahoo')
+                  for kind in ('access', 'refresh')}
 
 
 class AccountEmailThrottle(AnonRateThrottle):
@@ -51,6 +53,8 @@ def export_data(request):
         'account': {'email': user.email, 'date_joined': user.date_joined, 'last_login': user.last_login},
         'profile': {k: v for k, v in model_to_dict(athlete).items() if k not in EXPORT_EXCLUDE},
         'strava_connected': bool(athlete.strava_access_token),
+        'garmin_connected': bool(athlete.garmin_access_token),
+        'wahoo_connected': bool(athlete.wahoo_access_token),
         'activities': _rows(athlete.activities.all()),
         'workouts': _rows(athlete.workouts.all()),
         'training_weeks': _rows(athlete.training_weeks.all()),

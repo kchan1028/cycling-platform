@@ -15,7 +15,7 @@ from training.services import wahoo
 from training.services.exporters import blocking
 from training.services.workout_structure import normalize_workout
 from training.views.device_export import _format_issues, own_workout
-from training.views.garmin import STATE_TTL_SECONDS, _return_path
+from training.views.garmin import STATE_TTL_SECONDS, _return_path, state_matches
 
 
 def _back(path, outcome):
@@ -45,7 +45,7 @@ def wahoo_callback(request):
     state = request.query_params.get('state', '')
     if (not pending or pending['user_id'] != request.user.pk
             or time.time() - pending['created'] > STATE_TTL_SECONDS
-            or not secrets.compare_digest(state, pending['state'])):
+            or not state_matches(state, pending['state'])):
         return Response({'detail': 'Invalid or expired Wahoo authorization. Please connect again.'}, status=400)
     back = pending['return_to']
     code = request.query_params.get('code')
