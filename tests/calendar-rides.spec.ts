@@ -1,3 +1,5 @@
+// @covers frontend/src/pages/Activities.tsx
+// @covers frontend/src/hooks/useWorkouts.ts
 // @covers frontend/src/components/rideDetails.css
 // @covers frontend/src/components/RideDetailModal.tsx
 // @covers frontend/src/components/RideIntervalAnalysis.tsx
@@ -1016,4 +1018,48 @@ test('shows interval labels on a phone and column headers on a wide screen @smok
  expect(backToTable).not.toBeNull();
  expect(backToTable!.width).toBeGreaterThan(200);
  await expectNoSideScroll(dialog);
+});
+
+test('opens linked ride analysis directly from Activities @smoke', async ({page}) => {
+ const {today, other} = weekDates(FIXED_NOW);
+ const ride = {id: 191, name: 'Before Work Ride', source: 'strava', started_at: atLocal(today, 7, 0), duration_seconds: 3600};
+ const matched = {...workout(192, 'Tempo session', other, 'completed', 'Tempo', 60), completed_activity: ride.id};
+ await stubApi(page, [ride], [matched]);
+ let releaseWorkouts = () => {};
+ const workoutsReady = new Promise<void>(resolve => { releaseWorkouts = resolve; });
+ await page.route('http://localhost:8000/api/workouts/', async route => {
+  await workoutsReady;
+  await route.fulfill({json: [matched]});
+ });
+ await page.route('http://localhost:8000/api/activities/191/interval-analysis/', route => {
+  expect(route.request().method()).toBe('POST');
+  return route.fulfill({json: {workout_id: matched.id, intervals: [{
+   start_seconds: 0,
+   step: {kind: 'work', label: 'Tempo effort', duration: {type: 'time', seconds: 240}, target: {type: 'none'}},
+   actual: {power: {average: 188, samples: 240}, heart_rate: null, cadence: null},
+  }]}});
+ });
+
+ await page.clock.setFixedTime(FIXED_NOW);
+ await page.goto(baseURL + '/activities');
+ const trigger = page.getByRole('button', {name: 'View ride details: Before Work Ride'});
+ try {
+  await trigger.focus();
+  await trigger.press('Enter');
+  await expect(page.getByRole('dialog', {name: 'Before Work Ride'})).toBeVisible();
+ } finally {
+  releaseWorkouts();
+ }
+ const dialog = page.getByRole('dialog', {name: 'Before Work Ride'});
+ await expect(dialog.getByRole('region', {name: 'Planned vs. actual'}).getByText('Tempo session')).toBeVisible();
+ await dialog.getByText('Edit workout match', {exact: true}).click();
+ await expect(dialog.getByLabel('Workout date')).toHaveValue(dateKey(other));
+ await expect(dialog.getByLabel('Cycling workout')).toHaveValue('192');
+ await dialog.getByRole('button', {name: 'Analyze from Strava'}).click();
+ await expect(dialog.getByRole('region', {name: 'Interval comparison'}).getByText('188 W', {exact: true})).toBeVisible();
+
+ await dialog.getByRole('button', {name: 'Close'}).click();
+ await expect(dialog).toHaveCount(0);
+ await expect(trigger).toBeFocused();
+ await expect(page).toHaveURL(/\/activities$/);
 });
