@@ -334,7 +334,9 @@ def publish_draft_workouts(request, athlete_id):
         for workout in Workout.objects.select_for_update().filter(athlete=athlete, is_draft=True):
             workout.assigned_snapshot = _snapshot(workout)
             workout.is_draft = False
-            workout.save(update_fields=['assigned_snapshot', 'is_draft'])
+            # Drafts from before assigned_by existed: the publishing coach owns them.
+            workout.assigned_by_id = workout.assigned_by_id or coach.id
+            workout.save(update_fields=['assigned_snapshot', 'is_draft', 'assigned_by'])
             draft_ids.append(workout.id)
     # Re-fetch rather than reuse the pre-update queryset results, which would
     # still carry the stale in-memory is_draft=True from before the UPDATE.

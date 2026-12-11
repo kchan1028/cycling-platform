@@ -81,3 +81,10 @@ class CoachRosterTests(TestCase):
         session = next(s for s in ann['sessions'] if s['id'] == w.id)
         self.assertEqual((session['status'], session['changes']), ('moved_out', ['moved from Sun 13 Dec']))
         self.assertEqual(ann['totals'], {'completed': 0, 'missed': 0, 'planned': 0, 'drafts': 0, 'changed': 1})
+
+    def test_older_drafts_without_an_assigning_coach_are_tracked_once_published(self):
+        w = self.workout(4, is_draft=True)                                   # assigned_by not recorded yet
+        self.client.post(f'/api/coach/athletes/{self.ath.id}/publish-drafts/')
+        Workout.objects.filter(pk=w.pk).update(duration_minutes=40)
+        session = next(s for s in self.roster()['athletes'][0]['sessions'] if s['id'] == w.id)
+        self.assertEqual(session['changes'], ['60 → 40 min'])

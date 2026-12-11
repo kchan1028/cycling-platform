@@ -18,6 +18,7 @@ export default function CoachRoster() {
  const [start, setStart] = useState<string | undefined>();
  const [data, setData] = useState<{week_start: string; week_end: string; athletes: RosterAthlete[]} | null>(null);
  const [error, setError] = useState('');
+ const [attempt, setAttempt] = useState(0);
 
  useEffect(() => {
   // A late answer for a week the coach already left must not replace the current one.
@@ -25,7 +26,7 @@ export default function CoachRoster() {
   setError('');
   getCoachRoster(start).then(d => { if (current) setData(d); }).catch(err => { if (current) setError(err.message); });
   return () => { current = false; };
- }, [start]);
+ }, [start, attempt]);
 
  return (
   <section aria-label="Roster this week" style={{background:'#121823', border:'1px solid #202837', borderRadius:'17px', padding:'25px', marginBottom:'25px'}}>
@@ -36,12 +37,16 @@ export default function CoachRoster() {
     </div>
     {data && (
      <div style={{display:'flex', gap:'6px'}}>
-      <button type="button" className="outline" aria-label="Previous week" onClick={() => setStart(shiftWeek(data.week_start, -1))}><ChevronLeft size={16}/></button>
-      <button type="button" className="outline" aria-label="Next week" onClick={() => setStart(shiftWeek(data.week_start, 1))}><ChevronRight size={16}/></button>
+      <button type="button" className="outline" aria-label="Previous week" onClick={() => setStart(shiftWeek(start ?? data.week_start, -1))}><ChevronLeft size={16}/></button>
+      <button type="button" className="outline" aria-label="Next week" onClick={() => setStart(shiftWeek(start ?? data.week_start, 1))}><ChevronRight size={16}/></button>
      </div>
     )}
    </div>
-   {error && <p role="alert" style={{color:'#ff9090'}}>{error}</p>}
+   {error && (
+    <p role="alert" style={{color:'#ff9090'}}>
+     {error} <button type="button" className="outline" onClick={() => setAttempt(n => n + 1)}>Try again</button>
+    </p>
+   )}
    {data && data.athletes.length === 0 && <p style={{color:'#828d9d'}}>No active athletes yet. Athletes appear here once they accept your invitation.</p>}
    {data?.athletes.map(({athlete, sessions, totals}) => (
     <article key={athlete.id} aria-label={athlete.name} style={{borderTop:'1px solid #252e3e', padding:'14px 0 4px', marginTop:'12px'}}>
