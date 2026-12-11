@@ -42,6 +42,11 @@ class PlanAssignmentTests(TestCase):
     def post(self, path, **kw):
         return self.client.post(f'/api/coach/plan-assignments/{path}', self.body(**kw), content_type='application/json')
 
+    def publish(self, **kw):
+        """Previews, then publishes with that preview's token."""
+        token = self.post('preview/').json()['preview_token']
+        return self.post('', preview_token=token, **kw)
+
     def setup_ann_week(self):
         self.unchanged = self.published(self.ann, 2)
         self.edited = self.published(self.ann, 3)
@@ -68,7 +73,7 @@ class PlanAssignmentTests(TestCase):
 
     def test_apply_publishes_and_keeps_completed_own_and_edited(self):
         self.setup_ann_week()
-        response = self.post('')
+        response = self.publish()
         self.assertEqual(response.status_code, 201)
         self.assertEqual(response.json()['athletes'][0],
                          {'athlete': {'id': self.ann.id, 'name': 'Ann'}, 'added': 2, 'replaced': 2, 'kept_edited': 1, 'kept_completed': 1})
@@ -82,22 +87,29 @@ class PlanAssignmentTests(TestCase):
 
     def test_edited_session_is_replaced_only_when_approved(self):
         self.setup_ann_week()
-        self.post('', replace_edited_ids=[self.edited.id, self.done.id, self.own.id])
+        self.publish(replace_edited_ids=[self.edited.id, self.done.id, self.own.id])
         self.assertFalse(Workout.objects.filter(pk=self.edited.pk).exists())
         self.assertEqual(Workout.objects.filter(pk__in=[self.done.pk, self.own.pk]).count(), 2)   # approval can't reach these
 
-    def test_session_edited_after_the_preview_is_kept(self):
+    def test_any_change_after_the_preview_requires_a_new_one(self):
         self.setup_ann_week()
-        self.post('preview/')
-        Workout.objects.filter(pk=self.unchanged.pk).update(name='Moved by Ann')
-        self.post('')
-        self.assertTrue(Workout.objects.filter(pk=self.unchanged.pk).exists())
+        token = self.post('preview/').json()['preview_token']
+        for change in [lambda: Workout.objects.filter(pk=self.unchanged.pk).update(name='Moved by Ann'),
+                       lambda: Workout.objects.filter(pk=self.edited.pk).update(duration_minutes=20),
+                       lambda: Workout.objects.create(athlete=self.bo, scheduled_date=MONDAY + timedelta(days=2), name='New',
+                                                      workout_type='Endurance', assigned_by=self.coach)]:
+            change()
+            response = self.post('', preview_token=token, replace_edited_ids=[self.edited.id])
+            self.assertEqual(response.status_code, 409)
+            token = self.post('preview/').json()['preview_token']
+        self.assertTrue(Workout.objects.filter(pk__in=[self.unchanged.pk, self.edited.pk]).count() == 2)
+        self.assertEqual(self.post('', preview_token='').status_code, 400)
 
     def test_replaced_device_copies_are_removed(self):
         sent = self.published(self.ann, 2, garmin_workout_id='g-1', garmin_schedule_id='s-1', wahoo_workout_id='w-1')
         with patch('training.views.coach_plans.garmin_service.flush_removals') as flush, \
              patch('training.views.coach_plans.wahoo_service.remove_workout') as wahoo_remove:
-            self.post('')
+            self.publish()
         self.assertFalse(Workout.objects.filter(pk=sent.pk).exists())
         self.assertEqual(list(PendingGarminDeletion.objects.values_list('garmin_workout_id', flat=True)), ['g-1'])
         flush.assert_called_once()

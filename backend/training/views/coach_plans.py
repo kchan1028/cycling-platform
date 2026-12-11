@@ -1,5 +1,7 @@
 """Assign one training plan to several coached athletes at once: preview what
 it adds, replaces and keeps for each athlete, then publish it."""
+import hashlib
+import json
 from datetime import date, timedelta
 
 from django.db import transaction
@@ -70,6 +72,15 @@ def _classify(coach, workouts):
     return out
 
 
+def _fingerprint(by_athlete):
+    """Identifies every workout in the plan's dates as it is now, so publishing
+    can refuse if anything changed after the preview the coach approved."""
+    rows = sorted((w.athlete_id, w.id, w.scheduled_date.isoformat(), w.name, w.workout_type, w.duration_minutes,
+                   w.target_intensity, w.notes, json.dumps(w.structure, sort_keys=True), w.status,
+                   w.completed_activity_id, w.is_draft, w.assigned_by_id) for ws in by_athlete for w in ws)
+    return hashlib.sha256(json.dumps(rows, default=str).encode()).hexdigest()
+
+
 def _window(fields):
     days = [f['scheduled_date'] for f in fields]
     return min(days), max(days)
@@ -88,9 +99,11 @@ def preview_plan_assignment(request):
     start, end = _window(fields)
     add = [{'date': f['scheduled_date'].isoformat(), 'name': f['name'], 'workout_type': f['workout_type'],
             'duration_minutes': f['duration_minutes']} for f in fields]
-    preview = []
+    preview, seen = [], []
     for athlete in athletes:
-        groups = _classify(coach, athlete.workouts.filter(scheduled_date__range=(start, end)).order_by('scheduled_date', 'id'))
+        workouts = list(athlete.workouts.filter(scheduled_date__range=(start, end)).order_by('scheduled_date', 'id'))
+        seen.append(workouts)
+        groups = _classify(coach, workouts)
         preview.append({
             'athlete': {'id': athlete.id, 'name': athlete.name},
             'add': add,
@@ -99,8 +112,8 @@ def preview_plan_assignment(request):
             'keep_completed': [_session(w) for w in groups['keep_completed']],
             'keep_other': [_session(w) for w in groups['keep_other']],
         })
-    return Response({'plan': {'key': group.key, 'name': group.name},
-                     'start': start.isoformat(), 'end': end.isoformat(), 'athletes': preview})
+    return Response({'plan': {'key': group.key, 'name': group.name}, 'start': start.isoformat(), 'end': end.isoformat(),
+                     'preview_token': _fingerprint(seen), 'athletes': preview})
 
 
 @api_view(['POST'])
@@ -119,19 +132,26 @@ def apply_plan_assignment(request):
     if not _id_list(approved):
         return Response({'detail': 'replace_edited_ids must be a list of workout ids.'}, status=400)
     approved = set(approved)
+    token = request.data.get('preview_token')
+    if not isinstance(token, str) or not token:
+        return Response({'detail': 'Preview the assignment before publishing it.'}, status=400)
     fields = plan_workout_fields(group, week_start)
     start, end = _window(fields)
     results, wahoo_removals, garmin_athletes = {}, [], set()
     with transaction.atomic():
-        # Athletes in id order, each athlete row before its workouts: the order
-        # every Garmin and Wahoo exchange locks in.
+        # Lock everything first: athletes in id order, each athlete row before its
+        # workouts (the order every Garmin and Wahoo exchange locks in).
+        locked = {}
         for athlete in sorted(athletes, key=lambda a: a.pk):
             Athlete.objects.select_for_update().filter(pk=athlete.pk).first()
             if not CoachAthlete.objects.select_for_update().filter(coach=coach, athlete=athlete, status='active').exists():
-                transaction.set_rollback(True)
                 return Response({'detail': 'You do not coach one or more of these athletes.'}, status=404)
-            groups = _classify(coach, Workout.objects.select_for_update()
-                               .filter(athlete=athlete, scheduled_date__range=(start, end)).order_by('id'))
+            locked[athlete.id] = list(Workout.objects.select_for_update()
+                                      .filter(athlete=athlete, scheduled_date__range=(start, end)).order_by('scheduled_date', 'id'))
+        if _fingerprint(locked[a.id] for a in athletes) != token:
+            return Response({'detail': 'These calendars changed after the preview. Preview again before publishing.'}, status=409)
+        for athlete in athletes:
+            groups = _classify(coach, locked[athlete.id])
             edited_replaced = [w for w in groups['keep_edited'] if w.id in approved]
             for w in groups['replace'] + edited_replaced:
                 if garmin_service.queue_removal(athlete, w.garmin_workout_id, w.garmin_schedule_id):
