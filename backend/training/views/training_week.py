@@ -1,6 +1,6 @@
 """This week's plan: read it, generate it from stored Strava data, and edit
 its sessions. Only ever the signed-in athlete's own week."""
-from datetime import date
+from datetime import date, timedelta
 
 from django.utils import timezone
 from rest_framework.decorators import api_view
@@ -9,7 +9,7 @@ from rest_framework.response import Response
 from training.auth import current_athlete
 from training.models import Workout
 from training.services.coaching.persist import (
-    AdjustError, adjust, generate, last_preferences, week_payload, week_start_for,
+    AdjustError, adjust, generate, last_preferences, manual_workouts, session_json, week_payload, week_start_for,
 )
 
 
@@ -17,9 +17,11 @@ def _start(value):
     if not value:
         return week_start_for(timezone.localdate())
     try:
-        return week_start_for(date.fromisoformat(str(value)))
+        start = week_start_for(date.fromisoformat(str(value)))
     except ValueError:
         return None
+    # The whole week must fit in the calendar (the last week of year 9999 doesn't).
+    return start if start <= date.max - timedelta(days=6) else None
 
 
 def clean_preferences(data):
@@ -43,7 +45,12 @@ def clean_preferences(data):
 
 def _response(athlete, start):
     week = athlete.training_weeks.filter(week_start=start).first()
+    # Without a generated week, the rider's own workouts still show (the week
+    # payload includes them once it exists).
+    today = timezone.localdate()
+    scheduled = [] if week else [session_json(w, today) for w in manual_workouts(athlete, start)]
     return Response({'week_start': start.isoformat(), 'week': week_payload(week) if week else None,
+                     'scheduled': scheduled,
                      'has_activities': athlete.activities.exists(), 'preferences': last_preferences(athlete)})
 
 
