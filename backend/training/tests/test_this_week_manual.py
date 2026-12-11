@@ -143,3 +143,23 @@ class ThisWeekManualWorkoutTests(WeekApiTests):
         Workout.objects.filter(pk=own.pk).update(target_intensity=0.95)
         week = self.client.get('/api/training-week/', {'start': WEEK.isoformat()}).json()['week']
         self.assertTrue(week['analysis']['schedule_changed'])
+
+    def test_generated_rides_fit_the_time_left_after_own_rides(self):
+        baseline = self.generate()['analysis']['target_minutes']
+        Workout.objects.filter(training_week__isnull=False).delete()
+        self.manual(2, minutes=baseline - 60)   # leaves 60 min for four chosen open days
+        week = self.generate()
+        generated = [s for day in week['days'] for s in day['sessions']
+                     if s['source'] == 'generated' and s['workout_type'] not in ('Rest', 'Strength')]
+        self.assertLessEqual(len(generated), 2)
+        self.assertLessEqual(sum(s['duration_minutes'] for s in generated), 60 + 15)
+
+    def test_coach_notes_count_own_rides(self):
+        baseline = self.generate()['analysis']['target_minutes']
+        Workout.objects.filter(training_week__isnull=False).delete()
+        self.manual(2, minutes=baseline)
+        notes = self.generate()['coach_notes']['objective']
+        self.assertIn('1 riding days', notes)
+
+    def test_a_week_past_the_end_of_the_calendar_is_a_400(self):
+        self.assertEqual(self.client.get('/api/training-week/', {'start': '9999-12-31'}).status_code, 400)

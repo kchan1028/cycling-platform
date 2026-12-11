@@ -34,6 +34,7 @@ MIN_GENERATED_MINUTES = 60
 
 
 EASIER_ROLE = {'hard_mid': 'endurance', 'long_hard': 'long'}
+MIN_SESSION_MINUTES = 30   # allocate() never plans a ride shorter than this
 
 
 def _ease_around(roles, fixed_hard, max_hard):
@@ -429,7 +430,7 @@ def make_session(day, role, session_type, params, ctx, state, prefs, plan_total,
                           params, structure)
 
 
-def build_plan(state, prefs=None, fixed=None, fixed_hard=None):
+def build_plan(state, prefs=None, fixed=None, fixed_hard=None, fixed_titles=None):
     """fixed: {weekday: ride minutes} the rider already scheduled themselves.
     Those days get no generated ride, and their minutes count toward the
     week's target so the week isn't planned twice. fixed_hard: the weekdays
@@ -448,9 +449,15 @@ def build_plan(state, prefs=None, fixed=None, fixed_hard=None):
     if fixed:
         chosen = prefs.get('ride_days') or []
         open_days = [d for d in chosen if d not in fixed]
+        remaining = target - sum(fixed.values())
+        # Chosen days still open, but only as many as the remaining time can fill
+        # at a session's minimum, furthest from the rider's own rides first.
+        fits = max(1, remaining // MIN_SESSION_MINUTES)
+        if len(open_days) > fits:
+            gap = lambda d: min(abs(d - f) for f in fixed)
+            open_days = sorted(sorted(open_days, key=lambda d: (-gap(d), d))[:fits])
         ride_prefs = {**prefs, 'rest_days': sorted(set(prefs.get('rest_days') or []) | set(fixed)),
                       'ride_days': open_days}
-        remaining = target - sum(fixed.values())
         # No further rides when the rider's own rides cover the target (or leave
         # less than a session's worth), or fill every riding day they chose.
         no_rides = remaining < MIN_GENERATED_MINUTES or bool(chosen and not open_days)
@@ -473,10 +480,16 @@ def build_plan(state, prefs=None, fixed=None, fixed_hard=None):
         plan_sessions.append(make_session(days[d], 'strength', 'strength', {'variant': 'AB'[index % 2], 'level': level},
                                           ctx, state, prefs, planned_total, index, len(picked)))
     plan_sessions.sort(key=lambda s: (s.day, s.session_type == 'strength'))
+    # The rider's own rides are part of the week the notes and checks describe,
+    # though only the generated sessions are saved.
+    own = [PlannedSession(days[d], 'threshold' if d in fixed_hard else 'endurance', (fixed_titles or {}).get(d, 'Your workout'),
+                          'Threshold' if d in fixed_hard else 'Endurance', minutes, d in fixed_hard, '', '', {}, {}, None)
+           for d, minutes in sorted(fixed.items())]
+    whole_week = sorted(plan_sessions + own, key=lambda s: (s.day, s.session_type == 'strength'))
     return TrainingWeekPlan(
         week_start=state.as_of, objective=objective, objective_label=label, objective_reason=reason,
-        target_minutes=target, sessions=plan_sessions, load_checks=load_checks(plan_sessions, state),
-        coach_notes=coach_notes(plan_sessions, state, objective, label, ctx), state=state,
+        target_minutes=target, sessions=plan_sessions, load_checks=load_checks(whole_week, state),
+        coach_notes=coach_notes(whole_week, state, objective, label, ctx), state=state,
     )
 
 

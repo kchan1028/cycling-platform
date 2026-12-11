@@ -117,7 +117,12 @@ def generate(athlete, week_start, prefs=None, review=None, save=True):
     prefs = last_preferences(athlete) if prefs is None else prefs
     manual = list(manual_workouts(athlete, week_start))
     fixed, fixed_hard = _fixed_rides(manual)
-    plan = planner.build_plan(athlete_state(athlete, week_start), prefs, fixed=fixed, fixed_hard=fixed_hard)
+    titles = {}
+    for w in manual:
+        if w.workout_type not in ('Rest', 'Strength'):
+            titles.setdefault(w.scheduled_date.weekday(), w.name)
+    plan = planner.build_plan(athlete_state(athlete, week_start), prefs, fixed=fixed, fixed_hard=fixed_hard,
+                              fixed_titles=titles)
     plan.kept = _kept(manual)
     if review:
         plan = planner.apply_review(plan, review)

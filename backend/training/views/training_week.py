@@ -1,6 +1,6 @@
 """This week's plan: read it, generate it from stored Strava data, and edit
 its sessions. Only ever the signed-in athlete's own week."""
-from datetime import date
+from datetime import date, timedelta
 
 from django.utils import timezone
 from rest_framework.decorators import api_view
@@ -17,9 +17,11 @@ def _start(value):
     if not value:
         return week_start_for(timezone.localdate())
     try:
-        return week_start_for(date.fromisoformat(str(value)))
+        start = week_start_for(date.fromisoformat(str(value)))
     except ValueError:
         return None
+    # The whole week must fit in the calendar (the last week of year 9999 doesn't).
+    return start if start <= date.max - timedelta(days=6) else None
 
 
 def clean_preferences(data):
