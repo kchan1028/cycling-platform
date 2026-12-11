@@ -136,6 +136,7 @@ type CoachState = {
  ridesFor: (urlId: string) => {status: number; body: unknown};
  holdFor: string | null;
  hold: Promise<void> | null;
+ holdWrite: Promise<void> | null;
  rejectWrite: string | null;
  writes: Write[];
  rideGets: string[];
@@ -147,6 +148,7 @@ function coachState(overrides: Partial<CoachState> = {}): CoachState {
   ridesFor: urlId => ({status: 200, body: urlId === '12' ? [ride(31, 'Bo Spin', TUE, 3600, {distance_km: 20, feedback: []})] : [easy, tempo, hill]}),
   holdFor: null,
   hold: null,
+  holdWrite: null,
   rejectWrite: null,
   writes: [],
   rideGets: [],
@@ -170,6 +172,7 @@ async function installCoach(page: Page, state: CoachState) {
   if (feedback && method !== 'GET') {
    const body = readJson(route);
    state.writes.push({method, path: pathname, body, csrf: request.headers()['x-csrftoken']});
+   if (state.holdWrite) await state.holdWrite;
    if (state.rejectWrite) {
     await json(route, 404, {detail: state.rejectWrite});
     return;
@@ -419,4 +422,108 @@ test('a mismatched athlete payload does not open that athlete\u2019s rides', asy
  await page.evaluate(() => new Promise(resolve => setTimeout(resolve, 50)));
  expect(state.rideGets).toEqual([]);
  await expect(page.getByRole('region', {name: 'Recent rides'})).toHaveCount(0);
+});
+
+test('a ride shows average power when normalized power is missing, keeps line breaks, and dates the note from when it was written', async ({page}) => {
+ const written = note(4, 3, 'Coach Kim', 'Line one.\nLine two.', MON);
+ written.updated_at = '2026-12-10T18:00:00.000Z';
+ const steady = ride(24, 'Steady', MON, 3600, {
+  distance_km: 12.34, avg_power: 199.2, normalized_power: null, feedback: [written],
+ });
+ const state = coachState({ridesFor: () => ({status: 200, body: [steady]})});
+ await installCoach(page, state);
+ await page.goto(baseURL + '/coaching/11');
+
+ const region = page.getByRole('region', {name: 'Recent rides'});
+ await expect(region.locator('summary')).toHaveText([
+  'Steady · Mon, Dec 7 · 1h 00m · 12.3 km · 199 W · 1 note',
+ ]);
+ const details = region.locator('details');
+ await details.locator('summary').click();
+ const quote = details.locator('blockquote');
+ await expect(quote).toHaveCSS('white-space', 'pre-wrap');
+ expect(await quote.evaluate(node => node.childNodes[0].textContent)).toBe('Line one.\nLine two.');
+ await expect(quote.locator('footer')).toContainText('Coach Kim, Dec 7');
+
+ const draft = details.getByLabel('Feedback on Steady');
+ const editor = details.getByLabel('Edit your feedback');
+ await expect(draft).toHaveAttribute('maxlength', '2000');
+ await draft.fill('y'.repeat(2001));
+ await expect(draft).toHaveValue('y'.repeat(2000));
+ await quote.getByRole('button', {name: 'Edit'}).click();
+ await expect(editor).toHaveAttribute('maxlength', '2000');
+ await editor.fill('z'.repeat(2001));
+ await expect(editor).toHaveValue('z'.repeat(2000));
+});
+
+test('a rejected edit or delete leaves the note in place and shows the error', async ({page}) => {
+ const state = coachState({
+  ridesFor: () => ({status: 200, body: [tempo]}),
+  rejectWrite: 'Feedback not found.',
+ });
+ await installCoach(page, state);
+ await page.goto(baseURL + '/coaching/11');
+ const tempoDetails = page.getByRole('region', {name: 'Recent rides'}).locator('details', {has: page.locator('summary', {hasText: 'Tempo'})});
+ await tempoDetails.locator('summary').click();
+ const mine = tempoDetails.locator('blockquote', {hasText: 'Keep the cadence up.'});
+ await mine.getByRole('button', {name: 'Edit'}).click();
+ const editor = tempoDetails.getByLabel('Edit your feedback');
+ await editor.fill('This should not stick.');
+ await tempoDetails.getByRole('button', {name: 'Save'}).click();
+ await expect(tempoDetails.getByRole('alert')).toHaveText('Feedback not found.');
+ await expect(editor).toHaveValue('This should not stick.');
+ await expect(tempoDetails.getByRole('button', {name: 'Save'})).toBeEnabled();
+ await tempoDetails.getByRole('button', {name: 'Cancel'}).click();
+ await expect(mine).toContainText('Keep the cadence up.');
+
+ await mine.getByRole('button', {name: 'Delete'}).click();
+ await expect(tempoDetails.getByRole('alert')).toHaveText('Feedback not found.');
+ await expect(mine).toBeVisible();
+ await expect(tempoDetails.locator('blockquote', {hasText: 'Nice line from Sam.'}).getByRole('button')).toHaveCount(0);
+ expect(state.writes.map(write => write.method)).toEqual(['PATCH', 'DELETE']);
+});
+
+test('sending feedback stays on Saving until the note is stored, and does not send twice', async ({page}) => {
+ let releaseWrite = () => {};
+ const heldWrite = new Promise<void>(resolve => { releaseWrite = resolve; });
+ const state = coachState({
+  ridesFor: () => ({status: 200, body: [easy]}),
+  holdWrite: heldWrite,
+ });
+ try {
+  await installCoach(page, state);
+  await page.goto(baseURL + '/coaching/11');
+  const easyDetails = page.getByRole('region', {name: 'Recent rides'}).locator('details', {has: page.locator('summary', {hasText: 'Easy Spin'})});
+  await easyDetails.locator('summary').click();
+  await easyDetails.getByLabel('Feedback on Easy Spin').fill('Stay seated.');
+  const pending = page.waitForRequest(request => request.method() === 'POST' && request.url().includes('/rides/22/feedback/'));
+  await easyDetails.getByRole('button', {name: 'Send feedback'}).click();
+  await pending;
+  const saving = easyDetails.getByRole('button', {name: 'Saving…'});
+  await expect(saving).toBeDisabled();
+  expect(state.writes).toHaveLength(1);
+  releaseWrite();
+  const saved = easyDetails.locator('blockquote', {hasText: 'Stay seated.'});
+  await expect(saved).toBeVisible();
+  await expect(easyDetails.getByRole('button', {name: 'Send feedback'})).toBeDisabled();
+  await expect(easyDetails.getByLabel('Feedback on Easy Spin')).toHaveValue('');
+  expect(state.writes).toHaveLength(1);
+ } finally {
+  releaseWrite();
+ }
+});
+
+test('a ride with no coach feedback field hides the section', async ({page}) => {
+ const bare = {
+  id: 43, name: 'Bare Spin', source: 'strava', started_at: '2026-12-09T16:15:00.000Z',
+  duration_seconds: 2400, distance_km: 18, avg_power: 140, normalized_power: 150,
+  avg_hr: 130, avg_cadence: 85, training_load: 30,
+ };
+ await installAthlete(page, [bare]);
+ await page.clock.setFixedTime(new Date(WED_NOON));
+ await page.goto(baseURL + '/calendar');
+ await page.getByRole('button', {name: 'Ride details: Bare Spin'}).click();
+ const dialog = page.getByRole('dialog');
+ await expect(dialog.getByRole('heading', {name: 'Bare Spin'})).toBeVisible();
+ await expect(dialog.getByRole('region', {name: 'Coach feedback'})).toHaveCount(0);
 });
