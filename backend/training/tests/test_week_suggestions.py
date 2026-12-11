@@ -133,21 +133,31 @@ class WeekSuggestionTests(WeekApiTests):
         Workout.objects.filter(pk=target.pk).update(scheduled_date=moved_to)
         self.assertEqual(self.apply(offset, [old['key']]).json()['skipped'], [old['key']])
 
-    def test_a_failed_marker_rolls_back_the_replacement(self):
+    def test_a_failed_marker_rolls_back_the_replacement_and_garmin_isnt_touched(self):
+        from training.services.coaching import adjustments
         self.generate()
         hard = self.hard_session()
         offset = (hard.scheduled_date - WEEK).days + 1
         s = self.read(offset)['suggestions'][0]
         before = Workout.objects.get(pk=s['workout_id']).plan['session_type']
-        real_filter = Workout.objects.filter
+        real_save = Workout.save
 
-        def missing_source(*args, **kwargs):
-            if kwargs.get('pk') == hard.id:
-                return real_filter(pk=-1)
-            return real_filter(*args, **kwargs)
+        def failing_marker(instance, *args, **kwargs):
+            if kwargs.get('update_fields') == ['plan'] and instance.pk == hard.id:
+                raise RuntimeError('database went away')
+            return real_save(instance, *args, **kwargs)
 
-        from training.services.coaching import adjustments
-        with self.at(offset), patch.object(adjustments.Workout.objects, 'filter', side_effect=missing_source):
-            applied, skipped = adjustments.apply(hard.training_week, [s['key']], d(offset))
-        self.assertEqual((applied, skipped), ([], [s['key']]))
+        with patch.object(Workout, 'save', failing_marker), \
+             patch('training.services.garmin.sync_change') as sync, self.assertRaises(RuntimeError):
+            adjustments.apply(hard.training_week, [s['key']], d(offset))
         self.assertEqual(Workout.objects.get(pk=s['workout_id']).plan['session_type'], before)
+        sync.assert_not_called()
+
+    def test_leaving_one_suggestion_out_doesnt_block_another(self):
+        from training.services.coaching import adjustments
+        self.generate()
+        hard = self.hard_session()
+        offset = (hard.scheduled_date - WEEK).days + 1
+        suggestions = self.read(offset)['suggestions']
+        for s in suggestions:   # each one applies on its own
+            self.assertTrue(adjustments._still_valid(s['key'], hard.training_week, d(offset)))

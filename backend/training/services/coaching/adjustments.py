@@ -57,64 +57,106 @@ def _week_workouts(week):
         list(mine.filter(training_week__isnull=True))
 
 
-def propose(week, today):
-    """[{key, workout_id, action, value, title, change, reason}] for this week."""
+def _context(week, today):
     workouts = _week_workouts(week)
     generated = [w for w in workouts if w.training_week_id == week.id]
-    upcoming = [w for w in generated if w.scheduled_date >= today and not w.completed_activity_id
-                and w.status != 'completed' and w.workout_type not in ('Rest', 'Strength')]
-    longest = max((w.duration_minutes for w in generated if w.workout_type not in ('Rest', 'Strength')), default=0)
+    rides = [w for w in generated if w.workout_type not in ('Rest', 'Strength')]
+    return workouts, generated, max((w.duration_minutes for w in rides), default=0)
+
+
+def _upcoming(workout, today):
+    return (workout.scheduled_date >= today and not workout.completed_activity_id and workout.status != 'completed'
+            and workout.workout_type not in ('Rest', 'Strength'))
+
+
+def _can_make_up(missed, day, workouts, longest, today, also_hard=()):
+    """Missed hard session `missed` can take easy day `day`: still missed and
+    not made up, `day` is an upcoming easy ride that isn't the long ride, and
+    no hard session (done or to come, or one of `also_hard`) is the day
+    before, of or after."""
+    if not (_is_hard(missed) and _missed(missed, today)) or (missed.plan or {}).get('made_up_on'):
+        return False
+    if not _upcoming(day, today) or _type(day) not in EASY_TYPES or day.duration_minutes == longest:
+        return False
+    hard_days = {_ridden_on(w) for w in workouts if w.pk != missed.pk and _is_hard(w) and not _missed(w, today)}
+    return not any(abs((day.scheduled_date - h).days) <= 1 for h in hard_days | set(also_hard))
+
+
+def _overage(done):
+    """Minutes a completed session ran over plan, if enough to count as long."""
+    activity = done.completed_activity
+    if not activity:
+        return None
+    over = round(activity.duration_seconds / 60) - done.duration_minutes
+    return over if over >= max(RAN_LONG_MINUTES, RAN_LONG_SHARE * done.duration_minutes) else None
+
+
+def _should_ease(done, nxt, today):
+    over = _overage(done)
+    return (over is not None and _upcoming(nxt, today) and _is_hard(nxt)
+            and nxt.scheduled_date == local_day(done.completed_activity.started_at) + timedelta(days=1))
+
+
+def propose(week, today):
+    """[{key, workout_id, action, value, title, change, reason}] for this week."""
+    workouts, generated, longest = _context(week, today)
+    upcoming = sorted((w for w in generated if _upcoming(w, today)), key=lambda w: w.scheduled_date)
     suggestions, taken, made_hard = [], set(), set()
 
-    # A missed hard session moves onto a later easy day.
     for missed in sorted(generated, key=lambda w: w.scheduled_date):
-        if not (_is_hard(missed) and _missed(missed, today)) or (missed.plan or {}).get('made_up_on'):
+        # Suggestions shown together account for each other (made_hard, taken).
+        day = next((d for d in upcoming if d.id not in taken
+                    and _can_make_up(missed, d, workouts, longest, today, made_hard)), None)
+        if not day:
             continue
-        # Hard days that still count: done or still to come (other missed ones don't).
-        # Hard days that still count: done or still to come (other missed ones
-        # don't), plus days earlier suggestions in this list would make hard.
-        hard_days = {_ridden_on(w) for w in workouts if w is not missed and _is_hard(w) and not _missed(w, today)}
-        hard_days |= made_hard
-        for day in sorted(upcoming, key=lambda w: w.scheduled_date):
-            if (day.id in taken or _type(day) not in EASY_TYPES or day.duration_minutes == longest
-                    or any(abs((day.scheduled_date - h).days) <= 1 for h in hard_days)):
-                continue
-            taken.add(day.id)
-            made_hard.add(day.scheduled_date)
-            kind = (_type(missed) or 'hard').replace('_', ' ')
-            suggestions.append({
-                # The change itself is in the key, so a suggestion that has since
-                # become a different change can't be applied under the old approval.
-                'key': f'missed:{missed.id}:{day.id}:{day.scheduled_date.isoformat()}:{_type(missed)}',
-                'workout_id': day.id, 'action': 'replace',
-                'value': _type(missed), 'title': _label(day),
-                'change': f'{day.name} becomes a {kind} session',
-                'reason': (f'{_label(missed)} wasn’t recorded. {DAY[day.scheduled_date.weekday()]} is an easy day '
-                           f'with no hard session the day before or after, so the missed work fits there.'),
-            })
-            break
+        taken.add(day.id)
+        made_hard.add(day.scheduled_date)
+        kind = (_type(missed) or 'hard').replace('_', ' ')
+        suggestions.append({
+            # The change and the target's date are in the key, so approval for one
+            # change can't be used for a different one.
+            'key': f'missed:{missed.id}:{day.id}:{day.scheduled_date.isoformat()}:{_type(missed)}',
+            'workout_id': day.id, 'action': 'replace', 'value': _type(missed), 'title': _label(day),
+            'change': f'{day.name} becomes a {kind} session',
+            'reason': (f'{_label(missed)} wasn’t recorded. {DAY[day.scheduled_date.weekday()]} is an easy day '
+                       f'with no hard session the day before or after, so the missed work fits there.'),
+        })
 
-    # A ride that ran long eases the next day's hard session.
     for done in generated:
-        activity = done.completed_activity
-        if not activity:
+        nxt = next((n for n in upcoming if n.id not in taken and _should_ease(done, n, today)), None)
+        if not nxt:
             continue
-        over = round(activity.duration_seconds / 60) - done.duration_minutes
-        if over < max(RAN_LONG_MINUTES, RAN_LONG_SHARE * done.duration_minutes):
-            continue
-        ridden = local_day(activity.started_at)   # the day it was actually ridden
-        for nxt in upcoming:
-            if nxt.id in taken or nxt.scheduled_date != ridden + timedelta(days=1) or not _is_hard(nxt):
-                continue
-            taken.add(nxt.id)
-            suggestions.append({
-                'key': f'ranlong:{done.id}:{nxt.id}:{nxt.scheduled_date.isoformat()}:endurance', 'workout_id': nxt.id, 'action': 'replace', 'value': 'endurance',
-                'title': _label(nxt), 'change': f'{nxt.name} becomes an endurance ride',
-                'reason': (f'{_label(done)} ran {over} min longer than planned (ridden {DAY[ridden.weekday()]}). '
-                           f'An easy ride the next day keeps '
-                           f'hard work off tired legs.'),
-            })
+        taken.add(nxt.id)
+        ridden = local_day(done.completed_activity.started_at)
+        suggestions.append({
+            'key': f'ranlong:{done.id}:{nxt.id}:{nxt.scheduled_date.isoformat()}:endurance',
+            'workout_id': nxt.id, 'action': 'replace', 'value': 'endurance', 'title': _label(nxt),
+            'change': f'{nxt.name} becomes an endurance ride',
+            'reason': (f'{_label(done)} ran {_overage(done)} min longer than planned (ridden '
+                       f'{DAY[ridden.weekday()]}). An easy ride the next day keeps hard work off tired legs.'),
+        })
     return suggestions
+
+
+def _still_valid(key, week, today):
+    """The approved change, checked on its own against the week as it is now
+    (not by re-running the whole list, so leaving another suggestion out or
+    applying in a different order can't block it). Returns (target, value)."""
+    try:
+        kind, source_id, target_id, target_date, value = key.split(':')
+        source_id, target_id = int(source_id), int(target_id)
+    except ValueError:
+        return None
+    workouts, generated, longest = _context(week, today)
+    by_id = {w.pk: w for w in generated}
+    source, target = by_id.get(source_id), by_id.get(target_id)
+    if not source or not target or target.scheduled_date.isoformat() != target_date:
+        return None
+    if kind == 'missed' and value == _type(source) and _can_make_up(source, target, workouts, longest, today):
+        return target, value
+    if kind == 'ranlong' and value == 'endurance' and _should_ease(source, target, today):
+        return target, value
+    return None
 
 
 class _Skip(Exception):
@@ -122,31 +164,31 @@ class _Skip(Exception):
 
 
 def apply(week, keys, today):
-    """Applies the chosen suggestions. Each one is re-checked and applied in
-    one transaction with the week's sessions locked, so it can't change a
-    session that was completed, moved or deleted in the meantime, and its edit
-    and the "made up" marker are saved together or not at all. Returns
-    (applied keys, skipped keys)."""
+    """Applies the chosen suggestions. Each is checked on its own and applied
+    in one transaction, with the athlete and then the week's sessions locked
+    (the order Garmin sends use), so it can't change a session completed,
+    moved or deleted meanwhile; its edit and the made-up marker are saved
+    together. Garmin follows only after the transaction commits.
+    Returns (applied keys, skipped keys)."""
+    from training.models import Athlete
+    from training.services import garmin
     applied, skipped = [], []
     for key in keys:
         try:
             with transaction.atomic():
+                Athlete.objects.select_for_update().filter(pk=week.athlete_id).first()
                 list(Workout.objects.select_for_update().filter(training_week=week))
-                # Recomputed under the lock (and before each one: an applied
-                # change can make another stale).
-                suggestion = {s['key']: s for s in propose(week, today)}.get(key)
-                workout = Workout.objects.filter(pk=suggestion['workout_id'], training_week=week).first() \
-                    if suggestion else None
-                if not workout:
+                found = _still_valid(key, week, today)
+                if not found:
                     raise _Skip
-                adjust(workout, suggestion['action'], suggestion['value'])
+                target, value = found
+                adjust(target, 'replace', value, sync=False)
                 if key.startswith('missed:'):
                     # The missed session is made up, so it isn't suggested again.
-                    missed = Workout.objects.filter(pk=int(key.split(':')[1]), training_week=week).first()
-                    if not missed:
-                        raise _Skip
-                    missed.plan = {**(missed.plan or {}), 'made_up_on': workout.scheduled_date.isoformat()}
+                    missed = Workout.objects.get(pk=int(key.split(':')[1]))
+                    missed.plan = {**(missed.plan or {}), 'made_up_on': target.scheduled_date.isoformat()}
                     missed.save(update_fields=['plan'])
+                transaction.on_commit(lambda target=target: garmin.sync_change(target))
         except (_Skip, AdjustError):
             skipped.append(key)
             continue

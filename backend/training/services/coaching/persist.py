@@ -214,7 +214,7 @@ def save_plan(athlete, plan, prefs, reviewed=False, review_note=''):
 
 # ----------------------------------------------------------------- edits
 
-def adjust(workout, action, value=None):
+def adjust(workout, action, value=None, sync=True):
     """Edit a generated session. Returns the workout, or None when deleted."""
     week = workout.training_week
     plan = dict(workout.plan or {})
@@ -243,7 +243,8 @@ def adjust(workout, action, value=None):
             workout.save(update_fields=['scheduled_date', 'completed_activity', 'status'])
             garmin.mark_needs_sync(workout.pk)
         match_completed(week)
-        garmin.sync_change(workout)
+        if sync:   # callers in a larger transaction sync after it commits
+            garmin.sync_change(workout)
         return workout
     if session_type == 'strength':
         raise AdjustError('Strength sessions can be moved or deleted.')
@@ -289,7 +290,8 @@ def adjust(workout, action, value=None):
         workout.save(update_fields=['structure', 'name', 'workout_type', 'duration_minutes', 'target_intensity',
                                     'notes', 'plan'])
         garmin.mark_needs_sync(workout.pk)
-    garmin.sync_change(workout)
+    if sync:
+        garmin.sync_change(workout)
     return workout
 
 
