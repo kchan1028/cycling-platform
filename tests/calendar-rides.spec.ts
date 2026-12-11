@@ -890,3 +890,130 @@ test('shows a failed Strava comparison and leaves FIT analysis available @smoke'
  await expect(dialog.getByRole('button', {name: 'Analyze FIT file'})).toBeDisabled();
  await expect(dialog.getByText('Use the original ride FIT file.')).toBeVisible();
 });
+
+test('shows interval labels on a phone and column headers on a wide screen @smoke', async ({page}) => {
+ // The card layout applies at 600px and below. 601px is the table again.
+ const rideName = 'HillRepeatBlock'.repeat(6);
+ const today = weekDates(FIXED_NOW).today;
+ const ride = {
+  id: 181, name: rideName, source: 'fit', started_at: atLocal(today, 8, 0), duration_seconds: 5400,
+  distance_km: 48.6, avg_power: 214.2, normalized_power: 248.8, avg_hr: 156.4, avg_cadence: 91.6, training_load: 112.2,
+ };
+ const matched = {...workout(182, 'Over-unders', today, 'completed', 'Threshold', 90), completed_activity: ride.id};
+ const intervals = [
+  {
+   start_seconds: 0,
+   step: {kind: 'recovery', duration: {type: 'time', seconds: 90},
+          target: {type: 'power_watts', low: 120, high: 120}, cadence: {low: 85, high: 95}},
+   actual: {power: {average: 118, samples: 1}, heart_rate: {average: 140, samples: 1}, cadence: null},
+  },
+  {
+   start_seconds: 90,
+   step: {kind: 'work', label: 'Second effort', duration: {type: 'time', seconds: 300},
+          target: {type: 'power_watts', low: 200, high: 260}, ramp: true},
+   actual: {power: null, heart_rate: null, cadence: {average: 90, samples: 2}},
+  },
+  {
+   start_seconds: 390,
+   step: {kind: 'warmup', label: 'LongUnbrokenWarmupLabelForANarrowPhone', duration: {type: 'distance', meters: 1200},
+          target: {type: 'hr_zone', zone: 2}},
+   actual: {power: {average: 150, samples: 20}, heart_rate: {average: 128, samples: 20}, cadence: {average: 85, samples: 20}},
+  },
+ ];
+ await stubApi(page, [ride], [matched]);
+ await page.route('http://localhost:8000/api/activities/181/interval-analysis/', route => {
+  expect(route.request().method()).toBe('POST');
+  return route.fulfill({json: {workout_id: matched.id, intervals}});
+ });
+
+ async function expectNoSideScroll(dialog: Locator) {
+  const widths = await dialog.evaluate(element => ({scroll: element.scrollWidth, client: element.clientWidth}));
+  expect(widths.scroll).toBe(widths.client);
+ }
+
+ async function statColumns(dialog: Locator) {
+  return dialog.locator('.ride-detail-stats > div').evaluateAll(nodes => new Set(nodes.map(node => Math.round(node.getBoundingClientRect().x))).size);
+ }
+
+ await page.setViewportSize({width: 1280, height: 800});
+ await openCalendar(page);
+ await page.getByRole('button', {name: 'Ride details: ' + rideName, exact: true}).click();
+ const dialog = page.getByRole('dialog', {name: rideName, exact: true});
+ await dialog.getByLabel('Ride FIT file').setInputFiles({
+  name: 'blocks.fit', mimeType: 'application/octet-stream', buffer: Buffer.from('fit'),
+ });
+ await dialog.getByRole('button', {name: 'Analyze FIT file'}).click();
+ await expect(dialog.getByRole('status')).toHaveText('3 intervals analyzed');
+ const table = dialog.getByRole('region', {name: 'Interval comparison'}).getByRole('table');
+ const recovery = table.getByRole('row').nth(1);
+ const effort = table.getByRole('row').nth(2);
+ await expect(table.getByRole('columnheader', {name: 'Planned step'})).toBeVisible();
+ await expect(table.getByRole('columnheader', {name: 'Planned target'})).toBeVisible();
+ await expect(table.getByRole('columnheader', {name: 'Actual power'})).toBeVisible();
+ await expect(table.getByRole('columnheader', {name: 'Actual HR'})).toBeVisible();
+ await expect(table.getByRole('columnheader', {name: 'Actual cadence'})).toBeVisible();
+ await expect(recovery.locator('.ride-interval-mobile-label')).toHaveText(['Planned target', 'Power', 'Heart rate', 'Cadence']);
+ for (const label of await recovery.locator('.ride-interval-mobile-label').all()) await expect(label).toBeHidden();
+ await expect(recovery).toHaveCSS('display', 'table-row');
+ const wideHeader = await table.locator('thead').boundingBox();
+ expect(wideHeader).not.toBeNull();
+ expect(wideHeader!.width).toBeGreaterThan(200);
+ expect(await statColumns(dialog)).toBeGreaterThan(2);
+ await expectNoSideScroll(dialog);
+
+ await page.setViewportSize({width: 320, height: 1200});
+ await expect(dialog.getByRole('heading', {name: rideName, exact: true})).toBeVisible();
+ for (const label of ['Duration', 'Distance', 'Avg power', 'Normalized power', 'Avg heart rate', 'Avg cadence', 'Training load']) {
+  await expect(stat(dialog, label)).toBeVisible();
+ }
+ expect(await statColumns(dialog)).toBe(2);
+ await expect(recovery.locator('.ride-interval-mobile-label')).toHaveText(['Planned target', 'Power', 'Heart rate', 'Cadence']);
+ for (const label of await recovery.locator('.ride-interval-mobile-label').all()) await expect(label).toBeVisible();
+ for (const label of await effort.locator('.ride-interval-mobile-label').all()) await expect(label).toBeVisible();
+ await expect(recovery).toHaveCSS('display', 'grid');
+ await expect(recovery.locator('td').nth(1).getByText('118 W', {exact: true})).toBeVisible();
+ await expect(recovery.locator('td').nth(2).getByText('140 bpm', {exact: true})).toBeVisible();
+ await expect(recovery.locator('td').nth(3).getByText('—', {exact: true})).toBeVisible();
+ await expect(effort.locator('td').nth(0).getByText('Ramp 200→260 W', {exact: true})).toBeVisible();
+ await expect(effort.locator('td').nth(1).getByText('—', {exact: true})).toBeVisible();
+ await expect(effort.locator('td').nth(3).getByText('90 rpm', {exact: true})).toBeVisible();
+ await expect(table.getByRole('row').nth(3).getByRole('rowheader', {name: /LongUnbrokenWarmupLabelForANarrowPhone/})).toBeVisible();
+ const step = await recovery.getByRole('rowheader').boundingBox();
+ const target = await recovery.locator('td').nth(0).boundingBox();
+ const power = await recovery.locator('td').nth(1).boundingBox();
+ const heart = await recovery.locator('td').nth(2).boundingBox();
+ const cadence = await recovery.locator('td').nth(3).boundingBox();
+ expect(step && target && power && heart && cadence).toBeTruthy();
+ expect(Math.round(step!.y)).toBeLessThan(Math.round(target!.y));
+ expect(Math.round(target!.y)).toBeLessThan(Math.round(power!.y));
+ expect(Math.round(power!.y)).toBe(Math.round(heart!.y));
+ expect(Math.round(heart!.y)).toBe(Math.round(cadence!.y));
+ expect(step!.width).toBeGreaterThan(power!.width * 2);
+ expect(target!.width).toBeGreaterThan(power!.width * 2);
+ const phoneHeader = await table.locator('thead').boundingBox();
+ expect(phoneHeader).not.toBeNull();
+ expect(phoneHeader!.width).toBeLessThanOrEqual(1);
+ expect(phoneHeader!.height).toBeLessThanOrEqual(1);
+ const close = dialog.getByRole('button', {name: 'Close'});
+ const closeBox = await close.boundingBox();
+ expect(closeBox).not.toBeNull();
+ expect(closeBox!.width).toBeGreaterThanOrEqual(44);
+ expect(closeBox!.height).toBeGreaterThanOrEqual(44);
+ await expectNoSideScroll(dialog);
+
+ await page.setViewportSize({width: 320, height: 700});
+ await dialog.evaluate(element => { element.scrollTop = element.scrollHeight; });
+ expect(await dialog.evaluate(element => element.scrollTop)).toBeGreaterThan(0);
+ await expect(close).toBeInViewport();
+ await expect(recovery.getByText('118 W', {exact: true})).toBeVisible();
+ await expectNoSideScroll(dialog);
+
+ await page.setViewportSize({width: 601, height: 800});
+ for (const label of await recovery.locator('.ride-interval-mobile-label').all()) await expect(label).toBeHidden();
+ await expect(recovery).toHaveCSS('display', 'table-row');
+ await expect(table.getByRole('columnheader', {name: 'Actual power'})).toBeVisible();
+ const backToTable = await table.locator('thead').boundingBox();
+ expect(backToTable).not.toBeNull();
+ expect(backToTable!.width).toBeGreaterThan(200);
+ await expectNoSideScroll(dialog);
+});
