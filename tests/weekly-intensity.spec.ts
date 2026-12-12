@@ -194,3 +194,17 @@ test('the title never claims a hard share it can’t measure', async ({page}) =>
  await page.goto(baseURL + '/performance/trends');
  await expect(page.getByRole('heading', {name: 'No rides in the last 4 complete weeks'})).toBeVisible();
 });
+
+test('a hard share beside unrated riding names its base', async ({page}) => {
+ const mixed = {today: '2026-12-16', weeks: starts.map((start, i) => week(start, i < 7 ? [3, 0, 1, 0] : [0, 0, 1, 7]))};
+ await stub(page, {status: 200, body: mixed});
+ await page.goto(baseURL + '/performance/trends');
+ await expect(page.getByRole('heading', {name: '8 h a week over the last 4 weeks, 100% of rated riding hard'})).toBeVisible();
+});
+
+test('This Week labels the week the plan shows, not the rider’s current week', async ({page}) => {
+ const earlier = {...trainingWeek, week_start: '2026-12-07', week: {...trainingWeek.week, week_start: '2026-12-07', week_end: '2026-12-13'}};
+ await stub(page, {status: 200, body: intensity}, earlier);
+ await page.goto(baseURL + '/plan');
+ await expect(page.getByText(/Week of Dec 7: 8 h of 8 h planned\./)).toBeVisible();
+});

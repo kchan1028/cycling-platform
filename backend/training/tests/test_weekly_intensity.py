@@ -52,16 +52,18 @@ class WeeklyIntensityTests(TestCase):
     def test_planned_hours_by_target_intensity_skip_rest_strength_and_drafts(self, _now):
         day = date(2026, 12, 17)
         for name, kind, intensity, minutes, draft in (
-                ('Endurance', 'Endurance', .65, 120, False), ('Long', 'Endurance', .7, 60, False),
-                ('Tempo', 'Tempo', .8, 60, False), ('Gym', 'Strength', 0, 45, False),
+                ('Endurance', 'Endurance', .65, 120, False), ('Long steady', 'Custom', .72, 60, False),
+                # Warm-up and recoveries pull a 2x12 tempo session's average target to 0.68.
+                ('2x12 tempo', 'Tempo', .68, 60, False), ('Gym', 'Strength', 0, 45, False),
                 ('Off', 'Rest', 0, 0, False), ('Draft VO2', 'VO2', 1.1, 60, True)):
             Workout.objects.create(athlete=self.athlete, scheduled_date=day, name=name, workout_type=kind,
                                    target_intensity=intensity, duration_minutes=minutes, is_draft=draft)
         week = self.week(self.client.get(URL).json(), '2026-12-14')
         self.assertEqual(week['planned'], {'easy': 2.0, 'moderate': 1.0, 'hard': 1.0})
 
-    def test_planned_level_thresholds(self, _now):
-        self.assertEqual([planned_level(v) for v in (.5, .69, .7, .79, .8, 1.1)],
+    def test_planned_level_uses_the_type_then_the_target(self, _now):
+        self.assertEqual([planned_level(.68, kind) for kind in ('Tempo', 'Recovery', 'Durability')], ['hard', 'easy', 'moderate'])
+        self.assertEqual([planned_level(v, 'Custom') for v in (.5, .69, .7, .79, .8, 1.1)],
                          ['easy', 'easy', 'moderate', 'moderate', 'hard', 'hard'])
 
     def test_needs_training_data_consent(self, _now):

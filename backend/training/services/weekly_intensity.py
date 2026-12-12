@@ -10,14 +10,23 @@ from training.services.coaching.types import RIDE_SPORTS, ActivityRecord
 WEEKS = 12
 LEVELS = ('easy', 'moderate', 'hard', 'unknown')
 NOT_RIDES = ('Rest', 'Strength')
-# A planned workout's target is a share of FTP for its work, so it sits higher
+# A workout's type says what it is for: a 2x12-minute tempo session is hard even
+# though its warm-up and recoveries pull the average target below tempo.
+LEVEL_OF_TYPE = {
+    'Recovery': 'easy', 'Endurance': 'easy', 'Durability': 'moderate',
+    'Tempo': 'hard', 'Sweet Spot': 'hard', 'Threshold': 'hard', 'VO2': 'hard',
+    'Anaerobic': 'hard', 'Sprint': 'hard', 'Repeatability': 'hard',
+}
+# Other types fall back to the target, a share of FTP for the work, so it sits higher
 # than a ride's average power, which includes coasting: tempo (0.8) is hard,
 # long controlled riding (0.7) moderate, endurance (0.65) easy.
 PLANNED_HARD = 0.8
 PLANNED_MODERATE = 0.7
 
 
-def planned_level(target_intensity):
+def planned_level(target_intensity, workout_type=''):
+    if workout_type in LEVEL_OF_TYPE:
+        return LEVEL_OF_TYPE[workout_type]
     if target_intensity >= PLANNED_HARD:
         return 'hard'
     return 'moderate' if target_intensity >= PLANNED_MODERATE else 'easy'
@@ -55,7 +64,7 @@ def weekly_intensity(athlete, today, zone, weeks=WEEKS):
     workouts = athlete.workouts.filter(is_draft=False, scheduled_date__gte=first, scheduled_date__lt=end) \
         .exclude(workout_type__in=NOT_RIDES)
     for workout in workouts:
-        planned[week_start_of(workout.scheduled_date)][planned_level(workout.target_intensity)] += workout.duration_minutes * 60
+        planned[week_start_of(workout.scheduled_date)][planned_level(workout.target_intensity, workout.workout_type)] += workout.duration_minutes * 60
 
     return {
         'today': today.isoformat(),

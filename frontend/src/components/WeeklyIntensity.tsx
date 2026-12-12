@@ -18,6 +18,7 @@ const shortDate = (key: string) => new Date(`${key}T12:00:00`).toLocaleDateStrin
 
 // The chart's title states what the weeks show, not what kind of chart it is.
 export function intensityFinding(weeks: IntensityWeek[]): {title: string; detail: string} {
+ // The last week is the current one, still in progress, so the comparison uses complete weeks.
  const complete = weeks.slice(0, -1);
  const recent = complete.slice(-4), before = complete.slice(-8, -4);
  const ridden = (list: IntensityWeek[]) => list.reduce((sum, week) => sum + total(week.ridden), 0);
@@ -27,8 +28,11 @@ export function intensityFinding(weeks: IntensityWeek[]): {title: string; detail
  const sum = (level: IntensityLevel) => recent.reduce((total, week) => total + week.ridden[level], 0);
  // The hard share counts only rides that could be rated.
  const rated = sum('easy') + sum('moderate') + sum('hard');
- const title = rated ? `${hours(perWeek)} a week over the last 4 weeks, ${Math.round(sum('hard') / rated * 100)}% of it hard`
-  : `${hours(perWeek)} a week over the last 4 weeks, none of it rated by intensity`;
+ const lead = `${hours(perWeek)} a week over the last 4 weeks`;
+ const share = rated ? Math.round(sum('hard') / rated * 100) : 0;
+ // Name the base whenever some riding couldn't be rated, so 1 hard hour beside 7 unrated never reads as all hard.
+ const title = !rated ? `${lead}, none of it rated by intensity`
+  : rated < ridden(recent) - 0.01 ? `${lead}, ${share}% of rated riding hard` : `${lead}, ${share}% of it hard`;
  if (before.length < 4 || !ridden(before)) return {title, detail: 'Your weeks before that have no rides to compare with.'};
  const change = perWeek - ridden(before) / 4;
  const detail = Math.abs(change) < 0.25 ? 'About the same as the 4 weeks before.'
@@ -41,7 +45,7 @@ function niceMax(value: number) {
  return Math.max(step * 2, Math.ceil(value / step) * step);
 }
 
-export function IntensityChart({weeks, current}: {weeks: IntensityWeek[]; current: string}) {
+export function IntensityChart({weeks, current, currentLabel}: {weeks: IntensityWeek[]; current: string; currentLabel: string}) {
  const max = niceMax(Math.max(...weeks.map(week => Math.max(total(week.ridden), total(week.planned)))));
  const plotH = H - TOP - BOTTOM, slot = (W - LEFT) / weeks.length;
  const y = (value: number) => TOP + plotH - value / max * plotH;
@@ -58,7 +62,7 @@ export function IntensityChart({weeks, current}: {weeks: IntensityWeek[]; curren
    const isCurrent = week.week_start === current;
    const split = (values: Record<string, number>, levels: typeof LEVELS) =>
     levels.filter(level => values[level.key] > 0).map(level => `, ${level.label.toLowerCase()} ${hours(values[level.key])}`).join('');
-   const summary = `${isCurrent ? 'This week' : `Week of ${shortDate(week.week_start)}`}: ${hours(total(week.ridden))} ridden` +
+   const summary = `${isCurrent ? currentLabel : `Week of ${shortDate(week.week_start)}`}: ${hours(total(week.ridden))} ridden` +
     split(week.ridden, LEVELS) + (plannedHours ? `; ${hours(plannedHours)} planned${split(week.planned, PLANNED_LEVELS)}` : '');
    let plannedBase = 0;
    return <g key={week.week_start} className="intensity-week" tabIndex={0} aria-label={summary}>
@@ -81,7 +85,7 @@ export function IntensityChart({weeks, current}: {weeks: IntensityWeek[]; curren
       fill={level.color} fillOpacity={0.3} stroke={level.color} strokeWidth={1} className="intensity-planned"/>;
     })}
     {(isCurrent || index % 3 === 0) && <text x={isCurrent ? W : x + slot * 0.4} y={H - 6} textAnchor={isCurrent ? 'end' : 'middle'}
-     className={isCurrent ? 'intensity-axis intensity-current' : 'intensity-axis'}>{isCurrent ? 'This wk' : shortDate(week.week_start)}</text>}
+     className={isCurrent ? 'intensity-axis intensity-current' : 'intensity-axis'}>{isCurrent ? (currentLabel === 'This week' ? 'This wk' : shortDate(week.week_start)) : shortDate(week.week_start)}</text>}
    </g>;
   })}
  </svg>;
@@ -89,7 +93,8 @@ export function IntensityChart({weeks, current}: {weeks: IntensityWeek[]; curren
 
 // Twelve weeks of easy, moderate and hard riding beside the hours planned at each level.
 // `refresh` changes when the page's plan changes (an edit, a rebuild), so planned hours reload with it.
-export default function WeeklyIntensity({className = '', refresh}: {className?: string; refresh?: unknown}) {
+// `week` is the Monday of the week the page is showing; without it, the rider's current week.
+export default function WeeklyIntensity({className = '', refresh, week}: {className?: string; refresh?: unknown; week?: string}) {
  const [data, setData] = useState<{today: string; weeks: IntensityWeek[]} | null>(null);
  const [error, setError] = useState('');
  useEffect(() => {
@@ -110,17 +115,18 @@ export default function WeeklyIntensity({className = '', refresh}: {className?: 
   <p className="intensity-detail">Loading riding by intensity…</p></section>;
 
  const {title, detail} = intensityFinding(data.weeks);
- const current = data.weeks[data.weeks.length - 1];
+ const current = data.weeks.find(entry => entry.week_start === week) ?? data.weeks[data.weeks.length - 1];
+ const currentLabel = week && week !== data.weeks[data.weeks.length - 1].week_start ? `Week of ${shortDate(current.week_start)}` : 'This week';
  const unrated = data.weeks.some(week => week.ridden.unknown > 0);
  return <section className={`weekly-intensity ${className}`} aria-labelledby="weekly-intensity-title">
   <h2 id="weekly-intensity-title">{title}</h2>
   <p className="intensity-detail">{detail}{total(current.planned) > 0 &&
-   ` This week: ${hours(total(current.ridden))} of ${hours(total(current.planned))} planned.`}</p>
+   ` ${currentLabel}: ${hours(total(current.ridden))} of ${hours(total(current.planned))} planned.`}</p>
   <ul className="intensity-legend" aria-label="Legend">
    {LEVELS.map(level => <li key={level.key}><span style={{background: level.color}} aria-hidden="true"/>{level.label}</li>)}
    <li><span className="intensity-legend-planned" aria-hidden="true"/>Planned (paler bar beside each week)</li>
   </ul>
-  <IntensityChart weeks={data.weeks} current={current.week_start}/>
+  <IntensityChart weeks={data.weeks} current={current.week_start} currentLabel={currentLabel}/>
   {unrated && <p className="intensity-detail">Not rated: rides without Strava relative effort, heart rate or power, or with no FTP or heart-rate zones to compare against.</p>}
   <details className="intensity-table">
    <summary>Show the numbers</summary>
@@ -128,7 +134,7 @@ export default function WeeklyIntensity({className = '', refresh}: {className?: 
     <caption>Hours ridden, then planned, at each intensity</caption>
     <thead><tr><th scope="col">Week</th>{LEVELS.map(level => <th key={level.key} scope="col">{level.label}</th>)}</tr></thead>
     <tbody>{[...data.weeks].reverse().map(week => <tr key={week.week_start}>
-     <th scope="row">{week.week_start === current.week_start ? 'This week' : shortDate(week.week_start)}</th>
+     <th scope="row">{week.week_start === current.week_start ? currentLabel : shortDate(week.week_start)}</th>
      {LEVELS.map(level => {
       const planned = level.key === 'unknown' ? 0 : week.planned[level.key];
       return <td key={level.key}>{hours(week.ridden[level.key])}{planned > 0 && <span className="intensity-of"> of {hours(planned)}</span>}</td>;
