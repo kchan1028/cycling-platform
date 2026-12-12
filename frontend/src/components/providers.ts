@@ -29,8 +29,17 @@ export const PROVIDERS: Record<Provider, {
   sent: 'Sent. Your ELEMNT shows it from its date to six days ahead, once it syncs.',
   scheduledFor: 'Scheduled in your Wahoo account for',
   confirmDisconnect: 'Disconnect Wahoo? Imported Wahoo rides will be removed from SurgeIQ Lab. Workouts already in your Wahoo account stay there.',
-  outOfDate: 'This workout moved after it was sent to Wahoo. Send it again to update your ELEMNT.',
+  outOfDate: 'This workout changed after it was sent to Wahoo. Send it again to update your ELEMNT.',
  },
 };
 
 export const isProvider = (key: string): key is Provider => key === 'garmin' || key === 'wahoo';
+
+// Calendar badges: where each workout's copy is, and which ones need sending again.
+export function deviceBadges(status: Partial<Record<Provider, 'sent' | 'out_of_date' | null>> | undefined) {
+ return (Object.keys(PROVIDERS) as Provider[])
+  .filter(provider => status?.[provider])
+  .map(provider => status![provider] === 'out_of_date'
+   ? {provider, warning: true, text: `${PROVIDERS[provider].name}: send again`}
+   : {provider, warning: false, text: `On ${PROVIDERS[provider].name}`});
+}

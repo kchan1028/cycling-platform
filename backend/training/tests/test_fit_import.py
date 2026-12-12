@@ -165,8 +165,8 @@ class FitImportTests(TestCase):
         from training.services import fit_import
         real_decode = fit_import._decode
 
-        def decode_then_withdraw(data):
-            result = real_decode(data)
+        def decode_then_withdraw(data, **kwargs):
+            result = real_decode(data, **kwargs)
             Athlete.objects.filter(pk=self.athlete.pk).update(health_data_consent_at=None)
             return result
 

@@ -130,6 +130,36 @@ async function expectMainFlushWithShellTop(page: Page) {
  expect(box.headingTop - box.shellTop).toBeLessThan(160);
 }
 
+// Grid items default to min-width: auto, so a wide child stretches
+// `.shell > main` past the phone viewport. min-width: 0 keeps the column put.
+async function expectWideContentDoesNotWidenMain(page: Page) {
+ const main = page.locator('.shell > main');
+ await main.evaluate(el => {
+  const probe = document.createElement('div');
+  probe.setAttribute('data-wide-probe', '');
+  probe.style.width = 'max-content';
+  probe.style.whiteSpace = 'nowrap';
+  probe.textContent = 'Wide content '.repeat(80);
+  el.appendChild(probe);
+ });
+ const box = await main.evaluate(el => {
+  const view = document.documentElement.clientWidth;
+  const probe = el.querySelector('[data-wide-probe]')!.getBoundingClientRect();
+  return {
+   minWidth: getComputedStyle(el).minWidth,
+   mainWidth: el.getBoundingClientRect().width,
+   shellWidth: el.parentElement!.getBoundingClientRect().width,
+   probeWidth: probe.width,
+   view,
+  };
+ });
+ expect(box.probeWidth).toBeGreaterThan(box.view);
+ expect(box.minWidth).toBe('0px');
+ expect(box.shellWidth).toBeLessThanOrEqual(box.view + 1);
+ expect(box.mainWidth).toBeLessThanOrEqual(box.view + 1);
+ expect(box.mainWidth).toBeGreaterThan(box.view * 0.9);
+}
+
 test.beforeAll(async () => {
  await startVite();
 });
@@ -159,6 +189,14 @@ test('a narrow signed-in page still starts at the top of the shell @smoke', asyn
  await expect(page.getByRole('heading', {name: 'Good morning, Demo.'})).toBeVisible();
  await expect(page.getByRole('button', {name: 'Menu'})).toBeVisible();
  await expectMainFlushWithShellTop(page);
+});
+
+test('wide page content does not widen the main column on a phone @smoke', async ({page}) => {
+ await stubSignedIn(page);
+ await page.setViewportSize({width: 390, height: 800});
+ await page.goto(baseURL + '/today');
+ await expect(page.getByRole('heading', {name: 'Good morning, Demo.'})).toBeVisible();
+ await expectWideContentDoesNotWidenMain(page);
 });
 
 test('opens Training progression on its own page and schedules a track workout @smoke', async ({page}) => {

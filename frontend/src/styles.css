@@ -89,6 +89,8 @@ button.calendar-ride:hover{background:#192a22}
 .calendar-workout-open small{color:#8ecbff;font-size:10px;text-transform:uppercase}
 .calendar-workout-open strong{font-size:13px}
 .calendar-workout-open span{font-size:11px;color:#a7b6c8}
+.calendar-device{font-style:normal;font-size:10px;color:#9cff78;margin-top:2px}
+.calendar-device-warning{color:#ffb84d;font-weight:700}
 .calendar-status{padding:6px 10px;font-size:11px;background:transparent;color:#9cff78;cursor:pointer;text-align:left}
 .calendar-add{background:transparent;border:1px dashed #35435a;color:#9cacc0;padding:8px;font-size:11px;justify-content:center;cursor:pointer;margin-top:10px}
 .calendar-empty{color:#7c8a9d;font-size:12px}
@@ -185,7 +187,7 @@ button.calendar-ride:hover{background:#192a22}
 .wk-table td{padding:5px 6px 5px 0;border-bottom:1px solid #18202c;color:#c7cedb}
 @media(max-width:1150px){.wk-layout{grid-template-columns:1fr}.wk-summary{grid-template-columns:repeat(3,minmax(0,1fr))}.wk-goal{grid-column:1/-1}}
 @media(max-width:600px){.wk-summary{grid-template-columns:1fr 1fr}.wk-day{grid-template-columns:1fr;gap:8px;padding:14px}.wk-toolbar{margin-top:12px}}
-.shell > main{margin-block:0}
+.shell > main{margin-block:0;min-width:0}
 .skip-link{position:absolute;left:-9999px;top:12px;z-index:100;background:#9cff78;color:#0c1017;padding:10px 14px;border-radius:8px;font-weight:700;text-decoration:none}.skip-link:focus{left:12px}main:focus{outline:none}.menu-toggle{display:none}@media(max-width:900px){.menu-toggle{display:inline-flex;align-items:center;gap:8px;position:fixed;top:12px;right:12px;z-index:70;background:#121823;color:#f5f7fb;border:1px solid #202634;border-radius:8px;padding:8px 12px;font:inherit;font-weight:600;cursor:pointer}main{padding-top:64px}}
 :where(button,a,input,select,textarea,summary,[tabindex]):focus-visible{outline:2px solid #8ecbff;outline-offset:2px}
 .auth-check{display:flex;gap:10px;align-items:flex-start;line-height:1.5;color:#c7cedb}.auth-check input{width:auto!important;margin-top:4px;flex:none}.auth-check a{color:#8ecbff}
