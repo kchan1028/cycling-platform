@@ -3,6 +3,7 @@ from math import isfinite
 
 from django.db.models import Q
 
+from training.services.best_efforts import DENIED, DURATIONS, METRICS, UNAVAILABLE
 from training.services.coaching.types import RIDE_SPORTS
 
 
@@ -66,17 +67,17 @@ def compute_cycling_comparison(athlete, first, second, zone, ride_type):
     )
     days = max((period[1] - period[0]).days + 1 for period in (first, second))
     interval = 'day' if days <= 7 else 'week' if days <= 84 else 'month'
-    rows = list(rides.values('started_at', 'duration_seconds', 'distance_km', 'training_load',
-                             'elevation_m', 'avg_power', 'normalized_power', 'avg_hr', 'avg_cadence', 'power_bests'))
+    rows = list(rides.order_by('-started_at', '-id').values(
+        'id', 'name', 'source', 'strava_id', 'best_efforts', 'started_at', 'duration_seconds', 'distance_km', 'training_load',
+        'elevation_m', 'avg_power', 'normalized_power', 'avg_hr', 'avg_cadence', 'power_bests',
+    ))
 
     def summarize(period, start, end):
         selected = [ride for ride in rows if start <= ride['started_at'] < end]
         elevations = [ride['elevation_m'] for ride in selected if ride['elevation_m'] is not None]
 
-        def best_power(duration):
-            bests = [(ride['power_bests'] or {}).get(duration) for ride in selected
-                     if isinstance(ride['power_bests'], dict)]
-            return max((value for value in bests if isinstance(value, (int, float)) and value > 0), default=None)
+        efforts = summarize_efforts(selected, zone, athlete.has_health_consent)
+        power = efforts['records']['power']
 
         return {
             'days': (period[1] - period[0]).days + 1,
@@ -86,9 +87,10 @@ def compute_cycling_comparison(athlete, first, second, zone, ride_type):
             'total_training_load': sum(ride['training_load'] for ride in selected),
             'elevation_m': sum(elevations) if elevations else None,
             'rides_with_power': sum(bool(ride['avg_power'] or ride['normalized_power'] or ride['power_bests']) for ride in selected),
-            'best_5_min_watts': best_power('5min'),
-            'best_20_min_watts': best_power('20min'),
+            'best_5_min_watts': power.get(300, {}).get('value'),
+            'best_20_min_watts': power.get(1200, {}).get('value'),
             'sensors': summarize_sensors(selected, period, zone, interval),
+            'efforts': efforts,
         }
 
     return {
@@ -97,6 +99,48 @@ def compute_cycling_comparison(athlete, first, second, zone, ride_type):
         'second': summarize(second, second_start, second_end),
     }
 
+
+
+# More than one batch, so rides Strava fails to read can be skipped for the visit.
+PENDING_IDS = 50
+
+
+def summarize_efforts(rides, zone, allow_analysis):
+    records = {metric: {} for metric in METRICS}
+    pending = []
+    analyzed = denied = 0
+    for ride in rides:
+        cached = ride['best_efforts']
+        if cached == DENIED:
+            denied += 1
+            cached = {}
+        elif cached == UNAVAILABLE:
+            cached = {}
+        elif cached is not None:
+            analyzed += 1
+        elif allow_analysis and ride['source'] == 'strava' and ride['strava_id']:
+            pending.append(ride['id'])
+        legacy_power = ride['power_bests'] if isinstance(ride['power_bests'], dict) else {}
+
+        for metric, winners in records.items():
+            measured = (cached or {}).get(metric, {})
+            for duration in DURATIONS:
+                effort = measured.get(str(duration))
+                if metric == 'power':
+                    # Strava's own best stays when samples with gaps give a lower value.
+                    key = f'{duration // 60}min' if duration % 60 == 0 else f'{duration}s'
+                    value = legacy_power.get(key)
+                    if (type(value) in (float, int) and isfinite(value) and value > 0
+                            and (effort is None or value > effort['value'])):
+                        effort = {'value': value, 'offset_seconds': None}
+                if effort is not None and (duration not in winners or effort['value'] > winners[duration]['value']):
+                    winners[duration] = {
+                        **effort, 'ride_name': ride['name'],
+                        'ride_date': ride['started_at'].astimezone(zone).date().isoformat(),
+                    }
+
+    return {'records': records, 'analyzed': analyzed, 'pending': len(pending), 'denied': denied,
+            'next_ride_ids': pending[:PENDING_IDS]}
 
 SENSOR_FIELDS = {'heart_rate': 'avg_hr', 'power': 'avg_power', 'cadence': 'avg_cadence'}
 

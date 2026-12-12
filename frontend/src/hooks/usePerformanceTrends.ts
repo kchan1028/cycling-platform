@@ -25,6 +25,7 @@ export function usePerformanceTrends(first: ComparisonPeriod, second: Comparison
 
  return {
   result: result?.key === key ? result : undefined,
+  refresh: () => setAttempt(previous => previous + 1),
   retry: () => { setResult(undefined); setAttempt(previous => previous + 1); },
  };
 }
