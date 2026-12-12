@@ -1,4 +1,5 @@
 from datetime import datetime, timezone
+from math import isfinite
 
 import requests
 from django.conf import settings
@@ -241,10 +242,14 @@ def _save_synced_activities(athlete, activities_data):
             'source': 'strava',
             'sport_type': sport_type,
         }
+        elevation = act.get('total_elevation_gain')
+        if type(elevation) in (int, float) and isfinite(elevation) and elevation >= 0:
+            fields['elevation_m'] = elevation
         if wahoo_copy:
             # Retain the activity id and workout match. Replace Wahoo's summary
             # with Strava data so revoking Wahoo access can remove its data.
-            fields.update(strava_id=strava_id, elevation_m=act.get('total_elevation_gain'))
+            fields.setdefault('elevation_m', None)
+            fields['strava_id'] = strava_id
             Activity.objects.filter(pk=wahoo_copy.pk).update(**fields)
             updated_count += 1
         elif existing:
