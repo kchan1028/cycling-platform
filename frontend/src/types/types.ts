@@ -96,6 +96,8 @@ export interface CalendarEvent {
  description: string;
  event_type: 'race' | 'run' | 'club' | 'other';
  event_date: string;
+ end_date: string | null;
+ priority: '' | 'A' | 'B' | 'C';
  location: string;
  link: string;
  visibility: 'personal' | 'assigned' | 'announcement';

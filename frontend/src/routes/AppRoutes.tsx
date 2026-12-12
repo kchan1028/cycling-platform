@@ -152,6 +152,7 @@ export default function AppRoutes({
    {athlete.role === 'coach' && <Route path="/coaching" element={<Coaching />} />}
    {athlete.role === 'coach' && <Route path="/coaching/templates" element={<CoachingTemplates />} />}
    {athlete.role === 'coach' && <Route path="/coaching/:athleteId" element={<CoachAthleteCalendar viewerAthleteId={athleteId} />} />}
+   {athlete.role === 'coach' && <Route path="/coaching/:athleteId/rides/:rideId" element={<RideAnalysis />} />}
    {EVENTS_ENABLED && athlete.role === 'admin' && <Route path="/admin/announcements" element={<AdminAnnouncements />} />}
   </Routes>
   </DistanceUnitContext.Provider>

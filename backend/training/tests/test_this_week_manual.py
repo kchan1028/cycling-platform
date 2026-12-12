@@ -208,14 +208,14 @@ class ThisWeekManualWorkoutTests(WeekApiTests):
         self.assertTrue(any('Evening threshold' in h for h in week['coach_notes']['hardest']))
 
     def test_planner_drops_rides_until_the_generated_week_fits_what_is_left(self):
-        from training.services.coaching import planner
+        from training.services.coaching import budget, planner
         from training.services.coaching.state import build_state
         from training.tests.test_weekly_plan import STALE, steady
         state = lambda: build_state(steady(), STALE, WEEK)
         full = planner.build_plan(state(), {'ride_days': [1, 2, 3, 4, 5, 6]}).target_minutes
         plan = planner.build_plan(state(), {'ride_days': [1, 2, 3, 4, 5, 6]}, fixed={0: full - 120})
         generated = sum(s.duration_minutes for s in plan.sessions if s.session_type not in ('rest', 'strength'))
-        self.assertLessEqual(generated, plan.target_minutes + planner.BUDGET_TOLERANCE)
+        self.assertLessEqual(generated, plan.target_minutes + budget.BUDGET_TOLERANCE)
 
     def test_two_own_hard_rides_on_one_day_are_one_hard_day(self):
         self.manual(2, name='AM threshold', minutes=60, intensity=0.95)
@@ -233,7 +233,7 @@ class ThisWeekManualWorkoutTests(WeekApiTests):
         self.assertIn('1 riding days', plan.coach_notes['objective'])
 
     def test_trimming_keeps_using_the_time_left(self):
-        from training.services.coaching import planner
+        from training.services.coaching import budget, planner
         from training.services.coaching.state import build_state
         from training.tests.test_weekly_plan import STALE, rebuilding, steady
         for acts in (steady(), rebuilding()):
@@ -242,5 +242,5 @@ class ThisWeekManualWorkoutTests(WeekApiTests):
                 plan = planner.build_plan(build_state(acts, STALE, WEEK), {'ride_days': [1, 2, 3, 4, 5, 6]},
                                           fixed={5: full - left})
                 generated = sum(s.duration_minutes for s in plan.sessions if s.session_type not in ('rest', 'strength'))
-                self.assertLessEqual(generated, left + planner.BUDGET_TOLERANCE, left)
+                self.assertLessEqual(generated, left + budget.BUDGET_TOLERANCE, left)
                 self.assertGreaterEqual(generated, left // 2, left)   # trimming doesn't leave most of the time unused
