@@ -8,8 +8,11 @@ export function getTrainingWeek(start?: string): Promise<TrainingWeekResponse> {
 }
 
 // Builds the week from the Strava data already stored for this account.
-export function generateTrainingWeek(start: string, preferences?: PlanPreferences): Promise<TrainingWeekResponse> {
- return apiFetch(API_BASE + '/training-week/generate/', json({start, ...(preferences ? {preferences} : {})})).then(r => r.json());
+// raceDate ('' clears it) is saved as the profile's target race date.
+export function generateTrainingWeek(start: string, preferences?: PlanPreferences, raceDate?: string): Promise<TrainingWeekResponse> {
+ return apiFetch(API_BASE + '/training-week/generate/', json({
+  start, ...(preferences ? {preferences} : {}), ...(raceDate !== undefined ? {race_date: raceDate} : {}),
+ })).then(r => r.json());
 }
 
 export type SessionAction = 'move' | 'duration' | 'intensity' | 'reps' | 'replace' | 'rest' | 'delete';

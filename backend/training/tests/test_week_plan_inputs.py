@@ -1,0 +1,391 @@
+"""The rider's inputs for this week: focus, hours available, long-ride day
+and target race date shape the generated week, within the safety rules."""
+from datetime import timedelta
+
+from django.contrib.auth import get_user_model
+from django.test import TestCase
+from django.utils import timezone
+
+from training.models import Activity, Athlete
+from training.services.coaching import planner
+from training.services.coaching.state import build_state
+from training.tests.test_weekly_plan import STALE, WEEK, d, ride, steady
+from training.views.training_week import clean_preferences
+
+
+def plan(acts=None, **prefs):
+    return planner.build_plan(build_state(steady() if acts is None else acts, STALE, WEEK, {}), prefs)
+
+
+def build_short_longest():
+    """Plenty of weekly riding (two rides most days), but no ride longer than an hour."""
+    return [ride(d(-day), 60, relative_effort=50, avg_hr=135) for day in range(1, 57) if day % 7 not in (0, 3)
+            for _ in range(2)]
+
+
+def spike():
+    return steady() + [ride(d(-1 - i), 150, relative_effort=200, avg_hr=170, avg_watts=260) for i in range(5)]
+
+
+class FocusTests(TestCase):
+    def test_build_focus_sets_the_objective_and_says_why(self):
+        week = plan(focus='build')
+        self.assertEqual(week.objective, 'progressive_overload')
+        self.assertIn('You asked for a week that builds fitness.', week.objective_reason)
+
+    def test_easy_focus_always_applies(self):
+        self.assertEqual(plan(focus='easy').objective, 'recovery')
+        self.assertEqual(plan(spike(), focus='easy').objective, 'recovery')
+
+    def test_spike_comes_before_a_build_week(self):
+        week = plan(spike(), focus='build')
+        self.assertEqual(week.objective, 'recovery')
+        self.assertIn('That comes first', week.objective_reason)
+
+    def test_build_does_not_replace_rebuilding(self):
+        from training.tests.test_weekly_plan import rebuilding
+        self.assertEqual(plan(rebuilding(), focus='build').objective, 'rebuild_consistency')
+        self.assertEqual(plan(rebuilding(), focus='easy').objective, 'recovery')
+
+    def test_no_recent_riding_only_allows_easy(self):
+        self.assertEqual(plan([], focus='build').objective, 'aerobic_base')
+        self.assertEqual(plan([], focus='easy').objective, 'recovery')
+
+    def test_auto_keeps_the_data_choice(self):
+        self.assertEqual(plan(focus='auto').objective, plan().objective)
+
+    def test_focus_replaces_the_season_block(self):
+        state = build_state(steady(), STALE, WEEK, {'a_race_date': WEEK + timedelta(days=49)})
+        self.assertFalse(planner.build_plan(state, {'focus': 'maintain'}).season_applied)
+
+
+class HoursAndLongDayTests(TestCase):
+    def test_hours_cap_the_week(self):
+        capped = plan(hours=2)
+        self.assertLess(capped.target_minutes, plan().target_minutes)
+        self.assertEqual(capped.target_minutes, 120)
+
+    def test_hours_cap_the_generated_rides(self):
+        week = plan(hours=1, ride_days=[1, 2, 3, 4, 5, 6])
+        rides = sum(s.duration_minutes for s in week.sessions if s.session_type not in ('strength', 'rest'))
+        self.assertLessEqual(rides, 60)
+
+    def test_hours_hold_when_they_match_the_target(self):
+        week = plan([], hours=1, ride_days=[1, 3, 5])
+        self.assertLessEqual(sum(s.duration_minutes for s in week.sessions if s.session_type not in ('strength', 'rest')), 60)
+
+    def test_own_rides_come_off_the_exact_hours(self):
+        state = build_state(steady(), STALE, WEEK, {})
+        week = planner.build_plan(state, {'hours': 2.6, 'ride_days': [2, 5]}, fixed={0: 40})
+        generated = sum(s.duration_minutes for s in week.sessions if s.session_type not in ('strength', 'rest'))
+        self.assertGreaterEqual(generated, 60)            # 156 - 40 = 116 minutes left, not 150 - 40
+        self.assertLessEqual(generated, 116)
+
+    def test_no_limit_keeps_every_chosen_day(self):
+        for prefs in ({}, {'hours': 30}):
+            week = plan([], ride_days=[0, 1, 2, 3, 4, 5, 6], **prefs)
+            self.assertEqual(len([s for s in week.sessions if s.session_type not in ('strength', 'rest')]), 7, prefs)
+
+    def test_binding_hours_keep_the_hard_session(self):
+        week = plan(focus='build', ride_days=[1, 2, 4, 6], hours=3)
+        rides = [s for s in week.sessions if s.session_type not in ('strength', 'rest')]
+        self.assertIn('threshold', {s.session_type for s in rides})
+        self.assertLessEqual(sum(s.duration_minutes for s in rides), 180)
+        hard = max(s.duration_minutes for s in rides if s.session_type == 'threshold')
+        longest = max(s.duration_minutes for s in rides if s.session_type != 'threshold')
+        self.assertGreaterEqual(longest, hard, rides)    # the long ride is not cut below the session
+
+    def test_a_loose_hours_limit_keeps_the_automatic_split(self):
+        split = lambda **kw: [(s.day, s.duration_minutes) for s in plan([], focus='easy', ride_days=[1, 5], **kw).sessions]
+        self.assertEqual(split(hours=30), split())
+
+    def test_decimal_hours_keep_every_minute(self):
+        self.assertEqual(plan([], hours=2.05).target_minutes, 123)
+
+    def test_hours_shorten_the_long_ride_before_dropping_a_day(self):
+        week = plan([], focus='easy', hours=2, ride_days=[1, 3, 5, 6], long_day=5)
+        rides = {s.day.weekday(): s.duration_minutes for s in week.sessions if s.session_type not in ('strength', 'rest')}
+        self.assertEqual(set(rides), {1, 3, 5, 6}, rides)
+        self.assertLessEqual(sum(rides.values()), 120)
+
+    def test_a_small_hours_limit_still_fits_a_ride(self):
+        state = build_state(steady(), STALE, WEEK, {})
+        week = planner.build_plan(state, {'hours': 1, 'ride_days': [2, 5], 'long_day': 5}, fixed={0: 30})
+        rides = [s for s in week.sessions if s.session_type not in ('strength', 'rest')]
+        self.assertTrue(rides)
+        self.assertLessEqual(sum(s.duration_minutes for s in rides), 30)
+
+    def test_hours_equal_to_the_target_still_fit_a_ride(self):
+        state = build_state(steady(), STALE, WEEK, {})
+        target = planner.target_minutes(state, planner.choose_objective(state)[0])
+        week = planner.build_plan(state, {'hours': target / 60, 'ride_days': [2, 5]}, fixed={0: target - 30})
+        self.assertTrue([s for s in week.sessions if s.session_type not in ('strength', 'rest')])
+
+    def test_shortening_is_retried_after_a_drop(self):
+        week = plan([], focus='easy', hours=2, ride_days=[0, 1, 2, 5, 6], long_day=5)
+        rides = {s.day.weekday(): s.duration_minutes for s in week.sessions if s.session_type not in ('strength', 'rest')}
+        self.assertEqual(len(rides), 4, rides)
+        self.assertLessEqual(sum(rides.values()), 120)
+
+    def test_hours_never_raise_the_target(self):
+        self.assertEqual(plan(hours=30).target_minutes, plan().target_minutes)
+
+    def test_long_day_moves_the_long_ride(self):
+        week = plan(long_day=6, ride_days=[1, 3, 5, 6])
+        longest = max((s for s in week.sessions if s.session_type != 'strength'), key=lambda s: s.duration_minutes)
+        self.assertEqual(longest.day.weekday(), 6)
+
+
+    def test_any_long_day_keeps_the_weekend_available(self):
+        days = {s.day.weekday() for s in plan(long_day=0, rest_days=[1, 2, 3, 4, 5]).sessions
+                if s.session_type not in ('strength', 'rest')}
+        self.assertEqual(days, {0, 6})
+
+
+    def test_blocked_days_come_off_standing_riding_days(self):
+        week = plan(ride_days=[1, 3, 5], rest_days=[1])
+        days = {s.day.weekday() for s in week.sessions if s.session_type not in ('strength', 'rest')}
+        self.assertNotIn(1, days)
+        self.assertTrue(days <= {3, 5})
+
+    def test_long_day_becomes_a_riding_day(self):
+        days = {s.day.weekday() for s in plan(ride_days=[1, 3], long_day=6).sessions
+                if s.session_type not in ('strength', 'rest')}
+        self.assertIn(6, days)
+
+    def test_standing_riding_days_are_saved_unchanged(self):
+        prefs = clean_preferences({'ride_days': [1, 3, 5], 'rest_days': [1]})
+        self.assertEqual(prefs['ride_days'], [1, 3, 5])
+
+
+    def test_chosen_long_day_gets_the_longest_ride(self):
+        week = plan(focus='easy', ride_days=[1, 6], long_day=6)
+        rides = {s.day.weekday(): s.duration_minutes for s in week.sessions if s.session_type not in ('strength', 'rest')}
+        # At least as long as any other ride (it can't pass the longest recent ride).
+        self.assertEqual(rides[6], max(rides.values()), rides)
+
+    def test_ride_after_the_long_day_is_not_longer(self):
+        week = plan(build_short_longest(), ride_days=[2, 5, 6], long_day=5)
+        rides = {s.day.weekday(): s.duration_minutes for s in week.sessions if s.session_type not in ('strength', 'rest')}
+        self.assertLessEqual(rides[6], rides[5], rides)
+
+    def test_a_loose_hours_limit_changes_nothing(self):
+        state = build_state(steady(), STALE, WEEK, {})
+        free = planner.build_plan(state, {}, fixed={0: 60})
+        loose = planner.build_plan(build_state(steady(), STALE, WEEK, {}), {'hours': 30}, fixed={0: 60})
+        self.assertEqual([(s.day, s.duration_minutes) for s in loose.sessions], [(s.day, s.duration_minutes) for s in free.sessions])
+
+    def test_small_week_trades_the_hard_session_for_the_long_ride(self):
+        # 2 hours: the threshold session (61 min) and a long ride at least as long don't both fit.
+        week = plan(ride_days=[2, 6], long_day=6, hours=2)
+        rides = {s.day.weekday(): (s.session_type, s.duration_minutes) for s in week.sessions
+                 if s.session_type not in ('strength', 'rest')}
+        self.assertEqual(rides[2][0], 'endurance', rides)
+        self.assertGreaterEqual(rides[6][1], rides[2][1], rides)
+        # A bigger week keeps its hard session.
+        self.assertIn('threshold', {s.session_type for s in plan(ride_days=[2, 6], long_day=6).sessions})
+        # Short recent rides cap the long ride, not the week's time: the session stays.
+        short = lambda hours: {s.session_type for s in plan(build_short_longest(), focus='build', ride_days=[2, 6],
+                                                             long_day=6, hours=hours).sessions}
+        self.assertIn('threshold', short(2.5))      # long ride at the 60-minute recent cap
+        self.assertNotIn('threshold', short(1.75))  # the budget, not history, made it short
+
+    def test_tired_monday_does_not_take_the_only_open_slot(self):
+        acts = [a for a in steady() if a.day != d(-1)] + [ride(d(-1), 180, relative_effort=220, avg_hr=168, avg_watts=250)]
+        state = build_state(acts, STALE, WEEK, {})
+        # Thursday is the rider's own ride; Monday is farther from it than Saturday.
+        week = planner.build_plan(state, {'ride_days': [0, 5], 'long_day': 0, 'hours': 2}, fixed={3: 60})
+        rides = {s.day.weekday(): s.session_type for s in week.sessions if s.session_type not in ('strength', 'rest')}
+        self.assertIn(5, rides, rides)
+
+    def test_hours_cap_keeps_the_chosen_long_day(self):
+        week = plan(focus='easy', hours=1, ride_days=[0, 2, 4], long_day=0)
+        self.assertIn(0, {s.day.weekday() for s in week.sessions if s.session_type not in ('strength', 'rest')})
+
+    def test_long_ride_grows_without_losing_week_time(self):
+        roles = {1: 'endurance', 3: 'endurance', 6: 'long'}
+        alloc = {1: ('endurance', {'duration_min': 75}), 3: ('endurance', {'duration_min': 75}),
+                 6: ('endurance', {'duration_min': 60})}
+        result = planner._long_stays_longest(alloc, roles, 6, 60, 75)
+        got = {d: p['duration_min'] for d, (_, p) in result.items()}
+        self.assertEqual(sum(got.values()), 210, got)
+        self.assertEqual(got[6], 75)
+        self.assertLessEqual(max(got[1], got[3]), 75)
+        # A recent longest ride off the 15-minute grid moves only what's needed.
+        odd = planner._long_stays_longest({2: ('endurance', {'duration_min': 75}), 6: ('endurance', {'duration_min': 45})},
+                                          {2: 'endurance', 6: 'long'}, 6, 45, 61)
+        self.assertEqual((odd[6][1]['duration_min'], odd[2][1]['duration_min']), (61, 59))
+        # Time the capped long ride can't take goes to shorter easy rides.
+        spread = planner._long_stays_longest(
+            {1: ('endurance', {'duration_min': 90}), 5: ('endurance', {'duration_min': 60}), 6: ('endurance', {'duration_min': 30})},
+            {1: 'endurance', 5: 'long', 6: 'after_long'}, 5, 60, 60)
+        self.assertEqual({d: p['duration_min'] for d, (_, p) in spread.items()}, {1: 60, 5: 60, 6: 60})
+
+    def test_small_week_keeps_the_hard_session_when_easy_time_can_move(self):
+        # 3 hours over three days: the ride after the long one can give time, so the
+        # long ride matches the threshold session and both stay.
+        week = plan(ride_days=[2, 5, 6], long_day=5, hours=3)
+        rides = {s.day.weekday(): (s.session_type, s.duration_minutes) for s in week.sessions
+                 if s.session_type not in ('strength', 'rest')}
+        self.assertEqual(rides[2][0], 'threshold', rides)
+        self.assertGreaterEqual(rides[5][1], rides[2][1], rides)
+        self.assertLessEqual(sum(m for _, m in rides.values()), 180)
+
+    def test_small_week_drops_an_easy_day_before_the_hard_session(self):
+        week = plan(ride_days=[2, 5, 6], long_day=5, hours=2.5)
+        rides = {s.day.weekday(): (s.session_type, s.duration_minutes) for s in week.sessions
+                 if s.session_type not in ('strength', 'rest')}
+        self.assertEqual(rides[2][0], 'threshold', rides)
+        self.assertGreaterEqual(rides[5][1], rides[2][1], rides)
+        self.assertLessEqual(sum(m for _, m in rides.values()), 150)
+
+    def test_a_recovery_spin_goes_before_the_hard_session(self):
+        state = build_state(steady(), STALE, WEEK, {})
+        ctx = planner.targets_context(state)
+        roles = {d: 'rest' for d in range(7)}
+        roles.update({2: 'hard_mid', 4: 'recovery', 5: 'long'})
+        alloc = planner.allocate(roles, 135, state, 'progressive_overload', ctx, shaped=True)
+        new_roles, new_alloc = planner._small_week_keeps_long_ride(roles, alloc, 135, state, 'progressive_overload', ctx)
+        self.assertEqual(new_roles[2], 'hard_mid', new_roles)
+        self.assertEqual(new_roles[4], 'rest', new_roles)
+        self.assertLessEqual(planner._generated_minutes(new_alloc, ctx), 135)
+
+    def test_review_warning_counts_done_rides(self):
+        week = plan(hours=3, ride_days=[2, 5])
+        week.done_minutes = 60
+        day = next(s.day for s in week.sessions if s.session_type not in ('strength', 'rest'))
+        reviewed = planner.apply_review(week, {'sessions': {day.isoformat(): {
+            'session_type': 'endurance', 'params': {'duration_min': 150}}}})
+        self.assertTrue([c for c in reviewed.load_checks if c.label == 'Your hours'])
+
+    def test_no_day_is_dropped_when_the_session_goes_anyway(self):
+        state = build_state(steady(), STALE, WEEK, {})
+        ctx = planner.targets_context(state)
+        roles = {d: 'rest' for d in range(7)}
+        roles.update({2: 'hard_mid', 4: 'endurance', 5: 'long'})
+        alloc = planner.allocate(roles, 120, state, 'progressive_overload', ctx, shaped=True)
+        new_roles, _ = planner._small_week_keeps_long_ride(roles, alloc, 120, state, 'progressive_overload', ctx)
+        self.assertEqual({d: r for d, r in new_roles.items() if r != 'rest'}, {2: 'endurance', 4: 'endurance', 5: 'long'})
+
+    def test_monday_long_day_waits_after_a_hard_sunday(self):
+        # Sunday's only ride is long and hard.
+        acts = [a for a in steady() if a.day != d(-1)] + [ride(d(-1), 180, relative_effort=220, avg_hr=168, avg_watts=250)]
+        week = plan(acts, long_day=0, ride_days=[0, 2, 5])
+        monday = [s for s in week.sessions if s.day.weekday() == 0 and s.session_type != 'strength']
+        self.assertEqual(monday[0].session_type, 'recovery')
+
+    def test_fixed_rides_keep_the_chosen_long_day(self):
+        state = build_state(steady(), STALE, WEEK, {})
+        target = planner.target_minutes(state, planner.choose_objective(state)[0])
+        week = planner.build_plan(state, {'ride_days': [1, 5, 6], 'long_day': 1}, fixed={0: target - 60})
+        self.assertIn(1, {s.day.weekday() for s in week.sessions if s.session_type not in ('strength', 'rest')})
+
+
+class CoachReviewTests(TestCase):
+    def test_a_review_past_the_riders_hours_is_flagged(self):
+        week = plan(hours=2, ride_days=[2, 5])
+        day = next(s.day for s in week.sessions if s.session_type not in ('strength', 'rest'))
+        reviewed = planner.apply_review(week, {'sessions': {day.isoformat(): {
+            'session_type': 'endurance', 'params': {'duration_min': 180}}}})
+        check = [c for c in reviewed.load_checks if c.label == 'Your hours']
+        self.assertEqual(len(check), 1)
+        self.assertEqual(check[0].status, 'watch')
+        self.assertFalse([c for c in planner.apply_review(plan(hours=10), {}).load_checks if c.label == 'Your hours'])
+        # Exactly at a decimal limit is not an overrun.
+        exact = plan(hours=2.05, ride_days=[5])
+        day = next(s.day for s in exact.sessions if s.session_type not in ('strength', 'rest'))
+        at_limit = planner.apply_review(exact, {'sessions': {day.isoformat(): {
+            'session_type': 'endurance', 'params': {'duration_min': 123}}}})
+        self.assertFalse([c for c in at_limit.load_checks if c.label == 'Your hours'])
+
+
+class CleanPreferencesTests(TestCase):
+    def test_defaults(self):
+        self.assertEqual(clean_preferences({}), {'rest_days': [], 'ride_days': [], 'strength_per_week': 0,
+                                                 'focus': 'auto', 'hours': None, 'long_day': None})
+
+    def test_rejects_bad_values(self):
+        for bad in ({'focus': 'race'}, {'focus': False}, {'focus': 0}, {'focus': []}, {'hours': 0}, {'hours': 31}, {'hours': True}, {'hours': '5'},
+                    {'long_day': 7}, {'rest_days': [True]}, {'ride_days': [False]}, {'strength_per_week': True}, {'long_day': 2, 'rest_days': [2]}):
+            with self.assertRaises(ValueError, msg=bad):
+                clean_preferences(bad)
+
+
+class RaceDateApiTests(TestCase):
+    def setUp(self):
+        user = get_user_model().objects.create_user('kc@example.com', email='kc@example.com', password='x')
+        self.athlete = Athlete.objects.create(user=user, name='KC')
+        for a in steady():
+            Activity.objects.create(athlete=self.athlete, name=a.name, sport_type=a.sport_type,
+                                    started_at=timezone.make_aware(a.started_at), duration_seconds=a.moving_seconds,
+                                    distance_km=a.distance_m / 1000)
+        self.client.force_login(user)
+
+    def post(self, race_date):
+        return self.client.post('/api/training-week/generate/', {'start': WEEK.isoformat(), 'race_date': race_date},
+                                content_type='application/json')
+
+    def test_race_date_saves_to_the_profile(self):
+        race = (WEEK + timedelta(days=49)).isoformat()
+        response = self.post(race)
+        self.assertEqual(response.status_code, 200, response.content)
+        self.assertEqual(response.json()['race_date'], race)
+        self.athlete.refresh_from_db()
+        self.assertEqual(self.athlete.a_race_date.isoformat(), race)
+        self.assertIsNone(self.post('').json()['race_date'])
+
+    def test_bad_race_date_changes_nothing(self):
+        race = WEEK + timedelta(days=49)
+        self.athlete.a_race_date = race
+        self.athlete.save()
+        for bad in ('soon', False, 0, [], {}):
+            self.assertEqual(self.post(bad).status_code, 400, bad)
+        self.athlete.refresh_from_db()
+        self.assertEqual(self.athlete.a_race_date, race)
+
+    def test_each_generated_week_shows_its_own_inputs(self):
+        for start, focus in ((WEEK, 'build'), (WEEK + timedelta(days=7), 'easy')):
+            self.client.post('/api/training-week/generate/', {'start': start.isoformat(), 'preferences': {'focus': focus}},
+                             content_type='application/json')
+        earlier = self.client.get('/api/training-week/', {'start': WEEK.isoformat()}).json()
+        self.assertEqual(earlier['preferences']['focus'], 'build')
+
+    def test_a_new_week_resets_one_week_inputs(self):
+        self.client.post('/api/training-week/generate/', {'start': WEEK.isoformat(), 'preferences': {
+            'focus': 'build', 'hours': 5, 'rest_days': [2], 'strength_per_week': 1}}, content_type='application/json')
+        later = self.client.get('/api/training-week/', {'start': (WEEK + timedelta(days=14)).isoformat()}).json()
+        self.assertEqual((later['preferences']['focus'], later['preferences']['hours']), ('auto', None))
+        self.assertEqual((later['preferences']['rest_days'], later['preferences']['strength_per_week']), ([2], 1))
+
+    def test_generate_without_inputs_uses_the_weeks_defaults(self):
+        self.client.post('/api/training-week/generate/', {'start': WEEK.isoformat(), 'preferences': {'focus': 'build', 'hours': 5}},
+                         content_type='application/json')
+        later = (WEEK + timedelta(days=14)).isoformat()
+        week = self.client.post('/api/training-week/generate/', {'start': later}, content_type='application/json').json()['week']
+        self.assertEqual((week['analysis']['preferences']['focus'], week['analysis']['preferences']['hours']), ('auto', None))
+
+    def test_done_rides_count_toward_the_hours_on_a_rebuild(self):
+        body = {'start': WEEK.isoformat(), 'preferences': {'hours': 3, 'ride_days': [1, 3, 5]}}
+        self.client.post('/api/training-week/generate/', body, content_type='application/json')
+        week = self.athlete.training_weeks.get(week_start=WEEK)
+        ride = week.sessions.exclude(workout_type__in=('Rest', 'Strength')).order_by('-duration_minutes').first()
+        ride.completed_activity = self.athlete.activities.first()
+        ride.save()
+        self.client.post('/api/training-week/generate/', body, content_type='application/json')
+        rides = week.sessions.exclude(workout_type__in=('Rest', 'Strength'))
+        self.assertLessEqual(sum(w.duration_minutes for w in rides), 180)
+
+    def test_latest_generated_week_carries_standing_choices(self):
+        later, earlier = (WEEK + timedelta(days=7)).isoformat(), WEEK.isoformat()
+        for start, rest in ((later, [2]), (earlier, [4])):
+            self.client.post('/api/training-week/generate/', {'start': start, 'preferences': {'rest_days': rest}},
+                             content_type='application/json')
+        new = self.client.get('/api/training-week/', {'start': (WEEK + timedelta(days=21)).isoformat()}).json()
+        self.assertEqual(new['preferences']['rest_days'], [4])
+
+    def test_direct_generation_resets_one_week_inputs(self):
+        from training.services.coaching.persist import generate
+        self.client.post('/api/training-week/generate/', {'start': WEEK.isoformat(), 'preferences': {'focus': 'build', 'hours': 2}},
+                         content_type='application/json')
+        _, week = generate(self.athlete, WEEK + timedelta(days=14))
+        self.assertEqual((week.analysis['preferences']['focus'], week.analysis['preferences']['hours']), ('auto', None))

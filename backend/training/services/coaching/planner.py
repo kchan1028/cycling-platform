@@ -64,6 +64,12 @@ def _ease_around(roles, fixed_hard, max_hard, hard_count=None):
     return roles
 
 
+def hours_to_minutes(hours):
+    """Whole minutes in the hours a rider entered, rounded before truncating so
+    2.05 h is 123 minutes, not 122.99… (one conversion for every check)."""
+    return int(round(hours * 60, 6))
+
+
 def round15(minutes):
     return int(round(minutes / 15) * 15)
 
@@ -75,7 +81,37 @@ def targets_context(state):
 
 # ------------------------------------------------------------- objective
 
-def choose_objective(state):
+FOCUS = {
+    # the rider's choice for the week -> (objective, how the coach notes say it)
+    'easy': ('recovery', 'You asked for an easy week.'),
+    'maintain': ('maintain', 'You asked to hold your fitness this week.'),
+    'build': ('progressive_overload', 'You asked for a week that builds fitness.'),
+}
+
+
+PROTECTED = ('recovery', 'race_preparation', 'rebuild_consistency')
+
+
+def choose_objective(state, focus=None):
+    """The week's objective from the data, then the rider's focus for the
+    week. An easy week is always allowed; a maintain or build week never
+    overrides absorbing a spike or race week."""
+    objective, reason = _objective_from_data(state)
+    if focus not in FOCUS:
+        return objective, reason
+    asked, said = FOCUS[focus]
+    if asked == objective:
+        return objective, f'{said} {reason}'
+    # Absorbing a spike, race week and rebuilding consistency all hold intensity
+    # back on purpose; only an easier week replaces them.
+    # With no recent riding there's nothing to progress from, so only easy applies too.
+    if (objective in PROTECTED or not state.facts['avg8_hours']) and asked != 'recovery':
+        return objective, f'{said} {reason} That comes first, so this week stays {OBJECTIVES[objective][0].lower()}.'
+    state.season_block = None   # the rider's focus chose this week, not the season block
+    return asked, f'{said} The data alone pointed to {OBJECTIVES[objective][0].lower()}: {reason}'
+
+
+def _objective_from_data(state):
     a, f = state.assessments, state.facts
     if not f['avg8_hours']:
         return 'aerobic_base', 'There are no rides in the last 8 weeks, so the week starts with easy aerobic riding.'
@@ -124,28 +160,50 @@ def target_minutes(state, objective):
 
 # ---------------------------------------------------------------- layout
 
+def _tired_monday(state):
+    """Whether the week starts the day after a hard or long ride."""
+    last = state.facts['last_ride']
+    return bool(last and last['day'] == state.as_of - timedelta(days=1) and (last['rating'] == 'hard' or last['minutes'] >= 150))
+
+
+def _long_weekday(state, prefs):
+    """The rider's chosen long-ride day, else the day they usually ride long."""
+    chosen = prefs.get('long_day')
+    return chosen if chosen is not None else state.facts['long_weekday']
+
+
 def layout(state, objective, prefs, target=None):
     """weekday -> role. Roles: rest, long, long_hard, after_long, pre_long,
     endurance, cadence, recovery, hard_mid. Without riding-day preferences the
     number of days follows recent riding (+2) and what the target time allows."""
     f = state.facts
     rest_pref = set(prefs.get('rest_days') or [])
-    last = f['last_ride']
-    tired = bool(last and last['day'] == state.as_of - timedelta(days=1) and (last['rating'] == 'hard' or last['minutes'] >= 150))
+    tired = _tired_monday(state)
     if prefs.get('ride_days'):
         ride_days = sorted(set(prefs['ride_days']) - rest_pref)
     else:
-        long_pref = f['long_weekday'] if f['long_weekday'] is not None else 5
-        order = [long_pref, 6 if long_pref == 5 else 5, 1, 3, 2, 4, 0]
+        long_pref = _long_weekday(state, prefs)
+        long_pref = long_pref if long_pref is not None else 5
+        # Sunday comes last so a long day other than the weekend can't leave it out.
+        order = [long_pref, 6 if long_pref == 5 else 5, 1, 3, 2, 4, 0, 6]
         recent = max(f['last7_ride_days'], round(f['avg4_ride_days']))
         count = 3 if objective == 'recovery' else max(3, min(5, recent + 2))
         if target:
             count = max(2, min(count, target // 40))
-        ride_days = sorted([d for d in dict.fromkeys(order) if d not in rest_pref and not (d == 0 and tired)][:count])
+        ride_days = sorted([d for d in dict.fromkeys(order) if d not in rest_pref and not (d == 0 and tired and d != prefs.get('long_day'))][:count])
     roles = {d: 'rest' for d in range(7)}
     if not ride_days:
         return roles
-    long_day = f['long_weekday'] if f['long_weekday'] in ride_days else max(ride_days)
+    long_day = _long_weekday(state, prefs)
+    long_day = long_day if long_day in ride_days else max(ride_days)
+    if long_day == 0 and tired:
+        # Not a long ride the day after a hard or long Sunday, even when chosen:
+        # Monday stays a recovery spin and the long ride moves to the latest day left.
+        later = [d for d in ride_days if d != 0]
+        if not later:
+            roles[0] = 'recovery'
+            return roles
+        long_day = max(later)
     max_hard = OBJECTIVES[objective][1]
     hard_long = max_hard >= 1 and f['hard_long_weekday'] == long_day
     roles[long_day] = 'long_hard' if hard_long else 'long'
@@ -153,7 +211,9 @@ def layout(state, objective, prefs, target=None):
         roles[long_day + 1] = 'after_long'
     if long_day - 1 in ride_days and hard_long:
         roles[long_day - 1] = 'pre_long'
-    if 0 in ride_days and tired and roles[0] == 'rest':
+    # Monday after a hard or long Sunday is a plain recovery spin (no spin-ups),
+    # even when it would lead into the long ride.
+    if 0 in ride_days and tired and roles[0] in ('rest', 'pre_long'):
         roles[0] = 'recovery'
     remaining = [d for d in ride_days if roles[d] == 'rest']
     chosen = []
@@ -176,13 +236,15 @@ def layout(state, objective, prefs, target=None):
     return roles
 
 
-def allocate(roles, target, state, objective, ctx):
-    """weekday -> (session_type, params)."""
+def allocate(roles, target, state, objective, ctx, shaped=False):
+    """weekday -> (session_type, params). shaped: the rider gave hours or a
+    long-ride day, so the long ride is kept the week's longest easy ride."""
     f = state.facts
     plan = {}
     used = 0
     has_after = 'after_long' in roles.values()
     longest = max(f['longest14_minutes'], 60)
+    long_day = long_minutes = None
     for d, role in roles.items():
         if role == 'rest':
             plan[d] = ('rest', {})
@@ -193,6 +255,7 @@ def allocate(roles, target, state, objective, ctx):
             minutes = min(max(30, round15(target * (0.33 if has_after else 0.4))), longest)
             plan[d] = ('long_controlled' if role == 'long_hard' else 'endurance', {'duration_min': minutes})
             used += minutes
+            long_day, long_minutes = d, minutes
         elif role == 'after_long':
             minutes = max(30, round15(target * 0.17))
             plan[d] = ('endurance', {'duration_min': minutes})
@@ -217,7 +280,123 @@ def allocate(roles, target, state, objective, ctx):
                 plan[d] = ('endurance_cadence', {'duration_min': minutes[d], 'reps': max(2, min(6, (minutes[d] - 15) // 5))})
             else:
                 plan[d] = ('endurance', {'duration_min': minutes[d]})
+    return _long_stays_longest(plan, roles, long_day, long_minutes, longest) if shaped else plan
+
+
+def _long_stays_longest(plan, roles, long_day, long_minutes, longest):
+    """No easy ride (mid-week or the day after) runs longer than the long
+    ride. The long ride grows toward the longest easy ride (up to the longest
+    recent ride), taking the time from the easy rides, longest first, so the
+    week's total stays the same where it can."""
+    easy = [d for d, r in roles.items() if r in ('endurance', 'cadence', 'after_long')]
+    if long_day is None or not easy:
+        return plan
+    minutes = {d: plan[d][1]['duration_min'] for d in easy}
+    if max(minutes.values()) <= long_minutes:
+        return plan
+    final = max(long_minutes, min(longest, max(minutes.values())))
+    capped = {d: min(m, final) for d, m in minutes.items()}
+    spare = sum(minutes.values()) - sum(capped.values())   # time cut from rides above the long ride
+    while final - long_minutes > spare:
+        # Take what the long ride still needs (up to 15 minutes at a time) from
+        # the longest easy ride; if none can give it, the long ride grows less.
+        take = min(15, final - long_minutes - spare)
+        d = max(capped, key=lambda x: (capped[x], -x))
+        if capped[d] - take >= MIN_SESSION_MINUTES:
+            capped[d] -= take
+            spare += take
+        else:
+            final -= take
+    # Time the long ride couldn't take (the recent-ride cap) goes to the shorter
+    # easy rides, up to the long ride's length, shortest first.
+    leftover = spare - (final - long_minutes)
+    for d in sorted(capped, key=lambda x: (capped[x], x)):
+        add = min(leftover, final - capped[d])
+        if add > 0:
+            capped[d] += add
+            leftover -= add
+    for d in easy:
+        kind, params = plan[d]
+        params = {**params, 'duration_min': capped[d]}
+        if kind == 'endurance_cadence':
+            params['reps'] = max(2, min(6, (capped[d] - 15) // 5))
+        plan[d] = (kind, params)
+    kind, params = plan[long_day]
+    plan[long_day] = (kind, {**params, 'duration_min': final})
     return plan
+
+
+def _small_week_keeps_long_ride(roles, allocation, target, state, objective, ctx):
+    """In a week too small for both, the long ride wins: a mid-week hard
+    session that would run longer than it becomes an easy ride instead."""
+    long_day = next((d for d, r in roles.items() if r in ('long', 'long_hard')), None)
+    if long_day is None:
+        return roles, allocation
+    long_minutes = allocation[long_day][1].get('duration_min', 0)
+    # Only when the week's time is what keeps the long ride short: when the
+    # rider's longest recent ride already caps it, the session stays.
+    longest = max(state.facts['longest14_minutes'], 60)
+    if long_minutes >= longest:
+        return roles, allocation
+    too_long = [d for d, r in roles.items() if r == 'hard_mid' and _generated_minutes({d: allocation[d]}, ctx) > long_minutes]
+    if not too_long:
+        return roles, allocation
+    # First try growing the long ride to the session's length within the
+    # week's time, so both fit and the hard session stays.
+    needed = min(longest, max(_generated_minutes({d: allocation[d]}, ctx) for d in too_long)) - long_minutes
+    easy = sorted((d for d, r in roles.items() if r in ('endurance', 'cadence', 'after_long')),
+                  key=lambda d: -allocation[d][1]['duration_min'])
+    # Unplanned time in the week goes first, then time from the easy rides.
+    # Signed: a week already over its time has to make that up too.
+    slack = target - _generated_minutes(allocation, ctx)
+    if slack + sum(max(0, allocation[d][1]['duration_min'] - MIN_SESSION_MINUTES) for d in easy) >= needed:
+        allocation = dict(allocation)
+        left = max(0, needed - slack)
+        for d in easy:
+            kind, params = allocation[d]
+            give = min(left, params['duration_min'] - MIN_SESSION_MINUTES)
+            if give > 0:
+                params = {**params, 'duration_min': params['duration_min'] - give}
+                if kind == 'endurance_cadence':
+                    params['reps'] = max(2, min(6, (params['duration_min'] - 15) // 5))
+                allocation[d] = (kind, params)
+                left -= give
+        kind, params = allocation[long_day]
+        allocation[long_day] = (kind, {**params, 'duration_min': long_minutes + needed})
+        return roles, allocation
+    # Then try dropping easy rides and recovery spins, shortest first, before giving up the hard
+    # session: the week's intensity matters more than one more easy day.
+    dropped = []
+    droppable = easy + [d for d, r in roles.items() if r in ('recovery', 'pre_long')]
+    for d in sorted(droppable, key=lambda x: (allocation[x][1]['duration_min'], x)):
+        dropped.append(d)
+        slack += allocation[d][1]['duration_min']
+        kept = [e for e in easy if e not in dropped]
+        if slack + sum(max(0, allocation[e][1]['duration_min'] - MIN_SESSION_MINUTES) for e in kept) >= needed:
+            trial_roles = {**roles, **{x: 'rest' for x in dropped}}
+            trial = {**allocation, **{x: ('rest', {}) for x in dropped}}
+            result = _small_week_keeps_long_ride(trial_roles, trial, target, state, objective, ctx)
+            if all(result[0][x] == 'hard_mid' for x in too_long):
+                return result
+            break   # dropping didn't save the session: keep every day and ease it instead
+    roles = {**roles, **{d: 'endurance' for d in too_long}}
+    return roles, allocate(roles, target, state, objective, ctx, shaped=True)
+
+
+def _shorten_long_to_fit(roles, allocation, budget, ctx):
+    """The long ride shortened just enough to bring the week within budget,
+    when that alone fits and it stays no shorter than the week's other rides
+    (counted at their built length); otherwise the allocation unchanged."""
+    total = _generated_minutes(allocation, ctx)
+    long_day = next((d for d, r in roles.items() if r in ('long', 'long_hard')), None)
+    if long_day is None or total <= budget:
+        return allocation
+    others = [_generated_minutes({d: allocation[d]}, ctx) for d, r in roles.items() if r != 'rest' and d != long_day]
+    shorter = allocation[long_day][1]['duration_min'] - (total - budget)
+    if shorter < max([MIN_SESSION_MINUTES] + others):
+        return allocation
+    kind, params = allocation[long_day]
+    return {**allocation, long_day: (kind, {**params, 'duration_min': shorter})}
 
 
 def _seconds(structure):
@@ -451,20 +630,40 @@ def make_session(day, role, session_type, params, ctx, state, prefs, plan_total,
                           params, structure)
 
 
+def _this_week(prefs):
+    """The rider's standing riding days applied to this week: days they can't
+    ride come off, and the chosen long-ride day is a riding day. With none of
+    their riding days left, the week picks days itself (from the days left)."""
+    rest = set(prefs.get('rest_days') or [])
+    ride = [d for d in prefs.get('ride_days') or [] if d not in rest]
+    long_day = prefs.get('long_day')
+    if ride and long_day is not None and long_day not in ride and long_day not in rest:
+        ride = sorted(ride + [long_day])
+    return {**prefs, 'ride_days': ride}
+
+
 def build_plan(state, prefs=None, fixed=None, fixed_hard=None, fixed_titles=None, own_rides=None, own_strength=()):
     """fixed: {weekday: ride minutes} the rider already scheduled themselves.
     Those days get no generated ride, and their minutes count toward the
     week's target so the week isn't planned twice. fixed_hard: the weekdays
     among them that are hard; they use up the week's hard sessions and keep a
     generated hard session off the days either side."""
-    prefs = prefs or {}
+    prefs = _this_week(prefs or {})
     fixed = fixed or {}
     hard_count = len(fixed_hard or ())   # one entry per hard session, so two on a day count twice
     fixed_hard = set(fixed_hard or ())
     ctx = targets_context(state)
-    objective, reason = choose_objective(state)
+    objective, reason = choose_objective(state, prefs.get('focus'))
     label = OBJECTIVES[objective][0]
     target = target_minutes(state, objective)
+    cap, hours_bind = None, False
+    if prefs.get('hours'):
+        # Hours available this week cap the target (they never raise it past
+        # what recent riding supports). The rider's own rides count toward it.
+        # Exact minutes, so the rider's own rides come off the real limit.
+        cap = max(60, hours_to_minutes(prefs['hours']))
+        hours_bind = cap <= target   # the rider's limit sets the week (an equal one too)
+        target = min(target, cap)
     # Only ride placement sees the rider's own ride days as taken; the rider's
     # real preferences still drive strength and everything else.
     ride_prefs, no_rides = prefs, False
@@ -477,38 +676,65 @@ def build_plan(state, prefs=None, fixed=None, fixed_hard=None, fixed_titles=None
         fits = max(1, remaining // MIN_SESSION_MINUTES)
         if len(open_days) > fits:
             gap = lambda d: min(abs(d - f) for f in fixed)
-            open_days = sorted(sorted(open_days, key=lambda d: (-gap(d), d))[:fits])
+            # The chosen long-ride day is kept first (not a Monday that has to be
+            # a recovery spin after a hard Sunday).
+            # A Monday that must be a recovery spin goes behind every other day.
+            tired = _tired_monday(state)
+            keep = prefs.get('long_day')
+            keep = None if keep == 0 and tired else keep
+            open_days = sorted(sorted(open_days, key=lambda d: (d != keep, d == 0 and tired, -gap(d), d))[:fits])
         ride_prefs = {**prefs, 'rest_days': sorted(set(prefs.get('rest_days') or []) | set(fixed)),
                       'ride_days': open_days}
         # No further rides when the rider's own rides cover the target (or leave
         # less than a session's worth), or fill every riding day they chose.
-        no_rides = remaining < MIN_GENERATED_MINUTES or bool(chosen and not open_days)
+        # When the rider's hours limit set the week, any ride that fits is worth planning.
+        minimum = MIN_SESSION_MINUTES if hours_bind else MIN_GENERATED_MINUTES
+        no_rides = remaining < minimum or bool(chosen and not open_days)
         target = 0 if no_rides else remaining
     roles = {d: 'rest' for d in range(7)} if no_rides else layout(state, objective, ride_prefs, target)
     roles = _ease_around(roles, fixed_hard, OBJECTIVES[objective][1], hard_count)
-    allocation = allocate(roles, target, state, objective, ctx)
+    # The rider shaped the week: a limit that actually cut it, or a chosen long-ride day.
+    shaped = hours_bind or prefs.get('long_day') is not None
+    allocation = allocate(roles, target, state, objective, ctx, shaped)
+    if shaped:
+        # Only for a week the rider shaped; automatic weeks keep their sessions.
+        roles, allocation = _small_week_keeps_long_ride(roles, allocation, target, state, objective, ctx)
     planned_total = _generated_minutes(allocation, ctx)
-    if fixed:
-        # Hard sessions have a fixed length, so what was generated can still run
-        # past what the rider's own rides left. Drop the easiest generated rides
-        # (then hard ones) until it fits.
+    # Generated minutes allowed: with the rider's own rides, what they left of
+    # the target plus a little tolerance; never past the hours the rider gave
+    # (less their own rides). Without either, nothing is trimmed.
+    budget = target + BUDGET_TOLERANCE if fixed else float('inf')
+    if cap is not None:
+        budget = min(budget, max(0, cap - sum(fixed.values())))
+    if planned_total > budget:
+        # Hard sessions have a fixed length and every ride has a minimum, so what
+        # was generated can still run past what the rider's own rides left or
+        # the hours they have. Drop the easiest generated rides (then hard ones)
+        # until it fits.
+        # With an hours limit, shortening the long ride is tried before dropping
+        # a day, and again after each drop and on each retry.
+        fit = (lambda r, a: _shorten_long_to_fit(r, a, budget, ctx)) if cap is not None else (lambda r, a: a)
+        allocation = fit(roles, allocation)
+        planned_total = _generated_minutes(allocation, ctx)
         dropped = []
-        while planned_total > target + BUDGET_TOLERANCE:
+        while planned_total > budget:
             ride_days = [d for d, r in roles.items() if r != 'rest']
             if not ride_days:
                 break
-            drop = min(ride_days, key=lambda d: (roles[d] in EASIER_ROLE or roles[d] in ('long', 'long_hard'),
+            # min() drops the first key: easy rides (False, False) go first, then
+            # hard sessions (False, True), the long ride (True, ...) last; shortest first within each.
+            drop = min(ride_days, key=lambda d: (roles[d] in ('long', 'long_hard'), roles[d] in EASIER_ROLE,
                                                  allocation[d][1].get('duration_min', 0), d))
             dropped.append((drop, roles[drop]))
             roles[drop] = 'rest'
-            allocation = allocate(roles, target, state, objective, ctx)
+            allocation = fit(roles, allocate(roles, target, state, objective, ctx, shaped))
             planned_total = _generated_minutes(allocation, ctx)
         # Once a big session is gone, an easier ride dropped before it may fit
         # again: try them back, most recently dropped first.
         for day, role in reversed(dropped[:-1]):
             trial = {**roles, day: role}
-            trial_allocation = allocate(trial, target, state, objective, ctx)
-            if _generated_minutes(trial_allocation, ctx) <= target + BUDGET_TOLERANCE:
+            trial_allocation = fit(trial, allocate(trial, target, state, objective, ctx, shaped))
+            if _generated_minutes(trial_allocation, ctx) <= budget:
                 roles, allocation = trial, trial_allocation
                 planned_total = _generated_minutes(allocation, ctx)
     days = {d: state.as_of + timedelta(days=d) for d in range(7)}
@@ -534,7 +760,7 @@ def build_plan(state, prefs=None, fixed=None, fixed_hard=None, fixed_titles=None
     whole_week = sorted(plan_sessions + own, key=lambda s: (s.day, s.session_type == 'strength'))
     plan_season_applied = getattr(state, 'season_block', None) is not None
     return TrainingWeekPlan(
-        season_applied=plan_season_applied, own_sessions=own,
+        season_applied=plan_season_applied, own_sessions=own, hours_limit=prefs.get('hours'),
         week_start=state.as_of, objective=objective, objective_label=label, objective_reason=reason,
         target_minutes=target, sessions=plan_sessions, load_checks=load_checks(whole_week, state),
         coach_notes=coach_notes(whole_week, state, objective, label, ctx), state=state,
@@ -568,6 +794,18 @@ def apply_review(plan, review):
         plan.objective_reason = review['objective_reason']
     whole_week = sorted(plan.sessions + plan.own_sessions, key=lambda s: (s.day, s.session_type == 'strength'))
     plan.load_checks = load_checks(whole_week, plan.state)
+    # Product decision (project owner, 2026-12-11): a coach's review may go past
+    # the hours the rider entered; it is not capped or refused. The week shows a
+    # "Your hours" load check instead, so rider and coach both see the overrun.
+    # Including generated rides already done, which a rebuild keeps.
+    # Rides on a day already done aren't saved (that day stays as it is), so they don't count.
+    riding = plan.done_minutes + sum(s.duration_minutes for s in whole_week
+                                     if s.session_type not in ('strength', 'rest') and s.day not in plan.done_days)
+    if plan.hours_limit and riding > max(60, hours_to_minutes(plan.hours_limit)):
+        plan.load_checks.append(LoadCheck(
+            'Your hours', fmt_hours(riding / 60), f'you have {fmt_hours(plan.hours_limit)}',
+            f'+{fmt_hours(riding / 60 - plan.hours_limit)}', 'watch',
+            'The coach planned more riding than the hours you said you have this week.'))
     plan.coach_notes = {**coach_notes(whole_week, plan.state, plan.objective, plan.objective_label, ctx),
                         **(review.get('coach_notes') or {})}
     return plan

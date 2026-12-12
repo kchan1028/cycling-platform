@@ -3,7 +3,7 @@ generating a week plans around them instead of booking the same day twice."""
 from datetime import timedelta
 
 from training.models import Athlete, Workout
-from training.tests.test_weekly_plan import PREFS, WEEK, WeekApiTests, d
+from training.tests.test_weekly_plan import PREFS, SAVED_PREFS, WEEK, WeekApiTests, d
 
 
 class ThisWeekManualWorkoutTests(WeekApiTests):
@@ -86,7 +86,7 @@ class ThisWeekManualWorkoutTests(WeekApiTests):
 
     def test_preferences_still_apply(self):
         week = self.generate()
-        self.assertEqual(week['analysis']['preferences'], PREFS)
+        self.assertEqual(week['analysis']['preferences'], SAVED_PREFS)
 
     def test_own_rides_on_every_chosen_day_leave_no_generated_rides_on_other_days(self):
         for offset in PREFS['ride_days']:
@@ -174,7 +174,7 @@ class ThisWeekManualWorkoutTests(WeekApiTests):
         self.manual(1, name='Gym', workout_type='Strength', minutes=45, intensity=0.5)
         week = self.generate()
         self.assertEqual(week['totals']['strength_sessions'], PREFS['strength_per_week'])
-        self.assertEqual(week['analysis']['preferences'], PREFS)   # the saved preference is unchanged
+        self.assertEqual(week['analysis']['preferences'], SAVED_PREFS)   # the saved preference is unchanged
 
     def test_adding_own_strength_after_generation_flags_a_rebuild(self):
         self.assertFalse(self.generate()['analysis']['schedule_changed'])

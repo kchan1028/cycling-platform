@@ -171,6 +171,22 @@ button.calendar-ride:hover{background:#192a22}
 .wk-box p,.wk-box li{color:#a2adbd;font-size:13px;line-height:1.55;overflow-wrap:anywhere}
 .wk-box ul{margin:0 0 10px;padding-left:18px}.wk-box strong{color:#f5f7fb}
 .wk-box code{background:#0d131c;padding:1px 5px;border-radius:4px;color:#c7cedb}
+.wk-inputs{display:grid;gap:16px;margin-top:24px;max-width:720px}
+.wk-inputs fieldset{border:0;margin:0;padding:0;min-width:0}
+.wk-inputs-body{display:grid;gap:16px}
+.wk-inputs legend,.wk-field{font-size:13px;font-weight:700;color:#f5f7fb;padding:0;margin-bottom:8px}
+.wk-field{display:grid;gap:6px;margin:0}
+.wk-field small,.wk-choice small{display:block;font-weight:400;font-size:12px;color:#828d9d}
+.wk-field input,.wk-field select{background:#0c1017;border:1px solid #354055;color:#f5f7fb;border-radius:8px;padding:8px 10px;font:inherit;font-weight:400;color-scheme:dark;max-width:260px;width:100%}
+.wk-choices{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:8px}
+.wk-choice{display:flex;gap:8px;align-items:flex-start;border:1px solid #2b3546;border-radius:10px;padding:10px 12px;cursor:pointer;font-size:13px;color:#c7cedb}
+.wk-choice:has(input:checked){border-color:#9cff78}
+.wk-choice input{margin-top:3px;accent-color:#9cff78}
+.wk-daypick{display:flex;gap:6px;flex-wrap:wrap}
+.wk-daypick button{background:transparent;color:#c7cedb;border:1px solid #2b3546;border-radius:8px;padding:8px 10px;min-width:48px;font-size:13px;font-weight:600;cursor:pointer}
+.wk-daypick button[aria-pressed=true]{border-color:#ff9090;color:#ff9090;text-decoration:line-through}
+.wk-warn{color:#ffb84d !important}
+.wk-inputs .wk-hint{margin:0 0 8px;font-size:12px;color:#828d9d}
 .wk-src{font-size:10px;font-weight:800;text-transform:uppercase;letter-spacing:.06em;padding:1px 6px;border-radius:4px;margin-left:6px;white-space:nowrap;vertical-align:middle}
 .wk-src.strava{color:#fc824b;background:#2a1a12}.wk-src.calculated{color:#8ecbff;background:#14222f}.wk-src.coach{color:#9cff78;background:#16241a}
 .wk-facts{display:grid;gap:7px;margin:0}
