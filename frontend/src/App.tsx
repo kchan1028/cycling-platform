@@ -16,7 +16,7 @@ const fallback: Dashboard={athlete:{name:'Demo Athlete',ftp:250,weekly_hours:8,p
 // and AppRoutes itself rely on router context (useLocation/useNavigate/Routes).
 export default function App() {
  const {data, setData, api, activities, loadDashboard} = useDashboard(fallback);
- const {perfData, loadPerformance} = usePerformance();
+ const {perfData, performanceError, loadPerformance} = usePerformance();
  const {workouts, setWorkouts, loadWorkouts} = useWorkouts();
  const scheduler = useWorkoutScheduler();
  const {strava, history, handleConnectStrava, handleSyncStrava, handleDisconnectStrava} =
@@ -30,7 +30,7 @@ export default function App() {
    <AppRoutes
     data={data} setData={setData} api={api} activities={activities}
     loadDashboard={loadDashboard} loadPerformance={loadPerformance} loadWorkouts={loadWorkouts}
-    perfData={perfData} workouts={workouts} setWorkouts={setWorkouts}
+    perfData={perfData} performanceError={performanceError} workouts={workouts} setWorkouts={setWorkouts}
     strava={strava} stravaHistory={history} onConnectStrava={handleConnectStrava} onSyncStrava={handleSyncStrava} onDisconnectStrava={handleDisconnectStrava}
     scheduler={scheduler}
    />

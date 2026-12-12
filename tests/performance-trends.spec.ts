@@ -1,0 +1,566 @@
+// @covers frontend/src/components/CyclingSensorTrends.tsx
+// @covers frontend/src/pages/PerformanceTrends.tsx
+// @covers frontend/src/pages/performanceTrends.css
+// @covers frontend/src/utils/comparisonPeriods.ts
+// @covers frontend/src/utils/distance.ts
+// @covers frontend/src/hooks/usePerformanceTrends.ts
+// @covers frontend/src/api/trends.ts
+// @covers frontend/src/routes/AppRoutes.tsx
+import {expect, test, type Page} from '@playwright/test';
+import {spawn, type ChildProcess} from 'node:child_process';
+import net from 'node:net';
+import path from 'node:path';
+
+const TIMEZONE = 'America/Los_Angeles';
+process.env.TZ = TIMEZONE;
+const FIXED_NOW = new Date(2026, 11, 9, 12, 0, 0);
+test.use({timezoneId: TIMEZONE});
+
+const frontendDir = path.resolve(process.cwd(), 'frontend');
+const signedInUser = {email: 'rider@example.com', username: 'rider', email_verified: true};
+const dashboard = {
+ athlete: {id: 7, name: 'Demo Athlete', ftp: 250, weekly_hours: 8, primary_goal: 'Criterium', role: 'athlete'},
+ state: {readiness: 76, acute_load: 78, chronic_load: 68, form: -10},
+ recommendation: {workout: {name: 'Aerobic Endurance', workout_type: 'Endurance', duration_minutes: 75, target_intensity: 0.68, notes: ''}, reasons: []},
+ upcoming: [],
+ announcements: [],
+};
+const COMPARE = 'http://localhost:8000/api/performance/trends/compare/**';
+const EXTREMES = 'http://localhost:8000/api/performance/trends/extremes/**';
+const NO_HISTORY = 'At least two complete months or years are needed within the recorded history.';
+const RANKED = 'Ranked by riding time between the first and last recorded rides. Import gaps can affect the ranking.';
+
+let devServer: ChildProcess | undefined;
+let baseURL = '';
+
+function freePort(): Promise<number> {
+ return new Promise((resolve, reject) => {
+  const server = net.createServer();
+  server.once('error', reject);
+  server.listen(0, '127.0.0.1', () => {
+   const address = server.address();
+   if (!address || typeof address === 'string') {
+    server.close();
+    reject(new Error('Could not reserve a port for the dev server'));
+    return;
+   }
+   const {port} = address;
+   server.close(error => error ? reject(error) : resolve(port));
+  });
+ });
+}
+
+async function startVite(): Promise<void> {
+ const port = await freePort();
+ const url = `http://127.0.0.1:${port}`;
+ let log = '';
+ const child = spawn(process.execPath, [
+  path.join(frontendDir, 'node_modules/vite/bin/vite.js'),
+  '--host', '127.0.0.1',
+  '--port', String(port),
+  '--strictPort',
+ ], {
+  cwd: frontendDir,
+  stdio: ['ignore', 'pipe', 'pipe'],
+  env: {...process.env, BROWSER: 'none'},
+ });
+ child.stdout?.on('data', chunk => { log += chunk; });
+ child.stderr?.on('data', chunk => { log += chunk; });
+ try {
+  const deadline = Date.now() + 20_000;
+  while (Date.now() < deadline) {
+   if (child.exitCode != null) throw new Error(`Vite exited early\n${log}`);
+   try {
+    const response = await fetch(url);
+    if (response.ok) {
+     devServer = child;
+     baseURL = url;
+     return;
+    }
+   } catch {
+    // The server is not accepting connections yet.
+   }
+   await new Promise(resolve => setTimeout(resolve, 200));
+  }
+  throw new Error(`Vite did not start\n${log}`);
+ } catch (error) {
+  child.kill('SIGTERM');
+  throw error;
+ }
+}
+
+function stats(overrides: Record<string, unknown> = {}) {
+ return {
+  days: 30, ride_count: 4, total_distance_km: 100, total_duration_hours: 6, total_training_load: 180,
+  elevation_m: 400, rides_with_power: 3, best_5_min_watts: 310, best_20_min_watts: 270, ...overrides,
+ };
+}
+
+async function stubApi(page: Page) {
+ await page.route('http://localhost:8000/**', async route => {
+  const url = route.request().url();
+  const body = url.includes('/auth/session/') ? {user: signedInUser, csrf_token: 'test'}
+   : url.includes('/activities/') ? [{id: 1, started_at: '2024-06-15T19:00:00Z', distance_km: 20}]
+   : url.includes('/dashboard/') ? dashboard
+   : url.includes('/workouts/') || url.includes('/training-plans/') || url.includes('/workout-templates/') ? []
+   : url.includes('/strava/status/') ? {connected: false}
+   : {};
+  await route.fulfill({status: 200, contentType: 'application/json', body: JSON.stringify(body)});
+ });
+}
+
+function metricRow(page: Page, label: string) {
+ return page.getByRole('row').filter({has: page.getByRole('rowheader', {name: label, exact: true})});
+}
+
+async function openTrends(page: Page) {
+ await page.clock.setFixedTime(FIXED_NOW);
+ await page.goto(baseURL + '/performance/trends');
+ await expect(page.getByRole('heading', {name: 'Performance Trends'})).toBeVisible();
+}
+
+test.beforeAll(async () => {
+ await startVite();
+});
+
+test.afterAll(() => {
+ devServer?.kill('SIGTERM');
+});
+
+test('shows the two cycling periods in kilometers, with blanks where a metric is missing @smoke', async ({page}) => {
+ let release = () => {};
+ const gate = new Promise<void>(resolve => { release = resolve; });
+ let hold = true;
+ const queries: URLSearchParams[] = [];
+ await stubApi(page);
+ await page.route(COMPARE, async route => {
+  queries.push(new URL(route.request().url()).searchParams);
+  if (hold) await gate;
+  const first = stats({best_20_min_watts: null});
+  const second = stats({
+   ride_count: 6, total_distance_km: 80.5, total_duration_hours: 4, total_training_load: 200,
+   elevation_m: null, rides_with_power: 1, best_5_min_watts: 295,
+  });
+  await route.fulfill({json: {first, second}});
+ });
+
+ try {
+  await page.clock.setFixedTime(FIXED_NOW);
+  await page.goto(baseURL + '/performance/trends');
+  await expect(page.getByRole('status')).toHaveText('Loading cycling comparison…');
+  hold = false;
+  release();
+
+  const presets = page.getByRole('group', {name: 'Comparison preset'});
+  await expect(presets.getByRole('button', {name: 'Last 30 days'})).toHaveAttribute('aria-pressed', 'true');
+  await expect(presets.getByRole('button', {name: 'This week vs. last'})).toHaveAttribute('aria-pressed', 'false');
+  await expect(page.getByRole('columnheader', {name: /Last 30 days/})).toContainText('Nov 10, 2026 – Dec 9, 2026');
+  await expect(page.getByRole('columnheader', {name: /Previous 30 days/})).toContainText('Oct 11, 2026 – Nov 9, 2026');
+  await expect(metricRow(page, 'Rides').getByRole('cell')).toHaveText(['4', '6', '−2']);
+  await expect(metricRow(page, 'Time').getByRole('cell')).toHaveText(['6 h', '4 h', '+2 h']);
+  await expect(metricRow(page, 'Distance').getByRole('cell')).toHaveText(['100 km', '80.5 km', '+19.5 km']);
+  await expect(metricRow(page, 'Elevation gain').getByRole('cell')).toHaveText(['400 m', '—', '—']);
+  await expect(metricRow(page, 'Training load').getByRole('cell')).toHaveText(['180 TSS', '200 TSS', '−20 TSS']);
+  await expect(metricRow(page, 'Rides with power').getByRole('cell')).toHaveText(['3', '1', '+2']);
+  await expect(metricRow(page, 'Best 5-minute power').getByRole('cell')).toHaveText(['310 W', '295 W', '+15 W']);
+  await expect(metricRow(page, 'Best 20-minute power').getByRole('cell')).toHaveText(['—', '270 W', '—']);
+  await expect(page.getByRole('rowheader', {name: 'Average time per week'})).toHaveCount(0);
+  await expect(page.getByText('Totals use imported rides. A dash means the metric wasn’t recorded.')).toBeVisible();
+  expect(queries.at(-1)?.get('first_start')).toBe('2026-11-10');
+  expect(queries.at(-1)?.get('first_end')).toBe('2026-12-09');
+  expect(queries.at(-1)?.get('second_start')).toBe('2026-10-11');
+  expect(queries.at(-1)?.get('second_end')).toBe('2026-11-09');
+  expect(queries.at(-1)?.get('ride_type')).toBe('all');
+  expect(queries.at(-1)?.get('timezone')).toBe(TIMEZONE);
+ } finally {
+  release();
+ }
+});
+
+test('says which period has no cycling rides @smoke', async ({page}) => {
+ await stubApi(page);
+ await page.route(COMPARE, async route => {
+  const rideType = new URL(route.request().url()).searchParams.get('ride_type');
+  const empty = stats({ride_count: 0, rides_with_power: 0, elevation_m: null, best_5_min_watts: null, best_20_min_watts: null});
+  const ridden = stats({ride_count: 2});
+  if (rideType === 'outdoor') {
+   await route.fulfill({json: {first: empty, second: ridden}});
+   return;
+  }
+  if (rideType === 'indoor') {
+   await route.fulfill({json: {first: ridden, second: empty}});
+   return;
+  }
+  await route.fulfill({json: {first: empty, second: empty}});
+ });
+ await openTrends(page);
+ await expect(page.getByRole('status')).toHaveText('No cycling rides recorded in either period.');
+ await expect(metricRow(page, 'Rides').getByRole('cell')).toHaveText(['0', '0', '+0']);
+
+ await page.getByLabel('Ride type').selectOption('outdoor');
+ await expect(page.getByRole('status')).toHaveText('No cycling rides recorded in Last 30 days.');
+ await page.getByLabel('Ride type').selectOption('indoor');
+ await expect(page.getByRole('status')).toHaveText('No cycling rides recorded in Previous 30 days.');
+});
+
+test('loads the comparison again after it fails @smoke', async ({page}) => {
+ let attempts = 0;
+ await stubApi(page);
+ await page.route(COMPARE, async route => {
+  attempts += 1;
+  if (attempts === 1) {
+   await route.fulfill({status: 503, contentType: 'application/json', body: JSON.stringify({detail: 'Comparison is unavailable right now.'})});
+   return;
+  }
+  await route.fulfill({json: {first: stats(), second: stats({ride_count: 5})}});
+ });
+ await openTrends(page);
+ await expect(page.getByRole('alert')).toHaveText('Comparison is unavailable right now.');
+ await expect(page.getByRole('table', {name: 'Cycling comparison'})).toHaveCount(0);
+ await page.getByRole('button', {name: 'Try again'}).click();
+ await expect(page.getByRole('table', {name: 'Cycling comparison'})).toBeVisible();
+ await expect(page.getByRole('alert')).toHaveCount(0);
+ await expect(metricRow(page, 'Rides').getByRole('cell').nth(2)).toHaveText('−1');
+ expect(attempts).toBe(2);
+});
+
+test('shows weekly averages when the periods have different lengths @smoke', async ({page}) => {
+ await stubApi(page);
+ await page.route(COMPARE, async route => {
+  const indoor = new URL(route.request().url()).searchParams.get('ride_type') === 'indoor';
+  const first = stats(indoor ? {days: 31, total_duration_hours: 10, total_distance_km: 100} : {});
+  const second = stats(indoor ? {days: 28, total_duration_hours: 8, total_distance_km: 70} : {});
+  await route.fulfill({json: {first, second}});
+ });
+ await openTrends(page);
+ await expect(page.getByRole('rowheader', {name: 'Average distance per week'})).toHaveCount(0);
+ await page.getByLabel('Ride type').selectOption('indoor');
+ await expect(metricRow(page, 'Average time per week').getByRole('cell')).toHaveText(['2.3 h', '2 h', '+0.3 h']);
+ await expect(metricRow(page, 'Average distance per week').getByRole('cell')).toHaveText(['22.6 km', '17.5 km', '+5.1 km']);
+});
+
+test('picks months, separates a shared year, and explains the busiest-period shortcut', async ({page}) => {
+ const compareQueries: URLSearchParams[] = [];
+ const extremeQueries: URLSearchParams[] = [];
+ await stubApi(page);
+ await page.route(COMPARE, async route => {
+  compareQueries.push(new URL(route.request().url()).searchParams);
+  await route.fulfill({json: {first: stats(), second: stats()}});
+ });
+ await page.route(EXTREMES, async route => {
+  const query = new URL(route.request().url()).searchParams;
+  extremeQueries.push(query);
+  if (query.get('scale') === 'year') {
+   await route.fulfill({status: 400, contentType: 'application/json', body: JSON.stringify({detail: 'Choose a valid time zone.'})});
+   return;
+  }
+  if (query.get('ride_type') === 'outdoor') {
+   await route.fulfill({json: {periods: {first: {year: 2024, month: 5}, second: {year: 2025, month: 0}}}});
+   return;
+  }
+  await route.fulfill({json: {periods: null}});
+ });
+ await openTrends(page);
+ await page.getByRole('button', {name: 'Pick periods'}).click();
+ const shortcut = page.getByRole('button', {name: 'Busiest vs. quietest'});
+ const firstPeriod = page.getByRole('group', {name: 'First period'});
+ const secondPeriod = page.getByRole('group', {name: 'Second period'});
+ await expect(shortcut).toBeDisabled();
+ await expect(page.getByText(NO_HISTORY)).toBeVisible();
+ await expect(firstPeriod.getByLabel('Year').locator('option')).toHaveText(['2026', '2025', '2024']);
+ await expect(firstPeriod.getByLabel('Month')).toHaveValue('11');
+ await expect(secondPeriod.getByLabel('Month')).toHaveValue('10');
+ await expect.poll(() => compareQueries.at(-1)?.get('first_end')).toBe('2026-12-31');
+ expect(compareQueries.at(-1)?.get('second_start')).toBe('2026-11-01');
+ expect(extremeQueries.at(-1)?.get('scale')).toBe('month');
+ expect(extremeQueries.at(-1)?.get('timezone')).toBe(TIMEZONE);
+
+ await firstPeriod.getByLabel('Month').selectOption('1');
+ await expect.poll(() => compareQueries.at(-1)?.get('first_start')).toBe('2026-02-01');
+ expect(compareQueries.at(-1)?.get('first_end')).toBe('2026-02-28');
+
+ await page.getByLabel('Period length').selectOption('year');
+ await expect(firstPeriod.getByLabel('Month')).toHaveCount(0);
+ const periodLength = page.getByLabel('Period length');
+ const firstYear = firstPeriod.getByLabel('Year');
+ const secondYear = secondPeriod.getByLabel('Year');
+ const desktop = await Promise.all([periodLength.boundingBox(), firstYear.boundingBox(), secondYear.boundingBox()]);
+ expect(Math.abs(desktop[0]!.y - desktop[1]!.y)).toBeLessThanOrEqual(1);
+ expect(Math.abs(desktop[1]!.y - desktop[2]!.y)).toBeLessThanOrEqual(1);
+ expect(desktop[1]!.width).toBeCloseTo(desktop[2]!.width, 0);
+ const viewport = page.viewportSize()!;
+ await page.setViewportSize({width: 320, height: 800});
+ const mobile = await Promise.all([periodLength.boundingBox(), firstYear.boundingBox(), secondYear.boundingBox()]);
+ expect(mobile[0]!.y + mobile[0]!.height).toBeLessThan(mobile[1]!.y);
+ expect(Math.abs(mobile[1]!.y - mobile[2]!.y)).toBeLessThanOrEqual(1);
+ expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(320);
+ await page.setViewportSize(viewport);
+
+ await expect.poll(() => compareQueries.at(-1)?.get('second_end')).toBe('2025-12-31');
+ expect(compareQueries.at(-1)?.get('first_start')).toBe('2026-01-01');
+ await expect(page.getByText('Choose a valid time zone.')).toBeVisible();
+ await expect(page.getByText(NO_HISTORY)).toHaveCount(0);
+ await expect(shortcut).toBeDisabled();
+ expect(extremeQueries.at(-1)?.get('scale')).toBe('year');
+
+ await page.getByLabel('Period length').selectOption('month');
+ await firstPeriod.getByLabel('Year').selectOption('2024');
+ await secondPeriod.getByLabel('Year').selectOption('2024');
+ await page.getByLabel('Period length').selectOption('year');
+ await expect.poll(() => compareQueries.at(-1)?.get('first_end')).toBe('2024-12-31');
+ expect(compareQueries.at(-1)?.get('second_end')).toBe('2025-12-31');
+
+ await page.getByLabel('Period length').selectOption('month');
+ await page.getByLabel('Ride type').selectOption('outdoor');
+ await expect(shortcut).toBeEnabled();
+ await expect(page.getByText(RANKED)).toBeVisible();
+ expect(extremeQueries.at(-1)?.get('ride_type')).toBe('outdoor');
+ expect(extremeQueries.at(-1)?.get('scale')).toBe('month');
+});
+
+test('places each month beside its year, and hides the year name on a whole-year period @smoke', async ({page}) => {
+ await stubApi(page);
+ await page.route(COMPARE, route => route.fulfill({json: {first: stats(), second: stats()}}));
+ await page.route(EXTREMES, route => route.fulfill({json: {periods: null}}));
+ await openTrends(page);
+ const preset = page.getByRole('group', {name: 'Comparison preset'}).getByRole('button', {name: 'Pick periods'});
+ const rideType = page.getByLabel('Ride type');
+ const presetBox = (await preset.boundingBox())!;
+ const rideTypeBox = (await rideType.boundingBox())!;
+ expect(presetBox.height).toBeGreaterThanOrEqual(42);
+ expect(Math.abs((presetBox.y + presetBox.height) - (rideTypeBox.y + rideTypeBox.height))).toBeLessThanOrEqual(1);
+
+ await preset.click();
+ const firstPeriod = page.getByRole('group', {name: 'First period'});
+ const secondPeriod = page.getByRole('group', {name: 'Second period'});
+ const periodLength = page.getByLabel('Period length');
+ const firstMonth = firstPeriod.getByLabel('Month');
+ const firstYear = firstPeriod.getByLabel('Year');
+ const secondMonth = secondPeriod.getByLabel('Month');
+ const secondYear = secondPeriod.getByLabel('Year');
+ const yearName = await firstPeriod.getByText('Year', {exact: true}).boundingBox();
+ expect(yearName!.width).toBeGreaterThan(10);
+ expect(yearName!.height).toBeGreaterThan(8);
+
+ const desktop = await Promise.all([
+  periodLength.boundingBox(), firstMonth.boundingBox(), firstYear.boundingBox(),
+  secondMonth.boundingBox(), secondYear.boundingBox(),
+ ]);
+ expect(Math.abs(desktop[1]!.y - desktop[2]!.y)).toBeLessThanOrEqual(1);
+ expect(Math.abs(desktop[3]!.y - desktop[4]!.y)).toBeLessThanOrEqual(1);
+ expect(desktop[1]!.width).toBeGreaterThan(desktop[2]!.width);
+ expect(desktop[3]!.width).toBeGreaterThan(desktop[4]!.width);
+ expect(Math.abs(desktop[1]!.y - desktop[3]!.y)).toBeLessThanOrEqual(1);
+ expect(Math.abs(desktop[0]!.y - desktop[1]!.y)).toBeLessThanOrEqual(1);
+ expect(desktop[1]!.x + desktop[1]!.width).toBeLessThanOrEqual(desktop[2]!.x);
+ expect(desktop[3]!.x + desktop[3]!.width).toBeLessThanOrEqual(desktop[4]!.x);
+
+ const shortcut = page.getByRole('button', {name: 'Busiest vs. quietest'});
+ const shortcutBox = (await shortcut.boundingBox())!;
+ expect(shortcutBox.y).toBeGreaterThan(desktop[1]!.y + desktop[1]!.height);
+ expect(shortcutBox.x).toBeLessThanOrEqual(desktop[1]!.x + 1);
+
+ const viewport = page.viewportSize()!;
+ await page.setViewportSize({width: 320, height: 800});
+ const mobile = await Promise.all([
+  periodLength.boundingBox(), firstMonth.boundingBox(), firstYear.boundingBox(),
+  secondMonth.boundingBox(), secondYear.boundingBox(), shortcut.boundingBox(),
+ ]);
+ expect(mobile[0]!.y + mobile[0]!.height).toBeLessThan(mobile[1]!.y);
+ expect(mobile[1]!.y + mobile[1]!.height).toBeLessThan(mobile[2]!.y);
+ expect(mobile[3]!.y + mobile[3]!.height).toBeLessThan(mobile[4]!.y);
+ expect(Math.abs(mobile[1]!.y - mobile[3]!.y)).toBeLessThanOrEqual(1);
+ expect(mobile[5]!.y).toBeGreaterThan(mobile[2]!.y + mobile[2]!.height);
+ expect(mobile[5]!.y).toBeGreaterThan(mobile[4]!.y + mobile[4]!.height);
+ const panel = (await page.locator('.comparison-custom').boundingBox())!;
+ const toolbar = (await page.locator('.comparison-toolbar').boundingBox())!;
+ expect(panel.x).toBeGreaterThanOrEqual(0);
+ expect(toolbar.x).toBeGreaterThanOrEqual(0);
+ expect(panel.x + panel.width).toBeLessThanOrEqual(320);
+ expect(toolbar.x + toolbar.width).toBeLessThanOrEqual(320);
+ for (const box of mobile) {
+  expect(box!.x).toBeGreaterThanOrEqual(0);
+  expect(box!.x + box!.width).toBeLessThanOrEqual(320);
+ }
+ await page.setViewportSize(viewport);
+
+ await periodLength.selectOption('year');
+ await expect(firstPeriod.getByLabel('Month')).toHaveCount(0);
+ const clipped = (await firstPeriod.getByText('Year', {exact: true}).boundingBox())!;
+ expect(clipped.width).toBeLessThanOrEqual(1);
+ expect(clipped.height).toBeLessThanOrEqual(1);
+ await expect(firstYear).toBeVisible();
+ await expect(secondYear).toBeVisible();
+});
+
+test('compares heart rate, power and cadence with coverage and selectable trend details @smoke', async ({page}) => {
+ await stubApi(page);
+ const sensor = (average: number | null, rides: number) => ({average, rides, buckets: [{average, rides}]});
+ await page.route(COMPARE, route => route.fulfill({json: {
+  sensor_interval: 'week',
+  first: stats({sensors: {heart_rate: sensor(142, 3), power: sensor(204, 2), cadence: sensor(91, 1)}}),
+  second: stats({sensors: {heart_rate: sensor(145, 4), power: sensor(null, 0), cadence: sensor(88, 3)}}),
+ }}));
+ await page.setViewportSize({width: 320, height: 780});
+ await openTrends(page);
+ const sensors = page.getByRole('region', {name: 'Cycling sensor trends'});
+ const heartRate = sensors.getByRole('button', {name: 'Heart rate', exact: true});
+ await expect(heartRate).toHaveAttribute('aria-pressed', 'true');
+ await expect(heartRate.getByText('142 bpm')).toBeVisible();
+ await expect(heartRate.getByText('3 of 4 rides')).toBeVisible();
+
+ await sensors.getByRole('button', {name: 'Power', exact: true}).click();
+ await expect(sensors.getByRole('heading', {name: 'Power by week'})).toBeVisible();
+ await sensors.getByText('Show week values').click();
+ const table = sensors.getByRole('table');
+ await expect(table.getByText('204 W')).toBeVisible();
+ await expect(table.getByText('Nov 10 – Nov 16')).toBeVisible();
+ await expect(table.getByText('—', {exact: true})).toBeVisible();
+
+ await sensors.getByRole('button', {name: 'Cadence', exact: true}).click();
+ await expect(sensors.getByRole('heading', {name: 'Cadence by week'})).toBeVisible();
+ await expect(table.getByText('91 rpm')).toBeVisible();
+ await expect(table.getByText('88 rpm')).toBeVisible();
+ expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(320);
+
+ await page.getByRole('button', {name: 'This week vs. last'}).click();
+ await expect(sensors.getByRole('button', {name: 'Cadence', exact: true})).toHaveAttribute('aria-pressed', 'true');
+});
+
+test('says when neither period has sensor samples, and keeps averages hidden until the interval arrives @smoke', async ({page}) => {
+ await stubApi(page);
+ const sample = (average: number, rides: number) => ({average, rides, buckets: [{average, rides}]});
+ await page.route(COMPARE, route => {
+  const week = new URL(route.request().url()).searchParams.get('first_start') === '2026-12-07';
+  if (!week) {
+   return route.fulfill({json: {first: stats(), second: stats()}});
+  }
+  return route.fulfill({json: {
+   first: stats({sensors: {heart_rate: sample(150, 2), power: sample(200, 1), cadence: sample(90, 1)}}),
+   second: stats({sensors: {heart_rate: sample(140, 1), power: sample(180, 1), cadence: sample(85, 1)}}),
+  }});
+ });
+ await openTrends(page);
+ await expect(page.getByText('Compare your cycling volume, heart rate, power, and cadence across two periods.')).toBeVisible();
+ const sensors = page.getByRole('region', {name: 'Cycling sensor trends'});
+ const heartRate = sensors.getByRole('button', {name: 'Heart rate', exact: true});
+ await expect(sensors.locator('.sensor-legend')).toContainText('Last 30 days');
+ await expect(sensors.locator('.sensor-legend')).toContainText('Previous 30 days');
+ await expect(heartRate).toHaveAttribute('aria-pressed', 'true');
+ await expect(heartRate.getByText('—', {exact: true})).toHaveCount(2);
+ await expect(heartRate.getByText('0 of 4 rides')).toHaveCount(2);
+ await expect(sensors.getByRole('heading', {name: 'Heart rate', exact: true})).toBeVisible();
+ await expect(sensors.getByText('No heart rate data in either period.')).toBeVisible();
+ await expect(sensors.locator('.sensor-chart')).toHaveCount(0);
+ await expect(sensors.getByText('Each ride with a recorded average counts once. Power can include estimates from the source. Time in zones requires sensor samples.')).toBeVisible();
+
+ await sensors.getByRole('button', {name: 'Power', exact: true}).click();
+ await expect(sensors.getByText('No power data in either period.')).toBeVisible();
+ await page.getByRole('button', {name: 'This week vs. last'}).click();
+ await expect(heartRate.getByText('150 bpm')).toBeVisible();
+ await expect(heartRate.getByText('140 bpm')).toBeVisible();
+ await expect(sensors.getByRole('button', {name: 'Power', exact: true})).toHaveAttribute('aria-pressed', 'true');
+ await expect(sensors.getByRole('heading', {name: 'Power', exact: true})).toBeVisible();
+ await expect(sensors.getByText('No power data in either period.')).toBeVisible();
+ await expect(sensors.locator('.sensor-chart')).toHaveCount(0);
+});
+
+test('labels each day and month, draws zero power, and leaves a missing average blank', async ({page}) => {
+ await stubApi(page);
+ const point = (average: number | null, rides: number) => ({average, rides});
+ const day = {
+  sensor_interval: 'day',
+  first: stats({sensors: {
+   heart_rate: {average: 148.26, rides: 2, buckets: [point(148.26, 1), point(null, 0), point(140, 1)]},
+   power: {average: 0, rides: 1, buckets: [point(0, 1), point(null, 0)]},
+   cadence: {average: null, rides: 0, buckets: [point(null, 0)]},
+  }}),
+  second: stats({sensors: {
+   heart_rate: {average: 130, rides: 2, buckets: [point(130, 2)]},
+   power: {average: null, rides: 0, buckets: []},
+   cadence: {average: 88.5, rides: 1, buckets: [point(88.5, 1)]},
+  }}),
+ };
+ const monthPoint = (average: number) => point(average, 4);
+ const month = {
+  sensor_interval: 'month',
+  first: stats({sensors: {
+   heart_rate: {average: 151, rides: 4, buckets: [monthPoint(151), point(null, 0)]},
+   power: {average: 200, rides: 4, buckets: [monthPoint(200), point(null, 0)]},
+   cadence: {average: 90, rides: 4, buckets: [monthPoint(90), point(null, 0)]},
+  }}),
+  second: stats({ride_count: 3, sensors: {
+   heart_rate: {average: 149, rides: 3, buckets: [point(149, 3), point(null, 0)]},
+   power: {average: 190, rides: 3, buckets: [point(190, 3), point(null, 0)]},
+   cadence: {average: 85, rides: 3, buckets: [point(85, 3), point(null, 0)]},
+  }}),
+ };
+ await page.route(COMPARE, route => {
+  const start = new URL(route.request().url()).searchParams.get('first_start');
+  return route.fulfill({json: start === '2026-12-01' ? month : day});
+ });
+ await openTrends(page);
+ const sensors = page.getByRole('region', {name: 'Cycling sensor trends'});
+ const heartRate = sensors.getByRole('button', {name: 'Heart rate', exact: true});
+ await expect(heartRate.getByText('148.3 bpm')).toBeVisible();
+ await expect(heartRate.getByText('130 bpm')).toBeVisible();
+ await expect(sensors.getByRole('button', {name: 'Cadence', exact: true}).getByText('88.5 rpm')).toBeVisible();
+ await expect(sensors.getByRole('heading', {name: 'Heart rate by day'})).toBeVisible();
+ await expect(sensors.locator('.sensor-axis span')).toHaveText(['150 bpm', '0']);
+ await expect(sensors.locator('.sensor-bin small')).toHaveText(['1', '2', '3']);
+ const heartBars = sensors.locator('.sensor-bin').first().locator('.sensor-bin-bars > div');
+ await expect(heartBars).toHaveCount(2);
+ const firstHeight = await heartBars.nth(0).locator('span').evaluate(node => Number.parseFloat(node.style.height));
+ const secondHeight = await heartBars.nth(1).locator('span').evaluate(node => Number.parseFloat(node.style.height));
+ expect(firstHeight).toBeCloseTo(148.26 / 150 * 100, 3);
+ expect(secondHeight).toBeCloseTo(130 / 150 * 100, 3);
+ await expect(sensors.locator('.sensor-bin').nth(1).locator('span')).toHaveCount(0);
+
+ await sensors.getByText('Show day values').click();
+ const table = sensors.getByRole('table');
+ const dayRow = (name: string) => table.getByRole('row').filter({has: page.getByRole('rowheader', {name, exact: true})});
+ await expect(table.getByRole('columnheader', {name: 'Day', exact: true})).toBeVisible();
+ await expect(dayRow('1').getByRole('cell').nth(0)).toContainText('Nov 10');
+ await expect(dayRow('1').getByRole('cell').nth(0)).toContainText('148.3 bpm');
+ await expect(dayRow('1').getByRole('cell').nth(0)).toContainText('1 ride');
+ await expect(dayRow('1').getByRole('cell').nth(1)).toContainText('Oct 11');
+ await expect(dayRow('1').getByRole('cell').nth(1)).toContainText('2 rides');
+ await expect(dayRow('2').getByRole('cell').nth(1)).toContainText('Oct 12');
+ await expect(dayRow('2').getByRole('cell').nth(1)).toContainText('—');
+ await expect(dayRow('3').getByRole('cell').nth(0)).toContainText('Nov 12');
+ await expect(dayRow('3').getByRole('cell').nth(0)).toContainText('140 bpm');
+
+ const power = sensors.getByRole('button', {name: 'Power', exact: true});
+ await power.click();
+ await expect(power.getByText('0 W', {exact: true})).toBeVisible();
+ await expect(power.getByText('—', {exact: true})).toBeVisible();
+ await expect(power.getByText('0 of 4 rides')).toBeVisible();
+ await expect(sensors.getByRole('heading', {name: 'Power by day'})).toBeVisible();
+ await expect(sensors.locator('.sensor-axis span')).toHaveText(['10 W', '0']);
+ const powerBars = sensors.locator('.sensor-bin').first().locator('.sensor-bin-bars > div');
+ await expect(powerBars.nth(0).locator('span')).toHaveAttribute('style', /height:\s*0%/);
+ await expect(powerBars.nth(1).locator('span')).toHaveCount(0);
+ await expect(dayRow('1').getByRole('cell').nth(0)).toContainText('0 W');
+ await expect(dayRow('1').getByRole('cell').nth(0)).toContainText('1 ride');
+
+ await page.getByRole('button', {name: 'This month vs. last'}).click();
+ await expect(power).toHaveAttribute('aria-pressed', 'true');
+ await expect(sensors.getByRole('heading', {name: 'Power by month'})).toBeVisible();
+ await heartRate.click();
+ await expect(sensors.getByRole('heading', {name: 'Heart rate by month'})).toBeVisible();
+ await expect(sensors.locator('.sensor-axis span')).toHaveText(['160 bpm', '0']);
+ await sensors.getByText('Show month values').click();
+ const months = sensors.getByRole('table');
+ await expect(months.getByRole('columnheader', {name: 'Month', exact: true})).toBeVisible();
+ const firstMonth = months.getByRole('row').filter({has: page.getByRole('rowheader', {name: '1', exact: true})});
+ const overflow = months.getByRole('row').filter({has: page.getByRole('rowheader', {name: '2', exact: true})});
+ await expect(firstMonth.getByRole('cell').nth(0)).toContainText('Dec 1 – Dec 9');
+ await expect(firstMonth.getByRole('cell').nth(0)).toContainText('151 bpm');
+ await expect(firstMonth.getByRole('cell').nth(1)).toContainText('Nov 1 – Nov 9');
+ await expect(firstMonth.getByRole('cell').nth(1)).toContainText('149 bpm');
+ await expect(firstMonth.getByRole('cell').nth(1)).toContainText('3 rides');
+ await expect(overflow.getByRole('cell').nth(0)).toContainText('—');
+ await expect(overflow.getByRole('cell').nth(0)).not.toContainText('Jan');
+ await expect(overflow.getByRole('cell').nth(1)).toContainText('—');
+ await expect(overflow.getByRole('cell').nth(1)).not.toContainText('Dec');
+});

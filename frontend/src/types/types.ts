@@ -4,7 +4,10 @@ export interface CategoryEstimate {
  reason: string;
  bands: {category: string; min_watts_per_kg: number}[];
 }
+export type DistanceUnit = 'km' | 'mi';
+
 export interface Athlete {
+ distance_unit?: DistanceUnit;
  id?: number;
  name: string;
  role?: 'athlete' | 'coach' | 'admin';
@@ -109,7 +112,11 @@ export interface Ride {
  avg_hr: number | null;
  avg_cadence: number | null;
  training_load: number;
+ sport_type?: string;
+ coach_feedback?: RideFeedbackNote[];
 }
+// A coach's note on a ride. coach_id is only sent to coaches.
+export interface RideFeedbackNote {id: number; coach_id?: number; coach_name: string; body: string; created_at: string; updated_at: string}
 export interface Dashboard {
  athlete: Athlete;
  state: {readiness: number; acute_load: number; chronic_load: number; form: number};

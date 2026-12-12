@@ -25,7 +25,7 @@ from training.views.wahoo import send_workout_to_wahoo, wahoo_callback, wahoo_co
 from training.views.device_export import export_training_plan_fit, export_workouts_fit, workout_device
 from training.views.public_tools import public_fit_workout
 from training.views.challenges import challenges, leaderboard, registration
-from training.views.trends import performance_trends
+from training.views.trends import compare_cycling_periods, cycling_history_extremes, performance_trends
 from training.views.training_week import adjust_training_session, apply_suggestions, generate_training_week, training_week
 from training.views.workout_templates import (
     WorkoutTemplateGroupViewSet,
@@ -33,7 +33,12 @@ from training.views.workout_templates import (
     delete_my_template,
     my_templates,
 )
+from training.views.coach_plans import apply_plan_assignment, preview_plan_assignment
 from training.views.coach import (
+    coach_roster,
+    coached_athlete_rides,
+    add_ride_feedback,
+    ride_feedback_detail,
     assign_training_plan,
     coach_templates,
     coached_athlete_workouts,
@@ -81,6 +86,8 @@ urlpatterns=[
     path('dashboard/',dashboard),
     path('performance/',performance_metrics),
     path('performance/trends/',performance_trends),
+    path('performance/trends/compare/', compare_cycling_periods),
+    path('performance/trends/extremes/', cycling_history_extremes),
     path('training-week/',training_week),
     path('training-week/generate/',generate_training_week),
     path('training-week/sessions/<int:workout_id>/',adjust_training_session),
@@ -103,6 +110,12 @@ urlpatterns=[
     path('wahoo/callback/',wahoo_callback),
     path('wahoo/disconnect/',wahoo_disconnect),
     path('coach/athletes/',coached_athletes),
+    path('coach/roster/',coach_roster),
+    path('coach/plan-assignments/preview/',preview_plan_assignment),
+    path('coach/plan-assignments/',apply_plan_assignment),
+    path('coach/athletes/<int:athlete_id>/rides/',coached_athlete_rides),
+    path('coach/athletes/<int:athlete_id>/rides/<int:activity_id>/feedback/',add_ride_feedback),
+    path('coach/athletes/<int:athlete_id>/rides/<int:activity_id>/feedback/<int:feedback_id>/',ride_feedback_detail),
     path('coach/invitations/',coach_invitations),
     path('my-coaches/',my_coaches),
     path('my-coaches/<int:link_id>/',my_coach_link),

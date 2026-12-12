@@ -94,6 +94,19 @@ class Activity(models.Model):
     source_file_sha256=models.CharField(max_length=64,blank=True,default='',db_index=True)
 
 
+class RideFeedback(models.Model):
+    """A coach's note on one of their athlete's rides; the athlete reads it
+    in the ride's details."""
+    activity=models.ForeignKey(Activity,on_delete=models.CASCADE,related_name='feedback')
+    coach=models.ForeignKey(Athlete,on_delete=models.CASCADE,related_name='ride_feedback_given')
+    body=models.TextField()
+    created_at=models.DateTimeField(auto_now_add=True)
+    updated_at=models.DateTimeField(auto_now=True)
+
+    class Meta:
+        ordering=['created_at','id']
+
+
 class PendingGarminDeletion(models.Model):
     """A copy on Garmin Connect whose workout was deleted here. Queued in the
     same transaction as the delete, removed right after, and kept for retry
@@ -158,6 +171,11 @@ class Workout(models.Model):
     wahoo_workout_id=models.CharField(max_length=64,blank=True,default='')
     # The date that copy is scheduled for on Wahoo (it doesn't follow later moves here).
     wahoo_scheduled_date=models.DateField(null=True,blank=True)
+    # Set when a coach assigned this workout; the snapshot (date, name,
+    # duration, structure) is taken at publish, so the roster can show when
+    # the athlete changed it.
+    assigned_by=models.ForeignKey(Athlete,on_delete=models.SET_NULL,null=True,blank=True,related_name='assigned_workouts')
+    assigned_snapshot=models.JSONField(null=True,blank=True)
     # The cycling or strength activity linked to this session.
     completed_activity=models.ForeignKey(Activity,on_delete=models.SET_NULL,null=True,blank=True,related_name='planned_workouts')
 
@@ -267,6 +285,9 @@ class ChallengeRegistration(models.Model):
     challenge = models.ForeignKey(Challenge, on_delete=models.CASCADE, related_name='registrations')
     athlete = models.ForeignKey(Athlete, on_delete=models.CASCADE, related_name='challenge_registrations')
     joined_at = models.DateTimeField(auto_now_add=True)
+    # The rider's own date when they joined; scoring counts from it. Empty on
+    # older registrations, which fall back to joined_at's UTC date.
+    joined_on = models.DateField(null=True, blank=True)
 
     class Meta:
         constraints = [models.UniqueConstraint(fields=['challenge', 'athlete'], name='unique_challenge_registration')]

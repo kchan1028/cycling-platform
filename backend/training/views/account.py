@@ -19,7 +19,7 @@ from rest_framework.response import Response
 from rest_framework.throttling import AnonRateThrottle, UserRateThrottle
 
 from training.auth import current_athlete, normalize_email
-from training.models import Athlete
+from training.models import Athlete, RideFeedback
 from training.services import account
 from training.services import garmin, wahoo
 from training.services.strava import deauthorize, purge_strava_data
@@ -64,6 +64,10 @@ def export_data(request):
         'coaches': [{'coach': link.coach.name, 'status': link.status} for link in athlete.coaches.select_related('coach')],
         'athletes_coached': [{'athlete': link.athlete.name, 'status': link.status} for link in athlete.coached_athletes.select_related('athlete')],
         'events_joined': _rows(athlete.joined_events.all()),
+        'ride_feedback_received': [{'ride': note.activity_id, 'coach': note.coach.name, 'body': note.body, 'created_at': note.created_at}
+                                   for note in RideFeedback.objects.filter(activity__athlete=athlete).select_related('coach')],
+        'ride_feedback_given': [{'ride': note.activity_id, 'body': note.body, 'created_at': note.created_at}
+                                for note in athlete.ride_feedback_given.all()],
     }
     response = HttpResponse(json.dumps(payload, cls=DjangoJSONEncoder, indent=2), content_type='application/json')
     response['Content-Disposition'] = 'attachment; filename="surgeiq-lab-data.json"'

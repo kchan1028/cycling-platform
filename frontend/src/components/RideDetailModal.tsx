@@ -83,6 +83,18 @@ export default function RideDetailModal({ride, workouts, onMatch, onClose}: {
       ))}
      </dl>
 
+     {!!ride.coach_feedback?.length && (
+      <section aria-labelledby="ride-feedback-title" style={{marginTop:'16px', background:'#171e2c', border:'1px solid #3a3320', borderRadius:'12px', padding:'12px'}}>
+       <h4 id="ride-feedback-title" style={{margin:'0 0 8px', fontSize:'14px'}}>Coach feedback</h4>
+       {ride.coach_feedback.map(note => (
+        <blockquote key={note.id} style={{margin:'0 0 8px', color:'#e6eaf2', fontSize:'14px', whiteSpace:'pre-wrap'}}>
+         {note.body}
+         <footer style={{marginTop:'4px', color:'#828d9d', fontSize:'12px'}}>{note.coach_name}, {new Date(note.created_at).toLocaleDateString(undefined, {day: 'numeric', month: 'short'})}</footer>
+        </blockquote>
+       ))}
+      </section>
+     )}
+
      {matchedWorkout && (
       <section aria-labelledby="ride-comparison-title" style={{marginTop:'16px', background:'#171e2c', border:'1px solid #252e3e', borderRadius:'12px', padding:'12px'}}>
        <h4 id="ride-comparison-title" style={{margin:'0 0 6px', fontSize:'14px'}}>Planned vs. actual</h4>
