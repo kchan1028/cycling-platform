@@ -96,3 +96,12 @@ class CheckInTests(TestCase):
         self.assertEqual(fresh.status_code, 200)
         self.assertEqual(self.put(self.today, expected_updated_at=first['updated_at'], resting_hr=50).status_code, 409)
         self.assertEqual(DailyCheckIn.objects.get().resting_hr, 49)
+
+    def test_a_save_from_today_is_refused_once_the_day_has_changed(self):
+        yesterday = self.today - timedelta(days=1)
+        response = self.put(yesterday, for_today=True, resting_hr=48)
+        self.assertEqual(response.status_code, 409)
+        self.assertIn(self.today.isoformat(), response.json()['detail'])
+        self.assertFalse(DailyCheckIn.objects.exists())
+        self.assertEqual(self.put(self.today, for_today=True, resting_hr=48).status_code, 200)
+        self.assertEqual(self.put(yesterday, resting_hr=50).status_code, 200)   # back-filling a past day still works

@@ -14,7 +14,8 @@ export interface CheckIn {
 }
 
 // expected_updated_at: the version the form loaded (null when the day had no check-in).
-export type CheckInInput = Omit<CheckIn, 'date' | 'updated_at'> & {expected_updated_at: string | null};
+// for_today: refuse the save unless the date is still the rider's today (a save from Today's card).
+export type CheckInInput = Omit<CheckIn, 'date' | 'updated_at'> & {expected_updated_at: string | null; for_today?: boolean};
 
 export function getCheckIns(days = 7): Promise<{today: string; check_ins: CheckIn[]}> {
  return apiFetch(`${API_BASE}/check-ins/?days=${days}`).then(r => r.json());

@@ -84,6 +84,9 @@ def check_in_detail(request, day):
     today = athlete_today(athlete)
     if not today - timedelta(days=HISTORY_DAYS) < when <= today:
         return Response({'detail': 'Check in for today or a day in the past year.'}, status=400)
+    if request.data.get('for_today') is True and when != today:
+        # Sent from Today's card: a save that crossed midnight must not land on yesterday.
+        return Response({'detail': f"It's now {today.isoformat()}. The form is ready for today's check-in."}, status=409)
 
     serializer = CheckInInput(data=request.data)
     serializer.is_valid(raise_exception=True)

@@ -57,25 +57,10 @@ export default function DailyCheckIn() {
   setSaving(true);
   setMessage('');
   try {
-   // The page may have stayed open past midnight: never save today's readings onto yesterday.
-   const current = await getCheckIns(7);
-   if (current.today !== today) {
-    setToday(current.today);
-    setHistory(current.check_ins);
-    const saved = current.check_ins.find(entry => entry.date === current.today);
-    setVersion(saved?.updated_at ?? null);
-    if (saved) {
-     // A check-in already saved for the new day is shown, never replaced by the old draft.
-     setDraft(toDraft(saved));
-     setMessage(`It's now ${current.today}, and you already checked in today. The form shows that check-in.`);
-    } else {
-     setMessage(`It's now ${current.today}. Your entries are kept; check them and save again for today.`);
-    }
-    return;
-   }
    const saved = await saveCheckIn(today, {
     resting_hr: number(draft.resting_hr), hrv_ms: number(draft.hrv_ms), sleep_hours: number(draft.sleep_hours),
     soreness: number(draft.soreness), status: draft.status, note: draft.note.trim(), expected_updated_at: version,
+    for_today: true,
    });
    setHistory(current => [saved, ...current.filter(entry => entry.date !== saved.date)]);
    setVersion(saved.updated_at);
@@ -86,7 +71,17 @@ export default function DailyCheckIn() {
     // the saved one is described, and saving again replaces it knowingly.
     const latest = await getCheckIns(7).catch(() => null);
     if (!latest) {
-     setMessage('This check-in was changed somewhere else, and the saved one could not be loaded. Try again.');
+     setMessage(`${error.message} The saved check-in could not be loaded. Try again.`);
+     return;
+    }
+    if (latest.today !== today) {
+     // The page stayed open past midnight: start the new day's form from what's saved for it.
+     const saved = latest.check_ins.find(entry => entry.date === latest.today);
+     setToday(latest.today);
+     setHistory(latest.check_ins);
+     setDraft(toDraft(saved));
+     setVersion(saved?.updated_at ?? null);
+     setMessage(`It's now ${latest.today}. The form is ready for today's check-in.`);
      return;
     }
     const saved = latest.check_ins.find(entry => entry.date === today);
