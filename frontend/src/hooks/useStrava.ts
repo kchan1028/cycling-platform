@@ -65,7 +65,7 @@ export function useStrava({loadDashboard, loadPerformance}: {
     loadDashboard();
     loadPerformance();
    })
-   .catch(() => setStrava(prev => ({...prev, syncing: false, msg: 'Failed to sync Strava activities.'})))
+   .catch(err => setStrava(prev => ({...prev, syncing: false, msg: `Failed to sync Strava activities. ${err.message ?? ''}`.trim()})))
    .finally(() => { operation.current = null; });
  };
 

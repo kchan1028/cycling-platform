@@ -189,3 +189,30 @@ class StravaHistoryTests(TestCase):
             self.assertEqual(self.client.post(self.endpoint).json()['imported'], 1)
         fit.refresh_from_db()
         self.assertIsNone(fit.strava_id)
+
+    def test_a_nearby_short_ride_without_overlap_is_not_linked(self):
+        fit = self.athlete.activities.create(started_at=START, duration_seconds=45, source='fit')
+        with patch('training.services.strava.requests.get', side_effect=[
+            reply(200, [activity(10, START + timedelta(seconds=50), moving_time=60, distance=0)]), reply(200, []),
+        ]):
+            self.assertEqual(self.client.post(self.endpoint).json()['imported'], 1)
+        fit.refresh_from_db()
+        self.assertIsNone(fit.strava_id)
+
+    def test_a_page_fetched_before_switching_strava_accounts_is_not_saved(self):
+        def switch_accounts(*args, **kwargs):
+            Athlete.objects.filter(pk=self.athlete.pk).update(strava_athlete_id=456)
+            return reply(200, [activity(10)])
+        with patch('training.services.strava.requests.get', side_effect=switch_accounts):
+            self.assertEqual(self.client.post(self.endpoint).status_code, 409)
+        self.assertFalse(self.athlete.activities.exists())
+
+    def test_recent_sync_reports_a_strava_outage_as_an_error(self):
+        self.athlete.strava_token_expires_at = django_timezone.now() - timedelta(seconds=10)
+        self.athlete.strava_refresh_token = 'old-refresh'
+        self.athlete.save(update_fields=['strava_token_expires_at', 'strava_refresh_token'])
+        with self.settings(STRAVA_CLIENT_ID='test-id', STRAVA_CLIENT_SECRET='test-secret'), \
+             patch('training.services.strava.requests.post', return_value=reply(429)):
+            response = self.client.post('/api/strava/sync/')
+        self.assertEqual(response.status_code, 429)
+        self.assertIn('limiting', response.json()['detail'])

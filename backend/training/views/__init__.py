@@ -470,6 +470,8 @@ def strava_sync(request):
         return Response(HEALTH_CONSENT_REQUIRED, status=403)
 
     result = sync_athlete_activities(athlete)
+    if result.get('status') == 'error':
+        return Response({'detail': result['message']}, status=result.get('status_code', 409))
     return Response(result)
 
 @api_view(['POST'])
@@ -495,7 +497,8 @@ def strava_history(request):
                 # Another tab moved the import on while this page loaded; its progress stands.
                 progress = current or checkpoint
                 return Response({'done': current is None, 'scanned': progress['scanned'], 'imported': progress['imported']})
-            result = save_history_page(locked, activities)
+            # The athlete as fetched: the saver refuses the page if the Strava account changed since.
+            result = save_history_page(athlete, activities)
             done = not starts
             if done:
                 checkpoint = {**checkpoint, 'imported': checkpoint['imported'] + result['new']}

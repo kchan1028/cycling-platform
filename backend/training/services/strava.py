@@ -154,7 +154,7 @@ def sync_athlete_activities(athlete, per_page=30):
     try:
         access_token = ensure_valid_token(athlete)
     except StravaUnavailable as exc:
-        return {'status': 'error', 'message': str(exc)}
+        return {'status': 'error', 'message': str(exc), 'status_code': exc.status_code}
     if not access_token:
         return {'status': 'error', 'message': 'Athlete is not connected to Strava.'}
 
@@ -284,11 +284,12 @@ def save_history_page(athlete, activities):
 
 
 def _same_recording(fit_ride, started_at, duration, distance_km):
-    """An uploaded FIT ride and a Strava activity from the same recording start
-    together and agree on length; a nearby start alone could be a second ride."""
-    if abs(fit_ride.started_at - started_at) > timedelta(seconds=60):
-        return False
-    if abs(fit_ride.duration_seconds - duration) > max(60, 0.05 * max(fit_ride.duration_seconds, duration)):
+    """An uploaded FIT ride and a Strava activity from the same recording cover
+    the same stretch of time; a nearby start alone could be a second ride."""
+    fit_start = fit_ride.started_at
+    overlap = (min(fit_start + timedelta(seconds=fit_ride.duration_seconds), started_at + timedelta(seconds=duration))
+               - max(fit_start, started_at)).total_seconds()
+    if overlap < 0.9 * max(fit_ride.duration_seconds, duration, 1):
         return False
     if fit_ride.distance_km and distance_km:
         return abs(fit_ride.distance_km - distance_km) <= max(0.2, 0.05 * max(fit_ride.distance_km, distance_km))
