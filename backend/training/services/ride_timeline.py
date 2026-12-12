@@ -7,6 +7,8 @@ from .interval_analysis import (
     read_strava_samples,
 )
 
+from .ride_route import RideRoute, route_position
+
 METRICS = ('power', 'heart_rate', 'cadence', 'speed', 'elevation')
 MAX_BUCKETS = 600
 MAX_SAMPLES = 200_000
@@ -23,12 +25,14 @@ def build_timeline(ride, workout, data=None):
             interval_note = str(exc)
 
     samples = []
+    route = RideRoute()
 
     def add(second, record):
         if not 0 <= second <= MAX_ELAPSED:
             return
         if len(samples) >= MAX_SAMPLES:
             raise IntervalAnalysisError('This recording has too many samples to display on one timeline.')
+        route.add(second, route_position(record, from_fit=data is not None), split_on_missing=data is None)
         if data is not None:
             speed = record.get('enhanced_speed')
             elevation = record.get('enhanced_altitude')
@@ -42,7 +46,9 @@ def build_timeline(ride, workout, data=None):
             comparison.add(second, dict(zip(METRICS, values)))
 
     if data is None:
-        read_strava_samples(ride, add, extra_metrics={'speed': 'velocity_smooth', 'elevation': 'altitude'})
+        read_strava_samples(ride, add, extra_metrics={
+            'speed': 'velocity_smooth', 'elevation': 'altitude', 'position': 'latlng',
+        })
         elapsed = max(1, max((second for second, _ in samples), default=0))
     else:
         elapsed = min(read_fit_samples(ride, data, add), MAX_ELAPSED)
@@ -69,8 +75,9 @@ def build_timeline(ride, workout, data=None):
                 for n, total, low, high in accumulators
             ]
 
-    if not series:
-        raise IntervalAnalysisError('This recording has no power, heart rate, cadence, speed, or elevation samples.')
+    route_segments = route.result()
+    if not series and not route_segments:
+        raise IntervalAnalysisError('This recording has no GPS or sensor samples to display.')
 
     intervals = []
     if comparison:
@@ -82,6 +89,7 @@ def build_timeline(ride, workout, data=None):
         'elapsed_seconds': elapsed,
         'bucket_seconds': interval_seconds,
         'series': series,
+        'route': route_segments,
         'intervals': intervals,
         'interval_note': interval_note,
         'workout_name': workout.name if workout else None,

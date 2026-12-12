@@ -3,7 +3,7 @@ from django.db import migrations, models
 
 class Migration(migrations.Migration):
     dependencies = [
-        ('training', '0034_workout_wahoo_sent_snapshot'),
+        ('training', '0035_activity_best_efforts'),
     ]
 
     operations = [

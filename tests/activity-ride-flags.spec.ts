@@ -2,7 +2,7 @@
 // @covers backend/training/services/fit_import.py
 // @covers backend/training/serializers/__init__.py
 // @covers backend/training/models/__init__.py
-// @covers backend/training/migrations/0035_activity_ride_flags.py
+// @covers backend/training/migrations/0036_activity_ride_flags.py
 import {expect, request, test, type APIRequestContext, type APIResponse} from '@playwright/test';
 import {spawn, spawnSync, type ChildProcess} from 'node:child_process';
 import {createHash} from 'node:crypto';

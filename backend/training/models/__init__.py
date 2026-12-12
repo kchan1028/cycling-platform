@@ -91,6 +91,7 @@ class Activity(models.Model):
     relative_effort=models.PositiveIntegerField(null=True,blank=True)
     # Best mean power for the durations Strava reported, e.g. {"5min": 276, "20min": 222}.
     power_bests=models.JSONField(null=True,blank=True)
+    best_efforts = models.JSONField(null=True, blank=True)
     description=models.TextField(blank=True,default='')
     # SHA-256 of an uploaded .FIT file, so the same file is never imported twice.
     source_file_sha256=models.CharField(max_length=64,blank=True,default='',db_index=True)

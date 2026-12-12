@@ -1,3 +1,5 @@
+// @covers frontend/src/components/RideRouteMap.tsx
+// @covers frontend/src/components/rideRouteMap.css
 // @covers frontend/src/pages/RideAnalysis.tsx
 // @covers frontend/src/pages/rideAnalysis.css
 // @covers frontend/src/components/RideTimeline.tsx
@@ -2407,6 +2409,194 @@ test('shows the ride in miles with coach notes and leaves a distance step unzoom
  await expect(scrubber).toHaveAttribute('min', '10');
  await expect(scrubber).toHaveAttribute('max', '40');
  await expect(intervals.getByText('240 W', {exact: true})).toBeVisible();
+});
+
+test('shows a GPS-only route and loads street tiles on request on mobile @smoke', async ({page}) => {
+ const ride = {id: 971, name: 'Redwood loop', source: 'strava', started_at: FIXED_NOW.toISOString(),
+  duration_seconds: 3000, distance_km: 33, training_load: 60};
+ await stubApi(page, [ride], []);
+ await page.route('http://localhost:8000/api/activities/971/', route => route.fulfill({json: ride}));
+ await page.route('http://localhost:8000/api/activities/971/timeline/', route => route.fulfill({json: {
+  elapsed_seconds: 3200, bucket_seconds: 6, series: {}, intervals: [], interval_note: null, workout_name: null,
+  route: [[[37.7285, -122.139], [37.7298, -122.144], [37.734, -122.146], [37.741, -122.155]]],
+ }}));
+ let tiles = 0;
+ await page.route('https://tile.openstreetmap.org/**', route => {
+  tiles += 1;
+  return route.abort();
+ });
+ await page.setViewportSize({width: 320, height: 800});
+ await page.goto(baseURL + '/activities/971');
+ const routeMap = page.getByRole('region', {name: 'Route map', exact: true});
+ await expect(routeMap.getByRole('region', {name: 'Interactive ride route'})).toBeVisible();
+ await expect(routeMap.locator('canvas')).toBeVisible();
+ await expect(routeMap.getByText('Start', {exact: true})).toBeVisible();
+ await expect(routeMap.getByText('Finish', {exact: true})).toBeVisible();
+ expect(tiles).toBe(0);
+ await routeMap.getByRole('button', {name: 'Fit route'}).click();
+ await routeMap.getByRole('button', {name: 'Street map'}).click();
+ await expect.poll(() => tiles).toBeGreaterThan(0);
+ await expect(routeMap.getByText('Some street tiles are unavailable.', {exact: false})).toBeVisible();
+ await expect(routeMap.getByRole('link', {name: 'OpenStreetMap'})).toBeVisible();
+ await expect(routeMap.getByRole('button', {name: 'Street map'})).toHaveAttribute('aria-pressed', 'true');
+ await routeMap.getByRole('button', {name: 'Street map'}).click();
+ await expect(routeMap.getByRole('button', {name: 'Street map'})).toHaveAttribute('aria-pressed', 'false');
+ await expect(routeMap.getByRole('link', {name: 'OpenStreetMap'})).toHaveCount(0);
+ await expect(routeMap.getByText('Some street tiles are unavailable.', {exact: false})).toHaveCount(0);
+ await expect(routeMap.locator('canvas')).toBeVisible();
+ await expect(page.getByText('No sensor samples were recorded for the timeline.')).toBeVisible();
+ expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(320);
+});
+
+test('shows the recorded route beside the ride timeline @smoke', async ({page}) => {
+ const ride = recordedRide(973, 'Bay loop', {duration_seconds: 1800, distance_km: 28});
+ await stubApi(page, [ride], []);
+ await page.route('http://localhost:8000/api/activities/973/', route => route.fulfill({json: ride}));
+ await page.route('http://localhost:8000/api/activities/973/timeline/', route => route.fulfill({json: {
+  elapsed_seconds: 1800, bucket_seconds: 60,
+  series: {power: [{average: 210, low: 180, high: 250}]},
+  intervals: [], interval_note: null, workout_name: null,
+  route: [
+   [[37.8, -122.27], [37.81, -122.28]],
+   [[37.84, -122.3], [37.85, -122.31]],
+  ],
+ }}));
+ let tiles = 0;
+ await page.route('https://tile.openstreetmap.org/**', route => {
+  tiles += 1;
+  return route.abort();
+ });
+ await page.clock.setFixedTime(FIXED_NOW);
+ await page.goto(baseURL + '/activities/973');
+ const routeMap = page.getByRole('region', {name: 'Route map', exact: true});
+ await expect(routeMap.getByRole('region', {name: 'Interactive ride route'})).toBeVisible();
+ await expect(routeMap.locator('canvas')).toBeVisible();
+ await expect(routeMap.getByText('Start', {exact: true})).toBeVisible();
+ await expect(routeMap.getByText('Finish', {exact: true})).toBeVisible();
+ await expect(routeMap.getByRole('button', {name: 'Street map'})).toHaveAttribute('aria-pressed', 'false');
+ await expect(routeMap.getByRole('button', {name: 'Fit route'})).toBeVisible();
+ expect(tiles).toBe(0);
+ await expect(page.getByRole('region', {name: 'Ride timeline'}).getByText('210 W', {exact: true})).toBeVisible();
+ await expect(page.getByText('No sensor samples were recorded for the timeline.')).toHaveCount(0);
+ await expect(page.getByText('No GPS route is available for this recording.')).toHaveCount(0);
+});
+
+test('says when a recording has no drawable GPS route', async ({page}) => {
+ const ride = recordedRide(974, 'Indoor spin');
+ await stubApi(page, [ride], []);
+ await page.route('http://localhost:8000/api/activities/974/', route => route.fulfill({json: ride}));
+ await page.route('http://localhost:8000/api/activities/974/timeline/', route => route.fulfill({json: {
+  elapsed_seconds: 600, bucket_seconds: 60,
+  series: {power: [{average: 160, low: 140, high: 180}]},
+  intervals: [], interval_note: null, workout_name: null,
+  route: [[[37.7, -122.4]], []],
+ }}));
+ await page.clock.setFixedTime(FIXED_NOW);
+ await page.goto(baseURL + '/activities/974');
+ const routeMap = page.getByRole('region', {name: 'Route map', exact: true});
+ await expect(routeMap.getByText('No GPS route is available for this recording.')).toBeVisible();
+ await expect(routeMap.getByRole('region', {name: 'Interactive ride route'})).toHaveCount(0);
+ await expect(routeMap.getByRole('button', {name: 'Street map'})).toHaveCount(0);
+ await expect(routeMap.getByRole('button', {name: 'Fit route'})).toHaveCount(0);
+ await expect(page.getByRole('region', {name: 'Ride timeline'}).getByText('160 W', {exact: true})).toBeVisible();
+});
+
+test('shows the route after a FIT file loads', async ({page}) => {
+ const ride = recordedRide(975, 'Head unit', {source: 'fit', strava_id: null, duration_seconds: 90});
+ await stubApi(page, [ride], []);
+ await page.route('http://localhost:8000/api/activities/975/', route => route.fulfill({json: ride}));
+ let posted = 0;
+ await page.route('http://localhost:8000/api/activities/975/timeline/', route => {
+  posted += 1;
+  expect(route.request().method()).toBe('POST');
+  const body = route.request().postData() ?? '';
+  expect(body).toContain('filename="head-unit.fit"');
+  expect(body).not.toContain('name="source"');
+  return route.fulfill({json: {
+   elapsed_seconds: 90, bucket_seconds: 30,
+   series: {power: [{average: 190, low: 170, high: 210}]},
+   intervals: [], interval_note: null, workout_name: null,
+   route: [[[37.86, -122.25], [37.87, -122.26], [37.88, -122.24]]],
+  }});
+ });
+ await page.clock.setFixedTime(FIXED_NOW);
+ await page.goto(baseURL + '/activities/975');
+ await expect(page.getByText('Load route and timeline from a FIT file')).toBeVisible();
+ await expect(page.getByRole('region', {name: 'Route map', exact: true})).toHaveCount(0);
+ expect(posted).toBe(0);
+ await page.getByLabel('Original FIT recording').setInputFiles({
+  name: 'head-unit.fit', mimeType: 'application/octet-stream', buffer: Buffer.from('fit-bytes'),
+ });
+ await page.getByRole('button', {name: 'Load FIT timeline'}).click();
+ await expect.poll(() => posted).toBe(1);
+ const routeMap = page.getByRole('region', {name: 'Route map', exact: true});
+ await expect(routeMap.getByRole('region', {name: 'Interactive ride route'})).toBeVisible();
+ await expect(routeMap.locator('canvas')).toBeVisible();
+ await expect(routeMap.getByText('Start', {exact: true})).toBeVisible();
+ await expect(routeMap.getByText('Finish', {exact: true})).toBeVisible();
+ await expect(page.getByRole('region', {name: 'Ride timeline'}).getByText('190 W', {exact: true})).toBeVisible();
+ await expect(page.getByText('No GPS route is available for this recording.')).toHaveCount(0);
+});
+
+test('refits the route canvas when the map grows', async ({page}) => {
+ const ride = recordedRide(976, 'Bridge loop');
+ await stubApi(page, [ride], []);
+ await page.route('http://localhost:8000/api/activities/976/', route => route.fulfill({json: ride}));
+ await page.route('http://localhost:8000/api/activities/976/timeline/', route => route.fulfill({json: {
+  elapsed_seconds: 400, bucket_seconds: 40, series: {}, intervals: [], interval_note: null, workout_name: null,
+  route: [[[37.79, -122.4], [37.8, -122.41], [37.82, -122.39]]],
+ }}));
+ await page.setViewportSize({width: 1000, height: 800});
+ await page.clock.setFixedTime(FIXED_NOW);
+ await page.goto(baseURL + '/activities/976');
+ const canvas = page.locator('.ride-map-canvas .leaflet-overlay-pane canvas');
+ await expect(canvas).toBeVisible();
+ await expect.poll(() => canvas.evaluate(node => Math.round(node.getBoundingClientRect().width))).toBeGreaterThan(400);
+ const before = await canvas.evaluate(node => node.getBoundingClientRect().width);
+ await page.setViewportSize({width: 1400, height: 900});
+ await expect.poll(() => canvas.evaluate(node => node.getBoundingClientRect().width)).toBeGreaterThan(before + 150);
+});
+
+test('keeps a route that crosses the date line on one side of the map', async ({page}) => {
+ const ride = recordedRide(977, 'Date line');
+ await stubApi(page, [ride], []);
+ await page.route('http://localhost:8000/api/activities/977/', route => route.fulfill({json: ride}));
+ await page.route('http://localhost:8000/api/activities/977/timeline/', route => route.fulfill({json: {
+  elapsed_seconds: 200, bucket_seconds: 20, series: {}, intervals: [], interval_note: null, workout_name: null,
+  route: [[[0.2, 179.8], [0.3, -179.8]]],
+ }}));
+ const zooms: number[] = [];
+ await page.route('https://tile.openstreetmap.org/**', route => {
+  const match = route.request().url().match(/openstreetmap\.org\/(\d+)\//);
+  if (match) zooms.push(Number(match[1]));
+  return route.abort();
+ });
+ await page.clock.setFixedTime(FIXED_NOW);
+ await page.goto(baseURL + '/activities/977');
+ const routeMap = page.getByRole('region', {name: 'Route map', exact: true});
+ await expect(routeMap.locator('canvas')).toBeVisible();
+ await routeMap.getByRole('button', {name: 'Street map'}).click();
+ await expect.poll(() => zooms.length).toBeGreaterThan(0);
+ expect(Math.max(...zooms)).toBeGreaterThanOrEqual(8);
+ await expect(routeMap.getByText('Some street tiles are unavailable.', {exact: false})).toBeVisible();
+});
+
+test('shows an error when the route map cannot load', async ({page}) => {
+ const ride = recordedRide(978, 'Lost map');
+ await stubApi(page, [ride], []);
+ await page.route('http://localhost:8000/api/activities/978/', route => route.fulfill({json: ride}));
+ await page.route('http://localhost:8000/api/activities/978/timeline/', route => route.fulfill({json: {
+  elapsed_seconds: 100, bucket_seconds: 10, series: {}, intervals: [], interval_note: null, workout_name: null,
+  route: [[[37.7, -122.4], [37.71, -122.41]]],
+ }}));
+ await page.route(/leaflet\.js/, route => route.abort());
+ await page.clock.setFixedTime(FIXED_NOW);
+ await page.goto(baseURL + '/activities/978');
+ const routeMap = page.getByRole('region', {name: 'Route map', exact: true});
+ await expect(routeMap.getByRole('alert')).toHaveText('The route map could not load.');
+ await expect(routeMap.getByText('Loading route map…')).toHaveCount(0);
+ await expect(routeMap.getByRole('button', {name: 'Street map'})).toHaveCount(0);
+ await expect(routeMap.getByText('No GPS route is available for this recording.')).toHaveCount(0);
 });
 
 test('filters cycling distance, indoor and outdoor rides, and races together', async ({page}) => {

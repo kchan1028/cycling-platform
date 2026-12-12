@@ -69,3 +69,31 @@ class RideTimelineTests(TestCase):
         self.athlete.save(update_fields=['health_data_consent_at'])
         self.assertEqual(self.client.post(self.url, {'source': 'strava'}).status_code, 403)
         streams.assert_not_called()
+
+    @patch('training.services.interval_analysis.get_activity_streams')
+    def test_strava_route_is_available_without_sensors_and_does_not_bridge_missing_gps(self, streams):
+        self.ride.source = 'strava'
+        self.ride.strava_id = 22
+        self.ride.save(update_fields=['source', 'strava_id'])
+        streams.return_value = {
+            'time': {'data': [0, 1, 2, 3, 4, 5]},
+            'latlng': {'data': [[37.1, -122.4], [37.2, -122.5], None, [91, 0],
+                                [37.3, -122.6], [37.4, -122.7]]},
+        }
+        response = self.client.post(self.url, {'source': 'strava'})
+        self.assertEqual(response.status_code, 200, response.content)
+        self.assertEqual(response.json()['series'], {})
+        self.assertEqual(response.json()['route'], [
+            [[37.1, -122.4], [37.2, -122.5]], [[37.3, -122.6], [37.4, -122.7]],
+        ])
+        self.assertIn('latlng', streams.call_args.kwargs['keys'])
+
+    def test_fit_gps_records_are_converted_from_semicircles(self):
+        def gps(latitude, longitude):
+            return {'position_lat': round(latitude * 2 ** 31 / 180),
+                    'position_long': round(longitude * 2 ** 31 / 180)}
+
+        data = recording((0, gps(37.1, -122.4)), (1, gps(37.2, -122.5)))
+        response = self.client.post(self.url, {'file': SimpleUploadedFile('route.fit', data)})
+        self.assertEqual(response.status_code, 200, response.content)
+        self.assertEqual(response.json()['route'], [[[37.1, -122.4], [37.2, -122.5]]])
