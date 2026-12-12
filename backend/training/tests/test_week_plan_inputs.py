@@ -403,6 +403,16 @@ class RaceDateApiTests(TestCase):
         self.athlete.refresh_from_db()
         self.assertEqual(self.athlete.plan_preferences, {'long_day': 2, 'strength_per_week': 1, 'rest_days': [0], 'ride_days': []})
 
+    def test_partial_inputs_keep_a_choice_changed_while_planning(self):
+        from training.services.coaching.persist import generate
+        self.athlete.plan_preferences = {'long_day': 4}
+        self.athlete.save()
+        # The rider picks Sunday after this copy of the profile was read.
+        Athlete.objects.filter(pk=self.athlete.pk).update(plan_preferences={'long_day': 6})
+        generate(self.athlete, WEEK, {'rest_days': [0]})
+        self.athlete.refresh_from_db()
+        self.assertEqual(self.athlete.plan_preferences, {'long_day': 6, 'rest_days': [0]})
+
 
     def test_direct_generation_resets_one_week_inputs(self):
         from training.services.coaching.persist import generate

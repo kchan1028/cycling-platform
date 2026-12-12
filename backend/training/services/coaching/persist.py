@@ -136,6 +136,9 @@ def generate(athlete, week_start, prefs=None, review=None, save=True):
     existing = athlete.training_weeks.filter(week_start=week_start).first()
     # Standing choices the inputs leave out (plan_week sends no long-ride day)
     # come from the profile, so the plan is built with them.
+    # Only choices the caller gave are saved to the profile; inherited ones
+    # are re-read under the lock in save_plan, so a concurrent edit survives.
+    given = {} if prefs is None else standing_choices(prefs)
     prefs = week_preferences(athlete, existing) if prefs is None else {**athlete.plan_preferences, **prefs}
     manual = list(manual_workouts(athlete, week_start))
     fixed, fixed_hard = _fixed_rides(manual)
@@ -170,7 +173,8 @@ def generate(athlete, week_start, prefs=None, review=None, save=True):
     plan.done_minutes, plan.done_days = done_minutes, done_days
     if review:
         plan = planner.apply_review(plan, review)
-    week = save_plan(athlete, plan, prefs, reviewed=bool(review), review_note=(review or {}).get('note', '')) if save else None
+    week = save_plan(athlete, plan, prefs, reviewed=bool(review), review_note=(review or {}).get('note', ''),
+                     standing=given) if save else None
     return plan, week
 
 
@@ -221,13 +225,13 @@ def _plan_json(session, edited=False):
                     'guidance': session.guidance, 'params': session.params, 'hard': session.hard, 'edited': edited})
 
 
-def save_plan(athlete, plan, prefs, reviewed=False, review_note=''):
+def save_plan(athlete, plan, prefs, reviewed=False, review_note='', standing=None):
     with transaction.atomic():
         # Athlete row first, before the week: the lock order every path uses
         # (the generate endpoint and Garmin exchanges), so none can deadlock.
         locked = type(athlete).objects.select_for_update().filter(pk=athlete.pk).first()
-        # The choices this week used become the standing ones for the next.
-        standing = {**locked.plan_preferences, **standing_choices(prefs)}
+        # Choices given for this week become the standing ones for the next.
+        standing = {**locked.plan_preferences, **(standing or {})}
         if standing != locked.plan_preferences:
             type(athlete).objects.filter(pk=athlete.pk).update(plan_preferences=standing)
         athlete.plan_preferences = standing
