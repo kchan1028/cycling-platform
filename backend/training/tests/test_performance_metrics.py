@@ -1,0 +1,76 @@
+from datetime import timedelta
+
+from django.contrib.auth import get_user_model
+from django.test import TestCase
+from django.utils import timezone
+
+from training.models import Activity, Athlete
+
+
+def efforts(**watts_by_seconds):
+    return {'power': {seconds.lstrip('s'): {'value': watts, 'offset_seconds': 0}
+                      for seconds, watts in watts_by_seconds.items()}}
+
+
+class PerformanceMetricsTests(TestCase):
+    def setUp(self):
+        user = get_user_model().objects.create_user('perf-rider')
+        self.athlete = Athlete.objects.create(user=user, name='Rider', ftp=300, weight_kg=75,
+                                              health_data_consent_at=timezone.now())
+        self.client.force_login(user)
+        self.now = timezone.now()
+
+    def ride(self, days_ago, name, **fields):
+        return Activity.objects.create(athlete=self.athlete, name=name, sport_type='Ride',
+                                       started_at=self.now - timedelta(days=days_ago),
+                                       duration_seconds=3600, **fields)
+
+    def metrics(self):
+        return self.client.get('/api/performance/').json()
+
+    def test_no_rides_returns_no_invented_numbers(self):
+        data = self.metrics()
+        self.assertEqual(data['power_curve'], [])
+        self.assertEqual(data['peak_performances'], [])
+        self.assertEqual(data['power_curve_rides'], {'in_window': 0, 'with_power': 0})
+        self.assertIsNone(data['hr_vs_power']['efficiency_factor'])
+        self.assertIsNone(data['cadence']['avg_rpm'])
+        for invented in ('durability', 'workout_completion_pct', 'rpe'):
+            self.assertNotIn(invented, data)
+        self.assertNotIn('readiness', data['training_load'])
+
+    def test_power_curve_uses_best_saved_efforts_in_the_last_90_days(self):
+        self.ride(3, 'Hill repeats', best_efforts=efforts(s5=900, s60=480, s300=360, s1200=310))
+        self.ride(10, 'Long ride', best_efforts=efforts(s5=850, s1200=320, s3600=280))
+        self.ride(200, 'Old race', best_efforts=efforts(s5=1200))
+        self.ride(5, 'Commute')  # no saved efforts
+
+        data = self.metrics()
+        curve = {point['duration']: point for point in data['power_curve']}
+        self.assertEqual({d: p['watts'] for d, p in curve.items()},
+                         {'5s': 900, '1m': 480, '5m': 360, '20m': 320, '1h': 280})
+        self.assertEqual(curve['20m']['ride'], 'Long ride')
+        self.assertEqual(curve['20m']['w_kg'], 4.3)
+        self.assertEqual(data['power_curve_rides'], {'in_window': 3, 'with_power': 2})
+
+        # All-time peaks include the older race; FTP multiples never appear.
+        peaks = {peak['title']: peak for peak in data['peak_performances']}
+        self.assertEqual(peaks['Peak 5s Sprint']['value'], '1200 W')
+        self.assertIn('Old race', peaks['Peak 5s Sprint']['detail'])
+        self.assertNotIn(f'{int(300 * 3.8)} W', [peak['value'] for peak in data['peak_performances']])
+
+    def test_efficiency_factor_only_uses_rides_with_power_and_heart_rate(self):
+        self.ride(1, 'Both', normalized_power=200, avg_hr=140)
+        self.ride(2, 'Heart rate only', avg_hr=100)
+        self.ride(3, 'Power only', avg_power=300)
+
+        hr_vs_power = self.metrics()['hr_vs_power']
+        self.assertEqual(hr_vs_power['rides'], 1)
+        self.assertEqual(hr_vs_power['efficiency_factor'], round(200 / 140, 2))
+
+    def test_unavailable_and_denied_efforts_are_not_counted_as_power(self):
+        self.ride(1, 'Denied', best_efforts={'denied': True})
+        self.ride(2, 'No streams', best_efforts={'unavailable': True})
+        data = self.metrics()
+        self.assertEqual(data['power_curve'], [])
+        self.assertEqual(data['power_curve_rides'], {'in_window': 2, 'with_power': 0})

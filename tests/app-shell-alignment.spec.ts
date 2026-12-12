@@ -212,7 +212,9 @@ test('opens Training progression on its own page and schedules a track workout @
   if (attempts === 1) return route.fulfill({status: 503, json: {detail: 'Try later'}});
   return route.fulfill({json: {
    athlete: dashboard.athlete, progression, power_curve: [], power_zones: [],
-   w_kg: 3.3, training_load: dashboard.state, hr_vs_power: {}, durability: {}, cadence: {}, rpe: {},
+   w_kg: 3.3, training_load: {ctl: 68, atl: 78, tsb: -10}, peak_performances: [],
+   power_curve_window_days: 90, power_curve_rides: {in_window: 0, with_power: 0},
+   hr_vs_power: {efficiency_factor: null, avg_hr: null, avg_np: null, rides: 0}, cadence: {avg_rpm: null, rides: 0},
   }});
  });
  await page.setViewportSize({width: 320, height: 800});
@@ -263,7 +265,9 @@ const loadedProgression = {
 function performancePayload(progression?: typeof loadedProgression) {
  return {
   athlete: dashboard.athlete, progression, power_curve: [], power_zones: [],
-  w_kg: 3.3, training_load: dashboard.state, hr_vs_power: {}, durability: {}, cadence: {}, rpe: {},
+  w_kg: 3.3, training_load: {ctl: 68, atl: 78, tsb: -10}, peak_performances: [],
+   power_curve_window_days: 90, power_curve_rides: {in_window: 0, with_power: 0},
+   hr_vs_power: {efficiency_factor: null, avg_hr: null, avg_np: null, rides: 0}, cadence: {avg_rpm: null, rides: 0},
  };
 }
 

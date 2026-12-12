@@ -31,6 +31,7 @@ from training.services.events import matched_announcements_for
 from training.services.fit_import import ConsentRequired, FitImportError, import_activity
 from training.services.gamification import training_progress
 from training.services.interval_analysis import IntervalAnalysisError, compare_fit, compare_strava
+from training.services.performance import power_profile
 from training.services.ride_timeline import build_timeline
 from training.services.strava import (
     StravaStreamError,
@@ -460,15 +461,7 @@ def performance_metrics(request):
     pmc = compute_pmc_for_athlete(athlete, end_date=today_date)
 
     w_kg = round(athlete.ftp / athlete.weight_kg, 2) if athlete.weight_kg > 0 else 0
-
     ftp = athlete.ftp
-    power_curve = [
-        {'duration': '5s', 'watts': int(ftp * 3.8), 'w_kg': round((ftp * 3.8) / athlete.weight_kg, 1), 'label': 'Sprint'},
-        {'duration': '1m', 'watts': int(ftp * 1.9), 'w_kg': round((ftp * 1.9) / athlete.weight_kg, 1), 'label': 'Anaerobic'},
-        {'duration': '5m', 'watts': int(ftp * 1.28), 'w_kg': round((ftp * 1.28) / athlete.weight_kg, 1), 'label': 'VO2max'},
-        {'duration': '20m', 'watts': int(ftp * 1.06), 'w_kg': round((ftp * 1.06) / athlete.weight_kg, 1), 'label': 'Threshold'},
-        {'duration': '1h', 'watts': ftp, 'w_kg': w_kg, 'label': 'FTP'},
-    ]
 
     power_zones = [
         {'zone': 'Z1 Recovery', 'min': 0, 'max': int(ftp * 0.55), 'color': '#758092'},
@@ -479,110 +472,61 @@ def performance_metrics(request):
         {'zone': 'Z6 Anaerobic', 'min': int(ftp * 1.20), 'max': int(ftp * 1.50), 'color': '#d170ff'},
     ]
 
+    profile = power_profile(athlete, django_timezone.now())
     activities = athlete.activities.all()
-    avg_hr_vals = [a.avg_hr for a in activities if a.avg_hr]
-    avg_np_vals = [a.normalized_power or a.avg_power for a in activities if (a.normalized_power or a.avg_power)]
+
+    # Efficiency factor only from rides that recorded both power and heart rate,
+    # so the two averages describe the same rides.
+    paired = [((a.normalized_power or a.avg_power), a.avg_hr) for a in activities
+              if a.avg_hr and (a.normalized_power or a.avg_power)]
+    hr_vs_power = {'efficiency_factor': None, 'avg_hr': None, 'avg_np': None, 'rides': len(paired)}
+    if paired:
+        mean_np = sum(p for p, _ in paired) / len(paired)
+        mean_hr = sum(h for _, h in paired) / len(paired)
+        hr_vs_power.update(efficiency_factor=round(mean_np / mean_hr, 2), avg_hr=round(mean_hr, 1),
+                           avg_np=round(mean_np, 1))
+
     avg_cadence_vals = [a.avg_cadence for a in activities if a.avg_cadence]
-
-    efficiency_factor = None
-    if avg_np_vals and avg_hr_vals:
-        mean_np = sum(avg_np_vals) / len(avg_np_vals)
-        mean_hr = sum(avg_hr_vals) / len(avg_hr_vals)
-        efficiency_factor = round(mean_np / mean_hr, 2) if mean_hr > 0 else None
-
-    mean_cadence = round(sum(avg_cadence_vals) / len(avg_cadence_vals), 1) if avg_cadence_vals else 88.0
-
-    # Calculate peak performances from activities
-    best_np_act = activities.filter(normalized_power__isnull=False).order_by('-normalized_power').first()
-    best_tss_act = activities.order_by('-training_load').first()
-    longest_dist_act = activities.order_by('-distance_km').first()
+    mean_cadence = round(sum(avg_cadence_vals) / len(avg_cadence_vals), 1) if avg_cadence_vals else None
 
     peak_performances = [
-        {
-            'title': 'Peak 5s Sprint',
-            'value': f"{int(ftp * 3.8)} W",
-            'sub': f"{round((ftp * 3.8) / athlete.weight_kg, 1)} W/kg",
-            'detail': 'Maximal Sprint Output',
-            'tag': 'All-Time Best'
-        },
-        {
-            'title': 'Peak 1m Anaerobic',
-            'value': f"{int(ftp * 1.9)} W",
-            'sub': f"{round((ftp * 1.9) / athlete.weight_kg, 1)} W/kg",
-            'detail': 'Anaerobic Capacity',
-            'tag': 'All-Time Best'
-        },
-        {
-            'title': 'Peak 5m VO2max',
-            'value': f"{int(ftp * 1.28)} W",
-            'sub': f"{round((ftp * 1.28) / athlete.weight_kg, 1)} W/kg",
-            'detail': 'Aerobic Power Ceiling',
-            'tag': 'All-Time Best'
-        },
-        {
-            'title': 'Peak 20m Power',
-            'value': f"{int(ftp * 1.06)} W",
-            'sub': f"{round((ftp * 1.06) / athlete.weight_kg, 1)} W/kg",
-            'detail': 'Threshold Effort Test',
-            'tag': 'All-Time Best'
-        },
-        {
-            'title': 'Highest NP Activity',
-            'value': f"{int(best_np_act.normalized_power)} W" if (best_np_act and best_np_act.normalized_power) else f"{int(ftp * 0.95)} W",
-            'sub': best_np_act.name if best_np_act else 'Threshold Session',
-            'detail': best_np_act.started_at.strftime('%b %d, %Y') if best_np_act else 'Recent',
-            'tag': 'Ride Record'
-        },
-        {
-            'title': 'Max Training Load',
-            'value': f"{best_tss_act.training_load} TSS" if best_tss_act else "120 TSS",
-            'sub': best_tss_act.name if best_tss_act else 'Endurance Epic',
-            'detail': best_tss_act.started_at.strftime('%b %d, %Y') if best_tss_act else 'Recent',
-            'tag': 'Highest Load'
-        },
-        {
-            'title': 'Longest Ride',
-            'value': f"{longest_dist_act.distance_km} km" if longest_dist_act else "100 km",
-            'sub': longest_dist_act.name if longest_dist_act else 'Century Ride',
-            'detail': longest_dist_act.started_at.strftime('%b %d, %Y') if longest_dist_act else 'Recent',
-            'tag': 'Max Distance'
-        },
+        {'title': f"Peak {peak['duration']} {peak['label']}", 'value': f"{peak['watts']} W",
+         'sub': f"{peak['w_kg']} W/kg" if peak['w_kg'] else peak['ride'],
+         'detail': f"{peak['ride']} · {peak['date']}", 'tag': 'All-Time Best'}
+        for peak in profile['peaks']
     ]
+    best_np_act = activities.filter(normalized_power__isnull=False).order_by('-normalized_power').first()
+    best_tss_act = activities.filter(training_load__gt=0).order_by('-training_load').first()
+    longest_dist_act = activities.filter(distance_km__gt=0).order_by('-distance_km').first()
+    if best_np_act:
+        peak_performances.append({'title': 'Highest NP Activity', 'value': f"{int(best_np_act.normalized_power)} W",
+                                  'sub': best_np_act.name, 'detail': best_np_act.started_at.strftime('%b %d, %Y'),
+                                  'tag': 'Ride Record'})
+    if best_tss_act:
+        peak_performances.append({'title': 'Max Training Load', 'value': f"{round(best_tss_act.training_load)} TSS",
+                                  'sub': best_tss_act.name, 'detail': best_tss_act.started_at.strftime('%b %d, %Y'),
+                                  'tag': 'Highest Load'})
+    if longest_dist_act:
+        peak_performances.append({'title': 'Longest Ride', 'value': f"{longest_dist_act.distance_km} km",
+                                  'sub': longest_dist_act.name,
+                                  'detail': longest_dist_act.started_at.strftime('%b %d, %Y'), 'tag': 'Max Distance'})
 
     return Response({
         'athlete': AthleteSerializer(athlete).data,
         'progression': training_progress(athlete, today_date),
         'w_kg': w_kg,
-        'power_curve': power_curve,
+        'power_curve': profile['curve'],
+        'power_curve_window_days': profile['window_days'],
+        'power_curve_rides': {'in_window': profile['rides_in_window'], 'with_power': profile['rides_with_power']},
         'power_zones': power_zones,
         'peak_performances': peak_performances,
         'training_load': {
             'ctl': pmc['chronic_load'],
             'atl': pmc['acute_load'],
             'tsb': pmc['form'],
-            'readiness': pmc['readiness']
         },
-        'hr_vs_power': {
-            'efficiency_factor': efficiency_factor or 1.38,
-            'avg_hr': round(sum(avg_hr_vals)/len(avg_hr_vals), 1) if avg_hr_vals else 145.0,
-            'avg_np': round(sum(avg_np_vals)/len(avg_np_vals), 1) if avg_np_vals else 200.0,
-        },
-        'durability': {
-            'score': 'High',
-            'aerobic_decoupling_pct': 3.2,
-            'fatigue_resistance': 'Good'
-        },
-        'workout_completion_pct': 92,
-        'cadence': {
-            'avg_rpm': mean_cadence,
-            'optimal_range': '85 - 95 RPM',
-            'status': 'Optimal'
-        },
-        'rpe': {
-            'avg_rpe': 6.5,
-            'scale': '1-10',
-            'description': 'Moderate to Hard'
-        }
+        'hr_vs_power': hr_vs_power,
+        'cadence': {'avg_rpm': mean_cadence, 'rides': len(avg_cadence_vals)},
     })
 
 WEBHOOK_SYNC_COOLDOWN_SECONDS=60
