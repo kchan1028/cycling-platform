@@ -52,7 +52,14 @@ export default function DailyCheckIn() {
    if (current.today !== today) {
     setToday(current.today);
     setHistory(current.check_ins);
-    setMessage(`It's now ${current.today}. Your entries are kept; check them and save again for today.`);
+    const saved = current.check_ins.find(entry => entry.date === current.today);
+    if (saved) {
+     // A check-in already saved for the new day is shown, never replaced by the old draft.
+     setDraft(toDraft(saved));
+     setMessage(`It's now ${current.today}, and you already checked in today. The form shows that check-in.`);
+    } else {
+     setMessage(`It's now ${current.today}. Your entries are kept; check them and save again for today.`);
+    }
     return;
    }
    const saved = await saveCheckIn(today, {
