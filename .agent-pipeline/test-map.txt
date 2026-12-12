@@ -49,6 +49,7 @@ frontend/src/components/providers.ts=tests/calendar-rides.spec.ts
 frontend/src/components/providers.ts=tests/device-send-status.spec.ts
 frontend/src/components/rideDetails.css=tests/calendar-rides.spec.ts
 frontend/src/components/rideRouteMap.css=tests/calendar-rides.spec.ts
+frontend/src/components/weeklyRideSummary.css=tests/distance-units.spec.ts
 frontend/src/features.ts=tests/public-header.spec.ts
 frontend/src/hooks/useDashboard.ts=tests/distance-units.spec.ts
 frontend/src/hooks/usePerformance.ts=tests/app-shell-alignment.spec.ts
