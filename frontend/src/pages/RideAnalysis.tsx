@@ -69,7 +69,7 @@ function RideAnalysisPage({rideId, fromCalendar}: {rideId: string; fromCalendar:
   timelineHeading.current?.focus();
  }
 
- const fromStrava = ride?.source === 'strava';
+ const fromStrava = ride?.source === 'strava' || !!ride?.strava_id;
  useEffect(() => {
   if (fromStrava) void loadTimeline('strava');
   return () => {

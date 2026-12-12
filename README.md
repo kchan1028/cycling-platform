@@ -32,6 +32,10 @@ Configure the following environment variables in `.env` or Docker environment to
 - `WAHOO_REDIRECT_URI`: Wahoo OAuth callback, registered on the app in the Wahoo developer portal (default: `http://localhost:8000/api/wahoo/callback/`; production: `https://getsurgeiq.com/api/wahoo/callback/`)
 - `GARMIN_REDIRECT_URI`: Garmin OAuth callback, registered in the Garmin developer portal (default: `http://localhost:8000/api/garmin/callback/`; production: `https://getsurgeiq.com/api/garmin/callback/` or your API host)
 
+### Import your full Strava history
+
+In Activities, choose **Import full Strava history** while connected to Strava. **Sync Strava** still checks the 30 most recent activities. Full history imports summaries for activities your Strava connection can access and reuses existing entries instead of creating duplicates. Use **Pause history import** to stop after the current page. Resume in the same signed-in browser session after a pause or a Strava rate limit.
+
 ### Direct ride import from Wahoo
 
 Connect Wahoo from Activities and choose **Import Wahoo rides**. Reconnect if you previously connected for workout send, since ride import requires the additional `workouts_read` scope. Import scans up to 90 recent workout records and keeps completed cycling summaries. It skips known Wahoo IDs and rides already imported from Strava or FIT with a start within two minutes. If Strava later supplies a match for a Wahoo ride, SurgeIQ Lab keeps the ride and workout link and switches its summary to Strava. Wahoo only shares workouts recorded through supported Wahoo sources.
@@ -40,7 +44,8 @@ Connect Wahoo from Activities and choose **Import Wahoo rides**. Reconnect if yo
 - `GET /api/strava/status/`: Get Strava connection status for the athlete
 - `GET /api/strava/connect/`: Initiate Strava OAuth 2.0 connection flow
 - `GET /api/strava/callback/`: OAuth redirect callback handler
-- `POST /api/strava/sync/`: Sync activities and calculate TSS / training load
+- `POST /api/strava/sync/`: Sync recent activities and calculate TSS / training load
+- `POST /api/strava/history/`: Import one history page and advance the current session’s checkpoint
 - `GET/POST /api/strava/webhook/`: Real-time Strava activity webhook listener
 
 ## Coaching
