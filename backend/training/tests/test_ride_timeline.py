@@ -6,6 +6,7 @@ from django.test import TestCase
 from django.utils import timezone
 
 from training.models import Activity, Athlete, Workout
+from training.services.ride_timeline import best_efforts
 from training.tests.test_interval_analysis import START, recording, step
 
 
@@ -31,6 +32,21 @@ class RideTimelineTests(TestCase):
         self.assertEqual(timeline['series']['elevation'][10]['average'], -5)
         self.assertEqual(timeline['intervals'], [])
 
+    def test_fit_reading_at_the_session_end_closes_the_final_effort(self):
+        # recording() ends the session at 100 s elapsed.
+        data = recording(*[(second, {'power': 200}) for second in range(40, 101)])
+        result = self.client.post(self.url, {'file': SimpleUploadedFile('full.fit', data)})
+        self.assertEqual(result.status_code, 200, result.content)
+        self.assertEqual(result.json()['best_efforts']['power']['60']['value'], 200)
+
+    def test_fit_timer_pause_splits_best_efforts(self):
+        data = recording(*[(second, {'power': 300}) for second in range(0, 21)], timer_stops=(10,), timer_starts=(12,))
+        result = self.client.post(self.url, {'file': SimpleUploadedFile('paused.fit', data)})
+        self.assertEqual(result.status_code, 200, result.content)
+        power = result.json()['best_efforts']['power']
+        self.assertIn('5', power)
+        self.assertNotIn('15', power)
+
     @patch('training.services.interval_analysis.get_activity_streams')
     def test_strava_timeline_uses_bounded_series_and_original_samples_for_intervals(self, streams):
         self.ride.source = 'strava'
@@ -55,6 +71,8 @@ class RideTimelineTests(TestCase):
         self.assertEqual(timeline['series']['power'][0], {'average': 300, 'low': 0, 'high': 600})
         self.assertEqual(timeline['series']['speed'][0]['average'], 6.5)
         self.assertNotIn('heart_rate', timeline['series'])
+        self.assertEqual(set(timeline['best_efforts']['power']), {'1'})  # One second of samples.
+        self.assertIn('moving', streams.call_args.kwargs['keys'])
         self.assertEqual(timeline['workout_name'], 'Sprint work')
         self.assertEqual(timeline['intervals'][0]['actual']['power'], {'average': 300, 'samples': 2})
         streams.assert_called_once()
@@ -69,3 +87,80 @@ class RideTimelineTests(TestCase):
         self.athlete.save(update_fields=['health_data_consent_at'])
         self.assertEqual(self.client.post(self.url, {'source': 'strava'}).status_code, 403)
         streams.assert_not_called()
+
+    @patch('training.services.interval_analysis.get_activity_streams')
+    def test_strava_route_is_available_without_sensors_and_does_not_bridge_missing_gps(self, streams):
+        self.ride.source = 'strava'
+        self.ride.strava_id = 22
+        self.ride.save(update_fields=['source', 'strava_id'])
+        streams.return_value = {
+            'time': {'data': [0, 1, 2, 3, 4, 5]},
+            'latlng': {'data': [[37.1, -122.4], [37.2, -122.5], None, [91, 0],
+                                [37.3, -122.6], [37.4, -122.7]]},
+        }
+        response = self.client.post(self.url, {'source': 'strava'})
+        self.assertEqual(response.status_code, 200, response.content)
+        self.assertEqual(response.json()['series'], {})
+        self.assertEqual(response.json()['route'], [
+            [[37.1, -122.4], [37.2, -122.5]], [[37.3, -122.6], [37.4, -122.7]],
+        ])
+        self.assertIn('latlng', streams.call_args.kwargs['keys'])
+
+    def test_fit_gps_records_are_converted_from_semicircles(self):
+        def gps(latitude, longitude):
+            return {'position_lat': round(latitude * 2 ** 31 / 180),
+                    'position_long': round(longitude * 2 ** 31 / 180)}
+
+        data = recording((0, gps(37.1, -122.4)), (1, gps(37.2, -122.5)))
+        response = self.client.post(self.url, {'file': SimpleUploadedFile('route.fit', data)})
+        self.assertEqual(response.status_code, 200, response.content)
+        self.assertEqual(response.json()['route'], [[[37.1, -122.4], [37.2, -122.5]]])
+
+class RideBestEffortTests(TestCase):
+    @staticmethod
+    def samples(*rows):
+        # rows: (second, power, cadence, speed); heart rate and elevation unused.
+        return [(second, (power, None, cadence, speed, None)) for second, power, cadence, speed in rows]
+
+    def test_finds_the_highest_continuous_average_for_each_metric(self):
+        rows = [(second, 100, 80, 8) for second in range(0, 20)]
+        rows += [(second, 400, 110, 12) for second in range(20, 26)]
+        rows += [(second, 150, 90, 9) for second in range(26, 81)]
+        efforts = best_efforts(self.samples(*rows))
+        self.assertEqual(efforts['power']['5'], {'value': 400, 'start_seconds': 20})
+        self.assertEqual(efforts['cadence']['5'], {'value': 110, 'start_seconds': 20})
+        self.assertEqual(efforts['speed']['5']['value'], 12)
+        self.assertEqual(efforts['power']['60']['value'], round((6 * 400 + 54 * 150) / 60, 2))
+        self.assertNotIn('300', efforts['power'])
+
+    def test_holds_sparse_readings_and_splits_on_gaps_or_missing_values(self):
+        # 5 s spacing is held; the 30 s gap and the missing power break the effort.
+        rows = [(0, 300, 90, 10), (5, 300, 90, 10), (10, 300, 90, 10), (40, 300, 90, 10),
+                (41, None, 90, 10), (42, 300, 90, 10), (43, 300, 90, 10)]
+        efforts = best_efforts(self.samples(*rows))
+        self.assertEqual(efforts['power']['5'], {'value': 300, 'start_seconds': 0})
+        self.assertEqual(set(efforts['power']), {'1', '5'})
+        self.assertNotIn('15', efforts['cadence'])
+        self.assertEqual(best_efforts(self.samples((0, None, None, None), (1, None, None, None))), {})
+
+    def test_sub_second_samples_count_only_the_time_they_cover(self):
+        rows = [(index / 2, 500, 90, 10) for index in range(6)] + [(second, 100, 90, 10) for second in range(3, 7)]
+        efforts = best_efforts(self.samples(*rows))
+        self.assertEqual(efforts['power']['5'], {'value': 340, 'start_seconds': 0})  # 3 s at 500 W, 2 s at 100 W.
+
+    def test_an_effort_that_exactly_fills_a_fractional_run_counts(self):
+        rows = [(3.04 + second, 250, 90, 10) for second in range(5)] + [(8.04, 250, 90, 10)]
+        self.assertEqual(best_efforts(self.samples(*rows))['power']['5']['value'], 250)
+
+    def test_pauses_split_efforts_like_stored_best_efforts(self):
+        rows = [(second, 300, 90, 10) for second in range(0, 21)]
+        efforts = best_efforts(self.samples(*rows), pauses=[(10, 12)])
+        self.assertIn('5', efforts['power'])
+        self.assertNotIn('15', efforts['power'])
+
+    def test_weights_alternating_half_second_readings_by_time_and_stays_inside_the_run(self):
+        rows = [(index / 2, 500 if index % 2 == 0 else 100, 90, 10) for index in range(12)]  # 0 to 5.5 s
+        efforts = best_efforts(self.samples(*rows))
+        self.assertEqual(efforts['power']['5']['value'], 300)
+        rows = [(0.9 + second, 200, 90, 10) for second in range(5)] + [(5.1, 200, 90, 10)]  # 4.2 s of data
+        self.assertNotIn('5', best_efforts(self.samples(*rows)).get('power', {}))

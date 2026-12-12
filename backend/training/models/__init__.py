@@ -86,6 +86,8 @@ class Activity(models.Model):
     # Strava sport type (Ride, VirtualRide, Run, WeightTraining, ...). Older
     # rows only ever held rides.
     sport_type=models.CharField(max_length=32,default='Ride')
+    is_indoor = models.BooleanField(null=True, blank=True)
+    is_race = models.BooleanField(default=False)
     elevation_m=models.FloatField(null=True,blank=True)
     max_hr=models.FloatField(null=True,blank=True)
     relative_effort=models.PositiveIntegerField(null=True,blank=True)

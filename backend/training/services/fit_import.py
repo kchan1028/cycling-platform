@@ -14,7 +14,7 @@ from garmin_fit_sdk import Decoder, Stream
 
 from ..models import Activity, Athlete
 from .activity_matching import nearby_ride
-from .best_efforts import MAX_POINTS, calculate_efforts
+from .best_efforts import MAX_POINTS, calculate_efforts, pause_intervals
 from .strava import calculate_training_load
 
 SPORT_TYPES = {'cycling': 'Ride', 'running': 'Run', 'walking': 'Walk', 'swimming': 'Swim', 'training': 'Workout'}
@@ -138,16 +138,8 @@ def import_activity(athlete, data, filename, force=False):
             if 0 <= second <= elapsed and (not samples or second > samples[-1][0]):
                 samples.append((second, *metrics))
         # Records a device keeps writing while the timer is stopped are not riding.
-        pauses, stopped_at = [], None
-        for timestamp, stopped in sorted(timer_events, key=lambda item: item[0]):
-            second = (timestamp - started_at).total_seconds()
-            if stopped and stopped_at is None:
-                stopped_at = second
-            elif not stopped and stopped_at is not None:
-                pauses.append((stopped_at, second))
-                stopped_at = None
-        if stopped_at is not None:
-            pauses.append((stopped_at, float('inf')))
+        pauses = pause_intervals([((timestamp - started_at).total_seconds(), stopped)
+                                  for timestamp, stopped in timer_events])
         efforts = calculate_efforts(samples, pauses)
 
     # The athlete row lock serializes concurrent uploads, so the same file sent
@@ -189,6 +181,7 @@ def _create(athlete, first, started_at, duration, distance_m, sport, filename, d
         training_load=calculate_training_load(duration, avg_power, norm_power, ftp=athlete.ftp),
         source='fit',
         sport_type=sport,
+        is_indoor=True if first.get('sub_sport') in ('indoor_cycling', 'spin', 'virtual_activity') else None,
         source_file_sha256=digest,
         best_efforts=efforts,
     )

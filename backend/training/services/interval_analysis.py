@@ -4,7 +4,7 @@ from hashlib import sha256
 from math import isfinite
 
 from .activity_matching import same_ride
-from .fit_import import FitImportError, _decode, _sport_type, _summary
+from .fit_import import TIMER_STOPS, FitImportError, _decode, _sport_type, _summary
 from .workout_structure import normalize_workout
 from .strava import get_activity_streams
 
@@ -41,7 +41,11 @@ def compare_fit(ride, workout, data):
     return comparison.results()
 
 
-def read_fit_samples(ride, data, listener):
+def read_fit_samples(ride, data, listener, timer_listener=None, end_listener=None):
+    """Calls listener(second, record) for each record in the cycling session,
+    timer_listener(second, stopped) for each timer stop or start, and
+    end_listener(second, record) for a record exactly at the session end, which
+    closes the final interval but belongs to no interval itself."""
     if ride.source_file_sha256 and sha256(data).hexdigest() != ride.source_file_sha256:
         raise FitImportError('Choose the original FIT file for this ride.')
     sessions = _summary(data)
@@ -59,11 +63,18 @@ def read_fit_samples(ride, data, listener):
             second = (timestamp - start).total_seconds()
             if 0 <= second < elapsed_seconds:
                 listener(second, record)
+            elif second == elapsed_seconds and end_listener:
+                end_listener(second, record)
+
+    def timer(event):
+        timestamp = event.get('timestamp')
+        if timer_listener and event.get('event') == 'timer' and timestamp is not None:
+            timer_listener((timestamp - start).total_seconds(), event.get('event_type') in TIMER_STOPS)
 
     # Read the validated bytes again so the session boundaries are known before
     # collecting records. Only the counters survive each decoder callback.
     try:
-        _, errors = _decode(data, record_listener=collect)
+        _, errors = _decode(data, record_listener=collect, event_listener=timer)
     except Exception as exc:
         raise FitImportError('The FIT sensor records could not be read.') from exc
     if errors:
