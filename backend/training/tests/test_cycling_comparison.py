@@ -36,7 +36,7 @@ class CyclingComparisonTests(TestCase):
 
         response = self.compare()
         self.assertEqual(response.status_code, 200)
-        first, second = response.json().values()
+        first, second = response.json()['first'], response.json()['second']
         self.assertEqual(first['days'], 1)
         self.assertEqual(first['ride_count'], 1)
         self.assertEqual(first['total_distance_km'], 20)
@@ -68,3 +68,34 @@ class CyclingComparisonTests(TestCase):
         })
         result = self.client.get('/api/performance/trends/extremes/', {'scale': 'year'})
         self.assertIsNone(result.json()['periods'])
+
+    def test_sensor_averages_exclude_missing_values_and_keep_empty_buckets(self):
+        self.ride('2023-04-01T04:00', avg_hr=150, avg_power=210)
+        self.ride('2023-04-01T07:00', sport='VirtualRide', avg_power=0, avg_cadence=90)
+        self.ride('2023-04-02T08:00', avg_hr=130, avg_cadence=0)
+        self.ride('2023-04-01T10:00', sport='Run', avg_hr=170, avg_power=350, avg_cadence=180)
+        response = self.compare(first_end='2023-04-03', second_start='2023-03-01', second_end='2023-03-04')
+        body = response.json()
+        self.assertEqual(body['sensor_interval'], 'day')
+        first = body['first']['sensors']
+        self.assertEqual(first['heart_rate']['average'], 140)
+        self.assertEqual(first['heart_rate']['rides'], 2)
+        self.assertEqual(first['power']['average'], 105)
+        self.assertEqual(first['power']['buckets'][1], {'average': 0, 'rides': 1})
+        self.assertEqual(first['cadence']['average'], 90)
+        self.assertEqual(first['cadence']['rides'], 1)
+        self.assertEqual(first['cadence']['buckets'][3], {'average': None, 'rides': 0})
+        self.assertIsNone(body['second']['sensors']['power']['average'])
+
+    def test_sensor_buckets_follow_weekly_windows_and_calendar_months(self):
+        self.ride('2023-02-01T05:00', avg_hr=140)
+        self.ride('2023-02-01T09:00', avg_hr=150)
+        by_month = self.compare(first_start='2023-01-01', first_end='2023-12-31').json()
+        self.assertEqual(by_month['sensor_interval'], 'month')
+        buckets = by_month['first']['sensors']['heart_rate']['buckets']
+        self.assertEqual(len(buckets), 12)
+        self.assertEqual(buckets[:2], [{'average': 140, 'rides': 1}, {'average': 150, 'rides': 1}])
+
+        by_week = self.compare(first_start='2023-01-25', first_end='2023-02-07').json()
+        self.assertEqual(by_week['sensor_interval'], 'week')
+        self.assertEqual(by_week['first']['sensors']['heart_rate']['buckets'], buckets[:2])

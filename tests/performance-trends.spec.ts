@@ -1,3 +1,4 @@
+// @covers frontend/src/components/CyclingSensorTrends.tsx
 // @covers frontend/src/pages/PerformanceTrends.tsx
 // @covers frontend/src/pages/performanceTrends.css
 // @covers frontend/src/utils/comparisonPeriods.ts
@@ -300,4 +301,38 @@ test('picks months, separates a shared year, and explains the busiest-period sho
  await expect(page.getByText(RANKED)).toBeVisible();
  expect(extremeQueries.at(-1)?.get('ride_type')).toBe('outdoor');
  expect(extremeQueries.at(-1)?.get('scale')).toBe('month');
+});
+
+test('compares heart rate, power and cadence with coverage and selectable trend details', async ({page}) => {
+ await stubApi(page);
+ const sensor = (average: number | null, rides: number) => ({average, rides, buckets: [{average, rides}]});
+ await page.route(COMPARE, route => route.fulfill({json: {
+  sensor_interval: 'week',
+  first: stats({sensors: {heart_rate: sensor(142, 3), power: sensor(204, 2), cadence: sensor(91, 1)}}),
+  second: stats({sensors: {heart_rate: sensor(145, 4), power: sensor(null, 0), cadence: sensor(88, 3)}}),
+ }}));
+ await page.setViewportSize({width: 320, height: 780});
+ await openTrends(page);
+ const sensors = page.getByRole('region', {name: 'Cycling sensor trends'});
+ const heartRate = sensors.getByRole('button', {name: 'Heart rate', exact: true});
+ await expect(heartRate).toHaveAttribute('aria-pressed', 'true');
+ await expect(heartRate.getByText('142 bpm')).toBeVisible();
+ await expect(heartRate.getByText('3 of 4 rides')).toBeVisible();
+
+ await sensors.getByRole('button', {name: 'Power', exact: true}).click();
+ await expect(sensors.getByRole('heading', {name: 'Power by week'})).toBeVisible();
+ await sensors.getByText('Show week values').click();
+ const table = sensors.getByRole('table');
+ await expect(table.getByText('204 W')).toBeVisible();
+ await expect(table.getByText('Nov 10 – Nov 16')).toBeVisible();
+ await expect(table.getByText('—', {exact: true})).toBeVisible();
+
+ await sensors.getByRole('button', {name: 'Cadence', exact: true}).click();
+ await expect(sensors.getByRole('heading', {name: 'Cadence by week'})).toBeVisible();
+ await expect(table.getByText('91 rpm')).toBeVisible();
+ await expect(table.getByText('88 rpm')).toBeVisible();
+ expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(320);
+
+ await page.getByRole('button', {name: 'This week vs. last'}).click();
+ await expect(sensors.getByRole('button', {name: 'Cadence', exact: true})).toHaveAttribute('aria-pressed', 'true');
 });

@@ -1,12 +1,13 @@
 import React, {useEffect, useState} from 'react';
 import {getCyclingExtremes} from '../api/trends';
-import type {ComparisonPeriod, CyclingPeriodStats, CyclingRideType, PeriodSelection} from '../api/trends';
+import type {ComparisonPeriod, CyclingPeriodStats, CyclingRideType, CyclingSensor, PeriodSelection} from '../api/trends';
 import type {Ride} from '../types/types';
 import {usePerformanceTrends} from '../hooks/usePerformanceTrends';
 import {calendarPeriod, quickPeriods} from '../utils/comparisonPeriods';
 import type {ComparisonPreset} from '../utils/comparisonPeriods';
 import {parseDateKey} from '../utils/calendarDates';
 import {formatDistance, useDistanceUnit} from '../utils/distance';
+import CyclingSensorTrends from '../components/CyclingSensorTrends';
 import './performanceTrends.css';
 
 const PRESETS: {key: ComparisonPreset; label: string}[] = [
@@ -73,6 +74,7 @@ export default function PerformanceTrends({activities}: {activities: Ride[]}) {
  const currentYear = today.getFullYear();
  const currentMonth = today.getMonth();
  const previousMonth = new Date(currentYear, currentMonth - 1, 1);
+ const [sensor, setSensor] = useState<CyclingSensor>('heart_rate');
  const [preset, setPreset] = useState<ComparisonPreset>('rolling');
  const [rideType, setRideType] = useState<CyclingRideType>('all');
  const [extremes, setExtremes] = useState<{key: string; periods?: {first: PeriodSelection; second: PeriodSelection} | null; error?: string}>();
@@ -124,7 +126,7 @@ export default function PerformanceTrends({activities}: {activities: Ride[]}) {
  ];
 
  return <section className="cycling-comparison">
-  <header><div><h1>Performance Trends</h1><p>Compare your cycling volume and power across two periods.</p></div></header>
+  <header><div><h1>Performance Trends</h1><p>Compare your cycling volume, heart rate, power, and cadence across two periods.</p></div></header>
   <div className="comparison-controls">
    <div className="calendar-controls" role="group" aria-label="Comparison preset">
     {PRESETS.map(option => (
@@ -176,6 +178,7 @@ export default function PerformanceTrends({activities}: {activities: Ride[]}) {
      ? 'No cycling rides recorded in either period.'
      : `No cycling rides recorded in ${!stats.first.ride_count ? first.label : second.label}.`}
    </p>}
+   <CyclingSensorTrends stats={stats} first={first} second={second} sensor={sensor} onSensorChange={setSensor}/>
    <div className="comparison-table-wrap">
     <table className="comparison-table">
      <caption>Cycling comparison</caption>
