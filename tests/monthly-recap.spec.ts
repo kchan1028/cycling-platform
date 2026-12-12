@@ -28,6 +28,7 @@ const november = {
   {seconds: 300, watts: 312, previous_watts: 300, ride_id: 33, ride_name: 'Hill repeats', ride_date: '2026-11-14'},
  ],
  has_earlier_power: true,
+ unanalyzed_rides: 0,
  fitness: {start: 42.4, end: 48.2},
 };
 const december = {...november, month: '2026-12', start: '2026-12-01', end: '2026-12-16', complete: false, rides: 5, hours: 7,
@@ -209,4 +210,13 @@ test.describe('in a locale that puts the year first', () => {
   await expect(page.getByRole('heading', {level: 1})).toContainText('11월');
   await expect(page.getByRole('heading', {level: 1})).not.toContainText('2026');
  });
+});
+
+test('rides not yet analysed for power keep bests out of the shared text', async ({page}) => {
+ await stub(page, {'2026-11': {...november, unanalyzed_rides: 3}});
+ await page.goto(baseURL + '/performance/recap?month=2026-11');
+ const bests = page.getByRole('region', {name: 'New power bests'});
+ await expect(bests.getByText(/3 Strava rides haven’t been analysed for power yet, so these may change/)).toBeVisible();
+ await expect(bests.getByRole('link', {name: 'Open Performance Trends'})).toHaveAttribute('href', '/performance/trends');
+ await expect(page.locator('.recap-text')).not.toContainText('New power bests');
 });

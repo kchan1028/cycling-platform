@@ -97,3 +97,10 @@ class MonthlyRecapTests(TestCase):
         self.ride(datetime(2026, 11, 14, 16, tzinfo=dt_timezone.utc), best_efforts=efforts(**{'300': 300.4, '1200': 271.2}))
         bests = self.client.get(URL + '?month=2026-11').json()['new_bests']
         self.assertEqual([(b['seconds'], b['watts'], b['previous_watts']) for b in bests], [(1200, 271, 270)])
+
+    def test_strava_rides_not_yet_analysed_are_counted(self, _now):
+        self.ride(datetime(2026, 6, 1, 16, tzinfo=dt_timezone.utc), source='strava', strava_id=71)
+        self.ride(datetime(2026, 11, 14, 16, tzinfo=dt_timezone.utc), source='strava', strava_id=72, best_efforts=efforts(**{'300': 280}))
+        self.ride(datetime(2026, 11, 15, 16, tzinfo=dt_timezone.utc), source='strava', strava_id=73)
+        self.ride(datetime(2026, 11, 16, 16, tzinfo=dt_timezone.utc), source='fit')  # uploads are analysed on import
+        self.assertEqual(self.client.get(URL + '?month=2026-11').json()['unanalyzed_rides'], 2)

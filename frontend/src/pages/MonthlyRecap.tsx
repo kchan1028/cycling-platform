@@ -30,7 +30,8 @@ export function recapTitle(recap: MonthlyRecap) {
 
 export function recapText(recap: MonthlyRecap, unit: 'km' | 'mi') {
  const parts = [`${monthName(recap.month)}${recap.complete ? '' : ' so far'} on the bike: ${hours(recap.hours)}, ${recap.rides} ride${recap.rides === 1 ? '' : 's'}, ${formatDistance(recap.distance_km, unit, 0)}.`];
- if (recap.new_bests.length && recap.has_earlier_power) {
+ // Only claimed when every ride has been analysed, so a shared record is a real one.
+ if (recap.new_bests.length && recap.has_earlier_power && !recap.unanalyzed_rides) {
   parts.push(`New power bests: ${recap.new_bests.map(best => `${DURATION_LABEL[best.seconds]} ${best.watts} W`).join(', ')}.`);
  }
  if (recap.biggest_ride) parts.push(`Biggest ride: ${recap.biggest_ride.name}, ${hours(recap.biggest_ride.hours)}.`);
@@ -104,6 +105,8 @@ export default function MonthlyRecapPage() {
 
    <section className="recap-panel" aria-labelledby="recap-bests">
     <h2 id="recap-bests">{recap.has_earlier_power ? 'New power bests' : 'Power marks'}</h2>
+    {recap.unanalyzed_rides > 0 && <p className="recap-pending">{recap.unanalyzed_rides} Strava ride{recap.unanalyzed_rides === 1 ? ' hasn’t' : 's haven’t'} been
+     analysed for power yet, so these may change. <Link to="/performance/trends">Open Performance Trends</Link> to analyse {recap.unanalyzed_rides === 1 ? 'it' : 'them'}.</p>}
     {recap.new_bests.length === 0 ? <p>No new power bests this month. Bests count rides with power from Strava or FIT files.</p> : <>
      {!recap.has_earlier_power && <p>Your first month with power: these set the marks to beat.</p>}
      <ul className="recap-bests">{recap.new_bests.map(best => <li key={best.seconds}>

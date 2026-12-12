@@ -97,6 +97,7 @@ export interface MonthlyRecap {
  biggest_ride: {id: number; name: string; date: string; hours: number; distance_km: number | null} | null;
  new_bests: {seconds: number; watts: number; previous_watts: number | null; ride_id: number; ride_name: string; ride_date: string}[];
  has_earlier_power: boolean;
+ unanalyzed_rides: number;
  fitness: {start: number; end: number} | null;
 }
 // One calendar month (YYYY-MM) in the rider's time zone; without a month, this month so far.

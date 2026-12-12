@@ -60,8 +60,12 @@ def monthly_recap(athlete, start, today, zone):
     previous_seconds = sum(rides.filter(started_at__gte=previous_first, started_at__lt=month_first)
                            .values_list('duration_seconds', flat=True))
 
+    # Strava rides not yet analysed for power have no stored efforts; they're counted so
+    # the page can say bests may change, rather than present a lower effort as a record.
     best = summarize_efforts(month, zone, False)['records']['power']
     before = summarize_efforts(earlier, zone, False)['records']['power']
+    unanalyzed = sum(1 for ride in month + earlier
+                     if ride['best_efforts'] is None and ride['source'] == 'strava' and ride['strava_id'])
     new_bests = [{'seconds': seconds, 'watts': round(best[seconds]['value']),
                   'previous_watts': round(before[seconds]['value']) if seconds in before else None,
                   'ride_id': best[seconds]['ride_id'], 'ride_name': best[seconds]['ride_name'],
@@ -85,5 +89,6 @@ def monthly_recap(athlete, start, today, zone):
         'new_bests': new_bests,
         # Without earlier power, every best this month is a first mark, not a new best.
         'has_earlier_power': bool(before),
+        'unanalyzed_rides': unanalyzed,
         'fitness': _fitness(athlete, start, last_day, zone),
     }
