@@ -78,22 +78,22 @@ def athlete_state(athlete, week_start):
 
 
 # Inputs that describe only the week they were given for. A week not yet
-# generated starts with these unset; standing choices (riding and blocked
-# days, long-ride day, strength) carry over.
+# generated starts with these unset.
 ONE_WEEK = {'focus': 'auto', 'hours': None}
+# Choices that carry from week to week, kept on the athlete profile.
+STANDING = ('ride_days', 'rest_days', 'long_day', 'strength_per_week')
 
 
 def week_preferences(athlete, week):
-    """A generated week's own inputs, else the latest standing choices."""
+    """A week's own inputs (or ONE_WEEK) with the rider's current standing choices."""
     own = (week.analysis or {}).get('preferences') if week else None
-    return own or {**last_preferences(athlete), **ONE_WEEK}
+    # Standing choices come only from the profile, never from an older week.
+    one_week = {key: value for key, value in (own or ONE_WEEK).items() if key not in STANDING}
+    return {**one_week, **athlete.plan_preferences}
 
 
-def last_preferences(athlete):
-    # The most recently generated week holds the rider's latest standing choices
-    # (rebuilding an earlier week can change them after a later week exists).
-    week = athlete.training_weeks.order_by('-updated_at', '-week_start').first()
-    return (week.analysis.get('preferences') if week else None) or {}
+def standing_choices(prefs):
+    return {key: prefs[key] for key in STANDING if key in prefs}
 
 
 # ------------------------------------------------------------ generation
@@ -135,8 +135,20 @@ def _own_schedule(manual):
 
 
 def generate(athlete, week_start, prefs=None, review=None, save=True):
+    with transaction.atomic():
+        # The athlete row stays locked from reading the standing choices to
+        # saving the week, so a profile edit can't land between the two.
+        athlete.plan_preferences = Athlete.objects.select_for_update().get(pk=athlete.pk).plan_preferences
+        return _generate(athlete, week_start, prefs, review, save)
+
+
+def _generate(athlete, week_start, prefs, review, save):
     existing = athlete.training_weeks.filter(week_start=week_start).first()
-    prefs = week_preferences(athlete, existing) if prefs is None else prefs
+    # Standing choices the inputs leave out (plan_week sends no long-ride day)
+    # come from the profile, so the plan is built with them. Only choices the
+    # caller gave are saved back to the profile.
+    given = {} if prefs is None else standing_choices(prefs)
+    prefs = week_preferences(athlete, existing) if prefs is None else {**athlete.plan_preferences, **prefs}
     manual = list(manual_workouts(athlete, week_start))
     fixed, fixed_hard = _fixed_rides(manual)
     done_minutes, done_days = 0, set()
@@ -170,7 +182,8 @@ def generate(athlete, week_start, prefs=None, review=None, save=True):
     plan.done_minutes, plan.done_days = done_minutes, done_days
     if review:
         plan = planner.apply_review(plan, review)
-    week = save_plan(athlete, plan, prefs, reviewed=bool(review), review_note=(review or {}).get('note', '')) if save else None
+    week = save_plan(athlete, plan, prefs, reviewed=bool(review), review_note=(review or {}).get('note', ''),
+                     standing=given) if save else None
     return plan, week
 
 
@@ -221,11 +234,16 @@ def _plan_json(session, edited=False):
                     'guidance': session.guidance, 'params': session.params, 'hard': session.hard, 'edited': edited})
 
 
-def save_plan(athlete, plan, prefs, reviewed=False, review_note=''):
+def save_plan(athlete, plan, prefs, reviewed=False, review_note='', standing=None):
     with transaction.atomic():
         # Athlete row first, before the week: the lock order every path uses
         # (the generate endpoint and Garmin exchanges), so none can deadlock.
-        type(athlete).objects.select_for_update().filter(pk=athlete.pk).first()
+        locked = type(athlete).objects.select_for_update().filter(pk=athlete.pk).first()
+        # Choices given for this week become the standing ones for the next.
+        standing = {**locked.plan_preferences, **(standing or {})}
+        if standing != locked.plan_preferences:
+            type(athlete).objects.filter(pk=athlete.pk).update(plan_preferences=standing)
+        athlete.plan_preferences = standing
         week, _ = TrainingWeek.objects.update_or_create(
             athlete=athlete, week_start=plan.week_start,
             defaults={'objective': plan.objective, 'analysis': analysis_json(plan, prefs, review_note),
