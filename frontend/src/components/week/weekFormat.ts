@@ -85,7 +85,7 @@ export function raceNote(weeks: number | null, focus: PlanFocus = 'auto') {
   ? `your race date puts this week in the ${block} block. A needed recovery or rebuilding week still comes first; the plan shows which it used.`
   : focus === 'easy'
    ? `the ${block} block, but you picked an easy week, so this week is easy.`
-   : `the ${block} block, though the focus you picked sets this week unless race week or a needed recovery week comes first.`);
+   : `the ${block} block, though the focus you picked sets this week unless race week, a needed recovery or rebuilding week, or too little recent riding comes first.`);
  // Full plans usually run 12+ weeks; shorter ones skip the early blocks.
  return weeks < 12 ? `${lead} That's shorter than a full 12-week build, so the early blocks are shortened or skipped.` : lead;
 }
