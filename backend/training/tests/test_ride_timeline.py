@@ -32,6 +32,13 @@ class RideTimelineTests(TestCase):
         self.assertEqual(timeline['series']['elevation'][10]['average'], -5)
         self.assertEqual(timeline['intervals'], [])
 
+    def test_fit_reading_at_the_session_end_closes_the_final_effort(self):
+        # recording() ends the session at 100 s elapsed.
+        data = recording(*[(second, {'power': 200}) for second in range(40, 101)])
+        result = self.client.post(self.url, {'file': SimpleUploadedFile('full.fit', data)})
+        self.assertEqual(result.status_code, 200, result.content)
+        self.assertEqual(result.json()['best_efforts']['power']['60']['value'], 200)
+
     def test_fit_timer_pause_splits_best_efforts(self):
         data = recording(*[(second, {'power': 300}) for second in range(0, 21)], timer_stops=(10,), timer_starts=(12,))
         result = self.client.post(self.url, {'file': SimpleUploadedFile('paused.fit', data)})

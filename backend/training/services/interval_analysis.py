@@ -41,9 +41,11 @@ def compare_fit(ride, workout, data):
     return comparison.results()
 
 
-def read_fit_samples(ride, data, listener, timer_listener=None):
-    """Calls listener(second, record) for each record in the cycling session, and
-    timer_listener(second, stopped) for each timer stop or start, if given."""
+def read_fit_samples(ride, data, listener, timer_listener=None, end_listener=None):
+    """Calls listener(second, record) for each record in the cycling session,
+    timer_listener(second, stopped) for each timer stop or start, and
+    end_listener(second, record) for a record exactly at the session end, which
+    closes the final interval but belongs to no interval itself."""
     if ride.source_file_sha256 and sha256(data).hexdigest() != ride.source_file_sha256:
         raise FitImportError('Choose the original FIT file for this ride.')
     sessions = _summary(data)
@@ -61,6 +63,8 @@ def read_fit_samples(ride, data, listener, timer_listener=None):
             second = (timestamp - start).total_seconds()
             if 0 <= second < elapsed_seconds:
                 listener(second, record)
+            elif second == elapsed_seconds and end_listener:
+                end_listener(second, record)
 
     def timer(event):
         timestamp = event.get('timestamp')
