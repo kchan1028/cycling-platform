@@ -238,6 +238,9 @@ class AccountTests(TestCase):
         self.assertEqual(fill('Asia/Tokyo').json()['timezone'], 'Asia/Tokyo')
         self.assertEqual(fill('America/Denver').json()['timezone'], 'Asia/Tokyo')    # a stored zone is never overwritten
         self.assertEqual(fill('Not/AZone').status_code, 400)
+        zones = self.client.get('/api/account/timezones/').json()
+        self.assertIn('America/Los_Angeles', zones)
+        self.assertEqual(zones, sorted(zones))
 
     def test_challenge_registration_and_leaderboard(self):
         from datetime import timedelta

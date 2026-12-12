@@ -75,6 +75,12 @@ def export_data(request):
     return response
 
 
+@api_view(['GET'])
+def timezones(request):
+    """Every zone Profile can save: the same list the server validates against."""
+    return Response(sorted(available_timezones()))
+
+
 @api_view(['POST'])
 def default_timezone(request):
     """Sets the rider's time zone from their browser only while none is stored,

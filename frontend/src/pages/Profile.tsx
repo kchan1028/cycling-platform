@@ -17,6 +17,7 @@ export default function Profile({onSaved, onActivities}: {onSaved: (athlete: Ath
  const [message, setMessage] = useState('');
  const [busy, setBusy] = useState(false);
  const [loading, setLoading] = useState(true);
+ const [zones, setZones] = useState<string[]>([]);
 
  async function load() {
   setLoading(true);
@@ -29,6 +30,8 @@ export default function Profile({onSaved, onActivities}: {onSaved: (athlete: Ath
    ]);
    if (!profiles.length) throw new Error('Your athlete profile could not be loaded.');
    setProfile(profiles[0]);
+   // The picker lists only zones the server accepts; until they load it shows the current one.
+   timeZoneOptions(profiles[0].timezone || '').then(setZones).catch(() => setZones([profiles[0].timezone || browserTimeZone()]));
    setAccount(session.user);
    setConnection(strava);
   } catch (err) { setError(err.message); }
@@ -77,7 +80,8 @@ export default function Profile({onSaved, onActivities}: {onSaved: (athlete: Ath
    primary_goal: String(fields.get('primary_goal') || '').trim(),
    a_race_date: fields.get('a_race_date') || null,
    home_location: String(fields.get('home_location') || '').trim(),
-   timezone: String(fields.get('timezone') || ''),
+   // Only once the picker is shown, so saving early never clears a stored zone.
+   ...(fields.has('timezone') ? {timezone: String(fields.get('timezone'))} : {}),
   };
   try {
    const updated = await apiFetch(API_BASE + '/athletes/' + profile.id + '/', {
@@ -115,9 +119,11 @@ export default function Profile({onSaved, onActivities}: {onSaved: (athlete: Ath
       <label>Target race date (optional)<input name="a_race_date" type="date" defaultValue={profile.a_race_date || ''} /></label>
       <label>Home location (optional)<input name="home_location" defaultValue={profile.home_location || ''} maxLength={120} placeholder="e.g. Denver, CO" /></label>
       <label>Time zone
-       <select name="timezone" defaultValue={profile.timezone || browserTimeZone()}>
-        {timeZoneOptions(profile.timezone || '').map(zone => <option key={zone} value={zone}>{zone.replace(/_/g, ' ')}</option>)}
-       </select>
+       {zones.length === 0 ? <span>Loading time zones…</span> : (
+        <select name="timezone" defaultValue={profile.timezone || browserTimeZone()}>
+         {zones.map(zone => <option key={zone} value={zone}>{zone.replace(/_/g, ' ')}</option>)}
+        </select>
+       )}
        <small>Sets when a day starts and ends for you, e.g. for challenges.</small>
       </label>
       <label className="profile-confirm"><input name="performance_data_confirmed" type="checkbox" defaultChecked={profile.performance_data_confirmed} />I confirm my FTP and weight reflect my current performance.</label>

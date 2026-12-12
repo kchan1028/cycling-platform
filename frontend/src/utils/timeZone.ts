@@ -3,10 +3,11 @@ import {apiFetch, API_BASE} from '../api';
 // The browser's IANA time zone, e.g. "America/Los_Angeles".
 export const browserTimeZone = () => Intl.DateTimeFormat().resolvedOptions().timeZone;
 
-// Every zone the browser knows, for the Profile picker; falls back to just the browser's own.
-export function timeZoneOptions(current: string): string[] {
- const all: string[] = typeof Intl.supportedValuesOf === 'function' ? Intl.supportedValuesOf('timeZone') : [];
- return Array.from(new Set([current, browserTimeZone(), ...all].filter(Boolean))).sort();
+// Every zone Profile can save, from the server (the same list it validates against),
+// with the saved and browser zones first in line if they're somehow missing.
+export async function timeZoneOptions(current: string): Promise<string[]> {
+ const zones: string[] = await apiFetch(`${API_BASE}/account/timezones/`).then(r => r.json());
+ return Array.from(new Set([...zones, current, browserTimeZone()].filter(Boolean))).sort();
 }
 
 // Once per session: store the browser's zone if the rider has none yet. The
