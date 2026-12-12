@@ -10,7 +10,20 @@ export type PeriodSelection = {year: number; month: number};
 
 export type CyclingRideType = 'all' | 'indoor' | 'outdoor';
 
+export type CyclingSensor = 'heart_rate' | 'power' | 'cadence';
+export type SensorInterval = 'day' | 'week' | 'month';
+
+export interface SensorAverage {
+ average: number | null;
+ rides: number;
+}
+
+export interface SensorTrend extends SensorAverage {
+ buckets: SensorAverage[];
+}
+
 export interface CyclingPeriodStats {
+ sensors?: Record<CyclingSensor, SensorTrend>;
  days: number;
  ride_count: number;
  total_distance_km: number;
@@ -23,6 +36,7 @@ export interface CyclingPeriodStats {
 }
 
 export interface CyclingComparison {
+ sensor_interval?: SensorInterval;
  first: CyclingPeriodStats;
  second: CyclingPeriodStats;
 }

@@ -1,4 +1,5 @@
 from datetime import date, datetime, time, timedelta
+from math import isfinite
 
 from django.db.models import Q
 
@@ -63,8 +64,10 @@ def compute_cycling_comparison(athlete, first, second, zone, ride_type):
         Q(started_at__gte=first_start, started_at__lt=first_end) |
         Q(started_at__gte=second_start, started_at__lt=second_end)
     )
+    days = max((period[1] - period[0]).days + 1 for period in (first, second))
+    interval = 'day' if days <= 7 else 'week' if days <= 84 else 'month'
     rows = list(rides.values('started_at', 'duration_seconds', 'distance_km', 'training_load',
-                             'elevation_m', 'avg_power', 'normalized_power', 'power_bests'))
+                             'elevation_m', 'avg_power', 'normalized_power', 'avg_hr', 'avg_cadence', 'power_bests'))
 
     def summarize(period, start, end):
         selected = [ride for ride in rows if start <= ride['started_at'] < end]
@@ -85,11 +88,43 @@ def compute_cycling_comparison(athlete, first, second, zone, ride_type):
             'rides_with_power': sum(bool(ride['avg_power'] or ride['normalized_power'] or ride['power_bests']) for ride in selected),
             'best_5_min_watts': best_power('5min'),
             'best_20_min_watts': best_power('20min'),
+            'sensors': summarize_sensors(selected, period, zone, interval),
         }
 
     return {
+        'sensor_interval': interval,
         'first': summarize(first, first_start, first_end),
         'second': summarize(second, second_start, second_end),
+    }
+
+
+SENSOR_FIELDS = {'heart_rate': 'avg_hr', 'power': 'avg_power', 'cadence': 'avg_cadence'}
+
+
+def summarize_sensors(rides, period, zone, interval):
+    first_day, last_day = period
+
+    def bucket_index(day):
+        if interval == 'month':
+            return (day.year - first_day.year) * 12 + day.month - first_day.month
+        return (day - first_day).days // (7 if interval == 'week' else 1)
+
+    def average(values):
+        return {'average': round(sum(values) / len(values), 1) if values else None, 'rides': len(values)}
+
+    buckets = [{sensor: [] for sensor in SENSOR_FIELDS} for _ in range(bucket_index(last_day) + 1)]
+    totals = {sensor: [] for sensor in SENSOR_FIELDS}
+    for ride in rides:
+        bucket = buckets[bucket_index(ride['started_at'].astimezone(zone).date())]
+        for sensor, field in SENSOR_FIELDS.items():
+            value = ride[field]
+            if value is not None and isfinite(value) and (value > 0 or sensor == 'power' and value == 0):
+                bucket[sensor].append(value)
+                totals[sensor].append(value)
+
+    return {
+        sensor: {**average(values), 'buckets': [average(bucket[sensor]) for bucket in buckets]}
+        for sensor, values in totals.items()
     }
 
 

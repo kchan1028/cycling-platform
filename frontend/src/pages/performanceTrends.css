@@ -63,3 +63,75 @@
 }
 .comparison-shortcut small { color: #bec8d8; }
 .comparison-shortcut button:disabled { opacity: .55; }
+
+.sensor-trends {
+ --first-period: #9cff78;
+ --second-period: #8ecbff;
+ margin: 20px 0;
+ padding: clamp(12px, 3vw, 22px);
+ border: 1px solid #283448;
+ border-radius: 14px;
+ background: #121823;
+}
+.sensor-trends h2 { margin: 0 0 12px; font-size: 20px; }
+.sensor-trends h3 { margin: 20px 0 10px; font-size: 16px; }
+.sensor-trends .sensor-first { --period-color: var(--first-period); }
+.sensor-trends .sensor-second { --period-color: var(--second-period); }
+.sensor-legend { display: flex; gap: 8px 18px; flex-wrap: wrap; margin-bottom: 12px; color: #e1e9f5; font-size: 13px; }
+.sensor-legend span::before {
+ content: '';
+ display: inline-block;
+ width: 9px;
+ height: 9px;
+ margin-right: 6px;
+ border-radius: 2px;
+ background: var(--period-color);
+}
+.sensor-options { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
+.sensor-options button {
+ display: grid;
+ grid-template-columns: 1fr 1fr;
+ gap: 8px;
+ padding: 10px;
+ text-align: left;
+ background: #171e2c;
+ border: 1px solid #303d50;
+ color: #f5f7fb;
+ cursor: pointer;
+}
+.sensor-options button[aria-pressed=true] { border-color: #8ecbff; background: #202b3a; }
+.sensor-options button > span:first-child { grid-column: 1 / -1; }
+.sensor-options strong { display: block; color: var(--period-color); font-size: 16px; }
+.sensor-options small, .sensor-values td small { display: block; color: #bec8d8; font-size: 12px; font-weight: 400; }
+.sensor-chart { display: flex; min-width: 0; gap: 6px; }
+.sensor-axis {
+ display: flex;
+ flex: none;
+ flex-direction: column;
+ justify-content: space-between;
+ height: 110px;
+ padding: 0 1px;
+ font-size: 11px;
+ text-align: right;
+ color: #bec8d8;
+}
+.sensor-bars { display: flex; flex: 1; min-width: 0; gap: 4px; }
+.sensor-bin { flex: 1; min-width: 0; text-align: center; color: #bec8d8; }
+.sensor-bin-bars {
+ display: flex;
+ justify-content: center;
+ gap: 2px;
+ height: 110px;
+ border-block: 1px solid #303d50;
+}
+.sensor-bin-bars div { display: flex; align-items: flex-end; width: min(34%, 24px); }
+.sensor-bin-bars span { width: 100%; border-radius: 3px 3px 0 0; background: var(--period-color); }
+.sensor-bin small { font-size: 10px; }
+.sensor-values { margin-top: 10px; }
+.sensor-values summary { cursor: pointer; padding: 6px 0; color: #b5ddff; }
+.sensor-values td strong { display: block; }
+@media (max-width: 700px) {
+ .sensor-options { grid-template-columns: 1fr; }
+ .sensor-options button { grid-template-columns: 1fr 1fr 1fr; align-items: center; }
+ .sensor-options button > span:first-child { grid-column: auto; }
+}

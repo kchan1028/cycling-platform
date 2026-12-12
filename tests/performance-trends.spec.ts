@@ -1,3 +1,4 @@
+// @covers frontend/src/components/CyclingSensorTrends.tsx
 // @covers frontend/src/pages/PerformanceTrends.tsx
 // @covers frontend/src/pages/performanceTrends.css
 // @covers frontend/src/utils/comparisonPeriods.ts
@@ -300,4 +301,176 @@ test('picks months, separates a shared year, and explains the busiest-period sho
  await expect(page.getByText(RANKED)).toBeVisible();
  expect(extremeQueries.at(-1)?.get('ride_type')).toBe('outdoor');
  expect(extremeQueries.at(-1)?.get('scale')).toBe('month');
+});
+
+test('compares heart rate, power and cadence with coverage and selectable trend details @smoke', async ({page}) => {
+ await stubApi(page);
+ const sensor = (average: number | null, rides: number) => ({average, rides, buckets: [{average, rides}]});
+ await page.route(COMPARE, route => route.fulfill({json: {
+  sensor_interval: 'week',
+  first: stats({sensors: {heart_rate: sensor(142, 3), power: sensor(204, 2), cadence: sensor(91, 1)}}),
+  second: stats({sensors: {heart_rate: sensor(145, 4), power: sensor(null, 0), cadence: sensor(88, 3)}}),
+ }}));
+ await page.setViewportSize({width: 320, height: 780});
+ await openTrends(page);
+ const sensors = page.getByRole('region', {name: 'Cycling sensor trends'});
+ const heartRate = sensors.getByRole('button', {name: 'Heart rate', exact: true});
+ await expect(heartRate).toHaveAttribute('aria-pressed', 'true');
+ await expect(heartRate.getByText('142 bpm')).toBeVisible();
+ await expect(heartRate.getByText('3 of 4 rides')).toBeVisible();
+
+ await sensors.getByRole('button', {name: 'Power', exact: true}).click();
+ await expect(sensors.getByRole('heading', {name: 'Power by week'})).toBeVisible();
+ await sensors.getByText('Show week values').click();
+ const table = sensors.getByRole('table');
+ await expect(table.getByText('204 W')).toBeVisible();
+ await expect(table.getByText('Nov 10 – Nov 16')).toBeVisible();
+ await expect(table.getByText('—', {exact: true})).toBeVisible();
+
+ await sensors.getByRole('button', {name: 'Cadence', exact: true}).click();
+ await expect(sensors.getByRole('heading', {name: 'Cadence by week'})).toBeVisible();
+ await expect(table.getByText('91 rpm')).toBeVisible();
+ await expect(table.getByText('88 rpm')).toBeVisible();
+ expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(320);
+
+ await page.getByRole('button', {name: 'This week vs. last'}).click();
+ await expect(sensors.getByRole('button', {name: 'Cadence', exact: true})).toHaveAttribute('aria-pressed', 'true');
+});
+
+test('says when neither period has sensor samples, and keeps averages hidden until the interval arrives @smoke', async ({page}) => {
+ await stubApi(page);
+ const sample = (average: number, rides: number) => ({average, rides, buckets: [{average, rides}]});
+ await page.route(COMPARE, route => {
+  const week = new URL(route.request().url()).searchParams.get('first_start') === '2026-12-07';
+  if (!week) {
+   return route.fulfill({json: {first: stats(), second: stats()}});
+  }
+  return route.fulfill({json: {
+   first: stats({sensors: {heart_rate: sample(150, 2), power: sample(200, 1), cadence: sample(90, 1)}}),
+   second: stats({sensors: {heart_rate: sample(140, 1), power: sample(180, 1), cadence: sample(85, 1)}}),
+  }});
+ });
+ await openTrends(page);
+ await expect(page.getByText('Compare your cycling volume, heart rate, power, and cadence across two periods.')).toBeVisible();
+ const sensors = page.getByRole('region', {name: 'Cycling sensor trends'});
+ const heartRate = sensors.getByRole('button', {name: 'Heart rate', exact: true});
+ await expect(sensors.locator('.sensor-legend')).toContainText('Last 30 days');
+ await expect(sensors.locator('.sensor-legend')).toContainText('Previous 30 days');
+ await expect(heartRate).toHaveAttribute('aria-pressed', 'true');
+ await expect(heartRate.getByText('—', {exact: true})).toHaveCount(2);
+ await expect(heartRate.getByText('0 of 4 rides')).toHaveCount(2);
+ await expect(sensors.getByRole('heading', {name: 'Heart rate', exact: true})).toBeVisible();
+ await expect(sensors.getByText('No heart rate data in either period.')).toBeVisible();
+ await expect(sensors.locator('.sensor-chart')).toHaveCount(0);
+ await expect(sensors.getByText('Each ride with a recorded average counts once. Power can include estimates from the source. Time in zones requires sensor samples.')).toBeVisible();
+
+ await sensors.getByRole('button', {name: 'Power', exact: true}).click();
+ await expect(sensors.getByText('No power data in either period.')).toBeVisible();
+ await page.getByRole('button', {name: 'This week vs. last'}).click();
+ await expect(heartRate.getByText('150 bpm')).toBeVisible();
+ await expect(heartRate.getByText('140 bpm')).toBeVisible();
+ await expect(sensors.getByRole('button', {name: 'Power', exact: true})).toHaveAttribute('aria-pressed', 'true');
+ await expect(sensors.getByRole('heading', {name: 'Power', exact: true})).toBeVisible();
+ await expect(sensors.getByText('No power data in either period.')).toBeVisible();
+ await expect(sensors.locator('.sensor-chart')).toHaveCount(0);
+});
+
+test('labels each day and month, draws zero power, and leaves a missing average blank', async ({page}) => {
+ await stubApi(page);
+ const point = (average: number | null, rides: number) => ({average, rides});
+ const day = {
+  sensor_interval: 'day',
+  first: stats({sensors: {
+   heart_rate: {average: 148.26, rides: 2, buckets: [point(148.26, 1), point(null, 0), point(140, 1)]},
+   power: {average: 0, rides: 1, buckets: [point(0, 1), point(null, 0)]},
+   cadence: {average: null, rides: 0, buckets: [point(null, 0)]},
+  }}),
+  second: stats({sensors: {
+   heart_rate: {average: 130, rides: 2, buckets: [point(130, 2)]},
+   power: {average: null, rides: 0, buckets: []},
+   cadence: {average: 88.5, rides: 1, buckets: [point(88.5, 1)]},
+  }}),
+ };
+ const monthPoint = (average: number) => point(average, 4);
+ const month = {
+  sensor_interval: 'month',
+  first: stats({sensors: {
+   heart_rate: {average: 151, rides: 4, buckets: [monthPoint(151), point(null, 0)]},
+   power: {average: 200, rides: 4, buckets: [monthPoint(200), point(null, 0)]},
+   cadence: {average: 90, rides: 4, buckets: [monthPoint(90), point(null, 0)]},
+  }}),
+  second: stats({ride_count: 3, sensors: {
+   heart_rate: {average: 149, rides: 3, buckets: [point(149, 3), point(null, 0)]},
+   power: {average: 190, rides: 3, buckets: [point(190, 3), point(null, 0)]},
+   cadence: {average: 85, rides: 3, buckets: [point(85, 3), point(null, 0)]},
+  }}),
+ };
+ await page.route(COMPARE, route => {
+  const start = new URL(route.request().url()).searchParams.get('first_start');
+  return route.fulfill({json: start === '2026-12-01' ? month : day});
+ });
+ await openTrends(page);
+ const sensors = page.getByRole('region', {name: 'Cycling sensor trends'});
+ const heartRate = sensors.getByRole('button', {name: 'Heart rate', exact: true});
+ await expect(heartRate.getByText('148.3 bpm')).toBeVisible();
+ await expect(heartRate.getByText('130 bpm')).toBeVisible();
+ await expect(sensors.getByRole('button', {name: 'Cadence', exact: true}).getByText('88.5 rpm')).toBeVisible();
+ await expect(sensors.getByRole('heading', {name: 'Heart rate by day'})).toBeVisible();
+ await expect(sensors.locator('.sensor-axis span')).toHaveText(['150 bpm', '0']);
+ await expect(sensors.locator('.sensor-bin small')).toHaveText(['1', '2', '3']);
+ const heartBars = sensors.locator('.sensor-bin').first().locator('.sensor-bin-bars > div');
+ await expect(heartBars).toHaveCount(2);
+ const firstHeight = await heartBars.nth(0).locator('span').evaluate(node => Number.parseFloat(node.style.height));
+ const secondHeight = await heartBars.nth(1).locator('span').evaluate(node => Number.parseFloat(node.style.height));
+ expect(firstHeight).toBeCloseTo(148.26 / 150 * 100, 3);
+ expect(secondHeight).toBeCloseTo(130 / 150 * 100, 3);
+ await expect(sensors.locator('.sensor-bin').nth(1).locator('span')).toHaveCount(0);
+
+ await sensors.getByText('Show day values').click();
+ const table = sensors.getByRole('table');
+ const dayRow = (name: string) => table.getByRole('row').filter({has: page.getByRole('rowheader', {name, exact: true})});
+ await expect(table.getByRole('columnheader', {name: 'Day', exact: true})).toBeVisible();
+ await expect(dayRow('1').getByRole('cell').nth(0)).toContainText('Nov 10');
+ await expect(dayRow('1').getByRole('cell').nth(0)).toContainText('148.3 bpm');
+ await expect(dayRow('1').getByRole('cell').nth(0)).toContainText('1 ride');
+ await expect(dayRow('1').getByRole('cell').nth(1)).toContainText('Oct 11');
+ await expect(dayRow('1').getByRole('cell').nth(1)).toContainText('2 rides');
+ await expect(dayRow('2').getByRole('cell').nth(1)).toContainText('Oct 12');
+ await expect(dayRow('2').getByRole('cell').nth(1)).toContainText('—');
+ await expect(dayRow('3').getByRole('cell').nth(0)).toContainText('Nov 12');
+ await expect(dayRow('3').getByRole('cell').nth(0)).toContainText('140 bpm');
+
+ const power = sensors.getByRole('button', {name: 'Power', exact: true});
+ await power.click();
+ await expect(power.getByText('0 W', {exact: true})).toBeVisible();
+ await expect(power.getByText('—', {exact: true})).toBeVisible();
+ await expect(power.getByText('0 of 4 rides')).toBeVisible();
+ await expect(sensors.getByRole('heading', {name: 'Power by day'})).toBeVisible();
+ await expect(sensors.locator('.sensor-axis span')).toHaveText(['10 W', '0']);
+ const powerBars = sensors.locator('.sensor-bin').first().locator('.sensor-bin-bars > div');
+ await expect(powerBars.nth(0).locator('span')).toHaveAttribute('style', /height:\s*0%/);
+ await expect(powerBars.nth(1).locator('span')).toHaveCount(0);
+ await expect(dayRow('1').getByRole('cell').nth(0)).toContainText('0 W');
+ await expect(dayRow('1').getByRole('cell').nth(0)).toContainText('1 ride');
+
+ await page.getByRole('button', {name: 'This month vs. last'}).click();
+ await expect(power).toHaveAttribute('aria-pressed', 'true');
+ await expect(sensors.getByRole('heading', {name: 'Power by month'})).toBeVisible();
+ await heartRate.click();
+ await expect(sensors.getByRole('heading', {name: 'Heart rate by month'})).toBeVisible();
+ await expect(sensors.locator('.sensor-axis span')).toHaveText(['160 bpm', '0']);
+ await sensors.getByText('Show month values').click();
+ const months = sensors.getByRole('table');
+ await expect(months.getByRole('columnheader', {name: 'Month', exact: true})).toBeVisible();
+ const firstMonth = months.getByRole('row').filter({has: page.getByRole('rowheader', {name: '1', exact: true})});
+ const overflow = months.getByRole('row').filter({has: page.getByRole('rowheader', {name: '2', exact: true})});
+ await expect(firstMonth.getByRole('cell').nth(0)).toContainText('Dec 1 – Dec 9');
+ await expect(firstMonth.getByRole('cell').nth(0)).toContainText('151 bpm');
+ await expect(firstMonth.getByRole('cell').nth(1)).toContainText('Nov 1 – Nov 9');
+ await expect(firstMonth.getByRole('cell').nth(1)).toContainText('149 bpm');
+ await expect(firstMonth.getByRole('cell').nth(1)).toContainText('3 rides');
+ await expect(overflow.getByRole('cell').nth(0)).toContainText('—');
+ await expect(overflow.getByRole('cell').nth(0)).not.toContainText('Jan');
+ await expect(overflow.getByRole('cell').nth(1)).toContainText('—');
+ await expect(overflow.getByRole('cell').nth(1)).not.toContainText('Dec');
 });
