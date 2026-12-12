@@ -75,8 +75,10 @@ def check_in_detail(request, day):
     except ValueError:
         return Response({'detail': 'Use a date like 2026-12-12.'}, status=400)
     if request.method == 'DELETE':
-        # Any stored day can be deleted, however old.
-        athlete.check_ins.filter(date=when).delete()
+        # Any stored day can be deleted, however old. Under the same lock as a save,
+        # so a save that checked the version first can't bring it back.
+        with transaction.atomic():
+            Athlete.objects.select_for_update().get(pk=athlete.pk).check_ins.filter(date=when).delete()
         return Response(status=204)
 
     today = athlete_today(athlete)

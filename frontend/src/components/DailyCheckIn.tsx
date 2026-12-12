@@ -12,6 +12,12 @@ const toDraft = (saved?: CheckIn): Draft => ({
  status: saved?.status ?? 'well', note: saved?.note ?? '',
 });
 const number = (value: string) => value.trim() === '' ? null : Number(value);
+// The saved check-in in words, so the rider can compare it with their own entries.
+const describe = (entry: CheckIn) => [
+ entry.resting_hr != null && `resting HR ${entry.resting_hr}`, entry.hrv_ms != null && `HRV ${entry.hrv_ms}`,
+ entry.sleep_hours != null && `sleep ${entry.sleep_hours} h`, entry.soreness != null && `soreness ${entry.soreness}`,
+ STATUS_LABEL[entry.status].toLowerCase(), entry.note && `note "${entry.note}"`,
+].filter(Boolean).join(', ');
 
 // Today's check-in: the rider logs only what they track, and sees the last week beside it.
 export default function DailyCheckIn() {
@@ -76,13 +82,19 @@ export default function DailyCheckIn() {
    setMessage('Check-in saved.');
   } catch (error) {
    if (error instanceof ApiRequestError && error.status === 409) {
-    // Saved elsewhere meanwhile (another tab or device): show that version rather than overwrite it.
+    // Saved elsewhere meanwhile (another tab or device). The rider's entries stay in the form;
+    // the saved one is described, and saving again replaces it knowingly.
     const latest = await getCheckIns(7).catch(() => null);
-    const saved = latest?.check_ins.find(entry => entry.date === today);
-    if (latest) setHistory(latest.check_ins);
-    setDraft(toDraft(saved));
+    if (!latest) {
+     setMessage('This check-in was changed somewhere else, and the saved one could not be loaded. Try again.');
+     return;
+    }
+    const saved = latest.check_ins.find(entry => entry.date === today);
+    setHistory(latest.check_ins);
     setVersion(saved?.updated_at ?? null);
-    setMessage(error.message);
+    setMessage(saved
+     ? `This check-in was changed somewhere else. Saved: ${describe(saved)}. Your entries are kept; save again to replace it.`
+     : 'This check-in was deleted somewhere else. Your entries are kept; save again to log them.');
     return;
    }
    setMessage(error instanceof Error ? error.message : 'The check-in could not be saved.');
