@@ -1,7 +1,7 @@
 import type {Athlete} from '../types/types';
 import React, {useEffect, useState} from 'react';
 import {apiFetch, API_BASE, setCsrfToken} from '../api';
-import {browserTimeZone, timeZoneOptions} from '../utils/timeZone';
+import {browserTimeZone, ensureTimeZone, timeZoneOptions} from '../utils/timeZone';
 import {getStravaStatus} from '../api/strava';
 import EstimatedCategory from '../components/EstimatedCategory';
 import MyCoachesPanel from '../components/MyCoachesPanel';
@@ -39,7 +39,9 @@ export default function Profile({onSaved, onActivities}: {onSaved: (athlete: Ath
     getStravaStatus(),
    ]);
    if (!profiles.length) throw new Error('Your athlete profile could not be loaded.');
-   setProfile(profiles[0]);
+   // Nothing saved yet: fill it from the browser first, so the picker shows what's stored.
+   const loaded = profiles[0].timezone ? profiles[0] : {...profiles[0], timezone: (await ensureTimeZone()).timezone};
+   setProfile(loaded);
    // The picker lists only zones the server accepts; until they load it shows the current one.
    loadZones();
    setAccount(session.user);
@@ -93,7 +95,8 @@ export default function Profile({onSaved, onActivities}: {onSaved: (athlete: Ath
    // Only when the rider touched the picker, so saving other details (say from an
    // older tab) never overwrites a zone saved elsewhere. An empty zone is filled
    // from the browser automatically (ensureTimeZone).
-   ...(zoneTouched && fields.has('timezone') ? {timezone: String(fields.get('timezone'))} : {}),
+   // Still nothing saved (the browser's zone isn't one the server knows): the zone shown is saved.
+   ...((zoneTouched || !profile.timezone) && fields.has('timezone') ? {timezone: String(fields.get('timezone'))} : {}),
   };
   try {
    const updated = await apiFetch(API_BASE + '/athletes/' + profile.id + '/', {
