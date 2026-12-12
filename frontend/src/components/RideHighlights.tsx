@@ -38,6 +38,6 @@ export default function RideHighlights({highlights, onFocus}: {
    <summary>Show {more} more</summary>
    <ul className="ride-highlights">{highlights.slice(3).map(render)}</ul>
   </details>}
-  <p className="ride-zones-note">Compared with saved efforts before this ride. A near best is within 3% of your previous best.</p>
+  <p className="ride-zones-note">Compared with saved efforts before this ride. A near best is within 3% of the previous best.</p>
  </section>;
 }

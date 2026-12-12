@@ -17,17 +17,21 @@ import './rideAnalysis.css';
 import AnalysisLineChart from '../components/AnalysisLineChart';
 
 export default function RideAnalysis() {
- const {rideId = ''} = useParams();
+ // athleteId is set on a coach's read-only view of a coached athlete's ride.
+ const {rideId = '', athleteId} = useParams();
  const location = useLocation();
  const from = location.state?.from;
- const back = from === '/today' ? {path: '/today', label: 'Today'} :
+ const back = athleteId ? (from === '/coaching' ? {path: '/coaching', label: 'Coaching'} :
+   {path: `/coaching/${athleteId}`, label: 'Athlete calendar'}) :
+  from === '/today' ? {path: '/today', label: 'Today'} :
   from === '/calendar' ? {path: '/calendar', label: 'Calendar'} :
   from === POWER_CURVE_PATH ? {path: POWER_CURVE_PATH, label: '90-day power curve'} :
    {path: '/activities', label: 'Activities'};
- return <RideAnalysisPage key={rideId} rideId={rideId} back={back}/>;
+ return <RideAnalysisPage key={`${athleteId}-${rideId}`} rideId={rideId} athleteId={athleteId} back={back}/>;
 }
 
-function RideAnalysisPage({rideId, back}: {rideId: string; back: {path: string; label: string}}) {
+function RideAnalysisPage({rideId, athleteId, back}: {rideId: string; athleteId?: string; back: {path: string; label: string}}) {
+ const coachView = !!athleteId;
  const unit = useDistanceUnit();
  const [ride, setRide] = useState<Ride | null>(null);
  const [rideError, setRideError] = useState('');
@@ -42,13 +46,13 @@ function RideAnalysisPage({rideId, back}: {rideId: string; back: {path: string; 
 
  useEffect(() => {
   const controller = new AbortController();
-  getRide(rideId, controller.signal).then(data => {
+  getRide(rideId, controller.signal, athleteId).then(data => {
    if (!controller.signal.aborted) setRide(data);
   }).catch(error => {
    if (!controller.signal.aborted) setRideError(error.message);
   });
   return () => controller.abort();
- }, [rideId, attempt]);
+ }, [rideId, athleteId, attempt]);
 
  const loadTimeline = useCallback(async (source: 'strava' | File) => {
   if (timelineRequest.current) return;
@@ -57,7 +61,7 @@ function RideAnalysisPage({rideId, back}: {rideId: string; back: {path: string; 
   setPending(true);
   setTimelineError('');
   try {
-   const data = await getRideTimeline(rideId, source, controller.signal);
+   const data = await getRideTimeline(rideId, source, controller.signal, athleteId);
    if (controller.signal.aborted) return;
    setRecording({data, source: source === 'strava' ? 'Strava' : 'FIT'});
    setRange({start: 0, end: data.elapsed_seconds});
@@ -67,7 +71,7 @@ function RideAnalysisPage({rideId, back}: {rideId: string; back: {path: string; 
    if (timelineRequest.current === controller) timelineRequest.current = undefined;
    if (!controller.signal.aborted) setPending(false);
   }
- }, [rideId]);
+ }, [rideId, athleteId]);
 
  function focusTimeline(start: number, duration: number) {
   if (!recording) return;
@@ -141,6 +145,7 @@ function RideAnalysisPage({rideId, back}: {rideId: string; back: {path: string; 
      ? <RideTimeline key={recording.source} data={recording.data} range={range} setRange={setRange}/>
      : <p>No sensor samples were recorded for the timeline.</p>)}
     {!recording && !pending && fromStrava && <button type="button" className="outline" onClick={() => void loadTimeline('strava')}>Load Strava timeline</button>}
+    {coachView ? !fromStrava && <p>Only rides imported from Strava have a timeline you can open. The athlete can load a FIT file on their own ride page.</p> :
     <details className="ride-timeline-fit" open={!fromStrava && !recording}>
      <summary>Load route and timeline from a FIT file</summary>
      <form onSubmit={event => {event.preventDefault(); if (file) void loadTimeline(file);}}>
@@ -149,10 +154,10 @@ function RideAnalysisPage({rideId, back}: {rideId: string; back: {path: string; 
        onChange={event => setFile(event.target.files?.[0] ?? null)}/>
       <button type="submit" className="outline" disabled={!file || pending}>Load FIT timeline</button>
      </form>
-    </details>
+    </details>}
    </section>
 
-   {zones && <RideTimeInZones power={zones.power} heartRate={zones.heart_rate}/>}
+   {zones && <RideTimeInZones power={zones.power} heartRate={zones.heart_rate} coachView={coachView}/>}
 
    {decoupling && <section className="ride-analysis-panel" aria-labelledby="ride-decoupling">
     <h2 id="ride-decoupling">Aerobic decoupling</h2>
@@ -169,7 +174,7 @@ function RideAnalysisPage({rideId, back}: {rideId: string; back: {path: string; 
     <AnalysisLineChart lines={[{color: '#8ecbff', values: recording.data.w_prime_balance.buckets}]}
      length={recording.data.w_prime_balance.buckets.length} startLabel="Start"
      endLabel={elapsedTime(recording.data.elapsed_seconds)} unit="kJ"/>
-    <p>Uses your fitted critical power before this ride. Gaps in the power recording leave gaps in the estimate.</p>
+    <p>Uses {coachView ? 'the athlete’s' : 'your'} fitted critical power before this ride. Gaps in the power recording leave gaps in the estimate.</p>
    </section>}
 
    {recording && <section className="ride-analysis-panel" aria-labelledby="ride-best-efforts">
@@ -182,7 +187,8 @@ function RideAnalysisPage({rideId, back}: {rideId: string; back: {path: string; 
     {recording.data.workout_name && <p>{recording.data.workout_name}</p>}
     {recording.data.intervals.length > 0 ? (
      <RideIntervalResults intervals={recording.data.intervals} resultsSource={recording.source} onFocus={focusTimeline}/>
-    ) : <p>{recording.data.interval_note ?? 'Link a planned workout from the ride details to compare its intervals.'}</p>}
+    ) : <p>{recording.data.interval_note ?? (coachView ? 'No planned workout is linked to this ride.' :
+     'Link a planned workout from the ride details to compare its intervals.')}</p>}
    </section>}
 
    {!!ride.coach_feedback?.length && <section className="ride-analysis-panel" aria-labelledby="ride-page-feedback">

@@ -16,6 +16,6 @@ The proposed order starts with the rider’s week and device handoff, then bring
 | 10 | Not started | Daily check-in, coach flags, and illness or injury pauses with a graded return. | [Wellness](PRODUCT.md#coaches-can-see-how-the-rider-feels-not-only-what-they-rode) |
 | 11 | Done | Power curve comparing the last 90 days with the 90 before, with new bests linked to their rides. | [Progress](PRODUCT.md#riders-can-see-whether-they-are-getting-fitter) |
 | 12 | In progress | Ride pages show new bests, near misses, and time in power and heart-rate zones. Add comparisons with the rider’s usual rides. | [New bests](PRODUCT.md#riders-see-when-a-ride-set-a-new-best) · [Ride page](PRODUCT.md#the-ride-page-says-what-the-ride-did) |
-| 13 | Not started | Weekly hours by intensity against the plan, on This Week and Trends. | [Progress](PRODUCT.md#riders-can-see-whether-they-are-getting-fitter) |
-| 14 | Not started | Coaches open an athlete's ride page, read-only, from the roster and feedback list. | [Ride page](PRODUCT.md#the-ride-page-says-what-the-ride-did) |
+| 13 | Done | Weekly hours by intensity against the plan, on This Week and Trends. | [Progress](PRODUCT.md#riders-can-see-whether-they-are-getting-fitter) |
+| 14 | Done | Coaches open an athlete's ride page, read-only, from the roster and feedback list. | [Ride page](PRODUCT.md#the-ride-page-says-what-the-ride-did) |
 | 15 | Not started | Monthly recap the rider can share. | [Later ride-data work](PRODUCT.md#later-ride-data-work) |

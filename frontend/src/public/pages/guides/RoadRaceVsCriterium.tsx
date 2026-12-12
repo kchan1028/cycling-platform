@@ -78,7 +78,8 @@ export default function RoadRaceVsCriterium() {
    <h2 id="train-road">Training for road races</h2>
    <p>
     Road racing fitness is built on endurance: long steady rides in zone 2 make up most of the training, so the late part of a long race
-    doesn’t empty the tank. On top of that base, threshold intervals build the ability to hold a hard pace up a long climb, and VO2max
+    doesn’t empty the tank; how much power you still have after hours of riding is called <Link
+    to="/guides/cycling-durability/">durability</Link>. On top of that base, threshold intervals build the ability to hold a hard pace up a long climb, and VO2max
     intervals prepare you for the moments when the pace lifts on a climb and the group splits.
    </p>
    <WorkoutFigure structure={EXAMPLES.threshold.structure} caption="Threshold 3 × 10: sustained, evenly paced efforts like a long climb."/>

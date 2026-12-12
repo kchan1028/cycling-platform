@@ -42,9 +42,10 @@ function estimatedHeartRateZones(summary: RideZoneSummary, max: number): RideZon
   basis: `Estimated from a maximum heart rate of ${max} bpm`};
 }
 
-export default function RideTimeInZones({power, heartRate}: {
+export default function RideTimeInZones({power, heartRate, coachView = false}: {
  power: RideZoneSummary;
  heartRate: RideZoneSummary;
+ coachView?: boolean;
 }) {
  const [maximum, setMaximum] = useState<number>();
  const hr = !heartRate.zones.length && maximum
@@ -59,7 +60,8 @@ export default function RideTimeInZones({power, heartRate}: {
     <h3 id="ride-power-zones-title">Power zones</h3>
     {!power.recorded_seconds ? <p>No usable power samples.</p> : power.zones.length
      ? <ZoneRows summary={power} unit="W"/>
-     : <p><Link to="/profile">Confirm your FTP in My profile</Link> to see power zones.</p>}
+     : coachView ? <p>Power zones require a confirmed FTP in the athlete’s profile.</p>
+      : <p><Link to="/profile">Confirm your FTP in My profile</Link> to see power zones.</p>}
    </section>
    <section className="ride-zone-card" aria-labelledby="ride-hr-zones-title">
     <h3 id="ride-hr-zones-title">Heart-rate zones</h3>
