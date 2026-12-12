@@ -73,7 +73,7 @@ async function json(route: Route, status: number, body: unknown) {
 }
 
 // Records every API call so a test can prove the page used only the coach endpoints.
-async function installCoach(page: Page, rides: Record<number, ReturnType<typeof rideDetail>>) {
+async function installCoach(page: Page, rides: Record<number, ReturnType<typeof rideDetail>>, consent = true) {
  const calls: string[] = [];
  await page.route('http://localhost:8000/**', async route => {
   const request = route.request();
@@ -84,7 +84,7 @@ async function installCoach(page: Page, rides: Record<number, ReturnType<typeof 
   if (one) return one[2] ? json(route, 200, timeline) : json(route, 200, rides[Number(one[1])]);
   if (pathname === '/api/coach/athletes/11/rides/') {
    return json(route, 200, [{id: 21, name: 'Tempo', sport_type: 'Ride', started_at: MON, duration_seconds: 5400, distance_km: 42.2,
-    avg_power: 180, normalized_power: 210, training_load: 80, feedback}]);
+    avg_power: 180, normalized_power: 210, training_load: 80, feedback, has_page: consent}]);
   }
   if (pathname === '/api/coach/athletes/11/workouts/') {
    return json(route, 200, {athlete: {id: 11, name: 'Ann', role: 'athlete', ftp: 250, weekly_hours: 8, primary_goal: 'Criterium'}, workouts: [], events: []});
@@ -152,4 +152,13 @@ test('a ride without Strava tells the coach only Strava rides have a timeline', 
  await expect(page.getByLabel('Original FIT recording')).toHaveCount(0);
  await expect(page.getByRole('button', {name: 'Load Strava timeline'})).toHaveCount(0);
  expect(calls.some(call => call.endsWith('/timeline/'))).toBe(false);
+});
+
+test('the feedback list offers no ride page when the athlete hasn’t consented', async ({page}) => {
+ await installCoach(page, {21: rideDetail(21, 'Tempo')}, false);
+ await page.goto(baseURL + '/coaching/11');
+ const region = page.getByRole('region', {name: 'Recent rides'});
+ await region.locator('summary', {hasText: 'Tempo'}).click();
+ await expect(region.getByText('Keep the cadence up.')).toBeVisible();
+ await expect(region.getByRole('link', {name: /Open ride page/})).toHaveCount(0);
 });

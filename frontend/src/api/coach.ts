@@ -94,7 +94,8 @@ export function getCoachRoster(start?: string): Promise<{week_start: string; wee
 
 // A coached athlete's recent rides, each with every coach's feedback.
 export interface CoachedRide {id: number; name: string; sport_type: string; started_at: string; duration_seconds: number;
- distance_km: number; avg_power: number | null; normalized_power: number | null; training_load: number; feedback: RideFeedbackNote[]}
+ distance_km: number; avg_power: number | null; normalized_power: number | null; training_load: number; feedback: RideFeedbackNote[];
+ has_page?: boolean}
 export function getCoachedAthleteRides(athleteId: number): Promise<CoachedRide[]> {
  return apiFetch(`${API_BASE}/coach/athletes/${athleteId}/rides/`).then(r => r.json());
 }

@@ -445,7 +445,9 @@ def coached_athlete_rides(request, athlete_id):
                       'started_at': ride.started_at.isoformat(), 'duration_seconds': ride.duration_seconds,
                       'distance_km': ride.distance_km, 'avg_power': ride.avg_power,
                       'normalized_power': ride.normalized_power, 'training_load': ride.training_load,
-                      'feedback': [feedback_json(note) for note in ride.feedback.all()]} for ride in rides])
+                      'feedback': [feedback_json(note) for note in ride.feedback.all()],
+                      # The ride page needs the athlete's training data consent.
+                      'has_page': athlete.has_health_consent} for ride in rides])
 
 
 @api_view(['POST'])
