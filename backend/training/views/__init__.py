@@ -76,6 +76,17 @@ class OwnedViewSet(ModelViewSet):
         serializer.save(athlete=current_athlete(self.request))
 
 
+def timeline_response(ride, data=None):
+    """The ride's timeline from its Strava streams, or from FIT bytes when given."""
+    workout = ride.planned_workouts.filter(athlete_id=ride.athlete_id, is_draft=False).order_by('pk').first()
+    try:
+        return Response(build_timeline(ride, workout, data))
+    except (FitImportError, IntervalAnalysisError) as exc:
+        return Response({'detail': str(exc)}, status=422)
+    except StravaStreamError as exc:
+        return Response({'detail': str(exc)}, status=exc.status_code)
+
+
 def _effort_result(efforts):
     return {'has_efforts': has_efforts(efforts), 'unavailable': efforts == UNAVAILABLE, 'denied': efforts == DENIED}
 
@@ -97,13 +108,7 @@ class ActivityViewSet(OwnedViewSet):
             data = None
         else:
             data = checked_fit_file(request).read()
-        workout = ride.planned_workouts.filter(athlete_id=ride.athlete_id, is_draft=False).order_by('pk').first()
-        try:
-            return Response(build_timeline(ride, workout, data))
-        except (FitImportError, IntervalAnalysisError) as exc:
-            return Response({'detail': str(exc)}, status=422)
-        except StravaStreamError as exc:
-            return Response({'detail': str(exc)}, status=exc.status_code)
+        return timeline_response(ride, data)
 
     @action(detail=True, methods=['post'], url_path='interval-analysis')
     def interval_analysis(self, request, pk=None):

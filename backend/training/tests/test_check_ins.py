@@ -21,8 +21,10 @@ class CheckInTests(TestCase):
     def test_a_check_in_is_saved_replaced_and_listed(self):
         response = self.put(self.today, resting_hr=48, hrv_ms=72, sleep_hours='7.5', soreness=2)
         self.assertEqual(response.status_code, 200, response.content)
-        self.assertEqual(response.json(), {'date': self.today.isoformat(), 'resting_hr': 48, 'hrv_ms': 72,
-                                           'sleep_hours': 7.5, 'soreness': 2, 'status': 'well', 'note': ''})
+        saved = response.json()
+        self.assertEqual({k: v for k, v in saved.items() if k != 'updated_at'},
+                         {'date': self.today.isoformat(), 'resting_hr': 48, 'hrv_ms': 72,
+                          'sleep_hours': 7.5, 'soreness': 2, 'status': 'well', 'note': ''})
         # Saving the day again replaces it: a field left out is cleared, not kept.
         self.put(self.today, status='sick', note='Sore throat')
         self.put(self.today - timedelta(days=3), resting_hr=50)
@@ -40,6 +42,8 @@ class CheckInTests(TestCase):
         self.assertEqual(self.put(self.today + timedelta(days=1)).status_code, 400)
         self.assertEqual(self.put(self.today - timedelta(days=365)).status_code, 400)
         self.assertEqual(self.put('yesterday').status_code, 400)
+        for body in ([], None, 'text'):
+            self.assertEqual(self.client.put(f'/api/check-ins/{self.today}/', body, content_type='application/json').status_code, 400, body)
         self.assertEqual(self.client.get('/api/check-ins/', {'days': 0}).status_code, 400)
         self.assertEqual(self.client.get('/api/check-ins/', {'days': 'week'}).status_code, 400)
         self.assertFalse(DailyCheckIn.objects.exists())
@@ -47,6 +51,10 @@ class CheckInTests(TestCase):
     def test_a_check_in_can_be_deleted(self):
         self.put(self.today, resting_hr=48)
         self.assertEqual(self.client.delete(f'/api/check-ins/{self.today}/').status_code, 204)
+        self.assertFalse(DailyCheckIn.objects.exists())
+        # A check-in older than the editing window can still be deleted.
+        DailyCheckIn.objects.create(athlete=self.athlete, date=self.today - timedelta(days=400), resting_hr=50)
+        self.assertEqual(self.client.delete(f'/api/check-ins/{self.today - timedelta(days=400)}/').status_code, 204)
         self.assertFalse(DailyCheckIn.objects.exists())
 
     def test_today_is_the_riders_own_day(self):
@@ -77,3 +85,25 @@ class CheckInTests(TestCase):
         self.assertEqual(self.client.post('/api/account/health-consent/', {'consent': False},
                                           content_type='application/json').status_code, 200)
         self.assertFalse(DailyCheckIn.objects.exists())
+
+    def test_a_save_from_a_stale_form_is_refused(self):
+        # Two tabs open before any check-in: the first save wins, the second is told and nothing is lost.
+        first = self.put(self.today, expected_updated_at=None, resting_hr=48, hrv_ms=72).json()
+        stale = self.put(self.today, expected_updated_at=None, note='Only a note')
+        self.assertEqual(stale.status_code, 409)
+        self.assertEqual(stale.json()['check_in']['resting_hr'], 48)
+        self.assertEqual(self.put(self.today, expected_updated_at='2020-01-01T00:00:00+00:00', note='x').status_code, 409)
+        # Saving against the version it loaded works, and moves the version on.
+        fresh = self.put(self.today, expected_updated_at=first['updated_at'], resting_hr=49)
+        self.assertEqual(fresh.status_code, 200)
+        self.assertEqual(self.put(self.today, expected_updated_at=first['updated_at'], resting_hr=50).status_code, 409)
+        self.assertEqual(DailyCheckIn.objects.get().resting_hr, 49)
+
+    def test_a_save_from_today_is_refused_once_the_day_has_changed(self):
+        yesterday = self.today - timedelta(days=1)
+        response = self.put(yesterday, for_today=True, resting_hr=48)
+        self.assertEqual(response.status_code, 409)
+        self.assertIn(self.today.isoformat(), response.json()['detail'])
+        self.assertFalse(DailyCheckIn.objects.exists())
+        self.assertEqual(self.put(self.today, for_today=True, resting_hr=48).status_code, 200)
+        self.assertEqual(self.put(yesterday, resting_hr=50).status_code, 200)   # back-filling a past day still works

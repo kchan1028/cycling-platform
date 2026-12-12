@@ -123,9 +123,10 @@ export default function CriticalPower() {
     criterium guide</Link> covers how that shapes training for each.
    </p>
    <p>
-    <strong>In SurgeIQ Lab:</strong> the app doesn’t calculate critical power, W′ or W′ balance. Workouts use %FTP targets, and the <Link
-    to="/tools/workout-builder/" data-track="guide_to_tool">workout builder</Link> lets you set the length and power of surges and of the
-    recoveries between them, which is where the W′ cost of a session is decided.
+    <strong>In SurgeIQ Lab:</strong> workouts use %FTP targets, and the <Link to="/tools/workout-builder/"
+    data-track="guide_to_tool">workout builder</Link> lets you set the length and power of surges and of the recoveries between them, which
+    is where the W′ cost of a session is decided. Fitting a critical power and W′ to your own recent best efforts, and a W′ balance line on
+    your rides, are part of <Link to="/accounts/">SurgeIQ Lab accounts</Link>; that page says what’s available.
    </p>
 
    <h2 id="measure">You estimate CP and W′ from several maximal efforts of about 2 to 15 minutes</h2>
@@ -176,6 +177,10 @@ export default function CriticalPower() {
     <li>
      <strong>There’s more than one version.</strong> Skiba’s group later revised the W′ balance model, and apps use different versions and
      settings, so the same ride can show different W′ balance lines in different apps.
+    </li>
+    <li>
+     <strong>CP and W′ are measured fresh.</strong> After hard work, critical power can fall, by different amounts for different riders. The <Link
+     to="/guides/cycling-durability/">durability guide</Link> covers how much power holds up late in a long ride.
     </li>
    </ul>
 
