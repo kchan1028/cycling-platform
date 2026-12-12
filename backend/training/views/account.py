@@ -62,6 +62,7 @@ def export_data(request):
         'workouts': _rows(athlete.workouts.all()),
         'training_weeks': _rows(athlete.training_weeks.all()),
         'daily_states': _rows(athlete.daily_states.all()),
+        'check_ins': _rows(athlete.check_ins.all()),
         'training_plans': _rows(athlete.created_template_groups.all()),
         'coaches': [{'coach': link.coach.name, 'status': link.status} for link in athlete.coaches.select_related('coach')],
         'athletes_coached': [{'athlete': link.athlete.name, 'status': link.status} for link in athlete.coached_athletes.select_related('athlete')],
@@ -118,7 +119,7 @@ def delete_account(request):
 @api_view(['POST'])
 def health_consent(request):
     """{"consent": true} records explicit consent; false withdraws it, which
-    disconnects Strava and deletes activities and the readiness history."""
+    disconnects Strava and deletes activities, the readiness history and daily check-ins."""
     athlete = current_athlete(request)
     if request.data.get('consent') is True:
         athlete.health_data_consent_at = timezone.now()
@@ -131,6 +132,7 @@ def health_consent(request):
             purge_strava_data(athlete)
             athlete.activities.all().delete()
             athlete.daily_states.all().delete()
+            athlete.check_ins.all().delete()
             athlete.health_data_consent_at = None
             athlete.health_data_consent_version = ''
             athlete.save(update_fields=['health_data_consent_at', 'health_data_consent_version'])

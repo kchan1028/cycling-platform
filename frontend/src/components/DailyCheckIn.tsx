@@ -1,0 +1,127 @@
+import React, {useEffect, useId, useState} from 'react';
+import {ApiRequestError} from '../api';
+import {getCheckIns, saveCheckIn, type CheckIn, type CheckInStatus} from '../api/checkIns';
+
+const STATUS_LABEL: Record<CheckInStatus, string> = {well: 'Well', sick: 'Sick', injured: 'Injured'};
+
+type Draft = {resting_hr: string; hrv_ms: string; sleep_hours: string; soreness: string; status: CheckInStatus; note: string};
+
+const toDraft = (saved?: CheckIn): Draft => ({
+ resting_hr: saved?.resting_hr?.toString() ?? '', hrv_ms: saved?.hrv_ms?.toString() ?? '',
+ sleep_hours: saved?.sleep_hours?.toString() ?? '', soreness: saved?.soreness?.toString() ?? '',
+ status: saved?.status ?? 'well', note: saved?.note ?? '',
+});
+const number = (value: string) => value.trim() === '' ? null : Number(value);
+
+// Today's check-in: the rider logs only what they track, and sees the last week beside it.
+export default function DailyCheckIn() {
+ const uid = useId();
+ const [today, setToday] = useState('');
+ const [history, setHistory] = useState<CheckIn[]>([]);
+ const [draft, setDraft] = useState<Draft>(toDraft());
+ const [state, setState] = useState<'loading' | 'ready' | 'no-consent' | 'error'>('loading');
+ const [message, setMessage] = useState('');
+ const [saving, setSaving] = useState(false);
+
+ useEffect(() => {
+  let active = true;
+  getCheckIns(7).then(data => {
+   if (!active) return;
+   setToday(data.today);
+   setHistory(data.check_ins);
+   setDraft(toDraft(data.check_ins.find(entry => entry.date === data.today)));
+   setState('ready');
+  }).catch(error => {
+   if (!active) return;
+   setState(error instanceof ApiRequestError && error.status === 403 ? 'no-consent' : 'error');
+   setMessage(error.message);
+  });
+  return () => { active = false; };
+ }, []);
+
+ const set = (field: keyof Draft) => (event: React.ChangeEvent<HTMLInputElement | HTMLSelectElement>) =>
+  setDraft(current => ({...current, [field]: event.target.value}));
+
+ const submit = async (event: React.FormEvent) => {
+  event.preventDefault();
+  setSaving(true);
+  setMessage('');
+  try {
+   const saved = await saveCheckIn(today, {
+    resting_hr: number(draft.resting_hr), hrv_ms: number(draft.hrv_ms), sleep_hours: number(draft.sleep_hours),
+    soreness: number(draft.soreness), status: draft.status, note: draft.note.trim(),
+   });
+   setHistory(current => [saved, ...current.filter(entry => entry.date !== saved.date)]);
+   setMessage('Check-in saved.');
+  } catch (error) {
+   setMessage(error instanceof Error ? error.message : 'The check-in could not be saved.');
+  } finally {
+   setSaving(false);
+  }
+ };
+
+ const field = (name: keyof Draft, label: string, props: React.InputHTMLAttributes<HTMLInputElement>) => (
+  <label htmlFor={`${uid}-${name}`} className="check-in-field">{label}
+   <input id={`${uid}-${name}`} type="number" inputMode="decimal" value={draft[name]} onChange={set(name)} {...props}/>
+  </label>
+ );
+
+ return (
+  <section className="check-in" aria-labelledby={`${uid}-title`}>
+   <h2 id={`${uid}-title`}>Daily check-in</h2>
+   {state === 'loading' && <p>Loading check-in…</p>}
+   {state === 'no-consent' && <p>Turn on consent for training and heart-rate data in <a href="/profile">My profile</a> to log how you feel each day.</p>}
+   {state === 'error' && <p>{message}</p>}
+   {state === 'ready' && (
+    <form onSubmit={submit}>
+     <p>Log what you track. Every field is optional.</p>
+     <div className="check-in-grid">
+      {field('resting_hr', 'Resting heart rate (bpm)', {min: 25, max: 120, step: 1})}
+      {field('hrv_ms', 'HRV (ms)', {min: 5, max: 300, step: 1})}
+      {field('sleep_hours', 'Sleep (hours)', {min: 0, max: 16, step: 0.1})}
+      <label htmlFor={`${uid}-soreness`} className="check-in-field">Soreness
+       <select id={`${uid}-soreness`} value={draft.soreness} onChange={set('soreness')}>
+        <option value="">Not logged</option>
+        <option value="1">1 · None</option>
+        <option value="2">2 · Mild</option>
+        <option value="3">3 · Moderate</option>
+        <option value="4">4 · Sore</option>
+        <option value="5">5 · Very sore</option>
+       </select>
+      </label>
+      <label htmlFor={`${uid}-status`} className="check-in-field">How are you?
+       <select id={`${uid}-status`} value={draft.status} onChange={set('status')}>
+        {(Object.keys(STATUS_LABEL) as CheckInStatus[]).map(status => <option key={status} value={status}>{STATUS_LABEL[status]}</option>)}
+       </select>
+      </label>
+     </div>
+     <label htmlFor={`${uid}-note`} className="check-in-field">Note (optional)
+      <input id={`${uid}-note`} type="text" maxLength={500} value={draft.note} onChange={set('note')}/>
+     </label>
+     <div className="check-in-actions">
+      <button type="submit" disabled={saving}>{saving ? 'Saving…' : 'Save check-in'}</button>
+      <span aria-live="polite">{message}</span>
+     </div>
+     {history.length > 0 && (
+      <table className="check-in-history">
+       <caption>Last 7 days</caption>
+       <thead><tr><th scope="col">Day</th><th scope="col">Resting HR</th><th scope="col">HRV</th><th scope="col">Sleep</th><th scope="col">Soreness</th><th scope="col">Status</th></tr></thead>
+       <tbody>
+        {history.map(entry => (
+         <tr key={entry.date}>
+          <th scope="row">{entry.date}</th>
+          <td>{entry.resting_hr ?? '—'}</td>
+          <td>{entry.hrv_ms ?? '—'}</td>
+          <td>{entry.sleep_hours ?? '—'}</td>
+          <td>{entry.soreness ?? '—'}</td>
+          <td>{STATUS_LABEL[entry.status]}</td>
+         </tr>
+        ))}
+       </tbody>
+      </table>
+     )}
+    </form>
+   )}
+  </section>
+ );
+}
