@@ -117,3 +117,22 @@ class PerformanceMetricsTests(TestCase):
         self.assertEqual(self.metrics()['w_kg'], 4.0)
         Athlete.objects.filter(pk=self.athlete.pk).update(weight_kg=0)
         self.assertIsNone(self.metrics()['w_kg'])
+
+    def test_strava_power_bests_count_when_higher_than_the_stream_analysis(self):
+        self.ride(2, 'Strava only', power_bests={'20min': 330, '5s': 'bad'})
+        self.ride(3, 'Both', power_bests={'5min': 350}, best_efforts=efforts(s300=370, s1200=300))
+        data = self.metrics()
+        curve = {point['duration']: (point['watts'], point['ride']) for point in data['power_curve']}
+        self.assertEqual(curve, {'5m': (370, 'Both'), '20m': (330, 'Strava only')})
+        self.assertEqual(data['power_curve_rides'], {'in_window': 2, 'with_power': 2})
+
+    def test_dates_are_shown_in_the_riders_time_zone(self):
+        Athlete.objects.filter(pk=self.athlete.pk).update(timezone='America/Los_Angeles')
+        started = self.now.replace(hour=3, minute=0, second=0, microsecond=0) - timedelta(days=2)
+        Activity.objects.create(athlete=self.athlete, name='Night ride', sport_type='Ride', started_at=started,
+                                duration_seconds=3600, distance_km=40, best_efforts=efforts(s1200=300))
+        local_day = (started - timedelta(hours=8)).date()  # 03:00 UTC is the previous evening in California
+        data = self.metrics()
+        self.assertEqual(data['power_curve'][0]['date'], local_day.isoformat())
+        longest = {peak['title']: peak for peak in data['peak_performances']}['Longest Ride']
+        self.assertEqual(longest['detail'], local_day.strftime('%b %d, %Y'))

@@ -34,6 +34,7 @@ from training.services.events import matched_announcements_for
 from training.services.fit_import import ConsentRequired, FitImportError, import_activity
 from training.services.gamification import training_progress
 from training.services.interval_analysis import IntervalAnalysisError, compare_fit, compare_strava
+from training.services.challenges import athlete_zone
 from training.services.performance import power_profile
 from training.services.trends import cycling_rides
 from training.services.ride_timeline import build_timeline
@@ -486,9 +487,13 @@ def strava_callback(request):
                                     'strava_token_expires_at'])
         # The new grant may share rides Strava refused before, so queue them again.
         athlete.activities.filter(best_efforts=DENIED).update(best_efforts=None)
-        for ride in athlete.activities.filter(best_efforts__has_key=DURABILITY_DENIED):
-            ride.best_efforts.pop(DURABILITY_DENIED, None)
-            ride.save(update_fields=['best_efforts'])
+        with transaction.atomic():
+            # The backfill saves under the same athlete lock, so its results can't be overwritten here.
+            Athlete.objects.select_for_update().filter(pk=athlete.pk).first()
+            for ride_id, efforts in athlete.activities.filter(
+                    best_efforts__has_key=DURABILITY_DENIED).values_list('pk', 'best_efforts'):
+                efforts.pop(DURABILITY_DENIED, None)
+                athlete.activities.filter(pk=ride_id).update(best_efforts=efforts)
 
         # Trigger initial sync
         sync_result = sync_athlete_activities(athlete)
@@ -590,6 +595,7 @@ def performance_metrics(request):
 
     now = django_timezone.now()
     profile = power_profile(athlete, now)
+    zone = athlete_zone(athlete)
     activities = cycling_rides(athlete, 'all').filter(started_at__lte=now)
 
     # Efficiency factor (NP / HR) only from rides with both normalized power and heart rate,
@@ -616,16 +622,16 @@ def performance_metrics(request):
     longest_dist_act = activities.filter(distance_km__gt=0).order_by('-distance_km').first()
     if best_np_act:
         peak_performances.append({'title': 'Highest NP Activity', 'value': f"{int(best_np_act.normalized_power)} W",
-                                  'sub': best_np_act.name, 'detail': best_np_act.started_at.strftime('%b %d, %Y'),
+                                  'sub': best_np_act.name, 'detail': best_np_act.started_at.astimezone(zone).strftime('%b %d, %Y'),
                                   'tag': 'Ride Record'})
     if best_tss_act:
         peak_performances.append({'title': 'Max Training Load', 'value': f"{round(best_tss_act.training_load)} TSS",
-                                  'sub': best_tss_act.name, 'detail': best_tss_act.started_at.strftime('%b %d, %Y'),
+                                  'sub': best_tss_act.name, 'detail': best_tss_act.started_at.astimezone(zone).strftime('%b %d, %Y'),
                                   'tag': 'Highest Load'})
     if longest_dist_act:
         peak_performances.append({'title': 'Longest Ride', 'value': f"{longest_dist_act.distance_km} km",
                                   'sub': longest_dist_act.name,
-                                  'detail': longest_dist_act.started_at.strftime('%b %d, %Y'), 'tag': 'Max Distance'})
+                                  'detail': longest_dist_act.started_at.astimezone(zone).strftime('%b %d, %Y'), 'tag': 'Max Distance'})
 
     return Response({
         'athlete': AthleteSerializer(athlete).data,

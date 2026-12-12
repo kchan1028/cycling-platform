@@ -8,13 +8,17 @@ from ..models import Challenge, ChallengeRegistration, Workout
 from .gamification import TRACKS
 
 
+def athlete_zone(athlete):
+    """The rider's stored time zone (Profile), or UTC if unset or unknown."""
+    try:
+        return ZoneInfo(athlete.timezone) if athlete.timezone else dt_timezone.utc
+    except (ValueError, ZoneInfoNotFoundError):
+        return dt_timezone.utc
+
+
 def athlete_today(athlete):
     """Today's date in the rider's stored time zone (Profile), or UTC if unset."""
-    try:
-        zone = ZoneInfo(athlete.timezone) if athlete.timezone else dt_timezone.utc
-    except (ValueError, ZoneInfoNotFoundError):
-        zone = dt_timezone.utc
-    return timezone.now().astimezone(zone).date()
+    return timezone.now().astimezone(athlete_zone(athlete)).date()
 
 
 class ChallengeEnded(ValueError):

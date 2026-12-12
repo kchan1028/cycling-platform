@@ -332,6 +332,11 @@ class DurabilityEffortTests(SimpleTestCase):
         after = calculate_efforts(self.steady([(1000, 1000), (30, 0), (270, 400)]))['after_kj']
         self.assertEqual(after['1000']['300'], {'value': 360, 'offset_seconds': 1000})
 
+    def test_coasting_to_the_end_of_a_run_after_reaching_a_threshold_exactly_counts(self):
+        # Exactly 1,000 kJ at 1,000 s, then five minutes at 0 W before the recording stops.
+        after = calculate_efforts(self.steady([(1000, 1000), (300, 0)]))['after_kj']
+        self.assertEqual(after['1000']['300'], {'value': 0, 'offset_seconds': 1000})
+
     def test_short_ride_is_marked_analysed_with_no_levels(self):
         self.assertEqual(calculate_efforts(self.steady([(600, 200)]))['after_kj'], {})
         self.assertNotIn('after_kj', calculate_efforts([(0, None, 90, 0), (1, None, 90, 10)]))

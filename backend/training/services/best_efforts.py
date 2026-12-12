@@ -149,7 +149,7 @@ def efforts_after_work(power_runs):
             work = totals[-1]
             if done >= target:
                 best_windows(times, totals, 'power', best, DURABILITY_DURATIONS)
-            elif done + work > target:
+            elif done + work >= target:
                 needed = target - done
                 # The earliest moment the threshold is reached, so coasting right after it still counts.
                 index = bisect_left(totals, needed)

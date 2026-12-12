@@ -4,8 +4,10 @@ Every value here comes from the rider's own rides. Durations with no saved
 effort are left out rather than estimated from FTP.
 """
 from datetime import timedelta
+from math import isfinite
 
 from training.services.best_efforts import DURABILITY_DURATIONS, DURABILITY_KJ
+from training.services.challenges import athlete_zone
 from training.services.trends import cycling_rides
 
 # (seconds, label shown to the rider, what the duration mostly tests)
@@ -26,7 +28,14 @@ def _power_best(efforts, seconds, metric='power'):
     return value if type(value) in (int, float) and value > 0 else None
 
 
-def _point(seconds, label, kind, best, weight_kg):
+def _legacy_best(power_bests, seconds):
+    """Strava's own power best for the duration, saved at import (the key format Trends uses)."""
+    key = f'{seconds // 60}min' if seconds % 60 == 0 else f'{seconds}s'
+    value = power_bests.get(key) if isinstance(power_bests, dict) else None
+    return value if type(value) in (int, float) and isfinite(value) and value > 0 else None
+
+
+def _point(seconds, label, kind, best, weight_kg, zone):
     watts, name, started = best
     return {
         'duration': label,
@@ -35,7 +44,7 @@ def _point(seconds, label, kind, best, weight_kg):
         'watts': round(watts),
         'w_kg': round(watts / weight_kg, 1) if weight_kg else None,
         'ride': name,
-        'date': started.date().isoformat(),
+        'date': started.astimezone(zone).date().isoformat(),
     }
 
 
@@ -46,17 +55,19 @@ def power_profile(athlete, now):
     recent_rides = recent_with_power = durability_rides = 0
     after_best = {}  # (kJ, seconds) -> (watts, ride name, start)
     # A ride dated after now (a wrong device clock) is left out of every figure.
-    rides = cycling_rides(athlete, 'all').filter(started_at__lte=now).values_list('name', 'started_at', 'best_efforts')
-    for name, started, efforts in rides.iterator():
+    rides = cycling_rides(athlete, 'all').filter(started_at__lte=now).values_list(
+        'name', 'started_at', 'best_efforts', 'power_bests')
+    for name, started, efforts, power_bests in rides.iterator():
         recent = started >= since
         recent_rides += recent
-        if not isinstance(efforts, dict) or not efforts.get('power'):
-            continue
+        efforts = efforts if isinstance(efforts, dict) else {}
         has_power = False
         for seconds, _, _ in CURVE_DURATIONS:
-            watts = _power_best(efforts, seconds)
-            if watts is None:
+            # Strava's own best stays when samples with gaps give a lower value, as in Trends.
+            found = [w for w in (_power_best(efforts, seconds), _legacy_best(power_bests, seconds)) if w is not None]
+            if not found:
                 continue
+            watts = max(found)
             has_power = True
             if seconds not in all_time_best or watts > all_time_best[seconds][0]:
                 all_time_best[seconds] = (watts, name, started)
@@ -74,19 +85,20 @@ def power_profile(athlete, now):
                         after_best[key] = (watts, name, started)
 
     weight = athlete.weight_kg if athlete.weight_kg and athlete.weight_kg > 0 else None
+    zone = athlete_zone(athlete)
     return {
-        'curve': [_point(s, label, kind, recent_best[s], weight)
+        'curve': [_point(s, label, kind, recent_best[s], weight, zone)
                   for s, label, kind in CURVE_DURATIONS if s in recent_best],
-        'peaks': [_point(s, label, kind, all_time_best[s], weight)
+        'peaks': [_point(s, label, kind, all_time_best[s], weight, zone)
                   for s, label, kind in CURVE_DURATIONS if s in all_time_best],
-        'durability': _durability(after_best, recent_best, durability_rides),
+        'durability': _durability(after_best, recent_best, durability_rides, zone),
         'window_days': CURVE_WINDOW_DAYS,
         'rides_in_window': recent_rides,
         'rides_with_power': recent_with_power,
     }
 
 
-def _durability(after_best, fresh_best, rides_analysed):
+def _durability(after_best, fresh_best, rides_analysed, zone):
     """Best power after each level of work, beside the 90-day best for the same duration."""
     labels = {seconds: label for seconds, label, _ in CURVE_DURATIONS}
     levels = []
@@ -104,7 +116,7 @@ def _durability(after_best, fresh_best, rides_analysed):
                 'fresh_watts': round(fresh) if fresh else None,
                 'retention_pct': round(100 * watts / fresh) if fresh else None,
                 'ride': name,
-                'date': started.date().isoformat(),
+                'date': started.astimezone(zone).date().isoformat(),
             })
         if efforts:
             levels.append({'kj': kilojoules, 'efforts': efforts})
