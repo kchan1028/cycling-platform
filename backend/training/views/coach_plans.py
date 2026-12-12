@@ -30,7 +30,9 @@ def _parse(request, coach):
     """The plan, its first Monday and the athletes, or an error response."""
     data = request.data if isinstance(request.data, dict) else {}
     group_key = data.get('group_key')
-    group = WorkoutTemplateGroup.objects.filter(key=group_key if isinstance(group_key, str) else '').filter(
+    if not isinstance(group_key, str) or '\x00' in group_key:
+        group_key = ''
+    group = WorkoutTemplateGroup.objects.filter(key=group_key).filter(
         Q(created_by__isnull=True) | Q(created_by=coach)).prefetch_related('items').first()
     if not group:
         return None, Response({'detail': 'Unknown training plan.'}, status=404)

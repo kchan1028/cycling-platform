@@ -170,6 +170,7 @@ class PlanAssignmentTests(TestCase):
     def test_only_active_athletes_known_plans_and_valid_input(self):
         self.assertEqual(self.post('', athlete_ids=[self.ann.id, self.pat.id]).status_code, 404)
         self.assertEqual(self.post('', group_key='nope').status_code, 404)
+        self.assertEqual(self.post('preview/', group_key='base\x00week').status_code, 404)
         self.assertEqual(self.post('', week_start='9999-12-31').status_code, 400)
         self.assertEqual(self.post('', week_start='soon').status_code, 400)
         self.assertEqual(self.post('preview/', week_start='2026-12-15').status_code, 400)   # a Tuesday
