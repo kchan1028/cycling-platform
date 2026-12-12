@@ -158,6 +158,16 @@ class HoursAndLongDayTests(TestCase):
         week = plan(focus='easy', hours=1, ride_days=[0, 2, 4], long_day=0)
         self.assertIn(0, {s.day.weekday() for s in week.sessions if s.session_type not in ('strength', 'rest')})
 
+    def test_long_ride_grows_without_losing_week_time(self):
+        roles = {1: 'endurance', 3: 'endurance', 6: 'long'}
+        alloc = {1: ('endurance', {'duration_min': 75}), 3: ('endurance', {'duration_min': 75}),
+                 6: ('endurance', {'duration_min': 60})}
+        result = planner._long_stays_longest(alloc, roles, 6, 60, 75)
+        got = {d: p['duration_min'] for d, (_, p) in result.items()}
+        self.assertEqual(sum(got.values()), 210, got)
+        self.assertEqual(got[6], 75)
+        self.assertLessEqual(max(got[1], got[3]), 75)
+
     def test_monday_long_day_waits_after_a_hard_sunday(self):
         # Sunday's only ride is long and hard.
         acts = [a for a in steady() if a.day != d(-1)] + [ride(d(-1), 180, relative_effort=220, avg_hr=168, avg_watts=250)]

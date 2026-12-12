@@ -278,23 +278,35 @@ def allocate(roles, target, state, objective, ctx):
 
 def _long_stays_longest(plan, roles, long_day, long_minutes, longest):
     """No easy ride (mid-week or the day after) runs longer than the long
-    ride: they're capped at it and the time they give up goes to the long ride,
-    up to the longest recent ride."""
-    if long_day is None:
-        return plan
+    ride. The long ride grows toward the longest easy ride (up to the longest
+    recent ride), taking the time from the easy rides, longest first, so the
+    week's total stays the same where it can."""
     easy = [d for d, r in roles.items() if r in ('endurance', 'cadence', 'after_long')]
-    freed = sum(max(0, plan[d][1]['duration_min'] - long_minutes) for d in easy)
-    if not freed:
+    if long_day is None or not easy:
         return plan
+    minutes = {d: plan[d][1]['duration_min'] for d in easy}
+    if max(minutes.values()) <= long_minutes:
+        return plan
+    final = max(long_minutes, min(longest, max(minutes.values())))
+    capped = {d: min(m, final) for d, m in minutes.items()}
+    spare = sum(minutes.values()) - sum(capped.values())   # time cut from rides above the long ride
+    while final - long_minutes > spare:
+        # Take what the long ride still needs from the longest easy ride; if none
+        # can give 15 more minutes, the long ride grows 15 minutes less.
+        d = max(capped, key=lambda x: (capped[x], -x))
+        if capped[d] - 15 >= MIN_SESSION_MINUTES:
+            capped[d] -= 15
+            spare += 15
+        else:
+            final -= 15
     for d in easy:
         kind, params = plan[d]
-        minutes = min(params['duration_min'], long_minutes)
-        params = {**params, 'duration_min': minutes}
+        params = {**params, 'duration_min': capped[d]}
         if kind == 'endurance_cadence':
-            params['reps'] = max(2, min(6, (minutes - 15) // 5))
+            params['reps'] = max(2, min(6, (capped[d] - 15) // 5))
         plan[d] = (kind, params)
     kind, params = plan[long_day]
-    plan[long_day] = (kind, {**params, 'duration_min': max(long_minutes, min(longest, long_minutes + round15(freed)))})
+    plan[long_day] = (kind, {**params, 'duration_min': final})
     return plan
 
 
