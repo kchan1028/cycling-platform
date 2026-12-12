@@ -1,9 +1,10 @@
-import type {SourcedValue, TrainingWeek, TrainingWeekResponse, WeekSuggestion} from '../types/types';
+import type {PlanPreferences, SourcedValue, TrainingWeek, TrainingWeekResponse, WeekSuggestion} from '../types/types';
 import React, {useEffect, useState} from 'react';
 import {Link} from 'react-router-dom';
 import {ChevronLeft, ChevronRight, Download, RefreshCw} from 'lucide-react';
 import {applySuggestions, generateTrainingWeek, getTrainingWeek} from '../api/trainingWeek';
 import {downloadWorkoutsFitZip} from '../api/deviceExport';
+import PlanInputs from '../components/week/PlanInputs';
 import SessionCard from '../components/week/SessionCard';
 import {addDays, formatMinutes, PROVENANCE, shiftWeek, shortDate, weekRange} from '../components/week/weekFormat';
 
@@ -192,17 +193,18 @@ export default function WeeklyPlan() {
  const [start, setStart] = useState<string | undefined>();
  const [error, setError] = useState('');
  const [busy, setBusy] = useState(false);
+ const [asking, setAsking] = useState(false);
 
  useEffect(() => {
   setError('');
+  setAsking(false);
   getTrainingWeek(start).then(setData).catch(err => setError(err.message));
  }, [start]);
 
- const generate = async () => {
+ const generate = async (preferences: PlanPreferences, raceDate: string) => {
   if (!data) return;
-  if (data.week && !window.confirm('Rebuild this week from your latest data? Generated sessions you edited or haven’t done yet are replaced; completed ones and workouts you scheduled yourself stay.')) return;
   setBusy(true); setError('');
-  try { setData(await generateTrainingWeek(data.week_start)); }
+  try { setData(await generateTrainingWeek(data.week_start, preferences, raceDate)); setAsking(false); }
   catch (err) { setError(err.message); }
   finally { setBusy(false); }
  };
@@ -224,13 +226,14 @@ export default function WeeklyPlan() {
      <button type="button" className="outline" aria-label="Previous week" onClick={() => setStart(shiftWeek(data.week_start, -1))}><ChevronLeft size={16}/></button>
      <button type="button" className="outline" aria-label="Next week" onClick={() => setStart(shiftWeek(data.week_start, 1))}><ChevronRight size={16}/></button>
      {data.has_activities && (
-      <button type="button" className={week ? 'outline' : undefined} disabled={busy} onClick={generate}>
+      <button type="button" className={week ? 'outline' : undefined} disabled={busy || asking} aria-expanded={asking} onClick={() => setAsking(true)}>
        <RefreshCw size={16} className={busy ? 'spin' : undefined}/> {week ? 'Rebuild' : 'Generate this week'}
       </button>
      )}
     </div>
    </header>
    {error && <p role="alert" style={{color:'#ff9090'}}>{error}</p>}
+   {asking && <PlanInputs key={data.week_start} data={data} busy={busy} onSubmit={generate} onCancel={() => setAsking(false)}/>}
    {!week && data.scheduled.length > 0 && (
     <section className="wk-box" style={{marginTop:'24px'}}>
      <h2>Already on your calendar</h2>

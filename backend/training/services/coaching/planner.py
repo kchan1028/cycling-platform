@@ -75,7 +75,31 @@ def targets_context(state):
 
 # ------------------------------------------------------------- objective
 
-def choose_objective(state):
+FOCUS = {
+    # the rider's choice for the week -> (objective, how the coach notes say it)
+    'easy': ('recovery', 'You asked for an easy week.'),
+    'maintain': ('maintain', 'You asked to hold your fitness this week.'),
+    'build': ('progressive_overload', 'You asked for a week that builds fitness.'),
+}
+
+
+def choose_objective(state, focus=None):
+    """The week's objective from the data, then the rider's focus for the
+    week. An easy week is always allowed; a maintain or build week never
+    overrides absorbing a spike or race week."""
+    objective, reason = _objective_from_data(state)
+    if focus not in FOCUS:
+        return objective, reason
+    asked, said = FOCUS[focus]
+    if asked == objective:
+        return objective, f'{said} {reason}'
+    if objective in ('recovery', 'race_preparation') and asked != 'recovery':
+        return objective, f'{said} {reason} That comes first, so this week stays {OBJECTIVES[objective][0].lower()}.'
+    state.season_block = None   # the rider's focus chose this week, not the season block
+    return asked, f'{said} The data alone pointed to {OBJECTIVES[objective][0].lower()}: {reason}'
+
+
+def _objective_from_data(state):
     a, f = state.assessments, state.facts
     if not f['avg8_hours']:
         return 'aerobic_base', 'There are no rides in the last 8 weeks, so the week starts with easy aerobic riding.'
@@ -124,6 +148,12 @@ def target_minutes(state, objective):
 
 # ---------------------------------------------------------------- layout
 
+def _long_weekday(state, prefs):
+    """The rider's chosen long-ride day, else the day they usually ride long."""
+    chosen = prefs.get('long_day')
+    return chosen if chosen is not None else state.facts['long_weekday']
+
+
 def layout(state, objective, prefs, target=None):
     """weekday -> role. Roles: rest, long, long_hard, after_long, pre_long,
     endurance, cadence, recovery, hard_mid. Without riding-day preferences the
@@ -135,7 +165,8 @@ def layout(state, objective, prefs, target=None):
     if prefs.get('ride_days'):
         ride_days = sorted(set(prefs['ride_days']) - rest_pref)
     else:
-        long_pref = f['long_weekday'] if f['long_weekday'] is not None else 5
+        long_pref = _long_weekday(state, prefs)
+        long_pref = long_pref if long_pref is not None else 5
         order = [long_pref, 6 if long_pref == 5 else 5, 1, 3, 2, 4, 0]
         recent = max(f['last7_ride_days'], round(f['avg4_ride_days']))
         count = 3 if objective == 'recovery' else max(3, min(5, recent + 2))
@@ -145,7 +176,8 @@ def layout(state, objective, prefs, target=None):
     roles = {d: 'rest' for d in range(7)}
     if not ride_days:
         return roles
-    long_day = f['long_weekday'] if f['long_weekday'] in ride_days else max(ride_days)
+    long_day = _long_weekday(state, prefs)
+    long_day = long_day if long_day in ride_days else max(ride_days)
     max_hard = OBJECTIVES[objective][1]
     hard_long = max_hard >= 1 and f['hard_long_weekday'] == long_day
     roles[long_day] = 'long_hard' if hard_long else 'long'
@@ -462,9 +494,13 @@ def build_plan(state, prefs=None, fixed=None, fixed_hard=None, fixed_titles=None
     hard_count = len(fixed_hard or ())   # one entry per hard session, so two on a day count twice
     fixed_hard = set(fixed_hard or ())
     ctx = targets_context(state)
-    objective, reason = choose_objective(state)
+    objective, reason = choose_objective(state, prefs.get('focus'))
     label = OBJECTIVES[objective][0]
     target = target_minutes(state, objective)
+    if prefs.get('hours'):
+        # Hours available this week cap the target (they never raise it past
+        # what recent riding supports). The rider's own rides count toward it.
+        target = min(target, max(60, int(prefs['hours'] * 60) // 15 * 15))
     # Only ride placement sees the rider's own ride days as taken; the rider's
     # real preferences still drive strength and everything else.
     ride_prefs, no_rides = prefs, False

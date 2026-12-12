@@ -8,6 +8,7 @@ from rest_framework.response import Response
 
 from training.auth import current_athlete
 from training.services.coaching import adjustments
+from training.services.coaching.planner import FOCUS
 from training.models import Workout
 from training.services.coaching.persist import (
     AdjustError, adjust, generate, last_preferences, manual_workouts, session_json, week_payload, week_start_for,
@@ -25,8 +26,12 @@ def _start(value):
     return start if start <= date.max - timedelta(days=6) else None
 
 
+FOCUS_CHOICES = ('auto', *FOCUS)
+
+
 def clean_preferences(data):
-    """{'rest_days': [0-6], 'ride_days': [0-6], 'strength_per_week': 0-4} or ValueError."""
+    """{'rest_days': [0-6], 'ride_days': [0-6], 'strength_per_week': 0-4,
+    'focus': auto|easy|maintain|build, 'hours': 1-30 or None, 'long_day': 0-6 or None} or ValueError."""
     if not isinstance(data, dict):
         raise ValueError('Preferences must be an object.')
     prefs = {}
@@ -41,7 +46,31 @@ def clean_preferences(data):
     prefs['strength_per_week'] = strength
     if set(prefs['rest_days']) & set(prefs['ride_days']):
         raise ValueError('A day cannot be both a rest day and a riding day.')
+    focus = data.get('focus') or 'auto'
+    if focus not in FOCUS_CHOICES:
+        raise ValueError('focus must be one of: ' + ', '.join(FOCUS_CHOICES) + '.')
+    prefs['focus'] = focus
+    hours = data.get('hours')
+    if hours is not None and (isinstance(hours, bool) or not isinstance(hours, (int, float)) or not 1 <= hours <= 30):
+        raise ValueError('hours must be a number from 1 to 30.')
+    prefs['hours'] = hours
+    long_day = data.get('long_day')
+    if long_day is not None and (isinstance(long_day, bool) or not isinstance(long_day, int) or not 0 <= long_day <= 6):
+        raise ValueError('long_day must be a weekday number (0 = Monday).')
+    if long_day is not None and long_day in prefs['rest_days']:
+        raise ValueError('The long-ride day cannot be a day you can\'t ride.')
+    prefs['long_day'] = long_day
     return prefs
+
+
+def _race_date(value):
+    """'' or None clears the race date; otherwise YYYY-MM-DD or ValueError."""
+    if not value:
+        return None
+    try:
+        return date.fromisoformat(str(value))
+    except ValueError:
+        raise ValueError('race_date must be a date (YYYY-MM-DD).') from None
 
 
 def _response(athlete, start):
@@ -52,7 +81,8 @@ def _response(athlete, start):
     scheduled = [] if week else [session_json(w, today) for w in manual_workouts(athlete, start)]
     return Response({'week_start': start.isoformat(), 'week': week_payload(week) if week else None,
                      'scheduled': scheduled, 'suggestions': adjustments.propose(week, today) if week else [],
-                     'has_activities': athlete.activities.exists(), 'preferences': last_preferences(athlete)})
+                     'has_activities': athlete.activities.exists(), 'preferences': last_preferences(athlete),
+                     'race_date': athlete.a_race_date.isoformat() if athlete.a_race_date else None})
 
 
 @api_view(['GET'])
@@ -76,8 +106,18 @@ def generate_training_week(request):
             prefs = clean_preferences(request.data['preferences'])
         except ValueError as exc:
             return Response({'detail': str(exc)}, status=400)
+    race_date = athlete.a_race_date
+    if 'race_date' in request.data:
+        try:
+            race_date = _race_date(request.data['race_date'])
+        except ValueError as exc:
+            return Response({'detail': str(exc)}, status=400)
     if not athlete.activities.exists():
         return Response({'detail': 'No activities yet. Import your Strava rides first.'}, status=400)
+    if race_date != athlete.a_race_date:
+        # The same target race as the profile's, so the season blocks follow it.
+        athlete.a_race_date = race_date
+        athlete.save(update_fields=['a_race_date'])
     generate(athlete, start, prefs)
     return _response(athlete, start)
 

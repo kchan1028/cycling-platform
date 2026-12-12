@@ -1,0 +1,100 @@
+"""The rider's inputs for this week: focus, hours available, long-ride day
+and target race date shape the generated week, within the safety rules."""
+from datetime import timedelta
+
+from django.contrib.auth import get_user_model
+from django.test import TestCase
+from django.utils import timezone
+
+from training.models import Activity, Athlete
+from training.services.coaching import planner
+from training.services.coaching.state import build_state
+from training.tests.test_weekly_plan import STALE, WEEK, d, ride, steady
+from training.views.training_week import clean_preferences
+
+
+def plan(acts=None, **prefs):
+    return planner.build_plan(build_state(steady() if acts is None else acts, STALE, WEEK, {}), prefs)
+
+
+def spike():
+    return steady() + [ride(d(-1 - i), 150, relative_effort=200, avg_hr=170, avg_watts=260) for i in range(5)]
+
+
+class FocusTests(TestCase):
+    def test_build_focus_sets_the_objective_and_says_why(self):
+        week = plan(focus='build')
+        self.assertEqual(week.objective, 'progressive_overload')
+        self.assertIn('You asked for a week that builds fitness.', week.objective_reason)
+
+    def test_easy_focus_always_applies(self):
+        self.assertEqual(plan(focus='easy').objective, 'recovery')
+        self.assertEqual(plan(spike(), focus='easy').objective, 'recovery')
+
+    def test_spike_comes_before_a_build_week(self):
+        week = plan(spike(), focus='build')
+        self.assertEqual(week.objective, 'recovery')
+        self.assertIn('That comes first', week.objective_reason)
+
+    def test_auto_keeps_the_data_choice(self):
+        self.assertEqual(plan(focus='auto').objective, plan().objective)
+
+    def test_focus_replaces_the_season_block(self):
+        state = build_state(steady(), STALE, WEEK, {'a_race_date': WEEK + timedelta(days=49)})
+        self.assertFalse(planner.build_plan(state, {'focus': 'maintain'}).season_applied)
+
+
+class HoursAndLongDayTests(TestCase):
+    def test_hours_cap_the_week(self):
+        capped = plan(hours=2)
+        self.assertLess(capped.target_minutes, plan().target_minutes)
+        self.assertEqual(capped.target_minutes, 120)
+
+    def test_hours_never_raise_the_target(self):
+        self.assertEqual(plan(hours=30).target_minutes, plan().target_minutes)
+
+    def test_long_day_moves_the_long_ride(self):
+        week = plan(long_day=6, ride_days=[1, 3, 5, 6])
+        longest = max((s for s in week.sessions if s.session_type != 'strength'), key=lambda s: s.duration_minutes)
+        self.assertEqual(longest.day.weekday(), 6)
+
+
+class CleanPreferencesTests(TestCase):
+    def test_defaults(self):
+        self.assertEqual(clean_preferences({}), {'rest_days': [], 'ride_days': [], 'strength_per_week': 0,
+                                                 'focus': 'auto', 'hours': None, 'long_day': None})
+
+    def test_rejects_bad_values(self):
+        for bad in ({'focus': 'race'}, {'hours': 0}, {'hours': 31}, {'hours': True}, {'hours': '5'},
+                    {'long_day': 7}, {'long_day': 2, 'rest_days': [2]}):
+            with self.assertRaises(ValueError, msg=bad):
+                clean_preferences(bad)
+
+
+class RaceDateApiTests(TestCase):
+    def setUp(self):
+        user = get_user_model().objects.create_user('kc@example.com', email='kc@example.com', password='x')
+        self.athlete = Athlete.objects.create(user=user, name='KC')
+        for a in steady():
+            Activity.objects.create(athlete=self.athlete, name=a.name, sport_type=a.sport_type,
+                                    started_at=timezone.make_aware(a.started_at), duration_seconds=a.moving_seconds,
+                                    distance_km=a.distance_m / 1000)
+        self.client.force_login(user)
+
+    def post(self, race_date):
+        return self.client.post('/api/training-week/generate/', {'start': WEEK.isoformat(), 'race_date': race_date},
+                                content_type='application/json')
+
+    def test_race_date_saves_to_the_profile(self):
+        race = (WEEK + timedelta(days=49)).isoformat()
+        response = self.post(race)
+        self.assertEqual(response.status_code, 200, response.content)
+        self.assertEqual(response.json()['race_date'], race)
+        self.athlete.refresh_from_db()
+        self.assertEqual(self.athlete.a_race_date.isoformat(), race)
+        self.assertIsNone(self.post('').json()['race_date'])
+
+    def test_bad_race_date_changes_nothing(self):
+        self.assertEqual(self.post('soon').status_code, 400)
+        self.athlete.refresh_from_db()
+        self.assertIsNone(self.athlete.a_race_date)

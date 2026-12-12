@@ -1,4 +1,4 @@
-import type {PlanSession, Provenance} from '../../types/types';
+import type {PlanFocus, PlanPreferences, PlanSession, Provenance} from '../../types/types';
 
 // Display helpers for the weekly plan. Coaching decisions live in the backend
 // (training.services.coaching); these only format what it returns.
@@ -64,4 +64,34 @@ export function editOptions(session: PlanSession) {
 export function sessionLine(session: PlanSession) {
  if (session.status === 'rest') return 'Rest';
  return [formatMinutes(session.duration_minutes), session.guidance.summary].filter(Boolean).join(' · ');
+}
+
+// Whole weeks from the start of the planned week to the race (null when
+// there's no race or it's already past), and what that means for the plan.
+// Block boundaries match the backend's season blocks (services/coaching/season.py).
+export function weeksToRace(weekStart: string, raceDate: string | null | undefined) {
+ if (!raceDate) return null;
+ const days = Math.round((parse(raceDate).getTime() - parse(weekStart).getTime()) / 86400000);
+ return days < 0 ? null : Math.floor(days / 7);
+}
+
+export function raceNote(weeks: number | null) {
+ if (weeks === null) return '';
+ const block = weeks >= 11 ? 'base' : weeks >= 5 ? 'build' : weeks >= 2 ? 'peak' : 'taper';
+ const lead = `${weeks} week${weeks === 1 ? '' : 's'} to go: this week is in the ${block} block.`;
+ // Full plans usually run 12+ weeks; shorter ones skip the early blocks.
+ return weeks < 12 ? `${lead} That's shorter than a full 12-week build, so the early blocks are shortened or skipped.` : lead;
+}
+
+// The preferences to send from the plan-inputs form. Riding days chosen
+// earlier stay, minus days the rider now can't ride, plus the long-ride day.
+export function planPreferences(previous: Partial<PlanPreferences>, form: {
+ focus: PlanFocus; hours: string; restDays: number[]; longDay: string; strength: number;
+}): PlanPreferences {
+ const longDay = form.longDay === '' ? null : Number(form.longDay);
+ const hours = form.hours.trim() === '' ? null : Number(form.hours);
+ let rideDays = (previous.ride_days || []).filter(day => !form.restDays.includes(day));
+ if (rideDays.length && longDay !== null && !rideDays.includes(longDay)) rideDays = [...rideDays, longDay].sort((a, b) => a - b);
+ return {focus: form.focus, hours, rest_days: [...form.restDays].sort((a, b) => a - b), ride_days: rideDays,
+  long_day: longDay, strength_per_week: form.strength};
 }

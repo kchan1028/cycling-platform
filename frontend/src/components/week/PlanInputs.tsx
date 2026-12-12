@@ -1,0 +1,100 @@
+import type {PlanFocus, PlanPreferences, TrainingWeekResponse} from '../../types/types';
+import React, {useState} from 'react';
+import {planPreferences, raceNote, weeksToRace} from './weekFormat';
+
+const DAYS = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
+const FOCUS: {value: PlanFocus; label: string; hint: string}[] = [
+ {value: 'auto', label: 'Let my data decide', hint: 'Based on your recent rides and race date'},
+ {value: 'easy', label: 'Easy week', hint: 'Less riding, no hard sessions'},
+ {value: 'maintain', label: 'Hold fitness', hint: 'About the same as recently'},
+ {value: 'build', label: 'Build fitness', hint: 'A little more than recently'},
+];
+const STRENGTH = [
+ {value: 0, label: 'None'},
+ {value: 1, label: '1 session (maintenance)'},
+ {value: 2, label: '2 sessions (full block)'},
+];
+
+// Asks for this week's inputs before generating or rebuilding it. Each
+// answer maps to one plan preference; the backend keeps its safety rules
+// (a needed recovery week or race week still comes first).
+export default function PlanInputs({data, busy, onSubmit, onCancel}: {
+ data: TrainingWeekResponse; busy: boolean;
+ onSubmit: (preferences: PlanPreferences, raceDate: string) => void; onCancel: () => void;
+}) {
+ const previous = data.preferences || {};
+ const [focus, setFocus] = useState<PlanFocus>(previous.focus || 'auto');
+ const [hours, setHours] = useState(previous.hours ? String(previous.hours) : '');
+ const [restDays, setRestDays] = useState<number[]>(previous.rest_days || []);
+ const [longDay, setLongDay] = useState(previous.long_day != null ? String(previous.long_day) : '');
+ const [strength, setStrength] = useState(previous.strength_per_week || 0);
+ // Keep a count set elsewhere (up to 4) selectable rather than silently lowering it.
+ const strengthOptions = strength > 2 ? [...STRENGTH, {value: strength, label: `${strength} sessions`}] : STRENGTH;
+ const [raceDate, setRaceDate] = useState(data.race_date || '');
+ const note = raceNote(weeksToRace(data.week_start, raceDate));
+ const longBlocked = longDay !== '' && restDays.includes(Number(longDay));
+
+ const toggleDay = (day: number) => setRestDays(days => days.includes(day) ? days.filter(d => d !== day) : [...days, day]);
+ const submit = (event: React.FormEvent) => {
+  event.preventDefault();
+  if (longBlocked) return;
+  onSubmit(planPreferences(previous, {focus, hours, restDays, longDay, strength}), raceDate);
+ };
+
+ return (
+  <form className="wk-box wk-inputs" onSubmit={submit} aria-labelledby="wk-inputs-title">
+   <h2 id="wk-inputs-title">{data.week ? 'Rebuild this week' : 'Plan this week'}</h2>
+   {data.week && <p>Generated sessions you edited or haven’t done yet are replaced. Completed ones and workouts you scheduled yourself stay.</p>}
+
+   <fieldset>
+    <legend>What do you want from this week?</legend>
+    <div className="wk-choices">
+     {FOCUS.map(option => (
+      <label key={option.value} className="wk-choice">
+       <input type="radio" name="focus" value={option.value} checked={focus === option.value} onChange={() => setFocus(option.value)}/>
+       <span><strong>{option.label}</strong><small>{option.hint}</small></span>
+      </label>
+     ))}
+    </div>
+   </fieldset>
+
+   <label className="wk-field">Hours you can ride this week
+    <input type="number" inputMode="decimal" min={1} max={30} step={0.5} placeholder="No limit" value={hours} onChange={e => setHours(e.target.value)}/>
+    <small>Caps the week. It never plans more than your recent riding supports.</small>
+   </label>
+
+   <fieldset>
+    <legend>Days you can’t ride</legend>
+    <div className="wk-daypick">
+     {DAYS.map((name, day) => (
+      <button key={name} type="button" aria-pressed={restDays.includes(day)} onClick={() => toggleDay(day)}>{name}</button>
+     ))}
+    </div>
+   </fieldset>
+
+   <label className="wk-field">Long-ride day
+    <select value={longDay} onChange={e => setLongDay(e.target.value)} aria-invalid={longBlocked}>
+     <option value="">My usual day</option>
+     {DAYS.map((name, day) => <option key={name} value={day}>{name}</option>)}
+    </select>
+    {longBlocked && <small role="alert" className="wk-warn">That’s a day you can’t ride. Pick another long-ride day.</small>}
+   </label>
+
+   <label className="wk-field">Strength work
+    <select value={strength} onChange={e => setStrength(Number(e.target.value))}>
+     {strengthOptions.map(option => <option key={option.value} value={option.value}>{option.label}</option>)}
+    </select>
+   </label>
+
+   <label className="wk-field">Target race date (optional)
+    <input type="date" value={raceDate} onChange={e => setRaceDate(e.target.value)}/>
+    <small>{note || 'Saved to your profile. The plan counts back from it in base, build, peak and taper blocks.'}</small>
+   </label>
+
+   <div className="wk-toolbar">
+    <button type="submit" disabled={busy || longBlocked}>{busy ? 'Building…' : data.week ? 'Rebuild week' : 'Generate week'}</button>
+    <button type="button" className="outline" onClick={onCancel} disabled={busy}>Cancel</button>
+   </div>
+  </form>
+ );
+}
