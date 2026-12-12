@@ -6,7 +6,6 @@ import {isCyclingRide} from '../utils/rideFormat';
 import RideDetailModal from '../components/RideDetailModal';
 import DeviceConnection from '../components/DeviceConnection';
 import ActivityDateField, {isActivityDate} from '../components/ActivityDateField';
-import {isCyclingRide} from '../utils/rideFormat';
 import {distanceInKilometers, useDistanceUnit} from '../utils/distance';
 import {dateKey} from '../utils/calendarDates';
 import './activities.css';
