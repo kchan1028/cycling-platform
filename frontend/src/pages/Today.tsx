@@ -1,7 +1,7 @@
 import {formatDistance} from '../utils/distance';
 import type {Athlete, CalendarEvent, Dashboard, Ride, Workout} from '../types/types';
 import React, {useRef, useState} from 'react';
-import {useNavigate} from 'react-router-dom';
+import {Link, useNavigate} from 'react-router-dom';
 import {BrainCircuit, CalendarDays, ChevronRight, Megaphone, RefreshCw, Upload, Users, XCircle, Zap} from 'lucide-react';
 import {dateKey} from '../utils/calendarDates';
 import {apiFetch, API_BASE} from '../api';
@@ -10,13 +10,16 @@ import {uploadFitActivity} from '../api/dashboard';
 import {AI_COACH_ENABLED, EVENTS_ENABLED} from '../features';
 import WorkoutStepChart from '../components/workout/WorkoutStepChart';
 import DeviceConnection from '../components/DeviceConnection';
+import WeeklyRideSummary from '../components/WeeklyRideSummary';
+import {isCyclingRide} from '../utils/rideFormat';
+import './today.css';
 
 interface StravaStatus {connected: boolean; loading: boolean; syncing: boolean; msg: string}
 
 const EVENT_TYPE_LABEL: Record<string, string> = {race: 'Bike Race', run: 'Running Event', club: 'Club Event', other: 'Other'};
 
 export default function Today({
- athlete, state, recommendation, api, activities, strava, announcements,
+ athlete, state, recommendation, api, activities, activitiesStatus, strava, announcements,
  onConnectStrava, onSyncStrava, onDisconnectStrava,
  setWorkouts, setCalendarDate, setDeviceSyncStatus, loadDashboard, onAnnouncementChange,
 }: {
@@ -25,6 +28,7 @@ export default function Today({
  recommendation: Dashboard['recommendation'];
  api: string;
  activities: Ride[];
+ activitiesStatus: 'loading' | 'ready' | 'error';
  strava: StravaStatus;
  announcements: CalendarEvent[];
  onConnectStrava: () => void;
@@ -137,11 +141,14 @@ export default function Today({
  return (
   <>
    <header><div><span className="kicker">{AI_COACH_ENABLED ? 'Adaptive cycling coach' : 'Adaptive training'}</span><h1>Good morning, {athlete.name.split(' ')[0]}.</h1><p>Here’s what your training data says you should do today.</p></div><span className="api">{api}</span></header>
-   <section className="stats"><Card label="Readiness" value={`${state.readiness}/100`} sub="Ready to train"/><Card label="FTP" value={`${athlete.ftp} W`} sub="Current threshold"/><Card label="Fitness" value={state.chronic_load} sub="Chronic load"/><Card label="Form" value={state.form} sub="Fitness − fatigue"/></section>
-   <section className="grid">
+   <section className="grid today-recommendation">
     <article className="today"><div className="row"><div><span className="kicker">Today’s recommendation</span><h2>{recommendation.workout.name}</h2></div><div className="score">{Math.round(recommendation.workout.target_intensity*100)}<small>% FTP</small></div></div><div className="meta"><span>{recommendation.workout.duration_minutes} min</span><span>{recommendation.workout.workout_type}</span></div><div style={{margin:'20px 0'}}>{recommendation.workout.structure ? <WorkoutStepChart structure={recommendation.workout.structure} compact/> : null}</div><button onClick={openWorkoutPreview}>Start workout <ChevronRight size={18}/></button></article>
     <article className="coach">{AI_COACH_ENABLED && <BrainCircuit/>}<span className="kicker">{AI_COACH_ENABLED ? 'AI coach' : 'Recommendation insight'}</span><h3>Why this workout?</h3>{recommendation.reasons.map(x=><p key={x}>{x}</p>)}{AI_COACH_ENABLED && <div className="prompt">Ask: “Can I go harder today?”</div>}</article>
    </section>
+
+   <WeeklyRideSummary activities={activities} status={activitiesStatus} onRetry={loadDashboard}/>
+
+   <section className="stats today-readiness"><Card label="Readiness" value={`${state.readiness}/100`} sub="Ready to train"/><Card label="FTP" value={`${athlete.ftp} W`} sub="Current threshold"/><Card label="Fitness" value={state.chronic_load} sub="Chronic load"/><Card label="Form" value={state.form} sub="Fitness − fatigue"/></section>
 
    {EVENTS_ENABLED && announcements.length > 0 && (
     <section style={{marginTop:'25px'}}>
@@ -283,15 +290,17 @@ export default function Today({
       </div>
       <div style={{display:'flex', flexDirection:'column', gap:'10px'}}>
        {activities.slice(0, 3).map(act=>(
-        <div key={act.id} style={{display:'flex', justifyContent:'space-between', alignItems:'center', background:'#171e2c', padding:'12px 18px', borderRadius:'12px', border:'1px solid #252e3e'}}>
+        <div key={act.id} className="today-activity" style={{background:'#171e2c', padding:'12px 18px', borderRadius:'12px', border:'1px solid #252e3e'}}>
          <div>
-          <div style={{display:'flex', alignItems:'center', gap:'8px', marginBottom:'2px'}}>
-           <strong style={{fontSize:'16px', color:'#f5f7fb'}}>{act.name || `Activity #${act.id}`}</strong>
+          <div className="today-activity-title">
+           {isCyclingRide(act) ?
+            <Link to={`/activities/${act.id}`} state={{from: '/today'}}>{act.name || `Activity #${act.id}`}</Link> :
+            <strong>{act.name || `Activity #${act.id}`}</strong>}
            <span style={{fontSize:'10px', textTransform:'uppercase', background: act.source==='strava'?'rgba(252,76,2,0.2)':'rgba(142,203,255,0.2)', color: act.source==='strava'?'#fc4c02':'#8ecbff', padding:'2px 6px', borderRadius:'4px', fontWeight:700}}>{act.source}</span>
           </div>
           <small style={{color:'#828d9d'}}>{new Date(act.started_at).toLocaleDateString()} • {Math.round(act.duration_seconds/60)} mins • {formatDistance(act.distance_km, athlete.distance_unit, 2)}</small>
          </div>
-         <div style={{display:'flex', gap:'20px', textAlign:'right'}}>
+         <div className="today-activity-metrics">
           <div><small style={{color:'#828d9d', display:'block'}}>Avg Power</small><strong>{act.avg_power ? `${Math.round(act.avg_power)} W` : '—'}</strong></div>
           <div><small style={{color:'#828d9d', display:'block'}}>NP</small><strong>{act.normalized_power ? `${Math.round(act.normalized_power)} W` : '—'}</strong></div>
           <div><small style={{color:'#828d9d', display:'block'}}>Avg Cadence</small><strong>{act.avg_cadence ? `${Math.round(act.avg_cadence)} rpm` : '—'}</strong></div>

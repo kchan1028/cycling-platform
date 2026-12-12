@@ -1,6 +1,9 @@
 // @covers frontend/src/utils/distance.ts
 // @covers frontend/src/routes/AppRoutes.tsx
 // @covers frontend/src/pages/Today.tsx
+// @covers frontend/src/components/WeeklyRideSummary.tsx
+// @covers frontend/src/hooks/useDashboard.ts
+// @covers frontend/src/pages/RideAnalysis.tsx
 // @covers frontend/src/pages/PerformanceTrends.tsx
 // @covers frontend/src/sections/TrainingCalendar.tsx
 // @covers frontend/src/pages/Activities.tsx
@@ -181,4 +184,46 @@ test('a missing distance is an em dash and a recorded zero still shows in miles'
  const todayCell = page.locator('section.calendar-today');
  await expect(todayCell.getByRole('button', {name: 'Ride details: Zero Spin'}).locator('span')).toHaveText('0 min · 0.0 mi · 0 W');
  await expect(todayCell.getByRole('button', {name: 'Ride details: No Distance'}).locator('span')).toHaveText('2 min');
+});
+
+test('Today charts this local week’s cycling and links to the latest ride on mobile', async ({page}) => {
+ await page.setViewportSize({width: 360, height: 800});
+ await page.clock.setFixedTime(FIXED_NOW);
+ const monday = {...ride(11, 'Monday spin', 16.09344, 1800), started_at: '2026-12-07T08:30:00Z'};
+ const sunday = {...ride(12, 'Last Sunday', 80), started_at: '2026-12-07T07:30:00Z'};
+ const latest = ride(13, 'Midweek spin', 32.18688, 3600);
+ const run = {...ride(14, 'Wednesday run', 20, 3000), sport_type: 'Run'};
+ await stubApi(page, [sunday, latest, run, monday], 'mi');
+ await page.route('http://localhost:8000/api/activities/13/', route => route.fulfill({json: latest}));
+
+ await page.goto(baseURL + '/today');
+ const weekly = page.getByRole('region', {name: 'This week’s rides'});
+ await expect(weekly.getByText('30 mi', {exact: true})).toBeVisible();
+ await expect(weekly.getByText('1h 30m', {exact: true})).toBeVisible();
+ const days = weekly.getByRole('list', {name: 'Ride time by day'}).getByRole('listitem');
+ await expect(days).toHaveCount(7);
+ await expect(days.first()).toContainText('Monday, December 7 · 30 min');
+ await expect(days.nth(2)).toHaveAttribute('aria-current', 'date');
+ await expect(days.last()).toContainText('Sunday, December 13 · Upcoming');
+ expect(await weekly.evaluate(el => el.scrollWidth)).toBeLessThanOrEqual(await weekly.evaluate(el => el.clientWidth));
+
+ await weekly.getByRole('link', {name: 'Review ride'}).click();
+ await expect(page.getByRole('heading', {name: 'Midweek spin'})).toBeVisible();
+ await page.getByRole('main').getByRole('link', {name: 'Today', exact: true}).click();
+ await expect(weekly).toBeVisible();
+});
+
+test('Today can retry a failed activity load before showing the empty state', async ({page}) => {
+ await page.clock.setFixedTime(FIXED_NOW);
+ await stubApi(page, [], 'km');
+ await page.route('http://localhost:8000/api/activities/', route => route.fulfill({
+  status: 500, json: {detail: 'Unavailable'},
+ }), {times: 1});
+ await page.goto(baseURL + '/today');
+ const weekly = page.getByRole('region', {name: 'This week’s rides'});
+ await expect(weekly.getByRole('status')).toHaveText('Couldn’t load rides.');
+ await expect(weekly.getByText('No rides recorded this week.')).toHaveCount(0);
+ await weekly.getByRole('button', {name: 'Try again'}).click();
+ await expect(weekly.getByText('No rides recorded this week.')).toBeVisible();
+ await expect(weekly.getByRole('link', {name: 'Open Activities'})).toHaveAttribute('href', '/activities');
 });
