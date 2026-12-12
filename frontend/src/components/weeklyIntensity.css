@@ -1,0 +1,22 @@
+.weekly-intensity{background:#121823;border:1px solid #202837;border-radius:14px;padding:18px;min-width:0}
+.weekly-intensity h2{font-size:16px;margin:0 0 4px;color:#f5f7fb}
+.intensity-detail{margin:0 0 10px;color:#c7cedb;font-size:13px}
+.intensity-legend{list-style:none;display:flex;flex-wrap:wrap;gap:6px 14px;padding:0;margin:0 0 8px;font-size:12px;color:#c7cedb}
+.intensity-legend li{display:flex;align-items:center;gap:6px}
+.intensity-legend span{width:10px;height:10px;border-radius:2px;display:inline-block}
+.intensity-legend .intensity-legend-planned{border:1.5px solid #c7cedb;box-sizing:border-box}
+.intensity-chart{width:100%;max-width:640px;height:auto;display:block;overflow:visible}
+.intensity-grid{stroke:#252e3e;stroke-width:1}
+.intensity-axis{fill:#828d9d;font-size:11px}
+.intensity-current{fill:#f5f7fb;font-weight:600}
+.intensity-planned{fill:none;stroke:#c7cedb;stroke-width:1.5}
+.intensity-hit{fill:transparent}
+.intensity-week:hover .intensity-hit,.intensity-week:focus-visible .intensity-hit{fill:#202837}
+.intensity-week:focus-visible{outline:none}
+.intensity-table{margin-top:10px;font-size:13px;color:#c7cedb}
+.intensity-table summary{cursor:pointer;color:#8ecbff}
+.intensity-table table{width:100%;border-collapse:collapse;margin-top:8px;font-variant-numeric:tabular-nums}
+.intensity-table th,.intensity-table td{padding:4px 6px;text-align:right;border-bottom:1px solid #202837}
+.intensity-table th[scope=row],.intensity-table thead th:first-child{text-align:left}
+@media (max-width:420px){.intensity-table th,.intensity-table td{padding:4px 3px;font-size:12px}}
+.trends-intensity{margin:16px 0}

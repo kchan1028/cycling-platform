@@ -79,3 +79,14 @@ export function getCyclingExtremes(scale: 'month' | 'year', rideType: CyclingRid
 export function analyzeStravaEfforts(rideId: number, signal: AbortSignal): Promise<{has_efforts: boolean; unavailable: boolean; denied: boolean}> {
  return apiFetch(API_BASE + `/activities/${rideId}/best-efforts/`, {method: 'POST', signal}).then(response => response.json());
 }
+
+export type IntensityLevel = 'easy' | 'moderate' | 'hard';
+export interface IntensityWeek {
+ week_start: string;
+ ridden: Record<IntensityLevel | 'unknown', number>;
+ planned: Record<IntensityLevel, number>;
+}
+// Hours ridden and planned each week by intensity, oldest week first, ending with this week.
+export function getWeeklyIntensity(signal?: AbortSignal): Promise<{today: string; weeks: IntensityWeek[]}> {
+ return apiFetch(`${API_BASE}/performance/weekly-intensity/`, {signal}).then(response => response.json());
+}

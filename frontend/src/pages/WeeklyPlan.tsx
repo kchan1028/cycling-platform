@@ -6,6 +6,7 @@ import {applySuggestions, generateTrainingWeek, getTrainingWeek} from '../api/tr
 import {downloadWorkoutsFitZip} from '../api/deviceExport';
 import PlanInputs from '../components/week/PlanInputs';
 import SessionCard from '../components/week/SessionCard';
+import WeeklyIntensity from '../components/WeeklyIntensity';
 import {addDays, formatMinutes, PROVENANCE, shiftWeek, shortDate, weekRange} from '../components/week/weekFormat';
 
 function Source({source}: {source: SourcedValue['source']}) {
@@ -292,6 +293,7 @@ export default function WeeklyPlan() {
       <div className="wk-side">
        <CoachNotes week={week}/>
        <LoadChecks week={week}/>
+       <WeeklyIntensity/>
        <Assessment week={week}/>
        <DataUsed week={week}/>
        <GarminExport week={week}/>

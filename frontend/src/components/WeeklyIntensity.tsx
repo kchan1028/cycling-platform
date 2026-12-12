@@ -1,0 +1,123 @@
+import React, {useEffect, useState} from 'react';
+import {getWeeklyIntensity, type IntensityLevel, type IntensityWeek} from '../api/trends';
+import './weeklyIntensity.css';
+
+// Validated for the dark panel (#121823): lightness band, chroma, colour-blind and normal-vision separation, 3:1 contrast.
+const LEVELS: {key: IntensityLevel | 'unknown'; label: string; color: string}[] = [
+ {key: 'easy', label: 'Easy', color: '#00a888'},
+ {key: 'moderate', label: 'Moderate', color: '#d28e05'},
+ {key: 'hard', label: 'Hard', color: '#e24d8b'},
+ {key: 'unknown', label: 'Not rated', color: '#5b6676'},
+];
+const W = 360, H = 170, LEFT = 30, BOTTOM = 22, TOP = 8;
+
+const total = (values: Record<string, number>) => Object.values(values).reduce((sum, value) => sum + value, 0);
+const hours = (value: number) => value >= 10 ? `${Math.round(value)} h` : `${value.toFixed(1).replace(/\.0$/, '')} h`;
+const shortDate = (key: string) => new Date(`${key}T12:00:00`).toLocaleDateString(undefined, {month: 'short', day: 'numeric'});
+
+// The chart's title states what the weeks show, not what kind of chart it is.
+export function intensityFinding(weeks: IntensityWeek[]): {title: string; detail: string} {
+ const complete = weeks.slice(0, -1);
+ const recent = complete.slice(-4), before = complete.slice(-8, -4);
+ const ridden = (list: IntensityWeek[]) => list.reduce((sum, week) => sum + total(week.ridden), 0);
+ if (!ridden(weeks)) return {title: 'No rides in the last 12 weeks', detail: 'Import rides from Strava or upload FIT files on Activities to see your riding by intensity.'};
+ const perWeek = ridden(recent) / Math.max(recent.length, 1);
+ const hard = recent.reduce((sum, week) => sum + week.ridden.hard, 0);
+ const share = ridden(recent) ? Math.round(hard / ridden(recent) * 100) : 0;
+ const title = `${hours(perWeek)} a week over the last 4 weeks, ${share}% of it hard`;
+ if (before.length < 4 || !ridden(before)) return {title, detail: 'Your weeks before that have no rides to compare with.'};
+ const change = perWeek - ridden(before) / 4;
+ const detail = Math.abs(change) < 0.25 ? 'About the same as the 4 weeks before.'
+  : `${change > 0 ? 'Up' : 'Down'} ${hours(Math.abs(change))} a week from the 4 weeks before.`;
+ return {title, detail};
+}
+
+function niceMax(value: number) {
+ const step = value <= 4 ? 1 : value <= 10 ? 2 : 5;
+ return Math.max(step * 2, Math.ceil(value / step) * step);
+}
+
+export function IntensityChart({weeks, current}: {weeks: IntensityWeek[]; current: string}) {
+ const max = niceMax(Math.max(...weeks.map(week => Math.max(total(week.ridden), total(week.planned)))));
+ const plotH = H - TOP - BOTTOM, slot = (W - LEFT) / weeks.length;
+ const y = (value: number) => TOP + plotH - value / max * plotH;
+ return <svg className="intensity-chart" viewBox={`0 0 ${W} ${H}`} role="img"
+  aria-label="Hours ridden each week by intensity, with planned hours outlined beside each week">
+  {[0, max / 2, max].map(tick => <g key={tick}>
+   <line x1={LEFT} x2={W} y1={y(tick)} y2={y(tick)} className="intensity-grid"/>
+   <text x={LEFT - 4} y={y(tick) + 3} textAnchor="end" className="intensity-axis">{tick} h</text>
+  </g>)}
+  {weeks.map((week, index) => {
+   const x = LEFT + index * slot + 2;
+   let base = 0;
+   const plannedHours = total(week.planned);
+   const isCurrent = week.week_start === current;
+   const summary = `${isCurrent ? 'This week' : `Week of ${shortDate(week.week_start)}`}: ${hours(total(week.ridden))} ridden` +
+    LEVELS.filter(level => week.ridden[level.key] > 0).map(level => `, ${level.label.toLowerCase()} ${hours(week.ridden[level.key])}`).join('') +
+    (plannedHours ? `; ${hours(plannedHours)} planned` : '');
+   return <g key={week.week_start} className="intensity-week" tabIndex={0} aria-label={summary}>
+    <title>{summary}</title>
+    <rect x={x - 2} y={TOP} width={slot} height={plotH} className="intensity-hit"/>
+    {LEVELS.map(level => {
+     const value = week.ridden[level.key];
+     if (!value) return null;
+     const top = y(base + value), height = y(base) - top;
+     base += value;
+     return <rect key={level.key} x={x} y={top} width={slot * 0.45} height={Math.max(height - 2, 1)} rx={2} fill={level.color}/>;
+    })}
+    {plannedHours > 0 && <rect x={x + slot * 0.45 + 2} y={y(plannedHours)} width={slot * 0.3} height={y(0) - y(plannedHours)}
+     rx={2} className="intensity-planned"/>}
+    {(isCurrent || index % 3 === 0) && <text x={isCurrent ? W : x + slot * 0.4} y={H - 6} textAnchor={isCurrent ? 'end' : 'middle'}
+     className={isCurrent ? 'intensity-axis intensity-current' : 'intensity-axis'}>{isCurrent ? 'This wk' : shortDate(week.week_start)}</text>}
+   </g>;
+  })}
+ </svg>;
+}
+
+// Twelve weeks of easy, moderate and hard riding beside the hours planned at each level.
+export default function WeeklyIntensity({className = ''}: {className?: string}) {
+ const [data, setData] = useState<{today: string; weeks: IntensityWeek[]} | null>(null);
+ const [error, setError] = useState('');
+ useEffect(() => {
+  const controller = new AbortController();
+  getWeeklyIntensity(controller.signal).then(result => {
+   if (!Array.isArray(result?.weeks) || !result.weeks.length) throw new Error('Riding by intensity isn’t available right now.');
+   setData(result);
+  }).catch(err => { if (!controller.signal.aborted) setError(err.message); });
+  return () => controller.abort();
+ }, []);
+
+ if (error) return <section className={`weekly-intensity ${className}`} aria-labelledby="weekly-intensity-title">
+  {/* Plain text, not an alert: this chart failing shouldn't interrupt the rest of the page. */}
+  <h2 id="weekly-intensity-title">Riding by intensity</h2><p className="intensity-detail">{error}</p>
+ </section>;
+ if (!data) return <section className={`weekly-intensity ${className}`} aria-busy="true">
+  <p className="intensity-detail">Loading riding by intensity…</p></section>;
+
+ const {title, detail} = intensityFinding(data.weeks);
+ const current = data.weeks[data.weeks.length - 1];
+ const unrated = data.weeks.some(week => week.ridden.unknown > 0);
+ return <section className={`weekly-intensity ${className}`} aria-labelledby="weekly-intensity-title">
+  <h2 id="weekly-intensity-title">{title}</h2>
+  <p className="intensity-detail">{detail}{total(current.planned) > 0 &&
+   ` This week: ${hours(total(current.ridden))} of ${hours(total(current.planned))} planned.`}</p>
+  <ul className="intensity-legend" aria-label="Legend">
+   {LEVELS.map(level => <li key={level.key}><span style={{background: level.color}} aria-hidden="true"/>{level.label}</li>)}
+   <li><span className="intensity-legend-planned" aria-hidden="true"/>Planned</li>
+  </ul>
+  <IntensityChart weeks={data.weeks} current={current.week_start}/>
+  {unrated && <p className="intensity-detail">Not rated: rides without Strava relative effort, heart rate or power, or with no FTP or heart-rate zones to compare against.</p>}
+  <details className="intensity-table">
+   <summary>Show the numbers</summary>
+   <table>
+    <caption className="sr-only">Hours ridden and planned each week</caption>
+    <thead><tr><th scope="col">Week</th>{LEVELS.map(level => <th key={level.key} scope="col">{level.label}</th>)}<th scope="col">Planned</th></tr></thead>
+    <tbody>{[...data.weeks].reverse().map(week => <tr key={week.week_start}>
+     <th scope="row">{week.week_start === current.week_start ? 'This week' : shortDate(week.week_start)}</th>
+     {LEVELS.map(level => <td key={level.key}>{hours(week.ridden[level.key])}</td>)}
+     <td>{hours(total(week.planned))}</td>
+    </tr>)}</tbody>
+   </table>
+  </details>
+ </section>;
+}
