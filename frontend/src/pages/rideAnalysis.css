@@ -107,3 +107,13 @@
  .ride-analysis-stats dd { font-size: 14px; }
  .ride-chart-plot canvas { height: 55px; }
 }
+.ride-efforts-wrap { overflow-x: auto; }
+.ride-efforts-table { width: 100%; border-collapse: collapse; font-variant-numeric: tabular-nums; font-size: 14px; }
+.ride-efforts-table caption { text-align: start; color: #b9c4d4; font-size: 13px; padding-bottom: 10px; }
+.ride-efforts-table :is(th, td) { padding: 8px 10px; text-align: start; border-bottom: 1px solid #29364b; white-space: nowrap; }
+.ride-efforts-table thead th { color: #bac7d9; font-size: 12px; font-weight: 700; }
+.ride-efforts-table tbody th { color: #d6e0ee; font-weight: 700; }
+.ride-efforts-table td .ride-interval-focus { font-weight: 700; }
+@media (max-width: 560px) {
+ .ride-efforts-table :is(th, td) { padding: 7px 6px; font-size: 13px; }
+}
