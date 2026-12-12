@@ -6,7 +6,7 @@ from django.db import migrations, models
 class Migration(migrations.Migration):
 
     dependencies = [
-        ('training', '0039_athlete_timezone'),
+        ('training', '0040_athlete_plan_preferences'),
     ]
 
     operations = [

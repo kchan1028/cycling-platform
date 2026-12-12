@@ -1,4 +1,9 @@
 // @covers frontend/src/components/CyclingBestEfforts.tsx
+// @covers frontend/src/components/RecentPowerCurve.tsx
+// @covers frontend/src/components/recentPowerCurve.css
+// @covers frontend/src/components/AnalysisLineChart.tsx
+// @covers frontend/src/pages/RideAnalysis.tsx
+// @covers frontend/src/pages/Performance.tsx
 // @covers frontend/src/components/cyclingBestEfforts.css
 // @covers frontend/src/components/CyclingSensorTrends.tsx
 // @covers frontend/src/pages/PerformanceTrends.tsx
@@ -868,4 +873,191 @@ test('opens training analysis from Trends and explores race-day form on a phone 
  await modelPanel.getByText('Power estimates by month').click();
  await expect(modelPanel.getByRole('cell', {name: '231 W'})).toBeVisible();
  expect(await page.getByRole('main').evaluate(element => element.scrollWidth - element.clientWidth)).toBe(0);
+});
+
+test('compares two non-overlapping 90-day windows and opens the rides behind each curve point @smoke', async ({page}) => {
+ await page.setViewportSize({width: 360, height: 820});
+ await stubApi(page);
+ const first = {
+  '5': {...effort(520, 'Track sprint', '2026-10-02'), ride_id: 91},
+  '300': {...effort(295, 'Hill repeats', '2026-11-02'), ride_id: 92},
+  '1200': {...effort(230, 'Sunday tempo', '2026-11-27'), ride_id: 93},
+  '3600': {...effort(200, 'New duration', '2026-11-30'), ride_id: 94},
+ };
+ const second = {
+  '5': {...effort(520, 'Old sprint', '2026-08-01'), ride_id: 95},
+  '300': {...effort(280, 'Summer climb', '2026-08-02'), ride_id: 96},
+  '1200': {...effort(240, 'Old tempo', '2026-08-03'), ride_id: 97},
+ };
+ await page.route(COMPARE, route => {
+  const query = new URL(route.request().url()).searchParams;
+  const comparing90 = query.get('first_start') === '2026-09-11';
+  if (comparing90) {
+   expect(Object.fromEntries(query)).toMatchObject({
+    first_start: '2026-09-11', first_end: '2026-12-09',
+    second_start: '2026-06-13', second_end: '2026-09-10',
+   });
+  }
+  const withPower = (power: typeof first | typeof second) => stats({
+   days: 90, efforts: {records: {...EMPTY_EFFORTS, power}, analyzed: 3, pending: 0, next_ride_ids: []},
+  });
+  return route.fulfill({json: comparing90 ? {first: withPower(first), second: withPower(second)} : {first: stats(), second: stats()}});
+ });
+ await page.route('http://localhost:8000/api/activities/93/', route => route.fulfill({json: {
+  id: 93, name: 'Sunday tempo', started_at: FIXED_NOW.toISOString(), source: 'fit', duration_seconds: 3600,
+  distance_km: 35, training_load: 70,
+ }}));
+
+ await openTrends(page);
+ await page.getByRole('button', {name: '90-day power curve'}).click();
+ await expect(page).toHaveURL(/period=power-90$/);
+ const chart = page.locator('.recent-power-curve');
+ const slider = chart.getByRole('slider');
+ await expect(slider).toHaveAttribute('aria-valuetext', '5 min');
+ await expect(chart.getByText('+15 W', {exact: true})).toBeVisible();
+ await expect(chart.getByText('New 180-day best', {exact: true})).toBeVisible();
+
+ await slider.press('ArrowRight');
+ await expect(slider).toHaveAttribute('aria-valuetext', '20 min');
+ await expect(chart.getByText('-10 W', {exact: true})).toBeVisible();
+ await expect(chart.getByText('New 180-day best', {exact: true})).toHaveCount(0);
+
+ const table = page.getByRole('table', {name: 'Best power by duration'});
+ await expect(table.getByText('New 180-day best', {exact: true})).toHaveCount(1);
+ const noBaseline = table.getByRole('row').filter({has: page.getByRole('rowheader', {name: '1 h', exact: true})});
+ await expect(noBaseline.getByText('—', {exact: true})).toBeVisible();
+ await expect(table.getByRole('link', {name: 'Summer climb'})).toHaveAttribute('href', '/activities/96');
+
+ expect(await page.getByRole('main').evaluate(element => element.scrollWidth - element.clientWidth)).toBe(0);
+ await chart.getByRole('link', {name: 'Sunday tempo'}).click();
+ await expect(page.getByRole('heading', {name: 'Sunday tempo'})).toBeVisible();
+ await page.getByRole('link', {name: '90-day power curve'}).click();
+ await expect(page.getByRole('button', {name: '90-day power curve'})).toHaveAttribute('aria-pressed', 'true');
+ await expect(chart.getByText('+15 W', {exact: true})).toBeVisible();
+});
+
+test('opens the 90-day curve from Performance and keeps it off the other presets @smoke', async ({page}) => {
+ await page.clock.setFixedTime(FIXED_NOW);
+ await stubApi(page);
+ await page.route('http://localhost:8000/api/performance/', route => route.fulfill({json: {
+  athlete: dashboard.athlete, w_kg: null, power_curve_window_days: 90,
+  power_curve_rides: {in_window: 0, with_power: 0}, power_curve: [], power_zones: [], peak_performances: [],
+  training_load: {ctl: 0, atl: 0, tsb: 0},
+  hr_vs_power: {efficiency_factor: null, avg_hr: null, avg_np: null, rides: 0},
+  cadence: {avg_rpm: null, rides: 0}, durability: {rides_analysed: 0, levels: []},
+ }}));
+ const power = {'300': {...effort(300, 'Tempo', '2026-12-01'), ride_id: 7}};
+ await page.route(COMPARE, route => route.fulfill({json: {
+  first: stats({efforts: {records: {...EMPTY_EFFORTS, power}, analyzed: 1, pending: 0, next_ride_ids: []}}),
+  second: stats({efforts: {records: {...EMPTY_EFFORTS, power}, analyzed: 1, pending: 0, next_ride_ids: []}}),
+ }}));
+
+ await page.goto(baseURL + '/performance');
+ const link = page.getByRole('link', {name: 'Compare the last 90 days'});
+ await expect(link).toHaveAttribute('href', '/performance/trends?period=power-90');
+ await link.click();
+ await expect(page).toHaveURL(/\/performance\/trends\?period=power-90$/);
+ await expect(page.getByRole('button', {name: '90-day power curve'})).toHaveAttribute('aria-pressed', 'true');
+ await expect(page.getByRole('heading', {name: '90-day power curve'})).toBeVisible();
+
+ await page.reload();
+ await expect(page.getByRole('button', {name: '90-day power curve'})).toHaveAttribute('aria-pressed', 'true');
+ await expect(page.locator('.recent-power-curve')).toBeVisible();
+
+ await page.getByRole('button', {name: 'Last 30 days'}).click();
+ await expect(page).not.toHaveURL(/period=/);
+ await expect(page.getByRole('button', {name: 'Last 30 days'})).toHaveAttribute('aria-pressed', 'true');
+ await expect(page.locator('.recent-power-curve')).toHaveCount(0);
+
+ const weekQuery = page.waitForRequest(request => request.url().includes('first_start=2026-12-07'));
+ await page.getByRole('button', {name: 'This week vs. last'}).click();
+ const week = new URL((await weekQuery).url()).searchParams;
+ expect(week.get('first_end')).toBe('2026-12-09');
+ expect(week.get('second_start')).toBe('2026-11-30');
+ expect(week.get('second_end')).toBe('2026-12-02');
+ await expect(page).toHaveURL(/period=week$/);
+ await expect(page.locator('.recent-power-curve')).toHaveCount(0);
+
+ await page.goto(baseURL + '/performance/trends?period=season');
+ await expect(page.getByRole('button', {name: 'Last 30 days'})).toHaveAttribute('aria-pressed', 'true');
+ await expect(page.getByRole('button', {name: '90-day power curve'})).toHaveAttribute('aria-pressed', 'false');
+ await expect(page.locator('.recent-power-curve')).toHaveCount(0);
+ await expect(page.getByRole('table', {name: 'Cycling comparison'}).getByRole('columnheader', {name: /Last 30 days/})).toContainText('Nov 10, 2026 – Dec 9, 2026');
+});
+
+test('shows a 90-day gain only when the recent effort is higher, and chooses a duration on the curve', async ({page}) => {
+ await page.clock.setFixedTime(FIXED_NOW);
+ await stubApi(page);
+ await page.route(COMPARE, route => {
+  const indoor = new URL(route.request().url()).searchParams.get('ride_type') === 'indoor';
+  const firstPower = indoor
+   ? {'1200': {...effort(199.2, 'Trainer', '2026-12-01'), ride_id: 41}}
+   : {
+     '60': effort(250.25, '', '2026-11-01'),
+     '300': {...effort(310.5, 'Hill repeats', '2026-11-20'), ride_id: 42},
+    };
+  const secondPower = indoor ? {} : {'60': {...effort(250.25, 'Old spin', '2026-08-01'), ride_id: 40}};
+  const cadence = indoor ? {} : {'60': effort(90.25, 'Spin', '2026-11-01')};
+  const efforts = (power: Record<string, unknown>) => ({
+   records: {power, cadence, distance: {}}, analyzed: 1, pending: 0, next_ride_ids: [],
+  });
+  return route.fulfill({json: {
+   first: stats({days: 90, efforts: efforts(firstPower)}),
+   second: stats({days: 90, efforts: efforts(secondPower)}),
+  }});
+ });
+
+ await page.goto(baseURL + '/performance/trends?period=power-90');
+ await expect(page.getByRole('heading', {name: 'Performance Trends'})).toBeVisible();
+ const chart = page.locator('.recent-power-curve');
+ await expect(chart.locator('canvas')).toHaveCSS('cursor', 'crosshair');
+ await expect(chart.getByRole('slider')).toHaveAttribute('aria-valuetext', '5 min');
+ const latest = chart.getByRole('region', {name: 'Last 90 days'});
+ const previous = chart.getByRole('region', {name: 'Previous 90 days'});
+ await expect(latest).toContainText('Sep 11');
+ await expect(latest).toContainText('Dec 9, 2026');
+ await expect(latest.getByText('310.5 W', {exact: true})).toBeVisible();
+ await expect(latest.getByRole('link', {name: 'Hill repeats'})).toHaveAttribute('href', '/activities/42');
+ await expect(previous).toContainText('Jun 13');
+ await expect(previous).toContainText('Sep 10, 2026');
+ await expect(previous.getByText('—', {exact: true})).toBeVisible();
+ await expect(chart.locator('.power-curve-delta')).toHaveCount(0);
+ await expect(chart.getByText('New 180-day best')).toHaveCount(0);
+
+ // Just short of the log-scale midpoint: a linear axis would keep 5 min.
+ const fraction = (Math.log(60) / Math.log(7200) + Math.log(300) / Math.log(7200)) / 2 - 0.01;
+ const canvas = chart.locator('canvas');
+ const box = await canvas.boundingBox();
+ if (!box) throw new Error('power curve canvas is not visible');
+ await canvas.click({position: {x: 38 + fraction * (box.width - 38 - 12), y: box.height / 2}});
+ await expect(chart.getByRole('slider')).toHaveAttribute('aria-valuetext', '1 min');
+ await expect(chart.getByText('0 W', {exact: true})).toBeVisible();
+ await expect(chart.getByText('New 180-day best')).toHaveCount(0);
+ await expect(latest.getByText('250.25 W', {exact: true})).toBeVisible();
+ await expect(latest.getByRole('link')).toHaveCount(0);
+ await expect(latest).toContainText('Cycling ride');
+ await expect(previous.getByRole('link', {name: 'Old spin'})).toHaveAttribute('href', '/activities/40');
+
+ const table = page.getByRole('table', {name: 'Best power by duration'});
+ const minute = table.getByRole('row').filter({has: page.getByRole('rowheader', {name: '1 min', exact: true})});
+ await expect(minute.getByRole('cell').nth(0)).toContainText('250.25 W');
+ await expect(minute.getByRole('cell').nth(0).getByRole('link')).toHaveCount(0);
+ await expect(minute.getByRole('link')).toHaveCount(1);
+ await expect(table.getByText('New 180-day best')).toHaveCount(0);
+
+ const metrics = page.getByRole('group', {name: 'Best effort metric'});
+ await metrics.getByRole('button', {name: 'Cadence', exact: true}).click();
+ await expect(page.locator('.recent-power-curve')).toHaveCount(0);
+ await expect(page.getByRole('table', {name: 'Best cadence by duration'}).getByText('90.3 rpm', {exact: true})).toHaveCount(2);
+ await metrics.getByRole('button', {name: 'Power', exact: true}).click();
+ await expect(page.locator('.recent-power-curve')).toBeVisible();
+
+ await page.getByLabel('Ride type').selectOption('indoor');
+ const indoorChart = page.locator('.recent-power-curve');
+ await expect(indoorChart.getByText('One period has no saved power efforts. Analyze rides with power to compare both periods.')).toBeVisible();
+ await expect(indoorChart.getByRole('slider')).toHaveCount(0);
+ await expect(indoorChart.getByText('20 min effort', {exact: true})).toBeVisible();
+ await expect(indoorChart.getByText('199.2 W', {exact: true})).toBeVisible();
+ await expect(indoorChart.locator('.power-curve-delta')).toHaveCount(0);
+ await expect(indoorChart.getByRole('region', {name: 'Previous 90 days'}).getByText('—', {exact: true})).toBeVisible();
 });

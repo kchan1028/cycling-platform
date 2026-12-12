@@ -51,6 +51,22 @@ class CyclingComparisonTests(TestCase):
         self.assertEqual(self.compare(ride_type='indoor').json()['first']['ride_count'], 0)
         self.assertEqual(self.compare(ride_type='outdoor').json()['second']['ride_count'], 0)
 
+    def test_effort_winners_link_to_the_source_ride_and_keep_legacy_strava_bests(self):
+        legacy = self.ride('2023-04-01T04:00', power_bests={'5min': 285})
+        stored = self.ride('2023-04-01T05:00', best_efforts={
+            'power': {'300': {'value': 280, 'offset_seconds': 25},
+                      '1200': {'value': 255, 'offset_seconds': 60}},
+        })
+        self.ride('2023-04-01T06:00', best_efforts={'power': [{'value': 999}]})
+        self.ride('2023-04-01T06:01', best_efforts={'power': {'300': {'value': '999'}}})
+        self.ride('2023-04-01T04:30', athlete=Athlete.objects.create(name='Other'), power_bests={'5min': 999})
+
+        records = self.compare().json()['first']['efforts']['records']['power']
+        self.assertEqual((records['300']['ride_id'], records['300']['value']), (legacy.pk, 285))
+        self.assertIsNone(records['300']['offset_seconds'])
+        self.assertEqual((records['1200']['ride_id'], records['1200']['value']), (stored.pk, 255))
+        self.assertEqual(records['1200']['offset_seconds'], 60)
+
     def test_validates_ranges_and_filters(self):
         for invalid in ({'first_end': '2023-03-30'}, {'first_start': '2020-03-31'},
                         {'timezone': 'No/Such_Zone'}, {'ride_type': 'run'}):

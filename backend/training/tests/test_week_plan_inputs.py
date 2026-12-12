@@ -382,6 +382,48 @@ class RaceDateApiTests(TestCase):
                              content_type='application/json')
         new = self.client.get('/api/training-week/', {'start': (WEEK + timedelta(days=21)).isoformat()}).json()
         self.assertEqual(new['preferences']['rest_days'], [4])
+        self.athlete.refresh_from_db()
+        self.assertEqual(self.athlete.plan_preferences['rest_days'], [4])
+
+    def test_an_earlier_week_shows_the_current_standing_choices(self):
+        for start, rest, focus in ((WEEK, [4], 'build'), (WEEK + timedelta(days=7), [2], 'easy')):
+            self.client.post('/api/training-week/generate/', {'start': start.isoformat(), 'preferences': {
+                'rest_days': rest, 'focus': focus}}, content_type='application/json')
+        earlier = self.client.get('/api/training-week/', {'start': WEEK.isoformat()}).json()['preferences']
+        self.assertEqual((earlier['rest_days'], earlier['focus']), ([2], 'build'))
+
+    def test_an_older_week_never_supplies_a_standing_choice(self):
+        self.client.post('/api/training-week/generate/', {'start': WEEK.isoformat(), 'preferences': {
+            'long_day': 6, 'focus': 'build'}}, content_type='application/json')
+        # Legacy profile copied from a plan_week week that had no long-ride day.
+        Athlete.objects.filter(pk=self.athlete.pk).update(plan_preferences={'rest_days': [1]})
+        earlier = self.client.get('/api/training-week/', {'start': WEEK.isoformat()}).json()['preferences']
+        self.assertNotIn('long_day', earlier)
+        self.assertEqual((earlier['rest_days'], earlier['focus']), ([1], 'build'))
+
+    def test_partial_inputs_keep_the_other_standing_choices(self):
+        from training.services.coaching.persist import generate
+        self.athlete.plan_preferences = {'long_day': 2, 'strength_per_week': 2}
+        self.athlete.save()
+        # The plan_week command sends no long-ride day.
+        plan, _ = generate(self.athlete, WEEK, {'rest_days': [0], 'ride_days': [], 'strength_per_week': 1})
+        rides = [s for s in plan.sessions if s.session_type not in ('rest', 'strength')]
+        self.assertEqual(max(rides, key=lambda s: s.duration_minutes).day.weekday(), 2)
+        self.athlete.refresh_from_db()
+        self.assertEqual(self.athlete.plan_preferences, {'long_day': 2, 'strength_per_week': 1, 'rest_days': [0], 'ride_days': []})
+
+    def test_partial_inputs_keep_a_choice_changed_while_planning(self):
+        from training.services.coaching.persist import generate
+        self.athlete.plan_preferences = {'long_day': 4}
+        self.athlete.save()
+        # The rider picks Sunday after this copy of the profile was read.
+        Athlete.objects.filter(pk=self.athlete.pk).update(plan_preferences={'long_day': 6})
+        plan, _ = generate(self.athlete, WEEK, {'rest_days': [0]})
+        rides = [s for s in plan.sessions if s.session_type not in ('rest', 'strength')]
+        self.assertEqual(max(rides, key=lambda s: s.duration_minutes).day.weekday(), 6)
+        self.athlete.refresh_from_db()
+        self.assertEqual(self.athlete.plan_preferences, {'long_day': 6, 'rest_days': [0]})
+
 
     def test_direct_generation_resets_one_week_inputs(self):
         from training.services.coaching.persist import generate

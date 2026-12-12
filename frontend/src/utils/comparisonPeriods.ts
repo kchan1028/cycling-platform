@@ -1,13 +1,18 @@
 import type {ComparisonPeriod, PeriodSelection} from '../api/trends';
 import {dateKey, shiftDays, weekDays} from './calendarDates';
 
-export type ComparisonPreset = 'rolling' | 'week' | 'month' | 'custom';
+export type ComparisonPreset = 'rolling' | 'power-90' | 'week' | 'month' | 'custom';
+export const POWER_CURVE_PATH = '/performance/trends?period=power-90';
 
 function period(label: string, start: Date, end: Date): ComparisonPeriod {
  return {label, start: dateKey(start), end: dateKey(end)};
 }
 
 export function quickPeriods(preset: Exclude<ComparisonPreset, 'custom'>, today: Date): [ComparisonPeriod, ComparisonPeriod] {
+ if (preset === 'power-90') {
+  return [period('Last 90 days', shiftDays(today, -89), today),
+   period('Previous 90 days', shiftDays(today, -179), shiftDays(today, -90))];
+ }
  if (preset === 'rolling') {
   return [period('Last 30 days', shiftDays(today, -29), today),
    period('Previous 30 days', shiftDays(today, -59), shiftDays(today, -30))];

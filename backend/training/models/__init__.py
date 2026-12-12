@@ -32,6 +32,9 @@ class Athlete(models.Model):
     # IANA time zone (e.g. America/Los_Angeles), for dates that are "today" for
     # this rider: challenge start, joining and scoring. Empty means UTC.
     timezone=models.CharField(max_length=64,blank=True,default='')
+    # Standing This Week choices that carry from week to week: ride_days,
+    # rest_days, long_day, strength_per_week (planner preference keys).
+    plan_preferences=models.JSONField(default=dict,blank=True)
     strava_athlete_id=models.BigIntegerField(null=True,blank=True,unique=True)
     strava_access_token=EncryptedTextField(null=True,blank=True)
     strava_refresh_token=EncryptedTextField(null=True,blank=True)

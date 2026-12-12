@@ -2,6 +2,7 @@ import type {Performance as PerformanceData} from '../types/types';
 import React from 'react';
 import {Award} from 'lucide-react';
 import {Link} from 'react-router-dom';
+import {POWER_CURVE_PATH} from '../utils/comparisonPeriods';
 import EstimatedCategory from '../components/EstimatedCategory';
 import MissingData from '../components/MissingData';
 import DurabilityTable from '../components/DurabilityTable';
@@ -47,6 +48,7 @@ export default function Performance({perfData, onEditProfile}: {
      {curveRides.with_power} of {curveRides.in_window} rides in the last {perfData.power_curve_window_days} days have saved power efforts.
      FIT uploads save efforts on import. <Link to="/performance/trends" className="training-analysis-link">Analyze Strava rides in Performance Trends</Link>.
     </p>
+    <Link className="training-analysis-link" to={POWER_CURVE_PATH}>Compare the last 90 days</Link>
     {perfData.power_curve.length === 0 && <MissingData>No power best efforts saved for this period yet.</MissingData>}
     <div style={{display:'grid', gridTemplateColumns:'repeat(auto-fit, minmax(160px, 1fr))', gap:'15px', marginTop:'15px'}}>
      {perfData.power_curve.map(pt => (
