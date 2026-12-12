@@ -48,9 +48,9 @@ def challenge_summary(event, athlete, today):
     }
 
 
-# The furthest-ahead time zone in use (UTC+14). A participant with no zone saved
-# yet is scored up to its date, as before zones were stored, so a ride that
-# already counted never loses its points.
+# The furthest-ahead time zone in use (UTC+14). Everyone is scored up to its
+# date: standings are the same for every viewer, and saving or filling a time
+# zone never takes away points a ride already earned.
 LATEST_UTC_OFFSET = timedelta(hours=14)
 
 
@@ -59,8 +59,6 @@ def latest_date_anywhere():
 
 
 def challenge_leaderboard(event, athlete):
-    # Each participant is scored up to today in their own time zone, so the
-    # standings are the same for every viewer and nobody's day is cut short.
     participants = list(event.registrations.select_related('athlete').order_by('joined_at', 'pk'))
     # Publish only display names and challenge scores, never private profile or ride data.
     types = {kind: key for key, _, kinds, _ in TRACKS for kind in kinds if event.track in ('all', key)}
@@ -70,10 +68,10 @@ def challenge_leaderboard(event, athlete):
         scheduled_date__gte=event.starts_on, scheduled_date__lte=event.ends_on,
     ).values('athlete_id', 'scheduled_date', 'workout_type')
     joined = {p.athlete_id: max(event.starts_on, p.joined_on or p.joined_at.date()) for p in participants}
-    until = {p.athlete_id: athlete_today(p.athlete) if p.athlete.timezone else latest_date_anywhere() for p in participants}
+    until = latest_date_anywhere()
     scores = {p.athlete_id: set() for p in participants}
     for row in rows:
-        if joined[row['athlete_id']] <= row['scheduled_date'] <= until[row['athlete_id']]:
+        if joined[row['athlete_id']] <= row['scheduled_date'] <= until:
             scores[row['athlete_id']].add((row['scheduled_date'], types[row['workout_type']]))
     entries = [{
         'registration_id': p.pk, 'name': p.athlete.name,

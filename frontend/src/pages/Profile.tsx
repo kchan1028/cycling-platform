@@ -23,6 +23,7 @@ export default function Profile({onSaved, onActivities}: {onSaved: (athlete: Ath
  const [loading, setLoading] = useState(true);
  const [zones, setZones] = useState<string[]>([]);
  const [zonesError, setZonesError] = useState(false);
+ const [zoneTouched, setZoneTouched] = useState(false);
  const loadZones = () => {
   setZonesError(false);
   timeZoneOptions().then(setZones).catch(() => setZonesError(true));
@@ -89,17 +90,17 @@ export default function Profile({onSaved, onActivities}: {onSaved: (athlete: Ath
    primary_goal: String(fields.get('primary_goal') || '').trim(),
    a_race_date: fields.get('a_race_date') || null,
    home_location: String(fields.get('home_location') || '').trim(),
-   // Only when the rider changed it, so saving other details (say from an older
-   // tab) never reverts a zone chosen elsewhere or clears it before the list loads.
-   // With nothing saved yet, the zone shown is always saved.
-   ...(fields.has('timezone') && (!profile.timezone || fields.get('timezone') !== initialZone(profile.timezone, zones))
-    ? {timezone: String(fields.get('timezone'))} : {}),
+   // Only when the rider touched the picker, so saving other details (say from an
+   // older tab) never overwrites a zone saved elsewhere. An empty zone is filled
+   // from the browser automatically (ensureTimeZone).
+   ...(zoneTouched && fields.has('timezone') ? {timezone: String(fields.get('timezone'))} : {}),
   };
   try {
    const updated = await apiFetch(API_BASE + '/athletes/' + profile.id + '/', {
     method: 'PATCH', headers: {'Content-Type': 'application/json'}, body: JSON.stringify(payload),
    }).then(r => r.json());
    setProfile(updated);
+   setZoneTouched(false);
    onSaved(updated);
    setMessage('Your profile has been saved.');
   } catch (err) {setError(err.message);}
@@ -135,7 +136,7 @@ export default function Profile({onSaved, onActivities}: {onSaved: (athlete: Ath
         <span role="alert">Time zones couldn’t be loaded. <button type="button" className="outline" onClick={loadZones}>Try again</button></span>
        ) : zones.length === 0 ? <span>Loading time zones…</span> : (
         // Only zones the server accepts (UTC among them); the saved or browser zone is preselected when it's one of them.
-        <select name="timezone" defaultValue={initialZone(profile.timezone, zones)}>
+        <select name="timezone" defaultValue={initialZone(profile.timezone, zones)} onChange={() => setZoneTouched(true)}>
          {zones.map(zone => <option key={zone} value={zone}>{zone.replace(/_/g, ' ')}</option>)}
         </select>
        )}
