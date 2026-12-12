@@ -314,8 +314,12 @@ def assign_training_plan(request, athlete_id):
         today = timezone.now().date()
         week_start = today - timedelta(days=today.weekday())
 
-    created = [Workout.objects.create(athlete=athlete, is_draft=True, assigned_by=coach, **fields)
-               for fields in plan_workout_fields(group, week_start)]
+    with transaction.atomic():
+        # All drafts in one step under the athlete lock, so a bulk publish never
+        # sees (and replaces) half of this assignment.
+        Athlete.objects.select_for_update().filter(pk=athlete.pk).first()
+        created = [Workout.objects.create(athlete=athlete, is_draft=True, assigned_by=coach, **fields)
+                   for fields in plan_workout_fields(group, week_start)]
 
     return Response(WorkoutSerializer(created, many=True).data, status=201)
 
