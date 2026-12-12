@@ -20,6 +20,38 @@ def _number(value):
     return type(value) in (int, float) and isfinite(value) and value >= 0
 
 
+# Window edges within this many seconds of a run's ends count as inside it, so
+# floating-point timestamps can't hide an effort that fills its whole duration.
+EDGE_TOLERANCE = 1e-6
+
+
+def pause_intervals(timer_events):
+    """(stop, restart) elapsed seconds from (second, stopped) timer events, in any order."""
+    pauses, stopped_at = [], None
+    for second, stopped in sorted(timer_events):
+        if stopped and stopped_at is None:
+            stopped_at = second
+        elif not stopped and stopped_at is not None:
+            pauses.append((stopped_at, second))
+            stopped_at = None
+    if stopped_at is not None:
+        pauses.append((stopped_at, float('inf')))
+    return pauses
+
+
+def pause_check(pauses):
+    """Returns paused(start, end): whether that interval overlaps a (stop, restart) pause."""
+    pauses = sorted(pauses)
+    stops = [stop for stop, _ in pauses]
+
+    def paused(start, end):
+        # Pauses never overlap, so only the last one stopping before `end` can reach `start`.
+        index = bisect_left(stops, end) - 1
+        return index >= 0 and pauses[index][1] > start
+
+    return paused
+
+
 def calculate_efforts(samples, pauses=()):
     """Samples contain elapsed seconds, power (W), cadence (rpm), and distance (m).
 
@@ -29,14 +61,7 @@ def calculate_efforts(samples, pauses=()):
     interval overlapping one is left out, while the reading at the stop is kept
     as an endpoint. A winner must cover the entire requested duration.
     """
-    pauses = sorted(pauses)
-    stops = [stop for stop, _ in pauses]
-
-    def paused(start, end):
-        # Pauses never overlap, so only the last one stopping before `end` can reach `start`.
-        index = bisect_left(stops, end) - 1
-        return index >= 0 and pauses[index][1] > start
-
+    paused = pause_check(pauses)
     results = {}
     for index, metric in enumerate(METRICS, start=1):
         best = {}
@@ -48,7 +73,7 @@ def calculate_efforts(samples, pauses=()):
             if metric == 'distance':
                 valid = valid and _number(right[index]) and right[index] >= value
             if not valid or times and start != times[-1]:
-                _best_windows(times, totals, metric, best)
+                best_windows(times, totals, metric, best)
                 times, totals = [], []
             if not valid:
                 continue
@@ -57,7 +82,7 @@ def calculate_efforts(samples, pauses=()):
             amount = right[index] - value if metric == 'distance' else value * (end - start)
             times.append(end)
             totals.append(totals[-1] + amount)
-        _best_windows(times, totals, metric, best)
+        best_windows(times, totals, metric, best)
         if best:
             results[metric] = {
                 str(duration): {'value': round(value, 2), 'offset_seconds': round(offset, 2)}
@@ -66,11 +91,15 @@ def calculate_efforts(samples, pauses=()):
     return results
 
 
-def _best_windows(times, totals, metric, best):
+def best_windows(times, totals, metric, best):
+    """Updates `best` with the highest average (or, for distance, total) over each
+    duration within one continuous run, from cumulative totals at each timestamp."""
     if len(times) < 2:
         return
 
     def integral(second):
+        if second <= times[0]:
+            return totals[0]
         index = bisect_right(times, second) - 1
         if times[index] == second or index == len(times) - 1:
             return totals[index]
@@ -80,16 +109,16 @@ def _best_windows(times, totals, metric, best):
     for duration in DURATIONS:
         if metric == 'distance' and duration < 15:
             continue
-        if duration > times[-1] - times[0]:
+        if duration > times[-1] - times[0] + EDGE_TOLERANCE:
             break
         # A rolling maximum occurs when either window edge meets a breakpoint.
         for second, total in zip(times, totals):
-            if second + duration <= times[-1]:
+            if second + duration <= times[-1] + EDGE_TOLERANCE:
                 amount = integral(second + duration) - total
                 value = amount if metric == 'distance' else amount / duration
                 if duration not in best or value > best[duration][0]:
                     best[duration] = (value, second)
-            if second - duration >= times[0]:
+            if second - duration >= times[0] - EDGE_TOLERANCE:
                 amount = total - integral(second - duration)
                 value = amount if metric == 'distance' else amount / duration
                 if duration not in best or value > best[duration][0]:
