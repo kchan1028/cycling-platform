@@ -91,3 +91,9 @@ class MonthlyRecapTests(TestCase):
     def test_needs_training_data_consent(self, _now):
         Athlete.objects.filter(pk=self.athlete.pk).update(health_data_consent_at=None)
         self.assertEqual(self.client.get(URL).status_code, 403)
+
+    def test_a_best_must_beat_the_old_one_by_a_whole_watt(self, _now):
+        self.ride(datetime(2026, 6, 1, 16, tzinfo=dt_timezone.utc), best_efforts=efforts(**{'300': 300.2, '1200': 270.4}))
+        self.ride(datetime(2026, 11, 14, 16, tzinfo=dt_timezone.utc), best_efforts=efforts(**{'300': 300.4, '1200': 271.2}))
+        bests = self.client.get(URL + '?month=2026-11').json()['new_bests']
+        self.assertEqual([(b['seconds'], b['watts'], b['previous_watts']) for b in bests], [(1200, 271, 270)])

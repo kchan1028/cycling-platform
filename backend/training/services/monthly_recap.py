@@ -67,7 +67,8 @@ def monthly_recap(athlete, start, today, zone):
                   'ride_id': best[seconds]['ride_id'], 'ride_name': best[seconds]['ride_name'],
                   'ride_date': best[seconds]['ride_date']}
                  for seconds in RECAP_DURATIONS
-                 if seconds in best and (seconds not in before or best[seconds]['value'] > before[seconds]['value'])]
+                 # Compared in whole watts, as shown, so a new best never reads "300 W (was 300 W)".
+                 if seconds in best and (seconds not in before or round(best[seconds]['value']) > round(before[seconds]['value']))]
 
     biggest = max(month, key=lambda ride: (ride['duration_seconds'], ride['distance_km'] or 0), default=None)
     elevations = [ride['elevation_m'] for ride in month if ride['elevation_m'] is not None]
