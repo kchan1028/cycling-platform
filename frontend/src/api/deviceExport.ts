@@ -34,6 +34,10 @@ export function downloadTrainingPlanFitZip(groupId: number) {
  return download(`${API_BASE}/training-plans/${groupId}/export-fit/`, 'training_plan.zip');
 }
 
+// Fired on window after a Garmin or Wahoo connection is removed in place.
+// Connecting goes through an OAuth redirect, so the app reloads anyway.
+export const DEVICE_CONNECTION_CHANGED = 'surgeiq:device-connection-changed';
+
 // Direct sync (Garmin Connect, Wahoo): these do send data to the provider, unlike the downloads above.
 export function getProviderStatus(provider: Provider): Promise<{configured: boolean; connected: boolean; pending_removals?: number}> {
  return apiFetch(`${API_BASE}/${provider}/status/`).then(r => r.json());

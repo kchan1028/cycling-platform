@@ -2,11 +2,12 @@ import React, {useEffect, useRef, useState} from 'react';
 import {Menu, X} from 'lucide-react';
 import Sidebar from './Sidebar';
 
-export default function AppShell({activitiesCount, athleteName, athletePrimaryGoal, athleteRole, children}: {
+export default function AppShell({activitiesCount, athleteName, athletePrimaryGoal, athleteRole, guideStepsLeft = 0, children}: {
  activitiesCount: number;
  athleteName: string;
  athletePrimaryGoal: string;
  athleteRole?: 'athlete' | 'coach' | 'admin';
+ guideStepsLeft?: number;
  children: React.ReactNode;
 }) {
  const [navOpen, setNavOpen] = useState(false);
@@ -39,6 +40,7 @@ export default function AppShell({activitiesCount, athleteName, athletePrimaryGo
     athleteName={athleteName}
     athletePrimaryGoal={athletePrimaryGoal}
     athleteRole={athleteRole}
+    guideStepsLeft={guideStepsLeft}
     open={navOpen}
     onNavigate={() => setNavOpen(false)}
    />
