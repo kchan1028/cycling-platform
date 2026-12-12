@@ -3,6 +3,7 @@ from rest_framework import serializers
 
 from training.models import Activity, Athlete, Challenge, DailyState, Workout
 from training.services.category import estimate_category
+from training.services.challenges import earliest_date
 from training.services.gamification import TRACKS
 from training.services.workout_structure import StructureError, summary, validate_structure
 
@@ -95,6 +96,7 @@ class ChallengeInput(serializers.ModelSerializer):
     def validate(self, data):
         if data['ends_on'] < data['starts_on']:
             raise serializers.ValidationError('End date must be on or after start date.')
-        if data['starts_on'] < timezone.now().date():
+        # Today for the rider wherever they are, so a US evening's "today" isn't rejected as past.
+        if data['starts_on'] < earliest_date(timezone.now()):
             raise serializers.ValidationError('Start date must be today or later.')
         return data

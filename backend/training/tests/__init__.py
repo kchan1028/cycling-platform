@@ -193,11 +193,23 @@ class AccountTests(TestCase):
         self.assertFalse(response.json()['completion_confirmed'])
         self.assertEqual(self.client.get('/api/performance/').json()['progression']['total_xp'], 75)
 
+    def test_challenge_can_start_today_in_a_us_evening(self):
+        from datetime import date, datetime, timezone as dt_tz
+        from unittest.mock import patch
+        evening_utc = datetime(2026, 12, 12, 1, 0, tzinfo=dt_tz.utc)          # 5pm on 11 Dec in California
+        payload = {'name': 'Evening', 'track': 'sprint', 'starts_on': '2026-12-11', 'ends_on': '2026-12-18'}
+        with patch('training.serializers.timezone.now', return_value=evening_utc):
+            self.assertEqual(self.client.post('/api/challenges/', payload, content_type='application/json').status_code, 201)
+            past = {**payload, 'starts_on': '2026-12-10'}
+            self.assertEqual(self.client.post('/api/challenges/', past, content_type='application/json').status_code, 400)
+
     def test_challenge_registration_and_leaderboard(self):
-        from datetime import date, timedelta
+        from datetime import timedelta
+
+        from django.utils import timezone
 
         from training.models import ChallengeRegistration
-        today = date.today()
+        today = timezone.now().date()   # the server's date, not the test process's local one
         payload = {'name': 'Sprint week', 'track': 'sprint', 'starts_on': str(today), 'ends_on': str(today + timedelta(days=7))}
         response = self.client.post('/api/challenges/', payload, content_type='application/json')
         self.assertEqual(response.status_code, 201)
