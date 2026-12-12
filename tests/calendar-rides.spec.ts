@@ -1,3 +1,8 @@
+// @covers frontend/src/pages/PerformanceTrends.tsx
+// @covers frontend/src/pages/performanceTrends.css
+// @covers frontend/src/utils/comparisonPeriods.ts
+// @covers frontend/src/hooks/usePerformanceTrends.ts
+// @covers frontend/src/api/trends.ts
 // @covers frontend/src/components/ActivityDateField.tsx
 // @covers frontend/src/pages/activities.css
 // @covers frontend/src/components/DeviceConnection.tsx
@@ -2047,4 +2052,50 @@ test('keeps the open month when a year has no rides and jumps to the latest ride
  await expect(year).toHaveValue('2026');
  await expect(month).toHaveValue('11');
  await expect(year.locator('option')).toHaveText(yearsThrough2023);
+});
+
+test('compares cycling periods and finds the busiest and quietest months on mobile', async ({page}) => {
+ await stubApi(page, [{id: 501, started_at: '2023-01-15T12:00:00Z'}], []);
+ await page.route('http://localhost:8000/api/dashboard/', route => route.fulfill({
+  json: {...dashboard, athlete: {...dashboard.athlete, distance_unit: 'mi'}},
+ }));
+ await page.route('http://localhost:8000/api/performance/trends/extremes/**', route => route.fulfill({
+  json: {periods: {first: {year: 2023, month: 1}, second: {year: 2023, month: 2}}},
+ }));
+ const queries: URLSearchParams[] = [];
+ await page.route('http://localhost:8000/api/performance/trends/compare/**', route => {
+  const query = new URL(route.request().url()).searchParams;
+  queries.push(query);
+  const first = {days: 30, ride_count: 5, total_distance_km: 160.9344, total_duration_hours: 7,
+   total_training_load: 250, elevation_m: 300, rides_with_power: 2, best_5_min_watts: 307, best_20_min_watts: null};
+  return route.fulfill({json: {first, second: {...first, total_distance_km: 80.4672, ride_count: 3,
+   total_training_load: 170, best_5_min_watts: 295}}});
+ });
+
+ await page.clock.setFixedTime(FIXED_NOW);
+ await page.setViewportSize({width: 320, height: 800});
+ await page.goto(baseURL + '/performance/trends');
+ const distance = page.getByRole('row', {name: /^Distance/});
+ await expect(distance.getByText('100 mi', {exact: true})).toBeVisible();
+ await expect(distance.getByText('+50 mi', {exact: true})).toBeVisible();
+ expect(queries.at(-1)?.get('first_start')).toBe('2026-11-10');
+ expect(queries.at(-1)?.get('second_end')).toBe('2026-11-09');
+ expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(320);
+
+ await page.getByRole('button', {name: 'This week vs. last'}).click();
+ await expect.poll(() => queries.at(-1)?.get('second_end')).toBe('2026-12-02');
+ await page.getByRole('button', {name: 'This month vs. last'}).click();
+ await expect.poll(() => queries.at(-1)?.get('second_end')).toBe('2026-11-09');
+ await page.getByLabel('Ride type').selectOption('indoor');
+ await expect.poll(() => queries.at(-1)?.get('ride_type')).toBe('indoor');
+
+ await page.getByRole('button', {name: 'Pick periods'}).click();
+ await page.getByRole('button', {name: 'Busiest vs. quietest'}).click();
+ await expect.poll(() => queries.at(-1)?.get('first_start')).toBe('2023-02-01');
+ await expect.poll(() => queries.at(-1)?.get('second_end')).toBe('2023-03-31');
+
+ await page.getByLabel('Period length').selectOption('year');
+ const secondPeriod = page.getByRole('group', {name: 'Second period'});
+ await secondPeriod.getByLabel('Year').selectOption('2025');
+ await expect.poll(() => queries.at(-1)?.get('second_end')).toBe('2025-12-31');
 });

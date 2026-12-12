@@ -1,4 +1,8 @@
-from datetime import date
+from datetime import date, datetime, time, timedelta
+
+from django.db.models import Q
+
+from training.services.coaching.types import RIDE_SPORTS
 
 
 def season_bounds(today, seasons_ago=0):
@@ -46,3 +50,92 @@ def compute_period_stats(athlete, start_date, end_date):
         'avg_hr': mean(hr_vals),
         'avg_cadence': mean(cadence_vals),
     }
+
+
+def compute_cycling_comparison(athlete, first, second, zone, ride_type):
+    def bounds(period):
+        start, end = period
+        return datetime.combine(start, time.min, zone), datetime.combine(end + timedelta(days=1), time.min, zone)
+
+    first_start, first_end = bounds(first)
+    second_start, second_end = bounds(second)
+    rides = cycling_rides(athlete, ride_type).filter(
+        Q(started_at__gte=first_start, started_at__lt=first_end) |
+        Q(started_at__gte=second_start, started_at__lt=second_end)
+    )
+    rows = list(rides.values('started_at', 'duration_seconds', 'distance_km', 'training_load',
+                             'elevation_m', 'avg_power', 'normalized_power', 'power_bests'))
+
+    def summarize(period, start, end):
+        selected = [ride for ride in rows if start <= ride['started_at'] < end]
+        elevations = [ride['elevation_m'] for ride in selected if ride['elevation_m'] is not None]
+
+        def best_power(duration):
+            bests = [(ride['power_bests'] or {}).get(duration) for ride in selected
+                     if isinstance(ride['power_bests'], dict)]
+            return max((value for value in bests if isinstance(value, (int, float)) and value > 0), default=None)
+
+        return {
+            'days': (period[1] - period[0]).days + 1,
+            'ride_count': len(selected),
+            'total_distance_km': sum(ride['distance_km'] for ride in selected),
+            'total_duration_hours': sum(ride['duration_seconds'] for ride in selected) / 3600,
+            'total_training_load': sum(ride['training_load'] for ride in selected),
+            'elevation_m': sum(elevations) if elevations else None,
+            'rides_with_power': sum(bool(ride['avg_power'] or ride['normalized_power'] or ride['power_bests']) for ride in selected),
+            'best_5_min_watts': best_power('5min'),
+            'best_20_min_watts': best_power('20min'),
+        }
+
+    return {
+        'first': summarize(first, first_start, first_end),
+        'second': summarize(second, second_start, second_end),
+    }
+
+
+def cycling_rides(athlete, ride_type):
+    rides = athlete.activities.filter(sport_type__in=RIDE_SPORTS | {'EBikeRide'})
+    if ride_type == 'indoor':
+        return rides.filter(sport_type='VirtualRide')
+    if ride_type == 'outdoor':
+        return rides.exclude(sport_type='VirtualRide')
+    return rides
+
+
+def cycling_period_extremes(athlete, zone, ride_type, scale):
+    duration_by_period = {}
+    earliest = latest = None
+    rides = cycling_rides(athlete, ride_type).values_list('started_at', 'duration_seconds')
+    for started, seconds in rides.iterator():
+        day = started.astimezone(zone).date()
+        earliest = min(earliest, day) if earliest else day
+        latest = max(latest, day) if latest else day
+        key = date(day.year, day.month if scale == 'month' else 1, 1)
+        duration_by_period[key] = duration_by_period.get(key, 0) + seconds
+    if earliest is None:
+        return None
+
+    def next_period(day):
+        if scale == 'year' or day.month == 12:
+            return date(day.year + 1, 1, 1)
+        return date(day.year, day.month + 1, 1)
+
+    start = date(earliest.year, earliest.month if scale == 'month' else 1, 1)
+    if start < earliest:
+        start = next_period(start)
+    end = date(latest.year, latest.month if scale == 'month' else 1, 1)
+    periods = []
+    while start < end:
+        periods.append((start, duration_by_period.get(start, 0)))
+        start = next_period(start)
+    if len(periods) < 2:
+        return None
+
+    busiest = max(periods, key=lambda item: (item[1], item[0]))
+    quietest = min((item for item in periods if item != busiest), key=lambda item: (item[1], -item[0].toordinal()))
+
+    def describe(item):
+        day = item[0]
+        return {'year': day.year, 'month': day.month - 1}
+
+    return {'first': describe(busiest), 'second': describe(quietest)}

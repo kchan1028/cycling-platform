@@ -1,0 +1,65 @@
+.comparison-controls {
+ display: flex;
+ align-items: end;
+ flex-wrap: wrap;
+ gap: 12px;
+ margin: 20px 0;
+}
+.comparison-controls label {
+ display: grid;
+ gap: 4px;
+ color: #bec8d8;
+ font-size: 13px;
+}
+.comparison-controls select {
+ min-height: 42px;
+ padding: 6px 10px;
+ color: #f5f7fb;
+ background: #171e2c;
+ border: 1px solid #303d50;
+ border-radius: 8px;
+ font-size: 16px;
+ color-scheme: dark;
+}
+.comparison-controls select:focus-visible { outline: 2px solid #8ecbff; outline-offset: 2px; }
+.comparison-period-fields {
+ display: flex;
+ flex-wrap: wrap;
+ gap: 8px;
+ min-width: 0;
+ margin: 0;
+ padding: 8px 12px 12px;
+ border: 1px solid #303d50;
+ border-radius: 10px;
+}
+.comparison-period-fields legend { padding: 0 4px; color: #bec8d8; font-size: 13px; }
+.comparison-table-wrap {
+ max-width: 100%;
+ overflow-x: auto;
+ background: #121823;
+ border: 1px solid #283448;
+ border-radius: 14px;
+}
+.comparison-table { width: 100%; border-collapse: collapse; font-size: 14px; }
+.comparison-table caption { text-align: left; padding: 14px 12px 8px; font-weight: 700; }
+.comparison-table :is(th, td) { padding: 10px 12px; border-bottom: 1px solid #283448; text-align: right; }
+.comparison-table th:first-child { text-align: left; }
+.comparison-table thead th { vertical-align: top; color: #8ecbff; }
+.comparison-table thead small { display: block; margin-top: 4px; color: #bec8d8; font-weight: 400; }
+.comparison-table tbody td { font-variant-numeric: tabular-nums; }
+.comparison-table tbody td:last-child { color: #bec8d8; }
+.comparison-note { color: #bec8d8; font-size: 13px; }
+.comparison-error { color: #ff9090; }
+@media (max-width: 560px) {
+ .comparison-table { font-size: 12px; }
+ .comparison-table :is(th, td) { padding: 8px 4px; }
+ .comparison-table caption { padding-left: 4px; }
+}
+.comparison-shortcut {
+ display: grid;
+ justify-items: start;
+ gap: 6px;
+ width: 100%;
+}
+.comparison-shortcut small { color: #bec8d8; }
+.comparison-shortcut button:disabled { opacity: .55; }

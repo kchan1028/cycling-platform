@@ -1,111 +1,194 @@
-import type {PeriodStats, PerformanceTrends as PerformanceTrendsData} from '../types/types';
-import React, {useState} from 'react';
-import {GitCompare} from 'lucide-react';
+import React, {useEffect, useState} from 'react';
+import {getCyclingExtremes} from '../api/trends';
+import type {ComparisonPeriod, CyclingPeriodStats, CyclingRideType, PeriodSelection} from '../api/trends';
+import type {Ride} from '../types/types';
 import {usePerformanceTrends} from '../hooks/usePerformanceTrends';
+import {calendarPeriod, quickPeriods} from '../utils/comparisonPeriods';
+import type {ComparisonPreset} from '../utils/comparisonPeriods';
+import {parseDateKey} from '../utils/calendarDates';
+import {formatDistance, useDistanceUnit} from '../utils/distance';
+import './performanceTrends.css';
 
-type PeriodKey = keyof PerformanceTrendsData;
-type NumericMetricKey = Exclude<keyof PeriodStats, 'start_date' | 'end_date'>;
-
-const PERIODS: {key: PeriodKey; label: string}[] = [
- {key: 'last_30_days', label: 'Last 30 Days'},
- {key: 'this_season', label: 'This Season'},
- {key: 'last_season', label: 'Last Season'},
+const PRESETS: {key: ComparisonPreset; label: string}[] = [
+ {key: 'rolling', label: 'Last 30 days'},
+ {key: 'week', label: 'This week vs. last'},
+ {key: 'month', label: 'This month vs. last'},
+ {key: 'custom', label: 'Pick periods'},
 ];
 
-const METRICS: {key: NumericMetricKey; label: string; unit: string}[] = [
- {key: 'ride_count', label: 'Rides', unit: ''},
- {key: 'total_distance_km', label: 'Total Distance', unit: 'km'},
- {key: 'total_duration_hours', label: 'Total Time', unit: 'hrs'},
- {key: 'total_training_load', label: 'Total Training Load', unit: 'TSS'},
- {key: 'avg_training_load_per_ride', label: 'Avg Load / Ride', unit: 'TSS'},
- {key: 'avg_power', label: 'Avg Power', unit: 'W'},
- {key: 'avg_normalized_power', label: 'Avg Normalized Power', unit: 'W'},
- {key: 'avg_hr', label: 'Avg Heart Rate', unit: 'bpm'},
- {key: 'avg_cadence', label: 'Avg Cadence', unit: 'rpm'},
-];
-
-const formatValue = (value: number | null, unit: string) => {
- if (value === null || value === undefined) return '—';
- return unit ? `${value} ${unit}` : `${value}`;
+type Metric = {
+ label: string;
+ value: (stats: CyclingPeriodStats) => number | null;
+ format: (value: number) => string;
 };
 
-export default function PerformanceTrends() {
- const trends = usePerformanceTrends();
- const [activePeriod, setActivePeriod] = useState<PeriodKey>('last_30_days');
-
- return (
-  <>
-   <header>
-    <div>
-     <span className="kicker">Analytics & Physiology</span>
-     <h1>Performance Trends</h1>
-     <p>Compare your training across Last 30 Days, This Season, and Last Season to see whether your fitness is trending up or down.</p>
-    </div>
-   </header>
-
-   {!trends ? (
-    <p style={{color:'#828d9d', marginTop:'20px'}}>Loading…</p>
-   ) : (
-    <>
-     <div className="calendar-controls" role="group" aria-label="Comparison period" style={{margin:'25px 0 6px'}}>
-      {PERIODS.map(period => (
-       <button key={period.key} aria-pressed={activePeriod === period.key} onClick={() => setActivePeriod(period.key)}>
-        {period.label}
-       </button>
-      ))}
-     </div>
-     <p style={{color:'#828d9d', fontSize:'13px', margin:'0 0 20px'}}>
-      Showing <strong style={{color:'#8ecbff'}}>{PERIODS.find(p => p.key === activePeriod)?.label}</strong>: {trends[activePeriod].start_date} – {trends[activePeriod].end_date}
-     </p>
-
-     <section className="stats" style={{marginBottom:'25px'}}>
-      <Card label="Rides" value={trends[activePeriod].ride_count} sub="Logged activities"/>
-      <Card label="Total Distance" value={`${trends[activePeriod].total_distance_km} km`} sub="Distance covered"/>
-      <Card label="Total Training Load" value={`${trends[activePeriod].total_training_load} TSS`} sub={`${trends[activePeriod].avg_training_load_per_ride} TSS / ride avg`}/>
-      <Card label="Total Time" value={`${trends[activePeriod].total_duration_hours} hrs`} sub="Time in the saddle"/>
-     </section>
-
-     {/* Side-by-side comparison table across all three periods, regardless of the selected tab */}
-     <section style={{background:'#121823', border:'1px solid #202837', borderRadius:'17px', padding:'25px'}}>
-      <div style={{marginBottom:'16px'}}>
-       <span className="kicker">Side-by-Side</span>
-       <h3 style={{margin:'4px 0 0', fontSize:'22px', display:'flex', alignItems:'center', gap:'8px'}}>
-        <GitCompare size={20}/> Period Comparison
-       </h3>
-      </div>
-      <div style={{overflowX:'auto'}}>
-       <table style={{width:'100%', borderCollapse:'collapse', minWidth:'480px'}}>
-        <thead>
-         <tr>
-          <th style={{textAlign:'left', padding:'10px 12px', color:'#828d9d', fontSize:'12px', textTransform:'uppercase', borderBottom:'1px solid #202837'}}>Metric</th>
-          {PERIODS.map(period => (
-           <th key={period.key} style={{textAlign:'right', padding:'10px 12px', fontSize:'12px', textTransform:'uppercase', borderBottom:'1px solid #202837', color: activePeriod === period.key ? '#8ecbff' : '#828d9d'}}>
-            {period.label}
-           </th>
-          ))}
-         </tr>
-        </thead>
-        <tbody>
-         {METRICS.map(metric => (
-          <tr key={metric.key}>
-           <td style={{padding:'10px 12px', color:'#f5f7fb', fontSize:'13px', borderBottom:'1px solid #171e2c'}}>{metric.label}</td>
-           {PERIODS.map(period => (
-            <td key={period.key} style={{textAlign:'right', padding:'10px 12px', fontSize:'13px', fontWeight: activePeriod === period.key ? 700 : 500, color: activePeriod === period.key ? '#9cff78' : '#f5f7fb', borderBottom:'1px solid #171e2c'}}>
-             {formatValue(trends[period.key][metric.key], metric.unit)}
-            </td>
-           ))}
-          </tr>
-         ))}
-        </tbody>
-       </table>
-      </div>
-     </section>
-    </>
-   )}
-  </>
- );
+function PeriodFields({label, selection, onChange, scale, years}: {
+ label: string;
+ selection: PeriodSelection;
+ onChange: (next: PeriodSelection) => void;
+ scale: 'month' | 'year';
+ years: number[];
+}) {
+ return <fieldset className="comparison-period-fields">
+  <legend>{label}</legend>
+  {scale === 'month' && <label>Month
+   <select value={selection.month} onChange={event => onChange({...selection, month: Number(event.target.value)})}>
+    {Array.from({length: 12}, (_, month) => (
+     <option key={month} value={month}>{new Date(2000, month, 1).toLocaleDateString(undefined, {month: 'long'})}</option>
+    ))}
+   </select>
+  </label>}
+  <label>Year
+   <select value={selection.year} onChange={event => onChange({...selection, year: Number(event.target.value)})}>
+    {years.map(year => <option key={year} value={year}>{year}</option>)}
+   </select>
+  </label>
+ </fieldset>;
 }
 
-function Card({label, value, sub}: {label: string; value: string | number; sub: string}) {
- return <article className="card"><span>{label}</span><strong>{value}</strong><small>{sub}</small></article>;
+function MetricRows({metrics, first, second}: {metrics: Metric[]; first: CyclingPeriodStats; second: CyclingPeriodStats}) {
+ return <tbody>
+  {metrics.map(({label, value, format}) => {
+   const a = value(first);
+   const b = value(second);
+   const change = a === null || b === null ? null : a - b;
+   return <tr key={label}>
+    <th scope="row">{label}</th>
+    <td>{a === null ? '—' : format(a)}</td>
+    <td>{b === null ? '—' : format(b)}</td>
+    <td>{change === null ? '—' : `${change >= 0 ? '+' : '−'}${format(Math.abs(change))}`}</td>
+   </tr>;
+  })}
+ </tbody>;
+}
+
+function PeriodHeading({period}: {period: ComparisonPeriod}) {
+ const format = (value: string) => parseDateKey(value).toLocaleDateString(undefined, {month: 'short', day: 'numeric', year: 'numeric'});
+ return <><span>{period.label}</span><small>{format(period.start)} – {format(period.end)}</small></>;
+}
+
+export default function PerformanceTrends({activities}: {activities: Ride[]}) {
+ const distanceUnit = useDistanceUnit();
+ const today = new Date();
+ const currentYear = today.getFullYear();
+ const currentMonth = today.getMonth();
+ const previousMonth = new Date(currentYear, currentMonth - 1, 1);
+ const [preset, setPreset] = useState<ComparisonPreset>('rolling');
+ const [rideType, setRideType] = useState<CyclingRideType>('all');
+ const [extremes, setExtremes] = useState<{key: string; periods?: {first: PeriodSelection; second: PeriodSelection} | null; error?: string}>();
+ const [scale, setScale] = useState<'month' | 'year'>('month');
+ const [firstPick, setFirstPick] = useState({year: currentYear, month: currentMonth});
+ const [secondPick, setSecondPick] = useState({year: previousMonth.getFullYear(), month: previousMonth.getMonth()});
+ const oldestYear = activities.reduce((earliest, ride) => {
+  const year = new Date(ride.started_at).getFullYear();
+  return year < earliest ? year : earliest;
+ }, currentYear - 1);
+ const years = Array.from({length: currentYear - oldestYear + 1}, (_, index) => currentYear - index);
+ const [first, second] = preset === 'custom'
+  ? [calendarPeriod(firstPick, scale), calendarPeriod(secondPick, scale)]
+  : quickPeriods(preset, today);
+ const {result, retry} = usePerformanceTrends(first, second, rideType);
+ const stats = result?.data;
+ const extremesKey = `${scale}/${rideType}`;
+ const history = extremes?.key === extremesKey ? extremes : undefined;
+ useEffect(() => {
+  if (preset !== 'custom') return;
+  const controller = new AbortController();
+  getCyclingExtremes(scale, rideType, controller.signal).then(({periods}) => {
+   if (!controller.signal.aborted) setExtremes({key: extremesKey, periods});
+  }).catch(error => {
+   if (!controller.signal.aborted) setExtremes({key: extremesKey, error: error.message});
+  });
+  return () => controller.abort();
+ }, [preset, scale, rideType, extremesKey]);
+
+ const number = (value: number) => value.toLocaleString(undefined, {maximumFractionDigits: 1});
+ const hours = (value: number) => `${number(value)} h`;
+ const distance = (value: number) => formatDistance(value, distanceUnit);
+ const watts = (value: number) => `${number(value)} W`;
+ const volume: Metric[] = [
+  {label: 'Rides', value: period => period.ride_count, format: number},
+  {label: 'Time', value: period => period.total_duration_hours, format: hours},
+  {label: 'Distance', value: period => period.total_distance_km, format: distance},
+  {label: 'Elevation gain', value: period => period.elevation_m, format: value => `${number(value)} m`},
+  {label: 'Training load', value: period => period.total_training_load, format: value => `${number(value)} TSS`},
+ ];
+ const power: Metric[] = [
+  {label: 'Rides with power', value: period => period.rides_with_power, format: number},
+  {label: 'Best 5-minute power', value: period => period.best_5_min_watts, format: watts},
+  {label: 'Best 20-minute power', value: period => period.best_20_min_watts, format: watts},
+ ];
+ const weeklyAverages: Metric[] = [
+  {label: 'Average time per week', value: period => period.total_duration_hours * 7 / period.days, format: hours},
+  {label: 'Average distance per week', value: period => period.total_distance_km * 7 / period.days, format: distance},
+ ];
+
+ return <section className="cycling-comparison">
+  <header><div><h1>Performance Trends</h1><p>Compare your cycling volume and power across two periods.</p></div></header>
+  <div className="comparison-controls">
+   <div className="calendar-controls" role="group" aria-label="Comparison preset">
+    {PRESETS.map(option => (
+     <button key={option.key} aria-pressed={preset === option.key} onClick={() => setPreset(option.key)}>{option.label}</button>
+    ))}
+   </div>
+   <label>Ride type
+    <select value={rideType} onChange={event => setRideType(event.target.value as CyclingRideType)}>
+     <option value="all">All cycling</option>
+     <option value="indoor">Virtual rides</option>
+     <option value="outdoor">Non-virtual rides</option>
+    </select>
+   </label>
+  </div>
+  {preset === 'custom' && <div className="comparison-controls comparison-custom">
+   <label htmlFor="comparison-scale">Period length
+    <select id="comparison-scale" value={scale} onChange={event => {
+     const next = event.target.value as 'month' | 'year';
+     if (next === 'year' && firstPick.year === secondPick.year) {
+      setSecondPick({...secondPick, year: firstPick.year > oldestYear ? firstPick.year - 1 : firstPick.year + 1});
+     }
+     setScale(next);
+    }}>
+     <option value="month">Months</option>
+     <option value="year">Years</option>
+    </select>
+   </label>
+   <PeriodFields label="First period" selection={firstPick} onChange={setFirstPick} scale={scale} years={years}/>
+   <PeriodFields label="Second period" selection={secondPick} onChange={setSecondPick} scale={scale} years={years}/>
+   <div className="comparison-shortcut">
+    <button className="outline" disabled={!history?.periods} onClick={() => {
+     if (!history?.periods) return;
+     setFirstPick(history.periods.first);
+     setSecondPick(history.periods.second);
+    }}>Busiest vs. quietest</button>
+    <small>{history?.error ?? (history?.periods === null
+     ? 'At least two complete months or years are needed within the recorded history.'
+     : 'Ranked by riding time between the first and last recorded rides. Import gaps can affect the ranking.')}</small>
+   </div>
+  </div>}
+
+  {!result && <p role="status">Loading cycling comparison…</p>}
+  {result?.error && <div className="comparison-error">
+   <p role="alert">{result.error}</p><button className="outline" onClick={retry}>Try again</button>
+  </div>}
+  {stats && <>
+   {(!stats.first.ride_count || !stats.second.ride_count) && <p role="status">
+    {!stats.first.ride_count && !stats.second.ride_count
+     ? 'No cycling rides recorded in either period.'
+     : `No cycling rides recorded in ${!stats.first.ride_count ? first.label : second.label}.`}
+   </p>}
+   <div className="comparison-table-wrap">
+    <table className="comparison-table">
+     <caption>Cycling comparison</caption>
+     <thead><tr>
+      <th scope="col">Metric</th><th scope="col"><PeriodHeading period={first}/></th>
+      <th scope="col"><PeriodHeading period={second}/></th><th scope="col">Difference</th>
+     </tr></thead>
+     <MetricRows metrics={volume} {...stats}/>
+     {stats.first.days !== stats.second.days && <MetricRows metrics={weeklyAverages} {...stats}/>}
+     <MetricRows metrics={power} {...stats}/>
+    </table>
+   </div>
+   <p className="comparison-note">Totals use imported rides. A dash means the metric wasn’t recorded.</p>
+  </>}
+ </section>;
 }

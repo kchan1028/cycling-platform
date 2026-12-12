@@ -1,5 +1,43 @@
 import {apiFetch, API_BASE} from './index';
 
-export function getPerformanceTrends() {
- return apiFetch(API_BASE + '/performance/trends/').then(r => r.json());
+export interface ComparisonPeriod {
+ label: string;
+ start: string;
+ end: string;
+}
+
+export type PeriodSelection = {year: number; month: number};
+
+export type CyclingRideType = 'all' | 'indoor' | 'outdoor';
+
+export interface CyclingPeriodStats {
+ days: number;
+ ride_count: number;
+ total_distance_km: number;
+ total_duration_hours: number;
+ total_training_load: number;
+ elevation_m: number | null;
+ rides_with_power: number;
+ best_5_min_watts: number | null;
+ best_20_min_watts: number | null;
+}
+
+export interface CyclingComparison {
+ first: CyclingPeriodStats;
+ second: CyclingPeriodStats;
+}
+
+export function getCyclingComparison(first: Pick<ComparisonPeriod, 'start' | 'end'>, second: Pick<ComparisonPeriod, 'start' | 'end'>, rideType: CyclingRideType, signal: AbortSignal): Promise<CyclingComparison> {
+ const query = new URLSearchParams({
+  first_start: first.start, first_end: first.end,
+  second_start: second.start, second_end: second.end,
+  ride_type: rideType,
+  timezone: Intl.DateTimeFormat().resolvedOptions().timeZone,
+ });
+ return apiFetch(API_BASE + '/performance/trends/compare/?' + query, {signal}).then(response => response.json());
+}
+
+export function getCyclingExtremes(scale: 'month' | 'year', rideType: CyclingRideType, signal: AbortSignal): Promise<{periods: {first: PeriodSelection; second: PeriodSelection} | null}> {
+ const query = new URLSearchParams({scale, ride_type: rideType, timezone: Intl.DateTimeFormat().resolvedOptions().timeZone});
+ return apiFetch(API_BASE + '/performance/trends/extremes/?' + query, {signal}).then(response => response.json());
 }
