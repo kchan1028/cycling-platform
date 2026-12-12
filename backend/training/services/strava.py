@@ -201,6 +201,23 @@ def sync_athlete_activities(athlete, per_page=30):
     return _save_synced_activities(athlete, response.json())
 
 
+def strava_ride_flags(activity):
+    tags = activity.get('tags')
+    if isinstance(tags, dict):
+        competition = tags.get('Competition') is True
+    elif isinstance(tags, list):
+        competition = 'Competition' in tags
+    else:
+        competition = isinstance(tags, str) and 'Competition' in {tag.strip() for tag in tags.split(',')}
+    fields = {}
+    if 'tags' in activity or 'workout_type' in activity:
+        fields['is_race'] = competition or activity.get('workout_type') == 11
+    trainer = activity.get('trainer')
+    if isinstance(trainer, bool):
+        fields['is_indoor'] = trainer
+    return fields
+
+
 @transaction.atomic
 def _save_synced_activities(athlete, activities_data):
     locked = Athlete.objects.select_for_update().filter(pk=athlete.pk).first()
@@ -248,6 +265,7 @@ def _save_synced_activities(athlete, activities_data):
             'training_load': load,
             'source': 'strava',
             'sport_type': sport_type,
+            **strava_ride_flags(act),
         }
         elevation = act.get('total_elevation_gain')
         if type(elevation) in (int, float) and isfinite(elevation) and elevation >= 0:

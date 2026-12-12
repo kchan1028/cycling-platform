@@ -189,6 +189,7 @@ def _create(athlete, first, started_at, duration, distance_m, sport, filename, d
         training_load=calculate_training_load(duration, avg_power, norm_power, ftp=athlete.ftp),
         source='fit',
         sport_type=sport,
+        is_indoor=True if first.get('sub_sport') in ('indoor_cycling', 'spin', 'virtual_activity') else None,
         source_file_sha256=digest,
         best_efforts=efforts,
     )

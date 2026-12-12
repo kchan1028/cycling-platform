@@ -32,7 +32,7 @@ class ActivitySerializer(serializers.ModelSerializer):
     class Meta:
         model=Activity
         exclude=['best_efforts']
-        read_only_fields=['athlete', 'workout_match_manual', 'wahoo_activity_id']
+        read_only_fields=['athlete', 'workout_match_manual', 'wahoo_activity_id', 'is_indoor', 'is_race']
 
 
 class RideWorkoutMatchInput(serializers.Serializer):
