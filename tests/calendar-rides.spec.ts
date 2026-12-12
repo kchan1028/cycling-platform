@@ -3299,7 +3299,7 @@ test('shows near and matched efforts, including ones past the first three @smoke
  await expect(matched).toContainText('0 W vs. 320 W');
  await expect(matched.getByRole('button')).toHaveCount(0);
  await expect(section.getByText('Near 90-day best')).toBeHidden();
- await expect(section.getByText('A near best is within 3% of your previous best.')).toBeVisible();
+ await expect(section.getByText('A near best is within 3% of the previous best.')).toBeVisible();
  const highlightsBox = await section.boundingBox();
  const timelineBox = await page.getByRole('heading', {name: 'Ride timeline'}).boundingBox();
  expect(highlightsBox && timelineBox && highlightsBox.y < timelineBox.y).toBe(true);
