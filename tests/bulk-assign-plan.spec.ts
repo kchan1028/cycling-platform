@@ -567,12 +567,17 @@ test('ignores a preview that answers a choice the coach has already left', async
  await expect(section.getByRole('checkbox', {name: 'Bo'})).toHaveCount(0);
  await expect(section.getByRole('checkbox', {name: 'Ann'})).toBeChecked();
 
+ const stale = page.waitForResponse(response => response.url().includes('/coach/plan-assignments/preview/'));
  releasePreview();
  state.holdPreview = null;
- await expect(section.getByRole('button', {name: 'Preview', exact: true})).toBeEnabled();
+ // Wait for the stale answer to arrive and the page to run its handlers and
+ // render, so a wrongly applied preview would be on screen by now.
+ await (await stale).finished();
+ await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(() => setTimeout(resolve, 100)))));
  const preview = section.getByRole('region', {name: 'Assignment preview'});
  await expect(preview).toHaveCount(0);
  await expect(section.getByText('Sweet spot')).toHaveCount(0);
+ await expect(section.getByRole('button', {name: 'Preview', exact: true})).toBeEnabled();
 
  await section.getByRole('button', {name: 'Preview', exact: true}).click();
  await expect(preview.getByRole('button', {name: 'Publish to 1 athlete'})).toBeVisible();
