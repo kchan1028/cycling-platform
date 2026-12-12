@@ -3,20 +3,19 @@ import {apiFetch, API_BASE} from '../api';
 // The browser's IANA time zone, e.g. "America/Los_Angeles".
 export const browserTimeZone = () => Intl.DateTimeFormat().resolvedOptions().timeZone;
 
-// Every zone Profile can save, from the server (the same list it validates against),
-// with the saved and browser zones first in line if they're somehow missing.
-export async function timeZoneOptions(current: string): Promise<string[]> {
- const zones: string[] = await apiFetch(`${API_BASE}/account/timezones/`).then(r => r.json());
- return Array.from(new Set([...zones, current, browserTimeZone()].filter(Boolean))).sort();
+// Every zone Profile can save: exactly the server's list, which it validates against.
+export function timeZoneOptions(): Promise<string[]> {
+ return apiFetch(`${API_BASE}/account/timezones/`).then(r => r.json());
 }
 
-// Once per session: store the browser's zone if the rider has none yet. The
-// server only fills an empty zone, so a choice made in Profile always wins.
-// Pages whose dates depend on it (Challenges) wait for this first.
-let ensured: Promise<void> | null = null;
+// Stores the browser's zone if the rider has none yet. The server only fills an
+// empty zone, so a choice made in Profile always wins. Only a request already in
+// flight is shared (never a finished one), so another rider signing in on the
+// same page gets their own. Pages whose dates depend on it (Challenges) wait for this.
+let inFlight: Promise<void> | null = null;
 export function ensureTimeZone(): Promise<void> {
- ensured ??= apiFetch(`${API_BASE}/account/timezone/default/`, {
+ inFlight ??= apiFetch(`${API_BASE}/account/timezone/default/`, {
   method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({timezone: browserTimeZone()}),
- }).then(() => undefined).catch(() => { ensured = null; });
- return ensured;
+ }).then(() => undefined, () => undefined).finally(() => { inFlight = null; });
+ return inFlight;
 }

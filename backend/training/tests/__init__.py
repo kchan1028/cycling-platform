@@ -212,9 +212,6 @@ class AccountTests(TestCase):
             for rider in [self.athlete, self.other_athlete]:
                 Workout.objects.create(athlete=rider, name='Sprint', workout_type='Sprint', scheduled_date='2026-12-11',
                                        duration_minutes=30, status='completed', completion_confirmed=True)
-            # The browser can no longer choose: a ?timezone= is ignored.
-            self.assertEqual(self.client.post('/api/challenges/?timezone=Pacific/Pago_Pago',
-                                              {**one_day, 'starts_on': '2026-12-10'}, content_type='application/json').status_code, 400)
             # A Tokyo rider can't join: the 11th is over for them.
             set_zone(self.other_athlete, 'Asia/Tokyo')
             self.client.force_login(self.other)
@@ -222,6 +219,9 @@ class AccountTests(TestCase):
             entries = self.client.get(base + 'leaderboard/').json()['entries']        # same standings for every viewer
             self.assertEqual([(e['name'], e['xp']) for e in entries], [('Rider', 25)])
             self.assertEqual(post(one_day).status_code, 400)                          # already the 12th in Tokyo
+            # The browser can't choose: a ?timezone= where it's still the 11th is ignored.
+            self.assertEqual(self.client.post('/api/challenges/?timezone=Pacific/Pago_Pago', one_day,
+                                              content_type='application/json').status_code, 400)
             set_zone(self.other_athlete, '')
             self.assertEqual(post(one_day).status_code, 400)                          # unset means UTC: also the 12th
 

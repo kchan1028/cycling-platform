@@ -31,7 +31,7 @@ export default function Profile({onSaved, onActivities}: {onSaved: (athlete: Ath
    if (!profiles.length) throw new Error('Your athlete profile could not be loaded.');
    setProfile(profiles[0]);
    // The picker lists only zones the server accepts; until they load it shows the current one.
-   timeZoneOptions(profiles[0].timezone || '').then(setZones).catch(() => setZones([profiles[0].timezone || browserTimeZone()]));
+   timeZoneOptions().then(setZones).catch(() => setZones([]));
    setAccount(session.user);
    setConnection(strava);
   } catch (err) { setError(err.message); }
@@ -120,7 +120,9 @@ export default function Profile({onSaved, onActivities}: {onSaved: (athlete: Ath
       <label>Home location (optional)<input name="home_location" defaultValue={profile.home_location || ''} maxLength={120} placeholder="e.g. Denver, CO" /></label>
       <label>Time zone
        {zones.length === 0 ? <span>Loading time zones…</span> : (
-        <select name="timezone" defaultValue={profile.timezone || browserTimeZone()}>
+        // Only zones the server accepts; the saved or browser zone is preselected when it's one of them.
+        <select name="timezone" defaultValue={[profile.timezone, browserTimeZone()].find(zone => zone && zones.includes(zone)) || ''}>
+         <option value="">Not set (UTC)</option>
          {zones.map(zone => <option key={zone} value={zone}>{zone.replace(/_/g, ' ')}</option>)}
         </select>
        )}
