@@ -197,11 +197,15 @@ class AccountTests(TestCase):
         from datetime import date, datetime, timezone as dt_tz
         from unittest.mock import patch
         evening_utc = datetime(2026, 12, 12, 1, 0, tzinfo=dt_tz.utc)          # 5pm on 11 Dec in California
-        payload = {'name': 'Evening', 'track': 'sprint', 'starts_on': '2026-12-11', 'ends_on': '2026-12-18'}
-        with patch('training.serializers.timezone.now', return_value=evening_utc):
-            self.assertEqual(self.client.post('/api/challenges/', payload, content_type='application/json').status_code, 201)
-            past = {**payload, 'starts_on': '2026-12-10'}
-            self.assertEqual(self.client.post('/api/challenges/', past, content_type='application/json').status_code, 400)
+        payload = {'name': 'Evening', 'track': 'sprint', 'starts_on': '2026-12-11', 'ends_on': '2026-12-18',
+                   'timezone': 'America/Los_Angeles'}
+        post = lambda body: self.client.post('/api/challenges/', body, content_type='application/json').status_code
+        with patch('training.services.challenges.timezone.now', return_value=evening_utc):
+            self.assertEqual(post(payload), 201)                                         # today in California
+            self.assertEqual(post({**payload, 'starts_on': '2026-12-10'}), 400)
+            self.assertEqual(post({**payload, 'timezone': 'Asia/Tokyo'}), 400)           # already the 12th in Tokyo
+            for missing in [None, 'Not/AZone', 'bad\x00zone']:
+                self.assertEqual(post({**payload, 'timezone': missing}), 400)            # UTC: already the 12th
 
     def test_challenge_registration_and_leaderboard(self):
         from datetime import timedelta

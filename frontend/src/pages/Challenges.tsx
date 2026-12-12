@@ -30,7 +30,8 @@ export default function Challenges() {
  }, [selected]);
  async function create(event) {
   event.preventDefault();
-  const payload = Object.fromEntries(new FormData(event.currentTarget));
+  // The browser's time zone, so "today" is the rider's today rather than UTC's.
+  const payload = {...Object.fromEntries(new FormData(event.currentTarget)), timezone: Intl.DateTimeFormat().resolvedOptions().timeZone};
   setBusy(true); setError('');
   try {
    const result = await apiFetch(API_BASE + '/challenges/', {method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify(payload)}).then(r => r.json());

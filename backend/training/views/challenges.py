@@ -21,7 +21,8 @@ def challenges(request):
     athlete = current_athlete(request)
     today = timezone.now().date()
     if request.method == 'POST':
-        serializer = ChallengeInput(data=request.data)
+        zone = request.data.get('timezone') if isinstance(request.data, dict) else None
+        serializer = ChallengeInput(data=request.data, context={'timezone': zone})
         serializer.is_valid(raise_exception=True)
         event = create_challenge(athlete, serializer.validated_data)
         return Response(challenge_summary(event, athlete, today), status=201)

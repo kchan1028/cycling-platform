@@ -1,19 +1,20 @@
-from datetime import timedelta
+from datetime import timezone as dt_timezone
+from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 from django.db import transaction
+from django.utils import timezone
 
 from ..models import Challenge, ChallengeRegistration, Workout
 from .gamification import TRACKS
 
 
-# Dates are stored without the rider's time zone. The earliest calendar date in
-# use anywhere is UTC-12, so "today" for a rider can be this far behind UTC.
-EARLIEST_UTC_OFFSET = timedelta(hours=12)
-
-
-def earliest_date(moment):
-    """The calendar date somewhere on Earth at this moment, at the earliest."""
-    return (moment - EARLIEST_UTC_OFFSET).date()
+def rider_today(zone_name):
+    """Today's date in the rider's IANA time zone (sent by their browser), or UTC."""
+    try:
+        zone = ZoneInfo(zone_name) if isinstance(zone_name, str) and zone_name else dt_timezone.utc
+    except (ValueError, ZoneInfoNotFoundError):
+        zone = dt_timezone.utc
+    return timezone.now().astimezone(zone).date()
 
 
 class ChallengeEnded(ValueError):
@@ -57,7 +58,7 @@ def challenge_leaderboard(event, athlete, today):
         scheduled_date__gte=event.starts_on,
         scheduled_date__lte=min(event.ends_on, today),
     ).values('athlete_id', 'scheduled_date', 'workout_type')
-    joined = {p.athlete_id: max(event.starts_on, earliest_date(p.joined_at)) for p in participants}
+    joined = {p.athlete_id: max(event.starts_on, p.joined_at.date()) for p in participants}
     scores = {p.athlete_id: set() for p in participants}
     for row in rows:
         if row['scheduled_date'] >= joined[row['athlete_id']]:
