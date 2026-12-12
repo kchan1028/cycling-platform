@@ -1,0 +1,39 @@
+.today-activity {
+ display: flex;
+ flex-wrap: wrap;
+ justify-content: space-between;
+ align-items: center;
+ gap: 10px 20px;
+ min-width: 0;
+}
+
+.today-activity-title {
+ display: flex;
+ flex-wrap: wrap;
+ align-items: center;
+ gap: 4px 8px;
+ margin-bottom: 2px;
+ overflow-wrap: anywhere;
+}
+
+.today-activity-title a {
+ color: #8ecbff;
+ font-weight: 700;
+ text-underline-offset: 3px;
+}
+
+.today-activity-metrics {
+ display: flex;
+ flex-wrap: wrap;
+ gap: 8px 20px;
+}
+
+.today-recommendation { margin-top: 24px; }
+
+.stats.today-readiness { margin: 16px 0; }
+
+@media (max-width: 560px) {
+ .stats.today-readiness { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+ .today-readiness .card { padding: 12px; }
+ .today-readiness .card strong { font-size: 24px; }
+}
