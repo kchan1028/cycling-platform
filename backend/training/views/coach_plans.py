@@ -86,6 +86,11 @@ def _fingerprint(coach, group, athletes, fields, workouts_by_athlete):
     return hashlib.sha256(json.dumps(state, sort_keys=True, default=str).encode()).hexdigest()
 
 
+def _visible(coach):
+    # Another coach's unpublished drafts are theirs alone: not shown, not touched.
+    return Q(is_draft=False) | Q(assigned_by=coach)
+
+
 def _window(fields):
     days = [f['scheduled_date'] for f in fields]
     return min(days), max(days)
@@ -106,7 +111,7 @@ def preview_plan_assignment(request):
             'duration_minutes': f['duration_minutes']} for f in fields]
     preview, seen = [], []
     for athlete in athletes:
-        workouts = list(athlete.workouts.filter(scheduled_date__range=(start, end)).order_by('scheduled_date', 'id'))
+        workouts = list(athlete.workouts.filter(_visible(coach), scheduled_date__range=(start, end)).order_by('scheduled_date', 'id'))
         seen.append(workouts)
         groups = _classify(coach, workouts)
         preview.append({
@@ -160,7 +165,7 @@ def apply_plan_assignment(request):
             if not CoachAthlete.objects.select_for_update().filter(coach=coach, athlete=athlete, status='active').exists():
                 return Response({'detail': 'You do not coach one or more of these athletes.'}, status=404)
             locked[athlete.id] = list(Workout.objects.select_for_update()
-                                      .filter(athlete=athlete, scheduled_date__range=(start, end)).order_by('scheduled_date', 'id'))
+                                      .filter(_visible(coach), athlete=athlete, scheduled_date__range=(start, end)).order_by('scheduled_date', 'id'))
         if _fingerprint(coach, group, athletes, fields, [locked[a.id] for a in athletes]) != token:
             return Response({'detail': 'These calendars changed after the preview. Preview again before publishing.'}, status=409)
         for athlete in athletes:

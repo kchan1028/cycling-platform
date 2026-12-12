@@ -147,6 +147,16 @@ class PlanAssignmentTests(TestCase):
             self.assertEqual(self.post('', preview_token=token).status_code, 409)
         self.assertFalse(Workout.objects.exists())
 
+    def test_another_coachs_drafts_stay_private_and_untouched(self):
+        other = Athlete.objects.create(user=get_user_model().objects.create_user('c4', password='pw-12345678'), name='C4', role='coach')
+        CoachAthlete.objects.create(coach=other, athlete=self.ann, status='active')
+        theirs = Workout.objects.create(athlete=self.ann, scheduled_date=MONDAY + timedelta(days=2), name='Secret',
+                                        workout_type='Endurance', is_draft=True, assigned_by=other)
+        ann = self.post('preview/').json()['athletes'][0]
+        self.assertNotIn(theirs.id, [s['id'] for key in ('replace', 'keep_edited', 'keep_completed', 'keep_other') for s in ann[key]])
+        self.assertEqual(self.publish().status_code, 201)
+        self.assertTrue(Workout.objects.filter(pk=theirs.pk, is_draft=True).exists())
+
     def test_replaced_device_copies_are_removed(self):
         sent = self.published(self.ann, 2, garmin_workout_id='g-1', garmin_schedule_id='s-1', wahoo_workout_id='w-1')
         with patch('training.views.coach_plans.garmin_service.flush_removals') as flush, \
