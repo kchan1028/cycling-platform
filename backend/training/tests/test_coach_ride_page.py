@@ -76,3 +76,8 @@ class CoachRidePageTests(TestCase):
         roster = self.client.get('/api/coach/roster/?start=2026-12-07').json()
         session = roster['athletes'][0]['sessions'][0]
         self.assertEqual(session['ride_id'], self.ride.id)
+        # Without consent the ride page would refuse, so the roster offers no link.
+        Athlete.objects.filter(pk=self.ath.pk).update(health_data_consent_at=None)
+        roster = self.client.get('/api/coach/roster/?start=2026-12-07').json()
+        self.assertIsNone(roster['athletes'][0]['sessions'][0]['ride_id'])
+        self.assertEqual(roster['athletes'][0]['sessions'][0]['status'], 'completed')

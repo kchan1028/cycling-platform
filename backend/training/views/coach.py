@@ -107,7 +107,8 @@ def coach_roster(request):
                              'workout_type': w.workout_type, 'duration_minutes': w.duration_minutes,
                              'status': _roster_status(w, today) if in_week else 'moved_out',
                              'from_coach': w.assigned_by_id == coach.id, 'changes': changes,
-                             'ride_id': w.completed_activity_id})
+                             # A ride page needs the athlete's consent, so no link without it.
+                             'ride_id': w.completed_activity_id if athlete.has_health_consent else None})
         count = lambda status: sum(1 for s in sessions if s['status'] == status)
         roster.append({'athlete': {'id': athlete.id, 'name': athlete.name, 'label': labels.get(athlete.id, athlete.name)},
                        'sessions': sessions,
