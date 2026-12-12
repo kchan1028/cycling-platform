@@ -147,10 +147,14 @@ def efforts_after_work(power_runs):
                 best_windows(times, totals, 'power', best, DURABILITY_DURATIONS)
             elif done + work > target:
                 needed = target - done
-                index = bisect_right(totals, needed)
-                fraction = (needed - totals[index - 1]) / (totals[index] - totals[index - 1])
-                start = times[index - 1] + fraction * (times[index] - times[index - 1])
-                best_windows([start] + times[index:], [0.0] + [total - needed for total in totals[index:]],
+                # The earliest moment the threshold is reached, so coasting right after it still counts.
+                index = bisect_left(totals, needed)
+                if totals[index] == needed:
+                    start, after = times[index], index + 1
+                else:
+                    fraction = (needed - totals[index - 1]) / (totals[index] - totals[index - 1])
+                    start, after = times[index - 1] + fraction * (times[index] - times[index - 1]), index
+                best_windows([start] + times[after:], [0.0] + [total - needed for total in totals[after:]],
                              'power', best, DURABILITY_DURATIONS)
             done += work
         if best:

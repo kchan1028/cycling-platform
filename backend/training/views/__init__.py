@@ -143,8 +143,11 @@ class ActivityViewSet(OwnedViewSet):
             streams = get_activity_streams(ride.athlete, ride.strava_id, keys='time,watts,cadence,distance,moving')
             efforts = strava_efforts(streams)
         except StravaStreamError as exc:
+            if previous is not None and exc.denied:
+                return Response(_effort_result(previous))  # kept, and retried after reconnecting
             if previous is not None and not exc.unavailable:
-                return Response(_effort_result(previous))  # kept, and retried on a later run
+                # Kept and retried later; the status (such as a rate limit) tells the caller to stop.
+                return Response({'detail': str(exc)}, status=exc.status_code)
             if previous is not None:
                 efforts = {}
             elif exc.unavailable:
@@ -156,6 +159,7 @@ class ActivityViewSet(OwnedViewSet):
         except ValueError:
             # A ride without a usable time stream cannot produce continuous efforts.
             efforts = {}
+        analysed = efforts if isinstance(efforts, dict) and efforts.get('power') else None
         if previous is not None:
             # Add the new analysis to the saved records, or, when the ride's samples are gone or
             # have no power, mark it so it isn't queued again. Saved records are never dropped.
@@ -177,6 +181,11 @@ class ActivityViewSet(OwnedViewSet):
                     raise NotFound('This ride has been removed.')
                 current = match.values_list('best_efforts', flat=True).first()
                 if current is None or current == previous:
+                    match.update(best_efforts=efforts)
+                elif analysed and isinstance(current, dict) and 'after_kj' not in current:
+                    # Another request saved first without durability (such as the no-power marker);
+                    # this successful analysis still applies on top of what it saved.
+                    efforts = merge_efforts(current, analysed)
                     match.update(best_efforts=efforts)
                 else:
                     efforts = current

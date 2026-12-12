@@ -108,10 +108,11 @@ class BestEffortApiTests(TestCase):
         self.assertEqual((efforts['analyzed'], efforts['next_ride_ids']), (1, [self.ride.pk]))
         self.assertEqual(efforts['records']['power']['5']['value'], 640)  # still counts while queued
 
-        for failure in (StravaStreamError('No access', 422, denied=True), StravaStreamError('Rate limited', 429)):
+        for failure, status in ((StravaStreamError('No access', 422, denied=True), 200),
+                                (StravaStreamError('Rate limited', 429), 429)):
             with self.subTest(failure=str(failure)):
                 streams.side_effect = failure
-                self.assertTrue(self.client.post(self.url).json()['has_efforts'])
+                self.assertEqual(self.client.post(self.url).status_code, status)
                 self.assertEqual(self.saved(), self.OLD_EFFORTS)
                 self.assertEqual(self.compare()['first']['efforts']['next_ride_ids'], [self.ride.pk])
 
@@ -140,6 +141,22 @@ class BestEffortApiTests(TestCase):
                 self.assertEqual(self.compare()['first']['efforts']['next_ride_ids'], [])
                 self.client.post(self.url)
                 streams.assert_called_once()
+
+    @patch('training.views.get_activity_streams')
+    def test_a_successful_analysis_supersedes_a_concurrent_no_durability_marker(self, streams):
+        Activity.objects.filter(pk=self.ride.pk).update(best_efforts=self.OLD_EFFORTS)
+
+        def other_request_marks_the_ride_first(*args, **kwargs):
+            Activity.objects.filter(pk=self.ride.pk).update(
+                best_efforts={**self.OLD_EFFORTS, 'after_kj_unavailable': True})
+            return {'time': {'data': [0, 5, 10]}, 'watts': {'data': [700, 300, 300]}}
+
+        streams.side_effect = other_request_marks_the_ride_first
+        self.client.post(self.url)
+        saved = self.saved()
+        self.assertEqual(saved['after_kj'], {})
+        self.assertEqual(saved['power']['5']['value'], 700)
+        self.assertNotIn('after_kj_unavailable', saved)
 
     def test_rides_never_analysed_come_before_durability_backfills(self):
         older = Activity.objects.create(athlete=self.athlete, started_at=START - timedelta(minutes=30),
@@ -293,6 +310,11 @@ class DurabilityEffortTests(SimpleTestCase):
         after = calculate_efforts(rows)['after_kj']
         self.assertEqual(after['1000']['300'], {'value': 400, 'offset_seconds': 3350})
         self.assertNotIn('1200', after['1000'])  # only 750 s of riding is left after 1,000 kJ
+
+    def test_coasting_right_after_reaching_a_threshold_counts(self):
+        # Exactly 1,000 kJ at 1,000 s, then 30 s of coasting and 270 s at 400 W.
+        after = calculate_efforts(self.steady([(1000, 1000), (30, 0), (270, 400)]))['after_kj']
+        self.assertEqual(after['1000']['300'], {'value': 360, 'offset_seconds': 1000})
 
     def test_short_ride_is_marked_analysed_with_no_levels(self):
         self.assertEqual(calculate_efforts(self.steady([(600, 200)]))['after_kj'], {})
