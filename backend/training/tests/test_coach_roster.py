@@ -119,7 +119,8 @@ class CoachRosterTests(TestCase):
         a = make('x1', 'sam@example.com', 'Sam')
         b = make('x2', '', 'Sam')                                                   # labelled "Sam (#id)"
         c = make('x3', '', 'Sam (sam@example.com)')                                 # a name equal to a's label
-        for athlete in (a, b, c):
+        d = make('x4', '', f'Sam (sam@example.com) #{a.id}')                       # and one equal to a's first fallback
+        for athlete in (a, b, c, d):
             CoachAthlete.objects.create(coach=self.coach, athlete=athlete, status='active')
         labels = [row['label'] for row in self.client.get('/api/coach/athletes/').json()]
         self.assertEqual(len({' '.join(l.split()).casefold() for l in labels}), len(labels), labels)
