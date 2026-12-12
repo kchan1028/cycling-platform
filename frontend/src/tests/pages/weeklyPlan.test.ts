@@ -36,8 +36,8 @@ test('race date: weeks to go and the block the week falls in', () => {
  assert.equal(weeksToRace('2026-10-05', null), null);
  assert.equal(weeksToRace('2026-10-05', '2026-10-01'), null);           // already past
  assert.equal(weeksToRace('2026-10-05', '2026-11-23'), 7);
- assert.match(raceNote(7), /^7 weeks to go: this week is in the build block\. That's shorter than a full 12-week build/);
- assert.equal(raceNote(20), '20 weeks to go: this week is in the base block.');
+ assert.match(raceNote(7), /^7 weeks to go: your race date puts this week in the build block\..*shorter than a full 12-week build/);
+ assert.match(raceNote(20), /^20 weeks to go: your race date puts this week in the base block\. A needed recovery or rebuilding week still comes first/);
  assert.match(raceNote(0), /taper block/);
  assert.equal(raceNote(null), '');
 });
