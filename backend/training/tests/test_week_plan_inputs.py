@@ -70,6 +70,22 @@ class HoursAndLongDayTests(TestCase):
         self.assertEqual(days, {0, 6})
 
 
+    def test_blocked_days_come_off_standing_riding_days(self):
+        week = plan(ride_days=[1, 3, 5], rest_days=[1])
+        days = {s.day.weekday() for s in week.sessions if s.session_type not in ('strength', 'rest')}
+        self.assertNotIn(1, days)
+        self.assertTrue(days <= {3, 5})
+
+    def test_long_day_becomes_a_riding_day(self):
+        days = {s.day.weekday() for s in plan(ride_days=[1, 3], long_day=6).sessions
+                if s.session_type not in ('strength', 'rest')}
+        self.assertIn(6, days)
+
+    def test_standing_riding_days_are_saved_unchanged(self):
+        prefs = clean_preferences({'ride_days': [1, 3, 5], 'rest_days': [1]})
+        self.assertEqual(prefs['ride_days'], [1, 3, 5])
+
+
 class CleanPreferencesTests(TestCase):
     def test_defaults(self):
         self.assertEqual(clean_preferences({}), {'rest_days': [], 'ride_days': [], 'strength_per_week': 0,
@@ -77,7 +93,7 @@ class CleanPreferencesTests(TestCase):
 
     def test_rejects_bad_values(self):
         for bad in ({'focus': 'race'}, {'hours': 0}, {'hours': 31}, {'hours': True}, {'hours': '5'},
-                    {'long_day': 7}, {'long_day': 2, 'rest_days': [2]}, {'long_day': 0, 'ride_days': [1, 3]}):
+                    {'long_day': 7}, {'long_day': 2, 'rest_days': [2]}):
             with self.assertRaises(ValueError, msg=bad):
                 clean_preferences(bad)
 

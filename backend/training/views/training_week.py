@@ -45,8 +45,8 @@ def clean_preferences(data):
     if not isinstance(strength, int) or not 0 <= strength <= 4:
         raise ValueError('strength_per_week must be 0–4.')
     prefs['strength_per_week'] = strength
-    if set(prefs['rest_days']) & set(prefs['ride_days']):
-        raise ValueError('A day cannot be both a rest day and a riding day.')
+    # Riding days are standing choices; days the rider can't ride this week
+    # win over them (planner._this_week), so the two may overlap.
     focus = data.get('focus') or 'auto'
     if focus not in FOCUS_CHOICES:
         raise ValueError('focus must be one of: ' + ', '.join(FOCUS_CHOICES) + '.')
@@ -60,8 +60,6 @@ def clean_preferences(data):
         raise ValueError('long_day must be a weekday number (0 = Monday).')
     if long_day is not None and long_day in prefs['rest_days']:
         raise ValueError('The long-ride day cannot be a day you can\'t ride.')
-    if long_day is not None and prefs['ride_days'] and long_day not in prefs['ride_days']:
-        raise ValueError('The long-ride day must be one of your riding days.')
     prefs['long_day'] = long_day
     return prefs
 

@@ -483,13 +483,25 @@ def make_session(day, role, session_type, params, ctx, state, prefs, plan_total,
                           params, structure)
 
 
+def _this_week(prefs):
+    """The rider's standing riding days applied to this week: days they can't
+    ride come off, and the chosen long-ride day is a riding day. With none of
+    their riding days left, the week picks days itself (from the days left)."""
+    rest = set(prefs.get('rest_days') or [])
+    ride = [d for d in prefs.get('ride_days') or [] if d not in rest]
+    long_day = prefs.get('long_day')
+    if ride and long_day is not None and long_day not in ride and long_day not in rest:
+        ride = sorted(ride + [long_day])
+    return {**prefs, 'ride_days': ride}
+
+
 def build_plan(state, prefs=None, fixed=None, fixed_hard=None, fixed_titles=None, own_rides=None, own_strength=()):
     """fixed: {weekday: ride minutes} the rider already scheduled themselves.
     Those days get no generated ride, and their minutes count toward the
     week's target so the week isn't planned twice. fixed_hard: the weekdays
     among them that are hard; they use up the week's hard sessions and keep a
     generated hard session off the days either side."""
-    prefs = prefs or {}
+    prefs = _this_week(prefs or {})
     fixed = fixed or {}
     hard_count = len(fixed_hard or ())   # one entry per hard session, so two on a day count twice
     fixed_hard = set(fixed_hard or ())

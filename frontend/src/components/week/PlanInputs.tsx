@@ -31,7 +31,7 @@ export default function PlanInputs({data, busy, onSubmit, onCancel}: {
  // Keep a count set elsewhere (up to 4) selectable rather than silently lowering it.
  const strengthOptions = strength > 2 ? [...STRENGTH, {value: strength, label: `${strength} sessions`}] : STRENGTH;
  const [raceDate, setRaceDate] = useState(data.race_date || '');
- const note = raceNote(weeksToRace(data.week_start, raceDate));
+ const note = raceNote(weeksToRace(data.week_start, raceDate), focus);
  const longBlocked = longDay !== '' && restDays.includes(Number(longDay));
  // Riding days chosen earlier (not shown here) that are all blocked now: say
  // the plan will pick from the days left rather than change them silently.

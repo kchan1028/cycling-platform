@@ -46,8 +46,12 @@ test('plan inputs map to preferences', () => {
  const form = {focus: 'build' as const, hours: '6.5', restDays: [4, 0], longDay: '6', strength: 1};
  assert.deepEqual(planPreferences({}, form),
   {focus: 'build', hours: 6.5, rest_days: [0, 4], ride_days: [], long_day: 6, strength_per_week: 1});
- // Earlier riding days stay, minus new rest days, plus the long-ride day.
- assert.deepEqual(planPreferences({ride_days: [0, 1, 3, 5]}, form).ride_days, [1, 3, 5, 6]);
+ // Standing riding days go back unchanged, even when blocked this week.
+ assert.deepEqual(planPreferences({ride_days: [0, 1, 3, 5]}, form).ride_days, [0, 1, 3, 5]);
  assert.deepEqual(planPreferences({}, {...form, hours: ' ', longDay: ''}),
   {focus: 'build', hours: null, rest_days: [0, 4], ride_days: [], long_day: null, strength_per_week: 1});
+});
+
+test('race note says when the focus overrides the block', () => {
+ assert.match(raceNote(7, 'maintain'), /^7 weeks to go: the build block, though the focus you picked sets this week/);
 });

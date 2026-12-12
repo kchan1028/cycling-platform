@@ -75,23 +75,25 @@ export function weeksToRace(weekStart: string, raceDate: string | null | undefin
  return days < 0 ? null : Math.floor(days / 7);
 }
 
-export function raceNote(weeks: number | null) {
+// With a focus other than "let my data decide", the focus sets the week
+// (the backend still puts a needed recovery week or race week first).
+export function raceNote(weeks: number | null, focus: PlanFocus = 'auto') {
  if (weeks === null) return '';
  const block = weeks >= 11 ? 'base' : weeks >= 5 ? 'build' : weeks >= 2 ? 'peak' : 'taper';
- const lead = `${weeks} week${weeks === 1 ? '' : 's'} to go: this week is in the ${block} block.`;
+ const lead = `${weeks} week${weeks === 1 ? '' : 's'} to go: ` + (focus === 'auto'
+  ? `this week is in the ${block} block.`
+  : `the ${block} block, though the focus you picked sets this week unless race week or a needed recovery week comes first.`);
  // Full plans usually run 12+ weeks; shorter ones skip the early blocks.
  return weeks < 12 ? `${lead} That's shorter than a full 12-week build, so the early blocks are shortened or skipped.` : lead;
 }
 
 // The preferences to send from the plan-inputs form. Riding days chosen
-// earlier stay, minus days the rider now can't ride, plus the long-ride day.
+// earlier are standing choices and go back unchanged; the backend takes this
+// week's blocked days off them and adds the long-ride day.
 export function planPreferences(previous: Partial<PlanPreferences>, form: {
  focus: PlanFocus; hours: string; restDays: number[]; longDay: string; strength: number;
 }): PlanPreferences {
- const longDay = form.longDay === '' ? null : Number(form.longDay);
  const hours = form.hours.trim() === '' ? null : Number(form.hours);
- let rideDays = (previous.ride_days || []).filter(day => !form.restDays.includes(day));
- if (rideDays.length && longDay !== null && !rideDays.includes(longDay)) rideDays = [...rideDays, longDay].sort((a, b) => a - b);
- return {focus: form.focus, hours, rest_days: [...form.restDays].sort((a, b) => a - b), ride_days: rideDays,
-  long_day: longDay, strength_per_week: form.strength};
+ return {focus: form.focus, hours, rest_days: [...form.restDays].sort((a, b) => a - b), ride_days: previous.ride_days || [],
+  long_day: form.longDay === '' ? null : Number(form.longDay), strength_per_week: form.strength};
 }

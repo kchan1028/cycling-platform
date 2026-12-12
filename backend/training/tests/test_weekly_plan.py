@@ -301,7 +301,7 @@ class WeekApiTests(TestCase):
         self.assertEqual(Workout.objects.filter(training_week_id=week['id']).count(), count)
 
     def test_rejects_bad_preferences(self):
-        response = self.client.post('/api/training-week/generate/', {'preferences': {'rest_days': [0], 'ride_days': [0, 1]}},
+        response = self.client.post('/api/training-week/generate/', {'preferences': {'rest_days': [7], 'ride_days': [0, 1]}},
                                     content_type='application/json')
         self.assertEqual(response.status_code, 400)
 
