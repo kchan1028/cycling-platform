@@ -3,7 +3,8 @@ import {analyzeStravaEfforts} from '../api/trends';
 import type {BestEffort, ComparisonPeriod, CyclingComparison, EffortMetric} from '../api/trends';
 import {parseDateKey} from '../utils/calendarDates';
 import {formatDistance, useDistanceUnit} from '../utils/distance';
-import RecentPowerCurve, {EffortRideLink, effortDuration, recordImproved} from './RecentPowerCurve';
+import RecentPowerCurve, {EffortRideLink, recordImproved} from './RecentPowerCurve';
+import {effortDuration} from '../utils/rideFormat';
 import './cyclingBestEfforts.css';
 
 const METRICS = [
