@@ -1,4 +1,5 @@
 // @covers frontend/src/utils/weight.ts
+// @covers frontend/src/components/EstimatedCategory.tsx
 // @covers frontend/src/utils/distance.ts
 // @covers frontend/src/pages/Profile.tsx
 // @covers frontend/src/components/RideRouteMap.tsx
@@ -2848,4 +2849,44 @@ test('saves miles and pounds in the profile and shows converted distances in Act
   .toBeLessThan(await list.evaluate(element => element.getBoundingClientRect().top));
  await page.getByRole('button', {name: 'View ride details: Ten Mile Ride'}).click();
  await expect(stat(page.getByRole('dialog'), 'Distance')).toHaveText('10.0 mi');
+});
+
+test('rounds a stored kilogram in the profile and category @smoke', async ({page}) => {
+ await stubApi(page, [], []);
+ await page.route('http://localhost:8000/api/my-coaches/', route => route.fulfill({json: {invitations: [], coaches: []}}));
+ const estimate = {category: '3', watts_per_kg: 3.3, reason: '', bands: []};
+ let profile: {
+  id?: number; name: string; ftp: number; weekly_hours: number; primary_goal: string; role?: string;
+  weight_kg: number | null; weight_unit?: 'kg' | 'lb'; distance_unit: 'km';
+  category_estimate: typeof estimate;
+ } = {...dashboard.athlete, weight_kg: 81.6466266, weight_unit: 'kg', distance_unit: 'km', category_estimate: estimate};
+ await page.route('http://localhost:8000/api/athletes/**', async route => {
+  if (route.request().method() === 'PATCH') {
+   const update = route.request().postDataJSON();
+   expect(update.weight_unit).toBe('lb');
+   expect(update.weight_kg).toBeCloseTo(81.6466266, 6);
+   expect(update.distance_unit).toBe('km');
+   profile = {...profile, ...update};
+  }
+  await route.fulfill({json: route.request().url().endsWith('/athletes/') ? [profile] : profile});
+ });
+
+ await page.goto(baseURL + '/profile');
+ const category = page.locator('section.estimated-category p').first();
+ await expect(page.getByLabel('Weight (kg)')).toHaveValue('81.65');
+ await expect(category).toHaveText('3.3 W/kg · 250 W FTP / 81.65 kg');
+ await expect(page.getByText('81.6466266')).toHaveCount(0);
+
+ await page.getByLabel('Weight units').selectOption('lb');
+ await expect(page.getByLabel('Weight (lb)')).toHaveValue('180');
+ await expect(category).toHaveText('3.3 W/kg · 250 W FTP / 81.65 kg');
+ await page.getByRole('button', {name: 'Save changes'}).click();
+ await expect(page.getByText('Your profile has been saved.')).toBeVisible();
+ await expect(category).toHaveText('3.3 W/kg · 250 W FTP / 180 lb');
+
+ profile = {...profile, weight_kg: null, weight_unit: undefined};
+ await page.reload();
+ await expect(page.getByLabel('Weight units')).toHaveValue('kg');
+ await expect(page.getByLabel('Weight (kg)')).toHaveValue('');
+ await expect(category).toHaveText('3.3 W/kg · 250 W FTP / —');
 });
