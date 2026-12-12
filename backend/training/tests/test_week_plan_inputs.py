@@ -394,12 +394,14 @@ class RaceDateApiTests(TestCase):
 
     def test_partial_inputs_keep_the_other_standing_choices(self):
         from training.services.coaching.persist import generate
-        self.athlete.plan_preferences = {'long_day': 5, 'strength_per_week': 2}
+        self.athlete.plan_preferences = {'long_day': 2, 'strength_per_week': 2}
         self.athlete.save()
         # The plan_week command sends no long-ride day.
-        generate(self.athlete, WEEK, {'rest_days': [0], 'ride_days': [], 'strength_per_week': 1})
+        plan, _ = generate(self.athlete, WEEK, {'rest_days': [0], 'ride_days': [], 'strength_per_week': 1})
+        rides = [s for s in plan.sessions if s.session_type not in ('rest', 'strength')]
+        self.assertEqual(max(rides, key=lambda s: s.duration_minutes).day.weekday(), 2)
         self.athlete.refresh_from_db()
-        self.assertEqual(self.athlete.plan_preferences, {'long_day': 5, 'strength_per_week': 1, 'rest_days': [0], 'ride_days': []})
+        self.assertEqual(self.athlete.plan_preferences, {'long_day': 2, 'strength_per_week': 1, 'rest_days': [0], 'ride_days': []})
 
 
     def test_direct_generation_resets_one_week_inputs(self):

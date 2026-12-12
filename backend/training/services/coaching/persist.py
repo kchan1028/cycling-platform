@@ -134,7 +134,9 @@ def _own_schedule(manual):
 
 def generate(athlete, week_start, prefs=None, review=None, save=True):
     existing = athlete.training_weeks.filter(week_start=week_start).first()
-    prefs = week_preferences(athlete, existing) if prefs is None else prefs
+    # Standing choices the inputs leave out (plan_week sends no long-ride day)
+    # come from the profile, so the plan is built with them.
+    prefs = week_preferences(athlete, existing) if prefs is None else {**athlete.plan_preferences, **prefs}
     manual = list(manual_workouts(athlete, week_start))
     fixed, fixed_hard = _fixed_rides(manual)
     done_minutes, done_days = 0, set()
