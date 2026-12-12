@@ -1,4 +1,3 @@
-import {formatDistance, useDistanceUnit} from '../utils/distance';
 import type {Ride, Workout} from '../types/types';
 import React, {useEffect, useState} from 'react';
 import {Activity, Heart, RefreshCw, Zap} from 'lucide-react';
@@ -7,7 +6,7 @@ import {isCyclingRide} from '../utils/rideFormat';
 import RideDetailModal from '../components/RideDetailModal';
 import DeviceConnection from '../components/DeviceConnection';
 import ActivityDateField, {isActivityDate} from '../components/ActivityDateField';
-import {distanceInKilometers, useDistanceUnit} from '../utils/distance';
+import {distanceInKilometers, formatDistance, useDistanceUnit} from '../utils/distance';
 import {dateKey} from '../utils/calendarDates';
 import './activities.css';
 

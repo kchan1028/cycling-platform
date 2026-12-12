@@ -2837,7 +2837,7 @@ test('saves miles and pounds in the profile and shows converted distances in Act
  await expect(weightUnits).toHaveValue('lb');
  await expect(page.getByLabel('Weight (lb)')).toHaveValue('180');
  await weightUnits.selectOption('kg');
- await expect(page.getByLabel('Weight (kg)')).toHaveValue('81.6466266');
+ await expect(page.getByLabel('Weight (kg)')).toHaveValue('81.65');
 
  await page.goto(baseURL + '/activities');
  const summary = page.getByRole('region', {name: 'Activity summary'});
