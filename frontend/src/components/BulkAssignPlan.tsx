@@ -1,5 +1,5 @@
 import type {Athlete, WorkoutTemplateGroup} from '../types/types';
-import React, {useState} from 'react';
+import React, {useEffect, useState} from 'react';
 import {Send} from 'lucide-react';
 import {previewPlanAssignment, publishPlanAssignment, type PlanPreview, type PlanPreviewSession} from '../api/coach';
 import {addDays, formatMinutes, shortDate} from './week/weekFormat';
@@ -31,6 +31,16 @@ export default function BulkAssignPlan({athletes, groups, onPublished}: {
  const [replaceEdited, setReplaceEdited] = useState<number[]>([]);
  const [busy, setBusy] = useState(false);
  const [error, setError] = useState('');
+
+ // An athlete removed from the roster drops out of the selection, and any
+ // preview that included them is no longer the one that would be published.
+ const rosterKey = athletes.map(a => a.id).join(',');
+ useEffect(() => {
+  const onRoster = new Set(athletes.map(a => a.id));
+  if (chosen.every(id => onRoster.has(id))) return;
+  setChosen(chosen.filter(id => onRoster.has(id)));
+  setPreview(null); setReplaceEdited([]);
+ }, [rosterKey]);
 
  const assignment = {group_key: groupKey, week_start: weekStart, athlete_ids: chosen};
  // Any change to the choices makes the preview out of date.
