@@ -28,6 +28,9 @@
 .learn-upnext strong{font-size:17px}
 .learn-upnext .learn-button{justify-self:start;margin-top:6px}
 
+.learn-pending{grid-template-columns:1fr auto}
+.learn-pending p{margin:0}
+
 /* Setup steps */
 .learn-steps{list-style:none;margin:0;padding:0;display:grid;grid-template-columns:repeat(auto-fill,minmax(260px,1fr));gap:12px}
 .learn-step{display:flex;gap:14px;height:100%;background:#121823;border:1px solid #202837;border-radius:15px;padding:18px;text-decoration:none;transition:border-color .15s ease,transform .15s ease}

@@ -23,7 +23,7 @@ const signedInUser = {email: 'rider@example.com', username: 'rider', email_verif
 
 const PLANNED = {id: 1, name: 'Sweet Spot', workout_type: 'Endurance', scheduled_date: '2026-12-10', duration_minutes: 60, target_intensity: 0.9, status: 'planned', notes: ''};
 
-type Rider = {confirmed: boolean; strava: boolean; planned: boolean; garmin: boolean; form?: number};
+type Rider = {dashboardFails?: number; confirmed: boolean; strava: boolean; planned: boolean; garmin: boolean; form?: number};
 
 function dashboard(rider: Rider) {
  return {
@@ -97,6 +97,11 @@ async function startVite(): Promise<void> {
 async function stubApi(page: Page, rider: Rider) {
  await page.route('http://localhost:8000/**', async route => {
   const url = route.request().url();
+  if (url.includes('/dashboard/') && rider.dashboardFails) {
+   rider.dashboardFails--;
+   await route.fulfill({status: 500, contentType: 'application/json', body: '{}'});
+   return;
+  }
   const body = url.includes('/auth/session/') ? {user: signedInUser, csrf_token: 'test'}
    : url.includes('/garmin/disconnect/') ? (rider.garmin = false, {})
    : url.includes('/garmin/status/') ? {configured: true, connected: rider.garmin}
@@ -208,4 +213,19 @@ test('an unknown guide goes back to the hub, and the page fits a phone', async (
  await expect(page.getByRole('heading', {name: '6 steps to a fully set-up app'})).toBeVisible();
  const overflow = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
  expect(overflow).toBeLessThanOrEqual(0);
+});
+
+test('when the account fails to load, nothing personal is shown until a retry works', async ({page}) => {
+ await stubApi(page, {dashboardFails: 1, confirmed: true, strava: true, planned: true, garmin: true});
+ await page.clock.setFixedTime(FIXED_NOW);
+ await page.goto(baseURL + '/learn');
+ await expect(page.getByText('We couldn’t load your account')).toBeVisible();
+ await expect(page.getByRole('heading', {name: /Your sweet spot/})).toHaveCount(0);
+ await expect(page.getByRole('heading', {name: 'Picked for you'})).toHaveCount(0);
+ await expect(page.getByRole('navigation', {name: 'App'}).getByRole('link', {name: 'Guides', exact: true})).toBeVisible();
+ await expect(page.getByRole('heading', {name: 'Library'})).toBeVisible();
+
+ await page.getByRole('button', {name: 'Try again'}).click();
+ await expect(page.getByRole('heading', {name: '2 steps to a fully set-up app'})).toBeVisible();
+ await expect(page.getByRole('heading', {name: 'Your sweet spot is 220–235 W'})).toBeVisible();
 });

@@ -1,4 +1,4 @@
-import {useCallback, useEffect, useMemo, useState} from 'react';
+import {useCallback, useEffect, useMemo, useRef, useState} from 'react';
 import type {Athlete, Workout} from '../types/types';
 import {DEVICE_CONNECTION_CHANGED, getProviderStatus} from '../api/deviceExport';
 import {SETUP_GUIDES, type SetupGuide} from '../pages/learn/guideContent';
@@ -6,6 +6,8 @@ import {SETUP_GUIDES, type SetupGuide} from '../pages/learn/guideContent';
 export interface SetupStep {guide: SetupGuide; done: boolean}
 
 export interface GuideProgress {
+ // False until the real rider has loaded; nothing personal is shown before then.
+ loaded: boolean;
  steps: SetupStep[];
  remaining: number;
  // In-app guide slugs and public guide paths the rider has opened.
@@ -26,8 +28,9 @@ function loadRead(key: string): Set<string> {
  }
 }
 
-export function useGuideProgress({athlete, stravaConnected, ridesCount, workouts, upcoming}: {
+export function useGuideProgress({athlete, loaded, stravaConnected, ridesCount, workouts, upcoming}: {
  athlete: Athlete;
+ loaded: boolean;
  stravaConnected: boolean;
  ridesCount: number;
  // Loaded only on Calendar and Activities; the dashboard's saved workouts cover the other pages.
@@ -37,6 +40,7 @@ export function useGuideProgress({athlete, stravaConnected, ridesCount, workouts
  const key = storageKey(athlete.id);
  const [read, setRead] = useState<Set<string>>(() => loadRead(key));
  const [deviceConnected, setDeviceConnected] = useState(false);
+ const latestRefresh = useRef(0);
 
  // Another tab may mark a guide read; pick that up without a reload.
  useEffect(() => {
@@ -47,23 +51,26 @@ export function useGuideProgress({athlete, stravaConnected, ridesCount, workouts
  }, [key]);
 
  useEffect(() => {
-  let current = true;
+  // Only the newest refresh may answer: a slow reply from before a
+  // disconnect must not mark the device step done again.
   const refresh = () => {
+   const request = ++latestRefresh.current;
    Promise.allSettled([getProviderStatus('garmin'), getProviderStatus('wahoo')]).then(results => {
-    if (current) setDeviceConnected(results.some(result => result.status === 'fulfilled' && result.value.connected));
+    if (request === latestRefresh.current) setDeviceConnected(results.some(result => result.status === 'fulfilled' && result.value.connected));
    });
   };
   refresh();
   window.addEventListener(DEVICE_CONNECTION_CHANGED, refresh);
-  return () => { current = false; window.removeEventListener(DEVICE_CONNECTION_CHANGED, refresh); };
+  return () => { latestRefresh.current++; window.removeEventListener(DEVICE_CONNECTION_CHANGED, refresh); };
  }, [athlete.id]);
 
  const markRead = useCallback((item: string) => {
+  if (!loaded) return;
   // Merge with what is stored now, so marks saved by another tab survive.
   const next = new Set([...loadRead(key), item]);
   try { window.localStorage.setItem(key, JSON.stringify([...next])); } catch { /* storage blocked: keep it for this visit */ }
   setRead(previous => previous.has(item) && previous.size >= next.size ? previous : new Set([...previous, ...next]));
- }, [key]);
+ }, [key, loaded]);
 
  const steps = useMemo(() => {
   const saved = [...workouts, ...upcoming];
@@ -78,5 +85,5 @@ export function useGuideProgress({athlete, stravaConnected, ridesCount, workouts
   return SETUP_GUIDES.map(guide => ({guide, done: done[guide.doneWhen](guide)}));
  }, [athlete.performance_data_confirmed, deviceConnected, read, ridesCount, stravaConnected, upcoming, workouts]);
 
- return {steps, remaining: steps.filter(step => !step.done).length, read, markRead};
+ return {loaded, steps, remaining: loaded ? steps.filter(step => !step.done).length : 0, read, markRead};
 }

@@ -23,7 +23,7 @@ export default function LearnGuide({progress}: {progress: GuideProgress}) {
    <h1>{guide.title}</h1>
    <p className="learn-lede">{guide.payoff}</p>
    <div className="learn-meta">
-    {done
+    {!progress.loaded ? null : done
      ? <span className="learn-chip is-done"><Check size={12} aria-hidden="true"/> {guide.doneLabel}</span>
      : <span className="learn-chip">To do</span>}
     <span><Clock size={12} aria-hidden="true"/> {guideMinutes(guide)} min read</span>

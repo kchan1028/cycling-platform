@@ -22,7 +22,7 @@ export default function App() {
  const scheduler = useWorkoutScheduler();
  const {strava, history, handleConnectStrava, handleSyncStrava, handleDisconnectStrava} =
   useStrava({loadDashboard, loadPerformance});
- const guideProgress = useGuideProgress({athlete: data.athlete, stravaConnected: strava.connected, ridesCount: activities.length, workouts, upcoming: data.upcoming});
+ const guideProgress = useGuideProgress({athlete: data.athlete, loaded: api === 'Live API', stravaConnected: strava.connected, ridesCount: activities.length, workouts, upcoming: data.upcoming});
 
  return (
   <AppShell

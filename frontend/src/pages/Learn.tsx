@@ -54,8 +54,10 @@ function ProgressRing({done, total}: {done: number; total: number}) {
  );
 }
 
-export default function Learn({athlete, state, progress}: {athlete: Athlete; state: Dashboard['state']; progress: GuideProgress}) {
- const {steps, remaining, read, markRead} = progress;
+export default function Learn({athlete, state, progress, loadFailed, onRetry}: {
+ athlete: Athlete; state: Dashboard['state']; progress: GuideProgress; loadFailed: boolean; onRetry: () => void;
+}) {
+ const {loaded, steps, remaining, read, markRead} = progress;
  const done = steps.length - remaining;
  const upNext = steps.find(step => !step.done)?.guide;
  const ftp = athlete.ftp > 0 ? athlete.ftp : null;
@@ -72,6 +74,16 @@ export default function Learn({athlete, state, progress}: {athlete: Athlete; sta
     </div>
    </header>
 
+   {!loaded && (
+    <section className="learn-hero learn-pending" aria-live="polite">
+     {loadFailed ? <>
+      <p>We couldn’t load your account, so your setup progress and numbers aren’t shown. The library below still works.</p>
+      <button type="button" className="learn-button" onClick={onRetry}>Try again</button>
+     </> : <p>Loading your progress…</p>}
+    </section>
+   )}
+
+   {loaded && <>
    <section className="learn-hero" aria-labelledby="learn-setup-heading">
     <ProgressRing done={done} total={steps.length}/>
     <div className="learn-hero-text">
@@ -153,6 +165,8 @@ export default function Learn({athlete, state, progress}: {athlete: Athlete; sta
      </div>
     </section>
    )}
+
+   </>}
 
    <section aria-labelledby="learn-library-heading">
     <h2 className="learn-section-title" id="learn-library-heading">Library</h2>
