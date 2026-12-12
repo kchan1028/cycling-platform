@@ -208,3 +208,13 @@ test('This Week labels the week the plan shows, not the rider’s current week',
  await page.goto(baseURL + '/plan');
  await expect(page.getByText(/Week of Dec 7: 8 h of 8 h planned\./)).toBeVisible();
 });
+
+test('a plan week outside the chart highlights no other week', async ({page}) => {
+ const next = {...trainingWeek, week_start: '2026-12-21', week: {...trainingWeek.week, week_start: '2026-12-21', week_end: '2026-12-27'}};
+ await stub(page, {status: 200, body: intensity}, next);
+ await page.goto(baseURL + '/plan');
+ await expect(page.getByRole('heading', {name: '8 h a week over the last 4 weeks, 19% of it hard'})).toBeVisible();
+ await expect(page.getByText(/planned\./)).toHaveCount(0);
+ await expect(page.getByLabel(/^This week:/)).toHaveCount(0);
+ await expect(page.locator('.intensity-current')).toHaveCount(0);
+});

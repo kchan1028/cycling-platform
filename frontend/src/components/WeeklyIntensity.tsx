@@ -115,18 +115,19 @@ export default function WeeklyIntensity({className = '', refresh, week}: {classN
   <p className="intensity-detail">Loading riding by intensity…</p></section>;
 
  const {title, detail} = intensityFinding(data.weeks);
- const current = data.weeks.find(entry => entry.week_start === week) ?? data.weeks[data.weeks.length - 1];
- const currentLabel = week && week !== data.weeks[data.weeks.length - 1].week_start ? `Week of ${shortDate(current.week_start)}` : 'This week';
+ // A page week outside the 12 shown (next week, or long ago) highlights nothing rather than another week.
+ const current = week ? data.weeks.find(entry => entry.week_start === week) : data.weeks[data.weeks.length - 1];
+ const currentLabel = current && week && week !== data.weeks[data.weeks.length - 1].week_start ? `Week of ${shortDate(current.week_start)}` : 'This week';
  const unrated = data.weeks.some(week => week.ridden.unknown > 0);
  return <section className={`weekly-intensity ${className}`} aria-labelledby="weekly-intensity-title">
   <h2 id="weekly-intensity-title">{title}</h2>
-  <p className="intensity-detail">{detail}{total(current.planned) > 0 &&
+  <p className="intensity-detail">{detail}{current && total(current.planned) > 0 &&
    ` ${currentLabel}: ${hours(total(current.ridden))} of ${hours(total(current.planned))} planned.`}</p>
   <ul className="intensity-legend" aria-label="Legend">
    {LEVELS.map(level => <li key={level.key}><span style={{background: level.color}} aria-hidden="true"/>{level.label}</li>)}
    <li><span className="intensity-legend-planned" aria-hidden="true"/>Planned (paler bar beside each week)</li>
   </ul>
-  <IntensityChart weeks={data.weeks} current={current.week_start} currentLabel={currentLabel}/>
+  <IntensityChart weeks={data.weeks} current={current?.week_start ?? ''} currentLabel={currentLabel}/>
   {unrated && <p className="intensity-detail">Not rated: rides without Strava relative effort, heart rate or power, or with no FTP or heart-rate zones to compare against.</p>}
   <details className="intensity-table">
    <summary>Show the numbers</summary>
@@ -134,7 +135,7 @@ export default function WeeklyIntensity({className = '', refresh, week}: {classN
     <caption>Hours ridden, then planned, at each intensity</caption>
     <thead><tr><th scope="col">Week</th>{LEVELS.map(level => <th key={level.key} scope="col">{level.label}</th>)}</tr></thead>
     <tbody>{[...data.weeks].reverse().map(week => <tr key={week.week_start}>
-     <th scope="row">{week.week_start === current.week_start ? currentLabel : shortDate(week.week_start)}</th>
+     <th scope="row">{week.week_start === current?.week_start ? currentLabel : shortDate(week.week_start)}</th>
      {LEVELS.map(level => {
       const planned = level.key === 'unknown' ? 0 : week.planned[level.key];
       return <td key={level.key}>{hours(week.ridden[level.key])}{planned > 0 && <span className="intensity-of"> of {hours(planned)}</span>}</td>;
