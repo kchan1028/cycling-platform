@@ -24,11 +24,11 @@ const signedInUser = {email: 'rider@example.com', username: 'rider', email_verif
 // Sent to Garmin before any disconnect: that history must not tick the device step.
 const PLANNED = {id: 1, name: 'Sweet Spot', workout_type: 'Endurance', scheduled_date: '2026-12-10', duration_minutes: 60, target_intensity: 0.9, status: 'planned', notes: '', device_status: {garmin: 'sent'}};
 
-type Rider = {ftp?: number; dashboardFails?: number; confirmed: boolean; strava: boolean; planned: boolean; garmin: boolean; form?: number};
+type Rider = {raceDate?: string; ftp?: number; dashboardFails?: number; confirmed: boolean; strava: boolean; planned: boolean; garmin: boolean; form?: number};
 
 function dashboard(rider: Rider) {
  return {
-  athlete: {id: 7, name: 'Demo Athlete', ftp: rider.ftp ?? 250, weight_kg: 70, weight_unit: 'kg', weekly_hours: 8, primary_goal: 'Criterium', role: 'athlete', performance_data_confirmed: rider.confirmed},
+  athlete: {id: 7, name: 'Demo Athlete', ftp: rider.ftp ?? 250, weight_kg: 70, weight_unit: 'kg', weekly_hours: 8, primary_goal: 'Criterium', role: 'athlete', performance_data_confirmed: rider.confirmed, a_race_date: rider.raceDate ?? null},
   state: {readiness: 76, acute_load: 78, chronic_load: 68, form: rider.form ?? -10},
   recommendation: {workout: {name: 'Aerobic Endurance', workout_type: 'Endurance', duration_minutes: 75, target_intensity: 0.68, notes: ''}, reasons: []},
   upcoming: rider.planned ? [PLANNED] : [], announcements: [],
@@ -226,13 +226,14 @@ test('when the account fails to load, nothing personal is shown until a retry wo
  await expect(page.getByRole('navigation', {name: 'App'}).getByRole('link', {name: 'Guides', exact: true})).toBeVisible();
  await expect(page.getByRole('heading', {name: 'Library'})).toBeVisible();
 
- // A guide opened while the account is unavailable still counts once it loads.
+ // With no account loaded there is nowhere to keep a read mark, and the page says so.
+ await expect(page.getByText('guides you open now won’t be marked as read')).toBeVisible();
  await page.locator('.learn-track', {hasText: 'Train smarter'}).getByRole('link', {name: /FTP test/}).click();
  await expect(page).toHaveURL(/\/guides\/ftp-test\/$/);
  await page.goBack();
  await expect(page.getByText('We couldn’t load your account')).toBeVisible();
  await page.getByRole('button', {name: 'Try again'}).click();
- await expect(page.locator('.learn-track', {hasText: 'Train smarter'})).toContainText('1 of 8 read');
+ await expect(page.locator('.learn-track', {hasText: 'Train smarter'})).toContainText('0 of 8 read');
  await expect(page.getByRole('heading', {name: '2 steps to a fully set-up app'})).toBeVisible();
  await expect(page.getByRole('heading', {name: 'Your sweet spot is 220–235 W'})).toBeVisible();
 });
@@ -243,4 +244,13 @@ test('zone edges start at the first whole watt inside each zone', async ({page})
  await expect(page.locator('.learn-zones li').filter({hasText: 'Tempo'})).toContainText('187–224 W');
  await expect(page.locator('.learn-zones li').filter({hasText: 'Threshold'})).toContainText('225–261 W');
  await expect(page.getByRole('heading', {name: 'Your sweet spot is 220–234 W'})).toBeVisible();
+});
+
+test('only a race still ahead earns the season-planning pick', async ({page}) => {
+ await openGuides(page, {raceDate: '2026-12-01', confirmed: true, strava: true, planned: true, garmin: true});
+ await expect(page.locator('.learn-pick')).toHaveCount(3);
+ await expect(page.locator('.learn-picks')).not.toContainText('goal race on the calendar');
+
+ await openGuides(page, {raceDate: '2027-04-18', confirmed: true, strava: true, planned: true, garmin: true});
+ await expect(page.locator('.learn-picks')).toContainText('goal race on the calendar');
 });

@@ -7,6 +7,7 @@ import {LIBRARY, type SetupGuide} from './learn/guideContent';
 import {POWER_ZONES} from '../public/training-data';
 import {pageMeta} from '../public/site';
 import {displayWeight} from '../utils/weight';
+import {dateKey} from '../utils/calendarDates';
 import './learn.css';
 
 export const guideMinutes = (guide: SetupGuide) => {
@@ -23,7 +24,7 @@ function picksFor(athlete: Athlete, state: Dashboard['state'], read: ReadonlySet
  const goal = athlete.primary_goal?.toLowerCase() ?? '';
  if (!athlete.performance_data_confirmed) picks.push({path: '/guides/ftp-test/', reason: 'Your FTP isn’t confirmed yet. A test gives every zone a solid base.'});
  if (state.form <= -15) picks.push({path: '/guides/recovery-in-training-plans/', reason: `Your form is ${Math.round(state.form)}: fatigue is running ahead of fitness.`});
- if (athlete.a_race_date) picks.push({path: '/guides/season-periodization/', reason: 'You have a goal race on the calendar. Build towards it in blocks.'});
+ if (athlete.a_race_date && athlete.a_race_date >= dateKey(new Date())) picks.push({path: '/guides/season-periodization/', reason: 'You have a goal race on the calendar. Build towards it in blocks.'});
  if (/crit|race|road/.test(goal)) picks.push({path: '/guides/road-race-vs-criterium/', reason: `Your goal is ${athlete.primary_goal}. Know what each race asks of you.`});
  if (/climb|gran|fondo|mountain|hill/.test(goal)) picks.push({path: '/guides/pacing-a-climb/', reason: `Your goal is ${athlete.primary_goal}. Pacing decides long climbs.`});
  picks.push(
@@ -78,7 +79,7 @@ export default function Learn({athlete, state, progress, loadFailed, onRetry}: {
    {!loaded && (
     <section className="learn-hero learn-pending" aria-live="polite">
      {loadFailed ? <>
-      <p>We couldn’t load your account, so your setup progress and numbers aren’t shown. The library below still works.</p>
+      <p>We couldn’t load your account, so your setup progress and numbers aren’t shown. The library below still works, but guides you open now won’t be marked as read.</p>
       <button type="button" className="learn-button" onClick={onRetry}>Try again</button>
      </> : <p>Loading your progress…</p>}
     </section>
