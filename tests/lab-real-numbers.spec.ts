@@ -28,7 +28,10 @@ const filledPerformance = {
   {duration: '5s', seconds: 5, label: 'Sprint', watts: 912, w_kg: 12.7, ride: 'Hill repeats', date: '2026-11-02'},
   {duration: '20m', seconds: 1200, label: 'Threshold', watts: 305, w_kg: 4.2, ride: 'Long ride', date: '2026-11-08'},
  ],
- power_zones: [{zone: 'Z4 Threshold', min: 252, max: 294, color: '#ffb84d'}],
+ power_zones: [
+  {zone: 'Z4 Threshold', min: 252, max: 294, color: '#ffb84d'},
+  {zone: 'Z6 Anaerobic', min: 336, max: null, color: '#d170ff'},
+ ],
  peak_performances: [
   {title: 'Peak 5s Sprint', value: '980 W', sub: '13.6 W/kg', detail: 'Old race · 2025-06-01', tag: 'All-Time Best'},
   {title: 'Highest NP Activity', value: '268 W', sub: 'Gran fondo', detail: 'Nov 08, 2026', tag: 'Ride Record'},
@@ -187,7 +190,9 @@ test('shows saved efforts on Performance and Lab instead of estimated watts @smo
 
  await expect(page.getByRole('heading', {name: '2. FTP & Threshold Zones (280 W)'})).toBeVisible();
  await expect(page.getByText('Z4 Threshold')).toBeVisible();
- await expect(page.getByText('252 - 294 W')).toBeVisible();
+ await expect(page.getByText('252–293 W')).toBeVisible();
+ await expect(page.getByText('Z6 Anaerobic')).toBeVisible();
+ await expect(page.getByText('336+ W')).toBeVisible();
  await expect(page.getByText('42', {exact: true}).first()).toBeVisible();
  await expect(page.getByText('+4', {exact: true}).nth(1)).toBeVisible();
 

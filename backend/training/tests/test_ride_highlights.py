@@ -1,0 +1,100 @@
+from datetime import timedelta
+from unittest.mock import patch
+
+from django.contrib.auth import get_user_model
+from django.test import TestCase
+from django.utils import timezone
+
+from training.models import Activity, Athlete
+from training.services.ride_highlights import ride_highlights
+from training.services.ride_zones import time_in_zones
+from training.tests.test_interval_analysis import START
+
+
+def effort(value):
+    return {'value': value, 'offset_seconds': 12}
+
+
+class RideHighlightTests(TestCase):
+    def setUp(self):
+        user = get_user_model().objects.create_user('highlights-rider')
+        self.client.force_login(user)
+        self.athlete = Athlete.objects.create(user=user, name='Rider', performance_data_confirmed=True,
+                                              ftp=200, health_data_consent_at=timezone.now())
+        self.ride = self.activity(0, {
+            'power': {'5': effort(500), '300': effort(320), '600': effort(285), '1200': effort(230), '3600': effort(200)},
+            'cadence': {'5': effort(120)},
+        })
+
+    def activity(self, days_ago, efforts=None, athlete=None, **fields):
+        return Activity.objects.create(athlete=athlete or self.athlete, started_at=START - timedelta(days=days_ago),
+                                       duration_seconds=3600, best_efforts=efforts, **fields)
+
+    def test_detail_ranks_against_prior_records_without_claiming_first_efforts(self):
+        self.activity(100, {'power': {'5': effort(495), '300': effort(340), '600': effort(290)}})
+        self.activity(5, {
+            'power': {'300': effort(315), '600': effort(290), '1200': effort(230)},
+            'cadence': {'5': effort(115)},
+        })
+        self.activity(2, {'power': {'5': effort(999)}}, sport_type='Run')
+        self.activity(1, {'power': {'5': effort(999)}}, athlete=Athlete.objects.create(name='Other'))
+        self.activity(-1, {'power': {'5': effort(999), '300': effort(999)}})
+        self.activity(3, power_bests={'5s': 498})
+        response = self.client.get(f'/api/activities/{self.ride.pk}/')
+        self.assertEqual(response.status_code, 200)
+        results = {(entry['metric'], entry['seconds']): (entry['kind'], entry['scope'], entry['previous_value'])
+                   for entry in response.json()['highlights']}
+        self.assertEqual(results, {
+            ('power', 5): ('best', 'all_time', 498),
+            ('power', 300): ('best', 'recent', 315),
+            ('power', 600): ('near', 'all_time', 290),
+            ('power', 1200): ('tied', 'all_time', 230),
+            ('cadence', 5): ('best', 'all_time', 115),
+        })
+        self.assertNotIn('highlights', self.client.get('/api/activities/').json()[0])
+        self.athlete.health_data_consent_at = None
+        self.athlete.save(update_fields=['health_data_consent_at'])
+        self.assertNotIn('highlights', self.client.get(f'/api/activities/{self.ride.pk}/').json())
+
+    def test_missing_timeline_offset_does_not_point_at_a_different_effort(self):
+        self.activity(2, {'power': {'5': effort(450)}})
+        self.ride.power_bests = {'5s': 520}
+        slower = {'power': {'5': {'value': 510, 'start_seconds': 12}}}
+        faster = {'power': {'5': {'value': 530, 'start_seconds': 13}}}
+        self.assertEqual(ride_highlights(self.ride, slower)[0]['value'], 520)
+        self.assertIsNone(ride_highlights(self.ride, slower)[0]['start_seconds'])
+        self.assertEqual(ride_highlights(self.ride, faster)[0]['start_seconds'], 13)
+
+    @patch('training.services.interval_analysis.get_activity_streams')
+    def test_timeline_integrates_usable_power_and_heart_rate_by_elapsed_seconds(self, streams):
+        self.athlete.training_zones = {'hr_zones': [[100, 119], [120, 139], [140, -1]]}
+        self.athlete.save(update_fields=['training_zones'])
+        self.ride.strava_id = 42
+        self.ride.save(update_fields=['strava_id'])
+        self.activity(1, {'power': {'1': effort(240)}})
+        streams.return_value = {
+            'time': {'data': [0, 2, 3, 5, 12, 13, 15, 16]},
+            'watts': {'data': [0, 110, 340, 230, 110, 260, None, 250]},
+            'heartrate': {'data': [90, 120, 140, 150, 0, 145, 130, 125]},
+            'moving': {'data': [True, True, False, True, True, True, True, True]},
+        }
+        response = self.client.post(f'/api/activities/{self.ride.pk}/timeline/', {'source': 'strava'})
+        self.assertEqual(response.status_code, 200, response.content)
+        data = response.json()
+        power, hr = [data['time_in_zones'][metric] for metric in ('power', 'heart_rate')]
+        self.assertEqual(power['recorded_seconds'], 6)
+        self.assertEqual([zone['seconds'] for zone in power['zones']], [2, 2, 0, 0, 0, 2])
+        self.assertIsNone(power['zones'][-1]['max'])
+        self.assertEqual(hr['recorded_seconds'], 6)
+        self.assertEqual([zone['seconds'] for zone in hr['zones']], [0, 2, 2])
+        self.assertEqual(hr['outside_seconds'], 2)
+        self.assertTrue(any(entry['metric'] == 'power' and entry['kind'] == 'best' for entry in data['highlights']))
+
+    def test_no_default_ftp_and_no_heart_rate_zones_return_coverage_for_fallback(self):
+        self.athlete.performance_data_confirmed = False
+        summaries = time_in_zones(self.athlete, [(0, (200, 126)), (2, (200, 130)),
+                                              (4, (200, None))], [], power_index=0, heart_rate_index=1)
+        self.assertEqual(summaries['power']['zones'], [])
+        self.assertEqual(summaries['power']['recorded_seconds'], 4)
+        self.assertEqual(summaries['heart_rate']['zones'], [])
+        self.assertEqual(summaries['heart_rate']['bpm_seconds'], {126: 2, 130: 2})

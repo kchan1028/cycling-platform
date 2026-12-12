@@ -3,7 +3,7 @@ from math import isfinite
 
 from django.db.models import Q
 
-from training.services.best_efforts import DENIED, DURATIONS, METRICS, UNAVAILABLE, _number, lacks_durability
+from training.services.best_efforts import DENIED, DURATIONS, METRICS, UNAVAILABLE, lacks_durability, recorded_effort
 from training.services.coaching.types import RIDE_SPORTS
 
 
@@ -125,18 +125,8 @@ def summarize_efforts(rides, zone, allow_analysis):
         legacy_power = ride['power_bests'] if isinstance(ride['power_bests'], dict) else {}
 
         for metric, winners in records.items():
-            measured = cached.get(metric) if isinstance(cached, dict) else None
             for duration in DURATIONS:
-                effort = measured.get(str(duration)) if isinstance(measured, dict) else None
-                if not isinstance(effort, dict) or not _number(effort.get('value')):
-                    effort = None
-                if metric == 'power':
-                    # Strava's own best stays when samples with gaps give a lower value.
-                    key = f'{duration // 60}min' if duration % 60 == 0 else f'{duration}s'
-                    value = legacy_power.get(key)
-                    if (type(value) in (float, int) and isfinite(value) and value > 0
-                            and (effort is None or value > effort['value'])):
-                        effort = {'value': value, 'offset_seconds': None}
+                effort = recorded_effort(cached, legacy_power, metric, duration)
                 if effort is not None and (duration not in winners or effort['value'] > winners[duration]['value']):
                     winners[duration] = {
                         **effort, 'ride_id': ride['id'], 'ride_name': ride['name'],

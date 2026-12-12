@@ -108,7 +108,7 @@ export default function Performance({perfData, onEditProfile}: {
          <div style={{width:'12px', height:'12px', borderRadius:'3px', background: z.color}}></div>
          <strong style={{fontSize:'14px', color:'#f5f7fb'}}>{z.zone}</strong>
         </div>
-        <span style={{fontSize:'14px', color:'#828d9d', fontWeight:600}}>{z.min} - {z.max} W</span>
+        <span style={{fontSize:'14px', color:'#828d9d', fontWeight:600}}>{z.max === null ? `${z.min}+ W` : `${z.min}–${z.max - 1} W`}</span>
        </div>
       ))}
      </div>
