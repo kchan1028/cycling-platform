@@ -39,6 +39,14 @@ export default function Challenges() {
    .catch(err => {if (active) {setError(err.message); setBoard([]);}});
   return () => {active = false;};
  }, [selected]);
+ // Opening the form asks the server for today again, so a page left open past
+ // midnight doesn't offer yesterday.
+ async function toggleForm() {
+  if (creating) { setCreating(false); return; }
+  setToday(''); setCreating(true);
+  const {today: riderToday} = await ensureTimeZone();
+  setToday(riderToday || dateKey(new Date()));
+ }
  async function create(event) {
   event.preventDefault();
   const payload = Object.fromEntries(new FormData(event.currentTarget));
@@ -58,7 +66,7 @@ export default function Challenges() {
   finally {setBusy(false);}
  }
  return <section className="challenges-page">
-  <header><div><span className="kicker">TRAIN TOGETHER</span><h1>Challenges</h1><p>Create an event, register, and earn a place on the leaderboard.</p></div><button onClick={() => setCreating(!creating)}>{creating ? 'Close form' : 'Create challenge'}</button></header>
+  <header><div><span className="kicker">TRAIN TOGETHER</span><h1>Challenges</h1><p>Create an event, register, and earn a place on the leaderboard.</p></div><button onClick={toggleForm}>{creating ? 'Close form' : 'Create challenge'}</button></header>
   <p className="challenge-rules">25 XP per confirmed training day per selected track, from your registration date through the event end date, using the time zone in your profile. Same-day duplicates in a track count once. Scores use self-reported completions and recalculate when workouts change. Ties share a rank.</p>
   <p className="challenge-rules">Events are visible to signed-in athletes. Registering shares your display name and event XP on the leaderboard. Creating an event does not register you automatically.</p>
   {error && <p role="alert" className="profile-error">{error}</p>}

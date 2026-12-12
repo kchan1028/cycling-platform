@@ -91,7 +91,9 @@ export default function Profile({onSaved, onActivities}: {onSaved: (athlete: Ath
    home_location: String(fields.get('home_location') || '').trim(),
    // Only when the rider changed it, so saving other details (say from an older
    // tab) never reverts a zone chosen elsewhere or clears it before the list loads.
-   ...(fields.has('timezone') && fields.get('timezone') !== initialZone(profile.timezone, zones) ? {timezone: String(fields.get('timezone'))} : {}),
+   // With nothing saved yet, the zone shown is always saved.
+   ...(fields.has('timezone') && (!profile.timezone || fields.get('timezone') !== initialZone(profile.timezone, zones))
+    ? {timezone: String(fields.get('timezone'))} : {}),
   };
   try {
    const updated = await apiFetch(API_BASE + '/athletes/' + profile.id + '/', {
