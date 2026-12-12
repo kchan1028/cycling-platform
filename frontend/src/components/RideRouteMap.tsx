@@ -1,8 +1,10 @@
 import React, {useEffect, useRef, useState} from 'react';
-import type {Map as LeafletMap, LatLngBounds, TileLayer} from 'leaflet';
+import type {Map as LeafletMap, FitBoundsOptions, LatLngBounds, TileLayer} from 'leaflet';
 import type {RideRoutePoint} from '../api/rideAnalysis';
 import 'leaflet/dist/leaflet.css';
 import './rideRouteMap.css';
+
+const FIT_ROUTE: FitBoundsOptions = {padding: [28, 26], maxZoom: 16, animate: false};
 
 function unwrapLongitude(segments: RideRoutePoint[][]): RideRoutePoint[][] {
  let previous: number | undefined;
@@ -41,13 +43,16 @@ export default function RideRouteMap({segments}: {segments: RideRoutePoint[][]})
    leaflet.polyline(route, {color: '#62ffc6', weight: 4, interactive: false}).addTo(instance);
    const first = route[0][0];
    const last = route[route.length - 1].at(-1)!;
-   leaflet.circleMarker(first, {radius: 6, color: '#13392d', weight: 2, fillColor: '#9cff78', fillOpacity: 1})
+   leaflet.circleMarker(first, {radius: 8, color: '#13392d', weight: 2, fillColor: '#9cff78', fillOpacity: 1})
     .addTo(instance).bindTooltip('Start');
-   leaflet.circleMarker(last, {radius: 6, color: '#26374c', weight: 2, fillColor: '#8ecbff', fillOpacity: 1})
+   leaflet.circleMarker(last, {radius: 5, color: '#26374c', weight: 2, fillColor: '#8ecbff', fillOpacity: 1})
     .addTo(instance).bindTooltip('Finish');
    bounds.current = line.getBounds();
-   instance.fitBounds(bounds.current, {padding: [28, 26], maxZoom: 16});
-   observer = new ResizeObserver(() => instance.invalidateSize({pan: false}));
+   instance.fitBounds(bounds.current, FIT_ROUTE);
+   observer = new ResizeObserver(() => {
+    instance.invalidateSize({pan: false});
+    if (bounds.current) instance.fitBounds(bounds.current, FIT_ROUTE);
+   });
    observer.observe(target);
    setReady(true);
   }).catch(() => {if (mounted) setMapError(true);});
@@ -82,7 +87,7 @@ export default function RideRouteMap({segments}: {segments: RideRoutePoint[][]})
    {ready && <div className="ride-map-actions">
     <button type="button" className="outline" aria-pressed={showStreets} onClick={() => setShowStreets(previous => !previous)}>Street map</button>
     <button type="button" className="outline" onClick={() => {
-     if (bounds.current) map.current?.fitBounds(bounds.current, {padding: [28, 26], maxZoom: 16});
+     if (bounds.current) map.current?.fitBounds(bounds.current, FIT_ROUTE);
     }}>Fit route</button>
    </div>}
   </div>
