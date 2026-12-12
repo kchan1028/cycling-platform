@@ -74,10 +74,12 @@ def zones_for(athlete):
 
 def athlete_state(athlete, week_start):
     activities = activities_for(athlete, week_start - timedelta(weeks=8), week_start)
-    b_race = race_calendar.b_race_between(athlete, week_start, week_start + timedelta(days=6))
+    week_end = week_start + timedelta(days=6)
+    b_race = race_calendar.b_race_between(athlete, week_start, week_end)
     return build_state(activities, zones_for(athlete), week_start, {
         'a_race_date': race_calendar.goal_race_date(athlete, week_start),
-        'b_race': (b_race.event_date, b_race.title) if b_race else None,
+        'b_race': (max(b_race.event_date, week_start), b_race.title) if b_race else None,
+        'race_days': {day.weekday(): title for day, title in race_calendar.race_days_between(athlete, week_start, week_end).items()},
     })
 
 

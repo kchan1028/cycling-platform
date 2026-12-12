@@ -55,6 +55,35 @@ class RaceSeasonPlanTests(TestCase):
         self.assertEqual((facts['b_race_in_days'], facts['b_race_title']), (4, 'Club crit'))
 
 
+    def test_a_stage_race_counts_until_its_last_day(self):
+        # Started the Saturday before this week, finishes on Tuesday.
+        self.race(-2, 'A', title='Tour of the Hills', end_date=WEEK + timedelta(days=1))
+        self.race(-1, 'B', title='Club stage race', end_date=WEEK + timedelta(days=2))
+        facts = self.facts()
+        self.assertEqual(facts['race_in_days'], 0)     # still the goal while it runs
+        self.assertEqual((facts['b_race_in_days'], facts['b_race_title']), (0, 'Club stage race'))
+        self.assertEqual(facts['race_days'], {0: 'Tour of the Hills', 1: 'Tour of the Hills', 2: 'Club stage race'})
+        goal = self.client.get('/api/training-week/', {'start': WEEK.isoformat()}).json()['goal_race']
+        self.assertEqual(goal['title'], 'Tour of the Hills')
+
+    def test_race_days_cover_every_ranked_race_but_not_unranked_or_other_events(self):
+        self.race(3, 'C', title='Club crit')
+        self.race(4, '', title='Unranked race')
+        self.race(5, 'A', title='Club ride', event_type='club')
+        self.assertEqual(self.facts()['race_days'], {3: 'Club crit'})
+
+
+class RaceDayLayoutTests(TestCase):
+    def test_no_session_on_a_race_day_and_no_hard_session_beside_it(self):
+        race_day = 3   # Thursday
+        state = build_state(steady(), STALE, WEEK, {'b_race': (WEEK + timedelta(days=race_day), 'Club crit'),
+                                                     'race_days': {race_day: 'Club crit'}})
+        plan = planner.build_plan(state)
+        generated = [s for s in plan.sessions if s.workout_type not in ('Rest', 'Strength')]
+        self.assertNotIn(race_day, [s.day.weekday() for s in generated])
+        self.assertFalse([s for s in generated if s.hard and abs(s.day.weekday() - race_day) == 1])
+
+
 class BRaceTaperTests(TestCase):
     def objective(self, **profile):
         return planner.choose_objective(build_state(steady(), STALE, WEEK, profile))

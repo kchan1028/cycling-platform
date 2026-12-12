@@ -461,9 +461,17 @@ def build_plan(state, prefs=None, fixed=None, fixed_hard=None, fixed_titles=None
     among them that are hard; they use up the week's hard sessions and keep a
     generated hard session off the days either side."""
     prefs = _this_week(prefs or {})
-    fixed = fixed or {}
-    hard_count = len(fixed_hard or ())   # one entry per hard session, so two on a day count twice
-    fixed_hard = set(fixed_hard or ())
+    fixed = dict(fixed or {})
+    fixed_hard = list(fixed_hard or ())
+    fixed_titles = dict(fixed_titles or {})
+    # A ranked race day is that day's hard effort: no generated session on it,
+    # and no generated hard session the day before or after.
+    for weekday, title in state.facts.get('race_days', {}).items():
+        fixed.setdefault(weekday, 0)
+        fixed_hard.append(weekday)
+        fixed_titles.setdefault(weekday, title)
+    hard_count = len(fixed_hard)   # one entry per hard session, so two on a day count twice
+    fixed_hard = set(fixed_hard)
     ctx = targets_context(state)
     objective, reason = choose_objective(state, prefs.get('focus'))
     label = OBJECTIVES[objective][0]

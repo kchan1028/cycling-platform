@@ -5,6 +5,10 @@ earliest one still ahead. The single race date in Profile is used only when
 the calendar has no upcoming A race. B races get a short taper in their own
 week; C races don't change the plan.
 """
+from datetime import timedelta
+
+from django.db.models import Q
+
 from training.models import Event
 
 
@@ -13,17 +17,36 @@ def _ranked(athlete, priority):
     return Event.objects.filter(athlete=athlete, event_type='race', priority=priority)
 
 
+def _on_or_after(day):
+    # Still ahead or still under way: a stage race counts until its last day.
+    return Q(event_date__gte=day) | Q(end_date__gte=day)
+
+
 def goal_race(athlete, on_or_after):
-    """The earliest A race starting on or after the date, else None."""
-    return _ranked(athlete, 'A').filter(event_date__gte=on_or_after).order_by('event_date', 'id').first()
+    """The earliest A race not yet over by the date, else None."""
+    return _ranked(athlete, 'A').filter(_on_or_after(on_or_after)).order_by('event_date', 'id').first()
 
 
 def goal_race_date(athlete, on_or_after):
-    """The date the season builds toward: the next calendar A race, else the Profile race date."""
+    """The date the season builds toward: the next calendar A race (the date itself
+    while a stage race is under way), else the Profile race date."""
     race = goal_race(athlete, on_or_after)
-    return race.event_date if race else athlete.a_race_date
+    return max(race.event_date, on_or_after) if race else athlete.a_race_date
 
 
 def b_race_between(athlete, start, end):
-    """The first B race starting between the two dates (inclusive), else None."""
-    return _ranked(athlete, 'B').filter(event_date__gte=start, event_date__lte=end).order_by('event_date', 'id').first()
+    """The first B race on any day between the two dates (inclusive), else None."""
+    return _ranked(athlete, 'B').filter(_on_or_after(start), event_date__lte=end).order_by('event_date', 'id').first()
+
+
+def race_days_between(athlete, start, end):
+    """{date: title} for every day of a ranked race between the two dates (inclusive):
+    the race is that day's hard effort, so the plan adds no session to it."""
+    days = {}
+    races = Event.objects.filter(athlete=athlete, event_type='race').exclude(priority='')
+    for race in races.filter(_on_or_after(start), event_date__lte=end).order_by('event_date', 'id'):
+        day = max(race.event_date, start)
+        while day <= min(race.end_date or race.event_date, end):
+            days.setdefault(day, race.title)
+            day += timedelta(days=1)
+    return days
