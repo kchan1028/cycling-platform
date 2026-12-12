@@ -7,6 +7,10 @@ import EstimatedCategory from '../components/EstimatedCategory';
 import MyCoachesPanel from '../components/MyCoachesPanel';
 import PrivacyPanel from '../components/PrivacyPanel';
 
+// What the picker starts on: the saved zone, else the browser's, else UTC, but only zones the server accepts.
+const initialZone = (saved: string | undefined, zones: string[]) =>
+ [saved, browserTimeZone()].find(zone => zone && zones.includes(zone)) || 'UTC';
+
 export default function Profile({onSaved, onActivities}: {onSaved: (athlete: Athlete) => void; onActivities: () => void}) {
  const [profile, setProfile] = useState<Athlete | null>(null);
  const [account, setAccount] = useState<{email: string; username: string; email_verified?: boolean; health_consent?: boolean} | null>(null);
@@ -85,8 +89,9 @@ export default function Profile({onSaved, onActivities}: {onSaved: (athlete: Ath
    primary_goal: String(fields.get('primary_goal') || '').trim(),
    a_race_date: fields.get('a_race_date') || null,
    home_location: String(fields.get('home_location') || '').trim(),
-   // Only once the picker is shown, so saving early never clears a stored zone.
-   ...(fields.has('timezone') ? {timezone: String(fields.get('timezone'))} : {}),
+   // Only when the rider changed it, so saving other details (say from an older
+   // tab) never reverts a zone chosen elsewhere or clears it before the list loads.
+   ...(fields.has('timezone') && fields.get('timezone') !== initialZone(profile.timezone, zones) ? {timezone: String(fields.get('timezone'))} : {}),
   };
   try {
    const updated = await apiFetch(API_BASE + '/athletes/' + profile.id + '/', {
@@ -128,7 +133,7 @@ export default function Profile({onSaved, onActivities}: {onSaved: (athlete: Ath
         <span role="alert">Time zones couldn’t be loaded. <button type="button" className="outline" onClick={loadZones}>Try again</button></span>
        ) : zones.length === 0 ? <span>Loading time zones…</span> : (
         // Only zones the server accepts (UTC among them); the saved or browser zone is preselected when it's one of them.
-        <select name="timezone" defaultValue={[profile.timezone, browserTimeZone()].find(zone => zone && zones.includes(zone)) || 'UTC'}>
+        <select name="timezone" defaultValue={initialZone(profile.timezone, zones)}>
          {zones.map(zone => <option key={zone} value={zone}>{zone.replace(/_/g, ' ')}</option>)}
         </select>
        )}

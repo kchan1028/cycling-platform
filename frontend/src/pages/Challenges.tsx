@@ -11,7 +11,7 @@ const challengesUrl = (path: string) => `${API_BASE}/challenges/${path}`;
 
 export default function Challenges() {
  // Today as the API counts it (the rider's stored zone), for the form's default dates.
- const [today, setToday] = useState(dateKey(new Date()));
+ const [today, setToday] = useState('');   // '' until the server's date arrives
  const [events, setEvents] = useState<ChallengeEvent[]>([]);
  const [selected, setSelected] = useState<ChallengeEvent | null>(null);
  const [board, setBoard] = useState<LeaderboardEntry[] | null>(null);
@@ -23,7 +23,7 @@ export default function Challenges() {
   setLoading(true);
   try {
    const {today: riderToday} = await ensureTimeZone();   // so the list and the form use the rider's own "today"
-   if (riderToday) setToday(riderToday);
+   setToday(riderToday || dateKey(new Date()));   // device date only if the server couldn't be reached
    setEvents(await apiFetch(challengesUrl('')).then(r => r.json()));
   }
   catch (err) {setError(err.message);}
@@ -59,10 +59,11 @@ export default function Challenges() {
  }
  return <section className="challenges-page">
   <header><div><span className="kicker">TRAIN TOGETHER</span><h1>Challenges</h1><p>Create an event, register, and earn a place on the leaderboard.</p></div><button onClick={() => setCreating(!creating)}>{creating ? 'Close form' : 'Create challenge'}</button></header>
-  <p className="challenge-rules">25 XP per confirmed training day per selected track, from your registration date through the event end date (UTC). Same-day duplicates in a track count once. Scores use self-reported completions and recalculate when workouts change. Ties share a rank.</p>
+  <p className="challenge-rules">25 XP per confirmed training day per selected track, from your registration date through the event end date, using the time zone in your profile. Same-day duplicates in a track count once. Scores use self-reported completions and recalculate when workouts change. Ties share a rank.</p>
   <p className="challenge-rules">Events are visible to signed-in athletes. Registering shares your display name and event XP on the leaderboard. Creating an event does not register you automatically.</p>
   {error && <p role="alert" className="profile-error">{error}</p>}
-  {creating && <form className="profile-panel challenge-form" onSubmit={create}>
+  {creating && !today && <p role="status">Loading today’s date…</p>}
+  {creating && today && <form className="profile-panel challenge-form" onSubmit={create}>
    <h2>Create challenge</h2><fieldset className="profile-fields" disabled={busy}>
     <label>Name<input name="name" required maxLength={120}/></label>
     <label>Track<select name="track">{tracks.map(track => <option key={track} value={track}>{track === 'all' ? 'All seven tracks' : track.toUpperCase()}</option>)}</select></label>
