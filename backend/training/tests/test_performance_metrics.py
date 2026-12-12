@@ -56,8 +56,8 @@ class PerformanceMetricsTests(TestCase):
 
         # All-time peaks include the older race; FTP multiples never appear.
         peaks = {peak['title']: peak for peak in data['peak_performances']}
-        self.assertEqual(peaks['Peak 5s Sprint']['value'], '2000 W')
-        self.assertIn('Wrong clock', peaks['Peak 5s Sprint']['detail'])
+        self.assertEqual(peaks['Peak 5s Sprint']['value'], '1200 W')
+        self.assertIn('Old race', peaks['Peak 5s Sprint']['detail'])
         self.assertNotIn(f'{int(300 * 3.8)} W', [peak['value'] for peak in data['peak_performances']])
 
     def test_efficiency_factor_only_uses_rides_with_power_and_heart_rate(self):

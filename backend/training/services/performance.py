@@ -42,9 +42,10 @@ def power_profile(athlete, now):
     since = now - timedelta(days=CURVE_WINDOW_DAYS)
     recent_best, all_time_best = {}, {}
     recent_rides = recent_with_power = 0
-    rides = cycling_rides(athlete, 'all').values_list('name', 'started_at', 'best_efforts')
+    # A ride dated after now (a wrong device clock) is left out of every figure.
+    rides = cycling_rides(athlete, 'all').filter(started_at__lte=now).values_list('name', 'started_at', 'best_efforts')
     for name, started, efforts in rides.iterator():
-        recent = since <= started <= now
+        recent = started >= since
         recent_rides += recent
         if not isinstance(efforts, dict) or not efforts.get('power'):
             continue

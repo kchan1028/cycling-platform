@@ -473,8 +473,9 @@ def performance_metrics(request):
         {'zone': 'Z6 Anaerobic', 'min': int(ftp * 1.20), 'max': int(ftp * 1.50), 'color': '#d170ff'},
     ]
 
-    profile = power_profile(athlete, django_timezone.now())
-    activities = cycling_rides(athlete, 'all')
+    now = django_timezone.now()
+    profile = power_profile(athlete, now)
+    activities = cycling_rides(athlete, 'all').filter(started_at__lte=now)
 
     # Efficiency factor (NP / HR) only from rides with both normalized power and heart rate,
     # so the two averages describe the same rides.
