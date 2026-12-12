@@ -281,6 +281,21 @@ test('picks months, separates a shared year, and explains the busiest-period sho
 
  await page.getByLabel('Period length').selectOption('year');
  await expect(firstPeriod.getByLabel('Month')).toHaveCount(0);
+ const periodLength = page.getByLabel('Period length');
+ const firstYear = firstPeriod.getByLabel('Year');
+ const secondYear = secondPeriod.getByLabel('Year');
+ const desktop = await Promise.all([periodLength.boundingBox(), firstYear.boundingBox(), secondYear.boundingBox()]);
+ expect(Math.abs(desktop[0]!.y - desktop[1]!.y)).toBeLessThanOrEqual(1);
+ expect(Math.abs(desktop[1]!.y - desktop[2]!.y)).toBeLessThanOrEqual(1);
+ expect(desktop[1]!.width).toBeCloseTo(desktop[2]!.width, 0);
+ const viewport = page.viewportSize()!;
+ await page.setViewportSize({width: 320, height: 800});
+ const mobile = await Promise.all([periodLength.boundingBox(), firstYear.boundingBox(), secondYear.boundingBox()]);
+ expect(mobile[0]!.y + mobile[0]!.height).toBeLessThan(mobile[1]!.y);
+ expect(Math.abs(mobile[1]!.y - mobile[2]!.y)).toBeLessThanOrEqual(1);
+ expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(320);
+ await page.setViewportSize(viewport);
+
  await expect.poll(() => compareQueries.at(-1)?.get('second_end')).toBe('2025-12-31');
  expect(compareQueries.at(-1)?.get('first_start')).toBe('2026-01-01');
  await expect(page.getByText('Choose a valid time zone.')).toBeVisible();
