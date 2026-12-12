@@ -3113,3 +3113,23 @@ test('rounds a stored kilogram in the profile and category @smoke', async ({page
  await expect(page.getByLabel('Weight (kg)')).toHaveValue('');
  await expect(category).toHaveText('3.3 W/kg · 250 W FTP / —');
 });
+
+test('shows W′ and aerobic drift on a ride and opens the measured steady stretch', async ({page}) => {
+ const ride = {id: 992, source: 'strava', strava_id: 3, name: 'Steady gear race', is_race: true,
+  started_at: FIXED_NOW.toISOString(), duration_seconds: 4800, distance_km: 40, training_load: 80};
+ await stubApi(page, [ride], []);
+ await page.route('http://localhost:8000/api/activities/992/', route => route.fulfill({json: ride}));
+ await page.route('http://localhost:8000/api/activities/992/timeline/', route => route.fulfill({json: {
+  elapsed_seconds: 4800, bucket_seconds: 1200,
+  series: {power: Array.from({length: 4}, () => ({average: 190, low: 170, high: 220}))},
+  intervals: [], best_efforts: {}, workout_name: null,
+  aerobic_decoupling: {percent: 6.7, start_seconds: 600, duration_seconds: 3600, first_hr: 140, second_hr: 150},
+  w_prime_balance: {capacity_kj: 18, cp_watts: 240, minimum_kj: 9, buckets: [17, 12, 9, null]},
+ }}));
+ await page.goto(baseURL + '/activities/992');
+ await expect(page.getByRole('region', {name: 'Estimated W′ balance'})).toContainText('Lowest balance 9 kJ');
+ const drift = page.getByRole('region', {name: 'Aerobic decoupling'});
+ await expect(drift).toContainText('6.7%');
+ await drift.getByRole('button', {name: 'Show steady stretch', exact: false}).click();
+ await expect(page.getByRole('heading', {name: 'Ride timeline'})).toBeFocused();
+});

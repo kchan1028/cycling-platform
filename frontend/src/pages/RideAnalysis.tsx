@@ -73,6 +73,7 @@ function RideAnalysisPage({rideId, back}: {rideId: string; back: {path: string; 
   timelineHeading.current?.focus();
  }
 
+ const decoupling = recording?.data.aerobic_decoupling;
  const fromStrava = ride?.source === 'strava' || !!ride?.strava_id;
  useEffect(() => {
   if (fromStrava) void loadTimeline('strava');
