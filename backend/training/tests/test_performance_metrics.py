@@ -72,11 +72,12 @@ class PerformanceMetricsTests(TestCase):
         self.assertEqual(hr_vs_power['efficiency_factor'], round(200 / 140, 2))
 
     def test_ride_records_ignore_other_sports(self):
-        self.ride(1, 'Gran fondo', distance_km=160)
+        self.ride(1, 'Gran fondo', distance_km=160, normalized_power=0)
         Activity.objects.create(athlete=self.athlete, name='Ultra run', sport_type='Run', started_at=self.now,
                                 duration_seconds=36000, distance_km=200)
         peaks = {peak['title']: peak for peak in self.metrics()['peak_performances']}
         self.assertEqual(peaks['Longest Ride']['sub'], 'Gran fondo')
+        self.assertNotIn('Highest NP Activity', peaks)  # a zero reading is not a record
 
     def test_unavailable_and_denied_efforts_are_not_counted_as_power(self):
         self.ride(1, 'Denied', best_efforts={'denied': True})

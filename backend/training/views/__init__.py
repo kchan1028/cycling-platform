@@ -496,7 +496,7 @@ def performance_metrics(request):
          'detail': f"{peak['ride']} · {peak['date']}", 'tag': 'All-Time Best'}
         for peak in profile['peaks']
     ]
-    best_np_act = activities.filter(normalized_power__isnull=False).order_by('-normalized_power').first()
+    best_np_act = activities.filter(normalized_power__gt=0).order_by('-normalized_power').first()
     best_tss_act = activities.filter(training_load__gt=0).order_by('-training_load').first()
     longest_dist_act = activities.filter(distance_km__gt=0).order_by('-distance_km').first()
     if best_np_act:
