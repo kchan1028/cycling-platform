@@ -181,3 +181,16 @@ test('This Week shows the chart before a plan is generated, and reloads it when 
  await page.getByRole('button', {name: 'Next week'}).click();
  await expect.poll(() => calls.intensity).toBe(2);
 });
+
+test('the title never claims a hard share it can’t measure', async ({page}) => {
+ const unrated = {today: '2026-12-16', weeks: starts.map((start, i) => week(start, i < 7 ? [3, 0, 1, 0] : [0, 0, 0, 2]))};
+ await stub(page, {status: 200, body: unrated});
+ await page.goto(baseURL + '/performance/trends');
+ await expect(page.getByRole('heading', {name: '2 h a week over the last 4 weeks, none of it rated by intensity'})).toBeVisible();
+
+ await page.unrouteAll({behavior: 'ignoreErrors'});
+ const idle = {today: '2026-12-16', weeks: starts.map((start, i) => week(start, i < 7 ? [3, 0, 1, 0] : [0, 0, 0, 0]))};
+ await stub(page, {status: 200, body: idle});
+ await page.goto(baseURL + '/performance/trends');
+ await expect(page.getByRole('heading', {name: 'No rides in the last 4 complete weeks'})).toBeVisible();
+});

@@ -22,10 +22,13 @@ export function intensityFinding(weeks: IntensityWeek[]): {title: string; detail
  const recent = complete.slice(-4), before = complete.slice(-8, -4);
  const ridden = (list: IntensityWeek[]) => list.reduce((sum, week) => sum + total(week.ridden), 0);
  if (!ridden(weeks)) return {title: 'No rides in the last 12 weeks', detail: 'Import rides from Strava or upload FIT files on Activities to see your riding by intensity.'};
+ if (!ridden(recent)) return {title: 'No rides in the last 4 complete weeks', detail: 'Earlier weeks are in the chart below.'};
  const perWeek = ridden(recent) / Math.max(recent.length, 1);
- const hard = recent.reduce((sum, week) => sum + week.ridden.hard, 0);
- const share = ridden(recent) ? Math.round(hard / ridden(recent) * 100) : 0;
- const title = `${hours(perWeek)} a week over the last 4 weeks, ${share}% of it hard`;
+ const sum = (level: IntensityLevel) => recent.reduce((total, week) => total + week.ridden[level], 0);
+ // The hard share counts only rides that could be rated.
+ const rated = sum('easy') + sum('moderate') + sum('hard');
+ const title = rated ? `${hours(perWeek)} a week over the last 4 weeks, ${Math.round(sum('hard') / rated * 100)}% of it hard`
+  : `${hours(perWeek)} a week over the last 4 weeks, none of it rated by intensity`;
  if (before.length < 4 || !ridden(before)) return {title, detail: 'Your weeks before that have no rides to compare with.'};
  const change = perWeek - ridden(before) / 4;
  const detail = Math.abs(change) < 0.25 ? 'About the same as the 4 weeks before.'
