@@ -10,6 +10,7 @@ from rest_framework.response import Response
 from training.auth import current_athlete
 from training.services.coaching import adjustments
 from training.services.coaching.planner import FOCUS
+from training.services.race_calendar import goal_race
 from training.models import Athlete, Workout
 from training.services.coaching.persist import (
     AdjustError, adjust, generate, manual_workouts, session_json, week_payload, week_preferences, week_start_for,
@@ -84,10 +85,13 @@ def _response(athlete, start):
     # payload includes them once it exists).
     today = timezone.localdate()
     scheduled = [] if week else [session_json(w, today) for w in manual_workouts(athlete, start)]
+    goal = goal_race(athlete, start)
     return Response({'week_start': start.isoformat(), 'week': week_payload(week) if week else None,
                      'scheduled': scheduled, 'suggestions': adjustments.propose(week, today) if week else [],
                      'has_activities': athlete.activities.exists(), 'preferences': week_preferences(athlete, week),
-                     'race_date': athlete.a_race_date.isoformat() if athlete.a_race_date else None})
+                     'race_date': athlete.a_race_date.isoformat() if athlete.a_race_date else None,
+                     # A calendar A race replaces the Profile date as the season's goal.
+                     'goal_race': {'title': goal.title, 'date': goal.event_date.isoformat()} if goal else None})
 
 
 @api_view(['GET'])

@@ -208,6 +208,9 @@ def build_state(activities, zones: Zones, week_start, profile=None) -> AthleteSt
         'strength_4w': len(strength4),
         'last_strength': max((a.day for a in strength8), default=None),
         'race_in_days': (profile['a_race_date'] - week_start).days if profile.get('a_race_date') else None,
+        # A B race this week (from the calendar) gets a short taper; C races change nothing.
+        'b_race_in_days': (profile['b_race'][0] - week_start).days if profile.get('b_race') else None,
+        'b_race_title': profile['b_race'][1] if profile.get('b_race') else None,
         'best20': bests.get('20min'),
         'best5': bests.get('5min'),
     }

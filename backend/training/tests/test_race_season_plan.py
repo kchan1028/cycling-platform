@@ -1,0 +1,80 @@
+"""Ranked calendar races shape the weekly plan: the next A race sets the season
+blocks (the Profile date is the fallback), a B race tapers its own week, and a
+C race changes nothing."""
+from datetime import timedelta
+
+from django.contrib.auth import get_user_model
+from django.test import TestCase
+
+from training.models import Athlete, Event
+from training.services.coaching import planner
+from training.services.coaching.persist import athlete_state
+from training.services.coaching.state import build_state
+from training.tests.test_weekly_plan import STALE, WEEK, steady
+
+
+class RaceSeasonPlanTests(TestCase):
+    def setUp(self):
+        user = get_user_model().objects.create_user('season-rider')
+        self.athlete = Athlete.objects.create(user=user, name='Rider', a_race_date=WEEK + timedelta(days=100))
+        self.client.force_login(user)
+
+    def race(self, days, priority, title='Race', athlete=None, **fields):
+        return Event.objects.create(created_by=self.athlete, athlete=athlete or self.athlete, title=title,
+                                    event_type=fields.pop('event_type', 'race'), priority=priority,
+                                    event_date=WEEK + timedelta(days=days), **fields)
+
+    def facts(self):
+        return athlete_state(self.athlete, WEEK).facts
+
+    def test_profile_date_is_the_goal_without_a_calendar_a_race(self):
+        self.race(20, 'B')
+        self.race(30, 'C')
+        self.race(-7, 'A')  # already raced
+        self.assertEqual(self.facts()['race_in_days'], 100)
+
+    def test_the_next_calendar_a_race_replaces_the_profile_date(self):
+        self.race(70, 'A', title='Nationals')
+        self.race(49, 'A', title='Tour of the Hills', end_date=WEEK + timedelta(days=53))
+        self.assertEqual(self.facts()['race_in_days'], 49)
+        goal = self.client.get('/api/training-week/', {'start': WEEK.isoformat()}).json()['goal_race']
+        self.assertEqual(goal, {'title': 'Tour of the Hills', 'date': (WEEK + timedelta(days=49)).isoformat()})
+
+    def test_only_this_riders_ranked_races_count(self):
+        other = Athlete.objects.create(user=get_user_model().objects.create_user('other-rider'), name='Other')
+        self.race(14, 'A', athlete=other)
+        self.race(21, 'A', event_type='club')  # a stray rank on a non-race is ignored
+        self.assertEqual(self.facts()['race_in_days'], 100)
+        self.assertIsNone(self.client.get('/api/training-week/', {'start': WEEK.isoformat()}).json()['goal_race'])
+
+    def test_a_b_race_this_week_is_recorded_and_next_week_is_not(self):
+        self.race(9, 'B', title='Next week crit')
+        self.assertIsNone(self.facts()['b_race_in_days'])
+        self.race(4, 'B', title='Club crit')
+        facts = self.facts()
+        self.assertEqual((facts['b_race_in_days'], facts['b_race_title']), (4, 'Club crit'))
+
+
+class BRaceTaperTests(TestCase):
+    def objective(self, **profile):
+        return planner.choose_objective(build_state(steady(), STALE, WEEK, profile))
+
+    def test_a_b_race_tapers_its_week_inside_a_build_block(self):
+        build = self.objective(a_race_date=WEEK + timedelta(days=49))
+        self.assertEqual(build[0], 'threshold_development')
+        key, reason = self.objective(a_race_date=WEEK + timedelta(days=49), b_race=(WEEK + timedelta(days=5), 'Club crit'))
+        self.assertEqual(key, 'race_preparation')
+        self.assertEqual(reason, 'Your B race, Club crit, is in 5 days, so this week is a short taper.')
+        self.assertEqual(self.objective(b_race=(WEEK, 'Club crit'))[1],
+                         'Your B race, Club crit, is today, so this week is a short taper.')
+
+    def test_an_a_race_taper_comes_before_a_b_race(self):
+        key, reason = self.objective(a_race_date=WEEK + timedelta(days=10), b_race=(WEEK + timedelta(days=2), 'Club crit'))
+        self.assertEqual(key, 'race_preparation')
+        self.assertEqual(reason, 'Your target race is in 10 days.')
+
+    def test_a_b_race_taper_cuts_the_weeks_volume(self):
+        state = lambda **profile: build_state(steady(), STALE, WEEK, profile)
+        normal = planner.target_minutes(state(), self.objective()[0])
+        taper = planner.target_minutes(state(), self.objective(b_race=(WEEK + timedelta(days=5), 'Club crit'))[0])
+        self.assertLess(taper, normal)

@@ -123,6 +123,10 @@ def _objective_from_data(state):
     if f['race_in_days'] is not None and 0 <= f['race_in_days'] <= 13:
         state.season_block = season.block_for(f['race_in_days'])   # the taper chose this week
         return 'race_preparation', f"Your target race is in {f['race_in_days']} days."
+    if f.get('b_race_in_days') is not None:
+        days = f['b_race_in_days']
+        when = 'today' if days == 0 else f"in {days} day{'s' if days != 1 else ''}"
+        return 'race_preparation', f"Your B race, {f['b_race_title']}, is {when}, so this week is a short taper."
     if a['fitness'].value == 'rebuilding' or a['consistency'].value == 'low':
         reason = (f"Fitness is {a['fitness'].value}: {a['fitness'].detail} Consistency is {a['consistency'].value}: "
                   f"{a['consistency'].detail}")
