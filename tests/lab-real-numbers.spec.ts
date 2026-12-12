@@ -306,3 +306,120 @@ test('keeps power zones, load and durability within a phone viewport', async ({p
  const overflow = await page.getByRole('main').evaluate(main => main.scrollWidth - main.clientWidth);
  expect(overflow).toBe(0);
 });
+
+test('hides zones and power-to-weight until the rider confirms FTP @smoke', async ({page}) => {
+ const unconfirmed = {
+  ...filledPerformance,
+  athlete: {...filledPerformance.athlete, performance_data_confirmed: false},
+  w_kg: null,
+  power_zones: [],
+  power_curve: filledPerformance.power_curve.map(point => ({...point, w_kg: null})),
+  training_load: {ctl: 42, atl: 55, tsb: -8},
+ };
+ await stubApi(page, unconfirmed);
+ await page.goto(baseURL + '/performance');
+ await expect(page.getByRole('heading', {name: 'Performance Metrics'})).toBeVisible();
+
+ const ftp = page.locator('article.card').filter({hasText: 'FTP / Threshold'});
+ await expect(ftp.locator('strong')).toHaveText('—');
+ await expect(ftp.locator('small')).toHaveText('Confirm your FTP in Profile');
+ const powerToWeight = page.locator('article.card').filter({hasText: 'Power-to-Weight'});
+ await expect(powerToWeight.locator('strong')).toHaveText('—');
+ await expect(powerToWeight.locator('small')).toHaveText('Confirm your FTP and weight in Profile');
+ await expect(page.locator('article.card').filter({hasText: 'Form (TSB)'}).locator('strong')).toHaveText('-8');
+ await expect(page.getByText('280 W', {exact: true})).toHaveCount(0);
+ await expect(page.getByText('3.89 W/kg')).toHaveCount(0);
+ await expect(page.getByText('12.7 W/kg')).toHaveCount(0);
+
+ await expect(page.getByRole('heading', {name: '2. FTP & Threshold Zones'})).toBeVisible();
+ await expect(page.getByRole('heading', {name: '2. FTP & Threshold Zones (280 W)'})).toHaveCount(0);
+ await expect(page.getByText('Confirm your FTP in Profile to see power zones.')).toBeVisible();
+ await expect(page.getByText('Z4 Threshold')).toHaveCount(0);
+ const wkg = page.locator('section').filter({has: page.getByRole('heading', {name: '3. W/kg (Watts per Kilogram)'})});
+ await expect(wkg.locator('.missing-data')).toHaveText('Confirm your FTP and weight in Profile to see power-to-weight.');
+ await expect(page.getByText('912 W', {exact: true})).toBeVisible();
+ const load = page.locator('section').filter({has: page.getByRole('heading', {name: '4. Training Load (Fitness vs Fatigue)'})});
+ await expect(load.getByText('-8', {exact: true})).toBeVisible();
+
+ await page.goto(baseURL + '/lab');
+ await expect(labCard(page, 'Body composition')).toContainText('Confirm your FTP and weight in Profile to see power-to-weight.');
+ await expect(labCard(page, 'Power-duration curve').getByText('912W')).toBeVisible();
+ await expect(labCard(page, 'Power-duration curve').getByText('W/kg')).toHaveCount(0);
+ await expect(labCard(page, 'Training load').getByText('-8', {exact: true})).toBeVisible();
+ await expect(labCard(page, 'Recovery/readiness').getByText('-8', {exact: true})).toBeVisible();
+});
+
+test('shows durability only for efforts that continued after the work', async ({page}) => {
+ const analysedButShort = {
+  ...filledPerformance,
+  durability: {rides_analysed: 2, levels: []},
+ };
+ await stubApi(page, analysedButShort);
+ await page.goto(baseURL + '/performance');
+ const shortMessage = 'None of the 2 analysed rides in the last 90 days had a 5-minute or longer effort after 1,000 kJ of work.';
+ await expect(page.locator('section').filter({has: page.getByRole('heading', {name: '6. Durability'})}).locator('.missing-data')).toHaveText(shortMessage);
+ await expect(page.getByRole('table')).toHaveCount(0);
+ await page.goto(baseURL + '/lab');
+ await expect(labCard(page, 'Durability')).toContainText(shortMessage);
+
+ const partial = {
+  ...filledPerformance,
+  durability: {rides_analysed: 4, levels: [
+   {kj: 1000, efforts: [
+    {duration: '5m', seconds: 300, watts: 0, fresh_watts: 372, retention_pct: 0, ride: 'Coasting', date: '2026-11-08'},
+   ]},
+   {kj: 3000, efforts: [
+    {duration: '1h', seconds: 3600, watts: 198, fresh_watts: null, retention_pct: null, ride: 'All day', date: '2026-10-02'},
+   ]},
+  ]},
+ };
+ await stubApi(page, partial);
+ await page.goto(baseURL + '/performance');
+ const table = page.getByRole('table', {name: /Best power after each amount of work, and as a share of your best for that duration \(last 90 days\)/});
+ await expect(table.getByRole('columnheader', {name: '5m'})).toBeVisible();
+ await expect(table.getByRole('columnheader', {name: '1h'})).toBeVisible();
+ await expect(table.getByRole('row', {name: /1,000 kJ/}).getByRole('cell')).toHaveText(['0 W0%', '—']);
+ await expect(table.getByRole('row', {name: /3,000 kJ/}).getByRole('cell')).toHaveText(['—', '198 W']);
+ await expect(table.getByRole('cell', {name: '198 W'})).toHaveAttribute('title', 'All day · 2026-10-02');
+ await expect(table.getByRole('cell', {name: '0 W0%'})).toHaveAttribute('title', 'Coasting · 2026-11-08');
+ await expect(page.getByText('From 4 analysed rides. A dash means no continuous power window was recorded after that amount of work.')).toBeVisible();
+
+ await page.goto(baseURL + '/lab');
+ const labTable = labCard(page, 'Durability').getByRole('table');
+ await expect(labTable.getByRole('row', {name: /3,000 kJ/}).getByRole('cell')).toHaveText(['—', '198 W']);
+ await expect(labTable.getByRole('cell', {name: '198 W'})).not.toContainText('%');
+});
+
+test('keeps a five-point lab power curve inside a phone viewport', async ({page}) => {
+ const wideCurve = {
+  ...filledPerformance,
+  power_curve: [
+   {duration: '5s', seconds: 5, label: 'Sprint', watts: 912, w_kg: 12.7, ride: 'Hill repeats', date: '2026-11-02'},
+   {duration: '1m', seconds: 60, label: 'Anaerobic', watts: 640, w_kg: 8.9, ride: 'Hill repeats', date: '2026-11-02'},
+   {duration: '5m', seconds: 300, label: 'VO2max', watts: 372, w_kg: 5.2, ride: 'Hill repeats', date: '2026-11-02'},
+   {duration: '20m', seconds: 1200, label: 'Threshold', watts: 305, w_kg: 4.2, ride: 'Long ride', date: '2026-11-08'},
+   {duration: '1h', seconds: 3600, label: 'Hour', watts: 248, w_kg: 3.4, ride: 'Long ride', date: '2026-11-08'},
+  ],
+ };
+ await page.setViewportSize({width: 360, height: 800});
+ await stubApi(page, wideCurve);
+ await page.goto(baseURL + '/lab');
+ const curve = labCard(page, 'Power-duration curve');
+ await expect(curve.getByText('912W')).toBeVisible();
+ await expect(curve.getByText('640W')).toBeVisible();
+ await expect(curve.getByText('372W')).toBeVisible();
+ await expect(curve.getByText('305W')).toBeVisible();
+ await expect(curve.getByText('248W')).toBeVisible();
+ const fit = await curve.evaluate(card => {
+  const main = card.closest('main');
+  if (!main) return {cardOverflow: 1, pastMain: 1};
+  const cardBox = card.getBoundingClientRect();
+  const mainBox = main.getBoundingClientRect();
+  return {
+   cardOverflow: card.scrollWidth - card.clientWidth,
+   pastMain: cardBox.right - mainBox.right,
+  };
+ });
+ expect(fit.cardOverflow).toBe(0);
+ expect(fit.pastMain).toBeLessThanOrEqual(1);
+});
