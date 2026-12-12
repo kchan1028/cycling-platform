@@ -38,7 +38,8 @@ class RaceSeasonPlanTests(TestCase):
         self.race(49, 'A', title='Tour of the Hills', end_date=WEEK + timedelta(days=53))
         self.assertEqual(self.facts()['race_in_days'], 49)
         goal = self.client.get('/api/training-week/', {'start': WEEK.isoformat()}).json()['goal_race']
-        self.assertEqual(goal, {'title': 'Tour of the Hills', 'date': (WEEK + timedelta(days=49)).isoformat()})
+        self.assertEqual(goal, {'title': 'Tour of the Hills', 'date': (WEEK + timedelta(days=49)).isoformat(),
+                                'plan_date': (WEEK + timedelta(days=49)).isoformat()})
 
     def test_only_this_riders_ranked_races_count(self):
         other = Athlete.objects.create(user=get_user_model().objects.create_user('other-rider'), name='Other')
@@ -64,13 +65,15 @@ class RaceSeasonPlanTests(TestCase):
         self.assertEqual((facts['b_race_in_days'], facts['b_race_title']), (0, 'Club stage race'))
         self.assertEqual(facts['race_days'], {0: 'Tour of the Hills', 1: 'Tour of the Hills', 2: 'Club stage race'})
         goal = self.client.get('/api/training-week/', {'start': WEEK.isoformat()}).json()['goal_race']
-        self.assertEqual(goal['title'], 'Tour of the Hills')
+        self.assertEqual((goal['title'], goal['date'], goal['plan_date']),
+                         ('Tour of the Hills', (WEEK - timedelta(days=2)).isoformat(), WEEK.isoformat()))
 
-    def test_race_days_cover_every_ranked_race_but_not_unranked_or_other_events(self):
-        self.race(3, 'C', title='Club crit')
+    def test_race_days_cover_a_and_b_races_only(self):
+        self.race(2, 'B', title='Club crit')
+        self.race(3, 'C', title='Training race')   # trained through: changes nothing
         self.race(4, '', title='Unranked race')
         self.race(5, 'A', title='Club ride', event_type='club')
-        self.assertEqual(self.facts()['race_days'], {3: 'Club crit'})
+        self.assertEqual(self.facts()['race_days'], {2: 'Club crit'})
 
 
 class RaceDayLayoutTests(TestCase):

@@ -91,7 +91,9 @@ def _response(athlete, start):
                      'has_activities': athlete.activities.exists(), 'preferences': week_preferences(athlete, week),
                      'race_date': athlete.a_race_date.isoformat() if athlete.a_race_date else None,
                      # A calendar A race replaces the Profile date as the season's goal.
-                     'goal_race': {'title': goal.title, 'date': goal.event_date.isoformat()} if goal else None})
+                     # plan_date: the date the plan counts back from (the week start while a stage race is under way).
+                     'goal_race': {'title': goal.title, 'date': goal.event_date.isoformat(),
+                                   'plan_date': max(goal.event_date, start).isoformat()} if goal else None})
 
 
 @api_view(['GET'])

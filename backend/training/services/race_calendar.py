@@ -40,10 +40,11 @@ def b_race_between(athlete, start, end):
 
 
 def race_days_between(athlete, start, end):
-    """{date: title} for every day of a ranked race between the two dates (inclusive):
-    the race is that day's hard effort, so the plan adds no session to it."""
+    """{date: title} for every day of an A or B race between the two dates (inclusive):
+    the race is that day's hard effort, so the plan adds no session to it. C races
+    are trained through and change nothing."""
     days = {}
-    races = Event.objects.filter(athlete=athlete, event_type='race').exclude(priority='')
+    races = Event.objects.filter(athlete=athlete, event_type='race', priority__in=('A', 'B'))
     for race in races.filter(_on_or_after(start), event_date__lte=end).order_by('event_date', 'id'):
         day = max(race.event_date, start)
         while day <= min(race.end_date or race.event_date, end):

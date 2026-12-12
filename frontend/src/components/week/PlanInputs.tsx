@@ -36,7 +36,7 @@ export default function PlanInputs({data, busy, onSubmit, onCancel}: {
  const [raceDate, setRaceDate] = useState(data.race_date || '');
  const [loadedRace] = useState(raceDate);   // as the form opened, to tell an edit from a refresh
  const goal = data.goal_race;
- const note = raceNote(weeksToRace(data.week_start, goal ? goal.date : raceDate), focus);
+ const note = raceNote(weeksToRace(data.week_start, goal ? goal.plan_date : raceDate), focus);
  const longBlocked = longDay !== '' && restDays.includes(Number(longDay));
  // Riding days chosen earlier (not shown here) that are all blocked now: say
  // the plan will pick from the days left rather than change them silently.
