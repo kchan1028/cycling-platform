@@ -118,9 +118,11 @@ def best_efforts(samples):
                 run = None
                 continue
             if run is None or start != run_end:
-                run = (start, [])
+                run = (ceil(start), [])
                 runs.append(run)
-            run[1].extend([value] * max(1, round(end - start)))
+            # One value per whole second, taken from the reading in effect then, so
+            # sub-second samples never add up to more time than they cover.
+            run[1].extend([value] * (ceil(end) - ceil(start)))
             run_end = end
 
         best = {}

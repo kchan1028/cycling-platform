@@ -125,3 +125,8 @@ class RideBestEffortTests(TestCase):
         self.assertEqual(efforts['power'], {'5': {'value': 300, 'start_seconds': 0}})
         self.assertNotIn('15', efforts['cadence'])
         self.assertEqual(best_efforts(self.samples((0, None, None, None), (1, None, None, None))), {})
+
+    def test_sub_second_samples_count_only_the_time_they_cover(self):
+        rows = [(index / 2, 500, 90, 10) for index in range(6)] + [(second, 100, 90, 10) for second in range(3, 7)]
+        efforts = best_efforts(self.samples(*rows))
+        self.assertEqual(efforts['power']['5'], {'value': 340, 'start_seconds': 0})  # 3 s at 500 W, 2 s at 100 W.
