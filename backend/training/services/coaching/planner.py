@@ -229,6 +229,7 @@ def allocate(roles, target, state, objective, ctx):
     used = 0
     has_after = 'after_long' in roles.values()
     longest = max(f['longest14_minutes'], 60)
+    long_day = long_minutes = None
     for d, role in roles.items():
         if role == 'rest':
             plan[d] = ('rest', {})
@@ -239,6 +240,7 @@ def allocate(roles, target, state, objective, ctx):
             minutes = min(max(30, round15(target * (0.33 if has_after else 0.4))), longest)
             plan[d] = ('long_controlled' if role == 'long_hard' else 'endurance', {'duration_min': minutes})
             used += minutes
+            long_day, long_minutes = d, minutes
         elif role == 'after_long':
             minutes = max(30, round15(target * 0.17))
             plan[d] = ('endurance', {'duration_min': minutes})
@@ -258,6 +260,14 @@ def allocate(roles, target, state, objective, ctx):
             if spare >= 15 and minutes[d] + 15 <= MAX_MID_MINUTES:
                 minutes[d] += 15
                 spare -= 15
+        if long_day is not None and max(minutes.values()) > long_minutes:
+            # The long ride stays the longest: mid-week rides are capped at it and
+            # the time they give up goes to the long ride (up to recent longest).
+            freed = sum(m - long_minutes for m in minutes.values() if m > long_minutes)
+            minutes = {d: min(m, long_minutes) for d, m in minutes.items()}
+            grown = min(longest, long_minutes + round15(freed))
+            kind, params = plan[long_day]
+            plan[long_day] = (kind, {**params, 'duration_min': max(grown, long_minutes)})
         for d in mids:
             if roles[d] == 'cadence':
                 plan[d] = ('endurance_cadence', {'duration_min': minutes[d], 'reps': max(2, min(6, (minutes[d] - 15) // 5))})

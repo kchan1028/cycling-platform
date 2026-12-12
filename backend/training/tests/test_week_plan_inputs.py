@@ -91,6 +91,12 @@ class HoursAndLongDayTests(TestCase):
         self.assertEqual(prefs['ride_days'], [1, 3, 5])
 
 
+    def test_chosen_long_day_gets_the_longest_ride(self):
+        week = plan(focus='easy', ride_days=[1, 6], long_day=6)
+        rides = {s.day.weekday(): s.duration_minutes for s in week.sessions if s.session_type not in ('strength', 'rest')}
+        # At least as long as any other ride (it can't pass the longest recent ride).
+        self.assertEqual(rides[6], max(rides.values()), rides)
+
     def test_monday_long_day_waits_after_a_hard_sunday(self):
         # Sunday's only ride is long and hard.
         acts = [a for a in steady() if a.day != d(-1)] + [ride(d(-1), 180, relative_effort=220, avg_hr=168, avg_watts=250)]
