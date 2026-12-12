@@ -382,3 +382,36 @@ test('ignores indoor and race flags sent by the client', async () => {
  expect(overridden.body).toMatchObject({name: 'Renamed loop', is_indoor: true, is_race: true});
  expect(await ride(rider, 7401)).toMatchObject({name: 'Renamed loop', is_indoor: true, is_race: true});
 });
+
+test('defaults a ride with no flags, and a trainer update does not clear the race', async () => {
+ const rider = await register('Faye');
+ await connect(rider);
+ publish([
+  activity(7501),
+  activity(7502, {trainer: 1, workout_type: '11', tags: [' Competition ', 'Endurance']}),
+  activity(7503, {trainer: false, tags: {Competition: true}}),
+  activity(7504, {trainer: true, tags: ['Endurance', 'Competition']}),
+ ]);
+ expect((await sync(rider)).body.new).toBe(4);
+ const rows = Object.fromEntries((await activities(rider)).map(row => [row.strava_id, row]));
+ expect(rows[7501]).toMatchObject({is_indoor: null, is_race: false});
+ expect(rows[7502]).toMatchObject({is_indoor: null, is_race: false});
+ expect(rows[7503]).toMatchObject({is_indoor: false, is_race: true});
+ expect(rows[7504]).toMatchObject({is_indoor: true, is_race: true});
+
+ publish([activity(7503, {trainer: 1})]);
+ expect((await sync(rider)).body.updated).toBe(1);
+ expect(await ride(rider, 7503)).toMatchObject({is_indoor: false, is_race: true});
+
+ publish([activity(7503, {trainer: true})]);
+ expect((await sync(rider)).body.updated).toBe(1);
+ expect(await ride(rider, 7503)).toMatchObject({is_indoor: true, is_race: true});
+
+ publish([activity(7503, {trainer: false})]);
+ expect((await sync(rider)).body.updated).toBe(1);
+ expect(await ride(rider, 7503)).toMatchObject({is_indoor: false, is_race: true});
+
+ publish([activity(7502, {workout_type: 11})]);
+ expect((await sync(rider)).body.updated).toBe(1);
+ expect(await ride(rider, 7502)).toMatchObject({is_indoor: null, is_race: true});
+});

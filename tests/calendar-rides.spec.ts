@@ -2633,6 +2633,12 @@ test('filters cycling distance, indoor and outdoor rides, and races together', a
 
  await max.fill('9');
  await expect(min).toHaveAttribute('aria-invalid', 'true');
+ await expect(max).toHaveAttribute('aria-invalid', 'true');
+ await expect(page.getByRole('heading', {name: 'Activities (0)'})).toBeVisible();
+ await expect(page.getByText('No activities match these filters.')).toBeVisible();
+ await expect(page.getByRole('button', {name: 'View ride details: Outdoor race'})).toHaveCount(0);
+ await expect(summaryValue(page, 'Total Rides')).toHaveText('0');
+ await expect(summaryValue(page, 'Total Load')).toHaveText('0 TSS');
  await page.getByRole('button', {name: 'Clear filters'}).click();
  await expect(page.getByRole('heading', {name: 'Activities (5)'})).toBeVisible();
  await expect(races).not.toBeChecked();
@@ -2748,4 +2754,47 @@ test('returns to the first page when a ride distance filter changes', async ({pa
  await page.getByRole('spinbutton', {name: 'Minimum distance (km)'}).fill('10');
  await expect(log.getByText('Showing 1–20 of 21')).toBeVisible();
  await expect(log.getByText('Page 1 of 2')).toBeVisible();
+});
+
+test('returns to the first page when ride setting, races, or maximum distance change', async ({page}) => {
+ const ride = {
+  started_at: FIXED_NOW.toISOString(), duration_seconds: 3600, source: 'strava', training_load: 10,
+  sport_type: 'Ride', distance_km: 30, is_indoor: true, is_race: true,
+ };
+ await stubApi(page, Array.from({length: 25}, (_, index) => ({
+  ...ride, id: 300 + index, name: `Loop ${index + 1}`,
+ })), []);
+ await page.goto(baseURL + '/activities');
+ const log = page.getByRole('region', {name: /^Activities \(/});
+ const firstPage = log.getByText('Showing 1–20 of 25');
+ await log.getByRole('button', {name: 'Next'}).click();
+ await expect(log.getByText('Showing 21–25 of 25')).toBeVisible();
+ await expect(log.getByText('Page 2 of 2')).toBeVisible();
+
+ await page.getByRole('combobox', {name: 'Ride setting'}).selectOption('indoor');
+ await expect(firstPage).toBeVisible();
+ await expect(log.getByText('Page 1 of 2')).toBeVisible();
+
+ await log.getByRole('button', {name: 'Next'}).click();
+ await expect(log.getByText('Page 2 of 2')).toBeVisible();
+ await page.getByRole('combobox', {name: 'Ride setting'}).selectOption('');
+ await expect(firstPage).toBeVisible();
+
+ await log.getByRole('button', {name: 'Next'}).click();
+ await expect(log.getByText('Page 2 of 2')).toBeVisible();
+ await page.getByRole('checkbox', {name: 'Races only'}).check();
+ await expect(firstPage).toBeVisible();
+
+ await log.getByRole('button', {name: 'Next'}).click();
+ await expect(log.getByText('Page 2 of 2')).toBeVisible();
+ await page.getByRole('spinbutton', {name: 'Maximum distance (km)'}).fill('40');
+ await expect(firstPage).toBeVisible();
+
+ await log.getByRole('button', {name: 'Next'}).click();
+ await expect(log.getByText('Page 2 of 2')).toBeVisible();
+ await page.getByRole('button', {name: 'Clear filters'}).click();
+ await expect(firstPage).toBeVisible();
+ await expect(page.getByRole('combobox', {name: 'Ride setting'})).toHaveValue('');
+ await expect(page.getByRole('checkbox', {name: 'Races only'})).not.toBeChecked();
+ await expect(page.getByRole('spinbutton', {name: 'Maximum distance (km)'})).toHaveValue('');
 });
