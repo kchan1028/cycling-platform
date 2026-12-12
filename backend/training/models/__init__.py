@@ -356,6 +356,15 @@ class Event(models.Model):
         ('club', 'Club Event'),
         ('other', 'Other'),
     ]
+    # How much a race matters to the season: A races are the goals the plan builds
+    # toward, B races get a short taper and C races none. Only races are ranked.
+    PRIORITIES = [
+        ('A', 'A race'),
+        ('B', 'B race'),
+        ('C', 'C race'),
+    ]
+    # A stage race can run this many days after its first day (a Grand Tour is 23).
+    MAX_EVENT_DAYS = 23
     VISIBILITY = [
         ('personal', 'Personal'),
         ('assigned', 'Coach Assigned'),
@@ -369,6 +378,9 @@ class Event(models.Model):
     title = models.CharField(max_length=160)
     description = models.TextField(blank=True)
     event_date = models.DateField()
+    # The last day of an event that spans several days, such as a stage race; null for one day.
+    end_date = models.DateField(null=True, blank=True)
+    priority = models.CharField(max_length=1, choices=PRIORITIES, blank=True, default='')
     # For 'personal'/'assigned' this is just a free-text venue name; for
     # 'announcement' it's the target home_location athletes are matched on.
     location = models.CharField(max_length=120, blank=True, default='')

@@ -4,6 +4,7 @@ import {Megaphone, Plus} from 'lucide-react';
 import EventForm from '../components/EventForm';
 import EventDetailModal from '../components/EventDetailModal';
 import {createAnnouncement, deleteAnnouncement, getAnnouncements, joinEvent, leaveEvent, updateAnnouncement, type NewEventInput} from '../api/events';
+import {eventDateRange} from '../utils/eventDates';
 
 const EVENT_TYPE_LABEL: Record<string, string> = {race: 'Bike Race', run: 'Running Event', club: 'Club Event', other: 'Other'};
 
@@ -97,6 +98,7 @@ export default function AdminAnnouncements() {
     {showBuilder && (
      <div style={{background:'#171e2c', border:'1px solid #252e3e', borderRadius:'14px', padding:'20px', marginBottom:'20px'}}>
       <EventForm
+       allowPriority={false}
        onSave={handleCreate}
        saving={saving}
        locationLabel="Target Home Location"
@@ -125,7 +127,7 @@ export default function AdminAnnouncements() {
         <div>
          <strong style={{fontSize:'14px', color:'#f5f7fb'}}>{event.title}</strong>
          <span style={{marginLeft:'8px', fontSize:'10px', textTransform:'uppercase', color:'#828d9d', border:'1px solid #252e3e', padding:'2px 6px', borderRadius:'4px'}}>{EVENT_TYPE_LABEL[event.event_type] || event.event_type}</span>
-         <div style={{fontSize:'12px', color:'#828d9d'}}>{event.event_date} · Targets "{event.location}" · Sent by {event.created_by_name} · {event.participant_count} joined</div>
+         <div style={{fontSize:'12px', color:'#828d9d'}}>{eventDateRange(event)} · Targets "{event.location}" · Sent by {event.created_by_name} · {event.participant_count} joined</div>
         </div>
        </button>
       ))}

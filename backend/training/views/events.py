@@ -16,7 +16,7 @@ from rest_framework.response import Response
 
 from training.auth import current_athlete
 from training.models import CoachAthlete, Event, EventParticipant
-from training.serializers.events import EventInputSerializer, EventSerializer
+from training.serializers.events import EventInputSerializer, EventSerializer, apply_event_input
 from training.services.events import matched_announcements_for
 
 
@@ -32,10 +32,11 @@ def events(request):
     if request.method == 'POST':
         serializer = EventInputSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
-        created = Event.objects.create(
-            created_by=athlete, athlete=athlete, visibility='personal',
-            **serializer.validated_data,
-        )
+        created = Event(created_by=athlete, athlete=athlete, visibility='personal')
+        error = apply_event_input(created, serializer.validated_data)
+        if error:
+            return Response({'detail': error}, status=400)
+        created.save()
         return Response(EventSerializer(created, context={'athlete': athlete}).data, status=201)
 
     own_and_assigned = Event.objects.filter(athlete=athlete)
@@ -63,8 +64,9 @@ def event_detail(request, event_id):
 
     serializer = EventInputSerializer(data=request.data, partial=True)
     serializer.is_valid(raise_exception=True)
-    for field, value in serializer.validated_data.items():
-        setattr(event, field, value)
+    error = apply_event_input(event, serializer.validated_data, ranked=event.visibility != 'announcement')
+    if error:
+        return Response({'detail': error}, status=400)
     event.save()
     return Response(EventSerializer(event, context={'athlete': athlete}).data)
 
@@ -80,10 +82,11 @@ def assign_event(request, athlete_id):
 
     serializer = EventInputSerializer(data=request.data)
     serializer.is_valid(raise_exception=True)
-    created = Event.objects.create(
-        created_by=coach, athlete_id=athlete_id, visibility='assigned',
-        **serializer.validated_data,
-    )
+    created = Event(created_by=coach, athlete_id=athlete_id, visibility='assigned')
+    error = apply_event_input(created, serializer.validated_data)
+    if error:
+        return Response({'detail': error}, status=400)
+    created.save()
     return Response(EventSerializer(created, context={'athlete': coach}).data, status=201)
 
 
@@ -101,10 +104,11 @@ def announcements(request):
         validated = serializer.validated_data
         if not validated.get('location', '').strip():
             return Response({'detail': 'A target location is required so athletes can be matched to it.'}, status=400)
-        created = Event.objects.create(
-            created_by=athlete, athlete=None, visibility='announcement',
-            **validated,
-        )
+        created = Event(created_by=athlete, athlete=None, visibility='announcement')
+        error = apply_event_input(created, validated, ranked=False)
+        if error:
+            return Response({'detail': error}, status=400)
+        created.save()
         return Response(EventSerializer(created, context={'athlete': athlete}).data, status=201)
 
     # Any admin manages every announcement, not just the ones they personally sent.
@@ -130,8 +134,9 @@ def announcement_detail(request, event_id):
     validated = serializer.validated_data
     if 'location' in validated and not validated['location'].strip():
         return Response({'detail': 'A target location is required so athletes can be matched to it.'}, status=400)
-    for field, value in validated.items():
-        setattr(event, field, value)
+    error = apply_event_input(event, validated, ranked=False)
+    if error:
+        return Response({'detail': error}, status=400)
     event.save()
     return Response(EventSerializer(event, context={'athlete': athlete}).data)
 

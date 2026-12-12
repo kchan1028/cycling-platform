@@ -3,6 +3,7 @@ import type {NewEventInput} from '../api/events';
 import React, {useState} from 'react';
 import {Pencil, Trash2, Users, XCircle} from 'lucide-react';
 import EventForm from './EventForm';
+import {eventDateRange, PRIORITY_LABEL} from '../utils/eventDates';
 import {useDialog} from '../hooks/useDialog';
 
 const EVENT_TYPE_LABEL: Record<string, string> = {race: 'Bike Race', run: 'Running Event', club: 'Club Event', other: 'Other'};
@@ -31,7 +32,7 @@ export default function EventDetailModal({event, canEdit, onClose, onSave, onDel
    <div ref={dialogRef} role="dialog" aria-modal="true" aria-labelledby="event-detail-title" tabIndex={-1} style={{background:'#121823', border:'1px solid #252e3e', borderRadius:'18px', padding:'28px', maxWidth:'480px', width:'100%'}}>
     <div style={{display:'flex', justifyContent:'space-between', alignItems:'center', marginBottom:'16px'}}>
      <div>
-      <span className="kicker">{EVENT_TYPE_LABEL[event.event_type] || event.event_type}</span>
+      <span className="kicker">{EVENT_TYPE_LABEL[event.event_type] || event.event_type}{event.priority && ` · ${PRIORITY_LABEL[event.priority]}`}</span>
       <h3 id="event-detail-title" style={{margin:'4px 0 0', fontSize:'20px', color:'#f5f7fb'}}>{editing ? 'Edit Event' : event.title}</h3>
      </div>
      <button type="button" aria-label="Close" onClick={onClose} style={{background:'transparent', border:'none', color:'#828d9d', cursor:'pointer'}}>
@@ -44,14 +45,15 @@ export default function EventDetailModal({event, canEdit, onClose, onSave, onDel
       onSave={onSave}
       saving={saving}
       submitLabel="Save Changes"
-      initial={{title: event.title, description: event.description, event_type: event.event_type, event_date: event.event_date, location: event.location, link: event.link}}
+      initial={{title: event.title, description: event.description, event_type: event.event_type, event_date: event.event_date, end_date: event.end_date, priority: event.priority, location: event.location, link: event.link}}
+      allowPriority={!isAnnouncement}
      />
     ) : (
      <div style={{display:'flex', flexDirection:'column', gap:'14px'}}>
       <div style={{display:'grid', gridTemplateColumns:'1fr 1fr', gap:'10px', background:'#171e2c', padding:'14px', borderRadius:'12px', border:'1px solid #252e3e'}}>
        <div>
         <small style={{color:'#828d9d', display:'block', fontSize:'11px', textTransform:'uppercase'}}>Date</small>
-        <strong style={{fontSize:'15px', color:'#f5f7fb'}}>{event.event_date}</strong>
+        <strong style={{fontSize:'15px', color:'#f5f7fb'}}>{eventDateRange(event)}</strong>
        </div>
        <div>
         <small style={{color:'#828d9d', display:'block', fontSize:'11px', textTransform:'uppercase'}}>Location</small>

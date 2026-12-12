@@ -74,6 +74,7 @@ button.calendar-event:hover{background:#1e2a3d}
 .calendar-event-club{border-left-color:#8ecbff}
 .calendar-event-title{font-size:12px;font-weight:600;color:#eef3fa;overflow-wrap:anywhere}
 .calendar-event-location{color:#a7b6c8;font-size:10px}
+.calendar-event-priority{margin-left:6px;padding:0 5px;border-radius:4px;background:#ff7070;color:#0c1017;font-size:10px;font-weight:800}
 .calendar-workouts{flex:1}
 .calendar-rides{display:flex;flex-direction:column;gap:6px;margin-bottom:8px}
 .calendar-ride{display:flex;flex-direction:column;align-items:start;gap:2px;width:100%;text-align:left;font:inherit;color:#eef3fa;background:#15211c;border:1px solid #27412f;border-left:3px solid #9cff78;border-radius:8px;padding:7px 9px;overflow-wrap:anywhere}
