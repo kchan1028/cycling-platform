@@ -28,6 +28,15 @@ class PlannerTests(TestCase):
         long_check = next(c for c in plan.load_checks if c.label == 'Long ride')
         self.assertIn('you told us about', long_check.recent)
 
+    def test_an_hours_limit_still_caps_the_riding_days(self):
+        start = {'longest_minutes': 90, 'rides_per_week': 7, 'ride_minutes': 60}
+        plan = planner.build_plan(build_state([], STALE, WEEK), {'starting_point': start, 'hours': 1})
+        self.assertLessEqual(len(rides(plan)), 2)
+        self.assertLessEqual(sum(s.duration_minutes for s in rides(plan)), 60)
+        # The layout itself plans no more days than the time fills (30 min each).
+        roles = planner.layout(build_state([], STALE, WEEK), 'rebuild_consistency', {'starting_point': start}, 60)
+        self.assertEqual(sum(role != 'rest' for role in roles.values()), 2)
+
     def test_recent_riding_wins_over_the_answers(self):
         state = build_state(steady(), STALE, WEEK)
         self.assertEqual(planner.build_plan(state, {'starting_point': START}).target_minutes,

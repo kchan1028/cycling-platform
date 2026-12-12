@@ -179,7 +179,11 @@ def layout(state, objective, prefs, target=None):
             count = max(2, min(count, target // 40))
         start = starting_point(state, prefs)
         if start:
-            count = start['rides_per_week']   # as many days as the rider says they ride
+            # As many days as the rider plans, but no more than the week's time
+            # fills at a session's minimum (an hours limit can make it small).
+            count = start['rides_per_week']
+            if target:
+                count = max(1, min(count, target // MIN_SESSION_MINUTES))
         ride_days = sorted([d for d in dict.fromkeys(order) if d not in rest_pref and not (d == 0 and tired and d != prefs.get('long_day'))][:count])
     roles = {d: 'rest' for d in range(7)}
     if not ride_days:
