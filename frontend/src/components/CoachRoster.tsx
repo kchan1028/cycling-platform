@@ -54,9 +54,9 @@ export default function CoachRoster({reloadKey}: {reloadKey: string}) {
    {!data && !error && <p style={{color:'#828d9d'}}>Loading…</p>}
    {data && data.athletes.length === 0 && <p style={{color:'#828d9d'}}>No active athletes yet. Athletes appear here once they accept your invitation.</p>}
    {data?.athletes.map(({athlete, sessions, totals}) => (
-    <article key={athlete.id} aria-label={athlete.name} style={{borderTop:'1px solid #252e3e', padding:'14px 0 4px', marginTop:'12px'}}>
+    <article key={athlete.id} aria-label={athlete.label ?? athlete.name} style={{borderTop:'1px solid #252e3e', padding:'14px 0 4px', marginTop:'12px'}}>
      <div style={{display:'flex', justifyContent:'space-between', gap:'10px', flexWrap:'wrap'}}>
-      <strong><Link to={`/coaching/${athlete.id}`}>{athlete.name}</Link></strong>
+      <strong><Link to={`/coaching/${athlete.id}`}>{athlete.label ?? athlete.name}</Link></strong>
       <span style={{color:'#a2adbd', fontSize:'13px'}}>
        {totals.completed} done · {totals.missed} missed · {totals.planned} to come
        {totals.drafts > 0 && ` · ${totals.drafts} draft${totals.drafts === 1 ? '' : 's'}`}

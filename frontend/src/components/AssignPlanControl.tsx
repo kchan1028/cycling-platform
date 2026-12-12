@@ -43,7 +43,7 @@ export default function AssignPlanControl(props: AssignPlanControlProps) {
  const [error, setError] = useState('');
 
  const options = pickingAthlete
-  ? props.athletes.map(a => ({value: String(a.id), label: a.name, sublabel: `${a.primary_goal} · ${a.ftp} W FTP`}))
+  ? props.athletes.map(a => ({value: String(a.id), label: a.label ?? a.name, sublabel: `${a.primary_goal} · ${a.ftp} W FTP`}))
   : props.groups.map(g => ({value: g.key, label: g.name, sublabel: g.description || undefined}));
 
  const openAssignConfirm = (selectedValue: string) => {
@@ -51,7 +51,7 @@ export default function AssignPlanControl(props: AssignPlanControlProps) {
   if (pickingAthlete) {
    const athlete = props.athletes.find(a => String(a.id) === selectedValue);
    if (!athlete) return;
-   setPendingAssignment({athleteId: athlete.id, athleteName: athlete.name, groupKey: props.groupKey, groupName: props.groupName});
+   setPendingAssignment({athleteId: athlete.id, athleteName: athlete.label ?? athlete.name, groupKey: props.groupKey, groupName: props.groupName});
   } else {
    const group = props.groups.find(g => g.key === selectedValue);
    if (!group) return;

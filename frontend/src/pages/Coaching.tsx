@@ -127,7 +127,7 @@ export default function Coaching() {
       {athletes.map(athlete => (
        <div key={athlete.id} style={{display:'flex', justifyContent:'space-between', alignItems:'center', flexWrap:'wrap', gap:'12px', background:'#171e2c', border:'1px solid #252e3e', borderRadius:'12px', padding:'14px 18px'}}>
         <div>
-         <strong style={{fontSize:'15px', color:'#f5f7fb'}}>{athlete.name}</strong>
+         <strong style={{fontSize:'15px', color:'#f5f7fb'}}>{athlete.label ?? athlete.name}</strong>
          <div style={{fontSize:'12px', color:'#828d9d'}}>{athlete.primary_goal} · {athlete.ftp} W FTP</div>
         </div>
         <div style={{display:'flex', gap:'8px', alignItems:'center', flexWrap:'wrap'}}>
@@ -139,7 +139,7 @@ export default function Coaching() {
          </Link>
          <AssignPlanControl
           athleteId={athlete.id}
-          athleteName={athlete.name}
+          athleteName={athlete.label ?? athlete.name}
           groups={groups}
           onAssigned={(created, startDate, athleteName) => {
            setRosterVersion(v => v + 1);

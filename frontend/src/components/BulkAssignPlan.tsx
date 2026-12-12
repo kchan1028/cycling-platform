@@ -75,7 +75,7 @@ export default function BulkAssignPlan({athletes, groups, onPublished}: {
   setBusy(true); setError('');
   try {
    const result = await publishPlanAssignment(assignment, preview.preview_token, replaceEdited);
-   const people = result.athletes.length === 1 ? result.athletes[0].athlete.name : `${result.athletes.length} athletes`;
+   const people = result.athletes.length === 1 ? (result.athletes[0].athlete.label ?? result.athletes[0].athlete.name) : `${result.athletes.length} athletes`;
    const failed = result.wahoo_removals_failed;
    const wahoo = failed ? ` ${failed} replaced session${failed === 1 ? ' is' : 's are'} still on a Wahoo device; ask the athlete to delete ${failed === 1 ? 'it' : 'them'} there.` : '';
    onPublished(`Published ${result.plan.name} to ${people}, starting ${shortDate(result.start)}.${wahoo}`);
@@ -114,7 +114,7 @@ export default function BulkAssignPlan({athletes, groups, onPublished}: {
     <div style={{display:'flex', gap:'6px 14px', flexWrap:'wrap'}}>
      {athletes.map(a => (
       <label key={a.id} style={{display:'flex', gap:'6px', alignItems:'center', color:'#c7cedb', fontSize:'14px'}}>
-       <input type="checkbox" checked={chosen.includes(a.id)} onChange={() => change(() => setChosen(list => toggle(list, a.id)))}/> {a.name}
+       <input type="checkbox" checked={chosen.includes(a.id)} onChange={() => change(() => setChosen(list => toggle(list, a.id)))}/> {a.label ?? a.name}
       </label>
      ))}
     </div>
@@ -136,12 +136,12 @@ export default function BulkAssignPlan({athletes, groups, onPublished}: {
       {(preview.athletes[0]?.add ?? []).map(s => <li key={`${s.date}-${s.name}`}>{line(s)}</li>)}
      </ul>
      {preview.athletes.map(entry => (
-      <article key={entry.athlete.id} aria-label={entry.athlete.name} style={{background:'#171e2c', border:'1px solid #252e3e', borderRadius:'12px', padding:'12px', marginBottom:'10px', fontSize:'13px', color:'#c7cedb'}}>
-       <strong style={{color:'#f5f7fb'}}>{entry.athlete.name}</strong>
+      <article key={entry.athlete.id} aria-label={entry.athlete.label ?? entry.athlete.name} style={{background:'#171e2c', border:'1px solid #252e3e', borderRadius:'12px', padding:'12px', marginBottom:'10px', fontSize:'13px', color:'#c7cedb'}}>
+       <strong style={{color:'#f5f7fb'}}>{entry.athlete.label ?? entry.athlete.name}</strong>
        <Group title="Replaced" sessions={entry.replace} empty="Nothing to replace."/>
        {entry.keep_edited.length > 0 && (
         <div style={{marginTop:'8px'}}>
-         <span style={{color:'#ffb84d', fontWeight:600}}>Edited by {entry.athlete.name}: kept unless ticked</span>
+         <span style={{color:'#ffb84d', fontWeight:600}}>Edited by {entry.athlete.label ?? entry.athlete.name}: kept unless ticked</span>
          {entry.keep_edited.map(s => (
           <label key={s.id} style={{display:'flex', gap:'6px', alignItems:'baseline', marginTop:'4px'}}>
            <input type="checkbox" checked={replaceEdited.includes(s.id!)} disabled={busy}
