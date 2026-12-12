@@ -4,7 +4,8 @@
 // @covers backend/training/urls.py
 import {expect, request, test, type APIRequestContext, type APIResponse} from '@playwright/test';
 import {spawn, spawnSync, type ChildProcess} from 'node:child_process';
-import {existsSync, renameSync, rmSync} from 'node:fs';
+import {createHash} from 'node:crypto';
+import {existsSync, mkdirSync, readFileSync, renameSync, rmSync} from 'node:fs';
 import net from 'node:net';
 import path from 'node:path';
 
@@ -60,13 +61,17 @@ function freePort(): Promise<number> {
 }
 
 function djangoPython(): string {
- const venv = path.join('/tmp', 'cycling-ai-e2e-venv');
+ // Inside this checkout (not a shared /tmp path), keyed by the dependency list,
+ // so it is private to the checkout and rebuilt when requirements change.
+ const requirements = readFileSync(path.join(backendDir, 'requirements.txt'));
+ const venv = path.join(process.cwd(), 'node_modules', '.cache', `e2e-venv-${createHash('sha256').update(requirements).digest('hex').slice(0, 12)}`);
  const python = path.join(venv, 'bin', 'python');
  if (existsSync(python)) return python;
  // Built in a private folder, then moved into place in one step, so a run
  // started at the same time never sees a half-installed environment.
  const building = `${venv}-${process.pid}`;
  rmSync(building, {recursive: true, force: true});
+ mkdirSync(path.dirname(venv), {recursive: true});
  const created = spawnSync('python3', ['-m', 'venv', building], {encoding: 'utf8'});
  if (created.status !== 0) throw new Error(created.stderr || 'Could not create a Python environment for the API.');
  const pip = spawnSync(path.join(building, 'bin', 'python'), ['-m', 'pip', 'install', '-r', path.join(backendDir, 'requirements.txt')], {encoding: 'utf8'});
