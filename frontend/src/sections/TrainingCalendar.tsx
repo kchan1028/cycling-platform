@@ -2,6 +2,7 @@ import type {CalendarEvent, Ride, Workout, CalendarView} from '../types/types';
 import React, {useState} from 'react';
 import {X} from 'lucide-react';
 import {dateKey, calendarDays, navigateDate, parseDateKey} from '../utils/calendarDates';
+import {deviceBadges} from '../components/providers';
 
 const EVENT_TYPE_ICON: Record<string, string> = {race: '🏁', run: '🏃', club: '🚴', other: '📌'};
 
@@ -179,6 +180,9 @@ export default function TrainingCalendar({date, onDateChange, workouts, events, 
         ) : (
          <button className="calendar-workout-open" onClick={() => onOpen(workout)}>
           <small>{workout.workout_type}</small><strong>{workout.name}</strong><span>{workout.duration_minutes} min · {tss(workout)} TSS</span>
+          {deviceBadges(workout.device_status).map(badge => (
+           <em key={badge.provider} className={'calendar-device' + (badge.warning ? ' calendar-device-warning' : '')}>{badge.text}</em>
+          ))}
          </button>
         )}
         {readOnly ? (

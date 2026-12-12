@@ -34,6 +34,8 @@ export interface Workout {
  is_draft?: boolean;
  completed_activity?: number | null;
  structure?: CanonicalStructure | null;
+ // Per provider: a copy was sent, an edit hasn't reached it ('out_of_date'), or never sent (null).
+ device_status?: Partial<Record<'garmin' | 'wahoo', 'sent' | 'out_of_date' | null>>;
 }
 // Canonical structured workout (backend: training.services.workout_structure).
 // The step chart and every device export read this same shape.

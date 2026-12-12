@@ -73,8 +73,8 @@ def workout_device(request, workout_id):
             sent_for = workout.wahoo_scheduled_date
             platform.update(connected=wahoo.is_connected(athlete), sent=bool(workout.wahoo_workout_id),
                             scheduled_date=sent_for.isoformat() if sent_for else None,
-                            # Wahoo copies don't follow edits: moved since sending means resend.
-                            out_of_date=bool(workout.wahoo_workout_id and sent_for != workout.scheduled_date))
+                            # Wahoo copies don't follow edits: edited or moved since sending means resend.
+                            out_of_date=wahoo.out_of_date(workout))
     return Response({**readiness, 'ftp': ftp})
 
 
