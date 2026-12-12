@@ -74,6 +74,6 @@ export function getCyclingExtremes(scale: 'month' | 'year', rideType: CyclingRid
 }
 
 
-export function analyzeStravaEfforts(rideId: number, signal: AbortSignal): Promise<{has_efforts: boolean}> {
+export function analyzeStravaEfforts(rideId: number, signal: AbortSignal): Promise<{has_efforts: boolean; unavailable: boolean}> {
  return apiFetch(API_BASE + `/activities/${rideId}/best-efforts/`, {method: 'POST', signal}).then(response => response.json());
 }

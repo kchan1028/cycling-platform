@@ -101,6 +101,9 @@ def compute_cycling_comparison(athlete, first, second, zone, ride_type):
 
 
 
+PENDING_IDS = 50
+
+
 def summarize_efforts(rides, zone, allow_analysis):
     records = {metric: {} for metric in METRICS}
     pending = []
@@ -119,10 +122,12 @@ def summarize_efforts(rides, zone, allow_analysis):
             measured = (cached or {}).get(metric, {})
             for duration in DURATIONS:
                 effort = measured.get(str(duration))
-                if effort is None and metric == 'power':
+                if metric == 'power':
+                    # Strava's own best stays when samples with gaps give a lower value.
                     key = f'{duration // 60}min' if duration % 60 == 0 else f'{duration}s'
                     value = legacy_power.get(key)
-                    if type(value) in (float, int) and isfinite(value) and value > 0:
+                    if (type(value) in (float, int) and isfinite(value) and value > 0
+                            and (effort is None or value > effort['value'])):
                         effort = {'value': value, 'offset_seconds': None}
                 if effort is not None and (duration not in winners or effort['value'] > winners[duration]['value']):
                     winners[duration] = {
@@ -130,7 +135,8 @@ def summarize_efforts(rides, zone, allow_analysis):
                         'ride_date': ride['started_at'].astimezone(zone).date().isoformat(),
                     }
 
-    return {'records': records, 'analyzed': analyzed, 'pending': len(pending), 'next_ride_ids': pending[:5]}
+    # More than one batch, so rides that fail can be skipped without stalling the queue.
+    return {'records': records, 'analyzed': analyzed, 'pending': len(pending), 'next_ride_ids': pending[:PENDING_IDS]}
 
 SENSOR_FIELDS = {'heart_rate': 'avg_hr', 'power': 'avg_power', 'cadence': 'avg_cadence'}
 

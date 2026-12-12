@@ -100,7 +100,7 @@ class ActivityViewSet(OwnedViewSet):
         if ride.sport_type not in RIDE_SPORTS | {'EBikeRide'} or ride.source != 'strava' or not ride.strava_id:
             raise ValidationError({'detail': 'Choose an imported Strava cycling activity.'})
         if ride.best_efforts is not None:
-            return Response({'has_efforts': has_efforts(ride.best_efforts)})
+            return Response({'has_efforts': has_efforts(ride.best_efforts), 'unavailable': ride.best_efforts == UNAVAILABLE})
 
         try:
             streams = get_activity_streams(ride.athlete, ride.strava_id, keys='time,watts,cadence,distance,moving')
@@ -125,7 +125,7 @@ class ActivityViewSet(OwnedViewSet):
                 if cached is None:
                     raise NotFound('This ride has been removed.')
                 efforts = cached
-        return Response({'has_efforts': has_efforts(efforts)})
+        return Response({'has_efforts': has_efforts(efforts), 'unavailable': efforts == UNAVAILABLE})
 
     @action(detail=True, methods=['put'], url_path='workout-match')
     @transaction.atomic

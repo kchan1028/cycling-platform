@@ -61,8 +61,8 @@ class BestEffortApiTests(TestCase):
             'cadence': [70, 80, 90, 100, 120], 'distance': [0, 20, 40, 60, 100],
         }.items()}
         self.assertEqual(self.compare()['first']['efforts']['next_ride_ids'], [self.ride.pk])
-        self.assertEqual(self.client.post(self.url).json(), {'has_efforts': True})
-        self.assertEqual(self.client.post(self.url).json(), {'has_efforts': True})
+        self.assertEqual(self.client.post(self.url).json(), {'has_efforts': True, 'unavailable': False})
+        self.assertEqual(self.client.post(self.url).json(), {'has_efforts': True, 'unavailable': False})
         streams.assert_called_once()
         self.assertNotIn('best_efforts', self.client.get(f'/api/activities/{self.ride.pk}/').json())
         efforts = self.compare()['first']['efforts']
@@ -85,8 +85,9 @@ class BestEffortApiTests(TestCase):
                     streams.side_effect = None
                     streams.return_value = failed_stream
                 self.assertEqual(self.compare()['first']['efforts']['next_ride_ids'], [self.ride.pk, older.pk])
-                self.assertEqual(self.client.post(self.url).json(), {'has_efforts': False})
-                self.assertEqual(self.client.post(self.url).json(), {'has_efforts': False})
+                expected = {'has_efforts': False, 'unavailable': not analyzed}
+                self.assertEqual(self.client.post(self.url).json(), expected)
+                self.assertEqual(self.client.post(self.url).json(), expected)
                 streams.assert_called_once()
                 efforts = self.compare()['first']['efforts']
                 self.assertEqual(efforts['next_ride_ids'], [older.pk])
@@ -116,6 +117,20 @@ class BestEffortApiTests(TestCase):
         self.assertEqual(result['distance']['15'], {'value': 150, 'offset_seconds': 0})
         self.assertEqual(result['power']['15']['value'], 200)
         self.assertNotIn('30', result['power'])
+
+    @patch('training.views.get_activity_streams', side_effect=StravaStreamError('Gone', 422, unavailable=True))
+    def test_removed_ride_reports_unavailable(self, _):
+        self.assertEqual(self.client.post(self.url).json(), {'has_efforts': False, 'unavailable': True})
+        self.assertEqual(self.client.post(self.url).json(), {'has_efforts': False, 'unavailable': True})
+
+    def test_strava_reported_power_best_is_kept_when_samples_give_less(self):
+        Activity.objects.filter(pk=self.ride.pk).update(
+            power_bests={'5min': 280, '20min': 240},
+            best_efforts={'power': {'300': {'value': 250, 'offset_seconds': 0}, '1200': {'value': 245, 'offset_seconds': 0}}},
+        )
+        power = self.compare()['first']['efforts']['records']['power']
+        self.assertEqual(power['300']['value'], 280)
+        self.assertEqual(power['1200']['value'], 245)
 
     @patch('training.views.get_activity_streams', side_effect=StravaStreamError('Slow down', 429))
     def test_provider_rate_limit_keeps_the_ride_pending(self, _):
