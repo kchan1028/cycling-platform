@@ -90,7 +90,7 @@ class StravaStreamError(ValueError):
         self.status_code = status_code
 
 
-def get_activity_streams(athlete, strava_id):
+def get_activity_streams(athlete, strava_id, keys='time,watts,heartrate,cadence'):
     token = ensure_valid_token(athlete)
     if not token or token == 'mock_access_token_abc123':
         raise StravaStreamError('Connect Strava with access to this ride, or analyze its FIT file.', 422)
@@ -98,7 +98,7 @@ def get_activity_streams(athlete, strava_id):
     try:
         response = requests.get(
             f'https://www.strava.com/api/v3/activities/{strava_id}/streams',
-            params={'keys': 'time,watts,heartrate,cadence', 'key_by_type': 'true'},
+            params={'keys': keys, 'key_by_type': 'true'},
             headers={'Authorization': f'Bearer {token}'},
             timeout=10,
         )

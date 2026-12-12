@@ -30,6 +30,7 @@ from training.services.events import matched_announcements_for
 from training.services.fit_import import ConsentRequired, FitImportError, import_activity
 from training.services.gamification import training_progress
 from training.services.interval_analysis import IntervalAnalysisError, compare_fit, compare_strava
+from training.services.ride_timeline import build_timeline
 from training.services.strava import (
     StravaStreamError,
     deauthorize,
@@ -67,6 +68,27 @@ class OwnedViewSet(ModelViewSet):
 class ActivityViewSet(OwnedViewSet):
     queryset=Activity.objects.prefetch_related('feedback__coach').order_by('-started_at')
     serializer_class=ActivitySerializer
+
+    @action(detail=True, methods=['post'], url_path='timeline')
+    def timeline(self, request, pk=None):
+        ride = self.get_object()
+        if not ride.athlete.has_health_consent:
+            return Response({'detail': 'Turn on training data consent in My profile before loading ride timelines.'}, status=403)
+        if ride.sport_type not in RIDE_SPORTS | {'EBikeRide'}:
+            raise ValidationError({'detail': 'Choose a cycling activity.'})
+        if request.data.get('source') == 'strava':
+            if ride.source != 'strava' or not ride.strava_id:
+                raise ValidationError({'detail': 'Choose an imported Strava ride.'})
+            data = None
+        else:
+            data = checked_fit_file(request).read()
+        workout = ride.planned_workouts.filter(athlete_id=ride.athlete_id, is_draft=False).order_by('pk').first()
+        try:
+            return Response(build_timeline(ride, workout, data))
+        except (FitImportError, IntervalAnalysisError) as exc:
+            return Response({'detail': str(exc)}, status=422)
+        except StravaStreamError as exc:
+            return Response({'detail': str(exc)}, status=exc.status_code)
 
     @action(detail=True, methods=['post'], url_path='interval-analysis')
     def interval_analysis(self, request, pk=None):

@@ -1,3 +1,7 @@
+// @covers frontend/src/pages/RideAnalysis.tsx
+// @covers frontend/src/pages/rideAnalysis.css
+// @covers frontend/src/components/RideTimeline.tsx
+// @covers frontend/src/utils/rideFormat.ts
 // @covers frontend/src/pages/PerformanceTrends.tsx
 // @covers frontend/src/pages/performanceTrends.css
 // @covers frontend/src/utils/comparisonPeriods.ts
@@ -2098,4 +2102,46 @@ test('compares cycling periods and finds the busiest and quietest months on mobi
  const secondPeriod = page.getByRole('group', {name: 'Second period'});
  await secondPeriod.getByLabel('Year').selectOption('2025');
  await expect.poll(() => queries.at(-1)?.get('second_end')).toBe('2025-12-31');
+});
+
+test('opens a full ride timeline and zooms to a matched interval on mobile', async ({page}) => {
+ const ride = {
+  id: 951, name: 'Coffee loop', source: 'strava', strava_id: 725, started_at: FIXED_NOW.toISOString(),
+  duration_seconds: 1800, distance_km: 16, avg_power: 200, avg_hr: 144, avg_cadence: 91, training_load: 44,
+ };
+ await stubApi(page, [ride], []);
+ await page.route('http://localhost:8000/api/activities/951/', route => route.fulfill({json: ride}));
+ const point = (average: number) => ({average, low: average - 1, high: average + 1});
+ await page.route('http://localhost:8000/api/activities/951/timeline/', route => {
+  expect(route.request().method()).toBe('POST');
+  return route.fulfill({json: {
+   elapsed_seconds: 600, bucket_seconds: 150,
+   series: {power: [point(180), point(240), null, point(150)], heart_rate: [point(144), point(156), null, point(132)]},
+   intervals: [{step: {kind: 'work', label: 'Tempo', duration: {type: 'time', seconds: 150}, target: {type: 'none'}},
+    start_seconds: 150, actual: {power: {average: 240, samples: 100}, heart_rate: null, cadence: null}}],
+   workout_name: 'Tempo workout',
+  }});
+ });
+ await page.setViewportSize({width: 320, height: 800});
+ await page.goto(baseURL + '/activities');
+ await page.getByRole('link', {name: 'Coffee loop'}).click();
+ await expect(page).toHaveURL(/\/activities\/951$/);
+ await expect(page.getByRole('heading', {name: 'Coffee loop'})).toBeVisible();
+ const timeline = page.getByRole('region', {name: 'Ride timeline'});
+ await expect(timeline.getByRole('button', {name: 'Power', exact: true})).toHaveAttribute('aria-pressed', 'true');
+ const scrubber = timeline.getByRole('slider', {name: /^Elapsed time/});
+ await scrubber.fill('150');
+ await expect(scrubber).toHaveAttribute('aria-valuetext', '2:30');
+ await expect(timeline.getByText('240 W', {exact: true})).toBeVisible();
+ await timeline.getByRole('button', {name: 'Heart rate', exact: true}).click();
+ await expect(timeline.getByText('156 bpm', {exact: true})).toHaveCount(0);
+
+ const intervals = page.getByRole('region', {name: 'Planned vs. actual intervals'});
+ await intervals.getByRole('button', {name: '1. Tempo'}).click();
+ await expect(scrubber).toHaveAttribute('min', '150');
+ await expect(scrubber).toHaveAttribute('max', '300');
+ await timeline.getByRole('button', {name: 'Full ride', exact: true}).click();
+ await expect(scrubber).toHaveAttribute('min', '0');
+ await expect(scrubber).toHaveAttribute('max', '600');
+ expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(320);
 });

@@ -1,6 +1,8 @@
 import type {Ride, Workout} from '../types/types';
 import React, {useEffect, useState} from 'react';
 import {Activity, Heart, RefreshCw, Zap} from 'lucide-react';
+import {Link} from 'react-router-dom';
+import {isCyclingRide} from '../utils/rideFormat';
 import RideDetailModal from '../components/RideDetailModal';
 import DeviceConnection from '../components/DeviceConnection';
 import ActivityDateField, {isActivityDate} from '../components/ActivityDateField';
@@ -158,7 +160,11 @@ export default function Activities({activities, workouts, onRideMatch, onActivit
            </div>
            <div>
             <div style={{display:'flex', alignItems:'center', gap:'8px', flexWrap:'wrap', marginBottom:'2px'}}>
-             <strong style={{fontSize:'17px', color:'#f5f7fb'}}>{act.name || `Activity #${act.id}`}</strong>
+             <strong style={{fontSize:'17px', color:'#f5f7fb'}}>
+              {isCyclingRide(act)
+               ? <Link className="activity-analysis-link" to={`/activities/${act.id}`}>{act.name || `Activity #${act.id}`}</Link>
+               : (act.name || `Activity #${act.id}`)}
+             </strong>
              <span style={{fontSize:'10px', textTransform:'uppercase', background: act.source==='strava'?'rgba(252,76,2,0.2)':'rgba(142,203,255,0.2)', color: act.source==='strava'?'#fc4c02':'#8ecbff', padding:'2px 6px', borderRadius:'4px', fontWeight:700}}>{act.source}</span>
             </div>
             <span style={{color:'#828d9d', fontSize:'13px'}}>{new Date(act.started_at).toLocaleString()} • {Math.round(act.duration_seconds/60)} mins • {act.distance_km} km</span>

@@ -206,3 +206,10 @@
   font-size: 12px;
  }
 }
+
+.ride-analysis-link {
+ display: inline-block;
+ margin-top: 12px;
+ color: #8ecbff;
+ font-weight: 700;
+}
