@@ -19,7 +19,8 @@ class AthleteSerializer(serializers.ModelSerializer):
         # request changed, say, the time zone doesn't put the old value back.
         for field, value in validated_data.items():
             setattr(instance, field, value)
-        instance.save(update_fields=list(validated_data) or None)
+        if validated_data:                     # nothing sent: nothing to write
+            instance.save(update_fields=list(validated_data))
         return instance
 
     def validate_timezone(self, value):

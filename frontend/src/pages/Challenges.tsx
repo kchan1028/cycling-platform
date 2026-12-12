@@ -67,7 +67,7 @@ export default function Challenges() {
  }
  return <section className="challenges-page">
   <header><div><span className="kicker">TRAIN TOGETHER</span><h1>Challenges</h1><p>Create an event, register, and earn a place on the leaderboard.</p></div><button onClick={toggleForm}>{creating ? 'Close form' : 'Create challenge'}</button></header>
-  <p className="challenge-rules">25 XP per confirmed training day per selected track, from your registration date through the event end date, using the time zone in your profile. Same-day duplicates in a track count once. Scores use self-reported completions and recalculate when workouts change. Ties share a rank.</p>
+  <p className="challenge-rules">25 XP per confirmed training day per selected track, from your registration date through the event end date. Your profile time zone decides your registration date and whether an event is still open; points come from the dates of your completed workouts. Same-day duplicates in a track count once. Scores use self-reported completions and recalculate when workouts change. Ties share a rank.</p>
   <p className="challenge-rules">Events are visible to signed-in athletes. Registering shares your display name and event XP on the leaderboard. Creating an event does not register you automatically.</p>
   {error && <p role="alert" className="profile-error">{error}</p>}
   {creating && !today && <p role="status">Loading today’s date…</p>}
