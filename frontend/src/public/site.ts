@@ -48,6 +48,7 @@ const GEARING_PUBLISHED = '2026-11-19';
 const NP_PUBLISHED = '2026-11-30';
 const CP_PUBLISHED = '2026-12-02';
 const WARMUP_PUBLISHED = '2026-12-03';
+const DURABILITY_PUBLISHED = '2026-12-12';
 const INDOOR_PUBLISHED = '2026-11-24';
 
 const crumb = (label: string, path: string) => ({label, path});
@@ -182,6 +183,15 @@ const WARMUP_FAQ = [
   a: 'The same way as outdoors: a gradual build, one or two short efforts, then a few easy minutes. In ERG mode, short openers are hard to do because the trainer takes a few seconds to change resistance, so many riders switch to slope or resistance mode for them.'},
  {q: 'Do I need a longer warm-up on a cold day?',
   a: 'Usually a little longer at the easy end, and keep warm clothing on until shortly before the start. Muscle temperature drops quickly in the cold once you stop, so the gap between the end of the warm-up and the start matters more.'},
+];
+
+const DURABILITY_FAQ = [
+ {q: 'Is durability the same as endurance?',
+  a: 'Not quite. Endurance usually means being able to ride for a long time. Durability is narrower: how much of your fresh power you can still produce after a lot of work. Two riders can both finish a 5-hour ride, but one can still hold 95% of their fresh 20-minute power at the end and the other only 85%.'},
+ {q: 'Does durability matter for short races like criteriums?',
+  a: 'Less. A one-hour criterium at an average of 250 W is about 900 kJ of work, below the first level most durability measures start at. Fatigue still builds in a crit, but it comes mostly from repeated hard surges rather than total work, which the critical power and W′ model describes better.'},
+ {q: 'Should I use kJ or kJ per kilogram?',
+  a: 'Use plain kilojoules to track yourself over time, because your weight changes little from week to week. Use kJ per kilogram to compare riders of different sizes, as the research on professionals does: 3,000 kJ is about 55 kJ/kg for a 55 kg climber but 35 kJ/kg for an 85 kg rider.'},
 ];
 
 const CP_FAQ = [
@@ -351,6 +361,10 @@ export const PAGES: PageMeta[] = [
   published: WARMUP_PUBLISHED, updated: WARMUP_PUBLISHED, faq: WARMUP_FAQ,
   title: 'How Long Should a Cycling Warm-Up Be? What to Include',
   description: 'Most cycling warm-ups need 10 to 20 minutes: an easy build, a few short hard efforts, then a few easy minutes. How to fit it to the session or race.'},
+ {path: '/guides/cycling-durability/', kind: 'article', sitemap: true, crumbs: [GUIDES, crumb('Durability', '/guides/cycling-durability/')],
+  published: DURABILITY_PUBLISHED, updated: DURABILITY_PUBLISHED, faq: DURABILITY_FAQ,
+  title: 'What Is Durability in Cycling? Power After Hours of Work',
+  description: 'Durability is how much power you keep after hours of riding. How it’s measured in kJ, what studies of pros show, and how to test your own.'},
  {path: '/guides/gearing-for-climbs/', kind: 'article', sitemap: true, crumbs: [GUIDES, crumb('Gearing for climbs', '/guides/gearing-for-climbs/')],
   published: GEARING_PUBLISHED, updated: GEARING_PUBLISHED, faq: GEARING_FAQ,
   title: 'Gearing for Climbs: How Low Do Your Gears Need to Go?',
