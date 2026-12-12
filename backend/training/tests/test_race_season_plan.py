@@ -94,6 +94,14 @@ class RaceDayLayoutTests(TestCase):
         self.assertNotIn(0, hard_days({-1: 'Sunday race'}))   # a race the Sunday before keeps it easy
 
 
+class RaceInWeekChecksTests(TestCase):
+    def test_a_race_counts_as_the_weeks_hard_effort_even_with_the_riders_own_rides_listed(self):
+        state = build_state(steady(), STALE, WEEK, {'race_days': {3: 'Club crit'}})
+        plan = planner.build_plan(state, own_rides=[{'day': 1, 'minutes': 60, 'hard': False, 'title': 'Spin'}])
+        own = {(s.day.weekday(), s.title, s.hard) for s in plan.own_sessions}
+        self.assertEqual(own, {(1, 'Spin', False), (3, 'Club crit', True)})
+
+
 class BRaceTaperTests(TestCase):
     def objective(self, **profile):
         return planner.choose_objective(build_state(steady(), STALE, WEEK, profile))
@@ -106,6 +114,10 @@ class BRaceTaperTests(TestCase):
         self.assertEqual(reason, 'Your B race, Club crit, is in 5 days, so this week is a short taper.')
         self.assertEqual(self.objective(b_race=(WEEK, 'Club crit'))[1],
                          'Your B race, Club crit, is today, so this week is a short taper.')
+
+    def test_a_b_race_tapers_even_without_recent_riding(self):
+        key, _ = planner.choose_objective(build_state([], STALE, WEEK, {'b_race': (WEEK + timedelta(days=5), 'Club crit')}))
+        self.assertEqual(key, 'race_preparation')
 
     def test_an_a_race_taper_comes_before_a_b_race(self):
         key, reason = self.objective(a_race_date=WEEK + timedelta(days=10), b_race=(WEEK + timedelta(days=2), 'Club crit'))
