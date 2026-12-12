@@ -48,7 +48,7 @@ def calculate_efforts(samples, pauses=()):
             if metric == 'distance':
                 valid = valid and _number(right[index]) and right[index] >= value
             if not valid or times and start != times[-1]:
-                _best_windows(times, totals, metric, best)
+                best_windows(times, totals, metric, best)
                 times, totals = [], []
             if not valid:
                 continue
@@ -57,7 +57,7 @@ def calculate_efforts(samples, pauses=()):
             amount = right[index] - value if metric == 'distance' else value * (end - start)
             times.append(end)
             totals.append(totals[-1] + amount)
-        _best_windows(times, totals, metric, best)
+        best_windows(times, totals, metric, best)
         if best:
             results[metric] = {
                 str(duration): {'value': round(value, 2), 'offset_seconds': round(offset, 2)}
@@ -66,7 +66,9 @@ def calculate_efforts(samples, pauses=()):
     return results
 
 
-def _best_windows(times, totals, metric, best):
+def best_windows(times, totals, metric, best):
+    """Updates `best` with the highest average (or, for distance, total) over each
+    duration within one continuous run, from cumulative totals at each timestamp."""
     if len(times) < 2:
         return
 

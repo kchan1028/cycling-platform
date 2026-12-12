@@ -56,7 +56,7 @@ class RideTimelineTests(TestCase):
         self.assertEqual(timeline['series']['power'][0], {'average': 300, 'low': 0, 'high': 600})
         self.assertEqual(timeline['series']['speed'][0]['average'], 6.5)
         self.assertNotIn('heart_rate', timeline['series'])
-        self.assertEqual(timeline['best_efforts'], {})  # One second of samples is too short.
+        self.assertEqual(set(timeline['best_efforts']['power']), {'1'})  # One second of samples.
         self.assertEqual(timeline['workout_name'], 'Sprint work')
         self.assertEqual(timeline['intervals'][0]['actual']['power'], {'average': 300, 'samples': 2})
         streams.assert_called_once()
@@ -122,7 +122,8 @@ class RideBestEffortTests(TestCase):
         rows = [(0, 300, 90, 10), (5, 300, 90, 10), (10, 300, 90, 10), (40, 300, 90, 10),
                 (41, None, 90, 10), (42, 300, 90, 10), (43, 300, 90, 10)]
         efforts = best_efforts(self.samples(*rows))
-        self.assertEqual(efforts['power'], {'5': {'value': 300, 'start_seconds': 0}})
+        self.assertEqual(efforts['power']['5'], {'value': 300, 'start_seconds': 0})
+        self.assertEqual(set(efforts['power']), {'1', '5'})
         self.assertNotIn('15', efforts['cadence'])
         self.assertEqual(best_efforts(self.samples((0, None, None, None), (1, None, None, None))), {})
 
@@ -130,3 +131,10 @@ class RideBestEffortTests(TestCase):
         rows = [(index / 2, 500, 90, 10) for index in range(6)] + [(second, 100, 90, 10) for second in range(3, 7)]
         efforts = best_efforts(self.samples(*rows))
         self.assertEqual(efforts['power']['5'], {'value': 340, 'start_seconds': 0})  # 3 s at 500 W, 2 s at 100 W.
+
+    def test_weights_alternating_half_second_readings_by_time_and_stays_inside_the_run(self):
+        rows = [(index / 2, 500 if index % 2 == 0 else 100, 90, 10) for index in range(12)]  # 0 to 5.5 s
+        efforts = best_efforts(self.samples(*rows))
+        self.assertEqual(efforts['power']['5']['value'], 300)
+        rows = [(0.9 + second, 200, 90, 10) for second in range(5)] + [(5.1, 200, 90, 10)]  # 4.2 s of data
+        self.assertNotIn('5', best_efforts(self.samples(*rows)).get('power', {}))
