@@ -1,0 +1,280 @@
+// @covers frontend/src/pages/Performance.tsx
+// @covers frontend/src/pages/Lab.tsx
+// @covers frontend/src/components/MissingData.tsx
+// @covers frontend/src/types/types.ts
+import {expect, test, type Page} from '@playwright/test';
+import {spawn, type ChildProcess} from 'node:child_process';
+import net from 'node:net';
+import path from 'node:path';
+
+const frontendDir = path.resolve(process.cwd(), 'frontend');
+const signedInUser = {email: 'rider@example.com', username: 'rider', email_verified: true};
+const dashboard = {
+ athlete: {id: 7, name: 'Demo Athlete', ftp: 280, weight_kg: 72, weekly_hours: 10, primary_goal: 'Criterium', role: 'athlete'},
+ state: {readiness: 76, acute_load: 55, chronic_load: 42, form: 4},
+ recommendation: {workout: {name: 'Aerobic Endurance', workout_type: 'Endurance', duration_minutes: 75, target_intensity: 0.68, notes: ''}, reasons: []},
+ upcoming: [],
+ announcements: [],
+};
+
+// Watts that are not FTP multiples, so a regression back to the estimated curve fails.
+const filledPerformance = {
+ athlete: dashboard.athlete,
+ w_kg: 3.89,
+ power_curve_window_days: 90,
+ power_curve_rides: {in_window: 5, with_power: 2},
+ power_curve: [
+  {duration: '5s', seconds: 5, label: 'Sprint', watts: 912, w_kg: 12.7, ride: 'Hill repeats', date: '2026-11-02'},
+  {duration: '20m', seconds: 1200, label: 'Threshold', watts: 305, w_kg: 4.2, ride: 'Long ride', date: '2026-11-08'},
+ ],
+ power_zones: [{zone: 'Z4 Threshold', min: 252, max: 294, color: '#ffb84d'}],
+ peak_performances: [
+  {title: 'Peak 5s Sprint', value: '980 W', sub: '13.6 W/kg', detail: 'Old race · 2025-06-01', tag: 'All-Time Best'},
+  {title: 'Highest NP Activity', value: '268 W', sub: 'Gran fondo', detail: 'Nov 08, 2026', tag: 'Ride Record'},
+ ],
+ training_load: {ctl: 42, atl: 55, tsb: 4},
+ hr_vs_power: {efficiency_factor: 1.43, avg_hr: 150, avg_np: 214.5, rides: 4},
+ cadence: {avg_rpm: 88.4, rides: 6},
+};
+
+const emptyPerformance = {
+ athlete: {...dashboard.athlete, weight_kg: 0},
+ w_kg: 0,
+ power_curve_window_days: 90,
+ power_curve_rides: {in_window: 0, with_power: 0},
+ power_curve: [],
+ power_zones: [],
+ peak_performances: [],
+ training_load: {ctl: 0, atl: 0, tsb: 0},
+ hr_vs_power: {efficiency_factor: null, avg_hr: null, avg_np: null, rides: 0},
+ cadence: {avg_rpm: null, rides: 0},
+};
+
+let devServer: ChildProcess | undefined;
+let baseURL = '';
+
+function freePort(): Promise<number> {
+ return new Promise((resolve, reject) => {
+  const server = net.createServer();
+  server.once('error', reject);
+  server.listen(0, '127.0.0.1', () => {
+   const address = server.address();
+   if (!address || typeof address === 'string') {
+    server.close();
+    reject(new Error('Could not reserve a port for the dev server'));
+    return;
+   }
+   const {port} = address;
+   server.close(error => error ? reject(error) : resolve(port));
+  });
+ });
+}
+
+async function startVite(): Promise<void> {
+ const port = await freePort();
+ const url = `http://127.0.0.1:${port}`;
+ let log = '';
+ const child = spawn(process.execPath, [
+  path.join(frontendDir, 'node_modules/vite/bin/vite.js'),
+  '--host', '127.0.0.1',
+  '--port', String(port),
+  '--strictPort',
+ ], {
+  cwd: frontendDir,
+  stdio: ['ignore', 'pipe', 'pipe'],
+  env: {...process.env, BROWSER: 'none'},
+ });
+ child.stdout?.on('data', chunk => { log += chunk; });
+ child.stderr?.on('data', chunk => { log += chunk; });
+ try {
+  const deadline = Date.now() + 20_000;
+  while (Date.now() < deadline) {
+   if (child.exitCode != null) throw new Error(`Vite exited early\n${log}`);
+   try {
+    const response = await fetch(url);
+    if (response.ok) {
+     devServer = child;
+     baseURL = url;
+     return;
+    }
+   } catch {
+    // The server is not accepting connections yet.
+   }
+   await new Promise(resolve => setTimeout(resolve, 200));
+  }
+  throw new Error(`Vite did not start\n${log}`);
+ } catch (error) {
+  child.kill('SIGTERM');
+  throw error;
+ }
+}
+
+async function stubApi(page: Page, performance: unknown, status = 200) {
+ await page.route('http://localhost:8000/**', async route => {
+  const url = route.request().url();
+  if (url.includes('/api/performance/')) {
+   await route.fulfill({status, contentType: 'application/json', body: JSON.stringify(status === 200 ? performance : {detail: 'unavailable'})});
+   return;
+  }
+  const body = url.includes('/auth/session/') ? {user: signedInUser, csrf_token: 'test'}
+   : url.includes('/activities/') ? []
+   : url.includes('/dashboard/') ? dashboard
+   : url.includes('/strava/status/') ? {connected: false}
+   : url.includes('/garmin/status/') ? {configured: false, connected: false}
+   : url.includes('/workouts/') || url.includes('/workout-templates/') || url.includes('/training-plans/') || url.includes('/events/') ? []
+   : {};
+  await route.fulfill({status: 200, contentType: 'application/json', body: JSON.stringify(body)});
+ });
+}
+
+function labCard(page: Page, question: string) {
+ return page.getByRole('heading', {level: 4, name: question, exact: true}).locator('xpath=ancestor::div[3]');
+}
+
+test.beforeAll(async () => {
+ await startVite();
+});
+
+test.afterAll(() => {
+ devServer?.kill('SIGTERM');
+});
+
+test('shows saved efforts on Performance and Lab instead of estimated watts @smoke', async ({page}) => {
+ await stubApi(page, filledPerformance);
+ await page.goto(baseURL + '/performance');
+ await expect(page.getByRole('heading', {name: 'Performance Metrics'})).toBeVisible();
+ await expect(page.getByText('calculated from your own rides.')).toBeVisible();
+
+ const best20 = page.locator('article.card').filter({hasText: 'Best 20 min (90 days)'});
+ await expect(best20.locator('strong')).toHaveText('305 W');
+ await expect(best20.locator('small')).toHaveText('Long ride · 2026-11-08');
+ const form = page.locator('article.card').filter({hasText: 'Form (TSB)'});
+ await expect(form.locator('strong')).toHaveText('+4');
+ await expect(form.locator('small')).toHaveText('Fitness 42 · Fatigue 55');
+ await expect(page.locator('article.card').filter({hasText: 'FTP / Threshold'}).locator('strong')).toHaveText('280 W');
+ await expect(page.locator('article.card').filter({hasText: 'Power-to-Weight'}).locator('strong')).toHaveText('3.89 W/kg');
+
+ await expect(page.getByTestId('power-curve-source')).toHaveText(
+  '2 of 5 rides in the last 90 days have saved power efforts. FIT uploads are analysed on import; open a Strava ride\'s details to analyse it.',
+ );
+ await expect(page.getByText('5s — Sprint')).toBeVisible();
+ await expect(page.getByText('912 W', {exact: true})).toBeVisible();
+ await expect(page.getByText('12.7 W/kg')).toBeVisible();
+ await expect(page.getByText('Hill repeats · 2026-11-02')).toBeVisible();
+ await expect(page.getByText('20m — Threshold')).toBeVisible();
+ await expect(page.getByText('305 W', {exact: true}).nth(1)).toBeVisible();
+ await expect(page.getByText('30s')).toHaveCount(0);
+ await expect(page.getByText('+3.5% progression')).toHaveCount(0);
+
+ const peaks = page.locator('section').filter({has: page.getByRole('heading', {name: 'Peak Performances'})});
+ await expect(peaks.getByText('Peak 5s Sprint')).toBeVisible();
+ await expect(peaks.getByText('980 W')).toBeVisible();
+ await expect(peaks.getByText('Old race · 2025-06-01')).toBeVisible();
+ await expect(peaks.getByText('Highest NP Activity')).toBeVisible();
+ await expect(peaks.getByText('268 W')).toBeVisible();
+ await expect(peaks.getByText('Gran fondo')).toBeVisible();
+
+ await expect(page.getByRole('heading', {name: '2. FTP & Threshold Zones (280 W)'})).toBeVisible();
+ await expect(page.getByText('Z4 Threshold')).toBeVisible();
+ await expect(page.getByText('252 - 294 W')).toBeVisible();
+ await expect(page.getByText('42', {exact: true}).first()).toBeVisible();
+ await expect(page.getByText('+4', {exact: true}).nth(1)).toBeVisible();
+
+ const efficiency = page.locator('section').filter({has: page.getByRole('heading', {name: '5. HR vs Power (Efficiency Factor)'})});
+ await expect(efficiency.getByText('Efficiency Factor (EF = NP / HR), 4 rides')).toBeVisible();
+ await expect(efficiency.getByText('1.43', {exact: true})).toBeVisible();
+ await expect(efficiency.getByText('214.5 W @ 150 bpm')).toBeVisible();
+ const cadence = page.locator('section').filter({has: page.getByRole('heading', {name: '7. Cadence'})});
+ await expect(cadence.getByText('Avg cadence, 6 rides')).toBeVisible();
+ await expect(cadence.getByText('88.4 RPM')).toBeVisible();
+ await expect(page.getByRole('heading', {name: '6. Durability'})).toBeVisible();
+ await expect(page.getByText('Not calculated yet. Power after 1,000 to 3,000 kJ of work is on the roadmap.')).toBeVisible();
+ await expect(page.getByText('Workout Completion')).toHaveCount(0);
+ await expect(page.getByText('Readiness Score')).toHaveCount(0);
+ await expect(page.getByText('Low Drift')).toHaveCount(0);
+ await expect(page.getByRole('heading', {name: /RPE/})).toHaveCount(0);
+
+ await page.getByRole('navigation', {name: 'App'}).getByRole('link', {name: 'Performance Lab'}).click();
+ await expect(page.getByRole('heading', {name: 'Performance Lab'})).toBeVisible();
+ const simulator = page.locator('section').filter({has: page.getByRole('heading', {name: 'Interactive Physiology Simulator'})});
+ await expect(simulator.getByText('280 W', {exact: true})).toBeVisible();
+ await expect(simulator.getByText('72 kg', {exact: true})).toBeVisible();
+ await expect(simulator.getByText('10 Hours/wk')).toBeVisible();
+
+ const curve = labCard(page, 'Power-duration curve');
+ await expect(curve).toContainText('Best 5s, 1m, 5m, 20m and 1h power from your recent rides');
+ await expect(curve.getByText('912W')).toBeVisible();
+ await expect(curve.getByText('305W')).toBeVisible();
+ await expect(curve).toContainText('Last 90 days, from 2 of 5 rides with saved power efforts.');
+ await expect(curve.getByText('30s')).toHaveCount(0);
+ await expect(page.getByText('Minimal Fatigue')).toHaveCount(0);
+ await expect(page.getByText('94% Time in Target Zone')).toHaveCount(0);
+ await expect(page.getByText('5 / 6 Successful Reps')).toHaveCount(0);
+
+ await expect(labCard(page, 'Durability')).toContainText('Not calculated yet. Best power after 1,000, 2,000 and 3,000 kJ of work is on the roadmap.');
+ await expect(labCard(page, 'Repeatability')).toContainText('Not calculated yet. It needs repeated hard efforts detected across a ride.');
+ await expect(labCard(page, 'Race demands')).toContainText('Not calculated yet. It needs race results linked to the rides they were raced on.');
+ await expect(labCard(page, 'Interval execution')).toContainText('Checked ride by ride: open a ride matched to a structured workout to compare each interval with its target.');
+ const load = labCard(page, 'Training load');
+ await expect(load.getByText('42', {exact: true})).toBeVisible();
+ await expect(load.getByText('55', {exact: true})).toBeVisible();
+ await expect(load.getByText('4', {exact: true})).toBeVisible();
+ await expect(load).toContainText('Fitness (CTL) is your 42-day load, fatigue (ATL) your 7-day load, and form (TSB) the difference.');
+ const powerHr = labCard(page, 'Power/HR relationship');
+ await expect(powerHr.getByText('Efficiency Factor (EF), 4 rides:')).toBeVisible();
+ await expect(powerHr.getByText('1.43', {exact: true})).toBeVisible();
+ await expect(labCard(page, 'Recovery/readiness')).toContainText('Form comes from ride load only. Readiness also needs resting heart rate, HRV and sleep, which aren\'t recorded yet.');
+ await expect(labCard(page, 'Fueling')).toContainText('Not calculated yet. Fuelling isn\'t logged, so there\'s nothing to compare performance against.');
+ await expect(labCard(page, 'Heat/altitude')).toContainText('Not calculated yet. It needs ride temperature and altitude compared with power at the same heart rate.');
+ await expect(labCard(page, 'Aerodynamics')).toContainText('Not calculated yet. Estimating CdA needs steady efforts on flat roads with speed, power and wind.');
+ await expect(labCard(page, 'Body composition')).toContainText('3.89 W/kg');
+ await expect(labCard(page, 'Body composition')).toContainText('280 W FTP at 72 kg, from your profile.');
+});
+
+test('names the missing ride data instead of filling in numbers @smoke', async ({page}) => {
+ await stubApi(page, emptyPerformance);
+ await page.goto(baseURL + '/performance');
+ await expect(page.getByRole('heading', {name: 'Performance Metrics'})).toBeVisible();
+ const best20 = page.locator('article.card').filter({hasText: 'Best 20 min (90 days)'});
+ await expect(best20.locator('strong')).toHaveText('—');
+ await expect(best20.locator('small')).toHaveText('No 20-minute power effort saved yet');
+ await expect(page.getByTestId('power-curve-source')).toHaveText(
+  '0 of 0 rides in the last 90 days have saved power efforts. FIT uploads are analysed on import; open a Strava ride\'s details to analyse it.',
+ );
+ await expect(page.locator('.missing-data')).toContainText([
+  'No power best efforts saved for this period yet.',
+  'Needs rides with both normalized power and heart rate.',
+  'Not calculated yet. Power after 1,000 to 3,000 kJ of work is on the roadmap.',
+  'No rides with cadence recorded.',
+ ]);
+ await expect(page.getByRole('heading', {name: 'Peak Performances'})).toHaveCount(0);
+ await expect(page.getByText('1.43')).toHaveCount(0);
+ await expect(page.getByText('88.4 RPM')).toHaveCount(0);
+ const form = page.locator('article.card').filter({hasText: 'Form (TSB)'});
+ await expect(form.locator('strong')).toHaveText('0');
+
+ await page.goto(baseURL + '/lab');
+ await expect(page.getByRole('heading', {name: 'Performance Lab'})).toBeVisible();
+ await expect(labCard(page, 'Power-duration curve')).toContainText(
+  'No power best efforts saved in the last 90 days. Upload a FIT file or open a Strava ride\'s details to analyse it.',
+ );
+ await expect(labCard(page, 'Power/HR relationship')).toContainText('Needs rides with both normalized power and heart rate.');
+ await expect(labCard(page, 'Body composition')).toContainText('Add your weight in Profile to see power-to-weight.');
+ await expect(labCard(page, 'Training load').getByText('0', {exact: true})).toHaveCount(3);
+ await expect(page.getByText('912W')).toHaveCount(0);
+ await expect(page.getByText('Minimal Fatigue')).toHaveCount(0);
+});
+
+test('asks the rider to reload when performance data does not load', async ({page}) => {
+ await stubApi(page, null, 503);
+ await page.goto(baseURL + '/lab');
+ await expect(page.getByRole('heading', {name: 'Performance Lab'})).toBeVisible();
+ const reload = 'Your performance data didn\'t load. Reload the page to try again.';
+ await expect(labCard(page, 'Power-duration curve')).toContainText(reload);
+ await expect(labCard(page, 'Training load')).toContainText(reload);
+ await expect(labCard(page, 'Power/HR relationship')).toContainText(reload);
+ await expect(labCard(page, 'Recovery/readiness')).toContainText(reload);
+ await expect(labCard(page, 'Body composition')).toContainText(reload);
+ await expect(labCard(page, 'Durability')).toContainText('Not calculated yet. Best power after 1,000, 2,000 and 3,000 kJ of work is on the roadmap.');
+ await expect(page.getByText('3.2%')).toHaveCount(0);
+});
