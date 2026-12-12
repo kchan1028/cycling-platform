@@ -236,3 +236,13 @@ class StravaHistoryTests(TestCase):
         self.assertEqual(late.json(), {'done': True, 'scanned': 1, 'imported': 1})
         upstream.assert_not_called()
         self.assertFalse(self.client.get('/api/strava/status/').json()['history_pending'])
+
+    def test_a_long_stop_without_auto_pause_still_links_to_its_fit_upload(self):
+        # Timer and Strava elapsed time both 120 min; only 80 min moving after a cafe stop.
+        fit = self.athlete.activities.create(started_at=START, duration_seconds=7200, distance_km=50, source='fit')
+        with patch('training.services.strava.requests.get', side_effect=[
+            reply(200, [activity(10, moving_time=4800, elapsed_time=7200, distance=50_000)]), reply(200, []),
+        ]):
+            self.client.post(self.endpoint)
+        fit.refresh_from_db()
+        self.assertEqual(fit.strava_id, 10)

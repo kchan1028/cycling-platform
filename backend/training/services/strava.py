@@ -287,7 +287,7 @@ def _same_recording(fit_ride, started_at, act):
     """An uploaded FIT ride and a Strava activity from the same recording cover the
     same stretch of time and agree on length; a nearby start alone could be a second
     ride. The FIT duration is timer time, so it is compared with Strava's elapsed
-    span for overlap and with its moving time for length."""
+    span for overlap and with its moving or elapsed time for length."""
     fit_seconds = fit_ride.duration_seconds
     moving = act.get('moving_time') or act.get('elapsed_time') or 0
     elapsed = act.get('elapsed_time') or moving
@@ -295,7 +295,8 @@ def _same_recording(fit_ride, started_at, act):
                - max(fit_ride.started_at, started_at)).total_seconds()
     if overlap < 0.9 * max(1, min(fit_seconds, elapsed)):
         return False
-    if min(fit_seconds, moving) < 0.7 * max(fit_seconds, moving, 1):
+    # With auto-pause on the timer tracks moving time; with it off, elapsed time.
+    if not any(min(fit_seconds, strava) >= 0.7 * max(fit_seconds, strava, 1) for strava in (moving, elapsed)):
         return False
     distance_km = (act.get('distance') or 0) / 1000.0
     if fit_ride.distance_km and distance_km:
