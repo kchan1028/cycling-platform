@@ -2,6 +2,7 @@
 its sessions. Only ever the signed-in athlete's own week."""
 from datetime import date, timedelta
 
+from django.db import transaction
 from django.utils import timezone
 from rest_framework.decorators import api_view
 from rest_framework.response import Response
@@ -118,11 +119,13 @@ def generate_training_week(request):
             return Response({'detail': str(exc)}, status=400)
     if not athlete.activities.exists():
         return Response({'detail': 'No activities yet. Import your Strava rides first.'}, status=400)
-    if race_date != athlete.a_race_date:
-        # The same target race as the profile's, so the season blocks follow it.
-        athlete.a_race_date = race_date
-        athlete.save(update_fields=['a_race_date'])
-    generate(athlete, start, prefs)
+    # The race date and the week it shapes are saved together or not at all.
+    with transaction.atomic():
+        if race_date != athlete.a_race_date:
+            # The same target race as the profile's, so the season blocks follow it.
+            athlete.a_race_date = race_date
+            athlete.save(update_fields=['a_race_date'])
+        generate(athlete, start, prefs)
     return _response(athlete, start)
 
 

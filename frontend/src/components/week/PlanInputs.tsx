@@ -33,6 +33,10 @@ export default function PlanInputs({data, busy, onSubmit, onCancel}: {
  const [raceDate, setRaceDate] = useState(data.race_date || '');
  const note = raceNote(weeksToRace(data.week_start, raceDate));
  const longBlocked = longDay !== '' && restDays.includes(Number(longDay));
+ // Riding days chosen earlier (not shown here) that are all blocked now: say
+ // the plan will pick from the days left rather than change them silently.
+ const earlierDays = previous.ride_days || [];
+ const earlierAllBlocked = earlierDays.length > 0 && earlierDays.every(day => restDays.includes(day));
 
  const toggleDay = (day: number) => setRestDays(days => days.includes(day) ? days.filter(d => d !== day) : [...days, day]);
  const submit = (event: React.FormEvent) => {
@@ -73,6 +77,7 @@ export default function PlanInputs({data, busy, onSubmit, onCancel}: {
       <button key={name} type="button" aria-pressed={restDays.includes(day)} onClick={() => toggleDay(day)}>{name}</button>
      ))}
     </div>
+    {earlierAllBlocked && <p className="wk-warn" role="status">You can’t ride on any of the days you picked before ({earlierDays.map(d => DAYS[d]).join(', ')}), so the plan picks riding days from the ones left.</p>}
    </fieldset>
 
    <label className="wk-field">Long-ride day

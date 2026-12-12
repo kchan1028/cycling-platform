@@ -167,7 +167,7 @@ def layout(state, objective, prefs, target=None):
     else:
         long_pref = _long_weekday(state, prefs)
         long_pref = long_pref if long_pref is not None else 5
-        order = [long_pref, 6 if long_pref == 5 else 5, 1, 3, 2, 4, 0]
+        order = [long_pref, 5, 6, 1, 3, 2, 4, 0]   # deduplicated below
         recent = max(f['last7_ride_days'], round(f['avg4_ride_days']))
         count = 3 if objective == 'recovery' else max(3, min(5, recent + 2))
         if target:
@@ -528,9 +528,10 @@ def build_plan(state, prefs=None, fixed=None, fixed_hard=None, fixed_titles=None
         # Hard sessions have a fixed length and every ride has a minimum, so what
         # was generated can still run past what the rider's own rides left or
         # the hours they have. Drop the easiest generated rides (then hard ones)
-        # until it fits.
+        # until it fits. Hours the rider gave are a hard limit.
+        tolerance = 0 if prefs.get('hours') else BUDGET_TOLERANCE
         dropped = []
-        while planned_total > target + BUDGET_TOLERANCE:
+        while planned_total > target + tolerance:
             ride_days = [d for d, r in roles.items() if r != 'rest']
             if not ride_days:
                 break
@@ -545,7 +546,7 @@ def build_plan(state, prefs=None, fixed=None, fixed_hard=None, fixed_titles=None
         for day, role in reversed(dropped[:-1]):
             trial = {**roles, day: role}
             trial_allocation = allocate(trial, target, state, objective, ctx)
-            if _generated_minutes(trial_allocation, ctx) <= target + BUDGET_TOLERANCE:
+            if _generated_minutes(trial_allocation, ctx) <= target + tolerance:
                 roles, allocation = trial, trial_allocation
                 planned_total = _generated_minutes(allocation, ctx)
     days = {d: state.as_of + timedelta(days=d) for d in range(7)}

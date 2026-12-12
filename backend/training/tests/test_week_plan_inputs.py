@@ -53,7 +53,7 @@ class HoursAndLongDayTests(TestCase):
     def test_hours_cap_the_generated_rides(self):
         week = plan(hours=1, ride_days=[1, 2, 3, 4, 5, 6])
         rides = sum(s.duration_minutes for s in week.sessions if s.session_type not in ('strength', 'rest'))
-        self.assertLessEqual(rides, 60 + planner.BUDGET_TOLERANCE)
+        self.assertLessEqual(rides, 60)
 
     def test_hours_never_raise_the_target(self):
         self.assertEqual(plan(hours=30).target_minutes, plan().target_minutes)
@@ -62,6 +62,12 @@ class HoursAndLongDayTests(TestCase):
         week = plan(long_day=6, ride_days=[1, 3, 5, 6])
         longest = max((s for s in week.sessions if s.session_type != 'strength'), key=lambda s: s.duration_minutes)
         self.assertEqual(longest.day.weekday(), 6)
+
+
+    def test_any_long_day_keeps_the_weekend_available(self):
+        days = {s.day.weekday() for s in plan(long_day=0, rest_days=[1, 2, 3, 4, 5]).sessions
+                if s.session_type not in ('strength', 'rest')}
+        self.assertEqual(days, {0, 6})
 
 
 class CleanPreferencesTests(TestCase):
