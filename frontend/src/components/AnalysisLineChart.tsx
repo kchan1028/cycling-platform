@@ -1,13 +1,17 @@
 import {useEffect, useRef} from 'react';
 import './analysisLineChart.css';
 
+const LEFT_PAD = 38;
+const RIGHT_PAD = 12;
+
 interface ChartLine {
  color: string;
  values: (number | null)[];
  dash?: number[];
+ highlights?: number[];
 }
 
-export default function AnalysisLineChart({lines, length, startLabel, endLabel, unit, projectionFrom, raceIndex, selected}: {
+export default function AnalysisLineChart({lines, length, startLabel, endLabel, unit, projectionFrom, raceIndex, selected, xPositions, showPoints, onSelect}: {
  lines: ChartLine[];
  length: number;
  startLabel: string;
@@ -16,6 +20,9 @@ export default function AnalysisLineChart({lines, length, startLabel, endLabel, 
  projectionFrom?: number;
  raceIndex?: number;
  selected?: number;
+ xPositions?: number[];
+ showPoints?: boolean;
+ onSelect?: (index: number) => void;
 }) {
  const canvas = useRef<HTMLCanvasElement>(null);
 
@@ -39,10 +46,10 @@ export default function AnalysisLineChart({lines, length, startLabel, endLabel, 
    const step = Math.max(1, Math.ceil((upper - lower) / 4));
    const top = Math.ceil(upper / step) * step;
    const bottom = Math.floor(lower / step) * step;
-   const left = 38;
-   const right = width - 12;
+   const left = LEFT_PAD;
+   const right = width - RIGHT_PAD;
    const base = height - 25;
-   const x = (index: number) => left + index / Math.max(1, length - 1) * (right - left);
+   const x = (index: number) => left + (xPositions?.[index] ?? index / Math.max(1, length - 1)) * (right - left);
    const y = (value: number) => 12 + (top - value) / (top - bottom) * (base - 12);
 
    ctx.font = '11px system-ui, sans-serif';
@@ -100,12 +107,14 @@ export default function AnalysisLineChart({lines, length, startLabel, endLabel, 
       previous = true;
      });
      ctx.stroke();
-     const dot = selected !== undefined ? selected : (length === 1 ? 0 : undefined);
-     if (dot !== undefined && line.values[dot] != null) {
+     if (projected) continue;
+     line.values.forEach((value, index) => {
+      if (value === null || !(showPoints || selected === index || length === 1)) return;
       ctx.beginPath();
-      ctx.arc(x(dot), y(line.values[dot]), 3, 0, Math.PI * 2);
+      const radius = index === selected || line.highlights?.includes(index) ? 4.5 : 2.5;
+      ctx.arc(x(index), y(value), radius, 0, Math.PI * 2);
       ctx.fill();
-     }
+     });
     }
    }
 
@@ -122,7 +131,14 @@ export default function AnalysisLineChart({lines, length, startLabel, endLabel, 
   const observer = new ResizeObserver(draw);
   observer.observe(element);
   return () => observer.disconnect();
- }, [lines, length, startLabel, endLabel, unit, projectionFrom, raceIndex, selected]);
+ }, [lines, length, startLabel, endLabel, unit, projectionFrom, raceIndex, selected, xPositions, showPoints]);
 
- return <canvas ref={canvas} className="analysis-line-chart" aria-hidden="true"/>;
+ return <canvas ref={canvas} className="analysis-line-chart" aria-hidden="true"
+  onClick={onSelect && xPositions ? event => {
+   const {left, width} = event.currentTarget.getBoundingClientRect();
+   const picked = (event.clientX - left - LEFT_PAD) / (width - LEFT_PAD - RIGHT_PAD);
+   const nearest = xPositions.reduce((closest, position, index) =>
+    Math.abs(position - picked) < Math.abs(xPositions[closest] - picked) ? index : closest, 0);
+   onSelect(nearest);
+  } : undefined}/>;
 }

@@ -5,6 +5,7 @@ import type {Ride} from '../types/types';
 import {getRide, getRideTimeline, type RideTimelineData} from '../api/rideAnalysis';
 import {formatDistance, useDistanceUnit} from '../utils/distance';
 import {elapsedTime} from '../utils/rideFormat';
+import {POWER_CURVE_PATH} from '../utils/comparisonPeriods';
 import RideRouteMap from '../components/RideRouteMap';
 import RideTimeline, {type TimelineRange} from '../components/RideTimeline';
 import {RideIntervalResults} from '../components/RideIntervalAnalysis';
@@ -19,6 +20,7 @@ export default function RideAnalysis() {
  const from = location.state?.from;
  const back = from === '/today' ? {path: '/today', label: 'Today'} :
   from === '/calendar' ? {path: '/calendar', label: 'Calendar'} :
+  from === POWER_CURVE_PATH ? {path: POWER_CURVE_PATH, label: '90-day power curve'} :
    {path: '/activities', label: 'Activities'};
  return <RideAnalysisPage key={rideId} rideId={rideId} back={back}/>;
 }

@@ -21,6 +21,7 @@
 .effort-table th:first-child { width: 20%; white-space: nowrap; }
 .effort-table :is(th, td) { text-align: left; overflow-wrap: anywhere; }
 .effort-table td { vertical-align: top; }
+.effort-table small.power-curve-best { margin: 3px 0 0; color: #b4ff98; }
 .effort-ride { margin-top: 4px; }
 .effort-meter { height: 5px; margin-top: 5px; border-radius: 4px; background: #263449; }
 .effort-meter i { display: block; height: 100%; border-radius: inherit; background: #9cff78; }

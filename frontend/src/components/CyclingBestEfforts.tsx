@@ -3,6 +3,7 @@ import {analyzeStravaEfforts} from '../api/trends';
 import type {BestEffort, ComparisonPeriod, CyclingComparison, EffortMetric} from '../api/trends';
 import {parseDateKey} from '../utils/calendarDates';
 import {formatDistance, useDistanceUnit} from '../utils/distance';
+import RecentPowerCurve, {EffortRideLink, effortDuration, recordImproved} from './RecentPowerCurve';
 import './cyclingBestEfforts.css';
 
 const METRICS = [
@@ -14,32 +15,30 @@ const METRICS = [
 type Metric = typeof METRICS[number]['key'];
 const BATCH_SIZE = 5;
 
-function durationLabel(seconds: number) {
- if (seconds >= 3600) return `${seconds / 3600} h`;
- if (seconds >= 60) return `${seconds / 60} min`;
- return `${seconds} s`;
-}
-
-function EffortCell({record, formatValue, width}: {
+function EffortCell({record, formatValue, width, curve, improved}: {
  record?: BestEffort;
  formatValue: (value: number) => string;
  width: number;
+ curve: boolean;
+ improved?: boolean;
 }) {
  if (!record) return <td>—</td>;
  const date = parseDateKey(record.ride_date).toLocaleDateString(undefined, {month: 'short', day: 'numeric', year: 'numeric'});
  return <td>
   <strong>{formatValue(record.value)}</strong>
   <div className="effort-meter" aria-hidden="true"><i style={{width: `${width}%`}}/></div>
-  <small className="effort-ride">{record.ride_name || 'Cycling ride'}</small>
+  {improved && <small className="power-curve-best">New 180-day best</small>}
+  <small className="effort-ride">{curve ? <EffortRideLink record={record}/> : record.ride_name || 'Cycling ride'}</small>
   <small>{date}</small>
  </td>;
 }
 
-export default function CyclingBestEfforts({stats, first, second, onAnalyzed}: {
+export default function CyclingBestEfforts({stats, first, second, onAnalyzed, showPowerCurve}: {
  stats: CyclingComparison;
  first: ComparisonPeriod;
  second: ComparisonPeriod;
  onAnalyzed: () => void;
+ showPowerCurve?: boolean;
 }) {
  const unit = useDistanceUnit();
  const [metric, setMetric] = useState<Metric>('power');
@@ -51,6 +50,7 @@ export default function CyclingBestEfforts({stats, first, second, onAnalyzed}: {
  const active = useRef<AbortController>();
  useEffect(() => () => active.current?.abort(), []);
 
+ const curve = Boolean(showPowerCurve && metric === 'power');
  const recordKey: EffortMetric = metric === 'speed' ? 'distance' : metric;
  const recordings = [stats.first.efforts, stats.second.efforts];
  const a = recordings[0]?.records[recordKey] ?? {};
@@ -124,7 +124,7 @@ export default function CyclingBestEfforts({stats, first, second, onAnalyzed}: {
    const speed = unit === 'mi' ? kph / 1.609344 : kph;
    return `${speed.toLocaleString(undefined, {maximumFractionDigits: 1})} ${unit === 'mi' ? 'mph' : 'km/h'}`;
   }
-  return `${value.toLocaleString(undefined, {maximumFractionDigits: 1})} ${metric === 'power' ? 'W' : 'rpm'}`;
+  return `${value.toLocaleString(undefined, {maximumFractionDigits: curve ? 2 : 1})} ${metric === 'power' ? 'W' : 'rpm'}`;
  }
 
  return <section className="cycling-efforts" aria-labelledby="cycling-efforts-title">
@@ -134,6 +134,7 @@ export default function CyclingBestEfforts({stats, first, second, onAnalyzed}: {
     onClick={() => setMetric(option.key)}>{option.label}</button>)}
   </div>
   <p className="comparison-note">Compares the best continuous effort at each duration. Distance and speed use the same recorded window.</p>
+  {curve && durations.length > 0 && <RecentPowerCurve periods={[first, second]} records={[a, b]} durations={durations}/>}
   <div className="effort-coverage">
    {[first, second].map((period, index) => {
     const data = recordings[index];
@@ -155,9 +156,9 @@ export default function CyclingBestEfforts({stats, first, second, onAnalyzed}: {
     <caption>Best {metric} by duration</caption>
     <thead><tr><th scope="col">Time</th><th scope="col">{first.label}</th><th scope="col">{second.label}</th></tr></thead>
     <tbody>{durations.map(seconds => <tr key={seconds}>
-     <th scope="row">{durationLabel(seconds)}</th>
-     <EffortCell record={a[seconds]} width={valueAt(a[seconds], seconds) / max * 100} formatValue={value => format(value, seconds)}/>
-     <EffortCell record={b[seconds]} width={valueAt(b[seconds], seconds) / max * 100} formatValue={value => format(value, seconds)}/>
+     <th scope="row">{effortDuration(seconds)}</th>
+     <EffortCell curve={curve} improved={curve && recordImproved(a[seconds], b[seconds])} record={a[seconds]} width={valueAt(a[seconds], seconds) / max * 100} formatValue={value => format(value, seconds)}/>
+     <EffortCell curve={curve} record={b[seconds]} width={valueAt(b[seconds], seconds) / max * 100} formatValue={value => format(value, seconds)}/>
     </tr>)}</tbody>
    </table>
   </div> : <p>No {metric} efforts available in these periods. Analyze Strava rides or import original FIT activity files.</p>}

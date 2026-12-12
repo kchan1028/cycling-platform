@@ -27,6 +27,7 @@ export type EffortMetric = 'power' | 'cadence' | 'distance';
 export interface BestEffort {
  value: number;
  offset_seconds: number | null;
+ ride_id?: number;
  ride_name: string;
  ride_date: string;
 }
