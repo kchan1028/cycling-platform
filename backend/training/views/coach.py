@@ -128,9 +128,12 @@ def athlete_labels(coach):
     name, the name with the athlete's login email (#id if there is none). Pending
     invitations stay name-only: nothing more is shared before an athlete accepts."""
     athletes = list(Athlete.objects.filter(coaches__coach=coach, coaches__status='active').select_related('user'))
-    shared = Counter(a.name.strip().casefold() for a in athletes)
-    return {a.id: a.name if shared[a.name.strip().casefold()] == 1 else f"{a.name} ({a.user.email or f'#{a.id}'})"
-            for a in athletes}
+    key = lambda text: ' '.join(text.split()).casefold()
+    shared = Counter(key(a.name) for a in athletes)
+    labels = {a.id: a.name if shared[key(a.name)] == 1 else f"{a.name} ({a.user.email or f'#{a.id}'})" for a in athletes}
+    # Still alike (a name equal to another athlete's label): the id settles it.
+    alike = Counter(key(label) for label in labels.values())
+    return {athlete_id: label if alike[key(label)] == 1 else f'{label} #{athlete_id}' for athlete_id, label in labels.items()}
 
 
 def _coached_athlete_or_none(coach, athlete_id):

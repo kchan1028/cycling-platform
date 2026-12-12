@@ -111,3 +111,15 @@ class CoachRosterTests(TestCase):
         Athlete.objects.filter(pk=twin.pk).update(name='Bea')
         self.assertEqual(self.client.get('/api/coach/athletes/').json()[0]['label'], 'Bea')
         self.assertEqual(set(self.client.get('/api/coach/invitations/').json()[0]), {'id', 'athlete_id', 'name'})
+
+    def test_labels_stay_distinct_when_a_name_equals_another_label(self):
+        User = get_user_model()
+        make = lambda username, email, name: Athlete.objects.create(
+            user=User.objects.create_user(username, email=email, password='pw-12345678'), name=name)
+        a = make('x1', 'sam@example.com', 'Sam')
+        b = make('x2', '', 'Sam')                                                   # labelled "Sam (#id)"
+        c = make('x3', '', 'Sam (sam@example.com)')                                 # a name equal to a's label
+        for athlete in (a, b, c):
+            CoachAthlete.objects.create(coach=self.coach, athlete=athlete, status='active')
+        labels = [row['label'] for row in self.client.get('/api/coach/athletes/').json()]
+        self.assertEqual(len({' '.join(l.split()).casefold() for l in labels}), len(labels), labels)
