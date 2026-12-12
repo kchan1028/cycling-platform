@@ -291,6 +291,20 @@ def _long_stays_longest(plan, roles, long_day, long_minutes, longest):
     return plan
 
 
+def _small_week_keeps_long_ride(roles, allocation, target, state, objective, ctx):
+    """In a week too small for both, the long ride wins: a mid-week hard
+    session that would run longer than it becomes an easy ride instead."""
+    long_day = next((d for d, r in roles.items() if r in ('long', 'long_hard')), None)
+    if long_day is None:
+        return roles, allocation
+    long_minutes = allocation[long_day][1].get('duration_min', 0)
+    too_long = [d for d, r in roles.items() if r == 'hard_mid' and _generated_minutes({d: allocation[d]}, ctx) > long_minutes]
+    if not too_long:
+        return roles, allocation
+    roles = {**roles, **{d: 'endurance' for d in too_long}}
+    return roles, allocate(roles, target, state, objective, ctx)
+
+
 def _seconds(structure):
     from training.services.workout_structure import estimated_seconds
     return estimated_seconds(structure) or 0
@@ -578,6 +592,7 @@ def build_plan(state, prefs=None, fixed=None, fixed_hard=None, fixed_titles=None
     roles = {d: 'rest' for d in range(7)} if no_rides else layout(state, objective, ride_prefs, target)
     roles = _ease_around(roles, fixed_hard, OBJECTIVES[objective][1], hard_count)
     allocation = allocate(roles, target, state, objective, ctx)
+    roles, allocation = _small_week_keeps_long_ride(roles, allocation, target, state, objective, ctx)
     planned_total = _generated_minutes(allocation, ctx)
     # Generated minutes allowed: with the rider's own rides, what they left of
     # the target plus a little tolerance; never past the hours the rider gave

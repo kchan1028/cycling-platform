@@ -134,6 +134,16 @@ class HoursAndLongDayTests(TestCase):
         loose = planner.build_plan(build_state(steady(), STALE, WEEK, {}), {'hours': 30}, fixed={0: 60})
         self.assertEqual([(s.day, s.duration_minutes) for s in loose.sessions], [(s.day, s.duration_minutes) for s in free.sessions])
 
+    def test_small_week_trades_the_hard_session_for_the_long_ride(self):
+        # 2.5 hours: the long ride's share (60 min) would be shorter than the threshold session.
+        week = plan(ride_days=[2, 6], long_day=6, hours=2.5)
+        rides = {s.day.weekday(): (s.session_type, s.duration_minutes) for s in week.sessions
+                 if s.session_type not in ('strength', 'rest')}
+        self.assertEqual(rides[2][0], 'endurance', rides)
+        self.assertGreaterEqual(rides[6][1], rides[2][1], rides)
+        # A bigger week keeps its hard session.
+        self.assertIn('threshold', {s.session_type for s in plan(ride_days=[2, 6], long_day=6).sessions})
+
     def test_monday_long_day_waits_after_a_hard_sunday(self):
         # Sunday's only ride is long and hard.
         acts = [a for a in steady() if a.day != d(-1)] + [ride(d(-1), 180, relative_effort=220, avg_hr=168, avg_watts=250)]
