@@ -112,7 +112,8 @@ class CoachRosterTests(TestCase):
         self.assertEqual(calendar['label'], 'Ann (invited 2 Nov 2026)')
         # A unique name is shown as it is, and a pending invitation never reveals more than the name.
         Athlete.objects.filter(pk=twin.pk).update(name='Bea')
-        self.assertEqual(self.client.get('/api/coach/athletes/').json()[0]['label'], 'Bea')
+        relabelled = {a['id']: a['label'] for a in self.client.get('/api/coach/athletes/').json()}
+        self.assertEqual(relabelled[twin.id], 'Bea')
         self.assertEqual(set(self.client.get('/api/coach/invitations/').json()[0]), {'id', 'athlete_id', 'name'})
 
     def test_labels_stay_distinct_when_a_name_equals_another_label(self):
