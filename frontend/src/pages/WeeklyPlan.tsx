@@ -204,7 +204,12 @@ export default function WeeklyPlan() {
  const generate = async (preferences: PlanPreferences, raceDate?: string) => {
   if (!data) return;
   setBusy(true); setError('');
-  try { setData(await generateTrainingWeek(data.week_start, preferences, raceDate)); setAsking(false); }
+  try {
+   const result = await generateTrainingWeek(data.week_start, preferences, raceDate);
+   // Only if that week is still the one shown (the rider may have moved on).
+   setData(current => current && current.week_start === result.week_start ? result : current);
+   setAsking(false);
+  }
   catch (err) { setError(err.message); }
   finally { setBusy(false); }
  };

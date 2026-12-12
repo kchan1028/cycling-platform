@@ -551,7 +551,8 @@ def build_plan(state, prefs=None, fixed=None, fixed_hard=None, fixed_titles=None
     if prefs.get('hours'):
         # Hours available this week cap the target (they never raise it past
         # what recent riding supports). The rider's own rides count toward it.
-        cap = max(60, int(prefs['hours'] * 60) // 15 * 15)
+        # Exact minutes, so the rider's own rides come off the real limit.
+        cap = max(60, int(prefs['hours'] * 60))
         target = min(target, cap)
     # Only ride placement sees the rider's own ride days as taken; the rider's
     # real preferences still drive strength and everything else.

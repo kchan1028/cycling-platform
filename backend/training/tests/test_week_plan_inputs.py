@@ -70,6 +70,13 @@ class HoursAndLongDayTests(TestCase):
         week = plan([], hours=1, ride_days=[1, 3, 5])
         self.assertLessEqual(sum(s.duration_minutes for s in week.sessions if s.session_type not in ('strength', 'rest')), 60)
 
+    def test_own_rides_come_off_the_exact_hours(self):
+        state = build_state(steady(), STALE, WEEK, {})
+        week = planner.build_plan(state, {'hours': 2.6, 'ride_days': [2, 5]}, fixed={0: 40})
+        generated = sum(s.duration_minutes for s in week.sessions if s.session_type not in ('strength', 'rest'))
+        self.assertGreaterEqual(generated, 60)            # 156 - 40 = 116 minutes left, not 150 - 40
+        self.assertLessEqual(generated, 116)
+
     def test_hours_never_raise_the_target(self):
         self.assertEqual(plan(hours=30).target_minutes, plan().target_minutes)
 
