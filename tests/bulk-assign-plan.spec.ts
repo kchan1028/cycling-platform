@@ -280,7 +280,8 @@ test('previews what a plan adds and replaces, then publishes it to those athlete
   await expect(preview.getByRole('button', {name: 'Publishing…'})).toBeDisabled();
   await expect(previewButton).toBeDisabled();
   await expect(roster.getByRole('article', {name: 'Ann'})).toContainText('Nothing scheduled this week.');
-  expect(state.publishes.map(call => call.body)).toEqual([{
+  // Waits for the route handler to record the POST before checking its body.
+  await expect.poll(() => state.publishes.map(call => call.body)).toEqual([{
    group_key: 'base', week_start: WEEK, athlete_ids: [11, 12], preview_token: 'tok-1', replace_edited_ids: [44],
   }]);
   releasePublish();
