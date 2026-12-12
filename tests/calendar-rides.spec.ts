@@ -158,6 +158,7 @@ async function stubApi(page: Page, activities: unknown[], workouts: unknown[]) {
    : url.includes('/dashboard/') ? dashboard
    : url.includes('/training-plans/') || url.includes('/workout-templates/') ? []
    : url.includes('/strava/status/') ? {connected: false}
+   : url.includes('/account/timezones/') ? ['UTC', 'America/Los_Angeles']
    : {};
   await route.fulfill({status: 200, contentType: 'application/json', body: JSON.stringify(body)});
  });
