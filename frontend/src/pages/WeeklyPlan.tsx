@@ -204,6 +204,10 @@ export default function WeeklyPlan() {
   return () => { current = false; };
  }, [start]);
 
+ // Session edits can finish after the rider moves to another week: apply only to their own week.
+ const applyWeek = (result: TrainingWeekResponse) =>
+  setData(current => current && current.week_start === result.week_start ? result : current);
+
  const generate = async (preferences: PlanPreferences, raceDate?: string) => {
   if (!data) return;
   setBusy(true); setError('');
@@ -211,7 +215,7 @@ export default function WeeklyPlan() {
    const result = await generateTrainingWeek(data.week_start, preferences, raceDate);
    // Week navigation is off while this runs (the race date it saves is the
    // profile's, which another week would load); still, apply it only to its week.
-   setData(current => current && current.week_start === result.week_start ? result : current);
+   applyWeek(result);
    setAsking(false);
   }
   catch (err) { setError(err.message); }
@@ -252,7 +256,7 @@ export default function WeeklyPlan() {
      {[...new Set(data.scheduled.map(s => s.date))].map(date => (
       <article key={date} className="wk-day" aria-label={shortDate(date)}>
        <div><div className="wk-day-name">{new Date(date + 'T12:00:00').toLocaleDateString(undefined, {weekday: 'short'})}</div><div className="wk-day-date">{shortDate(date)}</div></div>
-       <div>{data.scheduled.filter(s => s.date === date).map(s => <SessionCard key={s.id} session={s} days={[]} onChange={setData}/>)}</div>
+       <div>{data.scheduled.filter(s => s.date === date).map(s => <SessionCard key={s.id} session={s} days={[]} onChange={applyWeek}/>)}</div>
       </article>
      ))}
     </section>
@@ -275,7 +279,7 @@ export default function WeeklyPlan() {
          <div><div className="wk-day-name">{day.weekday}</div><div className="wk-day-date">{shortDate(day.date)}{day.date === todayKey ? ' · today' : ''}</div></div>
          <div>
           {day.sessions.length === 0 && <p className="wk-line">Nothing planned</p>}
-          {day.sessions.map(s => <SessionCard key={s.id} session={s} days={week.days} onChange={setData}/>)}
+          {day.sessions.map(s => <SessionCard key={s.id} session={s} days={week.days} onChange={applyWeek}/>)}
          </div>
         </article>
        ))}

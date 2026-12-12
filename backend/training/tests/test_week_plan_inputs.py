@@ -228,3 +228,10 @@ class RaceDateApiTests(TestCase):
         later = self.client.get('/api/training-week/', {'start': (WEEK + timedelta(days=14)).isoformat()}).json()
         self.assertEqual((later['preferences']['focus'], later['preferences']['hours']), ('auto', None))
         self.assertEqual((later['preferences']['rest_days'], later['preferences']['strength_per_week']), ([2], 1))
+
+    def test_generate_without_inputs_uses_the_weeks_defaults(self):
+        self.client.post('/api/training-week/generate/', {'start': WEEK.isoformat(), 'preferences': {'focus': 'build', 'hours': 5}},
+                         content_type='application/json')
+        later = (WEEK + timedelta(days=14)).isoformat()
+        week = self.client.post('/api/training-week/generate/', {'start': later}, content_type='application/json').json()['week']
+        self.assertEqual((week['analysis']['preferences']['focus'], week['analysis']['preferences']['hours']), ('auto', None))

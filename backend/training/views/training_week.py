@@ -135,6 +135,9 @@ def generate_training_week(request):
             # The same target race as the profile's, so the season blocks follow it.
             athlete.a_race_date = race_date
             athlete.save(update_fields=['a_race_date'])
+        if prefs is None:
+            # The same inputs the form showed for this week (one-week ones reset).
+            prefs = _week_preferences(athlete, athlete.training_weeks.filter(week_start=start).first())
         generate(athlete, start, prefs)
     return _response(athlete, start)
 
