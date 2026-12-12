@@ -237,6 +237,33 @@ class WahooTests(TestCase):
         platform = next(p for p in info['platforms'] if p['key'] == 'wahoo')
         self.assertEqual((platform['scheduled_date'], platform['out_of_date']), ('2026-12-14', True))
 
+    def wahoo_status(self):
+        info = self.client.get(f'/api/workouts/{self.workout.id}/device/').json()
+        panel = next(p for p in info['platforms'] if p['key'] == 'wahoo')['out_of_date']
+        listed = self.client.get(f'/api/workouts/{self.workout.id}/').json()['device_status']['wahoo']
+        return panel, listed
+
+    def test_an_edit_after_sending_shows_the_wahoo_copy_out_of_date_until_resent(self):
+        self.connect_athlete()
+        self.assertEqual(self.wahoo_status(), (False, None))                          # never sent
+        with self.fake_wahoo():
+            self.client.post(f'/api/workouts/{self.workout.id}/wahoo/')
+        self.assertEqual(self.wahoo_status(), (False, 'sent'))
+        self.client.patch(f'/api/workouts/{self.workout.id}/', {'duration_minutes': 45}, content_type='application/json')
+        self.assertEqual(self.wahoo_status(), (True, 'out_of_date'))                  # steps the device has are stale
+        with self.fake_wahoo():
+            self.client.post(f'/api/workouts/{self.workout.id}/wahoo/')
+        self.assertEqual(self.wahoo_status(), (False, 'sent'))
+        self.client.patch(f'/api/workouts/{self.workout.id}/', {'status': 'completed'}, content_type='application/json')
+        self.assertEqual(self.wahoo_status(), (False, 'sent'))                        # completing it changes nothing on the device
+
+    def test_copies_sent_before_snapshots_only_flag_a_move(self):
+        Workout.objects.filter(pk=self.workout.pk).update(wahoo_plan_id='31', wahoo_workout_id='41',
+                                                          wahoo_scheduled_date=date(2026, 12, 14), name='Renamed')
+        self.assertEqual(self.wahoo_status(), (False, 'sent'))
+        Workout.objects.filter(pk=self.workout.pk).update(scheduled_date=date(2026, 12, 15))
+        self.assertEqual(self.wahoo_status(), (True, 'out_of_date'))
+
     def test_device_info_offers_wahoo_only_when_configured(self):
         keys = [p['key'] for p in self.client.get(f'/api/workouts/{self.workout.id}/device/').json()['platforms']]
         self.assertIn('wahoo', keys)

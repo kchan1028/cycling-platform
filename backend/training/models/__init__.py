@@ -171,6 +171,9 @@ class Workout(models.Model):
     wahoo_workout_id=models.CharField(max_length=64,blank=True,default='')
     # The date that copy is scheduled for on Wahoo (it doesn't follow later moves here).
     wahoo_scheduled_date=models.DateField(null=True,blank=True)
+    # The workout as it was sent to Wahoo (the fields a device shows), so a later
+    # edit shows the Wahoo copy as out of date. Empty for copies sent before this.
+    wahoo_sent_snapshot=models.JSONField(null=True,blank=True)
     # Set when a coach assigned this workout; the snapshot (date, name,
     # duration, structure) is taken at publish, so the roster can show when
     # the athlete changed it.
