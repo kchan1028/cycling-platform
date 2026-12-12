@@ -2,6 +2,7 @@
 # To add a pair: put "// @covers <source glob>" at the top of the spec,
 # or add it under test_map in AGENTS.md.
 backend/training/services/strava.py=tests/calendar-rides.spec.ts
+backend/training/services/strava.py=tests/strava-elevation.spec.ts
 backend/training/services/wahoo.py=tests/calendar-rides.spec.ts
 backend/training/urls.py=tests/coach-plan-assignment.spec.ts
 backend/training/views/__init__.py=tests/coach-plan-assignment.spec.ts
