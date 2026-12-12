@@ -2406,3 +2406,45 @@ test('shows the ride in miles with coach notes and leaves a distance step unzoom
  await expect(scrubber).toHaveAttribute('max', '40');
  await expect(intervals.getByText('240 W', {exact: true})).toBeVisible();
 });
+
+test('filters cycling distance, indoor and outdoor rides, and races together', async ({page}) => {
+ const ride = {started_at: FIXED_NOW.toISOString(), duration_seconds: 3600, source: 'strava', training_load: 30};
+ await stubApi(page, [
+  {...ride, id: 91, name: 'Virtual race', sport_type: 'VirtualRide', distance_km: 16.09344, is_race: true},
+  {...ride, id: 92, name: 'Outdoor race', sport_type: 'GravelRide', distance_km: 32.18688, is_race: true},
+  {...ride, id: 93, name: 'Trainer ride', sport_type: 'Ride', distance_km: 16.09344, is_indoor: true},
+  {...ride, id: 94, name: 'Morning run', sport_type: 'Run', distance_km: 16.09344, is_race: true},
+  {...ride, id: 95, name: 'No distance', sport_type: 'Ride', distance_km: null},
+ ], []);
+ await page.route('http://localhost:8000/api/dashboard/', route => route.fulfill({
+  json: {...dashboard, athlete: {...dashboard.athlete, distance_unit: 'mi'}},
+ }));
+ await page.setViewportSize({width: 320, height: 800});
+ await page.goto(baseURL + '/activities');
+ const setting = page.getByRole('combobox', {name: 'Ride setting'});
+ const min = page.getByRole('spinbutton', {name: 'Minimum distance (mi)'});
+ const max = page.getByRole('spinbutton', {name: 'Maximum distance (mi)'});
+ const races = page.getByRole('checkbox', {name: 'Races only'});
+ await setting.selectOption('indoor');
+ await expect(page.getByRole('heading', {name: 'Activities (2)'})).toBeVisible();
+ await races.check();
+ await min.fill('10');
+ await max.fill('10');
+ await expect(page.getByRole('button', {name: 'View ride details: Virtual race'})).toBeVisible();
+ await expect(summaryValue(page, 'Total Rides')).toHaveText('1');
+
+ await setting.selectOption('outdoor');
+ await expect(page.getByText('No activities match these filters.')).toBeVisible();
+ await max.fill('20');
+ await expect(page.getByRole('button', {name: 'View ride details: Outdoor race'})).toBeVisible();
+ await expect(summaryValue(page, 'Total Load')).toHaveText('30 TSS');
+
+ await max.fill('9');
+ await expect(min).toHaveAttribute('aria-invalid', 'true');
+ await page.getByRole('button', {name: 'Clear filters'}).click();
+ await expect(page.getByRole('heading', {name: 'Activities (5)'})).toBeVisible();
+ await expect(races).not.toBeChecked();
+ await expect(min).toHaveValue('');
+ const filters = page.getByRole('group', {name: 'Ride filters'});
+ expect((await filters.boundingBox())!.width).toBeLessThanOrEqual(320);
+});
