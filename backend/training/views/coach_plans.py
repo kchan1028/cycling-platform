@@ -42,6 +42,8 @@ def _parse(request, coach):
         week_start + timedelta(days=max(item.day_offset for item in items))
     except (TypeError, ValueError, OverflowError):
         return None, Response({'detail': 'week_start must be an ISO date (YYYY-MM-DD).'}, status=400)
+    if week_start.weekday() != 0:
+        return None, Response({'detail': 'week_start must be a Monday.'}, status=400)
     ids = data.get('athlete_ids')
     if not _id_list(ids) or not ids:
         return None, Response({'detail': 'Choose at least one athlete.'}, status=400)

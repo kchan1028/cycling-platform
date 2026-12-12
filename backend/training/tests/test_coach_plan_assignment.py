@@ -162,6 +162,7 @@ class PlanAssignmentTests(TestCase):
         self.assertEqual(self.post('', group_key='nope').status_code, 404)
         self.assertEqual(self.post('', week_start='9999-12-31').status_code, 400)
         self.assertEqual(self.post('', week_start='soon').status_code, 400)
+        self.assertEqual(self.post('preview/', week_start='2026-12-15').status_code, 400)   # a Tuesday
         self.assertEqual(self.post('', athlete_ids=[]).status_code, 400)
         self.assertEqual(self.post('', athlete_ids=[True]).status_code, 400)
         self.assertEqual(self.post('', replace_edited_ids='all').status_code, 400)
