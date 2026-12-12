@@ -1,4 +1,4 @@
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from math import isfinite
 
 import requests
@@ -229,10 +229,11 @@ class StravaHistoryError(ValueError):
         self.status_code = status_code
 
 
-def import_history_page(athlete, before):
-    """Imports the newest page of activities that started before `before` (epoch
-    seconds). The caller moves `before` back to the page's oldest start, so a
-    ride deleted on Strava mid-import can't shift an unread ride out of reach."""
+def fetch_history_page(athlete, before, page=1):
+    """Fetches a page of activities that started before `before` (epoch seconds),
+    newest first. The caller moves `before` back to the page's oldest start, so a
+    ride deleted on Strava mid-import can't shift an unread ride out of reach.
+    Returns the activities and their start times; nothing is saved here."""
     if athlete.strava_access_token == 'mock_access_token_abc123':
         raise StravaHistoryError('Connect a Strava account to import its history.', 409)
     try:
@@ -244,7 +245,7 @@ def import_history_page(athlete, before):
     try:
         response = requests.get(
             'https://www.strava.com/api/v3/athlete/activities',
-            params={'per_page': HISTORY_PAGE_SIZE, 'page': 1, 'before': before},
+            params={'per_page': HISTORY_PAGE_SIZE, 'page': page, 'before': before},
             headers={'Authorization': f'Bearer {token}'},
             timeout=15,
         )
@@ -271,15 +272,27 @@ def import_history_page(athlete, before):
             starts[item['id']] = int(started.timestamp())
     if activities and not starts:
         raise StravaHistoryError('Strava returned activities without start times. Resume to retry this page.', 502)
+    return activities, starts
+
+
+def save_history_page(athlete, activities):
+    """Saves fetched history. Call it inside the transaction that records progress."""
     result = _save_synced_activities(athlete, activities)
     if result['status'] == 'error':
         raise StravaHistoryError(result['message'], 409)
-    return {**result, 'starts': starts}
+    return result
 
 
-def _similar_duration(first, second):
-    # Starts within two minutes alone could be two short rides; the length must agree too.
-    return abs(first - second) <= max(300, 0.1 * max(first, second))
+def _same_recording(fit_ride, started_at, duration, distance_km):
+    """An uploaded FIT ride and a Strava activity from the same recording start
+    together and agree on length; a nearby start alone could be a second ride."""
+    if abs(fit_ride.started_at - started_at) > timedelta(seconds=60):
+        return False
+    if abs(fit_ride.duration_seconds - duration) > max(60, 0.05 * max(fit_ride.duration_seconds, duration)):
+        return False
+    if fit_ride.distance_km and distance_km:
+        return abs(fit_ride.distance_km - distance_km) <= max(0.2, 0.05 * max(fit_ride.distance_km, distance_km))
+    return True
 
 
 @transaction.atomic
@@ -320,7 +333,7 @@ def _save_synced_activities(athlete, activities_data):
         fit_copy = None if existing or wahoo_copy else nearby_ride(
             athlete.activities.filter(source='fit', strava_id__isnull=True), started_at, sport_type,
         )
-        if fit_copy and _similar_duration(fit_copy.duration_seconds, duration):
+        if fit_copy and _same_recording(fit_copy, started_at, duration, round((act.get('distance') or 0) / 1000.0, 2)):
             # The same ride was uploaded as a FIT file: keep the upload and remember
             # its Strava id, so it isn't imported twice and Strava analysis still works.
             Activity.objects.filter(pk=fit_copy.pk).update(strava_id=strava_id)

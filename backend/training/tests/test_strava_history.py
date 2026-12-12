@@ -127,6 +127,7 @@ class StravaHistoryTests(TestCase):
             self.assertEqual(self.client.post(self.endpoint).json(), {'done': False, 'scanned': 40, 'imported': 7})
         self.athlete.refresh_from_db()
         self.assertEqual(self.athlete.strava_history['before'], 5)
+        self.assertFalse(self.athlete.activities.exists())  # The stale page saved nothing.
 
     def test_links_an_uploaded_fit_ride_and_keeps_a_different_ride_nearby(self):
         same = self.athlete.activities.create(started_at=START, duration_seconds=3550, source='fit')
@@ -164,3 +165,27 @@ class StravaHistoryTests(TestCase):
         result = self.client.post(f'/api/activities/{ride.pk}/timeline/', {'source': 'strava'})
         self.assertEqual(result.status_code, 200, result.content)
         self.assertEqual(streams.call_args.args[1], 77)
+
+    def test_pages_through_a_second_shared_by_a_whole_page_before_moving_on(self):
+        day = timedelta(days=1)
+        with patch('training.services.strava.requests.get', side_effect=[
+            reply(200, [activity(10), activity(11)]),
+            reply(200, [activity(10), activity(11)]),  # Only rides from that same second.
+            reply(200, [activity(12), activity(13, START - day)]),
+            reply(200, []),
+        ]) as upstream:
+            for _ in range(3):
+                self.assertFalse(self.client.post(self.endpoint).json()['done'])
+            self.assertEqual(self.client.post(self.endpoint).json(), {'done': True, 'scanned': 4, 'imported': 4})
+        params = [(call.kwargs['params']['before'], call.kwargs['params']['page']) for call in upstream.call_args_list]
+        start = int(START.timestamp())
+        self.assertEqual(params[1:], [(start + 1, 1), (start + 1, 2), (start - 86400 + 1, 1)])
+
+    def test_separate_short_rides_close_together_are_not_linked(self):
+        fit = self.athlete.activities.create(started_at=START, duration_seconds=45, source='fit')
+        with patch('training.services.strava.requests.get', side_effect=[
+            reply(200, [activity(10, START + timedelta(seconds=90), moving_time=60, distance=300)]), reply(200, []),
+        ]):
+            self.assertEqual(self.client.post(self.endpoint).json()['imported'], 1)
+        fit.refresh_from_db()
+        self.assertIsNone(fit.strava_id)

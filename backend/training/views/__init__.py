@@ -39,7 +39,8 @@ from training.services.strava import (
     exchange_code_for_token,
     get_activity_streams,
     get_strava_auth_url,
-    import_history_page,
+    fetch_history_page,
+    save_history_page,
     purge_strava_data,
     sync_athlete_activities,
 )
@@ -368,20 +369,21 @@ def _strava_history_checkpoint(athlete):
     return None
 
 
-def _next_history_checkpoint(checkpoint, result):
-    starts = result['starts']
+def _next_history_checkpoint(checkpoint, starts, new):
     seen = set(checkpoint['boundary_ids'])
     oldest = min(starts.values())
-    # Resume one second later so rides sharing the oldest start aren't skipped;
-    # if the whole page shares it, step past it so the import always moves on.
-    before = oldest + 1 if oldest + 1 < checkpoint['before'] else oldest
-    return {
-        **checkpoint,
-        'before': before,
-        'boundary_ids': [ride for ride, start in starts.items() if start == oldest] if before > oldest else [],
+    progress = {
         'scanned': checkpoint['scanned'] + sum(ride not in seen for ride in starts),
-        'imported': checkpoint['imported'] + result['new'],
+        'imported': checkpoint['imported'] + new,
     }
+    if oldest + 1 < checkpoint['before']:
+        # Resume one second after the oldest start so rides sharing it are read again, not skipped.
+        boundary = [ride for ride, start in starts.items() if start == oldest]
+        return {**checkpoint, **progress, 'before': oldest + 1, 'page': 1, 'boundary_ids': boundary}
+    # Every ride on the page shares the last second before the cursor: page through
+    # that second before moving past it.
+    return {**checkpoint, **progress, 'page': checkpoint.get('page', 1) + 1,
+            'boundary_ids': sorted(seen | set(starts))}
 
 
 @api_view(['GET'])
@@ -479,29 +481,30 @@ def strava_history(request):
         return Response(HEALTH_CONSENT_REQUIRED, status=403)
     started_from = _strava_history_checkpoint(athlete)
     checkpoint = started_from or {
-        'strava_id': athlete.strava_athlete_id, 'before': int(time.time()) + 1,
+        'strava_id': athlete.strava_athlete_id, 'before': int(time.time()) + 1, 'page': 1,
         'boundary_ids': [], 'scanned': 0, 'imported': 0,
     }
     try:
-        result = import_history_page(athlete, checkpoint['before'])
+        activities, starts = fetch_history_page(athlete, checkpoint['before'], checkpoint.get('page', 1))
+        # Rides and progress are saved together, so another tab or a disconnect
+        # can't separate a page's rides from the checkpoint that counts them.
+        with transaction.atomic():
+            locked = Athlete.objects.select_for_update().get(pk=athlete.pk)
+            current = _strava_history_checkpoint(locked)
+            if current != started_from:
+                # Another tab moved the import on while this page loaded; its progress stands.
+                progress = current or checkpoint
+                return Response({'done': current is None, 'scanned': progress['scanned'], 'imported': progress['imported']})
+            result = save_history_page(locked, activities)
+            done = not starts
+            if done:
+                checkpoint = {**checkpoint, 'imported': checkpoint['imported'] + result['new']}
+            else:
+                checkpoint = _next_history_checkpoint(checkpoint, starts, result['new'])
+            locked.strava_history = None if done else checkpoint
+            locked.save(update_fields=['strava_history'])
     except StravaHistoryError as exc:
         return Response({'detail': str(exc)}, status=exc.status_code)
-
-    with transaction.atomic():
-        locked = Athlete.objects.select_for_update().get(pk=athlete.pk)
-        current = _strava_history_checkpoint(locked)
-        if current != started_from:
-            # Another tab moved the import on while this page loaded. Its progress
-            # stands; this page's rides were saved idempotently either way.
-            progress = current or checkpoint
-            return Response({'done': current is None, 'scanned': progress['scanned'], 'imported': progress['imported']})
-        done = not result['starts']
-        if done:
-            checkpoint = {**checkpoint, 'imported': checkpoint['imported'] + result['new']}
-        else:
-            checkpoint = _next_history_checkpoint(checkpoint, result)
-        locked.strava_history = None if done else checkpoint
-        locked.save(update_fields=['strava_history'])
 
     return Response({'done': done, 'scanned': checkpoint['scanned'], 'imported': checkpoint['imported']})
 
