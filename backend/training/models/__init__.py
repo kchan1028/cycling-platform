@@ -87,11 +87,14 @@ class Activity(models.Model):
     # Strava sport type (Ride, VirtualRide, Run, WeightTraining, ...). Older
     # rows only ever held rides.
     sport_type=models.CharField(max_length=32,default='Ride')
+    is_indoor = models.BooleanField(null=True, blank=True)
+    is_race = models.BooleanField(default=False)
     elevation_m=models.FloatField(null=True,blank=True)
     max_hr=models.FloatField(null=True,blank=True)
     relative_effort=models.PositiveIntegerField(null=True,blank=True)
     # Best mean power for the durations Strava reported, e.g. {"5min": 276, "20min": 222}.
     power_bests=models.JSONField(null=True,blank=True)
+    best_efforts = models.JSONField(null=True, blank=True)
     description=models.TextField(blank=True,default='')
     # SHA-256 of an uploaded .FIT file, so the same file is never imported twice.
     source_file_sha256=models.CharField(max_length=64,blank=True,default='',db_index=True)

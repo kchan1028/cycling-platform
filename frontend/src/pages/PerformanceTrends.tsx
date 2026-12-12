@@ -7,6 +7,7 @@ import {calendarPeriod, quickPeriods} from '../utils/comparisonPeriods';
 import type {ComparisonPreset} from '../utils/comparisonPeriods';
 import {parseDateKey} from '../utils/calendarDates';
 import {formatDistance, useDistanceUnit} from '../utils/distance';
+import CyclingBestEfforts from '../components/CyclingBestEfforts';
 import CyclingSensorTrends from '../components/CyclingSensorTrends';
 import './performanceTrends.css';
 
@@ -91,7 +92,7 @@ export default function PerformanceTrends({activities}: {activities: Ride[]}) {
  const [first, second] = preset === 'custom'
   ? [calendarPeriod(firstPick, scale), calendarPeriod(secondPick, scale)]
   : quickPeriods(preset, today);
- const {result, retry} = usePerformanceTrends(first, second, rideType);
+ const {result, refresh, retry} = usePerformanceTrends(first, second, rideType);
  const stats = result?.data;
  const extremesKey = `${scale}/${rideType}`;
  const history = extremes?.key === extremesKey ? extremes : undefined;
@@ -180,6 +181,10 @@ export default function PerformanceTrends({activities}: {activities: Ride[]}) {
      ? 'No cycling rides recorded in either period.'
      : `No cycling rides recorded in ${!stats.first.ride_count ? first.label : second.label}.`}
    </p>}
+   {(stats.first.efforts || stats.second.efforts) && (
+    <CyclingBestEfforts key={[first.start, first.end, second.start, second.end, rideType].join('/')}
+     stats={stats} first={first} second={second} onAnalyzed={refresh}/>
+   )}
    <CyclingSensorTrends stats={stats} first={first} second={second} sensor={sensor} onSensorChange={setSensor}/>
    <div className="comparison-table-wrap">
     <table className="comparison-table">

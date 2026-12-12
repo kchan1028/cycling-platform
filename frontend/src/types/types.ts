@@ -116,6 +116,8 @@ export interface Ride {
  avg_cadence: number | null;
  training_load: number;
  sport_type?: string;
+ is_indoor?: boolean | null;
+ is_race?: boolean;
  description?: string;
  elevation_m?: number | null;
  strava_id?: number | null;

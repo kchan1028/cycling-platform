@@ -21,7 +21,10 @@ export async function analyzeRide(rideId: number, workoutId: number, source: 'st
 
 export type TimelineMetric = 'power' | 'heart_rate' | 'cadence' | 'speed' | 'elevation';
 export type TimelineBucket = {average: number; low: number; high: number};
+export type RideRoutePoint = [latitude: number, longitude: number];
+
 export interface RideTimelineData {
+ route?: RideRoutePoint[][];
  elapsed_seconds: number;
  bucket_seconds: number;
  series: Partial<Record<TimelineMetric, (TimelineBucket | null)[]>>;

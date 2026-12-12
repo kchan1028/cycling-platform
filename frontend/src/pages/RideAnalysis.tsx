@@ -5,6 +5,7 @@ import type {Ride} from '../types/types';
 import {getRide, getRideTimeline, type RideTimelineData} from '../api/rideAnalysis';
 import {formatDistance, useDistanceUnit} from '../utils/distance';
 import {elapsedTime} from '../utils/rideFormat';
+import RideRouteMap from '../components/RideRouteMap';
 import RideTimeline, {type TimelineRange} from '../components/RideTimeline';
 import {RideIntervalResults} from '../components/RideIntervalAnalysis';
 import '../components/rideDetails.css';
@@ -110,14 +111,17 @@ function RideAnalysisPage({rideId, fromCalendar}: {rideId: string; fromCalendar:
     </dl>
    </section>
 
+   {recording && <RideRouteMap segments={recording.data.route ?? []}/>}
    <section className="ride-analysis-panel" aria-labelledby="ride-timeline-title">
     <h2 id="ride-timeline-title" ref={timelineHeading} tabIndex={-1}>Ride timeline</h2>
     {pending && <p role="status">Loading ride samples…</p>}
     {timelineError && <p className="ride-analysis-error" role="alert">{timelineError}</p>}
-    {recording && <RideTimeline key={recording.source} data={recording.data} range={range} setRange={setRange}/>}
+    {recording && (Object.keys(recording.data.series).length
+     ? <RideTimeline key={recording.source} data={recording.data} range={range} setRange={setRange}/>
+     : <p>No sensor samples were recorded for the timeline.</p>)}
     {!recording && !pending && fromStrava && <button type="button" className="outline" onClick={() => void loadTimeline('strava')}>Load Strava timeline</button>}
     <details className="ride-timeline-fit" open={!fromStrava && !recording}>
-     <summary>Load timeline from a FIT file</summary>
+     <summary>Load route and timeline from a FIT file</summary>
      <form onSubmit={event => {event.preventDefault(); if (file) void loadTimeline(file);}}>
       <label htmlFor="ride-timeline-fit">Original FIT recording</label>
       <input id="ride-timeline-fit" type="file" accept=".fit" disabled={pending}

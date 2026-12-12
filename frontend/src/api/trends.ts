@@ -22,8 +22,26 @@ export interface SensorTrend extends SensorAverage {
  buckets: SensorAverage[];
 }
 
+export type EffortMetric = 'power' | 'cadence' | 'distance';
+
+export interface BestEffort {
+ value: number;
+ offset_seconds: number | null;
+ ride_name: string;
+ ride_date: string;
+}
+
+export interface PeriodEfforts {
+ records: Record<EffortMetric, Record<string, BestEffort>>;
+ analyzed: number;
+ pending: number;
+ denied?: number;
+ next_ride_ids: number[];
+}
+
 export interface CyclingPeriodStats {
  sensors?: Record<CyclingSensor, SensorTrend>;
+ efforts?: PeriodEfforts;
  days: number;
  ride_count: number;
  total_distance_km: number;
@@ -54,4 +72,9 @@ export function getCyclingComparison(first: Pick<ComparisonPeriod, 'start' | 'en
 export function getCyclingExtremes(scale: 'month' | 'year', rideType: CyclingRideType, signal: AbortSignal): Promise<{periods: {first: PeriodSelection; second: PeriodSelection} | null}> {
  const query = new URLSearchParams({scale, ride_type: rideType, timezone: Intl.DateTimeFormat().resolvedOptions().timeZone});
  return apiFetch(API_BASE + '/performance/trends/extremes/?' + query, {signal}).then(response => response.json());
+}
+
+
+export function analyzeStravaEfforts(rideId: number, signal: AbortSignal): Promise<{has_efforts: boolean; unavailable: boolean; denied: boolean}> {
+ return apiFetch(API_BASE + `/activities/${rideId}/best-efforts/`, {method: 'POST', signal}).then(response => response.json());
 }
