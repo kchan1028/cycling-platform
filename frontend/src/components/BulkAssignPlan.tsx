@@ -49,21 +49,29 @@ export default function BulkAssignPlan({athletes, groups, onPublished}: {
  // Any change to the choices makes the preview out of date.
  const change = (apply: () => void) => { selection.current += 1; apply(); setPreview(null); setReplaceEdited([]); setError(''); };
 
- const loadPreview = async () => {
-  const asked = selection.current;
+ // True while the choices are still the ones a request was made for.
+ const current = (asked: number) => asked === selection.current;
+
+ // Applies the preview only if the choices it was asked for are still current.
+ const loadPreview = async (asked: number) => {
   const result = await previewPlanAssignment(assignment);
-  if (asked !== selection.current) return;
+  if (!current(asked)) return false;
   setPreview(result);
   setReplaceEdited([]);
+  return true;
  };
 
  const runPreview = async () => {
+  const asked = selection.current;
   setBusy(true); setError('');
-  try { await loadPreview(); } catch (err) { setError(err.message); setPreview(null); } finally { setBusy(false); }
+  try { await loadPreview(asked); }
+  catch (err) { if (current(asked)) { setError(err.message); setPreview(null); } }
+  finally { setBusy(false); }
  };
 
  const publish = async () => {
   if (!preview) return;
+  const asked = selection.current;
   setBusy(true); setError('');
   try {
    const result = await publishPlanAssignment(assignment, preview.preview_token, replaceEdited);
@@ -73,12 +81,12 @@ export default function BulkAssignPlan({athletes, groups, onPublished}: {
    onPublished(`Published ${result.plan.name} to ${people}, starting ${shortDate(result.start)}.${wahoo}`);
    setPreview(null); setReplaceEdited([]); setChosen([]);
   } catch (err) {
+   if (!current(asked)) return;                 // the coach changed the choices meanwhile
    if (err.status !== 409) { setError(err.message); return; }
    // A calendar or the plan changed after the preview: show the current one instead.
    try {
-    await loadPreview();
-    setError('Something changed since the preview. This is the updated preview; check it and publish again.');
-   } catch (again) { setError(again.message); setPreview(null); }
+    if (await loadPreview(asked)) setError('Something changed since the preview. This is the updated preview; check it and publish again.');
+   } catch (again) { if (current(asked)) { setError(again.message); setPreview(null); } }
   } finally {
    setBusy(false);
   }
