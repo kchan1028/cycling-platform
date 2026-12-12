@@ -66,6 +66,10 @@ class HoursAndLongDayTests(TestCase):
         rides = sum(s.duration_minutes for s in week.sessions if s.session_type not in ('strength', 'rest'))
         self.assertLessEqual(rides, 60)
 
+    def test_hours_hold_when_they_match_the_target(self):
+        week = plan([], hours=1, ride_days=[1, 3, 5])
+        self.assertLessEqual(sum(s.duration_minutes for s in week.sessions if s.session_type not in ('strength', 'rest')), 60)
+
     def test_hours_never_raise_the_target(self):
         self.assertEqual(plan(hours=30).target_minutes, plan().target_minutes)
 

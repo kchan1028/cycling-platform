@@ -211,6 +211,8 @@ export default function WeeklyPlan() {
 
  if (!data) return error ? <p role="alert" style={{color:'#ff9090'}}>{error}</p> : <p role="status">Loading this week…</p>;
  const week = data.week;
+ // While another week loads, the page still shows the last one: don't plan it.
+ const loading = start !== undefined && data.week_start !== start;
  const today = new Date();
  const todayKey = `${today.getFullYear()}-${String(today.getMonth() + 1).padStart(2, '0')}-${String(today.getDate()).padStart(2, '0')}`;
 
@@ -226,14 +228,14 @@ export default function WeeklyPlan() {
      <button type="button" className="outline" aria-label="Previous week" onClick={() => setStart(shiftWeek(data.week_start, -1))}><ChevronLeft size={16}/></button>
      <button type="button" className="outline" aria-label="Next week" onClick={() => setStart(shiftWeek(data.week_start, 1))}><ChevronRight size={16}/></button>
      {data.has_activities && (
-      <button type="button" className={week ? 'outline' : undefined} disabled={busy || asking} aria-expanded={asking} onClick={() => setAsking(true)}>
+      <button type="button" className={week ? 'outline' : undefined} disabled={busy || asking || loading} aria-expanded={asking} onClick={() => setAsking(true)}>
        <RefreshCw size={16} className={busy ? 'spin' : undefined}/> {week ? 'Rebuild' : 'Generate this week'}
       </button>
      )}
     </div>
    </header>
    {error && <p role="alert" style={{color:'#ff9090'}}>{error}</p>}
-   {asking && <PlanInputs key={data.week_start} data={data} busy={busy} onSubmit={generate} onCancel={() => setAsking(false)}/>}
+   {asking && !loading && <PlanInputs key={data.week_start} data={data} busy={busy} onSubmit={generate} onCancel={() => setAsking(false)}/>}
    {!week && data.scheduled.length > 0 && (
     <section className="wk-box" style={{marginTop:'24px'}}>
      <h2>Already on your calendar</h2>

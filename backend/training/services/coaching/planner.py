@@ -547,12 +547,11 @@ def build_plan(state, prefs=None, fixed=None, fixed_hard=None, fixed_titles=None
     objective, reason = choose_objective(state, prefs.get('focus'))
     label = OBJECTIVES[objective][0]
     target = target_minutes(state, objective)
-    hours_bind = False
+    cap = None
     if prefs.get('hours'):
         # Hours available this week cap the target (they never raise it past
         # what recent riding supports). The rider's own rides count toward it.
         cap = max(60, int(prefs['hours'] * 60) // 15 * 15)
-        hours_bind = cap < target
         target = min(target, cap)
     # Only ride placement sees the rider's own ride days as taken; the rider's
     # real preferences still drive strength and everything else.
@@ -578,14 +577,18 @@ def build_plan(state, prefs=None, fixed=None, fixed_hard=None, fixed_titles=None
     roles = _ease_around(roles, fixed_hard, OBJECTIVES[objective][1], hard_count)
     allocation = allocate(roles, target, state, objective, ctx)
     planned_total = _generated_minutes(allocation, ctx)
-    if fixed or hours_bind:
+    # Generated minutes allowed: the target with a little tolerance, but never
+    # past the hours the rider gave (less their own rides).
+    budget = target + BUDGET_TOLERANCE
+    if cap is not None:
+        budget = min(budget, max(0, cap - sum(fixed.values())))
+    if fixed or planned_total > budget:
         # Hard sessions have a fixed length and every ride has a minimum, so what
         # was generated can still run past what the rider's own rides left or
         # the hours they have. Drop the easiest generated rides (then hard ones)
-        # until it fits. Hours the rider gave are a hard limit.
-        tolerance = 0 if hours_bind else BUDGET_TOLERANCE
+        # until it fits.
         dropped = []
-        while planned_total > target + tolerance:
+        while planned_total > budget:
             ride_days = [d for d, r in roles.items() if r != 'rest']
             if not ride_days:
                 break
@@ -600,7 +603,7 @@ def build_plan(state, prefs=None, fixed=None, fixed_hard=None, fixed_titles=None
         for day, role in reversed(dropped[:-1]):
             trial = {**roles, day: role}
             trial_allocation = allocate(trial, target, state, objective, ctx)
-            if _generated_minutes(trial_allocation, ctx) <= target + tolerance:
+            if _generated_minutes(trial_allocation, ctx) <= budget:
                 roles, allocation = trial, trial_allocation
                 planned_total = _generated_minutes(allocation, ctx)
     days = {d: state.as_of + timedelta(days=d) for d in range(7)}
