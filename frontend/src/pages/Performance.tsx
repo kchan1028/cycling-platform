@@ -152,7 +152,7 @@ export default function Performance({perfData, onEditProfile}: {
     <section style={{background:'#121823', border:'1px solid #202837', borderRadius:'17px', padding:'25px'}}>
      <span className="kicker">Aerobic Efficiency</span>
      <h3 style={{margin:'4px 0 16px', fontSize:'22px'}}>5. HR vs Power (Efficiency Factor)</h3>
-     {perfData.hr_vs_power.efficiency_factor === null ? <MissingData>Needs rides that recorded both power and heart rate.</MissingData> :
+     {perfData.hr_vs_power.efficiency_factor === null ? <MissingData>Needs rides with both normalized power and heart rate.</MissingData> :
      <div style={{display:'flex', justifyContent:'space-between', alignItems:'center', background:'#171e2c', padding:'16px', borderRadius:'12px', border:'1px solid #252e3e', marginBottom:'12px'}}>
       <div>
        <span style={{color:'#828d9d', fontSize:'12px', display:'block'}}>Efficiency Factor (EF = NP / HR), {perfData.hr_vs_power.rides} rides</span>

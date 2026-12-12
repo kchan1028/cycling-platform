@@ -44,6 +44,7 @@ class PerformanceMetricsTests(TestCase):
         self.ride(10, 'Long ride', best_efforts=efforts(s5=850, s1200=320, s3600=280))
         self.ride(200, 'Old race', best_efforts=efforts(s5=1200))
         self.ride(5, 'Commute')  # no saved efforts
+        self.ride(-30, 'Wrong clock', best_efforts=efforts(s5=2000))  # dated in the future
 
         data = self.metrics()
         curve = {point['duration']: point for point in data['power_curve']}
@@ -55,8 +56,8 @@ class PerformanceMetricsTests(TestCase):
 
         # All-time peaks include the older race; FTP multiples never appear.
         peaks = {peak['title']: peak for peak in data['peak_performances']}
-        self.assertEqual(peaks['Peak 5s Sprint']['value'], '1200 W')
-        self.assertIn('Old race', peaks['Peak 5s Sprint']['detail'])
+        self.assertEqual(peaks['Peak 5s Sprint']['value'], '2000 W')
+        self.assertIn('Wrong clock', peaks['Peak 5s Sprint']['detail'])
         self.assertNotIn(f'{int(300 * 3.8)} W', [peak['value'] for peak in data['peak_performances']])
 
     def test_efficiency_factor_only_uses_rides_with_power_and_heart_rate(self):

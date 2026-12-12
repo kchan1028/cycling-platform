@@ -44,7 +44,7 @@ def power_profile(athlete, now):
     recent_rides = recent_with_power = 0
     rides = cycling_rides(athlete, 'all').values_list('name', 'started_at', 'best_efforts')
     for name, started, efforts in rides.iterator():
-        recent = started >= since
+        recent = since <= started <= now
         recent_rides += recent
         if not isinstance(efforts, dict) or not efforts.get('power'):
             continue
