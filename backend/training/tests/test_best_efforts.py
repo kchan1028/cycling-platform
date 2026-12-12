@@ -94,35 +94,63 @@ class BestEffortApiTests(TestCase):
                 self.assertEqual(efforts['next_ride_ids'], [older.pk])
                 self.assertEqual(efforts['analyzed'], analyzed)  # A removed ride was never analyzed.
 
+    OLD_EFFORTS = {'power': {'5': {'value': 640, 'offset_seconds': 0}, '600': {'value': 280, 'offset_seconds': 0}},
+                   'cadence': {'5': {'value': 110, 'offset_seconds': 0}}}
+
+    def saved(self):
+        self.ride.refresh_from_db()
+        return self.ride.best_efforts
+
     @patch('training.views.get_activity_streams')
-    def test_efforts_saved_before_durability_are_replaced_only_by_a_successful_analysis(self, streams):
-        old = {'power': {'5': {'value': 640, 'offset_seconds': 0}}}
-        Activity.objects.filter(pk=self.ride.pk).update(best_efforts=old)
+    def test_efforts_saved_before_durability_are_merged_with_a_new_analysis(self, streams):
+        Activity.objects.filter(pk=self.ride.pk).update(best_efforts=self.OLD_EFFORTS)
         efforts = self.compare()['first']['efforts']
         self.assertEqual((efforts['analyzed'], efforts['next_ride_ids']), (1, [self.ride.pk]))
         self.assertEqual(efforts['records']['power']['5']['value'], 640)  # still counts while queued
 
-        for failure in (StravaStreamError('Ride was removed', 422, unavailable=True),
-                        StravaStreamError('No access', 422, denied=True), StravaStreamError('Rate limited', 429)):
+        for failure in (StravaStreamError('No access', 422, denied=True), StravaStreamError('Rate limited', 429)):
             with self.subTest(failure=str(failure)):
                 streams.side_effect = failure
                 self.assertTrue(self.client.post(self.url).json()['has_efforts'])
-                self.ride.refresh_from_db()
-                self.assertEqual(self.ride.best_efforts, old)
+                self.assertEqual(self.saved(), self.OLD_EFFORTS)
+                self.assertEqual(self.compare()['first']['efforts']['next_ride_ids'], [self.ride.pk])
 
+        # A shorter, watts-only response keeps the longer and cadence records and adds durability.
         streams.side_effect = None
-        streams.return_value = {'time': {'data': [0, 5]}}  # no power samples
-        self.client.post(self.url)
-        self.ride.refresh_from_db()
-        self.assertEqual(self.ride.best_efforts, old)
-
-        streams.return_value = {key: {'data': data} for key, data in {
-            'time': [0, 5, 10], 'watts': [300, 310, 320], 'cadence': [90, 90, 90], 'distance': [0, 40, 80],
-        }.items()}
+        streams.return_value = {'time': {'data': [0, 5, 10]}, 'watts': {'data': [700, 300, 300]}}
         self.assertTrue(self.client.post(self.url).json()['has_efforts'])
-        self.ride.refresh_from_db()
-        self.assertIn('after_kj', self.ride.best_efforts)
+        saved = self.saved()
+        self.assertEqual(saved['power']['5']['value'], 700)
+        self.assertEqual(saved['power']['600']['value'], 280)
+        self.assertEqual(saved['cadence'], self.OLD_EFFORTS['cadence'])
+        self.assertEqual(saved['after_kj'], {})
         self.assertEqual(self.compare()['first']['efforts']['next_ride_ids'], [])
+
+    @patch('training.views.get_activity_streams')
+    def test_rides_that_can_never_gain_durability_leave_the_queue_with_their_records(self, streams):
+        for response in (StravaStreamError('Ride was removed', 422, unavailable=True), {'time': {'data': [0, 5]}}):
+            with self.subTest(response=str(response)):
+                Activity.objects.filter(pk=self.ride.pk).update(best_efforts=self.OLD_EFFORTS)
+                streams.reset_mock()
+                streams.side_effect = response if isinstance(response, Exception) else None
+                streams.return_value = response
+                self.assertTrue(self.client.post(self.url).json()['has_efforts'])
+                self.assertEqual({k: v for k, v in self.saved().items() if k != 'after_kj_unavailable'},
+                                 self.OLD_EFFORTS)
+                self.assertEqual(self.compare()['first']['efforts']['next_ride_ids'], [])
+                self.client.post(self.url)
+                streams.assert_called_once()
+
+    def test_rides_never_analysed_come_before_durability_backfills(self):
+        older = Activity.objects.create(athlete=self.athlete, started_at=START - timedelta(minutes=30),
+                                        duration_seconds=600, strava_id=11, source='strava',
+                                        best_efforts=self.OLD_EFFORTS)
+        Activity.objects.filter(pk=self.ride.pk).update(best_efforts=self.OLD_EFFORTS)
+        newest = Activity.objects.create(athlete=self.athlete, started_at=START + timedelta(minutes=30),
+                                         duration_seconds=600, strava_id=12, source='strava')
+        ids = self.compare()['first']['efforts']['next_ride_ids']
+        self.assertEqual(ids[0], newest.pk)
+        self.assertEqual(set(ids[1:]), {self.ride.pk, older.pk})
 
     @patch('training.views.get_activity_streams', side_effect=StravaStreamError('No access', 422))
     def test_lost_strava_access_keeps_the_ride_pending(self, _):

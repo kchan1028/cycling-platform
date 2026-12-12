@@ -15,9 +15,31 @@ DURABILITY_KJ = (1000, 2000, 3000)
 DURABILITY_DURATIONS = (300, 1200, 3600)
 
 
+# Set on efforts saved before durability when a new analysis can never add it
+# (the ride's samples are gone or have no power), so it isn't queued again.
+NO_DURABILITY = 'after_kj_unavailable'
+
+
 def lacks_durability(cached):
     """Power efforts saved before durability ('after_kj') was calculated."""
-    return isinstance(cached, dict) and bool(cached.get('power')) and 'after_kj' not in cached
+    return (isinstance(cached, dict) and bool(cached.get('power'))
+            and 'after_kj' not in cached and not cached.get(NO_DURABILITY))
+
+
+def merge_efforts(previous, new):
+    """Adds a new analysis to efforts saved earlier, keeping the better record for
+    every metric and duration, so a shorter response never loses a saved record."""
+    merged = {key: value for key, value in previous.items() if key != NO_DURABILITY}
+    for metric in METRICS:
+        winners = dict(previous.get(metric) or {})
+        for duration, effort in (new.get(metric) or {}).items():
+            if duration not in winners or effort['value'] > winners[duration]['value']:
+                winners[duration] = effort
+        if winners:
+            merged[metric] = winners
+    if 'after_kj' in new:
+        merged['after_kj'] = new['after_kj']
+    return merged
 
 
 def has_efforts(cached):

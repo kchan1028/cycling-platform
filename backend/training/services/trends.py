@@ -107,7 +107,7 @@ PENDING_IDS = 50
 
 def summarize_efforts(rides, zone, allow_analysis):
     records = {metric: {} for metric in METRICS}
-    pending = []
+    pending, backfill = [], []
     analyzed = denied = 0
     for ride in rides:
         cached = ride['best_efforts']
@@ -119,7 +119,7 @@ def summarize_efforts(rides, zone, allow_analysis):
         elif cached is not None:
             analyzed += 1
             if allow_analysis and lacks_durability(cached) and ride['source'] == 'strava' and ride['strava_id']:
-                pending.append(ride['id'])  # analysed again to add durability; its records count meanwhile
+                backfill.append(ride['id'])  # analysed again to add durability; its records count meanwhile
         elif allow_analysis and ride['source'] == 'strava' and ride['strava_id']:
             pending.append(ride['id'])
         legacy_power = ride['power_bests'] if isinstance(ride['power_bests'], dict) else {}
@@ -141,6 +141,8 @@ def summarize_efforts(rides, zone, allow_analysis):
                         'ride_date': ride['started_at'].astimezone(zone).date().isoformat(),
                     }
 
+    # Rides never analysed come first, so durability backfills can't crowd them out.
+    pending += backfill
     return {'records': records, 'analyzed': analyzed, 'pending': len(pending), 'denied': denied,
             'next_ride_ids': pending[:PENDING_IDS]}
 

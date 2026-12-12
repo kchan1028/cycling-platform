@@ -25,7 +25,9 @@ from training.serializers import (
 from training.serializers.events import EventSerializer
 from training.services import garmin as garmin_service
 from training.services import wahoo as wahoo_service
-from training.services.best_efforts import DENIED, UNAVAILABLE, has_efforts, lacks_durability, strava_efforts
+from training.services.best_efforts import (
+    DENIED, NO_DURABILITY, UNAVAILABLE, has_efforts, lacks_durability, merge_efforts, strava_efforts,
+)
 from training.services.coaching.types import RIDE_SPORTS
 from training.services.events import matched_announcements_for
 from training.services.fit_import import ConsentRequired, FitImportError, import_activity
@@ -141,9 +143,11 @@ class ActivityViewSet(OwnedViewSet):
             streams = get_activity_streams(ride.athlete, ride.strava_id, keys='time,watts,cadence,distance,moving')
             efforts = strava_efforts(streams)
         except StravaStreamError as exc:
+            if previous is not None and not exc.unavailable:
+                return Response(_effort_result(previous))  # kept, and retried on a later run
             if previous is not None:
-                return Response(_effort_result(previous))
-            if exc.unavailable:
+                efforts = {}
+            elif exc.unavailable:
                 efforts = UNAVAILABLE
             elif exc.denied:
                 efforts = DENIED
@@ -151,11 +155,11 @@ class ActivityViewSet(OwnedViewSet):
                 return Response({'detail': str(exc)}, status=exc.status_code)
         except ValueError:
             # A ride without a usable time stream cannot produce continuous efforts.
-            if previous is not None:
-                return Response(_effort_result(previous))
             efforts = {}
-        if previous is not None and not efforts.get('power'):
-            return Response(_effort_result(previous))
+        if previous is not None:
+            # Add the new analysis to the saved records, or, when the ride's samples are gone or
+            # have no power, mark it so it isn't queued again. Saved records are never dropped.
+            efforts = merge_efforts(previous, efforts) if efforts.get('power') else {**previous, NO_DURABILITY: True}
 
         with transaction.atomic():
             athlete = Athlete.objects.select_for_update().filter(pk=ride.athlete_id).first()
