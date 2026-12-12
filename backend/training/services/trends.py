@@ -101,7 +101,8 @@ def compute_cycling_comparison(athlete, first, second, zone, ride_type):
 
 
 
-BATCH_SIZE = 5
+# More than one batch, so rides Strava fails to read can be skipped for the visit.
+PENDING_IDS = 50
 
 
 def summarize_efforts(rides, zone, allow_analysis):
@@ -139,7 +140,7 @@ def summarize_efforts(rides, zone, allow_analysis):
                     }
 
     return {'records': records, 'analyzed': analyzed, 'pending': len(pending), 'denied': denied,
-            'next_ride_ids': pending[:BATCH_SIZE]}
+            'next_ride_ids': pending[:PENDING_IDS]}
 
 SENSOR_FIELDS = {'heart_rate': 'avg_hr', 'power': 'avg_power', 'cadence': 'avg_cadence'}
 

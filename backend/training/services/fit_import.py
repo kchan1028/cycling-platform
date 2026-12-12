@@ -108,15 +108,14 @@ def import_activity(athlete, data, filename, force=False):
         if timestamp is not None and len(records) < MAX_POINTS:
             records.append((timestamp, record.get('power'), record.get('cadence'), record.get('distance')))
 
-    pauses = []
+    timer_events = []
 
-    def pause(event):
-        # The rider stopped the timer: no effort may continue through this moment.
+    def timer(event):
         timestamp = event.get('timestamp')
-        if event.get('event') == 'timer' and event.get('event_type') in TIMER_STOPS and timestamp is not None:
-            pauses.append(timestamp)
+        if event.get('event') == 'timer' and timestamp is not None:
+            timer_events.append((timestamp, event.get('event_type') in TIMER_STOPS))
 
-    sessions = _summary(data, record_listener=collect, event_listener=pause)
+    sessions = _summary(data, record_listener=collect, event_listener=timer)
     # A multisport file has one session per leg. Only the cycling leg is
     # imported (or the first leg if none is cycling), so its power, time and
     # distance always describe the same effort.
@@ -138,7 +137,18 @@ def import_activity(athlete, data, filename, force=False):
             second = (timestamp - started_at).total_seconds()
             if 0 <= second <= elapsed and (not samples or second > samples[-1][0]):
                 samples.append((second, *metrics))
-        efforts = calculate_efforts(samples, [(timestamp - started_at).total_seconds() for timestamp in pauses])
+        # Records a device keeps writing while the timer is stopped are not riding.
+        pauses, stopped_at = [], None
+        for timestamp, stopped in sorted(timer_events, key=lambda item: item[0]):
+            second = (timestamp - started_at).total_seconds()
+            if stopped and stopped_at is None:
+                stopped_at = second
+            elif not stopped and stopped_at is not None:
+                pauses.append((stopped_at, second))
+                stopped_at = None
+        if stopped_at is not None:
+            pauses.append((stopped_at, float('inf')))
+        efforts = calculate_efforts(samples, pauses)
 
     # The athlete row lock serializes concurrent uploads, so the same file sent
     # twice at once can't pass the duplicate check in both requests.

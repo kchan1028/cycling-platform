@@ -25,15 +25,17 @@ def calculate_efforts(samples, pauses=()):
 
     Rates are held through the next timestamp. Distance is interpolated between
     cumulative readings. Missing metrics, distance resets, and recording gaps
-    split the affected series. A timer pause (elapsed seconds) splits every
-    series at the interval it falls in, without discarding any reading. A
-    winner must cover the entire requested duration.
+    split the affected series. Pauses are (stop, restart) elapsed seconds: any
+    interval overlapping one is left out, while the reading at the stop is kept
+    as an endpoint. A winner must cover the entire requested duration.
     """
     pauses = sorted(pauses)
+    stops = [stop for stop, _ in pauses]
 
     def paused(start, end):
-        index = bisect_left(pauses, start)
-        return index < len(pauses) and pauses[index] < end
+        # Pauses never overlap, so only the last one stopping before `end` can reach `start`.
+        index = bisect_left(stops, end) - 1
+        return index >= 0 and pauses[index][1] > start
 
     results = {}
     for index, metric in enumerate(METRICS, start=1):

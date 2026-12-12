@@ -104,7 +104,8 @@ class BestEffortApiTests(TestCase):
     def test_fit_efforts_do_not_continue_through_a_timer_pause(self):
         # A 3 s stop is short enough to look continuous from the record timestamps alone.
         seconds = [*range(0, 11), *range(13, 31)]
-        data = recording(*[(second, {'power': 300, 'cadence': 90}) for second in seconds], timer_stops=(10,))
+        data = recording(*[(second, {'power': 300, 'cadence': 90}) for second in seconds], timer_stops=(10,),
+                         timer_starts=(13,))
         self.ride.delete()
         result = self.client.post('/api/fit/upload/', {'file': SimpleUploadedFile('paused.fit', data)})
         self.assertEqual(result.status_code, 201, result.content)
@@ -112,9 +113,20 @@ class BestEffortApiTests(TestCase):
         self.assertEqual(efforts['power']['15']['value'], 300)
         self.assertNotIn('30', efforts['power'])
 
+    def test_records_written_while_the_timer_is_stopped_do_not_count(self):
+        # The device keeps logging 1 s records at 900 W through a 30 s stop.
+        rows = [(second, 900 if 10 <= second < 40 else 200, 90, None) for second in range(0, 60)]
+        data = recording(*[(second, {'power': power, 'cadence': cadence}) for second, power, cadence, _ in rows],
+                         timer_stops=(10,), timer_starts=(40,))
+        self.ride.delete()
+        result = self.client.post('/api/fit/upload/', {'file': SimpleUploadedFile('stopped.fit', data)})
+        self.assertEqual(result.status_code, 201, result.content)
+        power = self.athlete.activities.get().best_efforts['power']
+        self.assertEqual(power['15']['value'], 200)
+
     def test_a_pause_on_a_reading_keeps_that_reading_as_the_effort_end(self):
         rows = [(second, 200, 90, second * 10) for second in range(0, 16)] + [(18, 200, 90, 160), (19, 200, 90, 170)]
-        result = calculate_efforts(rows, pauses=[15])
+        result = calculate_efforts(rows, pauses=[(15, 18)])
         self.assertEqual(result['distance']['15'], {'value': 150, 'offset_seconds': 0})
         self.assertEqual(result['power']['15']['value'], 200)
         self.assertNotIn('30', result['power'])
@@ -136,6 +148,19 @@ class BestEffortApiTests(TestCase):
         state = parse_qs(urlparse(self.client.get('/api/strava/connect/').json()['auth_url']).query)['state'][0]
         self.assertEqual(self.client.get('/api/strava/callback/', {'state': state, 'code': 'ok'}).status_code, 302)
         self.assertEqual(self.compare()['first']['efforts']['next_ride_ids'], [self.ride.pk])
+
+    @patch('training.views.get_activity_streams')
+    def test_a_refusal_under_the_old_grant_is_not_saved_after_a_reconnect(self, streams):
+        Athlete.objects.filter(pk=self.athlete.pk).update(strava_refresh_token='old')
+
+        def reconnect_then_refuse(*_args, **_kwargs):
+            Athlete.objects.filter(pk=self.athlete.pk).update(strava_refresh_token='new')
+            raise StravaStreamError('Refused', 422, denied=True)
+
+        streams.side_effect = reconnect_then_refuse
+        self.assertTrue(self.client.post(self.url).json()['denied'])
+        self.ride.refresh_from_db()
+        self.assertIsNone(self.ride.best_efforts)
 
     def test_strava_reported_power_best_is_kept_when_samples_give_less(self):
         Activity.objects.filter(pk=self.ride.pk).update(

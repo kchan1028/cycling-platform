@@ -12,6 +12,7 @@ const METRICS = [
  {key: 'speed', label: 'Speed'},
 ] as const;
 type Metric = typeof METRICS[number]['key'];
+const BATCH_SIZE = 5;
 
 function durationLabel(seconds: number) {
  if (seconds >= 3600) return `${seconds / 3600} h`;
@@ -45,6 +46,7 @@ export default function CyclingBestEfforts({stats, first, second, onAnalyzed}: {
  const [progress, setProgress] = useState('');
  const [error, setError] = useState('');
  const [completed, setCompleted] = useState<number[]>([]);
+ const [skipped, setSkipped] = useState<number[]>([]);
  const [busy, setBusy] = useState(false);
  const active = useRef<AbortController>();
  useEffect(() => () => active.current?.abort(), []);
@@ -70,6 +72,7 @@ export default function CyclingBestEfforts({stats, first, second, onAnalyzed}: {
   let analyzedCount = 0;
   let removed = 0;
   let refused = 0;
+  const unreadable: number[] = [];
   try {
    for (const [index, id] of ids.entries()) {
     if (controller.signal.aborted) return;
@@ -80,15 +83,21 @@ export default function CyclingBestEfforts({stats, first, second, onAnalyzed}: {
      else if (result.denied) refused += 1;
      else analyzedCount += 1;
     } catch (error) {
-     // 404: the ride was deleted here after the comparison loaded. Anything else stops the batch.
-     if (controller.signal.aborted || (error as {status?: number}).status !== 404) throw error;
-     removed += 1;
+     const status = (error as {status?: number}).status;
+     if (controller.signal.aborted || (status !== 404 && status !== 502)) throw error;
+     if (status === 404) {
+      removed += 1;  // Deleted here after the comparison loaded.
+     } else {
+      unreadable.push(id);  // Strava failed on this ride; try it again on a later visit.
+      continue;
+     }
     }
     done.push(id);
    }
    const parts = [`Analyzed ${analyzedCount} ${analyzedCount === 1 ? 'ride' : 'rides'}.`];
    if (removed) parts.push(`${removed} no longer available.`);
    if (refused) parts.push(`${refused} not shared by Strava.`);
+   if (unreadable.length) parts.push(`${unreadable.length} could not be read from Strava.`);
    setProgress(parts.join(' '));
   } catch (error) {
    if (!controller.signal.aborted) {
@@ -99,6 +108,7 @@ export default function CyclingBestEfforts({stats, first, second, onAnalyzed}: {
    active.current = undefined;
    if (!controller.signal.aborted) {
     setBusy(false);
+    if (unreadable.length) setSkipped(previous => [...previous, ...unreadable]);
     if (done.length) {
      setCompleted(previous => [...previous, ...done]);
      onAnalyzed();
@@ -128,7 +138,7 @@ export default function CyclingBestEfforts({stats, first, second, onAnalyzed}: {
    {[first, second].map((period, index) => {
     const data = recordings[index];
     const count = index === 0 ? stats.first.ride_count : stats.second.ride_count;
-    const ids = (data?.next_ride_ids ?? []).filter(id => !completed.includes(id));
+    const ids = (data?.next_ride_ids ?? []).filter(id => !completed.includes(id) && !skipped.includes(id)).slice(0, BATCH_SIZE);
     return <div key={index}>
      <strong>{period.label}</strong>
      <small>{data?.analyzed ?? 0} of {count} rides analyzed from samples</small>

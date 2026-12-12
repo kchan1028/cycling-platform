@@ -106,6 +106,7 @@ class ActivityViewSet(OwnedViewSet):
         if ride.best_efforts is not None:
             return Response(_effort_result(ride.best_efforts))
 
+        grant = ride.athlete.strava_refresh_token
         try:
             streams = get_activity_streams(ride.athlete, ride.strava_id, keys='time,watts,cadence,distance,moving')
             efforts = strava_efforts(streams)
@@ -126,6 +127,9 @@ class ActivityViewSet(OwnedViewSet):
                 raise NotFound('This ride has been removed.')
             if not athlete.has_health_consent:
                 return Response({'detail': 'Training data consent is required to save best efforts.'}, status=403)
+            if efforts == DENIED and athlete.strava_refresh_token != grant:
+                # Strava was reconnected during the request; the new grant may share this ride.
+                return Response(_effort_result(efforts))
             match = athlete.activities.filter(pk=ride.pk, source='strava', strava_id=ride.strava_id)
             if not match.filter(best_efforts__isnull=True).update(best_efforts=efforts):
                 cached = match.values_list('best_efforts', flat=True).first()
