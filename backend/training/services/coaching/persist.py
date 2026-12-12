@@ -79,7 +79,10 @@ def athlete_state(athlete, week_start):
     return build_state(activities, zones_for(athlete), week_start, {
         'a_race_date': race_calendar.goal_race_date(athlete, week_start),
         'b_race': (max(b_race.event_date, week_start), b_race.title) if b_race else None,
-        'race_days': {day.weekday(): title for day, title in race_calendar.race_days_between(athlete, week_start, week_end).items()},
+        # Race days this week, plus the days just before and after it (weekday -1 and 7),
+        # which only keep hard sessions off the edges of the week.
+        'race_days': {(day - week_start).days: title for day, title in race_calendar.race_days_between(
+            athlete, week_start - timedelta(days=1), week_end + timedelta(days=1)).items()},
     })
 
 

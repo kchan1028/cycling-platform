@@ -211,7 +211,8 @@ def build_state(activities, zones: Zones, week_start, profile=None) -> AthleteSt
         # A B race this week (from the calendar) gets a short taper; C races change nothing.
         'b_race_in_days': (profile['b_race'][0] - week_start).days if profile.get('b_race') else None,
         'b_race_title': profile['b_race'][1] if profile.get('b_race') else None,
-        # {weekday: race title} for ranked race days this week; the plan keeps them free.
+        # {weekday: race title} for A and B race days this week (0-6), and -1 / 7 for the
+        # days just before and after it; the plan keeps race days free.
         'race_days': profile.get('race_days') or {},
         'best20': bests.get('20min'),
         'best5': bests.get('5min'),

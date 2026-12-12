@@ -63,7 +63,8 @@ class RaceSeasonPlanTests(TestCase):
         facts = self.facts()
         self.assertEqual(facts['race_in_days'], 0)     # still the goal while it runs
         self.assertEqual((facts['b_race_in_days'], facts['b_race_title']), (0, 'Club stage race'))
-        self.assertEqual(facts['race_days'], {0: 'Tour of the Hills', 1: 'Tour of the Hills', 2: 'Club stage race'})
+        self.assertEqual(facts['race_days'], {-1: 'Tour of the Hills', 0: 'Tour of the Hills', 1: 'Tour of the Hills',
+                                              2: 'Club stage race'})
         goal = self.client.get('/api/training-week/', {'start': WEEK.isoformat()}).json()['goal_race']
         self.assertEqual((goal['title'], goal['date'], goal['plan_date']),
                          ('Tour of the Hills', (WEEK - timedelta(days=2)).isoformat(), WEEK.isoformat()))
@@ -81,10 +82,16 @@ class RaceDayLayoutTests(TestCase):
         race_day = 3   # Thursday
         state = build_state(steady(), STALE, WEEK, {'b_race': (WEEK + timedelta(days=race_day), 'Club crit'),
                                                      'race_days': {race_day: 'Club crit'}})
-        plan = planner.build_plan(state)
-        generated = [s for s in plan.sessions if s.workout_type not in ('Rest', 'Strength')]
-        self.assertNotIn(race_day, [s.day.weekday() for s in generated])
+        plan = planner.build_plan(state, {'strength_per_week': 2, 'ride_days': [0, 1, 2, 3, 4, 5, 6]})
+        generated = [s for s in plan.sessions if s.workout_type != 'Rest']
+        self.assertNotIn(race_day, [s.day.weekday() for s in generated])   # no ride and no strength
         self.assertFalse([s for s in generated if s.hard and abs(s.day.weekday() - race_day) == 1])
+
+    def test_a_race_just_outside_the_week_keeps_its_edge_day_easy(self):
+        hard_days = lambda race_days: {s.day.weekday() for s in planner.build_plan(
+            build_state(steady(), STALE, WEEK, {'race_days': race_days}), {'ride_days': [0, 1, 2, 3, 4, 5, 6]}).sessions if s.hard}
+        self.assertIn(0, hard_days({}))                       # Monday is hard without the race
+        self.assertNotIn(0, hard_days({-1: 'Sunday race'}))   # a race the Sunday before keeps it easy
 
 
 class BRaceTaperTests(TestCase):

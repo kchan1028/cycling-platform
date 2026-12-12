@@ -466,12 +466,15 @@ def build_plan(state, prefs=None, fixed=None, fixed_hard=None, fixed_titles=None
     fixed_titles = dict(fixed_titles or {})
     # A ranked race day is that day's hard effort: no generated session on it,
     # and no generated hard session the day before or after.
-    for weekday, title in state.facts.get('race_days', {}).items():
+    race_days = state.facts.get('race_days', {})
+    race_weekdays = {weekday for weekday in race_days if 0 <= weekday <= 6}
+    for weekday in sorted(race_weekdays):
         fixed.setdefault(weekday, 0)
         fixed_hard.append(weekday)
-        fixed_titles.setdefault(weekday, title)
+        fixed_titles.setdefault(weekday, race_days[weekday])
     hard_count = len(fixed_hard)   # one entry per hard session, so two on a day count twice
-    fixed_hard = set(fixed_hard)
+    # A race the day before or after the week (-1, 7) only keeps hard sessions off the edge days.
+    fixed_hard = set(fixed_hard) | (set(race_days) - race_weekdays)
     ctx = targets_context(state)
     objective, reason = choose_objective(state, prefs.get('focus'))
     label = OBJECTIVES[objective][0]
@@ -532,7 +535,7 @@ def build_plan(state, prefs=None, fixed=None, fixed_hard=None, fixed_titles=None
     # (not even a rest day next to their own workout).
     plan_sessions = [make_session(days[d], roles[d], *allocation[d], ctx, state, prefs, planned_total)
                      for d in range(7) if d not in fixed]
-    picked = strength_days(roles, prefs, set(prefs.get('rest_days') or []), taken=own_strength)
+    picked = strength_days(roles, prefs, set(prefs.get('rest_days') or []) | race_weekdays, taken=own_strength)
     level = 'intro' if state.facts['strength_8w'] == 0 else 'restart' if state.facts['strength_4w'] == 0 else 'regular'
     for index, d in enumerate(picked):
         plan_sessions.append(make_session(days[d], 'strength', 'strength', {'variant': 'AB'[index % 2], 'level': level},
