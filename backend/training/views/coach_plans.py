@@ -24,8 +24,11 @@ def _session(workout):
             'workout_type': workout.workout_type, 'duration_minutes': workout.duration_minutes}
 
 
+MAX_ID = 2**63 - 1   # the database's largest id
+
+
 def _id_list(value):
-    return isinstance(value, list) and all(isinstance(i, int) and not isinstance(i, bool) for i in value)
+    return isinstance(value, list) and all(isinstance(i, int) and not isinstance(i, bool) and 0 < i <= MAX_ID for i in value)
 
 
 def _parse(request, coach):

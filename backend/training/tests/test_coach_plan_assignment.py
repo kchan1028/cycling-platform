@@ -182,6 +182,8 @@ class PlanAssignmentTests(TestCase):
         self.assertEqual(self.post('preview/', week_start='2026-12-15').status_code, 400)   # a Tuesday
         self.assertEqual(self.post('', athlete_ids=[]).status_code, 400)
         self.assertEqual(self.post('', athlete_ids=[True]).status_code, 400)
+        self.assertEqual(self.post('preview/', athlete_ids=[2**64]).status_code, 400)
+        self.assertEqual(self.post('', replace_edited_ids=[2**64]).status_code, 400)
         self.assertEqual(self.post('', replace_edited_ids='all').status_code, 400)
         other = Athlete.objects.create(user=get_user_model().objects.create_user('c2', password='pw-12345678'), name='C2', role='coach')
         WorkoutTemplateGroup.objects.filter(pk=self.plan.pk).update(created_by=other)
