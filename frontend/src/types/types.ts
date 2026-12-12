@@ -281,4 +281,4 @@ export interface TrainingWeek {
 export type PlanFocus = 'auto' | 'easy' | 'maintain' | 'build';
 export interface PlanPreferences {rest_days: number[]; ride_days: number[]; strength_per_week: number; focus?: PlanFocus; hours?: number | null; long_day?: number | null}
 export interface WeekSuggestion {key: string; workout_id: number; action: string; value: string; title: string; change: string; reason: string}
-export interface TrainingWeekResponse {week_start: string; week: TrainingWeek | null; scheduled: PlanSession[]; suggestions: WeekSuggestion[]; has_activities: boolean; preferences: Partial<PlanPreferences>; race_date?: string | null; ftp?: number | null; strava_ftp?: number | null}
+export interface TrainingWeekResponse {week_start: string; week: TrainingWeek | null; scheduled: PlanSession[]; suggestions: WeekSuggestion[]; has_activities: boolean; preferences: Partial<PlanPreferences>; race_date?: string | null; ftp?: number | null; strava_ftp?: number | null; profile_ftp?: number | null}

@@ -105,7 +105,7 @@ export function planPreferences(previous: Partial<PlanPreferences>, form: {
 export const ftpFromTest = (average: number) => Math.round(average * 0.95);
 
 // The FTP field as the change to send: undefined when it still shows the saved
-// FTP, null when cleared (Strava's is used again), else whole watts; 'invalid'
+// FTP, null when cleared (Strava's or the profile's is used again), else whole watts; 'invalid'
 // for anything outside 1-2000 W.
 export function ftpChange(text: string, saved: number | null | undefined): number | null | undefined | 'invalid' {
  const value = text.trim() === '' ? null : Number(text);

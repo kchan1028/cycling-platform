@@ -17,9 +17,6 @@ class AthleteSerializer(serializers.ModelSerializer):
     def update(self, instance, validated_data):
         # Write only the fields sent, so a save that started before another
         # request changed, say, the time zone doesn't put the old value back.
-        if 'ftp' in validated_data and validated_data['ftp'] != instance.ftp:
-            # A changed FTP is the rider's own, so the planner uses it over Strava's.
-            validated_data['ftp_from_rider'] = True
         for field, value in validated_data.items():
             setattr(instance, field, value)
         if validated_data:                     # nothing sent: nothing to write

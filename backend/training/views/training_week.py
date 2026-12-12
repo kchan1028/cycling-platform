@@ -12,7 +12,7 @@ from training.services.coaching import adjustments
 from training.services.coaching.planner import FOCUS
 from training.models import Athlete, Workout
 from training.services.coaching.persist import (
-    AdjustError, adjust, generate, manual_workouts, rider_ftp, session_json, week_payload, week_preferences, week_start_for,
+    AdjustError, adjust, generate, manual_workouts, profile_ftp, session_json, week_payload, week_preferences, week_start_for,
 )
 
 
@@ -98,7 +98,7 @@ def _response(athlete, start):
                      'scheduled': scheduled, 'suggestions': adjustments.propose(week, today) if week else [],
                      'has_activities': athlete.activities.exists(), 'preferences': week_preferences(athlete, week),
                      'race_date': athlete.a_race_date.isoformat() if athlete.a_race_date else None,
-                     'ftp': rider_ftp(athlete),
+                     'ftp': athlete.plan_ftp, 'profile_ftp': profile_ftp(athlete),
                      'strava_ftp': (athlete.training_zones or {}).get('ftp')})
 
 
@@ -146,14 +146,10 @@ def generate_training_week(request):
             athlete.a_race_date = race_date
             athlete.save(update_fields=['a_race_date'])
         if asked_ftp:
-            # The rider's FTP for the plan, or None to go back to Strava's. The
-            # profile's FTP-and-weight confirmation is the rider's own and stays.
-            if ftp is None:
-                athlete.ftp_from_rider = False
-                athlete.save(update_fields=['ftp_from_rider'])
-            else:
-                athlete.ftp, athlete.ftp_from_rider = ftp, True
-                athlete.save(update_fields=['ftp', 'ftp_from_rider'])
+            # The rider's FTP for the plan, or None to go back to Strava's (or
+            # the confirmed profile FTP). The profile itself is left as it was.
+            athlete.plan_ftp = ftp
+            athlete.save(update_fields=['plan_ftp'])
         generate(athlete, start, prefs)
         # Built under the lock, so the plan and the race date it used match.
         return _response(athlete, start)

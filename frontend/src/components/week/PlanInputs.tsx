@@ -112,10 +112,11 @@ export default function PlanInputs({data, busy, onSubmit, onCancel}: {
 
    <label className="wk-field">Your FTP in watts (optional)
     <input type="number" inputMode="numeric" min={1} max={2000} step={1} value={ftp} onChange={e => setFtp(e.target.value)}
-     placeholder={data.strava_ftp ? `Strava: ${data.strava_ftp} W` : 'Not set'} aria-invalid={ftpInvalid}/>
+     placeholder={data.strava_ftp ? `Strava: ${data.strava_ftp} W` : data.profile_ftp ? `Profile: ${data.profile_ftp} W` : 'Not set'}
+     aria-invalid={ftpInvalid}/>
     {ftpInvalid
      ? <small role="alert" className="wk-warn">Enter whole watts from 1 to 2000, or leave it empty.</small>
-     : <small>Sets your power targets, used instead of Strava’s. Leave it empty to use Strava’s or your confirmed Profile FTP.</small>}
+     : <small>Sets your power targets for planning, instead of Strava’s or your Profile FTP. Leave it empty to use those.</small>}
    </label>
 
    <label className="wk-field">Did a 20-minute test? Average power in watts

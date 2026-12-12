@@ -10,7 +10,7 @@ class Migration(migrations.Migration):
     operations = [
         migrations.AddField(
             model_name='athlete',
-            name='ftp_from_rider',
-            field=models.BooleanField(default=False),
+            name='plan_ftp',
+            field=models.PositiveIntegerField(blank=True, null=True),
         ),
     ]

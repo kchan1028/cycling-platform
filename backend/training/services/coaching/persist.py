@@ -61,17 +61,21 @@ def activities_for(athlete, since, until):
     ) for a in rows]
 
 
+def profile_ftp(athlete):
+    """The profile FTP, when the plan falls back to it: no Strava zones and
+    the rider confirmed it. Else None."""
+    return athlete.ftp if not athlete.training_zones and athlete.performance_data_confirmed else None
+
+
 def rider_ftp(athlete):
-    """The FTP the rider gave, when the plan uses it: one they entered, or
-    (with no Strava zones) the profile FTP they confirmed. Else None."""
-    if athlete.ftp_from_rider or (not athlete.training_zones and athlete.performance_data_confirmed):
-        return athlete.ftp
-    return None
+    """The FTP the rider gave that the plan uses: the one entered on This
+    Week, else the confirmed profile FTP without Strava zones. Else None."""
+    return athlete.plan_ftp or profile_ftp(athlete)
 
 
 def zones_for(athlete):
     data = athlete.training_zones or {}
-    if athlete.ftp_from_rider or not data:
+    if athlete.plan_ftp or not data:
         # The rider's own FTP; Strava still supplies any heart-rate zones.
         return Zones(ftp=rider_ftp(athlete), hr_zones=data.get('hr_zones'), hr_zone_source=data.get('hr_zone_source', ''))
     since = data.get('ftp_unchanged_since')
