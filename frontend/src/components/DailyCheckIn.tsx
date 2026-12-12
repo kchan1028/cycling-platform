@@ -19,6 +19,8 @@ export default function DailyCheckIn() {
  const [today, setToday] = useState('');
  const [history, setHistory] = useState<CheckIn[]>([]);
  const [draft, setDraft] = useState<Draft>(toDraft());
+ // The saved version the form is editing, sent back so a stale tab can't overwrite a newer save.
+ const [version, setVersion] = useState<string | null>(null);
  const [state, setState] = useState<'loading' | 'ready' | 'no-consent' | 'error'>('loading');
  const [message, setMessage] = useState('');
  const [saving, setSaving] = useState(false);
@@ -29,7 +31,9 @@ export default function DailyCheckIn() {
    if (!active) return;
    setToday(data.today);
    setHistory(data.check_ins);
-   setDraft(toDraft(data.check_ins.find(entry => entry.date === data.today)));
+   const saved = data.check_ins.find(entry => entry.date === data.today);
+   setDraft(toDraft(saved));
+   setVersion(saved?.updated_at ?? null);
    setState('ready');
   }).catch(error => {
    if (!active) return;
@@ -53,6 +57,7 @@ export default function DailyCheckIn() {
     setToday(current.today);
     setHistory(current.check_ins);
     const saved = current.check_ins.find(entry => entry.date === current.today);
+    setVersion(saved?.updated_at ?? null);
     if (saved) {
      // A check-in already saved for the new day is shown, never replaced by the old draft.
      setDraft(toDraft(saved));
@@ -64,11 +69,22 @@ export default function DailyCheckIn() {
    }
    const saved = await saveCheckIn(today, {
     resting_hr: number(draft.resting_hr), hrv_ms: number(draft.hrv_ms), sleep_hours: number(draft.sleep_hours),
-    soreness: number(draft.soreness), status: draft.status, note: draft.note.trim(),
+    soreness: number(draft.soreness), status: draft.status, note: draft.note.trim(), expected_updated_at: version,
    });
    setHistory(current => [saved, ...current.filter(entry => entry.date !== saved.date)]);
+   setVersion(saved.updated_at);
    setMessage('Check-in saved.');
   } catch (error) {
+   if (error instanceof ApiRequestError && error.status === 409) {
+    // Saved elsewhere meanwhile (another tab or device): show that version rather than overwrite it.
+    const latest = await getCheckIns(7).catch(() => null);
+    const saved = latest?.check_ins.find(entry => entry.date === today);
+    if (latest) setHistory(latest.check_ins);
+    setDraft(toDraft(saved));
+    setVersion(saved?.updated_at ?? null);
+    setMessage(error.message);
+    return;
+   }
    setMessage(error instanceof Error ? error.message : 'The check-in could not be saved.');
   } finally {
    setSaving(false);

@@ -36,6 +36,8 @@ def check_in_json(check_in):
         'date': check_in.date.isoformat(), 'resting_hr': check_in.resting_hr, 'hrv_ms': check_in.hrv_ms,
         'sleep_hours': float(check_in.sleep_hours) if check_in.sleep_hours is not None else None,
         'soreness': check_in.soreness, 'status': check_in.status, 'note': check_in.note,
+        # The version a client sends back as expected_updated_at, so a stale form can't overwrite a newer save.
+        'updated_at': check_in.updated_at.isoformat(),
     }
 
 
@@ -89,5 +91,11 @@ def check_in_detail(request, day):
         locked = Athlete.objects.select_for_update().get(pk=athlete.pk)
         if not locked.has_health_consent:
             return Response({'detail': CONSENT_REQUIRED}, status=403)
+        if 'expected_updated_at' in request.data:
+            # The day as the form saw it (null: not checked in yet). Saved since? Refuse, and send the newer one.
+            current = locked.check_ins.filter(date=when).first()
+            if (current.updated_at.isoformat() if current else None) != request.data['expected_updated_at']:
+                return Response({'detail': 'This check-in was changed somewhere else. The form now shows the saved one.',
+                                 'check_in': check_in_json(current) if current else None}, status=409)
         check_in, _ = DailyCheckIn.objects.update_or_create(athlete=locked, date=when, defaults=serializer.validated_data)
     return Response(check_in_json(check_in))
