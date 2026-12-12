@@ -1,9 +1,10 @@
-import type {SourcedValue, TrainingWeek, TrainingWeekResponse, WeekSuggestion} from '../types/types';
+import type {PlanPreferences, SourcedValue, TrainingWeek, TrainingWeekResponse, WeekSuggestion} from '../types/types';
 import React, {useEffect, useState} from 'react';
 import {Link} from 'react-router-dom';
 import {ChevronLeft, ChevronRight, Download, RefreshCw} from 'lucide-react';
 import {applySuggestions, generateTrainingWeek, getTrainingWeek} from '../api/trainingWeek';
 import {downloadWorkoutsFitZip} from '../api/deviceExport';
+import PlanInputs from '../components/week/PlanInputs';
 import SessionCard from '../components/week/SessionCard';
 import {addDays, formatMinutes, PROVENANCE, shiftWeek, shortDate, weekRange} from '../components/week/weekFormat';
 
@@ -189,20 +190,41 @@ function GarminExport({week}: {week: TrainingWeek}) {
 
 export default function WeeklyPlan() {
  const [data, setData] = useState<TrainingWeekResponse | null>(null);
- const [start, setStart] = useState<string | undefined>();
+ // Each navigation is a new request (n), so repeating a failed one retries it.
+ const [request, setRequest] = useState<{start?: string; n: number}>({n: 0});
+ const [loading, setLoading] = useState(true);
+ const go = (weeks: number) => data && setRequest(r => ({start: shiftWeek(data.week_start, weeks), n: r.n + 1}));
  const [error, setError] = useState('');
  const [busy, setBusy] = useState(false);
+ const [asking, setAsking] = useState(false);
 
  useEffect(() => {
   setError('');
-  getTrainingWeek(start).then(setData).catch(err => setError(err.message));
- }, [start]);
+  setAsking(false);
+  // Ignore a response for a week the rider has already navigated away from.
+  let current = true;
+  setLoading(true);
+  getTrainingWeek(request.start)
+   .then(r => { if (current) setData(r); })
+   .catch(err => { if (current) setError(err.message); })
+   .finally(() => { if (current) setLoading(false); });
+  return () => { current = false; };
+ }, [request]);
 
- const generate = async () => {
+ // Session edits can finish after the rider moves to another week: apply only to their own week.
+ const applyWeek = (result: TrainingWeekResponse) =>
+  setData(current => current && current.week_start === result.week_start ? result : current);
+
+ const generate = async (preferences: PlanPreferences, raceDate?: string) => {
   if (!data) return;
-  if (data.week && !window.confirm('Rebuild this week from your latest data? Generated sessions you edited or haven’t done yet are replaced; completed ones and workouts you scheduled yourself stay.')) return;
   setBusy(true); setError('');
-  try { setData(await generateTrainingWeek(data.week_start)); }
+  try {
+   const result = await generateTrainingWeek(data.week_start, preferences, raceDate);
+   // Week navigation is off while this runs (the race date it saves is the
+   // profile's, which another week would load); still, apply it only to its week.
+   applyWeek(result);
+   setAsking(false);
+  }
   catch (err) { setError(err.message); }
   finally { setBusy(false); }
  };
@@ -221,16 +243,17 @@ export default function WeeklyPlan() {
      <p>{week ? `Planned from your Strava data · generated ${new Date(week.generated_at).toLocaleDateString()}${week.reviewed ? ' · coach-reviewed' : ''}` : 'No plan for this week yet.'}</p>
     </div>
     <div className="wk-toolbar">
-     <button type="button" className="outline" aria-label="Previous week" onClick={() => setStart(shiftWeek(data.week_start, -1))}><ChevronLeft size={16}/></button>
-     <button type="button" className="outline" aria-label="Next week" onClick={() => setStart(shiftWeek(data.week_start, 1))}><ChevronRight size={16}/></button>
+     <button type="button" className="outline" aria-label="Previous week" disabled={busy} onClick={() => go(-1)}><ChevronLeft size={16}/></button>
+     <button type="button" className="outline" aria-label="Next week" disabled={busy} onClick={() => go(1)}><ChevronRight size={16}/></button>
      {data.has_activities && (
-      <button type="button" className={week ? 'outline' : undefined} disabled={busy} onClick={generate}>
+      <button type="button" className={week ? 'outline' : undefined} disabled={busy || asking || loading} aria-expanded={asking} onClick={() => setAsking(true)}>
        <RefreshCw size={16} className={busy ? 'spin' : undefined}/> {week ? 'Rebuild' : 'Generate this week'}
       </button>
      )}
     </div>
    </header>
    {error && <p role="alert" style={{color:'#ff9090'}}>{error}</p>}
+   {asking && !loading && <PlanInputs key={data.week_start} data={data} busy={busy} onSubmit={generate} onCancel={() => setAsking(false)}/>}
    {!week && data.scheduled.length > 0 && (
     <section className="wk-box" style={{marginTop:'24px'}}>
      <h2>Already on your calendar</h2>
@@ -238,7 +261,7 @@ export default function WeeklyPlan() {
      {[...new Set(data.scheduled.map(s => s.date))].map(date => (
       <article key={date} className="wk-day" aria-label={shortDate(date)}>
        <div><div className="wk-day-name">{new Date(date + 'T12:00:00').toLocaleDateString(undefined, {weekday: 'short'})}</div><div className="wk-day-date">{shortDate(date)}</div></div>
-       <div>{data.scheduled.filter(s => s.date === date).map(s => <SessionCard key={s.id} session={s} days={[]} onChange={setData}/>)}</div>
+       <div>{data.scheduled.filter(s => s.date === date).map(s => <SessionCard key={s.id} session={s} days={[]} onChange={applyWeek}/>)}</div>
       </article>
      ))}
     </section>
@@ -261,7 +284,7 @@ export default function WeeklyPlan() {
          <div><div className="wk-day-name">{day.weekday}</div><div className="wk-day-date">{shortDate(day.date)}{day.date === todayKey ? ' · today' : ''}</div></div>
          <div>
           {day.sessions.length === 0 && <p className="wk-line">Nothing planned</p>}
-          {day.sessions.map(s => <SessionCard key={s.id} session={s} days={week.days} onChange={setData}/>)}
+          {day.sessions.map(s => <SessionCard key={s.id} session={s} days={week.days} onChange={applyWeek}/>)}
          </div>
         </article>
        ))}
