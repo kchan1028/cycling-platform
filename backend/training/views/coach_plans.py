@@ -13,7 +13,7 @@ from rest_framework.response import Response
 from training.models import Athlete, CoachAthlete, Workout, WorkoutTemplateGroup, WorkoutTemplateGroupItem
 from training.services import garmin as garmin_service
 from training.services import wahoo as wahoo_service
-from training.views.coach import _coach_or_none, _snapshot, athlete_changes, plan_workout_fields
+from training.views.coach import _coach_or_none, _snapshot, athlete_changes, athlete_labels, plan_workout_fields
 
 MAX_ATHLETES = 50
 PLAN_KEY = re.compile(r'[-a-zA-Z0-9_]{1,48}')   # a SlugField of 48
@@ -116,13 +116,13 @@ def preview_plan_assignment(request):
     start, end = _window(fields)
     add = [{'date': f['scheduled_date'].isoformat(), 'name': f['name'], 'workout_type': f['workout_type'],
             'duration_minutes': f['duration_minutes']} for f in fields]
-    preview, seen = [], []
+    preview, seen, labels = [], [], athlete_labels(coach)
     for athlete in athletes:
         workouts = list(athlete.workouts.filter(_visible(coach), scheduled_date__range=(start, end)).order_by('scheduled_date', 'id'))
         seen.append(workouts)
         groups = _classify(coach, workouts)
         preview.append({
-            'athlete': {'id': athlete.id, 'name': athlete.name},
+            'athlete': {'id': athlete.id, 'name': athlete.name, 'label': labels.get(athlete.id, athlete.name)},
             'add': add,
             'replace': [_session(w) for w in groups['replace']],
             'keep_edited': [{**_session(w), 'changes': athlete_changes(w)} for w in groups['keep_edited']],
@@ -153,6 +153,7 @@ def apply_plan_assignment(request):
     if not isinstance(token, str) or not token:
         return Response({'detail': 'Preview the assignment before publishing it.'}, status=400)
     results, wahoo_removals, garmin_athletes = {}, [], set()
+    labels = athlete_labels(coach)
     with transaction.atomic():
         # The plan as it is now, locked, so the sessions published are the ones checked below.
         group = WorkoutTemplateGroup.objects.select_for_update().filter(pk=group.pk).filter(
@@ -191,7 +192,8 @@ def apply_plan_assignment(request):
                 workout = Workout(athlete=athlete, is_draft=False, assigned_by=coach, **f)
                 workout.assigned_snapshot = _snapshot(workout)
                 workout.save()
-            results[athlete.id] = {'athlete': {'id': athlete.id, 'name': athlete.name}, 'added': len(fields),
+            results[athlete.id] = {'athlete': {'id': athlete.id, 'name': athlete.name, 'label': labels.get(athlete.id, athlete.name)},
+                                   'added': len(fields),
                                    'replaced': len(groups['replace']) + len(edited_replaced),
                                    'kept_edited': len(groups['keep_edited']) - len(edited_replaced),
                                    'kept_completed': len(groups['keep_completed'])}

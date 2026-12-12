@@ -12,6 +12,13 @@ import path from 'node:path';
 const backendDir = path.resolve(process.cwd(), 'backend');
 const MONDAY = '2026-12-14';
 const PASSWORD = 'Cycle-plan-assign-9';
+// é as one character, and a lowercase e followed by a combining accent.
+const COMPOSED = 'JOS\u00c9';
+const DECOMPOSED = 'jose\u0301';
+// ΐ, and Ϊ plus a combining acute. These match only after normalizing again
+// once case folding has run; the first normalize still leaves them different.
+const IOTA = '\u0390';
+const IOTA_AS_CAPITAL = '\u03aa\u0301';
 const baseItems = [
  {day_offset: 1, title: 'Tempo', workout_type: 'Tempo', duration_minutes: 60, target_intensity: 0.85},
  {day_offset: 5, title: 'Long', workout_type: 'Endurance', duration_minutes: 180, target_intensity: 0.65},
@@ -25,7 +32,7 @@ type Workout = {
 };
 type Session = {id: number; date: string; name: string; duration_minutes: number};
 type PreviewAthlete = {
- athlete: {id: number; name: string};
+ athlete: {id: number; name: string; label: string};
  add: Session[];
  replace: Session[];
  keep_edited: (Session & {changes: string[]})[];
@@ -111,7 +118,7 @@ async function send(ctx: APIRequestContext, method: 'POST' | 'PATCH' | 'DELETE',
 }
 
 async function register(role: 'coach' | 'athlete', name: string): Promise<Account> {
- const email = `${role}.${name}.${Date.now()}.${contexts.length}@example.com`.toLowerCase().replace(/[^a-z0-9.@]/g, '');
+ const email = `${role}.${name}.${Date.now()}.${contexts.length}@example.com`.toLowerCase().replace(/[^a-z0-9.@]/g, '').replace(/\.{2,}/g, '.');
  const ctx = await request.newContext({baseURL});
  contexts.push(ctx);
  const created = await send(ctx, 'POST', '/api/auth/session/', {
@@ -160,6 +167,11 @@ async function workoutsOf(coach: Account, athleteId: number): Promise<Workout[]>
 
 function namesOn(workouts: Workout[]) {
  return workouts.map(workout => `${workout.scheduled_date} ${workout.name} ${workout.duration_minutes} draft=${workout.is_draft}`).sort();
+}
+
+function labelKey(text: string): string {
+ const folded = text.normalize('NFKC').split(/\s+/).filter(Boolean).join(' ').toLocaleLowerCase('en-US');
+ return folded.normalize('NFKC');
 }
 
 test.beforeAll(async () => {
@@ -234,7 +246,7 @@ test('previews a plan for several athletes and publishes exactly that plan @smok
  expect(looked.body.end).toBe('2026-12-19');
  expect(looked.body.preview_token).toMatch(/^[a-f0-9]{64}$/);
  const [annPreview, boPreview] = looked.body.athletes;
- expect(annPreview.athlete).toEqual({id: annId, name: 'Ann'});
+ expect(annPreview.athlete).toEqual({id: annId, name: 'Ann', label: 'Ann'});
  expect(annPreview.add.map(session => session.name)).toEqual(['Tempo', 'Long']);
  expect(annPreview.replace.map(session => session.id).sort()).toEqual(drafted.body.map((workout: Workout) => workout.id).sort());
  expect(annPreview.keep_edited).toEqual([]);
@@ -246,8 +258,8 @@ test('previews a plan for several athletes and publishes exactly that plan @smok
  const published = await publish(coach, plan, [annId, boId], looked.body.preview_token);
  expect(published.status, published.text).toBe(201);
  expect(published.body.athletes).toEqual([
-  {athlete: {id: annId, name: 'Ann'}, added: 2, replaced: 2, kept_edited: 0, kept_completed: 0},
-  {athlete: {id: boId, name: 'Bo'}, added: 2, replaced: 0, kept_edited: 0, kept_completed: 0},
+  {athlete: {id: annId, name: 'Ann', label: 'Ann'}, added: 2, replaced: 2, kept_edited: 0, kept_completed: 0},
+  {athlete: {id: boId, name: 'Bo', label: 'Bo'}, added: 2, replaced: 0, kept_edited: 0, kept_completed: 0},
  ]);
  expect(published.body.wahoo_removals_failed).toBe(0);
  const annWeek = await workoutsOf(coach, annId);
@@ -482,11 +494,11 @@ test('publishes a repeated athlete once, and refuses a dropped athlete or a dele
 
  const looked = await preview(coach, plan, [annId, annId]);
  expect(looked.status, looked.text).toBe(200);
- expect(looked.body.athletes.map(row => row.athlete)).toEqual([{id: annId, name: 'Ann'}]);
+ expect(looked.body.athletes.map(row => row.athlete)).toEqual([{id: annId, name: 'Ann', label: 'Ann'}]);
  const published = await publish(coach, plan, [annId, annId], looked.body.preview_token);
  expect(published.status, published.text).toBe(201);
  expect(published.body.athletes).toEqual([
-  {athlete: {id: annId, name: 'Ann'}, added: 2, replaced: 0, kept_edited: 0, kept_completed: 0},
+  {athlete: {id: annId, name: 'Ann', label: 'Ann'}, added: 2, replaced: 0, kept_edited: 0, kept_completed: 0},
  ]);
  expect(published.body.wahoo_removals_failed).toBe(0);
  expect(namesOn(await workoutsOf(coach, annId))).toEqual(['2026-12-15 Tempo 60 draft=false', '2026-12-19 Long 180 draft=false']);
@@ -497,4 +509,121 @@ test('publishes a repeated athlete once, and refuses a dropped athlete or a dele
  const gone = await preview(coach, plan, [annId]);
  expect(gone.status, gone.text).toBe(404);
  expect(gone.body.detail).toBe('Unknown training plan.');
+});
+
+test('labels athletes whose names match only after Unicode normalization, and leaves a pending invite as a name @smoke', async () => {
+ const coach = await register('coach', 'Coach Kim');
+ const composed = await register('athlete', COMPOSED);
+ const decomposed = await register('athlete', DECOMPOSED);
+ const bo = await register('athlete', 'Bo');
+ const pending = await register('athlete', 'Bo');
+ const composedId = await link(coach, composed);
+ const decomposedId = await link(coach, decomposed);
+ const boId = await link(coach, bo);
+ const invited = await send(coach.ctx, 'POST', '/api/coach/athletes/', {email: pending.email});
+ expect(invited.status, invited.text).toBe(201);
+ expect(invited.body).toEqual({id: expect.any(Number), athlete_id: expect.any(Number), name: 'Bo', status: 'pending'});
+ expect(JSON.stringify(invited.body)).not.toContain('@');
+
+ const listed = await read(await coach.ctx.get('/api/coach/athletes/'));
+ expect(listed.status, listed.text).toBe(200);
+ const byId = new Map(listed.body.map((row: {id: number; name: string; label: string}) => [row.id, row]));
+ expect([...byId.keys()].sort()).toEqual([composedId, decomposedId, boId].sort());
+ // The invite date depends on when the test runs (and the two invites may straddle
+ // midnight), so check the label's shape, then use the labels as given everywhere else.
+ const escape = (text: string) => text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+ const shape = (name: string, id: number) => new RegExp(`^${escape(name)} \\(invited \\d{1,2} [A-Z][a-z]{2} \\d{4}\\)( #${id})?$`);
+ const composedLabel = byId.get(composedId)!.label;
+ const decomposedLabel = byId.get(decomposedId)!.label;
+ expect(composedLabel).toMatch(shape(COMPOSED, composedId));
+ expect(decomposedLabel).toMatch(shape(DECOMPOSED, decomposedId));
+ expect(byId.get(composedId)).toMatchObject({id: composedId, name: COMPOSED});
+ expect(byId.get(decomposedId)).toMatchObject({id: decomposedId, name: DECOMPOSED});
+ expect(byId.get(boId)).toMatchObject({id: boId, name: 'Bo', label: 'Bo'});
+ expect(new Set([...byId.values()].map(row => labelKey(row.label))).size).toBe(byId.size);
+ expect(JSON.stringify(listed.body)).not.toContain(composed.email);
+ expect(JSON.stringify(listed.body)).not.toContain(decomposed.email);
+
+ const roster = await read(await coach.ctx.get(`/api/coach/roster/?start=${MONDAY}`));
+ expect(roster.status, roster.text).toBe(200);
+ const rosterById = new Map(roster.body.athletes.map((row: {athlete: {id: number; name: string; label: string}}) => [row.athlete.id, row.athlete]));
+ expect(rosterById.get(composedId)).toEqual({id: composedId, name: COMPOSED, label: composedLabel});
+ expect(rosterById.get(decomposedId)).toEqual({id: decomposedId, name: DECOMPOSED, label: decomposedLabel});
+ expect(rosterById.get(boId)).toEqual({id: boId, name: 'Bo', label: 'Bo'});
+
+ for (const [id, name, label] of [[composedId, COMPOSED, composedLabel], [decomposedId, DECOMPOSED, decomposedLabel], [boId, 'Bo', 'Bo']] as const) {
+  const calendar = await read(await coach.ctx.get(`/api/coach/athletes/${id}/workouts/`));
+  expect(calendar.status, calendar.text).toBe(200);
+  expect(calendar.body.athlete).toMatchObject({id, name, label});
+ }
+
+ const waiting = await read(await coach.ctx.get('/api/coach/invitations/'));
+ expect(waiting.status, waiting.text).toBe(200);
+ expect(waiting.body).toEqual([{id: invited.body.id, athlete_id: invited.body.athlete_id, name: 'Bo'}]);
+
+ const plan = await createPlan(coach, 'Base week');
+ const looked = await preview(coach, plan, [composedId, decomposedId]);
+ expect(looked.status, looked.text).toBe(200);
+ expect(looked.body.athletes.map(row => row.athlete)).toEqual([
+  {id: composedId, name: COMPOSED, label: composedLabel},
+  {id: decomposedId, name: DECOMPOSED, label: decomposedLabel},
+ ]);
+ const published = await publish(coach, plan, [composedId, decomposedId], looked.body.preview_token);
+ expect(published.status, published.text).toBe(201);
+ expect(published.body.athletes).toEqual([
+  {athlete: {id: composedId, name: COMPOSED, label: composedLabel}, added: 2, replaced: 0, kept_edited: 0, kept_completed: 0},
+  {athlete: {id: decomposedId, name: DECOMPOSED, label: decomposedLabel}, added: 2, replaced: 0, kept_edited: 0, kept_completed: 0},
+ ]);
+
+ // A later athlete whose name is an existing label makes that label clash again, so both gain an id.
+ const echo = await register('athlete', composedLabel);
+ const echoId = await link(coach, echo);
+ const again = await read(await coach.ctx.get('/api/coach/athletes/'));
+ expect(again.status, again.text).toBe(200);
+ const relabelled = new Map(again.body.map((row: {id: number; name: string; label: string}) => [row.id, row]));
+ expect(relabelled.get(decomposedId)).toMatchObject({name: DECOMPOSED, label: decomposedLabel});
+ expect(relabelled.get(boId)).toMatchObject({name: 'Bo', label: 'Bo'});
+ expect(relabelled.get(composedId)).toMatchObject({name: COMPOSED, label: `${composedLabel} #${composedId}`});
+ expect(relabelled.get(echoId)).toMatchObject({name: composedLabel, label: `${composedLabel} #${echoId}`});
+ expect(new Set([...relabelled.values()].map(row => labelKey(row.label))).size).toBe(relabelled.size);
+});
+
+test('labels athletes whose names match only after normalizing again past case folding', async () => {
+ const coach = await register('coach', 'Coach Kim');
+ const iota = await register('athlete', IOTA);
+ const capital = await register('athlete', IOTA_AS_CAPITAL);
+ const bo = await register('athlete', 'Bo');
+ const iotaId = await link(coach, iota);
+ const capitalId = await link(coach, capital);
+ const boId = await link(coach, bo);
+
+ const listed = await read(await coach.ctx.get('/api/coach/athletes/'));
+ expect(listed.status, listed.text).toBe(200);
+ const byId = new Map(listed.body.map((row: {id: number; name: string; label: string}) => [row.id, row]));
+ expect([...byId.keys()].sort()).toEqual([iotaId, capitalId, boId].sort());
+ const escape = (text: string) => text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+ const shape = (name: string, id: number) => new RegExp(`^${escape(name)} \\(invited \\d{1,2} [A-Z][a-z]{2} \\d{4}\\)( #${id})?$`);
+ const iotaLabel = byId.get(iotaId)!.label;
+ const capitalLabel = byId.get(capitalId)!.label;
+ expect(iotaLabel).toMatch(shape(IOTA, iotaId));
+ expect(capitalLabel).toMatch(shape(IOTA_AS_CAPITAL, capitalId));
+ expect(byId.get(iotaId)).toMatchObject({id: iotaId, name: IOTA});
+ expect(byId.get(capitalId)).toMatchObject({id: capitalId, name: IOTA_AS_CAPITAL});
+ expect(byId.get(boId)).toMatchObject({id: boId, name: 'Bo', label: 'Bo'});
+ expect(labelKey(iotaLabel)).not.toBe(labelKey(capitalLabel));
+ expect(JSON.stringify(listed.body)).not.toContain(iota.email);
+ expect(JSON.stringify(listed.body)).not.toContain(capital.email);
+
+ const roster = await read(await coach.ctx.get(`/api/coach/roster/?start=${MONDAY}`));
+ expect(roster.status, roster.text).toBe(200);
+ const rosterById = new Map(roster.body.athletes.map((row: {athlete: {id: number; name: string; label: string}}) => [row.athlete.id, row.athlete]));
+ expect(rosterById.get(iotaId)).toEqual({id: iotaId, name: IOTA, label: iotaLabel});
+ expect(rosterById.get(capitalId)).toEqual({id: capitalId, name: IOTA_AS_CAPITAL, label: capitalLabel});
+ expect(rosterById.get(boId)).toEqual({id: boId, name: 'Bo', label: 'Bo'});
+
+ for (const [id, name, label] of [[iotaId, IOTA, iotaLabel], [capitalId, IOTA_AS_CAPITAL, capitalLabel]] as const) {
+  const calendar = await read(await coach.ctx.get(`/api/coach/athletes/${id}/workouts/`));
+  expect(calendar.status, calendar.text).toBe(200);
+  expect(calendar.body.athlete).toMatchObject({id, name, label});
+ }
 });

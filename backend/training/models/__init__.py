@@ -27,6 +27,8 @@ class Athlete(models.Model):
     home_location=models.CharField(max_length=120,blank=True,default='')
     # Where a full Strava history import resumes: {'strava_id', 'before', 'boundary_ids', 'scanned', 'imported'}.
     strava_history = models.JSONField(null=True, blank=True)
+    weight_unit = models.CharField(max_length=2, choices=[('kg', 'Kilograms'), ('lb', 'Pounds')], default='kg')
+    distance_unit = models.CharField(max_length=2, choices=[('km', 'Kilometers'), ('mi', 'Miles')], default='km')
     strava_athlete_id=models.BigIntegerField(null=True,blank=True,unique=True)
     strava_access_token=EncryptedTextField(null=True,blank=True)
     strava_refresh_token=EncryptedTextField(null=True,blank=True)

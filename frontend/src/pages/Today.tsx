@@ -1,3 +1,4 @@
+import {formatDistance} from '../utils/distance';
 import type {Athlete, CalendarEvent, Dashboard, Ride, Workout} from '../types/types';
 import React, {useRef, useState} from 'react';
 import {useNavigate} from 'react-router-dom';
@@ -288,7 +289,7 @@ export default function Today({
            <strong style={{fontSize:'16px', color:'#f5f7fb'}}>{act.name || `Activity #${act.id}`}</strong>
            <span style={{fontSize:'10px', textTransform:'uppercase', background: act.source==='strava'?'rgba(252,76,2,0.2)':'rgba(142,203,255,0.2)', color: act.source==='strava'?'#fc4c02':'#8ecbff', padding:'2px 6px', borderRadius:'4px', fontWeight:700}}>{act.source}</span>
           </div>
-          <small style={{color:'#828d9d'}}>{new Date(act.started_at).toLocaleDateString()} • {Math.round(act.duration_seconds/60)} mins • {act.distance_km} km</small>
+          <small style={{color:'#828d9d'}}>{new Date(act.started_at).toLocaleDateString()} • {Math.round(act.duration_seconds/60)} mins • {formatDistance(act.distance_km, athlete.distance_unit, 2)}</small>
          </div>
          <div style={{display:'flex', gap:'20px', textAlign:'right'}}>
           <div><small style={{color:'#828d9d', display:'block'}}>Avg Power</small><strong>{act.avg_power ? `${Math.round(act.avg_power)} W` : '—'}</strong></div>
