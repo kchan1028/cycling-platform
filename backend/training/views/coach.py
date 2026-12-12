@@ -125,12 +125,14 @@ def plan_workout_fields(group, week_start):
 
 def athlete_labels(coach):
     """How this coach's active athletes are shown: the name, or when two share a
-    name, the name with the athlete's login email (#id if there is none). Pending
-    invitations stay name-only: nothing more is shared before an athlete accepts."""
-    athletes = list(Athlete.objects.filter(coaches__coach=coach, coaches__status='active').select_related('user'))
+    name, the name with the date this coach invited them, which the coach already
+    knows and which reveals nothing about the athlete's account. Same-day invites
+    get the id too."""
+    links = list(CoachAthlete.objects.filter(coach=coach, status='active').select_related('athlete'))
     key = lambda text: ' '.join(text.split()).casefold()
-    shared = Counter(key(a.name) for a in athletes)
-    labels = {a.id: a.name if shared[key(a.name)] == 1 else f"{a.name} ({a.user.email or f'#{a.id}'})" for a in athletes}
+    shared = Counter(key(link.athlete.name) for link in links)
+    labels = {link.athlete_id: link.athlete.name if shared[key(link.athlete.name)] == 1
+              else f"{link.athlete.name} (invited {link.created_at.strftime('%-d %b %Y')})" for link in links}
     # Still alike (a name equal to another athlete's label): add the id until none
     # are. Each pass lengthens only the clashing labels, so it always ends.
     while True:

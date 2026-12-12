@@ -1,6 +1,6 @@
 """Coach roster: each active athlete's week (completed, missed, planned,
 drafts) and the coach sessions the athlete changed after publishing."""
-from datetime import date, timedelta
+from datetime import date, datetime, timedelta, timezone as dt_timezone
 from unittest.mock import patch
 
 from django.contrib.auth import get_user_model
@@ -99,14 +99,17 @@ class CoachRosterTests(TestCase):
     def test_athletes_who_share_a_name_are_told_apart_everywhere(self):
         User = get_user_model()
         twin = Athlete.objects.create(user=User.objects.create_user('a2', email='ann.b@example.com', password='pw-12345678'), name='Ann')
-        CoachAthlete.objects.create(coach=self.coach, athlete=twin, status='active')
+        link = CoachAthlete.objects.create(coach=self.coach, athlete=twin, status='active')
+        CoachAthlete.objects.filter(pk=link.pk).update(created_at=datetime(2026, 11, 2, 9, tzinfo=dt_timezone.utc))
+        CoachAthlete.objects.filter(coach=self.coach, athlete=self.ath).update(created_at=datetime(2026, 10, 5, 9, tzinfo=dt_timezone.utc))
         Athlete.objects.filter(pk=self.ath.pk).update(name='ann ')             # same name, different case and spacing
         labels = {a['id']: a['label'] for a in self.client.get('/api/coach/athletes/').json()}
-        self.assertEqual(labels, {self.ath.id: f'ann  (#{self.ath.id})', twin.id: 'Ann (ann.b@example.com)'})
+        self.assertEqual(labels, {self.ath.id: 'ann  (invited 5 Oct 2026)', twin.id: 'Ann (invited 2 Nov 2026)'})
+        self.assertNotIn('example.com', str(labels))                               # nothing from the athlete's account
         roster = {a['athlete']['id']: a['athlete']['label'] for a in self.roster()['athletes']}
         self.assertEqual(roster, labels)
         calendar = self.client.get(f'/api/coach/athletes/{twin.id}/workouts/').json()['athlete']
-        self.assertEqual(calendar['label'], 'Ann (ann.b@example.com)')
+        self.assertEqual(calendar['label'], 'Ann (invited 2 Nov 2026)')
         # A unique name is shown as it is, and a pending invitation never reveals more than the name.
         Athlete.objects.filter(pk=twin.pk).update(name='Bea')
         self.assertEqual(self.client.get('/api/coach/athletes/').json()[0]['label'], 'Bea')
@@ -114,13 +117,14 @@ class CoachRosterTests(TestCase):
 
     def test_labels_stay_distinct_when_a_name_equals_another_label(self):
         User = get_user_model()
-        make = lambda username, email, name: Athlete.objects.create(
-            user=User.objects.create_user(username, email=email, password='pw-12345678'), name=name)
-        a = make('x1', 'sam@example.com', 'Sam')
-        b = make('x2', '', 'Sam')                                                   # labelled "Sam (#id)"
-        c = make('x3', '', 'Sam (sam@example.com)')                                 # a name equal to a's label
-        d = make('x4', '', f'Sam (sam@example.com) #{a.id}')                       # and one equal to a's first fallback
-        for athlete in (a, b, c, d):
+        make = lambda username, name: Athlete.objects.create(user=User.objects.create_user(username, password='pw-12345678'), name=name)
+        a, b = make('x1', 'Sam'), make('x2', 'Sam')                                # same name, invited the same day
+        for athlete in (a, b):
+            CoachAthlete.objects.create(coach=self.coach, athlete=athlete, status='active')
+        day = CoachAthlete.objects.get(athlete=a).created_at.strftime('%-d %b %Y')
+        c = make('x3', f'Sam (invited {day})')                                   # a name equal to their label
+        d = make('x4', f'Sam (invited {day}) #{a.id}')                           # and one equal to a's first fallback
+        for athlete in (c, d):
             CoachAthlete.objects.create(coach=self.coach, athlete=athlete, status='active')
         labels = [row['label'] for row in self.client.get('/api/coach/athletes/').json()]
         self.assertEqual(len({' '.join(l.split()).casefold() for l in labels}), len(labels), labels)
