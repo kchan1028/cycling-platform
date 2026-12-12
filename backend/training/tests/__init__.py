@@ -228,6 +228,19 @@ class AccountTests(TestCase):
             set_zone(self.other_athlete, '')
             self.assertEqual(post(one_day).status_code, 400)                          # unset means UTC: also the 12th
 
+    def test_a_rider_without_a_saved_zone_keeps_points_already_scored(self):
+        from datetime import date, datetime, timezone as dt_tz
+        from unittest.mock import patch
+        from training.models import Challenge, ChallengeRegistration
+        event = Challenge.objects.create(creator=self.athlete, name='Week', track='sprint',
+                                         starts_on=date(2026, 12, 7), ends_on=date(2026, 12, 13))
+        ChallengeRegistration.objects.create(challenge=event, athlete=self.athlete, joined_on=date(2026, 12, 7))
+        Workout.objects.create(athlete=self.athlete, name='Sprint', workout_type='Sprint', scheduled_date='2026-12-12',
+                               duration_minutes=30, status='completed', completion_confirmed=True)
+        with patch('training.services.challenges.timezone.now', return_value=datetime(2026, 12, 11, 16, 0, tzinfo=dt_tz.utc)):
+            # Already the 12th in Tokyo, where this (zone-less) rider rode: the ride still scores.
+            self.assertEqual(self.client.get(f'/api/challenges/{event.id}/leaderboard/').json()['entries'][0]['xp'], 25)
+
     def test_profile_time_zone_must_be_a_real_zone(self):
         url = f'/api/athletes/{self.athlete.id}/'
         patch_zone = lambda zone: self.client.patch(url, {'timezone': zone}, content_type='application/json')
