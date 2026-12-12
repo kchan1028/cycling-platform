@@ -35,6 +35,7 @@ from training.views.workout_templates import (
     my_templates,
 )
 from training.views.coach_plans import apply_plan_assignment, preview_plan_assignment
+from training.views.coach_rides import coached_ride, coached_ride_timeline
 from training.views.coach import (
     coach_roster,
     coached_athlete_rides,
@@ -119,6 +120,8 @@ urlpatterns=[
     path('coach/plan-assignments/preview/',preview_plan_assignment),
     path('coach/plan-assignments/',apply_plan_assignment),
     path('coach/athletes/<int:athlete_id>/rides/',coached_athlete_rides),
+    path('coach/athletes/<int:athlete_id>/rides/<int:activity_id>/',coached_ride),
+    path('coach/athletes/<int:athlete_id>/rides/<int:activity_id>/timeline/',coached_ride_timeline),
     path('coach/athletes/<int:athlete_id>/rides/<int:activity_id>/feedback/',add_ride_feedback),
     path('coach/athletes/<int:athlete_id>/rides/<int:activity_id>/feedback/<int:feedback_id>/',ride_feedback_detail),
     path('coach/invitations/',coach_invitations),

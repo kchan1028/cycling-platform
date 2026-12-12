@@ -68,7 +68,9 @@ export default function CoachRoster({reloadKey}: {reloadKey: string}) {
        {sessions.map(s => (
         <li key={s.id} style={{fontSize:'13px', color:'#c7cedb'}}>
          <span style={{color:STATUS[s.status].color, fontWeight:600, display:'inline-block', minWidth:'64px'}}>{STATUS[s.status].label}</span>
-         {shortDate(s.date)} · {s.name} · {formatMinutes(s.duration_minutes)}
+         {shortDate(s.date)} · {s.ride_id
+          ? <Link to={`/coaching/${athlete.id}/rides/${s.ride_id}`} state={{from: '/coaching'}}>{s.name}</Link>
+          : s.name} · {formatMinutes(s.duration_minutes)}
          {s.changes.length > 0 && <span style={{color:'#ffb84d'}}> · athlete {s.changes.join(', ')}</span>}
         </li>
        ))}
