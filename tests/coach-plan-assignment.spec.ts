@@ -98,13 +98,15 @@ async function read(response: APIResponse): Promise<Read> {
  return {status: response.status(), text, body};
 }
 
-async function send(ctx: APIRequestContext, method: 'POST' | 'PATCH', pathname: string, data: unknown): Promise<Read> {
+async function send(ctx: APIRequestContext, method: 'POST' | 'PATCH' | 'DELETE', pathname: string, data?: unknown): Promise<Read> {
  const session = await read(await ctx.get('/api/auth/session/'));
  expect(session.status, session.text).toBe(200);
  const headers = {Origin: baseURL, Referer: `${baseURL}/`, 'X-CSRFToken': session.body.csrf_token};
  const response = method === 'POST'
   ? await ctx.post(pathname, {data, headers})
-  : await ctx.patch(pathname, {data, headers});
+  : method === 'PATCH'
+   ? await ctx.patch(pathname, {data, headers})
+   : await ctx.delete(pathname, {headers});
  return read(response);
 }
 
@@ -247,6 +249,7 @@ test('previews a plan for several athletes and publishes exactly that plan @smok
   {athlete: {id: annId, name: 'Ann'}, added: 2, replaced: 2, kept_edited: 0, kept_completed: 0},
   {athlete: {id: boId, name: 'Bo'}, added: 2, replaced: 0, kept_edited: 0, kept_completed: 0},
  ]);
+ expect(published.body.wahoo_removals_failed).toBe(0);
  const annWeek = await workoutsOf(coach, annId);
  const boWeek = await workoutsOf(coach, boId);
  expect(namesOn(annWeek)).toEqual(['2026-12-15 Tempo 60 draft=false', '2026-12-19 Long 180 draft=false']);
@@ -420,7 +423,13 @@ test('rejects a coach who does not own the plan, a bad week, or a publish with n
   [{week_start: '9999-12-31'}, 400, 'week_start must be an ISO date (YYYY-MM-DD).'],
   [{athlete_ids: []}, 400, 'Choose at least one athlete.'],
   [{athlete_ids: [true]}, 400, 'Choose at least one athlete.'],
+  [{athlete_ids: [0]}, 400, 'Choose at least one athlete.'],
+  [{athlete_ids: [-1]}, 400, 'Choose at least one athlete.'],
+  [{athlete_ids: [2 ** 63]}, 400, 'Choose at least one athlete.'],
+  [{athlete_ids: Array.from({length: 51}, (_, index) => index + 1)}, 400, 'Choose up to 50 athletes at a time.'],
   [{athlete_ids: [annId, patId]}, 404, 'You do not coach one or more of these athletes.'],
+  [{group_key: 'base\ud800week'}, 404, 'Unknown training plan.'],
+  [{group_key: 'a'.repeat(49)}, 404, 'Unknown training plan.'],
  ];
  for (const [extra, status, detail] of cases) {
   const response = await send(coach.ctx, 'POST', '/api/coach/plan-assignments/preview/', {...valid, ...extra});
@@ -430,9 +439,62 @@ test('rejects a coach who does not own the plan, a bad week, or a publish with n
  const badIds = await send(coach.ctx, 'POST', '/api/coach/plan-assignments/', {...valid, replace_edited_ids: 'all'});
  expect(badIds.status, badIds.text).toBe(400);
  expect(badIds.body.detail).toBe('replace_edited_ids must be a list of workout ids.');
+ for (const ids of [[2 ** 63], [true], [0], [-1]]) {
+  const refused = await send(coach.ctx, 'POST', '/api/coach/plan-assignments/', {...valid, replace_edited_ids: ids});
+  expect(refused.status, refused.text).toBe(400);
+  expect(refused.body.detail).toBe('replace_edited_ids must be a list of workout ids.');
+ }
  const noToken = await send(coach.ctx, 'POST', '/api/coach/plan-assignments/', {...valid, preview_token: ''});
  expect(noToken.status, noToken.text).toBe(400);
  expect(noToken.body.detail).toBe('Preview the assignment before publishing it.');
  expect(await workoutsOf(coach, annId)).toEqual([]);
  expect(await workoutsOf(coach, boId)).toEqual([]);
+});
+
+test('publishes a repeated athlete once, and refuses a dropped athlete or a deleted plan', async () => {
+ const coach = await register('coach', 'Coach Kim');
+ const other = await register('coach', 'Coach Lee');
+ const ann = await register('athlete', 'Ann');
+ const bo = await register('athlete', 'Bo');
+ const annId = await link(coach, ann);
+ const boId = await link(coach, bo);
+ const plan = await createPlan(coach, 'Base week');
+ const templates = await read(await coach.ctx.get('/api/coach/templates/'));
+ expect(templates.status, templates.text).toBe(200);
+ const saved = templates.body.find((row: {key: string}) => row.key === plan.key);
+ expect(saved?.id).toEqual(expect.any(Number));
+
+ const denied = await send(other.ctx, 'DELETE', `/api/coach/templates/${saved.id}/`);
+ expect(denied.status, denied.text).toBe(404);
+ expect(denied.body.detail).toBe('Template not found, or it is not one you created.');
+ const stillThere = await preview(coach, plan, [annId, boId]);
+ expect(stillThere.status, stillThere.text).toBe(200);
+
+ const dropped = await send(coach.ctx, 'DELETE', `/api/coach/athletes/${boId}/`);
+ expect(dropped.status, dropped.text).toBe(204);
+ const refused = await publish(coach, plan, [annId, boId], stillThere.body.preview_token);
+ expect(refused.status, refused.text).toBe(404);
+ expect(refused.body.detail).toBe('You do not coach one or more of these athletes.');
+ expect(await workoutsOf(coach, annId)).toEqual([]);
+ const boCalendar = await read(await bo.ctx.get('/api/workouts/'));
+ expect(boCalendar.status, boCalendar.text).toBe(200);
+ expect(boCalendar.body).toEqual([]);
+
+ const looked = await preview(coach, plan, [annId, annId]);
+ expect(looked.status, looked.text).toBe(200);
+ expect(looked.body.athletes.map(row => row.athlete)).toEqual([{id: annId, name: 'Ann'}]);
+ const published = await publish(coach, plan, [annId, annId], looked.body.preview_token);
+ expect(published.status, published.text).toBe(201);
+ expect(published.body.athletes).toEqual([
+  {athlete: {id: annId, name: 'Ann'}, added: 2, replaced: 0, kept_edited: 0, kept_completed: 0},
+ ]);
+ expect(published.body.wahoo_removals_failed).toBe(0);
+ expect(namesOn(await workoutsOf(coach, annId))).toEqual(['2026-12-15 Tempo 60 draft=false', '2026-12-19 Long 180 draft=false']);
+
+ const removed = await send(coach.ctx, 'DELETE', `/api/coach/templates/${saved.id}/`);
+ expect(removed.status, removed.text).toBe(204);
+ expect(namesOn(await workoutsOf(coach, annId))).toEqual(['2026-12-15 Tempo 60 draft=false', '2026-12-19 Long 180 draft=false']);
+ const gone = await preview(coach, plan, [annId]);
+ expect(gone.status, gone.text).toBe(404);
+ expect(gone.body.detail).toBe('Unknown training plan.');
 });
