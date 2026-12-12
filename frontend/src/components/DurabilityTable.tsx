@@ -8,7 +8,7 @@ export default function DurabilityTable({durability, windowDays}: {durability: D
   return <MissingData>No rides in the last {windowDays} days have durability data yet. Upload a FIT file or open a Strava ride's details to analyse it.</MissingData>;
  }
  if (durability.levels.length === 0) {
-  return <MissingData>None of the {durability.rides_analysed} analysed rides in the last {windowDays} days reached 1,000 kJ of work.</MissingData>;
+  return <MissingData>None of the {durability.rides_analysed} analysed rides in the last {windowDays} days had a 5-minute or longer effort after 1,000 kJ of work.</MissingData>;
  }
  const durations = Array.from(new Map(durability.levels.flatMap(level => level.efforts).map(e => [e.seconds, e.duration])))
   .sort((a, b) => a[0] - b[0]);

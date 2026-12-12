@@ -3,7 +3,7 @@ from math import isfinite
 
 from django.db.models import Q
 
-from training.services.best_efforts import DENIED, DURATIONS, METRICS, UNAVAILABLE
+from training.services.best_efforts import DENIED, DURATIONS, METRICS, UNAVAILABLE, lacks_durability
 from training.services.coaching.types import RIDE_SPORTS
 
 
@@ -118,6 +118,8 @@ def summarize_efforts(rides, zone, allow_analysis):
             cached = {}
         elif cached is not None:
             analyzed += 1
+            if allow_analysis and lacks_durability(cached) and ride['source'] == 'strava' and ride['strava_id']:
+                pending.append(ride['id'])  # analysed again to add durability; its records count meanwhile
         elif allow_analysis and ride['source'] == 'strava' and ride['strava_id']:
             pending.append(ride['id'])
         legacy_power = ride['power_bests'] if isinstance(ride['power_bests'], dict) else {}

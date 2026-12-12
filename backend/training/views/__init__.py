@@ -25,7 +25,7 @@ from training.serializers import (
 from training.serializers.events import EventSerializer
 from training.services import garmin as garmin_service
 from training.services import wahoo as wahoo_service
-from training.services.best_efforts import DENIED, UNAVAILABLE, has_efforts, strava_efforts
+from training.services.best_efforts import DENIED, UNAVAILABLE, has_efforts, lacks_durability, strava_efforts
 from training.services.coaching.types import RIDE_SPORTS
 from training.services.events import matched_announcements_for
 from training.services.fit_import import ConsentRequired, FitImportError, import_activity
@@ -130,14 +130,19 @@ class ActivityViewSet(OwnedViewSet):
             return Response({'detail': 'Turn on training data consent in My profile first.'}, status=403)
         if ride.sport_type not in RIDE_SPORTS | {'EBikeRide'} or ride.source != 'strava' or not ride.strava_id:
             raise ValidationError({'detail': 'Choose an imported Strava cycling activity.'})
-        if ride.best_efforts is not None:
-            return Response(_effort_result(ride.best_efforts))
+        # Efforts saved before durability existed are analysed again, but kept until a
+        # new analysis succeeds, so a ride Strava no longer serves keeps its records.
+        previous = ride.best_efforts
+        if previous is not None and not lacks_durability(previous):
+            return Response(_effort_result(previous))
 
         grant = ride.athlete.strava_refresh_token
         try:
             streams = get_activity_streams(ride.athlete, ride.strava_id, keys='time,watts,cadence,distance,moving')
             efforts = strava_efforts(streams)
         except StravaStreamError as exc:
+            if previous is not None:
+                return Response(_effort_result(previous))
             if exc.unavailable:
                 efforts = UNAVAILABLE
             elif exc.denied:
@@ -146,7 +151,11 @@ class ActivityViewSet(OwnedViewSet):
                 return Response({'detail': str(exc)}, status=exc.status_code)
         except ValueError:
             # A ride without a usable time stream cannot produce continuous efforts.
+            if previous is not None:
+                return Response(_effort_result(previous))
             efforts = {}
+        if previous is not None and not efforts.get('power'):
+            return Response(_effort_result(previous))
 
         with transaction.atomic():
             athlete = Athlete.objects.select_for_update().filter(pk=ride.athlete_id).first()
@@ -158,7 +167,16 @@ class ActivityViewSet(OwnedViewSet):
                 # Strava was reconnected during the request; the new grant may share this ride.
                 return Response(_effort_result(efforts))
             match = athlete.activities.filter(pk=ride.pk, source='strava', strava_id=ride.strava_id)
-            if not match.filter(best_efforts__isnull=True).update(best_efforts=efforts):
+            if previous is not None:
+                # The athlete row is locked, so this read and update can't interleave with another analysis.
+                if not match.exists():
+                    raise NotFound('This ride has been removed.')
+                current = match.values_list('best_efforts', flat=True).first()
+                if current is None or current == previous:
+                    match.update(best_efforts=efforts)
+                else:
+                    efforts = current
+            elif not match.filter(best_efforts__isnull=True).update(best_efforts=efforts):
                 cached = match.values_list('best_efforts', flat=True).first()
                 if cached is None:
                     raise NotFound('This ride has been removed.')

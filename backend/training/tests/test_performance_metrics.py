@@ -112,18 +112,3 @@ class PerformanceMetricsTests(TestCase):
 
     def test_no_durability_data(self):
         self.assertEqual(self.metrics()['durability'], {'rides_analysed': 0, 'levels': []})
-
-    def test_migration_requeues_only_strava_rides_analysed_before_durability(self):
-        from importlib import import_module
-        from django.apps import apps
-        migration = import_module('training.migrations.0038_reanalyse_strava_efforts_for_durability')
-        old = self.ride(1, 'Old Strava', source='strava', strava_id=1, best_efforts=efforts(s5=900))
-        new = self.ride(2, 'New Strava', source='strava', strava_id=2, best_efforts=efforts(s5=900, after_kj={}))
-        denied = self.ride(3, 'Denied', source='strava', strava_id=3, best_efforts={'denied': True})
-        fit = self.ride(4, 'FIT upload', source='fit', best_efforts=efforts(s5=900))
-
-        migration.clear_strava_efforts_without_durability(apps, None)
-
-        for ride, cleared in ((old, True), (new, False), (denied, False), (fit, False)):
-            ride.refresh_from_db()
-            self.assertEqual(ride.best_efforts is None, cleared, ride.name)

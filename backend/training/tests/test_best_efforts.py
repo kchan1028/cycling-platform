@@ -94,6 +94,36 @@ class BestEffortApiTests(TestCase):
                 self.assertEqual(efforts['next_ride_ids'], [older.pk])
                 self.assertEqual(efforts['analyzed'], analyzed)  # A removed ride was never analyzed.
 
+    @patch('training.views.get_activity_streams')
+    def test_efforts_saved_before_durability_are_replaced_only_by_a_successful_analysis(self, streams):
+        old = {'power': {'5': {'value': 640, 'offset_seconds': 0}}}
+        Activity.objects.filter(pk=self.ride.pk).update(best_efforts=old)
+        efforts = self.compare()['first']['efforts']
+        self.assertEqual((efforts['analyzed'], efforts['next_ride_ids']), (1, [self.ride.pk]))
+        self.assertEqual(efforts['records']['power']['5']['value'], 640)  # still counts while queued
+
+        for failure in (StravaStreamError('Ride was removed', 422, unavailable=True),
+                        StravaStreamError('No access', 422, denied=True), StravaStreamError('Rate limited', 429)):
+            with self.subTest(failure=str(failure)):
+                streams.side_effect = failure
+                self.assertTrue(self.client.post(self.url).json()['has_efforts'])
+                self.ride.refresh_from_db()
+                self.assertEqual(self.ride.best_efforts, old)
+
+        streams.side_effect = None
+        streams.return_value = {'time': {'data': [0, 5]}}  # no power samples
+        self.client.post(self.url)
+        self.ride.refresh_from_db()
+        self.assertEqual(self.ride.best_efforts, old)
+
+        streams.return_value = {key: {'data': data} for key, data in {
+            'time': [0, 5, 10], 'watts': [300, 310, 320], 'cadence': [90, 90, 90], 'distance': [0, 40, 80],
+        }.items()}
+        self.assertTrue(self.client.post(self.url).json()['has_efforts'])
+        self.ride.refresh_from_db()
+        self.assertIn('after_kj', self.ride.best_efforts)
+        self.assertEqual(self.compare()['first']['efforts']['next_ride_ids'], [])
+
     @patch('training.views.get_activity_streams', side_effect=StravaStreamError('No access', 422))
     def test_lost_strava_access_keeps_the_ride_pending(self, _):
         self.assertEqual(self.client.post(self.url).status_code, 422)

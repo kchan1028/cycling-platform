@@ -15,6 +15,11 @@ DURABILITY_KJ = (1000, 2000, 3000)
 DURABILITY_DURATIONS = (300, 1200, 3600)
 
 
+def lacks_durability(cached):
+    """Power efforts saved before durability ('after_kj') was calculated."""
+    return isinstance(cached, dict) and bool(cached.get('power')) and 'after_kj' not in cached
+
+
 def has_efforts(cached):
     return any(cached.get(metric) for metric in METRICS) if cached else False
 
