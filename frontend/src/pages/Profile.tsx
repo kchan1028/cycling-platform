@@ -120,9 +120,8 @@ export default function Profile({onSaved, onActivities}: {onSaved: (athlete: Ath
       <label>Home location (optional)<input name="home_location" defaultValue={profile.home_location || ''} maxLength={120} placeholder="e.g. Denver, CO" /></label>
       <label>Time zone
        {zones.length === 0 ? <span>Loading time zones…</span> : (
-        // Only zones the server accepts; the saved or browser zone is preselected when it's one of them.
-        <select name="timezone" defaultValue={[profile.timezone, browserTimeZone()].find(zone => zone && zones.includes(zone)) || ''}>
-         <option value="">Not set (UTC)</option>
+        // Only zones the server accepts (UTC among them); the saved or browser zone is preselected when it's one of them.
+        <select name="timezone" defaultValue={[profile.timezone, browserTimeZone()].find(zone => zone && zones.includes(zone)) || 'UTC'}>
          {zones.map(zone => <option key={zone} value={zone}>{zone.replace(/_/g, ' ')}</option>)}
         </select>
        )}
