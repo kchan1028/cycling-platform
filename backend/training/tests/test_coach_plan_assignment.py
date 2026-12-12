@@ -77,7 +77,7 @@ class PlanAssignmentTests(TestCase):
         response = self.publish()
         self.assertEqual(response.status_code, 201)
         self.assertEqual(response.json()['athletes'][0],
-                         {'athlete': {'id': self.ann.id, 'name': 'Ann'}, 'added': 2, 'replaced': 2, 'kept_edited': 1, 'kept_completed': 1})
+                         {'athlete': {'id': self.ann.id, 'name': 'Ann', 'label': 'Ann'}, 'added': 2, 'replaced': 2, 'kept_edited': 1, 'kept_completed': 1})
         self.assertEqual(Workout.objects.filter(pk__in=[self.edited.pk, self.done.pk, self.own.pk]).count(), 3)
         self.assertFalse(Workout.objects.filter(pk__in=[self.unchanged.pk, self.draft.pk]).exists())
         new = Workout.objects.filter(athlete=self.bo).order_by('scheduled_date')

@@ -1,6 +1,7 @@
 """Endpoints for a coach to manage a roster of athletes, author training plan
 templates, and assign those plans onto an athlete's calendar."""
 import uuid
+from collections import Counter
 from datetime import date, timedelta
 
 from django.db import transaction
@@ -88,6 +89,7 @@ def coach_roster(request):
         return Response({'detail': 'start must be an ISO date (YYYY-MM-DD).'}, status=400)
     end = start + timedelta(days=6)
     links = CoachAthlete.objects.filter(coach=coach, status='active').select_related('athlete').order_by('athlete__name')
+    labels = athlete_labels(coach)
     roster = []
     for link in links:
         athlete = link.athlete
@@ -105,7 +107,8 @@ def coach_roster(request):
                              'status': _roster_status(w, today) if in_week else 'moved_out',
                              'from_coach': w.assigned_by_id == coach.id, 'changes': changes})
         count = lambda status: sum(1 for s in sessions if s['status'] == status)
-        roster.append({'athlete': {'id': athlete.id, 'name': athlete.name}, 'sessions': sessions,
+        roster.append({'athlete': {'id': athlete.id, 'name': athlete.name, 'label': labels.get(athlete.id, athlete.name)},
+                       'sessions': sessions,
                        'totals': {'completed': count('completed'), 'missed': count('missed'), 'planned': count('planned'),
                                   'drafts': count('draft'), 'changed': sum(1 for s in sessions if s['changes'])}})
     return Response({'week_start': start.isoformat(), 'week_end': end.isoformat(), 'athletes': roster})
@@ -118,6 +121,16 @@ def plan_workout_fields(group, week_start):
              'target_intensity': item.target_intensity, 'status': 'planned', 'notes': item.notes,
              'structure': structure_of(normalize_plan_item(item))}
             for item in group.items.all()]
+
+
+def athlete_labels(coach):
+    """How this coach's active athletes are shown: the name, or when two share a
+    name, the name with the athlete's login email (#id if there is none). Pending
+    invitations stay name-only: nothing more is shared before an athlete accepts."""
+    athletes = list(Athlete.objects.filter(coaches__coach=coach, coaches__status='active').select_related('user'))
+    shared = Counter(a.name.strip().casefold() for a in athletes)
+    return {a.id: a.name if shared[a.name.strip().casefold()] == 1 else f"{a.name} ({a.user.email or f'#{a.id}'})"
+            for a in athletes}
 
 
 def _coached_athlete_or_none(coach, athlete_id):
@@ -157,7 +170,9 @@ def coached_athletes(request):
         return Response({'id': link.id, 'athlete_id': target.id, 'name': target.name, 'status': 'pending'}, status=201)
 
     athletes = Athlete.objects.filter(coaches__coach=coach, coaches__status='active').order_by('name')
-    return Response(AthleteSerializer(athletes, many=True).data)
+    labels = athlete_labels(coach)
+    return Response([{**row, 'label': labels.get(row['id'], row['name'])}
+                     for row in AthleteSerializer(athletes, many=True).data])
 
 
 @api_view(['GET'])
@@ -225,7 +240,7 @@ def coached_athlete_workouts(request, athlete_id):
 
     workouts = athlete.workouts.order_by('scheduled_date')
     return Response({
-        'athlete': AthleteSerializer(athlete).data,
+        'athlete': {**AthleteSerializer(athlete).data, 'label': athlete_labels(coach).get(athlete.id, athlete.name)},
         'workouts': WorkoutSerializer(workouts, many=True).data,
         'events': EventSerializer(athlete.events.all(), many=True).data,
     })

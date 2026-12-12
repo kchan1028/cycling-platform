@@ -95,3 +95,19 @@ class CoachRosterTests(TestCase):
         Workout.objects.filter(pk=w.pk).update(workout_type='Recovery', target_intensity=0.5, notes='easy spin')
         session = next(s for s in self.roster()['athletes'][0]['sessions'] if s['id'] == w.id)
         self.assertEqual(session['changes'], ['type changed from Endurance', 'intensity changed', 'steps or notes edited'])
+
+    def test_athletes_who_share_a_name_are_told_apart_everywhere(self):
+        User = get_user_model()
+        twin = Athlete.objects.create(user=User.objects.create_user('a2', email='ann.b@example.com', password='pw-12345678'), name='Ann')
+        CoachAthlete.objects.create(coach=self.coach, athlete=twin, status='active')
+        Athlete.objects.filter(pk=self.ath.pk).update(name='ann ')             # same name, different case and spacing
+        labels = {a['id']: a['label'] for a in self.client.get('/api/coach/athletes/').json()}
+        self.assertEqual(labels, {self.ath.id: f'ann  (#{self.ath.id})', twin.id: 'Ann (ann.b@example.com)'})
+        roster = {a['athlete']['id']: a['athlete']['label'] for a in self.roster()['athletes']}
+        self.assertEqual(roster, labels)
+        calendar = self.client.get(f'/api/coach/athletes/{twin.id}/workouts/').json()['athlete']
+        self.assertEqual(calendar['label'], 'Ann (ann.b@example.com)')
+        # A unique name is shown as it is, and a pending invitation never reveals more than the name.
+        Athlete.objects.filter(pk=twin.pk).update(name='Bea')
+        self.assertEqual(self.client.get('/api/coach/athletes/').json()[0]['label'], 'Bea')
+        self.assertEqual(set(self.client.get('/api/coach/invitations/').json()[0]), {'id', 'athlete_id', 'name'})

@@ -83,7 +83,7 @@ export function removeCoachLink(linkId: number) {
 
 export interface RosterSession {id: number; date: string; name: string; workout_type: string; duration_minutes: number;
  status: 'completed' | 'missed' | 'planned' | 'draft' | 'rest' | 'moved_out'; from_coach: boolean; changes: string[]}
-export interface RosterAthlete {athlete: {id: number; name: string}; sessions: RosterSession[];
+export interface RosterAthlete {athlete: {id: number; name: string; label?: string}; sessions: RosterSession[];
  totals: {completed: number; missed: number; planned: number; drafts: number; changed: number}}
 
 // Each active athlete's week: completed, missed, still planned, and coach sessions they changed.
@@ -111,11 +111,11 @@ export function deleteRideFeedback(athleteId: number, rideId: number, noteId: nu
 
 // Assign one plan to several athletes: preview what it adds, replaces and keeps, then publish.
 export interface PlanPreviewSession {id?: number; date: string; name: string; workout_type: string; duration_minutes: number; changes?: string[]}
-export interface PlanPreviewAthlete {athlete: {id: number; name: string}; add: PlanPreviewSession[]; replace: PlanPreviewSession[];
+export interface PlanPreviewAthlete {athlete: {id: number; name: string; label?: string}; add: PlanPreviewSession[]; replace: PlanPreviewSession[];
  keep_edited: PlanPreviewSession[]; keep_completed: PlanPreviewSession[]; keep_other: PlanPreviewSession[]}
 export interface PlanPreview {plan: {key: string; name: string}; start: string; end: string; preview_token: string; athletes: PlanPreviewAthlete[]}
 export interface PlanPublishResult {plan: {key: string; name: string}; start: string; end: string; wahoo_removals_failed: number;
- athletes: {athlete: {id: number; name: string}; added: number; replaced: number; kept_edited: number; kept_completed: number}[]}
+ athletes: {athlete: {id: number; name: string; label?: string}; added: number; replaced: number; kept_edited: number; kept_completed: number}[]}
 export interface PlanAssignment {group_key: string; week_start: string; athlete_ids: number[]}
 
 const postJson = (url: string, body: unknown) =>
