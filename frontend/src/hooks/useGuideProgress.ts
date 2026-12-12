@@ -53,6 +53,7 @@ export function useGuideProgress({athlete, loaded, stravaConnected, ridesCount, 
  useEffect(() => {
   // Only the newest refresh may answer: a slow reply from before a
   // disconnect must not mark the device step done again.
+  if (!loaded) return;
   const refresh = () => {
    const request = ++latestRefresh.current;
    Promise.allSettled([getProviderStatus('garmin'), getProviderStatus('wahoo')]).then(results => {
@@ -62,7 +63,7 @@ export function useGuideProgress({athlete, loaded, stravaConnected, ridesCount, 
   refresh();
   window.addEventListener(DEVICE_CONNECTION_CHANGED, refresh);
   return () => { latestRefresh.current++; window.removeEventListener(DEVICE_CONNECTION_CHANGED, refresh); };
- }, [athlete.id]);
+ }, [athlete.id, loaded]);
 
  const markRead = useCallback((item: string) => {
   // Until the rider loads there is no account to keep marks under; Learn says so.
