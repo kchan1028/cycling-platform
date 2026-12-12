@@ -3,6 +3,7 @@ import React, {useEffect, useState} from 'react';
 import {CalendarDays, MapPin, Search, Users} from 'lucide-react';
 import EventDetailModal from '../components/EventDetailModal';
 import {deleteEvent, discoverEvents, joinEvent, leaveEvent, updateEvent, type NewEventInput} from '../api/events';
+import {eventDateRange} from '../utils/eventDates';
 
 const EVENT_TYPE_LABEL: Record<string, string> = {race: 'Bike Race', run: 'Running Event', club: 'Club Event', other: 'Other'};
 
@@ -104,7 +105,7 @@ export default function DiscoverEvents({viewerAthleteId}: {viewerAthleteId?: num
           <span style={{fontSize:'10px', textTransform:'uppercase', color:'#828d9d', border:'1px solid #252e3e', padding:'2px 6px', borderRadius:'4px'}}>{EVENT_TYPE_LABEL[event.event_type] || event.event_type}</span>
          </div>
          <div style={{display:'flex', alignItems:'center', gap:'14px', flexWrap:'wrap', marginTop:'4px', fontSize:'12px', color:'#828d9d'}}>
-          <span style={{display:'flex', alignItems:'center', gap:'4px'}}><CalendarDays size={13}/> {event.event_date}</span>
+          <span style={{display:'flex', alignItems:'center', gap:'4px'}}><CalendarDays size={13}/> {eventDateRange(event)}</span>
           {event.location && <span style={{display:'flex', alignItems:'center', gap:'4px'}}><MapPin size={13}/> {event.location}</span>}
           <span style={{display:'flex', alignItems:'center', gap:'4px'}}><Users size={13}/> {event.participant_count} joined</span>
          </div>

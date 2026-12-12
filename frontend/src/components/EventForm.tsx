@@ -1,5 +1,6 @@
 import type {NewEventInput} from '../api/events';
 import React, {useId, useState} from 'react';
+import {PRIORITY_LABEL, type RacePriority} from '../utils/eventDates';
 
 const EVENT_TYPES: {value: NewEventInput['event_type']; label: string}[] = [
  {value: 'race', label: 'Bike Race'},
@@ -8,16 +9,18 @@ const EVENT_TYPES: {value: NewEventInput['event_type']; label: string}[] = [
  {value: 'other', label: 'Other'},
 ];
 
-// Form for a single-day calendar event (a race, run, or club meetup, as
+// Form for a calendar event (a race, run, or club meetup, as
 // distinct from a training Workout). Shared by an athlete/coach adding one
 // to their own calendar, a coach assigning one to a coached athlete, and an
 // admin drafting a location-targeted announcement — each just customizes
 // how the location field is labeled/required.
-export default function EventForm({onSave, saving, initial, locationLabel = 'Location (optional)', locationPlaceholder = 'e.g. City Park Loop', locationRequired = false, locationHelp, submitLabel = 'Add Event'}: {
+export default function EventForm({onSave, saving, initial, allowPriority = true, locationLabel = 'Location (optional)', locationPlaceholder = 'e.g. City Park Loop', locationRequired = false, locationHelp, submitLabel = 'Add Event'}: {
  onSave: (input: NewEventInput) => void;
  saving: boolean;
  // Prefills the form for editing an existing event rather than creating one.
  initial?: NewEventInput;
+ // Races on a rider's own calendar can be ranked A, B or C; shared announcements can't.
+ allowPriority?: boolean;
  locationLabel?: string;
  locationPlaceholder?: string;
  locationRequired?: boolean;
@@ -28,6 +31,8 @@ export default function EventForm({onSave, saving, initial, locationLabel = 'Loc
  const [description, setDescription] = useState(initial?.description || '');
  const [eventType, setEventType] = useState<NewEventInput['event_type']>(initial?.event_type || 'race');
  const [eventDate, setEventDate] = useState(initial?.event_date || '');
+ const [endDate, setEndDate] = useState(initial?.end_date || '');
+ const [priority, setPriority] = useState<RacePriority>(initial?.priority || '');
  const [location, setLocation] = useState(initial?.location || '');
  const [link, setLink] = useState(initial?.link || '');
  const uid = useId();
@@ -35,7 +40,8 @@ export default function EventForm({onSave, saving, initial, locationLabel = 'Loc
 
  const handleSubmit = (event: React.FormEvent) => {
   event.preventDefault();
-  onSave({title: title.trim(), description: description.trim(), event_type: eventType, event_date: eventDate, location: location.trim(), link: link.trim()});
+  onSave({title: title.trim(), description: description.trim(), event_type: eventType, event_date: eventDate, end_date: endDate && endDate !== eventDate ? endDate : null,
+   priority: eventType === 'race' && allowPriority ? priority : '', location: location.trim(), link: link.trim()});
  };
 
  return (
@@ -75,6 +81,37 @@ export default function EventForm({onSave, saving, initial, locationLabel = 'Loc
       style={{width:'100%', background:'#171e2c', border:'1px solid #252e3e', color:'#f5f7fb', padding:'10px 12px', borderRadius:'10px'}}
      />
     </div>
+   </div>
+
+   <div style={{display:'grid', gridTemplateColumns:'1fr 1fr', gap:'12px'}}>
+    <div>
+     <label htmlFor={fid('end-date')} style={{fontSize:'12px', color:'#828d9d', display:'block', marginBottom:'4px'}}>Last day (optional)</label>
+     <input
+      id={fid('end-date')}
+      type="date"
+      value={endDate}
+      min={eventDate || undefined}
+      onChange={e => setEndDate(e.target.value)}
+      aria-describedby={fid('end-date-help')}
+      style={{width:'100%', background:'#171e2c', border:'1px solid #252e3e', color:'#f5f7fb', padding:'10px 12px', borderRadius:'10px'}}
+     />
+     <small id={fid('end-date-help')} style={{color:'#828d9d', display:'block', marginTop:'4px'}}>For a stage race or other event over several days.</small>
+    </div>
+    {eventType === 'race' && allowPriority && (
+     <div>
+      <label htmlFor={fid('priority')} style={{fontSize:'12px', color:'#828d9d', display:'block', marginBottom:'4px'}}>Race priority</label>
+      <select
+       id={fid('priority')}
+       value={priority}
+       onChange={e => setPriority(e.target.value as RacePriority)}
+       aria-describedby={fid('priority-help')}
+       style={{width:'100%', background:'#171e2c', border:'1px solid #252e3e', color:'#f5f7fb', padding:'10px 12px', borderRadius:'10px'}}>
+       <option value="">Not ranked</option>
+       {(['A', 'B', 'C'] as const).map(rank => <option key={rank} value={rank}>{PRIORITY_LABEL[rank]}</option>)}
+      </select>
+      <small id={fid('priority-help')} style={{color:'#828d9d', display:'block', marginTop:'4px'}}>A: a season goal. B: a short taper. C: train through it.</small>
+     </div>
+    )}
    </div>
 
    <div>

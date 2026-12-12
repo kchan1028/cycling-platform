@@ -5,6 +5,10 @@ export interface NewEventInput {
  description?: string;
  event_type: 'race' | 'run' | 'club' | 'other';
  event_date: string;
+ // The last day of a stage race or other multi-day event; null for one day.
+ end_date?: string | null;
+ // A, B or C for a race on the rider's own calendar; empty when not ranked.
+ priority?: '' | 'A' | 'B' | 'C';
  location?: string;
  link?: string;
 }
