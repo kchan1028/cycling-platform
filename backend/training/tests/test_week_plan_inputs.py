@@ -7,7 +7,7 @@ from django.test import TestCase
 from django.utils import timezone
 
 from training.models import Activity, Athlete
-from training.services.coaching import planner
+from training.services.coaching import budget, planner
 from training.services.coaching.state import build_state
 from training.tests.test_weekly_plan import STALE, WEEK, d, ride, steady
 from training.views.training_week import clean_preferences
@@ -206,17 +206,17 @@ class HoursAndLongDayTests(TestCase):
         roles = {1: 'endurance', 3: 'endurance', 6: 'long'}
         alloc = {1: ('endurance', {'duration_min': 75}), 3: ('endurance', {'duration_min': 75}),
                  6: ('endurance', {'duration_min': 60})}
-        result = planner._long_stays_longest(alloc, roles, 6, 60, 75)
+        result = budget._long_stays_longest(alloc, roles, 6, 60, 75)
         got = {d: p['duration_min'] for d, (_, p) in result.items()}
         self.assertEqual(sum(got.values()), 210, got)
         self.assertEqual(got[6], 75)
         self.assertLessEqual(max(got[1], got[3]), 75)
         # A recent longest ride off the 15-minute grid moves only what's needed.
-        odd = planner._long_stays_longest({2: ('endurance', {'duration_min': 75}), 6: ('endurance', {'duration_min': 45})},
+        odd = budget._long_stays_longest({2: ('endurance', {'duration_min': 75}), 6: ('endurance', {'duration_min': 45})},
                                           {2: 'endurance', 6: 'long'}, 6, 45, 61)
         self.assertEqual((odd[6][1]['duration_min'], odd[2][1]['duration_min']), (61, 59))
         # Time the capped long ride can't take goes to shorter easy rides.
-        spread = planner._long_stays_longest(
+        spread = budget._long_stays_longest(
             {1: ('endurance', {'duration_min': 90}), 5: ('endurance', {'duration_min': 60}), 6: ('endurance', {'duration_min': 30})},
             {1: 'endurance', 5: 'long', 6: 'after_long'}, 5, 60, 60)
         self.assertEqual({d: p['duration_min'] for d, (_, p) in spread.items()}, {1: 60, 5: 60, 6: 60})
@@ -244,11 +244,11 @@ class HoursAndLongDayTests(TestCase):
         ctx = planner.targets_context(state)
         roles = {d: 'rest' for d in range(7)}
         roles.update({2: 'hard_mid', 4: 'recovery', 5: 'long'})
-        alloc = planner.allocate(roles, 135, state, 'progressive_overload', ctx, shaped=True)
-        new_roles, new_alloc = planner._small_week_keeps_long_ride(roles, alloc, 135, state, 'progressive_overload', ctx)
+        alloc = budget.allocate(roles, 135, state, 'progressive_overload', ctx, shaped=True)
+        new_roles, new_alloc = budget.small_week_keeps_long_ride(roles, alloc, 135, state, 'progressive_overload', ctx)
         self.assertEqual(new_roles[2], 'hard_mid', new_roles)
         self.assertEqual(new_roles[4], 'rest', new_roles)
-        self.assertLessEqual(planner._generated_minutes(new_alloc, ctx), 135)
+        self.assertLessEqual(budget.generated_minutes(new_alloc, ctx), 135)
 
     def test_review_warning_counts_done_rides(self):
         week = plan(hours=3, ride_days=[2, 5])
@@ -263,8 +263,8 @@ class HoursAndLongDayTests(TestCase):
         ctx = planner.targets_context(state)
         roles = {d: 'rest' for d in range(7)}
         roles.update({2: 'hard_mid', 4: 'endurance', 5: 'long'})
-        alloc = planner.allocate(roles, 120, state, 'progressive_overload', ctx, shaped=True)
-        new_roles, _ = planner._small_week_keeps_long_ride(roles, alloc, 120, state, 'progressive_overload', ctx)
+        alloc = budget.allocate(roles, 120, state, 'progressive_overload', ctx, shaped=True)
+        new_roles, _ = budget.small_week_keeps_long_ride(roles, alloc, 120, state, 'progressive_overload', ctx)
         self.assertEqual({d: r for d, r in new_roles.items() if r != 'rest'}, {2: 'endurance', 4: 'endurance', 5: 'long'})
 
     def test_monday_long_day_waits_after_a_hard_sunday(self):
