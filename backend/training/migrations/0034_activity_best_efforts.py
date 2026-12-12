@@ -3,7 +3,7 @@ from django.db import migrations, models
 
 class Migration(migrations.Migration):
     dependencies = [
-        ('training', '0032_ride_feedback_db_cascade'),
+        ('training', '0033_challenge_registration_joined_on'),
     ]
 
     operations = [

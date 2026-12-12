@@ -286,6 +286,9 @@ class ChallengeRegistration(models.Model):
     challenge = models.ForeignKey(Challenge, on_delete=models.CASCADE, related_name='registrations')
     athlete = models.ForeignKey(Athlete, on_delete=models.CASCADE, related_name='challenge_registrations')
     joined_at = models.DateTimeField(auto_now_add=True)
+    # The rider's own date when they joined; scoring counts from it. Empty on
+    # older registrations, which fall back to joined_at's UTC date.
+    joined_on = models.DateField(null=True, blank=True)
 
     class Meta:
         constraints = [models.UniqueConstraint(fields=['challenge', 'athlete'], name='unique_challenge_registration')]

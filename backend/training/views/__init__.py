@@ -174,16 +174,23 @@ class WorkoutViewSet(OwnedViewSet):
         return super().get_queryset().filter(is_draft=False)
 
     def perform_create(self, serializer):
-        serializer.save(athlete=current_athlete(self.request),
-                        completion_confirmed=serializer.validated_data.get('status') == 'completed')
+        athlete = current_athlete(self.request)
+        with transaction.atomic():
+            # Athlete row first, like every calendar change, so a coach publishing
+            # a plan to this athlete sees the calendar either before or after this.
+            Athlete.objects.select_for_update().filter(pk=athlete.pk).first()
+            serializer.save(athlete=athlete,
+                            completion_confirmed=serializer.validated_data.get('status') == 'completed')
 
     def perform_update(self, serializer):
         extra = {}
         if 'status' in serializer.validated_data:
             extra['completion_confirmed'] = serializer.validated_data['status'] == 'completed'
         with transaction.atomic():
-            # The edit is applied to the freshly locked row, so it can't write a
-            # stale copy of other fields (another edit's date, a send's Garmin ids).
+            # Athlete row, then the workout: the order Garmin, Wahoo and coach plan
+            # publishing lock in. The edit is applied to the freshly locked row, so it
+            # can't write a stale copy of other fields (another edit's date, a send's Garmin ids).
+            Athlete.objects.select_for_update().filter(pk=serializer.instance.athlete_id).first()
             locked = Workout.objects.select_for_update().filter(pk=serializer.instance.pk).first()
             if locked is None:
                 raise NotFound('Workout not found')   # deleted while this edit was on its way
