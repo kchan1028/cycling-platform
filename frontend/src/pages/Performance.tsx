@@ -2,12 +2,10 @@ import type {Performance as PerformanceData} from '../types/types';
 import React from 'react';
 import {Award} from 'lucide-react';
 import EstimatedCategory from '../components/EstimatedCategory';
-import TrainingProgress from '../sections/TrainingProgress';
 
-export default function Performance({perfData, onEditProfile, onScheduleWorkout}: {
+export default function Performance({perfData, onEditProfile}: {
  perfData: PerformanceData;
  onEditProfile: () => void;
- onScheduleWorkout: (type: string) => void;
 }) {
  return (
   <>
@@ -29,8 +27,6 @@ export default function Performance({perfData, onEditProfile, onScheduleWorkout}
    <div style={{marginBottom:'20px'}}>
     <EstimatedCategory profile={perfData.athlete} onEdit={onEditProfile} />
    </div>
-
-   <TrainingProgress progression={perfData.progression} onSchedule={onScheduleWorkout} />
 
    {/* Power Duration Curve Section */}
    <section style={{background:'#121823', border:'1px solid #202837', borderRadius:'17px', padding:'25px', marginBottom:'20px'}}>
