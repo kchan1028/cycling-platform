@@ -78,6 +78,16 @@ def _race_date(value):
         raise ValueError('race_date must be a date (YYYY-MM-DD).') from None
 
 
+def _ftp(value):
+    """None clears the rider's FTP (Strava's is used again); otherwise whole
+    watts 1-2000 or ValueError."""
+    if value is None:
+        return None
+    if isinstance(value, bool) or not isinstance(value, int) or not 1 <= value <= 2000:
+        raise ValueError('ftp must be whole watts from 1 to 2000.')
+    return value
+
+
 def _response(athlete, start):
     week = athlete.training_weeks.filter(week_start=start).first()
     # Without a generated week, the rider's own workouts still show (the week
@@ -87,7 +97,9 @@ def _response(athlete, start):
     return Response({'week_start': start.isoformat(), 'week': week_payload(week) if week else None,
                      'scheduled': scheduled, 'suggestions': adjustments.propose(week, today) if week else [],
                      'has_activities': athlete.activities.exists(), 'preferences': week_preferences(athlete, week),
-                     'race_date': athlete.a_race_date.isoformat() if athlete.a_race_date else None})
+                     'race_date': athlete.a_race_date.isoformat() if athlete.a_race_date else None,
+                     'ftp': athlete.ftp if athlete.ftp_from_rider else None,
+                     'strava_ftp': (athlete.training_zones or {}).get('ftp')})
 
 
 @api_view(['GET'])
@@ -117,9 +129,15 @@ def generate_training_week(request):
             race_date = _race_date(request.data['race_date'])
         except ValueError as exc:
             return Response({'detail': str(exc)}, status=400)
+    asked_ftp = 'ftp' in request.data
+    if asked_ftp:
+        try:
+            ftp = _ftp(request.data['ftp'])
+        except ValueError as exc:
+            return Response({'detail': str(exc)}, status=400)
     if not athlete.activities.exists():
         return Response({'detail': 'No activities yet. Import your Strava rides first.'}, status=400)
-    # The race date and the week it shapes are saved together or not at all,
+    # The race date, FTP and the week they shape are saved together or not at all,
     # from the profile as it is now (locked, so a concurrent edit can't slip in).
     with transaction.atomic():
         athlete = Athlete.objects.select_for_update().get(pk=athlete.pk)
@@ -127,6 +145,15 @@ def generate_training_week(request):
             # The same target race as the profile's, so the season blocks follow it.
             athlete.a_race_date = race_date
             athlete.save(update_fields=['a_race_date'])
+        if asked_ftp:
+            # The rider's FTP (confirmed, so power targets use it), or None to
+            # go back to Strava's.
+            if ftp is None:
+                athlete.ftp_from_rider = False
+                athlete.save(update_fields=['ftp_from_rider'])
+            else:
+                athlete.ftp, athlete.ftp_from_rider, athlete.performance_data_confirmed = ftp, True, True
+                athlete.save(update_fields=['ftp', 'ftp_from_rider', 'performance_data_confirmed'])
         generate(athlete, start, prefs)
         # Built under the lock, so the plan and the race date it used match.
         return _response(athlete, start)

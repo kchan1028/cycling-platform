@@ -215,11 +215,11 @@ export default function WeeklyPlan() {
  const applyWeek = (result: TrainingWeekResponse) =>
   setData(current => current && current.week_start === result.week_start ? result : current);
 
- const generate = async (preferences: PlanPreferences, raceDate?: string) => {
+ const generate = async (preferences: PlanPreferences, raceDate?: string, ftp?: number | null) => {
   if (!data) return;
   setBusy(true); setError('');
   try {
-   const result = await generateTrainingWeek(data.week_start, preferences, raceDate);
+   const result = await generateTrainingWeek(data.week_start, preferences, raceDate, ftp);
    // Week navigation is off while this runs (the race date it saves is the
    // profile's, which another week would load); still, apply it only to its week.
    applyWeek(result);

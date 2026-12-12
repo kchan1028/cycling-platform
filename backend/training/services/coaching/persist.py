@@ -63,6 +63,9 @@ def activities_for(athlete, since, until):
 
 def zones_for(athlete):
     data = athlete.training_zones or {}
+    if athlete.ftp_from_rider:
+        # The rider's own FTP; Strava still supplies the heart-rate zones.
+        return Zones(ftp=athlete.ftp, hr_zones=data.get('hr_zones'), hr_zone_source=data.get('hr_zone_source', ''))
     if not data:
         # No Strava zones imported: only an FTP the athlete confirmed counts.
         return Zones(ftp=athlete.ftp if athlete.performance_data_confirmed else None)

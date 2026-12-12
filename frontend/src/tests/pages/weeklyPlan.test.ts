@@ -1,6 +1,6 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
-import {editOptions, formatMinutes, planPreferences, raceNote, sessionLine, shiftWeek, weekRange, weeksToRace} from '../../components/week/weekFormat';
+import {editOptions, formatMinutes, ftpChange, ftpFromTest, planPreferences, raceNote, sessionLine, shiftWeek, weekRange, weeksToRace} from '../../components/week/weekFormat';
 import type {PlanSession} from '../../types/types';
 
 const session = (over: Partial<PlanSession>): PlanSession => ({
@@ -57,4 +57,13 @@ test('plan inputs map to preferences', () => {
 test('race note says when the focus overrides the block', () => {
  assert.match(raceNote(7, 'maintain'), /^7 weeks to go: the build block, though the focus you picked sets this week/);
  assert.match(raceNote(1, 'easy'), /^1 week to go: the taper block, but you picked an easy week, so this week is easy\./);
+});
+
+test('FTP field: what to send, and the 20-minute test', () => {
+ assert.equal(ftpFromTest(300), 285);
+ assert.equal(ftpChange('250', 250), undefined);
+ assert.equal(ftpChange('', null), undefined);
+ assert.equal(ftpChange('', 250), null);
+ assert.equal(ftpChange(' 280 ', undefined), 280);
+ for (const bad of ['0', '2001', '250.5', 'abc']) assert.equal(ftpChange(bad, null), 'invalid');
 });

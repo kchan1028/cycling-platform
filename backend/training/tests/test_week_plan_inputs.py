@@ -311,7 +311,8 @@ class CleanPreferencesTests(TestCase):
                 clean_preferences(bad)
 
 
-class RaceDateApiTests(TestCase):
+class SignedInRiderTests(TestCase):
+    """A rider with steady recent rides, signed in to the API."""
     def setUp(self):
         user = get_user_model().objects.create_user('kc@example.com', email='kc@example.com', password='x')
         self.athlete = Athlete.objects.create(user=user, name='KC')
@@ -321,6 +322,8 @@ class RaceDateApiTests(TestCase):
                                     distance_km=a.distance_m / 1000)
         self.client.force_login(user)
 
+
+class RaceDateApiTests(SignedInRiderTests):
     def post(self, race_date):
         return self.client.post('/api/training-week/generate/', {'start': WEEK.isoformat(), 'race_date': race_date},
                                 content_type='application/json')
@@ -431,3 +434,50 @@ class RaceDateApiTests(TestCase):
                          content_type='application/json')
         _, week = generate(self.athlete, WEEK + timedelta(days=14))
         self.assertEqual((week.analysis['preferences']['focus'], week.analysis['preferences']['hours']), ('auto', None))
+
+
+class RiderFtpTests(SignedInRiderTests):
+    """The rider's own FTP, typed or from a 20-minute test, wins over Strava's."""
+    def setUp(self):
+        super().setUp()
+        self.athlete.training_zones = {'source': 'strava', 'ftp': 200, 'ftp_is_estimated': True}
+        self.athlete.save()
+
+    def post_ftp(self, ftp):
+        return self.client.post('/api/training-week/generate/', {'start': WEEK.isoformat(), 'ftp': ftp},
+                                content_type='application/json')
+
+    def test_rider_ftp_beats_strava(self):
+        from training.services.coaching.persist import zones_for
+        body = self.post_ftp(285).json()
+        self.assertEqual((body['ftp'], body['strava_ftp']), (285, 200))
+        self.athlete.refresh_from_db()
+        self.assertTrue(self.athlete.performance_data_confirmed)
+        zones = zones_for(self.athlete)
+        self.assertEqual((zones.ftp, zones.ftp_is_estimated), (285, None))
+        week = self.athlete.training_weeks.get(week_start=WEEK)
+        self.assertEqual(week.analysis['ftp_status'], 'current')
+
+    def test_clearing_goes_back_to_strava(self):
+        from training.services.coaching.persist import zones_for
+        self.post_ftp(285)
+        body = self.post_ftp(None).json()
+        self.assertIsNone(body['ftp'])
+        self.athlete.refresh_from_db()
+        self.assertEqual(zones_for(self.athlete).ftp, 200)
+
+    def test_bad_ftp_changes_nothing(self):
+        for bad in (0, 2001, 250.5, '250', True, []):
+            self.assertEqual(self.post_ftp(bad).status_code, 400, bad)
+        self.athlete.refresh_from_db()
+        self.assertFalse(self.athlete.ftp_from_rider)
+        self.assertFalse(self.athlete.training_weeks.exists())
+
+    def test_a_changed_profile_ftp_is_the_riders(self):
+        url = f'/api/athletes/{self.athlete.pk}/'
+        self.client.patch(url, {'ftp': self.athlete.ftp}, content_type='application/json')
+        self.athlete.refresh_from_db()
+        self.assertFalse(self.athlete.ftp_from_rider)
+        self.client.patch(url, {'ftp': 301}, content_type='application/json')
+        self.athlete.refresh_from_db()
+        self.assertEqual((self.athlete.ftp, self.athlete.ftp_from_rider), (301, True))

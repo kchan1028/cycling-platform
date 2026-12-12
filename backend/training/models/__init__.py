@@ -18,6 +18,9 @@ class Athlete(models.Model):
     )
     performance_data_confirmed = models.BooleanField(default=False)
     ftp=models.PositiveIntegerField(default=250)
+    # The rider entered ftp themselves (This Week form or Profile): it wins over
+    # the FTP in imported Strava zones until they clear it.
+    ftp_from_rider=models.BooleanField(default=False)
     weight_kg=models.FloatField(default=75)
     weekly_hours=models.FloatField(default=8)
     primary_goal=models.CharField(max_length=120,default='Road racing')
