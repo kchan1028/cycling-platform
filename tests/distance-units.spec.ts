@@ -1,0 +1,184 @@
+// @covers frontend/src/utils/distance.ts
+// @covers frontend/src/routes/AppRoutes.tsx
+// @covers frontend/src/pages/Today.tsx
+// @covers frontend/src/pages/PerformanceTrends.tsx
+// @covers frontend/src/sections/TrainingCalendar.tsx
+// @covers frontend/src/pages/Activities.tsx
+// @covers frontend/src/components/RideDetailModal.tsx
+import {expect, test, type Locator, type Page} from '@playwright/test';
+import {spawn, type ChildProcess} from 'node:child_process';
+import net from 'node:net';
+import path from 'node:path';
+
+// 25 km is 15.534 mi: two decimals on Today ("15.53 mi"), one on the calendar
+// and trends ("15.5 mi"). 1,609.344 km is 1,000 mi, so grouping stays visible.
+const TIMEZONE = 'America/Los_Angeles';
+process.env.TZ = TIMEZONE;
+const FIXED_NOW = new Date(2026, 11, 9, 12, 0, 0);
+test.use({timezoneId: TIMEZONE});
+
+const frontendDir = path.resolve(process.cwd(), 'frontend');
+const signedInUser = {email: 'rider@example.com', username: 'rider', email_verified: true};
+const dashboard = {
+ athlete: {id: 7, name: 'Demo Athlete', ftp: 250, weekly_hours: 8, primary_goal: 'Criterium', role: 'athlete'},
+ state: {readiness: 76, acute_load: 78, chronic_load: 68, form: -10},
+ recommendation: {workout: {name: 'Aerobic Endurance', workout_type: 'Endurance', duration_minutes: 75, target_intensity: 0.68, notes: ''}, reasons: []},
+ upcoming: [],
+ announcements: [],
+};
+
+let devServer: ChildProcess | undefined;
+let baseURL = '';
+
+function freePort(): Promise<number> {
+ return new Promise((resolve, reject) => {
+  const server = net.createServer();
+  server.once('error', reject);
+  server.listen(0, '127.0.0.1', () => {
+   const address = server.address();
+   if (!address || typeof address === 'string') {
+    server.close();
+    reject(new Error('Could not reserve a port for the dev server'));
+    return;
+   }
+   const {port} = address;
+   server.close(error => error ? reject(error) : resolve(port));
+  });
+ });
+}
+
+async function startVite(): Promise<void> {
+ const port = await freePort();
+ const url = `http://127.0.0.1:${port}`;
+ let log = '';
+ const child = spawn(process.execPath, [
+  path.join(frontendDir, 'node_modules/vite/bin/vite.js'),
+  '--host', '127.0.0.1',
+  '--port', String(port),
+  '--strictPort',
+ ], {
+  cwd: frontendDir,
+  stdio: ['ignore', 'pipe', 'pipe'],
+  env: {...process.env, BROWSER: 'none'},
+ });
+ child.stdout?.on('data', chunk => { log += chunk; });
+ child.stderr?.on('data', chunk => { log += chunk; });
+ try {
+  const deadline = Date.now() + 20_000;
+  while (Date.now() < deadline) {
+   if (child.exitCode != null) throw new Error(`Vite exited early\n${log}`);
+   try {
+    const response = await fetch(url);
+    if (response.ok) {
+     devServer = child;
+     baseURL = url;
+     return;
+    }
+   } catch {
+    // The server is not accepting connections yet.
+   }
+   await new Promise(resolve => setTimeout(resolve, 200));
+  }
+  throw new Error(`Vite did not start\n${log}`);
+ } catch (error) {
+  child.kill('SIGTERM');
+  throw error;
+ }
+}
+
+function period(distance: number) {
+ return {
+  days: 30, ride_count: 4, total_distance_km: distance, total_duration_hours: 6.5,
+  total_training_load: 80, elevation_m: null, rides_with_power: 0, best_5_min_watts: null, best_20_min_watts: null,
+ };
+}
+
+async function stubApi(page: Page, activities: unknown[], distanceUnit: 'km' | 'mi') {
+ const trends = {first: period(1609.344), second: period(25)};
+ await page.route('http://localhost:8000/**', async route => {
+  const url = route.request().url();
+  const body = url.includes('/auth/session/') ? {user: signedInUser, csrf_token: 'test'}
+   : url.includes('/performance/trends/') ? trends
+   : url.includes('/activities/') ? activities
+   : url.includes('/workouts/') ? []
+   : url.includes('/dashboard/') ? {...dashboard, athlete: {...dashboard.athlete, distance_unit: distanceUnit}}
+   : url.includes('/training-plans/') || url.includes('/workout-templates/') ? []
+   : url.includes('/strava/status/') ? {connected: false}
+   : {};
+  await route.fulfill({status: 200, contentType: 'application/json', body: JSON.stringify(body)});
+ });
+}
+
+function ride(id: number, name: string, distance: number | null, seconds = 3600, power: number | null = 212) {
+ return {
+  id, name, source: 'fit', started_at: FIXED_NOW.toISOString(), duration_seconds: seconds,
+  distance_km: distance, avg_power: power, normalized_power: power, training_load: 40,
+ };
+}
+
+function summaryValue(page: Page, label: string) {
+ return page.locator('article.card', {has: page.locator('span', {hasText: new RegExp('^' + label + '$')})}).locator('strong');
+}
+
+function stat(dialog: Locator, label: string) {
+ return dialog.locator('dt', {hasText: new RegExp('^' + label + '$')}).locator('xpath=..').locator('dd');
+}
+
+test.beforeAll(async () => {
+ await startVite();
+});
+
+test.afterAll(() => {
+ devServer?.kill('SIGTERM');
+});
+
+test('a miles preference converts Today, the calendar, and performance trends @smoke', async ({page}) => {
+ await page.clock.setFixedTime(FIXED_NOW);
+ await stubApi(page, [ride(1, 'River Loop', 25)], 'mi');
+
+ await page.goto(baseURL + '/today');
+ await expect(page.getByRole('heading', {name: 'Synced Activities (1)'})).toBeVisible();
+ await expect(page.getByText(/60 mins • 15\.53 mi/)).toBeVisible();
+ await expect(page.getByText(/25 km/)).toHaveCount(0);
+
+ await page.goto(baseURL + '/calendar');
+ const chip = page.locator('section.calendar-today').getByRole('button', {name: 'Ride details: River Loop'});
+ await expect(chip.locator('span')).toHaveText('1h 00m · 15.5 mi · 212 W');
+
+ await page.goto(baseURL + '/performance/trends');
+ await expect(page.getByRole('heading', {name: 'Performance Trends'})).toBeVisible();
+ const distanceRow = page.getByRole('row', {name: /^Distance/});
+ await expect(distanceRow.getByRole('cell').nth(0)).toHaveText('1,000 mi');
+ await expect(distanceRow.getByRole('cell').nth(1)).toHaveText('15.5 mi');
+ await expect(distanceRow.getByRole('cell').nth(2)).toHaveText('+984.5 mi');
+});
+
+test('a missing distance is an em dash and a recorded zero still shows in miles', async ({page}) => {
+ await page.clock.setFixedTime(FIXED_NOW);
+ await stubApi(page, [
+  ride(2, 'Zero Spin', 0, 0, 0),
+  ride(3, 'No Distance', null, 90, null),
+ ], 'mi');
+
+ await page.goto(baseURL + '/today');
+ await expect(page.getByText(/0 mins • 0 mi/)).toBeVisible();
+ await expect(page.getByText(/2 mins • —/)).toBeVisible();
+ await expect(page.getByText(/null mi/)).toHaveCount(0);
+
+ await page.goto(baseURL + '/activities');
+ await expect(summaryValue(page, 'Total Distance')).toHaveText('0 mi');
+ const list = page.getByRole('region', {name: 'Activities (2)'});
+ await expect(list.getByText(/• 0 mi$/)).toBeVisible();
+ await expect(list.getByText(/• —$/)).toBeVisible();
+ await list.getByRole('button', {name: 'View ride details: Zero Spin'}).click();
+ const dialog = page.getByRole('dialog');
+ await expect(stat(dialog, 'Distance')).toHaveText('0.0 mi');
+ await dialog.getByRole('button', {name: 'Close'}).click();
+ await list.getByRole('button', {name: 'View ride details: No Distance'}).click();
+ await expect(page.getByRole('dialog').locator('dt', {hasText: 'Distance'})).toHaveCount(0);
+
+ await page.goto(baseURL + '/calendar');
+ const todayCell = page.locator('section.calendar-today');
+ await expect(todayCell.getByRole('button', {name: 'Ride details: Zero Spin'}).locator('span')).toHaveText('0 min · 0.0 mi · 0 W');
+ await expect(todayCell.getByRole('button', {name: 'Ride details: No Distance'}).locator('span')).toHaveText('2 min');
+});

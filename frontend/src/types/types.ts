@@ -5,6 +5,7 @@ export interface CategoryEstimate {
  bands: {category: string; min_watts_per_kg: number}[];
 }
 export type DistanceUnit = 'km' | 'mi';
+export type WeightUnit = 'kg' | 'lb';
 
 export interface Athlete {
  distance_unit?: DistanceUnit;
@@ -13,6 +14,7 @@ export interface Athlete {
  role?: 'athlete' | 'coach' | 'admin';
  ftp: number;
  weight_kg?: number;
+ weight_unit?: WeightUnit;
  weekly_hours: number;
  primary_goal: string;
  gender?: string;

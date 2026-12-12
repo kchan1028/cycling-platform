@@ -1,13 +1,15 @@
 import type {Athlete} from '../types/types';
 import React from 'react';
+import {displayWeight} from '../utils/weight';
 
 export default function EstimatedCategory({profile, onEdit}: {profile: Athlete; onEdit?: () => void}) {
+ const unit = profile.weight_unit ?? 'kg';
  return (
 <section className="profile-panel estimated-category">
       <h2>Estimated performance category</h2>
       {profile.category_estimate?.category ? <>
        <strong className="profile-category">{profile.category_estimate.category === 'Novice' ? 'Novice' : 'Category ' + profile.category_estimate.category}</strong>
-       <p>{profile.category_estimate.watts_per_kg} W/kg · {profile.ftp} W FTP / {profile.weight_kg} kg</p>
+       <p>{profile.category_estimate.watts_per_kg} W/kg · {profile.ftp} W FTP / {profile.weight_kg == null ? '—' : `${displayWeight(profile.weight_kg, unit)} ${unit}`}</p>
       </> : <p>{profile.category_estimate?.reason || 'Save your gender, FTP, and weight to see an estimate.'}</p>}
       <p>Update your profile to refresh this FTP-only estimate. These are approximate app-defined bands, not an official racing category or a prediction of race results.</p>
       {profile.category_estimate?.bands?.length > 0 && <details><summary>Comparison bands ({profile.gender === 'woman' ? 'women' : 'men'})</summary>
