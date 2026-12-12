@@ -20,17 +20,26 @@ const dashboard = {
 
 const WEEKDAYS = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'];
 
+type Suggestion = {key: string; workout_id: number; action: string; value: string; title: string; change: string; reason: string};
+
 type WeekBody = {
  week_start: string;
  week: Record<string, unknown> | null;
  scheduled: never[];
- suggestions: never[];
+ suggestions: Suggestion[];
  has_activities: boolean;
  preferences: Record<string, unknown>;
  race_date: null;
  ftp: number | null;
  profile_ftp: number | null;
  strava_ftp: number | null;
+};
+
+// A suggested change the rider can apply while the rebuild form is open.
+// Applying it is the refresh that can replace the week payload underneath the form.
+const suggestion: Suggestion = {
+ key: 'ease-monday', workout_id: 41, action: 'duration', value: '45',
+ title: 'Monday endurance', change: 'Shorten it to 45 minutes', reason: 'The week got busier.',
 };
 
 let devServer: ChildProcess | undefined;
@@ -139,7 +148,7 @@ function weekBody(over: Partial<WeekBody> = {}): WeekBody {
  };
 }
 
-async function openPlan(page: Page, initial: WeekBody) {
+async function openPlan(page: Page, initial: WeekBody, refresh?: (current: WeekBody) => WeekBody) {
  const posted: unknown[] = [];
  let current = initial;
  await page.unroute('http://localhost:8000/**');
@@ -152,6 +161,14 @@ async function openPlan(page: Page, initial: WeekBody) {
    const ftp = Object.hasOwn(body, 'ftp') ? body.ftp : current.ftp;
    current = {...current, ftp};
    await route.fulfill({status: 200, contentType: 'application/json', body: JSON.stringify(current)});
+   return;
+  }
+  if (request.method() === 'POST' && url.includes('/training-week/suggestions/apply/')) {
+   if (refresh) current = refresh(current);
+   await route.fulfill({
+    status: 200, contentType: 'application/json',
+    body: JSON.stringify({...current, applied: [suggestion.key], skipped: []}),
+   });
    return;
   }
   const payload = url.includes('/auth/session/') ? {user: signedInUser, csrf_token: 'test'}
@@ -172,6 +189,14 @@ function ftpField(page: Page) {
 
 function testField(page: Page) {
  return page.getByRole('spinbutton', {name: /20-minute test/});
+}
+
+async function applySuggestion(page: Page) {
+ const applied = page.waitForResponse(response =>
+  response.url().includes('/training-week/suggestions/apply/') && response.request().method() === 'POST');
+ await page.getByRole('button', {name: 'Apply all'}).click();
+ await applied;
+ await expect(page.getByText('Applied 1 change.')).toBeVisible();
 }
 
 test.beforeAll(async () => {
@@ -283,4 +308,89 @@ test('a confirmed profile FTP is only the placeholder until the rider enters one
  await page.getByRole('button', {name: 'Rebuild', exact: true}).click();
  await expect(ftpField(page)).toHaveValue('');
  await expect(ftpField(page)).toHaveAttribute('placeholder', 'Not set');
+});
+
+test('a decimal 20-minute average rounds FTP, and clearing it puts the old number back @smoke', async ({page}) => {
+ const posted = await openPlan(page, weekBody({ftp: 280, strava_ftp: 200}));
+ await page.getByRole('button', {name: 'Rebuild', exact: true}).click();
+ const ftp = ftpField(page);
+ const average = testField(page);
+ await expect(ftp).toHaveValue('280');
+
+ await average.fill('300.4');
+ await expect(average).toHaveValue('300.4');
+ await expect(ftp).toHaveValue('285');
+ await average.fill('300.6');
+ await expect(ftp).toHaveValue('286');
+ // A half-deleted average would leave a stray FTP; clearing the average undoes it.
+ await average.fill('30');
+ await expect(ftp).toHaveValue('29');
+ await average.fill('');
+ await expect(average).toHaveValue('');
+ await expect(ftp).toHaveValue('280');
+
+ await page.getByRole('button', {name: 'Rebuild week'}).click();
+ await expect(page.getByRole('heading', {name: 'Rebuild this week'})).toBeHidden();
+ expect(posted).toHaveLength(1);
+ expect(posted[0]).not.toHaveProperty('ftp');
+});
+
+test('typing the FTP field keeps that number when the test average is cleared', async ({page}) => {
+ const posted = await openPlan(page, weekBody({ftp: 280}));
+ await page.getByRole('button', {name: 'Rebuild', exact: true}).click();
+ const ftp = ftpField(page);
+ const average = testField(page);
+
+ await average.fill('300');
+ await expect(ftp).toHaveValue('285');
+ await ftp.fill('290');
+ await average.fill('');
+ await expect(ftp).toHaveValue('290');
+ await page.getByRole('button', {name: 'Rebuild week'}).click();
+ await expect(page.getByRole('heading', {name: 'Rebuild this week'})).toBeHidden();
+ expect(posted[0]).toMatchObject({ftp: 290});
+
+ // A number typed before the test is what clearing the average restores.
+ await page.getByRole('button', {name: 'Rebuild', exact: true}).click();
+ await ftpField(page).fill('270');
+ await testField(page).fill('320');
+ await expect(ftpField(page)).toHaveValue('304');
+ await testField(page).fill('');
+ await expect(ftpField(page)).toHaveValue('270');
+ await page.getByRole('button', {name: 'Rebuild week'}).click();
+ await expect(page.getByRole('heading', {name: 'Rebuild this week'})).toBeHidden();
+ expect(posted[1]).toMatchObject({ftp: 270});
+});
+
+test('a refresh while the form is open leaves an untouched FTP unsent @smoke', async ({page}) => {
+ const posted = await openPlan(
+  page,
+  weekBody({ftp: 280, suggestions: [suggestion]}),
+  current => ({...current, ftp: 310}),
+ );
+ await page.getByRole('button', {name: 'Rebuild', exact: true}).click();
+ const ftp = ftpField(page);
+ await expect(ftp).toHaveValue('280');
+ await applySuggestion(page);
+ await expect(ftp).toHaveValue('280');
+ await page.getByRole('button', {name: 'Rebuild week'}).click();
+ await expect(page.getByRole('heading', {name: 'Rebuild this week'})).toBeHidden();
+ expect(posted).toHaveLength(1);
+ expect(posted[0]).not.toHaveProperty('ftp');
+});
+
+test('a typed FTP is still sent after a refresh that already shows that number', async ({page}) => {
+ const posted = await openPlan(
+  page,
+  weekBody({ftp: 280, suggestions: [suggestion]}),
+  current => ({...current, ftp: 300}),
+ );
+ await page.getByRole('button', {name: 'Rebuild', exact: true}).click();
+ const ftp = ftpField(page);
+ await ftp.fill('300');
+ await applySuggestion(page);
+ await expect(ftp).toHaveValue('300');
+ await page.getByRole('button', {name: 'Rebuild week'}).click();
+ await expect(page.getByRole('heading', {name: 'Rebuild this week'})).toBeHidden();
+ expect(posted[0]).toMatchObject({ftp: 300});
 });

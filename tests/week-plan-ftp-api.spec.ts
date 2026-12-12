@@ -295,3 +295,49 @@ test('a rejected FTP changes nothing, and a rebuild that omits FTP keeps the sav
  expect(kept.body.ftp).toBe(285);
  expect(plannedFtp(kept.body)).toBe(285);
 });
+
+test('heart-rate zones without a Strava FTP fall back to a confirmed profile FTP', async () => {
+ test.setTimeout(60_000);
+ const rider = await register('Dee');
+ setAthlete(rider.email, [
+  'athlete.ftp = 250',
+  'athlete.performance_data_confirmed = True',
+  'athlete.training_zones = {"source": "strava", "hr_zones": [[0, 120], [120, 140], [140, 155], [155, 170], [170, None]]}',
+ ]);
+ seedRide(rider.email);
+ const before = await week(rider);
+ expect(before.ftp).toBeNull();
+ expect(before.strava_ftp).toBeNull();
+ expect(before.profile_ftp).toBe(250);
+
+ const hr = [[0, 120], [120, 140], [140, 155], [155, 170], [170, null]];
+ const fromProfile = await send(rider.ctx, '/api/training-week/generate/', {start: WEEK});
+ expect(fromProfile.status, fromProfile.text).toBe(200);
+ expect(fromProfile.body.ftp).toBeNull();
+ expect(fromProfile.body.profile_ftp).toBe(250);
+ expect(fromProfile.body.strava_ftp).toBeNull();
+ expect(plannedFtp(fromProfile.body)).toBe(250);
+ expect(fromProfile.body.week.analysis.zones.hr_zones).toEqual(hr);
+
+ const own = await send(rider.ctx, '/api/training-week/generate/', {start: WEEK, ftp: 285});
+ expect(own.status, own.text).toBe(200);
+ expect(own.body.ftp).toBe(285);
+ expect(own.body.profile_ftp).toBe(250);
+ expect(plannedFtp(own.body)).toBe(285);
+ expect(own.body.week.analysis.zones.hr_zones).toEqual(hr);
+ expect((await profileFtp(rider)).ftp).toBe(250);
+
+ const cleared = await send(rider.ctx, '/api/training-week/generate/', {start: WEEK, ftp: null});
+ expect(cleared.status, cleared.text).toBe(200);
+ expect(cleared.body.ftp).toBeNull();
+ expect(plannedFtp(cleared.body)).toBe(250);
+ expect(cleared.body.week.analysis.zones.hr_zones).toEqual(hr);
+
+ setAthlete(rider.email, ['athlete.performance_data_confirmed = False']);
+ const unconfirmed = await send(rider.ctx, '/api/training-week/generate/', {start: WEEK});
+ expect(unconfirmed.status, unconfirmed.text).toBe(200);
+ expect(unconfirmed.body.ftp).toBeNull();
+ expect(unconfirmed.body.profile_ftp).toBeNull();
+ expect(plannedFtp(unconfirmed.body)).toBeNull();
+ expect(unconfirmed.body.week.analysis.zones.hr_zones).toEqual(hr);
+});
