@@ -1,4 +1,5 @@
 import React, {useEffect, useState} from 'react';
+import {Link} from 'react-router-dom';
 import {addRideFeedback, deleteRideFeedback, getCoachedAthleteRides, updateRideFeedback, type CoachedRide} from '../api/coach';
 import {formatRideDuration} from '../sections/TrainingCalendar';
 
@@ -72,6 +73,8 @@ function RideFeedbackItem({athleteId, ride, viewerId, onChange}: {
     {ride.feedback.length > 0 && <span style={{color:'#ffb84d'}}> · {ride.feedback.length} note{ride.feedback.length === 1 ? '' : 's'}</span>}
    </summary>
    <div style={{display:'grid', gap:'8px', marginTop:'10px'}}>
+    {ride.has_page && <Link to={`/coaching/${athleteId}/rides/${ride.id}`} style={{fontSize:'13px', justifySelf:'start'}}>
+     Open ride page<span className="sr-only"> for {ride.name}</span></Link>}
     {ride.feedback.map(note => editing?.id === note.id ? (
      <div key={note.id} style={{display:'grid', gap:'6px'}}>
       <label htmlFor={`edit-${note.id}`} style={{fontSize:'12px', color:'#828d9d'}}>Edit your feedback</label>
