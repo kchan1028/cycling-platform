@@ -76,14 +76,14 @@ export default function Activities({activities, workouts, onRideMatch, onActivit
   setPage(1);
  };
 
- const totalDist = activities.reduce((acc, a) => acc + (a.distance_km || 0), 0);
+ const totalDist = filteredActivities.reduce((acc, a) => acc + (a.distance_km || 0), 0);
  const sources = [strava.connected ? 'Strava' : '', hasWahooRides ? 'Wahoo' : '', 'FIT'].filter(Boolean).join(' + ');
- const totalTSS = activities.reduce((acc, a) => acc + (a.training_load || 0), 0);
+ const totalTSS = filteredActivities.reduce((acc, a) => acc + (a.training_load || 0), 0);
 
  return (
   <>
    <section className="stats" aria-label="Activity summary" style={{margin:'0 0 25px'}}>
-    <Card label="Total Rides" value={activities.length} sub="Synced activities"/>
+    <Card label="Total Rides" value={filteredActivities.length} sub="Synced activities"/>
     <Card label="Total Distance" value={formatDistance(totalDist, distanceUnit, 0)} sub="Cumulative distance"/>
     <Card label="Total Load" value={`${Math.round(totalTSS)} TSS`} sub="Cumulative load"/>
     <Card label="Sources" value={sources === 'FIT' ? 'FIT only' : sources} sub="Connected integrations"/>

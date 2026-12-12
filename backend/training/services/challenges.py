@@ -1,7 +1,20 @@
+from datetime import timedelta, timezone as dt_timezone
+from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
+
 from django.db import transaction
+from django.utils import timezone
 
 from ..models import Challenge, ChallengeRegistration, Workout
 from .gamification import TRACKS
+
+
+def rider_today(zone_name):
+    """Today's date in the rider's IANA time zone (sent by their browser), or UTC."""
+    try:
+        zone = ZoneInfo(zone_name) if isinstance(zone_name, str) and zone_name else dt_timezone.utc
+    except (ValueError, ZoneInfoNotFoundError):
+        zone = dt_timezone.utc
+    return timezone.now().astimezone(zone).date()
 
 
 class ChallengeEnded(ValueError):
@@ -18,7 +31,7 @@ def set_registration(event, athlete, *, joining, today):
         if joining:
             if event.ends_on < today:
                 raise ChallengeEnded('This challenge has ended.')
-            ChallengeRegistration.objects.get_or_create(challenge=event, athlete=athlete)
+            ChallengeRegistration.objects.get_or_create(challenge=event, athlete=athlete, defaults={'joined_on': today})
         else:
             event.registrations.filter(athlete=athlete).delete()
     return event
@@ -35,7 +48,18 @@ def challenge_summary(event, athlete, today):
     }
 
 
-def challenge_leaderboard(event, athlete, today):
+# The furthest-ahead time zone in use (UTC+14): its date is the latest date anywhere.
+LATEST_UTC_OFFSET = timedelta(hours=14)
+
+
+def latest_date_anywhere():
+    return (timezone.now() + LATEST_UTC_OFFSET).date()
+
+
+def challenge_leaderboard(event, athlete):
+    # Scored up to the latest date anywhere, not the viewer's date, so every
+    # viewer sees the same standings and nobody's completed ride is cut off.
+    today = latest_date_anywhere()
     participants = list(event.registrations.select_related('athlete').order_by('joined_at', 'pk'))
     # Publish only display names and challenge scores, never private profile or ride data.
     types = {kind: key for key, _, kinds, _ in TRACKS for kind in kinds if event.track in ('all', key)}
@@ -45,7 +69,7 @@ def challenge_leaderboard(event, athlete, today):
         scheduled_date__gte=event.starts_on,
         scheduled_date__lte=min(event.ends_on, today),
     ).values('athlete_id', 'scheduled_date', 'workout_type')
-    joined = {p.athlete_id: max(event.starts_on, p.joined_at.date()) for p in participants}
+    joined = {p.athlete_id: max(event.starts_on, p.joined_on or p.joined_at.date()) for p in participants}
     scores = {p.athlete_id: set() for p in participants}
     for row in rows:
         if row['scheduled_date'] >= joined[row['athlete_id']]:

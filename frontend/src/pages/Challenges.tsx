@@ -4,6 +4,11 @@ import {API_BASE, apiFetch} from '../api';
 import {dateKey} from '../utils/calendarDates';
 
 const tracks = ['all', 'sprint', 'anaerobic', 'vo2max', 'threshold', 'endurance', 'durability', 'repeatability'];
+// Every challenge call carries the browser's time zone, so the server's "today"
+// (start dates, status, joining, scoring) is the rider's today, not UTC's.
+const challengesUrl = (path: string) =>
+ `${API_BASE}/challenges/${path}?timezone=${encodeURIComponent(Intl.DateTimeFormat().resolvedOptions().timeZone)}`;
+
 export default function Challenges() {
  const [events, setEvents] = useState<ChallengeEvent[]>([]);
  const [selected, setSelected] = useState<ChallengeEvent | null>(null);
@@ -14,7 +19,7 @@ export default function Challenges() {
  const [creating, setCreating] = useState(false);
  async function load() {
   setLoading(true);
-  try { setEvents(await apiFetch(API_BASE + '/challenges/').then(r => r.json())); }
+  try { setEvents(await apiFetch(challengesUrl('')).then(r => r.json())); }
   catch (err) {setError(err.message);}
   finally {setLoading(false);}
  }
@@ -23,7 +28,7 @@ export default function Challenges() {
   if (!selected) return;
   let active = true;
   setBoard(null);
-  apiFetch(API_BASE + '/challenges/' + selected.id + '/leaderboard/').then(r => r.json())
+  apiFetch(challengesUrl(selected.id + '/leaderboard/')).then(r => r.json())
    .then(data => {if (active) setBoard(data.entries);})
    .catch(err => {if (active) {setError(err.message); setBoard([]);}});
   return () => {active = false;};
@@ -33,7 +38,7 @@ export default function Challenges() {
   const payload = Object.fromEntries(new FormData(event.currentTarget));
   setBusy(true); setError('');
   try {
-   const result = await apiFetch(API_BASE + '/challenges/', {method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify(payload)}).then(r => r.json());
+   const result = await apiFetch(challengesUrl(''), {method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify(payload)}).then(r => r.json());
    setCreating(false); setSelected(result); await load();
   } catch (err) {setError(err.message);}
   finally {setBusy(false);}
@@ -41,7 +46,7 @@ export default function Challenges() {
  async function register(event) {
   setBusy(true); setError('');
   try {
-   const result = await apiFetch(API_BASE + '/challenges/' + event.id + '/registration/', {method: event.registered ? 'DELETE' : 'POST'}).then(r => r.json());
+   const result = await apiFetch(challengesUrl(event.id + '/registration/'), {method: event.registered ? 'DELETE' : 'POST'}).then(r => r.json());
    setSelected(result); await load();
   } catch (err) {setError(err.message);}
   finally {setBusy(false);}

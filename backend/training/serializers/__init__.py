@@ -1,8 +1,8 @@
-from django.utils import timezone
 from rest_framework import serializers
 
 from training.models import Activity, Athlete, Challenge, DailyState, Workout
 from training.services.category import estimate_category
+from training.services.challenges import rider_today
 from training.services.gamification import TRACKS
 from training.services.workout_structure import StructureError, summary, validate_structure
 
@@ -22,6 +22,13 @@ class AthleteSerializer(serializers.ModelSerializer):
         fields=['id','name','role','gender','performance_data_confirmed','category_estimate','ftp','weight_kg','weekly_hours','primary_goal','a_race_date','home_location','distance_unit','strava_athlete_id','strava_token_expires_at']
         read_only_fields=['role','strava_athlete_id','strava_token_expires_at']
 class ActivitySerializer(serializers.ModelSerializer):
+    # Coaches' notes on this ride, read-only for the athlete.
+    coach_feedback = serializers.SerializerMethodField()
+
+    def get_coach_feedback(self, ride):
+        return [{'id': note.id, 'coach_name': note.coach.name, 'body': note.body,
+                 'created_at': note.created_at, 'updated_at': note.updated_at} for note in ride.feedback.all()]
+
     class Meta:
         model=Activity
         fields='__all__'
@@ -88,6 +95,7 @@ class ChallengeInput(serializers.ModelSerializer):
     def validate(self, data):
         if data['ends_on'] < data['starts_on']:
             raise serializers.ValidationError('End date must be on or after start date.')
-        if data['starts_on'] < timezone.now().date():
+        # Today where the rider is, so a US evening's "today" isn't rejected as already past in UTC.
+        if data['starts_on'] < self.context.get('today', rider_today(None)):
             raise serializers.ValidationError('Start date must be today or later.')
         return data

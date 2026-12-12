@@ -1,5 +1,10 @@
 // @covers frontend/src/utils/distance.ts
 // @covers frontend/src/pages/Profile.tsx
+// @covers frontend/src/pages/PerformanceTrends.tsx
+// @covers frontend/src/pages/performanceTrends.css
+// @covers frontend/src/utils/comparisonPeriods.ts
+// @covers frontend/src/hooks/usePerformanceTrends.ts
+// @covers frontend/src/api/trends.ts
 // @covers frontend/src/components/ActivityDateField.tsx
 // @covers frontend/src/pages/activities.css
 // @covers frontend/src/components/DeviceConnection.tsx
@@ -18,6 +23,8 @@
 // @covers frontend/src/pages/Calendar.tsx
 // @covers frontend/src/routes/AppRoutes.tsx
 // @covers frontend/src/api/workouts.ts
+// @covers frontend/src/styles.css
+// @covers frontend/src/utils/calendarDates.ts
 import {expect, test, type Locator, type Page} from '@playwright/test';
 import {spawn, type ChildProcess} from 'node:child_process';
 import net from 'node:net';
@@ -1599,6 +1606,9 @@ test('paginates Activities and combines name, source, and date filters @smoke', 
  expect(await log.evaluate(el => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(1);
  await search.fill(' tEmPo ');
  await expect(log.getByText('Showing 1–20 of 21')).toBeVisible();
+ await expect(summaryValue(page, 'Total Rides')).toHaveText('21');
+ await expect(summaryValue(page, 'Total Distance')).toHaveText('525 km');
+ await expect(summaryValue(page, 'Total Load')).toHaveText('840 TSS');
  await expect(previous).toBeDisabled();
  await log.getByRole('button', {name: 'FIT File', exact: true}).click();
  await expect(log.getByRole('button', {name: 'FIT File', exact: true})).toHaveAttribute('aria-pressed', 'true');
@@ -1609,14 +1619,20 @@ test('paginates Activities and combines name, source, and date filters @smoke', 
  await expect(log.getByText('Showing 1–2 of 2')).toBeVisible();
  await expect(log.getByRole('button', {name: 'View ride details: Tempo 33'})).toBeVisible();
  await expect(log.getByRole('button', {name: 'View ride details: Tempo 35'})).toBeVisible();
- await expect(summaryValue(page, 'Total Rides')).toHaveText('42');
- await expect(summaryValue(page, 'Total Distance')).toHaveText('1,050 km');
- await expect(summaryValue(page, 'Total Load')).toHaveText('1680 TSS');
+ await expect(summaryValue(page, 'Total Rides')).toHaveText('2');
+ await expect(summaryValue(page, 'Total Distance')).toHaveText('50 km');
+ await expect(summaryValue(page, 'Total Load')).toHaveText('80 TSS');
 
  await search.fill('mountain');
  await expect(log.getByText('No activities match these filters.')).toBeVisible();
+ await expect(summaryValue(page, 'Total Rides')).toHaveText('0');
+ await expect(summaryValue(page, 'Total Distance')).toHaveText('0 km');
+ await expect(summaryValue(page, 'Total Load')).toHaveText('0 TSS');
  await log.getByRole('button', {name: 'Clear filters'}).click();
  await expect(log.getByText('Showing 1–20 of 42')).toBeVisible();
+ await expect(summaryValue(page, 'Total Rides')).toHaveText('42');
+ await expect(summaryValue(page, 'Total Distance')).toHaveText('1,050 km');
+ await expect(summaryValue(page, 'Total Load')).toHaveText('1680 TSS');
  await expect(search).toHaveValue('');
  await expect(log.getByRole('textbox', {name: 'From date'})).toHaveValue('');
  await expect(log.getByRole('textbox', {name: 'To date'})).toHaveValue('');
@@ -1647,9 +1663,9 @@ test('finds an unnamed activity by number and applies one date bound @smoke', as
  await expect(log.getByText('Showing 1–1 of 1')).toBeVisible();
  await expect(log.getByRole('button', {name: 'View ride details: Activity #502'})).toBeVisible();
  await expect(log.getByRole('button', {name: 'View ride details: River Loop'})).toHaveCount(0);
- await expect(summaryValue(page, 'Total Rides')).toHaveText('3');
- await expect(summaryValue(page, 'Total Distance')).toHaveText('80 km');
- await expect(summaryValue(page, 'Total Load')).toHaveText('135 TSS');
+ await expect(summaryValue(page, 'Total Rides')).toHaveText('1');
+ await expect(summaryValue(page, 'Total Distance')).toHaveText('10 km');
+ await expect(summaryValue(page, 'Total Load')).toHaveText('15 TSS');
 
  await search.fill('');
  await log.getByRole('button', {name: 'Strava', exact: true}).click();
@@ -1931,6 +1947,159 @@ test('returns to the first page when the activity type changes', async ({page}) 
  await expect(section.getByRole('button', {name: 'View ride details: Run 1', exact: true})).toBeVisible();
  await expect(section.getByRole('button', {name: 'View ride details: Run 21', exact: true})).toHaveCount(0);
  await expect(section.getByRole('button', {name: 'View ride details: Ride 1', exact: true})).toHaveCount(0);
+});
+
+test('jumps to imported rides in a past year and browses by month on mobile @smoke', async ({page}) => {
+ const makeRide = (id: number, name: string, day: Date) => ({
+  id, name, started_at: atLocal(day, 11, 0), duration_seconds: 3600, distance_km: 30, source: 'strava',
+ });
+ await stubApi(page, [
+  makeRide(301, 'July 2023 ride', new Date(2023, 6, 15)),
+  makeRide(302, 'October 2023 ride', new Date(2023, 9, 15)),
+  makeRide(303, 'Current ride', FIXED_NOW),
+ ], []);
+ await page.setViewportSize({width: 320, height: 800});
+ await openCalendar(page);
+ const calendar = page.getByRole('region', {name: 'Training calendar'});
+ const jump = calendar.getByRole('group', {name: 'Jump to month and year'});
+ const year = jump.getByRole('combobox', {name: 'Year'});
+ const month = jump.getByRole('combobox', {name: 'Month'});
+ await year.selectOption('2023');
+ await expect(calendar.getByRole('heading', {name: 'October 2023'})).toBeVisible();
+ await expect(calendar.getByRole('button', {name: 'Ride details: October 2023 ride'})).toBeVisible();
+ await expect(calendar.getByRole('button', {name: 'Ride details: Current ride'})).toHaveCount(0);
+ await month.selectOption('6');
+ await expect(calendar.getByRole('heading', {name: 'July 2023'})).toBeVisible();
+ await expect(calendar.getByRole('button', {name: 'Ride details: July 2023 ride'})).toBeVisible();
+ await calendar.getByRole('button', {name: 'Next month'}).click();
+ await expect(month).toHaveValue('7');
+ await calendar.getByRole('button', {name: 'Today', exact: true}).click();
+ await expect(year).toHaveValue('2026');
+ await expect(month).toHaveValue('11');
+});
+
+test('keeps the open month when a year has no rides and jumps to the latest ride month @smoke', async ({page}) => {
+ const makeRide = (id: number, name: string, day: Date) => ({
+  id, name, started_at: atLocal(day, 11, 0), duration_seconds: 3600, distance_km: 30, source: 'strava',
+ });
+ await stubApi(page, [
+  makeRide(401, 'October 2023 ride', new Date(2023, 9, 15)),
+  makeRide(402, 'Current ride', FIXED_NOW),
+  {id: 403, name: 'Undated ride', started_at: 'not-a-date', duration_seconds: 60, distance_km: 1, source: 'strava'},
+ ], [
+  // Jan 1 must stay in 2024. Parsing the date as UTC would show it on Dec 31, 2023.
+  workout(411, 'New Year', new Date(2024, 0, 1), 'planned', 'Endurance', 60),
+  workout(412, 'Spring Base', new Date(2028, 2, 15), 'planned', 'Endurance', 90),
+ ]);
+ await openCalendar(page);
+ const calendar = page.getByRole('region', {name: 'Training calendar'});
+ const views = calendar.getByRole('group', {name: 'Calendar view'});
+ const jump = calendar.getByRole('group', {name: 'Jump to month and year'});
+ const year = jump.getByRole('combobox', {name: 'Year'});
+ const month = jump.getByRole('combobox', {name: 'Month'});
+ const yearsThrough2023 = ['2028', '2027', '2026', '2025', '2024', '2023'];
+ await expect(year.locator('option')).toHaveText(yearsThrough2023);
+ await expect(month.locator('option')).toHaveText([
+  'January', 'February', 'March', 'April', 'May', 'June',
+  'July', 'August', 'September', 'October', 'November', 'December',
+ ]);
+ await expect(month.locator('option').first()).toHaveAttribute('value', '0');
+ await expect(month.locator('option').last()).toHaveAttribute('value', '11');
+ expect((await month.boundingBox())?.height ?? 0).toBeGreaterThanOrEqual(40);
+ expect((await year.boundingBox())?.height ?? 0).toBeGreaterThanOrEqual(40);
+ await expect(views.getByRole('button', {name: 'Week'})).toHaveAttribute('aria-pressed', 'true');
+ await expect(calendar.getByRole('heading', {name: 'Dec 7, 2026 – Dec 13, 2026'})).toBeVisible();
+ await expect(year).toHaveValue('2026');
+ await expect(month).toHaveValue('11');
+
+ for (let step = 0; step < 4; step += 1) await calendar.getByRole('button', {name: 'Next week'}).click();
+ await expect(calendar.getByRole('heading', {name: 'Jan 4, 2027 – Jan 10, 2027'})).toBeVisible();
+ await expect(views.getByRole('button', {name: 'Week'})).toHaveAttribute('aria-pressed', 'true');
+ await expect(year).toHaveValue('2027');
+ await expect(month).toHaveValue('0');
+
+ await year.selectOption('2024');
+ await expect(views.getByRole('button', {name: 'Month'})).toHaveAttribute('aria-pressed', 'true');
+ await expect(views.getByRole('button', {name: 'Week'})).toHaveAttribute('aria-pressed', 'false');
+ await expect(calendar.getByRole('heading', {name: 'January 2024'})).toBeVisible();
+ await expect(month).toHaveValue('0');
+ await expect(calendar.getByRole('button', {name: 'Mark completed: New Year'})).toBeVisible();
+ await expect(calendar.getByRole('button', {name: 'Mark completed: Spring Base'})).toHaveCount(0);
+
+ await year.selectOption('2028');
+ await expect(calendar.getByRole('heading', {name: 'January 2028'})).toBeVisible();
+ await expect(calendar.getByRole('button', {name: 'Mark completed: Spring Base'})).toHaveCount(0);
+ await month.selectOption('2');
+ await expect(calendar.getByRole('heading', {name: 'March 2028'})).toBeVisible();
+ await expect(calendar.getByRole('button', {name: 'Mark completed: Spring Base'})).toBeVisible();
+ await expect(calendar.getByRole('button', {name: 'Mark completed: New Year'})).toHaveCount(0);
+
+ await year.selectOption('2023');
+ await expect(calendar.getByRole('heading', {name: 'October 2023'})).toBeVisible();
+ await expect(month).toHaveValue('9');
+ await expect(calendar.getByRole('button', {name: 'Ride details: October 2023 ride'})).toBeVisible();
+ await expect(calendar.getByRole('button', {name: 'Mark completed: Spring Base'})).toHaveCount(0);
+
+ await month.selectOption('0');
+ await expect(calendar.getByRole('heading', {name: 'January 2023'})).toBeVisible();
+ await calendar.getByRole('button', {name: 'Previous month'}).click();
+ await expect(calendar.getByRole('heading', {name: 'December 2022'})).toBeVisible();
+ await expect(year).toHaveValue('2022');
+ await expect(month).toHaveValue('11');
+ await expect(year.locator('option')).toHaveText(['2028', '2027', '2026', '2025', '2024', '2023', '2022']);
+
+ await calendar.getByRole('button', {name: 'Today', exact: true}).click();
+ await expect(calendar.getByRole('heading', {name: 'December 2026'})).toBeVisible();
+ await expect(views.getByRole('button', {name: 'Month'})).toHaveAttribute('aria-pressed', 'true');
+ await expect(year).toHaveValue('2026');
+ await expect(month).toHaveValue('11');
+ await expect(year.locator('option')).toHaveText(yearsThrough2023);
+});
+
+test('compares cycling periods and finds the busiest and quietest months on mobile', async ({page}) => {
+ await stubApi(page, [{id: 501, started_at: '2023-01-15T12:00:00Z'}], []);
+ await page.route('http://localhost:8000/api/dashboard/', route => route.fulfill({
+  json: {...dashboard, athlete: {...dashboard.athlete, distance_unit: 'mi'}},
+ }));
+ await page.route('http://localhost:8000/api/performance/trends/extremes/**', route => route.fulfill({
+  json: {periods: {first: {year: 2023, month: 1}, second: {year: 2023, month: 2}}},
+ }));
+ const queries: URLSearchParams[] = [];
+ await page.route('http://localhost:8000/api/performance/trends/compare/**', route => {
+  const query = new URL(route.request().url()).searchParams;
+  queries.push(query);
+  const first = {days: 30, ride_count: 5, total_distance_km: 160.9344, total_duration_hours: 7,
+   total_training_load: 250, elevation_m: 300, rides_with_power: 2, best_5_min_watts: 307, best_20_min_watts: null};
+  return route.fulfill({json: {first, second: {...first, total_distance_km: 80.4672, ride_count: 3,
+   total_training_load: 170, best_5_min_watts: 295}}});
+ });
+
+ await page.clock.setFixedTime(FIXED_NOW);
+ await page.setViewportSize({width: 320, height: 800});
+ await page.goto(baseURL + '/performance/trends');
+ const distance = page.getByRole('row', {name: /^Distance/});
+ await expect(distance.getByText('100 mi', {exact: true})).toBeVisible();
+ await expect(distance.getByText('+50 mi', {exact: true})).toBeVisible();
+ expect(queries.at(-1)?.get('first_start')).toBe('2026-11-10');
+ expect(queries.at(-1)?.get('second_end')).toBe('2026-11-09');
+ expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(320);
+
+ await page.getByRole('button', {name: 'This week vs. last'}).click();
+ await expect.poll(() => queries.at(-1)?.get('second_end')).toBe('2026-12-02');
+ await page.getByRole('button', {name: 'This month vs. last'}).click();
+ await expect.poll(() => queries.at(-1)?.get('second_end')).toBe('2026-11-09');
+ await page.getByLabel('Ride type').selectOption('indoor');
+ await expect.poll(() => queries.at(-1)?.get('ride_type')).toBe('indoor');
+
+ await page.getByRole('button', {name: 'Pick periods'}).click();
+ await page.getByRole('button', {name: 'Busiest vs. quietest'}).click();
+ await expect.poll(() => queries.at(-1)?.get('first_start')).toBe('2023-02-01');
+ await expect.poll(() => queries.at(-1)?.get('second_end')).toBe('2023-03-31');
+
+ await page.getByLabel('Period length').selectOption('year');
+ const secondPeriod = page.getByRole('group', {name: 'Second period'});
+ await secondPeriod.getByLabel('Year').selectOption('2025');
+ await expect.poll(() => queries.at(-1)?.get('second_end')).toBe('2025-12-31');
 });
 
 test('saves miles in the profile and shows converted distances at the top of Activities @smoke', async ({page}) => {

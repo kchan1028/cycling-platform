@@ -1,4 +1,4 @@
-import type {CanonicalStructure} from '../types/types';
+import type {CanonicalStructure, RideFeedbackNote} from '../types/types';
 import {apiFetch, API_BASE} from './index';
 
 export function getCoachedAthletes() {
@@ -89,4 +89,41 @@ export interface RosterAthlete {athlete: {id: number; name: string}; sessions: R
 // Each active athlete's week: completed, missed, still planned, and coach sessions they changed.
 export function getCoachRoster(start?: string): Promise<{week_start: string; week_end: string; athletes: RosterAthlete[]}> {
  return apiFetch(API_BASE + '/coach/roster/' + (start ? `?start=${start}` : '')).then(r => r.json());
+}
+
+// A coached athlete's recent rides, each with every coach's feedback.
+export interface CoachedRide {id: number; name: string; sport_type: string; started_at: string; duration_seconds: number;
+ distance_km: number; avg_power: number | null; normalized_power: number | null; training_load: number; feedback: RideFeedbackNote[]}
+export function getCoachedAthleteRides(athleteId: number): Promise<CoachedRide[]> {
+ return apiFetch(`${API_BASE}/coach/athletes/${athleteId}/rides/`).then(r => r.json());
+}
+const feedbackUrl = (athleteId: number, rideId: number, noteId?: number) =>
+ `${API_BASE}/coach/athletes/${athleteId}/rides/${rideId}/feedback/${noteId ? noteId + '/' : ''}`;
+export function addRideFeedback(athleteId: number, rideId: number, body: string): Promise<RideFeedbackNote> {
+ return apiFetch(feedbackUrl(athleteId, rideId), {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({body})}).then(r => r.json());
+}
+export function updateRideFeedback(athleteId: number, rideId: number, noteId: number, body: string): Promise<RideFeedbackNote> {
+ return apiFetch(feedbackUrl(athleteId, rideId, noteId), {method: 'PATCH', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({body})}).then(r => r.json());
+}
+export function deleteRideFeedback(athleteId: number, rideId: number, noteId: number) {
+ return apiFetch(feedbackUrl(athleteId, rideId, noteId), {method: 'DELETE'});
+}
+
+// Assign one plan to several athletes: preview what it adds, replaces and keeps, then publish.
+export interface PlanPreviewSession {id?: number; date: string; name: string; workout_type: string; duration_minutes: number; changes?: string[]}
+export interface PlanPreviewAthlete {athlete: {id: number; name: string}; add: PlanPreviewSession[]; replace: PlanPreviewSession[];
+ keep_edited: PlanPreviewSession[]; keep_completed: PlanPreviewSession[]; keep_other: PlanPreviewSession[]}
+export interface PlanPreview {plan: {key: string; name: string}; start: string; end: string; preview_token: string; athletes: PlanPreviewAthlete[]}
+export interface PlanPublishResult {plan: {key: string; name: string}; start: string; end: string; wahoo_removals_failed: number;
+ athletes: {athlete: {id: number; name: string}; added: number; replaced: number; kept_edited: number; kept_completed: number}[]}
+export interface PlanAssignment {group_key: string; week_start: string; athlete_ids: number[]}
+
+const postJson = (url: string, body: unknown) =>
+ apiFetch(url, {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify(body)}).then(r => r.json());
+
+export function previewPlanAssignment(assignment: PlanAssignment): Promise<PlanPreview> {
+ return postJson(`${API_BASE}/coach/plan-assignments/preview/`, assignment);
+}
+export function publishPlanAssignment(assignment: PlanAssignment, previewToken: string, replaceEditedIds: number[]): Promise<PlanPublishResult> {
+ return postJson(`${API_BASE}/coach/plan-assignments/`, {...assignment, preview_token: previewToken, replace_edited_ids: replaceEditedIds});
 }
