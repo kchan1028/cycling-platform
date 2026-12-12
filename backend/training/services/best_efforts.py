@@ -59,6 +59,21 @@ def _number(value):
 EDGE_TOLERANCE = 1e-6
 
 
+def recorded_effort(cached, legacy, metric, duration):
+    """Read one measured effort, including a better provider-supplied power best."""
+    recorded = cached.get(metric) if isinstance(cached, dict) else None
+    candidate = recorded.get(str(duration)) if isinstance(recorded, dict) else None
+    if not isinstance(candidate, dict) or not _number(candidate.get('value')):
+        candidate = None
+    if metric == 'power' and isinstance(legacy, dict):
+        seconds = int(duration)
+        label = f'{seconds // 60}min' if seconds % 60 == 0 else f'{seconds}s'
+        watts = legacy.get(label)
+        if _number(watts) and watts > 0 and (candidate is None or watts > candidate['value']):
+            return {'value': watts, 'offset_seconds': None}
+    return candidate
+
+
 def pause_intervals(timer_events):
     """(stop, restart) elapsed seconds from (second, stopped) timer events, in any order."""
     pauses, stopped_at = [], None

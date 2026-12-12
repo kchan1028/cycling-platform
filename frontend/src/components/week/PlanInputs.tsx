@@ -1,6 +1,6 @@
 import type {PlanFocus, PlanPreferences, TrainingWeekResponse} from '../../types/types';
 import React, {useState} from 'react';
-import {planPreferences, raceNote, weeksToRace} from './weekFormat';
+import {ftpChange, ftpFromTest, planPreferences, raceNote, weeksToRace} from './weekFormat';
 
 const weekdays = (days: unknown) => Array.isArray(days) ? days.filter((d): d is number => Number.isInteger(d) && d >= 0 && d <= 6) : [];
 const DAYS = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
@@ -21,7 +21,7 @@ const STRENGTH = [
 // (a needed recovery week or race week still comes first).
 export default function PlanInputs({data, busy, onSubmit, onCancel}: {
  data: TrainingWeekResponse; busy: boolean;
- onSubmit: (preferences: PlanPreferences, raceDate?: string) => void; onCancel: () => void;
+ onSubmit: (preferences: PlanPreferences, raceDate?: string, ftp?: number | null) => void; onCancel: () => void;
 }) {
  const previous = data.preferences || {};
  const [focus, setFocus] = useState<PlanFocus>(previous.focus || 'auto');
@@ -37,6 +37,26 @@ export default function PlanInputs({data, busy, onSubmit, onCancel}: {
  const [loadedRace] = useState(raceDate);   // as the form opened, to tell an edit from a refresh
  const note = raceNote(weeksToRace(data.week_start, raceDate), focus);
  const longBlocked = longDay !== '' && restDays.includes(Number(longDay));
+ const [ftp, setFtp] = useState(data.ftp ? String(data.ftp) : '');
+ const [testAverage, setTestAverage] = useState('');
+ // As the form opened, so a refresh while it's open can't turn an untouched field into a change.
+ const [loadedFtp] = useState(data.ftp ?? null);
+ const ftpSend = ftpChange(ftp, loadedFtp);
+ const ftpInvalid = ftpSend === 'invalid';
+ // The FTP field as it was before a test average was typed, restored when the
+ // average is cleared again (so a half-deleted average can't leave a stray FTP).
+ const [ftpBeforeTest, setFtpBeforeTest] = useState<string | null>(null);
+ const fillFromTest = (text: string) => {
+  setTestAverage(text);
+  if (text.trim() === '') {
+   if (ftpBeforeTest !== null) setFtp(ftpBeforeTest);
+   setFtpBeforeTest(null);
+   return;
+  }
+  if (ftpBeforeTest === null) setFtpBeforeTest(ftp);
+  const average = Number(text);
+  if (average > 0) setFtp(String(ftpFromTest(average)));
+ };
  // Riding days chosen earlier (not shown here) that are all blocked now: say
  // the plan will pick from the days left rather than change them silently.
  const earlierDays = weekdays(previous.ride_days);
@@ -45,11 +65,11 @@ export default function PlanInputs({data, busy, onSubmit, onCancel}: {
  const toggleDay = (day: number) => setRestDays(days => days.includes(day) ? days.filter(d => d !== day) : [...days, day]);
  const submit = (event: React.FormEvent) => {
   event.preventDefault();
-  if (longBlocked) return;
+  if (longBlocked || ftpInvalid) return;
   // Only an edited race date is sent, so an untouched field can't overwrite
   // a date changed elsewhere (the profile) since the form opened.
   onSubmit(planPreferences(previous, {focus, hours, restDays, longDay, strength}),
-   raceDate !== loadedRace ? raceDate : undefined);
+   raceDate !== loadedRace ? raceDate : undefined, ftpSend as number | null | undefined);
  };
 
  return (
@@ -101,6 +121,20 @@ export default function PlanInputs({data, busy, onSubmit, onCancel}: {
     </select>
    </label>
 
+   <label className="wk-field">Your FTP in watts (optional)
+    <input type="number" inputMode="numeric" min={1} max={2000} step={1} value={ftp} onChange={e => { setFtp(e.target.value); setFtpBeforeTest(null); }}
+     placeholder={data.strava_ftp ? `Strava: ${data.strava_ftp} W` : data.profile_ftp ? `Profile: ${data.profile_ftp} W` : 'Not set'}
+     aria-invalid={ftpInvalid}/>
+    {ftpInvalid
+     ? <small role="alert" className="wk-warn">Enter whole watts from 1 to 2000, or leave it empty.</small>
+     : <small>Sets your power targets for planning, instead of Strava’s or your Profile FTP. Leave it empty to use those.</small>}
+   </label>
+
+   <label className="wk-field">Did a 20-minute test? Average power in watts
+    <input type="number" inputMode="decimal" min={1} step="any" value={testAverage} onChange={e => fillFromTest(e.target.value)}/>
+    <small>Your FTP is about 95% of a 20-minute all-out average. Entering one fills in your FTP above.</small>
+   </label>
+
    <label className="wk-field">Target race date (optional)
     <input type="date" value={raceDate} onChange={e => setRaceDate(e.target.value)}/>
     <small>{note || 'Saved to your profile. The plan counts back from it in base, build, peak and taper blocks.'}</small>
@@ -109,7 +143,7 @@ export default function PlanInputs({data, busy, onSubmit, onCancel}: {
    </fieldset>
 
    <div className="wk-toolbar">
-    <button type="submit" disabled={busy || longBlocked}>{busy ? 'Building…' : data.week ? 'Rebuild week' : 'Generate week'}</button>
+    <button type="submit" disabled={busy || longBlocked || ftpInvalid}>{busy ? 'Building…' : data.week ? 'Rebuild week' : 'Generate week'}</button>
     <button type="button" className="outline" onClick={onCancel} disabled={busy}>Cancel</button>
    </div>
   </form>
