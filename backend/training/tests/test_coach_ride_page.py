@@ -93,3 +93,21 @@ class CoachRidePageTests(TestCase):
                                name='Easy run', workout_type='Endurance', duration_minutes=30)
         session = self.client.get('/api/coach/roster/?start=2026-12-07').json()['athletes'][0]['sessions'][0]
         self.assertEqual((session['name'], session['status'], session['ride_id']), ('Easy run', 'completed', None))
+
+    @patch('training.services.interval_analysis.get_activity_streams')
+    def test_access_removed_during_the_strava_fetch_returns_nothing(self, streams):
+        def revoke(*args, **kwargs):
+            CoachAthlete.objects.filter(coach=self.coach, athlete=self.ath).delete()
+            return {'time': {'data': [0, 1]}, 'watts': {'data': [200, 210]}, 'latlng': {'data': [[37.8, -122.3], [37.8, -122.3]]}}
+        streams.side_effect = revoke
+        response = self.client.post(self.url(timeline=True))
+        self.assertEqual(response.status_code, 403)
+        self.assertNotIn('series', response.json())
+
+    @patch('training.services.interval_analysis.get_activity_streams')
+    def test_consent_withdrawn_during_the_strava_fetch_returns_nothing(self, streams):
+        def withdraw(*args, **kwargs):
+            Athlete.objects.filter(pk=self.ath.pk).update(health_data_consent_at=None)
+            return {'time': {'data': [0, 1]}, 'watts': {'data': [200, 210]}}
+        streams.side_effect = withdraw
+        self.assertEqual(self.client.post(self.url(timeline=True)).status_code, 403)
