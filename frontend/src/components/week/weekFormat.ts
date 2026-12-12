@@ -97,6 +97,6 @@ export function planPreferences(previous: Partial<PlanPreferences>, form: {
  focus: PlanFocus; hours: string; restDays: number[]; longDay: string; strength: number;
 }): PlanPreferences {
  const hours = form.hours.trim() === '' ? null : Number(form.hours);
- return {focus: form.focus, hours, rest_days: [...form.restDays].sort((a, b) => a - b), ride_days: previous.ride_days || [],
+ return {focus: form.focus, hours, rest_days: [...form.restDays].sort((a, b) => a - b), ride_days: (previous.ride_days || []).filter(d => Number.isInteger(d) && d >= 0 && d <= 6),
   long_day: form.longDay === '' ? null : Number(form.longDay), strength_per_week: form.strength};
 }

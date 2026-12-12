@@ -2,6 +2,7 @@ import type {PlanFocus, PlanPreferences, TrainingWeekResponse} from '../../types
 import React, {useState} from 'react';
 import {planPreferences, raceNote, weeksToRace} from './weekFormat';
 
+const weekdays = (days: unknown) => Array.isArray(days) ? days.filter((d): d is number => Number.isInteger(d) && d >= 0 && d <= 6) : [];
 const DAYS = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
 const FOCUS: {value: PlanFocus; label: string; hint: string}[] = [
  {value: 'auto', label: 'Let my data decide', hint: 'Based on your recent rides and race date'},
@@ -25,7 +26,8 @@ export default function PlanInputs({data, busy, onSubmit, onCancel}: {
  const previous = data.preferences || {};
  const [focus, setFocus] = useState<PlanFocus>(previous.focus || 'auto');
  const [hours, setHours] = useState(previous.hours ? String(previous.hours) : '');
- const [restDays, setRestDays] = useState<number[]>(previous.rest_days || []);
+ // Saved days as weekday numbers only (older saves could hold true/false).
+ const [restDays, setRestDays] = useState<number[]>(weekdays(previous.rest_days));
  const [longDay, setLongDay] = useState(previous.long_day != null ? String(previous.long_day) : '');
  const saved = previous.strength_per_week || 0;
  const [strength, setStrength] = useState(saved);
@@ -37,7 +39,7 @@ export default function PlanInputs({data, busy, onSubmit, onCancel}: {
  const longBlocked = longDay !== '' && restDays.includes(Number(longDay));
  // Riding days chosen earlier (not shown here) that are all blocked now: say
  // the plan will pick from the days left rather than change them silently.
- const earlierDays = previous.ride_days || [];
+ const earlierDays = weekdays(previous.ride_days);
  const earlierAllBlocked = earlierDays.length > 0 && earlierDays.every(day => restDays.includes(day));
 
  const toggleDay = (day: number) => setRestDays(days => days.includes(day) ? days.filter(d => d !== day) : [...days, day]);

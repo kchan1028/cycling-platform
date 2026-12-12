@@ -298,7 +298,7 @@ class CleanPreferencesTests(TestCase):
 
     def test_rejects_bad_values(self):
         for bad in ({'focus': 'race'}, {'focus': False}, {'focus': 0}, {'focus': []}, {'hours': 0}, {'hours': 31}, {'hours': True}, {'hours': '5'},
-                    {'long_day': 7}, {'long_day': 2, 'rest_days': [2]}):
+                    {'long_day': 7}, {'rest_days': [True]}, {'ride_days': [False]}, {'strength_per_week': True}, {'long_day': 2, 'rest_days': [2]}):
             with self.assertRaises(ValueError, msg=bad):
                 clean_preferences(bad)
 

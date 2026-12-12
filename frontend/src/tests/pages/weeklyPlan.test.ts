@@ -48,6 +48,8 @@ test('plan inputs map to preferences', () => {
   {focus: 'build', hours: 6.5, rest_days: [0, 4], ride_days: [], long_day: 6, strength_per_week: 1});
  // Standing riding days go back unchanged, even when blocked this week.
  assert.deepEqual(planPreferences({ride_days: [0, 1, 3, 5]}, form).ride_days, [0, 1, 3, 5]);
+ // Old saves with true/false in place of weekdays are cleaned.
+ assert.deepEqual(planPreferences({ride_days: [true, 2, false] as unknown as number[]}, form).ride_days, [2]);
  assert.deepEqual(planPreferences({}, {...form, hours: ' ', longDay: ''}),
   {focus: 'build', hours: null, rest_days: [0, 4], ride_days: [], long_day: null, strength_per_week: 1});
 });

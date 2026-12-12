@@ -38,11 +38,12 @@ def clean_preferences(data):
     prefs = {}
     for key in ('rest_days', 'ride_days'):
         days = data.get(key) or []
-        if not isinstance(days, list) or not all(isinstance(d, int) and 0 <= d <= 6 for d in days):
+        # bool is an int in Python; true/false aren't weekdays.
+        if not isinstance(days, list) or not all(isinstance(d, int) and not isinstance(d, bool) and 0 <= d <= 6 for d in days):
             raise ValueError(f'{key} must be a list of weekday numbers (0 = Monday).')
         prefs[key] = sorted(set(days))
     strength = data.get('strength_per_week', 0)
-    if not isinstance(strength, int) or not 0 <= strength <= 4:
+    if not isinstance(strength, int) or isinstance(strength, bool) or not 0 <= strength <= 4:
         raise ValueError('strength_per_week must be 0–4.')
     prefs['strength_per_week'] = strength
     # Riding days are standing choices; days the rider can't ride this week
