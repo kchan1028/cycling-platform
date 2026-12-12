@@ -213,7 +213,7 @@ test('opens Training progression on its own page and schedules a track workout @
   return route.fulfill({json: {
    athlete: dashboard.athlete, progression, power_curve: [], power_zones: [],
    w_kg: 3.3, training_load: {ctl: 68, atl: 78, tsb: -10}, peak_performances: [],
-   power_curve_window_days: 90, power_curve_rides: {in_window: 0, with_power: 0},
+   power_curve_window_days: 90, power_curve_rides: {in_window: 0, with_power: 0}, durability: {rides_analysed: 0, levels: []},
    hr_vs_power: {efficiency_factor: null, avg_hr: null, avg_np: null, rides: 0}, cadence: {avg_rpm: null, rides: 0},
   }});
  });
@@ -266,7 +266,7 @@ function performancePayload(progression?: typeof loadedProgression) {
  return {
   athlete: dashboard.athlete, progression, power_curve: [], power_zones: [],
   w_kg: 3.3, training_load: {ctl: 68, atl: 78, tsb: -10}, peak_performances: [],
-   power_curve_window_days: 90, power_curve_rides: {in_window: 0, with_power: 0},
+   power_curve_window_days: 90, power_curve_rides: {in_window: 0, with_power: 0}, durability: {rides_analysed: 0, levels: []},
    hr_vs_power: {efficiency_factor: null, avg_hr: null, avg_np: null, rides: 0}, cadence: {avg_rpm: null, rides: 0},
  };
 }

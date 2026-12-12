@@ -206,3 +206,36 @@ class BestEffortApiTests(TestCase):
         ride.refresh_from_db()
         self.assertEqual(ride.best_efforts['cadence']['30']['value'], 90)
         self.assertEqual(self.athlete.activities.count(), 1)
+
+
+class DurabilityEffortTests(SimpleTestCase):
+    @staticmethod
+    def steady(blocks):
+        """Samples every second from (seconds, watts) blocks."""
+        rows, second = [], 0
+        for seconds, watts in blocks:
+            for _ in range(seconds):
+                rows.append((second, watts, 90, second * 10))
+                second += 1
+        rows.append((second, 0, 90, second * 10))
+        return rows
+
+    def test_best_power_after_each_level_of_work(self):
+        # 1,000 kJ is done at 4,000 s; a 20-minute 300 W block follows, then easy riding.
+        result = calculate_efforts(self.steady([(4000, 250), (1200, 300), (3600, 200)]))
+        after = result['after_kj']
+        self.assertEqual(after['1000']['1200'], {'value': 300, 'offset_seconds': 4000})
+        self.assertEqual(after['1000']['300']['value'], 300)
+        self.assertNotIn('3000', after)  # the ride only reaches about 2,080 kJ
+
+    def test_threshold_crossed_inside_a_run_and_across_a_gap(self):
+        # 500 kJ, a recording gap, then 2,000 s at 400 W: 1,000 kJ falls 1,250 s into the second run.
+        rows = self.steady([(2000, 250)])
+        rows += [(row[0] + 2100, row[1], row[2], row[3]) for row in self.steady([(2000, 400)])]
+        after = calculate_efforts(rows)['after_kj']
+        self.assertEqual(after['1000']['300'], {'value': 400, 'offset_seconds': 3350})
+        self.assertNotIn('1200', after['1000'])  # only 750 s of riding is left after 1,000 kJ
+
+    def test_short_ride_is_marked_analysed_with_no_levels(self):
+        self.assertEqual(calculate_efforts(self.steady([(600, 200)]))['after_kj'], {})
+        self.assertNotIn('after_kj', calculate_efforts([(0, None, 90, 0), (1, None, 90, 10)]))

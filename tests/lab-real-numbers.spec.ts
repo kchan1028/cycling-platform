@@ -35,6 +35,15 @@ const filledPerformance = {
  training_load: {ctl: 42, atl: 55, tsb: 4},
  hr_vs_power: {efficiency_factor: 1.43, avg_hr: 150, avg_np: 214.5, rides: 4},
  cadence: {avg_rpm: 88.4, rides: 6},
+ durability: {rides_analysed: 3, levels: [
+  {kj: 1000, efforts: [
+   {duration: '5m', seconds: 300, watts: 341, fresh_watts: 372, retention_pct: 92, ride: 'Long race', date: '2026-11-08'},
+   {duration: '20m', seconds: 1200, watts: 281, fresh_watts: 305, retention_pct: 92, ride: 'Long race', date: '2026-11-08'},
+  ]},
+  {kj: 2000, efforts: [
+   {duration: '5m', seconds: 300, watts: 318, fresh_watts: 372, retention_pct: 85, ride: 'Gran fondo', date: '2026-11-01'},
+  ]},
+ ]},
 };
 
 const emptyPerformance = {
@@ -48,6 +57,7 @@ const emptyPerformance = {
  training_load: {ctl: 0, atl: 0, tsb: 0},
  hr_vs_power: {efficiency_factor: null, avg_hr: null, avg_np: null, rides: 0},
  cadence: {avg_rpm: null, rides: 0},
+ durability: {rides_analysed: 0, levels: []},
 };
 
 let devServer: ChildProcess | undefined;
@@ -188,7 +198,9 @@ test('shows saved efforts on Performance and Lab instead of estimated watts @smo
  await expect(cadence.getByText('Avg cadence, 6 rides')).toBeVisible();
  await expect(cadence.getByText('88.4 RPM')).toBeVisible();
  await expect(page.getByRole('heading', {name: '6. Durability'})).toBeVisible();
- await expect(page.getByText('Not calculated yet. Power after 1,000 to 3,000 kJ of work is on the roadmap.')).toBeVisible();
+ const durability = page.locator('section').filter({has: page.getByRole('heading', {name: '6. Durability'})}).getByRole('table');
+ await expect(durability.getByRole('row', {name: /1,000 kJ/}).getByRole('cell')).toHaveText(['341 W92%', '281 W92%']);
+ await expect(durability.getByRole('row', {name: /2,000 kJ/}).getByRole('cell')).toHaveText(['318 W85%', '—']);
  await expect(page.getByText('Workout Completion')).toHaveCount(0);
  await expect(page.getByText('Readiness Score')).toHaveCount(0);
  await expect(page.getByText('Low Drift')).toHaveCount(0);
@@ -211,7 +223,7 @@ test('shows saved efforts on Performance and Lab instead of estimated watts @smo
  await expect(page.getByText('94% Time in Target Zone')).toHaveCount(0);
  await expect(page.getByText('5 / 6 Successful Reps')).toHaveCount(0);
 
- await expect(labCard(page, 'Durability')).toContainText('Not calculated yet. Best power after 1,000, 2,000 and 3,000 kJ of work is on the roadmap.');
+ await expect(labCard(page, 'Durability').getByRole('row', {name: /1,000 kJ/})).toContainText('341 W');
  await expect(labCard(page, 'Repeatability')).toContainText('Not calculated yet. It needs repeated hard efforts detected across a ride.');
  await expect(labCard(page, 'Race demands')).toContainText('Not calculated yet. It needs race results linked to the rides they were raced on.');
  await expect(labCard(page, 'Interval execution')).toContainText('Checked ride by ride: open a ride matched to a structured workout to compare each interval with its target.');
@@ -244,7 +256,7 @@ test('names the missing ride data instead of filling in numbers @smoke', async (
  await expect(page.locator('.missing-data')).toContainText([
   'No power best efforts saved for this period yet.',
   'Needs rides with both normalized power and heart rate.',
-  'Not calculated yet. Power after 1,000 to 3,000 kJ of work is on the roadmap.',
+  'No rides in the last 90 days have durability data yet. Upload a FIT file or open a Strava ride\'s details to analyse it.',
   'No rides with cadence recorded.',
  ]);
  await expect(page.getByRole('heading', {name: 'Peak Performances'})).toHaveCount(0);
@@ -275,6 +287,6 @@ test('asks the rider to reload when performance data does not load', async ({pag
  await expect(labCard(page, 'Power/HR relationship')).toContainText(reload);
  await expect(labCard(page, 'Recovery/readiness')).toContainText(reload);
  await expect(labCard(page, 'Body composition')).toContainText(reload);
- await expect(labCard(page, 'Durability')).toContainText('Not calculated yet. Best power after 1,000, 2,000 and 3,000 kJ of work is on the roadmap.');
+ await expect(labCard(page, 'Durability')).toContainText(reload);
  await expect(page.getByText('3.2%')).toHaveCount(0);
 });

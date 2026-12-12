@@ -7,9 +7,14 @@ from django.utils import timezone
 from training.models import Activity, Athlete
 
 
-def efforts(**watts_by_seconds):
-    return {'power': {seconds.lstrip('s'): {'value': watts, 'offset_seconds': 0}
-                      for seconds, watts in watts_by_seconds.items()}}
+def efforts(after_kj=None, **watts_by_seconds):
+    saved = {'power': {seconds.lstrip('s'): {'value': watts, 'offset_seconds': 0}
+                       for seconds, watts in watts_by_seconds.items()}}
+    if after_kj is not None:
+        saved['after_kj'] = {kj: {str(seconds): {'value': watts, 'offset_seconds': 0}
+                                  for seconds, watts in by_seconds.items()}
+                             for kj, by_seconds in after_kj.items()}
+    return saved
 
 
 class PerformanceMetricsTests(TestCase):
@@ -35,7 +40,7 @@ class PerformanceMetricsTests(TestCase):
         self.assertEqual(data['power_curve_rides'], {'in_window': 0, 'with_power': 0})
         self.assertIsNone(data['hr_vs_power']['efficiency_factor'])
         self.assertIsNone(data['cadence']['avg_rpm'])
-        for invented in ('durability', 'workout_completion_pct', 'rpe'):
+        for invented in ('workout_completion_pct', 'rpe'):
             self.assertNotIn(invented, data)
         self.assertNotIn('readiness', data['training_load'])
 
@@ -87,3 +92,38 @@ class PerformanceMetricsTests(TestCase):
         data = self.metrics()
         self.assertEqual(data['power_curve'], [])
         self.assertEqual(data['power_curve_rides'], {'in_window': 4, 'with_power': 0})
+
+    def test_durability_compares_power_after_work_with_fresh_power(self):
+        self.ride(2, 'Fresh test', best_efforts=efforts(s300=400, s1200=330))
+        self.ride(4, 'Long race', best_efforts=efforts(s300=380, s1200=300, after_kj={
+            '1000': {300: 360, 1200: 297}, '2000': {300: 340}}))
+        self.ride(6, 'Old analysis', best_efforts=efforts(s300=350))  # analysed before durability existed
+
+        durability = self.metrics()['durability']
+        self.assertEqual(durability['rides_analysed'], 1)
+        first = durability['levels'][0]
+        self.assertEqual(first['kj'], 1000)
+        self.assertEqual(first['efforts'][0], {
+            'duration': '5m', 'seconds': 300, 'watts': 360, 'fresh_watts': 400, 'retention_pct': 90,
+            'ride': 'Long race', 'date': first['efforts'][0]['date'],
+        })
+        self.assertEqual(first['efforts'][1]['retention_pct'], 90)
+        self.assertEqual([level['kj'] for level in durability['levels']], [1000, 2000])
+
+    def test_no_durability_data(self):
+        self.assertEqual(self.metrics()['durability'], {'rides_analysed': 0, 'levels': []})
+
+    def test_migration_requeues_only_strava_rides_analysed_before_durability(self):
+        from importlib import import_module
+        from django.apps import apps
+        migration = import_module('training.migrations.0038_reanalyse_strava_efforts_for_durability')
+        old = self.ride(1, 'Old Strava', source='strava', strava_id=1, best_efforts=efforts(s5=900))
+        new = self.ride(2, 'New Strava', source='strava', strava_id=2, best_efforts=efforts(s5=900, after_kj={}))
+        denied = self.ride(3, 'Denied', source='strava', strava_id=3, best_efforts={'denied': True})
+        fit = self.ride(4, 'FIT upload', source='fit', best_efforts=efforts(s5=900))
+
+        migration.clear_strava_efforts_without_durability(apps, None)
+
+        for ride, cleared in ((old, True), (new, False), (denied, False), (fit, False)):
+            ride.refresh_from_db()
+            self.assertEqual(ride.best_efforts is None, cleared, ride.name)

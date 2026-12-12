@@ -3,6 +3,7 @@ import React from 'react';
 import {Award} from 'lucide-react';
 import EstimatedCategory from '../components/EstimatedCategory';
 import MissingData from '../components/MissingData';
+import DurabilityTable from '../components/DurabilityTable';
 
 export default function Performance({perfData, onEditProfile}: {
  perfData: PerformanceData;
@@ -16,7 +17,7 @@ export default function Performance({perfData, onEditProfile}: {
     <div>
      <span className="kicker">Analytics & Physiology</span>
      <h1>Performance Metrics</h1>
-     <p>Your power profile, threshold, training load and aerobic efficiency, calculated from your own rides.</p>
+     <p>Your power profile, durability, threshold, training load and aerobic efficiency, calculated from your own rides.</p>
     </div>
    </header>
 
@@ -172,7 +173,7 @@ export default function Performance({perfData, onEditProfile}: {
     <section style={{background:'#121823', border:'1px solid #202837', borderRadius:'17px', padding:'20px'}}>
      <span className="kicker">Fatigue Resistance</span>
      <h4 style={{margin:'4px 0 12px', fontSize:'18px'}}>6. Durability</h4>
-     <MissingData>Not calculated yet. Power after 1,000 to 3,000 kJ of work is on the roadmap.</MissingData>
+     <DurabilityTable durability={perfData.durability} windowDays={perfData.power_curve_window_days}/>
     </section>
 
     {/* 7. Cadence */}

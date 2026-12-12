@@ -1,0 +1,46 @@
+import React from 'react';
+import type {Durability} from '../types/types';
+import MissingData from './MissingData';
+
+// Best power after 1,000 / 2,000 / 3,000 kJ of work, beside the 90-day best for the same duration.
+export default function DurabilityTable({durability, windowDays}: {durability: Durability; windowDays: number}) {
+ if (durability.rides_analysed === 0) {
+  return <MissingData>No rides in the last {windowDays} days have durability data yet. Upload a FIT file or open a Strava ride's details to analyse it.</MissingData>;
+ }
+ if (durability.levels.length === 0) {
+  return <MissingData>None of the {durability.rides_analysed} analysed rides in the last {windowDays} days reached 1,000 kJ of work.</MissingData>;
+ }
+ const durations = Array.from(new Map(durability.levels.flatMap(level => level.efforts).map(e => [e.seconds, e.duration])))
+  .sort((a, b) => a[0] - b[0]);
+ return (
+  <div>
+   <table className="durability-table" style={{width:'100%', borderCollapse:'collapse', fontSize:'13px'}}>
+    <caption style={{textAlign:'left', color:'#828d9d', fontSize:'12px', marginBottom:'6px'}}>
+     Best power after each amount of work, and as a share of your best for that duration (last {windowDays} days)
+    </caption>
+    <thead>
+     <tr>
+      <th scope="col" style={{textAlign:'left', color:'#828d9d', padding:'6px 4px'}}>After</th>
+      {durations.map(([seconds, label]) => <th key={seconds} scope="col" style={{textAlign:'right', color:'#828d9d', padding:'6px 4px'}}>{label}</th>)}
+     </tr>
+    </thead>
+    <tbody>
+     {durability.levels.map(level => (
+      <tr key={level.kj} style={{borderTop:'1px solid #202837'}}>
+       <th scope="row" style={{textAlign:'left', padding:'6px 4px', color:'#c7cedb'}}>{level.kj.toLocaleString()} kJ</th>
+       {durations.map(([seconds]) => {
+        const effort = level.efforts.find(e => e.seconds === seconds);
+        return (
+         <td key={seconds} style={{textAlign:'right', padding:'6px 4px'}} title={effort ? `${effort.ride} · ${effort.date}` : undefined}>
+          {effort ? <><strong style={{color:'#f5f7fb'}}>{effort.watts} W</strong>{effort.retention_pct !== null && <small style={{color:'#9cff78', marginLeft:'4px'}}>{effort.retention_pct}%</small>}</> : <span style={{color:'#828d9d'}}>—</span>}
+         </td>
+        );
+       })}
+      </tr>
+     ))}
+    </tbody>
+   </table>
+   <p style={{fontSize:'12px', color:'#828d9d', margin:'8px 0 0'}}>From {durability.rides_analysed} analysed rides. A dash means no ride had that much riding left after the work.</p>
+  </div>
+ );
+}

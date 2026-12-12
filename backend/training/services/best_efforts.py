@@ -10,6 +10,9 @@ METRICS = ('power', 'cadence', 'distance')
 UNAVAILABLE = {'unavailable': True}
 # Stored for a ride Strava refused to share. Cleared when the rider reconnects Strava.
 DENIED = {'denied': True}
+# Durability: best power once this much work (kJ) is already done in the ride, saved under 'after_kj'.
+DURABILITY_KJ = (1000, 2000, 3000)
+DURABILITY_DURATIONS = (300, 1200, 3600)
 
 
 def has_efforts(cached):
@@ -63,9 +66,15 @@ def calculate_efforts(samples, pauses=()):
     """
     paused = pause_check(pauses)
     results = {}
+    power_runs = []
     for index, metric in enumerate(METRICS, start=1):
         best = {}
         times, totals = [], []
+
+        def finish(times, totals):
+            best_windows(times, totals, metric, best)
+            if metric == 'power' and len(times) >= 2:
+                power_runs.append((times, totals))
         for left, right in zip(samples, samples[1:]):
             start, end = left[0], right[0]
             value = left[index]
@@ -73,7 +82,7 @@ def calculate_efforts(samples, pauses=()):
             if metric == 'distance':
                 valid = valid and _number(right[index]) and right[index] >= value
             if not valid or times and start != times[-1]:
-                best_windows(times, totals, metric, best)
+                finish(times, totals)
                 times, totals = [], []
             if not valid:
                 continue
@@ -82,16 +91,50 @@ def calculate_efforts(samples, pauses=()):
             amount = right[index] - value if metric == 'distance' else value * (end - start)
             times.append(end)
             totals.append(totals[-1] + amount)
-        best_windows(times, totals, metric, best)
+        finish(times, totals)
         if best:
             results[metric] = {
+                str(duration): {'value': round(value, 2), 'offset_seconds': round(offset, 2)}
+                for duration, (value, offset) in best.items()
+            }
+    if 'power' in results:
+        results['after_kj'] = efforts_after_work(power_runs)
+    return results
+
+
+def efforts_after_work(power_runs):
+    """Best power over DURABILITY_DURATIONS that starts after each DURABILITY_KJ of work.
+
+    `power_runs` are the ride's continuous power runs in order, each as elapsed
+    seconds and cumulative joules from zero. Work is counted across runs, and the
+    run where a threshold is crossed is cut at the interpolated crossing time.
+    """
+    results = {}
+    for kilojoules in DURABILITY_KJ:
+        target = kilojoules * 1000
+        done = 0.0
+        best = {}
+        for times, totals in power_runs:
+            work = totals[-1]
+            if done >= target:
+                best_windows(times, totals, 'power', best, DURABILITY_DURATIONS)
+            elif done + work > target:
+                needed = target - done
+                index = bisect_right(totals, needed)
+                fraction = (needed - totals[index - 1]) / (totals[index] - totals[index - 1])
+                start = times[index - 1] + fraction * (times[index] - times[index - 1])
+                best_windows([start] + times[index:], [0.0] + [total - needed for total in totals[index:]],
+                             'power', best, DURABILITY_DURATIONS)
+            done += work
+        if best:
+            results[str(kilojoules)] = {
                 str(duration): {'value': round(value, 2), 'offset_seconds': round(offset, 2)}
                 for duration, (value, offset) in best.items()
             }
     return results
 
 
-def best_windows(times, totals, metric, best):
+def best_windows(times, totals, metric, best, durations=DURATIONS):
     """Updates `best` with the highest average (or, for distance, total) over each
     duration within one continuous run, from cumulative totals at each timestamp."""
     if len(times) < 2:
@@ -106,7 +149,7 @@ def best_windows(times, totals, metric, best):
         fraction = (second - times[index]) / (times[index + 1] - times[index])
         return totals[index] + fraction * (totals[index + 1] - totals[index])
 
-    for duration in DURATIONS:
+    for duration in durations:
         if metric == 'distance' and duration < 15:
             continue
         if duration > times[-1] - times[0] + EDGE_TOLERANCE:

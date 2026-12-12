@@ -201,6 +201,10 @@ export interface PowerPoint {
  ride: string;
  date: string;
 }
+export interface Durability {
+ rides_analysed: number;
+ levels: {kj: number; efforts: {duration: string; seconds: number; watts: number; fresh_watts: number | null; retention_pct: number | null; ride: string; date: string}[]}[];
+}
 export interface Performance {
  athlete: Athlete;
  w_kg: number;
@@ -209,6 +213,7 @@ export interface Performance {
  power_curve: PowerPoint[];
  power_curve_window_days: number;
  power_curve_rides: {in_window: number; with_power: number};
+ durability: Durability;
  power_zones: {zone: string; min: number; max: number; color: string}[];
  peak_performances: {title: string; value: string; sub: string; detail: string; tag: string}[];
  training_load: {ctl: number; atl: number; tsb: number};

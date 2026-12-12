@@ -2,6 +2,7 @@ import type {Performance} from '../types/types';
 import React, {useEffect, useState} from 'react';
 import {Filter, FlaskConical, Sliders} from 'lucide-react';
 import MissingData from '../components/MissingData';
+import DurabilityTable from '../components/DurabilityTable';
 
 export default function Lab({perfData}: {perfData: Performance | null}) {
  const [labCategoryFilter, setLabCategoryFilter] = useState('all');
@@ -209,7 +210,7 @@ export default function Lab({perfData}: {perfData: Performance | null}) {
       tag: '🔋 Durability',
       tagBg: 'rgba(142,203,255,0.15)',
       tagColor: '#8ecbff',
-      content: <MissingData>Not calculated yet. Best power after 1,000, 2,000 and 3,000 kJ of work is on the roadmap.</MissingData>
+      content: !perfData ? noData : <DurabilityTable durability={perfData.durability} windowDays={perfData.power_curve_window_days}/>
      },
      {
       id: 'repeatability',
