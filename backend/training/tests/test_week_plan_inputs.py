@@ -209,6 +209,11 @@ class HoursAndLongDayTests(TestCase):
         odd = planner._long_stays_longest({2: ('endurance', {'duration_min': 75}), 6: ('endurance', {'duration_min': 45})},
                                           {2: 'endurance', 6: 'long'}, 6, 45, 61)
         self.assertEqual((odd[6][1]['duration_min'], odd[2][1]['duration_min']), (61, 59))
+        # Time the capped long ride can't take goes to shorter easy rides.
+        spread = planner._long_stays_longest(
+            {1: ('endurance', {'duration_min': 90}), 5: ('endurance', {'duration_min': 60}), 6: ('endurance', {'duration_min': 30})},
+            {1: 'endurance', 5: 'long', 6: 'after_long'}, 5, 60, 60)
+        self.assertEqual({d: p['duration_min'] for d, (_, p) in spread.items()}, {1: 60, 5: 60, 6: 60})
 
     def test_small_week_keeps_the_hard_session_when_easy_time_can_move(self):
         # 3 hours over three days: the ride after the long one can give time, so the

@@ -301,6 +301,14 @@ def _long_stays_longest(plan, roles, long_day, long_minutes, longest):
             spare += take
         else:
             final -= take
+    # Time the long ride couldn't take (the recent-ride cap) goes to the shorter
+    # easy rides, up to the long ride's length, shortest first.
+    leftover = spare - (final - long_minutes)
+    for d in sorted(capped, key=lambda x: (capped[x], x)):
+        add = min(leftover, final - capped[d])
+        if add > 0:
+            capped[d] += add
+            leftover -= add
     for d in easy:
         kind, params = plan[d]
         params = {**params, 'duration_min': capped[d]}
