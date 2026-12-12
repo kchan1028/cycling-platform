@@ -279,7 +279,10 @@ def delete_coach_template(request, group_id):
     coach = _coach_or_none(request)
     if not coach:
         return Response({'detail': 'Only coach accounts can manage training plan templates.'}, status=403)
-    deleted, _ = WorkoutTemplateGroup.objects.filter(id=group_id, created_by=coach).delete()
+    with transaction.atomic():
+        # Plan row before its sessions, the order a bulk publish locks them in.
+        group = WorkoutTemplateGroup.objects.select_for_update().filter(id=group_id, created_by=coach).first()
+        deleted = group.delete()[0] if group else 0
     if not deleted:
         return Response({'detail': 'Template not found, or it is not one you created.'}, status=404)
     return Response(status=204)

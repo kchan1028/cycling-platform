@@ -199,7 +199,8 @@ def apply_plan_assignment(request):
     # queued and retries it each time the athlete opens the dashboard.
     for athlete in Athlete.objects.filter(pk__in=garmin_athletes):
         garmin_service.flush_removals(athlete)
-    for args in wahoo_removals:
-        wahoo_service.remove_workout(*args)
+    wahoo_failed = sum(wahoo_service.remove_workout(*args) == 'failed' for args in wahoo_removals)
     return Response({'plan': {'key': group.key, 'name': group.name}, 'start': start.isoformat(), 'end': end.isoformat(),
-                     'athletes': [results[a.id] for a in athletes]}, status=201)
+                     'athletes': [results[a.id] for a in athletes],
+                     # Copies Wahoo couldn't remove; the coach is told to delete them on the device.
+                     'wahoo_removals_failed': wahoo_failed}, status=201)

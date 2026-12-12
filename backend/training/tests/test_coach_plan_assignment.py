@@ -165,8 +165,8 @@ class PlanAssignmentTests(TestCase):
     def test_replaced_device_copies_are_removed(self):
         sent = self.published(self.ann, 2, garmin_workout_id='g-1', garmin_schedule_id='s-1', wahoo_workout_id='w-1')
         with patch('training.views.coach_plans.garmin_service.flush_removals') as flush, \
-             patch('training.views.coach_plans.wahoo_service.remove_workout') as wahoo_remove:
-            self.publish()
+             patch('training.views.coach_plans.wahoo_service.remove_workout', return_value='failed') as wahoo_remove:
+            self.assertEqual(self.publish().json()['wahoo_removals_failed'], 1)
         self.assertFalse(Workout.objects.filter(pk=sent.pk).exists())
         self.assertEqual(list(PendingGarminDeletion.objects.values_list('garmin_workout_id', flat=True)), ['g-1'])
         flush.assert_called_once()
