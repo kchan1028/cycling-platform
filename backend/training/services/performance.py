@@ -19,7 +19,8 @@ CURVE_WINDOW_DAYS = 90
 
 
 def _power_best(efforts, seconds):
-    entry = (efforts.get('power') or {}).get(str(seconds))
+    power = efforts.get('power')
+    entry = power.get(str(seconds)) if isinstance(power, dict) else None
     value = entry.get('value') if isinstance(entry, dict) else None
     return value if type(value) in (int, float) and value > 0 else None
 

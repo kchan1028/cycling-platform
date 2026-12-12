@@ -83,6 +83,7 @@ class PerformanceMetricsTests(TestCase):
         self.ride(1, 'Denied', best_efforts={'denied': True})
         self.ride(2, 'No streams', best_efforts={'unavailable': True})
         self.ride(3, 'Power meter off', best_efforts=efforts(s5=0, s60=0))
+        self.ride(4, 'Corrupt cache', best_efforts={'power': [300, 250]})
         data = self.metrics()
         self.assertEqual(data['power_curve'], [])
-        self.assertEqual(data['power_curve_rides'], {'in_window': 3, 'with_power': 0})
+        self.assertEqual(data['power_curve_rides'], {'in_window': 4, 'with_power': 0})
