@@ -22,6 +22,7 @@ from rest_framework.throttling import AnonRateThrottle, UserRateThrottle
 from training.auth import current_athlete, normalize_email
 from training.models import Athlete, RideFeedback
 from training.services import account
+from training.services.challenges import athlete_today
 from training.services import garmin, wahoo
 from training.services.strava import deauthorize, purge_strava_data
 
@@ -91,7 +92,9 @@ def default_timezone(request):
     # still returned, so pages can work out "today" the way the API does.
     if isinstance(zone, str) and zone in available_timezones():
         Athlete.objects.filter(pk=athlete.pk, timezone='').update(timezone=zone)
-    return Response({'timezone': Athlete.objects.values_list('timezone', flat=True).get(pk=athlete.pk)})
+    athlete.refresh_from_db(fields=['timezone'])
+    # "Today" for this rider as the API counts it, so forms can default to it.
+    return Response({'timezone': athlete.timezone, 'today': athlete_today(athlete).isoformat()})
 
 
 @api_view(['POST'])

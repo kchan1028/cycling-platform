@@ -1,7 +1,8 @@
 import type {ChallengeEvent, LeaderboardEntry} from '../types/types';
 import React, {useEffect, useState} from 'react';
 import {API_BASE, apiFetch} from '../api';
-import {ensureTimeZone, todayIn} from '../utils/timeZone';
+import {ensureTimeZone} from '../utils/timeZone';
+import {dateKey} from '../utils/calendarDates';
 
 const tracks = ['all', 'sprint', 'anaerobic', 'vo2max', 'threshold', 'endurance', 'durability', 'repeatability'];
 // "Today" for start dates, status, joining and scoring is worked out on the
@@ -9,8 +10,8 @@ const tracks = ['all', 'sprint', 'anaerobic', 'vo2max', 'threshold', 'endurance'
 const challengesUrl = (path: string) => `${API_BASE}/challenges/${path}`;
 
 export default function Challenges() {
- // The rider's stored time zone: the API's "today" for start dates and status.
- const [zone, setZone] = useState('');
+ // Today as the API counts it (the rider's stored zone), for the form's default dates.
+ const [today, setToday] = useState(dateKey(new Date()));
  const [events, setEvents] = useState<ChallengeEvent[]>([]);
  const [selected, setSelected] = useState<ChallengeEvent | null>(null);
  const [board, setBoard] = useState<LeaderboardEntry[] | null>(null);
@@ -21,7 +22,8 @@ export default function Challenges() {
  async function load() {
   setLoading(true);
   try {
-   setZone(await ensureTimeZone());   // so the list and the form both use the rider's own "today"
+   const {today: riderToday} = await ensureTimeZone();   // so the list and the form use the rider's own "today"
+   if (riderToday) setToday(riderToday);
    setEvents(await apiFetch(challengesUrl('')).then(r => r.json()));
   }
   catch (err) {setError(err.message);}
@@ -64,8 +66,8 @@ export default function Challenges() {
    <h2>Create challenge</h2><fieldset className="profile-fields" disabled={busy}>
     <label>Name<input name="name" required maxLength={120}/></label>
     <label>Track<select name="track">{tracks.map(track => <option key={track} value={track}>{track === 'all' ? 'All seven tracks' : track.toUpperCase()}</option>)}</select></label>
-    <label>Starts on<input name="starts_on" type="date" required defaultValue={todayIn(zone)}/></label>
-    <label>Ends on<input name="ends_on" type="date" required defaultValue={todayIn(zone)}/></label>
+    <label>Starts on<input name="starts_on" type="date" required defaultValue={today}/></label>
+    <label>Ends on<input name="ends_on" type="date" required defaultValue={today}/></label>
     <label>Description<input name="description" maxLength={2000}/></label>
    </fieldset><button disabled={busy}>{busy ? 'Creating…' : 'Create event'}</button>
   </form>}
