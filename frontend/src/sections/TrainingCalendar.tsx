@@ -4,6 +4,7 @@ import React, {useState} from 'react';
 import {X} from 'lucide-react';
 import {dateKey, calendarDays, navigateDate, parseDateKey} from '../utils/calendarDates';
 import {deviceBadges} from '../components/providers';
+import {eventDayLabel, eventOnDay, PRIORITY_LABEL} from '../utils/eventDates';
 
 const EVENT_TYPE_ICON: Record<string, string> = {race: '🏁', run: '🏃', club: '🚴', other: '📌'};
 
@@ -108,7 +109,7 @@ export default function TrainingCalendar({date, onDateChange, workouts, events, 
     {days.map(day => {
      const key = dateKey(day);
      const daily = workouts.filter(workout => workout.scheduled_date === key);
-     const dailyEvents = (events || []).filter(evt => evt.event_date === key);
+     const dailyEvents = (events || []).filter(evt => eventOnDay(evt, key));
      const dailyRides = (rides || []).filter(ride => rideDay(ride) === key).sort((a, b) => a.started_at.localeCompare(b.started_at));
      const today = key === dateKey(new Date());
      return <section key={key} className={'calendar-cell' + (today ? ' calendar-today' : '') + (view === 'month' && day.getMonth() !== date.getMonth() ? ' calendar-outside' : '') + (dragOverKey === key ? ' calendar-drop-target' : '')} aria-label={format(day, {dateStyle: 'full'})}
@@ -130,12 +131,14 @@ export default function TrainingCalendar({date, onDateChange, workouts, events, 
         {dailyEvents.map(evt => (
          onOpenEvent ? (
           <button key={evt.id} className={'calendar-event calendar-event-' + evt.event_type} onClick={() => onOpenEvent(evt)}>
-           <span className="calendar-event-title">{EVENT_TYPE_ICON[evt.event_type] || '📌'} {evt.title}</span>
+           <span className="calendar-event-title">{EVENT_TYPE_ICON[evt.event_type] || '📌'} {evt.title}{evt.priority && <span className="calendar-event-priority" aria-label={PRIORITY_LABEL[evt.priority]}>{evt.priority}</span>}</span>
+           {evt.end_date && <small className="calendar-event-location">{eventDayLabel(evt, key)}</small>}
            {evt.location && <small className="calendar-event-location">{evt.location}</small>}
           </button>
          ) : (
           <div key={evt.id} className={'calendar-event calendar-event-' + evt.event_type}>
-           <span className="calendar-event-title">{EVENT_TYPE_ICON[evt.event_type] || '📌'} {evt.title}</span>
+           <span className="calendar-event-title">{EVENT_TYPE_ICON[evt.event_type] || '📌'} {evt.title}{evt.priority && <span className="calendar-event-priority" aria-label={PRIORITY_LABEL[evt.priority]}>{evt.priority}</span>}</span>
+           {evt.end_date && <small className="calendar-event-location">{eventDayLabel(evt, key)}</small>}
            {evt.location && <small className="calendar-event-location">{evt.location}</small>}
           </div>
          )
