@@ -6,6 +6,7 @@ from django.test import TestCase
 from django.utils import timezone
 
 from training.models import Activity, Athlete, Workout
+from training.services.ride_timeline import best_efforts
 from training.tests.test_interval_analysis import START, recording, step
 
 
@@ -55,6 +56,7 @@ class RideTimelineTests(TestCase):
         self.assertEqual(timeline['series']['power'][0], {'average': 300, 'low': 0, 'high': 600})
         self.assertEqual(timeline['series']['speed'][0]['average'], 6.5)
         self.assertNotIn('heart_rate', timeline['series'])
+        self.assertEqual(timeline['best_efforts'], {})  # One second of samples is too short.
         self.assertEqual(timeline['workout_name'], 'Sprint work')
         self.assertEqual(timeline['intervals'][0]['actual']['power'], {'average': 300, 'samples': 2})
         streams.assert_called_once()
@@ -69,3 +71,30 @@ class RideTimelineTests(TestCase):
         self.athlete.save(update_fields=['health_data_consent_at'])
         self.assertEqual(self.client.post(self.url, {'source': 'strava'}).status_code, 403)
         streams.assert_not_called()
+
+
+class RideBestEffortTests(TestCase):
+    @staticmethod
+    def samples(*rows):
+        # rows: (second, power, cadence, speed); heart rate and elevation unused.
+        return [(second, (power, None, cadence, speed, None)) for second, power, cadence, speed in rows]
+
+    def test_finds_the_highest_continuous_average_for_each_metric(self):
+        rows = [(second, 100, 80, 8) for second in range(0, 20)]
+        rows += [(second, 400, 110, 12) for second in range(20, 26)]
+        rows += [(second, 150, 90, 9) for second in range(26, 81)]
+        efforts = best_efforts(self.samples(*rows))
+        self.assertEqual(efforts['power']['5'], {'value': 400, 'start_seconds': 20})
+        self.assertEqual(efforts['cadence']['5'], {'value': 110, 'start_seconds': 20})
+        self.assertEqual(efforts['speed']['5']['value'], 12)
+        self.assertEqual(efforts['power']['60']['value'], round((6 * 400 + 54 * 150) / 60, 2))
+        self.assertNotIn('300', efforts['power'])
+
+    def test_holds_sparse_readings_and_splits_on_gaps_or_missing_values(self):
+        # 5 s spacing is held; the 30 s gap and the missing power break the effort.
+        rows = [(0, 300, 90, 10), (5, 300, 90, 10), (10, 300, 90, 10), (40, 300, 90, 10),
+                (41, None, 90, 10), (42, 300, 90, 10), (43, 300, 90, 10)]
+        efforts = best_efforts(self.samples(*rows))
+        self.assertEqual(efforts['power'], {'5': {'value': 300, 'start_seconds': 0}})
+        self.assertNotIn('15', efforts['cadence'])
+        self.assertEqual(best_efforts(self.samples((0, None, None, None), (1, None, None, None))), {})

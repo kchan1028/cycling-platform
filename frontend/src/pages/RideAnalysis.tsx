@@ -7,6 +7,7 @@ import {formatDistance, useDistanceUnit} from '../utils/distance';
 import {elapsedTime} from '../utils/rideFormat';
 import RideTimeline, {type TimelineRange} from '../components/RideTimeline';
 import {RideIntervalResults} from '../components/RideIntervalAnalysis';
+import RideBestEfforts from '../components/RideBestEfforts';
 import '../components/rideDetails.css';
 import './rideAnalysis.css';
 
@@ -58,6 +59,14 @@ function RideAnalysisPage({rideId, fromCalendar}: {rideId: string; fromCalendar:
    if (!controller.signal.aborted) setPending(false);
   }
  }, [rideId]);
+
+ function focusTimeline(start: number, duration: number) {
+  if (!recording) return;
+  const end = Math.min(start + duration, recording.data.elapsed_seconds);
+  if (start >= end) return;
+  setRange({start, end});
+  timelineHeading.current?.focus();
+ }
 
  const fromStrava = ride?.source === 'strava';
  useEffect(() => {
@@ -127,16 +136,16 @@ function RideAnalysisPage({rideId, fromCalendar}: {rideId: string; fromCalendar:
     </details>
    </section>
 
+   {recording && <section className="ride-analysis-panel" aria-labelledby="ride-best-efforts">
+    <h2 id="ride-best-efforts">Best efforts</h2>
+    <RideBestEfforts efforts={recording.data.best_efforts ?? {}} onFocus={focusTimeline}/>
+   </section>}
+
    {recording && <section className="ride-analysis-panel" aria-labelledby="ride-timeline-intervals">
     <h2 id="ride-timeline-intervals">Planned vs. actual intervals</h2>
     {recording.data.workout_name && <p>{recording.data.workout_name}</p>}
     {recording.data.intervals.length > 0 ? (
-     <RideIntervalResults intervals={recording.data.intervals} resultsSource={recording.source} onFocus={(start, duration) => {
-      const end = Math.min(start + duration, recording.data.elapsed_seconds);
-      if (start >= end) return;
-      setRange({start, end});
-      timelineHeading.current?.focus();
-     }}/>
+     <RideIntervalResults intervals={recording.data.intervals} resultsSource={recording.source} onFocus={focusTimeline}/>
     ) : <p>{recording.data.interval_note ?? 'Link a planned workout from the ride details to compare its intervals.'}</p>}
    </section>}
 

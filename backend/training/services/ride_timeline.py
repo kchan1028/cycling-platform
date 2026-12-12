@@ -11,6 +11,10 @@ METRICS = ('power', 'heart_rate', 'cadence', 'speed', 'elevation')
 MAX_BUCKETS = 600
 MAX_SAMPLES = 200_000
 MAX_ELAPSED = 7 * 24 * 3600
+EFFORT_METRICS = ('power', 'cadence', 'speed')
+EFFORT_DURATIONS = (5, 15, 30, 60, 300, 600, 1200, 1800, 3600)
+# A reading is held until the next one; a longer gap ends the effort.
+MAX_SAMPLE_GAP = 5
 
 
 def build_timeline(ride, workout, data=None):
@@ -85,7 +89,48 @@ def build_timeline(ride, workout, data=None):
         'intervals': intervals,
         'interval_note': interval_note,
         'workout_name': workout.name if workout else None,
+        'best_efforts': best_efforts(samples),
     }
+
+
+def best_efforts(samples):
+    """Highest average power, cadence and speed over each duration in this ride.
+
+    Each reading counts until the next timestamp. Missing readings and gaps
+    longer than MAX_SAMPLE_GAP seconds split the recording, so an effort is
+    always one continuous stretch.
+    """
+    results = {}
+    for metric in EFFORT_METRICS:
+        index = METRICS.index(metric)
+        runs, run, run_end = [], None, None
+        for (start, left), (end, _) in zip(samples, samples[1:]):
+            value = left[index]
+            if value is None or not 0 < end - start <= MAX_SAMPLE_GAP:
+                run = None
+                continue
+            if run is None or start != run_end:
+                run = (start, [])
+                runs.append(run)
+            run[1].extend([value] * max(1, round(end - start)))
+            run_end = end
+
+        best = {}
+        for first_second, values in runs:
+            totals = [0.0]
+            for value in values:
+                totals.append(totals[-1] + value)
+            for duration in EFFORT_DURATIONS:
+                for offset in range(len(values) - duration + 1):
+                    average = (totals[offset + duration] - totals[offset]) / duration
+                    if duration not in best or average > best[duration][0]:
+                        best[duration] = (average, first_second + offset)
+        if best:
+            results[metric] = {
+                str(duration): {'value': round(average, 2), 'start_seconds': start}
+                for duration, (average, start) in sorted(best.items())
+            }
+    return results
 
 
 def _metric_value(metric, value):
