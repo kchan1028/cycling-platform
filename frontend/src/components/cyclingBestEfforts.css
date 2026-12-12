@@ -18,7 +18,7 @@
 .effort-coverage small, .effort-table small { color: #bec8d8; font-size: 12px; }
 .effort-coverage button { margin-top: 10px; }
 .effort-table { table-layout: fixed; }
-.effort-table th:first-child { width: 20%; }
+.effort-table th:first-child { width: 20%; white-space: nowrap; }
 .effort-table :is(th, td) { text-align: left; overflow-wrap: anywhere; }
 .effort-table td { vertical-align: top; }
 .effort-ride { margin-top: 4px; }
@@ -27,4 +27,5 @@
 .effort-table td:last-child .effort-meter i { background: #8ecbff; }
 @media (max-width: 560px) {
  .effort-coverage button { padding-inline: 8px; font-size: 12px; }
+ .comparison-table.effort-table :is(th, td) { padding-inline: 5px; }
 }

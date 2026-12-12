@@ -127,7 +127,7 @@ export default function CyclingBestEfforts({stats, first, second, onAnalyzed}: {
   {durations.length ? <div className="comparison-table-wrap effort-table-wrap">
    <table className="comparison-table effort-table">
     <caption>Best {metric} by duration</caption>
-    <thead><tr><th scope="col">Duration</th><th scope="col">{first.label}</th><th scope="col">{second.label}</th></tr></thead>
+    <thead><tr><th scope="col">Time</th><th scope="col">{first.label}</th><th scope="col">{second.label}</th></tr></thead>
     <tbody>{durations.map(seconds => <tr key={seconds}>
      <th scope="row">{durationLabel(seconds)}</th>
      <EffortCell record={a[seconds]} width={valueAt(a[seconds], seconds) / max * 100} formatValue={value => format(value, seconds)}/>
