@@ -10,7 +10,7 @@ from django.db.models import Q
 from rest_framework.decorators import api_view
 from rest_framework.response import Response
 
-from training.models import Athlete, CoachAthlete, Workout, WorkoutTemplateGroup
+from training.models import Athlete, CoachAthlete, Workout, WorkoutTemplateGroup, WorkoutTemplateGroupItem
 from training.services import garmin as garmin_service
 from training.services import wahoo as wahoo_service
 from training.views.coach import _coach_or_none, _snapshot, athlete_changes, plan_workout_fields
@@ -157,6 +157,9 @@ def apply_plan_assignment(request):
         # The plan as it is now, locked, so the sessions published are the ones checked below.
         group = WorkoutTemplateGroup.objects.select_for_update().filter(pk=group.pk).filter(
             Q(created_by__isnull=True) | Q(created_by=coach)).first()
+        if group:
+            # Its sessions too, so an edit can't land between this read and the writes below.
+            list(WorkoutTemplateGroupItem.objects.select_for_update().filter(group=group))
         try:
             fields = plan_workout_fields(group, week_start) if group else []
         except OverflowError:

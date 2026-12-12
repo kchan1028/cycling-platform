@@ -4,7 +4,7 @@
 // @covers backend/training/urls.py
 import {expect, request, test, type APIRequestContext, type APIResponse} from '@playwright/test';
 import {spawn, spawnSync, type ChildProcess} from 'node:child_process';
-import {existsSync, rmSync} from 'node:fs';
+import {existsSync, renameSync, rmSync} from 'node:fs';
 import net from 'node:net';
 import path from 'node:path';
 
@@ -62,14 +62,19 @@ function freePort(): Promise<number> {
 function djangoPython(): string {
  const venv = path.join('/tmp', 'cycling-ai-e2e-venv');
  const python = path.join(venv, 'bin', 'python');
- if (!existsSync(python)) {
-  const created = spawnSync('python3', ['-m', 'venv', venv], {encoding: 'utf8'});
-  if (created.status !== 0) throw new Error(created.stderr || 'Could not create a Python environment for the API.');
- }
- const imported = spawnSync(python, ['-c', 'import django'], {encoding: 'utf8'});
- if (imported.status !== 0) {
-  const pip = spawnSync(python, ['-m', 'pip', 'install', '-r', path.join(backendDir, 'requirements.txt')], {encoding: 'utf8'});
-  if (pip.status !== 0) throw new Error(pip.stderr || pip.stdout || 'Could not install the API dependencies.');
+ if (existsSync(python)) return python;
+ // Built in a private folder, then moved into place in one step, so a run
+ // started at the same time never sees a half-installed environment.
+ const building = `${venv}-${process.pid}`;
+ rmSync(building, {recursive: true, force: true});
+ const created = spawnSync('python3', ['-m', 'venv', building], {encoding: 'utf8'});
+ if (created.status !== 0) throw new Error(created.stderr || 'Could not create a Python environment for the API.');
+ const pip = spawnSync(path.join(building, 'bin', 'python'), ['-m', 'pip', 'install', '-r', path.join(backendDir, 'requirements.txt')], {encoding: 'utf8'});
+ if (pip.status !== 0) throw new Error(pip.stderr || pip.stdout || 'Could not install the API dependencies.');
+ try {
+  renameSync(building, venv);
+ } catch {
+  rmSync(building, {recursive: true, force: true});   // another run finished first; use its copy
  }
  return python;
 }
