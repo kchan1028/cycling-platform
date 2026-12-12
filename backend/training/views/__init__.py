@@ -291,14 +291,27 @@ def upload_fit(request):
     # reason: 'same_file' can't be overridden; 'probable' can be, with force.
     return Response({'status':'duplicate','reason':outcome,'activity':ActivitySerializer(activity).data},status=200)
 
-STRAVA_HISTORY_SESSION_KEY = 'strava_history'
-
-
-def _strava_history_checkpoint(request, athlete):
-    checkpoint = request.session.get(STRAVA_HISTORY_SESSION_KEY)
-    if checkpoint and checkpoint['athlete_id'] == athlete.pk and checkpoint['strava_id'] == athlete.strava_athlete_id:
+def _strava_history_checkpoint(athlete):
+    checkpoint = athlete.strava_history
+    if checkpoint and checkpoint.get('strava_id') == athlete.strava_athlete_id:
         return checkpoint
     return None
+
+
+def _next_history_checkpoint(checkpoint, result):
+    starts = result['starts']
+    seen = set(checkpoint['boundary_ids'])
+    oldest = min(starts.values())
+    # Resume one second later so rides sharing the oldest start aren't skipped;
+    # if the whole page shares it, step past it so the import always moves on.
+    before = oldest + 1 if oldest + 1 < checkpoint['before'] else oldest
+    return {
+        **checkpoint,
+        'before': before,
+        'boundary_ids': [ride for ride, start in starts.items() if start == oldest] if before > oldest else [],
+        'scanned': checkpoint['scanned'] + sum(ride not in seen for ride in starts),
+        'imported': checkpoint['imported'] + result['new'],
+    }
 
 
 @api_view(['GET'])
@@ -309,7 +322,7 @@ def strava_status(request):
     connected = bool(athlete.strava_access_token)
     return Response({
         'connected': connected,
-        'history_pending': connected and _strava_history_checkpoint(request, athlete) is not None,
+        'history_pending': connected and _strava_history_checkpoint(athlete) is not None,
         'athlete_id': athlete.id,
         'strava_athlete_id': athlete.strava_athlete_id,
         'token_expires_at': athlete.strava_token_expires_at,
@@ -392,24 +405,31 @@ def strava_history(request):
         return Response({'detail': 'Connect Strava before importing history.'}, status=409)
     if not athlete.has_health_consent:
         return Response(HEALTH_CONSENT_REQUIRED, status=403)
-    checkpoint = _strava_history_checkpoint(request, athlete) or {
-        'athlete_id': athlete.pk, 'strava_id': athlete.strava_athlete_id,
-        'before': int(time.time()) + 1, 'page': 1, 'scanned': 0, 'imported': 0,
+    started_from = _strava_history_checkpoint(athlete)
+    checkpoint = started_from or {
+        'strava_id': athlete.strava_athlete_id, 'before': int(time.time()) + 1,
+        'boundary_ids': [], 'scanned': 0, 'imported': 0,
     }
     try:
-        result = import_history_page(athlete, checkpoint['page'], checkpoint['before'])
+        result = import_history_page(athlete, checkpoint['before'])
     except StravaHistoryError as exc:
         return Response({'detail': str(exc)}, status=exc.status_code)
 
-    checkpoint['scanned'] += result['synced']
-    checkpoint['imported'] += result['new']
-    # Strava can return a short, nonempty page before the history is exhausted.
-    done = result['synced'] == 0
-    if done:
-        request.session.pop(STRAVA_HISTORY_SESSION_KEY, None)
-    else:
-        checkpoint['page'] += 1
-        request.session[STRAVA_HISTORY_SESSION_KEY] = checkpoint
+    with transaction.atomic():
+        locked = Athlete.objects.select_for_update().get(pk=athlete.pk)
+        current = _strava_history_checkpoint(locked)
+        if current != started_from:
+            # Another tab moved the import on while this page loaded. Its progress
+            # stands; this page's rides were saved idempotently either way.
+            progress = current or checkpoint
+            return Response({'done': current is None, 'scanned': progress['scanned'], 'imported': progress['imported']})
+        done = not result['starts']
+        if done:
+            checkpoint = {**checkpoint, 'imported': checkpoint['imported'] + result['new']}
+        else:
+            checkpoint = _next_history_checkpoint(checkpoint, result)
+        locked.strava_history = None if done else checkpoint
+        locked.save(update_fields=['strava_history'])
 
     return Response({'done': done, 'scanned': checkpoint['scanned'], 'imported': checkpoint['imported']})
 
@@ -420,7 +440,6 @@ def strava_disconnect(request):
     athlete = current_athlete(request)
     deauthorize(athlete)
     purge_strava_data(athlete)
-    request.session.pop(STRAVA_HISTORY_SESSION_KEY, None)
     return Response({'status': 'disconnected'})
 
 @api_view(['GET'])

@@ -47,9 +47,11 @@ class StravaHistoryTests(TestCase):
             self.assertEqual(self.client.post(self.endpoint).json(), {'done': False, 'scanned': 3, 'imported': 1})
             self.assertEqual(self.client.post(self.endpoint).json(), {'done': True, 'scanned': 3, 'imported': 1})
         params = [call.kwargs['params'] for call in upstream.call_args_list]
-        self.assertEqual([row['page'] for row in params], [1, 2, 2, 3])
-        self.assertTrue(all(row['per_page'] == 200 for row in params))
-        self.assertEqual(len({row['before'] for row in params}), 1)
+        self.assertTrue(all(row['page'] == 1 and row['per_page'] == 200 for row in params))
+        day = int(timedelta(days=1).total_seconds())
+        start = int(START.timestamp())
+        # Each page resumes just after its oldest start; the failed page is retried unchanged.
+        self.assertEqual([row['before'] for row in params][1:], [start - day + 1, start - day + 1, start - 2 * day + 1])
         self.assertFalse(self.client.get('/api/strava/status/').json()['history_pending'])
         self.assertEqual(self.athlete.activities.count(), 3)
         self.assertEqual(self.athlete.activities.get(strava_id=12).sport_type, 'Run')
@@ -63,9 +65,11 @@ class StravaHistoryTests(TestCase):
             self.athlete.save(update_fields=['strava_athlete_id'])
             self.assertFalse(self.client.get('/api/strava/status/').json()['history_pending'])
             self.assertEqual(self.client.post(self.endpoint).json()['scanned'], 1)
-            self.assertEqual([call.kwargs['params']['page'] for call in upstream.call_args_list], [1, 1])
+            befores = [call.kwargs['params']['before'] for call in upstream.call_args_list]
+            self.assertGreater(befores[1], int(START.timestamp()) + 1)  # A fresh import, not the old cursor.
             self.assertEqual(self.client.post('/api/strava/disconnect/').status_code, 200)
-            self.assertNotIn('strava_history', self.client.session)
+            self.athlete.refresh_from_db()
+            self.assertIsNone(self.athlete.strava_history)
 
     def test_requires_consent_and_rechecks_it_after_fetch(self):
         def revoke(*args, **kwargs):
@@ -82,7 +86,8 @@ class StravaHistoryTests(TestCase):
             result = self.client.post('/api/strava/sync/')
         self.assertEqual(result.status_code, 200)
         self.assertEqual(upstream.call_args.args[0], 'https://www.strava.com/api/v3/athlete/activities?per_page=30')
-        self.assertNotIn('strava_history', self.client.session)
+        self.athlete.refresh_from_db()
+        self.assertIsNone(self.athlete.strava_history)
 
     def test_history_refreshes_expired_strava_token(self):
         self.athlete.strava_token_expires_at = django_timezone.now() - timedelta(seconds=10)
@@ -98,3 +103,56 @@ class StravaHistoryTests(TestCase):
         self.athlete.refresh_from_db()
         self.assertEqual(self.athlete.strava_refresh_token, 'new-refresh')
         self.assertTrue(self.athlete.has_health_consent)
+
+    def test_a_ride_deleted_on_strava_mid_import_does_not_skip_older_rides(self):
+        day = timedelta(days=1)
+        with patch('training.services.strava.requests.get', side_effect=[
+            reply(200, [activity(10), activity(11, START - day)]),
+            # Ride 10 was deleted on Strava; an offset-based page 2 would now start past ride 12.
+            reply(200, [activity(11, START - day), activity(12, START - 2 * day)]),
+            reply(200, []),
+        ]) as upstream:
+            self.assertEqual(self.client.post(self.endpoint).json(), {'done': False, 'scanned': 2, 'imported': 2})
+            self.assertEqual(self.client.post(self.endpoint).json(), {'done': False, 'scanned': 3, 'imported': 3})
+            self.assertTrue(self.client.post(self.endpoint).json()['done'])
+        self.assertEqual(upstream.call_args_list[1].kwargs['params']['before'], int((START - day).timestamp()) + 1)
+        self.assertTrue(self.athlete.activities.filter(strava_id=12).exists())
+
+    def test_a_page_finished_in_another_tab_keeps_that_tabs_progress(self):
+        def other_tab_moves_on(*args, **kwargs):
+            Athlete.objects.filter(pk=self.athlete.pk).update(strava_history={
+                'strava_id': 123, 'before': 5, 'boundary_ids': [], 'scanned': 40, 'imported': 7})
+            return reply(200, [activity(10)])
+        with patch('training.services.strava.requests.get', side_effect=other_tab_moves_on):
+            self.assertEqual(self.client.post(self.endpoint).json(), {'done': False, 'scanned': 40, 'imported': 7})
+        self.athlete.refresh_from_db()
+        self.assertEqual(self.athlete.strava_history['before'], 5)
+
+    def test_links_an_uploaded_fit_ride_and_keeps_a_different_ride_nearby(self):
+        same = self.athlete.activities.create(started_at=START, duration_seconds=3550, source='fit')
+        short = self.athlete.activities.create(started_at=START - timedelta(days=1), duration_seconds=900, source='fit')
+        with patch('training.services.strava.requests.get', side_effect=[
+            reply(200, [activity(10), activity(11, START - timedelta(days=1))]), reply(200, []),
+        ]):
+            self.assertEqual(self.client.post(self.endpoint).json()['imported'], 1)
+            self.client.post(self.endpoint)
+        same.refresh_from_db()
+        self.assertEqual((same.strava_id, same.source, same.duration_seconds), (10, 'fit', 3550))
+        self.assertEqual(self.athlete.activities.get(strava_id=11).source, 'strava')  # Not the 15 min upload.
+        short.refresh_from_db()
+        self.assertIsNone(short.strava_id)
+        with patch('training.views.deauthorize'):
+            self.client.post('/api/strava/disconnect/')
+        same.refresh_from_db()
+        self.assertIsNone(same.strava_id)
+
+    def test_a_strava_outage_during_token_refresh_does_not_ask_to_reconnect(self):
+        self.athlete.strava_token_expires_at = django_timezone.now() - timedelta(seconds=10)
+        self.athlete.strava_refresh_token = 'old-refresh'
+        self.athlete.save(update_fields=['strava_token_expires_at', 'strava_refresh_token'])
+        with self.settings(STRAVA_CLIENT_ID='test-id', STRAVA_CLIENT_SECRET='test-secret'):
+            for upstream, status in ((reply(503), 503), (reply(429), 429), (reply(400), 409)):
+                with self.subTest(status=status), patch('training.services.strava.requests.post', return_value=upstream):
+                    self.assertEqual(self.client.post(self.endpoint).status_code, status)
+        self.athlete.refresh_from_db()
+        self.assertEqual(self.athlete.strava_refresh_token, 'old-refresh')
