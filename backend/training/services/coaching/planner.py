@@ -797,7 +797,8 @@ def apply_review(plan, review):
     # Product decision (project owner, 2026-12-11): a coach's review may go past
     # the hours the rider entered; it is not capped or refused. The week shows a
     # "Your hours" load check instead, so rider and coach both see the overrun.
-    riding = sum(s.duration_minutes for s in whole_week if s.session_type not in ('strength', 'rest'))
+    # Including generated rides already done, which a rebuild keeps.
+    riding = plan.done_minutes + sum(s.duration_minutes for s in whole_week if s.session_type not in ('strength', 'rest'))
     if plan.hours_limit and riding > max(60, hours_to_minutes(plan.hours_limit)):
         plan.load_checks.append(LoadCheck(
             'Your hours', fmt_hours(riding / 60), f'you have {fmt_hours(plan.hours_limit)}',

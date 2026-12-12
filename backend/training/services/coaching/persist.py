@@ -77,6 +77,18 @@ def athlete_state(athlete, week_start):
     return build_state(activities, zones_for(athlete), week_start, {'a_race_date': athlete.a_race_date})
 
 
+# Inputs that describe only the week they were given for. A week not yet
+# generated starts with these unset; standing choices (riding and blocked
+# days, long-ride day, strength) carry over.
+ONE_WEEK = {'focus': 'auto', 'hours': None}
+
+
+def week_preferences(athlete, week):
+    """A generated week's own inputs, else the latest standing choices."""
+    own = (week.analysis or {}).get('preferences') if week else None
+    return own or {**last_preferences(athlete), **ONE_WEEK}
+
+
 def last_preferences(athlete):
     # The most recently generated week holds the rider's latest standing choices
     # (rebuilding an earlier week can change them after a later week exists).
@@ -123,18 +135,20 @@ def _own_schedule(manual):
 
 
 def generate(athlete, week_start, prefs=None, review=None, save=True):
-    prefs = last_preferences(athlete) if prefs is None else prefs
+    existing = athlete.training_weeks.filter(week_start=week_start).first()
+    prefs = week_preferences(athlete, existing) if prefs is None else prefs
     manual = list(manual_workouts(athlete, week_start))
     fixed, fixed_hard = _fixed_rides(manual)
+    done_minutes = 0
     if prefs.get('hours'):
         # Generated rides already done stay in the week on a rebuild, so they
         # count toward the hours the rider has, like their own rides.
-        existing = athlete.training_weeks.filter(week_start=week_start).first()
         done = existing.sessions.filter(completed_activity__isnull=False).exclude(
             workout_type__in=('Rest', 'Strength')) if existing else []
         for w in done:
             day = w.scheduled_date.weekday()
             fixed[day] = fixed.get(day, 0) + (w.duration_minutes or 0)
+            done_minutes += w.duration_minutes or 0
     titles = {}
     for w in manual:
         if w.workout_type not in ('Rest', 'Strength'):
@@ -150,6 +164,7 @@ def generate(athlete, week_start, prefs=None, review=None, save=True):
                               fixed_titles=titles, own_rides=own_rides, own_strength=own_strength_days)
     plan.kept = _kept(manual)
     plan.own_schedule = _own_schedule(manual)
+    plan.done_minutes = done_minutes
     if review:
         plan = planner.apply_review(plan, review)
     week = save_plan(athlete, plan, prefs, reviewed=bool(review), review_note=(review or {}).get('note', '')) if save else None

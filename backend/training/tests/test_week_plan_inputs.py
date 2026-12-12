@@ -250,6 +250,14 @@ class HoursAndLongDayTests(TestCase):
         self.assertEqual(new_roles[4], 'rest', new_roles)
         self.assertLessEqual(planner._generated_minutes(new_alloc, ctx), 135)
 
+    def test_review_warning_counts_done_rides(self):
+        week = plan(hours=3, ride_days=[2, 5])
+        week.done_minutes = 60
+        day = next(s.day for s in week.sessions if s.session_type not in ('strength', 'rest'))
+        reviewed = planner.apply_review(week, {'sessions': {day.isoformat(): {
+            'session_type': 'endurance', 'params': {'duration_min': 150}}}})
+        self.assertTrue([c for c in reviewed.load_checks if c.label == 'Your hours'])
+
     def test_no_day_is_dropped_when_the_session_goes_anyway(self):
         state = build_state(steady(), STALE, WEEK, {})
         ctx = planner.targets_context(state)
@@ -374,3 +382,10 @@ class RaceDateApiTests(TestCase):
                              content_type='application/json')
         new = self.client.get('/api/training-week/', {'start': (WEEK + timedelta(days=21)).isoformat()}).json()
         self.assertEqual(new['preferences']['rest_days'], [4])
+
+    def test_direct_generation_resets_one_week_inputs(self):
+        from training.services.coaching.persist import generate
+        self.client.post('/api/training-week/generate/', {'start': WEEK.isoformat(), 'preferences': {'focus': 'build', 'hours': 2}},
+                         content_type='application/json')
+        _, week = generate(self.athlete, WEEK + timedelta(days=14))
+        self.assertEqual((week.analysis['preferences']['focus'], week.analysis['preferences']['hours']), ('auto', None))
