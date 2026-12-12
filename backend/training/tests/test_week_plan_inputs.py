@@ -409,7 +409,9 @@ class RaceDateApiTests(TestCase):
         self.athlete.save()
         # The rider picks Sunday after this copy of the profile was read.
         Athlete.objects.filter(pk=self.athlete.pk).update(plan_preferences={'long_day': 6})
-        generate(self.athlete, WEEK, {'rest_days': [0]})
+        plan, _ = generate(self.athlete, WEEK, {'rest_days': [0]})
+        rides = [s for s in plan.sessions if s.session_type not in ('rest', 'strength')]
+        self.assertEqual(max(rides, key=lambda s: s.duration_minutes).day.weekday(), 6)
         self.athlete.refresh_from_db()
         self.assertEqual(self.athlete.plan_preferences, {'long_day': 6, 'rest_days': [0]})
 

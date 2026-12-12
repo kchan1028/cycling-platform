@@ -133,11 +133,18 @@ def _own_schedule(manual):
 
 
 def generate(athlete, week_start, prefs=None, review=None, save=True):
+    with transaction.atomic():
+        # The athlete row stays locked from reading the standing choices to
+        # saving the week, so a profile edit can't land between the two.
+        athlete.plan_preferences = Athlete.objects.select_for_update().get(pk=athlete.pk).plan_preferences
+        return _generate(athlete, week_start, prefs, review, save)
+
+
+def _generate(athlete, week_start, prefs, review, save):
     existing = athlete.training_weeks.filter(week_start=week_start).first()
     # Standing choices the inputs leave out (plan_week sends no long-ride day)
-    # come from the profile, so the plan is built with them.
-    # Only choices the caller gave are saved to the profile; inherited ones
-    # are re-read under the lock in save_plan, so a concurrent edit survives.
+    # come from the profile, so the plan is built with them. Only choices the
+    # caller gave are saved back to the profile.
     given = {} if prefs is None else standing_choices(prefs)
     prefs = week_preferences(athlete, existing) if prefs is None else {**athlete.plan_preferences, **prefs}
     manual = list(manual_workouts(athlete, week_start))
