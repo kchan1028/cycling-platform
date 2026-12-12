@@ -139,7 +139,7 @@ def generate(athlete, week_start, prefs=None, review=None, save=True):
     prefs = week_preferences(athlete, existing) if prefs is None else prefs
     manual = list(manual_workouts(athlete, week_start))
     fixed, fixed_hard = _fixed_rides(manual)
-    done_minutes = 0
+    done_minutes, done_days = 0, set()
     if prefs.get('hours'):
         # Generated rides already done stay in the week on a rebuild, so they
         # count toward the hours the rider has, like their own rides.
@@ -149,6 +149,9 @@ def generate(athlete, week_start, prefs=None, review=None, save=True):
             day = w.scheduled_date.weekday()
             fixed[day] = fixed.get(day, 0) + (w.duration_minutes or 0)
             done_minutes += w.duration_minutes or 0
+            done_days.add(w.scheduled_date)
+            if (w.target_intensity or 0) >= MANUAL_HARD_INTENSITY:
+                fixed_hard.append(day)   # a hard ride already done uses the week's hard quota
     titles = {}
     for w in manual:
         if w.workout_type not in ('Rest', 'Strength'):
@@ -164,7 +167,7 @@ def generate(athlete, week_start, prefs=None, review=None, save=True):
                               fixed_titles=titles, own_rides=own_rides, own_strength=own_strength_days)
     plan.kept = _kept(manual)
     plan.own_schedule = _own_schedule(manual)
-    plan.done_minutes = done_minutes
+    plan.done_minutes, plan.done_days = done_minutes, done_days
     if review:
         plan = planner.apply_review(plan, review)
     week = save_plan(athlete, plan, prefs, reviewed=bool(review), review_note=(review or {}).get('note', '')) if save else None
@@ -220,6 +223,9 @@ def _plan_json(session, edited=False):
 
 def save_plan(athlete, plan, prefs, reviewed=False, review_note=''):
     with transaction.atomic():
+        # Athlete row first, before the week: the lock order every path uses
+        # (the generate endpoint and Garmin exchanges), so none can deadlock.
+        type(athlete).objects.select_for_update().filter(pk=athlete.pk).first()
         week, _ = TrainingWeek.objects.update_or_create(
             athlete=athlete, week_start=plan.week_start,
             defaults={'objective': plan.objective, 'analysis': analysis_json(plan, prefs, review_note),
@@ -228,9 +234,6 @@ def save_plan(athlete, plan, prefs, reviewed=False, review_note=''):
         # Regenerating replaces planned sessions but never one already done.
         # Locked, so a Garmin replacement running at the same time finishes first
         # and its current ids are the ones removed.
-        # Athlete row first, then the workouts: the lock order every Garmin exchange
-        # uses, so regeneration can't deadlock with a send.
-        type(athlete).objects.select_for_update().filter(pk=athlete.pk).first()
         replaced = list(week.sessions.filter(completed_activity__isnull=True).select_for_update())
         # Their Garmin copies are queued in this transaction (so the ids can't be
         # lost) and removed once the new week is saved; failures stay queued.
