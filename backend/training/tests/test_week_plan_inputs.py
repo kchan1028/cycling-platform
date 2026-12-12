@@ -146,6 +146,10 @@ class HoursAndLongDayTests(TestCase):
         # Short recent rides cap the long ride, not the week's time: the session stays.
         self.assertIn('threshold', {s.session_type for s in plan(build_short_longest(), focus='build', ride_days=[2, 6]).sessions})
 
+    def test_hours_cap_keeps_the_chosen_long_day(self):
+        week = plan(focus='easy', hours=1, ride_days=[0, 2, 4], long_day=0)
+        self.assertIn(0, {s.day.weekday() for s in week.sessions if s.session_type not in ('strength', 'rest')})
+
     def test_monday_long_day_waits_after_a_hard_sunday(self):
         # Sunday's only ride is long and hard.
         acts = [a for a in steady() if a.day != d(-1)] + [ride(d(-1), 180, relative_effort=220, avg_hr=168, avg_watts=250)]

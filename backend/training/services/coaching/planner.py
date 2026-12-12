@@ -200,7 +200,9 @@ def layout(state, objective, prefs, target=None):
         roles[long_day + 1] = 'after_long'
     if long_day - 1 in ride_days and hard_long:
         roles[long_day - 1] = 'pre_long'
-    if 0 in ride_days and tired and roles[0] == 'rest':
+    # Monday after a hard or long Sunday is a plain recovery spin (no spin-ups),
+    # even when it would lead into the long ride.
+    if 0 in ride_days and tired and roles[0] in ('rest', 'pre_long'):
         roles[0] = 'recovery'
     remaining = [d for d in ride_days if roles[d] == 'rest']
     chosen = []
@@ -614,7 +616,8 @@ def build_plan(state, prefs=None, fixed=None, fixed_hard=None, fixed_titles=None
             ride_days = [d for d, r in roles.items() if r != 'rest']
             if not ride_days:
                 break
-            drop = min(ride_days, key=lambda d: (roles[d] in EASIER_ROLE or roles[d] in ('long', 'long_hard'),
+            # The long ride goes last, then hard sessions, shortest first.
+            drop = min(ride_days, key=lambda d: (roles[d] in ('long', 'long_hard'), roles[d] in EASIER_ROLE,
                                                  allocation[d][1].get('duration_min', 0), d))
             dropped.append((drop, roles[drop]))
             roles[drop] = 'rest'
