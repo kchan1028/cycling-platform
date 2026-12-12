@@ -20,7 +20,7 @@ const STRENGTH = [
 // (a needed recovery week or race week still comes first).
 export default function PlanInputs({data, busy, onSubmit, onCancel}: {
  data: TrainingWeekResponse; busy: boolean;
- onSubmit: (preferences: PlanPreferences, raceDate: string) => void; onCancel: () => void;
+ onSubmit: (preferences: PlanPreferences, raceDate?: string) => void; onCancel: () => void;
 }) {
  const previous = data.preferences || {};
  const [focus, setFocus] = useState<PlanFocus>(previous.focus || 'auto');
@@ -38,7 +38,10 @@ export default function PlanInputs({data, busy, onSubmit, onCancel}: {
  const submit = (event: React.FormEvent) => {
   event.preventDefault();
   if (longBlocked) return;
-  onSubmit(planPreferences(previous, {focus, hours, restDays, longDay, strength}), raceDate);
+  // Only an edited race date is sent, so an untouched field can't overwrite
+  // a date changed elsewhere (the profile) since the form opened.
+  onSubmit(planPreferences(previous, {focus, hours, restDays, longDay, strength}),
+   raceDate !== (data.race_date || '') ? raceDate : undefined);
  };
 
  return (
@@ -59,7 +62,7 @@ export default function PlanInputs({data, busy, onSubmit, onCancel}: {
    </fieldset>
 
    <label className="wk-field">Hours you can ride this week
-    <input type="number" inputMode="decimal" min={1} max={30} step={0.5} placeholder="No limit" value={hours} onChange={e => setHours(e.target.value)}/>
+    <input type="number" inputMode="decimal" min={1} max={30} step="any" placeholder="No limit" value={hours} onChange={e => setHours(e.target.value)}/>
     <small>Caps the week. It never plans more than your recent riding supports.</small>
    </label>
 

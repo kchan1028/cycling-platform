@@ -201,7 +201,7 @@ export default function WeeklyPlan() {
   getTrainingWeek(start).then(setData).catch(err => setError(err.message));
  }, [start]);
 
- const generate = async (preferences: PlanPreferences, raceDate: string) => {
+ const generate = async (preferences: PlanPreferences, raceDate?: string) => {
   if (!data) return;
   setBusy(true); setError('');
   try { setData(await generateTrainingWeek(data.week_start, preferences, raceDate)); setAsking(false); }

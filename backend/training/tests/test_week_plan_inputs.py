@@ -50,6 +50,11 @@ class HoursAndLongDayTests(TestCase):
         self.assertLess(capped.target_minutes, plan().target_minutes)
         self.assertEqual(capped.target_minutes, 120)
 
+    def test_hours_cap_the_generated_rides(self):
+        week = plan(hours=1, ride_days=[1, 2, 3, 4, 5, 6])
+        rides = sum(s.duration_minutes for s in week.sessions if s.session_type not in ('strength', 'rest'))
+        self.assertLessEqual(rides, 60 + planner.BUDGET_TOLERANCE)
+
     def test_hours_never_raise_the_target(self):
         self.assertEqual(plan(hours=30).target_minutes, plan().target_minutes)
 
@@ -66,7 +71,7 @@ class CleanPreferencesTests(TestCase):
 
     def test_rejects_bad_values(self):
         for bad in ({'focus': 'race'}, {'hours': 0}, {'hours': 31}, {'hours': True}, {'hours': '5'},
-                    {'long_day': 7}, {'long_day': 2, 'rest_days': [2]}):
+                    {'long_day': 7}, {'long_day': 2, 'rest_days': [2]}, {'long_day': 0, 'ride_days': [1, 3]}):
             with self.assertRaises(ValueError, msg=bad):
                 clean_preferences(bad)
 
@@ -95,6 +100,10 @@ class RaceDateApiTests(TestCase):
         self.assertIsNone(self.post('').json()['race_date'])
 
     def test_bad_race_date_changes_nothing(self):
-        self.assertEqual(self.post('soon').status_code, 400)
+        race = WEEK + timedelta(days=49)
+        self.athlete.a_race_date = race
+        self.athlete.save()
+        for bad in ('soon', False, 0, [], {}):
+            self.assertEqual(self.post(bad).status_code, 400, bad)
         self.athlete.refresh_from_db()
-        self.assertIsNone(self.athlete.a_race_date)
+        self.assertEqual(self.athlete.a_race_date, race)

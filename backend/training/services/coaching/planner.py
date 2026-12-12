@@ -172,7 +172,7 @@ def layout(state, objective, prefs, target=None):
         count = 3 if objective == 'recovery' else max(3, min(5, recent + 2))
         if target:
             count = max(2, min(count, target // 40))
-        ride_days = sorted([d for d in dict.fromkeys(order) if d not in rest_pref and not (d == 0 and tired)][:count])
+        ride_days = sorted([d for d in dict.fromkeys(order) if d not in rest_pref and not (d == 0 and tired and d != prefs.get('long_day'))][:count])
     roles = {d: 'rest' for d in range(7)}
     if not ride_days:
         return roles
@@ -524,10 +524,11 @@ def build_plan(state, prefs=None, fixed=None, fixed_hard=None, fixed_titles=None
     roles = _ease_around(roles, fixed_hard, OBJECTIVES[objective][1], hard_count)
     allocation = allocate(roles, target, state, objective, ctx)
     planned_total = _generated_minutes(allocation, ctx)
-    if fixed:
-        # Hard sessions have a fixed length, so what was generated can still run
-        # past what the rider's own rides left. Drop the easiest generated rides
-        # (then hard ones) until it fits.
+    if fixed or prefs.get('hours'):
+        # Hard sessions have a fixed length and every ride has a minimum, so what
+        # was generated can still run past what the rider's own rides left or
+        # the hours they have. Drop the easiest generated rides (then hard ones)
+        # until it fits.
         dropped = []
         while planned_total > target + BUDGET_TOLERANCE:
             ride_days = [d for d, r in roles.items() if r != 'rest']

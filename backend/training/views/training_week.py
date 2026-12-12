@@ -59,16 +59,20 @@ def clean_preferences(data):
         raise ValueError('long_day must be a weekday number (0 = Monday).')
     if long_day is not None and long_day in prefs['rest_days']:
         raise ValueError('The long-ride day cannot be a day you can\'t ride.')
+    if long_day is not None and prefs['ride_days'] and long_day not in prefs['ride_days']:
+        raise ValueError('The long-ride day must be one of your riding days.')
     prefs['long_day'] = long_day
     return prefs
 
 
 def _race_date(value):
     """'' or None clears the race date; otherwise YYYY-MM-DD or ValueError."""
-    if not value:
+    if value is None or value == '':
         return None
+    if not isinstance(value, str):
+        raise ValueError('race_date must be a date (YYYY-MM-DD).')
     try:
-        return date.fromisoformat(str(value))
+        return date.fromisoformat(value)
     except ValueError:
         raise ValueError('race_date must be a date (YYYY-MM-DD).') from None
 
