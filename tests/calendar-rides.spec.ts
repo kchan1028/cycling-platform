@@ -1499,11 +1499,12 @@ test('Today keeps Wahoo for sending workouts, and Activities offers ride import'
  await page.clock.setFixedTime(FIXED_NOW);
  await page.goto(baseURL + '/today?wahoo=connected');
  await expect(page.getByRole('heading', {name: 'Connect your training data'})).toBeVisible();
- await expect(page.getByRole('status')).toHaveText('Wahoo connected. Open a workout in your calendar to send it to Wahoo.');
+ const connections = page.getByRole('article').filter({has: page.getByRole('heading', {name: 'Connect your training data'})});
+ await expect(connections.getByRole('status')).toHaveText('Wahoo connected. Open a workout in your calendar to send it to Wahoo.');
  await expect(page.getByText('Wahoo is connected. Open a workout in your calendar and choose Send to Wahoo.')).toBeVisible();
  await expect(page.getByRole('button', {name: 'Import Wahoo rides'})).toHaveCount(0);
  await expect(page.getByRole('button', {name: 'Disconnect Wahoo'})).toBeEnabled();
- await expect(page.getByText('Wahoo Lunch Ride', {exact: true})).toBeVisible();
+ await expect(page.getByRole('link', {name: 'Wahoo Lunch Ride', exact: true})).toBeVisible();
  await expect(page).toHaveURL(/\/today$/);
 
  await page.goto(baseURL + '/activities?wahoo=connected');

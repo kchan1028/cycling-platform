@@ -170,6 +170,10 @@ test.afterAll(() => {
  devServer?.kill('SIGTERM');
 });
 
+function trainingConnections(page: Page) {
+ return page.getByRole('article').filter({has: page.getByRole('heading', {name: 'Connect your training data'})});
+}
+
 test('an uploaded .FIT ride is posted once, shown on Today, and can be chosen again @smoke', async ({page}) => {
  let release = () => {};
  const hold = new Promise<void>(resolve => { release = resolve; });
@@ -190,16 +194,16 @@ test('an uploaded .FIT ride is posted once, shown on Today, and can be chosen ag
  await chooseFit(page);
  await expect(page.getByRole('button', {name: 'Importing…'})).toBeDisabled();
  await expect(page.getByRole('button', {name: 'Upload FIT file'})).toHaveCount(0);
- await expect(page.getByRole('status')).toHaveText('Importing morning-loop.fit…');
+ await expect(trainingConnections(page).getByRole('status')).toHaveText('Importing morning-loop.fit…');
  await expect(input).toHaveValue('');
  release();
 
- await expect(page.getByRole('status')).toHaveText(IMPORTED);
+ await expect(trainingConnections(page).getByRole('status')).toHaveText(IMPORTED);
  await expect(page.getByRole('alert')).toHaveCount(0);
  await expect(page.getByRole('button', {name: IMPORT_ANYWAY})).toHaveCount(0);
  await expect(page.getByRole('button', {name: 'Upload FIT file'})).toBeEnabled();
  await expect(page.getByRole('heading', {name: 'Synced Activities (1)'})).toBeVisible();
- await expect(page.getByText(RIDE, {exact: true})).toBeVisible();
+ await expect(page.getByRole('link', {name: RIDE, exact: true})).toBeVisible();
  await expect(input).toHaveValue('');
  expect(api.uploads).toHaveLength(1);
  expect(api.uploads[0].csrf).toBe('test');
@@ -212,7 +216,7 @@ test('an uploaded .FIT ride is posted once, shown on Today, and can be chosen ag
 
  await chooseFit(page);
  await expect.poll(() => api.uploads.length).toBe(2);
- await expect(page.getByRole('status')).toHaveText(IMPORTED);
+ await expect(trainingConnections(page).getByRole('status')).toHaveText(IMPORTED);
  expect(api.uploads[1].csrf).toBe('test');
  expect(api.uploads[1]).toMatchObject({method: 'POST', path: '/api/fit/upload/'});
  expect(api.uploads[1].body).toContain('filename="morning-loop.fit"');
@@ -228,7 +232,7 @@ test('a probable match can be imported anyway @smoke', async ({page}) => {
  await openToday(page);
  await chooseFit(page);
 
- await expect(page.getByRole('status')).toHaveText(PROBABLE);
+ await expect(trainingConnections(page).getByRole('status')).toHaveText(PROBABLE);
  await expect(page.getByRole('alert')).toHaveCount(0);
  await expect(page.getByRole('heading', {name: /Synced Activities/})).toHaveCount(0);
  expect(api.uploads).toHaveLength(1);
@@ -239,7 +243,7 @@ test('a probable match can be imported anyway @smoke', async ({page}) => {
 
  await anyway.click();
  await expect.poll(() => api.uploads.length).toBe(2);
- await expect(page.getByRole('status')).toHaveText(IMPORTED);
+ await expect(trainingConnections(page).getByRole('status')).toHaveText(IMPORTED);
  await expect(anyway).toHaveCount(0);
  await expect(page.getByRole('heading', {name: 'Synced Activities (1)'})).toBeVisible();
  expect(api.uploads[1].csrf).toBe('test');
@@ -257,7 +261,7 @@ test('an exact file match says the file was already imported and offers no overr
  await chooseFit(page);
  await expect.poll(() => api.uploads.length).toBe(1);
  expect(api.uploads[0]).toMatchObject({method: 'POST', path: '/api/fit/upload/'});
- await expect(page.getByRole('status')).toHaveText(SAME_FILE);
+ await expect(trainingConnections(page).getByRole('status')).toHaveText(SAME_FILE);
  await expect(page.getByRole('button', {name: IMPORT_ANYWAY})).toHaveCount(0);
  await expect(page.getByRole('heading', {name: /Synced Activities/})).toHaveCount(0);
  expect(api.uploads).toHaveLength(1);
@@ -273,7 +277,7 @@ test('a refused upload shows the server reason and keeps the rider signed in', a
  expect(api.uploads[0]).toMatchObject({method: 'POST', path: '/api/fit/upload/'});
 
  await expect(page.getByRole('alert')).toHaveText(CONSENT);
- await expect(page.getByRole('status')).toHaveCount(0);
+ await expect(trainingConnections(page).getByRole('status')).toHaveCount(0);
  await expect(page.getByRole('button', {name: 'Upload FIT file'})).toBeEnabled();
  await expect(page.getByRole('button', {name: IMPORT_ANYWAY})).toHaveCount(0);
  await expect(page.getByText('Signed in as')).toBeVisible();
@@ -293,10 +297,10 @@ test('a ride that starts on the next UTC day is labeled with the rider\'s local 
  await openToday(page);
  await chooseFit(page, {name: 'night-ride.fit', mimeType: 'application/octet-stream', buffer: Buffer.from('fit-bytes-night')});
 
- await expect(page.getByRole('status')).toHaveText(NIGHT_IMPORTED);
+ await expect(trainingConnections(page).getByRole('status')).toHaveText(NIGHT_IMPORTED);
  await expect(page.getByRole('alert')).toHaveCount(0);
  await expect(page.getByRole('heading', {name: 'Synced Activities (1)'})).toBeVisible();
- await expect(page.getByText(NIGHT, {exact: true})).toBeVisible();
+ await expect(page.getByRole('link', {name: NIGHT, exact: true})).toBeVisible();
  await expect(page.getByText('6/14/2026 • 60 mins • 28.5 km')).toBeVisible();
  await expect(page.locator('.api')).toHaveText('Live API');
  expect(api.uploads).toHaveLength(1);
@@ -320,7 +324,7 @@ test('a later file replaces a probable match, and import anyway forces only that
  await openToday(page);
  await chooseFit(page);
 
- await expect(page.getByRole('status')).toHaveText(PROBABLE);
+ await expect(trainingConnections(page).getByRole('status')).toHaveText(PROBABLE);
  await expect(page.getByRole('button', {name: IMPORT_ANYWAY})).toBeEnabled();
  expect(api.uploads).toHaveLength(1);
  expect(api.uploads[0].body).toContain('filename="morning-loop.fit"');
@@ -329,7 +333,7 @@ test('a later file replaces a probable match, and import anyway forces only that
 
  await chooseFit(page, eveningFile);
  await expect(page.getByRole('button', {name: 'Importing…'})).toBeDisabled();
- await expect(page.getByRole('status')).toHaveText('Importing evening-loop.fit…');
+ await expect(trainingConnections(page).getByRole('status')).toHaveText('Importing evening-loop.fit…');
  await expect(page.getByRole('button', {name: IMPORT_ANYWAY})).toHaveCount(0);
  await expect.poll(() => api.uploads.length).toBe(2);
  expect(api.uploads[1]).toMatchObject({method: 'POST', path: '/api/fit/upload/'});
@@ -339,7 +343,7 @@ test('a later file replaces a probable match, and import anyway forces only that
  expect(api.uploads[1].body).not.toContain('name="force"');
  release();
 
- await expect(page.getByRole('status')).toHaveText(EVENING_PROBABLE);
+ await expect(trainingConnections(page).getByRole('status')).toHaveText(EVENING_PROBABLE);
  await expect(page.getByRole('alert')).toHaveCount(0);
  const anyway = page.getByRole('button', {name: IMPORT_ANYWAY});
  await expect(anyway).toBeEnabled();
@@ -347,7 +351,7 @@ test('a later file replaces a probable match, and import anyway forces only that
 
  await anyway.click();
  await expect.poll(() => api.uploads.length).toBe(3);
- await expect(page.getByRole('status')).toHaveText(EVENING_IMPORTED);
+ await expect(trainingConnections(page).getByRole('status')).toHaveText(EVENING_IMPORTED);
  await expect(anyway).toHaveCount(0);
  expect(api.uploads[2].csrf).toBe('test');
  expect(api.uploads[2]).toMatchObject({method: 'POST', path: '/api/fit/upload/'});
