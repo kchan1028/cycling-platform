@@ -361,6 +361,22 @@ def _small_week_keeps_long_ride(roles, allocation, target, state, objective, ctx
     return roles, allocate(roles, target, state, objective, ctx, shaped=True)
 
 
+def _shorten_long_to_fit(roles, allocation, budget, ctx):
+    """The long ride shortened just enough to bring the week within budget,
+    when that alone fits and it stays no shorter than the week's other rides
+    (counted at their built length); otherwise the allocation unchanged."""
+    total = _generated_minutes(allocation, ctx)
+    long_day = next((d for d, r in roles.items() if r in ('long', 'long_hard')), None)
+    if long_day is None or total <= budget:
+        return allocation
+    others = [_generated_minutes({d: allocation[d]}, ctx) for d, r in roles.items() if r != 'rest' and d != long_day]
+    shorter = allocation[long_day][1]['duration_min'] - (total - budget)
+    if shorter < max([MIN_SESSION_MINUTES] + others):
+        return allocation
+    kind, params = allocation[long_day]
+    return {**allocation, long_day: (kind, {**params, 'duration_min': shorter})}
+
+
 def _seconds(structure):
     from training.services.workout_structure import estimated_seconds
     return estimated_seconds(structure) or 0
@@ -673,19 +689,11 @@ def build_plan(state, prefs=None, fixed=None, fixed_hard=None, fixed_titles=None
         # was generated can still run past what the rider's own rides left or
         # the hours they have. Drop the easiest generated rides (then hard ones)
         # until it fits.
-        # First, when the rider gave an hours limit, shorten the long ride if
-        # that alone fits (no shorter than the week's other rides): every chosen
-        # day stays.
-        long_day = next((d for d, r in roles.items() if r in ('long', 'long_hard')), None)
-        if cap is not None and long_day is not None and planned_total > budget:
-            # Built durations, so structured hard sessions count at their real length.
-            others = [_generated_minutes({d: allocation[d]}, ctx) for d, r in roles.items() if r != 'rest' and d != long_day]
-            current = allocation[long_day][1]['duration_min']
-            shorter = current - (planned_total - budget)
-            if shorter >= max([MIN_SESSION_MINUTES] + others):
-                kind, params = allocation[long_day]
-                allocation = {**allocation, long_day: (kind, {**params, 'duration_min': shorter})}
-                planned_total = _generated_minutes(allocation, ctx)
+        # With an hours limit, shortening the long ride is tried before dropping
+        # a day, and again after each drop and on each retry.
+        fit = (lambda r, a: _shorten_long_to_fit(r, a, budget, ctx)) if cap is not None else (lambda r, a: a)
+        allocation = fit(roles, allocation)
+        planned_total = _generated_minutes(allocation, ctx)
         dropped = []
         while planned_total > budget:
             ride_days = [d for d, r in roles.items() if r != 'rest']
@@ -697,13 +705,13 @@ def build_plan(state, prefs=None, fixed=None, fixed_hard=None, fixed_titles=None
                                                  allocation[d][1].get('duration_min', 0), d))
             dropped.append((drop, roles[drop]))
             roles[drop] = 'rest'
-            allocation = allocate(roles, target, state, objective, ctx, shaped)
+            allocation = fit(roles, allocate(roles, target, state, objective, ctx, shaped))
             planned_total = _generated_minutes(allocation, ctx)
         # Once a big session is gone, an easier ride dropped before it may fit
         # again: try them back, most recently dropped first.
         for day, role in reversed(dropped[:-1]):
             trial = {**roles, day: role}
-            trial_allocation = allocate(trial, target, state, objective, ctx, shaped)
+            trial_allocation = fit(trial, allocate(trial, target, state, objective, ctx, shaped))
             if _generated_minutes(trial_allocation, ctx) <= budget:
                 roles, allocation = trial, trial_allocation
                 planned_total = _generated_minutes(allocation, ctx)

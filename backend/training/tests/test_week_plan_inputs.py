@@ -121,6 +121,12 @@ class HoursAndLongDayTests(TestCase):
         week = planner.build_plan(state, {'hours': target / 60, 'ride_days': [2, 5]}, fixed={0: target - 30})
         self.assertTrue([s for s in week.sessions if s.session_type not in ('strength', 'rest')])
 
+    def test_shortening_is_retried_after_a_drop(self):
+        week = plan([], focus='easy', hours=2, ride_days=[0, 1, 2, 5, 6], long_day=5)
+        rides = {s.day.weekday(): s.duration_minutes for s in week.sessions if s.session_type not in ('strength', 'rest')}
+        self.assertEqual(len(rides), 4, rides)
+        self.assertLessEqual(sum(rides.values()), 120)
+
     def test_hours_never_raise_the_target(self):
         self.assertEqual(plan(hours=30).target_minutes, plan().target_minutes)
 
