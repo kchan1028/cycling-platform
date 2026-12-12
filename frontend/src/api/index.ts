@@ -17,7 +17,8 @@ export async function apiFetch(url, options: RequestInit = {}) {
  }
  if (!response.ok) {
   const data = await response.json().catch(() => ({}));
-  throw new Error(data.detail || Object.entries(data).map(([field, errors]) => field + ': ' + (Array.isArray(errors) ? errors.join(' ') : errors)).join(' ') || 'Request failed. Please try again.');
+  // The status travels with the message, so a caller can react to e.g. a 409 conflict.
+  throw Object.assign(new Error(data.detail || Object.entries(data).map(([field, errors]) => field + ': ' + (Array.isArray(errors) ? errors.join(' ') : errors)).join(' ') || 'Request failed. Please try again.'), {status: response.status});
  }
  return response;
 }

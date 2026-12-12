@@ -108,3 +108,22 @@ export function updateRideFeedback(athleteId: number, rideId: number, noteId: nu
 export function deleteRideFeedback(athleteId: number, rideId: number, noteId: number) {
  return apiFetch(feedbackUrl(athleteId, rideId, noteId), {method: 'DELETE'});
 }
+
+// Assign one plan to several athletes: preview what it adds, replaces and keeps, then publish.
+export interface PlanPreviewSession {id?: number; date: string; name: string; workout_type: string; duration_minutes: number; changes?: string[]}
+export interface PlanPreviewAthlete {athlete: {id: number; name: string}; add: PlanPreviewSession[]; replace: PlanPreviewSession[];
+ keep_edited: PlanPreviewSession[]; keep_completed: PlanPreviewSession[]; keep_other: PlanPreviewSession[]}
+export interface PlanPreview {plan: {key: string; name: string}; start: string; end: string; preview_token: string; athletes: PlanPreviewAthlete[]}
+export interface PlanPublishResult {plan: {key: string; name: string}; start: string; end: string; wahoo_removals_failed: number;
+ athletes: {athlete: {id: number; name: string}; added: number; replaced: number; kept_edited: number; kept_completed: number}[]}
+export interface PlanAssignment {group_key: string; week_start: string; athlete_ids: number[]}
+
+const postJson = (url: string, body: unknown) =>
+ apiFetch(url, {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify(body)}).then(r => r.json());
+
+export function previewPlanAssignment(assignment: PlanAssignment): Promise<PlanPreview> {
+ return postJson(`${API_BASE}/coach/plan-assignments/preview/`, assignment);
+}
+export function publishPlanAssignment(assignment: PlanAssignment, previewToken: string, replaceEditedIds: number[]): Promise<PlanPublishResult> {
+ return postJson(`${API_BASE}/coach/plan-assignments/`, {...assignment, preview_token: previewToken, replace_edited_ids: replaceEditedIds});
+}
