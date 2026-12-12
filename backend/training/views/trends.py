@@ -6,7 +6,9 @@ from rest_framework.decorators import api_view
 from rest_framework.response import Response
 
 from training.auth import current_athlete
+from training.services.season_analysis import rider_zone
 from training.services.trends import compute_cycling_comparison, compute_period_stats, cycling_period_extremes, season_bounds
+from training.services.weekly_intensity import weekly_intensity
 
 
 @api_view(['GET'])
@@ -25,6 +27,16 @@ def performance_trends(request):
         'this_season': compute_period_stats(athlete, this_season_start, this_season_end),
         'last_season': compute_period_stats(athlete, last_season_start, last_season_end),
     })
+
+
+@api_view(['GET'])
+def weekly_intensity_view(request):
+    """Twelve weeks of easy, moderate and hard riding beside what was planned."""
+    athlete = current_athlete(request)
+    if not athlete.has_health_consent:
+        return Response({'detail': 'Turn on training data consent in My profile to see riding by intensity.'}, status=403)
+    zone = rider_zone(athlete)
+    return Response(weekly_intensity(athlete, django_timezone.now().astimezone(zone).date(), zone))
 
 
 @api_view(['GET'])
