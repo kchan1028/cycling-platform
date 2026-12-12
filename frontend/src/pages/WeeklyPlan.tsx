@@ -190,7 +190,10 @@ function GarminExport({week}: {week: TrainingWeek}) {
 
 export default function WeeklyPlan() {
  const [data, setData] = useState<TrainingWeekResponse | null>(null);
- const [start, setStart] = useState<string | undefined>();
+ // Each navigation is a new request (n), so repeating a failed one retries it.
+ const [request, setRequest] = useState<{start?: string; n: number}>({n: 0});
+ const [loading, setLoading] = useState(true);
+ const go = (weeks: number) => data && setRequest(r => ({start: shiftWeek(data.week_start, weeks), n: r.n + 1}));
  const [error, setError] = useState('');
  const [busy, setBusy] = useState(false);
  const [asking, setAsking] = useState(false);
@@ -200,9 +203,13 @@ export default function WeeklyPlan() {
   setAsking(false);
   // Ignore a response for a week the rider has already navigated away from.
   let current = true;
-  getTrainingWeek(start).then(r => { if (current) setData(r); }).catch(err => { if (current) setError(err.message); });
+  setLoading(true);
+  getTrainingWeek(request.start)
+   .then(r => { if (current) setData(r); })
+   .catch(err => { if (current) setError(err.message); })
+   .finally(() => { if (current) setLoading(false); });
   return () => { current = false; };
- }, [start]);
+ }, [request]);
 
  // Session edits can finish after the rider moves to another week: apply only to their own week.
  const applyWeek = (result: TrainingWeekResponse) =>
@@ -224,8 +231,6 @@ export default function WeeklyPlan() {
 
  if (!data) return error ? <p role="alert" style={{color:'#ff9090'}}>{error}</p> : <p role="status">Loading this week…</p>;
  const week = data.week;
- // While another week loads, the page still shows the last one: don't plan it.
- const loading = start !== undefined && data.week_start !== start;
  const today = new Date();
  const todayKey = `${today.getFullYear()}-${String(today.getMonth() + 1).padStart(2, '0')}-${String(today.getDate()).padStart(2, '0')}`;
 
@@ -238,8 +243,8 @@ export default function WeeklyPlan() {
      <p>{week ? `Planned from your Strava data · generated ${new Date(week.generated_at).toLocaleDateString()}${week.reviewed ? ' · coach-reviewed' : ''}` : 'No plan for this week yet.'}</p>
     </div>
     <div className="wk-toolbar">
-     <button type="button" className="outline" aria-label="Previous week" disabled={busy} onClick={() => setStart(shiftWeek(data.week_start, -1))}><ChevronLeft size={16}/></button>
-     <button type="button" className="outline" aria-label="Next week" disabled={busy} onClick={() => setStart(shiftWeek(data.week_start, 1))}><ChevronRight size={16}/></button>
+     <button type="button" className="outline" aria-label="Previous week" disabled={busy} onClick={() => go(-1)}><ChevronLeft size={16}/></button>
+     <button type="button" className="outline" aria-label="Next week" disabled={busy} onClick={() => go(1)}><ChevronRight size={16}/></button>
      {data.has_activities && (
       <button type="button" className={week ? 'outline' : undefined} disabled={busy || asking || loading} aria-expanded={asking} onClick={() => setAsking(true)}>
        <RefreshCw size={16} className={busy ? 'spin' : undefined}/> {week ? 'Rebuild' : 'Generate this week'}
