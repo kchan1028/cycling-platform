@@ -95,13 +95,17 @@ export default function Profile({onSaved, onActivities}: {onSaved: (athlete: Ath
    // Only when the rider touched the picker, so saving other details (say from an
    // older tab) never overwrites a zone saved elsewhere. An empty zone is filled
    // from the browser automatically (ensureTimeZone).
-   // Still nothing saved (the browser's zone isn't one the server knows): the zone shown is saved.
-   ...((zoneTouched || !profile.timezone) && fields.has('timezone') ? {timezone: String(fields.get('timezone'))} : {}),
+   ...(zoneTouched && fields.has('timezone') ? {timezone: String(fields.get('timezone'))} : {}),
   };
   try {
    const updated = await apiFetch(API_BASE + '/athletes/' + profile.id + '/', {
     method: 'PATCH', headers: {'Content-Type': 'application/json'}, body: JSON.stringify(payload),
    }).then(r => r.json());
+   // Untouched picker and still nothing saved: store the zone shown through the
+   // fill-only-if-empty endpoint, so it can never overwrite one saved elsewhere.
+   if (!zoneTouched && !updated.timezone && fields.has('timezone')) {
+    updated.timezone = (await ensureTimeZone(String(fields.get('timezone')))).timezone;
+   }
    setProfile(updated);
    setZoneTouched(false);
    onSaved(updated);

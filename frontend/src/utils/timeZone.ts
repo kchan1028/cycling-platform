@@ -15,9 +15,9 @@ export function timeZoneOptions(): Promise<string[]> {
 // Resolves to the rider's stored zone and today's date (YYYY-MM-DD) as the API
 // counts it; empty strings if it couldn't be read.
 let inFlight: Promise<{timezone: string; today: string}> | null = null;
-export function ensureTimeZone(): Promise<{timezone: string; today: string}> {
+export function ensureTimeZone(zone = browserTimeZone()): Promise<{timezone: string; today: string}> {
  inFlight ??= apiFetch(`${API_BASE}/account/timezone/default/`, {
-  method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({timezone: browserTimeZone()}),
+  method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({timezone: zone}),
  }).then(r => r.json())
   .then(data => ({timezone: String(data.timezone || ''), today: String(data.today || '')}), () => ({timezone: '', today: ''}))
   .finally(() => { inFlight = null; });
