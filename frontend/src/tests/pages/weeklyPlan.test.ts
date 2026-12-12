@@ -61,6 +61,7 @@ test('race note says when the focus overrides the block', () => {
 
 test('FTP field: what to send, and the 20-minute test', () => {
  assert.equal(ftpFromTest(300), 285);
+ assert.equal(ftpFromTest(300.5), 285);
  assert.equal(ftpChange('250', 250), undefined);
  assert.equal(ftpChange('', null), undefined);
  assert.equal(ftpChange('', 250), null);

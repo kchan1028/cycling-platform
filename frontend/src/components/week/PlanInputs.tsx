@@ -120,7 +120,7 @@ export default function PlanInputs({data, busy, onSubmit, onCancel}: {
    </label>
 
    <label className="wk-field">Did a 20-minute test? Average power in watts
-    <input type="number" inputMode="numeric" min={1} step={1} value={testAverage} onChange={e => fillFromTest(e.target.value)}/>
+    <input type="number" inputMode="decimal" min={1} step="any" value={testAverage} onChange={e => fillFromTest(e.target.value)}/>
     <small>Your FTP is about 95% of a 20-minute all-out average. Entering one fills in your FTP above.</small>
    </label>
 

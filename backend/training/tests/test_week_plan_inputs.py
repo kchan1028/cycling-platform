@@ -474,6 +474,17 @@ class RiderFtpTests(SignedInRiderTests):
         self.post_ftp(None)
         self.assertEqual(self.plan_uses(), 250)
 
+    def test_heart_rate_only_strava_zones_fall_back_to_the_profile_ftp(self):
+        self.athlete.training_zones = {'source': 'strava', 'hr_zones': [[0, 120], [120, 140], [140, 155], [155, 170], [170, None]]}
+        self.athlete.performance_data_confirmed = True
+        self.athlete.save()
+        self.post_ftp(285)
+        self.post_ftp(None)
+        from training.services.coaching.persist import zones_for
+        self.athlete.refresh_from_db()
+        zones = zones_for(self.athlete)
+        self.assertEqual((zones.ftp, zones.hr_zones), (250, [[0, 120], [120, 140], [140, 155], [155, 170], [170, None]]))
+
     def test_clearing_with_nothing_else_leaves_no_ftp(self):
         self.athlete.training_zones = None
         self.athlete.save()
