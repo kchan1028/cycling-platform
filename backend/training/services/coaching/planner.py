@@ -588,12 +588,13 @@ def build_plan(state, prefs=None, fixed=None, fixed_hard=None, fixed_titles=None
     objective, reason = choose_objective(state, prefs.get('focus'))
     label = OBJECTIVES[objective][0]
     target = target_minutes(state, objective)
-    cap = None
+    cap, hours_bind = None, False
     if prefs.get('hours'):
         # Hours available this week cap the target (they never raise it past
         # what recent riding supports). The rider's own rides count toward it.
         # Exact minutes, so the rider's own rides come off the real limit.
         cap = max(60, int(prefs['hours'] * 60))
+        hours_bind = cap < target
         target = min(target, cap)
     # Only ride placement sees the rider's own ride days as taken; the rider's
     # real preferences still drive strength and everything else.
@@ -622,7 +623,8 @@ def build_plan(state, prefs=None, fixed=None, fixed_hard=None, fixed_titles=None
         target = 0 if no_rides else remaining
     roles = {d: 'rest' for d in range(7)} if no_rides else layout(state, objective, ride_prefs, target)
     roles = _ease_around(roles, fixed_hard, OBJECTIVES[objective][1], hard_count)
-    shaped = bool(prefs.get('hours') or prefs.get('long_day') is not None)
+    # The rider shaped the week: a limit that actually cut it, or a chosen long-ride day.
+    shaped = hours_bind or prefs.get('long_day') is not None
     allocation = allocate(roles, target, state, objective, ctx, shaped)
     if shaped:
         # Only for a week the rider shaped; automatic weeks keep their sessions.

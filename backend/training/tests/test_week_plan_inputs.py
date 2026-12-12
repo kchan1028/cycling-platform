@@ -93,6 +93,10 @@ class HoursAndLongDayTests(TestCase):
         self.assertLessEqual(sum(s.duration_minutes for s in rides), 180)
         self.assertLess(len(rides), 4)                  # something easy was dropped
 
+    def test_a_loose_hours_limit_keeps_the_automatic_split(self):
+        split = lambda **kw: [(s.day, s.duration_minutes) for s in plan([], focus='easy', ride_days=[1, 5], **kw).sessions]
+        self.assertEqual(split(hours=30), split())
+
     def test_hours_never_raise_the_target(self):
         self.assertEqual(plan(hours=30).target_minutes, plan().target_minutes)
 
