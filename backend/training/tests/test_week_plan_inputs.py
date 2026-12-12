@@ -170,6 +170,10 @@ class HoursAndLongDayTests(TestCase):
         self.assertEqual(sum(got.values()), 210, got)
         self.assertEqual(got[6], 75)
         self.assertLessEqual(max(got[1], got[3]), 75)
+        # A recent longest ride off the 15-minute grid moves only what's needed.
+        odd = planner._long_stays_longest({2: ('endurance', {'duration_min': 75}), 6: ('endurance', {'duration_min': 45})},
+                                          {2: 'endurance', 6: 'long'}, 6, 45, 61)
+        self.assertEqual((odd[6][1]['duration_min'], odd[2][1]['duration_min']), (61, 59))
 
     def test_monday_long_day_waits_after_a_hard_sunday(self):
         # Sunday's only ride is long and hard.

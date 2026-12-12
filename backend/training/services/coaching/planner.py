@@ -291,14 +291,15 @@ def _long_stays_longest(plan, roles, long_day, long_minutes, longest):
     capped = {d: min(m, final) for d, m in minutes.items()}
     spare = sum(minutes.values()) - sum(capped.values())   # time cut from rides above the long ride
     while final - long_minutes > spare:
-        # Take what the long ride still needs from the longest easy ride; if none
-        # can give 15 more minutes, the long ride grows 15 minutes less.
+        # Take what the long ride still needs (up to 15 minutes at a time) from
+        # the longest easy ride; if none can give it, the long ride grows less.
+        take = min(15, final - long_minutes - spare)
         d = max(capped, key=lambda x: (capped[x], -x))
-        if capped[d] - 15 >= MIN_SESSION_MINUTES:
-            capped[d] -= 15
-            spare += 15
+        if capped[d] - take >= MIN_SESSION_MINUTES:
+            capped[d] -= take
+            spare += take
         else:
-            final -= 15
+            final -= take
     for d in easy:
         kind, params = plan[d]
         params = {**params, 'duration_min': capped[d]}
