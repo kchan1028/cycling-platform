@@ -86,6 +86,13 @@ class HoursAndLongDayTests(TestCase):
             week = plan([], ride_days=[0, 1, 2, 3, 4, 5, 6], **prefs)
             self.assertEqual(len([s for s in week.sessions if s.session_type not in ('strength', 'rest')]), 7, prefs)
 
+    def test_binding_hours_drop_easy_rides_before_the_hard_session(self):
+        week = plan(focus='build', ride_days=[1, 2, 4, 6], hours=3)
+        rides = [s for s in week.sessions if s.session_type not in ('strength', 'rest')]
+        self.assertIn('threshold', {s.session_type for s in rides})
+        self.assertLessEqual(sum(s.duration_minutes for s in rides), 180)
+        self.assertLess(len(rides), 4)                  # something easy was dropped
+
     def test_hours_never_raise_the_target(self):
         self.assertEqual(plan(hours=30).target_minutes, plan().target_minutes)
 

@@ -642,7 +642,8 @@ def build_plan(state, prefs=None, fixed=None, fixed_hard=None, fixed_titles=None
             ride_days = [d for d, r in roles.items() if r != 'rest']
             if not ride_days:
                 break
-            # The long ride goes last, then hard sessions, shortest first.
+            # min() drops the first key: easy rides (False, False) go first, then
+            # hard sessions (False, True), the long ride (True, ...) last; shortest first within each.
             drop = min(ride_days, key=lambda d: (roles[d] in ('long', 'long_hard'), roles[d] in EASIER_ROLE,
                                                  allocation[d][1].get('duration_min', 0), d))
             dropped.append((drop, roles[drop]))
