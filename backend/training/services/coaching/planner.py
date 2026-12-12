@@ -619,7 +619,9 @@ def build_plan(state, prefs=None, fixed=None, fixed_hard=None, fixed_titles=None
                       'ride_days': open_days}
         # No further rides when the rider's own rides cover the target (or leave
         # less than a session's worth), or fill every riding day they chose.
-        no_rides = remaining < MIN_GENERATED_MINUTES or bool(chosen and not open_days)
+        # When the rider's hours limit set the week, any ride that fits is worth planning.
+        minimum = MIN_SESSION_MINUTES if hours_bind else MIN_GENERATED_MINUTES
+        no_rides = remaining < minimum or bool(chosen and not open_days)
         target = 0 if no_rides else remaining
     roles = {d: 'rest' for d in range(7)} if no_rides else layout(state, objective, ride_prefs, target)
     roles = _ease_around(roles, fixed_hard, OBJECTIVES[objective][1], hard_count)

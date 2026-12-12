@@ -108,6 +108,13 @@ class HoursAndLongDayTests(TestCase):
         self.assertEqual(set(rides), {1, 3, 5, 6}, rides)
         self.assertLessEqual(sum(rides.values()), 120)
 
+    def test_a_small_hours_limit_still_fits_a_ride(self):
+        state = build_state(steady(), STALE, WEEK, {})
+        week = planner.build_plan(state, {'hours': 1, 'ride_days': [2, 5], 'long_day': 5}, fixed={0: 30})
+        rides = [s for s in week.sessions if s.session_type not in ('strength', 'rest')]
+        self.assertTrue(rides)
+        self.assertLessEqual(sum(s.duration_minutes for s in rides), 30)
+
     def test_hours_never_raise_the_target(self):
         self.assertEqual(plan(hours=30).target_minutes, plan().target_minutes)
 

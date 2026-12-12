@@ -10,7 +10,7 @@ from rest_framework.response import Response
 from training.auth import current_athlete
 from training.services.coaching import adjustments
 from training.services.coaching.planner import FOCUS
-from training.models import Workout
+from training.models import Athlete, Workout
 from training.services.coaching.persist import (
     AdjustError, adjust, generate, last_preferences, manual_workouts, session_json, week_payload, week_start_for,
 )
@@ -122,17 +122,19 @@ def generate_training_week(request):
             prefs = clean_preferences(request.data['preferences'])
         except ValueError as exc:
             return Response({'detail': str(exc)}, status=400)
-    race_date = athlete.a_race_date
-    if 'race_date' in request.data:
+    asked_race = 'race_date' in request.data
+    if asked_race:
         try:
             race_date = _race_date(request.data['race_date'])
         except ValueError as exc:
             return Response({'detail': str(exc)}, status=400)
     if not athlete.activities.exists():
         return Response({'detail': 'No activities yet. Import your Strava rides first.'}, status=400)
-    # The race date and the week it shapes are saved together or not at all.
+    # The race date and the week it shapes are saved together or not at all,
+    # from the profile as it is now (locked, so a concurrent edit can't slip in).
     with transaction.atomic():
-        if race_date != athlete.a_race_date:
+        athlete = Athlete.objects.select_for_update().get(pk=athlete.pk)
+        if asked_race and race_date != athlete.a_race_date:
             # The same target race as the profile's, so the season blocks follow it.
             athlete.a_race_date = race_date
             athlete.save(update_fields=['a_race_date'])
