@@ -12,6 +12,12 @@ const toDraft = (saved?: CheckIn): Draft => ({
  status: saved?.status ?? 'well', note: saved?.note ?? '',
 });
 const number = (value: string) => value.trim() === '' ? null : Number(value);
+// The saved check-in in words, so the rider can compare it with their own entries.
+const describe = (entry: CheckIn) => [
+ entry.resting_hr != null && `resting HR ${entry.resting_hr}`, entry.hrv_ms != null && `HRV ${entry.hrv_ms}`,
+ entry.sleep_hours != null && `sleep ${entry.sleep_hours} h`, entry.soreness != null && `soreness ${entry.soreness}`,
+ STATUS_LABEL[entry.status].toLowerCase(), entry.note && `note "${entry.note}"`,
+].filter(Boolean).join(', ');
 
 // Today's check-in: the rider logs only what they track, and sees the last week beside it.
 export default function DailyCheckIn() {
@@ -19,6 +25,10 @@ export default function DailyCheckIn() {
  const [today, setToday] = useState('');
  const [history, setHistory] = useState<CheckIn[]>([]);
  const [draft, setDraft] = useState<Draft>(toDraft());
+ // The saved version the form is editing, sent back so a stale tab can't overwrite a newer save.
+ const [version, setVersion] = useState<string | null>(null);
+ // The form as last loaded or saved, to tell the rider's unsaved changes from loaded values.
+ const [loaded, setLoaded] = useState<Draft>(toDraft());
  const [state, setState] = useState<'loading' | 'ready' | 'no-consent' | 'error'>('loading');
  const [message, setMessage] = useState('');
  const [saving, setSaving] = useState(false);
@@ -29,7 +39,10 @@ export default function DailyCheckIn() {
    if (!active) return;
    setToday(data.today);
    setHistory(data.check_ins);
-   setDraft(toDraft(data.check_ins.find(entry => entry.date === data.today)));
+   const saved = data.check_ins.find(entry => entry.date === data.today);
+   setDraft(toDraft(saved));
+   setLoaded(toDraft(saved));
+   setVersion(saved?.updated_at ?? null);
    setState('ready');
   }).catch(error => {
    if (!active) return;
@@ -49,11 +62,47 @@ export default function DailyCheckIn() {
   try {
    const saved = await saveCheckIn(today, {
     resting_hr: number(draft.resting_hr), hrv_ms: number(draft.hrv_ms), sleep_hours: number(draft.sleep_hours),
-    soreness: number(draft.soreness), status: draft.status, note: draft.note.trim(),
+    soreness: number(draft.soreness), status: draft.status, note: draft.note.trim(), expected_updated_at: version,
+    for_today: true,
    });
    setHistory(current => [saved, ...current.filter(entry => entry.date !== saved.date)]);
+   setVersion(saved.updated_at);
+   setLoaded(toDraft(saved));
    setMessage('Check-in saved.');
   } catch (error) {
+   if (error instanceof ApiRequestError && error.status === 409) {
+    // Saved elsewhere meanwhile (another tab or device). The rider's entries stay in the form;
+    // the saved one is described, and saving again replaces it knowingly.
+    const latest = await getCheckIns(7).catch(() => null);
+    if (!latest) {
+     setMessage(`${error.message} The saved check-in could not be loaded. Try again.`);
+     return;
+    }
+    if (latest.today !== today) {
+     // The page stayed open past midnight: start the new day's form from what's saved for it.
+     const saved = latest.check_ins.find(entry => entry.date === latest.today);
+     setToday(latest.today);
+     setHistory(latest.check_ins);
+     setVersion(saved?.updated_at ?? null);
+     setLoaded(toDraft(saved));
+     // The new day starts from what's saved for it; only fields the rider changed carry over.
+     const edited = (Object.keys(draft) as (keyof Draft)[]).filter(field => draft[field] !== loaded[field]);
+     const fresh = toDraft(saved);
+     setDraft(edited.reduce((next, field) => ({...next, [field]: draft[field]}), fresh));
+     setMessage(edited.length
+      ? `It's now ${latest.today}. The fields you changed are kept for today${saved ? ` (already saved: ${describe(saved)})` : ''}; save to log them.`
+      : `It's now ${latest.today}. The form is ready for today's check-in.`);
+     return;
+    }
+    const saved = latest.check_ins.find(entry => entry.date === today);
+    setHistory(latest.check_ins);
+    setVersion(saved?.updated_at ?? null);
+    setLoaded(toDraft(saved));
+    setMessage(saved
+     ? `This check-in was changed somewhere else. Saved: ${describe(saved)}. Your entries are kept; save again to replace it.`
+     : 'This check-in was deleted somewhere else. Your entries are kept; save again to log them.');
+    return;
+   }
    setMessage(error instanceof Error ? error.message : 'The check-in could not be saved.');
   } finally {
    setSaving(false);

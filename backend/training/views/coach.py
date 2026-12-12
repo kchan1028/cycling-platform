@@ -22,6 +22,10 @@ from training.serializers.events import EventSerializer
 from training.serializers.workout_templates import WorkoutTemplateGroupSerializer
 from training.services import account
 from training.services.coaching.types import RIDE_SPORTS
+
+# Activities a coach can open on the ride page: the same cycling rides the
+# feedback list and roster show.
+RIDE_PAGE_SPORTS = RIDE_SPORTS
 from training.services.workout_structure import normalize_plan_item, structure_of
 from training.services.challenges import athlete_today
 from training.services.check_in_flags import check_in_flags
@@ -101,14 +105,18 @@ def coach_roster(request):
         # another week: they count as changed here, not toward adherence.
         published_here = Q(assigned_by=coach, published_date__gte=start.isoformat(), published_date__lte=end.isoformat())
         workouts = athlete.workouts.alias(published_date=Cast(KeyTextTransform('date', 'assigned_snapshot'), CharField())) \
-            .filter(Q(scheduled_date__range=(start, end)) | published_here).order_by('scheduled_date', 'id')
+            .filter(Q(scheduled_date__range=(start, end)) | published_here).select_related('completed_activity') \
+            .order_by('scheduled_date', 'id')
         for w in workouts:
             changes = athlete_changes(w) if w.assigned_by_id == coach.id else []
             in_week = start <= w.scheduled_date <= end
             sessions.append({'id': w.id, 'date': w.scheduled_date.isoformat(), 'name': w.name,
                              'workout_type': w.workout_type, 'duration_minutes': w.duration_minutes,
                              'status': _roster_status(w, today) if in_week else 'moved_out',
-                             'from_coach': w.assigned_by_id == coach.id, 'changes': changes})
+                             'from_coach': w.assigned_by_id == coach.id, 'changes': changes,
+                             # A ride page needs the athlete's consent, so no link without it.
+                             'ride_id': w.completed_activity_id if athlete.has_health_consent and w.completed_activity
+                             and w.completed_activity.sport_type in RIDE_PAGE_SPORTS else None})
         count = lambda status: sum(1 for s in sessions if s['status'] == status)
         roster.append({'athlete': {'id': athlete.id, 'name': athlete.name, 'label': labels.get(athlete.id, athlete.name)},
                        'sessions': sessions,
@@ -447,7 +455,9 @@ def coached_athlete_rides(request, athlete_id):
                       'started_at': ride.started_at.isoformat(), 'duration_seconds': ride.duration_seconds,
                       'distance_km': ride.distance_km, 'avg_power': ride.avg_power,
                       'normalized_power': ride.normalized_power, 'training_load': ride.training_load,
-                      'feedback': [feedback_json(note) for note in ride.feedback.all()]} for ride in rides])
+                      'feedback': [feedback_json(note) for note in ride.feedback.all()],
+                      # The ride page needs the athlete's training data consent.
+                      'has_page': athlete.has_health_consent} for ride in rides])
 
 
 @api_view(['POST'])
