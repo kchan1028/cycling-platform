@@ -7,6 +7,52 @@ function RecordedMetric({value, unit}: {value: RecordedAverage | null; unit: str
  return <><span>{value.average} {unit}</span><br/><small>{value.samples} {value.samples === 1 ? 'sample' : 'samples'}</small></>;
 }
 
+export function RideIntervalResults({intervals, resultsSource, onFocus}: {
+ intervals: RideInterval[];
+ resultsSource: string;
+ onFocus?: (start: number, duration: number) => void;
+}) {
+ return (
+    <div className="ride-interval-results" role="region" aria-label="Interval comparison">
+     <table className="ride-interval-table" role="table">
+      <caption>
+       {resultsSource} sample averages within each planned window. A dash means there were no samples for that metric.
+      </caption>
+      <thead role="rowgroup">
+       <tr role="row">
+        <th scope="col" role="columnheader">Planned step</th>
+        <th scope="col" role="columnheader">Planned target</th>
+        <th scope="col" role="columnheader">Actual power</th>
+        <th scope="col" role="columnheader">Actual HR</th>
+        <th scope="col" role="columnheader">Actual cadence</th>
+       </tr>
+      </thead>
+      <tbody role="rowgroup">
+       {intervals.map(({step, start_seconds, actual}, index) => (
+        <tr key={start_seconds} role="row">
+         <th scope="row" role="rowheader" className="ride-interval-step">
+          {onFocus && step.duration.type === 'time'
+           ? <button className="ride-interval-focus" type="button" onClick={() => {
+            if (step.duration.type === 'time') onFocus(start_seconds, step.duration.seconds);
+           }}>{index + 1}. {step.label || KIND_LABEL[step.kind]}</button>
+           : <span>{index + 1}. {step.label || KIND_LABEL[step.kind]}</span>}
+          <small>{formatDuration(step)}</small>
+         </th>
+         <td role="cell" className="ride-interval-target">
+          <span className="ride-interval-mobile-label" aria-hidden="true">Planned target</span>
+          <span>{formatTarget(step.target, step.ramp)}</span>{step.cadence && <><br/>{formatCadence(step)}</>}
+         </td>
+         <td role="cell"><span className="ride-interval-mobile-label" aria-hidden="true">Power</span><RecordedMetric value={actual.power} unit="W"/></td>
+         <td role="cell"><span className="ride-interval-mobile-label" aria-hidden="true">Heart rate</span><RecordedMetric value={actual.heart_rate} unit="bpm"/></td>
+         <td role="cell"><span className="ride-interval-mobile-label" aria-hidden="true">Cadence</span><RecordedMetric value={actual.cadence} unit="rpm"/></td>
+        </tr>
+       ))}
+      </tbody>
+     </table>
+    </div>
+ );
+}
+
 export default function RideIntervalAnalysis({rideId, workoutId, canAnalyzeStrava}: {
  rideId: number;
  workoutId: number;
@@ -66,39 +112,7 @@ export default function RideIntervalAnalysis({rideId, workoutId, canAnalyzeStrav
     {intervals.length > 0 && `${intervals.length} intervals analyzed`}
    </div>
    {intervals.length > 0 && (
-    <div className="ride-interval-results" role="region" aria-label="Interval comparison">
-     <table className="ride-interval-table" role="table">
-      <caption>
-       {resultsSource} sample averages within each planned window. A dash means there were no samples for that metric.
-      </caption>
-      <thead role="rowgroup">
-       <tr role="row">
-        <th scope="col" role="columnheader">Planned step</th>
-        <th scope="col" role="columnheader">Planned target</th>
-        <th scope="col" role="columnheader">Actual power</th>
-        <th scope="col" role="columnheader">Actual HR</th>
-        <th scope="col" role="columnheader">Actual cadence</th>
-       </tr>
-      </thead>
-      <tbody role="rowgroup">
-       {intervals.map(({step, start_seconds, actual}, index) => (
-        <tr key={start_seconds} role="row">
-         <th scope="row" role="rowheader" className="ride-interval-step">
-          <span>{index + 1}. {step.label || KIND_LABEL[step.kind]}</span>
-          <small>{formatDuration(step)}</small>
-         </th>
-         <td role="cell" className="ride-interval-target">
-          <span className="ride-interval-mobile-label" aria-hidden="true">Planned target</span>
-          <span>{formatTarget(step.target, step.ramp)}</span>{step.cadence && <><br/>{formatCadence(step)}</>}
-         </td>
-         <td role="cell"><span className="ride-interval-mobile-label" aria-hidden="true">Power</span><RecordedMetric value={actual.power} unit="W"/></td>
-         <td role="cell"><span className="ride-interval-mobile-label" aria-hidden="true">Heart rate</span><RecordedMetric value={actual.heart_rate} unit="bpm"/></td>
-         <td role="cell"><span className="ride-interval-mobile-label" aria-hidden="true">Cadence</span><RecordedMetric value={actual.cadence} unit="rpm"/></td>
-        </tr>
-       ))}
-      </tbody>
-     </table>
-    </div>
+    <RideIntervalResults intervals={intervals} resultsSource={resultsSource}/>
    )}
   </section>
  );
