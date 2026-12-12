@@ -1,0 +1,182 @@
+import React, {useEffect, useMemo, useRef, useState} from 'react';
+import type {RideTimelineData, TimelineBucket, TimelineMetric} from '../api/rideAnalysis';
+import {useDistanceUnit} from '../utils/distance';
+import {elapsedTime} from '../utils/rideFormat';
+
+const METRICS: {key: TimelineMetric; label: string; color: string}[] = [
+ {key: 'power', label: 'Power', color: '#bdabff'},
+ {key: 'heart_rate', label: 'Heart rate', color: '#ff9ca6'},
+ {key: 'cadence', label: 'Cadence', color: '#84e4ca'},
+ {key: 'speed', label: 'Speed', color: '#91caff'},
+ {key: 'elevation', label: 'Elevation', color: '#f4c778'},
+];
+
+export type TimelineRange = {start: number; end: number};
+
+function drawTrace(canvas: HTMLCanvasElement, series: (TimelineBucket | null)[], bucketSeconds: number,
+ range: TimelineRange, color: string, minimum: number, maximum: number) {
+ const width = canvas.clientWidth;
+ const height = canvas.clientHeight;
+ const ratio = Math.min(2, window.devicePixelRatio || 1);
+ canvas.width = width * ratio;
+ canvas.height = height * ratio;
+ const context = canvas.getContext('2d');
+ if (!context || width <= 0 || height <= 0) return;
+ context.scale(ratio, ratio);
+ const x = (second: number) => (second - range.start) / Math.max(1, range.end - range.start) * width;
+ const y = (value: number) => 5 + (maximum - value) / (maximum - minimum) * (height - 10);
+
+ context.strokeStyle = '#2a3649';
+ context.lineWidth = 1;
+ context.beginPath();
+ for (let i = 1; i < 4; i++) {
+  const column = width * i / 4;
+  context.moveTo(column, 0);
+  context.lineTo(column, height);
+ }
+ context.moveTo(0, height / 2);
+ context.lineTo(width, height / 2);
+ context.stroke();
+
+ const startIndex = Math.max(0, Math.floor(range.start / bucketSeconds) - 1);
+ const endIndex = Math.min(series.length, Math.ceil(range.end / bucketSeconds) + 1);
+ context.strokeStyle = color;
+ context.globalAlpha = 0.22;
+ context.beginPath();
+ for (let index = startIndex; index < endIndex; index++) {
+  const bucket = series[index];
+  if (!bucket) continue;
+  const column = x((index + 0.5) * bucketSeconds);
+  context.moveTo(column, y(bucket.low));
+  context.lineTo(column, y(bucket.high));
+ }
+ context.stroke();
+
+ context.globalAlpha = 1;
+ context.lineWidth = 1.6;
+ context.beginPath();
+ let last = false;
+ for (let index = startIndex; index < endIndex; index++) {
+  const bucket = series[index];
+  if (!bucket) {
+   last = false;
+   continue;
+  }
+  const column = x((index + 0.5) * bucketSeconds);
+  const ordinate = y(bucket.average);
+  if (last) context.lineTo(column, ordinate);
+  else {
+   context.moveTo(column - 1, ordinate);
+   context.lineTo(column + 1, ordinate);
+  }
+  last = true;
+ }
+ context.stroke();
+}
+
+function TimelineTrack({metric, series, bucketSeconds, range, cursor, onMove, format}: {
+ metric: typeof METRICS[number];
+ series: (TimelineBucket | null)[];
+ bucketSeconds: number;
+ range: TimelineRange;
+ cursor: number;
+ onMove: (second: number) => void;
+ format: (value: number) => string;
+}) {
+ const canvas = useRef<HTMLCanvasElement>(null);
+ const {minimum, maximum} = useMemo(() => {
+  const values = series.filter((point): point is TimelineBucket => point !== null);
+  const low = Math.min(...values.map(point => point.low));
+  const high = Math.max(...values.map(point => point.high));
+  const minimum = metric.key === 'power' || metric.key === 'speed' || metric.key === 'cadence' ? 0 : Math.floor(low);
+  return {minimum, maximum: Math.max(minimum + 1, Math.ceil(high))};
+ }, [metric.key, series]);
+
+ useEffect(() => {
+  const target = canvas.current;
+  if (!target) return;
+  const draw = () => drawTrace(target, series, bucketSeconds, range, metric.color, minimum, maximum);
+  const observer = new ResizeObserver(draw);
+  observer.observe(target);
+  draw();
+  return () => observer.disconnect();
+ }, [series, bucketSeconds, range, metric.color, minimum, maximum]);
+
+ const index = Math.min(series.length - 1, Math.floor(cursor / bucketSeconds));
+ const point = series[index];
+ const cursorPosition = (cursor - range.start) / Math.max(1, range.end - range.start) * 100;
+ function move(event: React.PointerEvent<HTMLDivElement>) {
+  const box = event.currentTarget.getBoundingClientRect();
+  const fraction = Math.max(0, Math.min(1, (event.clientX - box.left) / box.width));
+  onMove(Math.round(range.start + fraction * (range.end - range.start)));
+ }
+
+ return <div className="ride-chart-track" style={{'--trace-color': metric.color} as React.CSSProperties}>
+  <div className="ride-chart-track-head">
+   <strong>{metric.label}</strong>
+   <span>{format(minimum)} – {format(maximum)}</span>
+   <span className="ride-chart-value">{point ? format(point.average) : '—'}</span>
+  </div>
+  <div className="ride-chart-plot" onPointerMove={event => { if (event.pointerType === 'mouse') move(event); }} onPointerDown={move}>
+   <canvas ref={canvas} aria-hidden="true"/>
+   <span className="ride-chart-cursor" aria-hidden="true" style={{left: `${cursorPosition}%`}}/>
+  </div>
+ </div>;
+}
+
+export default function RideTimeline({data, range, setRange}: {
+ data: RideTimelineData;
+ range: TimelineRange;
+ setRange: (range: TimelineRange) => void;
+}) {
+ const [cursor, setCursor] = useState(0);
+ const [hidden, setHidden] = useState<TimelineMetric[]>([]);
+ const unit = useDistanceUnit();
+ const available = METRICS.filter(metric => data.series[metric.key]?.some(Boolean));
+ const visible = available.filter(metric => !hidden.includes(metric.key));
+ const current = Math.max(range.start, Math.min(range.end, cursor));
+ const length = range.end - range.start;
+ const fullRange = range.start === 0 && range.end === data.elapsed_seconds;
+ const tickCount = 5;
+
+ function metricValue(key: TimelineMetric, value: number) {
+  if (key === 'speed') return `${(value * (unit === 'mi' ? 2.236936 : 3.6)).toFixed(1)} ${unit === 'mi' ? 'mph' : 'km/h'}`;
+  if (key === 'elevation') return `${Math.round(value * (unit === 'mi' ? 3.28084 : 1))} ${unit === 'mi' ? 'ft' : 'm'}`;
+  return `${Math.round(value)} ${key === 'power' ? 'W' : key === 'heart_rate' ? 'bpm' : 'rpm'}`;
+ }
+
+ function zoom() {
+  const span = Math.max(data.bucket_seconds * 4, length / 2);
+  const start = Math.max(range.start, Math.min(range.end - span, current - span / 2));
+  setRange({start, end: Math.min(range.end, start + span)});
+ }
+
+ return <div className="ride-chart">
+  <div className="ride-chart-toolbar">
+   <div className="ride-chart-filters" role="group" aria-label="Timeline metrics">
+    {available.map(metric => <button key={metric.key} type="button" className="outline"
+     aria-pressed={!hidden.includes(metric.key)} style={{'--trace-color': metric.color} as React.CSSProperties}
+     onClick={() => setHidden(previous => previous.includes(metric.key) ? previous.filter(key => key !== metric.key) : [...previous, metric.key])}>
+     <span aria-hidden="true"/>{metric.label}
+    </button>)}
+   </div>
+   <div className="ride-chart-zoom">
+    <button type="button" className="outline" disabled={length <= data.bucket_seconds * 4} onClick={zoom}>Zoom in</button>
+    <button type="button" className="outline" disabled={fullRange} onClick={() => setRange({start: 0, end: data.elapsed_seconds})}>Full ride</button>
+   </div>
+  </div>
+  {visible.map(metric => <TimelineTrack key={metric.key} metric={metric} series={data.series[metric.key]!}
+   bucketSeconds={data.bucket_seconds} range={range} cursor={current} onMove={setCursor}
+   format={value => metricValue(metric.key, value)}/>)}
+  {visible.length ? <div className="ride-chart-axis" aria-hidden="true">
+   {Array.from({length: tickCount}, (_, index) => (
+    <span key={index}>{elapsedTime(range.start + length * index / (tickCount - 1))}</span>
+   ))}
+  </div> : <p>Select a metric to show its trace.</p>}
+  <label className="ride-chart-scrubber">
+   <span>Elapsed time <strong>{elapsedTime(current)}</strong></span>
+   <input type="range" aria-label="Elapsed time" min={Math.floor(range.start)} max={Math.ceil(range.end)} value={Math.floor(current)}
+    step={1} aria-valuetext={elapsedTime(current)} onChange={event => setCursor(Number(event.target.value))}/>
+  </label>
+ </div>;
+}

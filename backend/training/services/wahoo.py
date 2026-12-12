@@ -19,6 +19,7 @@ from urllib.parse import urlencode
 
 import requests
 from django.conf import settings
+from django.core.serializers.json import DjangoJSONEncoder
 from django.db import IntegrityError, transaction
 from django.utils import timezone
 
@@ -190,7 +191,7 @@ def deauthorize(athlete):
 
 def _clear_links(athlete):
     athlete.workouts.exclude(wahoo_plan_id='', wahoo_workout_id='') \
-        .update(wahoo_plan_id='', wahoo_workout_id='', wahoo_scheduled_date=None)
+        .update(wahoo_plan_id='', wahoo_workout_id='', wahoo_scheduled_date=None, wahoo_sent_snapshot=None)
 
 
 def _disconnect_if_current(athlete, rejected_token):
@@ -371,7 +372,7 @@ def send_workout(workout):
                 raise WahooError(' '.join(problems))
             _remove(token, locked.wahoo_plan_id, locked.wahoo_workout_id)
             locked.wahoo_plan_id = locked.wahoo_workout_id = ''
-            locked.wahoo_scheduled_date = None
+            locked.wahoo_scheduled_date = locked.wahoo_sent_snapshot = None
             plan_json = json.dumps(build_plan(normalized['workout'], current)).encode()
             stamp = timezone.now()
             plan = _call('POST', PLANS_URL, token, data={
@@ -394,20 +395,38 @@ def send_workout(workout):
             })
             locked.wahoo_workout_id = _id(scheduled)
             locked.wahoo_scheduled_date = locked.scheduled_date
+            locked.wahoo_sent_snapshot = sent_snapshot(locked)
         except WahooAuthLost:
             lost = True   # disconnect below, outside this transaction
         except (WahooError, requests.RequestException) as exc:
             error = exc
         if not lost:
-            locked.save(update_fields=['wahoo_plan_id', 'wahoo_workout_id', 'wahoo_scheduled_date'])
+            locked.save(update_fields=['wahoo_plan_id', 'wahoo_workout_id', 'wahoo_scheduled_date', 'wahoo_sent_snapshot'])
     if lost:
         _disconnect_if_current(athlete, token)
         raise WahooAuthLost('Wahoo no longer accepts this connection. Connect Wahoo again.')
     workout.wahoo_plan_id, workout.wahoo_workout_id = locked.wahoo_plan_id, locked.wahoo_workout_id
     workout.wahoo_scheduled_date = locked.wahoo_scheduled_date
+    workout.wahoo_sent_snapshot = locked.wahoo_sent_snapshot
     if error:
         raise error
     return locked.wahoo_scheduled_date
+
+
+def sent_snapshot(workout):
+    """The fields a device copy shows (the same ones Garmin keeps in step), as JSON."""
+    from .garmin import SYNCED_FIELDS
+    return json.loads(json.dumps({field: getattr(workout, field) for field in SYNCED_FIELDS}, cls=DjangoJSONEncoder))
+
+
+def out_of_date(workout):
+    """True when a workout sent to Wahoo was edited or moved since: Wahoo copies
+    don't follow changes here, so it needs sending again."""
+    if not workout.wahoo_workout_id:
+        return False
+    if workout.wahoo_sent_snapshot is None:      # sent before snapshots: only a move is known
+        return workout.wahoo_scheduled_date != workout.scheduled_date
+    return sent_snapshot(workout) != workout.wahoo_sent_snapshot
 
 
 def remove_workout(athlete, plan_id, workout_id):

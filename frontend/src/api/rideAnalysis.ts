@@ -1,4 +1,4 @@
-import type {CanonicalStep} from '../types/types';
+import type {CanonicalStep, Ride} from '../types/types';
 import {apiFetch, API_BASE} from './index';
 
 export type RecordedAverage = {average: number; samples: number};
@@ -16,4 +16,31 @@ export async function analyzeRide(rideId: number, workoutId: number, source: 'st
  const result: {workout_id: number; intervals: RideInterval[]} = await response.json();
  if (result.workout_id !== workoutId) throw new Error('The workout match changed. Reopen the ride and try again.');
  return result.intervals;
+}
+
+
+export type TimelineMetric = 'power' | 'heart_rate' | 'cadence' | 'speed' | 'elevation';
+export type TimelineBucket = {average: number; low: number; high: number};
+export type RideRoutePoint = [latitude: number, longitude: number];
+
+export interface RideTimelineData {
+ route?: RideRoutePoint[][];
+ elapsed_seconds: number;
+ bucket_seconds: number;
+ series: Partial<Record<TimelineMetric, (TimelineBucket | null)[]>>;
+ intervals: RideInterval[];
+ interval_note: string | null;
+ workout_name: string | null;
+}
+
+export function getRide(rideId: string, signal: AbortSignal): Promise<Ride> {
+ return apiFetch(`${API_BASE}/activities/${encodeURIComponent(rideId)}/`, {signal}).then(response => response.json());
+}
+
+export function getRideTimeline(rideId: string, source: 'strava' | File, signal: AbortSignal): Promise<RideTimelineData> {
+ const body = new FormData();
+ if (source === 'strava') body.append('source', source);
+ else body.append('file', source);
+ return apiFetch(`${API_BASE}/activities/${encodeURIComponent(rideId)}/timeline/`, {method: 'POST', body, signal})
+  .then(response => response.json());
 }

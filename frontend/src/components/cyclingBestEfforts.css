@@ -1,0 +1,31 @@
+.cycling-efforts {
+ margin: 20px 0;
+ padding: clamp(12px, 3vw, 22px);
+ background: #121823;
+ border: 1px solid #283448;
+ border-radius: 14px;
+}
+.cycling-efforts h2 { margin: 0 0 12px; font-size: 20px; }
+.effort-coverage { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; margin: 14px 0; }
+.effort-coverage > div {
+ min-width: 0;
+ padding: 10px;
+ border: 1px solid #303d50;
+ border-radius: 9px;
+ background: #171e2c;
+}
+.effort-coverage strong, .effort-coverage small, .effort-table small { display: block; }
+.effort-coverage small, .effort-table small { color: #bec8d8; font-size: 12px; }
+.effort-coverage button { margin-top: 10px; }
+.effort-table { table-layout: fixed; }
+.effort-table th:first-child { width: 20%; white-space: nowrap; }
+.effort-table :is(th, td) { text-align: left; overflow-wrap: anywhere; }
+.effort-table td { vertical-align: top; }
+.effort-ride { margin-top: 4px; }
+.effort-meter { height: 5px; margin-top: 5px; border-radius: 4px; background: #263449; }
+.effort-meter i { display: block; height: 100%; border-radius: inherit; background: #9cff78; }
+.effort-table td:last-child .effort-meter i { background: #8ecbff; }
+@media (max-width: 560px) {
+ .effort-coverage button { padding-inline: 8px; font-size: 12px; }
+ .comparison-table.effort-table :is(th, td) { padding-inline: 5px; }
+}

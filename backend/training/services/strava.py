@@ -86,12 +86,14 @@ def ensure_valid_token(athlete):
 
 
 class StravaStreamError(ValueError):
-    def __init__(self, message, status_code):
+    def __init__(self, message, status_code, *, unavailable=False, denied=False):
         super().__init__(message)
         self.status_code = status_code
+        self.unavailable = unavailable
+        self.denied = denied
 
 
-def get_activity_streams(athlete, strava_id):
+def get_activity_streams(athlete, strava_id, keys='time,watts,heartrate,cadence'):
     token = ensure_valid_token(athlete)
     if not token or token == 'mock_access_token_abc123':
         raise StravaStreamError('Connect Strava with access to this ride, or analyze its FIT file.', 422)
@@ -99,12 +101,17 @@ def get_activity_streams(athlete, strava_id):
     try:
         response = requests.get(
             f'https://www.strava.com/api/v3/activities/{strava_id}/streams',
-            params={'keys': 'time,watts,heartrate,cadence', 'key_by_type': 'true'},
+            params={'keys': keys, 'key_by_type': 'true'},
             headers={'Authorization': f'Bearer {token}'},
             timeout=10,
         )
         if response.status_code in (401, 403, 404):
-            raise StravaStreamError('Strava could not share this ride. Check your connection or use its FIT file.', 422)
+            raise StravaStreamError(
+                'Strava could not share this ride. Check your connection or use its FIT file.', 422,
+                # Only a missing ride is final. A refused ride (403) can be shared after reconnecting.
+                unavailable=response.status_code == 404,
+                denied=response.status_code == 403,
+            )
         if response.status_code == 429:
             raise StravaStreamError('Strava is limiting requests. Try again later or use the FIT file.', 429)
         response.raise_for_status()
@@ -194,6 +201,23 @@ def sync_athlete_activities(athlete, per_page=30):
     return _save_synced_activities(athlete, response.json())
 
 
+def strava_ride_flags(activity):
+    tags = activity.get('tags')
+    if isinstance(tags, dict):
+        competition = tags.get('Competition') is True
+    elif isinstance(tags, list):
+        competition = 'Competition' in tags
+    else:
+        competition = isinstance(tags, str) and 'Competition' in {tag.strip() for tag in tags.split(',')}
+    fields = {}
+    if 'tags' in activity or 'workout_type' in activity:
+        fields['is_race'] = competition or activity.get('workout_type') == 11
+    trainer = activity.get('trainer')
+    if isinstance(trainer, bool):
+        fields['is_indoor'] = trainer
+    return fields
+
+
 @transaction.atomic
 def _save_synced_activities(athlete, activities_data):
     locked = Athlete.objects.select_for_update().filter(pk=athlete.pk).first()
@@ -241,6 +265,7 @@ def _save_synced_activities(athlete, activities_data):
             'training_load': load,
             'source': 'strava',
             'sport_type': sport_type,
+            **strava_ride_flags(act),
         }
         elevation = act.get('total_elevation_gain')
         if type(elevation) in (int, float) and isfinite(elevation) and elevation >= 0:
@@ -250,6 +275,7 @@ def _save_synced_activities(athlete, activities_data):
             # with Strava data so revoking Wahoo access can remove its data.
             fields.setdefault('elevation_m', None)
             fields['strava_id'] = strava_id
+            fields['best_efforts'] = None
             Activity.objects.filter(pk=wahoo_copy.pk).update(**fields)
             updated_count += 1
         elif existing:

@@ -1,3 +1,5 @@
+// @covers frontend/src/components/CyclingBestEfforts.tsx
+// @covers frontend/src/components/cyclingBestEfforts.css
 // @covers frontend/src/components/CyclingSensorTrends.tsx
 // @covers frontend/src/pages/PerformanceTrends.tsx
 // @covers frontend/src/pages/performanceTrends.css
@@ -563,4 +565,274 @@ test('labels each day and month, draws zero power, and leaves a missing average 
  await expect(overflow.getByRole('cell').nth(0)).not.toContainText('Jan');
  await expect(overflow.getByRole('cell').nth(1)).toContainText('—');
  await expect(overflow.getByRole('cell').nth(1)).not.toContainText('Dec');
+});
+
+test('analyzes a batch for best efforts and compares distance and speed on mobile @smoke', async ({page}) => {
+ let analyzed = false;
+ const ride = {value: 400, offset_seconds: 40, ride_name: 'River loop', ride_date: '2026-12-02'};
+ const records = {power: {'15': ride}, cadence: {'15': {...ride, value: 105}}, distance: {'15': {...ride, value: 240}}};
+ await stubApi(page);
+ await page.route(COMPARE, route => route.fulfill({json: {
+  first: stats({efforts: {records: analyzed ? records : {power: {}, cadence: {}, distance: {}},
+   analyzed: Number(analyzed), pending: Number(!analyzed), next_ride_ids: analyzed ? [] : [121]}}),
+  second: stats({efforts: {records: {power: {}, cadence: {}, distance: {}}, analyzed: 0, pending: 0, next_ride_ids: []}}),
+ }}));
+ await page.route('http://localhost:8000/api/activities/121/best-efforts/', route => {
+  expect(route.request().method()).toBe('POST');
+  analyzed = true;
+  return route.fulfill({json: {has_efforts: true}});
+ });
+ await page.setViewportSize({width: 320, height: 800});
+ await openTrends(page);
+ const panel = page.getByRole('region', {name: 'Best efforts'});
+ await expect(panel.getByText('0 of 4 rides analyzed from samples').first()).toBeVisible();
+ await panel.getByRole('button', {name: 'Analyze 1 Strava ride'}).click();
+ await expect(panel.getByRole('table', {name: 'Best power by duration'}).getByText('400 W', {exact: true})).toBeVisible();
+ await expect(panel.getByText('River loop')).toBeVisible();
+ await expect(panel.getByText('1 of 4 rides analyzed from samples')).toBeVisible();
+ await panel.getByRole('button', {name: 'Cadence', exact: true}).click();
+ await expect(panel.getByText('105 rpm', {exact: true})).toBeVisible();
+ await panel.getByRole('button', {name: 'Distance', exact: true}).click();
+ await expect(panel.getByText('0.24 km', {exact: true})).toBeVisible();
+ await panel.getByRole('button', {name: 'Speed', exact: true}).click();
+ const table = panel.getByRole('table', {name: 'Best speed by duration'});
+ await expect(table.getByText('57.6 km/h', {exact: true})).toBeVisible();
+ await expect(table.getByText('—', {exact: true})).toBeVisible();
+ expect((await panel.boundingBox())!.width).toBeLessThanOrEqual(320);
+});
+
+const EMPTY_EFFORTS = {power: {}, cadence: {}, distance: {}};
+
+function effort(value: number, ride_name: string, ride_date: string) {
+ return {value, offset_seconds: 0, ride_name, ride_date};
+}
+
+test('compares best efforts for both periods and says when a metric has none @smoke', async ({page}) => {
+ const firstRecords = {
+  power: {
+   '15': effort(400, 'Hill repeats', '2026-11-20'),
+   '3600': effort(200, '', '2026-11-15'),
+  },
+  cadence: {},
+  distance: {},
+ };
+ const secondRecords = {
+  power: {
+   '15': effort(200, 'Recovery spin', '2026-10-20'),
+   '300': effort(100, 'Chase', '2026-10-21'),
+  },
+  cadence: {},
+  distance: {},
+ };
+ await stubApi(page);
+ await page.route(COMPARE, route => route.fulfill({json: {
+  first: stats({efforts: {records: firstRecords, analyzed: 3, pending: 0, next_ride_ids: []}}),
+  second: stats({ride_count: 6, efforts: {
+   records: secondRecords, analyzed: 1, pending: 6, next_ride_ids: [1, 2, 3, 4, 5],
+  }}),
+ }}));
+ await openTrends(page);
+ const panel = page.getByRole('region', {name: 'Best efforts'});
+ const metrics = panel.getByRole('group', {name: 'Best effort metric'});
+ await expect(metrics.getByRole('button')).toHaveText(['Power', 'Cadence', 'Distance', 'Speed']);
+ await expect(metrics.getByRole('button', {name: 'Power', exact: true})).toHaveAttribute('aria-pressed', 'true');
+ await expect(panel.getByText('Compares the best continuous effort at each duration. Distance and speed use the same recorded window.')).toBeVisible();
+ await expect(panel.getByText('3 of 4 rides analyzed from samples')).toBeVisible();
+ await expect(panel.getByText('1 of 6 rides analyzed from samples')).toBeVisible();
+ await expect(panel.getByRole('button', {name: /Analyze/})).toHaveCount(1);
+ await expect(panel.getByRole('button', {name: 'Analyze 5 Strava rides'})).toBeEnabled();
+
+ const table = panel.getByRole('table', {name: 'Best power by duration'});
+ await expect(table.getByRole('rowheader')).toHaveText(['15 s', '5 min', '1 h']);
+ const row = (label: string) => table.getByRole('row').filter({has: page.getByRole('rowheader', {name: label, exact: true})});
+ const shortest = row('15 s');
+ await expect(shortest.getByRole('cell').nth(0)).toContainText('400 W');
+ await expect(shortest.getByRole('cell').nth(0)).toContainText('Hill repeats');
+ await expect(shortest.getByRole('cell').nth(0)).toContainText('Nov 20, 2026');
+ await expect(shortest.getByRole('cell').nth(1)).toContainText('200 W');
+ await expect(shortest.getByRole('cell').nth(1)).toContainText('Recovery spin');
+ await expect(shortest.getByRole('cell').nth(1)).toContainText('Oct 20, 2026');
+ await expect(shortest.locator('.effort-meter i').nth(0)).toHaveAttribute('style', /width:\s*100%/);
+ await expect(shortest.locator('.effort-meter i').nth(1)).toHaveAttribute('style', /width:\s*50%/);
+ await expect(row('5 min').getByRole('cell').nth(0)).toHaveText('—');
+ await expect(row('5 min').getByRole('cell').nth(1)).toContainText('100 W');
+ await expect(row('5 min').locator('.effort-meter i')).toHaveAttribute('style', /width:\s*25%/);
+ const hour = row('1 h');
+ await expect(hour.getByRole('cell').nth(0)).toContainText('200 W');
+ await expect(hour.getByRole('cell').nth(0)).toContainText('Cycling ride');
+ await expect(hour.getByRole('cell').nth(0)).toContainText('Nov 15, 2026');
+ await expect(hour.getByRole('cell').nth(1)).toHaveText('—');
+
+ await metrics.getByRole('button', {name: 'Cadence', exact: true}).click();
+ await expect(metrics.getByRole('button', {name: 'Cadence', exact: true})).toHaveAttribute('aria-pressed', 'true');
+ await expect(panel.getByRole('table')).toHaveCount(0);
+ await expect(panel.getByText('No cadence efforts available in these periods. Analyze Strava rides or import original FIT activity files.')).toBeVisible();
+ await expect(panel.getByRole('button', {name: 'Analyze 5 Strava rides'})).toBeVisible();
+});
+
+test('hides best efforts until a period has them, and starts the next comparison on power', async ({page}) => {
+ await stubApi(page);
+ await page.route(COMPARE, route => {
+  const rideType = new URL(route.request().url()).searchParams.get('ride_type');
+  if (rideType === 'indoor') return route.fulfill({json: {first: stats(), second: stats()}});
+  const records = {power: {'60': effort(250, 'Tempo', '2026-12-01')}, cadence: {}, distance: {}};
+  return route.fulfill({json: {
+   first: stats({efforts: {records, analyzed: 1, pending: 0, next_ride_ids: []}}),
+   second: stats({efforts: {records: EMPTY_EFFORTS, analyzed: 0, pending: 0, next_ride_ids: []}}),
+  }});
+ });
+ await openTrends(page);
+ const panel = page.getByRole('region', {name: 'Best efforts'});
+ await expect(panel.getByText('0 of 4 rides analyzed from samples')).toBeVisible();
+ await expect(panel.getByRole('button', {name: /Analyze/})).toHaveCount(0);
+ await expect(panel.getByRole('table', {name: 'Best power by duration'}).getByRole('rowheader')).toHaveText('1 min');
+ await panel.getByRole('button', {name: 'Speed', exact: true}).click();
+ await expect(panel.getByRole('button', {name: 'Speed', exact: true})).toHaveAttribute('aria-pressed', 'true');
+
+ await page.getByLabel('Ride type').selectOption('indoor');
+ await expect(page.getByRole('region', {name: 'Best efforts'})).toHaveCount(0);
+ await expect(page.getByRole('table', {name: 'Cycling comparison'})).toBeVisible();
+
+ await page.getByLabel('Ride type').selectOption('all');
+ await expect(panel.getByRole('button', {name: 'Power', exact: true})).toHaveAttribute('aria-pressed', 'true');
+ await expect(panel.getByRole('button', {name: 'Speed', exact: true})).toHaveAttribute('aria-pressed', 'false');
+});
+
+test('keeps finished rides when a later Strava analysis fails, then analyzes what is left', async ({page}) => {
+ let phase: 'initial' | 'partial' | 'done' = 'initial';
+ const posted: string[] = [];
+ let release = () => {};
+ const gate = new Promise<void>(resolve => { release = resolve; });
+ const records = {power: {'15': effort(400, 'River loop', '2026-12-02')}, cadence: {}, distance: {}};
+ await stubApi(page);
+ await page.route(COMPARE, route => {
+  const efforts = phase === 'initial'
+   ? {records: EMPTY_EFFORTS, analyzed: 0, pending: 2, next_ride_ids: [11, 12]}
+   : phase === 'partial'
+    ? {records, analyzed: 1, pending: 1, next_ride_ids: [11, 12]}
+    : {records, analyzed: 2, pending: 0, next_ride_ids: []};
+  return route.fulfill({json: {
+   first: stats({efforts: {records: EMPTY_EFFORTS, analyzed: 0, pending: 0, next_ride_ids: []}}),
+   second: stats({efforts}),
+  }});
+ });
+ await page.route(/\/api\/activities\/(\d+)\/best-efforts\/$/, async route => {
+  const id = route.request().url().match(/activities\/(\d+)/)?.[1] ?? '';
+  posted.push(id);
+  expect(route.request().method()).toBe('POST');
+  expect(route.request().headers()['x-csrftoken']).toBe('test');
+  const attempt = posted.filter(ride => ride === id).length;
+  if (id === '11') {
+   expect(attempt).toBe(1);
+   await gate;
+   phase = 'partial';
+   return route.fulfill({json: {has_efforts: true}});
+  }
+  if (attempt === 1) {
+   return route.fulfill({status: 403, contentType: 'application/json', json: {detail: 'Turn on training data consent in My profile first.'}});
+  }
+  phase = 'done';
+  return route.fulfill({json: {has_efforts: true}});
+ });
+
+ try {
+  await openTrends(page);
+  const panel = page.getByRole('region', {name: 'Best efforts'});
+  await expect(panel.getByText('No power efforts available in these periods. Analyze Strava rides or import original FIT activity files.')).toBeVisible();
+  const batch = panel.getByRole('button', {name: 'Analyze 2 Strava rides'});
+  await batch.click();
+  await expect(panel.getByRole('status')).toHaveText('Analyzing ride 1 of 2…');
+  await expect(batch).toBeDisabled();
+  await expect.poll(() => posted.slice()).toEqual(['11']);
+  release();
+
+  await expect(panel.getByRole('alert')).toHaveText('Turn on training data consent in My profile first.');
+  await expect(panel.getByRole('status')).toHaveCount(0);
+  const table = panel.getByRole('table', {name: 'Best power by duration'});
+  await expect(table.getByRole('cell').nth(0)).toHaveText('—');
+  await expect(table.getByRole('cell').nth(1)).toContainText('400 W');
+  await expect(panel.getByText('1 of 4 rides analyzed from samples')).toBeVisible();
+  await expect.poll(() => posted.slice()).toEqual(['11', '12']);
+
+  await panel.getByRole('button', {name: 'Analyze 1 Strava ride'}).click();
+  await expect(panel.getByRole('alert')).toHaveCount(0);
+  await expect(panel.getByRole('status')).toHaveText('Analyzed 1 ride.');
+  await expect(panel.getByRole('button', {name: /Analyze/})).toHaveCount(0);
+  await expect(panel.getByText('2 of 4 rides analyzed from samples')).toBeVisible();
+  expect(posted).toEqual(['11', '12', '12']);
+ } finally {
+  release();
+ }
+});
+
+test('leaves best efforts unchanged when Strava analysis fails', async ({page}) => {
+ let compares = 0;
+ await stubApi(page);
+ await page.route(COMPARE, route => {
+  compares += 1;
+  return route.fulfill({json: {
+   first: stats({efforts: {records: EMPTY_EFFORTS, analyzed: 0, pending: 1, next_ride_ids: [9]}}),
+   second: stats({efforts: {records: EMPTY_EFFORTS, analyzed: 0, pending: 0, next_ride_ids: []}}),
+  }});
+ });
+ await page.route('http://localhost:8000/api/activities/9/best-efforts/', route => {
+  expect(route.request().method()).toBe('POST');
+  return route.fulfill({status: 400, contentType: 'application/json', json: {detail: 'Choose an imported Strava cycling activity.'}});
+ });
+ await openTrends(page);
+ const panel = page.getByRole('region', {name: 'Best efforts'});
+ await panel.getByRole('button', {name: 'Analyze 1 Strava ride'}).click();
+ await expect(panel.getByRole('alert')).toHaveText('Choose an imported Strava cycling activity.');
+ await expect(panel.getByRole('status')).toHaveCount(0);
+ await expect(panel.getByText('0 of 4 rides analyzed from samples').first()).toBeVisible();
+ await expect(panel.getByText('No power efforts available in these periods. Analyze Strava rides or import original FIT activity files.')).toBeVisible();
+ await expect(panel.getByRole('button', {name: 'Analyze 1 Strava ride'})).toBeEnabled();
+ expect(compares).toBe(1);
+});
+
+test('counts deleted, removed, refused, and unreadable rides apart from analyzed ones', async ({page}) => {
+ const posted: string[] = [];
+ await stubApi(page);
+ await page.route(COMPARE, route => route.fulfill({json: {
+  first: stats({efforts: {records: EMPTY_EFFORTS, analyzed: 0, pending: 7, denied: 2, next_ride_ids: [1, 2, 3, 4, 5, 6, 7]}}),
+  second: stats({efforts: {records: EMPTY_EFFORTS, analyzed: 0, pending: 0, next_ride_ids: []}}),
+ }}));
+ await page.route(/\/api\/activities\/(\d+)\/best-efforts\/$/, route => {
+  const id = route.request().url().match(/activities\/(\d+)/)?.[1] ?? '';
+  posted.push(id);
+  if (id === '1') return route.fulfill({status: 404, contentType: 'application/json', json: {detail: 'Not found.'}});
+  if (id === '4') return route.fulfill({status: 502, contentType: 'application/json', json: {detail: 'Could not read ride streams.'}});
+  return route.fulfill({json: {has_efforts: id > '4', unavailable: id === '2', denied: id === '3'}});
+ });
+ await openTrends(page);
+ const panel = page.getByRole('region', {name: 'Best efforts'});
+ await expect(panel.getByText('2 not shared by Strava. Reconnect Strava to try them again.')).toBeVisible();
+ await panel.getByRole('button', {name: 'Analyze 5 Strava rides'}).click();
+ await expect(panel.getByRole('status')).toHaveText('Analyzed 1 ride. 2 no longer available. 1 not shared by Strava. 1 could not be read from Strava.');
+ await expect(panel.getByRole('alert')).toHaveCount(0);
+ expect(posted).toEqual(['1', '2', '3', '4', '5']);
+ // The ride Strava failed on is set aside for this visit, so the next batch moves on.
+ await panel.getByRole('button', {name: 'Analyze 2 Strava rides'}).click();
+ await expect.poll(() => posted.slice(5)).toEqual(['6', '7']);
+});
+
+test('shows best distance and speed in miles', async ({page}) => {
+ const records = {power: {}, cadence: {}, distance: {'15': effort(240, 'River loop', '2026-12-02')}};
+ await stubApi(page);
+ await page.route('http://localhost:8000/api/dashboard/', route => route.fulfill({
+  json: {...dashboard, athlete: {...dashboard.athlete, distance_unit: 'mi'}},
+ }));
+ await page.route(COMPARE, route => route.fulfill({json: {
+  first: stats({efforts: {records, analyzed: 2, pending: 0, next_ride_ids: []}}),
+  second: stats({efforts: {records: EMPTY_EFFORTS, analyzed: 0, pending: 0, next_ride_ids: []}}),
+ }}));
+ await openTrends(page);
+ const panel = page.getByRole('region', {name: 'Best efforts'});
+ await panel.getByRole('button', {name: 'Distance', exact: true}).click();
+ await expect(panel.getByRole('table', {name: 'Best distance by duration'}).getByText('0.15 mi', {exact: true})).toBeVisible();
+ await panel.getByRole('button', {name: 'Speed', exact: true}).click();
+ const table = panel.getByRole('table', {name: 'Best speed by duration'});
+ await expect(table.getByText('35.8 mph', {exact: true})).toBeVisible();
+ await expect(table.getByText('—', {exact: true})).toBeVisible();
+ await expect(table.getByRole('rowheader')).toHaveText('15 s');
 });

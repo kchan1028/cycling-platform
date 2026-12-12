@@ -2,9 +2,12 @@ import {formatDistance, useDistanceUnit} from '../utils/distance';
 import type {Ride, Workout} from '../types/types';
 import React, {useEffect, useState} from 'react';
 import {Activity, Heart, RefreshCw, Zap} from 'lucide-react';
+import {Link} from 'react-router-dom';
+import {isCyclingRide} from '../utils/rideFormat';
 import RideDetailModal from '../components/RideDetailModal';
 import DeviceConnection from '../components/DeviceConnection';
 import ActivityDateField, {isActivityDate} from '../components/ActivityDateField';
+import {distanceInKilometers, useDistanceUnit} from '../utils/distance';
 import {dateKey} from '../utils/calendarDates';
 import './activities.css';
 
@@ -26,6 +29,10 @@ export default function Activities({activities, workouts, onRideMatch, onActivit
  onDisconnectStrava: () => void;
 }) {
  const distanceUnit = useDistanceUnit();
+ const [minimumDistance, setMinimumDistance] = useState('');
+ const [maximumDistance, setMaximumDistance] = useState('');
+ const [rideSetting, setRideSetting] = useState('');
+ const [raceOnly, setRaceOnly] = useState(false);
  const [filterSource, setFilterSource] = useState('all');
  const [filterType, setFilterType] = useState('');
  const [search, setSearch] = useState('');
@@ -42,12 +49,29 @@ export default function Activities({activities, workouts, onRideMatch, onActivit
  const activeType = types.includes(filterType) ? filterType : '';
  const from = isActivityDate(startDate) ? startDate : '';
  const to = isActivityDate(endDate) ? endDate : '';
- const hasFilters = Boolean(query || startDate || endDate || activeType || activeFilter !== 'all');
+ const minKm = minimumDistance === '' ? null : distanceInKilometers(Number(minimumDistance), distanceUnit);
+ const maxKm = maximumDistance === '' ? null : distanceInKilometers(Number(maximumDistance), distanceUnit);
+ const invalidDistance = (minKm !== null && (!Number.isFinite(minKm) || minKm < 0))
+  || (maxKm !== null && (!Number.isFinite(maxKm) || maxKm < 0))
+  || (minKm !== null && maxKm !== null && minKm > maxKm);
+ const filterByDistance = minKm !== null || maxKm !== null;
+ const hasFilters = Boolean(query || startDate || endDate || activeType || activeFilter !== 'all'
+  || rideSetting || raceOnly || filterByDistance);
  const earliestYear = activities.reduce((earliest, ride) => {
   const year = new Date(ride.started_at).getFullYear();
   return year < earliest ? year : earliest;
  }, new Date().getFullYear());
  const filteredActivities = activities.filter(activity => {
+  if (invalidDistance) return false;
+  if ((rideSetting || raceOnly || filterByDistance) && !isCyclingRide(activity)) return false;
+  const indoor = activity.is_indoor === true || activityType(activity) === 'VirtualRide';
+  if (rideSetting && indoor !== (rideSetting === 'indoor')) return false;
+  if (raceOnly && !activity.is_race) return false;
+  if (filterByDistance && (
+   activity.distance_km == null || !Number.isFinite(activity.distance_km)
+   || (minKm !== null && activity.distance_km < minKm)
+   || (maxKm !== null && activity.distance_km > maxKm)
+  )) return false;
   if (activeFilter !== 'all' && activity.source.toLowerCase() !== activeFilter) return false;
   if (activeType && activityType(activity) !== activeType) return false;
   if (query && !(activity.name || `Activity #${activity.id}`).toLowerCase().includes(query)) return false;
@@ -73,6 +97,10 @@ export default function Activities({activities, workouts, onRideMatch, onActivit
   setEndDate('');
   setFilterSource('all');
   setFilterType('');
+  setMinimumDistance('');
+  setMaximumDistance('');
+  setRideSetting('');
+  setRaceOnly(false);
   setPage(1);
  };
 
@@ -127,6 +155,28 @@ export default function Activities({activities, workouts, onRideMatch, onActivit
      <ActivityDateField label="To date" value={endDate} earliestYear={earliestYear} initialDate={from}
       onChange={value => { setEndDate(value); setPage(1); }}/>
     </div>
+    <div className="activity-log-fields activity-ride-filters" role="group" aria-label="Ride filters">
+     <label>Ride setting
+      <select value={rideSetting} onChange={event => { setRideSetting(event.target.value); setPage(1); }}>
+       <option value="">Any setting</option><option value="indoor">Indoor rides</option><option value="outdoor">Outdoor rides</option>
+      </select>
+     </label>
+     <label>Minimum distance ({distanceUnit})
+      <input type="number" min="0" step="any" value={minimumDistance}
+       aria-invalid={invalidDistance} aria-describedby={invalidDistance ? 'ride-distance-error' : undefined}
+       onChange={event => { setMinimumDistance(event.target.value); setPage(1); }}/>
+     </label>
+     <label>Maximum distance ({distanceUnit})
+      <input type="number" min="0" step="any" value={maximumDistance}
+       aria-invalid={invalidDistance} aria-describedby={invalidDistance ? 'ride-distance-error' : undefined}
+       onChange={event => { setMaximumDistance(event.target.value); setPage(1); }}/>
+     </label>
+     <label className="ride-race-filter">
+      <input type="checkbox" checked={raceOnly} onChange={event => { setRaceOnly(event.target.checked); setPage(1); }}/>
+      Races only
+     </label>
+    </div>
+    {invalidDistance && <p id="ride-distance-error" role="status">Enter nonnegative distances with the minimum at or below the maximum.</p>}
     <div className="activity-log-controls">
      <div className="activity-log-sources" role="group" aria-label="Activity source">
       {sourceOptions.map(source => (
@@ -166,7 +216,11 @@ export default function Activities({activities, workouts, onRideMatch, onActivit
            </div>
            <div>
             <div style={{display:'flex', alignItems:'center', gap:'8px', flexWrap:'wrap', marginBottom:'2px'}}>
-             <strong style={{fontSize:'17px', color:'#f5f7fb'}}>{act.name || `Activity #${act.id}`}</strong>
+             <strong style={{fontSize:'17px', color:'#f5f7fb'}}>
+              {isCyclingRide(act)
+               ? <Link className="activity-analysis-link" to={`/activities/${act.id}`}>{act.name || `Activity #${act.id}`}</Link>
+               : (act.name || `Activity #${act.id}`)}
+             </strong>
              <span style={{fontSize:'10px', textTransform:'uppercase', background: act.source==='strava'?'rgba(252,76,2,0.2)':'rgba(142,203,255,0.2)', color: act.source==='strava'?'#fc4c02':'#8ecbff', padding:'2px 6px', borderRadius:'4px', fontWeight:700}}>{act.source}</span>
             </div>
             <span style={{color:'#828d9d', fontSize:'13px'}}>{new Date(act.started_at).toLocaleString()} • {Math.round(act.duration_seconds/60)} mins • {formatDistance(act.distance_km, distanceUnit, 2)}</span>

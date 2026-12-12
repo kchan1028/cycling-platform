@@ -86,11 +86,14 @@ class Activity(models.Model):
     # Strava sport type (Ride, VirtualRide, Run, WeightTraining, ...). Older
     # rows only ever held rides.
     sport_type=models.CharField(max_length=32,default='Ride')
+    is_indoor = models.BooleanField(null=True, blank=True)
+    is_race = models.BooleanField(default=False)
     elevation_m=models.FloatField(null=True,blank=True)
     max_hr=models.FloatField(null=True,blank=True)
     relative_effort=models.PositiveIntegerField(null=True,blank=True)
     # Best mean power for the durations Strava reported, e.g. {"5min": 276, "20min": 222}.
     power_bests=models.JSONField(null=True,blank=True)
+    best_efforts = models.JSONField(null=True, blank=True)
     description=models.TextField(blank=True,default='')
     # SHA-256 of an uploaded .FIT file, so the same file is never imported twice.
     source_file_sha256=models.CharField(max_length=64,blank=True,default='',db_index=True)
@@ -173,6 +176,9 @@ class Workout(models.Model):
     wahoo_workout_id=models.CharField(max_length=64,blank=True,default='')
     # The date that copy is scheduled for on Wahoo (it doesn't follow later moves here).
     wahoo_scheduled_date=models.DateField(null=True,blank=True)
+    # The workout as it was sent to Wahoo (the fields a device shows), so a later
+    # edit shows the Wahoo copy as out of date. Empty for copies sent before this.
+    wahoo_sent_snapshot=models.JSONField(null=True,blank=True)
     # Set when a coach assigned this workout; the snapshot (date, name,
     # duration, structure) is taken at publish, so the roster can show when
     # the athlete changed it.

@@ -217,3 +217,26 @@
  background: #d9ff70;
  color: #0c1017;
 }
+
+.activity-analysis-link { color: inherit; text-underline-offset: 3px; text-decoration-color: #698398; }
+.activity-analysis-link:hover { color: #8ecbff; }
+
+.activity-ride-filters .ride-race-filter {
+ display: flex;
+ align-items: center;
+ align-self: end;
+ gap: 8px;
+ min-height: 40px;
+ padding-inline: 8px;
+ cursor: pointer;
+}
+
+.activity-ride-filters .ride-race-filter input {
+ width: 18px;
+ height: 18px;
+ min-height: 0;
+ margin: 0;
+ accent-color: #9cff78;
+}
+
+#ride-distance-error { color: #ffafb4; font-size: 13px; }

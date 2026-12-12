@@ -1,6 +1,12 @@
 // @covers frontend/src/utils/weight.ts
 // @covers frontend/src/utils/distance.ts
 // @covers frontend/src/pages/Profile.tsx
+// @covers frontend/src/components/RideRouteMap.tsx
+// @covers frontend/src/components/rideRouteMap.css
+// @covers frontend/src/pages/RideAnalysis.tsx
+// @covers frontend/src/pages/rideAnalysis.css
+// @covers frontend/src/components/RideTimeline.tsx
+// @covers frontend/src/utils/rideFormat.ts
 // @covers frontend/src/pages/PerformanceTrends.tsx
 // @covers frontend/src/pages/performanceTrends.css
 // @covers frontend/src/utils/comparisonPeriods.ts
@@ -26,6 +32,8 @@
 // @covers frontend/src/api/workouts.ts
 // @covers frontend/src/styles.css
 // @covers frontend/src/utils/calendarDates.ts
+// @covers frontend/src/utils/distance.ts
+// @covers frontend/src/types/types.ts
 import {expect, test, type Locator, type Page} from '@playwright/test';
 import {spawn, type ChildProcess} from 'node:child_process';
 import net from 'node:net';
@@ -2101,6 +2109,697 @@ test('compares cycling periods and finds the busiest and quietest months on mobi
  const secondPeriod = page.getByRole('group', {name: 'Second period'});
  await secondPeriod.getByLabel('Year').selectOption('2025');
  await expect.poll(() => queries.at(-1)?.get('second_end')).toBe('2025-12-31');
+});
+
+test('opens a full ride timeline and zooms to a matched interval on mobile @smoke', async ({page}) => {
+ const ride = {
+  id: 951, name: 'Coffee loop', source: 'strava', strava_id: 725, started_at: FIXED_NOW.toISOString(),
+  duration_seconds: 1800, distance_km: 16, avg_power: 200, avg_hr: 144, avg_cadence: 91, training_load: 44,
+ };
+ await stubApi(page, [ride], []);
+ await page.route('http://localhost:8000/api/activities/951/', route => route.fulfill({json: ride}));
+ const point = (average: number) => ({average, low: average - 1, high: average + 1});
+ await page.route('http://localhost:8000/api/activities/951/timeline/', route => {
+  expect(route.request().method()).toBe('POST');
+  return route.fulfill({json: {
+   elapsed_seconds: 600, bucket_seconds: 150,
+   series: {power: [point(180), point(240), null, point(150)], heart_rate: [point(144), point(156), null, point(132)]},
+   intervals: [{step: {kind: 'work', label: 'Tempo', duration: {type: 'time', seconds: 150}, target: {type: 'none'}},
+    start_seconds: 150, actual: {power: {average: 240, samples: 100}, heart_rate: null, cadence: null}}],
+   workout_name: 'Tempo workout',
+  }});
+ });
+ await page.setViewportSize({width: 320, height: 800});
+ await page.goto(baseURL + '/activities');
+ await page.getByRole('link', {name: 'Coffee loop'}).click();
+ await expect(page).toHaveURL(/\/activities\/951$/);
+ await expect(page.getByRole('heading', {name: 'Coffee loop'})).toBeVisible();
+ const timeline = page.getByRole('region', {name: 'Ride timeline'});
+ await expect(timeline.getByRole('button', {name: 'Power', exact: true})).toHaveAttribute('aria-pressed', 'true');
+ const scrubber = timeline.getByRole('slider', {name: /^Elapsed time/});
+ await scrubber.fill('150');
+ await expect(scrubber).toHaveAttribute('aria-valuetext', '2:30');
+ await expect(timeline.getByText('240 W', {exact: true})).toBeVisible();
+ await timeline.getByRole('button', {name: 'Heart rate', exact: true}).click();
+ await expect(timeline.getByText('156 bpm', {exact: true})).toHaveCount(0);
+
+ const intervals = page.getByRole('region', {name: 'Planned vs. actual intervals'});
+ await expect(intervals.getByText('Tempo workout')).toBeVisible();
+ await expect(intervals.getByText('240 W', {exact: true})).toBeVisible();
+ await expect(intervals.getByText('100 samples', {exact: true})).toBeVisible();
+ await intervals.getByRole('button', {name: '1. Tempo'}).click();
+ await expect(page.getByRole('heading', {name: 'Ride timeline'})).toBeFocused();
+ await expect(scrubber).toHaveAttribute('min', '150');
+ await expect(scrubber).toHaveAttribute('max', '300');
+ await timeline.getByRole('button', {name: 'Full ride', exact: true}).click();
+ await expect(scrubber).toHaveAttribute('min', '0');
+ await expect(scrubber).toHaveAttribute('max', '600');
+ expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(320);
+});
+
+function recordedRide(id: number, name: string, extra: Record<string, unknown> = {}) {
+ return {
+  id, name, source: 'strava', started_at: FIXED_NOW.toISOString(), duration_seconds: 600, distance_km: 5,
+  avg_power: 100, normalized_power: 110, avg_hr: 120, avg_cadence: 80, training_load: 20, ...extra,
+ };
+}
+
+test('shows ride stats, the Strava link, and the way back to Activities @smoke', async ({page}) => {
+ const ride = recordedRide(961, 'Dawn tempo', {
+  strava_id: 8801, duration_seconds: 3661, distance_km: 40.2, avg_power: 210.4, normalized_power: 228.6,
+  avg_hr: null, avg_cadence: 88.6, training_load: 95, elevation_m: 312.2,
+  description: 'Windy out and back.\nKept the tempo honest.',
+ });
+ await stubApi(page, [ride], []);
+ await page.route('http://localhost:8000/api/activities/961/', route => route.fulfill({json: ride}));
+ await page.route('http://localhost:8000/api/activities/961/timeline/', route => route.fulfill({json: {
+  elapsed_seconds: 60, bucket_seconds: 60, series: {power: [{average: 200, low: 190, high: 210}]},
+  intervals: [], interval_note: null, workout_name: null,
+ }}));
+ await page.clock.setFixedTime(FIXED_NOW);
+ await page.goto(baseURL + '/activities');
+ await page.getByRole('link', {name: 'Dawn tempo'}).click();
+ await expect(page).toHaveURL(/\/activities\/961$/);
+ await page.reload();
+ await expect(page.getByRole('heading', {name: 'Dawn tempo'})).toBeVisible();
+
+ const summary = page.getByRole('region', {name: 'Dawn tempo'});
+ await expect(summary.getByText('Windy out and back.\nKept the tempo honest.')).toBeVisible();
+ await expect(stat(summary, 'Distance')).toHaveText('40.2 km');
+ await expect(stat(summary, 'Moving time')).toHaveText('1:01:01');
+ await expect(stat(summary, 'Average speed')).toHaveText('39.5 km/h');
+ await expect(stat(summary, 'Elevation gain')).toHaveText('312 m');
+ await expect(stat(summary, 'Normalized power')).toHaveText('229 W');
+ await expect(stat(summary, 'Average power')).toHaveText('210 W');
+ await expect(stat(summary, 'Average heart rate')).toHaveText('—');
+ await expect(stat(summary, 'Average cadence')).toHaveText('89 rpm');
+ await expect(stat(summary, 'Training load')).toHaveText('95 TSS');
+ const strava = page.getByRole('link', {name: 'View on Strava'});
+ await expect(strava).toHaveAttribute('href', 'https://www.strava.com/activities/8801');
+ await expect(strava).toHaveAttribute('target', '_blank');
+ await expect(page.getByRole('region', {name: 'Planned vs. actual intervals'}).getByText(
+  'Link a planned workout from the ride details to compare its intervals.',
+ )).toBeVisible();
+ await expect(page.getByRole('region', {name: 'Coach feedback'})).toHaveCount(0);
+
+ const analysis = page.locator('.ride-analysis-page');
+ await expect(analysis.getByRole('link', {name: 'Activities'})).toBeVisible();
+ await analysis.getByRole('link', {name: 'Activities'}).click();
+ await expect(page).toHaveURL(/\/activities$/);
+ await expect(page.getByRole('link', {name: 'Dawn tempo'})).toBeVisible();
+});
+
+test('opens ride analysis from Activities or the calendar and skips other sports @smoke', async ({page}) => {
+ const today = weekDates(FIXED_NOW).today;
+ const atToday = {started_at: atLocal(today, 8, 0)};
+ const run = recordedRide(981, 'Morning run', {sport_type: 'Run', ...atToday});
+ const swim = recordedRide(982, 'Pool swim', {sport_type: 'Swim', ...atToday});
+ const virtual = recordedRide(983, 'Virtual hills', {sport_type: 'VirtualRide', strava_id: 44, ...atToday});
+ const untyped = recordedRide(984, 'No type listed', atToday);
+ const ebike = recordedRide(985, '', {sport_type: 'EBikeRide', ...atToday});
+ const gravel = recordedRide(986, 'Fire road', {sport_type: 'GravelRide', ...atToday});
+ await stubApi(page, [run, swim, virtual, untyped, ebike, gravel], []);
+ await page.route('http://localhost:8000/api/activities/983/', route => route.fulfill({json: virtual}));
+ await page.route('http://localhost:8000/api/activities/983/timeline/', route => route.fulfill({json: {
+  elapsed_seconds: 60, bucket_seconds: 60, series: {power: [{average: 180, low: 170, high: 190}]},
+  intervals: [], interval_note: null, workout_name: null,
+ }}));
+ await page.clock.setFixedTime(FIXED_NOW);
+ await page.goto(baseURL + '/activities');
+ await expect(page.getByRole('link', {name: 'Morning run'})).toHaveCount(0);
+ await expect(page.getByRole('link', {name: 'Pool swim'})).toHaveCount(0);
+ await expect(page.getByText('Morning run', {exact: true})).toBeVisible();
+ await expect(page.getByRole('link', {name: 'Virtual hills'})).toHaveAttribute('href', '/activities/983');
+ await expect(page.getByRole('link', {name: 'No type listed'})).toHaveAttribute('href', '/activities/984');
+ await expect(page.getByRole('link', {name: 'Activity #985'})).toHaveAttribute('href', '/activities/985');
+ await expect(page.getByRole('link', {name: 'Fire road'})).toHaveAttribute('href', '/activities/986');
+
+ await page.getByRole('button', {name: 'View ride details: Morning run'}).click();
+ const runDialog = page.getByRole('dialog', {name: 'Morning run'});
+ await expect(runDialog.getByRole('link', {name: 'Open ride analysis'})).toHaveCount(0);
+ await runDialog.getByRole('button', {name: 'Close'}).click();
+
+ await page.getByRole('button', {name: 'View ride details: Virtual hills'}).click();
+ await page.getByRole('dialog', {name: 'Virtual hills'}).getByRole('link', {name: 'Open ride analysis'}).click();
+ await expect(page).toHaveURL(/\/activities\/983$/);
+ const analysis = page.locator('.ride-analysis-page');
+ await expect(analysis.getByRole('link', {name: 'Activities'})).toBeVisible();
+ await expect(analysis.getByRole('link', {name: 'Calendar'})).toHaveCount(0);
+ await analysis.getByRole('link', {name: 'Activities'}).click();
+ await expect(page).toHaveURL(/\/activities$/);
+
+ await openCalendar(page);
+ await page.getByRole('button', {name: 'Ride details: Morning run'}).click();
+ await expect(page.getByRole('dialog', {name: 'Morning run'}).getByRole('link', {name: 'Open ride analysis'})).toHaveCount(0);
+ await page.getByRole('button', {name: 'Close'}).click();
+ await page.getByRole('button', {name: 'Ride details: Virtual hills'}).click();
+ await page.getByRole('dialog', {name: 'Virtual hills'}).getByRole('link', {name: 'Open ride analysis'}).click();
+ await expect(page).toHaveURL(/\/activities\/983$/);
+ await expect(page.getByRole('heading', {name: 'Virtual hills'})).toBeVisible();
+ await expect(analysis.getByRole('link', {name: 'Calendar'})).toBeVisible();
+ await analysis.getByRole('link', {name: 'Calendar'}).click();
+ await expect(page).toHaveURL(/\/calendar$/);
+ await expect(page.getByRole('region', {name: 'Training calendar'})).toBeVisible();
+});
+
+test('loads a FIT timeline, zooms to the shortest window, and hides every trace', async ({page}) => {
+ const ride = recordedRide(980, 'Garage session', {source: 'fit', strava_id: null, duration_seconds: 80});
+ await stubApi(page, [ride], []);
+ await page.route('http://localhost:8000/api/activities/980/', route => route.fulfill({json: ride}));
+ let posted = 0;
+ await page.route('http://localhost:8000/api/activities/980/timeline/', route => {
+  posted += 1;
+  expect(route.request().method()).toBe('POST');
+  const body = route.request().postData() ?? '';
+  expect(body).toContain('name="file"');
+  expect(body).toContain('filename="garage.fit"');
+  expect(body).toContain('not-a-real-fit');
+  expect(body).not.toContain('name="source"');
+  return route.fulfill({json: {
+   elapsed_seconds: 80, bucket_seconds: 10, series: {power: [{average: 200, low: 180, high: 220}]},
+   intervals: [], interval_note: null, workout_name: null,
+  }});
+ });
+ await page.clock.setFixedTime(FIXED_NOW);
+ await page.goto(baseURL + '/activities/980');
+ const loadFit = page.getByRole('button', {name: 'Load FIT timeline'});
+ await expect(loadFit).toBeDisabled();
+ expect(posted).toBe(0);
+ await page.getByLabel('Original FIT recording').setInputFiles({
+  name: 'garage.fit', mimeType: 'application/octet-stream', buffer: Buffer.from('not-a-real-fit'),
+ });
+ await expect(loadFit).toBeEnabled();
+ await loadFit.click();
+ await expect.poll(() => posted).toBe(1);
+
+ const timeline = page.getByRole('region', {name: 'Ride timeline'});
+ const scrubber = timeline.getByRole('slider', {name: /^Elapsed time/});
+ const zoom = timeline.getByRole('button', {name: 'Zoom in', exact: true});
+ await expect(timeline.getByText('200 W', {exact: true})).toBeVisible();
+ await expect(zoom).toBeEnabled();
+ await zoom.click();
+ await expect(scrubber).toHaveAttribute('min', '0');
+ await expect(scrubber).toHaveAttribute('max', '40');
+ await expect(scrubber).toHaveAttribute('aria-valuetext', '0:00');
+ await expect(zoom).toBeDisabled();
+ await timeline.getByRole('button', {name: 'Full ride', exact: true}).click();
+ await expect(scrubber).toHaveAttribute('max', '80');
+ await expect(zoom).toBeEnabled();
+ await timeline.getByRole('button', {name: 'Power', exact: true}).click();
+ await expect(timeline.getByRole('button', {name: 'Power', exact: true})).toHaveAttribute('aria-pressed', 'false');
+ await expect(timeline.getByText('Select a metric to show its trace.')).toBeVisible();
+ await expect(page.getByText('Link a planned workout from the ride details to compare its intervals.')).toBeVisible();
+ await expect(page.getByRole('link', {name: 'View on Strava'})).toHaveCount(0);
+});
+
+test('retries a missing ride and a Strava timeline that failed to load', async ({page}) => {
+ const ride = recordedRide(970, 'Retry loop', {
+  duration_seconds: 120, distance_km: 1, avg_power: null, normalized_power: null, avg_hr: null,
+  avg_cadence: null, training_load: null, elevation_m: null,
+ });
+ await stubApi(page, [ride], []);
+ let rideGets = 0;
+ await page.route('http://localhost:8000/api/activities/970/', route => {
+  rideGets += 1;
+  if (rideGets === 1) return route.fulfill({status: 404, json: {detail: 'No ride with that id.'}});
+  return route.fulfill({json: ride});
+ });
+ let timelinePosts = 0;
+ await page.route('http://localhost:8000/api/activities/970/timeline/', route => {
+  expect(route.request().method()).toBe('POST');
+  expect(route.request().postData() ?? '').toContain('name="source"');
+  timelinePosts += 1;
+  if (timelinePosts === 1) {
+   return route.fulfill({status: 422, json: {detail: 'Strava did not provide elapsed time samples for this ride.'}});
+  }
+  return route.fulfill({json: {
+   elapsed_seconds: 120, bucket_seconds: 120, series: {power: [{average: 150, low: 140, high: 160}]},
+   intervals: [], interval_note: 'This workout has no timed steps.', workout_name: null,
+  }});
+ });
+ await page.clock.setFixedTime(FIXED_NOW);
+ await page.goto(baseURL + '/activities/970');
+ await expect(page.getByRole('alert')).toHaveText('No ride with that id.');
+ await expect(page.getByRole('heading', {name: 'Retry loop'})).toHaveCount(0);
+ await page.getByRole('button', {name: 'Try again'}).click();
+ await expect(page.getByRole('heading', {name: 'Retry loop'})).toBeVisible();
+ const summary = page.getByRole('region', {name: 'Retry loop'});
+ await expect(stat(summary, 'Moving time')).toHaveText('2:00');
+ await expect(stat(summary, 'Average speed')).toHaveText('30.0 km/h');
+ await expect(stat(summary, 'Elevation gain')).toHaveText('—');
+ await expect(stat(summary, 'Average power')).toHaveText('—');
+ await expect(page.getByRole('alert')).toHaveText('Strava did not provide elapsed time samples for this ride.');
+ const reload = page.getByRole('button', {name: 'Load Strava timeline'});
+ await reload.click();
+ await expect(page.getByRole('alert')).toHaveCount(0);
+ await expect(reload).toHaveCount(0);
+ await expect(page.getByRole('region', {name: 'Ride timeline'}).getByText('150 W', {exact: true})).toBeVisible();
+ await expect(page.getByText('This workout has no timed steps.')).toBeVisible();
+ await expect(page.getByText('Link a planned workout from the ride details to compare its intervals.')).toHaveCount(0);
+ expect(timelinePosts).toBe(2);
+});
+
+test('shows the ride in miles with coach notes and leaves a distance step unzoomed', async ({page}) => {
+ const ride = recordedRide(990, 'Hill session', {
+  strava_id: 990, duration_seconds: 1800, distance_km: 16, elevation_m: 100,
+  coach_feedback: [{id: 3, body: 'Hold the corners.', coach_name: 'Ada'}],
+ });
+ await stubApi(page, [ride], []);
+ await page.route('http://localhost:8000/api/dashboard/', route => route.fulfill({
+  json: {...dashboard, athlete: {...dashboard.athlete, distance_unit: 'mi'}},
+ }));
+ await page.route('http://localhost:8000/api/activities/990/', route => route.fulfill({json: ride}));
+ const point = (average: number) => ({average, low: average, high: average});
+ await page.route('http://localhost:8000/api/activities/990/timeline/', route => route.fulfill({json: {
+  elapsed_seconds: 1800, bucket_seconds: 1800,
+  series: {speed: [{average: 10, low: 9, high: 11}], elevation: [point(100)]},
+  intervals: [
+   {step: {kind: 'work', label: 'Too late', duration: {type: 'time', seconds: 10}, target: {type: 'none'}},
+    start_seconds: 1800, actual: {power: null, heart_rate: null, cadence: null}},
+   {step: {kind: 'work', label: 'Tempo', duration: {type: 'time', seconds: 30}, target: {type: 'none'}},
+    start_seconds: 10, actual: {power: {average: 240, samples: 20}, heart_rate: null, cadence: null}},
+   {step: {kind: 'work', label: 'Climb', duration: {type: 'distance', meters: 500}, target: {type: 'none'}},
+    start_seconds: 40, actual: {power: null, heart_rate: null, cadence: null}},
+  ],
+  interval_note: 'Ignored because intervals exist.', workout_name: 'Hill repeats',
+ }}));
+ await page.clock.setFixedTime(FIXED_NOW);
+ await page.goto(baseURL + '/activities/990');
+ const summary = page.getByRole('region', {name: 'Hill session'});
+ await expect(stat(summary, 'Distance')).toHaveText('9.9 mi');
+ await expect(stat(summary, 'Moving time')).toHaveText('30:00');
+ await expect(stat(summary, 'Average speed')).toHaveText('19.9 mph');
+ await expect(stat(summary, 'Elevation gain')).toHaveText('328 ft');
+ const notes = page.getByRole('region', {name: 'Coach feedback'});
+ await expect(notes.getByText('Hold the corners.')).toBeVisible();
+ await expect(notes.getByText('Ada', {exact: true})).toBeVisible();
+
+ const timeline = page.getByRole('region', {name: 'Ride timeline'});
+ await expect(timeline.getByText('22.4 mph', {exact: true})).toBeVisible();
+ await expect(timeline.getByText('328 ft', {exact: true})).toBeVisible();
+ const scrubber = timeline.getByRole('slider', {name: /^Elapsed time/});
+ await expect(scrubber).toHaveAttribute('max', '1800');
+ const intervals = page.getByRole('region', {name: 'Planned vs. actual intervals'});
+ await expect(intervals.getByText('Hill repeats')).toBeVisible();
+ await expect(intervals.getByText('Ignored because intervals exist.')).toHaveCount(0);
+ await expect(intervals.getByRole('button', {name: '3. Climb'})).toHaveCount(0);
+ await expect(intervals.getByText('3. Climb', {exact: true})).toBeVisible();
+ await intervals.getByRole('button', {name: '1. Too late'}).click();
+ await expect(scrubber).toHaveAttribute('min', '0');
+ await expect(scrubber).toHaveAttribute('max', '1800');
+ await intervals.getByRole('button', {name: '2. Tempo'}).click();
+ await expect(page.getByRole('heading', {name: 'Ride timeline'})).toBeFocused();
+ await expect(scrubber).toHaveAttribute('min', '10');
+ await expect(scrubber).toHaveAttribute('max', '40');
+ await expect(intervals.getByText('240 W', {exact: true})).toBeVisible();
+});
+
+test('shows a GPS-only route and loads street tiles on request on mobile @smoke', async ({page}) => {
+ const ride = {id: 971, name: 'Redwood loop', source: 'strava', started_at: FIXED_NOW.toISOString(),
+  duration_seconds: 3000, distance_km: 33, training_load: 60};
+ await stubApi(page, [ride], []);
+ await page.route('http://localhost:8000/api/activities/971/', route => route.fulfill({json: ride}));
+ await page.route('http://localhost:8000/api/activities/971/timeline/', route => route.fulfill({json: {
+  elapsed_seconds: 3200, bucket_seconds: 6, series: {}, intervals: [], interval_note: null, workout_name: null,
+  route: [[[37.7285, -122.139], [37.7298, -122.144], [37.734, -122.146], [37.741, -122.155]]],
+ }}));
+ let tiles = 0;
+ await page.route('https://tile.openstreetmap.org/**', route => {
+  tiles += 1;
+  return route.abort();
+ });
+ await page.setViewportSize({width: 320, height: 800});
+ await page.goto(baseURL + '/activities/971');
+ const routeMap = page.getByRole('region', {name: 'Route map', exact: true});
+ await expect(routeMap.getByRole('region', {name: 'Interactive ride route'})).toBeVisible();
+ await expect(routeMap.locator('canvas')).toBeVisible();
+ await expect(routeMap.getByText('Start', {exact: true})).toBeVisible();
+ await expect(routeMap.getByText('Finish', {exact: true})).toBeVisible();
+ expect(tiles).toBe(0);
+ await routeMap.getByRole('button', {name: 'Fit route'}).click();
+ await routeMap.getByRole('button', {name: 'Street map'}).click();
+ await expect.poll(() => tiles).toBeGreaterThan(0);
+ await expect(routeMap.getByText('Some street tiles are unavailable.', {exact: false})).toBeVisible();
+ await expect(routeMap.getByRole('link', {name: 'OpenStreetMap'})).toBeVisible();
+ await expect(routeMap.getByRole('button', {name: 'Street map'})).toHaveAttribute('aria-pressed', 'true');
+ await routeMap.getByRole('button', {name: 'Street map'}).click();
+ await expect(routeMap.getByRole('button', {name: 'Street map'})).toHaveAttribute('aria-pressed', 'false');
+ await expect(routeMap.getByRole('link', {name: 'OpenStreetMap'})).toHaveCount(0);
+ await expect(routeMap.getByText('Some street tiles are unavailable.', {exact: false})).toHaveCount(0);
+ await expect(routeMap.locator('canvas')).toBeVisible();
+ await expect(page.getByText('No sensor samples were recorded for the timeline.')).toBeVisible();
+ expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(320);
+});
+
+test('shows the recorded route beside the ride timeline @smoke', async ({page}) => {
+ const ride = recordedRide(973, 'Bay loop', {duration_seconds: 1800, distance_km: 28});
+ await stubApi(page, [ride], []);
+ await page.route('http://localhost:8000/api/activities/973/', route => route.fulfill({json: ride}));
+ await page.route('http://localhost:8000/api/activities/973/timeline/', route => route.fulfill({json: {
+  elapsed_seconds: 1800, bucket_seconds: 60,
+  series: {power: [{average: 210, low: 180, high: 250}]},
+  intervals: [], interval_note: null, workout_name: null,
+  route: [
+   [[37.8, -122.27], [37.81, -122.28]],
+   [[37.84, -122.3], [37.85, -122.31]],
+  ],
+ }}));
+ let tiles = 0;
+ await page.route('https://tile.openstreetmap.org/**', route => {
+  tiles += 1;
+  return route.abort();
+ });
+ await page.clock.setFixedTime(FIXED_NOW);
+ await page.goto(baseURL + '/activities/973');
+ const routeMap = page.getByRole('region', {name: 'Route map', exact: true});
+ await expect(routeMap.getByRole('region', {name: 'Interactive ride route'})).toBeVisible();
+ await expect(routeMap.locator('canvas')).toBeVisible();
+ await expect(routeMap.getByText('Start', {exact: true})).toBeVisible();
+ await expect(routeMap.getByText('Finish', {exact: true})).toBeVisible();
+ await expect(routeMap.getByRole('button', {name: 'Street map'})).toHaveAttribute('aria-pressed', 'false');
+ await expect(routeMap.getByRole('button', {name: 'Fit route'})).toBeVisible();
+ expect(tiles).toBe(0);
+ await expect(page.getByRole('region', {name: 'Ride timeline'}).getByText('210 W', {exact: true})).toBeVisible();
+ await expect(page.getByText('No sensor samples were recorded for the timeline.')).toHaveCount(0);
+ await expect(page.getByText('No GPS route is available for this recording.')).toHaveCount(0);
+});
+
+test('says when a recording has no drawable GPS route', async ({page}) => {
+ const ride = recordedRide(974, 'Indoor spin');
+ await stubApi(page, [ride], []);
+ await page.route('http://localhost:8000/api/activities/974/', route => route.fulfill({json: ride}));
+ await page.route('http://localhost:8000/api/activities/974/timeline/', route => route.fulfill({json: {
+  elapsed_seconds: 600, bucket_seconds: 60,
+  series: {power: [{average: 160, low: 140, high: 180}]},
+  intervals: [], interval_note: null, workout_name: null,
+  route: [[[37.7, -122.4]], []],
+ }}));
+ await page.clock.setFixedTime(FIXED_NOW);
+ await page.goto(baseURL + '/activities/974');
+ const routeMap = page.getByRole('region', {name: 'Route map', exact: true});
+ await expect(routeMap.getByText('No GPS route is available for this recording.')).toBeVisible();
+ await expect(routeMap.getByRole('region', {name: 'Interactive ride route'})).toHaveCount(0);
+ await expect(routeMap.getByRole('button', {name: 'Street map'})).toHaveCount(0);
+ await expect(routeMap.getByRole('button', {name: 'Fit route'})).toHaveCount(0);
+ await expect(page.getByRole('region', {name: 'Ride timeline'}).getByText('160 W', {exact: true})).toBeVisible();
+});
+
+test('shows the route after a FIT file loads', async ({page}) => {
+ const ride = recordedRide(975, 'Head unit', {source: 'fit', strava_id: null, duration_seconds: 90});
+ await stubApi(page, [ride], []);
+ await page.route('http://localhost:8000/api/activities/975/', route => route.fulfill({json: ride}));
+ let posted = 0;
+ await page.route('http://localhost:8000/api/activities/975/timeline/', route => {
+  posted += 1;
+  expect(route.request().method()).toBe('POST');
+  const body = route.request().postData() ?? '';
+  expect(body).toContain('filename="head-unit.fit"');
+  expect(body).not.toContain('name="source"');
+  return route.fulfill({json: {
+   elapsed_seconds: 90, bucket_seconds: 30,
+   series: {power: [{average: 190, low: 170, high: 210}]},
+   intervals: [], interval_note: null, workout_name: null,
+   route: [[[37.86, -122.25], [37.87, -122.26], [37.88, -122.24]]],
+  }});
+ });
+ await page.clock.setFixedTime(FIXED_NOW);
+ await page.goto(baseURL + '/activities/975');
+ await expect(page.getByText('Load route and timeline from a FIT file')).toBeVisible();
+ await expect(page.getByRole('region', {name: 'Route map', exact: true})).toHaveCount(0);
+ expect(posted).toBe(0);
+ await page.getByLabel('Original FIT recording').setInputFiles({
+  name: 'head-unit.fit', mimeType: 'application/octet-stream', buffer: Buffer.from('fit-bytes'),
+ });
+ await page.getByRole('button', {name: 'Load FIT timeline'}).click();
+ await expect.poll(() => posted).toBe(1);
+ const routeMap = page.getByRole('region', {name: 'Route map', exact: true});
+ await expect(routeMap.getByRole('region', {name: 'Interactive ride route'})).toBeVisible();
+ await expect(routeMap.locator('canvas')).toBeVisible();
+ await expect(routeMap.getByText('Start', {exact: true})).toBeVisible();
+ await expect(routeMap.getByText('Finish', {exact: true})).toBeVisible();
+ await expect(page.getByRole('region', {name: 'Ride timeline'}).getByText('190 W', {exact: true})).toBeVisible();
+ await expect(page.getByText('No GPS route is available for this recording.')).toHaveCount(0);
+});
+
+test('refits the route canvas when the map grows', async ({page}) => {
+ const ride = recordedRide(976, 'Bridge loop');
+ await stubApi(page, [ride], []);
+ await page.route('http://localhost:8000/api/activities/976/', route => route.fulfill({json: ride}));
+ await page.route('http://localhost:8000/api/activities/976/timeline/', route => route.fulfill({json: {
+  elapsed_seconds: 400, bucket_seconds: 40, series: {}, intervals: [], interval_note: null, workout_name: null,
+  route: [[[37.79, -122.4], [37.8, -122.41], [37.82, -122.39]]],
+ }}));
+ await page.setViewportSize({width: 1000, height: 800});
+ await page.clock.setFixedTime(FIXED_NOW);
+ await page.goto(baseURL + '/activities/976');
+ const canvas = page.locator('.ride-map-canvas .leaflet-overlay-pane canvas');
+ await expect(canvas).toBeVisible();
+ await expect.poll(() => canvas.evaluate(node => Math.round(node.getBoundingClientRect().width))).toBeGreaterThan(400);
+ const before = await canvas.evaluate(node => node.getBoundingClientRect().width);
+ await page.setViewportSize({width: 1400, height: 900});
+ await expect.poll(() => canvas.evaluate(node => node.getBoundingClientRect().width)).toBeGreaterThan(before + 150);
+});
+
+test('keeps a route that crosses the date line on one side of the map', async ({page}) => {
+ const ride = recordedRide(977, 'Date line');
+ await stubApi(page, [ride], []);
+ await page.route('http://localhost:8000/api/activities/977/', route => route.fulfill({json: ride}));
+ await page.route('http://localhost:8000/api/activities/977/timeline/', route => route.fulfill({json: {
+  elapsed_seconds: 200, bucket_seconds: 20, series: {}, intervals: [], interval_note: null, workout_name: null,
+  route: [[[0.2, 179.8], [0.3, -179.8]]],
+ }}));
+ const zooms: number[] = [];
+ await page.route('https://tile.openstreetmap.org/**', route => {
+  const match = route.request().url().match(/openstreetmap\.org\/(\d+)\//);
+  if (match) zooms.push(Number(match[1]));
+  return route.abort();
+ });
+ await page.clock.setFixedTime(FIXED_NOW);
+ await page.goto(baseURL + '/activities/977');
+ const routeMap = page.getByRole('region', {name: 'Route map', exact: true});
+ await expect(routeMap.locator('canvas')).toBeVisible();
+ await routeMap.getByRole('button', {name: 'Street map'}).click();
+ await expect.poll(() => zooms.length).toBeGreaterThan(0);
+ expect(Math.max(...zooms)).toBeGreaterThanOrEqual(8);
+ await expect(routeMap.getByText('Some street tiles are unavailable.', {exact: false})).toBeVisible();
+});
+
+test('shows an error when the route map cannot load', async ({page}) => {
+ const ride = recordedRide(978, 'Lost map');
+ await stubApi(page, [ride], []);
+ await page.route('http://localhost:8000/api/activities/978/', route => route.fulfill({json: ride}));
+ await page.route('http://localhost:8000/api/activities/978/timeline/', route => route.fulfill({json: {
+  elapsed_seconds: 100, bucket_seconds: 10, series: {}, intervals: [], interval_note: null, workout_name: null,
+  route: [[[37.7, -122.4], [37.71, -122.41]]],
+ }}));
+ await page.route(/leaflet\.js/, route => route.abort());
+ await page.clock.setFixedTime(FIXED_NOW);
+ await page.goto(baseURL + '/activities/978');
+ const routeMap = page.getByRole('region', {name: 'Route map', exact: true});
+ await expect(routeMap.getByRole('alert')).toHaveText('The route map could not load.');
+ await expect(routeMap.getByText('Loading route map…')).toHaveCount(0);
+ await expect(routeMap.getByRole('button', {name: 'Street map'})).toHaveCount(0);
+ await expect(routeMap.getByText('No GPS route is available for this recording.')).toHaveCount(0);
+});
+
+test('filters cycling distance, indoor and outdoor rides, and races together', async ({page}) => {
+ const ride = {started_at: FIXED_NOW.toISOString(), duration_seconds: 3600, source: 'strava', training_load: 30};
+ await stubApi(page, [
+  {...ride, id: 91, name: 'Virtual race', sport_type: 'VirtualRide', distance_km: 16.09344, is_race: true},
+  {...ride, id: 92, name: 'Outdoor race', sport_type: 'GravelRide', distance_km: 32.18688, is_race: true},
+  {...ride, id: 93, name: 'Trainer ride', sport_type: 'Ride', distance_km: 16.09344, is_indoor: true},
+  {...ride, id: 94, name: 'Morning run', sport_type: 'Run', distance_km: 16.09344, is_race: true},
+  {...ride, id: 95, name: 'No distance', sport_type: 'Ride', distance_km: null},
+ ], []);
+ await page.route('http://localhost:8000/api/dashboard/', route => route.fulfill({
+  json: {...dashboard, athlete: {...dashboard.athlete, distance_unit: 'mi'}},
+ }));
+ await page.setViewportSize({width: 320, height: 800});
+ await page.goto(baseURL + '/activities');
+ const setting = page.getByRole('combobox', {name: 'Ride setting'});
+ const min = page.getByRole('spinbutton', {name: 'Minimum distance (mi)'});
+ const max = page.getByRole('spinbutton', {name: 'Maximum distance (mi)'});
+ const races = page.getByRole('checkbox', {name: 'Races only'});
+ await setting.selectOption('indoor');
+ await expect(page.getByRole('heading', {name: 'Activities (2)'})).toBeVisible();
+ await races.check();
+ await min.fill('10');
+ await max.fill('10');
+ await expect(page.getByRole('button', {name: 'View ride details: Virtual race'})).toBeVisible();
+ await expect(summaryValue(page, 'Total Rides')).toHaveText('1');
+
+ await setting.selectOption('outdoor');
+ await expect(page.getByText('No activities match these filters.')).toBeVisible();
+ await max.fill('20');
+ await expect(page.getByRole('button', {name: 'View ride details: Outdoor race'})).toBeVisible();
+ await expect(summaryValue(page, 'Total Load')).toHaveText('30 TSS');
+
+ await max.fill('9');
+ await expect(min).toHaveAttribute('aria-invalid', 'true');
+ await expect(max).toHaveAttribute('aria-invalid', 'true');
+ await expect(page.getByRole('heading', {name: 'Activities (0)'})).toBeVisible();
+ await expect(page.getByText('No activities match these filters.')).toBeVisible();
+ await expect(page.getByRole('button', {name: 'View ride details: Outdoor race'})).toHaveCount(0);
+ await expect(summaryValue(page, 'Total Rides')).toHaveText('0');
+ await expect(summaryValue(page, 'Total Load')).toHaveText('0 TSS');
+ await page.getByRole('button', {name: 'Clear filters'}).click();
+ await expect(page.getByRole('heading', {name: 'Activities (5)'})).toBeVisible();
+ await expect(races).not.toBeChecked();
+ await expect(min).toHaveValue('');
+ const filters = page.getByRole('group', {name: 'Ride filters'});
+ expect((await filters.boundingBox())!.width).toBeLessThanOrEqual(320);
+});
+
+test('treats a virtual ride as indoor, applies one distance bound, and rejects a negative distance @smoke', async ({page}) => {
+ const ride = {started_at: FIXED_NOW.toISOString(), duration_seconds: 3600, source: 'strava', training_load: 10};
+ await stubApi(page, [
+  {...ride, id: 81, name: 'Virtual false', sport_type: 'VirtualRide', distance_km: 25, is_indoor: false, is_race: false},
+  {...ride, id: 82, name: 'Road ride', sport_type: 'Ride', distance_km: 12, is_indoor: false},
+  {...ride, id: 83, name: 'Open road', sport_type: 'Ride', distance_km: 30},
+  {...ride, id: 84, name: 'Gym climb', sport_type: 'MountainBikeRide', distance_km: 40, is_indoor: true},
+  {...ride, id: 85, name: 'Race run', sport_type: 'Run', distance_km: 10, is_race: true},
+  {...ride, id: 86, name: 'No distance', sport_type: 'Ride', distance_km: null},
+  {...ride, id: 87, name: 'Zero race', sport_type: 'Ride', distance_km: 0, is_race: true},
+  {...ride, id: 88, name: 'Twenty', sport_type: 'Ride', distance_km: 20},
+ ], []);
+ await page.goto(baseURL + '/activities');
+ const setting = page.getByRole('combobox', {name: 'Ride setting'});
+ const min = page.getByRole('spinbutton', {name: 'Minimum distance (km)'});
+ const max = page.getByRole('spinbutton', {name: 'Maximum distance (km)'});
+ const races = page.getByRole('checkbox', {name: 'Races only'});
+ const details = (name: string) => page.getByRole('button', {name: 'View ride details: ' + name});
+ await expect(page.getByRole('heading', {name: 'Activities (8)'})).toBeVisible();
+
+ await setting.selectOption('indoor');
+ await expect(page.getByRole('heading', {name: 'Activities (2)'})).toBeVisible();
+ await expect(details('Virtual false')).toBeVisible();
+ await expect(details('Gym climb')).toBeVisible();
+ await expect(details('Road ride')).toHaveCount(0);
+ await expect(details('Open road')).toHaveCount(0);
+
+ await setting.selectOption('outdoor');
+ await expect(page.getByRole('heading', {name: 'Activities (5)'})).toBeVisible();
+ await expect(details('Virtual false')).toHaveCount(0);
+ await expect(details('Gym climb')).toHaveCount(0);
+ await expect(details('Race run')).toHaveCount(0);
+ await expect(details('No distance')).toBeVisible();
+ await expect(details('Zero race')).toBeVisible();
+ await expect(details('Road ride')).toBeVisible();
+
+ await setting.selectOption('');
+ await races.check();
+ await expect(page.getByRole('heading', {name: 'Activities (1)'})).toBeVisible();
+ await expect(details('Zero race')).toBeVisible();
+ await expect(details('Race run')).toHaveCount(0);
+ await expect(details('Road ride')).toHaveCount(0);
+
+ await races.uncheck();
+ await min.fill('20');
+ await expect(page.getByRole('heading', {name: 'Activities (4)'})).toBeVisible();
+ await expect(details('Twenty')).toBeVisible();
+ await expect(details('Virtual false')).toBeVisible();
+ await expect(details('Gym climb')).toBeVisible();
+ await expect(details('Open road')).toBeVisible();
+ await expect(details('Road ride')).toHaveCount(0);
+ await expect(details('No distance')).toHaveCount(0);
+ await expect(details('Race run')).toHaveCount(0);
+ await expect(summaryValue(page, 'Total Distance')).toHaveText('115 km');
+
+ await min.fill('');
+ await max.fill('12');
+ await expect(page.getByRole('heading', {name: 'Activities (2)'})).toBeVisible();
+ await expect(details('Road ride')).toBeVisible();
+ await expect(details('Zero race')).toBeVisible();
+ await expect(details('Twenty')).toHaveCount(0);
+ await expect(details('Race run')).toHaveCount(0);
+
+ await min.fill('-1');
+ const distanceError = page.getByRole('status');
+ await expect(distanceError).toHaveText('Enter nonnegative distances with the minimum at or below the maximum.');
+ await expect(min).toHaveAttribute('aria-invalid', 'true');
+ await expect(max).toHaveAttribute('aria-invalid', 'true');
+ await expect(min).toHaveAttribute('aria-describedby', 'ride-distance-error');
+ await expect(max).toHaveAttribute('aria-describedby', 'ride-distance-error');
+ await expect(details('Zero race')).toHaveCount(0);
+ await expect(page.getByRole('heading', {name: 'Activities (0)'})).toBeVisible();
+ await expect(summaryValue(page, 'Total Rides')).toHaveText('0');
+
+ await min.fill('0');
+ await max.fill('');
+ await expect(distanceError).toHaveCount(0);
+ await expect(min).toHaveAttribute('aria-invalid', 'false');
+ await expect(page.getByRole('heading', {name: 'Activities (6)'})).toBeVisible();
+ await expect(details('Zero race')).toBeVisible();
+ await expect(details('No distance')).toHaveCount(0);
+ await expect(details('Race run')).toHaveCount(0);
+
+ await page.getByRole('button', {name: 'Clear filters'}).click();
+ await expect(page.getByRole('heading', {name: 'Activities (8)'})).toBeVisible();
+ await expect(setting).toHaveValue('');
+ await expect(min).toHaveValue('');
+ await expect(max).toHaveValue('');
+ await expect(races).not.toBeChecked();
+ await expect(page.getByRole('button', {name: 'Clear filters'})).toHaveCount(0);
+});
+
+test('returns to the first page when a ride distance filter changes', async ({page}) => {
+ const ride = {
+  started_at: FIXED_NOW.toISOString(), duration_seconds: 3600, source: 'strava', training_load: 10,
+  sport_type: 'Ride', distance_km: 30,
+ };
+ await stubApi(page, Array.from({length: 21}, (_, index) => ({
+  ...ride, id: 200 + index, name: `Loop ${index + 1}`,
+ })), []);
+ await page.goto(baseURL + '/activities');
+ const log = page.getByRole('region', {name: /^Activities \(/});
+ await log.getByRole('button', {name: 'Next'}).click();
+ await expect(log.getByText('Showing 21–21 of 21')).toBeVisible();
+ await page.getByRole('spinbutton', {name: 'Minimum distance (km)'}).fill('10');
+ await expect(log.getByText('Showing 1–20 of 21')).toBeVisible();
+ await expect(log.getByText('Page 1 of 2')).toBeVisible();
+});
+
+test('returns to the first page when ride setting, races, or maximum distance change', async ({page}) => {
+ const ride = {
+  started_at: FIXED_NOW.toISOString(), duration_seconds: 3600, source: 'strava', training_load: 10,
+  sport_type: 'Ride', distance_km: 30, is_indoor: true, is_race: true,
+ };
+ await stubApi(page, Array.from({length: 25}, (_, index) => ({
+  ...ride, id: 300 + index, name: `Loop ${index + 1}`,
+ })), []);
+ await page.goto(baseURL + '/activities');
+ const log = page.getByRole('region', {name: /^Activities \(/});
+ const firstPage = log.getByText('Showing 1–20 of 25');
+ await log.getByRole('button', {name: 'Next'}).click();
+ await expect(log.getByText('Showing 21–25 of 25')).toBeVisible();
+ await expect(log.getByText('Page 2 of 2')).toBeVisible();
+
+ await page.getByRole('combobox', {name: 'Ride setting'}).selectOption('indoor');
+ await expect(firstPage).toBeVisible();
+ await expect(log.getByText('Page 1 of 2')).toBeVisible();
+
+ await log.getByRole('button', {name: 'Next'}).click();
+ await expect(log.getByText('Page 2 of 2')).toBeVisible();
+ await page.getByRole('combobox', {name: 'Ride setting'}).selectOption('');
+ await expect(firstPage).toBeVisible();
+
+ await log.getByRole('button', {name: 'Next'}).click();
+ await expect(log.getByText('Page 2 of 2')).toBeVisible();
+ await page.getByRole('checkbox', {name: 'Races only'}).check();
+ await expect(firstPage).toBeVisible();
+
+ await log.getByRole('button', {name: 'Next'}).click();
+ await expect(log.getByText('Page 2 of 2')).toBeVisible();
+ await page.getByRole('spinbutton', {name: 'Maximum distance (km)'}).fill('40');
+ await expect(firstPage).toBeVisible();
+
+ await log.getByRole('button', {name: 'Next'}).click();
+ await expect(log.getByText('Page 2 of 2')).toBeVisible();
+ await page.getByRole('button', {name: 'Clear filters'}).click();
+ await expect(firstPage).toBeVisible();
+ await expect(page.getByRole('combobox', {name: 'Ride setting'})).toHaveValue('');
+ await expect(page.getByRole('checkbox', {name: 'Races only'})).not.toBeChecked();
+ await expect(page.getByRole('spinbutton', {name: 'Maximum distance (km)'})).toHaveValue('');
 });
 
 test('saves miles and pounds in the profile and shows converted distances in Activities @smoke', async ({page}) => {

@@ -1,0 +1,106 @@
+"""Build bounded chart series without persisting raw ride samples."""
+from math import ceil
+
+from .fit_import import FitImportError
+from .interval_analysis import (
+    IntervalAnalysisError, _Comparison, _sample_number, _timed_steps, read_fit_samples,
+    read_strava_samples,
+)
+
+from .ride_route import RideRoute, route_position
+
+METRICS = ('power', 'heart_rate', 'cadence', 'speed', 'elevation')
+MAX_BUCKETS = 600
+MAX_SAMPLES = 200_000
+MAX_ELAPSED = 7 * 24 * 3600
+
+
+def build_timeline(ride, workout, data=None):
+    comparison = None
+    interval_note = None
+    if workout:
+        try:
+            comparison = _Comparison(_timed_steps(workout))
+        except FitImportError as exc:
+            interval_note = str(exc)
+
+    samples = []
+    route = RideRoute()
+
+    def add(second, record):
+        if not 0 <= second <= MAX_ELAPSED:
+            return
+        if len(samples) >= MAX_SAMPLES:
+            raise IntervalAnalysisError('This recording has too many samples to display on one timeline.')
+        route.add(second, route_position(record, from_fit=data is not None), split_on_missing=data is None)
+        if data is not None:
+            speed = record.get('enhanced_speed')
+            elevation = record.get('enhanced_altitude')
+            record = {
+                **record, 'speed': speed if _sample_number(speed) else record.get('speed'),
+                'elevation': elevation if _sample_number(elevation) else record.get('altitude'),
+            }
+        values = tuple(_metric_value(metric, record.get(metric)) for metric in METRICS)
+        samples.append((second, values))
+        if comparison:
+            comparison.add(second, dict(zip(METRICS, values)))
+
+    if data is None:
+        read_strava_samples(ride, add, extra_metrics={
+            'speed': 'velocity_smooth', 'elevation': 'altitude', 'position': 'latlng',
+        })
+        elapsed = max(1, max((second for second, _ in samples), default=0))
+    else:
+        elapsed = min(read_fit_samples(ride, data, add), MAX_ELAPSED)
+    interval_seconds = max(1, ceil(elapsed / MAX_BUCKETS))
+    count = min(MAX_BUCKETS, max(1, ceil(elapsed / interval_seconds)))
+
+    series = {}
+    for index, metric in enumerate(METRICS):
+        accumulators = [[0, 0.0, None, None] for _ in range(count)]
+        for second, values in samples:
+            value = values[index]
+            if value is None:
+                continue
+            bucket = accumulators[min(count - 1, int(second // interval_seconds))]
+            bucket[0] += 1
+            bucket[1] += value
+            bucket[2] = min(value, bucket[2]) if bucket[2] is not None else value
+            bucket[3] = max(value, bucket[3]) if bucket[3] is not None else value
+
+        if any(bucket[0] for bucket in accumulators):
+            series[metric] = [
+                {'average': round(total / n, 2), 'low': round(low, 2), 'high': round(high, 2)}
+                if n else None
+                for n, total, low, high in accumulators
+            ]
+
+    route_segments = route.result()
+    if not series and not route_segments:
+        raise IntervalAnalysisError('This recording has no GPS or sensor samples to display.')
+
+    intervals = []
+    if comparison:
+        try:
+            intervals = comparison.results()
+        except IntervalAnalysisError as exc:
+            interval_note = str(exc)
+    return {
+        'elapsed_seconds': elapsed,
+        'bucket_seconds': interval_seconds,
+        'series': series,
+        'route': route_segments,
+        'intervals': intervals,
+        'interval_note': interval_note,
+        'workout_name': workout.name if workout else None,
+    }
+
+
+def _metric_value(metric, value):
+    if not _sample_number(value):
+        return None
+    if metric != 'elevation' and value < 0:
+        return None
+    if metric == 'heart_rate' and value == 0:
+        return None
+    return value

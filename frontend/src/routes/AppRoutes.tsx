@@ -7,6 +7,7 @@ import {defaultStructure} from '../components/workout/StructuredWorkoutEditor';
 import {DistanceUnitContext} from '../utils/distance';
 import Profile from '../pages/Profile';
 import Today from '../pages/Today';
+import RideAnalysis from '../pages/RideAnalysis';
 import Activities from '../pages/Activities';
 import Challenges from '../pages/Challenges';
 import PerformancePage from '../pages/Performance';
@@ -123,6 +124,8 @@ export default function AppRoutes({
    <Route path="/activities" element={
     <Activities activities={activities} workouts={workouts} onRideMatch={handleRideMatch} onActivitiesChange={loadDashboard} strava={strava} onConnectStrava={onConnectStrava} onSyncStrava={onSyncStrava} onDisconnectStrava={onDisconnectStrava} />
    } />
+
+   <Route path="/activities/:rideId" element={<RideAnalysis />} />
 
    <Route path="/calendar" element={
     <CalendarPage
