@@ -452,7 +452,7 @@ class RiderFtpTests(SignedInRiderTests):
         body = self.post_ftp(285).json()
         self.assertEqual((body['ftp'], body['strava_ftp']), (285, 200))
         self.athlete.refresh_from_db()
-        self.assertTrue(self.athlete.performance_data_confirmed)
+        self.assertFalse(self.athlete.performance_data_confirmed)   # the profile confirmation is untouched
         zones = zones_for(self.athlete)
         self.assertEqual((zones.ftp, zones.ftp_is_estimated), (285, None))
         week = self.athlete.training_weeks.get(week_start=WEEK)
@@ -474,6 +474,14 @@ class RiderFtpTests(SignedInRiderTests):
         self.assertIsNone(self.post_ftp(None).json()['ftp'])
         self.athlete.refresh_from_db()
         self.assertIsNone(zones_for(self.athlete).ftp)
+
+    def test_clearing_keeps_the_profile_confirmation(self):
+        self.athlete.performance_data_confirmed = True
+        self.athlete.save()
+        self.post_ftp(285)
+        self.post_ftp(None)
+        self.athlete.refresh_from_db()
+        self.assertTrue(self.athlete.performance_data_confirmed)
 
     def test_a_confirmed_profile_ftp_shows_without_strava_zones(self):
         self.athlete.training_zones, self.athlete.performance_data_confirmed = None, True

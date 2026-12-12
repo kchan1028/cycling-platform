@@ -115,7 +115,7 @@ export default function PlanInputs({data, busy, onSubmit, onCancel}: {
      placeholder={data.strava_ftp ? `Strava: ${data.strava_ftp} W` : 'Not set'} aria-invalid={ftpInvalid}/>
     {ftpInvalid
      ? <small role="alert" className="wk-warn">Enter whole watts from 1 to 2000, or leave it empty.</small>
-     : <small>Sets your power targets and is used instead of Strava’s. Leave it empty to use Strava’s.</small>}
+     : <small>Sets your power targets, used instead of Strava’s. Leave it empty to use Strava’s or your confirmed Profile FTP.</small>}
    </label>
 
    <label className="wk-field">Did a 20-minute test? Average power in watts

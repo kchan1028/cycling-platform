@@ -146,15 +146,14 @@ def generate_training_week(request):
             athlete.a_race_date = race_date
             athlete.save(update_fields=['a_race_date'])
         if asked_ftp:
-            # The rider's FTP (confirmed, so power targets use it), or None to
-            # go back to Strava's (or to no FTP without Strava zones).
+            # The rider's FTP for the plan, or None to go back to Strava's. The
+            # profile's FTP-and-weight confirmation is the rider's own and stays.
             if ftp is None:
-                # The profile FTP no longer counts as current either.
-                athlete.ftp_from_rider = athlete.performance_data_confirmed = False
-                athlete.save(update_fields=['ftp_from_rider', 'performance_data_confirmed'])
+                athlete.ftp_from_rider = False
+                athlete.save(update_fields=['ftp_from_rider'])
             else:
-                athlete.ftp, athlete.ftp_from_rider, athlete.performance_data_confirmed = ftp, True, True
-                athlete.save(update_fields=['ftp', 'ftp_from_rider', 'performance_data_confirmed'])
+                athlete.ftp, athlete.ftp_from_rider = ftp, True
+                athlete.save(update_fields=['ftp', 'ftp_from_rider'])
         generate(athlete, start, prefs)
         # Built under the lock, so the plan and the race date it used match.
         return _response(athlete, start)
