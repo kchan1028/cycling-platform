@@ -351,3 +351,58 @@ test('Today adds rides on the same day, keeps a zero distance, and drops a ride 
  await expect(weekly.getByText('Evening spin')).toHaveCount(0);
  await expect(weekly.getByText('Morning spin')).toHaveCount(0);
 });
+
+test('Today counts a virtual ride and leaves a swim out of the week', async ({page}) => {
+ await page.clock.setFixedTime(FIXED_NOW);
+ const trainer = {...ride(71, 'Trainer hills', 10, 3600), sport_type: 'VirtualRide', started_at: '2026-12-09T18:00:00Z'};
+ const commute = {...ride(72, 'Commute', null, 1800), started_at: '2026-12-08T17:00:00Z'};
+ const swim = {...ride(73, 'Pool swim', 8, 2400), sport_type: 'Swim', started_at: '2026-12-09T19:00:00Z'};
+ await stubApi(page, [swim, commute, trainer], 'km');
+
+ await page.goto(baseURL + '/today');
+ const weekly = page.getByRole('region', {name: 'This week’s rides'});
+ await expect(stat(weekly, 'Rides')).toHaveText('2');
+ await expect(stat(weekly, 'Ride time')).toHaveText('1h 30m');
+ await expect(stat(weekly, 'Distance')).toHaveText('10 km');
+ const days = weekly.getByRole('list', {name: 'Ride time by day'}).getByRole('listitem');
+ await expect(days.nth(1)).toContainText('Tuesday, December 8 · 30 min');
+ await expect(days.nth(2)).toContainText('Wednesday, December 9 · 1h');
+ expect(await days.evaluateAll(items => items.map(item =>
+  (item.querySelector('.weekly-rides-bar') as HTMLElement).style.height,
+ ))).toEqual(['0%', '50%', '100%', '0%', '0%', '0%', '0%']);
+ await expect(weekly.getByText('Trainer hills', {exact: true})).toBeVisible();
+ await expect(weekly.getByText(/Dec 9\s*·\s*1h/)).toBeVisible();
+ await expect(weekly.getByRole('link', {name: 'Review ride'})).toHaveAttribute('href', '/activities/71');
+ await expect(weekly.getByText('Pool swim')).toHaveCount(0);
+
+ const recent = page.locator('article', {has: page.getByRole('heading', {name: 'Synced Activities (3)'})});
+ await expect(recent.getByRole('link', {name: 'Trainer hills'})).toHaveAttribute('href', '/activities/71');
+ await expect(recent.getByRole('link', {name: 'Commute'})).toHaveAttribute('href', '/activities/72');
+ await expect(recent.getByRole('link', {name: 'Pool swim'})).toHaveCount(0);
+ await expect(recent.getByText('Pool swim', {exact: true})).toBeVisible();
+});
+
+test('Today offers an import when every activity is another sport', async ({page}) => {
+ await page.clock.setFixedTime(FIXED_NOW);
+ const swim = {...ride(81, 'Pool swim', 3, 2400), sport_type: 'Swim', started_at: '2026-12-09T18:00:00Z'};
+ await stubApi(page, [swim], 'km');
+
+ await page.goto(baseURL + '/today');
+ const weekly = page.getByRole('region', {name: 'This week’s rides'});
+ await expect(stat(weekly, 'Rides')).toHaveText('0');
+ await expect(stat(weekly, 'Ride time')).toHaveText('0 min');
+ await expect(stat(weekly, 'Distance')).toHaveText('0 km');
+ await expect(weekly.getByText('No rides recorded this week.')).toBeVisible();
+ await expect(weekly.getByRole('heading', {name: 'Latest ride'})).toHaveCount(0);
+ await expect(weekly.getByText('Pool swim')).toHaveCount(0);
+ await expect(weekly.getByText('Sync Strava or import a FIT recording to see your rides here.')).toBeVisible();
+ await expect(weekly.getByRole('link', {name: 'Open Activities'})).toHaveAttribute('href', '/activities');
+ await expect(weekly.getByRole('link', {name: 'Review ride'})).toHaveCount(0);
+
+ const recent = page.locator('article', {has: page.getByRole('heading', {name: 'Synced Activities (1)'})});
+ await expect(recent.getByRole('link', {name: 'Pool swim'})).toHaveCount(0);
+ await expect(recent.getByText('Pool swim', {exact: true})).toBeVisible();
+ const readiness = page.locator('section.today-readiness');
+ await expect(readiness.getByText('76/100')).toBeVisible();
+ await expect(readiness.getByText('250 W')).toBeVisible();
+});
