@@ -1,24 +1,38 @@
 """Best continuous efforts from timestamped cycling records. Only winners are retained."""
-from bisect import bisect_right
+from bisect import bisect_left, bisect_right
 from math import isfinite
 
 DURATIONS = (1, 5, 15, 30, 60, 180, 300, 600, 1200, 1800, 3600, 7200)
 MAX_SAMPLE_GAP = 5
 MAX_POINTS = 200_000
 METRICS = ('power', 'cadence', 'distance')
+# Stored for a ride the provider no longer has: it leaves the queue but was never analyzed.
+UNAVAILABLE = {'unavailable': True}
+
+
+def has_efforts(cached):
+    return any(cached.get(metric) for metric in METRICS) if cached else False
 
 
 def _number(value):
     return type(value) in (int, float) and isfinite(value) and value >= 0
 
 
-def calculate_efforts(samples):
+def calculate_efforts(samples, pauses=()):
     """Samples contain elapsed seconds, power (W), cadence (rpm), and distance (m).
 
     Rates are held through the next timestamp. Distance is interpolated between
     cumulative readings. Missing metrics, distance resets, and recording gaps
-    split the affected series. A winner must cover the entire requested duration.
+    split the affected series. A timer pause (elapsed seconds) splits every
+    series at the interval it falls in, without discarding any reading. A
+    winner must cover the entire requested duration.
     """
+    pauses = sorted(pauses)
+
+    def paused(start, end):
+        index = bisect_left(pauses, start)
+        return index < len(pauses) and pauses[index] < end
+
     results = {}
     for index, metric in enumerate(METRICS, start=1):
         best = {}
@@ -26,7 +40,7 @@ def calculate_efforts(samples):
         for left, right in zip(samples, samples[1:]):
             start, end = left[0], right[0]
             value = left[index]
-            valid = 0 < end - start <= MAX_SAMPLE_GAP and _number(value)
+            valid = 0 < end - start <= MAX_SAMPLE_GAP and _number(value) and not paused(start, end)
             if metric == 'distance':
                 valid = valid and _number(right[index]) and right[index] >= value
             if not valid or times and start != times[-1]:

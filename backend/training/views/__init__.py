@@ -25,7 +25,7 @@ from training.serializers import (
 from training.serializers.events import EventSerializer
 from training.services import garmin as garmin_service
 from training.services import wahoo as wahoo_service
-from training.services.best_efforts import strava_efforts
+from training.services.best_efforts import UNAVAILABLE, has_efforts, strava_efforts
 from training.services.coaching.types import RIDE_SPORTS
 from training.services.events import matched_announcements_for
 from training.services.fit_import import ConsentRequired, FitImportError, import_activity
@@ -100,7 +100,7 @@ class ActivityViewSet(OwnedViewSet):
         if ride.sport_type not in RIDE_SPORTS | {'EBikeRide'} or ride.source != 'strava' or not ride.strava_id:
             raise ValidationError({'detail': 'Choose an imported Strava cycling activity.'})
         if ride.best_efforts is not None:
-            return Response({'has_efforts': bool(ride.best_efforts)})
+            return Response({'has_efforts': has_efforts(ride.best_efforts)})
 
         try:
             streams = get_activity_streams(ride.athlete, ride.strava_id, keys='time,watts,cadence,distance,moving')
@@ -108,7 +108,7 @@ class ActivityViewSet(OwnedViewSet):
         except StravaStreamError as exc:
             if not exc.unavailable:
                 return Response({'detail': str(exc)}, status=exc.status_code)
-            efforts = {}
+            efforts = UNAVAILABLE
         except ValueError:
             # A ride without a usable time stream cannot produce continuous efforts.
             efforts = {}
@@ -125,7 +125,7 @@ class ActivityViewSet(OwnedViewSet):
                 if cached is None:
                     raise NotFound('This ride has been removed.')
                 efforts = cached
-        return Response({'has_efforts': bool(efforts)})
+        return Response({'has_efforts': has_efforts(efforts)})
 
     @action(detail=True, methods=['put'], url_path='workout-match')
     @transaction.atomic

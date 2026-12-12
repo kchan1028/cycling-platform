@@ -133,17 +133,12 @@ def import_activity(athlete, data, filename, force=False):
     efforts = None
     elapsed = _number(first.get('total_elapsed_time'))
     if first.get('sport') == 'cycling' and elapsed and len(records) < MAX_POINTS:
-        points = {}
-        for timestamp, *metrics in records:
-            points.setdefault(timestamp, metrics)
-        for timestamp in pauses:
-            points[timestamp] = (None, None, None)  # A gap in every metric splits the effort.
         samples = []
-        for timestamp in sorted(points):
+        for timestamp, *metrics in records:
             second = (timestamp - started_at).total_seconds()
-            if 0 <= second <= elapsed:
-                samples.append((second, *points[timestamp]))
-        efforts = calculate_efforts(samples)
+            if 0 <= second <= elapsed and (not samples or second > samples[-1][0]):
+                samples.append((second, *metrics))
+        efforts = calculate_efforts(samples, [(timestamp - started_at).total_seconds() for timestamp in pauses])
 
     # The athlete row lock serializes concurrent uploads, so the same file sent
     # twice at once can't pass the duplicate check in both requests.

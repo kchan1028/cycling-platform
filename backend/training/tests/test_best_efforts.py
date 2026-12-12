@@ -75,7 +75,7 @@ class BestEffortApiTests(TestCase):
     def test_unavailable_rides_advance_the_queue_without_refetching(self, streams):
         older = Activity.objects.create(athlete=self.athlete, started_at=START - timedelta(minutes=30),
                                         duration_seconds=600, strava_id=11, source='strava')
-        for failed_stream in (StravaStreamError('Ride was removed', 422, unavailable=True), {}):
+        for failed_stream, analyzed in ((StravaStreamError('Ride was removed', 422, unavailable=True), 0), ({}, 1)):
             with self.subTest(failed_stream=failed_stream):
                 Activity.objects.filter(pk=self.ride.pk).update(best_efforts=None)
                 streams.reset_mock()
@@ -88,7 +88,9 @@ class BestEffortApiTests(TestCase):
                 self.assertEqual(self.client.post(self.url).json(), {'has_efforts': False})
                 self.assertEqual(self.client.post(self.url).json(), {'has_efforts': False})
                 streams.assert_called_once()
-                self.assertEqual(self.compare()['first']['efforts']['next_ride_ids'], [older.pk])
+                efforts = self.compare()['first']['efforts']
+                self.assertEqual(efforts['next_ride_ids'], [older.pk])
+                self.assertEqual(efforts['analyzed'], analyzed)  # A removed ride was never analyzed.
 
     @patch('training.views.get_activity_streams', side_effect=StravaStreamError('No access', 422))
     def test_lost_strava_access_keeps_the_ride_pending(self, _):
@@ -107,6 +109,13 @@ class BestEffortApiTests(TestCase):
         efforts = self.athlete.activities.get().best_efforts
         self.assertEqual(efforts['power']['15']['value'], 300)
         self.assertNotIn('30', efforts['power'])
+
+    def test_a_pause_on_a_reading_keeps_that_reading_as_the_effort_end(self):
+        rows = [(second, 200, 90, second * 10) for second in range(0, 16)] + [(18, 200, 90, 160), (19, 200, 90, 170)]
+        result = calculate_efforts(rows, pauses=[15])
+        self.assertEqual(result['distance']['15'], {'value': 150, 'offset_seconds': 0})
+        self.assertEqual(result['power']['15']['value'], 200)
+        self.assertNotIn('30', result['power'])
 
     @patch('training.views.get_activity_streams', side_effect=StravaStreamError('Slow down', 429))
     def test_provider_rate_limit_keeps_the_ride_pending(self, _):
