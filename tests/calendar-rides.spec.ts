@@ -1,3 +1,5 @@
+// @covers frontend/src/components/RideRouteMap.tsx
+// @covers frontend/src/components/rideRouteMap.css
 // @covers frontend/src/pages/RideAnalysis.tsx
 // @covers frontend/src/pages/rideAnalysis.css
 // @covers frontend/src/components/RideTimeline.tsx
@@ -2405,4 +2407,35 @@ test('shows the ride in miles with coach notes and leaves a distance step unzoom
  await expect(scrubber).toHaveAttribute('min', '10');
  await expect(scrubber).toHaveAttribute('max', '40');
  await expect(intervals.getByText('240 W', {exact: true})).toBeVisible();
+});
+
+test('shows a GPS-only route and loads street tiles on request on mobile', async ({page}) => {
+ const ride = {id: 971, name: 'Redwood loop', source: 'strava', started_at: FIXED_NOW.toISOString(),
+  duration_seconds: 3000, distance_km: 33, training_load: 60};
+ await stubApi(page, [ride], []);
+ await page.route('http://localhost:8000/api/activities/971/', route => route.fulfill({json: ride}));
+ await page.route('http://localhost:8000/api/activities/971/timeline/', route => route.fulfill({json: {
+  elapsed_seconds: 3200, bucket_seconds: 6, series: {}, intervals: [], interval_note: null, workout_name: null,
+  route: [[[37.7285, -122.139], [37.7298, -122.144], [37.734, -122.146], [37.741, -122.155]]],
+ }}));
+ let tiles = 0;
+ await page.route('https://tile.openstreetmap.org/**', route => {
+  tiles += 1;
+  return route.abort();
+ });
+ await page.setViewportSize({width: 320, height: 800});
+ await page.goto(baseURL + '/activities/971');
+ const routeMap = page.getByRole('region', {name: 'Route map', exact: true});
+ await expect(routeMap.getByRole('region', {name: 'Interactive ride route'})).toBeVisible();
+ await expect(routeMap.locator('canvas')).toBeVisible();
+ await expect(routeMap.getByText('Start', {exact: true})).toBeVisible();
+ await expect(routeMap.getByText('Finish', {exact: true})).toBeVisible();
+ expect(tiles).toBe(0);
+ await routeMap.getByRole('button', {name: 'Fit route'}).click();
+ await routeMap.getByRole('button', {name: 'Street map'}).click();
+ await expect.poll(() => tiles).toBeGreaterThan(0);
+ await expect(routeMap.getByText('Some street tiles are unavailable.', {exact: false})).toBeVisible();
+ await expect(routeMap.getByRole('link', {name: 'OpenStreetMap'})).toBeVisible();
+ await expect(page.getByText('No sensor samples were recorded for the timeline.')).toBeVisible();
+ expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(320);
 });
