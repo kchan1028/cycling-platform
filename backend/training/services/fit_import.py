@@ -31,9 +31,11 @@ class ConsentRequired(FitImportError):
 FILE_ID_MESG = 0
 SESSION_MESG = 18
 RECORD_MESG = 20
+EVENT_MESG = 21
+TIMER_STOPS = {'stop', 'stop_all', 'stop_disable', 'stop_disable_all'}
 
 
-def _decode(data, record_listener=None):
+def _decode(data, record_listener=None, event_listener=None):
     """Decodes only what the import needs: the first file ID, the first session
     and the first cycling session (at most three messages). The SDK stores
     every message it reads, so everything is dropped as it arrives and a large
@@ -53,6 +55,8 @@ def _decode(data, record_listener=None):
             sessions.append(message)
         elif mesg_num == RECORD_MESG and record_listener is not None:
             record_listener(message)
+        elif mesg_num == EVENT_MESG and event_listener is not None:
+            event_listener(message)
         for stored in decoder._messages.values():
             stored.clear()
 
@@ -60,9 +64,9 @@ def _decode(data, record_listener=None):
     return kept, errors
 
 
-def _summary(data, record_listener=None):
+def _summary(data, record_listener=None, event_listener=None):
     try:
-        messages, errors = _decode(data, record_listener=record_listener)
+        messages, errors = _decode(data, record_listener=record_listener, event_listener=event_listener)
     except Exception:
         raise FitImportError('That file couldn’t be read as a FIT file.')
     if errors:
@@ -104,7 +108,15 @@ def import_activity(athlete, data, filename, force=False):
         if timestamp is not None and len(records) < MAX_POINTS:
             records.append((timestamp, record.get('power'), record.get('cadence'), record.get('distance')))
 
-    sessions = _summary(data, record_listener=collect)
+    pauses = []
+
+    def pause(event):
+        # The rider stopped the timer: no effort may continue through this moment.
+        timestamp = event.get('timestamp')
+        if event.get('event') == 'timer' and event.get('event_type') in TIMER_STOPS and timestamp is not None:
+            pauses.append(timestamp)
+
+    sessions = _summary(data, record_listener=collect, event_listener=pause)
     # A multisport file has one session per leg. Only the cycling leg is
     # imported (or the first leg if none is cycling), so its power, time and
     # distance always describe the same effort.
@@ -121,11 +133,16 @@ def import_activity(athlete, data, filename, force=False):
     efforts = None
     elapsed = _number(first.get('total_elapsed_time'))
     if first.get('sport') == 'cycling' and elapsed and len(records) < MAX_POINTS:
-        samples = []
+        points = {}
         for timestamp, *metrics in records:
+            points.setdefault(timestamp, metrics)
+        for timestamp in pauses:
+            points[timestamp] = (None, None, None)  # A gap in every metric splits the effort.
+        samples = []
+        for timestamp in sorted(points):
             second = (timestamp - started_at).total_seconds()
-            if 0 <= second <= elapsed and (not samples or second > samples[-1][0]):
-                samples.append((second, *metrics))
+            if 0 <= second <= elapsed:
+                samples.append((second, *points[timestamp]))
         efforts = calculate_efforts(samples)
 
     # The athlete row lock serializes concurrent uploads, so the same file sent

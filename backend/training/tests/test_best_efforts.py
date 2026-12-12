@@ -90,6 +90,24 @@ class BestEffortApiTests(TestCase):
                 streams.assert_called_once()
                 self.assertEqual(self.compare()['first']['efforts']['next_ride_ids'], [older.pk])
 
+    @patch('training.views.get_activity_streams', side_effect=StravaStreamError('No access', 422))
+    def test_lost_strava_access_keeps_the_ride_pending(self, _):
+        self.assertEqual(self.client.post(self.url).status_code, 422)
+        self.ride.refresh_from_db()
+        self.assertIsNone(self.ride.best_efforts)
+        self.assertEqual(self.compare()['first']['efforts']['next_ride_ids'], [self.ride.pk])
+
+    def test_fit_efforts_do_not_continue_through_a_timer_pause(self):
+        # A 3 s stop is short enough to look continuous from the record timestamps alone.
+        seconds = [*range(0, 11), *range(13, 31)]
+        data = recording(*[(second, {'power': 300, 'cadence': 90}) for second in seconds], timer_stops=(10,))
+        self.ride.delete()
+        result = self.client.post('/api/fit/upload/', {'file': SimpleUploadedFile('paused.fit', data)})
+        self.assertEqual(result.status_code, 201, result.content)
+        efforts = self.athlete.activities.get().best_efforts
+        self.assertEqual(efforts['power']['15']['value'], 300)
+        self.assertNotIn('30', efforts['power'])
+
     @patch('training.views.get_activity_streams', side_effect=StravaStreamError('Slow down', 429))
     def test_provider_rate_limit_keeps_the_ride_pending(self, _):
         self.assertEqual(self.client.post(self.url).status_code, 429)

@@ -107,7 +107,8 @@ def get_activity_streams(athlete, strava_id, keys='time,watts,heartrate,cadence'
         if response.status_code in (401, 403, 404):
             raise StravaStreamError(
                 'Strava could not share this ride. Check your connection or use its FIT file.', 422,
-                unavailable=response.status_code in (403, 404),
+                # Only a missing ride is final. Lost access can be fixed by reconnecting.
+                unavailable=response.status_code == 404,
             )
         if response.status_code == 429:
             raise StravaStreamError('Strava is limiting requests. Try again later or use the FIT file.', 429)
