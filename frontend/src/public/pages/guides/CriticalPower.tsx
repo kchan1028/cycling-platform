@@ -179,7 +179,7 @@ export default function CriticalPower() {
      settings, so the same ride can show different W′ balance lines in different apps.
     </li>
     <li>
-     <strong>CP and W′ are measured fresh.</strong> After hours of riding both can fall, by different amounts for different riders. The <Link
+     <strong>CP and W′ are measured fresh.</strong> After hard work, critical power can fall, by different amounts for different riders. The <Link
      to="/guides/cycling-durability/">durability guide</Link> covers how much power holds up late in a long ride.
     </li>
    </ul>
