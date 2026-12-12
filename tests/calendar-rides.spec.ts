@@ -27,6 +27,8 @@
 // @covers backend/training/services/strava.py
 // @covers frontend/src/pages/Activities.tsx
 // @covers frontend/src/pages/Today.tsx
+// @covers frontend/src/components/WeeklyRideSummary.tsx
+// @covers frontend/src/hooks/useDashboard.ts
 // @covers frontend/src/hooks/useWorkouts.ts
 // @covers frontend/src/components/rideDetails.css
 // @covers frontend/src/components/RideDetailModal.tsx
@@ -1536,6 +1538,50 @@ test('Today keeps Wahoo for sending workouts, and Activities offers ride import'
  await expect(page.getByRole('heading', {name: /Synced Activities/})).toHaveCount(0);
  await expect(page.getByRole('button', {name: 'Import Wahoo rides'})).toHaveCount(0);
  await expect(page.getByRole('button', {name: 'Connect Wahoo'})).toBeVisible();
+});
+
+test('Today keeps the Wahoo disconnect notice in Connections while this week’s rides refresh @smoke', async ({page}) => {
+ const connections = page.getByRole('article').filter({has: page.getByRole('heading', {name: 'Connect your training data'})});
+ const weekly = page.getByRole('region', {name: 'This week’s rides'});
+ await stubApi(page, [], []);
+ let connected = true;
+ await page.route('http://localhost:8000/api/wahoo/status/', route =>
+  route.fulfill({json: {configured: true, connected}}));
+ await page.route('http://localhost:8000/api/wahoo/disconnect/', async route => {
+  expect(route.request().method()).toBe('POST');
+  expect(route.request().headers()['x-csrftoken']).toBe('test');
+  connected = false;
+  await route.fulfill({json: {status: 'disconnected'}});
+ });
+ // Disconnect reloads the week. Hold that reload so both status messages are on screen.
+ let holdRefresh = false;
+ let releaseRefresh = () => {};
+ const refreshHeld = new Promise<void>(resolve => { releaseRefresh = resolve; });
+ await page.route('http://localhost:8000/api/activities/', async route => {
+  if (holdRefresh) await refreshHeld;
+  await route.fulfill({json: []});
+ });
+
+ await page.clock.setFixedTime(FIXED_NOW);
+ await page.goto(baseURL + '/today');
+ await expect(weekly.getByRole('status')).toHaveCount(0);
+ await expect(page.getByRole('button', {name: 'Disconnect Wahoo'})).toBeEnabled();
+ await expect(page.getByText('Wahoo is connected. Open a workout in your calendar and choose Send to Wahoo.')).toBeVisible();
+
+ holdRefresh = true;
+ try {
+  expect(await answerConfirm(page, () => page.getByRole('button', {name: 'Disconnect Wahoo'}).click(), true)).toBe(WAHOO_DISCONNECT_CONFIRM);
+  await expect(connections.getByRole('status')).toHaveText('Wahoo disconnected.');
+  await expect(weekly.getByRole('status')).toHaveText('Loading rides…');
+  await expect(page.getByRole('status')).toHaveCount(2);
+  await expect(page.getByRole('button', {name: 'Connect Wahoo'})).toBeVisible();
+  await expect(page.getByText('Wahoo is connected. Open a workout in your calendar and choose Send to Wahoo.')).toHaveCount(0);
+ } finally {
+  releaseRefresh();
+ }
+ await expect(weekly.getByRole('status')).toHaveCount(0);
+ await expect(connections.getByRole('status')).toHaveText('Wahoo disconnected.');
+ expect(connected).toBe(false);
 });
 
 test('a later Strava sync keeps the Wahoo ride and its workout link', async ({page}) => {
