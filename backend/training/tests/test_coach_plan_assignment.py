@@ -124,6 +124,10 @@ class PlanAssignmentTests(TestCase):
         with patch('training.views.coach_plans.plan_workout_fields', side_effect=edited_meanwhile):
             self.assertEqual(self.post('', preview_token=token).status_code, 409)
         token = self.post('preview/').json()['preview_token']
+        twin = WorkoutTemplateGroup.objects.create(key='twin-week', name='Twin', created_by=self.coach)
+        for item in self.plan.items.all():
+            item.pk = None; item.group = twin; item.save()
+        self.assertEqual(self.post('', preview_token=token, group_key='twin-week').status_code, 409)   # same workouts, other plan
         self.assertFalse(Workout.objects.exists())
         self.assertEqual(self.post('', preview_token=token).status_code, 201)
 
