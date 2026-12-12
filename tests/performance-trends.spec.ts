@@ -318,6 +318,81 @@ test('picks months, separates a shared year, and explains the busiest-period sho
  expect(extremeQueries.at(-1)?.get('scale')).toBe('month');
 });
 
+test('places each month beside its year, and hides the year name on a whole-year period @smoke', async ({page}) => {
+ await stubApi(page);
+ await page.route(COMPARE, route => route.fulfill({json: {first: stats(), second: stats()}}));
+ await page.route(EXTREMES, route => route.fulfill({json: {periods: null}}));
+ await openTrends(page);
+ const preset = page.getByRole('group', {name: 'Comparison preset'}).getByRole('button', {name: 'Pick periods'});
+ const rideType = page.getByLabel('Ride type');
+ const presetBox = (await preset.boundingBox())!;
+ const rideTypeBox = (await rideType.boundingBox())!;
+ expect(presetBox.height).toBeGreaterThanOrEqual(42);
+ expect(Math.abs((presetBox.y + presetBox.height) - (rideTypeBox.y + rideTypeBox.height))).toBeLessThanOrEqual(1);
+
+ await preset.click();
+ const firstPeriod = page.getByRole('group', {name: 'First period'});
+ const secondPeriod = page.getByRole('group', {name: 'Second period'});
+ const periodLength = page.getByLabel('Period length');
+ const firstMonth = firstPeriod.getByLabel('Month');
+ const firstYear = firstPeriod.getByLabel('Year');
+ const secondMonth = secondPeriod.getByLabel('Month');
+ const secondYear = secondPeriod.getByLabel('Year');
+ const yearName = await firstPeriod.getByText('Year', {exact: true}).boundingBox();
+ expect(yearName!.width).toBeGreaterThan(10);
+ expect(yearName!.height).toBeGreaterThan(8);
+
+ const desktop = await Promise.all([
+  periodLength.boundingBox(), firstMonth.boundingBox(), firstYear.boundingBox(),
+  secondMonth.boundingBox(), secondYear.boundingBox(),
+ ]);
+ expect(Math.abs(desktop[1]!.y - desktop[2]!.y)).toBeLessThanOrEqual(1);
+ expect(Math.abs(desktop[3]!.y - desktop[4]!.y)).toBeLessThanOrEqual(1);
+ expect(desktop[1]!.width).toBeGreaterThan(desktop[2]!.width);
+ expect(desktop[3]!.width).toBeGreaterThan(desktop[4]!.width);
+ expect(Math.abs(desktop[1]!.y - desktop[3]!.y)).toBeLessThanOrEqual(1);
+ expect(Math.abs(desktop[0]!.y - desktop[1]!.y)).toBeLessThanOrEqual(1);
+ expect(desktop[1]!.x + desktop[1]!.width).toBeLessThanOrEqual(desktop[2]!.x);
+ expect(desktop[3]!.x + desktop[3]!.width).toBeLessThanOrEqual(desktop[4]!.x);
+
+ const shortcut = page.getByRole('button', {name: 'Busiest vs. quietest'});
+ const shortcutBox = (await shortcut.boundingBox())!;
+ expect(shortcutBox.y).toBeGreaterThan(desktop[1]!.y + desktop[1]!.height);
+ expect(shortcutBox.x).toBeLessThanOrEqual(desktop[1]!.x + 1);
+
+ const viewport = page.viewportSize()!;
+ await page.setViewportSize({width: 320, height: 800});
+ const mobile = await Promise.all([
+  periodLength.boundingBox(), firstMonth.boundingBox(), firstYear.boundingBox(),
+  secondMonth.boundingBox(), secondYear.boundingBox(), shortcut.boundingBox(),
+ ]);
+ expect(mobile[0]!.y + mobile[0]!.height).toBeLessThan(mobile[1]!.y);
+ expect(mobile[1]!.y + mobile[1]!.height).toBeLessThan(mobile[2]!.y);
+ expect(mobile[3]!.y + mobile[3]!.height).toBeLessThan(mobile[4]!.y);
+ expect(Math.abs(mobile[1]!.y - mobile[3]!.y)).toBeLessThanOrEqual(1);
+ expect(mobile[5]!.y).toBeGreaterThan(mobile[2]!.y + mobile[2]!.height);
+ expect(mobile[5]!.y).toBeGreaterThan(mobile[4]!.y + mobile[4]!.height);
+ const panel = (await page.locator('.comparison-custom').boundingBox())!;
+ const toolbar = (await page.locator('.comparison-toolbar').boundingBox())!;
+ expect(panel.x).toBeGreaterThanOrEqual(0);
+ expect(toolbar.x).toBeGreaterThanOrEqual(0);
+ expect(panel.x + panel.width).toBeLessThanOrEqual(320);
+ expect(toolbar.x + toolbar.width).toBeLessThanOrEqual(320);
+ for (const box of mobile) {
+  expect(box!.x).toBeGreaterThanOrEqual(0);
+  expect(box!.x + box!.width).toBeLessThanOrEqual(320);
+ }
+ await page.setViewportSize(viewport);
+
+ await periodLength.selectOption('year');
+ await expect(firstPeriod.getByLabel('Month')).toHaveCount(0);
+ const clipped = (await firstPeriod.getByText('Year', {exact: true}).boundingBox())!;
+ expect(clipped.width).toBeLessThanOrEqual(1);
+ expect(clipped.height).toBeLessThanOrEqual(1);
+ await expect(firstYear).toBeVisible();
+ await expect(secondYear).toBeVisible();
+});
+
 test('compares heart rate, power and cadence with coverage and selectable trend details @smoke', async ({page}) => {
  await stubApi(page);
  const sensor = (average: number | null, rides: number) => ({average, rides, buckets: [{average, rides}]});
