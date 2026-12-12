@@ -85,13 +85,13 @@ export default function DailyCheckIn() {
      setHistory(latest.check_ins);
      setVersion(saved?.updated_at ?? null);
      setLoaded(toDraft(saved));
-     if (JSON.stringify(draft) !== JSON.stringify(loaded)) {
-      // Entries the rider typed are kept for the new day; values only loaded from yesterday are not.
-      setMessage(`It's now ${latest.today}. Your entries are kept for today${saved ? ` (already saved: ${describe(saved)})` : ''}; save to log them.`);
-     } else {
-      setDraft(toDraft(saved));
-      setMessage(`It's now ${latest.today}. The form is ready for today's check-in.`);
-     }
+     // The new day starts from what's saved for it; only fields the rider changed carry over.
+     const edited = (Object.keys(draft) as (keyof Draft)[]).filter(field => draft[field] !== loaded[field]);
+     const fresh = toDraft(saved);
+     setDraft(edited.reduce((next, field) => ({...next, [field]: draft[field]}), fresh));
+     setMessage(edited.length
+      ? `It's now ${latest.today}. The fields you changed are kept for today${saved ? ` (already saved: ${describe(saved)})` : ''}; save to log them.`
+      : `It's now ${latest.today}. The form is ready for today's check-in.`);
      return;
     }
     const saved = latest.check_ins.find(entry => entry.date === today);
