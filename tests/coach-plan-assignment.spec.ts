@@ -60,9 +60,10 @@ function freePort(): Promise<number> {
 }
 
 function djangoPython(): string {
- const python = path.join('/tmp', 'cycling-ai-e2e-venv', 'bin', 'python');
+ const venv = path.join('/tmp', 'cycling-ai-e2e-venv');
+ const python = path.join(venv, 'bin', 'python');
  if (!existsSync(python)) {
-  const created = spawnSync('python3', ['-m', 'venv', path.dirname(python)], {encoding: 'utf8'});
+  const created = spawnSync('python3', ['-m', 'venv', venv], {encoding: 'utf8'});
   if (created.status !== 0) throw new Error(created.stderr || 'Could not create a Python environment for the API.');
  }
  const imported = spawnSync(python, ['-c', 'import django'], {encoding: 'utf8'});
