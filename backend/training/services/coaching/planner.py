@@ -469,13 +469,16 @@ def build_plan(state, prefs=None, fixed=None, fixed_hard=None, fixed_titles=None
     # and no generated hard session the day before or after.
     race_days = state.facts.get('race_days', {})
     race_weekdays = {weekday for weekday in race_days if 0 <= weekday <= 6}
-    for weekday in sorted(race_weekdays):
-        fixed.setdefault(weekday, 0)
+    # A race day the rider already filled with their own workout keeps it as it is (that
+    # workout counts as itself); otherwise the race is added as the day's hard session.
+    race_only = {weekday for weekday in race_weekdays if weekday not in fixed}
+    for weekday in sorted(race_only):
+        fixed[weekday] = 0
         fixed_hard.append(weekday)
         fixed_titles.setdefault(weekday, race_days[weekday])
     hard_count = len(fixed_hard)   # one entry per hard session, so two on a day count twice
-    # A race the day before or after the week (-1, 7) only keeps hard sessions off the edge days.
-    fixed_hard = set(fixed_hard) | (set(race_days) - race_weekdays)
+    # Every race day, and a race the day before or after the week (-1, 7), keeps hard sessions off the days beside it.
+    fixed_hard = set(fixed_hard) | set(race_days)
     ctx = targets_context(state)
     objective, reason = choose_objective(state, prefs.get('focus'))
     label = OBJECTIVES[objective][0]
@@ -546,8 +549,8 @@ def build_plan(state, prefs=None, fixed=None, fixed_hard=None, fixed_titles=None
     # though only the generated sessions are saved.
     # One per ride (two on a day stay two), with each ride's own title and hardness.
     # Race days count as hard efforts in the week's checks and notes, whoever lists the rider's own rides.
-    races = [{'day': d, 'minutes': 0, 'hard': True, 'title': race_days[d]} for d in sorted(race_weekdays)]
-    rides = [r for r in own_rides if r['day'] not in race_weekdays] + races if own_rides is not None else [
+    races = [{'day': d, 'minutes': 0, 'hard': True, 'title': race_days[d]} for d in sorted(race_only)]
+    rides = own_rides + races if own_rides is not None else [
         {'day': d, 'minutes': m, 'hard': d in fixed_hard, 'title': (fixed_titles or {}).get(d, 'Your workout')}
         for d, m in sorted(fixed.items())]
     own = [PlannedSession(days[r['day']], 'threshold' if r['hard'] else 'endurance', r['title'],

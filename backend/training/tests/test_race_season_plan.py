@@ -101,6 +101,16 @@ class RaceInWeekChecksTests(TestCase):
         own = {(s.day.weekday(), s.title, s.hard) for s in plan.own_sessions}
         self.assertEqual(own, {(1, 'Spin', False), (3, 'Club crit', True)})
 
+    def test_the_riders_own_workout_on_a_race_day_is_kept_as_it_is(self):
+        state = build_state(steady(), STALE, WEEK, {'race_days': {3: 'Club crit'}})
+        plan = planner.build_plan(state, fixed={3: 90}, fixed_hard=[], fixed_titles={3: 'Race warm-up and race'},
+                                  own_rides=[{'day': 3, 'minutes': 90, 'hard': False, 'title': 'Race warm-up and race'}])
+        own = [(s.day.weekday(), s.title, s.duration_minutes) for s in plan.own_sessions]
+        self.assertEqual(own, [(3, 'Race warm-up and race', 90)])
+        generated = [s for s in plan.sessions if s.workout_type != 'Rest']
+        self.assertNotIn(3, [s.day.weekday() for s in generated])
+        self.assertFalse([s for s in generated if s.hard and s.day.weekday() in (2, 4)])
+
 
 class BRaceTaperTests(TestCase):
     def objective(self, **profile):
