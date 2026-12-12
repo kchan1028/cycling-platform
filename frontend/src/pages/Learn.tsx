@@ -36,7 +36,8 @@ function picksFor(athlete: Athlete, state: Dashboard['state'], read: ReadonlySet
 }
 
 function zoneWatts(ftp: number, zone: typeof POWER_ZONES[number], last: boolean) {
- const low = Math.round(ftp * zone.low / 100), high = Math.round(ftp * zone.high / 100);
+ // Each zone starts at the first whole watt at or above its boundary.
+ const low = Math.ceil(ftp * zone.low / 100), high = Math.ceil(ftp * zone.high / 100);
  if (zone.low === 0) return `under ${high} W`;
  if (last) return `${low} W and up`;
  return `${low}–${high - 1} W`;
@@ -128,7 +129,7 @@ export default function Learn({athlete, state, progress, loadFailed, onRetry}: {
    {ftp && (
     <section className="learn-numbers" aria-labelledby="learn-numbers-heading">
      <h2 className="learn-section-title" id="learn-numbers-heading">
-      Your sweet spot is <span className="num">{Math.round(ftp * .88)}–{Math.round(ftp * .94)} W</span>
+      Your sweet spot is <span className="num">{Math.ceil(ftp * .88)}–{Math.floor(ftp * .94)} W</span>
      </h2>
      <p className="learn-muted">
       Worked out from the FTP in your profile, <span className="num">{ftp} W</span>

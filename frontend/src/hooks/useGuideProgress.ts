@@ -74,12 +74,12 @@ export function useGuideProgress({athlete, loaded, stravaConnected, ridesCount, 
 
  const steps = useMemo(() => {
   const saved = [...workouts, ...upcoming];
-  const sentToDevice = saved.some(workout => Object.values(workout.device_status ?? {}).some(Boolean));
   const done: Record<SetupGuide['doneWhen'], (guide: SetupGuide) => boolean> = {
    rides: () => stravaConnected || ridesCount > 0,
    ftp: () => Boolean(athlete.performance_data_confirmed),
    plan: () => saved.some(workout => !workout.is_draft),
-   device: () => deviceConnected || sentToDevice,
+   // A live connection only: a workout sent before a disconnect doesn't count.
+   device: () => deviceConnected,
    read: guide => read.has(guide.slug),
   };
   return SETUP_GUIDES.map(guide => ({guide, done: done[guide.doneWhen](guide)}));

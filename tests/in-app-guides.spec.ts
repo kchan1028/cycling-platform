@@ -21,13 +21,14 @@ test.use({timezoneId: 'America/Los_Angeles', locale: 'en-US'});
 const frontendDir = path.resolve(process.cwd(), 'frontend');
 const signedInUser = {email: 'rider@example.com', username: 'rider', email_verified: true};
 
-const PLANNED = {id: 1, name: 'Sweet Spot', workout_type: 'Endurance', scheduled_date: '2026-12-10', duration_minutes: 60, target_intensity: 0.9, status: 'planned', notes: ''};
+// Sent to Garmin before any disconnect: that history must not tick the device step.
+const PLANNED = {id: 1, name: 'Sweet Spot', workout_type: 'Endurance', scheduled_date: '2026-12-10', duration_minutes: 60, target_intensity: 0.9, status: 'planned', notes: '', device_status: {garmin: 'sent'}};
 
-type Rider = {dashboardFails?: number; confirmed: boolean; strava: boolean; planned: boolean; garmin: boolean; form?: number};
+type Rider = {ftp?: number; dashboardFails?: number; confirmed: boolean; strava: boolean; planned: boolean; garmin: boolean; form?: number};
 
 function dashboard(rider: Rider) {
  return {
-  athlete: {id: 7, name: 'Demo Athlete', ftp: 250, weight_kg: 70, weight_unit: 'kg', weekly_hours: 8, primary_goal: 'Criterium', role: 'athlete', performance_data_confirmed: rider.confirmed},
+  athlete: {id: 7, name: 'Demo Athlete', ftp: rider.ftp ?? 250, weight_kg: 70, weight_unit: 'kg', weekly_hours: 8, primary_goal: 'Criterium', role: 'athlete', performance_data_confirmed: rider.confirmed},
   state: {readiness: 76, acute_load: 78, chronic_load: 68, form: rider.form ?? -10},
   recommendation: {workout: {name: 'Aerobic Endurance', workout_type: 'Endurance', duration_minutes: 75, target_intensity: 0.68, notes: ''}, reasons: []},
   upcoming: rider.planned ? [PLANNED] : [], announcements: [],
@@ -228,4 +229,12 @@ test('when the account fails to load, nothing personal is shown until a retry wo
  await page.getByRole('button', {name: 'Try again'}).click();
  await expect(page.getByRole('heading', {name: '2 steps to a fully set-up app'})).toBeVisible();
  await expect(page.getByRole('heading', {name: 'Your sweet spot is 220–235 W'})).toBeVisible();
+});
+
+test('zone edges start at the first whole watt inside each zone', async ({page}) => {
+ await openGuides(page, {ftp: 249, confirmed: true, strava: true, planned: true, garmin: true});
+ // 90% of 249 W is 224.1 W, so Threshold starts at 225 W and Tempo ends at 224 W.
+ await expect(page.locator('.learn-zones li').filter({hasText: 'Tempo'})).toContainText('187–224 W');
+ await expect(page.locator('.learn-zones li').filter({hasText: 'Threshold'})).toContainText('225–261 W');
+ await expect(page.getByRole('heading', {name: 'Your sweet spot is 220–234 W'})).toBeVisible();
 });
