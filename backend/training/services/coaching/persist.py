@@ -78,7 +78,9 @@ def athlete_state(athlete, week_start):
 
 
 def last_preferences(athlete):
-    week = athlete.training_weeks.order_by('-week_start').first()
+    # The most recently generated week holds the rider's latest standing choices
+    # (rebuilding an earlier week can change them after a later week exists).
+    week = athlete.training_weeks.order_by('-updated_at', '-week_start').first()
     return (week.analysis.get('preferences') if week else None) or {}
 
 
@@ -124,6 +126,15 @@ def generate(athlete, week_start, prefs=None, review=None, save=True):
     prefs = last_preferences(athlete) if prefs is None else prefs
     manual = list(manual_workouts(athlete, week_start))
     fixed, fixed_hard = _fixed_rides(manual)
+    if prefs.get('hours'):
+        # Generated rides already done stay in the week on a rebuild, so they
+        # count toward the hours the rider has, like their own rides.
+        existing = athlete.training_weeks.filter(week_start=week_start).first()
+        done = existing.sessions.filter(completed_activity__isnull=False).exclude(
+            workout_type__in=('Rest', 'Strength')) if existing else []
+        for w in done:
+            day = w.scheduled_date.weekday()
+            fixed[day] = fixed.get(day, 0) + (w.duration_minutes or 0)
     titles = {}
     for w in manual:
         if w.workout_type not in ('Rest', 'Strength'):

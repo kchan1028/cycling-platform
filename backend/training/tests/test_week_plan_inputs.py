@@ -355,3 +355,22 @@ class RaceDateApiTests(TestCase):
         later = (WEEK + timedelta(days=14)).isoformat()
         week = self.client.post('/api/training-week/generate/', {'start': later}, content_type='application/json').json()['week']
         self.assertEqual((week['analysis']['preferences']['focus'], week['analysis']['preferences']['hours']), ('auto', None))
+
+    def test_done_rides_count_toward_the_hours_on_a_rebuild(self):
+        body = {'start': WEEK.isoformat(), 'preferences': {'hours': 3, 'ride_days': [1, 3, 5]}}
+        self.client.post('/api/training-week/generate/', body, content_type='application/json')
+        week = self.athlete.training_weeks.get(week_start=WEEK)
+        ride = week.sessions.exclude(workout_type__in=('Rest', 'Strength')).order_by('-duration_minutes').first()
+        ride.completed_activity = self.athlete.activities.first()
+        ride.save()
+        self.client.post('/api/training-week/generate/', body, content_type='application/json')
+        rides = week.sessions.exclude(workout_type__in=('Rest', 'Strength'))
+        self.assertLessEqual(sum(w.duration_minutes for w in rides), 180)
+
+    def test_latest_generated_week_carries_standing_choices(self):
+        later, earlier = (WEEK + timedelta(days=7)).isoformat(), WEEK.isoformat()
+        for start, rest in ((later, [2]), (earlier, [4])):
+            self.client.post('/api/training-week/generate/', {'start': start, 'preferences': {'rest_days': rest}},
+                             content_type='application/json')
+        new = self.client.get('/api/training-week/', {'start': (WEEK + timedelta(days=21)).isoformat()}).json()
+        self.assertEqual(new['preferences']['rest_days'], [4])
