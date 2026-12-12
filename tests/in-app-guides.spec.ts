@@ -160,7 +160,7 @@ test('steps tick off from account state, and opened guides count as read', async
 
  await page.locator('.learn-step', {hasText: 'Read Today in a minute'}).click();
  await expect(page.getByRole('heading', {level: 1, name: 'Read Today in a minute'})).toBeVisible();
- await page.getByRole('link', {name: /Next: Plan this week/}).click();
+ await page.getByRole('link', {name: /Next: Plan your week/}).click();
  await page.getByRole('link', {name: 'All guides'}).click();
  await expect(page.getByRole('heading', {name: '1 step to a fully set-up app'})).toBeVisible();
  await expect(page.getByRole('navigation', {name: 'App'}).getByRole('link', {name: /Guides \(1 setup step left\)/})).toBeVisible();
@@ -217,7 +217,7 @@ test('an unknown guide goes back to the hub, and the page fits a phone', async (
 });
 
 test('when the account fails to load, nothing personal is shown until a retry works', async ({page}) => {
- await stubApi(page, {dashboardFails: 1, confirmed: true, strava: true, planned: true, garmin: true});
+ await stubApi(page, {dashboardFails: 2, confirmed: true, strava: true, planned: true, garmin: true});
  await page.clock.setFixedTime(FIXED_NOW);
  await page.goto(baseURL + '/learn');
  await expect(page.getByText('We couldn’t load your account')).toBeVisible();
@@ -226,7 +226,13 @@ test('when the account fails to load, nothing personal is shown until a retry wo
  await expect(page.getByRole('navigation', {name: 'App'}).getByRole('link', {name: 'Guides', exact: true})).toBeVisible();
  await expect(page.getByRole('heading', {name: 'Library'})).toBeVisible();
 
+ // A guide opened while the account is unavailable still counts once it loads.
+ await page.locator('.learn-track', {hasText: 'Train smarter'}).getByRole('link', {name: /FTP test/}).click();
+ await expect(page).toHaveURL(/\/guides\/ftp-test\/$/);
+ await page.goBack();
+ await expect(page.getByText('We couldn’t load your account')).toBeVisible();
  await page.getByRole('button', {name: 'Try again'}).click();
+ await expect(page.locator('.learn-track', {hasText: 'Train smarter'})).toContainText('1 of 8 read');
  await expect(page.getByRole('heading', {name: '2 steps to a fully set-up app'})).toBeVisible();
  await expect(page.getByRole('heading', {name: 'Your sweet spot is 220–235 W'})).toBeVisible();
 });

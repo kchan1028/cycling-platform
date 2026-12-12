@@ -18,6 +18,8 @@ export interface GuideProgress {
 // Read marks are a per-browser convenience; setup progress comes from the
 // account itself, so it is the same on every device.
 const storageKey = (athleteId: number | undefined) => `surgeiq.guides.read.${athleteId ?? 'me'}`;
+// Guides opened before the account loads wait here, then move to the rider's list.
+const PENDING_KEY = 'surgeiq.guides.read.pending';
 
 function loadRead(key: string): Set<string> {
  try {
@@ -64,8 +66,24 @@ export function useGuideProgress({athlete, loaded, stravaConnected, ridesCount, 
   return () => { latestRefresh.current++; window.removeEventListener(DEVICE_CONNECTION_CHANGED, refresh); };
  }, [athlete.id]);
 
- const markRead = useCallback((item: string) => {
+ // Move marks made while the account was still loading onto this rider.
+ useEffect(() => {
   if (!loaded) return;
+  const pending = loadRead(PENDING_KEY);
+  if (pending.size === 0) return;
+  const next = new Set([...loadRead(key), ...pending]);
+  try {
+   window.localStorage.setItem(key, JSON.stringify([...next]));
+   window.localStorage.removeItem(PENDING_KEY);
+  } catch { /* storage blocked */ }
+  setRead(next);
+ }, [key, loaded]);
+
+ const markRead = useCallback((item: string) => {
+  if (!loaded) {
+   try { window.localStorage.setItem(PENDING_KEY, JSON.stringify([...loadRead(PENDING_KEY), item])); } catch { /* storage blocked */ }
+   return;
+  }
   // Merge with what is stored now, so marks saved by another tab survive.
   const next = new Set([...loadRead(key), item]);
   try { window.localStorage.setItem(key, JSON.stringify([...next])); } catch { /* storage blocked: keep it for this visit */ }

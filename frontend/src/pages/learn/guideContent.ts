@@ -72,8 +72,8 @@ export const SETUP_GUIDES: SetupGuide[] = [
  },
  {
   slug: 'plan-week',
-  title: 'Plan this week',
-  payoff: 'A week of sessions that fits the hours you have.',
+  title: 'Plan your week',
+  payoff: 'Sessions that fit the hours you have, built for you each week.',
   doneLabel: 'Workouts on your calendar',
   doneWhen: 'plan',
   why: 'This Week builds sessions around your recent rides and the time you have, then keeps up when real life moves a ride.',
