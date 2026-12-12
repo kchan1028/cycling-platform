@@ -80,6 +80,7 @@ class PerformanceMetricsTests(TestCase):
     def test_unavailable_and_denied_efforts_are_not_counted_as_power(self):
         self.ride(1, 'Denied', best_efforts={'denied': True})
         self.ride(2, 'No streams', best_efforts={'unavailable': True})
+        self.ride(3, 'Power meter off', best_efforts=efforts(s5=0, s60=0))
         data = self.metrics()
         self.assertEqual(data['power_curve'], [])
-        self.assertEqual(data['power_curve_rides'], {'in_window': 2, 'with_power': 0})
+        self.assertEqual(data['power_curve_rides'], {'in_window': 3, 'with_power': 0})

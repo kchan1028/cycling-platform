@@ -48,15 +48,17 @@ def power_profile(athlete, now):
         recent_rides += recent
         if not isinstance(efforts, dict) or not efforts.get('power'):
             continue
-        recent_with_power += recent
+        has_power = False
         for seconds, _, _ in CURVE_DURATIONS:
             watts = _power_best(efforts, seconds)
             if watts is None:
                 continue
+            has_power = True
             if seconds not in all_time_best or watts > all_time_best[seconds][0]:
                 all_time_best[seconds] = (watts, name, started)
             if recent and (seconds not in recent_best or watts > recent_best[seconds][0]):
                 recent_best[seconds] = (watts, name, started)
+        recent_with_power += recent and has_power
 
     weight = athlete.weight_kg if athlete.weight_kg and athlete.weight_kg > 0 else None
     return {
