@@ -62,11 +62,20 @@ class PerformanceMetricsTests(TestCase):
     def test_efficiency_factor_only_uses_rides_with_power_and_heart_rate(self):
         self.ride(1, 'Both', normalized_power=200, avg_hr=140)
         self.ride(2, 'Heart rate only', avg_hr=100)
-        self.ride(3, 'Power only', avg_power=300)
+        self.ride(3, 'Average power only', avg_power=300, avg_hr=150)
+        Activity.objects.create(athlete=self.athlete, name='Run', sport_type='Run', started_at=self.now,
+                                duration_seconds=3600, normalized_power=100, avg_hr=150, distance_km=500)
 
         hr_vs_power = self.metrics()['hr_vs_power']
         self.assertEqual(hr_vs_power['rides'], 1)
         self.assertEqual(hr_vs_power['efficiency_factor'], round(200 / 140, 2))
+
+    def test_ride_records_ignore_other_sports(self):
+        self.ride(1, 'Gran fondo', distance_km=160)
+        Activity.objects.create(athlete=self.athlete, name='Ultra run', sport_type='Run', started_at=self.now,
+                                duration_seconds=36000, distance_km=200)
+        peaks = {peak['title']: peak for peak in self.metrics()['peak_performances']}
+        self.assertEqual(peaks['Longest Ride']['sub'], 'Gran fondo')
 
     def test_unavailable_and_denied_efforts_are_not_counted_as_power(self):
         self.ride(1, 'Denied', best_efforts={'denied': True})

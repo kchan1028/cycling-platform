@@ -32,6 +32,7 @@ from training.services.fit_import import ConsentRequired, FitImportError, import
 from training.services.gamification import training_progress
 from training.services.interval_analysis import IntervalAnalysisError, compare_fit, compare_strava
 from training.services.performance import power_profile
+from training.services.trends import cycling_rides
 from training.services.ride_timeline import build_timeline
 from training.services.strava import (
     StravaStreamError,
@@ -473,12 +474,11 @@ def performance_metrics(request):
     ]
 
     profile = power_profile(athlete, django_timezone.now())
-    activities = athlete.activities.all()
+    activities = cycling_rides(athlete, 'all')
 
-    # Efficiency factor only from rides that recorded both power and heart rate,
+    # Efficiency factor (NP / HR) only from rides with both normalized power and heart rate,
     # so the two averages describe the same rides.
-    paired = [((a.normalized_power or a.avg_power), a.avg_hr) for a in activities
-              if a.avg_hr and (a.normalized_power or a.avg_power)]
+    paired = [(a.normalized_power, a.avg_hr) for a in activities if a.avg_hr and a.normalized_power]
     hr_vs_power = {'efficiency_factor': None, 'avg_hr': None, 'avg_np': None, 'rides': len(paired)}
     if paired:
         mean_np = sum(p for p, _ in paired) / len(paired)
