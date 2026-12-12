@@ -9,6 +9,7 @@ const LEVELS: {key: IntensityLevel | 'unknown'; label: string; color: string}[] 
  {key: 'hard', label: 'Hard', color: '#e24d8b'},
  {key: 'unknown', label: 'Not rated', color: '#5b6676'},
 ];
+const PLANNED_LEVELS = LEVELS.slice(0, 3);
 const W = 360, H = 170, LEFT = 30, BOTTOM = 22, TOP = 8;
 
 const total = (values: Record<string, number>) => Object.values(values).reduce((sum, value) => sum + value, 0);
@@ -52,9 +53,11 @@ export function IntensityChart({weeks, current}: {weeks: IntensityWeek[]; curren
    let base = 0;
    const plannedHours = total(week.planned);
    const isCurrent = week.week_start === current;
+   const split = (values: Record<string, number>, levels: typeof LEVELS) =>
+    levels.filter(level => values[level.key] > 0).map(level => `, ${level.label.toLowerCase()} ${hours(values[level.key])}`).join('');
    const summary = `${isCurrent ? 'This week' : `Week of ${shortDate(week.week_start)}`}: ${hours(total(week.ridden))} ridden` +
-    LEVELS.filter(level => week.ridden[level.key] > 0).map(level => `, ${level.label.toLowerCase()} ${hours(week.ridden[level.key])}`).join('') +
-    (plannedHours ? `; ${hours(plannedHours)} planned` : '');
+    split(week.ridden, LEVELS) + (plannedHours ? `; ${hours(plannedHours)} planned${split(week.planned, PLANNED_LEVELS)}` : '');
+   let plannedBase = 0;
    return <g key={week.week_start} className="intensity-week" tabIndex={0} aria-label={summary}>
     <title>{summary}</title>
     <rect x={x - 2} y={TOP} width={slot} height={plotH} className="intensity-hit"/>
@@ -65,8 +68,15 @@ export function IntensityChart({weeks, current}: {weeks: IntensityWeek[]; curren
      base += value;
      return <rect key={level.key} x={x} y={top} width={slot * 0.45} height={Math.max(height - 2, 1)} rx={2} fill={level.color}/>;
     })}
-    {plannedHours > 0 && <rect x={x + slot * 0.45 + 2} y={y(plannedHours)} width={slot * 0.3} height={y(0) - y(plannedHours)}
-     rx={2} className="intensity-planned"/>}
+    {/* Planned: the same intensity colours, paler and outlined, stacked in the same order beside the ridden bar. */}
+    {PLANNED_LEVELS.map(level => {
+     const value = week.planned[level.key as IntensityLevel];
+     if (!value) return null;
+     const top = y(plannedBase + value), height = y(plannedBase) - top;
+     plannedBase += value;
+     return <rect key={level.key} x={x + slot * 0.45 + 2} y={top} width={slot * 0.3} height={Math.max(height - 2, 1)} rx={2}
+      fill={level.color} fillOpacity={0.3} stroke={level.color} strokeWidth={1} className="intensity-planned"/>;
+    })}
     {(isCurrent || index % 3 === 0) && <text x={isCurrent ? W : x + slot * 0.4} y={H - 6} textAnchor={isCurrent ? 'end' : 'middle'}
      className={isCurrent ? 'intensity-axis intensity-current' : 'intensity-axis'}>{isCurrent ? 'This wk' : shortDate(week.week_start)}</text>}
    </g>;
@@ -103,19 +113,21 @@ export default function WeeklyIntensity({className = ''}: {className?: string}) 
    ` This week: ${hours(total(current.ridden))} of ${hours(total(current.planned))} planned.`}</p>
   <ul className="intensity-legend" aria-label="Legend">
    {LEVELS.map(level => <li key={level.key}><span style={{background: level.color}} aria-hidden="true"/>{level.label}</li>)}
-   <li><span className="intensity-legend-planned" aria-hidden="true"/>Planned</li>
+   <li><span className="intensity-legend-planned" aria-hidden="true"/>Planned (paler bar beside each week)</li>
   </ul>
   <IntensityChart weeks={data.weeks} current={current.week_start}/>
   {unrated && <p className="intensity-detail">Not rated: rides without Strava relative effort, heart rate or power, or with no FTP or heart-rate zones to compare against.</p>}
   <details className="intensity-table">
    <summary>Show the numbers</summary>
    <table>
-    <caption className="sr-only">Hours ridden and planned each week</caption>
-    <thead><tr><th scope="col">Week</th>{LEVELS.map(level => <th key={level.key} scope="col">{level.label}</th>)}<th scope="col">Planned</th></tr></thead>
+    <caption>Hours ridden, then planned, at each intensity</caption>
+    <thead><tr><th scope="col">Week</th>{LEVELS.map(level => <th key={level.key} scope="col">{level.label}</th>)}</tr></thead>
     <tbody>{[...data.weeks].reverse().map(week => <tr key={week.week_start}>
      <th scope="row">{week.week_start === current.week_start ? 'This week' : shortDate(week.week_start)}</th>
-     {LEVELS.map(level => <td key={level.key}>{hours(week.ridden[level.key])}</td>)}
-     <td>{hours(total(week.planned))}</td>
+     {LEVELS.map(level => {
+      const planned = level.key === 'unknown' ? 0 : week.planned[level.key];
+      return <td key={level.key}>{hours(week.ridden[level.key])}{planned > 0 && <span className="intensity-of"> of {hours(planned)}</span>}</td>;
+     })}
     </tr>)}</tbody>
    </table>
   </details>

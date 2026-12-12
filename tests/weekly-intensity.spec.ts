@@ -124,14 +124,14 @@ test('Trends titles the chart with the finding and offers the numbers @smoke', a
  const region = page.getByRole('region', {name: '8 h a week over the last 4 weeks, 19% of it hard'});
  await expect(region).toBeVisible();
  await expect(region.getByText('Up 2.5 h a week from the 4 weeks before. This week: 2 h of 7 h planned.')).toBeVisible();
- await expect(region.getByRole('list', {name: 'Legend'}).getByRole('listitem')).toHaveText(['Easy', 'Moderate', 'Hard', 'Not rated', 'Planned']);
+ await expect(region.getByRole('list', {name: 'Legend'}).getByRole('listitem')).toHaveText(['Easy', 'Moderate', 'Hard', 'Not rated', 'Planned (paler bar beside each week)']);
  await expect(region.getByRole('img', {name: /Hours ridden each week by intensity/})).toBeVisible();
- await expect(region.getByLabel('This week: 2 h ridden, easy 1 h, hard 0.5 h, not rated 0.5 h; 7 h planned')).toHaveCount(1);
+ await expect(region.getByLabel('This week: 2 h ridden, easy 1 h, hard 0.5 h, not rated 0.5 h; 7 h planned, easy 4 h, moderate 1 h, hard 2 h')).toHaveCount(1);
  await expect(region.getByText(/Not rated: rides without Strava relative effort/)).toBeVisible();
 
  await region.getByText('Show the numbers').click();
  const thisWeek = region.getByRole('row', {name: /This week/});
- await expect(thisWeek.getByRole('cell')).toHaveText(['1 h', '0 h', '0.5 h', '0.5 h', '7 h']);
+ await expect(thisWeek.getByRole('cell')).toHaveText(['1 h of 4 h', '0 h of 1 h', '0.5 h of 2 h', '0.5 h']);
  await expect(region.getByRole('row')).toHaveCount(13);
 });
 

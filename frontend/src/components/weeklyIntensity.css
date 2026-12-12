@@ -9,7 +9,8 @@
 .intensity-grid{stroke:#252e3e;stroke-width:1}
 .intensity-axis{fill:#828d9d;font-size:11px}
 .intensity-current{fill:#f5f7fb;font-weight:600}
-.intensity-planned{fill:none;stroke:#c7cedb;stroke-width:1.5}
+.intensity-of{color:#828d9d;white-space:nowrap}
+.intensity-table caption{text-align:left;color:#828d9d;font-size:12px;padding-bottom:4px}
 .intensity-hit{fill:transparent}
 .intensity-week:hover .intensity-hit,.intensity-week:focus-visible .intensity-hit{fill:#202837}
 .intensity-week:focus-visible{outline:none}
