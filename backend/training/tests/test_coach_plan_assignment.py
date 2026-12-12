@@ -105,6 +105,16 @@ class PlanAssignmentTests(TestCase):
         self.assertTrue(Workout.objects.filter(pk__in=[self.unchanged.pk, self.edited.pk]).count() == 2)
         self.assertEqual(self.post('', preview_token='').status_code, 400)
 
+    def test_token_is_bound_to_plan_dates_and_athletes(self):
+        token = self.post('preview/').json()['preview_token']                       # both calendars empty
+        WorkoutTemplateGroupItem.objects.filter(group=self.plan, title='Long').update(duration_minutes=240)
+        self.assertEqual(self.post('', preview_token=token).status_code, 409)       # plan edited
+        token = self.post('preview/').json()['preview_token']
+        self.assertEqual(self.post('', preview_token=token, week_start='2026-12-21').status_code, 409)
+        self.assertEqual(self.post('', preview_token=token, athlete_ids=[self.ann.id]).status_code, 409)
+        self.assertFalse(Workout.objects.exists())
+        self.assertEqual(self.post('', preview_token=token).status_code, 201)
+
     def test_replaced_device_copies_are_removed(self):
         sent = self.published(self.ann, 2, garmin_workout_id='g-1', garmin_schedule_id='s-1', wahoo_workout_id='w-1')
         with patch('training.views.coach_plans.garmin_service.flush_removals') as flush, \

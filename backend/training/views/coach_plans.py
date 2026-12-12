@@ -72,13 +72,16 @@ def _classify(coach, workouts):
     return out
 
 
-def _fingerprint(by_athlete):
-    """Identifies every workout in the plan's dates as it is now, so publishing
-    can refuse if anything changed after the preview the coach approved."""
-    rows = sorted((w.athlete_id, w.id, w.scheduled_date.isoformat(), w.name, w.workout_type, w.duration_minutes,
-                   w.target_intensity, w.notes, json.dumps(w.structure, sort_keys=True), w.status,
-                   w.completed_activity_id, w.is_draft, w.assigned_by_id) for ws in by_athlete for w in ws)
-    return hashlib.sha256(json.dumps(rows, default=str).encode()).hexdigest()
+def _fingerprint(coach, athletes, fields, workouts_by_athlete):
+    """Identifies exactly what the coach previewed: who assigns, to whom, the
+    plan's sessions with their dates, and every workout already in those dates.
+    Publishing refuses if any of it changed."""
+    def row(w):
+        return [w.id, w.scheduled_date, w.name, w.workout_type, w.duration_minutes, w.target_intensity, w.notes,
+                w.structure, w.status, w.completed_activity_id, w.is_draft, w.assigned_by_id]
+    state = {'coach': coach.id, 'plan': fields,
+             'athletes': [[a.id, [row(w) for w in workouts]] for a, workouts in zip(athletes, workouts_by_athlete)]}
+    return hashlib.sha256(json.dumps(state, sort_keys=True, default=str).encode()).hexdigest()
 
 
 def _window(fields):
@@ -113,7 +116,7 @@ def preview_plan_assignment(request):
             'keep_other': [_session(w) for w in groups['keep_other']],
         })
     return Response({'plan': {'key': group.key, 'name': group.name}, 'start': start.isoformat(), 'end': end.isoformat(),
-                     'preview_token': _fingerprint(seen), 'athletes': preview})
+                     'preview_token': _fingerprint(coach, athletes, fields, seen), 'athletes': preview})
 
 
 @api_view(['POST'])
@@ -148,7 +151,7 @@ def apply_plan_assignment(request):
                 return Response({'detail': 'You do not coach one or more of these athletes.'}, status=404)
             locked[athlete.id] = list(Workout.objects.select_for_update()
                                       .filter(athlete=athlete, scheduled_date__range=(start, end)).order_by('scheduled_date', 'id'))
-        if _fingerprint(locked[a.id] for a in athletes) != token:
+        if _fingerprint(coach, athletes, fields, [locked[a.id] for a in athletes]) != token:
             return Response({'detail': 'These calendars changed after the preview. Preview again before publishing.'}, status=409)
         for athlete in athletes:
             groups = _classify(coach, locked[athlete.id])
