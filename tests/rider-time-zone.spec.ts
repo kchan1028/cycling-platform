@@ -326,7 +326,7 @@ test('asks the browser for a zone on the first signed-in page when none is saved
  await install(page, current);
  await page.goto(baseURL + '/today');
  await expect(page.locator('.api')).toHaveText('Live API');
- expect(current.fills).toEqual([{timezone: BROWSER_ZONE}]);
+ await expect.poll(() => current.fills).toEqual([{timezone: BROWSER_ZONE}]);
 });
 
 test('does not replace a zone that is already saved when Today loads', async ({page}) => {

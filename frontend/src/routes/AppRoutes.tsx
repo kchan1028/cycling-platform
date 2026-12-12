@@ -23,6 +23,9 @@ import CoachAthleteCalendar from '../pages/CoachAthleteCalendar';
 import AdminAnnouncements from '../pages/AdminAnnouncements';
 import DiscoverEvents from '../pages/DiscoverEvents';
 import WeeklyPlan from '../pages/WeeklyPlan';
+import Learn from '../pages/Learn';
+import LearnGuide from '../pages/LearnGuide';
+import type {GuideProgress} from '../hooks/useGuideProgress';
 import {AI_COACH_ENABLED, CHALLENGES_ENABLED, EVENTS_ENABLED} from '../features';
 import {setRideWorkoutMatch} from '../api/workouts';
 import type {StravaHistoryControls} from '../hooks/useStrava';
@@ -38,7 +41,7 @@ export default function AppRoutes({
  loadDashboard, loadPerformance, loadWorkouts,
  perfData, performanceError, workouts, setWorkouts,
  strava, stravaHistory, onConnectStrava, onSyncStrava, onDisconnectStrava,
- scheduler,
+ scheduler, guideProgress,
 }: {
  data: Dashboard;
  setData: React.Dispatch<React.SetStateAction<Dashboard>>;
@@ -58,6 +61,7 @@ export default function AppRoutes({
  onSyncStrava: () => void;
  onDisconnectStrava: () => void;
  scheduler: WorkoutScheduler;
+ guideProgress: GuideProgress;
 }) {
  const navigate = useNavigate();
  const {athlete, state, recommendation} = data;
@@ -127,6 +131,9 @@ export default function AppRoutes({
    <Route path="/lab" element={<Lab perfData={perfData} />} />
 
    <Route path="/plan" element={<WeeklyPlan />} />
+
+   <Route path="/learn" element={<Learn athlete={athlete} state={state} progress={guideProgress} loadFailed={api === 'Demo data'} onRetry={loadDashboard} />} />
+   <Route path="/learn/:slug" element={<LearnGuide progress={guideProgress} />} />
 
    <Route path="/activities" element={
     <Activities activities={activities} workouts={workouts} onRideMatch={handleRideMatch} onActivitiesChange={loadDashboard} strava={strava} stravaHistory={stravaHistory} onConnectStrava={onConnectStrava} onSyncStrava={onSyncStrava} onDisconnectStrava={onDisconnectStrava} />

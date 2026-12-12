@@ -9,7 +9,9 @@ from .interval_analysis import (
     read_strava_samples,
 )
 
+from .ride_highlights import ride_highlights
 from .ride_route import RideRoute, route_position
+from .ride_zones import time_in_zones
 from .season_analysis import modeled_balance
 
 METRICS = ('power', 'heart_rate', 'cadence', 'speed', 'elevation')
@@ -100,7 +102,9 @@ def build_timeline(ride, workout, data=None):
         except IntervalAnalysisError as exc:
             interval_note = str(exc)
     pauses = pause_intervals(timer_events)
-    balance = modeled_balance(ride, samples + session_end, pauses, interval_seconds, count) \
+    complete_samples = samples + session_end
+    efforts = best_efforts(complete_samples, pauses)
+    balance = modeled_balance(ride, complete_samples, pauses, interval_seconds, count) \
         if any(series.get('power', [])) and (ride.is_race or workout) else None
     return {
         'elapsed_seconds': elapsed,
@@ -110,9 +114,12 @@ def build_timeline(ride, workout, data=None):
         'intervals': intervals,
         'interval_note': interval_note,
         'workout_name': workout.name if workout else None,
-        'best_efforts': best_efforts(samples + session_end, pauses),
+        'best_efforts': efforts,
+        'highlights': ride_highlights(ride, efforts),
+        'time_in_zones': time_in_zones(ride.athlete, complete_samples, pauses,
+                                      power_index=METRICS.index('power'), heart_rate_index=METRICS.index('heart_rate')),
         'w_prime_balance': balance,
-        'aerobic_decoupling': aerobic_decoupling(samples + session_end, pauses, elapsed),
+        'aerobic_decoupling': aerobic_decoupling(complete_samples, pauses, elapsed),
     }
 
 

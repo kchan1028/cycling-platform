@@ -1,16 +1,17 @@
 import React from 'react';
 import {NavLink} from 'react-router-dom';
-import {Activity, Award, BrainCircuit, CalendarDays, ClipboardList, FlaskConical, Gauge, GitCompare, Megaphone, Search, ShieldCheck, TrendingUp, Users} from 'lucide-react';
+import {Activity, Award, BookOpen, BrainCircuit, CalendarDays, ClipboardList, FlaskConical, Gauge, GitCompare, Megaphone, Search, ShieldCheck, TrendingUp, Users} from 'lucide-react';
 import BrandMark from '../BrandMark';
 import {AI_COACH_ENABLED, CHALLENGES_ENABLED, EVENTS_ENABLED} from '../../features';
 
 const navLinkClass = ({isActive}: {isActive: boolean}) => isActive ? 'active' : '';
 
-export default function Sidebar({activitiesCount, athleteName, athletePrimaryGoal, athleteRole, open = false, onNavigate}: {
+export default function Sidebar({activitiesCount, athleteName, athletePrimaryGoal, athleteRole, guideStepsLeft = 0, open = false, onNavigate}: {
  activitiesCount: number;
  athleteName: string;
  athletePrimaryGoal: string;
  athleteRole?: 'athlete' | 'coach' | 'admin';
+ guideStepsLeft?: number;
  open?: boolean;
  onNavigate?: () => void;
 }) {
@@ -62,6 +63,9 @@ export default function Sidebar({activitiesCount, athleteName, athletePrimaryGoa
       <BrainCircuit/>AI Coach
      </NavLink>
     )}
+    <NavLink to="/learn" className={navLinkClass}>
+     <BookOpen/>Guides {guideStepsLeft > 0 && <><span className="nav-badge" aria-hidden="true">{guideStepsLeft}</span><span className="sr-only">({guideStepsLeft} setup {guideStepsLeft === 1 ? 'step' : 'steps'} left)</span></>}
+    </NavLink>
     <NavLink to="/profile" className={navLinkClass}><ShieldCheck size={18}/> My profile</NavLink>
     {CHALLENGES_ENABLED && <NavLink to="/challenges" className={navLinkClass}><Award/> Challenges</NavLink>}
    </nav>

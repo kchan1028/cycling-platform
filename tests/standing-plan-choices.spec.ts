@@ -234,9 +234,10 @@ test('migration copies standing choices from the latest saved week', async () =>
  seedRide(rider.email);
  await generate(rider, NEXT, {rest_days: [2], long_day: 1, focus: 'easy'});
  await generate(rider, FIRST, {rest_days: [3], long_day: 6, focus: 'build'});
- // The real upgrade: back to the schema before the field, then forward through every
- // migration (0040 and later), so the app runs against the schema it expects.
+ // The real upgrade: back to the schema before the field, then forward through 0040.
  runManage(djangoPython(), ['migrate', 'training', '0039_athlete_timezone'], serverEnv);
+ runManage(djangoPython(), ['migrate', 'training', '0040_athlete_plan_preferences'], serverEnv);
+ // Then the rest, so later columns the API reads are back.
  runManage(djangoPython(), ['migrate', 'training'], serverEnv);
 
  expect(await preferences(rider, AFTER)).toEqual({

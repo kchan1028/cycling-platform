@@ -7,6 +7,7 @@ import {usePerformance} from './hooks/usePerformance';
 import {useWorkouts} from './hooks/useWorkouts';
 import {useStrava} from './hooks/useStrava';
 import {useWorkoutScheduler} from './hooks/useWorkoutScheduler';
+import {useGuideProgress} from './hooks/useGuideProgress';
 
 const fallback: Dashboard={athlete:{name:'Demo Athlete',ftp:250,weekly_hours:8,primary_goal:'Criterium'},state:{readiness:76,acute_load:78,chronic_load:68,form:-10},recommendation:{workout:{name:'Aerobic Endurance',workout_type:'Endurance',duration_minutes:75,target_intensity:.68,notes:'10 min Z2 55-65% FTP\n55 min Z2 65-72% FTP\n10 min cooldown 50%'},reasons:['Current load supports productive endurance without adding excessive fatigue.']},upcoming:[],announcements:[]};
 
@@ -21,18 +22,19 @@ export default function App() {
  const scheduler = useWorkoutScheduler();
  const {strava, history, handleConnectStrava, handleSyncStrava, handleDisconnectStrava} =
   useStrava({loadDashboard, loadPerformance});
+ const guideProgress = useGuideProgress({athlete: data.athlete, loaded: api === 'Live API', stravaConnected: strava.connected, ridesCount: activities.length, workouts, upcoming: data.upcoming});
 
  return (
   <AppShell
    activitiesCount={activities.length} athleteName={data.athlete.name} athletePrimaryGoal={data.athlete.primary_goal}
-   athleteRole={data.athlete.role}
+   athleteRole={data.athlete.role} guideStepsLeft={guideProgress.remaining}
   >
    <AppRoutes
     data={data} setData={setData} api={api} activities={activities} activitiesStatus={activitiesStatus}
     loadDashboard={loadDashboard} loadPerformance={loadPerformance} loadWorkouts={loadWorkouts}
     perfData={perfData} performanceError={performanceError} workouts={workouts} setWorkouts={setWorkouts}
     strava={strava} stravaHistory={history} onConnectStrava={handleConnectStrava} onSyncStrava={handleSyncStrava} onDisconnectStrava={handleDisconnectStrava}
-    scheduler={scheduler}
+    scheduler={scheduler} guideProgress={guideProgress}
    />
   </AppShell>
  );
