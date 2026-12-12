@@ -788,7 +788,9 @@ def apply_review(plan, review):
         plan.objective_reason = review['objective_reason']
     whole_week = sorted(plan.sessions + plan.own_sessions, key=lambda s: (s.day, s.session_type == 'strength'))
     plan.load_checks = load_checks(whole_week, plan.state)
-    # The coach's choices stand, but a week past the rider's hours says so.
+    # Product decision (project owner, 2026-12-11): a coach's review may go past
+    # the hours the rider entered; it is not capped or refused. The week shows a
+    # "Your hours" load check instead, so rider and coach both see the overrun.
     riding = sum(s.duration_minutes for s in whole_week if s.session_type not in ('strength', 'rest'))
     if plan.hours_limit and riding > plan.hours_limit * 60:
         plan.load_checks.append(LoadCheck(
