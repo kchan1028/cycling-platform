@@ -1531,7 +1531,7 @@ test('Today keeps Wahoo for sending workouts, and Activities offers ride import'
 
  await page.goto(baseURL + '/today');
  expect(await answerConfirm(page, () => page.getByRole('button', {name: 'Disconnect Wahoo'}).click(), true)).toBe(WAHOO_DISCONNECT_CONFIRM);
- await expect(page.getByRole('status')).toHaveText('Wahoo disconnected.');
+ await expect(connections.getByRole('status')).toHaveText('Wahoo disconnected.');
  await expect(page.getByText('Wahoo Lunch Ride', {exact: true})).toHaveCount(0);
  await expect(page.getByRole('heading', {name: /Synced Activities/})).toHaveCount(0);
  await expect(page.getByRole('button', {name: 'Import Wahoo rides'})).toHaveCount(0);
