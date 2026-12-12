@@ -448,6 +448,7 @@ test('the event detail shows the rank and date range, and editing keeps or drops
  await again.getByLabel('Event Type').selectOption('club');
  await expect(again.getByLabel('Race priority')).toHaveCount(0);
  await again.getByRole('button', {name: 'Save Changes'}).click();
+ await expect.poll(() => calls.length).toBe(2);
  expect(calls[1].body).toMatchObject({event_type: 'club', priority: '', end_date: '2026-12-10'});
  await expect(page.getByLabel('C race')).toHaveCount(0);
  await expect(page.getByRole('button', {name: 'Tour of the Hills'}).first()).toContainText('Day 1 of 3');
