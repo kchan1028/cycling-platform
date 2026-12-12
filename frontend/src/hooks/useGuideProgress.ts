@@ -1,6 +1,6 @@
 import {useCallback, useEffect, useMemo, useState} from 'react';
 import type {Athlete, Workout} from '../types/types';
-import {getProviderStatus} from '../api/deviceExport';
+import {DEVICE_CONNECTION_CHANGED, getProviderStatus} from '../api/deviceExport';
 import {SETUP_GUIDES, type SetupGuide} from '../pages/learn/guideContent';
 
 export interface SetupStep {guide: SetupGuide; done: boolean}
@@ -38,24 +38,31 @@ export function useGuideProgress({athlete, stravaConnected, ridesCount, workouts
  const [read, setRead] = useState<Set<string>>(() => loadRead(key));
  const [deviceConnected, setDeviceConnected] = useState(false);
 
- useEffect(() => { setRead(loadRead(key)); }, [key]);
+ // Another tab may mark a guide read; pick that up without a reload.
+ useEffect(() => {
+  setRead(loadRead(key));
+  const onStorage = (event: StorageEvent) => { if (event.key === key) setRead(loadRead(key)); };
+  window.addEventListener('storage', onStorage);
+  return () => window.removeEventListener('storage', onStorage);
+ }, [key]);
 
  useEffect(() => {
-  let cancelled = false;
-  Promise.allSettled([getProviderStatus('garmin'), getProviderStatus('wahoo')]).then(results => {
-   if (cancelled) return;
-   setDeviceConnected(results.some(result => result.status === 'fulfilled' && result.value.connected));
-  });
-  return () => { cancelled = true; };
+  let current = true;
+  const refresh = () => {
+   Promise.allSettled([getProviderStatus('garmin'), getProviderStatus('wahoo')]).then(results => {
+    if (current) setDeviceConnected(results.some(result => result.status === 'fulfilled' && result.value.connected));
+   });
+  };
+  refresh();
+  window.addEventListener(DEVICE_CONNECTION_CHANGED, refresh);
+  return () => { current = false; window.removeEventListener(DEVICE_CONNECTION_CHANGED, refresh); };
  }, [athlete.id]);
 
  const markRead = useCallback((item: string) => {
-  setRead(previous => {
-   if (previous.has(item)) return previous;
-   const next = new Set(previous).add(item);
-   try { window.localStorage.setItem(key, JSON.stringify([...next])); } catch { /* storage blocked: keep it for this visit */ }
-   return next;
-  });
+  // Merge with what is stored now, so marks saved by another tab survive.
+  const next = new Set([...loadRead(key), item]);
+  try { window.localStorage.setItem(key, JSON.stringify([...next])); } catch { /* storage blocked: keep it for this visit */ }
+  setRead(previous => previous.has(item) && previous.size >= next.size ? previous : new Set([...previous, ...next]));
  }, [key]);
 
  const steps = useMemo(() => {

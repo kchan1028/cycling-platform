@@ -7,6 +7,8 @@
 // @covers frontend/src/components/layout/AppShell.tsx
 // @covers frontend/src/routes/AppRoutes.tsx
 // @covers frontend/src/App.tsx
+// @covers frontend/src/components/DeviceConnection.tsx
+// @covers frontend/src/api/deviceExport.ts
 import {expect, test, type Page} from '@playwright/test';
 import {spawn, type ChildProcess} from 'node:child_process';
 import net from 'node:net';
@@ -96,6 +98,7 @@ async function stubApi(page: Page, rider: Rider) {
  await page.route('http://localhost:8000/**', async route => {
   const url = route.request().url();
   const body = url.includes('/auth/session/') ? {user: signedInUser, csrf_token: 'test'}
+   : url.includes('/garmin/disconnect/') ? (rider.garmin = false, {})
    : url.includes('/garmin/status/') ? {configured: true, connected: rider.garmin}
    : url.includes('/wahoo/status/') ? {configured: true, connected: false}
    : url.includes('/workouts/') ? (rider.planned ? [PLANNED] : [])
@@ -169,6 +172,31 @@ test('steps tick off from account state, and opened guides count as read', async
  await expect(page).toHaveURL(/\/guides\/ftp-test\/$/);
  await page.goBack();
  await expect(page.locator('.learn-track', {hasText: 'Train smarter'})).toContainText('1 of 8 read');
+
+ // Another tab marks a guide read; opening a different one here keeps both.
+ await page.evaluate(() => {
+  const key = 'surgeiq.guides.read.7';
+  const marks = JSON.parse(localStorage.getItem(key) || '[]');
+  localStorage.setItem(key, JSON.stringify([...marks, '/guides/sweet-spot-training/']));
+ });
+ await page.locator('.learn-track', {hasText: 'Train smarter'}).getByRole('link', {name: /Heart rate zones/}).click();
+ await expect(page).toHaveURL(/\/guides\/heart-rate-zones\/$/);
+ await page.goBack();
+ await expect(page.locator('.learn-track', {hasText: 'Train smarter'})).toContainText('3 of 8 read');
+});
+
+test('disconnecting a bike computer puts its setup step back without a reload', async ({page}) => {
+ await openGuides(page, {confirmed: true, strava: true, planned: true, garmin: true});
+ await expect(page.locator('.learn-step', {hasText: 'Send workouts to your bike computer'})).toContainText('Bike computer connected');
+
+ await page.getByRole('navigation', {name: 'App'}).getByRole('link', {name: 'Today'}).click();
+ page.once('dialog', dialog => dialog.accept());
+ await page.getByRole('button', {name: 'Disconnect Garmin'}).click();
+ await expect(page.getByRole('button', {name: 'Connect Garmin', exact: true})).toBeVisible();
+
+ await page.getByRole('navigation', {name: 'App'}).getByRole('link', {name: /Guides/}).click();
+ await expect(page.locator('.learn-step', {hasText: 'Send workouts to your bike computer'})).toContainText('To do');
+ await expect(page.getByRole('heading', {name: '3 steps to a fully set-up app'})).toBeVisible();
 });
 
 test('an unknown guide goes back to the hub, and the page fits a phone', async ({page}) => {
