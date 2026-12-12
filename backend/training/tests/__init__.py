@@ -238,11 +238,11 @@ class AccountTests(TestCase):
 
     def test_browser_zone_fills_only_an_empty_time_zone(self):
         fill = lambda zone: self.client.post('/api/account/timezone/default/', {'timezone': zone}, content_type='application/json')
-        from datetime import datetime
-        from zoneinfo import ZoneInfo
-        filled = fill('Asia/Tokyo').json()
-        self.assertEqual(filled['timezone'], 'Asia/Tokyo')
-        self.assertEqual(filled['today'], datetime.now(ZoneInfo('Asia/Tokyo')).date().isoformat())
+        from datetime import datetime, timezone as dt_tz
+        from unittest.mock import patch
+        with patch('training.services.challenges.timezone.now', return_value=datetime(2026, 12, 11, 16, 0, tzinfo=dt_tz.utc)):
+            filled = fill('Asia/Tokyo').json()                                     # 1am on 12 Dec in Tokyo
+        self.assertEqual(filled, {'timezone': 'Asia/Tokyo', 'today': '2026-12-12'})
         self.assertEqual(fill('America/Denver').json()['timezone'], 'Asia/Tokyo')    # a stored zone is never overwritten
         self.assertEqual(fill('Not/AZone').json()['timezone'], 'Asia/Tokyo')         # not stored; saved zone still returned
         zones = self.client.get('/api/account/timezones/').json()

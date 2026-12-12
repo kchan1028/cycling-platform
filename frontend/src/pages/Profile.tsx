@@ -18,6 +18,11 @@ export default function Profile({onSaved, onActivities}: {onSaved: (athlete: Ath
  const [busy, setBusy] = useState(false);
  const [loading, setLoading] = useState(true);
  const [zones, setZones] = useState<string[]>([]);
+ const [zonesError, setZonesError] = useState(false);
+ const loadZones = () => {
+  setZonesError(false);
+  timeZoneOptions().then(setZones).catch(() => setZonesError(true));
+ };
 
  async function load() {
   setLoading(true);
@@ -31,7 +36,7 @@ export default function Profile({onSaved, onActivities}: {onSaved: (athlete: Ath
    if (!profiles.length) throw new Error('Your athlete profile could not be loaded.');
    setProfile(profiles[0]);
    // The picker lists only zones the server accepts; until they load it shows the current one.
-   timeZoneOptions().then(setZones).catch(() => setZones([]));
+   loadZones();
    setAccount(session.user);
    setConnection(strava);
   } catch (err) { setError(err.message); }
@@ -119,7 +124,9 @@ export default function Profile({onSaved, onActivities}: {onSaved: (athlete: Ath
       <label>Target race date (optional)<input name="a_race_date" type="date" defaultValue={profile.a_race_date || ''} /></label>
       <label>Home location (optional)<input name="home_location" defaultValue={profile.home_location || ''} maxLength={120} placeholder="e.g. Denver, CO" /></label>
       <label>Time zone
-       {zones.length === 0 ? <span>Loading time zones…</span> : (
+       {zonesError ? (
+        <span role="alert">Time zones couldn’t be loaded. <button type="button" className="outline" onClick={loadZones}>Try again</button></span>
+       ) : zones.length === 0 ? <span>Loading time zones…</span> : (
         // Only zones the server accepts (UTC among them); the saved or browser zone is preselected when it's one of them.
         <select name="timezone" defaultValue={[profile.timezone, browserTimeZone()].find(zone => zone && zones.includes(zone)) || 'UTC'}>
          {zones.map(zone => <option key={zone} value={zone}>{zone.replace(/_/g, ' ')}</option>)}
