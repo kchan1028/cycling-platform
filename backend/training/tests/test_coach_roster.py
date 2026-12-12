@@ -1,6 +1,6 @@
 """Coach roster: each active athlete's week (completed, missed, planned,
 drafts) and the coach sessions the athlete changed after publishing."""
-from datetime import date, timedelta
+from datetime import date, datetime, timedelta, timezone as dt_timezone
 from unittest.mock import patch
 
 from django.contrib.auth import get_user_model
@@ -95,3 +95,49 @@ class CoachRosterTests(TestCase):
         Workout.objects.filter(pk=w.pk).update(workout_type='Recovery', target_intensity=0.5, notes='easy spin')
         session = next(s for s in self.roster()['athletes'][0]['sessions'] if s['id'] == w.id)
         self.assertEqual(session['changes'], ['type changed from Endurance', 'intensity changed', 'steps or notes edited'])
+
+    def test_athletes_who_share_a_name_are_told_apart_everywhere(self):
+        User = get_user_model()
+        twin = Athlete.objects.create(user=User.objects.create_user('a2', email='ann.b@example.com', password='pw-12345678'), name='Ann')
+        link = CoachAthlete.objects.create(coach=self.coach, athlete=twin, status='active')
+        CoachAthlete.objects.filter(pk=link.pk).update(created_at=datetime(2026, 11, 2, 9, tzinfo=dt_timezone.utc))
+        CoachAthlete.objects.filter(coach=self.coach, athlete=self.ath).update(created_at=datetime(2026, 10, 5, 9, tzinfo=dt_timezone.utc))
+        Athlete.objects.filter(pk=self.ath.pk).update(name='ann ')             # same name, different case and spacing
+        labels = {a['id']: a['label'] for a in self.client.get('/api/coach/athletes/').json()}
+        self.assertEqual(labels, {self.ath.id: 'ann  (invited 5 Oct 2026)', twin.id: 'Ann (invited 2 Nov 2026)'})
+        self.assertNotIn('example.com', str(labels))                               # nothing from the athlete's account
+        roster = {a['athlete']['id']: a['athlete']['label'] for a in self.roster()['athletes']}
+        self.assertEqual(roster, labels)
+        calendar = self.client.get(f'/api/coach/athletes/{twin.id}/workouts/').json()['athlete']
+        self.assertEqual(calendar['label'], 'Ann (invited 2 Nov 2026)')
+        # A unique name is shown as it is, and a pending invitation never reveals more than the name.
+        Athlete.objects.filter(pk=twin.pk).update(name='Bea')
+        relabelled = {a['id']: a['label'] for a in self.client.get('/api/coach/athletes/').json()}
+        self.assertEqual(relabelled[twin.id], 'Bea')
+        self.assertEqual(set(self.client.get('/api/coach/invitations/').json()[0]), {'id', 'athlete_id', 'name'})
+
+    def test_labels_stay_distinct_when_a_name_equals_another_label(self):
+        User = get_user_model()
+        make = lambda username, name: Athlete.objects.create(user=User.objects.create_user(username, password='pw-12345678'), name=name)
+        a, b = make('x1', 'Sam'), make('x2', 'Sam')                                # same name, invited the same day
+        for athlete in (a, b):
+            CoachAthlete.objects.create(coach=self.coach, athlete=athlete, status='active')
+        day = CoachAthlete.objects.get(athlete=a).created_at.strftime('%-d %b %Y')
+        c = make('x3', f'Sam (invited {day})')                                   # a name equal to their label
+        d = make('x4', f'Sam (invited {day}) #{a.id}')                           # and one equal to a's first fallback
+        for athlete in (c, d):
+            CoachAthlete.objects.create(coach=self.coach, athlete=athlete, status='active')
+        labels = [row['label'] for row in self.client.get('/api/coach/athletes/').json()]
+        self.assertEqual(len({' '.join(l.split()).casefold() for l in labels}), len(labels), labels)
+
+    def test_names_spelled_with_different_unicode_still_count_as_the_same(self):
+        User = get_user_model()
+        pairs = [('Jos\u00e9', 'Jose\u0301'),             # é as one character, and e + accent
+                 ('\u0390', '\u03aa\u0301')]              # ΐ, and Ϊ + accent: equal only once normalized after case folding
+        for n, (first, second) in enumerate(pairs):
+            for m, name in enumerate((first, second)):
+                athlete = Athlete.objects.create(user=User.objects.create_user(f'u{n}{m}', password='pw-12345678'), name=name)
+                CoachAthlete.objects.create(coach=self.coach, athlete=athlete, status='active')
+        labels = {row['name']: row['label'] for row in self.client.get('/api/coach/athletes/').json() if row['name'] not in ('Ann',)}
+        self.assertEqual(len(labels), 4)
+        self.assertTrue(all('invited' in label for label in labels.values()), labels)

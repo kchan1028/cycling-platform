@@ -99,14 +99,14 @@ export default function CoachAthleteCalendar({viewerAthleteId}: {viewerAthleteId
       <ChevronLeft size={14}/> Back to My Athletes
      </Link>
      <span className="kicker">Coach View</span>
-     <h1>{athlete ? `${athlete.name}'s Calendar` : 'Athlete Calendar'}</h1>
+     <h1>{athlete ? `${athlete.label ?? athlete.name}'s Calendar` : 'Athlete Calendar'}</h1>
      <p>Draft workouts you've assigned stay hidden from {athlete?.name || 'the athlete'} until you publish them. Remove any you don't want before then.</p>
     </div>
     <div style={{display:'flex', gap:'10px', alignItems:'center', flexWrap:'wrap'}}>
      {athlete && (
       <AssignPlanControl
        athleteId={athlete.id}
-       athleteName={athlete.name}
+       athleteName={athlete.label ?? athlete.name}
        groups={groups}
        onAssigned={(created, startDate, athleteName) => {
         setError('');
@@ -146,7 +146,7 @@ export default function CoachAthleteCalendar({viewerAthleteId}: {viewerAthleteId
     </div>
    )}
    {athlete?.id === Number(athleteId) && (
-    <CoachRideFeedback key={athlete.id} athleteId={athlete.id} athleteName={athlete.name} viewerId={viewerAthleteId}/>
+    <CoachRideFeedback key={athlete.id} athleteId={athlete.id} athleteName={athlete.label ?? athlete.name} viewerId={viewerAthleteId}/>
    )}
 
    {showAddEventModal && (
