@@ -141,8 +141,12 @@ def apply_plan_assignment(request):
     results, wahoo_removals, garmin_athletes = {}, [], set()
     with transaction.atomic():
         # The plan as it is now, locked, so the sessions published are the ones checked below.
-        group = WorkoutTemplateGroup.objects.select_for_update().filter(pk=group.pk).first()
-        fields = plan_workout_fields(group, week_start) if group else []
+        group = WorkoutTemplateGroup.objects.select_for_update().filter(pk=group.pk).filter(
+            Q(created_by__isnull=True) | Q(created_by=coach)).first()
+        try:
+            fields = plan_workout_fields(group, week_start) if group else []
+        except OverflowError:
+            fields = []
         if not fields:
             return Response({'detail': 'This plan changed after the preview. Preview again before publishing.'}, status=409)
         start, end = _window(fields)

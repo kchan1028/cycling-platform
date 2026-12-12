@@ -131,6 +131,22 @@ class PlanAssignmentTests(TestCase):
         self.assertFalse(Workout.objects.exists())
         self.assertEqual(self.post('', preview_token=token).status_code, 201)
 
+    def test_plan_changing_hands_or_dates_during_publish_is_refused(self):
+        from training.views import coach_plans
+        token = self.post('preview/').json()['preview_token']
+        real_parse = coach_plans._parse
+        other = Athlete.objects.create(user=get_user_model().objects.create_user('c3', password='pw-12345678'), name='C3', role='coach')
+        def given_away_after_parse(request, coach):
+            parsed = real_parse(request, coach)
+            WorkoutTemplateGroup.objects.filter(pk=self.plan.pk).update(created_by=other)
+            return parsed
+        with patch('training.views.coach_plans._parse', side_effect=given_away_after_parse):
+            self.assertEqual(self.post('', preview_token=token).status_code, 409)    # the locked read no longer finds it
+        WorkoutTemplateGroup.objects.filter(pk=self.plan.pk).update(created_by=self.coach)
+        with patch('training.views.coach_plans.plan_workout_fields', side_effect=OverflowError):
+            self.assertEqual(self.post('', preview_token=token).status_code, 409)
+        self.assertFalse(Workout.objects.exists())
+
     def test_replaced_device_copies_are_removed(self):
         sent = self.published(self.ann, 2, garmin_workout_id='g-1', garmin_schedule_id='s-1', wahoo_workout_id='w-1')
         with patch('training.views.coach_plans.garmin_service.flush_removals') as flush, \
