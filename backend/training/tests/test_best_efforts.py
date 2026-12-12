@@ -4,7 +4,7 @@ from urllib.parse import parse_qs, urlparse
 
 from django.contrib.auth import get_user_model
 from django.core.files.uploadedfile import SimpleUploadedFile
-from django.test import TestCase, SimpleTestCase
+from django.test import TestCase, SimpleTestCase, override_settings
 from django.utils import timezone
 
 from training.models import Activity, Athlete
@@ -137,6 +137,7 @@ class BestEffortApiTests(TestCase):
         self.assertEqual(self.client.post(self.url).json(), expected)
         self.assertEqual(self.client.post(self.url).json(), expected)
 
+    @override_settings(STRAVA_CLIENT_ID='test', STRAVA_CLIENT_SECRET='test')
     @patch('training.views.sync_athlete_activities', return_value={'status': 'success'})
     @patch('training.views.exchange_code_for_token', return_value={
         'athlete_id': 123, 'access_token': 'new', 'refresh_token': 'refresh', 'expires_at': 1900000000})
