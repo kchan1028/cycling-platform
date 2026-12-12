@@ -32,18 +32,20 @@ function PeriodFields({label, selection, onChange, scale, years}: {
 }) {
  return <fieldset className="comparison-period-fields">
   <legend>{label}</legend>
-  {scale === 'month' && <label>Month
-   <select value={selection.month} onChange={event => onChange({...selection, month: Number(event.target.value)})}>
-    {Array.from({length: 12}, (_, month) => (
-     <option key={month} value={month}>{new Date(2000, month, 1).toLocaleDateString(undefined, {month: 'long'})}</option>
-    ))}
-   </select>
-  </label>}
-  <label>Year
-   <select value={selection.year} onChange={event => onChange({...selection, year: Number(event.target.value)})}>
-    {years.map(year => <option key={year} value={year}>{year}</option>)}
-   </select>
-  </label>
+  <div className="comparison-period-inputs">
+   {scale === 'month' && <label>Month
+    <select value={selection.month} onChange={event => onChange({...selection, month: Number(event.target.value)})}>
+     {Array.from({length: 12}, (_, month) => (
+      <option key={month} value={month}>{new Date(2000, month, 1).toLocaleDateString(undefined, {month: 'long'})}</option>
+     ))}
+    </select>
+   </label>}
+   <label><span className={scale === 'year' ? 'sr-only' : undefined}>Year</span>
+    <select value={selection.year} onChange={event => onChange({...selection, year: Number(event.target.value)})}>
+     {years.map(year => <option key={year} value={year}>{year}</option>)}
+    </select>
+   </label>
+  </div>
  </fieldset>;
 }
 
@@ -127,7 +129,7 @@ export default function PerformanceTrends({activities}: {activities: Ride[]}) {
 
  return <section className="cycling-comparison">
   <header><div><h1>Performance Trends</h1><p>Compare your cycling volume, heart rate, power, and cadence across two periods.</p></div></header>
-  <div className="comparison-controls">
+  <div className="comparison-controls comparison-toolbar">
    <div className="calendar-controls" role="group" aria-label="Comparison preset">
     {PRESETS.map(option => (
      <button key={option.key} aria-pressed={preset === option.key} onClick={() => setPreset(option.key)}>{option.label}</button>
@@ -141,7 +143,7 @@ export default function PerformanceTrends({activities}: {activities: Ride[]}) {
     </select>
    </label>
   </div>
-  {preset === 'custom' && <div className="comparison-controls comparison-custom">
+  {preset === 'custom' && <div className="comparison-controls comparison-custom" data-scale={scale}>
    <label htmlFor="comparison-scale">Period length
     <select id="comparison-scale" value={scale} onChange={event => {
      const next = event.target.value as 'month' | 'year';
