@@ -20,6 +20,7 @@
  border: 1px solid #283448;
  border-radius: 15px;
 }
+.ride-analysis-summary { container-type: inline-size; }
 .ride-analysis-header { align-items: start; flex-wrap: wrap; }
 .ride-analysis-header > div { min-width: 0; }
 .ride-analysis-header h1 { font-size: clamp(26px, 4vw, 40px); margin: 0 0 6px; overflow-wrap: anywhere; }
@@ -28,13 +29,13 @@
 .ride-analysis-description { margin: 16px 0 0; white-space: pre-wrap; overflow-wrap: anywhere; }
 .ride-analysis-stats {
  display: grid;
- grid-template-columns: repeat(auto-fit, minmax(min(100%, 120px), 1fr));
+ grid-template-columns: repeat(3, minmax(0, 1fr));
  gap: 8px;
  margin: 18px 0 0;
 }
-.ride-analysis-stats > div { min-width: 0; background: #171e2c; border: 1px solid #29364b; border-radius: 9px; padding: 10px; }
+.ride-analysis-stats > div { display: grid; align-content: space-between; min-width: 0; background: #171e2c; border: 1px solid #29364b; border-radius: 9px; padding: 10px; }
 .ride-analysis-stats dt { color: #bac7d9; font-size: 12px; }
-.ride-analysis-stats dd { margin: 4px 0 0; font-size: 17px; font-weight: 800; font-variant-numeric: tabular-nums; }
+.ride-analysis-stats dd { overflow-wrap: anywhere; margin: 4px 0 0; font-size: 17px; font-weight: 800; font-variant-numeric: tabular-nums; }
 .ride-analysis-panel h2 { margin: 0 0 12px; font-size: 20px; }
 .ride-analysis-panel .ride-analysis-error { color: #ffafb4; }
 .ride-chart-toolbar, .ride-chart-filters, .ride-chart-zoom {
@@ -95,8 +96,14 @@
 .ride-analysis-panel blockquote { margin: 12px 0; padding-left: 12px; border-left: 2px solid #f4c778; white-space: pre-wrap; }
 .ride-analysis-panel blockquote footer { margin-top: 4px; color: #b9c4d4; font-size: 13px; }
 .ride-analysis-page :is(a, button, input, summary):focus-visible { outline: 2px solid #8ecbff; outline-offset: 2px; }
+@container (min-width: 840px) {
+ .ride-analysis-stats { grid-template-columns: repeat(9, minmax(0, 1fr)); }
+}
 @media (max-width: 560px) {
  .ride-analysis-header { display: grid; gap: 8px; }
- .ride-analysis-stats { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+ .ride-analysis-stats { gap: 5px; }
+ .ride-analysis-stats > div { padding: 7px; }
+ .ride-analysis-stats dt { font-size: 11px; }
+ .ride-analysis-stats dd { font-size: 14px; }
  .ride-chart-plot canvas { height: 55px; }
 }
