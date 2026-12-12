@@ -248,7 +248,7 @@ export default function Today({
         <button className="outline" onClick={onSyncStrava} disabled={strava.syncing} style={{cursor:'pointer', display:'flex', alignItems:'center', gap:'6px'}}>
          <RefreshCw size={17} className={strava.syncing ? 'spin' : ''}/> {strava.syncing ? 'Syncing…' : 'Sync Strava Activities'}
         </button>
-        <button onClick={onDisconnectStrava} style={{background:'transparent', color:'#ff6b6b', border:'1px solid #3b2228', padding:'8px 14px', borderRadius:'10px', fontSize:'13px', cursor:'pointer'}}>Disconnect</button>
+        <button onClick={onDisconnectStrava} disabled={strava.syncing} style={{background:'transparent', color:'#ff6b6b', border:'1px solid #3b2228', padding:'8px 14px', borderRadius:'10px', fontSize:'13px', cursor:'pointer'}}>Disconnect</button>
        </>
       ) : (
        <button onClick={onConnectStrava} style={{background:'#fc4c02', color:'#fff', border:'none', padding:'10px 16px', borderRadius:'10px', fontWeight:600, cursor:'pointer', display:'flex', alignItems:'center', gap:'6px'}}>

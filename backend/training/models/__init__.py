@@ -25,6 +25,8 @@ class Athlete(models.Model):
     # Free-text home city/region, e.g. "Denver, CO" — matched (case-insensitive,
     # exact) against an announcement's target location to decide who sees it.
     home_location=models.CharField(max_length=120,blank=True,default='')
+    # Where a full Strava history import resumes: {'strava_id', 'before', 'boundary_ids', 'scanned', 'imported'}.
+    strava_history = models.JSONField(null=True, blank=True)
     weight_unit = models.CharField(max_length=2, choices=[('kg', 'Kilograms'), ('lb', 'Pounds')], default='kg')
     distance_unit = models.CharField(max_length=2, choices=[('km', 'Kilometers'), ('mi', 'Miles')], default='km')
     strava_athlete_id=models.BigIntegerField(null=True,blank=True,unique=True)
