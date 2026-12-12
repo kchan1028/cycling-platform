@@ -1394,14 +1394,15 @@ test('shows a Wahoo import error and hides import when the connection is gone', 
  await expect(page.getByRole('status')).toHaveText('Turn on consent for training and heart-rate data in Profile before importing rides.');
  await expect(page.getByRole('button', {name: 'Import Wahoo rides'})).toBeEnabled();
  await expect(page.getByRole('heading', {name: 'Activities (1)'})).toBeVisible();
- await expect.poll(() => statusReads).toBe(2);
+ // The Wahoo card and the sidebar's Guides progress each read the status once on load; the card reads it again after each failed import.
+ await expect.poll(() => statusReads).toBe(3);
 
  await page.getByRole('button', {name: 'Import Wahoo rides'}).click();
  await expect(page.getByRole('status')).toHaveText('Reconnect Wahoo and allow workout history, then try again.');
  await expect(page.getByRole('button', {name: 'Import Wahoo rides'})).toHaveCount(0);
  await expect(page.getByRole('button', {name: 'Connect Wahoo'})).toBeVisible();
  await expect(page.getByRole('button', {name: 'View ride details: Strava Coffee Ride'})).toBeVisible();
- await expect.poll(() => statusReads).toBe(3);
+ await expect.poll(() => statusReads).toBe(4);
  expect(attempt).toBe(2);
 });
 
