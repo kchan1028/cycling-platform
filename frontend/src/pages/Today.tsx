@@ -13,6 +13,7 @@ import DeviceConnection from '../components/DeviceConnection';
 import WeeklyRideSummary from '../components/WeeklyRideSummary';
 import {isCyclingRide} from '../utils/rideFormat';
 import './today.css';
+import {eventDateRange} from '../utils/eventDates';
 
 interface StravaStatus {connected: boolean; loading: boolean; syncing: boolean; msg: string}
 
@@ -169,7 +170,7 @@ export default function Today({
            <span style={{fontSize:'10px', textTransform:'uppercase', color:'#828d9d', border:'1px solid #252e3e', padding:'2px 6px', borderRadius:'4px'}}>{EVENT_TYPE_LABEL[event.event_type] || event.event_type}</span>
           </div>
           <div style={{display:'flex', alignItems:'center', gap:'14px', flexWrap:'wrap', marginTop:'4px', fontSize:'12px', color:'#828d9d'}}>
-           <span style={{display:'flex', alignItems:'center', gap:'4px'}}><CalendarDays size={13}/> {event.event_date}</span>
+           <span style={{display:'flex', alignItems:'center', gap:'4px'}}><CalendarDays size={13}/> {eventDateRange(event)}</span>
            <span style={{display:'flex', alignItems:'center', gap:'4px'}}><Users size={13}/> {event.participant_count} joined</span>
           </div>
          </div>

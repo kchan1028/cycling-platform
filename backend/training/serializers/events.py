@@ -14,6 +14,8 @@ class EventInputSerializer(serializers.Serializer):
     description = serializers.CharField(max_length=2000, allow_blank=True, required=False, default='')
     event_type = serializers.ChoiceField(choices=[c[0] for c in Event.EVENT_TYPES], default='other')
     event_date = serializers.DateField()
+    end_date = serializers.DateField(allow_null=True, required=False, default=None)
+    priority = serializers.ChoiceField(choices=[''] + [c[0] for c in Event.PRIORITIES], required=False, default='')
     location = serializers.CharField(max_length=120, allow_blank=True, required=False, default='')
     link = serializers.URLField(max_length=500, allow_blank=True, required=False, default='')
 
@@ -39,8 +41,27 @@ class EventSerializer(serializers.ModelSerializer):
     class Meta:
         model = Event
         fields = [
-            'id', 'title', 'description', 'event_type', 'event_date', 'location', 'link',
+            'id', 'title', 'description', 'event_type', 'event_date', 'end_date', 'priority', 'location', 'link',
             'visibility', 'athlete', 'created_by', 'created_by_name', 'created_at',
             'participant_count', 'participant_names', 'joined',
         ]
         read_only_fields = ['visibility', 'athlete', 'created_by', 'created_by_name', 'created_at']
+
+
+def apply_event_input(event, validated, *, ranked=True):
+    """Sets validated fields on an event (new or existing) and returns an error message,
+    or None when the result is valid. Only races keep a priority, and only on a rider's
+    own calendar (`ranked`): an announcement is shared, so it is never ranked."""
+    for field, value in validated.items():
+        setattr(event, field, value)
+    if event.event_type != 'race' or not ranked:
+        event.priority = ''
+    if event.end_date == event.event_date:
+        event.end_date = None
+    if event.end_date is not None:
+        days = (event.end_date - event.event_date).days
+        if days < 0:
+            return 'The last day must be on or after the first day.'
+        if days >= Event.MAX_EVENT_DAYS:
+            return f'An event can last at most {Event.MAX_EVENT_DAYS} days.'
+    return None
