@@ -131,7 +131,7 @@ def athlete_labels(coach):
     get the id too."""
     links = list(CoachAthlete.objects.filter(coach=coach, status='active').select_related('athlete'))
     # Same name whatever the spacing, case or Unicode spelling (é as one character or e + accent).
-    key = lambda text: ' '.join(unicodedata.normalize('NFKC', text).split()).casefold()
+    key = lambda text: unicodedata.normalize('NFKC', ' '.join(unicodedata.normalize('NFKC', text).split()).casefold())
     shared = Counter(key(link.athlete.name) for link in links)
     labels = {link.athlete_id: link.athlete.name if shared[key(link.athlete.name)] == 1
               else f"{link.athlete.name} (invited {link.created_at.strftime('%-d %b %Y')})" for link in links}

@@ -132,8 +132,12 @@ class CoachRosterTests(TestCase):
 
     def test_names_spelled_with_different_unicode_still_count_as_the_same(self):
         User = get_user_model()
-        for username, name in [('j1', 'Jos\u00e9'), ('j2', 'Jose\u0301')]:              # é as one character, and e + accent
-            athlete = Athlete.objects.create(user=User.objects.create_user(username, password='pw-12345678'), name=name)
-            CoachAthlete.objects.create(coach=self.coach, athlete=athlete, status='active')
-        labels = [row['label'] for row in self.client.get('/api/coach/athletes/').json() if row['name'].startswith('Jos')]
-        self.assertTrue(all('invited' in label for label in labels), labels)
+        pairs = [('Jos\u00e9', 'Jose\u0301'),             # é as one character, and e + accent
+                 ('\u0390', '\u03aa\u0301')]              # ΐ, and Ϊ + accent: equal only once normalized after case folding
+        for n, (first, second) in enumerate(pairs):
+            for m, name in enumerate((first, second)):
+                athlete = Athlete.objects.create(user=User.objects.create_user(f'u{n}{m}', password='pw-12345678'), name=name)
+                CoachAthlete.objects.create(coach=self.coach, athlete=athlete, status='active')
+        labels = {row['name']: row['label'] for row in self.client.get('/api/coach/athletes/').json() if row['name'] not in ('Ann',)}
+        self.assertEqual(len(labels), 4)
+        self.assertTrue(all('invited' in label for label in labels.values()), labels)
