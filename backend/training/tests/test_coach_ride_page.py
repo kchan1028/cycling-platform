@@ -86,3 +86,10 @@ class CoachRidePageTests(TestCase):
         self.assertTrue(self.client.get(f'/api/coach/athletes/{self.ath.id}/rides/').json()[0]['has_page'])
         Athlete.objects.filter(pk=self.ath.pk).update(health_data_consent_at=None)
         self.assertFalse(self.client.get(f'/api/coach/athletes/{self.ath.id}/rides/').json()[0]['has_page'])
+
+    def test_roster_links_only_a_session_completed_by_a_ride(self):
+        run = self.make_ride(self.ath, strava_id=505, sport_type='Run')
+        Workout.objects.create(athlete=self.ath, completed_activity=run, scheduled_date=run.started_at.date(),
+                               name='Easy run', workout_type='Endurance', duration_minutes=30)
+        session = self.client.get('/api/coach/roster/?start=2026-12-07').json()['athletes'][0]['sessions'][0]
+        self.assertEqual((session['name'], session['status'], session['ride_id']), ('Easy run', 'completed', None))

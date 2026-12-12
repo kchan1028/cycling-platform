@@ -22,6 +22,9 @@ from training.serializers.events import EventSerializer
 from training.serializers.workout_templates import WorkoutTemplateGroupSerializer
 from training.services import account
 from training.services.coaching.types import RIDE_SPORTS
+
+# Activities a coach can open on the ride page (cycling, e-bikes included).
+RIDE_PAGE_SPORTS = set(RIDE_SPORTS) | {'EBikeRide'}
 from training.services.workout_structure import normalize_plan_item, structure_of
 
 COACH_INVITES_PER_HOUR = 30
@@ -99,7 +102,8 @@ def coach_roster(request):
         # another week: they count as changed here, not toward adherence.
         published_here = Q(assigned_by=coach, published_date__gte=start.isoformat(), published_date__lte=end.isoformat())
         workouts = athlete.workouts.alias(published_date=Cast(KeyTextTransform('date', 'assigned_snapshot'), CharField())) \
-            .filter(Q(scheduled_date__range=(start, end)) | published_here).order_by('scheduled_date', 'id')
+            .filter(Q(scheduled_date__range=(start, end)) | published_here).select_related('completed_activity') \
+            .order_by('scheduled_date', 'id')
         for w in workouts:
             changes = athlete_changes(w) if w.assigned_by_id == coach.id else []
             in_week = start <= w.scheduled_date <= end
@@ -108,7 +112,8 @@ def coach_roster(request):
                              'status': _roster_status(w, today) if in_week else 'moved_out',
                              'from_coach': w.assigned_by_id == coach.id, 'changes': changes,
                              # A ride page needs the athlete's consent, so no link without it.
-                             'ride_id': w.completed_activity_id if athlete.has_health_consent else None})
+                             'ride_id': w.completed_activity_id if athlete.has_health_consent and w.completed_activity
+                             and w.completed_activity.sport_type in RIDE_PAGE_SPORTS else None})
         count = lambda status: sum(1 for s in sessions if s['status'] == status)
         roster.append({'athlete': {'id': athlete.id, 'name': athlete.name, 'label': labels.get(athlete.id, athlete.name)},
                        'sessions': sessions,

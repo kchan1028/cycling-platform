@@ -4,9 +4,8 @@ from rest_framework.decorators import api_view
 from rest_framework.response import Response
 
 from training.serializers import ActivitySerializer
-from training.services.coaching.types import RIDE_SPORTS
 from training.views import timeline_response
-from training.views.coach import _coach_and_athlete
+from training.views.coach import RIDE_PAGE_SPORTS, _coach_and_athlete
 
 
 def _coached_ride(request, athlete_id, activity_id):
@@ -16,7 +15,7 @@ def _coached_ride(request, athlete_id, activity_id):
         return None, error
     if not athlete.has_health_consent:
         return None, Response({'detail': 'This athlete hasn’t turned on training data consent.'}, status=403)
-    ride = athlete.activities.filter(pk=activity_id, sport_type__in=set(RIDE_SPORTS) | {'EBikeRide'}) \
+    ride = athlete.activities.filter(pk=activity_id, sport_type__in=RIDE_PAGE_SPORTS) \
         .prefetch_related('feedback__coach').first()
     if not ride:
         return None, Response({'detail': 'Ride not found.'}, status=404)
