@@ -234,16 +234,9 @@ test('migration copies standing choices from the latest saved week', async () =>
  seedRide(rider.email);
  await generate(rider, NEXT, {rest_days: [2], long_day: 1, focus: 'easy'});
  await generate(rider, FIRST, {rest_days: [3], long_day: 6, focus: 'build'});
- runManage(djangoPython(), ['shell', '-c', [
-  'import os',
-  'from django.apps import apps',
-  'from django.contrib.auth import get_user_model',
-  'from importlib import import_module',
-  'from training.models import Athlete',
-  'user = get_user_model().objects.get(email=os.environ["RIDER_EMAIL"])',
-  'Athlete.objects.filter(pk=user.athlete.pk).update(plan_preferences={})',
-  'import_module("training.migrations.0040_athlete_plan_preferences").copy_from_latest_week(apps, None)',
- ].join('\n')], {...serverEnv, RIDER_EMAIL: rider.email});
+ // The real upgrade: back to the schema before the field, then forward through 0040.
+ runManage(djangoPython(), ['migrate', 'training', '0039_athlete_timezone'], serverEnv);
+ runManage(djangoPython(), ['migrate', 'training', '0040_athlete_plan_preferences'], serverEnv);
 
  expect(await preferences(rider, AFTER)).toEqual({
   focus: 'auto', hours: null,

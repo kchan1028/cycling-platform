@@ -401,18 +401,6 @@ class RaceDateApiTests(TestCase):
         self.athlete.refresh_from_db()
         self.assertEqual(self.athlete.plan_preferences, {'long_day': 5, 'strength_per_week': 1, 'rest_days': [0], 'ride_days': []})
 
-    def test_migration_copies_choices_from_the_latest_week(self):
-        from importlib import import_module
-
-        from django.apps import apps
-        migration = import_module('training.migrations.0040_athlete_plan_preferences')
-        self.client.post('/api/training-week/generate/', {'start': WEEK.isoformat(), 'preferences': {
-            'rest_days': [3], 'long_day': 6, 'focus': 'build'}}, content_type='application/json')
-        Athlete.objects.filter(pk=self.athlete.pk).update(plan_preferences={})
-        migration.copy_from_latest_week(apps, None)
-        self.athlete.refresh_from_db()
-        self.assertEqual(self.athlete.plan_preferences,
-                         {'ride_days': [], 'rest_days': [3], 'long_day': 6, 'strength_per_week': 0})
 
     def test_direct_generation_resets_one_week_inputs(self):
         from training.services.coaching.persist import generate
