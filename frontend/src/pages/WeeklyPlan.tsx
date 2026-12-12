@@ -209,7 +209,8 @@ export default function WeeklyPlan() {
   setBusy(true); setError('');
   try {
    const result = await generateTrainingWeek(data.week_start, preferences, raceDate);
-   // Only if that week is still the one shown (the rider may have moved on).
+   // Week navigation is off while this runs (the race date it saves is the
+   // profile's, which another week would load); still, apply it only to its week.
    setData(current => current && current.week_start === result.week_start ? result : current);
    setAsking(false);
   }
@@ -233,8 +234,8 @@ export default function WeeklyPlan() {
      <p>{week ? `Planned from your Strava data · generated ${new Date(week.generated_at).toLocaleDateString()}${week.reviewed ? ' · coach-reviewed' : ''}` : 'No plan for this week yet.'}</p>
     </div>
     <div className="wk-toolbar">
-     <button type="button" className="outline" aria-label="Previous week" onClick={() => setStart(shiftWeek(data.week_start, -1))}><ChevronLeft size={16}/></button>
-     <button type="button" className="outline" aria-label="Next week" onClick={() => setStart(shiftWeek(data.week_start, 1))}><ChevronRight size={16}/></button>
+     <button type="button" className="outline" aria-label="Previous week" disabled={busy} onClick={() => setStart(shiftWeek(data.week_start, -1))}><ChevronLeft size={16}/></button>
+     <button type="button" className="outline" aria-label="Next week" disabled={busy} onClick={() => setStart(shiftWeek(data.week_start, 1))}><ChevronRight size={16}/></button>
      {data.has_activities && (
       <button type="button" className={week ? 'outline' : undefined} disabled={busy || asking || loading} aria-expanded={asking} onClick={() => setAsking(true)}>
        <RefreshCw size={16} className={busy ? 'spin' : undefined}/> {week ? 'Rebuild' : 'Generate this week'}
