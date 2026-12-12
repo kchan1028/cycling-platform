@@ -36,6 +36,38 @@ Show coaches which athletes completed, missed, or changed a planned session. Let
 
 TrainingPeaks supports shared dynamic plans and a plan marketplace. Intervals.icu supports bulk plan application and team coaching. [TrainingPeaks dynamic plans](https://help.trainingpeaks.com/hc/en-us/articles/204072414-Dynamic-Training-Plans) · [TrainingPeaks Coach Edition](https://www.trainingpeaks.com/get-started-coach/) · [Intervals.icu planning](https://www.intervals.icu/features/plan/)
 
+## Pro coaching gaps
+
+A coach of professional riders judges a platform on whether its numbers are real and whether it measures what decides races. These requirements come from reviewing SurgeIQ Lab as that coach. The [roadmap](ROADMAP.md) orders them.
+
+### Every number on an analysis page comes from the rider's own data
+
+The Lab page must not show fixed example values as if they were the rider's. Each metric is calculated from the rider's imported rides, or the page says what data is missing. A coach who finds one invented number stops trusting the rest.
+
+### Coaches can see how a rider's power holds up late in a ride (durability)
+
+For rides with power, show the best 5, 20 and 60-minute power after 1,000, 2,000 and 3,000 kJ of work, and compare each with the rider's fresh best over the same window. Show aerobic decoupling (heart rate drift against power) for long steady rides. Races are decided after hours of work, so fresh power alone misjudges a rider.
+
+### Each rider has a critical power and W′ fitted to their own efforts
+
+Fit critical power (CP) and W′ to each rider's best efforts over the last 90 days, record how they change, and say when there are too few maximal efforts to trust the fit. Show W′ balance on races and interval sessions.
+
+### Riders and coaches can see fitness, fatigue and form
+
+Calculate training load from imported power (and heart rate when power is missing), then chronic load (fitness), acute load (fatigue) and their difference (form), with a projected form value on the goal race day.
+
+### Riders can plan a season with several ranked races
+
+Let riders add many races ranked A, B or C, including stage races that span several days. Season blocks build toward A races, B races get a short taper and C races none.
+
+### Coaches can see how the rider feels, not only what they rode
+
+Let riders log a short daily check-in (resting heart rate, HRV, sleep, soreness, illness). Flag sustained changes to the coach. When a rider marks themselves sick or injured, pause the plan and propose a graded return.
+
+### Later pro-coaching work
+
+Scheduled fitness tests with coach-approved zone updates, race results and race-power review, heat and altitude camp blocks, carbohydrate-per-hour targets for each session, strength work counted in weekly load, and team-wide comparison and reports.
+
 ## Public site purpose
 A genuinely useful training knowledge base and product site: accurate guides, interactive tools built on the product's own workout model, and honest product explanation. No SEO filler, no fabricated reviews/ratings/user counts, no claims of performance improvement or AdSense approval.
 
