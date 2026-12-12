@@ -44,6 +44,7 @@ frontend/src/components/CoachRoster.tsx=tests/coach-roster.spec.ts
 frontend/src/components/CyclingBestEfforts.tsx=tests/performance-trends.spec.ts
 frontend/src/components/CyclingSensorTrends.tsx=tests/performance-trends.spec.ts
 frontend/src/components/DeviceConnection.tsx=tests/calendar-rides.spec.ts
+frontend/src/components/DurabilityTable.tsx=tests/lab-real-numbers.spec.ts
 frontend/src/components/EstimatedCategory.tsx=tests/calendar-rides.spec.ts
 frontend/src/components/MissingData.tsx=tests/lab-real-numbers.spec.ts
 frontend/src/components/RideDetailModal.tsx=tests/calendar-rides.spec.ts
