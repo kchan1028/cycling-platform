@@ -112,6 +112,11 @@ def _ftp(value):
     return value
 
 
+def needs_starting_point(athlete, start):
+    """No cycling in the 8 weeks before this week: the plan needs the rider's starting point."""
+    return not athlete_state(athlete, start).facts['avg8_hours']
+
+
 def _response(athlete, start):
     week = athlete.training_weeks.filter(week_start=start).first()
     # Without a generated week, the rider's own workouts still show (the week
@@ -124,7 +129,7 @@ def _response(athlete, start):
                      'race_date': athlete.a_race_date.isoformat() if athlete.a_race_date else None,
                      'ftp': athlete.plan_ftp, 'profile_ftp': profile_ftp(athlete),
                      # No riding in the 8 weeks before this week: the form asks where the rider is starting from.
-                     'needs_starting_point': not athlete_state(athlete, start).facts['avg8_hours'],
+                     'needs_starting_point': needs_starting_point(athlete, start),
                      'strava_ftp': (athlete.training_zones or {}).get('ftp')})
 
 
@@ -161,14 +166,16 @@ def generate_training_week(request):
             ftp = _ftp(request.data['ftp'])
         except ValueError as exc:
             return Response({'detail': str(exc)}, status=400)
-    # Without any rides, the rider's starting point (sent now, or saved earlier) is what the week is built from.
-    starting = prefs['starting_point'] if prefs and 'starting_point' in prefs else athlete.plan_preferences.get('starting_point')
-    if not athlete.activities.exists() and not starting:
-        return Response({'detail': 'No activities yet. Import your Strava rides, or tell us how you ride now.'}, status=400)
     # The race date, FTP and the week they shape are saved together or not at all,
     # from the profile as it is now (locked, so a concurrent edit can't slip in).
     with transaction.atomic():
         athlete = Athlete.objects.select_for_update().get(pk=athlete.pk)
+        # With no cycling in the last 8 weeks, the week is built from the rider's
+        # starting point (sent now, or saved on the profile), so one is needed.
+        starting = prefs['starting_point'] if prefs and 'starting_point' in prefs else athlete.plan_preferences.get('starting_point')
+        if needs_starting_point(athlete, start) and not starting:
+            return Response({'detail': 'No recent rides to plan from. Import your Strava rides, or tell us how you ride now.'},
+                            status=400)
         if asked_race and race_date != athlete.a_race_date:
             # The same target race as the profile's, so the season blocks follow it.
             athlete.a_race_date = race_date

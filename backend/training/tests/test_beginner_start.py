@@ -1,7 +1,7 @@
 """A rider with no rides in the last 8 weeks says where they're starting from
 (longest recent ride, rides per week, usual ride length) and the week is
 planned from that instead of a fixed default."""
-from datetime import timedelta
+from datetime import datetime, time, timedelta
 
 from django.contrib.auth import get_user_model
 from django.test import TestCase
@@ -66,6 +66,13 @@ class ApiTests(TestCase):
                                     started_at=timezone.make_aware(a.started_at), duration_seconds=a.moving_seconds,
                                     distance_km=a.distance_m / 1000)
         self.assertFalse(self.client.get('/api/training-week/', {'start': WEEK.isoformat()}).json()['needs_starting_point'])
+
+    def test_only_an_old_ride_also_needs_answers(self):
+        Activity.objects.create(athlete=self.athlete, name='Spring ride', sport_type='Ride', duration_seconds=3600,
+                                distance_km=30, started_at=timezone.make_aware(datetime.combine(WEEK - timedelta(weeks=12), time(9))))
+        self.assertTrue(self.client.get('/api/training-week/', {'start': WEEK.isoformat()}).json()['needs_starting_point'])
+        self.assertEqual(self.generate({}).status_code, 400)
+        self.assertEqual(self.generate({'starting_point': START}).status_code, 200)
 
     def test_bad_answers_are_refused(self):
         for bad in ([], {'longest_minutes': 75}, {**START, 'rides_per_week': 0}, {**START, 'ride_minutes': 301},
