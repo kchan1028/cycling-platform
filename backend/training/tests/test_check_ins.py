@@ -42,6 +42,8 @@ class CheckInTests(TestCase):
         self.assertEqual(self.put(self.today + timedelta(days=1)).status_code, 400)
         self.assertEqual(self.put(self.today - timedelta(days=365)).status_code, 400)
         self.assertEqual(self.put('yesterday').status_code, 400)
+        for body in ([], None, 'text'):
+            self.assertEqual(self.client.put(f'/api/check-ins/{self.today}/', body, content_type='application/json').status_code, 400, body)
         self.assertEqual(self.client.get('/api/check-ins/', {'days': 0}).status_code, 400)
         self.assertEqual(self.client.get('/api/check-ins/', {'days': 'week'}).status_code, 400)
         self.assertFalse(DailyCheckIn.objects.exists())

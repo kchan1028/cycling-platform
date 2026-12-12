@@ -84,7 +84,7 @@ def check_in_detail(request, day):
     today = athlete_today(athlete)
     if not today - timedelta(days=HISTORY_DAYS) < when <= today:
         return Response({'detail': 'Check in for today or a day in the past year.'}, status=400)
-    if request.data.get('for_today') is True and when != today:
+    if isinstance(request.data, dict) and request.data.get('for_today') is True and when != today:
         # Sent from Today's card: a save that crossed midnight must not land on yesterday.
         return Response({'detail': f"It's now {today.isoformat()}. The form is ready for today's check-in."}, status=409)
 
@@ -96,7 +96,7 @@ def check_in_detail(request, day):
         locked = Athlete.objects.select_for_update().get(pk=athlete.pk)
         if not locked.has_health_consent:
             return Response({'detail': CONSENT_REQUIRED}, status=403)
-        if 'expected_updated_at' in request.data:
+        if isinstance(request.data, dict) and 'expected_updated_at' in request.data:
             # The day as the form saw it (null: not checked in yet). Saved since? Refuse, and send the newer one.
             current = locked.check_ins.filter(date=when).first()
             if (current.updated_at.isoformat() if current else None) != request.data['expected_updated_at']:

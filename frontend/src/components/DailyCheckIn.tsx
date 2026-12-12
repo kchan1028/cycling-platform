@@ -27,6 +27,8 @@ export default function DailyCheckIn() {
  const [draft, setDraft] = useState<Draft>(toDraft());
  // The saved version the form is editing, sent back so a stale tab can't overwrite a newer save.
  const [version, setVersion] = useState<string | null>(null);
+ // The form as last loaded or saved, to tell the rider's unsaved changes from loaded values.
+ const [loaded, setLoaded] = useState<Draft>(toDraft());
  const [state, setState] = useState<'loading' | 'ready' | 'no-consent' | 'error'>('loading');
  const [message, setMessage] = useState('');
  const [saving, setSaving] = useState(false);
@@ -39,6 +41,7 @@ export default function DailyCheckIn() {
    setHistory(data.check_ins);
    const saved = data.check_ins.find(entry => entry.date === data.today);
    setDraft(toDraft(saved));
+   setLoaded(toDraft(saved));
    setVersion(saved?.updated_at ?? null);
    setState('ready');
   }).catch(error => {
@@ -64,6 +67,7 @@ export default function DailyCheckIn() {
    });
    setHistory(current => [saved, ...current.filter(entry => entry.date !== saved.date)]);
    setVersion(saved.updated_at);
+   setLoaded(toDraft(saved));
    setMessage('Check-in saved.');
   } catch (error) {
    if (error instanceof ApiRequestError && error.status === 409) {
@@ -79,14 +83,21 @@ export default function DailyCheckIn() {
      const saved = latest.check_ins.find(entry => entry.date === latest.today);
      setToday(latest.today);
      setHistory(latest.check_ins);
-     setDraft(toDraft(saved));
      setVersion(saved?.updated_at ?? null);
-     setMessage(`It's now ${latest.today}. The form is ready for today's check-in.`);
+     setLoaded(toDraft(saved));
+     if (JSON.stringify(draft) !== JSON.stringify(loaded)) {
+      // Entries the rider typed are kept for the new day; values only loaded from yesterday are not.
+      setMessage(`It's now ${latest.today}. Your entries are kept for today${saved ? ` (already saved: ${describe(saved)})` : ''}; save to log them.`);
+     } else {
+      setDraft(toDraft(saved));
+      setMessage(`It's now ${latest.today}. The form is ready for today's check-in.`);
+     }
      return;
     }
     const saved = latest.check_ins.find(entry => entry.date === today);
     setHistory(latest.check_ins);
     setVersion(saved?.updated_at ?? null);
+    setLoaded(toDraft(saved));
     setMessage(saved
      ? `This check-in was changed somewhere else. Saved: ${describe(saved)}. Your entries are kept; save again to replace it.`
      : 'This check-in was deleted somewhere else. Your entries are kept; save again to log them.');
