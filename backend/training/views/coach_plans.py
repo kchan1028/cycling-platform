@@ -78,7 +78,7 @@ def _fingerprint(coach, athletes, fields, workouts_by_athlete):
     Publishing refuses if any of it changed."""
     def row(w):
         return [w.id, w.scheduled_date, w.name, w.workout_type, w.duration_minutes, w.target_intensity, w.notes,
-                w.structure, w.status, w.completed_activity_id, w.is_draft, w.assigned_by_id]
+                w.structure, w.status, w.completed_activity_id, w.is_draft, w.assigned_by_id, w.assigned_snapshot]
     state = {'coach': coach.id, 'plan': fields,
              'athletes': [[a.id, [row(w) for w in workouts]] for a, workouts in zip(athletes, workouts_by_athlete)]}
     return hashlib.sha256(json.dumps(state, sort_keys=True, default=str).encode()).hexdigest()
@@ -138,10 +138,14 @@ def apply_plan_assignment(request):
     token = request.data.get('preview_token')
     if not isinstance(token, str) or not token:
         return Response({'detail': 'Preview the assignment before publishing it.'}, status=400)
-    fields = plan_workout_fields(group, week_start)
-    start, end = _window(fields)
     results, wahoo_removals, garmin_athletes = {}, [], set()
     with transaction.atomic():
+        # The plan as it is now, locked, so the sessions published are the ones checked below.
+        group = WorkoutTemplateGroup.objects.select_for_update().filter(pk=group.pk).first()
+        fields = plan_workout_fields(group, week_start) if group else []
+        if not fields:
+            return Response({'detail': 'This plan changed after the preview. Preview again before publishing.'}, status=409)
+        start, end = _window(fields)
         # Lock everything first: athletes in id order, each athlete row before its
         # workouts (the order every Garmin and Wahoo exchange locks in).
         locked = {}

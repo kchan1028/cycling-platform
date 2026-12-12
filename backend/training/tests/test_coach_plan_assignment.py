@@ -102,6 +102,9 @@ class PlanAssignmentTests(TestCase):
             response = self.post('', preview_token=token, replace_edited_ids=[self.edited.id])
             self.assertEqual(response.status_code, 409)
             token = self.post('preview/').json()['preview_token']
+        # A changed publish snapshot changes whether a session counts as edited.
+        Workout.objects.filter(pk=self.edited.pk).update(assigned_snapshot={**self.edited.assigned_snapshot, 'duration_minutes': 20})
+        self.assertEqual(self.post('', preview_token=token).status_code, 409)
         self.assertTrue(Workout.objects.filter(pk__in=[self.unchanged.pk, self.edited.pk]).count() == 2)
         self.assertEqual(self.post('', preview_token='').status_code, 400)
 
@@ -112,6 +115,15 @@ class PlanAssignmentTests(TestCase):
         token = self.post('preview/').json()['preview_token']
         self.assertEqual(self.post('', preview_token=token, week_start='2026-12-21').status_code, 409)
         self.assertEqual(self.post('', preview_token=token, athlete_ids=[self.ann.id]).status_code, 409)
+        # Plan read inside the publish: changed between parsing and locking still refuses.
+        from training.views import coach_plans
+        real = coach_plans.plan_workout_fields
+        def edited_meanwhile(group, week_start):
+            WorkoutTemplateGroupItem.objects.filter(group=group, title='Tempo').update(duration_minutes=45)
+            return real(group, week_start)
+        with patch('training.views.coach_plans.plan_workout_fields', side_effect=edited_meanwhile):
+            self.assertEqual(self.post('', preview_token=token).status_code, 409)
+        token = self.post('preview/').json()['preview_token']
         self.assertFalse(Workout.objects.exists())
         self.assertEqual(self.post('', preview_token=token).status_code, 201)
 
