@@ -210,6 +210,7 @@ class AccountTests(TestCase):
             Workout.objects.create(athlete=self.athlete, name='Sprint', workout_type='Sprint', scheduled_date='2026-12-11',
                                    duration_minutes=30, status='completed', completion_confirmed=True)
             self.assertEqual(self.client.get(base + 'leaderboard/' + la).json()['entries'][0]['xp'], 25)
+            self.assertEqual(self.client.get(base + 'leaderboard/' + tokyo).json()['entries'][0]['xp'], 25)   # same for every viewer
             self.assertEqual(post(la, {**one_day, 'starts_on': '2026-12-10'}).status_code, 400)
             for query in [tokyo, '', '?timezone=Not/AZone', '?timezone=bad%00zone']:   # already the 12th there or in UTC
                 self.assertEqual(post(query, one_day).status_code, 400)
@@ -234,8 +235,9 @@ class AccountTests(TestCase):
         for athlete in [self.athlete, self.athlete, self.other_athlete]:
             Workout.objects.create(athlete=athlete, name='Sprint', workout_type='Sprint',
                 scheduled_date=today, duration_minutes=30, status='completed', completion_confirmed=True)
+        # Two days on: past the latest date anywhere (UTC+14) at any hour.
         Workout.objects.create(athlete=self.athlete, name='Future', workout_type='Sprint',
-            scheduled_date=today+timedelta(days=1), duration_minutes=30, status='completed', completion_confirmed=True)
+            scheduled_date=today+timedelta(days=2), duration_minutes=30, status='completed', completion_confirmed=True)
         entries = self.client.get(base + 'leaderboard/').json()['entries']
         self.assertEqual(len(entries), 1)
         self.assertEqual(entries[0]['xp'], 25)

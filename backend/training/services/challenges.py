@@ -1,4 +1,4 @@
-from datetime import timezone as dt_timezone
+from datetime import timedelta, timezone as dt_timezone
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 from django.db import transaction
@@ -48,7 +48,18 @@ def challenge_summary(event, athlete, today):
     }
 
 
-def challenge_leaderboard(event, athlete, today):
+# The furthest-ahead time zone in use (UTC+14): its date is the latest date anywhere.
+LATEST_UTC_OFFSET = timedelta(hours=14)
+
+
+def latest_date_anywhere():
+    return (timezone.now() + LATEST_UTC_OFFSET).date()
+
+
+def challenge_leaderboard(event, athlete):
+    # Scored up to the latest date anywhere, not the viewer's date, so every
+    # viewer sees the same standings and nobody's completed ride is cut off.
+    today = latest_date_anywhere()
     participants = list(event.registrations.select_related('athlete').order_by('joined_at', 'pk'))
     # Publish only display names and challenge scores, never private profile or ride data.
     types = {kind: key for key, _, kinds, _ in TRACKS for kind in kinds if event.track in ('all', key)}

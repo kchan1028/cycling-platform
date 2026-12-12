@@ -52,5 +52,5 @@ def registration(request, challenge_id):
 @api_view(['GET'])
 def leaderboard(request, challenge_id):
     event = get_object_or_404(Challenge, pk=challenge_id)
-    entries = challenge_leaderboard(event, current_athlete(request), rider_today(_zone(request)))
+    entries = challenge_leaderboard(event, current_athlete(request))
     return Response({'entries': entries})
