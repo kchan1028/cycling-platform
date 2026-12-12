@@ -15,11 +15,11 @@ const fallback: Dashboard={athlete:{name:'Demo Athlete',ftp:250,weekly_hours:8,p
 // Must be rendered inside a Router (see main.tsx) since several hooks below
 // and AppRoutes itself rely on router context (useLocation/useNavigate/Routes).
 export default function App() {
- const {data, setData, api, activities, loadDashboard} = useDashboard(fallback);
+ const {data, setData, api, activities, activitiesStatus, loadDashboard} = useDashboard(fallback);
  const {perfData, performanceError, loadPerformance} = usePerformance();
  const {workouts, setWorkouts, loadWorkouts} = useWorkouts();
  const scheduler = useWorkoutScheduler();
- const {strava, handleConnectStrava, handleSyncStrava, handleDisconnectStrava} =
+ const {strava, history, handleConnectStrava, handleSyncStrava, handleDisconnectStrava} =
   useStrava({loadDashboard, loadPerformance});
 
  return (
@@ -28,10 +28,10 @@ export default function App() {
    athleteRole={data.athlete.role}
   >
    <AppRoutes
-    data={data} setData={setData} api={api} activities={activities}
+    data={data} setData={setData} api={api} activities={activities} activitiesStatus={activitiesStatus}
     loadDashboard={loadDashboard} loadPerformance={loadPerformance} loadWorkouts={loadWorkouts}
     perfData={perfData} performanceError={performanceError} workouts={workouts} setWorkouts={setWorkouts}
-    strava={strava} onConnectStrava={handleConnectStrava} onSyncStrava={handleSyncStrava} onDisconnectStrava={handleDisconnectStrava}
+    strava={strava} stravaHistory={history} onConnectStrava={handleConnectStrava} onSyncStrava={handleSyncStrava} onDisconnectStrava={handleDisconnectStrava}
     scheduler={scheduler}
    />
   </AppShell>

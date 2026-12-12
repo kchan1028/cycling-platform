@@ -15,11 +15,14 @@ import './rideAnalysis.css';
 export default function RideAnalysis() {
  const {rideId = ''} = useParams();
  const location = useLocation();
- const fromCalendar = location.state?.from === '/calendar';
- return <RideAnalysisPage key={rideId} rideId={rideId} fromCalendar={fromCalendar}/>;
+ const from = location.state?.from;
+ const back = from === '/today' ? {path: '/today', label: 'Today'} :
+  from === '/calendar' ? {path: '/calendar', label: 'Calendar'} :
+   {path: '/activities', label: 'Activities'};
+ return <RideAnalysisPage key={rideId} rideId={rideId} back={back}/>;
 }
 
-function RideAnalysisPage({rideId, fromCalendar}: {rideId: string; fromCalendar: boolean}) {
+function RideAnalysisPage({rideId, back}: {rideId: string; back: {path: string; label: string}}) {
  const unit = useDistanceUnit();
  const [ride, setRide] = useState<Ride | null>(null);
  const [rideError, setRideError] = useState('');
@@ -69,7 +72,7 @@ function RideAnalysisPage({rideId, fromCalendar}: {rideId: string; fromCalendar:
   timelineHeading.current?.focus();
  }
 
- const fromStrava = ride?.source === 'strava';
+ const fromStrava = ride?.source === 'strava' || !!ride?.strava_id;
  useEffect(() => {
   if (fromStrava) void loadTimeline('strava');
   return () => {
@@ -96,8 +99,8 @@ function RideAnalysisPage({rideId, fromCalendar}: {rideId: string; fromCalendar:
  ] : [];
 
  return <div className="ride-analysis-page">
-  <Link className="ride-page-back" to={fromCalendar ? '/calendar' : '/activities'}><ArrowLeft size={17} aria-hidden="true"/>
-   {fromCalendar ? 'Calendar' : 'Activities'}
+  <Link className="ride-page-back" to={back.path}><ArrowLeft size={17} aria-hidden="true"/>
+   {back.label}
   </Link>
   {rideError && <div>
    <p role="alert">{rideError}</p>

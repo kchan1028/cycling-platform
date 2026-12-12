@@ -1,3 +1,7 @@
+// @covers frontend/src/hooks/useStrava.ts
+// @covers frontend/src/api/strava.ts
+// @covers frontend/src/api/index.ts
+// @covers frontend/src/App.tsx
 // @covers frontend/src/utils/weight.ts
 // @covers frontend/src/components/EstimatedCategory.tsx
 // @covers frontend/src/utils/distance.ts
@@ -158,6 +162,7 @@ async function stubApi(page: Page, activities: unknown[], workouts: unknown[]) {
    : url.includes('/dashboard/') ? dashboard
    : url.includes('/training-plans/') || url.includes('/workout-templates/') ? []
    : url.includes('/strava/status/') ? {connected: false}
+   : url.includes('/account/timezones/') ? ['UTC', 'America/Los_Angeles']
    : {};
   await route.fulfill({status: 200, contentType: 'application/json', body: JSON.stringify(body)});
  });
@@ -191,6 +196,7 @@ function summaryValue(page: Page, label: string) {
 
 const WAHOO_DISCONNECT_CONFIRM = 'Disconnect Wahoo? Imported Wahoo rides will be removed from SurgeIQ Lab. Workouts already in your Wahoo account stay there.';
 const WAHOO_DISCONNECT_FAILED = 'Couldn’t reach Wahoo to revoke our access, so Wahoo is still connected. Try again in a moment.';
+const STRAVA_DISCONNECT_CONFIRM = 'Disconnecting revokes SurgeIQ Lab\u2019s access on Strava and deletes the activities imported from it. Continue?';
 
 // confirm() blocks the click until the dialog is answered.
 async function answerConfirm(page: Page, click: () => Promise<void>, accept: boolean) {
@@ -1499,11 +1505,12 @@ test('Today keeps Wahoo for sending workouts, and Activities offers ride import'
  await page.clock.setFixedTime(FIXED_NOW);
  await page.goto(baseURL + '/today?wahoo=connected');
  await expect(page.getByRole('heading', {name: 'Connect your training data'})).toBeVisible();
- await expect(page.getByRole('status')).toHaveText('Wahoo connected. Open a workout in your calendar to send it to Wahoo.');
+ const connections = page.getByRole('article').filter({has: page.getByRole('heading', {name: 'Connect your training data'})});
+ await expect(connections.getByRole('status')).toHaveText('Wahoo connected. Open a workout in your calendar to send it to Wahoo.');
  await expect(page.getByText('Wahoo is connected. Open a workout in your calendar and choose Send to Wahoo.')).toBeVisible();
  await expect(page.getByRole('button', {name: 'Import Wahoo rides'})).toHaveCount(0);
  await expect(page.getByRole('button', {name: 'Disconnect Wahoo'})).toBeEnabled();
- await expect(page.getByText('Wahoo Lunch Ride', {exact: true})).toBeVisible();
+ await expect(page.getByRole('link', {name: 'Wahoo Lunch Ride', exact: true})).toBeVisible();
  await expect(page).toHaveURL(/\/today$/);
 
  await page.goto(baseURL + '/activities?wahoo=connected');
@@ -1574,7 +1581,7 @@ test('a later Strava sync keeps the Wahoo ride and its workout link', async ({pa
  await dialog.getByRole('button', {name: 'Close'}).click();
 
  expect(await answerConfirm(page, () => page.getByRole('button', {name: 'Disconnect Wahoo'}).click(), true)).toBe(WAHOO_DISCONNECT_CONFIRM);
- await expect(page.getByRole('status')).toHaveText('Wahoo disconnected.');
+ await expect(page.getByRole('status').filter({hasText: /^Wahoo disconnected\.$/})).toBeVisible();
  await expect(page.getByRole('button', {name: 'View ride details: Morning Loop'})).toBeVisible();
  await expect(page.getByRole('heading', {name: 'Activities (1)'})).toBeVisible();
 });
@@ -2110,6 +2117,222 @@ test('compares cycling periods and finds the busiest and quietest months on mobi
  const secondPeriod = page.getByRole('group', {name: 'Second period'});
  await secondPeriod.getByLabel('Year').selectOption('2025');
  await expect.poll(() => queries.at(-1)?.get('second_end')).toBe('2025-12-31');
+});
+
+test('imports Strava history and resumes after a rate limit and reload @smoke', async ({page}) => {
+ const today = weekDates(FIXED_NOW).today;
+ const old = {id: 302, name: 'Older Strava Ride', source: 'strava', started_at: atLocal(today, 9, 0),
+  duration_seconds: 1800, distance_km: 12, training_load: 10};
+ const activities: typeof old[] = [];
+ await stubApi(page, activities, []);
+ let attempts = 0;
+ await page.route('http://localhost:8000/api/strava/status/', route =>
+  route.fulfill({json: {connected: true, history_pending: attempts > 0 && attempts < 4}}));
+ await page.route('http://localhost:8000/api/strava/history/', route => {
+  expect(route.request().method()).toBe('POST');
+  expect(route.request().headers()['x-csrftoken']).toBe('test');
+  attempts += 1;
+  if (attempts === 1) return route.fulfill({json: {done: false, scanned: 20, imported: 0}});
+  if (attempts === 2) return route.fulfill({status: 429, json: {detail: 'Strava is rate-limiting requests. Wait before resuming your history import.'}});
+  if (attempts === 3) {
+   activities.push(old);
+   return route.fulfill({json: {done: false, scanned: 21, imported: 1}});
+  }
+  return route.fulfill({json: {done: true, scanned: 21, imported: 1}});
+ });
+
+ await page.goto(baseURL + '/activities');
+ await page.getByRole('button', {name: 'Import full Strava history'}).click();
+ await expect(page.getByRole('status')).toHaveText(/Strava is rate-limiting requests/);
+ expect(attempts).toBe(2);
+ await expect(page.getByRole('button', {name: 'Reconnect Strava'})).toHaveCount(0);
+ await expect(page.getByRole('button', {name: 'Resume Strava history import'})).toBeEnabled();
+ await page.reload();
+ await page.getByRole('button', {name: 'Resume Strava history import'}).click();
+ await expect(page.getByRole('status')).toHaveText('Strava history import complete. 21 checked · 1 new.');
+ await expect(page.getByRole('button', {name: 'View ride details: Older Strava Ride'})).toBeVisible();
+ expect(attempts).toBe(4);
+});
+
+test('pauses Strava history after the page already in progress', async ({page}) => {
+ await stubApi(page, [], []);
+ await page.route('http://localhost:8000/api/strava/status/', route => route.fulfill({json: {connected: true}}));
+ let requests = 0;
+ let release = () => {};
+ const gate = new Promise<void>(resolve => { release = resolve; });
+ await page.route('http://localhost:8000/api/strava/history/', async route => {
+  requests += 1;
+  await gate;
+  await route.fulfill({json: {done: false, scanned: 2, imported: 0}});
+ });
+ await page.goto(baseURL + '/activities');
+ try {
+  await page.getByRole('button', {name: 'Import full Strava history'}).click();
+  await expect.poll(() => requests).toBe(1);
+  await expect(page.getByRole('button', {name: 'Sync Strava', exact: true})).toBeDisabled();
+  await expect(page.getByRole('button', {name: 'Disconnect', exact: true})).toBeDisabled();
+  await expect(page.getByRole('status')).toHaveText('Importing Strava history…');
+  await page.getByRole('button', {name: 'Pause history import'}).click();
+  await expect(page.getByRole('status')).toHaveText('Pausing Strava history after this page…');
+ } finally {
+  release();
+ }
+ await expect(page.getByRole('status')).toHaveText('Strava history paused. Resume to continue where you left off.');
+ await expect(page.getByRole('button', {name: 'Resume Strava history import'})).toBeEnabled();
+ await expect(page.getByRole('button', {name: 'Disconnect', exact: true})).toBeEnabled();
+ await expect(page.getByRole('button', {name: 'Sync Strava', exact: true})).toBeEnabled();
+ expect(requests).toBe(1);
+});
+
+test('offers reconnect when Strava refuses a history page and keeps rides already imported @smoke', async ({page}) => {
+ const today = weekDates(FIXED_NOW).today;
+ const old = {id: 418, name: 'Archived Tempo', source: 'strava', started_at: atLocal(today, 7, 30),
+  duration_seconds: 3000, distance_km: 25, training_load: 40};
+ const activities: typeof old[] = [];
+ await stubApi(page, activities, []);
+ await page.route('http://localhost:8000/api/strava/status/', route => route.fulfill({json: {connected: true}}));
+ let attempts = 0;
+ await page.route('http://localhost:8000/api/strava/history/', route => {
+  expect(route.request().method()).toBe('POST');
+  expect(route.request().headers()['x-csrftoken']).toBe('test');
+  attempts += 1;
+  if (attempts === 1) {
+   activities.push(old);
+   return route.fulfill({json: {done: false, scanned: 200, imported: 1}});
+  }
+  return route.fulfill({status: 409, json: {detail: 'Strava refused access. Reconnect Strava before resuming.'}});
+ });
+ await page.route('http://localhost:8000/api/strava/connect/', route =>
+  route.fulfill({json: {auth_url: baseURL + '/activities?oauth=started'}}));
+
+ await page.goto(baseURL + '/activities');
+ await page.getByRole('button', {name: 'Import full Strava history'}).click();
+ await expect(page.getByRole('status')).toHaveText('Strava refused access. Reconnect Strava before resuming.');
+ await expect(page.getByRole('button', {name: 'View ride details: Archived Tempo'})).toBeVisible();
+ await expect(page.getByRole('button', {name: 'Resume Strava history import'})).toBeEnabled();
+ await expect(page.getByRole('button', {name: 'Reconnect Strava'})).toBeEnabled();
+ await expect(page.getByRole('button', {name: 'Sync Strava', exact: true})).toBeEnabled();
+ await expect(page.getByRole('button', {name: 'Disconnect', exact: true})).toBeEnabled();
+ expect(attempts).toBe(2);
+ await page.getByRole('button', {name: 'Reconnect Strava'}).click();
+ await expect(page).toHaveURL(/\/activities\?oauth=started$/);
+});
+
+test('asks to reconnect when the first history page is refused', async ({page}) => {
+ await stubApi(page, [], []);
+ await page.route('http://localhost:8000/api/strava/status/', route => route.fulfill({json: {connected: true}}));
+ await page.route('http://localhost:8000/api/strava/history/', route =>
+  route.fulfill({status: 409, json: {detail: 'Reconnect Strava before resuming your history import.'}}));
+
+ await page.goto(baseURL + '/activities');
+ await page.getByRole('button', {name: 'Import full Strava history'}).click();
+ await expect(page.getByRole('status')).toHaveText('Reconnect Strava before resuming your history import.');
+ await expect(page.getByRole('button', {name: 'Import full Strava history'})).toBeEnabled();
+ await expect(page.getByRole('button', {name: 'Resume Strava history import'})).toHaveCount(0);
+ await expect(page.getByRole('button', {name: 'Reconnect Strava'})).toBeEnabled();
+ await expect(page.getByRole('button', {name: 'Pause history import'})).toHaveCount(0);
+});
+
+test('shows checked and new counts while the next history page is still running', async ({page}) => {
+ await stubApi(page, [], []);
+ await page.route('http://localhost:8000/api/strava/status/', route => route.fulfill({json: {connected: true}}));
+ let requests = 0;
+ let release = () => {};
+ const gate = new Promise<void>(resolve => { release = resolve; });
+ await page.route('http://localhost:8000/api/strava/history/', async route => {
+  expect(route.request().method()).toBe('POST');
+  requests += 1;
+  if (requests === 1) {
+   await route.fulfill({json: {done: false, scanned: 200, imported: 3}});
+   return;
+  }
+  await gate;
+  await route.fulfill({json: {done: false, scanned: 400, imported: 3}});
+ });
+
+ await page.goto(baseURL + '/activities');
+ try {
+  await page.getByRole('button', {name: 'Import full Strava history'}).click();
+  await expect(page.getByRole('status')).toHaveText('Importing Strava history… 200 checked · 3 new.');
+  await expect.poll(() => requests).toBe(2);
+  await expect(page.getByRole('button', {name: 'Disconnect', exact: true})).toBeDisabled();
+  await expect(page.getByRole('button', {name: 'Sync Strava', exact: true})).toBeDisabled();
+  await page.getByRole('button', {name: 'Pause history import'}).click();
+  await expect(page.getByRole('status')).toHaveText('Pausing Strava history after this page…');
+ } finally {
+  release();
+ }
+ await expect(page.getByRole('status')).toHaveText('Strava history paused. Resume to continue where you left off.');
+ await expect(page.getByRole('button', {name: 'Resume Strava history import'})).toBeEnabled();
+ expect(requests).toBe(2);
+});
+
+test('disconnect deletes imported Strava rides and clears a paused history import', async ({page}) => {
+ const today = weekDates(FIXED_NOW).today;
+ const ride = {id: 410, name: 'Archived Climb', source: 'strava', started_at: atLocal(today, 8, 0),
+  duration_seconds: 2400, distance_km: 18, training_load: 30};
+ const activities = [ride];
+ await stubApi(page, activities, []);
+ await page.route('http://localhost:8000/api/strava/status/', route =>
+  route.fulfill({json: {connected: true, history_pending: true}}));
+ let disconnects = 0;
+ await page.route('http://localhost:8000/api/strava/disconnect/', async route => {
+  expect(route.request().method()).toBe('POST');
+  expect(route.request().headers()['x-csrftoken']).toBe('test');
+  disconnects += 1;
+  activities.splice(0, activities.length);
+  await route.fulfill({json: {status: 'disconnected'}});
+ });
+
+ await page.goto(baseURL + '/activities');
+ await expect(page.getByRole('button', {name: 'Resume Strava history import'})).toBeEnabled();
+ expect(await answerConfirm(page, () => page.getByRole('button', {name: 'Disconnect', exact: true}).click(), false)).toBe(STRAVA_DISCONNECT_CONFIRM);
+ expect(disconnects).toBe(0);
+ await expect(page.getByRole('button', {name: 'View ride details: Archived Climb'})).toBeVisible();
+ await expect(page.getByRole('button', {name: 'Resume Strava history import'})).toBeEnabled();
+
+ expect(await answerConfirm(page, () => page.getByRole('button', {name: 'Disconnect', exact: true}).click(), true)).toBe(STRAVA_DISCONNECT_CONFIRM);
+ await expect(page.getByRole('status')).toHaveText('Disconnected from Strava. Imported activities were deleted.');
+ await expect(page.getByRole('button', {name: 'Connect Strava'})).toBeVisible();
+ await expect(page.getByRole('button', {name: 'Resume Strava history import'})).toHaveCount(0);
+ await expect(page.getByRole('button', {name: 'Import full Strava history'})).toHaveCount(0);
+ await expect(page.getByRole('button', {name: 'View ride details: Archived Climb'})).toHaveCount(0);
+ expect(disconnects).toBe(1);
+});
+
+test('keeps disconnect and history import unavailable while a Strava sync is running', async ({page}) => {
+ await stubApi(page, [], []);
+ await page.route('http://localhost:8000/api/strava/status/', route => route.fulfill({json: {connected: true}}));
+ let release = () => {};
+ let gate = new Promise<void>(resolve => { release = resolve; });
+ await page.route('http://localhost:8000/api/strava/sync/', async route => {
+  expect(route.request().method()).toBe('POST');
+  expect(route.request().headers()['x-csrftoken']).toBe('test');
+  await gate;
+  await route.fulfill({json: {synced: 2, new: 1}});
+ });
+
+ await page.goto(baseURL + '/activities');
+ await page.getByRole('button', {name: 'Sync Strava', exact: true}).click();
+ await expect(page.getByRole('status')).toHaveText('Syncing activities from Strava…');
+ await expect(page.getByRole('button', {name: 'Syncing…'})).toBeDisabled();
+ await expect(page.getByRole('button', {name: 'Import full Strava history'})).toBeDisabled();
+ await expect(page.getByRole('button', {name: 'Disconnect', exact: true})).toBeDisabled();
+ release();
+ await expect(page.getByRole('status')).toHaveText('Synced 2 activities (1 new).');
+ await expect(page.getByRole('button', {name: 'Disconnect', exact: true})).toBeEnabled();
+ await expect(page.getByRole('button', {name: 'Import full Strava history'})).toBeEnabled();
+
+ gate = new Promise<void>(resolve => { release = resolve; });
+ await page.goto(baseURL + '/today');
+ await page.getByRole('button', {name: 'Sync Strava Activities'}).click();
+ await expect(page.getByText('Syncing activities from Strava…')).toBeVisible();
+ await expect(page.getByRole('button', {name: 'Syncing…'})).toBeDisabled();
+ await expect(page.getByRole('button', {name: 'Disconnect', exact: true})).toBeDisabled();
+ release();
+ await expect(page.getByText('Synced 2 activities (1 new).')).toBeVisible();
+ await expect(page.getByRole('button', {name: 'Disconnect', exact: true})).toBeEnabled();
+ await expect(page.getByRole('button', {name: 'Sync Strava Activities'})).toBeEnabled();
 });
 
 test('opens a full ride timeline and zooms to a matched interval on mobile @smoke', async ({page}) => {

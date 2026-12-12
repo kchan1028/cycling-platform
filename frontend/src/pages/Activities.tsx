@@ -5,6 +5,7 @@ import {Link} from 'react-router-dom';
 import {isCyclingRide} from '../utils/rideFormat';
 import RideDetailModal from '../components/RideDetailModal';
 import DeviceConnection from '../components/DeviceConnection';
+import type {StravaHistoryControls} from '../hooks/useStrava';
 import ActivityDateField, {isActivityDate} from '../components/ActivityDateField';
 import {distanceInKilometers, formatDistance, useDistanceUnit} from '../utils/distance';
 import {dateKey} from '../utils/calendarDates';
@@ -17,12 +18,13 @@ const typeLabel = (type: string) => type.replace(/([A-Z])([A-Z][a-z])/g, '$1 $2'
 
 interface StravaStatus {connected: boolean; loading: boolean; syncing: boolean; msg: string}
 
-export default function Activities({activities, workouts, onRideMatch, onActivitiesChange, strava, onConnectStrava, onSyncStrava, onDisconnectStrava}: {
+export default function Activities({activities, workouts, onRideMatch, onActivitiesChange, strava, stravaHistory, onConnectStrava, onSyncStrava, onDisconnectStrava}: {
  activities: Ride[];
  workouts: Workout[];
  onRideMatch: (rideId: number, workoutId: number | null) => Promise<void>;
  onActivitiesChange: () => void;
  strava: StravaStatus;
+ stravaHistory: StravaHistoryControls;
  onConnectStrava: () => void;
  onSyncStrava: () => void;
  onDisconnectStrava: () => void;
@@ -119,9 +121,19 @@ export default function Activities({activities, workouts, onRideMatch, onActivit
      {strava.connected ? (
       <>
        <button className="outline" onClick={onSyncStrava} disabled={strava.syncing} style={{cursor:'pointer', display:'flex', alignItems:'center', gap:'6px'}}>
-        <RefreshCw size={17} className={strava.syncing ? 'spin' : ''}/> {strava.syncing ? 'Syncing…' : 'Sync Strava'}
+        <RefreshCw size={17} className={strava.syncing ? 'spin' : ''}/> {strava.syncing && !stravaHistory.running ? 'Syncing…' : 'Sync Strava'}
        </button>
-       <button onClick={onDisconnectStrava} style={{background:'transparent', color:'#ff6b6b', border:'1px solid #3b2228', padding:'8px 14px', borderRadius:'10px', fontSize:'13px', cursor:'pointer'}}>Disconnect</button>
+       {stravaHistory.running ? (
+        <button type="button" className="outline" onClick={stravaHistory.pause}>Pause history import</button>
+       ) : (
+        <button type="button" className="outline" onClick={stravaHistory.start} disabled={strava.syncing}>
+         {stravaHistory.pending ? 'Resume Strava history import' : 'Import full Strava history'}
+        </button>
+       )}
+       {stravaHistory.needsConnection && (
+        <button type="button" className="outline" onClick={onConnectStrava}>Reconnect Strava</button>
+       )}
+       <button onClick={onDisconnectStrava} disabled={strava.syncing} style={{background:'transparent', color:'#ff6b6b', border:'1px solid #3b2228', padding:'8px 14px', borderRadius:'10px', fontSize:'13px', cursor:'pointer'}}>Disconnect</button>
       </>
      ) : (
       <button onClick={onConnectStrava} style={{background:'#fc4c02', color:'#fff', border:'none', padding:'10px 16px', borderRadius:'10px', fontWeight:600, cursor:'pointer', display:'flex', alignItems:'center', gap:'6px'}}>
@@ -130,7 +142,7 @@ export default function Activities({activities, workouts, onRideMatch, onActivit
      )}
    </div>
 
-   {strava.msg && <p style={{color:'#9cff78', fontSize:'14px', margin:'16px 0 0'}}>{strava.msg}</p>}
+   {strava.msg && <p role="status" style={{color:'#9cff78', fontSize:'14px', margin:'16px 0 0'}}>{strava.msg}</p>}
 
    <DeviceConnection provider="wahoo" showRideImport onActivitiesChange={onActivitiesChange}/>
 

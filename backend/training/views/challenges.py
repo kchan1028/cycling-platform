@@ -11,21 +11,15 @@ from training.services.challenges import (
     challenge_leaderboard,
     challenge_summary,
     create_challenge,
-    rider_today,
+    athlete_today,
     set_registration,
 )
-
-
-def _zone(request):
-    # The browser's IANA time zone, sent as ?timezone= with every challenge call,
-    # so "today" (start dates, status, joining, scoring) is the rider's today.
-    return request.query_params.get('timezone')
 
 
 @api_view(['GET', 'POST'])
 def challenges(request):
     athlete = current_athlete(request)
-    today = rider_today(_zone(request))
+    today = athlete_today(athlete)
     if request.method == 'POST':
         serializer = ChallengeInput(data=request.data, context={'today': today})
         serializer.is_valid(raise_exception=True)
@@ -41,7 +35,7 @@ def challenges(request):
 def registration(request, challenge_id):
     athlete = current_athlete(request)
     event = get_object_or_404(Challenge, pk=challenge_id)
-    today = rider_today(_zone(request))
+    today = athlete_today(athlete)
     try:
         event = set_registration(event, athlete, joining=request.method == 'POST', today=today)
     except ChallengeEnded as error:

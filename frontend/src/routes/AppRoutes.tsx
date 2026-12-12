@@ -24,6 +24,7 @@ import DiscoverEvents from '../pages/DiscoverEvents';
 import WeeklyPlan from '../pages/WeeklyPlan';
 import {AI_COACH_ENABLED, CHALLENGES_ENABLED, EVENTS_ENABLED} from '../features';
 import {setRideWorkoutMatch} from '../api/workouts';
+import type {StravaHistoryControls} from '../hooks/useStrava';
 
 interface StravaStatus {connected: boolean; loading: boolean; syncing: boolean; msg: string}
 
@@ -32,16 +33,17 @@ interface StravaStatus {connected: boolean; loading: boolean; syncing: boolean; 
 // Props are grouped by the hook they came from (see App.tsx) rather than
 // flattened, so it's clear at a glance which slice of state each page needs.
 export default function AppRoutes({
- data, setData, api, activities,
+ data, setData, api, activities, activitiesStatus,
  loadDashboard, loadPerformance, loadWorkouts,
  perfData, performanceError, workouts, setWorkouts,
- strava, onConnectStrava, onSyncStrava, onDisconnectStrava,
+ strava, stravaHistory, onConnectStrava, onSyncStrava, onDisconnectStrava,
  scheduler,
 }: {
  data: Dashboard;
  setData: React.Dispatch<React.SetStateAction<Dashboard>>;
  api: string;
  activities: Ride[];
+ activitiesStatus: 'loading' | 'ready' | 'error';
  loadDashboard: () => void;
  loadPerformance: () => void;
  loadWorkouts: () => void;
@@ -50,6 +52,7 @@ export default function AppRoutes({
  workouts: Workout[];
  setWorkouts: React.Dispatch<React.SetStateAction<Workout[]>>;
  strava: StravaStatus;
+ stravaHistory: StravaHistoryControls;
  onConnectStrava: () => void;
  onSyncStrava: () => void;
  onDisconnectStrava: () => void;
@@ -99,7 +102,7 @@ export default function AppRoutes({
    <Route path="/today" element={
     <Today
      athlete={athlete} state={state} recommendation={recommendation} api={api}
-     activities={activities} strava={strava} announcements={data.announcements}
+     activities={activities} activitiesStatus={activitiesStatus} strava={strava} announcements={data.announcements}
      onConnectStrava={onConnectStrava} onSyncStrava={onSyncStrava} onDisconnectStrava={onDisconnectStrava}
      setWorkouts={setWorkouts} setCalendarDate={setCalendarDate} setDeviceSyncStatus={setDeviceSyncStatus}
      loadDashboard={loadDashboard}
@@ -122,7 +125,7 @@ export default function AppRoutes({
    <Route path="/plan" element={<WeeklyPlan />} />
 
    <Route path="/activities" element={
-    <Activities activities={activities} workouts={workouts} onRideMatch={handleRideMatch} onActivitiesChange={loadDashboard} strava={strava} onConnectStrava={onConnectStrava} onSyncStrava={onSyncStrava} onDisconnectStrava={onDisconnectStrava} />
+    <Activities activities={activities} workouts={workouts} onRideMatch={handleRideMatch} onActivitiesChange={loadDashboard} strava={strava} stravaHistory={stravaHistory} onConnectStrava={onConnectStrava} onSyncStrava={onSyncStrava} onDisconnectStrava={onDisconnectStrava} />
    } />
 
    <Route path="/activities/:rideId" element={<RideAnalysis />} />
