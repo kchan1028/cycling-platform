@@ -143,6 +143,8 @@ class HoursAndLongDayTests(TestCase):
         self.assertGreaterEqual(rides[6][1], rides[2][1], rides)
         # A bigger week keeps its hard session.
         self.assertIn('threshold', {s.session_type for s in plan(ride_days=[2, 6], long_day=6).sessions})
+        # Short recent rides cap the long ride, not the week's time: the session stays.
+        self.assertIn('threshold', {s.session_type for s in plan(build_short_longest(), focus='build', ride_days=[2, 6]).sessions})
 
     def test_monday_long_day_waits_after_a_hard_sunday(self):
         # Sunday's only ride is long and hard.
