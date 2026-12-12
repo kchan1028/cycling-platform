@@ -754,7 +754,7 @@ def build_plan(state, prefs=None, fixed=None, fixed_hard=None, fixed_titles=None
     whole_week = sorted(plan_sessions + own, key=lambda s: (s.day, s.session_type == 'strength'))
     plan_season_applied = getattr(state, 'season_block', None) is not None
     return TrainingWeekPlan(
-        season_applied=plan_season_applied, own_sessions=own,
+        season_applied=plan_season_applied, own_sessions=own, hours_limit=prefs.get('hours'),
         week_start=state.as_of, objective=objective, objective_label=label, objective_reason=reason,
         target_minutes=target, sessions=plan_sessions, load_checks=load_checks(whole_week, state),
         coach_notes=coach_notes(whole_week, state, objective, label, ctx), state=state,
@@ -788,6 +788,13 @@ def apply_review(plan, review):
         plan.objective_reason = review['objective_reason']
     whole_week = sorted(plan.sessions + plan.own_sessions, key=lambda s: (s.day, s.session_type == 'strength'))
     plan.load_checks = load_checks(whole_week, plan.state)
+    # The coach's choices stand, but a week past the rider's hours says so.
+    riding = sum(s.duration_minutes for s in whole_week if s.session_type not in ('strength', 'rest'))
+    if plan.hours_limit and riding > plan.hours_limit * 60:
+        plan.load_checks.append(LoadCheck(
+            'Your hours', fmt_hours(riding / 60), f'you have {fmt_hours(plan.hours_limit)}',
+            f'+{fmt_hours(riding / 60 - plan.hours_limit)}', 'watch',
+            'The coach planned more riding than the hours you said you have this week.'))
     plan.coach_notes = {**coach_notes(whole_week, plan.state, plan.objective, plan.objective_label, ctx),
                         **(review.get('coach_notes') or {})}
     return plan

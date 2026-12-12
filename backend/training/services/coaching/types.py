@@ -157,4 +157,5 @@ class TrainingWeekPlan:
     kept: list = field(default_factory=list)   # the rider's own rides the plan was built around
     own_schedule: list = field(default_factory=list)   # all own workouts generation depended on
     season_applied: bool = False   # the season block chose this week's objective
+    hours_limit: Optional[float] = None   # riding hours the rider said they have this week
     own_sessions: list = field(default_factory=list)   # the rider's own rides, for notes and checks only

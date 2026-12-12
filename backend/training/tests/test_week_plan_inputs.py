@@ -273,6 +273,18 @@ class HoursAndLongDayTests(TestCase):
         self.assertIn(1, {s.day.weekday() for s in week.sessions if s.session_type not in ('strength', 'rest')})
 
 
+class CoachReviewTests(TestCase):
+    def test_a_review_past_the_riders_hours_is_flagged(self):
+        week = plan(hours=2, ride_days=[2, 5])
+        day = next(s.day for s in week.sessions if s.session_type not in ('strength', 'rest'))
+        reviewed = planner.apply_review(week, {'sessions': {day.isoformat(): {
+            'session_type': 'endurance', 'params': {'duration_min': 180}}}})
+        check = [c for c in reviewed.load_checks if c.label == 'Your hours']
+        self.assertEqual(len(check), 1)
+        self.assertEqual(check[0].status, 'watch')
+        self.assertFalse([c for c in planner.apply_review(plan(hours=10), {}).load_checks if c.label == 'Your hours'])
+
+
 class CleanPreferencesTests(TestCase):
     def test_defaults(self):
         self.assertEqual(clean_preferences({}), {'rest_days': [], 'ride_days': [], 'strength_per_week': 0,
