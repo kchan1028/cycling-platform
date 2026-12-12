@@ -86,21 +86,15 @@ async function startVite(): Promise<void> {
  }
 }
 
-function period(distance: number | null) {
+function period(distance: number) {
  return {
-  start_date: '2026-01-01', end_date: '2026-12-09', ride_count: 4,
-  total_distance_km: distance, total_duration_hours: 6.5, total_training_load: 80,
-  avg_training_load_per_ride: 20, avg_power: 212, avg_normalized_power: 230,
-  avg_hr: 150, avg_cadence: 88,
+  days: 30, ride_count: 4, total_distance_km: distance, total_duration_hours: 6.5,
+  total_training_load: 80, elevation_m: null, rides_with_power: 0, best_5_min_watts: null, best_20_min_watts: null,
  };
 }
 
 async function stubApi(page: Page, activities: unknown[], distanceUnit: 'km' | 'mi') {
- const trends = {
-  last_30_days: period(1609.344),
-  this_season: period(25),
-  last_season: period(null),
- };
+ const trends = {first: period(1609.344), second: period(25)};
  await page.route('http://localhost:8000/**', async route => {
   const url = route.request().url();
   const body = url.includes('/auth/session/') ? {user: signedInUser, csrf_token: 'test'}
@@ -153,20 +147,10 @@ test('a miles preference converts Today, the calendar, and performance trends @s
 
  await page.goto(baseURL + '/performance/trends');
  await expect(page.getByRole('heading', {name: 'Performance Trends'})).toBeVisible();
- await expect(summaryValue(page, 'Total Distance')).toHaveText('1,000 mi');
- await expect(summaryValue(page, 'Total Training Load')).toHaveText('80 TSS');
- const distanceRow = page.getByRole('row', {name: /Total Distance/});
- await expect(distanceRow.getByRole('cell').nth(1)).toHaveText('1,000 mi');
- await expect(distanceRow.getByRole('cell').nth(2)).toHaveText('15.5 mi');
- await expect(distanceRow.getByRole('cell').nth(3)).toHaveText('—');
- await expect(page.getByRole('row', {name: /Avg Power/}).getByRole('cell').nth(1)).toHaveText('212 W');
-
- await page.getByRole('button', {name: 'This Season'}).click();
- await expect(summaryValue(page, 'Total Distance')).toHaveText('15.5 mi');
- await expect(distanceRow.getByRole('cell').nth(1)).toHaveText('1,000 mi');
-
- await page.getByRole('button', {name: 'Last Season'}).click();
- await expect(summaryValue(page, 'Total Distance')).toHaveText('—');
+ const distanceRow = page.getByRole('row', {name: /^Distance/});
+ await expect(distanceRow.getByRole('cell').nth(0)).toHaveText('1,000 mi');
+ await expect(distanceRow.getByRole('cell').nth(1)).toHaveText('15.5 mi');
+ await expect(distanceRow.getByRole('cell').nth(2)).toHaveText('+984.5 mi');
 });
 
 test('a missing distance is an em dash and a recorded zero still shows in miles', async ({page}) => {

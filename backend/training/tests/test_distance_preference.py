@@ -25,3 +25,16 @@ class DistancePreferenceTests(TestCase):
         )
         other_athlete.refresh_from_db()
         self.assertEqual(other_athlete.distance_unit, 'km')
+
+    def test_weight_units_persist_independently_of_distance_and_canonical_weight(self):
+        rider = get_user_model().objects.create_user(username='weight-rider')
+        athlete = Athlete.objects.create(user=rider, name='Rider', weight_kg=81.6466266, distance_unit='mi')
+        self.client.force_login(rider)
+        url = f'/api/athletes/{athlete.pk}/'
+        self.assertEqual(self.client.get(url).json()['weight_unit'], 'kg')
+        self.assertEqual(self.client.patch(url, {'weight_unit': 'lb'}, content_type='application/json').status_code, 200)
+        profile = self.client.get(url).json()
+        self.assertEqual(profile['weight_unit'], 'lb')
+        self.assertEqual(profile['distance_unit'], 'mi')
+        self.assertEqual(profile['weight_kg'], 81.6466266)
+        self.assertEqual(self.client.patch(url, {'weight_unit': 'oz'}, content_type='application/json').status_code, 400)

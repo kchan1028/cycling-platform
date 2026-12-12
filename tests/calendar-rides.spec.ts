@@ -1,3 +1,4 @@
+// @covers frontend/src/utils/weight.ts
 // @covers frontend/src/utils/distance.ts
 // @covers frontend/src/pages/Profile.tsx
 // @covers frontend/src/pages/PerformanceTrends.tsx
@@ -2102,17 +2103,19 @@ test('compares cycling periods and finds the busiest and quietest months on mobi
  await expect.poll(() => queries.at(-1)?.get('second_end')).toBe('2025-12-31');
 });
 
-test('saves miles in the profile and shows converted distances at the top of Activities @smoke', async ({page}) => {
+test('saves miles and pounds in the profile and shows converted distances in Activities @smoke', async ({page}) => {
  await stubApi(page, [{
   id: 801, name: 'Ten Mile Ride', started_at: FIXED_NOW.toISOString(), duration_seconds: 3600,
   source: 'fit', distance_km: 16.09344, training_load: 40,
  }], []);
  await page.route('http://localhost:8000/api/my-coaches/', route => route.fulfill({json: {invitations: [], coaches: []}}));
- let profile = {...dashboard.athlete, weight_kg: 75, distance_unit: 'km'};
+ let profile = {...dashboard.athlete, weight_kg: 75, weight_unit: 'kg', distance_unit: 'km'};
  await page.route('http://localhost:8000/api/athletes/**', async route => {
   if (route.request().method() === 'PATCH') {
    const update = route.request().postDataJSON();
    expect(update.distance_unit).toBe('mi');
+   expect(update.weight_unit).toBe('lb');
+   expect(update.weight_kg).toBeCloseTo(81.6466266, 6);
    profile = {...profile, ...update};
   }
   await route.fulfill({json: route.request().url().endsWith('/athletes/') ? [profile] : profile});
@@ -2123,8 +2126,19 @@ test('saves miles in the profile and shows converted distances at the top of Act
  const units = page.getByLabel('Distance units');
  await expect(units).toHaveValue('km');
  await units.selectOption('mi');
+ const weightUnits = page.getByLabel('Weight units');
+ await expect(page.getByLabel('Weight (kg)')).toHaveValue('75');
+ await weightUnits.selectOption('lb');
+ await expect(page.getByLabel('Weight (lb)')).toHaveValue('165.35');
+ await page.getByLabel('Weight (lb)').fill('180');
  await page.getByRole('button', {name: 'Save changes'}).click();
  await expect(page.getByText('Your profile has been saved.')).toBeVisible();
+ await page.reload();
+ await expect(units).toHaveValue('mi');
+ await expect(weightUnits).toHaveValue('lb');
+ await expect(page.getByLabel('Weight (lb)')).toHaveValue('180');
+ await weightUnits.selectOption('kg');
+ await expect(page.getByLabel('Weight (kg)')).toHaveValue('81.6466266');
 
  await page.goto(baseURL + '/activities');
  const summary = page.getByRole('region', {name: 'Activity summary'});
