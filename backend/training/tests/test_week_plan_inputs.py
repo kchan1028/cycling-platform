@@ -17,6 +17,12 @@ def plan(acts=None, **prefs):
     return planner.build_plan(build_state(steady() if acts is None else acts, STALE, WEEK, {}), prefs)
 
 
+def build_short_longest():
+    """Plenty of weekly riding (two rides most days), but no ride longer than an hour."""
+    return [ride(d(-day), 60, relative_effort=50, avg_hr=135) for day in range(1, 57) if day % 7 not in (0, 3)
+            for _ in range(2)]
+
+
 def spike():
     return steady() + [ride(d(-1 - i), 150, relative_effort=200, avg_hr=170, avg_watts=260) for i in range(5)]
 
@@ -96,6 +102,17 @@ class HoursAndLongDayTests(TestCase):
         rides = {s.day.weekday(): s.duration_minutes for s in week.sessions if s.session_type not in ('strength', 'rest')}
         # At least as long as any other ride (it can't pass the longest recent ride).
         self.assertEqual(rides[6], max(rides.values()), rides)
+
+    def test_ride_after_the_long_day_is_not_longer(self):
+        week = plan(build_short_longest(), ride_days=[2, 5, 6], long_day=5)
+        rides = {s.day.weekday(): s.duration_minutes for s in week.sessions if s.session_type not in ('strength', 'rest')}
+        self.assertLessEqual(rides[6], rides[5], rides)
+
+    def test_a_loose_hours_limit_changes_nothing(self):
+        state = build_state(steady(), STALE, WEEK, {})
+        free = planner.build_plan(state, {}, fixed={0: 60})
+        loose = planner.build_plan(build_state(steady(), STALE, WEEK, {}), {'hours': 30}, fixed={0: 60})
+        self.assertEqual([(s.day, s.duration_minutes) for s in loose.sessions], [(s.day, s.duration_minutes) for s in free.sessions])
 
     def test_monday_long_day_waits_after_a_hard_sunday(self):
         # Sunday's only ride is long and hard.

@@ -27,9 +27,10 @@ export default function PlanInputs({data, busy, onSubmit, onCancel}: {
  const [hours, setHours] = useState(previous.hours ? String(previous.hours) : '');
  const [restDays, setRestDays] = useState<number[]>(previous.rest_days || []);
  const [longDay, setLongDay] = useState(previous.long_day != null ? String(previous.long_day) : '');
- const [strength, setStrength] = useState(previous.strength_per_week || 0);
- // Keep a count set elsewhere (up to 4) selectable rather than silently lowering it.
- const strengthOptions = strength > 2 ? [...STRENGTH, {value: strength, label: `${strength} sessions`}] : STRENGTH;
+ const saved = previous.strength_per_week || 0;
+ const [strength, setStrength] = useState(saved);
+ // Keep a saved count set elsewhere (up to 4) selectable rather than silently lowering it.
+ const strengthOptions = saved > 2 ? [...STRENGTH, {value: saved, label: `${saved} sessions`}] : STRENGTH;
  const [raceDate, setRaceDate] = useState(data.race_date || '');
  const [loadedRace] = useState(raceDate);   // as the form opened, to tell an edit from a refresh
  const note = raceNote(weeksToRace(data.week_start, raceDate), focus);

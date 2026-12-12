@@ -260,19 +260,33 @@ def allocate(roles, target, state, objective, ctx):
             if spare >= 15 and minutes[d] + 15 <= MAX_MID_MINUTES:
                 minutes[d] += 15
                 spare -= 15
-        if long_day is not None and max(minutes.values()) > long_minutes:
-            # The long ride stays the longest: mid-week rides are capped at it and
-            # the time they give up goes to the long ride (up to recent longest).
-            freed = sum(m - long_minutes for m in minutes.values() if m > long_minutes)
-            minutes = {d: min(m, long_minutes) for d, m in minutes.items()}
-            grown = min(longest, long_minutes + round15(freed))
-            kind, params = plan[long_day]
-            plan[long_day] = (kind, {**params, 'duration_min': max(grown, long_minutes)})
         for d in mids:
             if roles[d] == 'cadence':
                 plan[d] = ('endurance_cadence', {'duration_min': minutes[d], 'reps': max(2, min(6, (minutes[d] - 15) // 5))})
             else:
                 plan[d] = ('endurance', {'duration_min': minutes[d]})
+    return _long_stays_longest(plan, roles, long_day, long_minutes, longest)
+
+
+def _long_stays_longest(plan, roles, long_day, long_minutes, longest):
+    """No easy ride (mid-week or the day after) runs longer than the long
+    ride: they're capped at it and the time they give up goes to the long ride,
+    up to the longest recent ride."""
+    if long_day is None:
+        return plan
+    easy = [d for d, r in roles.items() if r in ('endurance', 'cadence', 'after_long')]
+    freed = sum(max(0, plan[d][1]['duration_min'] - long_minutes) for d in easy)
+    if not freed:
+        return plan
+    for d in easy:
+        kind, params = plan[d]
+        minutes = min(params['duration_min'], long_minutes)
+        params = {**params, 'duration_min': minutes}
+        if kind == 'endurance_cadence':
+            params['reps'] = max(2, min(6, (minutes - 15) // 5))
+        plan[d] = (kind, params)
+    kind, params = plan[long_day]
+    plan[long_day] = (kind, {**params, 'duration_min': max(long_minutes, min(longest, long_minutes + round15(freed)))})
     return plan
 
 
@@ -533,10 +547,13 @@ def build_plan(state, prefs=None, fixed=None, fixed_hard=None, fixed_titles=None
     objective, reason = choose_objective(state, prefs.get('focus'))
     label = OBJECTIVES[objective][0]
     target = target_minutes(state, objective)
+    hours_bind = False
     if prefs.get('hours'):
         # Hours available this week cap the target (they never raise it past
         # what recent riding supports). The rider's own rides count toward it.
-        target = min(target, max(60, int(prefs['hours'] * 60) // 15 * 15))
+        cap = max(60, int(prefs['hours'] * 60) // 15 * 15)
+        hours_bind = cap < target
+        target = min(target, cap)
     # Only ride placement sees the rider's own ride days as taken; the rider's
     # real preferences still drive strength and everything else.
     ride_prefs, no_rides = prefs, False
@@ -561,12 +578,12 @@ def build_plan(state, prefs=None, fixed=None, fixed_hard=None, fixed_titles=None
     roles = _ease_around(roles, fixed_hard, OBJECTIVES[objective][1], hard_count)
     allocation = allocate(roles, target, state, objective, ctx)
     planned_total = _generated_minutes(allocation, ctx)
-    if fixed or prefs.get('hours'):
+    if fixed or hours_bind:
         # Hard sessions have a fixed length and every ride has a minimum, so what
         # was generated can still run past what the rider's own rides left or
         # the hours they have. Drop the easiest generated rides (then hard ones)
         # until it fits. Hours the rider gave are a hard limit.
-        tolerance = 0 if prefs.get('hours') else BUDGET_TOLERANCE
+        tolerance = 0 if hours_bind else BUDGET_TOLERANCE
         dropped = []
         while planned_total > target + tolerance:
             ride_days = [d for d, r in roles.items() if r != 'rest']
