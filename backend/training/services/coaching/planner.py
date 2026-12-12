@@ -646,7 +646,8 @@ def build_plan(state, prefs=None, fixed=None, fixed_hard=None, fixed_titles=None
         # day stays.
         long_day = next((d for d, r in roles.items() if r in ('long', 'long_hard')), None)
         if cap is not None and long_day is not None and planned_total > budget:
-            others = [allocation[d][1].get('duration_min', 0) for d, r in roles.items() if r != 'rest' and d != long_day]
+            # Built durations, so structured hard sessions count at their real length.
+            others = [_generated_minutes({d: allocation[d]}, ctx) for d, r in roles.items() if r != 'rest' and d != long_day]
             current = allocation[long_day][1]['duration_min']
             shorter = current - (planned_total - budget)
             if shorter >= max([MIN_SESSION_MINUTES] + others):

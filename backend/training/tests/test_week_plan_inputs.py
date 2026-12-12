@@ -91,6 +91,9 @@ class HoursAndLongDayTests(TestCase):
         rides = [s for s in week.sessions if s.session_type not in ('strength', 'rest')]
         self.assertIn('threshold', {s.session_type for s in rides})
         self.assertLessEqual(sum(s.duration_minutes for s in rides), 180)
+        hard = max(s.duration_minutes for s in rides if s.session_type == 'threshold')
+        longest = max(s.duration_minutes for s in rides if s.session_type != 'threshold')
+        self.assertGreaterEqual(longest, hard, rides)    # the long ride is not cut below the session
 
     def test_a_loose_hours_limit_keeps_the_automatic_split(self):
         split = lambda **kw: [(s.day, s.duration_minutes) for s in plan([], focus='easy', ride_days=[1, 5], **kw).sessions]
