@@ -36,7 +36,12 @@ def _timed_steps(workout):
 
 
 def compare_fit(ride, workout, data):
-    steps = _timed_steps(workout)
+    comparison = _Comparison(_timed_steps(workout))
+    read_fit_samples(ride, data, comparison.add)
+    return comparison.results()
+
+
+def read_fit_samples(ride, data, listener):
     if ride.source_file_sha256 and sha256(data).hexdigest() != ride.source_file_sha256:
         raise FitImportError('Choose the original FIT file for this ride.')
     sessions = _summary(data)
@@ -48,14 +53,12 @@ def compare_fit(ride, workout, data):
     if not isinstance(elapsed_seconds, (int, float)) or not isfinite(elapsed_seconds) or elapsed_seconds <= 0:
         raise FitImportError('This FIT file does not report the elapsed time of the cycling session.')
 
-    comparison = _Comparison(steps)
-
     def collect(record):
         timestamp = record.get('timestamp')
         if timestamp is not None:
             second = (timestamp - start).total_seconds()
             if 0 <= second < elapsed_seconds:
-                comparison.add(second, record)
+                listener(second, record)
 
     # Read the validated bytes again so the session boundaries are known before
     # collecting records. Only the counters survive each decoder callback.
@@ -65,7 +68,7 @@ def compare_fit(ride, workout, data):
         raise FitImportError('The FIT sensor records could not be read.') from exc
     if errors:
         raise FitImportError('The FIT sensor records are damaged or incomplete.')
-    return comparison.results()
+    return elapsed_seconds
 
 
 class _Comparison:
@@ -112,7 +115,17 @@ def _sample_number(value):
 
 def compare_strava(ride, workout):
     comparison = _Comparison(_timed_steps(workout))
-    streams = get_activity_streams(ride.athlete, ride.strava_id)
+    read_strava_samples(ride, comparison.add)
+    return comparison.results()
+
+
+def read_strava_samples(ride, listener, extra_metrics=None):
+    metric_names = {**STRAVA_METRICS, **(extra_metrics or {})}
+    if extra_metrics:
+        keys = ','.join(('time', *metric_names.values()))
+        streams = get_activity_streams(ride.athlete, ride.strava_id, keys=keys)
+    else:
+        streams = get_activity_streams(ride.athlete, ride.strava_id)
     if isinstance(streams, list):
         streams = {
             stream['type']: stream for stream in streams
@@ -129,11 +142,10 @@ def compare_strava(ride, workout):
     if not isinstance(times, list) or not times:
         raise IntervalAnalysisError('Strava did not provide elapsed time samples for this ride.')
     aligned = {}
-    for metric, name in STRAVA_METRICS.items():
+    for metric, name in metric_names.items():
         values = stream_data(name)
         if isinstance(values, list) and len(values) == len(times):
             aligned[metric] = values
     for index, second in enumerate(times):
         if _sample_number(second):
-            comparison.add(second, {metric: values[index] for metric, values in aligned.items()})
-    return comparison.results()
+            listener(second, {metric: values[index] for metric, values in aligned.items()})

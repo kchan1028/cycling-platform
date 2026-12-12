@@ -1,0 +1,149 @@
+import React, {useCallback, useEffect, useRef, useState} from 'react';
+import {ArrowLeft, ExternalLink} from 'lucide-react';
+import {Link, useLocation, useParams} from 'react-router-dom';
+import type {Ride} from '../types/types';
+import {getRide, getRideTimeline, type RideTimelineData} from '../api/rideAnalysis';
+import {formatDistance, useDistanceUnit} from '../utils/distance';
+import {elapsedTime} from '../utils/rideFormat';
+import RideTimeline, {type TimelineRange} from '../components/RideTimeline';
+import {RideIntervalResults} from '../components/RideIntervalAnalysis';
+import '../components/rideDetails.css';
+import './rideAnalysis.css';
+
+export default function RideAnalysis() {
+ const {rideId = ''} = useParams();
+ const location = useLocation();
+ const fromCalendar = location.state?.from === '/calendar';
+ return <RideAnalysisPage key={rideId} rideId={rideId} fromCalendar={fromCalendar}/>;
+}
+
+function RideAnalysisPage({rideId, fromCalendar}: {rideId: string; fromCalendar: boolean}) {
+ const unit = useDistanceUnit();
+ const [ride, setRide] = useState<Ride | null>(null);
+ const [rideError, setRideError] = useState('');
+ const [attempt, setAttempt] = useState(0);
+ const [file, setFile] = useState<File | null>(null);
+ const [recording, setRecording] = useState<{data: RideTimelineData; source: string}>();
+ const [timelineError, setTimelineError] = useState('');
+ const [pending, setPending] = useState(false);
+ const [range, setRange] = useState<TimelineRange>({start: 0, end: 0});
+ const timelineRequest = useRef<AbortController>();
+ const timelineHeading = useRef<HTMLHeadingElement>(null);
+
+ useEffect(() => {
+  const controller = new AbortController();
+  getRide(rideId, controller.signal).then(data => {
+   if (!controller.signal.aborted) setRide(data);
+  }).catch(error => {
+   if (!controller.signal.aborted) setRideError(error.message);
+  });
+  return () => controller.abort();
+ }, [rideId, attempt]);
+
+ const loadTimeline = useCallback(async (source: 'strava' | File) => {
+  if (timelineRequest.current) return;
+  const controller = new AbortController();
+  timelineRequest.current = controller;
+  setPending(true);
+  setTimelineError('');
+  try {
+   const data = await getRideTimeline(rideId, source, controller.signal);
+   if (controller.signal.aborted) return;
+   setRecording({data, source: source === 'strava' ? 'Strava' : 'FIT'});
+   setRange({start: 0, end: data.elapsed_seconds});
+  } catch (error) {
+   if (!controller.signal.aborted) setTimelineError(error.message);
+  } finally {
+   if (timelineRequest.current === controller) timelineRequest.current = undefined;
+   if (!controller.signal.aborted) setPending(false);
+  }
+ }, [rideId]);
+
+ const fromStrava = ride?.source === 'strava' || !!ride?.strava_id;
+ useEffect(() => {
+  if (fromStrava) void loadTimeline('strava');
+  return () => {
+   timelineRequest.current?.abort();
+   timelineRequest.current = undefined;
+  };
+ }, [fromStrava, loadTimeline]);
+
+ const formatNumber = (value: number | null | undefined, unitLabel: string) =>
+  value == null ? '—' : `${Math.round(value).toLocaleString()} ${unitLabel}`;
+ const averageSpeed = ride && ride.distance_km != null && ride.duration_seconds > 0 ? ride.distance_km * 3600 / ride.duration_seconds : null;
+ const speed = averageSpeed == null ? '—' : unit === 'mi'
+  ? `${(averageSpeed / 1.609344).toFixed(1)} mph` : `${averageSpeed.toFixed(1)} km/h`;
+ const stats = ride ? [
+  ['Distance', ride.distance_km == null ? '—' : formatDistance(ride.distance_km, unit)],
+  ['Moving time', elapsedTime(ride.duration_seconds)],
+  ['Average speed', speed],
+  ['Elevation gain', formatNumber(ride.elevation_m == null ? null : ride.elevation_m * (unit === 'mi' ? 3.28084 : 1), unit === 'mi' ? 'ft' : 'm')],
+  ['Normalized power', formatNumber(ride.normalized_power, 'W')],
+  ['Average power', formatNumber(ride.avg_power, 'W')],
+  ['Average heart rate', formatNumber(ride.avg_hr, 'bpm')],
+  ['Average cadence', formatNumber(ride.avg_cadence, 'rpm')],
+  ['Training load', formatNumber(ride.training_load, 'TSS')],
+ ] : [];
+
+ return <div className="ride-analysis-page">
+  <Link className="ride-page-back" to={fromCalendar ? '/calendar' : '/activities'}><ArrowLeft size={17} aria-hidden="true"/>
+   {fromCalendar ? 'Calendar' : 'Activities'}
+  </Link>
+  {rideError && <div>
+   <p role="alert">{rideError}</p>
+   <button type="button" className="outline" onClick={() => {setRideError(''); setAttempt(previous => previous + 1);}}>Try again</button>
+  </div>}
+  {!ride && !rideError && <p role="status">Loading ride…</p>}
+  {ride && <>
+   <section className="ride-analysis-summary" aria-labelledby="ride-page-title">
+    <header className="ride-analysis-header">
+     <div>
+      <h1 id="ride-page-title">{ride.name || `Activity #${ride.id}`}</h1>
+      <p>{new Date(ride.started_at).toLocaleString(undefined, {dateStyle: 'long', timeStyle: 'short'})}</p>
+     </div>
+     {!!ride.strava_id && <a className="ride-source-link" href={`https://www.strava.com/activities/${ride.strava_id}`}
+      target="_blank" rel="noreferrer">View on Strava <ExternalLink size={14} aria-hidden="true"/></a>}
+    </header>
+    {ride.description && <p className="ride-analysis-description">{ride.description}</p>}
+    <dl className="ride-analysis-stats">
+     {stats.map(([label, value]) => <div key={label}><dt>{label}</dt><dd>{value}</dd></div>)}
+    </dl>
+   </section>
+
+   <section className="ride-analysis-panel" aria-labelledby="ride-timeline-title">
+    <h2 id="ride-timeline-title" ref={timelineHeading} tabIndex={-1}>Ride timeline</h2>
+    {pending && <p role="status">Loading ride samples…</p>}
+    {timelineError && <p className="ride-analysis-error" role="alert">{timelineError}</p>}
+    {recording && <RideTimeline key={recording.source} data={recording.data} range={range} setRange={setRange}/>}
+    {!recording && !pending && fromStrava && <button type="button" className="outline" onClick={() => void loadTimeline('strava')}>Load Strava timeline</button>}
+    <details className="ride-timeline-fit" open={!fromStrava && !recording}>
+     <summary>Load timeline from a FIT file</summary>
+     <form onSubmit={event => {event.preventDefault(); if (file) void loadTimeline(file);}}>
+      <label htmlFor="ride-timeline-fit">Original FIT recording</label>
+      <input id="ride-timeline-fit" type="file" accept=".fit" disabled={pending}
+       onChange={event => setFile(event.target.files?.[0] ?? null)}/>
+      <button type="submit" className="outline" disabled={!file || pending}>Load FIT timeline</button>
+     </form>
+    </details>
+   </section>
+
+   {recording && <section className="ride-analysis-panel" aria-labelledby="ride-timeline-intervals">
+    <h2 id="ride-timeline-intervals">Planned vs. actual intervals</h2>
+    {recording.data.workout_name && <p>{recording.data.workout_name}</p>}
+    {recording.data.intervals.length > 0 ? (
+     <RideIntervalResults intervals={recording.data.intervals} resultsSource={recording.source} onFocus={(start, duration) => {
+      const end = Math.min(start + duration, recording.data.elapsed_seconds);
+      if (start >= end) return;
+      setRange({start, end});
+      timelineHeading.current?.focus();
+     }}/>
+    ) : <p>{recording.data.interval_note ?? 'Link a planned workout from the ride details to compare its intervals.'}</p>}
+   </section>}
+
+   {!!ride.coach_feedback?.length && <section className="ride-analysis-panel" aria-labelledby="ride-page-feedback">
+    <h2 id="ride-page-feedback">Coach feedback</h2>
+    {ride.coach_feedback.map(note => <blockquote key={note.id}>{note.body}<footer>{note.coach_name}</footer></blockquote>)}
+   </section>}
+  </>}
+ </div>;
+}

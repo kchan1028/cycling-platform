@@ -156,3 +156,11 @@ class StravaHistoryTests(TestCase):
                     self.assertEqual(self.client.post(self.endpoint).status_code, status)
         self.athlete.refresh_from_db()
         self.assertEqual(self.athlete.strava_refresh_token, 'old-refresh')
+
+    @patch('training.services.interval_analysis.get_activity_streams')
+    def test_a_linked_fit_ride_can_load_its_strava_timeline(self, streams):
+        ride = self.athlete.activities.create(started_at=START, duration_seconds=3600, source='fit', strava_id=77)
+        streams.return_value = {'time': {'data': [0, 1, 2]}, 'watts': {'data': [100, 200, 300]}}
+        result = self.client.post(f'/api/activities/{ride.pk}/timeline/', {'source': 'strava'})
+        self.assertEqual(result.status_code, 200, result.content)
+        self.assertEqual(streams.call_args.args[1], 77)

@@ -181,6 +181,14 @@ class GarminTests(TestCase):
         self.assertNotIn('garmin', [p['key'] for p in info['platforms']])
         self.assertIn('garmin', [p['key'] for p in info['unavailable']])
 
+    def test_calendar_status_shows_sent_and_a_failed_update(self):
+        status = lambda: self.client.get(f'/api/workouts/{self.workout.id}/').json()['device_status']['garmin']
+        self.assertIsNone(status())
+        Workout.objects.filter(pk=self.workout.pk).update(garmin_workout_id='g1', garmin_schedule_id='s1')
+        self.assertEqual(status(), 'sent')
+        Workout.objects.filter(pk=self.workout.pk).update(garmin_out_of_date=True)
+        self.assertEqual(status(), 'out_of_date')
+
 
 @CONFIGURED
 class GarminKeepInSyncTests(TestCase):

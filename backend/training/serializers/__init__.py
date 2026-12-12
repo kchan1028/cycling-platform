@@ -31,7 +31,7 @@ class ActivitySerializer(serializers.ModelSerializer):
 
     class Meta:
         model=Activity
-        fields='__all__'
+        exclude=['best_efforts']
         read_only_fields=['athlete', 'workout_match_manual', 'wahoo_activity_id']
 
 
@@ -40,6 +40,16 @@ class RideWorkoutMatchInput(serializers.Serializer):
 
 
 class WorkoutSerializer(serializers.ModelSerializer):
+    # Where a copy of this workout is, per provider: 'sent', 'out_of_date' (an
+    # edit hasn't reached it; send again) or null (never sent), for calendar badges.
+    device_status = serializers.SerializerMethodField()
+
+    def get_device_status(self, workout):
+        from training.services import wahoo
+        garmin = 'out_of_date' if workout.garmin_out_of_date else 'sent' if workout.garmin_schedule_id else None
+        wahoo_state = 'out_of_date' if wahoo.out_of_date(workout) else 'sent' if workout.wahoo_workout_id else None
+        return {'garmin': garmin, 'wahoo': wahoo_state}
+
     class Meta:
         model=Workout
         fields='__all__'
@@ -50,7 +60,7 @@ class WorkoutSerializer(serializers.ModelSerializer):
         # garmin_* ids are set only by the Garmin send/sync service (training.services.garmin).
         read_only_fields=['athlete', 'completion_confirmed', 'is_draft', 'training_week', 'plan', 'completed_activity',
                           'garmin_workout_id', 'garmin_schedule_id', 'garmin_out_of_date',
-                          'wahoo_plan_id', 'wahoo_workout_id', 'wahoo_scheduled_date']
+                          'wahoo_plan_id', 'wahoo_workout_id', 'wahoo_scheduled_date', 'wahoo_sent_snapshot']
 
     def validate_structure(self, value):
         return clean_structure(value)

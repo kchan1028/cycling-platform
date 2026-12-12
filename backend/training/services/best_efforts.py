@@ -1,0 +1,122 @@
+"""Best continuous efforts from timestamped cycling records. Only winners are retained."""
+from bisect import bisect_left, bisect_right
+from math import isfinite
+
+DURATIONS = (1, 5, 15, 30, 60, 180, 300, 600, 1200, 1800, 3600, 7200)
+MAX_SAMPLE_GAP = 5
+MAX_POINTS = 200_000
+METRICS = ('power', 'cadence', 'distance')
+# Stored for a ride the provider no longer has: it leaves the queue but was never analyzed.
+UNAVAILABLE = {'unavailable': True}
+# Stored for a ride Strava refused to share. Cleared when the rider reconnects Strava.
+DENIED = {'denied': True}
+
+
+def has_efforts(cached):
+    return any(cached.get(metric) for metric in METRICS) if cached else False
+
+
+def _number(value):
+    return type(value) in (int, float) and isfinite(value) and value >= 0
+
+
+def calculate_efforts(samples, pauses=()):
+    """Samples contain elapsed seconds, power (W), cadence (rpm), and distance (m).
+
+    Rates are held through the next timestamp. Distance is interpolated between
+    cumulative readings. Missing metrics, distance resets, and recording gaps
+    split the affected series. Pauses are (stop, restart) elapsed seconds: any
+    interval overlapping one is left out, while the reading at the stop is kept
+    as an endpoint. A winner must cover the entire requested duration.
+    """
+    pauses = sorted(pauses)
+    stops = [stop for stop, _ in pauses]
+
+    def paused(start, end):
+        # Pauses never overlap, so only the last one stopping before `end` can reach `start`.
+        index = bisect_left(stops, end) - 1
+        return index >= 0 and pauses[index][1] > start
+
+    results = {}
+    for index, metric in enumerate(METRICS, start=1):
+        best = {}
+        times, totals = [], []
+        for left, right in zip(samples, samples[1:]):
+            start, end = left[0], right[0]
+            value = left[index]
+            valid = 0 < end - start <= MAX_SAMPLE_GAP and _number(value) and not paused(start, end)
+            if metric == 'distance':
+                valid = valid and _number(right[index]) and right[index] >= value
+            if not valid or times and start != times[-1]:
+                _best_windows(times, totals, metric, best)
+                times, totals = [], []
+            if not valid:
+                continue
+            if not times:
+                times, totals = [start], [0.0]
+            amount = right[index] - value if metric == 'distance' else value * (end - start)
+            times.append(end)
+            totals.append(totals[-1] + amount)
+        _best_windows(times, totals, metric, best)
+        if best:
+            results[metric] = {
+                str(duration): {'value': round(value, 2), 'offset_seconds': round(offset, 2)}
+                for duration, (value, offset) in best.items()
+            }
+    return results
+
+
+def _best_windows(times, totals, metric, best):
+    if len(times) < 2:
+        return
+
+    def integral(second):
+        index = bisect_right(times, second) - 1
+        if times[index] == second or index == len(times) - 1:
+            return totals[index]
+        fraction = (second - times[index]) / (times[index + 1] - times[index])
+        return totals[index] + fraction * (totals[index + 1] - totals[index])
+
+    for duration in DURATIONS:
+        if metric == 'distance' and duration < 15:
+            continue
+        if duration > times[-1] - times[0]:
+            break
+        # A rolling maximum occurs when either window edge meets a breakpoint.
+        for second, total in zip(times, totals):
+            if second + duration <= times[-1]:
+                amount = integral(second + duration) - total
+                value = amount if metric == 'distance' else amount / duration
+                if duration not in best or value > best[duration][0]:
+                    best[duration] = (value, second)
+            if second - duration >= times[0]:
+                amount = total - integral(second - duration)
+                value = amount if metric == 'distance' else amount / duration
+                if duration not in best or value > best[duration][0]:
+                    best[duration] = (value, second - duration)
+
+
+def strava_efforts(streams):
+    if isinstance(streams, list):
+        streams = {item['type']: item for item in streams if isinstance(item, dict) and isinstance(item.get('type'), str)}
+    if not isinstance(streams, dict):
+        raise ValueError('Strava returned unreadable ride streams.')
+
+    def read(key):
+        stream = streams.get(key)
+        return stream.get('data') if isinstance(stream, dict) else None
+
+    times = read('time')
+    if not isinstance(times, list) or len(times) > MAX_POINTS:
+        raise ValueError('Strava did not provide a usable time stream for this ride.')
+    keys = ('watts', 'cadence', 'distance', 'moving')
+    columns = []
+    for key in keys:
+        values = read(key)
+        columns.append(values if isinstance(values, list) and len(values) == len(times) else [None] * len(times))
+    samples = []
+    for time, power, cadence, distance, moving in zip(times, *columns):
+        if not _number(time) or samples and time <= samples[-1][0]:
+            raise ValueError('Strava returned invalid ride timestamps.')
+        samples.append((time, power, cadence, distance) if moving is not False else (time, None, None, None))
+    return calculate_efforts(samples)

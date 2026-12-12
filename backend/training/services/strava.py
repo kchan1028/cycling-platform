@@ -99,12 +99,14 @@ def ensure_valid_token(athlete):
 
 
 class StravaStreamError(ValueError):
-    def __init__(self, message, status_code):
+    def __init__(self, message, status_code, *, unavailable=False, denied=False):
         super().__init__(message)
         self.status_code = status_code
+        self.unavailable = unavailable
+        self.denied = denied
 
 
-def get_activity_streams(athlete, strava_id):
+def get_activity_streams(athlete, strava_id, keys='time,watts,heartrate,cadence'):
     try:
         token = ensure_valid_token(athlete)
     except StravaUnavailable as exc:
@@ -115,12 +117,17 @@ def get_activity_streams(athlete, strava_id):
     try:
         response = requests.get(
             f'https://www.strava.com/api/v3/activities/{strava_id}/streams',
-            params={'keys': 'time,watts,heartrate,cadence', 'key_by_type': 'true'},
+            params={'keys': keys, 'key_by_type': 'true'},
             headers={'Authorization': f'Bearer {token}'},
             timeout=10,
         )
         if response.status_code in (401, 403, 404):
-            raise StravaStreamError('Strava could not share this ride. Check your connection or use its FIT file.', 422)
+            raise StravaStreamError(
+                'Strava could not share this ride. Check your connection or use its FIT file.', 422,
+                # Only a missing ride is final. A refused ride (403) can be shared after reconnecting.
+                unavailable=response.status_code == 404,
+                denied=response.status_code == 403,
+            )
         if response.status_code == 429:
             raise StravaStreamError('Strava is limiting requests. Try again later or use the FIT file.', 429)
         response.raise_for_status()
@@ -349,6 +356,7 @@ def _save_synced_activities(athlete, activities_data):
             # with Strava data so revoking Wahoo access can remove its data.
             fields.setdefault('elevation_m', None)
             fields['strava_id'] = strava_id
+            fields['best_efforts'] = None
             Activity.objects.filter(pk=wahoo_copy.pk).update(**fields)
             updated_count += 1
         elif existing:

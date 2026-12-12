@@ -1,5 +1,7 @@
 import type {Ride, Workout} from '../types/types';
 import React, {useEffect, useState} from 'react';
+import {Link, useLocation} from 'react-router-dom';
+import {isCyclingRide} from '../utils/rideFormat';
 import {XCircle} from 'lucide-react';
 import {useDialog} from '../hooks/useDialog';
 import {dateKey} from '../utils/calendarDates';
@@ -15,6 +17,7 @@ export default function RideDetailModal({ride, workouts, onMatch, onClose}: {
  onMatch: (workoutId: number | null) => Promise<void>;
  onClose: () => void;
 }) {
+ const location = useLocation();
  const dialogRef = useDialog(true, onClose);
  const started = new Date(ride.started_at);
  const rideDate = dateKey(started);
@@ -82,6 +85,9 @@ export default function RideDetailModal({ride, workouts, onMatch, onClose}: {
        </div>
       ))}
      </dl>
+     {isCyclingRide(ride) && (
+      <Link className="ride-analysis-link" to={`/activities/${ride.id}`} state={{from: location.pathname}}>Open ride analysis</Link>
+     )}
 
      {!!ride.coach_feedback?.length && (
       <section aria-labelledby="ride-feedback-title" style={{marginTop:'16px', background:'#171e2c', border:'1px solid #3a3320', borderRadius:'12px', padding:'12px'}}>
@@ -139,7 +145,7 @@ export default function RideDetailModal({ride, workouts, onMatch, onClose}: {
       </form>
      </details>
 
-     {matchedWorkout && <RideIntervalAnalysis key={matchedWorkout.id} rideId={ride.id} workoutId={matchedWorkout.id} canAnalyzeStrava={ride.source === 'strava'}/>}
+     {matchedWorkout && <RideIntervalAnalysis key={matchedWorkout.id} rideId={ride.id} workoutId={matchedWorkout.id} canAnalyzeStrava={ride.source === 'strava' || !!ride.strava_id}/>}
 
      {(!matchedWorkout || otherPlanned.length > 0) && (
       <div style={{marginTop:'16px', borderTop:'1px solid #252e3e', paddingTop:'14px'}}>
