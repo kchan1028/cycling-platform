@@ -3,6 +3,10 @@
 # or add it under test_map in AGENTS.md.
 backend/training/services/strava.py=tests/calendar-rides.spec.ts
 backend/training/services/wahoo.py=tests/calendar-rides.spec.ts
+backend/training/urls.py=tests/coach-plan-assignment.spec.ts
+backend/training/views/__init__.py=tests/coach-plan-assignment.spec.ts
+backend/training/views/coach.py=tests/coach-plan-assignment.spec.ts
+backend/training/views/coach_plans.py=tests/coach-plan-assignment.spec.ts
 frontend/src/App.tsx=tests/app-shell-alignment.spec.ts
 frontend/src/api/coach.ts=tests/coach-ride-feedback.spec.ts
 frontend/src/api/coach.ts=tests/coach-roster.spec.ts
