@@ -149,7 +149,8 @@ class HoursAndLongDayTests(TestCase):
     def test_tired_monday_does_not_take_the_only_open_slot(self):
         acts = [a for a in steady() if a.day != d(-1)] + [ride(d(-1), 180, relative_effort=220, avg_hr=168, avg_watts=250)]
         state = build_state(acts, STALE, WEEK, {})
-        week = planner.build_plan(state, {'ride_days': [0, 3, 5], 'long_day': 0, 'hours': 2.5}, fixed={3: 60})
+        # Thursday is the rider's own ride; Monday is farther from it than Saturday.
+        week = planner.build_plan(state, {'ride_days': [0, 5], 'long_day': 0, 'hours': 2}, fixed={3: 60})
         rides = {s.day.weekday(): s.session_type for s in week.sessions if s.session_type not in ('strength', 'rest')}
         self.assertIn(5, rides, rides)
 

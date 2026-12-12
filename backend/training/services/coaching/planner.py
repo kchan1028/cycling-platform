@@ -594,9 +594,11 @@ def build_plan(state, prefs=None, fixed=None, fixed_hard=None, fixed_titles=None
             gap = lambda d: min(abs(d - f) for f in fixed)
             # The chosen long-ride day is kept first (not a Monday that has to be
             # a recovery spin after a hard Sunday).
+            # A Monday that must be a recovery spin goes behind every other day.
+            tired = _tired_monday(state)
             keep = prefs.get('long_day')
-            keep = None if keep == 0 and _tired_monday(state) else keep
-            open_days = sorted(sorted(open_days, key=lambda d: (d != keep, -gap(d), d))[:fits])
+            keep = None if keep == 0 and tired else keep
+            open_days = sorted(sorted(open_days, key=lambda d: (d != keep, d == 0 and tired, -gap(d), d))[:fits])
         ride_prefs = {**prefs, 'rest_days': sorted(set(prefs.get('rest_days') or []) | set(fixed)),
                       'ride_days': open_days}
         # No further rides when the rider's own rides cover the target (or leave

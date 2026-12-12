@@ -54,4 +54,5 @@ test('plan inputs map to preferences', () => {
 
 test('race note says when the focus overrides the block', () => {
  assert.match(raceNote(7, 'maintain'), /^7 weeks to go: the build block, though the focus you picked sets this week/);
+ assert.match(raceNote(1, 'easy'), /^1 week to go: the taper block, but you picked an easy week, so this week is easy\./);
 });
