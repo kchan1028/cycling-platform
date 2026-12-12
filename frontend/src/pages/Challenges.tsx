@@ -4,10 +4,9 @@ import {API_BASE, apiFetch} from '../api';
 import {dateKey} from '../utils/calendarDates';
 
 const tracks = ['all', 'sprint', 'anaerobic', 'vo2max', 'threshold', 'endurance', 'durability', 'repeatability'];
-// Every challenge call carries the browser's time zone, so the server's "today"
-// (start dates, status, joining, scoring) is the rider's today, not UTC's.
-const challengesUrl = (path: string) =>
- `${API_BASE}/challenges/${path}?timezone=${encodeURIComponent(Intl.DateTimeFormat().resolvedOptions().timeZone)}`;
+// "Today" for start dates, status, joining and scoring is worked out on the
+// server from each rider's time zone in Profile.
+const challengesUrl = (path: string) => `${API_BASE}/challenges/${path}`;
 
 export default function Challenges() {
  const [events, setEvents] = useState<ChallengeEvent[]>([]);

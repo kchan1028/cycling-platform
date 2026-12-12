@@ -1,6 +1,7 @@
 import type {Athlete} from '../types/types';
 import React, {useEffect, useState} from 'react';
 import {apiFetch, API_BASE, setCsrfToken} from '../api';
+import {browserTimeZone, timeZoneOptions} from '../utils/timeZone';
 import {getStravaStatus} from '../api/strava';
 import EstimatedCategory from '../components/EstimatedCategory';
 import MyCoachesPanel from '../components/MyCoachesPanel';
@@ -76,6 +77,7 @@ export default function Profile({onSaved, onActivities}: {onSaved: (athlete: Ath
    primary_goal: String(fields.get('primary_goal') || '').trim(),
    a_race_date: fields.get('a_race_date') || null,
    home_location: String(fields.get('home_location') || '').trim(),
+   timezone: String(fields.get('timezone') || ''),
   };
   try {
    const updated = await apiFetch(API_BASE + '/athletes/' + profile.id + '/', {
@@ -112,6 +114,12 @@ export default function Profile({onSaved, onActivities}: {onSaved: (athlete: Ath
       <label>Primary goal<input name="primary_goal" defaultValue={profile.primary_goal} required maxLength={120} placeholder="e.g. Gran Fondo" /></label>
       <label>Target race date (optional)<input name="a_race_date" type="date" defaultValue={profile.a_race_date || ''} /></label>
       <label>Home location (optional)<input name="home_location" defaultValue={profile.home_location || ''} maxLength={120} placeholder="e.g. Denver, CO" /></label>
+      <label>Time zone
+       <select name="timezone" defaultValue={profile.timezone || browserTimeZone()}>
+        {timeZoneOptions(profile.timezone || '').map(zone => <option key={zone} value={zone}>{zone.replace(/_/g, ' ')}</option>)}
+       </select>
+       <small>Sets when a day starts and ends for you, e.g. for challenges.</small>
+      </label>
       <label className="profile-confirm"><input name="performance_data_confirmed" type="checkbox" defaultChecked={profile.performance_data_confirmed} />I confirm my FTP and weight reflect my current performance.</label>
      </fieldset>
      <div className="profile-actions"><button type="submit" disabled={busy}>{busy ? 'Saving…' : 'Save changes'}</button><span role="status">{message}</span></div>

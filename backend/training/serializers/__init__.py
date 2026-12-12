@@ -1,8 +1,9 @@
+from zoneinfo import available_timezones
+
 from rest_framework import serializers
 
 from training.models import Activity, Athlete, Challenge, DailyState, Workout
 from training.services.category import estimate_category
-from training.services.challenges import rider_today
 from training.services.gamification import TRACKS
 from training.services.workout_structure import StructureError, summary, validate_structure
 
@@ -13,13 +14,18 @@ class AthleteSerializer(serializers.ModelSerializer):
     def get_category_estimate(self, athlete):
         return estimate_category(athlete)
 
+    def validate_timezone(self, value):
+        if value and value not in available_timezones():
+            raise serializers.ValidationError('Choose a time zone from the list.')
+        return value
+
     ftp = serializers.IntegerField(min_value=1, max_value=2000, required=False)
     weight_kg = serializers.FloatField(min_value=1, max_value=500, required=False)
     weekly_hours = serializers.FloatField(min_value=0, max_value=168, required=False)
 
     class Meta:
         model=Athlete
-        fields=['id','name','role','gender','performance_data_confirmed','category_estimate','ftp','weight_kg','weekly_hours','primary_goal','a_race_date','home_location','strava_athlete_id','strava_token_expires_at']
+        fields=['id','name','role','gender','performance_data_confirmed','category_estimate','ftp','weight_kg','weekly_hours','primary_goal','a_race_date','home_location','timezone','strava_athlete_id','strava_token_expires_at']
         read_only_fields=['role','strava_athlete_id','strava_token_expires_at']
 class ActivitySerializer(serializers.ModelSerializer):
     # Coaches' notes on this ride, read-only for the athlete.
@@ -106,6 +112,6 @@ class ChallengeInput(serializers.ModelSerializer):
         if data['ends_on'] < data['starts_on']:
             raise serializers.ValidationError('End date must be on or after start date.')
         # Today where the rider is, so a US evening's "today" isn't rejected as already past in UTC.
-        if data['starts_on'] < self.context.get('today', rider_today(None)):
+        if data['starts_on'] < self.context['today']:
             raise serializers.ValidationError('Start date must be today or later.')
         return data

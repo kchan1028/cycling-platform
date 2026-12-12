@@ -18,6 +18,7 @@ export interface Athlete {
  gender?: string;
  a_race_date?: string | null;
  home_location?: string;
+ timezone?: string;          // IANA zone; '' means not set (treated as UTC)
  performance_data_confirmed?: boolean;
  category_estimate?: CategoryEstimate;
 }

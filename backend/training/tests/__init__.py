@@ -193,27 +193,45 @@ class AccountTests(TestCase):
         self.assertFalse(response.json()['completion_confirmed'])
         self.assertEqual(self.client.get('/api/performance/').json()['progression']['total_xp'], 75)
 
-    def test_challenge_dates_follow_the_riders_time_zone(self):
+    def test_challenge_dates_follow_each_riders_stored_time_zone(self):
         from datetime import datetime, timezone as dt_tz
         from unittest.mock import patch
-        evening_utc = datetime(2026, 12, 12, 1, 0, tzinfo=dt_tz.utc)          # 5pm on 11 Dec in California
-        la, tokyo = '?timezone=America/Los_Angeles', '?timezone=Asia/Tokyo'
+        from training.models import Athlete
+        evening_utc = datetime(2026, 12, 12, 1, 0, tzinfo=dt_tz.utc)          # 5pm on 11 Dec in California, 10am on 12 Dec in Tokyo
+        set_zone = lambda athlete, zone: Athlete.objects.filter(pk=athlete.pk).update(timezone=zone)
         one_day = {'name': 'Evening', 'track': 'sprint', 'starts_on': '2026-12-11', 'ends_on': '2026-12-11'}
-        post = lambda query, body: self.client.post('/api/challenges/' + query, body, content_type='application/json')
+        post = lambda body: self.client.post('/api/challenges/', body, content_type='application/json')
+        set_zone(self.athlete, 'America/Los_Angeles')
         with patch('training.services.challenges.timezone.now', return_value=evening_utc):
-            created = post(la, one_day)
+            created = post(one_day)
             self.assertEqual((created.status_code, created.json()['status']), (201, 'active'))
-            listed = {c['id']: c['status'] for c in self.client.get('/api/challenges/' + la).json()}
+            listed = {c['id']: c['status'] for c in self.client.get('/api/challenges/').json()}
             self.assertEqual(listed[created.json()['id']], 'active')                 # still the 11th there
             base = f"/api/challenges/{created.json()['id']}/"
-            self.assertEqual(self.client.post(base + 'registration/' + la).status_code, 200)
-            Workout.objects.create(athlete=self.athlete, name='Sprint', workout_type='Sprint', scheduled_date='2026-12-11',
-                                   duration_minutes=30, status='completed', completion_confirmed=True)
-            self.assertEqual(self.client.get(base + 'leaderboard/' + la).json()['entries'][0]['xp'], 25)
-            self.assertEqual(self.client.get(base + 'leaderboard/' + tokyo).json()['entries'][0]['xp'], 25)   # same for every viewer
-            self.assertEqual(post(la, {**one_day, 'starts_on': '2026-12-10'}).status_code, 400)
-            for query in [tokyo, '', '?timezone=Not/AZone', '?timezone=bad%00zone']:   # already the 12th there or in UTC
-                self.assertEqual(post(query, one_day).status_code, 400)
+            self.assertEqual(self.client.post(base + 'registration/').status_code, 200)
+            for rider in [self.athlete, self.other_athlete]:
+                Workout.objects.create(athlete=rider, name='Sprint', workout_type='Sprint', scheduled_date='2026-12-11',
+                                       duration_minutes=30, status='completed', completion_confirmed=True)
+            # The browser can no longer choose: a ?timezone= is ignored.
+            self.assertEqual(self.client.post('/api/challenges/?timezone=Pacific/Pago_Pago',
+                                              {**one_day, 'starts_on': '2026-12-10'}, content_type='application/json').status_code, 400)
+            # A Tokyo rider can't join: the 11th is over for them.
+            set_zone(self.other_athlete, 'Asia/Tokyo')
+            self.client.force_login(self.other)
+            self.assertEqual(self.client.post(base + 'registration/').status_code, 400)
+            entries = self.client.get(base + 'leaderboard/').json()['entries']        # same standings for every viewer
+            self.assertEqual([(e['name'], e['xp']) for e in entries], [('Rider', 25)])
+            self.assertEqual(post(one_day).status_code, 400)                          # already the 12th in Tokyo
+            set_zone(self.other_athlete, '')
+            self.assertEqual(post(one_day).status_code, 400)                          # unset means UTC: also the 12th
+
+    def test_profile_time_zone_must_be_a_real_zone(self):
+        url = f'/api/athletes/{self.athlete.id}/'
+        patch_zone = lambda zone: self.client.patch(url, {'timezone': zone}, content_type='application/json')
+        self.assertEqual(patch_zone('Europe/Paris').json()['timezone'], 'Europe/Paris')
+        for bad in ['Not/AZone', '../../etc/passwd', 'x' * 65]:
+            self.assertEqual(patch_zone(bad).status_code, 400)
+        self.assertEqual(patch_zone('').json()['timezone'], '')
 
     def test_challenge_registration_and_leaderboard(self):
         from datetime import timedelta
