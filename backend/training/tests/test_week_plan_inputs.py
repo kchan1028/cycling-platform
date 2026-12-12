@@ -250,6 +250,15 @@ class HoursAndLongDayTests(TestCase):
         self.assertEqual(new_roles[4], 'rest', new_roles)
         self.assertLessEqual(planner._generated_minutes(new_alloc, ctx), 135)
 
+    def test_no_day_is_dropped_when_the_session_goes_anyway(self):
+        state = build_state(steady(), STALE, WEEK, {})
+        ctx = planner.targets_context(state)
+        roles = {d: 'rest' for d in range(7)}
+        roles.update({2: 'hard_mid', 4: 'endurance', 5: 'long'})
+        alloc = planner.allocate(roles, 120, state, 'progressive_overload', ctx, shaped=True)
+        new_roles, _ = planner._small_week_keeps_long_ride(roles, alloc, 120, state, 'progressive_overload', ctx)
+        self.assertEqual({d: r for d, r in new_roles.items() if r != 'rest'}, {2: 'endurance', 4: 'endurance', 5: 'long'})
+
     def test_monday_long_day_waits_after_a_hard_sunday(self):
         # Sunday's only ride is long and hard.
         acts = [a for a in steady() if a.day != d(-1)] + [ride(d(-1), 180, relative_effort=220, avg_hr=168, avg_watts=250)]

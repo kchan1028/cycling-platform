@@ -341,7 +341,8 @@ def _small_week_keeps_long_ride(roles, allocation, target, state, objective, ctx
     easy = sorted((d for d, r in roles.items() if r in ('endurance', 'cadence', 'after_long')),
                   key=lambda d: -allocation[d][1]['duration_min'])
     # Unplanned time in the week goes first, then time from the easy rides.
-    slack = max(0, target - _generated_minutes(allocation, ctx))
+    # Signed: a week already over its time has to make that up too.
+    slack = target - _generated_minutes(allocation, ctx)
     if slack + sum(max(0, allocation[d][1]['duration_min'] - MIN_SESSION_MINUTES) for d in easy) >= needed:
         allocation = dict(allocation)
         left = max(0, needed - slack)
@@ -368,7 +369,10 @@ def _small_week_keeps_long_ride(roles, allocation, target, state, objective, ctx
         if slack + sum(max(0, allocation[e][1]['duration_min'] - MIN_SESSION_MINUTES) for e in kept) >= needed:
             trial_roles = {**roles, **{x: 'rest' for x in dropped}}
             trial = {**allocation, **{x: ('rest', {}) for x in dropped}}
-            return _small_week_keeps_long_ride(trial_roles, trial, target, state, objective, ctx)
+            result = _small_week_keeps_long_ride(trial_roles, trial, target, state, objective, ctx)
+            if all(result[0][x] == 'hard_mid' for x in too_long):
+                return result
+            break   # dropping didn't save the session: keep every day and ease it instead
     roles = {**roles, **{d: 'endurance' for d in too_long}}
     return roles, allocate(roles, target, state, objective, ctx, shaped=True)
 
