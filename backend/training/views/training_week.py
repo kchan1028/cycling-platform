@@ -142,7 +142,8 @@ def generate_training_week(request):
             # The same inputs the form showed for this week (one-week ones reset).
             prefs = _week_preferences(athlete, athlete.training_weeks.filter(week_start=start).first())
         generate(athlete, start, prefs)
-    return _response(athlete, start)
+        # Built under the lock, so the plan and the race date it used match.
+        return _response(athlete, start)
 
 
 @api_view(['POST'])
