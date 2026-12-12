@@ -115,6 +115,9 @@ export interface Ride {
  avg_cadence: number | null;
  training_load: number;
  sport_type?: string;
+ description?: string;
+ elevation_m?: number | null;
+ strava_id?: number | null;
  coach_feedback?: RideFeedbackNote[];
 }
 // A coach's note on a ride. coach_id is only sent to coaches.
