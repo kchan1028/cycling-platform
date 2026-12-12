@@ -1,6 +1,7 @@
 """Build bounded chart series without persisting raw ride samples."""
 from math import ceil
 
+from .aerobic_decoupling import aerobic_decoupling
 from .best_efforts import MAX_SAMPLE_GAP, best_windows, pause_check, pause_intervals
 from .fit_import import FitImportError
 from .interval_analysis import (
@@ -9,6 +10,7 @@ from .interval_analysis import (
 )
 
 from .ride_route import RideRoute, route_position
+from .season_analysis import modeled_balance
 
 METRICS = ('power', 'heart_rate', 'cadence', 'speed', 'elevation')
 MAX_BUCKETS = 600
@@ -97,6 +99,9 @@ def build_timeline(ride, workout, data=None):
             intervals = comparison.results()
         except IntervalAnalysisError as exc:
             interval_note = str(exc)
+    pauses = pause_intervals(timer_events)
+    balance = modeled_balance(ride, samples + session_end, pauses, interval_seconds, count) \
+        if any(series.get('power', [])) and (ride.is_race or workout) else None
     return {
         'elapsed_seconds': elapsed,
         'bucket_seconds': interval_seconds,
@@ -105,7 +110,9 @@ def build_timeline(ride, workout, data=None):
         'intervals': intervals,
         'interval_note': interval_note,
         'workout_name': workout.name if workout else None,
-        'best_efforts': best_efforts(samples + session_end, pause_intervals(timer_events)),
+        'best_efforts': best_efforts(samples + session_end, pauses),
+        'w_prime_balance': balance,
+        'aerobic_decoupling': aerobic_decoupling(samples + session_end, pauses, elapsed),
     }
 
 

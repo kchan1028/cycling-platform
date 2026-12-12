@@ -11,6 +11,7 @@ import {RideIntervalResults} from '../components/RideIntervalAnalysis';
 import RideBestEfforts from '../components/RideBestEfforts';
 import '../components/rideDetails.css';
 import './rideAnalysis.css';
+import AnalysisLineChart from '../components/AnalysisLineChart';
 
 export default function RideAnalysis() {
  const {rideId = ''} = useParams();
@@ -72,6 +73,7 @@ function RideAnalysisPage({rideId, back}: {rideId: string; back: {path: string; 
   timelineHeading.current?.focus();
  }
 
+ const decoupling = recording?.data.aerobic_decoupling;
  const fromStrava = ride?.source === 'strava' || !!ride?.strava_id;
  useEffect(() => {
   if (fromStrava) void loadTimeline('strava');
@@ -142,6 +144,24 @@ function RideAnalysisPage({rideId, back}: {rideId: string; back: {path: string; 
      </form>
     </details>
    </section>
+
+   {decoupling && <section className="ride-analysis-panel" aria-labelledby="ride-decoupling">
+    <h2 id="ride-decoupling">Aerobic decoupling</h2>
+    <p><strong>{decoupling.percent}%</strong> · Heart rate {decoupling.first_hr} → {decoupling.second_hr} bpm</p>
+    <p>Compares power per heartbeat across two halves of a steady stretch. A positive value means power per heartbeat fell.</p>
+    <button className="outline" onClick={() => focusTimeline(decoupling.start_seconds, decoupling.duration_seconds)}>
+     Show steady stretch · {elapsedTime(decoupling.duration_seconds)}
+    </button>
+   </section>}
+
+   {recording?.data.w_prime_balance && <section className="ride-analysis-panel" aria-labelledby="ride-w-prime">
+    <h2 id="ride-w-prime">Estimated W′ balance</h2>
+    <p>Lowest balance {recording.data.w_prime_balance.minimum_kj} kJ · Starting capacity {recording.data.w_prime_balance.capacity_kj} kJ</p>
+    <AnalysisLineChart lines={[{color: '#8ecbff', values: recording.data.w_prime_balance.buckets}]}
+     length={recording.data.w_prime_balance.buckets.length} startLabel="Start"
+     endLabel={elapsedTime(recording.data.elapsed_seconds)} unit="kJ"/>
+    <p>Uses your fitted critical power before this ride. Gaps in the power recording leave gaps in the estimate.</p>
+   </section>}
 
    {recording && <section className="ride-analysis-panel" aria-labelledby="ride-best-efforts">
     <h2 id="ride-best-efforts">Best efforts</h2>

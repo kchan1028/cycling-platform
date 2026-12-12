@@ -13,6 +13,7 @@ import Challenges from '../pages/Challenges';
 import PerformancePage from '../pages/Performance';
 import TrainingProgress from '../sections/TrainingProgress';
 import PerformanceTrends from '../pages/PerformanceTrends';
+import TrainingAnalysis from '../pages/TrainingAnalysis';
 import Lab from '../pages/Lab';
 import CalendarPage from '../pages/Calendar';
 import Coach from '../pages/Coach';
@@ -117,6 +118,9 @@ export default function AppRoutes({
    <Route path="/progression" element={<TrainingProgress progression={perfData?.progression}
     unavailable={performanceError || Boolean(perfData && !perfData.progression)} onRetry={loadPerformance}
     onSchedule={handleScheduleWorkout}/>} />
+
+   <Route path="/performance/analysis" element={<TrainingAnalysis/>} />
+   {athlete.role === 'coach' && <Route path="/coaching/:athleteId/analysis" element={<TrainingAnalysis/>} />}
 
    <Route path="/performance/trends" element={<PerformanceTrends activities={activities} />} />
 
