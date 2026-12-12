@@ -74,8 +74,9 @@ STARTING_POINT = (('longest_minutes', 15, 600), ('rides_per_week', 1, 7), ('ride
 
 
 def _starting_point(value):
-    """None, or the rider's riding with no recent rides to go on: longest
-    recent ride and usual ride length in minutes, rides per week."""
+    """None, or where the rider starts with no recent rides to go on: the
+    longest ride they could do now and how long most rides can be (minutes),
+    and the rides a week they plan."""
     if value is None:
         return None
     if not isinstance(value, dict):
@@ -160,7 +161,9 @@ def generate_training_week(request):
             ftp = _ftp(request.data['ftp'])
         except ValueError as exc:
             return Response({'detail': str(exc)}, status=400)
-    if not athlete.activities.exists() and not (prefs or {}).get('starting_point'):
+    # Without any rides, the rider's starting point (sent now, or saved earlier) is what the week is built from.
+    starting = prefs['starting_point'] if prefs and 'starting_point' in prefs else athlete.plan_preferences.get('starting_point')
+    if not athlete.activities.exists() and not starting:
         return Response({'detail': 'No activities yet. Import your Strava rides, or tell us how you ride now.'}, status=400)
     # The race date, FTP and the week they shape are saved together or not at all,
     # from the profile as it is now (locked, so a concurrent edit can't slip in).
