@@ -104,9 +104,13 @@ export default function BulkAssignPlan({athletes, groups, onPublished}: {
 
    {preview && (
     <div role="region" aria-label="Assignment preview" style={{marginTop:'16px', borderTop:'1px solid #252e3e', paddingTop:'14px'}}>
-     <p style={{margin:'0 0 10px', color:'#c7cedb'}}>
-      <strong>{preview.plan.name}</strong>: {shortDate(preview.start)} to {shortDate(preview.end)}, {preview.athletes[0]?.add.length ?? 0} sessions for each athlete.
+     <p style={{margin:'0 0 4px', color:'#c7cedb'}}>
+      <strong>{preview.plan.name}</strong>: {shortDate(preview.start)} to {shortDate(preview.end)}. Added for each athlete:
      </p>
+     {/* The plan's sessions are the same for every athlete, so they're listed once. */}
+     <ul aria-label="Sessions added" style={{margin:'0 0 12px', paddingLeft:'18px', color:'#c7cedb', fontSize:'13px'}}>
+      {(preview.athletes[0]?.add ?? []).map(s => <li key={`${s.date}-${s.name}`}>{line(s)}</li>)}
+     </ul>
      {preview.athletes.map(entry => (
       <article key={entry.athlete.id} aria-label={entry.athlete.name} style={{background:'#171e2c', border:'1px solid #252e3e', borderRadius:'12px', padding:'12px', marginBottom:'10px', fontSize:'13px', color:'#c7cedb'}}>
        <strong style={{color:'#f5f7fb'}}>{entry.athlete.name}</strong>
