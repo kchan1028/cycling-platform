@@ -1,0 +1,84 @@
+import {useState} from 'react';
+import {Link} from 'react-router-dom';
+import type {RideZoneSummary} from '../api/rideAnalysis';
+import {elapsedTime} from '../utils/rideFormat';
+import './rideHighlights.css';
+
+const HR_COLORS = ['#758092', '#8ecbff', '#9cff78', '#ffb84d', '#ff7070'];
+const percent = new Intl.NumberFormat(undefined, {maximumFractionDigits: 1, style: 'percent'});
+const duration = (seconds: number) => seconds > 0 && seconds < 1 ? '<1 s' : elapsedTime(seconds);
+
+function ZoneRows({summary, unit}: {summary: RideZoneSummary; unit: 'W' | 'bpm'}) {
+ const {zones, recorded_seconds: total, outside_seconds: outside, basis} = summary;
+ const rows = outside
+  ? [...zones, {zone: 'Outside zones', seconds: outside, min: undefined, max: null, color: '#758092'}]
+  : zones;
+ return <>
+  <p className="ride-zones-note">{basis} · {duration(total)} recorded</p>
+  <ul className="ride-zone-rows">
+   {rows.map(({zone, min, max, seconds, color}, index) => <li key={zone}>
+    <div className="ride-zone-label">
+     <strong>{zone}</strong>
+     {min !== undefined && <span>{max === null ? `${min}+ ${unit}` : `${min}–${max - 1} ${unit}`}</span>}
+    </div>
+    <div className="ride-zone-track" aria-hidden="true"><div style={{width: `${Math.min(100, 100 * seconds / total)}%`,
+     backgroundColor: color ?? HR_COLORS[index % HR_COLORS.length]}}/></div>
+    <div className="ride-zone-value"><strong>{duration(seconds)}</strong><span>{percent.format(seconds / total)}</span></div>
+   </li>)}
+  </ul>
+ </>;
+}
+
+function estimatedHeartRateZones(summary: RideZoneSummary, max: number): RideZoneSummary {
+ const limits = [50, 60, 70, 80, 90].map(value => Math.ceil(max * value / 100));
+ const zones = limits.map((min, index) => ({zone: `Z${index + 1}`, min, max: limits[index + 1] ?? null, seconds: 0}));
+ for (const [key, seconds] of Object.entries(summary.bpm_seconds ?? {})) {
+  const bpm = Number(key);
+  const zone = zones.find(entry => bpm >= entry.min && (entry.max === null || bpm < entry.max));
+  if (zone) zone.seconds += seconds;
+ }
+ const classified = zones.reduce((total, zone) => total + zone.seconds, 0);
+ return {...summary, zones, outside_seconds: Math.max(0, Math.round(1000 * (summary.recorded_seconds - classified)) / 1000),
+  basis: `Estimated from a maximum heart rate of ${max} bpm`};
+}
+
+export default function RideTimeInZones({power, heartRate}: {
+ power: RideZoneSummary;
+ heartRate: RideZoneSummary;
+}) {
+ const [maximum, setMaximum] = useState<number>();
+ const hr = !heartRate.zones.length && maximum
+  ? estimatedHeartRateZones(heartRate, maximum)
+  : heartRate;
+
+ return <section className="ride-analysis-panel" aria-labelledby="ride-zones-title">
+  <h2 id="ride-zones-title">Time in zones</h2>
+  <p className="ride-zones-note">Percentages use the recorded time for each sensor. Pauses and gaps are left out.</p>
+  <div className="ride-zones-grid">
+   <section className="ride-zone-card" aria-labelledby="ride-power-zones-title">
+    <h3 id="ride-power-zones-title">Power zones</h3>
+    {!power.recorded_seconds ? <p>No usable power samples.</p> : power.zones.length
+     ? <ZoneRows summary={power} unit="W"/>
+     : <p><Link to="/profile">Confirm your FTP in My profile</Link> to see power zones.</p>}
+   </section>
+   <section className="ride-zone-card" aria-labelledby="ride-hr-zones-title">
+    <h3 id="ride-hr-zones-title">Heart-rate zones</h3>
+    {!heartRate.recorded_seconds ? <p>No usable heart-rate samples.</p> : <>
+     {hr.zones.length > 0 && <ZoneRows summary={hr} unit="bpm"/>}
+     {!heartRate.zones.length && Object.keys(heartRate.bpm_seconds ?? {}).length > 0 && <form className="ride-zone-form"
+      onSubmit={event => {
+       event.preventDefault();
+       const value = Number(new FormData(event.currentTarget).get('maxHR'));
+       if (Number.isInteger(value) && value >= 50 && value <= 250) setMaximum(value);
+      }}>
+      <label>Maximum heart rate (bpm)
+       <input type="number" name="maxHR" min="50" max="250" step="1" required defaultValue={maximum}/>
+      </label>
+      <button type="submit" className="outline">{maximum ? 'Update zones' : 'Estimate zones'}</button>
+     </form>}
+     {!hr.zones.length && <p className="ride-zones-note">Saved heart-rate zones are unavailable for this rider.</p>}
+    </>}
+   </section>
+  </div>
+ </section>;
+}

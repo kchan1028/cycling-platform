@@ -37,7 +37,9 @@ from training.services.interval_analysis import IntervalAnalysisError, compare_f
 from training.services.challenges import athlete_zone
 from training.services.performance import power_profile
 from training.services.trends import cycling_rides
+from training.services.ride_highlights import ride_highlights
 from training.services.ride_timeline import build_timeline
+from training.services.ride_zones import power_zone_limits
 from training.services.strava import (
     StravaHistoryError,
     StravaStreamError,
@@ -83,6 +85,13 @@ def _effort_result(efforts):
 class ActivityViewSet(OwnedViewSet):
     queryset=Activity.objects.prefetch_related('feedback__coach').order_by('-started_at')
     serializer_class=ActivitySerializer
+
+    def retrieve(self, request, *args, **kwargs):
+        ride = self.get_object()
+        details = self.get_serializer(ride).data
+        if ride.athlete.has_health_consent and ride.sport_type in RIDE_SPORTS | {'EBikeRide'}:
+            details['highlights'] = ride_highlights(ride)
+        return Response(details)
 
     @action(detail=True, methods=['post'], url_path='timeline')
     def timeline(self, request, pk=None):
@@ -585,14 +594,7 @@ def performance_metrics(request):
     w_kg = round(athlete.ftp / athlete.weight_kg, 2) if confirmed and athlete.weight_kg > 0 else None
     ftp = athlete.ftp
 
-    power_zones = [
-        {'zone': 'Z1 Recovery', 'min': 0, 'max': int(ftp * 0.55), 'color': '#758092'},
-        {'zone': 'Z2 Endurance', 'min': int(ftp * 0.55), 'max': int(ftp * 0.75), 'color': '#8ecbff'},
-        {'zone': 'Z3 Tempo', 'min': int(ftp * 0.75), 'max': int(ftp * 0.90), 'color': '#9cff78'},
-        {'zone': 'Z4 Threshold', 'min': int(ftp * 0.90), 'max': int(ftp * 1.05), 'color': '#ffb84d'},
-        {'zone': 'Z5 VO2max', 'min': int(ftp * 1.05), 'max': int(ftp * 1.20), 'color': '#ff7070'},
-        {'zone': 'Z6 Anaerobic', 'min': int(ftp * 1.20), 'max': int(ftp * 1.50), 'color': '#d170ff'},
-    ]
+    power_zones = power_zone_limits(ftp) if confirmed else []
 
     now = django_timezone.now()
     profile = power_profile(athlete, now)
@@ -642,7 +644,7 @@ def performance_metrics(request):
         'power_curve_window_days': profile['window_days'],
         'power_curve_rides': {'in_window': profile['rides_in_window'], 'with_power': profile['rides_with_power']},
         'durability': profile['durability'],
-        'power_zones': power_zones if confirmed else [],
+        'power_zones': power_zones,
         'peak_performances': peak_performances,
         'training_load': {
             'ctl': pmc['chronic_load'],

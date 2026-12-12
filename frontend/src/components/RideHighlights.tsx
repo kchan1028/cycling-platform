@@ -1,0 +1,43 @@
+import type {RideHighlight} from '../types/types';
+import {effortDuration} from '../utils/rideFormat';
+import './rideHighlights.css';
+
+const number = new Intl.NumberFormat(undefined, {maximumFractionDigits: 2});
+const signed = new Intl.NumberFormat(undefined, {maximumFractionDigits: 2, signDisplay: 'exceptZero'});
+
+function Highlight({effort, onFocus}: {
+ effort: RideHighlight;
+ onFocus?: (start: number, duration: number) => void;
+}) {
+ const scope = effort.scope === 'all_time' ? 'all-time' : '90-day';
+ const metric = effort.metric === 'power' ? 'power' : 'cadence';
+ const unit = effort.metric === 'power' ? 'W' : 'rpm';
+ const label = effort.kind === 'best' ? `New ${scope} best` : effort.kind === 'tied' ? `Matched ${scope} best` : `Near ${scope} best`;
+ const title = `${effortDuration(effort.seconds)} ${metric}`;
+ const start = effort.start_seconds;
+ return <li className="ride-highlight">
+  <span className="ride-highlight-badge" data-kind={effort.kind}>{label}</span>
+  <span className="ride-highlight-label">{title}</span>
+  <strong>{number.format(effort.value)} {unit}</strong>
+  <small>{signed.format(effort.value - effort.previous_value)} {unit} vs. {number.format(effort.previous_value)} {unit}</small>
+  {onFocus && start !== null && <button type="button" className="ride-interval-focus" onClick={() => onFocus(start, effort.seconds)}
+   aria-label={`Show ${title} effort on timeline`}>Show effort</button>}
+ </li>;
+}
+
+export default function RideHighlights({highlights, onFocus}: {
+ highlights: RideHighlight[];
+ onFocus?: (start: number, duration: number) => void;
+}) {
+ const render = (effort: RideHighlight) => <Highlight key={`${effort.metric}-${effort.seconds}`} effort={effort} onFocus={onFocus}/>;
+ const more = highlights.length - 3;
+ return <section className="ride-analysis-panel" aria-labelledby="ride-highlights-title">
+  <h2 id="ride-highlights-title">Ride highlights</h2>
+  <ul className="ride-highlights">{highlights.slice(0, 3).map(render)}</ul>
+  {more > 0 && <details className="ride-highlights-more">
+   <summary>Show {more} more</summary>
+   <ul className="ride-highlights">{highlights.slice(3).map(render)}</ul>
+  </details>}
+  <p className="ride-zones-note">Compared with saved efforts before this ride. A near best is within 3% of your previous best.</p>
+ </section>;
+}

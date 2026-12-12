@@ -1,4 +1,4 @@
-import type {CanonicalStep, Ride} from '../types/types';
+import type {CanonicalStep, Ride, RideHighlight} from '../types/types';
 import {apiFetch, API_BASE} from './index';
 
 export type RecordedAverage = {average: number; samples: number};
@@ -26,6 +26,14 @@ export type RideRoutePoint = [latitude: number, longitude: number];
 export type EffortMetric = 'power' | 'cadence' | 'speed';
 // Keyed by duration in seconds. Speed is in metres per second.
 export type RideEfforts = Partial<Record<EffortMetric, Record<string, {value: number; start_seconds: number}>>>;
+export interface RideZoneSummary {
+ zones: {zone: string; min: number; max: number | null; seconds: number; color?: string}[];
+ recorded_seconds: number;
+ outside_seconds: number;
+ basis: string | null;
+ bpm_seconds?: Record<string, number>;
+}
+
 export interface RideTimelineData {
  route?: RideRoutePoint[][];
  elapsed_seconds: number;
@@ -35,6 +43,8 @@ export interface RideTimelineData {
  interval_note: string | null;
  workout_name: string | null;
  best_efforts: RideEfforts;
+ highlights?: RideHighlight[];
+ time_in_zones?: {power: RideZoneSummary; heart_rate: RideZoneSummary};
  aerobic_decoupling?: {percent: number; start_seconds: number; duration_seconds: number; first_hr: number; second_hr: number} | null;
  w_prime_balance?: {capacity_kj: number; cp_watts: number; minimum_kj: number; buckets: (number | null)[]} | null;
 }

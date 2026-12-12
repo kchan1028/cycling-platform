@@ -10,6 +10,8 @@ import RideRouteMap from '../components/RideRouteMap';
 import RideTimeline, {type TimelineRange} from '../components/RideTimeline';
 import {RideIntervalResults} from '../components/RideIntervalAnalysis';
 import RideBestEfforts from '../components/RideBestEfforts';
+import RideHighlights from '../components/RideHighlights';
+import RideTimeInZones from '../components/RideTimeInZones';
 import '../components/rideDetails.css';
 import './rideAnalysis.css';
 import AnalysisLineChart from '../components/AnalysisLineChart';
@@ -76,6 +78,8 @@ function RideAnalysisPage({rideId, back}: {rideId: string; back: {path: string; 
  }
 
  const decoupling = recording?.data.aerobic_decoupling;
+ const highlights = recording?.data.highlights ?? ride?.highlights ?? [];
+ const zones = recording?.data.time_in_zones;
  const fromStrava = ride?.source === 'strava' || !!ride?.strava_id;
  useEffect(() => {
   if (fromStrava) void loadTimeline('strava');
@@ -127,6 +131,7 @@ function RideAnalysisPage({rideId, back}: {rideId: string; back: {path: string; 
     </dl>
    </section>
 
+   {highlights.length > 0 && <RideHighlights highlights={highlights} onFocus={recording ? focusTimeline : undefined}/>}
    {recording && <RideRouteMap segments={recording.data.route ?? []}/>}
    <section className="ride-analysis-panel" aria-labelledby="ride-timeline-title">
     <h2 id="ride-timeline-title" ref={timelineHeading} tabIndex={-1}>Ride timeline</h2>
@@ -146,6 +151,8 @@ function RideAnalysisPage({rideId, back}: {rideId: string; back: {path: string; 
      </form>
     </details>
    </section>
+
+   {zones && <RideTimeInZones power={zones.power} heartRate={zones.heart_rate}/>}
 
    {decoupling && <section className="ride-analysis-panel" aria-labelledby="ride-decoupling">
     <h2 id="ride-decoupling">Aerobic decoupling</h2>

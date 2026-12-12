@@ -1,3 +1,6 @@
+// @covers frontend/src/components/RideHighlights.tsx
+// @covers frontend/src/components/RideTimeInZones.tsx
+// @covers frontend/src/components/rideHighlights.css
 // @covers frontend/src/hooks/useStrava.ts
 // @covers frontend/src/api/strava.ts
 // @covers frontend/src/api/index.ts
@@ -3219,4 +3222,50 @@ test('hides drift and W′ when a timeline has neither, and shows a fall as a ne
  await expect(drift).toContainText('-2.5%');
  await expect(drift).toContainText('Heart rate 150 → 142 bpm');
  await expect(page.getByRole('region', {name: 'Estimated W′ balance'})).toHaveCount(0);
+});
+
+test('shows ride highlights above the timeline and counts recorded zones on mobile @smoke', async ({page}) => {
+ await page.setViewportSize({width: 360, height: 820});
+ const highlight = {metric: 'power', seconds: 300, value: 330, previous_value: 312, kind: 'best',
+  scope: 'all_time', start_seconds: null};
+ const ride = {id: 994, source: 'strava', strava_id: 9, name: 'Ridge race', started_at: FIXED_NOW.toISOString(),
+  duration_seconds: 1800, distance_km: 22, training_load: 70, highlights: [highlight]};
+ await stubApi(page, [ride], []);
+ await page.route('http://localhost:8000/api/activities/994/', route => route.fulfill({json: ride}));
+ let release = () => {};
+ const gate = new Promise<void>(resolve => { release = resolve; });
+ await page.route('http://localhost:8000/api/activities/994/timeline/', async route => {
+  await gate;
+  await route.fulfill({json: {
+   elapsed_seconds: 1800, bucket_seconds: 450, series: {power: [{average: 220, low: 140, high: 340}]},
+   intervals: [], best_efforts: {}, workout_name: null, highlights: [{...highlight, start_seconds: 600}],
+   time_in_zones: {
+    power: {zones: [{zone: 'Z1 Recovery', min: 0, max: 137, seconds: 300},
+     {zone: 'Z2 Endurance', min: 137, max: 187, seconds: 900}], recorded_seconds: 1200, outside_seconds: 0,
+     basis: 'Confirmed FTP of 250 W'},
+    heart_rate: {zones: [], recorded_seconds: 1200, outside_seconds: 1200, basis: null,
+     bpm_seconds: {98: 100, 130: 200, 150: 250, 172: 650}},
+   },
+  }});
+ });
+
+ await page.goto(baseURL + '/activities/994');
+ const highlights = page.getByRole('region', {name: 'Ride highlights'});
+ await expect(highlights.getByText('New all-time best')).toBeVisible();
+ await expect(highlights.getByText('+18 W vs. 312 W')).toBeVisible();
+ await expect(highlights.getByRole('button', {name: /show.*effort on timeline/i})).toHaveCount(0);
+
+ release();
+ await highlights.getByRole('button', {name: /show.*effort on timeline/i}).click();
+ await expect(page.getByRole('heading', {name: 'Ride timeline'})).toBeFocused();
+ const power = page.getByRole('region', {name: 'Power zones'});
+ await expect(power.getByText('75%', {exact: true})).toBeVisible();
+ await expect(power.getByText('20:00 recorded', {exact: false})).toBeVisible();
+
+ const hr = page.getByRole('region', {name: 'Heart-rate zones'});
+ await hr.getByRole('spinbutton', {name: 'Maximum heart rate (bpm)'}).fill('180');
+ await hr.getByRole('button', {name: 'Estimate zones'}).click();
+ await expect(hr.getByText('Estimated from a maximum heart rate of 180 bpm', {exact: false})).toBeVisible();
+ await expect(hr.getByRole('listitem').filter({hasText: 'Z5'})).toContainText('54.2%');
+ expect(await page.getByRole('main').evaluate(element => element.scrollWidth - element.clientWidth)).toBe(0);
 });

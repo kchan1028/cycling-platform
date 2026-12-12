@@ -109,6 +109,16 @@ export interface CalendarEvent {
  participant_names: string[];
  joined: boolean;
 }
+export interface RideHighlight {
+ metric: 'power' | 'cadence';
+ seconds: number;
+ value: number;
+ previous_value: number;
+ kind: 'best' | 'tied' | 'near';
+ scope: 'all_time' | 'recent';
+ start_seconds: number | null;
+}
+
 export interface Ride {
  id: number;
  name: string;
@@ -128,6 +138,7 @@ export interface Ride {
  elevation_m?: number | null;
  strava_id?: number | null;
  coach_feedback?: RideFeedbackNote[];
+ highlights?: RideHighlight[];
 }
 // A coach's note on a ride. coach_id is only sent to coaches.
 export interface RideFeedbackNote {id: number; coach_id?: number; coach_name: string; body: string; created_at: string; updated_at: string}
@@ -217,7 +228,7 @@ export interface Performance {
  power_curve_window_days: number;
  power_curve_rides: {in_window: number; with_power: number};
  durability: Durability;
- power_zones: {zone: string; min: number; max: number; color: string}[];
+ power_zones: {zone: string; min: number; max: number | null; color: string}[];
  peak_performances: {title: string; value: string; sub: string; detail: string; tag: string}[];
  training_load: {ctl: number; atl: number; tsb: number};
  hr_vs_power: {efficiency_factor: number | null; avg_hr: number | null; avg_np: number | null; rides: number};
