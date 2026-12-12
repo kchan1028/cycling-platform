@@ -64,6 +64,12 @@ def _ease_around(roles, fixed_hard, max_hard, hard_count=None):
     return roles
 
 
+def hours_to_minutes(hours):
+    """Whole minutes in the hours a rider entered, rounded before truncating so
+    2.05 h is 123 minutes, not 122.99… (one conversion for every check)."""
+    return int(round(hours * 60, 6))
+
+
 def round15(minutes):
     return int(round(minutes / 15) * 15)
 
@@ -655,7 +661,7 @@ def build_plan(state, prefs=None, fixed=None, fixed_hard=None, fixed_titles=None
         # Hours available this week cap the target (they never raise it past
         # what recent riding supports). The rider's own rides count toward it.
         # Exact minutes, so the rider's own rides come off the real limit.
-        cap = max(60, int(round(prefs['hours'] * 60, 6)))   # round first: 2.05 h is 123 min, not 122.99…
+        cap = max(60, hours_to_minutes(prefs['hours']))
         hours_bind = cap <= target   # the rider's limit sets the week (an equal one too)
         target = min(target, cap)
     # Only ride placement sees the rider's own ride days as taken; the rider's
@@ -792,7 +798,7 @@ def apply_review(plan, review):
     # the hours the rider entered; it is not capped or refused. The week shows a
     # "Your hours" load check instead, so rider and coach both see the overrun.
     riding = sum(s.duration_minutes for s in whole_week if s.session_type not in ('strength', 'rest'))
-    if plan.hours_limit and riding > plan.hours_limit * 60:
+    if plan.hours_limit and riding > max(60, hours_to_minutes(plan.hours_limit)):
         plan.load_checks.append(LoadCheck(
             'Your hours', fmt_hours(riding / 60), f'you have {fmt_hours(plan.hours_limit)}',
             f'+{fmt_hours(riding / 60 - plan.hours_limit)}', 'watch',

@@ -283,6 +283,12 @@ class CoachReviewTests(TestCase):
         self.assertEqual(len(check), 1)
         self.assertEqual(check[0].status, 'watch')
         self.assertFalse([c for c in planner.apply_review(plan(hours=10), {}).load_checks if c.label == 'Your hours'])
+        # Exactly at a decimal limit is not an overrun.
+        exact = plan(hours=2.05, ride_days=[5])
+        day = next(s.day for s in exact.sessions if s.session_type not in ('strength', 'rest'))
+        at_limit = planner.apply_review(exact, {'sessions': {day.isoformat(): {
+            'session_type': 'endurance', 'params': {'duration_min': 123}}}})
+        self.assertFalse([c for c in at_limit.load_checks if c.label == 'Your hours'])
 
 
 class CleanPreferencesTests(TestCase):
