@@ -466,6 +466,21 @@ class RiderFtpTests(SignedInRiderTests):
         self.athlete.refresh_from_db()
         self.assertEqual(zones_for(self.athlete).ftp, 200)
 
+    def test_clearing_without_strava_zones_leaves_no_ftp(self):
+        from training.services.coaching.persist import zones_for
+        self.athlete.training_zones = None
+        self.athlete.save()
+        self.assertEqual(self.post_ftp(285).json()['ftp'], 285)
+        self.assertIsNone(self.post_ftp(None).json()['ftp'])
+        self.athlete.refresh_from_db()
+        self.assertIsNone(zones_for(self.athlete).ftp)
+
+    def test_a_confirmed_profile_ftp_shows_without_strava_zones(self):
+        self.athlete.training_zones, self.athlete.performance_data_confirmed = None, True
+        self.athlete.save()
+        body = self.client.get('/api/training-week/', {'start': WEEK.isoformat()}).json()
+        self.assertEqual(body['ftp'], self.athlete.ftp)
+
     def test_bad_ftp_changes_nothing(self):
         for bad in (0, 2001, 250.5, '250', True, []):
             self.assertEqual(self.post_ftp(bad).status_code, 400, bad)
@@ -481,3 +496,7 @@ class RiderFtpTests(SignedInRiderTests):
         self.client.patch(url, {'ftp': 301}, content_type='application/json')
         self.athlete.refresh_from_db()
         self.assertEqual((self.athlete.ftp, self.athlete.ftp_from_rider), (301, True))
+        # Out of range is refused, as on the This Week form.
+        self.assertEqual(self.client.patch(url, {'ftp': 2001}, content_type='application/json').status_code, 400)
+        self.athlete.refresh_from_db()
+        self.assertEqual(self.athlete.ftp, 301)

@@ -12,7 +12,7 @@ from training.services.coaching import adjustments
 from training.services.coaching.planner import FOCUS
 from training.models import Athlete, Workout
 from training.services.coaching.persist import (
-    AdjustError, adjust, generate, manual_workouts, session_json, week_payload, week_preferences, week_start_for,
+    AdjustError, adjust, generate, manual_workouts, rider_ftp, session_json, week_payload, week_preferences, week_start_for,
 )
 
 
@@ -98,7 +98,7 @@ def _response(athlete, start):
                      'scheduled': scheduled, 'suggestions': adjustments.propose(week, today) if week else [],
                      'has_activities': athlete.activities.exists(), 'preferences': week_preferences(athlete, week),
                      'race_date': athlete.a_race_date.isoformat() if athlete.a_race_date else None,
-                     'ftp': athlete.ftp if athlete.ftp_from_rider else None,
+                     'ftp': rider_ftp(athlete),
                      'strava_ftp': (athlete.training_zones or {}).get('ftp')})
 
 
@@ -147,10 +147,11 @@ def generate_training_week(request):
             athlete.save(update_fields=['a_race_date'])
         if asked_ftp:
             # The rider's FTP (confirmed, so power targets use it), or None to
-            # go back to Strava's.
+            # go back to Strava's (or to no FTP without Strava zones).
             if ftp is None:
-                athlete.ftp_from_rider = False
-                athlete.save(update_fields=['ftp_from_rider'])
+                # The profile FTP no longer counts as current either.
+                athlete.ftp_from_rider = athlete.performance_data_confirmed = False
+                athlete.save(update_fields=['ftp_from_rider', 'performance_data_confirmed'])
             else:
                 athlete.ftp, athlete.ftp_from_rider, athlete.performance_data_confirmed = ftp, True, True
                 athlete.save(update_fields=['ftp', 'ftp_from_rider', 'performance_data_confirmed'])
