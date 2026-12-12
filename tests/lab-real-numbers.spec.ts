@@ -296,3 +296,13 @@ test('asks the rider to reload when performance data does not load', async ({pag
  await expect(labCard(page, 'Durability')).toContainText(reload);
  await expect(page.getByText('3.2%')).toHaveCount(0);
 });
+
+test('keeps power zones, load and durability within a phone viewport', async ({page}) => {
+ await page.setViewportSize({width: 360, height: 800});
+ await stubApi(page, filledPerformance);
+ await page.goto(baseURL + '/performance');
+ await expect(page.getByRole('heading', {name: 'Performance Metrics'})).toBeVisible();
+ await expect(page.getByRole('cell', {name: /341 W/})).toBeVisible();
+ const overflow = await page.getByRole('main').evaluate(main => main.scrollWidth - main.clientWidth);
+ expect(overflow).toBe(0);
+});

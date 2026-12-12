@@ -190,7 +190,7 @@ export default function Lab({perfData}: {perfData: Performance | null}) {
        ? <MissingData>No power best efforts saved in the last {perfData.power_curve_window_days} days. Upload a FIT file or analyze Strava rides in Performance Trends.</MissingData>
        : (
        <div style={{display:'flex', flexDirection:'column', gap:'8px'}}>
-        <div style={{display:'grid', gridTemplateColumns:`repeat(${perfData.power_curve.length}, 1fr)`, gap:'6px', textAlign:'center'}}>
+        <div style={{display:'grid', gridTemplateColumns:'repeat(auto-fit, minmax(64px, 1fr))', gap:'6px', textAlign:'center'}}>
          {perfData.power_curve.map(p => (
           <div key={p.duration} style={{background:'#121823', padding:'8px 4px', borderRadius:'8px', border:'1px solid #202837'}}>
            <small style={{color:'#828d9d', fontSize:'10px', display:'block'}}>{p.duration}</small>

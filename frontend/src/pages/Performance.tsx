@@ -93,7 +93,7 @@ export default function Performance({perfData, onEditProfile}: {
    )}
 
    {/* Grid row: FTP/Zones & W/kg */}
-   <div style={{display:'grid', gridTemplateColumns:'1fr 1fr', gap:'20px', marginBottom:'20px'}}>
+   <div style={{display:'grid', gridTemplateColumns:'repeat(auto-fit, minmax(min(100%, 360px), 1fr))', gap:'20px', marginBottom:'20px'}}>
     {/* 2. FTP & Threshold Zones */}
     <section style={{background:'#121823', border:'1px solid #202837', borderRadius:'17px', padding:'25px'}}>
      <span className="kicker">Power Zones</span>
@@ -133,12 +133,12 @@ export default function Performance({perfData, onEditProfile}: {
    </div>
 
    {/* Grid row: Training Load PMC & HR vs Power */}
-   <div style={{display:'grid', gridTemplateColumns:'1fr 1fr', gap:'20px', marginBottom:'20px'}}>
+   <div style={{display:'grid', gridTemplateColumns:'repeat(auto-fit, minmax(min(100%, 360px), 1fr))', gap:'20px', marginBottom:'20px'}}>
     {/* 4. Training Load */}
     <section style={{background:'#121823', border:'1px solid #202837', borderRadius:'17px', padding:'25px'}}>
      <span className="kicker">PMC Metrics</span>
      <h3 style={{margin:'4px 0 16px', fontSize:'22px'}}>4. Training Load (Fitness vs Fatigue)</h3>
-     <div style={{display:'grid', gridTemplateColumns:'1fr 1fr 1fr', gap:'12px', textAlign:'center'}}>
+     <div style={{display:'grid', gridTemplateColumns:'repeat(3, minmax(0, 1fr))', gap:'12px', textAlign:'center'}}>
       <div style={{background:'#171e2c', padding:'14px', borderRadius:'12px', border:'1px solid #252e3e'}}>
        <span style={{fontSize:'11px', color:'#828d9d', display:'block', textTransform:'uppercase'}}>Fitness (CTL)</span>
        <strong style={{fontSize:'24px', color:'#8ecbff'}}>{perfData.training_load.ctl}</strong>
@@ -173,7 +173,7 @@ export default function Performance({perfData, onEditProfile}: {
    </div>
 
    {/* Grid row: Durability and Cadence */}
-   <div style={{display:'grid', gridTemplateColumns:'repeat(auto-fit, minmax(280px, 1fr))', gap:'20px'}}>
+   <div style={{display:'grid', gridTemplateColumns:'repeat(auto-fit, minmax(min(100%, 280px), 1fr))', gap:'20px'}}>
     {/* 6. Durability */}
     <section style={{background:'#121823', border:'1px solid #202837', borderRadius:'17px', padding:'20px'}}>
      <span className="kicker">Fatigue Resistance</span>
