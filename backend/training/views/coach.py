@@ -1,5 +1,6 @@
 """Endpoints for a coach to manage a roster of athletes, author training plan
 templates, and assign those plans onto an athlete's calendar."""
+import unicodedata
 import uuid
 from collections import Counter
 from datetime import date, timedelta
@@ -129,7 +130,8 @@ def athlete_labels(coach):
     knows and which reveals nothing about the athlete's account. Same-day invites
     get the id too."""
     links = list(CoachAthlete.objects.filter(coach=coach, status='active').select_related('athlete'))
-    key = lambda text: ' '.join(text.split()).casefold()
+    # Same name whatever the spacing, case or Unicode spelling (é as one character or e + accent).
+    key = lambda text: ' '.join(unicodedata.normalize('NFKC', text).split()).casefold()
     shared = Counter(key(link.athlete.name) for link in links)
     labels = {link.athlete_id: link.athlete.name if shared[key(link.athlete.name)] == 1
               else f"{link.athlete.name} (invited {link.created_at.strftime('%-d %b %Y')})" for link in links}

@@ -129,3 +129,11 @@ class CoachRosterTests(TestCase):
             CoachAthlete.objects.create(coach=self.coach, athlete=athlete, status='active')
         labels = [row['label'] for row in self.client.get('/api/coach/athletes/').json()]
         self.assertEqual(len({' '.join(l.split()).casefold() for l in labels}), len(labels), labels)
+
+    def test_names_spelled_with_different_unicode_still_count_as_the_same(self):
+        User = get_user_model()
+        for username, name in [('j1', 'Jos\u00e9'), ('j2', 'Jose\u0301')]:              # é as one character, and e + accent
+            athlete = Athlete.objects.create(user=User.objects.create_user(username, password='pw-12345678'), name=name)
+            CoachAthlete.objects.create(coach=self.coach, athlete=athlete, status='active')
+        labels = [row['label'] for row in self.client.get('/api/coach/athletes/').json() if row['name'].startswith('Jos')]
+        self.assertTrue(all('invited' in label for label in labels), labels)
