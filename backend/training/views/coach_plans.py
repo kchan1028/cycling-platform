@@ -2,6 +2,7 @@
 it adds, replaces and keeps for each athlete, then publish it."""
 import hashlib
 import json
+import re
 from datetime import date, timedelta
 
 from django.db import transaction
@@ -15,6 +16,7 @@ from training.services import wahoo as wahoo_service
 from training.views.coach import _coach_or_none, _snapshot, athlete_changes, plan_workout_fields
 
 MAX_ATHLETES = 50
+PLAN_KEY = re.compile(r'[-a-zA-Z0-9_]{1,48}')   # a SlugField of 48
 
 
 def _session(workout):
@@ -30,7 +32,7 @@ def _parse(request, coach):
     """The plan, its first Monday and the athletes, or an error response."""
     data = request.data if isinstance(request.data, dict) else {}
     group_key = data.get('group_key')
-    if not isinstance(group_key, str) or '\x00' in group_key:
+    if not isinstance(group_key, str) or not PLAN_KEY.fullmatch(group_key):
         group_key = ''
     group = WorkoutTemplateGroup.objects.filter(key=group_key).filter(
         Q(created_by__isnull=True) | Q(created_by=coach)).prefetch_related('items').first()
@@ -76,14 +78,14 @@ def _classify(coach, workouts):
     return out
 
 
-def _fingerprint(coach, group, athletes, fields, workouts_by_athlete):
+def _fingerprint(coach, group, week_start, athletes, fields, workouts_by_athlete):
     """Identifies exactly what the coach previewed: who assigns, to whom, the
     plan's sessions with their dates, and every workout already in those dates.
     Publishing refuses if any of it changed."""
     def row(w):
         return [w.id, w.scheduled_date, w.name, w.workout_type, w.duration_minutes, w.target_intensity, w.notes,
                 w.structure, w.status, w.completed_activity_id, w.is_draft, w.assigned_by_id, w.assigned_snapshot]
-    state = {'coach': coach.id, 'plan_id': group.id, 'plan': fields,
+    state = {'coach': coach.id, 'plan_id': group.id, 'week_start': week_start, 'plan': fields,
              'athletes': [[a.id, [row(w) for w in workouts]] for a, workouts in zip(athletes, workouts_by_athlete)]}
     return hashlib.sha256(json.dumps(state, sort_keys=True, default=str).encode()).hexdigest()
 
@@ -125,7 +127,7 @@ def preview_plan_assignment(request):
             'keep_other': [_session(w) for w in groups['keep_other']],
         })
     return Response({'plan': {'key': group.key, 'name': group.name}, 'start': start.isoformat(), 'end': end.isoformat(),
-                     'preview_token': _fingerprint(coach, group, athletes, fields, seen), 'athletes': preview})
+                     'preview_token': _fingerprint(coach, group, week_start, athletes, fields, seen), 'athletes': preview})
 
 
 @api_view(['POST'])
@@ -168,7 +170,7 @@ def apply_plan_assignment(request):
                 return Response({'detail': 'You do not coach one or more of these athletes.'}, status=404)
             locked[athlete.id] = list(Workout.objects.select_for_update()
                                       .filter(_visible(coach), athlete=athlete, scheduled_date__range=(start, end)).order_by('scheduled_date', 'id'))
-        if _fingerprint(coach, group, athletes, fields, [locked[a.id] for a in athletes]) != token:
+        if _fingerprint(coach, group, week_start, athletes, fields, [locked[a.id] for a in athletes]) != token:
             return Response({'detail': 'These calendars changed after the preview. Preview again before publishing.'}, status=409)
         for athlete in athletes:
             groups = _classify(coach, locked[athlete.id])

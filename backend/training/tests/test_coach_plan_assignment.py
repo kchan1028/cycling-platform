@@ -5,6 +5,7 @@ from datetime import date, timedelta
 from unittest.mock import patch
 
 from django.contrib.auth import get_user_model
+from django.db.models import F
 from django.test import Client, TestCase
 
 from training.models import (Activity, Athlete, CoachAthlete, PendingGarminDeletion, Workout,
@@ -115,6 +116,10 @@ class PlanAssignmentTests(TestCase):
         token = self.post('preview/').json()['preview_token']
         self.assertEqual(self.post('', preview_token=token, week_start='2026-12-21').status_code, 409)
         self.assertEqual(self.post('', preview_token=token, athlete_ids=[self.ann.id]).status_code, 409)
+        # Same resulting dates from a week earlier with every offset a week later: still a different preview.
+        WorkoutTemplateGroupItem.objects.filter(group=self.plan).update(day_offset=F('day_offset') + 7)
+        self.assertEqual(self.post('', preview_token=token, week_start='2026-12-07').status_code, 409)
+        WorkoutTemplateGroupItem.objects.filter(group=self.plan).update(day_offset=F('day_offset') - 7)
         # Plan read inside the publish: changed between parsing and locking still refuses.
         from training.views import coach_plans
         real = coach_plans.plan_workout_fields
@@ -170,7 +175,8 @@ class PlanAssignmentTests(TestCase):
     def test_only_active_athletes_known_plans_and_valid_input(self):
         self.assertEqual(self.post('', athlete_ids=[self.ann.id, self.pat.id]).status_code, 404)
         self.assertEqual(self.post('', group_key='nope').status_code, 404)
-        self.assertEqual(self.post('preview/', group_key='base\x00week').status_code, 404)
+        for bad in ['base\x00week', 'base\ud800week']:
+            self.assertEqual(self.post('preview/', group_key=bad).status_code, 404)
         self.assertEqual(self.post('', week_start='9999-12-31').status_code, 400)
         self.assertEqual(self.post('', week_start='soon').status_code, 400)
         self.assertEqual(self.post('preview/', week_start='2026-12-15').status_code, 400)   # a Tuesday
