@@ -1,6 +1,12 @@
 export const API_BASE = import.meta.env.VITE_API_BASE_URL || 'http://localhost:8000/api';
 let csrfToken = '';
 
+export class ApiRequestError extends Error {
+ constructor(message: string, readonly status: number) {
+  super(message);
+ }
+}
+
 export function setCsrfToken(token: string) {
  csrfToken = token;
 }
@@ -18,7 +24,7 @@ export async function apiFetch(url, options: RequestInit = {}) {
  if (!response.ok) {
   const data = await response.json().catch(() => ({}));
   // The status travels with the message, so a caller can react to e.g. a 409 conflict.
-  throw Object.assign(new Error(data.detail || Object.entries(data).map(([field, errors]) => field + ': ' + (Array.isArray(errors) ? errors.join(' ') : errors)).join(' ') || 'Request failed. Please try again.'), {status: response.status});
+  throw new ApiRequestError(data.detail || Object.entries(data).map(([field, errors]) => field + ': ' + (Array.isArray(errors) ? errors.join(' ') : errors)).join(' ') || 'Request failed. Please try again.', response.status);
  }
  return response;
 }

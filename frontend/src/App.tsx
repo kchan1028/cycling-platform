@@ -19,7 +19,7 @@ export default function App() {
  const {perfData, performanceError, loadPerformance} = usePerformance();
  const {workouts, setWorkouts, loadWorkouts} = useWorkouts();
  const scheduler = useWorkoutScheduler();
- const {strava, handleConnectStrava, handleSyncStrava, handleDisconnectStrava} =
+ const {strava, history, handleConnectStrava, handleSyncStrava, handleDisconnectStrava} =
   useStrava({loadDashboard, loadPerformance});
 
  return (
@@ -31,7 +31,7 @@ export default function App() {
     data={data} setData={setData} api={api} activities={activities} activitiesStatus={activitiesStatus}
     loadDashboard={loadDashboard} loadPerformance={loadPerformance} loadWorkouts={loadWorkouts}
     perfData={perfData} performanceError={performanceError} workouts={workouts} setWorkouts={setWorkouts}
-    strava={strava} onConnectStrava={handleConnectStrava} onSyncStrava={handleSyncStrava} onDisconnectStrava={handleDisconnectStrava}
+    strava={strava} stravaHistory={history} onConnectStrava={handleConnectStrava} onSyncStrava={handleSyncStrava} onDisconnectStrava={handleDisconnectStrava}
     scheduler={scheduler}
    />
   </AppShell>

@@ -20,6 +20,8 @@ export interface Athlete {
  gender?: string;
  a_race_date?: string | null;
  home_location?: string;
+ // Coach views only: the name, plus email or #id when two athletes share a name.
+ label?: string;
  performance_data_confirmed?: boolean;
  category_estimate?: CategoryEstimate;
 }
