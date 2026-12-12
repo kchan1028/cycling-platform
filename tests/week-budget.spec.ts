@@ -308,3 +308,57 @@ test('an hours limit above recent volume leaves the week unchanged', async () =>
  })).map(session => [session.date, session.session_type, session.duration_minutes]);
  expect(await shape(30)).toEqual(await shape(null));
 });
+
+test('easy time moves onto the long ride so a hard session still fits', async () => {
+ const rider = await register('Gil');
+ seedHistory(rider.email, 'steady');
+ const open = generatedRides(await generate(rider, {ride_days: [2, 5, 6], long_day: 5, hours: 3}));
+ const openByDay = Object.fromEntries(open.map(session => [weekday(session.date), session]));
+ expect(openByDay[2].session_type).toBe('threshold');
+ expect(openByDay[5].duration_minutes).toBeGreaterThanOrEqual(openByDay[2].duration_minutes);
+ expect(minutes(open)).toBeLessThanOrEqual(180);
+
+ // Half an hour less: the easy day goes before the hard session does.
+ const tight = generatedRides(await generate(rider, {ride_days: [2, 5, 6], long_day: 5, hours: 2.5}));
+ const tightByDay = Object.fromEntries(tight.map(session => [weekday(session.date), session]));
+ expect(tightByDay[2].session_type).toBe('threshold');
+ expect(tightByDay[5].duration_minutes).toBeGreaterThanOrEqual(tightByDay[2].duration_minutes);
+ expect(minutes(tight)).toBeLessThanOrEqual(150);
+ expect(tight.length).toBeLessThan(open.length);
+});
+
+test('the day after a history-capped long ride is not longer than it', async () => {
+ const rider = await register('Hal');
+ seedHistory(rider.email, 'short');
+ const rides = generatedRides(await generate(rider, {ride_days: [2, 5, 6], long_day: 5}));
+ const byDay = Object.fromEntries(rides.map(session => [weekday(session.date), session.duration_minutes]));
+ expect(byDay[5]).toBeGreaterThan(0);
+ expect(byDay[6]).toBeLessThanOrEqual(byDay[5]);
+});
+
+test('shortening the long ride is tried again after a day is dropped', async () => {
+ const rider = await register('Ian');
+ seedHistory(rider.email, 'steady');
+ const rides = generatedRides(await generate(rider, {
+  focus: 'easy', hours: 2, ride_days: [0, 1, 2, 5, 6], long_day: 5,
+ }));
+ const byDay = Object.fromEntries(rides.map(session => [weekday(session.date), session.duration_minutes]));
+ expect(rides.length).toBe(4);
+ expect(minutes(rides)).toBeLessThanOrEqual(120);
+ expect(byDay[5]).toBeGreaterThanOrEqual(Math.max(...Object.values(byDay)));
+});
+
+test('an hour already half ridden still plans a ride inside what is left', async () => {
+ const rider = await register('Jo');
+ seedHistory(rider.email, 'steady');
+ const owned = await send(rider.ctx, '/api/workouts/', {
+  scheduled_date: WEEK, name: 'Own ride', workout_type: 'Endurance',
+  duration_minutes: 30, target_intensity: 0.65, status: 'planned', notes: '',
+ });
+ expect(owned.status, owned.text).toBe(201);
+
+ const rides = generatedRides(await generate(rider, {hours: 1, ride_days: [2, 5], long_day: 5}));
+ expect(rides.length).toBeGreaterThan(0);
+ expect(minutes(rides)).toBeLessThanOrEqual(30);
+ expect(rides.some(session => weekday(session.date) === 0)).toBe(false);
+});
