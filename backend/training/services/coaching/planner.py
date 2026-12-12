@@ -357,6 +357,17 @@ def _small_week_keeps_long_ride(roles, allocation, target, state, objective, ctx
         kind, params = allocation[long_day]
         allocation[long_day] = (kind, {**params, 'duration_min': long_minutes + needed})
         return roles, allocation
+    # Then try dropping easy rides, shortest first, before giving up the hard
+    # session: the week's intensity matters more than one more easy day.
+    dropped = []
+    for d in sorted(easy, key=lambda x: (allocation[x][1]['duration_min'], x)):
+        dropped.append(d)
+        slack += allocation[d][1]['duration_min']
+        kept = [e for e in easy if e not in dropped]
+        if slack + sum(max(0, allocation[e][1]['duration_min'] - MIN_SESSION_MINUTES) for e in kept) >= needed:
+            trial_roles = {**roles, **{x: 'rest' for x in dropped}}
+            trial = {**allocation, **{x: ('rest', {}) for x in dropped}}
+            return _small_week_keeps_long_ride(trial_roles, trial, target, state, objective, ctx)
     roles = {**roles, **{d: 'endurance' for d in too_long}}
     return roles, allocate(roles, target, state, objective, ctx, shaped=True)
 

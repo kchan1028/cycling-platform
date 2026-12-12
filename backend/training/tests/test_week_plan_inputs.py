@@ -231,6 +231,14 @@ class HoursAndLongDayTests(TestCase):
         self.assertGreaterEqual(rides[5][1], rides[2][1], rides)
         self.assertLessEqual(sum(m for _, m in rides.values()), 180)
 
+    def test_small_week_drops_an_easy_day_before_the_hard_session(self):
+        week = plan(ride_days=[2, 5, 6], long_day=5, hours=2.5)
+        rides = {s.day.weekday(): (s.session_type, s.duration_minutes) for s in week.sessions
+                 if s.session_type not in ('strength', 'rest')}
+        self.assertEqual(rides[2][0], 'threshold', rides)
+        self.assertGreaterEqual(rides[5][1], rides[2][1], rides)
+        self.assertLessEqual(sum(m for _, m in rides.values()), 150)
+
     def test_monday_long_day_waits_after_a_hard_sunday(self):
         # Sunday's only ride is long and hard.
         acts = [a for a in steady() if a.day != d(-1)] + [ride(d(-1), 180, relative_effort=220, avg_hr=168, avg_watts=250)]
