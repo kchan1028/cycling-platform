@@ -101,6 +101,7 @@ export default function CoachAthleteCalendar({viewerAthleteId}: {viewerAthleteId
      <span className="kicker">Coach View</span>
      <h1>{athlete ? `${athlete.label ?? athlete.name}'s Calendar` : 'Athlete Calendar'}</h1>
      <p>Draft workouts you've assigned stay hidden from {athlete?.name || 'the athlete'} until you publish them. Remove any you don't want before then.</p>
+     {athlete && <Link className="training-analysis-link" to={`/coaching/${athlete.id}/analysis`}>Training Analysis</Link>}
     </div>
     <div style={{display:'flex', gap:'10px', alignItems:'center', flexWrap:'wrap'}}>
      {athlete && (

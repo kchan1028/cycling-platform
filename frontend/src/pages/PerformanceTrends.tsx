@@ -1,4 +1,5 @@
 import React, {useEffect, useState} from 'react';
+import {Link} from 'react-router-dom';
 import {getCyclingExtremes} from '../api/trends';
 import type {ComparisonPeriod, CyclingPeriodStats, CyclingRideType, CyclingSensor, PeriodSelection} from '../api/trends';
 import type {Ride} from '../types/types';
@@ -129,7 +130,7 @@ export default function PerformanceTrends({activities}: {activities: Ride[]}) {
  ];
 
  return <section className="cycling-comparison">
-  <header><div><h1>Performance Trends</h1><p>Compare your cycling volume, heart rate, power, and cadence across two periods.</p></div></header>
+  <header><div><h1>Performance Trends</h1><p>Compare your cycling volume, heart rate, power, and cadence across two periods.</p><Link className="training-analysis-link" to="/performance/analysis">Training Analysis</Link></div></header>
   <div className="comparison-controls comparison-toolbar">
    <div className="calendar-controls" role="group" aria-label="Comparison preset">
     {PRESETS.map(option => (

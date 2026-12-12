@@ -1,0 +1,182 @@
+"""Recorded cycling load, calendar projections and rider-specific power estimates."""
+from collections import defaultdict
+from datetime import datetime, time, timedelta, timezone as utc_timezone
+from math import exp, isfinite, sqrt
+from statistics import mean
+from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
+
+from .best_efforts import MAX_SAMPLE_GAP, pause_check
+from .trends import cycling_rides
+
+FIT_DURATIONS = (180, 300, 600, 1200)
+FIT_PERIOD = timedelta(days=90)
+DAY = timedelta(days=1)
+
+
+def positive(value):
+    return type(value) in (int, float) and isfinite(value) and value > 0
+
+
+def rider_zone(athlete):
+    try:
+        return ZoneInfo(athlete.timezone or 'UTC')
+    except (ValueError, ZoneInfoNotFoundError):
+        return utc_timezone.utc
+
+
+def fit_power_model(rides, start, end):
+    """Fit P = CP + W′ / t to the best measured watts at each duration."""
+    winners = {}
+    for ride_id, started, cached in rides:
+        if not start <= started < end or not isinstance(cached, dict):
+            continue
+        power = cached.get('power')
+        if not isinstance(power, dict):
+            continue
+        for seconds in FIT_DURATIONS:
+            point = power.get(str(seconds))
+            watts = point.get('value') if isinstance(point, dict) else None
+            if positive(watts) and (seconds not in winners or watts > winners[seconds]['watts']):
+                winners[seconds] = {'seconds': seconds, 'watts': watts, 'ride_id': ride_id}
+
+    efforts = [winners[seconds] for seconds in FIT_DURATIONS if seconds in winners]
+    result = {'cp_watts': None, 'w_prime_joules': None, 'efforts': efforts, 'status': 'insufficient_efforts'}
+    if len(efforts) < 3 or efforts[0]['seconds'] > 300 or efforts[-1]['seconds'] < 600:
+        return result
+
+    inverse_time = [1 / effort['seconds'] for effort in efforts]
+    watts = [effort['watts'] for effort in efforts]
+    middle_x, middle_y = mean(inverse_time), mean(watts)
+    w_prime = sum((x - middle_x) * (y - middle_y) for x, y in zip(inverse_time, watts)) / sum(
+        (x - middle_x) ** 2 for x in inverse_time
+    )
+    cp = middle_y - w_prime * middle_x
+    error = sqrt(mean(((cp + w_prime * x - y) / y) ** 2 for x, y in zip(inverse_time, watts)))
+    if not 0 < cp < min(watts) or w_prime <= 0 or error > 0.05:
+        return {**result, 'status': 'poor_fit'}
+
+    return {**result, 'status': 'estimated', 'cp_watts': round(cp, 1), 'w_prime_joules': round(w_prime)}
+
+
+def measured_efforts(athlete, start, end):
+    return cycling_rides(athlete, 'all').filter(
+        started_at__gte=start, started_at__lt=end, best_efforts__isnull=False,
+    ).order_by('started_at', 'pk').values_list('pk', 'started_at', 'best_efforts')
+
+
+def estimates(athlete, today, now, zone):
+    # Month-end points can use only the 90 days before their own date.
+    last_month = today.replace(day=1) - DAY
+    month_ends = []
+    for _ in range(11):
+        month_ends.append(last_month)
+        last_month = last_month.replace(day=1) - DAY
+    ends = [(day, datetime.combine(day + DAY, time.min, zone)) for day in reversed(month_ends)]
+    ends.append((today, now))
+    rides = list(measured_efforts(athlete, ends[0][1] - FIT_PERIOD, now))
+    return [{'date': day.isoformat(), **fit_power_model(rides, end - FIT_PERIOD, end)} for day, end in ends]
+
+
+def heart_rate_threshold(athlete):
+    # The lower bound of the rider's recorded fifth HR zone is the boundary
+    # above threshold. Use it only when the provider gave an actual range.
+    zones = (athlete.training_zones or {}).get('hr_zones')
+    try:
+        lower = zones[4][0]
+        return lower if 60 <= lower <= 230 else None
+    except (IndexError, KeyError, TypeError):
+        return None
+
+
+def ride_load(seconds, power, normalized, heart_rate, saved, hr_threshold):
+    if not positive(power) and not positive(normalized) and positive(heart_rate) and hr_threshold:
+        return seconds / 3600 * min(heart_rate / hr_threshold, 1.5) ** 2 * 100, True
+    return (saved if positive(saved) else 0), not (positive(power) or positive(normalized))
+
+
+def season_load(athlete, today, now, zone):
+    start = today.replace(month=1, day=1)
+    # Warm up the 42-day average using the previous year of rides.
+    warmup = start - timedelta(days=365)
+    threshold = heart_rate_threshold(athlete)
+    actual, planned = defaultdict(float), defaultdict(float)
+    power_rides = estimated_rides = 0
+    rows = cycling_rides(athlete, 'all').filter(
+        started_at__gte=datetime.combine(warmup, time.min, zone), started_at__lte=now,
+    ).values_list('started_at', 'duration_seconds', 'avg_power', 'normalized_power', 'avg_hr', 'training_load')
+    for started, seconds, power, normalized, hr, saved in rows.iterator():
+        load, estimated = ride_load(seconds, power, normalized, hr, saved, threshold)
+        if load <= 0:
+            continue
+        day = started.astimezone(zone).date()
+        actual[day] += load
+        if day >= start:
+            power_rides += int(not estimated)
+            estimated_rides += int(estimated)
+
+    race = athlete.a_race_date
+    end = max(today, race) if race and race <= today + timedelta(days=365) else today
+    race_date = race.isoformat() if race and start <= race <= end else None
+    if end > today:
+        for day, minutes, intensity in athlete.workouts.filter(
+            scheduled_date__gt=today, scheduled_date__lt=end, is_draft=False, status='planned',
+        ).exclude(workout_type__iexact='Rest').exclude(workout_type__iexact='Strength').values_list(
+            'scheduled_date', 'duration_minutes', 'target_intensity'
+        ):
+            if positive(intensity):
+                planned[day] += minutes / 60 * intensity ** 2 * 100
+
+    # Race-morning form excludes the race itself. Without a starting load or
+    # future published sessions there's no plan-based projection.
+    can_project = bool(actual and planned)
+    fitness = fatigue = 0
+    points = []
+    if actual:
+        day = min(actual)
+        while day <= (end if can_project else today):
+            recorded = day <= today
+            load = actual[day] if recorded else planned[day]
+            if recorded or day != end:
+                fitness += (load - fitness) / 42
+                fatigue += (load - fatigue) / 7
+            if day >= start:
+                points.append({'date': day.isoformat(), 'fitness': round(fitness, 1), 'fatigue': round(fatigue, 1),
+                               'form': round(fitness - fatigue, 1), 'projected': not recorded})
+            day += DAY
+
+    return {'days': points, 'race_date': race_date, 'projected_form': points[-1]['form'] if can_project else None,
+            'power_rides': power_rides, 'estimated_rides': estimated_rides}
+
+
+def modeled_balance(ride, samples, pauses, bucket_seconds, count):
+    """Calculate at sample resolution, then keep the lowest balance per chart bucket."""
+    end = ride.started_at
+    start = end - FIT_PERIOD
+    estimate = fit_power_model(measured_efforts(ride.athlete, start, end), start, end)
+    if estimate['status'] != 'estimated':
+        return None
+    cp, capacity = estimate['cp_watts'], estimate['w_prime_joules']
+    paused = pause_check(pauses)
+    spans = [(start, end, values[0]) for (start, values), (end, _) in zip(samples, samples[1:])
+             if 0 < end - start <= MAX_SAMPLE_GAP and values[0] is not None and not paused(start, end)]
+    if not spans or not any(power > cp for _, _, power in spans):
+        return None
+
+    below_seconds = sum(end - start for start, end, power in spans if power < cp)
+    below_work = sum(power * (end - start) for start, end, power in spans if power < cp)
+    tau = 546 * exp(-0.01 * (cp - below_work / below_seconds)) + 316 if below_seconds else None
+    # Skiba et al. (2012) exponential reconstitution. Missing spans do not
+    # count as recovery. Negative estimates are retained as a model deficit.
+    spent = 0
+    buckets = [None] * count
+    for start, end, power in spans:
+        seconds = end - start
+        if tau:
+            spent *= exp(-seconds / tau)
+        spent += max(0, power - cp) * seconds
+        balance = round((capacity - spent) / 1000, 2)
+        index = min(count - 1, int(end / bucket_seconds))
+        buckets[index] = balance if buckets[index] is None else min(buckets[index], balance)
+
+    return {'capacity_kj': capacity / 1000, 'cp_watts': cp, 'minimum_kj': min(b for b in buckets if b is not None),
+            'buckets': buckets}

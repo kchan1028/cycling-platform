@@ -2,6 +2,9 @@
 // @covers frontend/src/components/cyclingBestEfforts.css
 // @covers frontend/src/components/CyclingSensorTrends.tsx
 // @covers frontend/src/pages/PerformanceTrends.tsx
+// @covers frontend/src/pages/TrainingAnalysis.tsx
+// @covers frontend/src/pages/trainingAnalysis.css
+// @covers frontend/src/components/AnalysisLineChart.tsx
 // @covers frontend/src/pages/performanceTrends.css
 // @covers frontend/src/utils/comparisonPeriods.ts
 // @covers frontend/src/utils/distance.ts
@@ -835,4 +838,34 @@ test('shows best distance and speed in miles', async ({page}) => {
  await expect(table.getByText('35.8 mph', {exact: true})).toBeVisible();
  await expect(table.getByText('—', {exact: true})).toBeVisible();
  await expect(table.getByRole('rowheader')).toHaveText('15 s');
+});
+
+test('opens training analysis from Trends and explores race-day form on a phone @smoke', async ({page}) => {
+ await page.setViewportSize({width: 360, height: 820});
+ await stubApi(page);
+ await page.route(COMPARE, route => route.fulfill({json: {first: stats(), second: stats()}}));
+ const model = {date: '2026-12-09', cp_watts: 240, w_prime_joules: 18000, status: 'estimated',
+  efforts: [{seconds: 300, watts: 300, ride_id: 8}]};
+ await page.route('http://localhost:8000/api/performance/analysis/', route => route.fulfill({json: {
+  athlete_name: 'Demo Athlete', today: model.date, power_model: model,
+  power_history: [{...model, date: '2026-11-30', cp_watts: 231}, model],
+  load: {race_date: '2026-12-10', projected_form: 3.2, power_rides: 8, estimated_rides: 1,
+   days: [{date: model.date, fitness: 20, fatigue: 23, form: -3, projected: false},
+    {date: '2026-12-10', fitness: 19.5, fatigue: 16.3, form: 3.2, projected: true}]},
+ }}));
+
+ await openTrends(page);
+ await page.getByRole('link', {name: 'Training Analysis'}).click();
+ await expect(page.getByRole('heading', {name: 'Training Analysis'})).toBeVisible();
+ const load = page.getByRole('region', {name: 'Fitness, fatigue and form'});
+ await expect(load.getByText('Goal race Dec 10 · Projected form 3.2')).toBeVisible();
+ await load.getByRole('slider').press('End');
+ await expect(load.getByText('December 10, 2026 (projected)')).toBeVisible();
+ const modelPanel = page.getByRole('region', {name: 'Critical power and W′'});
+ await expect(modelPanel.getByRole('definition').filter({hasText: '240 W'})).toBeVisible();
+ await expect(modelPanel.getByRole('definition').filter({hasText: '18.0 kJ'})).toBeVisible();
+ await expect(modelPanel.getByRole('link', {name: '300 W'})).toHaveAttribute('href', '/activities/8');
+ await modelPanel.getByText('Power estimates by month').click();
+ await expect(modelPanel.getByRole('cell', {name: '231 W'})).toBeVisible();
+ expect(await page.getByRole('main').evaluate(element => element.scrollWidth - element.clientWidth)).toBe(0);
 });
