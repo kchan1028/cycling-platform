@@ -1,0 +1,183 @@
+// @covers frontend/src/pages/Learn.tsx
+// @covers frontend/src/pages/LearnGuide.tsx
+// @covers frontend/src/pages/learn/guideContent.ts
+// @covers frontend/src/pages/learn.css
+// @covers frontend/src/hooks/useGuideProgress.ts
+// @covers frontend/src/components/layout/Sidebar.tsx
+// @covers frontend/src/components/layout/AppShell.tsx
+// @covers frontend/src/routes/AppRoutes.tsx
+// @covers frontend/src/App.tsx
+import {expect, test, type Page} from '@playwright/test';
+import {spawn, type ChildProcess} from 'node:child_process';
+import net from 'node:net';
+import path from 'node:path';
+
+// Wednesday 9 Dec 2026 in Los Angeles.
+const FIXED_NOW = '2026-12-09T20:00:00.000Z';
+test.use({timezoneId: 'America/Los_Angeles', locale: 'en-US'});
+
+const frontendDir = path.resolve(process.cwd(), 'frontend');
+const signedInUser = {email: 'rider@example.com', username: 'rider', email_verified: true};
+
+const PLANNED = {id: 1, name: 'Sweet Spot', workout_type: 'Endurance', scheduled_date: '2026-12-10', duration_minutes: 60, target_intensity: 0.9, status: 'planned', notes: ''};
+
+type Rider = {confirmed: boolean; strava: boolean; planned: boolean; garmin: boolean; form?: number};
+
+function dashboard(rider: Rider) {
+ return {
+  athlete: {id: 7, name: 'Demo Athlete', ftp: 250, weight_kg: 70, weight_unit: 'kg', weekly_hours: 8, primary_goal: 'Criterium', role: 'athlete', performance_data_confirmed: rider.confirmed},
+  state: {readiness: 76, acute_load: 78, chronic_load: 68, form: rider.form ?? -10},
+  recommendation: {workout: {name: 'Aerobic Endurance', workout_type: 'Endurance', duration_minutes: 75, target_intensity: 0.68, notes: ''}, reasons: []},
+  upcoming: rider.planned ? [PLANNED] : [], announcements: [],
+ };
+}
+
+let devServer: ChildProcess | undefined;
+let baseURL = '';
+
+function freePort(): Promise<number> {
+ return new Promise((resolve, reject) => {
+  const server = net.createServer();
+  server.once('error', reject);
+  server.listen(0, '127.0.0.1', () => {
+   const address = server.address();
+   if (!address || typeof address === 'string') {
+    server.close();
+    reject(new Error('Could not reserve a port for the dev server'));
+    return;
+   }
+   const {port} = address;
+   server.close(error => error ? reject(error) : resolve(port));
+  });
+ });
+}
+
+async function startVite(): Promise<void> {
+ const port = await freePort();
+ const url = `http://127.0.0.1:${port}`;
+ let log = '';
+ const child = spawn(process.execPath, [
+  path.join(frontendDir, 'node_modules/vite/bin/vite.js'),
+  '--host', '127.0.0.1',
+  '--port', String(port),
+  '--strictPort',
+ ], {
+  cwd: frontendDir,
+  stdio: ['ignore', 'pipe', 'pipe'],
+  env: {...process.env, BROWSER: 'none'},
+ });
+ child.stdout?.on('data', chunk => { log += chunk; });
+ child.stderr?.on('data', chunk => { log += chunk; });
+ try {
+  const deadline = Date.now() + 20_000;
+  while (Date.now() < deadline) {
+   if (child.exitCode != null) throw new Error(`Vite exited early\n${log}`);
+   try {
+    const response = await fetch(url);
+    if (response.ok) {
+     devServer = child;
+     baseURL = url;
+     return;
+    }
+   } catch {
+    // The server is not accepting connections yet.
+   }
+   await new Promise(resolve => setTimeout(resolve, 200));
+  }
+  throw new Error(`Vite did not start\n${log}`);
+ } catch (error) {
+  child.kill('SIGTERM');
+  throw error;
+ }
+}
+
+
+async function stubApi(page: Page, rider: Rider) {
+ await page.route('http://localhost:8000/**', async route => {
+  const url = route.request().url();
+  const body = url.includes('/auth/session/') ? {user: signedInUser, csrf_token: 'test'}
+   : url.includes('/garmin/status/') ? {configured: true, connected: rider.garmin}
+   : url.includes('/wahoo/status/') ? {configured: true, connected: false}
+   : url.includes('/workouts/') ? (rider.planned ? [PLANNED] : [])
+   : url.includes('/activities/') ? []
+   : url.includes('/dashboard/') ? dashboard(rider)
+   : url.includes('/strava/status/') ? {connected: rider.strava}
+   : url.includes('/training-plans/') || url.includes('/workout-templates/') || url.includes('/events/') ? []
+   : {};
+  await route.fulfill({status: 200, contentType: 'application/json', body: JSON.stringify(body)});
+ });
+}
+
+async function openGuides(page: Page, rider: Rider) {
+ await stubApi(page, rider);
+ await page.clock.setFixedTime(FIXED_NOW);
+ await page.goto(baseURL + '/learn');
+ await expect(page.getByRole('heading', {level: 1, name: 'Get more from every ride'})).toBeVisible();
+}
+
+test.beforeAll(async () => { await startVite(); });
+test.afterAll(() => { devServer?.kill('SIGTERM'); });
+
+test('a new rider sees six setup steps, their own zones and picks for their situation @smoke', async ({page}) => {
+ await openGuides(page, {confirmed: false, strava: false, planned: false, garmin: false, form: -22});
+
+ await expect(page.getByRole('heading', {name: '6 steps to a fully set-up app'})).toBeVisible();
+ await expect(page.getByRole('navigation', {name: 'App'}).getByRole('link', {name: /Guides \(6 setup steps left\)/})).toBeVisible();
+ const upNext = page.locator('.learn-upnext');
+ await expect(upNext).toContainText('Bring in your rides');
+ await upNext.getByRole('link', {name: 'Show me how'}).click();
+ await expect(page).toHaveURL(/\/learn\/bring-in-rides$/);
+ await expect(page.getByRole('link', {name: /Go to Activities/})).toHaveAttribute('href', '/activities');
+ await page.getByRole('link', {name: 'All guides'}).click();
+
+ await expect(page.getByRole('heading', {name: 'Your sweet spot is 220–235 W'})).toBeVisible();
+ await expect(page.locator('.learn-numbers')).toContainText('3.6 W/kg');
+ await expect(page.locator('.learn-zones li').filter({hasText: 'Threshold'})).toContainText('225–262 W');
+ await expect(page.getByRole('link', {name: 'Confirm your FTP'})).toBeVisible();
+
+ const picks = page.locator('.learn-pick');
+ await expect(picks).toHaveCount(3);
+ await expect(picks.nth(0)).toContainText('FTP isn’t confirmed');
+ await expect(picks.nth(1)).toContainText('Your form is -22');
+ await expect(picks.nth(2)).toContainText('Your goal is Criterium');
+});
+
+test('steps tick off from account state, and opened guides count as read', async ({page}) => {
+ await openGuides(page, {confirmed: true, strava: true, planned: true, garmin: true});
+
+ await expect(page.getByRole('heading', {name: '2 steps to a fully set-up app'})).toBeVisible();
+ await expect(page.locator('.learn-step.is-done')).toHaveCount(4);
+ await expect(page.locator('.learn-upnext')).toContainText('Read Today in a minute');
+
+ await page.locator('.learn-step', {hasText: 'Read Today in a minute'}).click();
+ await expect(page.getByRole('heading', {level: 1, name: 'Read Today in a minute'})).toBeVisible();
+ await page.getByRole('link', {name: /Next: Plan this week/}).click();
+ await page.getByRole('link', {name: 'All guides'}).click();
+ await expect(page.getByRole('heading', {name: '1 step to a fully set-up app'})).toBeVisible();
+ await expect(page.getByRole('navigation', {name: 'App'}).getByRole('link', {name: /Guides \(1 setup step left\)/})).toBeVisible();
+
+ await page.locator('.learn-step', {hasText: 'Get more from a ride'}).click();
+ await page.getByRole('link', {name: 'All guides'}).click();
+ await expect(page.getByRole('heading', {name: 'You’re fully set up'})).toBeVisible();
+ await expect(page.locator('.learn-upnext')).toHaveCount(0);
+ await expect(page.getByRole('navigation', {name: 'App'}).getByRole('link', {name: 'Guides', exact: true})).toBeVisible();
+
+ // A library guide opened from the hub is marked read when the rider comes back.
+ const track = page.locator('.learn-track', {hasText: 'Train smarter'});
+ await expect(track).toContainText('0 of 8 read');
+ await track.getByRole('link', {name: /FTP test/}).click();
+ await expect(page).toHaveURL(/\/guides\/ftp-test\/$/);
+ await page.goBack();
+ await expect(page.locator('.learn-track', {hasText: 'Train smarter'})).toContainText('1 of 8 read');
+});
+
+test('an unknown guide goes back to the hub, and the page fits a phone', async ({page}) => {
+ await page.setViewportSize({width: 360, height: 800});
+ await stubApi(page, {confirmed: false, strava: false, planned: false, garmin: false});
+ await page.clock.setFixedTime(FIXED_NOW);
+ await page.goto(baseURL + '/learn/not-a-guide');
+ await expect(page).toHaveURL(/\/learn$/);
+ await expect(page.getByRole('heading', {name: '6 steps to a fully set-up app'})).toBeVisible();
+ const overflow = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
+ expect(overflow).toBeLessThanOrEqual(0);
+});

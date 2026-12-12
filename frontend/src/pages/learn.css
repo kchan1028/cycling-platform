@@ -1,0 +1,102 @@
+/* In-app guides (/learn). Follows the app's dark palette in styles.css. */
+.learn{display:grid;gap:34px}
+.learn header p{max-width:60ch}
+.learn a{color:inherit}
+.learn-muted{color:#929dac}
+.learn-section-title{font-size:22px;margin:0 0 14px;letter-spacing:-.01em}
+.learn-label{display:inline-flex;align-items:center;gap:6px;text-transform:uppercase;letter-spacing:.12em;font-size:11px;font-weight:800;color:#9cff78}
+.learn-meta{display:flex;flex-wrap:wrap;align-items:center;gap:10px;font-size:12px;color:#828d9d}
+.learn-meta svg{vertical-align:-2px}
+.learn-chip{display:inline-flex;align-items:center;gap:4px;border:1px solid #2b3546;border-radius:999px;padding:3px 9px;color:#c7cedb}
+.learn-chip.is-done{border-color:#3b5a2f;color:#9cff78;background:#142113}
+.learn-button{display:inline-flex;align-items:center;gap:8px;background:#d9ff70;color:#10150c!important;padding:12px 16px;border-radius:10px;font-weight:800;text-decoration:none;min-height:44px;transition:transform .15s ease,background-color .15s ease}
+.learn-button:hover{background:#e6ff9a}
+.learn-button:active{transform:scale(.97)}
+.learn-button.is-quiet{background:transparent;color:#f5f7fb!important;border:1px solid #313b4c}
+.learn-button.is-quiet:hover{background:#171e2c}
+.learn a:focus-visible{outline:2px solid #8ecbff;outline-offset:3px}
+
+/* Setup progress */
+.learn-hero{display:grid;grid-template-columns:auto 1fr minmax(240px,320px);gap:24px;align-items:center;background:linear-gradient(135deg,#142113 0%,#121823 55%);border:1px solid #2a3a2a;border-radius:17px;padding:24px}
+.learn-hero h2{margin:0 0 6px;font-size:26px;letter-spacing:-.02em}
+.learn-hero p{margin:0;color:#a9b3c1}
+.learn-ring circle{fill:none;stroke-width:8}
+.learn-ring-track{stroke:#252e3e}
+.learn-ring-fill{stroke:#9cff78;stroke-linecap:round;transform:rotate(-90deg);transform-origin:40px 40px;transition:stroke-dashoffset .6s cubic-bezier(.2,.8,.2,1)}
+.learn-ring text{fill:#f5f7fb;font-size:18px;font-weight:800;font-variant-numeric:tabular-nums}
+.learn-upnext{display:grid;gap:6px;background:#0d131d;border:1px solid #252e3e;border-radius:14px;padding:16px}
+.learn-upnext strong{font-size:17px}
+.learn-upnext .learn-button{justify-self:start;margin-top:6px}
+
+/* Setup steps */
+.learn-steps{list-style:none;margin:0;padding:0;display:grid;grid-template-columns:repeat(auto-fill,minmax(260px,1fr));gap:12px}
+.learn-step{display:flex;gap:14px;height:100%;background:#121823;border:1px solid #202837;border-radius:15px;padding:18px;text-decoration:none;transition:border-color .15s ease,transform .15s ease}
+.learn-step:hover{border-color:#3a4659;transform:translateY(-2px)}
+.learn-step-number{flex:none;display:grid;place-items:center;width:32px;height:32px;border-radius:50%;background:#202837;color:#8ecbff;font-weight:800}
+.learn-step.is-done .learn-step-number{background:#9cff78;color:#0c1017}
+.learn-step-body{display:grid;gap:6px}
+.learn-step-body strong{font-size:16px}
+
+/* Your numbers */
+.learn-numbers{background:#121823;border:1px solid #202837;border-radius:17px;padding:24px}
+.learn-numbers .learn-section-title{margin-bottom:6px}
+.learn-numbers>p{margin:0 0 18px}
+.learn-numbers a{color:#8ecbff}
+.learn-zones{list-style:none;margin:0 0 16px;padding:0;display:grid;gap:2px}
+.learn-zones li{display:grid;grid-template-columns:10px 150px 130px 1fr;gap:12px;align-items:center;padding:9px 0;border-top:1px solid #1b2230;font-size:14px}
+.learn-zone-swatch{width:10px;height:26px;border-radius:3px}
+.learn-zone-watts{font-weight:700;color:#f5f7fb}
+.learn-zone-use{color:#828d9d;font-size:13px}
+.learn-text-link{display:inline-flex;align-items:center;gap:6px;font-weight:700;text-decoration:none}
+
+/* Picks and library */
+.learn-picks{display:grid;grid-template-columns:repeat(3,1fr);gap:12px}
+.learn-pick{display:grid;gap:8px;align-content:start;background:#121823;border:1px solid #202837;border-radius:15px;padding:18px;text-decoration:none;transition:border-color .15s ease,transform .15s ease}
+.learn-pick:hover{border-color:#3a4659;transform:translateY(-2px)}
+.learn-pick svg{color:#8ecbff}
+.learn-tracks{display:grid;grid-template-columns:repeat(2,1fr);gap:14px;align-items:start}
+.learn-track{background:#121823;border:1px solid #202837;border-radius:17px;padding:20px}
+.learn-track-head{display:flex;justify-content:space-between;align-items:baseline;gap:10px}
+.learn-track h3{margin:0;font-size:18px}
+.learn-track>p{margin:6px 0 12px;font-size:14px}
+.learn-track-bar{height:4px;background:#202837;border-radius:4px;overflow:hidden;margin-bottom:8px}
+.learn-track-bar span{display:block;height:100%;background:#9cff78;transition:width .4s ease}
+.learn-track ul{list-style:none;margin:0;padding:0}
+.learn-track li a{display:grid;grid-template-columns:18px 1fr auto;gap:10px;align-items:center;padding:10px 4px;border-radius:8px;text-decoration:none;min-height:44px}
+.learn-track li a:hover{background:#171e2c}
+.learn-track li+li a{border-top:1px solid #1b2230}
+.learn-read-dot{display:grid;place-items:center;width:16px;height:16px;border-radius:50%;border:1.5px solid #3a4659;color:#0c1017}
+.learn-read-dot.is-read{background:#9cff78;border-color:#9cff78}
+.learn-track-title{font-size:14px}
+
+/* Single guide */
+.learn-guide{max-width:720px;gap:18px}
+.learn-guide h1{margin:0}
+.learn-back{display:inline-flex;align-items:center;gap:6px;color:#929dac!important;text-decoration:none;font-weight:600;justify-self:start;min-height:32px}
+.learn-lede{font-size:19px;color:#c7cedb;margin:0}
+.learn-why{background:#121823;border:1px solid #202837;border-left:3px solid #8ecbff;border-radius:12px;padding:16px 18px}
+.learn-why h2{margin:0 0 6px;font-size:13px;text-transform:uppercase;letter-spacing:.1em;color:#8ecbff}
+.learn-why p{margin:0;color:#c7cedb;line-height:1.6}
+.learn-howto{margin:0;padding:0;list-style:none;counter-reset:howto;display:grid;gap:10px}
+.learn-howto li{counter-increment:howto;display:grid;grid-template-columns:32px 1fr;gap:12px;align-items:start;line-height:1.6;color:#dbe1ea}
+.learn-howto li::before{content:counter(howto);display:grid;place-items:center;width:28px;height:28px;border-radius:50%;background:#202837;color:#9cff78;font-weight:800;font-size:14px}
+.learn-tip{display:flex;gap:10px;margin:0;background:#1d1a12;border:1px solid #3d3420;border-radius:12px;padding:14px 16px;color:#e8dcc0;line-height:1.55}
+.learn-tip svg{flex:none;color:#ffb84d;margin-top:2px}
+.learn-actions{display:flex;flex-wrap:wrap;gap:10px}
+.learn-next-read{margin-top:8px}
+
+@media(max-width:900px){
+ .learn-hero{grid-template-columns:auto 1fr}
+ .learn-upnext{grid-column:1/-1}
+ .learn-zones li{grid-template-columns:10px 1fr auto}
+ .learn-zone-use{grid-column:2/-1}
+ .learn-picks,.learn-tracks{grid-template-columns:1fr}
+}
+@media(max-width:560px){
+ .learn-hero{grid-template-columns:1fr;justify-items:start}
+ .learn-tracks,.learn-picks,.learn-steps{grid-template-columns:1fr}
+}
+@media(prefers-reduced-motion:reduce){
+ .learn-ring-fill,.learn-track-bar span,.learn-step,.learn-pick,.learn-button{transition:none}
+ .learn-step:hover,.learn-pick:hover{transform:none}
+}
