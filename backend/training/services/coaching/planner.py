@@ -579,12 +579,13 @@ def build_plan(state, prefs=None, fixed=None, fixed_hard=None, fixed_titles=None
     roles = _ease_around(roles, fixed_hard, OBJECTIVES[objective][1], hard_count)
     allocation = allocate(roles, target, state, objective, ctx)
     planned_total = _generated_minutes(allocation, ctx)
-    # Generated minutes allowed: the target with a little tolerance, but never
-    # past the hours the rider gave (less their own rides).
-    budget = target + BUDGET_TOLERANCE
+    # Generated minutes allowed: with the rider's own rides, what they left of
+    # the target plus a little tolerance; never past the hours the rider gave
+    # (less their own rides). Without either, nothing is trimmed.
+    budget = target + BUDGET_TOLERANCE if fixed else float('inf')
     if cap is not None:
         budget = min(budget, max(0, cap - sum(fixed.values())))
-    if fixed or (cap is not None and planned_total > budget):
+    if planned_total > budget:
         # Hard sessions have a fixed length and every ride has a minimum, so what
         # was generated can still run past what the rider's own rides left or
         # the hours they have. Drop the easiest generated rides (then hard ones)

@@ -82,8 +82,9 @@ class HoursAndLongDayTests(TestCase):
         self.assertLessEqual(generated, 116)
 
     def test_no_limit_keeps_every_chosen_day(self):
-        week = plan([], ride_days=[0, 1, 2, 3, 4, 5, 6])
-        self.assertEqual(len([s for s in week.sessions if s.session_type not in ('strength', 'rest')]), 7)
+        for prefs in ({}, {'hours': 30}):
+            week = plan([], ride_days=[0, 1, 2, 3, 4, 5, 6], **prefs)
+            self.assertEqual(len([s for s in week.sessions if s.session_type not in ('strength', 'rest')]), 7, prefs)
 
     def test_hours_never_raise_the_target(self):
         self.assertEqual(plan(hours=30).target_minutes, plan().target_minutes)
