@@ -12,7 +12,8 @@ from training.services.coaching import adjustments
 from training.services.coaching.planner import FOCUS
 from training.models import Athlete, Workout
 from training.services.coaching.persist import (
-    AdjustError, adjust, generate, manual_workouts, profile_ftp, session_json, week_payload, week_preferences, week_start_for,
+    AdjustError, adjust, athlete_state, generate, manual_workouts, profile_ftp, session_json, week_payload,
+    week_preferences, week_start_for,
 )
 
 
@@ -63,7 +64,29 @@ def clean_preferences(data):
     if long_day is not None and long_day in prefs['rest_days']:
         raise ValueError('The long-ride day cannot be a day you can\'t ride.')
     prefs['long_day'] = long_day
+    if 'starting_point' in data:
+        prefs['starting_point'] = _starting_point(data['starting_point'])
     return prefs
+
+
+# The beginner questions: (key, lowest, highest).
+STARTING_POINT = (('longest_minutes', 15, 600), ('rides_per_week', 1, 7), ('ride_minutes', 15, 300))
+
+
+def _starting_point(value):
+    """None, or the rider's riding with no recent rides to go on: longest
+    recent ride and usual ride length in minutes, rides per week."""
+    if value is None:
+        return None
+    if not isinstance(value, dict):
+        raise ValueError('starting_point must be an object.')
+    start = {}
+    for key, low, high in STARTING_POINT:
+        number = value.get(key)
+        if isinstance(number, bool) or not isinstance(number, int) or not low <= number <= high:
+            raise ValueError(f'starting_point.{key} must be a whole number from {low} to {high}.')
+        start[key] = number
+    return start
 
 
 def _race_date(value):
@@ -99,6 +122,8 @@ def _response(athlete, start):
                      'has_activities': athlete.activities.exists(), 'preferences': week_preferences(athlete, week),
                      'race_date': athlete.a_race_date.isoformat() if athlete.a_race_date else None,
                      'ftp': athlete.plan_ftp, 'profile_ftp': profile_ftp(athlete),
+                     # No riding in the 8 weeks before this week: the form asks where the rider is starting from.
+                     'needs_starting_point': not athlete_state(athlete, start).facts['avg8_hours'],
                      'strava_ftp': (athlete.training_zones or {}).get('ftp')})
 
 
@@ -135,8 +160,8 @@ def generate_training_week(request):
             ftp = _ftp(request.data['ftp'])
         except ValueError as exc:
             return Response({'detail': str(exc)}, status=400)
-    if not athlete.activities.exists():
-        return Response({'detail': 'No activities yet. Import your Strava rides first.'}, status=400)
+    if not athlete.activities.exists() and not (prefs or {}).get('starting_point'):
+        return Response({'detail': 'No activities yet. Import your Strava rides, or tell us how you ride now.'}, status=400)
     # The race date, FTP and the week they shape are saved together or not at all,
     # from the profile as it is now (locked, so a concurrent edit can't slip in).
     with transaction.atomic():

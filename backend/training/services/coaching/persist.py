@@ -93,7 +93,7 @@ def athlete_state(athlete, week_start):
 # generated starts with these unset.
 ONE_WEEK = {'focus': 'auto', 'hours': None}
 # Choices that carry from week to week, kept on the athlete profile.
-STANDING = ('ride_days', 'rest_days', 'long_day', 'strength_per_week')
+STANDING = ('ride_days', 'rest_days', 'long_day', 'strength_per_week', 'starting_point')
 
 
 def week_preferences(athlete, week):
