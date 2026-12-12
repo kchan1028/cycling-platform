@@ -39,14 +39,19 @@ export interface RideTimelineData {
  w_prime_balance?: {capacity_kj: number; cp_watts: number; minimum_kj: number; buckets: (number | null)[]} | null;
 }
 
-export function getRide(rideId: string, signal: AbortSignal): Promise<Ride> {
- return apiFetch(`${API_BASE}/activities/${encodeURIComponent(rideId)}/`, {signal}).then(response => response.json());
+// A coach reads a coached athlete's ride through the coach endpoints.
+const rideUrl = (rideId: string, athleteId?: string) => athleteId
+ ? `${API_BASE}/coach/athletes/${encodeURIComponent(athleteId)}/rides/${encodeURIComponent(rideId)}/`
+ : `${API_BASE}/activities/${encodeURIComponent(rideId)}/`;
+
+export function getRide(rideId: string, signal: AbortSignal, athleteId?: string): Promise<Ride> {
+ return apiFetch(rideUrl(rideId, athleteId), {signal}).then(response => response.json());
 }
 
-export function getRideTimeline(rideId: string, source: 'strava' | File, signal: AbortSignal): Promise<RideTimelineData> {
+export function getRideTimeline(rideId: string, source: 'strava' | File, signal: AbortSignal, athleteId?: string): Promise<RideTimelineData> {
  const body = new FormData();
  if (source === 'strava') body.append('source', source);
  else body.append('file', source);
- return apiFetch(`${API_BASE}/activities/${encodeURIComponent(rideId)}/timeline/`, {method: 'POST', body, signal})
+ return apiFetch(`${rideUrl(rideId, athleteId)}timeline/`, {method: 'POST', body, signal})
   .then(response => response.json());
 }
