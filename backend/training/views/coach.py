@@ -23,6 +23,8 @@ from training.serializers.workout_templates import WorkoutTemplateGroupSerialize
 from training.services import account
 from training.services.coaching.types import RIDE_SPORTS
 from training.services.workout_structure import normalize_plan_item, structure_of
+from training.services.challenges import athlete_today
+from training.services.check_in_flags import check_in_flags
 
 COACH_INVITES_PER_HOUR = 30
 RECENT_RIDES = 20
@@ -110,6 +112,8 @@ def coach_roster(request):
         count = lambda status: sum(1 for s in sessions if s['status'] == status)
         roster.append({'athlete': {'id': athlete.id, 'name': athlete.name, 'label': labels.get(athlete.id, athlete.name)},
                        'sessions': sessions,
+                       # Sustained changes in the athlete's daily check-ins (health data: only with their consent).
+                       'check_in_flags': check_in_flags(athlete, athlete_today(athlete)) if athlete.has_health_consent else [],
                        'totals': {'completed': count('completed'), 'missed': count('missed'), 'planned': count('planned'),
                                   'drafts': count('draft'), 'changed': sum(1 for s in sessions if s['changes'])}})
     return Response({'week_start': start.isoformat(), 'week_end': end.isoformat(), 'athletes': roster})
