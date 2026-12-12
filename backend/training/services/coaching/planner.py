@@ -230,8 +230,9 @@ def layout(state, objective, prefs, target=None):
     return roles
 
 
-def allocate(roles, target, state, objective, ctx):
-    """weekday -> (session_type, params)."""
+def allocate(roles, target, state, objective, ctx, shaped=False):
+    """weekday -> (session_type, params). shaped: the rider gave hours or a
+    long-ride day, so the long ride is kept the week's longest easy ride."""
     f = state.facts
     plan = {}
     used = 0
@@ -273,7 +274,7 @@ def allocate(roles, target, state, objective, ctx):
                 plan[d] = ('endurance_cadence', {'duration_min': minutes[d], 'reps': max(2, min(6, (minutes[d] - 15) // 5))})
             else:
                 plan[d] = ('endurance', {'duration_min': minutes[d]})
-    return _long_stays_longest(plan, roles, long_day, long_minutes, longest)
+    return _long_stays_longest(plan, roles, long_day, long_minutes, longest) if shaped else plan
 
 
 def _long_stays_longest(plan, roles, long_day, long_minutes, longest):
@@ -327,7 +328,7 @@ def _small_week_keeps_long_ride(roles, allocation, target, state, objective, ctx
     if not too_long:
         return roles, allocation
     roles = {**roles, **{d: 'endurance' for d in too_long}}
-    return roles, allocate(roles, target, state, objective, ctx)
+    return roles, allocate(roles, target, state, objective, ctx, shaped=True)
 
 
 def _seconds(structure):
@@ -621,8 +622,9 @@ def build_plan(state, prefs=None, fixed=None, fixed_hard=None, fixed_titles=None
         target = 0 if no_rides else remaining
     roles = {d: 'rest' for d in range(7)} if no_rides else layout(state, objective, ride_prefs, target)
     roles = _ease_around(roles, fixed_hard, OBJECTIVES[objective][1], hard_count)
-    allocation = allocate(roles, target, state, objective, ctx)
-    if prefs.get('hours') or prefs.get('long_day') is not None:
+    shaped = bool(prefs.get('hours') or prefs.get('long_day') is not None)
+    allocation = allocate(roles, target, state, objective, ctx, shaped)
+    if shaped:
         # Only for a week the rider shaped; automatic weeks keep their sessions.
         roles, allocation = _small_week_keeps_long_ride(roles, allocation, target, state, objective, ctx)
     planned_total = _generated_minutes(allocation, ctx)
@@ -648,13 +650,13 @@ def build_plan(state, prefs=None, fixed=None, fixed_hard=None, fixed_titles=None
                                                  allocation[d][1].get('duration_min', 0), d))
             dropped.append((drop, roles[drop]))
             roles[drop] = 'rest'
-            allocation = allocate(roles, target, state, objective, ctx)
+            allocation = allocate(roles, target, state, objective, ctx, shaped)
             planned_total = _generated_minutes(allocation, ctx)
         # Once a big session is gone, an easier ride dropped before it may fit
         # again: try them back, most recently dropped first.
         for day, role in reversed(dropped[:-1]):
             trial = {**roles, day: role}
-            trial_allocation = allocate(trial, target, state, objective, ctx)
+            trial_allocation = allocate(trial, target, state, objective, ctx, shaped)
             if _generated_minutes(trial_allocation, ctx) <= budget:
                 roles, allocation = trial, trial_allocation
                 planned_total = _generated_minutes(allocation, ctx)

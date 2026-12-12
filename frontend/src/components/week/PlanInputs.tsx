@@ -54,6 +54,8 @@ export default function PlanInputs({data, busy, onSubmit, onCancel}: {
   <form className="wk-box wk-inputs" onSubmit={submit} aria-labelledby="wk-inputs-title">
    <h2 id="wk-inputs-title">{data.week ? 'Rebuild this week' : 'Plan this week'}</h2>
    {data.week && <p>Generated sessions you edited or haven’t done yet are replaced. Completed ones and workouts you scheduled yourself stay.</p>}
+   {/* Locked while building: edits made now wouldn't be part of the request. */}
+   <fieldset className="wk-inputs-body" disabled={busy}>
 
    <fieldset>
     <legend>What do you want from this week?</legend>
@@ -101,6 +103,8 @@ export default function PlanInputs({data, busy, onSubmit, onCancel}: {
     <input type="date" value={raceDate} onChange={e => setRaceDate(e.target.value)}/>
     <small>{note || 'Saved to your profile. The plan counts back from it in base, build, peak and taper blocks.'}</small>
    </label>
+
+   </fieldset>
 
    <div className="wk-toolbar">
     <button type="submit" disabled={busy || longBlocked}>{busy ? 'Building…' : data.week ? 'Rebuild week' : 'Generate week'}</button>

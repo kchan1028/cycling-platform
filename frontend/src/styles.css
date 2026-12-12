@@ -171,6 +171,7 @@ button.calendar-ride:hover{background:#192a22}
 .wk-box code{background:#0d131c;padding:1px 5px;border-radius:4px;color:#c7cedb}
 .wk-inputs{display:grid;gap:16px;margin-top:24px;max-width:720px}
 .wk-inputs fieldset{border:0;margin:0;padding:0;min-width:0}
+.wk-inputs-body{display:grid;gap:16px}
 .wk-inputs legend,.wk-field{font-size:13px;font-weight:700;color:#f5f7fb;padding:0;margin-bottom:8px}
 .wk-field{display:grid;gap:6px;margin:0}
 .wk-field small,.wk-choice small{display:block;font-weight:400;font-size:12px;color:#828d9d}
