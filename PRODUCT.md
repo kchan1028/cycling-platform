@@ -42,7 +42,7 @@ A coach of professional riders judges a platform on whether its numbers are real
 
 ### Every number on an analysis page comes from the rider's own data
 
-The Lab page must not show fixed example values as if they were the rider's. Each metric is calculated from the rider's imported rides, or the page says what data is missing. A coach who finds one invented number stops trusting the rest.
+The Performance and Lab pages must not show fixed example values as if they were the rider's. Today the Performance power curve multiplies FTP by fixed factors, and workout completion (92%), aerobic decoupling (3.2%) and RPE (6.5) never change. Each metric is calculated from the rider's imported rides and scheduled workouts, or the page says what data is missing. A coach or rider who finds one invented number stops trusting the rest.
 
 ### Coaches can see how a rider's power holds up late in a ride (durability)
 
@@ -54,7 +54,7 @@ Fit critical power (CP) and W′ to each rider's best efforts over the last 90 d
 
 ### Riders and coaches can see fitness, fatigue and form
 
-Calculate training load from imported power (and heart rate when power is missing), then chronic load (fitness), acute load (fatigue) and their difference (form), with a projected form value on the goal race day.
+Calculate training load from imported power (and heart rate when power is missing), then chronic load (fitness), acute load (fatigue) and their difference (form), with a projected form value on the goal race day. Draw all three across the season as one chart that riders and coaches share, with the goal race marked and the planned weeks projected up to it.
 
 ### Riders can plan a season with several ranked races
 
@@ -67,6 +67,34 @@ Let riders log a short daily check-in (resting heart rate, HRV, sleep, soreness,
 ### Later pro-coaching work
 
 Scheduled fitness tests with coach-approved zone updates, race results and race-power review, heat and altitude camp blocks, carbohydrate-per-hour targets for each session, strength work counted in weekly load, and team-wide comparison and reports.
+
+## Ride data gaps
+
+Riders open their data to find out whether they are getting better and whether today's ride counted. The backend already calculates daily fitness, the best efforts in every ride, and eight weeks of easy, moderate and hard riding, but the app shows almost none of it as change over time and never marks a good ride. These requirements come from reviewing the app's data views against Intervals.icu, Garmin and Strava. The [roadmap](ROADMAP.md) orders them.
+
+### Riders can see whether they are getting fitter
+
+Show a power curve from the rider's stored best efforts, comparing the last 90 days with the 90 before, with new bests marked and each point linked to the ride that set it. Show weekly hours split into easy, moderate and hard riding for the last 12 weeks, with the planned week drawn alongside. Fitness, fatigue and form over time is covered under [pro coaching](#riders-and-coaches-can-see-fitness-fatigue-and-form).
+
+Intervals.icu compares power curves season against season, and Garmin reports four weeks of load by intensity with a plain label such as "Anaerobic shortage". [Intervals.icu power curve](https://www.intervals.icu/features/power-curve/) · [Garmin training load focus](https://www8.garmin.com/manuals/webhelp/edge830/EN-US/GUID-C3205D96-DAB6-4C93-A225-5B8D7B5A5621.html)
+
+### Riders see when a ride set a new best
+
+At the top of the ride page, rank the ride's best efforts against the rider's history: a new all-time or 90-day best, or how close it came. Mark near misses too. Progression badges should reward measured improvement, not only days trained.
+
+Strava reported that 66% of its runners and cyclists had set a segment personal record by mid-year, and records lead its activity pages. [Strava mid-year trends](https://www.endurancesportswire.com/strava-gives-a-peek-into-mid-year-year-in-sport-trends/)
+
+### The ride page says what the ride did
+
+Show time in each power and heart-rate zone, maximum heart rate and Strava's relative effort, and how the ride compares with the rider's usual rides (for example, harder than 85% of this year's rides). Let a coach open an athlete's ride page, read-only, from the roster and the feedback list, so feedback is written with the timeline, map and best efforts in view.
+
+### Every data view follows the same design rules
+
+Title each chart with its finding ("Your 5-minute power is up 12 W"), not its type. Compare the rider with their own past by default. Celebrate only real bests and near misses, never streaks that punish a rest day. When a number can't be measured, name the import or sensor that would unlock it. Make every chart readable on a 360 px phone without hover, and never use colour as the only signal.
+
+### Later ride-data work
+
+A monthly recap the rider can share: hours, new bests, biggest ride and the change in fitness.
 
 ## Public site purpose
 A genuinely useful training knowledge base and product site: accurate guides, interactive tools built on the product's own workout model, and honest product explanation. No SEO filler, no fabricated reviews/ratings/user counts, no claims of performance improvement or AdSense approval.
