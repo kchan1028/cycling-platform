@@ -4,6 +4,7 @@
 // @covers frontend/src/pages/Today.tsx
 // @covers frontend/src/pages/today.css
 // @covers frontend/src/components/WeeklyRideSummary.tsx
+// @covers frontend/src/components/weeklyRideSummary.css
 // @covers frontend/src/hooks/useDashboard.ts
 // @covers frontend/src/pages/RideAnalysis.tsx
 // @covers frontend/src/pages/PerformanceTrends.tsx
@@ -208,6 +209,9 @@ test('Today charts this local week’s cycling and links to the latest ride on m
  await expect(days.nth(2)).toHaveAttribute('aria-current', 'date');
  await expect(days.last()).toContainText('Sunday, December 13 · Upcoming');
  expect(await weekly.evaluate(el => el.scrollWidth)).toBeLessThanOrEqual(await weekly.evaluate(el => el.clientWidth));
+ const chart = weekly.getByRole('list', {name: 'Ride time by day'});
+ expect(await chart.evaluate(el => el.getBoundingClientRect().bottom)).toBeLessThanOrEqual(
+  await weekly.getByRole('heading', {name: 'Latest ride'}).evaluate(el => el.getBoundingClientRect().top));
 
  await weekly.getByRole('link', {name: 'Review ride'}).click();
  await expect(page.getByRole('heading', {name: 'Midweek spin'})).toBeVisible();
@@ -314,4 +318,36 @@ test('Today keeps the loading state until rides arrive, then shows an older ride
  await expect(weekly.getByRole('link', {name: 'Review ride'})).toHaveAttribute('href', '/activities/41');
  await expect(weekly.getByRole('link', {name: 'Open Activities'})).toHaveCount(0);
  await expect(weekly.getByRole('status')).toHaveCount(0);
+});
+
+test('Today adds rides on the same day, keeps a zero distance, and drops a ride that has not started', async ({page}) => {
+ await page.clock.setFixedTime(FIXED_NOW);
+ const broken = {...ride(61, 'Broken timestamp', 99, 9999), started_at: 'not-a-time'};
+ const tuesdayZero = {...ride(62, 'Zero commute', 0, 1200), started_at: '2026-12-08T16:00:00Z'};
+ const tuesdayOpen = {...ride(63, 'No distance', null, 1500), started_at: '2026-12-08T18:00:00Z'};
+ const morning = {...ride(64, 'Morning spin', null, 3600), started_at: '2026-12-09T18:00:00Z'};
+ const noon = {...ride(65, 'Noon loop', null, 1800), started_at: FIXED_NOW.toISOString()};
+ const evening = {...ride(66, 'Evening spin', 40, 7200), started_at: '2026-12-10T03:00:00Z'};
+ await stubApi(page, [broken, tuesdayZero, tuesdayOpen, morning, noon, evening], 'km');
+
+ await page.goto(baseURL + '/today');
+ const weekly = page.getByRole('region', {name: 'This week’s rides'});
+ await expect(weekly.getByText(/Dec 7\s*[–-]\s*13/)).toBeVisible();
+ await expect(stat(weekly, 'Rides')).toHaveText('4');
+ await expect(stat(weekly, 'Ride time')).toHaveText('2h 15m');
+ await expect(stat(weekly, 'Distance')).toHaveText('0 km');
+ const days = weekly.getByRole('list', {name: 'Ride time by day'}).getByRole('listitem');
+ await expect(days.nth(0)).toContainText('Monday, December 7 · 0 min');
+ await expect(days.nth(1)).toContainText('Tuesday, December 8 · 45 min');
+ await expect(days.nth(2)).toContainText('Wednesday, December 9 · 1h 30m');
+ await expect(days.nth(2)).toHaveAttribute('aria-current', 'date');
+ expect(await days.evaluateAll(items => items.map(item =>
+  (item.querySelector('.weekly-rides-bar') as HTMLElement).style.height,
+ ))).toEqual(['0%', '50%', '100%', '0%', '0%', '0%', '0%']);
+ await expect(weekly.getByText('Noon loop', {exact: true})).toBeVisible();
+ await expect(weekly.getByText(/Dec 9\s*·\s*30 min/)).toBeVisible();
+ await expect(weekly.getByRole('link', {name: 'Review ride'})).toHaveAttribute('href', '/activities/65');
+ await expect(weekly.getByText('Broken timestamp')).toHaveCount(0);
+ await expect(weekly.getByText('Evening spin')).toHaveCount(0);
+ await expect(weekly.getByText('Morning spin')).toHaveCount(0);
 });
