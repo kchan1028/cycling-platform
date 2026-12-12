@@ -98,7 +98,8 @@ def choose_objective(state, focus=None):
         return objective, f'{said} {reason}'
     # Absorbing a spike, race week and rebuilding consistency all hold intensity
     # back on purpose; only an easier week replaces them.
-    if objective in PROTECTED and asked != 'recovery':
+    # With no recent riding there's nothing to progress from, so only easy applies too.
+    if (objective in PROTECTED or not state.facts['avg8_hours']) and asked != 'recovery':
         return objective, f'{said} {reason} That comes first, so this week stays {OBJECTIVES[objective][0].lower()}.'
     state.season_block = None   # the rider's focus chose this week, not the season block
     return asked, f'{said} The data alone pointed to {OBJECTIVES[objective][0].lower()}: {reason}'
@@ -583,7 +584,7 @@ def build_plan(state, prefs=None, fixed=None, fixed_hard=None, fixed_titles=None
     budget = target + BUDGET_TOLERANCE
     if cap is not None:
         budget = min(budget, max(0, cap - sum(fixed.values())))
-    if fixed or planned_total > budget:
+    if fixed or (cap is not None and planned_total > budget):
         # Hard sessions have a fixed length and every ride has a minimum, so what
         # was generated can still run past what the rider's own rides left or
         # the hours they have. Drop the easiest generated rides (then hard ones)

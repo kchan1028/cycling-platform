@@ -47,6 +47,10 @@ class FocusTests(TestCase):
         self.assertEqual(plan(rebuilding(), focus='build').objective, 'rebuild_consistency')
         self.assertEqual(plan(rebuilding(), focus='easy').objective, 'recovery')
 
+    def test_no_recent_riding_only_allows_easy(self):
+        self.assertEqual(plan([], focus='build').objective, 'aerobic_base')
+        self.assertEqual(plan([], focus='easy').objective, 'recovery')
+
     def test_auto_keeps_the_data_choice(self):
         self.assertEqual(plan(focus='auto').objective, plan().objective)
 
@@ -76,6 +80,10 @@ class HoursAndLongDayTests(TestCase):
         generated = sum(s.duration_minutes for s in week.sessions if s.session_type not in ('strength', 'rest'))
         self.assertGreaterEqual(generated, 60)            # 156 - 40 = 116 minutes left, not 150 - 40
         self.assertLessEqual(generated, 116)
+
+    def test_no_limit_keeps_every_chosen_day(self):
+        week = plan([], ride_days=[0, 1, 2, 3, 4, 5, 6])
+        self.assertEqual(len([s for s in week.sessions if s.session_type not in ('strength', 'rest')]), 7)
 
     def test_hours_never_raise_the_target(self):
         self.assertEqual(plan(hours=30).target_minutes, plan().target_minutes)

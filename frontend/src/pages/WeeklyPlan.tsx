@@ -198,7 +198,10 @@ export default function WeeklyPlan() {
  useEffect(() => {
   setError('');
   setAsking(false);
-  getTrainingWeek(start).then(setData).catch(err => setError(err.message));
+  // Ignore a response for a week the rider has already navigated away from.
+  let current = true;
+  getTrainingWeek(start).then(r => { if (current) setData(r); }).catch(err => { if (current) setError(err.message); });
+  return () => { current = false; };
  }, [start]);
 
  const generate = async (preferences: PlanPreferences, raceDate?: string) => {
