@@ -1,6 +1,7 @@
 """Data-subject rights and account security: export, deletion, health-data
 consent, password reset and email verification."""
 import json
+from zoneinfo import available_timezones
 
 from django.conf import settings
 from django.db import transaction
@@ -21,6 +22,7 @@ from rest_framework.throttling import AnonRateThrottle, UserRateThrottle
 from training.auth import current_athlete, normalize_email
 from training.models import Athlete, RideFeedback
 from training.services import account
+from training.services.challenges import athlete_today
 from training.services import garmin, wahoo
 from training.services.strava import deauthorize, purge_strava_data
 
@@ -72,6 +74,27 @@ def export_data(request):
     response = HttpResponse(json.dumps(payload, cls=DjangoJSONEncoder, indent=2), content_type='application/json')
     response['Content-Disposition'] = 'attachment; filename="surgeiq-lab-data.json"'
     return response
+
+
+@api_view(['GET'])
+def timezones(request):
+    """Every zone Profile can save: the same list the server validates against."""
+    return Response(sorted(available_timezones()))
+
+
+@api_view(['POST'])
+def default_timezone(request):
+    """Sets the rider's time zone from their browser only while none is stored,
+    in one conditional update, so it never overwrites a zone chosen in Profile."""
+    zone = request.data.get('timezone') if isinstance(request.data, dict) else None
+    athlete = current_athlete(request)
+    # A zone the server doesn't know is not stored, but the rider's saved zone is
+    # still returned, so pages can work out "today" the way the API does.
+    if isinstance(zone, str) and zone in available_timezones():
+        Athlete.objects.filter(pk=athlete.pk, timezone='').update(timezone=zone)
+    athlete.refresh_from_db(fields=['timezone'])
+    # "Today" for this rider as the API counts it, so forms can default to it.
+    return Response({'timezone': athlete.timezone, 'today': athlete_today(athlete).isoformat()})
 
 
 @api_view(['POST'])

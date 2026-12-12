@@ -1,11 +1,16 @@
 import type {Athlete, WeightUnit} from '../types/types';
 import React, {useEffect, useState} from 'react';
 import {apiFetch, API_BASE, setCsrfToken} from '../api';
+import {browserTimeZone, ensureTimeZone, timeZoneOptions} from '../utils/timeZone';
 import {getStravaStatus} from '../api/strava';
 import EstimatedCategory from '../components/EstimatedCategory';
 import MyCoachesPanel from '../components/MyCoachesPanel';
 import PrivacyPanel from '../components/PrivacyPanel';
 import {displayWeight, weightInKilograms} from '../utils/weight';
+
+// What the picker starts on: the saved zone, else the browser's, else UTC, but only zones the server accepts.
+const initialZone = (saved: string | undefined, zones: string[]) =>
+ [saved, browserTimeZone()].find(zone => zone && zones.includes(zone)) || 'UTC';
 
 export default function Profile({onSaved, onActivities}: {onSaved: (athlete: Athlete) => void; onActivities: () => void}) {
  const [profile, setProfile] = useState<Athlete | null>(null);
@@ -20,6 +25,13 @@ export default function Profile({onSaved, onActivities}: {onSaved: (athlete: Ath
  const [message, setMessage] = useState('');
  const [busy, setBusy] = useState(false);
  const [loading, setLoading] = useState(true);
+ const [zones, setZones] = useState<string[]>([]);
+ const [zonesError, setZonesError] = useState(false);
+ const [zoneTouched, setZoneTouched] = useState(false);
+ const loadZones = () => {
+  setZonesError(false);
+  timeZoneOptions().then(setZones).catch(() => setZonesError(true));
+ };
 
  function loadWeight(athlete: Athlete) {
   const unit = athlete.weight_unit ?? 'kg';
@@ -39,8 +51,12 @@ export default function Profile({onSaved, onActivities}: {onSaved: (athlete: Ath
     getStravaStatus(),
    ]);
    if (!profiles.length) throw new Error('Your athlete profile could not be loaded.');
-   setProfile(profiles[0]);
-   loadWeight(profiles[0]);
+   // Nothing saved yet: fill it from the browser first, so the picker shows what's stored.
+   const loaded = profiles[0].timezone ? profiles[0] : {...profiles[0], timezone: (await ensureTimeZone()).timezone};
+   setProfile(loaded);
+   loadWeight(loaded);
+   // The picker lists only zones the server accepts; until they load it shows the current one.
+   loadZones();
    setAccount(session.user);
    setConnection(strava);
   } catch (err) { setError(err.message); }
@@ -91,12 +107,22 @@ export default function Profile({onSaved, onActivities}: {onSaved: (athlete: Ath
    a_race_date: fields.get('a_race_date') || null,
    distance_unit: fields.get('distance_unit'),
    home_location: String(fields.get('home_location') || '').trim(),
+   // Only when the rider touched the picker, so saving other details (say from an
+   // older tab) never overwrites a zone saved elsewhere. An empty zone is filled
+   // from the browser automatically (ensureTimeZone).
+   ...(zoneTouched && fields.has('timezone') ? {timezone: String(fields.get('timezone'))} : {}),
   };
   try {
    const updated = await apiFetch(API_BASE + '/athletes/' + profile.id + '/', {
     method: 'PATCH', headers: {'Content-Type': 'application/json'}, body: JSON.stringify(payload),
    }).then(r => r.json());
+   // Untouched picker and still nothing saved: store the zone shown through the
+   // fill-only-if-empty endpoint, so it can never overwrite one saved elsewhere.
+   if (!zoneTouched && !updated.timezone && fields.has('timezone')) {
+    updated.timezone = (await ensureTimeZone(String(fields.get('timezone')))).timezone;
+   }
    setProfile(updated);
+   setZoneTouched(false);
    loadWeight(updated);
    onSaved(updated);
    setMessage('Your profile has been saved.');
@@ -146,6 +172,18 @@ export default function Profile({onSaved, onActivities}: {onSaved: (athlete: Ath
       <label>Primary goal<input name="primary_goal" defaultValue={profile.primary_goal} required maxLength={120} placeholder="e.g. Gran Fondo" /></label>
       <label>Target race date (optional)<input name="a_race_date" type="date" defaultValue={profile.a_race_date || ''} /></label>
       <label>Home location (optional)<input name="home_location" defaultValue={profile.home_location || ''} maxLength={120} placeholder="e.g. Denver, CO" /></label>
+      <label>Time zone
+       {zonesError ? (
+        <span role="alert">Time zones couldn’t be loaded. <button type="button" className="outline" onClick={loadZones}>Try again</button></span>
+       ) : zones.length === 0 ? <span>Loading time zones…</span> : (
+        // Only zones the server accepts (UTC among them); the saved or browser zone is preselected when it's one of them.
+        // Keyed by the saved zone, so after any save it shows what is actually stored.
+        <select key={profile.timezone || 'unset'} name="timezone" defaultValue={initialZone(profile.timezone, zones)} onChange={() => setZoneTouched(true)}>
+         {zones.map(zone => <option key={zone} value={zone}>{zone.replace(/_/g, ' ')}</option>)}
+        </select>
+       )}
+       <small>Sets when a day starts and ends for you, e.g. for challenges.</small>
+      </label>
       <label className="profile-confirm"><input name="performance_data_confirmed" type="checkbox" defaultChecked={profile.performance_data_confirmed} />I confirm my FTP and weight reflect my current performance.</label>
      </fieldset>
      <div className="profile-actions"><button type="submit" disabled={busy}>{busy ? 'Saving…' : 'Save changes'}</button><span role="status">{message}</span></div>

@@ -29,6 +29,9 @@ class Athlete(models.Model):
     strava_history = models.JSONField(null=True, blank=True)
     weight_unit = models.CharField(max_length=2, choices=[('kg', 'Kilograms'), ('lb', 'Pounds')], default='kg')
     distance_unit = models.CharField(max_length=2, choices=[('km', 'Kilometers'), ('mi', 'Miles')], default='km')
+    # IANA time zone (e.g. America/Los_Angeles), for dates that are "today" for
+    # this rider: challenge start, joining and scoring. Empty means UTC.
+    timezone=models.CharField(max_length=64,blank=True,default='')
     strava_athlete_id=models.BigIntegerField(null=True,blank=True,unique=True)
     strava_access_token=EncryptedTextField(null=True,blank=True)
     strava_refresh_token=EncryptedTextField(null=True,blank=True)
