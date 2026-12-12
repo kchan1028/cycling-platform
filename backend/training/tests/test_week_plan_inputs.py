@@ -97,6 +97,9 @@ class HoursAndLongDayTests(TestCase):
         split = lambda **kw: [(s.day, s.duration_minutes) for s in plan([], focus='easy', ride_days=[1, 5], **kw).sessions]
         self.assertEqual(split(hours=30), split())
 
+    def test_decimal_hours_keep_every_minute(self):
+        self.assertEqual(plan([], hours=2.05).target_minutes, 123)
+
     def test_hours_never_raise_the_target(self):
         self.assertEqual(plan(hours=30).target_minutes, plan().target_minutes)
 
@@ -206,7 +209,7 @@ class CleanPreferencesTests(TestCase):
                                                  'focus': 'auto', 'hours': None, 'long_day': None})
 
     def test_rejects_bad_values(self):
-        for bad in ({'focus': 'race'}, {'hours': 0}, {'hours': 31}, {'hours': True}, {'hours': '5'},
+        for bad in ({'focus': 'race'}, {'focus': False}, {'focus': 0}, {'focus': []}, {'hours': 0}, {'hours': 31}, {'hours': True}, {'hours': '5'},
                     {'long_day': 7}, {'long_day': 2, 'rest_days': [2]}):
             with self.assertRaises(ValueError, msg=bad):
                 clean_preferences(bad)

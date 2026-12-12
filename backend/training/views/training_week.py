@@ -47,7 +47,8 @@ def clean_preferences(data):
     prefs['strength_per_week'] = strength
     # Riding days are standing choices; days the rider can't ride this week
     # win over them (planner._this_week), so the two may overlap.
-    focus = data.get('focus') or 'auto'
+    focus = data.get('focus')
+    focus = 'auto' if focus is None or focus == '' else focus
     if focus not in FOCUS_CHOICES:
         raise ValueError('focus must be one of: ' + ', '.join(FOCUS_CHOICES) + '.')
     prefs['focus'] = focus

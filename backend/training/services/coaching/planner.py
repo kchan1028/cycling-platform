@@ -593,7 +593,7 @@ def build_plan(state, prefs=None, fixed=None, fixed_hard=None, fixed_titles=None
         # Hours available this week cap the target (they never raise it past
         # what recent riding supports). The rider's own rides count toward it.
         # Exact minutes, so the rider's own rides come off the real limit.
-        cap = max(60, int(prefs['hours'] * 60))
+        cap = max(60, int(round(prefs['hours'] * 60, 6)))   # round first: 2.05 h is 123 min, not 122.99…
         hours_bind = cap < target
         target = min(target, cap)
     # Only ride placement sees the rider's own ride days as taken; the rider's
