@@ -96,6 +96,6 @@ class ChallengeInput(serializers.ModelSerializer):
         if data['ends_on'] < data['starts_on']:
             raise serializers.ValidationError('End date must be on or after start date.')
         # Today where the rider is, so a US evening's "today" isn't rejected as already past in UTC.
-        if data['starts_on'] < rider_today(self.context.get('timezone')):
+        if data['starts_on'] < self.context.get('today', rider_today(None)):
             raise serializers.ValidationError('Start date must be today or later.')
         return data

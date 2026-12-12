@@ -31,7 +31,7 @@ def set_registration(event, athlete, *, joining, today):
         if joining:
             if event.ends_on < today:
                 raise ChallengeEnded('This challenge has ended.')
-            ChallengeRegistration.objects.get_or_create(challenge=event, athlete=athlete)
+            ChallengeRegistration.objects.get_or_create(challenge=event, athlete=athlete, defaults={'joined_on': today})
         else:
             event.registrations.filter(athlete=athlete).delete()
     return event
@@ -58,7 +58,7 @@ def challenge_leaderboard(event, athlete, today):
         scheduled_date__gte=event.starts_on,
         scheduled_date__lte=min(event.ends_on, today),
     ).values('athlete_id', 'scheduled_date', 'workout_type')
-    joined = {p.athlete_id: max(event.starts_on, p.joined_at.date()) for p in participants}
+    joined = {p.athlete_id: max(event.starts_on, p.joined_on or p.joined_at.date()) for p in participants}
     scores = {p.athlete_id: set() for p in participants}
     for row in rows:
         if row['scheduled_date'] >= joined[row['athlete_id']]:

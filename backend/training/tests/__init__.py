@@ -193,21 +193,26 @@ class AccountTests(TestCase):
         self.assertFalse(response.json()['completion_confirmed'])
         self.assertEqual(self.client.get('/api/performance/').json()['progression']['total_xp'], 75)
 
-    def test_challenge_can_start_today_in_a_us_evening(self):
-        from datetime import date, datetime, timezone as dt_tz
+    def test_challenge_dates_follow_the_riders_time_zone(self):
+        from datetime import datetime, timezone as dt_tz
         from unittest.mock import patch
         evening_utc = datetime(2026, 12, 12, 1, 0, tzinfo=dt_tz.utc)          # 5pm on 11 Dec in California
-        payload = {'name': 'Evening', 'track': 'sprint', 'starts_on': '2026-12-11', 'ends_on': '2026-12-18',
-                   'timezone': 'America/Los_Angeles'}
-        post = lambda body: self.client.post('/api/challenges/', body, content_type='application/json').status_code
+        la, tokyo = '?timezone=America/Los_Angeles', '?timezone=Asia/Tokyo'
+        one_day = {'name': 'Evening', 'track': 'sprint', 'starts_on': '2026-12-11', 'ends_on': '2026-12-11'}
+        post = lambda query, body: self.client.post('/api/challenges/' + query, body, content_type='application/json')
         with patch('training.services.challenges.timezone.now', return_value=evening_utc):
-            self.assertEqual(post(payload), 201)                                         # today in California
-            one_day = self.client.post('/api/challenges/', {**payload, 'ends_on': '2026-12-11'}, content_type='application/json')
-            self.assertEqual(one_day.json()['status'], 'active')                          # not ended: it's still the 11th there
-            self.assertEqual(post({**payload, 'starts_on': '2026-12-10'}), 400)
-            self.assertEqual(post({**payload, 'timezone': 'Asia/Tokyo'}), 400)           # already the 12th in Tokyo
-            for missing in [None, 'Not/AZone', 'bad\x00zone']:
-                self.assertEqual(post({**payload, 'timezone': missing}), 400)            # UTC: already the 12th
+            created = post(la, one_day)
+            self.assertEqual((created.status_code, created.json()['status']), (201, 'active'))
+            listed = {c['id']: c['status'] for c in self.client.get('/api/challenges/' + la).json()}
+            self.assertEqual(listed[created.json()['id']], 'active')                 # still the 11th there
+            base = f"/api/challenges/{created.json()['id']}/"
+            self.assertEqual(self.client.post(base + 'registration/' + la).status_code, 200)
+            Workout.objects.create(athlete=self.athlete, name='Sprint', workout_type='Sprint', scheduled_date='2026-12-11',
+                                   duration_minutes=30, status='completed', completion_confirmed=True)
+            self.assertEqual(self.client.get(base + 'leaderboard/' + la).json()['entries'][0]['xp'], 25)
+            self.assertEqual(post(la, {**one_day, 'starts_on': '2026-12-10'}).status_code, 400)
+            for query in [tokyo, '', '?timezone=Not/AZone', '?timezone=bad%00zone']:   # already the 12th there or in UTC
+                self.assertEqual(post(query, one_day).status_code, 400)
 
     def test_challenge_registration_and_leaderboard(self):
         from datetime import timedelta
