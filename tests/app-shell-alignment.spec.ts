@@ -1,3 +1,9 @@
+// @covers frontend/src/App.tsx
+// @covers frontend/src/pages/Performance.tsx
+// @covers frontend/src/sections/TrainingProgress.tsx
+// @covers frontend/src/hooks/usePerformance.ts
+// @covers frontend/src/routes/AppRoutes.tsx
+// @covers frontend/src/components/layout/Sidebar.tsx
 // @covers frontend/src/styles.css
 // @covers frontend/src/components/layout/AppShell.tsx
 import {expect, test, type Page} from '@playwright/test';
@@ -82,7 +88,7 @@ async function stubSignedIn(page: Page) {
    : url.includes('/dashboard/') ? dashboard
    : url.includes('/strava/status/') ? {connected: false}
    : url.includes('/garmin/status/') ? {configured: false, connected: false}
-   : url.includes('/workouts/') ? []
+   : url.includes('/workouts/') || url.includes('/workout-templates/') || url.includes('/training-plans/') || url.includes('/events/') ? []
    : {};
   await route.fulfill({status: 200, contentType: 'application/json', body: JSON.stringify(body)});
  });
@@ -153,4 +159,42 @@ test('a narrow signed-in page still starts at the top of the shell @smoke', asyn
  await expect(page.getByRole('heading', {name: 'Good morning, Demo.'})).toBeVisible();
  await expect(page.getByRole('button', {name: 'Menu'})).toBeVisible();
  await expectMainFlushWithShellTop(page);
+});
+
+test('opens Training progression on its own page and schedules a track workout @smoke', async ({page}) => {
+ await stubSignedIn(page);
+ const progression = {total_xp: 25, badges_earned: 1, rules: 'Train on distinct days.', tracks: [{
+  id: 'sprint', name: 'Sprint', workout_type: 'Sprint', level: 1, days: 1, xp: 25,
+  progress_percent: 33, next_goal: 3, badges: [{name: 'First Sprint', days: 1}],
+  description: 'Sprint-focused workout',
+ }]};
+ let attempts = 0;
+ await page.route('http://localhost:8000/api/performance/', route => {
+  attempts += 1;
+  if (attempts === 1) return route.fulfill({status: 503, json: {detail: 'Try later'}});
+  return route.fulfill({json: {
+   athlete: dashboard.athlete, progression, power_curve: [], power_zones: [],
+   w_kg: 3.3, training_load: dashboard.state, hr_vs_power: {}, durability: {}, cadence: {}, rpe: {},
+  }});
+ });
+ await page.setViewportSize({width: 320, height: 800});
+ await page.goto(baseURL + '/progression');
+ await expect(page.getByRole('heading', {level: 1, name: 'Training progression'})).toBeVisible();
+ await expect(page.getByRole('alert')).toHaveText('Training progression could not be loaded.');
+ await page.getByRole('button', {name: 'Try again'}).click();
+ await expect(page.getByText('First Sprint', {exact: true})).toBeVisible();
+ expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(320);
+
+ await page.setViewportSize({width: 1280, height: 800});
+ const nav = page.getByRole('navigation', {name: 'App'});
+ await expect(nav.getByRole('link', {name: 'Training Progression'})).toHaveAttribute('aria-current', 'page');
+ await nav.getByRole('link', {name: 'Performance', exact: true}).click();
+ await expect(page.getByRole('heading', {name: 'Performance Metrics'})).toBeVisible();
+ await expect(page.getByRole('region', {name: 'Training progression'})).toHaveCount(0);
+
+ await nav.getByRole('link', {name: 'Training Progression'}).click();
+ await page.getByRole('button', {name: 'Schedule workout'}).click();
+ await expect(page).toHaveURL(/\/calendar$/);
+ const editor = page.getByRole('dialog', {name: 'Schedule Structured Workout'});
+ await expect(editor.getByLabel('Workout Title')).toHaveValue('Sprint Session');
 });

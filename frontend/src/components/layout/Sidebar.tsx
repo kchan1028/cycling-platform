@@ -24,6 +24,9 @@ export default function Sidebar({activitiesCount, athleteName, athletePrimaryGoa
     <NavLink to="/plan" className={navLinkClass}>
      <ClipboardList/>This Week
     </NavLink>
+    <NavLink to="/progression" className={navLinkClass}>
+     <Award/>Training Progression
+    </NavLink>
     <NavLink to="/performance" className={navLinkClass}>
      <TrendingUp/>Performance
     </NavLink>

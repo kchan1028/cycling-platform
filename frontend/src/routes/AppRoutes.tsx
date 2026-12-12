@@ -10,6 +10,7 @@ import Today from '../pages/Today';
 import Activities from '../pages/Activities';
 import Challenges from '../pages/Challenges';
 import PerformancePage from '../pages/Performance';
+import TrainingProgress from '../sections/TrainingProgress';
 import PerformanceTrends from '../pages/PerformanceTrends';
 import Lab from '../pages/Lab';
 import CalendarPage from '../pages/Calendar';
@@ -32,7 +33,7 @@ interface StravaStatus {connected: boolean; loading: boolean; syncing: boolean; 
 export default function AppRoutes({
  data, setData, api, activities,
  loadDashboard, loadPerformance, loadWorkouts,
- perfData, workouts, setWorkouts,
+ perfData, performanceError, workouts, setWorkouts,
  strava, onConnectStrava, onSyncStrava, onDisconnectStrava,
  scheduler,
 }: {
@@ -44,6 +45,7 @@ export default function AppRoutes({
  loadPerformance: () => void;
  loadWorkouts: () => void;
  perfData: Performance | null;
+ performanceError: boolean;
  workouts: Workout[];
  setWorkouts: React.Dispatch<React.SetStateAction<Workout[]>>;
  strava: StravaStatus;
@@ -105,8 +107,12 @@ export default function AppRoutes({
    } />
 
    <Route path="/performance" element={perfData &&
-    <PerformancePage perfData={perfData} onEditProfile={() => navigate('/profile')} onScheduleWorkout={handleScheduleWorkout} />
+    <PerformancePage perfData={perfData} onEditProfile={() => navigate('/profile')} />
    } />
+
+   <Route path="/progression" element={<TrainingProgress progression={perfData?.progression}
+    unavailable={performanceError || Boolean(perfData && !perfData.progression)} onRetry={loadPerformance}
+    onSchedule={handleScheduleWorkout}/>} />
 
    <Route path="/performance/trends" element={<PerformanceTrends activities={activities} />} />
 
