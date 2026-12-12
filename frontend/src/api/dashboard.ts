@@ -16,9 +16,3 @@ export function uploadFitActivity(file: File, force = false): Promise<{status: '
  if (force) body.append('force', 'true');
  return apiFetch(API_BASE + '/fit/upload/', {method: 'POST', body}).then(r => r.json());
 }
-
-export function saveTimeZone(athleteId: number, timezone: string) {
- return apiFetch(`${API_BASE}/athletes/${athleteId}/`, {
-  method: 'PATCH', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({timezone}),
- });
-}

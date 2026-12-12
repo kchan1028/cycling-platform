@@ -233,6 +233,12 @@ class AccountTests(TestCase):
             self.assertEqual(patch_zone(bad).status_code, 400)
         self.assertEqual(patch_zone('').json()['timezone'], '')
 
+    def test_browser_zone_fills_only_an_empty_time_zone(self):
+        fill = lambda zone: self.client.post('/api/account/timezone/default/', {'timezone': zone}, content_type='application/json')
+        self.assertEqual(fill('Asia/Tokyo').json()['timezone'], 'Asia/Tokyo')
+        self.assertEqual(fill('America/Denver').json()['timezone'], 'Asia/Tokyo')    # a stored zone is never overwritten
+        self.assertEqual(fill('Not/AZone').status_code, 400)
+
     def test_challenge_registration_and_leaderboard(self):
         from datetime import timedelta
 

@@ -1,7 +1,7 @@
 import {useEffect, useState} from 'react';
 import type {Dashboard, Ride} from '../types/types';
-import {getDashboard, getActivities, saveTimeZone} from '../api/dashboard';
-import {browserTimeZone} from '../utils/timeZone';
+import {getDashboard, getActivities} from '../api/dashboard';
+import {ensureTimeZone} from '../utils/timeZone';
 
 export function useDashboard(fallback: Dashboard) {
  const [data, setData] = useState<Dashboard>(fallback);
@@ -12,9 +12,9 @@ export function useDashboard(fallback: Dashboard) {
   getDashboard()
    .then(d => {
     setData(d); setApi('Live API');
-    // First visit: take the browser's time zone, so "today" is right before the rider
-    // ever opens Profile. After that it only changes there.
-    if (d.athlete?.id && !d.athlete.timezone) saveTimeZone(d.athlete.id, browserTimeZone()).catch(() => {});
+    // First visit: take the browser's time zone, so "today" is right before the
+    // rider ever opens Profile.
+    if (d.athlete?.id && !d.athlete.timezone) ensureTimeZone();
    })
    .catch(() => setApi('Demo data'));
 

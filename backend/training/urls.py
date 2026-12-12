@@ -74,6 +74,7 @@ urlpatterns=[
     path('account/export/', account.export_data),
     path('account/delete/', account.delete_account),
     path('account/health-consent/', account.health_consent),
+    path('account/timezone/default/', account.default_timezone),
     path('export-workout/<int:workout_id>/',export_workout),
     path('workouts/export-fit/',export_workouts_fit),
     path('public/fit-workout/',public_fit_workout),

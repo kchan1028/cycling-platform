@@ -2,6 +2,7 @@ import type {ChallengeEvent, LeaderboardEntry} from '../types/types';
 import React, {useEffect, useState} from 'react';
 import {API_BASE, apiFetch} from '../api';
 import {dateKey} from '../utils/calendarDates';
+import {ensureTimeZone} from '../utils/timeZone';
 
 const tracks = ['all', 'sprint', 'anaerobic', 'vo2max', 'threshold', 'endurance', 'durability', 'repeatability'];
 // "Today" for start dates, status, joining and scoring is worked out on the
@@ -18,7 +19,10 @@ export default function Challenges() {
  const [creating, setCreating] = useState(false);
  async function load() {
   setLoading(true);
-  try { setEvents(await apiFetch(challengesUrl('')).then(r => r.json())); }
+  try {
+   await ensureTimeZone();   // so the first list already uses the rider's own "today"
+   setEvents(await apiFetch(challengesUrl('')).then(r => r.json()));
+  }
   catch (err) {setError(err.message);}
   finally {setLoading(false);}
  }

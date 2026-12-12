@@ -1,6 +1,7 @@
 """Data-subject rights and account security: export, deletion, health-data
 consent, password reset and email verification."""
 import json
+from zoneinfo import available_timezones
 
 from django.conf import settings
 from django.db import transaction
@@ -72,6 +73,18 @@ def export_data(request):
     response = HttpResponse(json.dumps(payload, cls=DjangoJSONEncoder, indent=2), content_type='application/json')
     response['Content-Disposition'] = 'attachment; filename="surgeiq-lab-data.json"'
     return response
+
+
+@api_view(['POST'])
+def default_timezone(request):
+    """Sets the rider's time zone from their browser only while none is stored,
+    in one conditional update, so it never overwrites a zone chosen in Profile."""
+    zone = request.data.get('timezone') if isinstance(request.data, dict) else None
+    if not isinstance(zone, str) or zone not in available_timezones():
+        return Response({'detail': 'Unknown time zone.'}, status=400)
+    athlete = current_athlete(request)
+    Athlete.objects.filter(pk=athlete.pk, timezone='').update(timezone=zone)
+    return Response({'timezone': Athlete.objects.values_list('timezone', flat=True).get(pk=athlete.pk)})
 
 
 @api_view(['POST'])
