@@ -158,10 +158,6 @@ test('shows saved efforts on Performance and Lab instead of estimated watts @smo
  const best20 = page.locator('article.card').filter({hasText: 'Best 20 min (90 days)'});
  await expect(best20.locator('strong')).toHaveText('305 W');
  await expect(best20.locator('small')).toHaveText('Long ride · 2026-11-08');
- const powerToWeight = page.locator('article.card').filter({hasText: 'Power-to-Weight'});
- await expect(powerToWeight.locator('strong')).toHaveText('—');
- await expect(powerToWeight.locator('small')).toHaveText('Add your weight in Profile');
- await expect(page.getByText('0 W/kg')).toHaveCount(0);
  const form = page.locator('article.card').filter({hasText: 'Form (TSB)'});
  await expect(form.locator('strong')).toHaveText('+4');
  await expect(form.locator('small')).toHaveText('Fitness 42 · Fatigue 55');
@@ -267,6 +263,10 @@ test('names the missing ride data instead of filling in numbers @smoke', async (
  await expect(page.getByRole('heading', {name: 'Peak Performances'})).toHaveCount(0);
  await expect(page.getByText('1.43')).toHaveCount(0);
  await expect(page.getByText('88.4 RPM')).toHaveCount(0);
+ const powerToWeight = page.locator('article.card').filter({hasText: 'Power-to-Weight'});
+ await expect(powerToWeight.locator('strong')).toHaveText('—');
+ await expect(powerToWeight.locator('small')).toHaveText('Add your weight in Profile');
+ await expect(page.getByText('0 W/kg')).toHaveCount(0);
  const form = page.locator('article.card').filter({hasText: 'Form (TSB)'});
  await expect(form.locator('strong')).toHaveText('0');
 
