@@ -83,6 +83,9 @@ FOCUS = {
 }
 
 
+PROTECTED = ('recovery', 'race_preparation', 'rebuild_consistency')
+
+
 def choose_objective(state, focus=None):
     """The week's objective from the data, then the rider's focus for the
     week. An easy week is always allowed; a maintain or build week never
@@ -93,7 +96,9 @@ def choose_objective(state, focus=None):
     asked, said = FOCUS[focus]
     if asked == objective:
         return objective, f'{said} {reason}'
-    if objective in ('recovery', 'race_preparation') and asked != 'recovery':
+    # Absorbing a spike, race week and rebuilding consistency all hold intensity
+    # back on purpose; only an easier week replaces them.
+    if objective in PROTECTED and asked != 'recovery':
         return objective, f'{said} {reason} That comes first, so this week stays {OBJECTIVES[objective][0].lower()}.'
     state.season_block = None   # the rider's focus chose this week, not the season block
     return asked, f'{said} The data alone pointed to {OBJECTIVES[objective][0].lower()}: {reason}'
@@ -167,7 +172,8 @@ def layout(state, objective, prefs, target=None):
     else:
         long_pref = _long_weekday(state, prefs)
         long_pref = long_pref if long_pref is not None else 5
-        order = [long_pref, 5, 6, 1, 3, 2, 4, 0]   # deduplicated below
+        # Sunday comes last so a long day other than the weekend can't leave it out.
+        order = [long_pref, 6 if long_pref == 5 else 5, 1, 3, 2, 4, 0, 6]
         recent = max(f['last7_ride_days'], round(f['avg4_ride_days']))
         count = 3 if objective == 'recovery' else max(3, min(5, recent + 2))
         if target:

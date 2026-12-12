@@ -84,7 +84,9 @@ def _response(athlete, start):
     scheduled = [] if week else [session_json(w, today) for w in manual_workouts(athlete, start)]
     return Response({'week_start': start.isoformat(), 'week': week_payload(week) if week else None,
                      'scheduled': scheduled, 'suggestions': adjustments.propose(week, today) if week else [],
-                     'has_activities': athlete.activities.exists(), 'preferences': last_preferences(athlete),
+                     'has_activities': athlete.activities.exists(), # The week's own inputs when it has been generated, so opening
+                     # another week doesn't prefill (and apply) this week's choices.
+                     'preferences': ((week.analysis or {}).get('preferences') if week else None) or last_preferences(athlete),
                      'race_date': athlete.a_race_date.isoformat() if athlete.a_race_date else None})
 
 

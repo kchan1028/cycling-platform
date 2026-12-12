@@ -36,6 +36,11 @@ class FocusTests(TestCase):
         self.assertEqual(week.objective, 'recovery')
         self.assertIn('That comes first', week.objective_reason)
 
+    def test_build_does_not_replace_rebuilding(self):
+        from training.tests.test_weekly_plan import rebuilding
+        self.assertEqual(plan(rebuilding(), focus='build').objective, 'rebuild_consistency')
+        self.assertEqual(plan(rebuilding(), focus='easy').objective, 'recovery')
+
     def test_auto_keeps_the_data_choice(self):
         self.assertEqual(plan(focus='auto').objective, plan().objective)
 
@@ -129,3 +134,10 @@ class RaceDateApiTests(TestCase):
             self.assertEqual(self.post(bad).status_code, 400, bad)
         self.athlete.refresh_from_db()
         self.assertEqual(self.athlete.a_race_date, race)
+
+    def test_each_generated_week_shows_its_own_inputs(self):
+        for start, focus in ((WEEK, 'build'), (WEEK + timedelta(days=7), 'easy')):
+            self.client.post('/api/training-week/generate/', {'start': start.isoformat(), 'preferences': {'focus': focus}},
+                             content_type='application/json')
+        earlier = self.client.get('/api/training-week/', {'start': WEEK.isoformat()}).json()
+        self.assertEqual(earlier['preferences']['focus'], 'build')
