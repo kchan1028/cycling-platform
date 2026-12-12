@@ -10,6 +10,7 @@
 // @covers frontend/src/components/rideRouteMap.css
 // @covers frontend/src/pages/RideAnalysis.tsx
 // @covers frontend/src/pages/rideAnalysis.css
+// @covers frontend/src/components/AnalysisLineChart.tsx
 // @covers frontend/src/components/RideTimeline.tsx
 // @covers frontend/src/utils/rideFormat.ts
 // @covers frontend/src/pages/PerformanceTrends.tsx
@@ -3112,4 +3113,64 @@ test('rounds a stored kilogram in the profile and category @smoke', async ({page
  await expect(page.getByLabel('Weight units')).toHaveValue('kg');
  await expect(page.getByLabel('Weight (kg)')).toHaveValue('');
  await expect(category).toHaveText('3.3 W/kg · 250 W FTP / —');
+});
+
+test('shows W′ and aerobic drift on a ride and opens the measured steady stretch @smoke', async ({page}) => {
+ const ride = {id: 992, source: 'strava', strava_id: 3, name: 'Steady gear race', is_race: true,
+  started_at: FIXED_NOW.toISOString(), duration_seconds: 4800, distance_km: 40, training_load: 80};
+ await stubApi(page, [ride], []);
+ await page.route('http://localhost:8000/api/activities/992/', route => route.fulfill({json: ride}));
+ await page.route('http://localhost:8000/api/activities/992/timeline/', route => route.fulfill({json: {
+  elapsed_seconds: 4800, bucket_seconds: 1200,
+  series: {power: Array.from({length: 4}, () => ({average: 190, low: 170, high: 220}))},
+  intervals: [], best_efforts: {}, workout_name: null,
+  aerobic_decoupling: {percent: 6.7, start_seconds: 600, duration_seconds: 3600, first_hr: 140, second_hr: 150},
+  w_prime_balance: {capacity_kj: 18, cp_watts: 240, minimum_kj: 9, buckets: [17, 12, 9, null]},
+ }}));
+ await page.goto(baseURL + '/activities/992');
+ const balance = page.getByRole('region', {name: 'Estimated W′ balance'});
+ await expect(balance).toContainText('Lowest balance 9 kJ · Starting capacity 18 kJ');
+ await expect(balance).toContainText('Gaps in the power recording leave gaps in the estimate.');
+ await expect(balance.locator('canvas')).toHaveAttribute('aria-hidden', 'true');
+ const drift = page.getByRole('region', {name: 'Aerobic decoupling'});
+ await expect(drift).toContainText('6.7%');
+ await expect(drift).toContainText('Heart rate 140 → 150 bpm');
+ await drift.getByRole('button', {name: 'Show steady stretch · 1:00:00'}).click();
+ await expect(page.getByRole('heading', {name: 'Ride timeline'})).toBeFocused();
+ const elapsed = page.getByRole('slider', {name: 'Elapsed time'});
+ await expect(elapsed).toHaveAttribute('min', '600');
+ await expect(elapsed).toHaveAttribute('max', '4200');
+});
+
+test('hides drift and W′ when a timeline has neither, and shows a fall as a negative percent', async ({page}) => {
+ const ride = (id: number, name: string) => ({
+  id, source: 'strava', strava_id: id, name, is_race: false,
+  started_at: FIXED_NOW.toISOString(), duration_seconds: 4800, distance_km: 40, training_load: 80,
+ });
+ const timeline = {
+  elapsed_seconds: 4800, bucket_seconds: 1200,
+  series: {power: Array.from({length: 4}, () => ({average: 190, low: 170, high: 220}))},
+  intervals: [], best_efforts: {}, workout_name: null,
+ };
+ await stubApi(page, [ride(993, 'Easy spin'), ride(994, 'Fading spin')], []);
+ await page.route('http://localhost:8000/api/activities/993/', route => route.fulfill({json: ride(993, 'Easy spin')}));
+ await page.route('http://localhost:8000/api/activities/993/timeline/', route => route.fulfill({json: {
+  ...timeline, aerobic_decoupling: null, w_prime_balance: null,
+ }}));
+ await page.route('http://localhost:8000/api/activities/994/', route => route.fulfill({json: ride(994, 'Fading spin')}));
+ await page.route('http://localhost:8000/api/activities/994/timeline/', route => route.fulfill({json: {
+  ...timeline,
+  aerobic_decoupling: {percent: -2.5, start_seconds: 600, duration_seconds: 3600, first_hr: 150, second_hr: 142},
+ }}));
+
+ await page.goto(baseURL + '/activities/993');
+ await expect(page.getByRole('heading', {name: 'Best efforts'})).toBeVisible();
+ await expect(page.getByRole('region', {name: 'Aerobic decoupling'})).toHaveCount(0);
+ await expect(page.getByRole('region', {name: 'Estimated W′ balance'})).toHaveCount(0);
+
+ await page.goto(baseURL + '/activities/994');
+ const drift = page.getByRole('region', {name: 'Aerobic decoupling'});
+ await expect(drift).toContainText('-2.5%');
+ await expect(drift).toContainText('Heart rate 150 → 142 bpm');
+ await expect(page.getByRole('region', {name: 'Estimated W′ balance'})).toHaveCount(0);
 });

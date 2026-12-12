@@ -1,0 +1,155 @@
+import {useEffect, useState} from 'react';
+import {Link, useParams} from 'react-router-dom';
+import {API_BASE, apiFetch} from '../api';
+import AnalysisLineChart from '../components/AnalysisLineChart';
+import {parseDateKey} from '../utils/calendarDates';
+import './trainingAnalysis.css';
+
+interface Model {
+ date: string;
+ status: 'estimated' | 'insufficient_efforts' | 'poor_fit';
+ cp_watts: number | null;
+ w_prime_joules: number | null;
+ efforts: {seconds: number; watts: number; ride_id: number}[];
+}
+
+interface LoadDay {
+ date: string;
+ fitness: number;
+ fatigue: number;
+ form: number;
+ projected: boolean;
+}
+
+interface SeasonLoad {
+ days: LoadDay[];
+ race_date: string | null;
+ projected_form: number | null;
+ power_rides: number;
+ estimated_rides: number;
+}
+
+interface Analysis {
+ athlete_name: string;
+ today: string;
+ power_model: Model;
+ power_history: Model[];
+ load: SeasonLoad;
+}
+
+const dateLabel = (date: string) => parseDateKey(date).toLocaleDateString(undefined, {month: 'short', day: 'numeric'});
+const dateFull = (date: string) => parseDateKey(date).toLocaleDateString(undefined, {dateStyle: 'long'});
+const kilojoules = (joules: number | null) => joules === null ? '—' : `${(joules / 1000).toFixed(1)} kJ`;
+const METRICS = [
+ {name: 'Fitness', field: 'fitness', color: '#8ecbff', dash: []},
+ {name: 'Fatigue', field: 'fatigue', color: '#ffb84d', dash: [6, 3]},
+ {name: 'Form', field: 'form', color: '#9cff78', dash: [2, 3]},
+] as const;
+
+function LoadChart({load, today}: {load: SeasonLoad; today: string}) {
+ const [picked, setPicked] = useState<number>();
+ const days = load.days;
+ const todayIndex = days.findIndex(point => point.date === today);
+ const selected = picked ?? todayIndex;
+ const day = days[selected];
+ const raceIndex = days.findIndex(point => point.date === load.race_date);
+
+ return <section className="training-analysis-panel" aria-labelledby="season-load-title">
+  <h2 id="season-load-title">Fitness, fatigue and form</h2>
+  {!day ? <p>Import rides with training load to see your season here.</p> : <>
+   <div className="training-analysis-heading">
+    <strong>{dateFull(day.date)}{day.projected ? ' (projected)' : ''}</strong>
+    {load.race_date && <span>Goal race {dateLabel(load.race_date)}
+     {load.projected_form !== null && ` · Projected form ${load.projected_form}`}
+    </span>}
+   </div>
+   <dl className="training-analysis-stats">
+    {METRICS.map(metric => <div key={metric.field}>
+     <dt><i aria-hidden="true" style={{color: metric.color, borderTopStyle: metric.dash.length === 0 ? 'solid' : metric.dash[0] === 2 ? 'dotted' : 'dashed'}}/>{metric.name}</dt>
+     <dd>{day[metric.field]}</dd>
+    </div>)}
+   </dl>
+   <AnalysisLineChart lines={METRICS.map(metric => ({color: metric.color, dash: [...metric.dash], values: days.map(point => point[metric.field])}))}
+    length={days.length} startLabel={dateLabel(days[0].date)} endLabel={dateLabel(days[days.length - 1].date)} unit="Load"
+    projectionFrom={load.projected_form !== null ? todayIndex : undefined}
+    raceIndex={raceIndex >= 0 ? raceIndex : undefined} selected={selected}/>
+   {days.length > 1 && <label className="training-analysis-slider">
+    Explore by date
+    <input type="range" min="0" max={days.length - 1} value={selected} aria-valuetext={dateFull(day.date)}
+     onChange={event => setPicked(Number(event.target.value))}/>
+   </label>}
+   <p>Fitness tracks cycling load over a longer period (42 days). Fatigue reacts faster (7 days). Form is fitness minus fatigue.</p>
+   {!!load.estimated_rides && <p>{load.estimated_rides} {load.estimated_rides === 1 ? 'ride uses' : 'rides use'} load estimated from heart rate or duration.</p>}
+   {load.projected_form !== null && <p>The shaded area uses published workouts. Unscheduled days count as rest. Race-day form is shown before the race.</p>}
+   {load.race_date && raceIndex < 0 && <p>Schedule workouts before your goal race to see a projection.</p>}
+  </>}
+ </section>;
+}
+
+function PowerModel({model, history, isCoach}: {model: Model; history: Model[]; isCoach: boolean}) {
+ return <section className="training-analysis-panel" aria-labelledby="power-model-title">
+  <h2 id="power-model-title">Critical power and W′</h2>
+  {model.status === 'estimated' ? <dl className="training-analysis-stats">
+   <div><dt>Critical power</dt><dd>{Math.round(model.cp_watts!)} W</dd></div>
+   <div><dt>Work above critical power</dt><dd>{kilojoules(model.w_prime_joules)}</dd></div>
+  </dl> : <p>{model.status === 'poor_fit'
+   ? 'Recent efforts do not form a reliable power curve. Analyzed rides with hard efforts of different lengths can improve the fit.'
+   : 'Analyze rides with power from the last 90 days. The fit needs at least three effort lengths between 3 and 20 minutes.'}</p>}
+  <p>Estimates use the best recorded averages from the last 90 days. Easy rides alone can underestimate your capacity.</p>
+  {!!model.efforts.length && <dl className="training-analysis-efforts">
+   {model.efforts.map(effort => <div key={effort.seconds}>
+    <dt>{effort.seconds / 60} min</dt>
+    <dd>{isCoach ? `${Math.round(effort.watts)} W` : <Link to={`/activities/${effort.ride_id}`}>{Math.round(effort.watts)} W</Link>}</dd>
+   </div>)}
+  </dl>}
+  {history.some(point => point.status === 'estimated' && point.date !== model.date) && <details>
+   <summary>Power estimates by month</summary>
+   <table>
+    <thead><tr><th scope="col">Date</th><th scope="col">Critical power</th><th scope="col">W′</th></tr></thead>
+    <tbody>{[...history].reverse().map(point => <tr key={point.date}>
+     <th scope="row">{dateLabel(point.date)}</th>
+     <td>{point.cp_watts === null ? '—' : `${Math.round(point.cp_watts)} W`}</td>
+     <td>{kilojoules(point.w_prime_joules)}</td>
+    </tr>)}</tbody>
+   </table>
+  </details>}
+ </section>;
+}
+
+export default function TrainingAnalysis() {
+ const {athleteId} = useParams();
+ return <TrainingAnalysisPage key={athleteId ?? 'own'} athleteId={athleteId}/>;
+}
+
+function TrainingAnalysisPage({athleteId}: {athleteId?: string}) {
+ const [analysis, setAnalysis] = useState<Analysis>();
+ const [error, setError] = useState('');
+ const [attempt, setAttempt] = useState(0);
+
+ useEffect(() => {
+  setAnalysis(undefined);
+  setError('');
+  const controller = new AbortController();
+  const path = athleteId ? `/coach/athletes/${encodeURIComponent(athleteId)}/analysis/` : '/performance/analysis/';
+  apiFetch(API_BASE + path, {signal: controller.signal})
+   .then(response => response.json())
+   .then(data => { if (!controller.signal.aborted) setAnalysis(data); })
+   .catch(failure => { if (!controller.signal.aborted) setError(failure.message); });
+  return () => controller.abort();
+ }, [athleteId, attempt]);
+
+ return <div className="training-analysis">
+  <Link to={athleteId ? `/coaching/${athleteId}` : '/performance/trends'}>{athleteId ? 'Athlete calendar' : 'Performance Trends'}</Link>
+  <h1>Training Analysis</h1>
+  {athleteId && analysis && <p>{analysis.athlete_name}</p>}
+  {!analysis && !error && <p role="status">Loading training analysis…</p>}
+  {error && <div className="training-analysis-panel">
+   <p role="alert">{error}</p>
+   <button type="button" className="outline" onClick={() => setAttempt(previous => previous + 1)}>Try again</button>
+  </div>}
+  {analysis && <>
+   <LoadChart load={analysis.load} today={analysis.today}/>
+   <PowerModel model={analysis.power_model} history={analysis.power_history} isCoach={Boolean(athleteId)}/>
+  </>}
+ </div>;
+}

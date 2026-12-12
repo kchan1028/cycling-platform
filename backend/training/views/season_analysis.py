@@ -1,0 +1,32 @@
+from django.utils import timezone
+from rest_framework.decorators import api_view
+from rest_framework.response import Response
+
+from training.auth import current_athlete
+from training.services.season_analysis import estimates, rider_zone, season_load
+from training.views.coach import _coach_or_none, _coached_athlete_or_none
+
+
+@api_view(['GET'])
+def training_analysis(request, athlete_id=None):
+    if athlete_id is None:
+        athlete = current_athlete(request)
+    else:
+        coach = _coach_or_none(request)
+        if not coach:
+            return Response({'detail': 'Only coaches can view an athlete’s training analysis.'}, status=403)
+        athlete = _coached_athlete_or_none(coach, athlete_id)
+        if not athlete:
+            return Response({'detail': 'You do not coach this athlete.'}, status=404)
+
+    if not athlete.has_health_consent:
+        return Response({'detail': 'Training data consent is required to view this analysis.'}, status=403)
+
+    now = timezone.now()
+    zone = rider_zone(athlete)
+    today = now.astimezone(zone).date()
+    history = estimates(athlete, today, now, zone)
+    return Response({
+        'athlete_name': athlete.name, 'today': today.isoformat(), 'power_model': history[-1],
+        'power_history': history, 'load': season_load(athlete, today, now, zone),
+    })

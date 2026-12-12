@@ -35,6 +35,8 @@ export interface RideTimelineData {
  interval_note: string | null;
  workout_name: string | null;
  best_efforts: RideEfforts;
+ aerobic_decoupling?: {percent: number; start_seconds: number; duration_seconds: number; first_hr: number; second_hr: number} | null;
+ w_prime_balance?: {capacity_kj: number; cp_watts: number; minimum_kj: number; buckets: (number | null)[]} | null;
 }
 
 export function getRide(rideId: string, signal: AbortSignal): Promise<Ride> {
