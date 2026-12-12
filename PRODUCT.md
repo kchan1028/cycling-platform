@@ -86,7 +86,7 @@ Strava reported that 66% of its runners and cyclists had set a segment personal 
 
 ### The ride page says what the ride did
 
-Show time in each power and heart-rate zone, maximum heart rate and Strava's relative effort, and how the ride compares with the rider's usual rides (for example, harder than 85% of this year's rides). Let a coach open an athlete's ride page, read-only, from the roster and the feedback list, so feedback is written with the timeline, map and best efforts in view.
+Show time in each power and heart-rate zone, maximum heart rate, Strava's relative effort when the ride came from Strava, and how the ride compares with the rider's usual rides (for example, harder than 85% of this year's rides). Let a coach open an athlete's ride page, read-only, from the roster and the feedback list, so feedback is written with the timeline, map and best efforts in view.
 
 ### Every data view follows the same design rules
 
