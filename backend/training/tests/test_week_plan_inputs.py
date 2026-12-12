@@ -170,8 +170,8 @@ class HoursAndLongDayTests(TestCase):
         self.assertEqual([(s.day, s.duration_minutes) for s in loose.sessions], [(s.day, s.duration_minutes) for s in free.sessions])
 
     def test_small_week_trades_the_hard_session_for_the_long_ride(self):
-        # 2.5 hours: the long ride's share (60 min) would be shorter than the threshold session.
-        week = plan(ride_days=[2, 6], long_day=6, hours=2.5)
+        # 2 hours: the threshold session (61 min) and a long ride at least as long don't both fit.
+        week = plan(ride_days=[2, 6], long_day=6, hours=2)
         rides = {s.day.weekday(): (s.session_type, s.duration_minutes) for s in week.sessions
                  if s.session_type not in ('strength', 'rest')}
         self.assertEqual(rides[2][0], 'endurance', rides)
@@ -182,7 +182,7 @@ class HoursAndLongDayTests(TestCase):
         short = lambda hours: {s.session_type for s in plan(build_short_longest(), focus='build', ride_days=[2, 6],
                                                              long_day=6, hours=hours).sessions}
         self.assertIn('threshold', short(2.5))      # long ride at the 60-minute recent cap
-        self.assertNotIn('threshold', short(2))     # the 2-hour budget, not history, made it short
+        self.assertNotIn('threshold', short(1.75))  # the budget, not history, made it short
 
     def test_tired_monday_does_not_take_the_only_open_slot(self):
         acts = [a for a in steady() if a.day != d(-1)] + [ride(d(-1), 180, relative_effort=220, avg_hr=168, avg_watts=250)]
@@ -209,6 +209,16 @@ class HoursAndLongDayTests(TestCase):
         odd = planner._long_stays_longest({2: ('endurance', {'duration_min': 75}), 6: ('endurance', {'duration_min': 45})},
                                           {2: 'endurance', 6: 'long'}, 6, 45, 61)
         self.assertEqual((odd[6][1]['duration_min'], odd[2][1]['duration_min']), (61, 59))
+
+    def test_small_week_keeps_the_hard_session_when_easy_time_can_move(self):
+        # 3 hours over three days: the ride after the long one can give time, so the
+        # long ride matches the threshold session and both stay.
+        week = plan(ride_days=[2, 5, 6], long_day=5, hours=3)
+        rides = {s.day.weekday(): (s.session_type, s.duration_minutes) for s in week.sessions
+                 if s.session_type not in ('strength', 'rest')}
+        self.assertEqual(rides[2][0], 'threshold', rides)
+        self.assertGreaterEqual(rides[5][1], rides[2][1], rides)
+        self.assertLessEqual(sum(m for _, m in rides.values()), 180)
 
     def test_monday_long_day_waits_after_a_hard_sunday(self):
         # Sunday's only ride is long and hard.

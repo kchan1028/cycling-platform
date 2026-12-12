@@ -327,6 +327,28 @@ def _small_week_keeps_long_ride(roles, allocation, target, state, objective, ctx
     too_long = [d for d, r in roles.items() if r == 'hard_mid' and _generated_minutes({d: allocation[d]}, ctx) > long_minutes]
     if not too_long:
         return roles, allocation
+    # First try growing the long ride to the session's length within the
+    # week's time, so both fit and the hard session stays.
+    needed = min(longest, max(_generated_minutes({d: allocation[d]}, ctx) for d in too_long)) - long_minutes
+    easy = sorted((d for d, r in roles.items() if r in ('endurance', 'cadence', 'after_long')),
+                  key=lambda d: -allocation[d][1]['duration_min'])
+    # Unplanned time in the week goes first, then time from the easy rides.
+    slack = max(0, target - _generated_minutes(allocation, ctx))
+    if slack + sum(max(0, allocation[d][1]['duration_min'] - MIN_SESSION_MINUTES) for d in easy) >= needed:
+        allocation = dict(allocation)
+        left = max(0, needed - slack)
+        for d in easy:
+            kind, params = allocation[d]
+            give = min(left, params['duration_min'] - MIN_SESSION_MINUTES)
+            if give > 0:
+                params = {**params, 'duration_min': params['duration_min'] - give}
+                if kind == 'endurance_cadence':
+                    params['reps'] = max(2, min(6, (params['duration_min'] - 15) // 5))
+                allocation[d] = (kind, params)
+                left -= give
+        kind, params = allocation[long_day]
+        allocation[long_day] = (kind, {**params, 'duration_min': long_minutes + needed})
+        return roles, allocation
     roles = {**roles, **{d: 'endurance' for d in too_long}}
     return roles, allocate(roles, target, state, objective, ctx, shaped=True)
 
