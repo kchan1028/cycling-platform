@@ -15,6 +15,10 @@ const PASSWORD = 'Cycle-plan-assign-9';
 // é as one character, and a lowercase e followed by a combining accent.
 const COMPOSED = 'JOS\u00c9';
 const DECOMPOSED = 'jose\u0301';
+// ΐ, and Ϊ plus a combining acute. These match only after normalizing again
+// once case folding has run; the first normalize still leaves them different.
+const IOTA = '\u0390';
+const IOTA_AS_CAPITAL = '\u03aa\u0301';
 const baseItems = [
  {day_offset: 1, title: 'Tempo', workout_type: 'Tempo', duration_minutes: 60, target_intensity: 0.85},
  {day_offset: 5, title: 'Long', workout_type: 'Endurance', duration_minutes: 180, target_intensity: 0.65},
@@ -114,7 +118,7 @@ async function send(ctx: APIRequestContext, method: 'POST' | 'PATCH' | 'DELETE',
 }
 
 async function register(role: 'coach' | 'athlete', name: string): Promise<Account> {
- const email = `${role}.${name}.${Date.now()}.${contexts.length}@example.com`.toLowerCase().replace(/[^a-z0-9.@]/g, '');
+ const email = `${role}.${name}.${Date.now()}.${contexts.length}@example.com`.toLowerCase().replace(/[^a-z0-9.@]/g, '').replace(/\.{2,}/g, '.');
  const ctx = await request.newContext({baseURL});
  contexts.push(ctx);
  const created = await send(ctx, 'POST', '/api/auth/session/', {
@@ -166,7 +170,8 @@ function namesOn(workouts: Workout[]) {
 }
 
 function labelKey(text: string): string {
- return text.normalize('NFKC').split(/\s+/).filter(Boolean).join(' ').toLocaleLowerCase('en-US');
+ const folded = text.normalize('NFKC').split(/\s+/).filter(Boolean).join(' ').toLocaleLowerCase('en-US');
+ return folded.normalize('NFKC');
 }
 
 test.beforeAll(async () => {
@@ -581,4 +586,44 @@ test('labels athletes whose names match only after Unicode normalization, and le
  expect(relabelled.get(composedId)).toMatchObject({name: COMPOSED, label: `${composedLabel} #${composedId}`});
  expect(relabelled.get(echoId)).toMatchObject({name: composedLabel, label: `${composedLabel} #${echoId}`});
  expect(new Set([...relabelled.values()].map(row => labelKey(row.label))).size).toBe(relabelled.size);
+});
+
+test('labels athletes whose names match only after normalizing again past case folding', async () => {
+ const coach = await register('coach', 'Coach Kim');
+ const iota = await register('athlete', IOTA);
+ const capital = await register('athlete', IOTA_AS_CAPITAL);
+ const bo = await register('athlete', 'Bo');
+ const iotaId = await link(coach, iota);
+ const capitalId = await link(coach, capital);
+ const boId = await link(coach, bo);
+
+ const listed = await read(await coach.ctx.get('/api/coach/athletes/'));
+ expect(listed.status, listed.text).toBe(200);
+ const byId = new Map(listed.body.map((row: {id: number; name: string; label: string}) => [row.id, row]));
+ expect([...byId.keys()].sort()).toEqual([iotaId, capitalId, boId].sort());
+ const escape = (text: string) => text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+ const shape = (name: string, id: number) => new RegExp(`^${escape(name)} \\(invited \\d{1,2} [A-Z][a-z]{2} \\d{4}\\)( #${id})?$`);
+ const iotaLabel = byId.get(iotaId)!.label;
+ const capitalLabel = byId.get(capitalId)!.label;
+ expect(iotaLabel).toMatch(shape(IOTA, iotaId));
+ expect(capitalLabel).toMatch(shape(IOTA_AS_CAPITAL, capitalId));
+ expect(byId.get(iotaId)).toMatchObject({id: iotaId, name: IOTA});
+ expect(byId.get(capitalId)).toMatchObject({id: capitalId, name: IOTA_AS_CAPITAL});
+ expect(byId.get(boId)).toMatchObject({id: boId, name: 'Bo', label: 'Bo'});
+ expect(labelKey(iotaLabel)).not.toBe(labelKey(capitalLabel));
+ expect(JSON.stringify(listed.body)).not.toContain(iota.email);
+ expect(JSON.stringify(listed.body)).not.toContain(capital.email);
+
+ const roster = await read(await coach.ctx.get(`/api/coach/roster/?start=${MONDAY}`));
+ expect(roster.status, roster.text).toBe(200);
+ const rosterById = new Map(roster.body.athletes.map((row: {athlete: {id: number; name: string; label: string}}) => [row.athlete.id, row.athlete]));
+ expect(rosterById.get(iotaId)).toEqual({id: iotaId, name: IOTA, label: iotaLabel});
+ expect(rosterById.get(capitalId)).toEqual({id: capitalId, name: IOTA_AS_CAPITAL, label: capitalLabel});
+ expect(rosterById.get(boId)).toEqual({id: boId, name: 'Bo', label: 'Bo'});
+
+ for (const [id, name, label] of [[iotaId, IOTA, iotaLabel], [capitalId, IOTA_AS_CAPITAL, capitalLabel]] as const) {
+  const calendar = await read(await coach.ctx.get(`/api/coach/athletes/${id}/workouts/`));
+  expect(calendar.status, calendar.text).toBe(200);
+  expect(calendar.body.athlete).toMatchObject({id, name, label});
+ }
 });
