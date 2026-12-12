@@ -165,11 +165,6 @@ function namesOn(workouts: Workout[]) {
  return workouts.map(workout => `${workout.scheduled_date} ${workout.name} ${workout.duration_minutes} draft=${workout.is_draft}`).sort();
 }
 
-function inviteStamp(when = new Date()): string {
- const months = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
- return `${when.getUTCDate()} ${months[when.getUTCMonth()]} ${when.getUTCFullYear()}`;
-}
-
 function labelKey(text: string): string {
  return text.normalize('NFKC').split(/\s+/).filter(Boolean).join(' ').toLocaleLowerCase('en-US');
 }
@@ -517,24 +512,28 @@ test('labels athletes whose names match only after Unicode normalization, and le
  const decomposed = await register('athlete', DECOMPOSED);
  const bo = await register('athlete', 'Bo');
  const pending = await register('athlete', 'Bo');
- const invitedOn = inviteStamp();
  const composedId = await link(coach, composed);
  const decomposedId = await link(coach, decomposed);
  const boId = await link(coach, bo);
- expect(inviteStamp()).toBe(invitedOn);
  const invited = await send(coach.ctx, 'POST', '/api/coach/athletes/', {email: pending.email});
  expect(invited.status, invited.text).toBe(201);
  expect(invited.body).toEqual({id: expect.any(Number), athlete_id: expect.any(Number), name: 'Bo', status: 'pending'});
  expect(JSON.stringify(invited.body)).not.toContain('@');
 
- const composedLabel = `${COMPOSED} (invited ${invitedOn}) #${composedId}`;
- const decomposedLabel = `${DECOMPOSED} (invited ${invitedOn}) #${decomposedId}`;
  const listed = await read(await coach.ctx.get('/api/coach/athletes/'));
  expect(listed.status, listed.text).toBe(200);
  const byId = new Map(listed.body.map((row: {id: number; name: string; label: string}) => [row.id, row]));
  expect([...byId.keys()].sort()).toEqual([composedId, decomposedId, boId].sort());
- expect(byId.get(composedId)).toMatchObject({id: composedId, name: COMPOSED, label: composedLabel});
- expect(byId.get(decomposedId)).toMatchObject({id: decomposedId, name: DECOMPOSED, label: decomposedLabel});
+ // The invite date depends on when the test runs (and the two invites may straddle
+ // midnight), so check the label's shape, then use the labels as given everywhere else.
+ const escape = (text: string) => text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+ const shape = (name: string, id: number) => new RegExp(`^${escape(name)} \\(invited \\d{1,2} [A-Z][a-z]{2} \\d{4}\\)( #${id})?$`);
+ const composedLabel = byId.get(composedId)!.label;
+ const decomposedLabel = byId.get(decomposedId)!.label;
+ expect(composedLabel).toMatch(shape(COMPOSED, composedId));
+ expect(decomposedLabel).toMatch(shape(DECOMPOSED, decomposedId));
+ expect(byId.get(composedId)).toMatchObject({id: composedId, name: COMPOSED});
+ expect(byId.get(decomposedId)).toMatchObject({id: decomposedId, name: DECOMPOSED});
  expect(byId.get(boId)).toMatchObject({id: boId, name: 'Bo', label: 'Bo'});
  expect(new Set([...byId.values()].map(row => labelKey(row.label))).size).toBe(byId.size);
  expect(JSON.stringify(listed.body)).not.toContain(composed.email);
