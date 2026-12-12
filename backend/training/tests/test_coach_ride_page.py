@@ -111,3 +111,11 @@ class CoachRidePageTests(TestCase):
             return {'time': {'data': [0, 1]}, 'watts': {'data': [200, 210]}}
         streams.side_effect = withdraw
         self.assertEqual(self.client.post(self.url(timeline=True)).status_code, 403)
+
+    @patch('training.services.interval_analysis.get_activity_streams')
+    def test_ride_deleted_or_strava_disconnected_during_the_fetch_returns_nothing(self, streams):
+        streams.side_effect = lambda *a, **k: (Activity.objects.filter(pk=self.ride.pk).delete(), {'time': {'data': [0]}})[1]
+        self.assertEqual(self.client.post(self.url(timeline=True)).status_code, 403)
+        fit_copy = self.make_ride(self.ath, strava_id=506, source='fit')
+        streams.side_effect = lambda *a, **k: (Activity.objects.filter(pk=fit_copy.pk).update(strava_id=None), {'time': {'data': [0]}})[1]
+        self.assertEqual(self.client.post(self.url(ride=fit_copy, timeline=True)).status_code, 403)

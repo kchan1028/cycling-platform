@@ -3,7 +3,7 @@ athlete sees, without any way to change the ride."""
 from rest_framework.decorators import api_view
 from rest_framework.response import Response
 
-from training.models import Athlete, CoachAthlete
+from training.models import Activity, Athlete, CoachAthlete
 from training.serializers import ActivitySerializer
 from training.views import timeline_response
 from training.views.coach import RIDE_PAGE_SPORTS, _coach_and_athlete
@@ -24,11 +24,13 @@ def _coached_ride(request, athlete_id, activity_id):
     return ride, None
 
 
-def _still_allowed(coach, athlete_id):
-    """Access checked again after a slow Strava fetch: the athlete may have
-    removed the coach or withdrawn consent while it ran."""
-    return CoachAthlete.objects.filter(coach=coach, athlete_id=athlete_id, status='active').exists() and \
-        Athlete.objects.filter(pk=athlete_id, health_data_consent_at__isnull=False).exists()
+def _still_allowed(coach, ride):
+    """Access checked again after a slow Strava fetch: while it ran the athlete
+    may have removed the coach, withdrawn consent, deleted the ride or
+    disconnected Strava (which deletes Strava rides and unlinks the rest)."""
+    return CoachAthlete.objects.filter(coach=coach, athlete_id=ride.athlete_id, status='active').exists() and \
+        Athlete.objects.filter(pk=ride.athlete_id, health_data_consent_at__isnull=False).exists() and \
+        Activity.objects.filter(pk=ride.pk, athlete_id=ride.athlete_id, strava_id=ride.strava_id).exists()
 
 
 @api_view(['GET'])
@@ -46,6 +48,6 @@ def coached_ride_timeline(request, athlete_id, activity_id):
     if not ride.strava_id:
         return Response({'detail': 'Only rides imported from Strava have a timeline a coach can open.'}, status=400)
     response = timeline_response(ride)
-    if not _still_allowed(ride.coach, ride.athlete_id):
+    if not _still_allowed(ride.coach, ride):
         return Response({'detail': 'You no longer have access to this athlete’s rides.'}, status=403)
     return response
