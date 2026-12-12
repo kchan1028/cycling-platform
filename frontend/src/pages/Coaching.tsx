@@ -1,6 +1,7 @@
 import type {Athlete, WorkoutTemplateGroup} from '../types/types';
 import React, {useEffect, useState} from 'react';
 import CoachRoster from '../components/CoachRoster';
+import BulkAssignPlan from '../components/BulkAssignPlan';
 import {Link} from 'react-router-dom';
 import {CalendarDays, ClipboardList, UserPlus, Users, X} from 'lucide-react';
 import AssignPlanControl from '../components/AssignPlanControl';
@@ -106,6 +107,10 @@ export default function Coaching() {
     </section>
    )}
 
+   {athletes.length > 0 && groups.length > 0 && (
+    <BulkAssignPlan athletes={athletes} groups={groups}
+     onPublished={summary => { setMessage(summary); setError(''); setRosterVersion(v => v + 1); }}/>
+   )}
    <CoachRoster reloadKey={`${athletes.map(a => a.id).join(',')}:${rosterVersion}`}/>
    <section style={{background:'#121823', border:'1px solid #202837', borderRadius:'17px', padding:'25px'}}>
     <h3 style={{margin:'0 0 16px', fontSize:'18px'}}>Roster ({athletes.length})</h3>
