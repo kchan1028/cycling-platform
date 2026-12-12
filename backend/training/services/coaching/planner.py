@@ -318,10 +318,11 @@ def _small_week_keeps_long_ride(roles, allocation, target, state, objective, ctx
         return roles, allocation
     long_minutes = allocation[long_day][1].get('duration_min', 0)
     # Only when the week's time is what keeps the long ride short: when the
-    # rider's longest recent ride caps it below the session, the session stays.
+    # rider's longest recent ride already caps it, the session stays.
     longest = max(state.facts['longest14_minutes'], 60)
-    too_long = [d for d, r in roles.items() if r == 'hard_mid'
-                and long_minutes < _generated_minutes({d: allocation[d]}, ctx) <= longest]
+    if long_minutes >= longest:
+        return roles, allocation
+    too_long = [d for d, r in roles.items() if r == 'hard_mid' and _generated_minutes({d: allocation[d]}, ctx) > long_minutes]
     if not too_long:
         return roles, allocation
     roles = {**roles, **{d: 'endurance' for d in too_long}}

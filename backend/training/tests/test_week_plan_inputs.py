@@ -144,7 +144,10 @@ class HoursAndLongDayTests(TestCase):
         # A bigger week keeps its hard session.
         self.assertIn('threshold', {s.session_type for s in plan(ride_days=[2, 6], long_day=6).sessions})
         # Short recent rides cap the long ride, not the week's time: the session stays.
-        self.assertIn('threshold', {s.session_type for s in plan(build_short_longest(), focus='build', ride_days=[2, 6]).sessions})
+        short = lambda hours: {s.session_type for s in plan(build_short_longest(), focus='build', ride_days=[2, 6],
+                                                             long_day=6, hours=hours).sessions}
+        self.assertIn('threshold', short(2.5))      # long ride at the 60-minute recent cap
+        self.assertNotIn('threshold', short(2))     # the 2-hour budget, not history, made it short
 
     def test_tired_monday_does_not_take_the_only_open_slot(self):
         acts = [a for a in steady() if a.day != d(-1)] + [ride(d(-1), 180, relative_effort=220, avg_hr=168, avg_watts=250)]
