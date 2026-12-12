@@ -581,7 +581,8 @@ def performance_metrics(request):
     today_date = django_timezone.now().date()
     pmc = compute_pmc_for_athlete(athlete, end_date=today_date)
 
-    w_kg = round(athlete.ftp / athlete.weight_kg, 2) if athlete.weight_kg and athlete.weight_kg > 0 else None
+    confirmed = athlete.performance_data_confirmed
+    w_kg = round(athlete.ftp / athlete.weight_kg, 2) if confirmed and athlete.weight_kg > 0 else None
     ftp = athlete.ftp
 
     power_zones = [
@@ -641,7 +642,7 @@ def performance_metrics(request):
         'power_curve_window_days': profile['window_days'],
         'power_curve_rides': {'in_window': profile['rides_in_window'], 'with_power': profile['rides_with_power']},
         'durability': profile['durability'],
-        'power_zones': power_zones,
+        'power_zones': power_zones if confirmed else [],
         'peak_performances': peak_performances,
         'training_load': {
             'ctl': pmc['chronic_load'],

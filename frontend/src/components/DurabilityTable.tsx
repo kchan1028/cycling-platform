@@ -1,11 +1,12 @@
 import React from 'react';
+import {Link} from 'react-router-dom';
 import type {Durability} from '../types/types';
 import MissingData from './MissingData';
 
 // Best power after 1,000 / 2,000 / 3,000 kJ of work, beside the 90-day best for the same duration.
 export default function DurabilityTable({durability, windowDays}: {durability: Durability; windowDays: number}) {
  if (durability.rides_analysed === 0) {
-  return <MissingData>No rides in the last {windowDays} days have durability data yet. Upload a FIT file or open a Strava ride's details to analyse it.</MissingData>;
+  return <MissingData>No rides in the last {windowDays} days have durability data yet. Upload a FIT file or <Link to="/performance/trends" className="training-analysis-link">analyze Strava rides in Performance Trends</Link>.</MissingData>;
  }
  if (durability.levels.length === 0) {
   return <MissingData>None of the {durability.rides_analysed} analysed rides in the last {windowDays} days had a 5-minute or longer effort after 1,000 kJ of work.</MissingData>;
@@ -40,7 +41,7 @@ export default function DurabilityTable({durability, windowDays}: {durability: D
      ))}
     </tbody>
    </table>
-   <p style={{fontSize:'12px', color:'#828d9d', margin:'8px 0 0'}}>From {durability.rides_analysed} analysed rides. A dash means no ride had that much riding left after the work.</p>
+   <p style={{fontSize:'12px', color:'#828d9d', margin:'8px 0 0'}}>From {durability.rides_analysed} analysed rides. A dash means no continuous power window was recorded after that amount of work.</p>
   </div>
  );
 }

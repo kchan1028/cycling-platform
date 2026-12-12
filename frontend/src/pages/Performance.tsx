@@ -1,6 +1,7 @@
 import type {Performance as PerformanceData} from '../types/types';
 import React from 'react';
 import {Award} from 'lucide-react';
+import {Link} from 'react-router-dom';
 import EstimatedCategory from '../components/EstimatedCategory';
 import MissingData from '../components/MissingData';
 import DurabilityTable from '../components/DurabilityTable';
@@ -9,6 +10,7 @@ export default function Performance({perfData, onEditProfile}: {
  perfData: PerformanceData;
  onEditProfile: () => void;
 }) {
+ const profileConfirmed = perfData.athlete.performance_data_confirmed !== false;
  const best20 = perfData.power_curve.find(point => point.seconds === 1200);
  const curveRides = perfData.power_curve_rides;
  return (
@@ -22,8 +24,8 @@ export default function Performance({perfData, onEditProfile}: {
    </header>
 
    <section className="stats" style={{margin:'25px 0'}}>
-    <Card label="FTP / Threshold" value={`${perfData.athlete.ftp} W`} sub={perfData.athlete.weight_kg ? `Watts @ ${perfData.athlete.weight_kg} kg` : 'No weight saved in Profile'}/>
-    <Card label="Power-to-Weight" value={perfData.w_kg === null ? '—' : `${perfData.w_kg} W/kg`} sub={perfData.w_kg === null ? 'Add your weight in Profile' : 'FTP relative to body weight'}/>
+    <Card label="FTP / Threshold" value={profileConfirmed ? `${perfData.athlete.ftp} W` : '—'} sub={!profileConfirmed ? 'Confirm your FTP in Profile' : perfData.athlete.weight_kg ? `Watts @ ${perfData.athlete.weight_kg} kg` : 'No weight saved in Profile'}/>
+    <Card label="Power-to-Weight" value={perfData.w_kg === null ? '—' : `${perfData.w_kg} W/kg`} sub={!profileConfirmed ? 'Confirm your FTP and weight in Profile' : perfData.w_kg === null ? 'Add your weight in Profile' : 'FTP relative to body weight'}/>
     <Card label="Form (TSB)" value={signed(perfData.training_load.tsb)} sub={`Fitness ${perfData.training_load.ctl} · Fatigue ${perfData.training_load.atl}`}/>
     <Card label={`Best 20 min (${perfData.power_curve_window_days} days)`} value={best20 ? `${best20.watts} W` : '—'} sub={best20 ? `${best20.ride} · ${best20.date}` : 'No 20-minute power effort saved yet'}/>
    </section>
@@ -43,7 +45,7 @@ export default function Performance({perfData, onEditProfile}: {
     </div>
     <p data-testid="power-curve-source" style={{color:'#828d9d', fontSize:'13px', margin:0}}>
      {curveRides.with_power} of {curveRides.in_window} rides in the last {perfData.power_curve_window_days} days have saved power efforts.
-     FIT uploads are analysed on import; open a Strava ride's details to analyse it.
+     FIT uploads save efforts on import. <Link to="/performance/trends" className="training-analysis-link">Analyze Strava rides in Performance Trends</Link>.
     </p>
     {perfData.power_curve.length === 0 && <MissingData>No power best efforts saved for this period yet.</MissingData>}
     <div style={{display:'grid', gridTemplateColumns:'repeat(auto-fit, minmax(160px, 1fr))', gap:'15px', marginTop:'15px'}}>
@@ -95,7 +97,8 @@ export default function Performance({perfData, onEditProfile}: {
     {/* 2. FTP & Threshold Zones */}
     <section style={{background:'#121823', border:'1px solid #202837', borderRadius:'17px', padding:'25px'}}>
      <span className="kicker">Power Zones</span>
-     <h3 style={{margin:'4px 0 16px', fontSize:'22px'}}>2. FTP & Threshold Zones ({perfData.athlete.ftp} W)</h3>
+     <h3 style={{margin:'4px 0 16px', fontSize:'22px'}}>2. FTP & Threshold Zones{profileConfirmed && ` (${perfData.athlete.ftp} W)`}</h3>
+     {!profileConfirmed && <MissingData>Confirm your FTP in Profile to see power zones.</MissingData>}
      <div style={{display:'flex', flexDirection:'column', gap:'10px'}}>
       {perfData.power_zones.map(z => (
        <div key={z.zone} style={{display:'flex', justifyContent:'space-between', alignItems:'center', background:'#171e2c', padding:'10px 14px', borderRadius:'10px', border:'1px solid #252e3e'}}>
@@ -116,7 +119,7 @@ export default function Performance({perfData, onEditProfile}: {
       <h3 style={{margin:'4px 0 8px', fontSize:'22px'}}>3. W/kg (Watts per Kilogram)</h3>
       <p style={{color:'#828d9d', fontSize:'14px'}}>Power-to-weight ratio determines climbing performance and race category benchmark.</p>
       <div style={{background:'#171e2c', padding:'20px', borderRadius:'14px', border:'1px solid #252e3e', textAlign:'center', margin:'20px 0'}}>
-       {perfData.w_kg === null ? <MissingData>Add your weight in Profile to see power-to-weight.</MissingData> : <>
+       {perfData.w_kg === null ? <MissingData>{!profileConfirmed ? 'Confirm your FTP and weight in Profile to see power-to-weight.' : 'Add your weight in Profile to see power-to-weight.'}</MissingData> : <>
         <strong style={{fontSize:'38px', color:'#9cff78', display:'block'}}>{perfData.w_kg} W/kg</strong>
         <span style={{color:'#828d9d', fontSize:'13px'}}>{perfData.athlete.ftp} W ÷ {perfData.athlete.weight_kg} kg</span>
        </>}

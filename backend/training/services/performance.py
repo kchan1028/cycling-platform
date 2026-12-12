@@ -21,11 +21,13 @@ CURVE_DURATIONS = (
 CURVE_WINDOW_DAYS = 90
 
 
-def _power_best(efforts, seconds, metric='power'):
+def _power_best(efforts, seconds, metric='power', *, allow_zero=False):
     power = efforts.get(metric)
     entry = power.get(str(seconds)) if isinstance(power, dict) else None
     value = entry.get('value') if isinstance(entry, dict) else None
-    return value if type(value) in (int, float) and value > 0 else None
+    if type(value) not in (int, float) or not isfinite(value) or value < 0:
+        return None
+    return value if allow_zero or value > 0 else None
 
 
 def _legacy_best(power_bests, seconds):
@@ -79,12 +81,12 @@ def power_profile(athlete, now):
             durability_rides += 1
             for kilojoules in DURABILITY_KJ:
                 for seconds in DURABILITY_DURATIONS:
-                    watts = _power_best(after_kj, seconds, str(kilojoules))
+                    watts = _power_best(after_kj, seconds, str(kilojoules), allow_zero=True)
                     key = (kilojoules, seconds)
                     if watts is not None and (key not in after_best or watts > after_best[key][0]):
                         after_best[key] = (watts, name, started)
 
-    weight = athlete.weight_kg if athlete.weight_kg and athlete.weight_kg > 0 else None
+    weight = athlete.weight_kg if athlete.performance_data_confirmed and athlete.weight_kg > 0 else None
     zone = athlete_zone(athlete)
     return {
         'curve': [_point(s, label, kind, recent_best[s], weight, zone)

@@ -187,7 +187,7 @@ export default function Lab({perfData}: {perfData: Performance | null}) {
       tagBg: 'rgba(156,255,120,0.15)',
       tagColor: '#9cff78',
       content: !perfData ? noData : perfData.power_curve.length === 0
-       ? <MissingData>No power best efforts saved in the last {perfData.power_curve_window_days} days. Upload a FIT file or open a Strava ride's details to analyse it.</MissingData>
+       ? <MissingData>No power best efforts saved in the last {perfData.power_curve_window_days} days. Upload a FIT file or analyze Strava rides in Performance Trends.</MissingData>
        : (
        <div style={{display:'flex', flexDirection:'column', gap:'8px'}}>
         <div style={{display:'grid', gridTemplateColumns:`repeat(${perfData.power_curve.length}, 1fr)`, gap:'6px', textAlign:'center'}}>
@@ -206,7 +206,7 @@ export default function Lab({perfData}: {perfData: Performance | null}) {
       id: 'durability',
       cat: 'endurance',
       question: 'Durability',
-      sub: 'What happens to numbers after 1,500–3,000+ kJ?',
+      sub: 'How well does your power hold up after 1,000–3,000 kJ?',
       tag: '🔋 Durability',
       tagBg: 'rgba(142,203,255,0.15)',
       tagColor: '#8ecbff',
@@ -337,7 +337,7 @@ export default function Lab({perfData}: {perfData: Performance | null}) {
       tag: '⚖️ Body Comp',
       tagBg: 'rgba(156,255,120,0.15)',
       tagColor: '#9cff78',
-      content: !perfData ? noData : !perfData.athlete.weight_kg ? <MissingData>Add your weight in Profile to see power-to-weight.</MissingData> : (
+      content: !perfData ? noData : perfData.w_kg === null ? <MissingData>{perfData.athlete.weight_kg ? 'Confirm your FTP and weight in Profile to see power-to-weight.' : 'Add your weight in Profile to see power-to-weight.'}</MissingData> : (
        <div>
         <div style={{display:'flex', justifyContent:'space-between', background:'#121823', padding:'10px', borderRadius:'8px', border:'1px solid #202837'}}>
          <span style={{fontSize:'12px', color:'#828d9d'}}>Power-to-Weight Ratio:</span>

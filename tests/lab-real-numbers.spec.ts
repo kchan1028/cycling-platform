@@ -1,6 +1,7 @@
 // @covers frontend/src/pages/Performance.tsx
 // @covers frontend/src/pages/Lab.tsx
 // @covers frontend/src/components/MissingData.tsx
+// @covers frontend/src/components/DurabilityTable.tsx
 // @covers frontend/src/types/types.ts
 import {expect, test, type Page} from '@playwright/test';
 import {spawn, type ChildProcess} from 'node:child_process';
@@ -165,7 +166,7 @@ test('shows saved efforts on Performance and Lab instead of estimated watts @smo
  await expect(page.locator('article.card').filter({hasText: 'Power-to-Weight'}).locator('strong')).toHaveText('3.89 W/kg');
 
  await expect(page.getByTestId('power-curve-source')).toHaveText(
-  '2 of 5 rides in the last 90 days have saved power efforts. FIT uploads are analysed on import; open a Strava ride\'s details to analyse it.',
+  '2 of 5 rides in the last 90 days have saved power efforts. FIT uploads save efforts on import. Analyze Strava rides in Performance Trends.',
  );
  await expect(page.getByText('5s — Sprint')).toBeVisible();
  await expect(page.getByText('912 W', {exact: true})).toBeVisible();
@@ -251,13 +252,13 @@ test('names the missing ride data instead of filling in numbers @smoke', async (
  await expect(best20.locator('strong')).toHaveText('—');
  await expect(best20.locator('small')).toHaveText('No 20-minute power effort saved yet');
  await expect(page.getByTestId('power-curve-source')).toHaveText(
-  '0 of 0 rides in the last 90 days have saved power efforts. FIT uploads are analysed on import; open a Strava ride\'s details to analyse it.',
+  '0 of 0 rides in the last 90 days have saved power efforts. FIT uploads save efforts on import. Analyze Strava rides in Performance Trends.',
  );
  await expect(page.locator('.missing-data')).toContainText([
   'No power best efforts saved for this period yet.',
   'Add your weight in Profile to see power-to-weight.',
   'Needs rides with both normalized power and heart rate.',
-  'No rides in the last 90 days have durability data yet. Upload a FIT file or open a Strava ride\'s details to analyse it.',
+  'No rides in the last 90 days have durability data yet. Upload a FIT file or analyze Strava rides in Performance Trends.',
   'No rides with cadence recorded.',
  ]);
  await expect(page.getByRole('heading', {name: 'Peak Performances'})).toHaveCount(0);
@@ -273,7 +274,7 @@ test('names the missing ride data instead of filling in numbers @smoke', async (
  await page.goto(baseURL + '/lab');
  await expect(page.getByRole('heading', {name: 'Performance Lab'})).toBeVisible();
  await expect(labCard(page, 'Power-duration curve')).toContainText(
-  'No power best efforts saved in the last 90 days. Upload a FIT file or open a Strava ride\'s details to analyse it.',
+  'No power best efforts saved in the last 90 days. Upload a FIT file or analyze Strava rides in Performance Trends.',
  );
  await expect(labCard(page, 'Power/HR relationship')).toContainText('Needs rides with both normalized power and heart rate.');
  await expect(labCard(page, 'Body composition')).toContainText('Add your weight in Profile to see power-to-weight.');

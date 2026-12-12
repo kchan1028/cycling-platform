@@ -21,7 +21,7 @@ class PerformanceMetricsTests(TestCase):
     def setUp(self):
         user = get_user_model().objects.create_user('perf-rider')
         self.athlete = Athlete.objects.create(user=user, name='Rider', ftp=300, weight_kg=75,
-                                              health_data_consent_at=timezone.now())
+                                              health_data_consent_at=timezone.now(), performance_data_confirmed=True)
         self.client.force_login(user)
         self.now = timezone.now()
 
@@ -136,3 +136,17 @@ class PerformanceMetricsTests(TestCase):
         self.assertEqual(data['power_curve'][0]['date'], local_day.isoformat())
         longest = {peak['title']: peak for peak in data['peak_performances']}['Longest Ride']
         self.assertEqual(longest['detail'], local_day.strftime('%b %d, %Y'))
+
+    def test_default_profile_does_not_supply_power_to_weight_or_zones(self):
+        Athlete.objects.filter(pk=self.athlete.pk).update(performance_data_confirmed=False)
+        self.ride(2, 'Measured', best_efforts=efforts(s300=320))
+        data = self.metrics()
+        self.assertIsNone(data['w_kg'])
+        self.assertEqual(data['power_zones'], [])
+        self.assertEqual(data['power_curve'][0]['watts'], 320)
+        self.assertIsNone(data['power_curve'][0]['w_kg'])
+
+    def test_recorded_coasting_after_the_work_threshold_is_zero_watts(self):
+        self.ride(1, 'Long ride', best_efforts=efforts(s300=300, after_kj={'1000': {300: 0}}))
+        effort = self.metrics()['durability']['levels'][0]['efforts'][0]
+        self.assertEqual((effort['watts'], effort['retention_pct']), (0, 0))
