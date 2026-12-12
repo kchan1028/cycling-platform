@@ -42,6 +42,7 @@ type Controls = {
  publishes: Posted[];
  rosterUrls: string[];
  holdPublish: Promise<void> | null;
+ holdPreview: Promise<void> | null;
 };
 
 let devServer: ChildProcess | undefined;
@@ -145,7 +146,7 @@ function athleteRow(id: number, name: string, extra: Record<string, unknown> = {
 
 function controls(athletes: Controls['athletes'], templates: Controls['templates']): Controls {
  return {
-  athletes, templates, previewQueue: [], publishQueue: [], previews: [], publishes: [], rosterUrls: [], holdPublish: null,
+  athletes, templates, previewQueue: [], publishQueue: [], previews: [], publishes: [], rosterUrls: [], holdPublish: null, holdPreview: null,
  };
 }
 
@@ -161,6 +162,7 @@ async function openCoaching(page: Page, state: Controls) {
   }
   if (url.includes('/coach/plan-assignments/preview/') && method === 'POST') {
    state.previews.push(posted(route));
+   if (state.holdPreview) await state.holdPreview;
    const answer = take(state.previewQueue, 'No preview was staged for this test.');
    await route.fulfill({status: answer.status, contentType: 'application/json', body: JSON.stringify(answer.body)});
    return;
@@ -182,6 +184,13 @@ async function openCoaching(page: Page, state: Controls) {
     }]
     : state.athletes.map(person => ({athlete: {id: person.id, name: person.name}, sessions: [], totals: zero}));
    await route.fulfill({status: 200, contentType: 'application/json', body: JSON.stringify({week_start: WEEK, week_end: '2026-12-13', athletes})});
+   return;
+  }
+  if (method === 'DELETE' && /\/coach\/athletes\/\d+\/?$/.test(new URL(url).pathname)) {
+   const id = Number(new URL(url).pathname.match(/\/(\d+)\/?$/)?.[1]);
+   const index = state.athletes.findIndex(person => person.id === id);
+   if (index >= 0) state.athletes.splice(index, 1);
+   await route.fulfill({status: 204, body: ''});
    return;
   }
   const body = url.includes('/coach/athletes/') ? state.athletes
@@ -478,4 +487,100 @@ test('names the athlete and a session left on Wahoo', async ({page}) => {
  expect(state.publishes.map(call => call.body)).toEqual([{
   group_key: 'base', week_start: WEEK, athlete_ids: [11], preview_token: 'tok-1', replace_edited_ids: [],
  }]);
+});
+
+test('drops a removed athlete and the preview that included them @smoke', async ({page}) => {
+ const state = controls([ann, bo], [basePlan]);
+ const edited = session(44, '2026-12-09', 'Tempo', 60, ['moved from Tue']);
+ state.previewQueue.push(
+  ok(planPreview('tok-1', [athleteRow(11, 'Ann', {keep_edited: [edited]}), athleteRow(12, 'Bo')])),
+  ok(planPreview('tok-2', [athleteRow(11, 'Ann', {keep_edited: [edited]})])),
+ );
+ const section = await openCoaching(page, state);
+ await section.getByLabel('Plan').selectOption('Base block');
+ await section.getByRole('checkbox', {name: 'Ann'}).check();
+ await section.getByRole('checkbox', {name: 'Bo'}).check();
+ await section.getByRole('button', {name: 'Preview', exact: true}).click();
+ const preview = section.getByRole('region', {name: 'Assignment preview'});
+ await preview.getByRole('checkbox', {name: /Replace Dec 9 · Tempo · 1h/}).check();
+ await expect(preview.getByRole('button', {name: 'Publish to 2 athletes'})).toBeVisible();
+
+ const managed = page.locator('section').filter({has: page.getByRole('heading', {name: 'Roster (2)'})});
+ await managed.getByRole('button', {name: 'Remove from roster'}).nth(1).click();
+
+ await expect(page.getByRole('heading', {name: 'Roster (1)'})).toBeVisible();
+ await expect(section.getByRole('checkbox', {name: 'Bo'})).toHaveCount(0);
+ await expect(section.getByRole('checkbox', {name: 'Ann'})).toBeChecked();
+ await expect(preview).toHaveCount(0);
+
+ await section.getByRole('button', {name: 'Preview', exact: true}).click();
+ await expect(preview.getByRole('button', {name: 'Publish to 1 athlete'})).toBeVisible();
+ await expect(preview.getByRole('article', {name: 'Bo'})).toHaveCount(0);
+ await expect(preview.getByRole('article', {name: 'Ann'})).toBeVisible();
+ await expect(preview.getByRole('checkbox', {name: /Replace Dec 9 · Tempo · 1h/})).not.toBeChecked();
+ expect(state.previews.map(call => call.body)).toEqual([
+  {group_key: 'base', week_start: WEEK, athlete_ids: [11, 12]},
+  {group_key: 'base', week_start: WEEK, athlete_ids: [11]},
+ ]);
+ expect(state.publishes).toHaveLength(0);
+});
+
+test('keeps the preview when an athlete who was not chosen leaves the roster', async ({page}) => {
+ const state = controls([ann, bo], [basePlan]);
+ state.previewQueue.push(ok(planPreview('tok-1', [athleteRow(11, 'Ann')])));
+ const section = await openCoaching(page, state);
+ await section.getByLabel('Plan').selectOption('Base block');
+ await section.getByRole('checkbox', {name: 'Ann'}).check();
+ await section.getByRole('button', {name: 'Preview', exact: true}).click();
+ const preview = section.getByRole('region', {name: 'Assignment preview'});
+ await expect(preview.getByRole('button', {name: 'Publish to 1 athlete'})).toBeVisible();
+
+ const managed = page.locator('section').filter({has: page.getByRole('heading', {name: 'Roster (2)'})});
+ await managed.getByRole('button', {name: 'Remove from roster'}).nth(1).click();
+
+ await expect(page.getByRole('heading', {name: 'Roster (1)'})).toBeVisible();
+ await expect(section.getByRole('checkbox', {name: 'Bo'})).toHaveCount(0);
+ await expect(section.getByRole('checkbox', {name: 'Ann'})).toBeChecked();
+ await expect(preview.getByRole('button', {name: 'Publish to 1 athlete'})).toBeVisible();
+ await expect(preview.getByRole('article', {name: 'Ann'})).toBeVisible();
+ expect(state.previews.map(call => call.body)).toEqual([{group_key: 'base', week_start: WEEK, athlete_ids: [11]}]);
+ expect(state.publishes).toHaveLength(0);
+});
+
+test('ignores a preview that answers a choice the coach has already left', async ({page}) => {
+ const state = controls([ann, bo], [basePlan]);
+ let releasePreview = () => {};
+ state.holdPreview = new Promise(resolve => { releasePreview = resolve; });
+ state.previewQueue.push(
+  ok(planPreview('tok-old', [athleteRow(11, 'Ann', {add: [session(undefined, '2026-12-08', 'Sweet spot', 45)]}), athleteRow(12, 'Bo')])),
+  ok(planPreview('tok-new', [athleteRow(11, 'Ann', {add: [session(undefined, '2026-12-11', 'VO2', 30)]})])),
+ );
+ const section = await openCoaching(page, state);
+ await section.getByLabel('Plan').selectOption('Base block');
+ await section.getByRole('checkbox', {name: 'Ann'}).check();
+ await section.getByRole('checkbox', {name: 'Bo'}).check();
+ await section.getByRole('button', {name: 'Preview', exact: true}).click();
+ await expect.poll(() => state.previews.length).toBe(1);
+
+ const managed = page.locator('section').filter({has: page.getByRole('heading', {name: 'Roster (2)'})});
+ await managed.getByRole('button', {name: 'Remove from roster'}).nth(1).click();
+ await expect(section.getByRole('checkbox', {name: 'Bo'})).toHaveCount(0);
+ await expect(section.getByRole('checkbox', {name: 'Ann'})).toBeChecked();
+
+ releasePreview();
+ state.holdPreview = null;
+ await expect(section.getByRole('button', {name: 'Preview', exact: true})).toBeEnabled();
+ const preview = section.getByRole('region', {name: 'Assignment preview'});
+ await expect(preview).toHaveCount(0);
+ await expect(section.getByText('Sweet spot')).toHaveCount(0);
+
+ await section.getByRole('button', {name: 'Preview', exact: true}).click();
+ await expect(preview.getByRole('button', {name: 'Publish to 1 athlete'})).toBeVisible();
+ await expect(preview.getByRole('list', {name: 'Sessions added'}).getByRole('listitem')).toHaveText(['Dec 11 · VO2 · 30m']);
+ await expect(preview.getByRole('article', {name: 'Bo'})).toHaveCount(0);
+ expect(state.previews.map(call => call.body)).toEqual([
+  {group_key: 'base', week_start: WEEK, athlete_ids: [11, 12]},
+  {group_key: 'base', week_start: WEEK, athlete_ids: [11]},
+ ]);
+ expect(state.publishes).toHaveLength(0);
 });
