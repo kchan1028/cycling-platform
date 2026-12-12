@@ -26,7 +26,7 @@ from training.views.device_export import export_training_plan_fit, export_workou
 from training.views.public_tools import public_fit_workout
 from training.views.challenges import challenges, leaderboard, registration
 from training.views.season_analysis import training_analysis
-from training.views.trends import compare_cycling_periods, cycling_history_extremes, performance_trends
+from training.views.trends import compare_cycling_periods, cycling_history_extremes, performance_trends, weekly_intensity_view
 from training.views.training_week import adjust_training_session, apply_suggestions, generate_training_week, training_week
 from training.views.workout_templates import (
     WorkoutTemplateGroupViewSet,
@@ -96,6 +96,7 @@ urlpatterns=[
     path('performance/trends/',performance_trends),
     path('performance/trends/compare/', compare_cycling_periods),
     path('performance/trends/extremes/', cycling_history_extremes),
+    path('performance/weekly-intensity/', weekly_intensity_view),
     path('training-week/',training_week),
     path('training-week/generate/',generate_training_week),
     path('training-week/sessions/<int:workout_id>/',adjust_training_session),
