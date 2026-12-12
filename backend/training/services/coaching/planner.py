@@ -154,6 +154,12 @@ def target_minutes(state, objective):
 
 # ---------------------------------------------------------------- layout
 
+def _tired_monday(state):
+    """Whether the week starts the day after a hard or long ride."""
+    last = state.facts['last_ride']
+    return bool(last and last['day'] == state.as_of - timedelta(days=1) and (last['rating'] == 'hard' or last['minutes'] >= 150))
+
+
 def _long_weekday(state, prefs):
     """The rider's chosen long-ride day, else the day they usually ride long."""
     chosen = prefs.get('long_day')
@@ -166,8 +172,7 @@ def layout(state, objective, prefs, target=None):
     number of days follows recent riding (+2) and what the target time allows."""
     f = state.facts
     rest_pref = set(prefs.get('rest_days') or [])
-    last = f['last_ride']
-    tired = bool(last and last['day'] == state.as_of - timedelta(days=1) and (last['rating'] == 'hard' or last['minutes'] >= 150))
+    tired = _tired_monday(state)
     if prefs.get('ride_days'):
         ride_days = sorted(set(prefs['ride_days']) - rest_pref)
     else:
@@ -587,8 +592,11 @@ def build_plan(state, prefs=None, fixed=None, fixed_hard=None, fixed_titles=None
         fits = max(1, remaining // MIN_SESSION_MINUTES)
         if len(open_days) > fits:
             gap = lambda d: min(abs(d - f) for f in fixed)
-            # The chosen long-ride day is kept first.
-            open_days = sorted(sorted(open_days, key=lambda d: (d != prefs.get('long_day'), -gap(d), d))[:fits])
+            # The chosen long-ride day is kept first (not a Monday that has to be
+            # a recovery spin after a hard Sunday).
+            keep = prefs.get('long_day')
+            keep = None if keep == 0 and _tired_monday(state) else keep
+            open_days = sorted(sorted(open_days, key=lambda d: (d != keep, -gap(d), d))[:fits])
         ride_prefs = {**prefs, 'rest_days': sorted(set(prefs.get('rest_days') or []) | set(fixed)),
                       'ride_days': open_days}
         # No further rides when the rider's own rides cover the target (or leave

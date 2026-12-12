@@ -146,6 +146,13 @@ class HoursAndLongDayTests(TestCase):
         # Short recent rides cap the long ride, not the week's time: the session stays.
         self.assertIn('threshold', {s.session_type for s in plan(build_short_longest(), focus='build', ride_days=[2, 6]).sessions})
 
+    def test_tired_monday_does_not_take_the_only_open_slot(self):
+        acts = [a for a in steady() if a.day != d(-1)] + [ride(d(-1), 180, relative_effort=220, avg_hr=168, avg_watts=250)]
+        state = build_state(acts, STALE, WEEK, {})
+        week = planner.build_plan(state, {'ride_days': [0, 3, 5], 'long_day': 0, 'hours': 2.5}, fixed={3: 60})
+        rides = {s.day.weekday(): s.session_type for s in week.sessions if s.session_type not in ('strength', 'rest')}
+        self.assertIn(5, rides, rides)
+
     def test_hours_cap_keeps_the_chosen_long_day(self):
         week = plan(focus='easy', hours=1, ride_days=[0, 2, 4], long_day=0)
         self.assertIn(0, {s.day.weekday() for s in week.sessions if s.session_type not in ('strength', 'rest')})
