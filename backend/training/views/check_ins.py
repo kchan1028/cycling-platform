@@ -63,7 +63,8 @@ def check_ins(request):
 
 @api_view(['PUT', 'DELETE'])
 def check_in_detail(request, day):
-    """Saves (replacing) or deletes the check-in for one day, today or earlier."""
+    """Saves (replacing) the check-in for today or a day in the past year, or
+    deletes the one for any day."""
     athlete = _consented(request)
     if not athlete:
         return Response({'detail': CONSENT_REQUIRED}, status=403)
@@ -71,13 +72,14 @@ def check_in_detail(request, day):
         when = date.fromisoformat(day)
     except ValueError:
         return Response({'detail': 'Use a date like 2026-12-12.'}, status=400)
+    if request.method == 'DELETE':
+        # Any stored day can be deleted, however old.
+        athlete.check_ins.filter(date=when).delete()
+        return Response(status=204)
+
     today = athlete_today(athlete)
     if not today - timedelta(days=HISTORY_DAYS) < when <= today:
         return Response({'detail': 'Check in for today or a day in the past year.'}, status=400)
-
-    if request.method == 'DELETE':
-        athlete.check_ins.filter(date=when).delete()
-        return Response(status=204)
 
     serializer = CheckInInput(data=request.data)
     serializer.is_valid(raise_exception=True)

@@ -47,6 +47,14 @@ export default function DailyCheckIn() {
   setSaving(true);
   setMessage('');
   try {
+   // The page may have stayed open past midnight: never save today's readings onto yesterday.
+   const current = await getCheckIns(7);
+   if (current.today !== today) {
+    setToday(current.today);
+    setHistory(current.check_ins);
+    setMessage(`It's now ${current.today}. Your entries are kept; check them and save again for today.`);
+    return;
+   }
    const saved = await saveCheckIn(today, {
     resting_hr: number(draft.resting_hr), hrv_ms: number(draft.hrv_ms), sleep_hours: number(draft.sleep_hours),
     soreness: number(draft.soreness), status: draft.status, note: draft.note.trim(),

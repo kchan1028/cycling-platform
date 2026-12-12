@@ -48,6 +48,10 @@ class CheckInTests(TestCase):
         self.put(self.today, resting_hr=48)
         self.assertEqual(self.client.delete(f'/api/check-ins/{self.today}/').status_code, 204)
         self.assertFalse(DailyCheckIn.objects.exists())
+        # A check-in older than the editing window can still be deleted.
+        DailyCheckIn.objects.create(athlete=self.athlete, date=self.today - timedelta(days=400), resting_hr=50)
+        self.assertEqual(self.client.delete(f'/api/check-ins/{self.today - timedelta(days=400)}/').status_code, 204)
+        self.assertFalse(DailyCheckIn.objects.exists())
 
     def test_today_is_the_riders_own_day(self):
         Athlete.objects.filter(pk=self.athlete.pk).update(timezone='Pacific/Kiritimati')  # UTC+14
