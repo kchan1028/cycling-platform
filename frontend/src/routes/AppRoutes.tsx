@@ -33,7 +33,7 @@ interface StravaStatus {connected: boolean; loading: boolean; syncing: boolean; 
 // Props are grouped by the hook they came from (see App.tsx) rather than
 // flattened, so it's clear at a glance which slice of state each page needs.
 export default function AppRoutes({
- data, setData, api, activities,
+ data, setData, api, activities, activitiesStatus,
  loadDashboard, loadPerformance, loadWorkouts,
  perfData, performanceError, workouts, setWorkouts,
  strava, stravaHistory, onConnectStrava, onSyncStrava, onDisconnectStrava,
@@ -43,6 +43,7 @@ export default function AppRoutes({
  setData: React.Dispatch<React.SetStateAction<Dashboard>>;
  api: string;
  activities: Ride[];
+ activitiesStatus: 'loading' | 'ready' | 'error';
  loadDashboard: () => void;
  loadPerformance: () => void;
  loadWorkouts: () => void;
@@ -101,7 +102,7 @@ export default function AppRoutes({
    <Route path="/today" element={
     <Today
      athlete={athlete} state={state} recommendation={recommendation} api={api}
-     activities={activities} strava={strava} announcements={data.announcements}
+     activities={activities} activitiesStatus={activitiesStatus} strava={strava} announcements={data.announcements}
      onConnectStrava={onConnectStrava} onSyncStrava={onSyncStrava} onDisconnectStrava={onDisconnectStrava}
      setWorkouts={setWorkouts} setCalendarDate={setCalendarDate} setDeviceSyncStatus={setDeviceSyncStatus}
      loadDashboard={loadDashboard}

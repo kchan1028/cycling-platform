@@ -7,6 +7,7 @@ export function useDashboard(fallback: Dashboard) {
  const [data, setData] = useState<Dashboard>(fallback);
  const [api, setApi] = useState('Connecting…');
  const [activities, setActivities] = useState<Ride[]>([]);
+ const [activitiesStatus, setActivitiesStatus] = useState<'loading' | 'ready' | 'error'>('loading');
 
  const loadDashboard = () => {
   getDashboard()
@@ -18,14 +19,21 @@ export function useDashboard(fallback: Dashboard) {
    })
    .catch(() => setApi('Demo data'));
 
+  setActivitiesStatus('loading');
   getActivities()
-   .then(setActivities)
-   .catch(() => setActivities([]));
+   .then(rides => {
+    setActivities(rides);
+    setActivitiesStatus('ready');
+   })
+   .catch(() => {
+    setActivities([]);
+    setActivitiesStatus('error');
+   });
  };
 
  useEffect(() => {
   loadDashboard();
  }, []);
 
- return {data, setData, api, activities, loadDashboard};
+ return {data, setData, api, activities, activitiesStatus, loadDashboard};
 }
