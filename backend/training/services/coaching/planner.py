@@ -89,12 +89,22 @@ def choose_objective(state, focus=None):
 
 def _objective_from_data(state):
     a, f = state.assessments, state.facts
+    spell = f.get('illness')
+    if spell and spell['current']:
+        # Sick or injured comes before everything, race weeks included.
+        return 'recovery', (f"You marked yourself {spell['status']} on {spell['last'].isoformat()}, so the plan is paused: "
+                            "easy riding only, if you ride at all. Rebuild the week once you're well.")
     if not f['avg8_hours']:
         return 'aerobic_base', 'There are no rides in the last 8 weeks, so the week starts with easy aerobic riding.'
     if f['last7_hours'] >= 1.5 * f['avg8_hours'] and f['last7_hard_days'] >= 2:
         return 'recovery', (f"Last week ({fmt_hours(f['last7_hours'])}) was "
                             f"{pct_change(f['last7_hours'], f['avg8_hours']):+.0%} above your 8-week average with "
                             f"{f['last7_hard_days']} hard days; this week absorbs it.")
+    if spell:
+        # A graded return: about last week's (reduced) volume before intensity comes back.
+        days = f"{spell['days']} day{'s' if spell['days'] != 1 else ''}"
+        return 'rebuild_consistency', (f"Back after {days} {spell['status']}: this week eases back in at about last "
+                                       "week's volume before adding intensity.")
     # Race week comes after absorbing a spike: recovery first, even before a race.
     if f['race_in_days'] is not None and 0 <= f['race_in_days'] <= 13:
         state.season_block = season.block_for(f['race_in_days'])   # the taper chose this week

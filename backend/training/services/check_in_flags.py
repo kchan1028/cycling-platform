@@ -18,6 +18,7 @@ HRV_DROP = 0.15               # fraction below usual
 SHORT_SLEEP_HOURS = 6
 HIGH_SORENESS = 4
 ILLNESS_DAYS = 2              # a sick or injured check-in this recent is flagged
+RETURN_DAYS = 14              # a graded return follows a spell that ended this recently
 
 
 def _values(rows, field):
@@ -65,3 +66,24 @@ def check_in_flags(athlete, today):
     if _sustained(recent, 'soreness', lambda value: value >= HIGH_SORENESS):
         flags.append({'kind': 'soreness', 'message': f"Soreness {HIGH_SORENESS} or higher on the last {SUSTAINED} check-ins."})
     return flags
+
+
+def illness(athlete, today):
+    """The rider's latest sick or injured spell, or None: {'status', 'first', 'last',
+    'days', 'current'}. It is current while the latest check-in, from the last
+    ILLNESS_DAYS, says sick or injured; an ended spell counts for RETURN_DAYS."""
+    rows = list(athlete.check_ins.filter(date__gt=today - timedelta(days=RETURN_DAYS + BASELINE_DAYS[1]), date__lte=today)
+                .order_by('-date').values_list('date', 'status'))
+    start = next((index for index, (_, status) in enumerate(rows) if status != 'well'), None)
+    if start is None:
+        return None
+    last, status = rows[start]
+    first = last
+    for day, other in rows[start + 1:]:
+        if other == 'well':
+            break
+        first = day
+    current = start == 0 and last > today - timedelta(days=ILLNESS_DAYS)
+    if not current and last <= today - timedelta(days=RETURN_DAYS):
+        return None
+    return {'status': status, 'first': first, 'last': last, 'days': (last - first).days + 1, 'current': current}

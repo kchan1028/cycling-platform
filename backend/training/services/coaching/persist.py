@@ -11,6 +11,8 @@ from django.utils import timezone
 
 from training.models import Activity, Athlete, TrainingWeek, Workout
 from training.services import garmin
+from training.services.challenges import athlete_today
+from training.services.check_in_flags import illness
 from training.services.workout_structure import NO_DEVICE_WORKOUT_TYPES, summary as structure_summary
 
 from . import GENERATOR_VERSION
@@ -74,7 +76,9 @@ def zones_for(athlete):
 
 def athlete_state(athlete, week_start):
     activities = activities_for(athlete, week_start - timedelta(weeks=8), week_start)
-    return build_state(activities, zones_for(athlete), week_start, {'a_race_date': athlete.a_race_date})
+    # A sick or injured spell from the rider's check-ins pauses the plan, then eases them back in.
+    spell = illness(athlete, athlete_today(athlete)) if athlete.has_health_consent else None
+    return build_state(activities, zones_for(athlete), week_start, {'a_race_date': athlete.a_race_date, 'illness': spell})
 
 
 # Inputs that describe only the week they were given for. A week not yet

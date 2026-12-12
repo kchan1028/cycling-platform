@@ -6,7 +6,7 @@ from unittest.mock import patch
 
 from django.utils import timezone
 
-from training.models import Activity, Workout
+from training.models import Activity, Athlete, DailyCheckIn, Workout
 from training.tests.test_weekly_plan import WEEK, WeekApiTests, d
 
 
@@ -188,3 +188,33 @@ class WeekSuggestionTests(WeekApiTests):
         Workout.objects.filter(pk=before.pk).update(completed_activity=ride, status='completed')
         later = offset
         self.assertNotIn(target.id, {x['workout_id'] for x in self.read(later)['suggestions'] if x['key'].startswith('missed:')})
+
+
+    # Sick or injured: the pause replaces every other suggestion.
+    def sick(self, offset, status='sick'):
+        Athlete.objects.filter(pk=self.athlete.pk).update(health_data_consent_at=timezone.now())
+        DailyCheckIn.objects.update_or_create(athlete=self.athlete, date=d(offset), defaults={'status': status})
+
+    def test_while_sick_every_upcoming_hard_session_is_offered_as_recovery(self):
+        self.generate()
+        hard = [w for w in self.generated() if (w.plan or {}).get('hard')]
+        self.sick(0)
+        suggestions = self.read(0)['suggestions']
+        self.assertEqual(sorted(s['workout_id'] for s in suggestions), sorted(w.id for w in hard))
+        self.assertTrue(all(s['value'] == 'recovery' and 'Hard sessions wait until you' in s['reason'] for s in suggestions))
+        response = self.apply(0, [suggestions[0]['key']]).json()
+        self.assertEqual(response['applied'], [suggestions[0]['key']])
+        self.assertEqual(Workout.objects.get(pk=suggestions[0]['workout_id']).plan['session_type'], 'recovery')
+
+    def test_once_well_again_the_pause_is_no_longer_offered_or_applied(self):
+        self.generate()
+        self.sick(0)
+        key = self.read(0)['suggestions'][0]['key']
+        self.sick(0, status='well')
+        self.assertEqual(self.apply(0, [key]).json()['skipped'], [key])
+
+    def test_without_consent_check_ins_do_not_pause_the_plan(self):
+        self.generate()
+        self.sick(0)
+        Athlete.objects.filter(pk=self.athlete.pk).update(health_data_consent_at=None)
+        self.assertEqual(self.read(0)['suggestions'], [])

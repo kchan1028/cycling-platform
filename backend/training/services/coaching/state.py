@@ -208,6 +208,8 @@ def build_state(activities, zones: Zones, week_start, profile=None) -> AthleteSt
         'strength_4w': len(strength4),
         'last_strength': max((a.day for a in strength8), default=None),
         'race_in_days': (profile['a_race_date'] - week_start).days if profile.get('a_race_date') else None,
+        # The latest sick or injured spell from check-ins (check_in_flags.illness), or None.
+        'illness': profile.get('illness'),
         'best20': bests.get('20min'),
         'best5': bests.get('5min'),
     }
