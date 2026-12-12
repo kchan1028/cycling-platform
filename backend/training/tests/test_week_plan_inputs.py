@@ -86,12 +86,11 @@ class HoursAndLongDayTests(TestCase):
             week = plan([], ride_days=[0, 1, 2, 3, 4, 5, 6], **prefs)
             self.assertEqual(len([s for s in week.sessions if s.session_type not in ('strength', 'rest')]), 7, prefs)
 
-    def test_binding_hours_drop_easy_rides_before_the_hard_session(self):
+    def test_binding_hours_keep_the_hard_session(self):
         week = plan(focus='build', ride_days=[1, 2, 4, 6], hours=3)
         rides = [s for s in week.sessions if s.session_type not in ('strength', 'rest')]
         self.assertIn('threshold', {s.session_type for s in rides})
         self.assertLessEqual(sum(s.duration_minutes for s in rides), 180)
-        self.assertLess(len(rides), 4)                  # something easy was dropped
 
     def test_a_loose_hours_limit_keeps_the_automatic_split(self):
         split = lambda **kw: [(s.day, s.duration_minutes) for s in plan([], focus='easy', ride_days=[1, 5], **kw).sessions]
@@ -99,6 +98,12 @@ class HoursAndLongDayTests(TestCase):
 
     def test_decimal_hours_keep_every_minute(self):
         self.assertEqual(plan([], hours=2.05).target_minutes, 123)
+
+    def test_hours_shorten_the_long_ride_before_dropping_a_day(self):
+        week = plan([], focus='easy', hours=2, ride_days=[1, 3, 5, 6], long_day=5)
+        rides = {s.day.weekday(): s.duration_minutes for s in week.sessions if s.session_type not in ('strength', 'rest')}
+        self.assertEqual(set(rides), {1, 3, 5, 6}, rides)
+        self.assertLessEqual(sum(rides.values()), 120)
 
     def test_hours_never_raise_the_target(self):
         self.assertEqual(plan(hours=30).target_minutes, plan().target_minutes)

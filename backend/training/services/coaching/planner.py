@@ -641,6 +641,18 @@ def build_plan(state, prefs=None, fixed=None, fixed_hard=None, fixed_titles=None
         # was generated can still run past what the rider's own rides left or
         # the hours they have. Drop the easiest generated rides (then hard ones)
         # until it fits.
+        # First, when the rider gave an hours limit, shorten the long ride if
+        # that alone fits (no shorter than the week's other rides): every chosen
+        # day stays.
+        long_day = next((d for d, r in roles.items() if r in ('long', 'long_hard')), None)
+        if cap is not None and long_day is not None and planned_total > budget:
+            others = [allocation[d][1].get('duration_min', 0) for d, r in roles.items() if r != 'rest' and d != long_day]
+            current = allocation[long_day][1]['duration_min']
+            shorter = current - (planned_total - budget)
+            if shorter >= max([MIN_SESSION_MINUTES] + others):
+                kind, params = allocation[long_day]
+                allocation = {**allocation, long_day: (kind, {**params, 'duration_min': shorter})}
+                planned_total = _generated_minutes(allocation, ctx)
         dropped = []
         while planned_total > budget:
             ride_days = [d for d, r in roles.items() if r != 'rest']
