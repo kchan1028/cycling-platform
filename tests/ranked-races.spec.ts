@@ -372,7 +372,7 @@ test('adding a race posts its rank and last day, and a span past 23 days is refu
  await expect(lastDay).toHaveAttribute('min', '2026-12-11');
  await lastDay.fill('2026-12-10');
  await dialog.getByRole('button', {name: 'Add Event'}).click();
- await expect(lastDay).toHaveJSProperty('validity.rangeUnderflow', true);
+ await expect.poll(() => lastDay.evaluate(input => (input as HTMLInputElement).validity.rangeUnderflow)).toBe(true);
  expect(calls).toHaveLength(0);
 
  await lastDay.fill('2026-12-11');
