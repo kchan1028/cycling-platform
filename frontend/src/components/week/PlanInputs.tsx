@@ -39,7 +39,9 @@ export default function PlanInputs({data, busy, onSubmit, onCancel}: {
  const longBlocked = longDay !== '' && restDays.includes(Number(longDay));
  const [ftp, setFtp] = useState(data.ftp ? String(data.ftp) : '');
  const [testAverage, setTestAverage] = useState('');
- const ftpSend = ftpChange(ftp, data.ftp);
+ // As the form opened, so a refresh while it's open can't turn an untouched field into a change.
+ const [loadedFtp] = useState(data.ftp ?? null);
+ const ftpSend = ftpChange(ftp, loadedFtp);
  const ftpInvalid = ftpSend === 'invalid';
  // The FTP field as it was before a test average was typed, restored when the
  // average is cleared again (so a half-deleted average can't leave a stray FTP).
@@ -120,7 +122,7 @@ export default function PlanInputs({data, busy, onSubmit, onCancel}: {
    </label>
 
    <label className="wk-field">Your FTP in watts (optional)
-    <input type="number" inputMode="numeric" min={1} max={2000} step={1} value={ftp} onChange={e => setFtp(e.target.value)}
+    <input type="number" inputMode="numeric" min={1} max={2000} step={1} value={ftp} onChange={e => { setFtp(e.target.value); setFtpBeforeTest(null); }}
      placeholder={data.strava_ftp ? `Strava: ${data.strava_ftp} W` : data.profile_ftp ? `Profile: ${data.profile_ftp} W` : 'Not set'}
      aria-invalid={ftpInvalid}/>
     {ftpInvalid
