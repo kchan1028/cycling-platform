@@ -392,6 +392,15 @@ class RaceDateApiTests(TestCase):
         earlier = self.client.get('/api/training-week/', {'start': WEEK.isoformat()}).json()['preferences']
         self.assertEqual((earlier['rest_days'], earlier['focus']), ([2], 'build'))
 
+    def test_an_older_week_never_supplies_a_standing_choice(self):
+        self.client.post('/api/training-week/generate/', {'start': WEEK.isoformat(), 'preferences': {
+            'long_day': 6, 'focus': 'build'}}, content_type='application/json')
+        # Legacy profile copied from a plan_week week that had no long-ride day.
+        Athlete.objects.filter(pk=self.athlete.pk).update(plan_preferences={'rest_days': [1]})
+        earlier = self.client.get('/api/training-week/', {'start': WEEK.isoformat()}).json()['preferences']
+        self.assertNotIn('long_day', earlier)
+        self.assertEqual((earlier['rest_days'], earlier['focus']), ([1], 'build'))
+
     def test_partial_inputs_keep_the_other_standing_choices(self):
         from training.services.coaching.persist import generate
         self.athlete.plan_preferences = {'long_day': 2, 'strength_per_week': 2}

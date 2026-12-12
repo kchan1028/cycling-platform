@@ -87,7 +87,9 @@ STANDING = ('ride_days', 'rest_days', 'long_day', 'strength_per_week')
 def week_preferences(athlete, week):
     """A week's own inputs (or ONE_WEEK) with the rider's current standing choices."""
     own = (week.analysis or {}).get('preferences') if week else None
-    return {**(own or ONE_WEEK), **athlete.plan_preferences}
+    # Standing choices come only from the profile, never from an older week.
+    one_week = {key: value for key, value in (own or ONE_WEEK).items() if key not in STANDING}
+    return {**one_week, **athlete.plan_preferences}
 
 
 def standing_choices(prefs):
