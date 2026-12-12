@@ -41,10 +41,19 @@ export default function PlanInputs({data, busy, onSubmit, onCancel}: {
  const [testAverage, setTestAverage] = useState('');
  const ftpSend = ftpChange(ftp, data.ftp);
  const ftpInvalid = ftpSend === 'invalid';
+ // The FTP field as it was before a test average was typed, restored when the
+ // average is cleared again (so a half-deleted average can't leave a stray FTP).
+ const [ftpBeforeTest, setFtpBeforeTest] = useState<string | null>(null);
  const fillFromTest = (text: string) => {
   setTestAverage(text);
+  if (text.trim() === '') {
+   if (ftpBeforeTest !== null) setFtp(ftpBeforeTest);
+   setFtpBeforeTest(null);
+   return;
+  }
+  if (ftpBeforeTest === null) setFtpBeforeTest(ftp);
   const average = Number(text);
-  if (text.trim() !== '' && average > 0) setFtp(String(ftpFromTest(average)));
+  if (average > 0) setFtp(String(ftpFromTest(average)));
  };
  // Riding days chosen earlier (not shown here) that are all blocked now: say
  // the plan will pick from the days left rather than change them silently.
