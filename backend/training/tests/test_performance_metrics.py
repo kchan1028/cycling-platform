@@ -112,3 +112,8 @@ class PerformanceMetricsTests(TestCase):
 
     def test_no_durability_data(self):
         self.assertEqual(self.metrics()['durability'], {'rides_analysed': 0, 'levels': []})
+
+    def test_power_to_weight_is_missing_without_a_saved_weight(self):
+        self.assertEqual(self.metrics()['w_kg'], 4.0)
+        Athlete.objects.filter(pk=self.athlete.pk).update(weight_kg=0)
+        self.assertIsNone(self.metrics()['w_kg'])

@@ -26,6 +26,7 @@ from training.serializers.events import EventSerializer
 from training.services import garmin as garmin_service
 from training.services import wahoo as wahoo_service
 from training.services.best_efforts import (
+    DURABILITY_DENIED,
     DENIED, NO_DURABILITY, UNAVAILABLE, has_efforts, lacks_durability, merge_efforts, strava_efforts,
 )
 from training.services.coaching.types import RIDE_SPORTS
@@ -144,11 +145,12 @@ class ActivityViewSet(OwnedViewSet):
             efforts = strava_efforts(streams)
         except StravaStreamError as exc:
             if previous is not None and exc.denied:
-                return Response(_effort_result(previous))  # kept, and retried after reconnecting
-            if previous is not None and not exc.unavailable:
+                # Kept, and left out of the queue until the rider reconnects Strava.
+                efforts = {**previous, DURABILITY_DENIED: True}
+            elif previous is not None and not exc.unavailable:
                 # Kept and retried later; the status (such as a rate limit) tells the caller to stop.
                 return Response({'detail': str(exc)}, status=exc.status_code)
-            if previous is not None:
+            elif previous is not None:
                 efforts = {}
             elif exc.unavailable:
                 efforts = UNAVAILABLE
@@ -159,8 +161,9 @@ class ActivityViewSet(OwnedViewSet):
         except ValueError:
             # A ride without a usable time stream cannot produce continuous efforts.
             efforts = {}
-        analysed = efforts if isinstance(efforts, dict) and efforts.get('power') else None
-        if previous is not None:
+        denied = efforts == DENIED or bool(efforts.get(DURABILITY_DENIED))
+        analysed = efforts if efforts.get('power') and not denied else None
+        if previous is not None and not denied:
             # Add the new analysis to the saved records, or, when the ride's samples are gone or
             # have no power, mark it so it isn't queued again. Saved records are never dropped.
             efforts = merge_efforts(previous, efforts) if efforts.get('power') else {**previous, NO_DURABILITY: True}
@@ -171,7 +174,7 @@ class ActivityViewSet(OwnedViewSet):
                 raise NotFound('This ride has been removed.')
             if not athlete.has_health_consent:
                 return Response({'detail': 'Training data consent is required to save best efforts.'}, status=403)
-            if efforts == DENIED and athlete.strava_refresh_token != grant:
+            if denied and athlete.strava_refresh_token != grant:
                 # Strava was reconnected during the request; the new grant may share this ride.
                 return Response(_effort_result(efforts))
             match = athlete.activities.filter(pk=ride.pk, source='strava', strava_id=ride.strava_id)
@@ -483,6 +486,9 @@ def strava_callback(request):
                                     'strava_token_expires_at'])
         # The new grant may share rides Strava refused before, so queue them again.
         athlete.activities.filter(best_efforts=DENIED).update(best_efforts=None)
+        for ride in athlete.activities.filter(best_efforts__has_key=DURABILITY_DENIED):
+            ride.best_efforts.pop(DURABILITY_DENIED, None)
+            ride.save(update_fields=['best_efforts'])
 
         # Trigger initial sync
         sync_result = sync_athlete_activities(athlete)
@@ -570,7 +576,7 @@ def performance_metrics(request):
     today_date = django_timezone.now().date()
     pmc = compute_pmc_for_athlete(athlete, end_date=today_date)
 
-    w_kg = round(athlete.ftp / athlete.weight_kg, 2) if athlete.weight_kg > 0 else 0
+    w_kg = round(athlete.ftp / athlete.weight_kg, 2) if athlete.weight_kg and athlete.weight_kg > 0 else None
     ftp = athlete.ftp
 
     power_zones = [

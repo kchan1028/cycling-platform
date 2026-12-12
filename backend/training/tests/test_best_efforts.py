@@ -108,13 +108,11 @@ class BestEffortApiTests(TestCase):
         self.assertEqual((efforts['analyzed'], efforts['next_ride_ids']), (1, [self.ride.pk]))
         self.assertEqual(efforts['records']['power']['5']['value'], 640)  # still counts while queued
 
-        for failure, status in ((StravaStreamError('No access', 422, denied=True), 200),
-                                (StravaStreamError('Rate limited', 429), 429)):
-            with self.subTest(failure=str(failure)):
-                streams.side_effect = failure
-                self.assertEqual(self.client.post(self.url).status_code, status)
-                self.assertEqual(self.saved(), self.OLD_EFFORTS)
-                self.assertEqual(self.compare()['first']['efforts']['next_ride_ids'], [self.ride.pk])
+        # A rate limit keeps the records and the ride stays queued.
+        streams.side_effect = StravaStreamError('Rate limited', 429)
+        self.assertEqual(self.client.post(self.url).status_code, 429)
+        self.assertEqual(self.saved(), self.OLD_EFFORTS)
+        self.assertEqual(self.compare()['first']['efforts']['next_ride_ids'], [self.ride.pk])
 
         # A shorter, watts-only response keeps the longer and cadence records and adds durability.
         streams.side_effect = None
@@ -126,6 +124,24 @@ class BestEffortApiTests(TestCase):
         self.assertEqual(saved['cadence'], self.OLD_EFFORTS['cadence'])
         self.assertEqual(saved['after_kj'], {})
         self.assertEqual(self.compare()['first']['efforts']['next_ride_ids'], [])
+
+    @override_settings(STRAVA_CLIENT_ID='test', STRAVA_CLIENT_SECRET='test')
+    @patch('training.views.sync_athlete_activities', return_value={'status': 'success'})
+    @patch('training.views.exchange_code_for_token', return_value={
+        'athlete_id': 123, 'access_token': 'new', 'refresh_token': 'refresh', 'expires_at': 1900000000})
+    @patch('training.views.get_activity_streams', side_effect=StravaStreamError('No access', 422, denied=True))
+    def test_a_refused_durability_backfill_leaves_the_queue_until_strava_is_reconnected(self, streams, exchange, sync):
+        Activity.objects.filter(pk=self.ride.pk).update(best_efforts=self.OLD_EFFORTS)
+        self.assertEqual(self.client.post(self.url).json(), {'has_efforts': True, 'unavailable': False, 'denied': False})
+        self.assertEqual({k: v for k, v in self.saved().items() if k != 'after_kj_denied'}, self.OLD_EFFORTS)
+        efforts = self.compare()['first']['efforts']
+        self.assertEqual((efforts['analyzed'], efforts['next_ride_ids']), (1, []))
+        self.assertEqual(efforts['records']['power']['5']['value'], 640)
+
+        state = parse_qs(urlparse(self.client.get('/api/strava/connect/').json()['auth_url']).query)['state'][0]
+        self.assertEqual(self.client.get('/api/strava/callback/', {'state': state, 'code': 'ok'}).status_code, 302)
+        self.assertEqual(self.saved(), self.OLD_EFFORTS)
+        self.assertEqual(self.compare()['first']['efforts']['next_ride_ids'], [self.ride.pk])
 
     @patch('training.views.get_activity_streams')
     def test_rides_that_can_never_gain_durability_leave_the_queue_with_their_records(self, streams):

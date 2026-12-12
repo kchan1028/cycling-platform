@@ -48,7 +48,7 @@ const filledPerformance = {
 
 const emptyPerformance = {
  athlete: {...dashboard.athlete, weight_kg: 0},
- w_kg: 0,
+ w_kg: null,
  power_curve_window_days: 90,
  power_curve_rides: {in_window: 0, with_power: 0},
  power_curve: [],
@@ -158,6 +158,10 @@ test('shows saved efforts on Performance and Lab instead of estimated watts @smo
  const best20 = page.locator('article.card').filter({hasText: 'Best 20 min (90 days)'});
  await expect(best20.locator('strong')).toHaveText('305 W');
  await expect(best20.locator('small')).toHaveText('Long ride · 2026-11-08');
+ const powerToWeight = page.locator('article.card').filter({hasText: 'Power-to-Weight'});
+ await expect(powerToWeight.locator('strong')).toHaveText('—');
+ await expect(powerToWeight.locator('small')).toHaveText('Add your weight in Profile');
+ await expect(page.getByText('0 W/kg')).toHaveCount(0);
  const form = page.locator('article.card').filter({hasText: 'Form (TSB)'});
  await expect(form.locator('strong')).toHaveText('+4');
  await expect(form.locator('small')).toHaveText('Fitness 42 · Fatigue 55');
@@ -255,6 +259,7 @@ test('names the missing ride data instead of filling in numbers @smoke', async (
  );
  await expect(page.locator('.missing-data')).toContainText([
   'No power best efforts saved for this period yet.',
+  'Add your weight in Profile to see power-to-weight.',
   'Needs rides with both normalized power and heart rate.',
   'No rides in the last 90 days have durability data yet. Upload a FIT file or open a Strava ride\'s details to analyse it.',
   'No rides with cadence recorded.',

@@ -22,8 +22,8 @@ export default function Performance({perfData, onEditProfile}: {
    </header>
 
    <section className="stats" style={{margin:'25px 0'}}>
-    <Card label="FTP / Threshold" value={`${perfData.athlete.ftp} W`} sub={`Watts @ ${perfData.athlete.weight_kg} kg`}/>
-    <Card label="Power-to-Weight" value={`${perfData.w_kg} W/kg`} sub="FTP relative to body weight"/>
+    <Card label="FTP / Threshold" value={`${perfData.athlete.ftp} W`} sub={perfData.athlete.weight_kg ? `Watts @ ${perfData.athlete.weight_kg} kg` : 'No weight saved in Profile'}/>
+    <Card label="Power-to-Weight" value={perfData.w_kg === null ? '—' : `${perfData.w_kg} W/kg`} sub={perfData.w_kg === null ? 'Add your weight in Profile' : 'FTP relative to body weight'}/>
     <Card label="Form (TSB)" value={signed(perfData.training_load.tsb)} sub={`Fitness ${perfData.training_load.ctl} · Fatigue ${perfData.training_load.atl}`}/>
     <Card label={`Best 20 min (${perfData.power_curve_window_days} days)`} value={best20 ? `${best20.watts} W` : '—'} sub={best20 ? `${best20.ride} · ${best20.date}` : 'No 20-minute power effort saved yet'}/>
    </section>
@@ -116,8 +116,10 @@ export default function Performance({perfData, onEditProfile}: {
       <h3 style={{margin:'4px 0 8px', fontSize:'22px'}}>3. W/kg (Watts per Kilogram)</h3>
       <p style={{color:'#828d9d', fontSize:'14px'}}>Power-to-weight ratio determines climbing performance and race category benchmark.</p>
       <div style={{background:'#171e2c', padding:'20px', borderRadius:'14px', border:'1px solid #252e3e', textAlign:'center', margin:'20px 0'}}>
-       <strong style={{fontSize:'38px', color:'#9cff78', display:'block'}}>{perfData.w_kg} W/kg</strong>
-       <span style={{color:'#828d9d', fontSize:'13px'}}>{perfData.athlete.ftp} W ÷ {perfData.athlete.weight_kg} kg</span>
+       {perfData.w_kg === null ? <MissingData>Add your weight in Profile to see power-to-weight.</MissingData> : <>
+        <strong style={{fontSize:'38px', color:'#9cff78', display:'block'}}>{perfData.w_kg} W/kg</strong>
+        <span style={{color:'#828d9d', fontSize:'13px'}}>{perfData.athlete.ftp} W ÷ {perfData.athlete.weight_kg} kg</span>
+       </>}
       </div>
      </div>
      <div style={{background:'#171e2c', padding:'12px 16px', borderRadius:'10px', border:'1px solid #252e3e', display:'flex', justifyContent:'space-between', alignItems:'center'}}>

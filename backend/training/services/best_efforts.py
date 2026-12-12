@@ -18,18 +18,22 @@ DURABILITY_DURATIONS = (300, 1200, 3600)
 # Set on efforts saved before durability when a new analysis can never add it
 # (the ride's samples are gone or have no power), so it isn't queued again.
 NO_DURABILITY = 'after_kj_unavailable'
+# Set on efforts saved before durability when Strava refused the new analysis.
+# Cleared when the rider reconnects Strava, so the ride is queued again.
+DURABILITY_DENIED = 'after_kj_denied'
 
 
 def lacks_durability(cached):
     """Power efforts saved before durability ('after_kj') was calculated."""
     return (isinstance(cached, dict) and bool(cached.get('power'))
-            and 'after_kj' not in cached and not cached.get(NO_DURABILITY))
+            and 'after_kj' not in cached and not cached.get(NO_DURABILITY)
+            and not cached.get(DURABILITY_DENIED))
 
 
 def merge_efforts(previous, new):
     """Adds a new analysis to efforts saved earlier, keeping the better record for
     every metric and duration, so a shorter response never loses a saved record."""
-    merged = {key: value for key, value in previous.items() if key != NO_DURABILITY}
+    merged = {key: value for key, value in previous.items() if key not in (NO_DURABILITY, DURABILITY_DENIED)}
     for metric in METRICS:
         winners = dict(previous.get(metric) or {})
         for duration, effort in (new.get(metric) or {}).items():

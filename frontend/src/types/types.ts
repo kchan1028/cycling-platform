@@ -208,7 +208,7 @@ export interface Durability {
 }
 export interface Performance {
  athlete: Athlete;
- w_kg: number;
+ w_kg: number | null;
  progression: Progression;
  // Best power per duration over the last power_curve_window_days, from rides with saved best efforts.
  power_curve: PowerPoint[];
