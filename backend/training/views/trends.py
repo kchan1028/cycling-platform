@@ -44,6 +44,8 @@ def monthly_recap_view(request):
         return Response({'detail': 'Choose a month as YYYY-MM.'}, status=400)
     if start > today:
         return Response({'detail': 'That month hasn’t started yet.'}, status=400)
+    if start.year < 2000:  # also keeps the month-before and fitness warm-up dates in range
+        return Response({'detail': 'Choose a month from 2000 on.'}, status=400)
     return Response(monthly_recap(athlete, start, today, zone))
 
 

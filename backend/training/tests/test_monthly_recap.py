@@ -71,8 +71,11 @@ class MonthlyRecapTests(TestCase):
 
     def test_this_month_runs_to_today_and_is_the_default(self, _now):
         self.ride(datetime(2026, 12, 10, 16, tzinfo=dt_timezone.utc))
+        # Dated later this month (a wrong device clock): not counted until that day comes.
+        self.ride(datetime(2026, 12, 24, 16, tzinfo=dt_timezone.utc), 5 * 3600, best_efforts=efforts(**{'300': 999}))
         data = self.client.get(URL).json()
         self.assertEqual((data['month'], data['end'], data['complete'], data['rides']), ('2026-12', '2026-12-16', False, 1))
+        self.assertEqual((data['hours'], data['new_bests']), (1.0, []))
 
     def test_an_empty_month_has_no_biggest_ride_or_fitness(self, _now):
         data = self.client.get(URL + '?month=2026-08').json()
@@ -82,6 +85,8 @@ class MonthlyRecapTests(TestCase):
         self.assertEqual(self.client.get(URL + '?month=2026-13').status_code, 400)
         self.assertEqual(self.client.get(URL + '?month=nope').status_code, 400)
         self.assertEqual(self.client.get(URL + '?month=2027-01').status_code, 400)
+        self.assertEqual(self.client.get(URL + '?month=0001-01').status_code, 400)
+        self.assertEqual(self.client.get(URL + '?month=1999-12').status_code, 400)
 
     def test_needs_training_data_consent(self, _now):
         Athlete.objects.filter(pk=self.athlete.pk).update(health_data_consent_at=None)

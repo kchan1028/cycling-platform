@@ -187,3 +187,9 @@ test('a ride opened from the recap links back to it', async ({page}) => {
  await page.getByRole('link', {name: 'Monthly recap'}).click();
  await expect(page).toHaveURL(/\/performance\/recap\?month=2026-11$/);
 });
+
+test('the fitness change matches the rounded numbers shown', async ({page}) => {
+ await stub(page, {'2026-11': {...november, fitness: {start: 42.4, end: 42.6}}});
+ await page.goto(baseURL + '/performance/recap?month=2026-11');
+ await expect(page.getByRole('region', {name: 'Fitness'})).toContainText('42 → 43 (up 1)');
+});

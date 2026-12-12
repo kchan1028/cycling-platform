@@ -69,6 +69,8 @@ export default function MonthlyRecapPage() {
   }
  };
 
+ // Rounded once, so the change always matches the two numbers shown.
+ const fitness = recap?.fitness && {start: Math.round(recap.fitness.start), end: Math.round(recap.fitness.end)};
  const elevation = recap?.elevation_m == null ? '—' : unit === 'mi'
   ? `${Math.round(recap.elevation_m * 3.28084).toLocaleString()} ft` : `${recap.elevation_m.toLocaleString()} m`;
  return <section className="monthly-recap">
@@ -118,8 +120,8 @@ export default function MonthlyRecapPage() {
 
    <section className="recap-panel" aria-labelledby="recap-fitness">
     <h2 id="recap-fitness">Fitness</h2>
-    {recap.fitness ? <p><strong>{Math.round(recap.fitness.start)} → {Math.round(recap.fitness.end)}</strong>
-     {' '}({recap.fitness.end >= recap.fitness.start ? 'up' : 'down'} {Math.abs(Math.round(recap.fitness.end - recap.fitness.start))}).
+    {fitness ? <p><strong>{fitness.start} → {fitness.end}</strong>
+     {' '}({fitness.end === fitness.start ? 'no change' : `${fitness.end > fitness.start ? 'up' : 'down'} ${Math.abs(fitness.end - fitness.start)}`}).
      {' '}Fitness is your 42-day average training load, from power or, without it, heart rate.</p>
      : <p>No training load to measure yet. Rides with power or heart rate give a fitness figure.</p>}
    </section>

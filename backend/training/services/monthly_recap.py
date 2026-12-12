@@ -50,7 +50,8 @@ def monthly_recap(athlete, start, today, zone):
     end = next_month(start)
     complete = end <= today
     last_day = end - DAY if complete else today
-    month_first, month_end = _bounds(start, end, zone)
+    # A month under way stops at the end of today, so later-dated rides don't count yet.
+    month_first, month_end = _bounds(start, last_day + DAY, zone)
     previous_first, _ = _bounds((start - DAY).replace(day=1), start, zone)
     rides = cycling_rides(athlete, 'all')
     month = list(rides.filter(started_at__gte=month_first, started_at__lt=month_end).values(
