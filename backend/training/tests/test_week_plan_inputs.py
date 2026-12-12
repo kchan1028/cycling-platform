@@ -311,7 +311,8 @@ class CleanPreferencesTests(TestCase):
                 clean_preferences(bad)
 
 
-class RaceDateApiTests(TestCase):
+class SignedInRiderTests(TestCase):
+    """A rider with steady recent rides, signed in to the API."""
     def setUp(self):
         user = get_user_model().objects.create_user('kc@example.com', email='kc@example.com', password='x')
         self.athlete = Athlete.objects.create(user=user, name='KC')
@@ -321,6 +322,8 @@ class RaceDateApiTests(TestCase):
                                     distance_km=a.distance_m / 1000)
         self.client.force_login(user)
 
+
+class RaceDateApiTests(SignedInRiderTests):
     def post(self, race_date):
         return self.client.post('/api/training-week/generate/', {'start': WEEK.isoformat(), 'race_date': race_date},
                                 content_type='application/json')
@@ -431,3 +434,68 @@ class RaceDateApiTests(TestCase):
                          content_type='application/json')
         _, week = generate(self.athlete, WEEK + timedelta(days=14))
         self.assertEqual((week.analysis['preferences']['focus'], week.analysis['preferences']['hours']), ('auto', None))
+
+
+class RiderFtpTests(SignedInRiderTests):
+    """The FTP the rider enters on This Week (typed or from a 20-minute test)
+    is used for planning over Strava's and the profile's, until cleared."""
+    def setUp(self):
+        super().setUp()
+        self.athlete.training_zones = {'source': 'strava', 'ftp': 200, 'ftp_is_estimated': True}
+        self.athlete.save()
+
+    def post_ftp(self, ftp):
+        return self.client.post('/api/training-week/generate/', {'start': WEEK.isoformat(), 'ftp': ftp},
+                                content_type='application/json')
+
+    def plan_uses(self):
+        from training.services.coaching.persist import zones_for
+        self.athlete.refresh_from_db()
+        return zones_for(self.athlete).ftp
+
+    def test_the_entered_ftp_beats_strava_and_leaves_the_profile(self):
+        body = self.post_ftp(285).json()
+        self.assertEqual((body['ftp'], body['strava_ftp']), (285, 200))
+        self.assertEqual(self.plan_uses(), 285)
+        self.assertEqual((self.athlete.ftp, self.athlete.performance_data_confirmed), (250, False))
+        week = self.athlete.training_weeks.get(week_start=WEEK)
+        self.assertEqual(week.analysis['ftp_status'], 'current')
+
+    def test_clearing_goes_back_to_strava(self):
+        self.post_ftp(285)
+        self.assertIsNone(self.post_ftp(None).json()['ftp'])
+        self.assertEqual(self.plan_uses(), 200)
+
+    def test_clearing_goes_back_to_a_confirmed_profile_ftp(self):
+        self.athlete.training_zones, self.athlete.performance_data_confirmed = None, True
+        self.athlete.save()
+        self.assertEqual(self.post_ftp(285).json()['profile_ftp'], 250)
+        self.assertEqual(self.plan_uses(), 285)
+        self.post_ftp(None)
+        self.assertEqual(self.plan_uses(), 250)
+
+    def test_heart_rate_only_strava_zones_fall_back_to_the_profile_ftp(self):
+        self.athlete.training_zones = {'source': 'strava', 'hr_zones': [[0, 120], [120, 140], [140, 155], [155, 170], [170, None]]}
+        self.athlete.performance_data_confirmed = True
+        self.athlete.save()
+        self.post_ftp(285)
+        self.post_ftp(None)
+        from training.services.coaching.persist import zones_for
+        self.athlete.refresh_from_db()
+        zones = zones_for(self.athlete)
+        self.assertEqual((zones.ftp, zones.hr_zones), (250, [[0, 120], [120, 140], [140, 155], [155, 170], [170, None]]))
+
+    def test_clearing_with_nothing_else_leaves_no_ftp(self):
+        self.athlete.training_zones = None
+        self.athlete.save()
+        self.post_ftp(285)
+        body = self.post_ftp(None).json()
+        self.assertEqual((body['ftp'], body['profile_ftp']), (None, None))
+        self.assertIsNone(self.plan_uses())
+
+    def test_bad_ftp_changes_nothing(self):
+        for bad in (0, 2001, 250.5, '250', True, []):
+            self.assertEqual(self.post_ftp(bad).status_code, 400, bad)
+        self.athlete.refresh_from_db()
+        self.assertIsNone(self.athlete.plan_ftp)
+        self.assertFalse(self.athlete.training_weeks.exists())

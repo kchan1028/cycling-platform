@@ -237,6 +237,8 @@ test('migration copies standing choices from the latest saved week', async () =>
  // The real upgrade: back to the schema before the field, then forward through 0040.
  runManage(djangoPython(), ['migrate', 'training', '0039_athlete_timezone'], serverEnv);
  runManage(djangoPython(), ['migrate', 'training', '0040_athlete_plan_preferences'], serverEnv);
+ // Then the rest, so later columns the API reads are back.
+ runManage(djangoPython(), ['migrate', 'training'], serverEnv);
 
  expect(await preferences(rider, AFTER)).toEqual({
   focus: 'auto', hours: null,
