@@ -5,6 +5,8 @@ import {getMonthlyRecap, type MonthlyRecap} from '../api/trends';
 import {formatDistance, useDistanceUnit} from '../utils/distance';
 import './monthlyRecap.css';
 
+// The earliest month the recap covers (the API refuses earlier ones).
+const FIRST_MONTH = '2000-01';
 const DURATION_LABEL: Record<number, string> = {5: '5 s', 60: '1 min', 300: '5 min', 1200: '20 min', 3600: '60 min'};
 const hours = (value: number) => `${value % 1 ? value.toFixed(1) : value} h`;
 const monthName = (month: string) => new Date(`${month}-15T12:00:00`).toLocaleDateString(undefined, {month: 'long', year: 'numeric'});
@@ -17,7 +19,8 @@ const shiftMonth = (month: string, by: number) => {
 
 // The headline is the month's finding: time ridden, against the month before.
 export function recapTitle(recap: MonthlyRecap) {
- const name = monthName(recap.month).split(' ')[0];
+ // The month alone, formatted as such: some locales put the year first.
+ const name = new Date(`${recap.month}-15T12:00:00`).toLocaleDateString(undefined, {month: 'long'});
  if (!recap.rides) return `No rides in ${name}${recap.complete ? '' : ' yet'}`;
  const lead = `${hours(recap.hours)} on the bike in ${name}${recap.complete ? '' : ' so far'}`;
  const change = Math.round((recap.hours - recap.previous_hours) * 10) / 10;
@@ -85,7 +88,8 @@ export default function MonthlyRecapPage() {
      <h1>{recapTitle(recap)}</h1>
     </div>
     <div className="recap-nav">
-     <button type="button" className="outline" aria-label="Previous month" onClick={() => go(shiftMonth(recap.month, -1))}><ChevronLeft size={16}/></button>
+     <button type="button" className="outline" aria-label="Previous month" disabled={recap.month <= FIRST_MONTH}
+      onClick={() => go(shiftMonth(recap.month, -1))}><ChevronLeft size={16}/></button>
      <button type="button" className="outline" aria-label="Next month" disabled={!recap.complete}
       onClick={() => go(shiftMonth(recap.month, 1))}><ChevronRight size={16}/></button>
     </div>

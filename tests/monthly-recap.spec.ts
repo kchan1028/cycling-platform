@@ -193,3 +193,20 @@ test('the fitness change matches the rounded numbers shown', async ({page}) => {
  await page.goto(baseURL + '/performance/recap?month=2026-11');
  await expect(page.getByRole('region', {name: 'Fitness'})).toContainText('42 → 43 (up 1)');
 });
+
+test('the first month the recap covers has no earlier month to step to', async ({page}) => {
+ await stub(page, {'2000-01': {...november, month: '2000-01', start: '2000-01-01', end: '2000-01-31'}});
+ await page.goto(baseURL + '/performance/recap?month=2000-01');
+ await expect(page.getByRole('heading', {level: 1})).toContainText('January');
+ await expect(page.getByRole('button', {name: 'Previous month'})).toBeDisabled();
+});
+
+test.describe('in a locale that puts the year first', () => {
+ test.use({locale: 'ko-KR'});
+ test('the headline names the month, not the year', async ({page}) => {
+  await stub(page, {'2026-11': november});
+  await page.goto(baseURL + '/performance/recap?month=2026-11');
+  await expect(page.getByRole('heading', {level: 1})).toContainText('11월');
+  await expect(page.getByRole('heading', {level: 1})).not.toContainText('2026');
+ });
+});
