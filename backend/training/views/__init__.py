@@ -25,12 +25,18 @@ from training.serializers import (
 from training.serializers.events import EventSerializer
 from training.services import garmin as garmin_service
 from training.services import wahoo as wahoo_service
-from training.services.best_efforts import DENIED, UNAVAILABLE, has_efforts, strava_efforts
+from training.services.best_efforts import (
+    DURABILITY_DENIED,
+    DENIED, NO_DURABILITY, UNAVAILABLE, has_efforts, lacks_durability, merge_efforts, strava_efforts,
+)
 from training.services.coaching.types import RIDE_SPORTS
 from training.services.events import matched_announcements_for
 from training.services.fit_import import ConsentRequired, FitImportError, import_activity
 from training.services.gamification import training_progress
 from training.services.interval_analysis import IntervalAnalysisError, compare_fit, compare_strava
+from training.services.challenges import athlete_zone
+from training.services.performance import power_profile
+from training.services.trends import cycling_rides
 from training.services.ride_timeline import build_timeline
 from training.services.strava import (
     StravaHistoryError,
@@ -128,15 +134,26 @@ class ActivityViewSet(OwnedViewSet):
             return Response({'detail': 'Turn on training data consent in My profile first.'}, status=403)
         if ride.sport_type not in RIDE_SPORTS | {'EBikeRide'} or ride.source != 'strava' or not ride.strava_id:
             raise ValidationError({'detail': 'Choose an imported Strava cycling activity.'})
-        if ride.best_efforts is not None:
-            return Response(_effort_result(ride.best_efforts))
+        # Efforts saved before durability existed are analysed again, but kept until a
+        # new analysis succeeds, so a ride Strava no longer serves keeps its records.
+        previous = ride.best_efforts
+        if previous is not None and not lacks_durability(previous):
+            return Response(_effort_result(previous))
 
         grant = ride.athlete.strava_refresh_token
         try:
             streams = get_activity_streams(ride.athlete, ride.strava_id, keys='time,watts,cadence,distance,moving')
             efforts = strava_efforts(streams)
         except StravaStreamError as exc:
-            if exc.unavailable:
+            if previous is not None and exc.denied:
+                # Kept, and left out of the queue until the rider reconnects Strava.
+                efforts = {**previous, DURABILITY_DENIED: True}
+            elif previous is not None and not exc.unavailable:
+                # Kept and retried later; the status (such as a rate limit) tells the caller to stop.
+                return Response({'detail': str(exc)}, status=exc.status_code)
+            elif previous is not None:
+                efforts = {}
+            elif exc.unavailable:
                 efforts = UNAVAILABLE
             elif exc.denied:
                 efforts = DENIED
@@ -145,6 +162,12 @@ class ActivityViewSet(OwnedViewSet):
         except ValueError:
             # A ride without a usable time stream cannot produce continuous efforts.
             efforts = {}
+        denied = efforts == DENIED or bool(efforts.get(DURABILITY_DENIED))
+        analysed = efforts if efforts.get('power') and not denied else None
+        if previous is not None and not denied:
+            # Add the new analysis to the saved records, or, when the ride's samples are gone or
+            # have no power, mark it so it isn't queued again. Saved records are never dropped.
+            efforts = merge_efforts(previous, efforts) if efforts.get('power') else {**previous, NO_DURABILITY: True}
 
         with transaction.atomic():
             athlete = Athlete.objects.select_for_update().filter(pk=ride.athlete_id).first()
@@ -152,11 +175,25 @@ class ActivityViewSet(OwnedViewSet):
                 raise NotFound('This ride has been removed.')
             if not athlete.has_health_consent:
                 return Response({'detail': 'Training data consent is required to save best efforts.'}, status=403)
-            if efforts == DENIED and athlete.strava_refresh_token != grant:
+            if denied and athlete.strava_refresh_token != grant:
                 # Strava was reconnected during the request; the new grant may share this ride.
                 return Response(_effort_result(efforts))
             match = athlete.activities.filter(pk=ride.pk, source='strava', strava_id=ride.strava_id)
-            if not match.filter(best_efforts__isnull=True).update(best_efforts=efforts):
+            if previous is not None:
+                # The athlete row is locked, so this read and update can't interleave with another analysis.
+                if not match.exists():
+                    raise NotFound('This ride has been removed.')
+                current = match.values_list('best_efforts', flat=True).first()
+                if current is None or current == previous:
+                    match.update(best_efforts=efforts)
+                elif analysed and isinstance(current, dict) and 'after_kj' not in current:
+                    # Another request saved first without durability (such as the no-power marker);
+                    # this successful analysis still applies on top of what it saved.
+                    efforts = merge_efforts(current, analysed)
+                    match.update(best_efforts=efforts)
+                else:
+                    efforts = current
+            elif not match.filter(best_efforts__isnull=True).update(best_efforts=efforts):
                 cached = match.values_list('best_efforts', flat=True).first()
                 if cached is None:
                     raise NotFound('This ride has been removed.')
@@ -450,6 +487,13 @@ def strava_callback(request):
                                     'strava_token_expires_at'])
         # The new grant may share rides Strava refused before, so queue them again.
         athlete.activities.filter(best_efforts=DENIED).update(best_efforts=None)
+        with transaction.atomic():
+            # The backfill saves under the same athlete lock, so its results can't be overwritten here.
+            Athlete.objects.select_for_update().filter(pk=athlete.pk).first()
+            for ride_id, efforts in athlete.activities.filter(
+                    best_efforts__has_key=DURABILITY_DENIED).values_list('pk', 'best_efforts'):
+                efforts.pop(DURABILITY_DENIED, None)
+                athlete.activities.filter(pk=ride_id).update(best_efforts=efforts)
 
         # Trigger initial sync
         sync_result = sync_athlete_activities(athlete)
@@ -537,16 +581,9 @@ def performance_metrics(request):
     today_date = django_timezone.now().date()
     pmc = compute_pmc_for_athlete(athlete, end_date=today_date)
 
-    w_kg = round(athlete.ftp / athlete.weight_kg, 2) if athlete.weight_kg > 0 else 0
-
+    confirmed = athlete.performance_data_confirmed
+    w_kg = round(athlete.ftp / athlete.weight_kg, 2) if confirmed and athlete.weight_kg > 0 else None
     ftp = athlete.ftp
-    power_curve = [
-        {'duration': '5s', 'watts': int(ftp * 3.8), 'w_kg': round((ftp * 3.8) / athlete.weight_kg, 1), 'label': 'Sprint'},
-        {'duration': '1m', 'watts': int(ftp * 1.9), 'w_kg': round((ftp * 1.9) / athlete.weight_kg, 1), 'label': 'Anaerobic'},
-        {'duration': '5m', 'watts': int(ftp * 1.28), 'w_kg': round((ftp * 1.28) / athlete.weight_kg, 1), 'label': 'VO2max'},
-        {'duration': '20m', 'watts': int(ftp * 1.06), 'w_kg': round((ftp * 1.06) / athlete.weight_kg, 1), 'label': 'Threshold'},
-        {'duration': '1h', 'watts': ftp, 'w_kg': w_kg, 'label': 'FTP'},
-    ]
 
     power_zones = [
         {'zone': 'Z1 Recovery', 'min': 0, 'max': int(ftp * 0.55), 'color': '#758092'},
@@ -557,110 +594,63 @@ def performance_metrics(request):
         {'zone': 'Z6 Anaerobic', 'min': int(ftp * 1.20), 'max': int(ftp * 1.50), 'color': '#d170ff'},
     ]
 
-    activities = athlete.activities.all()
-    avg_hr_vals = [a.avg_hr for a in activities if a.avg_hr]
-    avg_np_vals = [a.normalized_power or a.avg_power for a in activities if (a.normalized_power or a.avg_power)]
+    now = django_timezone.now()
+    profile = power_profile(athlete, now)
+    zone = athlete_zone(athlete)
+    activities = cycling_rides(athlete, 'all').filter(started_at__lte=now)
+
+    # Efficiency factor (NP / HR) only from rides with both normalized power and heart rate,
+    # so the two averages describe the same rides.
+    paired = [(a.normalized_power, a.avg_hr) for a in activities if a.avg_hr and a.normalized_power]
+    hr_vs_power = {'efficiency_factor': None, 'avg_hr': None, 'avg_np': None, 'rides': len(paired)}
+    if paired:
+        mean_np = sum(p for p, _ in paired) / len(paired)
+        mean_hr = sum(h for _, h in paired) / len(paired)
+        hr_vs_power.update(efficiency_factor=round(mean_np / mean_hr, 2), avg_hr=round(mean_hr, 1),
+                           avg_np=round(mean_np, 1))
+
     avg_cadence_vals = [a.avg_cadence for a in activities if a.avg_cadence]
-
-    efficiency_factor = None
-    if avg_np_vals and avg_hr_vals:
-        mean_np = sum(avg_np_vals) / len(avg_np_vals)
-        mean_hr = sum(avg_hr_vals) / len(avg_hr_vals)
-        efficiency_factor = round(mean_np / mean_hr, 2) if mean_hr > 0 else None
-
-    mean_cadence = round(sum(avg_cadence_vals) / len(avg_cadence_vals), 1) if avg_cadence_vals else 88.0
-
-    # Calculate peak performances from activities
-    best_np_act = activities.filter(normalized_power__isnull=False).order_by('-normalized_power').first()
-    best_tss_act = activities.order_by('-training_load').first()
-    longest_dist_act = activities.order_by('-distance_km').first()
+    mean_cadence = round(sum(avg_cadence_vals) / len(avg_cadence_vals), 1) if avg_cadence_vals else None
 
     peak_performances = [
-        {
-            'title': 'Peak 5s Sprint',
-            'value': f"{int(ftp * 3.8)} W",
-            'sub': f"{round((ftp * 3.8) / athlete.weight_kg, 1)} W/kg",
-            'detail': 'Maximal Sprint Output',
-            'tag': 'All-Time Best'
-        },
-        {
-            'title': 'Peak 1m Anaerobic',
-            'value': f"{int(ftp * 1.9)} W",
-            'sub': f"{round((ftp * 1.9) / athlete.weight_kg, 1)} W/kg",
-            'detail': 'Anaerobic Capacity',
-            'tag': 'All-Time Best'
-        },
-        {
-            'title': 'Peak 5m VO2max',
-            'value': f"{int(ftp * 1.28)} W",
-            'sub': f"{round((ftp * 1.28) / athlete.weight_kg, 1)} W/kg",
-            'detail': 'Aerobic Power Ceiling',
-            'tag': 'All-Time Best'
-        },
-        {
-            'title': 'Peak 20m Power',
-            'value': f"{int(ftp * 1.06)} W",
-            'sub': f"{round((ftp * 1.06) / athlete.weight_kg, 1)} W/kg",
-            'detail': 'Threshold Effort Test',
-            'tag': 'All-Time Best'
-        },
-        {
-            'title': 'Highest NP Activity',
-            'value': f"{int(best_np_act.normalized_power)} W" if (best_np_act and best_np_act.normalized_power) else f"{int(ftp * 0.95)} W",
-            'sub': best_np_act.name if best_np_act else 'Threshold Session',
-            'detail': best_np_act.started_at.strftime('%b %d, %Y') if best_np_act else 'Recent',
-            'tag': 'Ride Record'
-        },
-        {
-            'title': 'Max Training Load',
-            'value': f"{best_tss_act.training_load} TSS" if best_tss_act else "120 TSS",
-            'sub': best_tss_act.name if best_tss_act else 'Endurance Epic',
-            'detail': best_tss_act.started_at.strftime('%b %d, %Y') if best_tss_act else 'Recent',
-            'tag': 'Highest Load'
-        },
-        {
-            'title': 'Longest Ride',
-            'value': f"{longest_dist_act.distance_km} km" if longest_dist_act else "100 km",
-            'sub': longest_dist_act.name if longest_dist_act else 'Century Ride',
-            'detail': longest_dist_act.started_at.strftime('%b %d, %Y') if longest_dist_act else 'Recent',
-            'tag': 'Max Distance'
-        },
+        {'title': f"Peak {peak['duration']} {peak['label']}", 'value': f"{peak['watts']} W",
+         'sub': f"{peak['w_kg']} W/kg" if peak['w_kg'] else peak['ride'],
+         'detail': f"{peak['ride']} · {peak['date']}", 'tag': 'All-Time Best'}
+        for peak in profile['peaks']
     ]
+    best_np_act = activities.filter(normalized_power__gt=0).order_by('-normalized_power').first()
+    best_tss_act = activities.filter(training_load__gt=0).order_by('-training_load').first()
+    longest_dist_act = activities.filter(distance_km__gt=0).order_by('-distance_km').first()
+    if best_np_act:
+        peak_performances.append({'title': 'Highest NP Activity', 'value': f"{int(best_np_act.normalized_power)} W",
+                                  'sub': best_np_act.name, 'detail': best_np_act.started_at.astimezone(zone).strftime('%b %d, %Y'),
+                                  'tag': 'Ride Record'})
+    if best_tss_act:
+        peak_performances.append({'title': 'Max Training Load', 'value': f"{round(best_tss_act.training_load)} TSS",
+                                  'sub': best_tss_act.name, 'detail': best_tss_act.started_at.astimezone(zone).strftime('%b %d, %Y'),
+                                  'tag': 'Highest Load'})
+    if longest_dist_act:
+        peak_performances.append({'title': 'Longest Ride', 'value': f"{longest_dist_act.distance_km} km",
+                                  'sub': longest_dist_act.name,
+                                  'detail': longest_dist_act.started_at.astimezone(zone).strftime('%b %d, %Y'), 'tag': 'Max Distance'})
 
     return Response({
         'athlete': AthleteSerializer(athlete).data,
         'progression': training_progress(athlete, today_date),
         'w_kg': w_kg,
-        'power_curve': power_curve,
-        'power_zones': power_zones,
+        'power_curve': profile['curve'],
+        'power_curve_window_days': profile['window_days'],
+        'power_curve_rides': {'in_window': profile['rides_in_window'], 'with_power': profile['rides_with_power']},
+        'durability': profile['durability'],
+        'power_zones': power_zones if confirmed else [],
         'peak_performances': peak_performances,
         'training_load': {
             'ctl': pmc['chronic_load'],
             'atl': pmc['acute_load'],
             'tsb': pmc['form'],
-            'readiness': pmc['readiness']
         },
-        'hr_vs_power': {
-            'efficiency_factor': efficiency_factor or 1.38,
-            'avg_hr': round(sum(avg_hr_vals)/len(avg_hr_vals), 1) if avg_hr_vals else 145.0,
-            'avg_np': round(sum(avg_np_vals)/len(avg_np_vals), 1) if avg_np_vals else 200.0,
-        },
-        'durability': {
-            'score': 'High',
-            'aerobic_decoupling_pct': 3.2,
-            'fatigue_resistance': 'Good'
-        },
-        'workout_completion_pct': 92,
-        'cadence': {
-            'avg_rpm': mean_cadence,
-            'optimal_range': '85 - 95 RPM',
-            'status': 'Optimal'
-        },
-        'rpe': {
-            'avg_rpe': 6.5,
-            'scale': '1-10',
-            'description': 'Moderate to Hard'
-        }
+        'hr_vs_power': hr_vs_power,
+        'cadence': {'avg_rpm': mean_cadence, 'rides': len(avg_cadence_vals)},
     })
 
 WEBHOOK_SYNC_COOLDOWN_SECONDS=60

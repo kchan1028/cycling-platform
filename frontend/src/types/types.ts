@@ -193,19 +193,33 @@ export interface WorkoutTemplateGroup {
  created_by?: number | null;
  items: WorkoutTemplateGroupItem[];
 }
+export interface PowerPoint {
+ duration: string;
+ seconds: number;
+ label: string;
+ watts: number;
+ w_kg: number | null;
+ ride: string;
+ date: string;
+}
+export interface Durability {
+ rides_analysed: number;
+ levels: {kj: number; efforts: {duration: string; seconds: number; watts: number; fresh_watts: number | null; retention_pct: number | null; ride: string; date: string}[]}[];
+}
 export interface Performance {
  athlete: Athlete;
- w_kg: number;
+ w_kg: number | null;
  progression: Progression;
- power_curve: {duration: string; watts: number; w_kg: number; label: string}[];
+ // Best power per duration over the last power_curve_window_days, from rides with saved best efforts.
+ power_curve: PowerPoint[];
+ power_curve_window_days: number;
+ power_curve_rides: {in_window: number; with_power: number};
+ durability: Durability;
  power_zones: {zone: string; min: number; max: number; color: string}[];
  peak_performances: {title: string; value: string; sub: string; detail: string; tag: string}[];
- training_load: {ctl: number; atl: number; tsb: number; readiness: number};
- hr_vs_power: {efficiency_factor: number; avg_hr: number; avg_np: number};
- durability: {score: string; aerobic_decoupling_pct: number; fatigue_resistance: string};
- workout_completion_pct: number;
- cadence: {avg_rpm: number; optimal_range: string; status: string};
- rpe: {avg_rpe: number; scale: string; description: string};
+ training_load: {ctl: number; atl: number; tsb: number};
+ hr_vs_power: {efficiency_factor: number | null; avg_hr: number | null; avg_np: number | null; rides: number};
+ cadence: {avg_rpm: number | null; rides: number};
 }
 
 // ---- Weekly plan (backend: training.services.coaching) ----

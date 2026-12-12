@@ -94,6 +94,97 @@ class BestEffortApiTests(TestCase):
                 self.assertEqual(efforts['next_ride_ids'], [older.pk])
                 self.assertEqual(efforts['analyzed'], analyzed)  # A removed ride was never analyzed.
 
+    OLD_EFFORTS = {'power': {'5': {'value': 640, 'offset_seconds': 0}, '600': {'value': 280, 'offset_seconds': 0}},
+                   'cadence': {'5': {'value': 110, 'offset_seconds': 0}}}
+
+    def saved(self):
+        self.ride.refresh_from_db()
+        return self.ride.best_efforts
+
+    @patch('training.views.get_activity_streams')
+    def test_efforts_saved_before_durability_are_merged_with_a_new_analysis(self, streams):
+        Activity.objects.filter(pk=self.ride.pk).update(best_efforts=self.OLD_EFFORTS)
+        efforts = self.compare()['first']['efforts']
+        self.assertEqual((efforts['analyzed'], efforts['next_ride_ids']), (1, [self.ride.pk]))
+        self.assertEqual(efforts['records']['power']['5']['value'], 640)  # still counts while queued
+
+        # A rate limit keeps the records and the ride stays queued.
+        streams.side_effect = StravaStreamError('Rate limited', 429)
+        self.assertEqual(self.client.post(self.url).status_code, 429)
+        self.assertEqual(self.saved(), self.OLD_EFFORTS)
+        self.assertEqual(self.compare()['first']['efforts']['next_ride_ids'], [self.ride.pk])
+
+        # A shorter, watts-only response keeps the longer and cadence records and adds durability.
+        streams.side_effect = None
+        streams.return_value = {'time': {'data': [0, 5, 10]}, 'watts': {'data': [700, 300, 300]}}
+        self.assertTrue(self.client.post(self.url).json()['has_efforts'])
+        saved = self.saved()
+        self.assertEqual(saved['power']['5']['value'], 700)
+        self.assertEqual(saved['power']['600']['value'], 280)
+        self.assertEqual(saved['cadence'], self.OLD_EFFORTS['cadence'])
+        self.assertEqual(saved['after_kj'], {})
+        self.assertEqual(self.compare()['first']['efforts']['next_ride_ids'], [])
+
+    @override_settings(STRAVA_CLIENT_ID='test', STRAVA_CLIENT_SECRET='test')
+    @patch('training.views.sync_athlete_activities', return_value={'status': 'success'})
+    @patch('training.views.exchange_code_for_token', return_value={
+        'athlete_id': 123, 'access_token': 'new', 'refresh_token': 'refresh', 'expires_at': 1900000000})
+    @patch('training.views.get_activity_streams', side_effect=StravaStreamError('No access', 422, denied=True))
+    def test_a_refused_durability_backfill_leaves_the_queue_until_strava_is_reconnected(self, streams, exchange, sync):
+        Activity.objects.filter(pk=self.ride.pk).update(best_efforts=self.OLD_EFFORTS)
+        self.assertEqual(self.client.post(self.url).json(), {'has_efforts': True, 'unavailable': False, 'denied': False})
+        self.assertEqual({k: v for k, v in self.saved().items() if k != 'after_kj_denied'}, self.OLD_EFFORTS)
+        efforts = self.compare()['first']['efforts']
+        self.assertEqual((efforts['analyzed'], efforts['next_ride_ids']), (1, []))
+        self.assertEqual(efforts['records']['power']['5']['value'], 640)
+
+        state = parse_qs(urlparse(self.client.get('/api/strava/connect/').json()['auth_url']).query)['state'][0]
+        self.assertEqual(self.client.get('/api/strava/callback/', {'state': state, 'code': 'ok'}).status_code, 302)
+        self.assertEqual(self.saved(), self.OLD_EFFORTS)
+        self.assertEqual(self.compare()['first']['efforts']['next_ride_ids'], [self.ride.pk])
+
+    @patch('training.views.get_activity_streams')
+    def test_rides_that_can_never_gain_durability_leave_the_queue_with_their_records(self, streams):
+        for response in (StravaStreamError('Ride was removed', 422, unavailable=True), {'time': {'data': [0, 5]}}):
+            with self.subTest(response=str(response)):
+                Activity.objects.filter(pk=self.ride.pk).update(best_efforts=self.OLD_EFFORTS)
+                streams.reset_mock()
+                streams.side_effect = response if isinstance(response, Exception) else None
+                streams.return_value = response
+                self.assertTrue(self.client.post(self.url).json()['has_efforts'])
+                self.assertEqual({k: v for k, v in self.saved().items() if k != 'after_kj_unavailable'},
+                                 self.OLD_EFFORTS)
+                self.assertEqual(self.compare()['first']['efforts']['next_ride_ids'], [])
+                self.client.post(self.url)
+                streams.assert_called_once()
+
+    @patch('training.views.get_activity_streams')
+    def test_a_successful_analysis_supersedes_a_concurrent_no_durability_marker(self, streams):
+        Activity.objects.filter(pk=self.ride.pk).update(best_efforts=self.OLD_EFFORTS)
+
+        def other_request_marks_the_ride_first(*args, **kwargs):
+            Activity.objects.filter(pk=self.ride.pk).update(
+                best_efforts={**self.OLD_EFFORTS, 'after_kj_unavailable': True})
+            return {'time': {'data': [0, 5, 10]}, 'watts': {'data': [700, 300, 300]}}
+
+        streams.side_effect = other_request_marks_the_ride_first
+        self.client.post(self.url)
+        saved = self.saved()
+        self.assertEqual(saved['after_kj'], {})
+        self.assertEqual(saved['power']['5']['value'], 700)
+        self.assertNotIn('after_kj_unavailable', saved)
+
+    def test_rides_never_analysed_come_before_durability_backfills(self):
+        older = Activity.objects.create(athlete=self.athlete, started_at=START - timedelta(minutes=30),
+                                        duration_seconds=600, strava_id=11, source='strava',
+                                        best_efforts=self.OLD_EFFORTS)
+        Activity.objects.filter(pk=self.ride.pk).update(best_efforts=self.OLD_EFFORTS)
+        newest = Activity.objects.create(athlete=self.athlete, started_at=START + timedelta(minutes=30),
+                                         duration_seconds=600, strava_id=12, source='strava')
+        ids = self.compare()['first']['efforts']['next_ride_ids']
+        self.assertEqual(ids[0], newest.pk)
+        self.assertEqual(set(ids[1:]), {self.ride.pk, older.pk})
+
     @patch('training.views.get_activity_streams', side_effect=StravaStreamError('No access', 422))
     def test_lost_strava_access_keeps_the_ride_pending(self, _):
         self.assertEqual(self.client.post(self.url).status_code, 422)
@@ -206,3 +297,46 @@ class BestEffortApiTests(TestCase):
         ride.refresh_from_db()
         self.assertEqual(ride.best_efforts['cadence']['30']['value'], 90)
         self.assertEqual(self.athlete.activities.count(), 1)
+
+
+class DurabilityEffortTests(SimpleTestCase):
+    @staticmethod
+    def steady(blocks):
+        """Samples every second from (seconds, watts) blocks."""
+        rows, second = [], 0
+        for seconds, watts in blocks:
+            for _ in range(seconds):
+                rows.append((second, watts, 90, second * 10))
+                second += 1
+        rows.append((second, 0, 90, second * 10))
+        return rows
+
+    def test_best_power_after_each_level_of_work(self):
+        # 1,000 kJ is done at 4,000 s; a 20-minute 300 W block follows, then easy riding.
+        result = calculate_efforts(self.steady([(4000, 250), (1200, 300), (3600, 200)]))
+        after = result['after_kj']
+        self.assertEqual(after['1000']['1200'], {'value': 300, 'offset_seconds': 4000})
+        self.assertEqual(after['1000']['300']['value'], 300)
+        self.assertNotIn('3000', after)  # the ride only reaches about 2,080 kJ
+
+    def test_threshold_crossed_inside_a_run_and_across_a_gap(self):
+        # 500 kJ, a recording gap, then 2,000 s at 400 W: 1,000 kJ falls 1,250 s into the second run.
+        rows = self.steady([(2000, 250)])
+        rows += [(row[0] + 2100, row[1], row[2], row[3]) for row in self.steady([(2000, 400)])]
+        after = calculate_efforts(rows)['after_kj']
+        self.assertEqual(after['1000']['300'], {'value': 400, 'offset_seconds': 3350})
+        self.assertNotIn('1200', after['1000'])  # only 750 s of riding is left after 1,000 kJ
+
+    def test_coasting_right_after_reaching_a_threshold_counts(self):
+        # Exactly 1,000 kJ at 1,000 s, then 30 s of coasting and 270 s at 400 W.
+        after = calculate_efforts(self.steady([(1000, 1000), (30, 0), (270, 400)]))['after_kj']
+        self.assertEqual(after['1000']['300'], {'value': 360, 'offset_seconds': 1000})
+
+    def test_coasting_to_the_end_of_a_run_after_reaching_a_threshold_exactly_counts(self):
+        # Exactly 1,000 kJ at 1,000 s, then five minutes at 0 W before the recording stops.
+        after = calculate_efforts(self.steady([(1000, 1000), (300, 0)]))['after_kj']
+        self.assertEqual(after['1000']['300'], {'value': 0, 'offset_seconds': 1000})
+
+    def test_short_ride_is_marked_analysed_with_no_levels(self):
+        self.assertEqual(calculate_efforts(self.steady([(600, 200)]))['after_kj'], {})
+        self.assertNotIn('after_kj', calculate_efforts([(0, None, 90, 0), (1, None, 90, 10)]))

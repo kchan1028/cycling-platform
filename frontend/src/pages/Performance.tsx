@@ -1,27 +1,33 @@
 import type {Performance as PerformanceData} from '../types/types';
 import React from 'react';
 import {Award} from 'lucide-react';
+import {Link} from 'react-router-dom';
 import EstimatedCategory from '../components/EstimatedCategory';
+import MissingData from '../components/MissingData';
+import DurabilityTable from '../components/DurabilityTable';
 
 export default function Performance({perfData, onEditProfile}: {
  perfData: PerformanceData;
  onEditProfile: () => void;
 }) {
+ const profileConfirmed = perfData.athlete.performance_data_confirmed !== false;
+ const best20 = perfData.power_curve.find(point => point.seconds === 1200);
+ const curveRides = perfData.power_curve_rides;
  return (
   <>
    <header>
     <div>
      <span className="kicker">Analytics & Physiology</span>
      <h1>Performance Metrics</h1>
-     <p>In-depth breakdown of power profile, threshold, aerobic decoupling, and fatigue resistance.</p>
+     <p>Your power profile, durability, threshold, training load and aerobic efficiency, calculated from your own rides.</p>
     </div>
    </header>
 
    <section className="stats" style={{margin:'25px 0'}}>
-    <Card label="FTP / Threshold" value={`${perfData.athlete.ftp} W`} sub={`Watts @ ${perfData.athlete.weight_kg} kg`}/>
-    <Card label="Power-to-Weight" value={`${perfData.w_kg} W/kg`} sub="FTP relative to body weight"/>
-    <Card label="Readiness / Form" value={`${perfData.training_load.readiness}/100`} sub={`TSB Form: ${perfData.training_load.tsb > 0 ? '+' : ''}${perfData.training_load.tsb}`}/>
-    <Card label="Workout Completion" value={`${perfData.workout_completion_pct}%`} sub="Target compliance rate"/>
+    <Card label="FTP / Threshold" value={profileConfirmed ? `${perfData.athlete.ftp} W` : '—'} sub={!profileConfirmed ? 'Confirm your FTP in Profile' : perfData.athlete.weight_kg ? `Watts @ ${perfData.athlete.weight_kg} kg` : 'No weight saved in Profile'}/>
+    <Card label="Power-to-Weight" value={perfData.w_kg === null ? '—' : `${perfData.w_kg} W/kg`} sub={!profileConfirmed ? 'Confirm your FTP and weight in Profile' : perfData.w_kg === null ? 'Add your weight in Profile' : 'FTP relative to body weight'}/>
+    <Card label="Form (TSB)" value={signed(perfData.training_load.tsb)} sub={`Fitness ${perfData.training_load.ctl} · Fatigue ${perfData.training_load.atl}`}/>
+    <Card label={`Best 20 min (${perfData.power_curve_window_days} days)`} value={best20 ? `${best20.watts} W` : '—'} sub={best20 ? `${best20.ride} · ${best20.date}` : 'No 20-minute power effort saved yet'}/>
    </section>
 
    <div style={{marginBottom:'20px'}}>
@@ -35,21 +41,27 @@ export default function Performance({perfData, onEditProfile}: {
       <span className="kicker">Maximal Power Profile</span>
       <h3 style={{margin:'4px 0 0', fontSize:'22px'}}>1. Power Duration Curve</h3>
      </div>
-     <span style={{background:'#1d2636', border:'1px solid #252e3e', padding:'6px 12px', borderRadius:'10px', fontSize:'12px', color:'#8ecbff'}}>Peak Outputs</span>
+     <span style={{background:'#1d2636', border:'1px solid #252e3e', padding:'6px 12px', borderRadius:'10px', fontSize:'12px', color:'#8ecbff'}}>Last {perfData.power_curve_window_days} days</span>
     </div>
+    <p data-testid="power-curve-source" style={{color:'#828d9d', fontSize:'13px', margin:0}}>
+     {curveRides.with_power} of {curveRides.in_window} rides in the last {perfData.power_curve_window_days} days have saved power efforts.
+     FIT uploads save efforts on import. <Link to="/performance/trends" className="training-analysis-link">Analyze Strava rides in Performance Trends</Link>.
+    </p>
+    {perfData.power_curve.length === 0 && <MissingData>No power best efforts saved for this period yet.</MissingData>}
     <div style={{display:'grid', gridTemplateColumns:'repeat(auto-fit, minmax(160px, 1fr))', gap:'15px', marginTop:'15px'}}>
      {perfData.power_curve.map(pt => (
       <div key={pt.duration} style={{background:'#171e2c', border:'1px solid #252e3e', borderRadius:'14px', padding:'16px', textAlign:'center'}}>
        <span style={{fontSize:'12px', color:'#828d9d', textTransform:'uppercase', fontWeight:700}}>{pt.duration} — {pt.label}</span>
        <strong style={{display:'block', fontSize:'26px', color:'#f5f7fb', margin:'6px 0'}}>{pt.watts} W</strong>
-       <span style={{background:'#202837', color:'#9cff78', padding:'3px 8px', borderRadius:'6px', fontSize:'12px', fontWeight:600}}>{pt.w_kg} W/kg</span>
+       {pt.w_kg !== null && <span style={{background:'#202837', color:'#9cff78', padding:'3px 8px', borderRadius:'6px', fontSize:'12px', fontWeight:600}}>{pt.w_kg} W/kg</span>}
+       <small style={{display:'block', color:'#828d9d', fontSize:'11px', marginTop:'8px'}}>{pt.ride} · {pt.date}</small>
       </div>
      ))}
     </div>
    </section>
 
    {/* Peak Performances Section */}
-   {perfData.peak_performances && (
+   {perfData.peak_performances.length > 0 && (
     <section style={{background:'#121823', border:'1px solid #202837', borderRadius:'17px', padding:'25px', marginBottom:'20px'}}>
      <div style={{display:'flex', justifyContent:'space-between', alignItems:'center', marginBottom:'16px'}}>
       <div>
@@ -81,11 +93,12 @@ export default function Performance({perfData, onEditProfile}: {
    )}
 
    {/* Grid row: FTP/Zones & W/kg */}
-   <div style={{display:'grid', gridTemplateColumns:'1fr 1fr', gap:'20px', marginBottom:'20px'}}>
+   <div style={{display:'grid', gridTemplateColumns:'repeat(auto-fit, minmax(min(100%, 360px), 1fr))', gap:'20px', marginBottom:'20px'}}>
     {/* 2. FTP & Threshold Zones */}
     <section style={{background:'#121823', border:'1px solid #202837', borderRadius:'17px', padding:'25px'}}>
      <span className="kicker">Power Zones</span>
-     <h3 style={{margin:'4px 0 16px', fontSize:'22px'}}>2. FTP & Threshold Zones ({perfData.athlete.ftp} W)</h3>
+     <h3 style={{margin:'4px 0 16px', fontSize:'22px'}}>2. FTP & Threshold Zones{profileConfirmed && ` (${perfData.athlete.ftp} W)`}</h3>
+     {!profileConfirmed && <MissingData>Confirm your FTP in Profile to see power zones.</MissingData>}
      <div style={{display:'flex', flexDirection:'column', gap:'10px'}}>
       {perfData.power_zones.map(z => (
        <div key={z.zone} style={{display:'flex', justifyContent:'space-between', alignItems:'center', background:'#171e2c', padding:'10px 14px', borderRadius:'10px', border:'1px solid #252e3e'}}>
@@ -106,8 +119,10 @@ export default function Performance({perfData, onEditProfile}: {
       <h3 style={{margin:'4px 0 8px', fontSize:'22px'}}>3. W/kg (Watts per Kilogram)</h3>
       <p style={{color:'#828d9d', fontSize:'14px'}}>Power-to-weight ratio determines climbing performance and race category benchmark.</p>
       <div style={{background:'#171e2c', padding:'20px', borderRadius:'14px', border:'1px solid #252e3e', textAlign:'center', margin:'20px 0'}}>
-       <strong style={{fontSize:'38px', color:'#9cff78', display:'block'}}>{perfData.w_kg} W/kg</strong>
-       <span style={{color:'#828d9d', fontSize:'13px'}}>{perfData.athlete.ftp} W ÷ {perfData.athlete.weight_kg} kg</span>
+       {perfData.w_kg === null ? <MissingData>{!profileConfirmed ? 'Confirm your FTP and weight in Profile to see power-to-weight.' : 'Add your weight in Profile to see power-to-weight.'}</MissingData> : <>
+        <strong style={{fontSize:'38px', color:'#9cff78', display:'block'}}>{perfData.w_kg} W/kg</strong>
+        <span style={{color:'#828d9d', fontSize:'13px'}}>{perfData.athlete.ftp} W ÷ {perfData.athlete.weight_kg} kg</span>
+       </>}
       </div>
      </div>
      <div style={{background:'#171e2c', padding:'12px 16px', borderRadius:'10px', border:'1px solid #252e3e', display:'flex', justifyContent:'space-between', alignItems:'center'}}>
@@ -118,12 +133,12 @@ export default function Performance({perfData, onEditProfile}: {
    </div>
 
    {/* Grid row: Training Load PMC & HR vs Power */}
-   <div style={{display:'grid', gridTemplateColumns:'1fr 1fr', gap:'20px', marginBottom:'20px'}}>
+   <div style={{display:'grid', gridTemplateColumns:'repeat(auto-fit, minmax(min(100%, 360px), 1fr))', gap:'20px', marginBottom:'20px'}}>
     {/* 4. Training Load */}
     <section style={{background:'#121823', border:'1px solid #202837', borderRadius:'17px', padding:'25px'}}>
      <span className="kicker">PMC Metrics</span>
      <h3 style={{margin:'4px 0 16px', fontSize:'22px'}}>4. Training Load (Fitness vs Fatigue)</h3>
-     <div style={{display:'grid', gridTemplateColumns:'1fr 1fr 1fr', gap:'12px', textAlign:'center'}}>
+     <div style={{display:'grid', gridTemplateColumns:'repeat(3, minmax(0, 1fr))', gap:'12px', textAlign:'center'}}>
       <div style={{background:'#171e2c', padding:'14px', borderRadius:'12px', border:'1px solid #252e3e'}}>
        <span style={{fontSize:'11px', color:'#828d9d', display:'block', textTransform:'uppercase'}}>Fitness (CTL)</span>
        <strong style={{fontSize:'24px', color:'#8ecbff'}}>{perfData.training_load.ctl}</strong>
@@ -134,7 +149,7 @@ export default function Performance({perfData, onEditProfile}: {
       </div>
       <div style={{background:'#171e2c', padding:'14px', borderRadius:'12px', border:'1px solid #252e3e'}}>
        <span style={{fontSize:'11px', color:'#828d9d', display:'block', textTransform:'uppercase'}}>Form (TSB)</span>
-       <strong style={{fontSize:'24px', color:'#9cff78'}}>{perfData.training_load.tsb > 0 ? '+' : ''}{perfData.training_load.tsb}</strong>
+       <strong style={{fontSize:'24px', color:'#9cff78'}}>{signed(perfData.training_load.tsb)}</strong>
       </div>
      </div>
     </section>
@@ -143,85 +158,46 @@ export default function Performance({perfData, onEditProfile}: {
     <section style={{background:'#121823', border:'1px solid #202837', borderRadius:'17px', padding:'25px'}}>
      <span className="kicker">Aerobic Efficiency</span>
      <h3 style={{margin:'4px 0 16px', fontSize:'22px'}}>5. HR vs Power (Efficiency Factor)</h3>
+     {perfData.hr_vs_power.efficiency_factor === null ? <MissingData>Needs rides with both normalized power and heart rate.</MissingData> :
      <div style={{display:'flex', justifyContent:'space-between', alignItems:'center', background:'#171e2c', padding:'16px', borderRadius:'12px', border:'1px solid #252e3e', marginBottom:'12px'}}>
       <div>
-       <span style={{color:'#828d9d', fontSize:'12px', display:'block'}}>Efficiency Factor (EF = NP / HR)</span>
+       <span style={{color:'#828d9d', fontSize:'12px', display:'block'}}>Efficiency Factor (EF = NP / HR), {perfData.hr_vs_power.rides} rides</span>
        <strong style={{fontSize:'28px', color:'#8ecbff'}}>{perfData.hr_vs_power.efficiency_factor}</strong>
       </div>
       <div style={{textAlign:'right'}}>
        <span style={{color:'#828d9d', fontSize:'12px', display:'block'}}>Avg Normalized Power</span>
        <strong style={{fontSize:'16px', color:'#f5f7fb'}}>{perfData.hr_vs_power.avg_np} W @ {perfData.hr_vs_power.avg_hr} bpm</strong>
       </div>
-     </div>
+     </div>}
     </section>
    </div>
 
-   {/* Grid row: Durability, Completion, Readiness, Cadence, RPE */}
-   <div style={{display:'grid', gridTemplateColumns:'repeat(auto-fit, minmax(280px, 1fr))', gap:'20px'}}>
+   {/* Grid row: Durability and Cadence */}
+   <div style={{display:'grid', gridTemplateColumns:'repeat(auto-fit, minmax(min(100%, 280px), 1fr))', gap:'20px'}}>
     {/* 6. Durability */}
     <section style={{background:'#121823', border:'1px solid #202837', borderRadius:'17px', padding:'20px'}}>
      <span className="kicker">Fatigue Resistance</span>
      <h4 style={{margin:'4px 0 12px', fontSize:'18px'}}>6. Durability</h4>
-     <div style={{background:'#171e2c', padding:'14px', borderRadius:'12px', border:'1px solid #252e3e'}}>
-      <div style={{display:'flex', justifyContent:'space-between', marginBottom:'6px'}}>
-       <span style={{color:'#828d9d', fontSize:'13px'}}>Decoupling:</span>
-       <strong style={{color:'#9cff78', fontSize:'13px'}}>{perfData.durability.aerobic_decoupling_pct}% (Low Drift)</strong>
-      </div>
-      <div style={{display:'flex', justifyContent:'space-between'}}>
-       <span style={{color:'#828d9d', fontSize:'13px'}}>Durability Rating:</span>
-       <strong style={{color:'#8ecbff', fontSize:'13px'}}>{perfData.durability.score}</strong>
-      </div>
-     </div>
+     <DurabilityTable durability={perfData.durability} windowDays={perfData.power_curve_window_days}/>
     </section>
 
-    {/* 7. Workout Completion */}
-    <section style={{background:'#121823', border:'1px solid #202837', borderRadius:'17px', padding:'20px'}}>
-     <span className="kicker">Plan Compliance</span>
-     <h4 style={{margin:'4px 0 12px', fontSize:'18px'}}>7. Workout Completion</h4>
-     <div style={{background:'#171e2c', padding:'14px', borderRadius:'12px', border:'1px solid #252e3e', display:'flex', justifyContent:'space-between', alignItems:'center'}}>
-      <span style={{color:'#828d9d', fontSize:'13px'}}>30-Day Completion:</span>
-      <strong style={{color:'#9cff78', fontSize:'22px'}}>{perfData.workout_completion_pct}%</strong>
-     </div>
-    </section>
-
-    {/* 8. Readiness & Form */}
-    <section style={{background:'#121823', border:'1px solid #202837', borderRadius:'17px', padding:'20px'}}>
-     <span className="kicker">Daily Recovery</span>
-     <h4 style={{margin:'4px 0 12px', fontSize:'18px'}}>8. Readiness & Form</h4>
-     <div style={{background:'#171e2c', padding:'14px', borderRadius:'12px', border:'1px solid #252e3e', display:'flex', justifyContent:'space-between', alignItems:'center'}}>
-      <span style={{color:'#828d9d', fontSize:'13px'}}>Readiness Score:</span>
-      <strong style={{color:'#8ecbff', fontSize:'22px'}}>{perfData.training_load.readiness} / 100</strong>
-     </div>
-    </section>
-
-    {/* 9. Cadence */}
+    {/* 7. Cadence */}
     <section style={{background:'#121823', border:'1px solid #202837', borderRadius:'17px', padding:'20px'}}>
      <span className="kicker">Pedaling Dynamics</span>
-     <h4 style={{margin:'4px 0 12px', fontSize:'18px'}}>9. Cadence</h4>
-     <div style={{background:'#171e2c', padding:'14px', borderRadius:'12px', border:'1px solid #252e3e', display:'flex', justifyContent:'space-between', alignItems:'center'}}>
-      <div>
-       <span style={{color:'#828d9d', fontSize:'12px', display:'block'}}>Avg Cadence</span>
-       <strong style={{fontSize:'18px', color:'#f5f7fb'}}>{perfData.cadence.avg_rpm} RPM</strong>
-      </div>
-      <span style={{background:'#202837', color:'#9cff78', padding:'4px 10px', borderRadius:'8px', fontSize:'12px', fontWeight:600}}>{perfData.cadence.optimal_range}</span>
-     </div>
-    </section>
-
-    {/* 10. RPE */}
-    <section style={{background:'#121823', border:'1px solid #202837', borderRadius:'17px', padding:'20px'}}>
-     <span className="kicker">Perceived Exertion</span>
-     <h4 style={{margin:'4px 0 12px', fontSize:'18px'}}>10. RPE (Scale 1-10)</h4>
-     <div style={{background:'#171e2c', padding:'14px', borderRadius:'12px', border:'1px solid #252e3e', display:'flex', justifyContent:'space-between', alignItems:'center'}}>
-      <div>
-       <span style={{color:'#828d9d', fontSize:'12px', display:'block'}}>Avg Session RPE</span>
-       <strong style={{fontSize:'18px', color:'#ffb84d'}}>{perfData.rpe.avg_rpe} / 10</strong>
-      </div>
-      <span style={{color:'#828d9d', fontSize:'13px'}}>{perfData.rpe.description}</span>
-     </div>
+     <h4 style={{margin:'4px 0 12px', fontSize:'18px'}}>7. Cadence</h4>
+     {perfData.cadence.avg_rpm === null ? <MissingData>No rides with cadence recorded.</MissingData> :
+     <div style={{background:'#171e2c', padding:'14px', borderRadius:'12px', border:'1px solid #252e3e'}}>
+      <span style={{color:'#828d9d', fontSize:'12px', display:'block'}}>Avg cadence, {perfData.cadence.rides} rides</span>
+      <strong style={{fontSize:'18px', color:'#f5f7fb'}}>{perfData.cadence.avg_rpm} RPM</strong>
+     </div>}
     </section>
    </div>
   </>
  );
+}
+
+function signed(value: number) {
+ return `${value > 0 ? '+' : ''}${value}`;
 }
 
 function Card({label, value, sub}: {label: string; value: string | number; sub: string}) {
