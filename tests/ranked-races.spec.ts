@@ -8,6 +8,7 @@
 // @covers frontend/src/pages/AdminAnnouncements.tsx
 // @covers frontend/src/pages/CoachAthleteCalendar.tsx
 // @covers frontend/src/api/events.ts
+// @covers frontend/src/types/types.ts
 // @covers frontend/src/styles.css
 import {expect, test, type Page} from '@playwright/test';
 import {spawn, type ChildProcess} from 'node:child_process';
@@ -219,6 +220,22 @@ async function stubApi(page: Page, options: {
    return;
   }
   if (url.pathname.includes('/admin/announcements')) {
+   const announcementId = url.pathname.match(/\/admin\/announcements\/(\d+)\/$/);
+   if (announcementId && method === 'PATCH') {
+    record();
+    const current = announcements.find(item => item.id === Number(announcementId[1]));
+    const saved = applyEvent(current ?? null, body ?? {}, false, Number(announcementId[1]));
+    if (saved.error || !saved.event) {
+     await json({detail: saved.error}, 400);
+     return;
+    }
+    saved.event.visibility = 'announcement';
+    saved.event.athlete = null;
+    const index = announcements.findIndex(item => item.id === saved.event!.id);
+    if (index >= 0) announcements[index] = saved.event;
+    await json(saved.event);
+    return;
+   }
    if (method === 'POST') {
     record();
     const saved = applyEvent(null, body ?? {}, false, nextId++);
@@ -521,4 +538,119 @@ test('a coach can rank a race on an athlete calendar', async ({page}) => {
  expect(calls[0].path).toBe('/api/coach/athletes/9/events/');
  expect(calls[0].body).toMatchObject({title: 'Nationals', event_type: 'race', event_date: '2026-12-11', priority: 'A', end_date: null});
  await expect(day(page, 'Friday, December 11, 2026').getByLabel('A race')).toHaveText('A');
+});
+
+test('a race of 23 days is kept and counted through its last day @smoke', async ({page}) => {
+ const calls: Recorded[] = [];
+ await open(page, '/calendar', {role: 'athlete', calls, events: []});
+ await page.getByRole('button', {name: 'Add Event'}).click();
+ const dialog = page.getByRole('dialog', {name: 'Add Event'});
+ await dialog.getByLabel('Event Title').fill('Grand Tour');
+ await dialog.getByLabel('Date', {exact: true}).fill('2026-12-08');
+ await dialog.getByLabel('Last day (optional)').fill('2026-12-30');
+ await expect(dialog.getByLabel('Race priority')).toHaveValue('');
+ await dialog.getByRole('button', {name: 'Add Event'}).click();
+ await expect(page.getByText('Added "Grand Tour" to your calendar.')).toBeVisible();
+ expect(calls[0].body).toMatchObject({title: 'Grand Tour', event_type: 'race', event_date: '2026-12-08', end_date: '2026-12-30', priority: ''});
+
+ const tour = (name: string) => day(page, name).getByRole('button', {name: 'Grand Tour'});
+ await expect(tour('Monday, December 7, 2026')).toHaveCount(0);
+ await expect(tour('Tuesday, December 8, 2026')).toContainText('Day 1 of 23');
+ await expect(tour('Tuesday, December 8, 2026').locator('.calendar-event-priority')).toHaveCount(0);
+ await expect(tour('Sunday, December 13, 2026')).toContainText('Day 6 of 23');
+
+ for (let step = 0; step < 3; step += 1) await page.getByRole('button', {name: 'Next week'}).click();
+ await expect(page.getByRole('heading', {name: /Dec 28, 2026/})).toBeVisible();
+ await expect(tour('Wednesday, December 30, 2026')).toContainText('Day 23 of 23');
+ await expect(tour('Thursday, December 31, 2026')).toHaveCount(0);
+});
+
+test('editing refuses a start after the last day, and can drop the rank and the span', async ({page}) => {
+ const calls: Recorded[] = [];
+ await open(page, '/calendar', {role: 'athlete', calls, events: [stageRace]});
+ await page.getByRole('button', {name: 'Tour of the Hills'}).first().click();
+ const dialog = page.getByRole('dialog');
+ await dialog.getByRole('button', {name: 'Edit'}).click();
+ await dialog.getByLabel('Date', {exact: true}).fill('2026-12-12');
+ const lastDay = dialog.getByLabel('Last day (optional)');
+ await expect(lastDay).toHaveAttribute('min', '2026-12-12');
+ await dialog.getByRole('button', {name: 'Save Changes'}).click();
+ await expect.poll(() => lastDay.evaluate(input => (input as HTMLInputElement).validity.rangeUnderflow)).toBe(true);
+ expect(calls).toHaveLength(0);
+ await expect(day(page, 'Tuesday, December 8, 2026').getByRole('button', {name: 'Tour of the Hills'})).toContainText('Day 1 of 3');
+ await expect(page.getByLabel('A race')).toHaveCount(3);
+
+ await dialog.getByLabel('Date', {exact: true}).fill('2026-12-08');
+ await lastDay.fill('');
+ await dialog.getByLabel('Race priority').selectOption('');
+ await dialog.getByRole('button', {name: 'Save Changes'}).click();
+ await expect(page.getByText('Updated "Tour of the Hills".')).toBeVisible();
+ expect(calls[0].method).toBe('PATCH');
+ expect(calls[0].body).toMatchObject({event_date: '2026-12-08', end_date: null, priority: '', event_type: 'race'});
+ const tuesday = day(page, 'Tuesday, December 8, 2026').getByRole('button', {name: 'Tour of the Hills'});
+ await expect(tuesday).toHaveCount(1);
+ await expect(tuesday).not.toContainText(/Day \d+ of \d+/);
+ await expect(tuesday.locator('.calendar-event-priority')).toHaveCount(0);
+ await expect(day(page, 'Wednesday, December 9, 2026').getByRole('button', {name: 'Tour of the Hills'})).toHaveCount(0);
+ await expect(day(page, 'Thursday, December 10, 2026').getByRole('button', {name: 'Tour of the Hills'})).toHaveCount(0);
+
+ await tuesday.click();
+ const detail = page.getByRole('dialog');
+ await expect(detail.locator('.kicker')).toHaveText('Bike Race');
+ await expect(detail.getByText('2026-12-08', {exact: true})).toBeVisible();
+ await expect(detail.getByText('\u2013')).toHaveCount(0);
+});
+
+test('a run over several days is not ranked, and an announcement edit cannot add a rank', async ({page}) => {
+ const calls: Recorded[] = [];
+ await open(page, '/calendar', {role: 'athlete', calls, events: []});
+ await page.getByRole('button', {name: 'Add Event'}).click();
+ const dialog = page.getByRole('dialog', {name: 'Add Event'});
+ await dialog.getByLabel('Event Type').selectOption('run');
+ await expect(dialog.getByLabel('Race priority')).toHaveCount(0);
+ await dialog.getByLabel('Event Title').fill('Trail Weekend');
+ await dialog.getByLabel('Date', {exact: true}).fill('2026-12-08');
+ await dialog.getByLabel('Last day (optional)').fill('2026-12-10');
+ await dialog.getByRole('button', {name: 'Add Event'}).click();
+ await expect(page.getByText('Added "Trail Weekend" to your calendar.')).toBeVisible();
+ expect(calls[0].body).toMatchObject({event_type: 'run', event_date: '2026-12-08', end_date: '2026-12-10', priority: ''});
+ const trail = day(page, 'Tuesday, December 8, 2026').getByRole('button', {name: 'Trail Weekend'});
+ await expect(trail).toContainText('Day 1 of 3');
+ await expect(trail.locator('.calendar-event-priority')).toHaveCount(0);
+ await expect(day(page, 'Thursday, December 10, 2026').getByRole('button', {name: 'Trail Weekend'})).toContainText('Day 3 of 3');
+
+ const rankedByMistake = event({
+  id: 8, title: 'Club Stage Race', event_date: '2026-12-08', end_date: '2026-12-10', priority: 'A',
+  location: 'Berkeley', visibility: 'announcement', athlete: null, created_by: 3, created_by_name: 'Admin',
+ });
+ await open(page, '/admin/announcements', {role: 'admin', calls, announcements: [rankedByMistake]});
+ await expect(page.getByRole('heading', {name: 'Event Announcements'})).toBeVisible();
+ await page.getByRole('button', {name: /Club Stage Race/}).click();
+ const announcement = page.getByRole('dialog');
+ await expect(announcement.locator('.kicker')).toHaveText('Bike Race · A race');
+ await announcement.getByRole('button', {name: 'Edit'}).click();
+ await expect(announcement.getByLabel('Race priority')).toHaveCount(0);
+ await expect(announcement.getByLabel('Last day (optional)')).toHaveValue('2026-12-10');
+ await announcement.getByLabel('Last day (optional)').fill('2026-12-12');
+ await announcement.getByRole('button', {name: 'Save Changes'}).click();
+ await expect(page.getByText('Updated "Club Stage Race".')).toBeVisible();
+ expect(calls[1].method).toBe('PATCH');
+ expect(calls[1].path).toBe('/api/admin/announcements/8/');
+ expect(calls[1].body).toMatchObject({event_type: 'race', event_date: '2026-12-08', end_date: '2026-12-12', priority: '', location: 'Berkeley'});
+ await expect(announcement.locator('.kicker')).toHaveText('Bike Race');
+ await expect(page.getByRole('button', {name: /Club Stage Race/})).toContainText('2026-12-08 \u2013 2026-12-12');
+ await announcement.getByRole('button', {name: 'Close'}).click();
+
+ await page.getByRole('button', {name: 'New announcement'}).click();
+ const form = page.locator('form');
+ await form.getByLabel('Event Title').fill('Too Long');
+ await form.getByLabel('Date', {exact: true}).fill('2026-12-08');
+ await form.getByLabel('Last day (optional)').fill('2026-12-31');
+ await form.getByLabel('Target Home Location').fill('Denver, CO');
+ await form.getByRole('button', {name: 'Broadcast Announcement'}).click();
+ await expect(page.getByRole('alert')).toHaveText('An event can last at most 23 days.');
+ await expect(form).toBeVisible();
+ expect(calls[2].path).toBe('/api/admin/announcements/');
+ expect(calls[2].body).toMatchObject({end_date: '2026-12-31', priority: ''});
+ await expect(page.getByRole('button', {name: /Too Long/})).toHaveCount(0);
 });
