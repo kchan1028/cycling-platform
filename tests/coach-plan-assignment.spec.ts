@@ -12,6 +12,9 @@ import path from 'node:path';
 const backendDir = path.resolve(process.cwd(), 'backend');
 const MONDAY = '2026-12-14';
 const PASSWORD = 'Cycle-plan-assign-9';
+// é as one character, and a lowercase e followed by a combining accent.
+const COMPOSED = 'JOS\u00c9';
+const DECOMPOSED = 'jose\u0301';
 const baseItems = [
  {day_offset: 1, title: 'Tempo', workout_type: 'Tempo', duration_minutes: 60, target_intensity: 0.85},
  {day_offset: 5, title: 'Long', workout_type: 'Endurance', duration_minutes: 180, target_intensity: 0.65},
@@ -160,6 +163,15 @@ async function workoutsOf(coach: Account, athleteId: number): Promise<Workout[]>
 
 function namesOn(workouts: Workout[]) {
  return workouts.map(workout => `${workout.scheduled_date} ${workout.name} ${workout.duration_minutes} draft=${workout.is_draft}`).sort();
+}
+
+function inviteStamp(when = new Date()): string {
+ const months = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+ return `${when.getUTCDate()} ${months[when.getUTCMonth()]} ${when.getUTCFullYear()}`;
+}
+
+function labelKey(text: string): string {
+ return text.normalize('NFKC').split(/\s+/).filter(Boolean).join(' ').toLocaleLowerCase('en-US');
 }
 
 test.beforeAll(async () => {
@@ -497,4 +509,77 @@ test('publishes a repeated athlete once, and refuses a dropped athlete or a dele
  const gone = await preview(coach, plan, [annId]);
  expect(gone.status, gone.text).toBe(404);
  expect(gone.body.detail).toBe('Unknown training plan.');
+});
+
+test('labels athletes whose names match only after Unicode normalization, and leaves a pending invite as a name @smoke', async () => {
+ const coach = await register('coach', 'Coach Kim');
+ const composed = await register('athlete', COMPOSED);
+ const decomposed = await register('athlete', DECOMPOSED);
+ const bo = await register('athlete', 'Bo');
+ const pending = await register('athlete', 'Bo');
+ const invitedOn = inviteStamp();
+ const composedId = await link(coach, composed);
+ const decomposedId = await link(coach, decomposed);
+ const boId = await link(coach, bo);
+ expect(inviteStamp()).toBe(invitedOn);
+ const invited = await send(coach.ctx, 'POST', '/api/coach/athletes/', {email: pending.email});
+ expect(invited.status, invited.text).toBe(201);
+ expect(invited.body).toEqual({id: expect.any(Number), athlete_id: expect.any(Number), name: 'Bo', status: 'pending'});
+ expect(JSON.stringify(invited.body)).not.toContain('@');
+
+ const composedLabel = `${COMPOSED} (invited ${invitedOn}) #${composedId}`;
+ const decomposedLabel = `${DECOMPOSED} (invited ${invitedOn}) #${decomposedId}`;
+ const listed = await read(await coach.ctx.get('/api/coach/athletes/'));
+ expect(listed.status, listed.text).toBe(200);
+ const byId = new Map(listed.body.map((row: {id: number; name: string; label: string}) => [row.id, row]));
+ expect([...byId.keys()].sort()).toEqual([composedId, decomposedId, boId].sort());
+ expect(byId.get(composedId)).toMatchObject({id: composedId, name: COMPOSED, label: composedLabel});
+ expect(byId.get(decomposedId)).toMatchObject({id: decomposedId, name: DECOMPOSED, label: decomposedLabel});
+ expect(byId.get(boId)).toMatchObject({id: boId, name: 'Bo', label: 'Bo'});
+ expect(new Set([...byId.values()].map(row => labelKey(row.label))).size).toBe(byId.size);
+ expect(JSON.stringify(listed.body)).not.toContain(composed.email);
+ expect(JSON.stringify(listed.body)).not.toContain(decomposed.email);
+
+ const roster = await read(await coach.ctx.get(`/api/coach/roster/?start=${MONDAY}`));
+ expect(roster.status, roster.text).toBe(200);
+ const rosterById = new Map(roster.body.athletes.map((row: {athlete: {id: number; name: string; label: string}}) => [row.athlete.id, row.athlete]));
+ expect(rosterById.get(composedId)).toEqual({id: composedId, name: COMPOSED, label: composedLabel});
+ expect(rosterById.get(decomposedId)).toEqual({id: decomposedId, name: DECOMPOSED, label: decomposedLabel});
+ expect(rosterById.get(boId)).toEqual({id: boId, name: 'Bo', label: 'Bo'});
+
+ for (const [id, name, label] of [[composedId, COMPOSED, composedLabel], [decomposedId, DECOMPOSED, decomposedLabel], [boId, 'Bo', 'Bo']] as const) {
+  const calendar = await read(await coach.ctx.get(`/api/coach/athletes/${id}/workouts/`));
+  expect(calendar.status, calendar.text).toBe(200);
+  expect(calendar.body.athlete).toMatchObject({id, name, label});
+ }
+
+ const waiting = await read(await coach.ctx.get('/api/coach/invitations/'));
+ expect(waiting.status, waiting.text).toBe(200);
+ expect(waiting.body).toEqual([{id: invited.body.id, athlete_id: invited.body.athlete_id, name: 'Bo'}]);
+
+ const plan = await createPlan(coach, 'Base week');
+ const looked = await preview(coach, plan, [composedId, decomposedId]);
+ expect(looked.status, looked.text).toBe(200);
+ expect(looked.body.athletes.map(row => row.athlete)).toEqual([
+  {id: composedId, name: COMPOSED, label: composedLabel},
+  {id: decomposedId, name: DECOMPOSED, label: decomposedLabel},
+ ]);
+ const published = await publish(coach, plan, [composedId, decomposedId], looked.body.preview_token);
+ expect(published.status, published.text).toBe(201);
+ expect(published.body.athletes).toEqual([
+  {athlete: {id: composedId, name: COMPOSED, label: composedLabel}, added: 2, replaced: 0, kept_edited: 0, kept_completed: 0},
+  {athlete: {id: decomposedId, name: DECOMPOSED, label: decomposedLabel}, added: 2, replaced: 0, kept_edited: 0, kept_completed: 0},
+ ]);
+
+ // A later athlete whose name is an existing label makes that label clash again, so both gain an id.
+ const echo = await register('athlete', composedLabel);
+ const echoId = await link(coach, echo);
+ const again = await read(await coach.ctx.get('/api/coach/athletes/'));
+ expect(again.status, again.text).toBe(200);
+ const relabelled = new Map(again.body.map((row: {id: number; name: string; label: string}) => [row.id, row]));
+ expect(relabelled.get(decomposedId)).toMatchObject({name: DECOMPOSED, label: decomposedLabel});
+ expect(relabelled.get(boId)).toMatchObject({name: 'Bo', label: 'Bo'});
+ expect(relabelled.get(composedId)).toMatchObject({name: COMPOSED, label: `${composedLabel} #${composedId}`});
+ expect(relabelled.get(echoId)).toMatchObject({name: composedLabel, label: `${composedLabel} #${echoId}`});
+ expect(new Set([...relabelled.values()].map(row => labelKey(row.label))).size).toBe(relabelled.size);
 });
