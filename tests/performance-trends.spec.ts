@@ -1,4 +1,8 @@
 // @covers frontend/src/components/CyclingBestEfforts.tsx
+// @covers frontend/src/components/RecentPowerCurve.tsx
+// @covers frontend/src/components/recentPowerCurve.css
+// @covers frontend/src/components/AnalysisLineChart.tsx
+// @covers frontend/src/pages/RideAnalysis.tsx
 // @covers frontend/src/components/cyclingBestEfforts.css
 // @covers frontend/src/components/CyclingSensorTrends.tsx
 // @covers frontend/src/pages/PerformanceTrends.tsx
@@ -868,4 +872,65 @@ test('opens training analysis from Trends and explores race-day form on a phone 
  await modelPanel.getByText('Power estimates by month').click();
  await expect(modelPanel.getByRole('cell', {name: '231 W'})).toBeVisible();
  expect(await page.getByRole('main').evaluate(element => element.scrollWidth - element.clientWidth)).toBe(0);
+});
+
+test('compares two non-overlapping 90-day windows and opens the rides behind each curve point @smoke', async ({page}) => {
+ await page.setViewportSize({width: 360, height: 820});
+ await stubApi(page);
+ const first = {
+  '5': {...effort(520, 'Track sprint', '2026-10-02'), ride_id: 91},
+  '300': {...effort(295, 'Hill repeats', '2026-11-02'), ride_id: 92},
+  '1200': {...effort(230, 'Sunday tempo', '2026-11-27'), ride_id: 93},
+  '3600': {...effort(200, 'New duration', '2026-11-30'), ride_id: 94},
+ };
+ const second = {
+  '5': {...effort(520, 'Old sprint', '2026-08-01'), ride_id: 95},
+  '300': {...effort(280, 'Summer climb', '2026-08-02'), ride_id: 96},
+  '1200': {...effort(240, 'Old tempo', '2026-08-03'), ride_id: 97},
+ };
+ await page.route(COMPARE, route => {
+  const query = new URL(route.request().url()).searchParams;
+  const comparing90 = query.get('first_start') === '2026-09-11';
+  if (comparing90) {
+   expect(Object.fromEntries(query)).toMatchObject({
+    first_start: '2026-09-11', first_end: '2026-12-09',
+    second_start: '2026-06-13', second_end: '2026-09-10',
+   });
+  }
+  const withPower = (power: typeof first | typeof second) => stats({
+   days: 90, efforts: {records: {...EMPTY_EFFORTS, power}, analyzed: 3, pending: 0, next_ride_ids: []},
+  });
+  return route.fulfill({json: comparing90 ? {first: withPower(first), second: withPower(second)} : {first: stats(), second: stats()}});
+ });
+ await page.route('http://localhost:8000/api/activities/93/', route => route.fulfill({json: {
+  id: 93, name: 'Sunday tempo', started_at: FIXED_NOW.toISOString(), source: 'fit', duration_seconds: 3600,
+  distance_km: 35, training_load: 70,
+ }}));
+
+ await openTrends(page);
+ await page.getByRole('button', {name: '90-day power curve'}).click();
+ await expect(page).toHaveURL(/period=power-90$/);
+ const chart = page.locator('.recent-power-curve');
+ const slider = chart.getByRole('slider');
+ await expect(slider).toHaveAttribute('aria-valuetext', '5 min');
+ await expect(chart.getByText('+15 W', {exact: true})).toBeVisible();
+ await expect(chart.getByText('New 180-day best', {exact: true})).toBeVisible();
+
+ await slider.press('ArrowRight');
+ await expect(slider).toHaveAttribute('aria-valuetext', '20 min');
+ await expect(chart.getByText('-10 W', {exact: true})).toBeVisible();
+ await expect(chart.getByText('New 180-day best', {exact: true})).toHaveCount(0);
+
+ const table = page.getByRole('table', {name: 'Best power by duration'});
+ await expect(table.getByText('New 180-day best', {exact: true})).toHaveCount(1);
+ const noBaseline = table.getByRole('row').filter({has: page.getByRole('rowheader', {name: '1 h', exact: true})});
+ await expect(noBaseline.getByText('—', {exact: true})).toBeVisible();
+ await expect(table.getByRole('link', {name: 'Summer climb'})).toHaveAttribute('href', '/activities/96');
+
+ expect(await page.getByRole('main').evaluate(element => element.scrollWidth - element.clientWidth)).toBe(0);
+ await chart.getByRole('link', {name: 'Sunday tempo'}).click();
+ await expect(page.getByRole('heading', {name: 'Sunday tempo'})).toBeVisible();
+ await page.getByRole('link', {name: '90-day power curve'}).click();
+ await expect(page.getByRole('button', {name: '90-day power curve'})).toHaveAttribute('aria-pressed', 'true');
+ await expect(chart.getByText('+15 W', {exact: true})).toBeVisible();
 });

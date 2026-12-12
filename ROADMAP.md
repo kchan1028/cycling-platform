@@ -14,7 +14,7 @@ The proposed order starts with the rider’s week and device handoff, then bring
 | 8 | Done | Fit CP and W′ for each rider and chart fitness, fatigue and form over the season for riders and coaches. | [CP and W′](PRODUCT.md#each-rider-has-a-critical-power-and-w-fitted-to-their-own-efforts) · [Load](PRODUCT.md#riders-and-coaches-can-see-fitness-fatigue-and-form) |
 | 9 | Not started | Several races ranked A, B or C, including stage races, driving season blocks and tapers. | [Race calendar](PRODUCT.md#riders-can-plan-a-season-with-several-ranked-races) |
 | 10 | Not started | Daily check-in, coach flags, and illness or injury pauses with a graded return. | [Wellness](PRODUCT.md#coaches-can-see-how-the-rider-feels-not-only-what-they-rode) |
-| 11 | Not started | Power curve comparing the last 90 days with the 90 before, with new bests linked to their rides. | [Progress](PRODUCT.md#riders-can-see-whether-they-are-getting-fitter) |
+| 11 | Done | Power curve comparing the last 90 days with the 90 before, with new bests linked to their rides. | [Progress](PRODUCT.md#riders-can-see-whether-they-are-getting-fitter) |
 | 12 | Not started | Ride page highlights: bests ranked against history, near misses, time in zone, and the ride compared with usual rides. | [New bests](PRODUCT.md#riders-see-when-a-ride-set-a-new-best) · [Ride page](PRODUCT.md#the-ride-page-says-what-the-ride-did) |
 | 13 | Not started | Weekly hours by intensity against the plan, on This Week and Trends. | [Progress](PRODUCT.md#riders-can-see-whether-they-are-getting-fitter) |
 | 14 | Not started | Coaches open an athlete's ride page, read-only, from the roster and feedback list. | [Ride page](PRODUCT.md#the-ride-page-says-what-the-ride-did) |

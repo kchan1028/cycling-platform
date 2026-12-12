@@ -1,5 +1,5 @@
 import React, {useEffect, useState} from 'react';
-import {Link} from 'react-router-dom';
+import {Link, useSearchParams} from 'react-router-dom';
 import {getCyclingExtremes} from '../api/trends';
 import type {ComparisonPeriod, CyclingPeriodStats, CyclingRideType, CyclingSensor, PeriodSelection} from '../api/trends';
 import type {Ride} from '../types/types';
@@ -14,6 +14,7 @@ import './performanceTrends.css';
 
 const PRESETS: {key: ComparisonPreset; label: string}[] = [
  {key: 'rolling', label: 'Last 30 days'},
+ {key: 'power-90', label: '90-day power curve'},
  {key: 'week', label: 'This week vs. last'},
  {key: 'month', label: 'This month vs. last'},
  {key: 'custom', label: 'Pick periods'},
@@ -79,7 +80,8 @@ export default function PerformanceTrends({activities}: {activities: Ride[]}) {
  const currentMonth = today.getMonth();
  const previousMonth = new Date(currentYear, currentMonth - 1, 1);
  const [sensor, setSensor] = useState<CyclingSensor>('heart_rate');
- const [preset, setPreset] = useState<ComparisonPreset>('rolling');
+ const [search, setSearch] = useSearchParams();
+ const preset = PRESETS.find(option => option.key === search.get('period'))?.key ?? 'rolling';
  const [rideType, setRideType] = useState<CyclingRideType>('all');
  const [extremes, setExtremes] = useState<{key: string; periods?: {first: PeriodSelection; second: PeriodSelection} | null; error?: string}>();
  const [scale, setScale] = useState<'month' | 'year'>('month');
@@ -134,7 +136,12 @@ export default function PerformanceTrends({activities}: {activities: Ride[]}) {
   <div className="comparison-controls comparison-toolbar">
    <div className="calendar-controls" role="group" aria-label="Comparison preset">
     {PRESETS.map(option => (
-     <button key={option.key} aria-pressed={preset === option.key} onClick={() => setPreset(option.key)}>{option.label}</button>
+     <button key={option.key} aria-pressed={preset === option.key} onClick={() => setSearch(previous => {
+      const next = new URLSearchParams(previous);
+      if (option.key === 'rolling') next.delete('period');
+      else next.set('period', option.key);
+      return next;
+     })}>{option.label}</button>
     ))}
    </div>
    <label>Ride type
@@ -184,7 +191,7 @@ export default function PerformanceTrends({activities}: {activities: Ride[]}) {
    </p>}
    {(stats.first.efforts || stats.second.efforts) && (
     <CyclingBestEfforts key={[first.start, first.end, second.start, second.end, rideType].join('/')}
-     stats={stats} first={first} second={second} onAnalyzed={refresh}/>
+     stats={stats} first={first} second={second} onAnalyzed={refresh} showPowerCurve={preset === 'power-90'}/>
    )}
    <CyclingSensorTrends stats={stats} first={first} second={second} sensor={sensor} onSensorChange={setSensor}/>
    <div className="comparison-table-wrap">
