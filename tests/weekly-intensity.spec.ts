@@ -93,10 +93,12 @@ const trainingWeek = {
  scheduled: [], suggestions: [], has_activities: true, preferences: {},
 };
 
-async function stub(page: Page, weekly: {status: number; body: unknown}) {
+async function stub(page: Page, weekly: {status: number; body: unknown}, week: unknown = trainingWeek) {
+ const calls = {intensity: 0};
  await page.route('http://localhost:8000/**', async route => {
   const url = route.request().url();
   if (url.includes('/performance/weekly-intensity/')) {
+   calls.intensity += 1;
    await route.fulfill({status: weekly.status, contentType: 'application/json', body: JSON.stringify(weekly.body)});
    return;
   }
@@ -106,13 +108,14 @@ async function stub(page: Page, weekly: {status: number; body: unknown}) {
   }
   const body = url.includes('/auth/session/') ? {user: signedInUser, csrf_token: 'test'}
    : url.includes('/performance/trends/compare/') ? {first: comparison, second: comparison}
-   : url.includes('/training-week/') ? trainingWeek
+   : url.includes('/training-week/') ? week
    : url.includes('/activities/') ? []
    : url.includes('/dashboard/') ? dashboard
    : url.includes('/strava/status/') ? {connected: false}
    : {};
   await route.fulfill({status: 200, contentType: 'application/json', body: JSON.stringify(body)});
  });
+ return calls;
 }
 
 test.beforeAll(async () => { await startVite(); });
@@ -168,4 +171,13 @@ test('This Week shows the same weeks beside the plan', async ({page}) => {
  await page.goto(baseURL + '/plan');
  await expect(page.getByRole('region', {name: 'This week at a glance'})).toBeVisible();
  await expect(page.getByRole('heading', {name: '8 h a week over the last 4 weeks, 19% of it hard'})).toBeVisible();
+});
+
+test('This Week shows the chart before a plan is generated, and reloads it when the week changes', async ({page}) => {
+ const calls = await stub(page, {status: 200, body: intensity}, {...trainingWeek, week: null, has_activities: true});
+ await page.goto(baseURL + '/plan');
+ await expect(page.getByRole('heading', {name: '8 h a week over the last 4 weeks, 19% of it hard'})).toBeVisible();
+ await expect.poll(() => calls.intensity).toBe(1);
+ await page.getByRole('button', {name: 'Next week'}).click();
+ await expect.poll(() => calls.intensity).toBe(2);
 });

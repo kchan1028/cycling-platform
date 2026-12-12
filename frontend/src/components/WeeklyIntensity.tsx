@@ -85,17 +85,19 @@ export function IntensityChart({weeks, current}: {weeks: IntensityWeek[]; curren
 }
 
 // Twelve weeks of easy, moderate and hard riding beside the hours planned at each level.
-export default function WeeklyIntensity({className = ''}: {className?: string}) {
+// `refresh` changes when the page's plan changes (an edit, a rebuild), so planned hours reload with it.
+export default function WeeklyIntensity({className = '', refresh}: {className?: string; refresh?: unknown}) {
  const [data, setData] = useState<{today: string; weeks: IntensityWeek[]} | null>(null);
  const [error, setError] = useState('');
  useEffect(() => {
   const controller = new AbortController();
+  setError('');
   getWeeklyIntensity(controller.signal).then(result => {
    if (!Array.isArray(result?.weeks) || !result.weeks.length) throw new Error('Riding by intensity isn’t available right now.');
    setData(result);
   }).catch(err => { if (!controller.signal.aborted) setError(err.message); });
   return () => controller.abort();
- }, []);
+ }, [refresh]);
 
  if (error) return <section className={`weekly-intensity ${className}`} aria-labelledby="weekly-intensity-title">
   {/* Plain text, not an alert: this chart failing shouldn't interrupt the rest of the page. */}

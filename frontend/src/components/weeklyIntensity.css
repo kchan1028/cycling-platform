@@ -21,3 +21,4 @@
 .intensity-table th[scope=row],.intensity-table thead th:first-child{text-align:left}
 @media (max-width:420px){.intensity-table th,.intensity-table td{padding:4px 3px;font-size:12px}}
 .trends-intensity{margin:16px 0}
+.wk-intensity{margin-top:24px}

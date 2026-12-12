@@ -267,6 +267,7 @@ export default function WeeklyPlan() {
      ))}
     </section>
    )}
+   {!week && (data.has_activities || data.scheduled.length > 0) && <WeeklyIntensity className="wk-intensity" refresh={data}/>}
    {!week && !data.has_activities && (
     <section className="wk-box" style={{marginTop:'24px'}}>
      <h2>No training data yet</h2>
@@ -293,7 +294,7 @@ export default function WeeklyPlan() {
       <div className="wk-side">
        <CoachNotes week={week}/>
        <LoadChecks week={week}/>
-       <WeeklyIntensity/>
+       <WeeklyIntensity refresh={data}/>
        <Assessment week={week}/>
        <DataUsed week={week}/>
        <GarminExport week={week}/>
