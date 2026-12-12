@@ -86,10 +86,11 @@ def default_timezone(request):
     """Sets the rider's time zone from their browser only while none is stored,
     in one conditional update, so it never overwrites a zone chosen in Profile."""
     zone = request.data.get('timezone') if isinstance(request.data, dict) else None
-    if not isinstance(zone, str) or zone not in available_timezones():
-        return Response({'detail': 'Unknown time zone.'}, status=400)
     athlete = current_athlete(request)
-    Athlete.objects.filter(pk=athlete.pk, timezone='').update(timezone=zone)
+    # A zone the server doesn't know is not stored, but the rider's saved zone is
+    # still returned, so pages can work out "today" the way the API does.
+    if isinstance(zone, str) and zone in available_timezones():
+        Athlete.objects.filter(pk=athlete.pk, timezone='').update(timezone=zone)
     return Response({'timezone': Athlete.objects.values_list('timezone', flat=True).get(pk=athlete.pk)})
 
 

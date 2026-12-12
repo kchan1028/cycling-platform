@@ -212,12 +212,15 @@ class AccountTests(TestCase):
             for rider in [self.athlete, self.other_athlete]:
                 Workout.objects.create(athlete=rider, name='Sprint', workout_type='Sprint', scheduled_date='2026-12-11',
                                        duration_minutes=30, status='completed', completion_confirmed=True)
+            self.assertEqual(post({**one_day, 'starts_on': '2026-12-10'}).status_code, 400)   # before today in Los Angeles
+            la_view = self.client.get(base + 'leaderboard/').json()['entries']
             # A Tokyo rider can't join: the 11th is over for them.
             set_zone(self.other_athlete, 'Asia/Tokyo')
             self.client.force_login(self.other)
             self.assertEqual(self.client.post(base + 'registration/').status_code, 400)
-            entries = self.client.get(base + 'leaderboard/').json()['entries']        # same standings for every viewer
+            entries = self.client.get(base + 'leaderboard/').json()['entries']
             self.assertEqual([(e['name'], e['xp']) for e in entries], [('Rider', 25)])
+            self.assertEqual([(e['name'], e['xp']) for e in entries], [(e['name'], e['xp']) for e in la_view])   # same for every viewer
             self.assertEqual(post(one_day).status_code, 400)                          # already the 12th in Tokyo
             # The browser can't choose: a ?timezone= where it's still the 11th is ignored.
             self.assertEqual(self.client.post('/api/challenges/?timezone=Pacific/Pago_Pago', one_day,
@@ -237,7 +240,7 @@ class AccountTests(TestCase):
         fill = lambda zone: self.client.post('/api/account/timezone/default/', {'timezone': zone}, content_type='application/json')
         self.assertEqual(fill('Asia/Tokyo').json()['timezone'], 'Asia/Tokyo')
         self.assertEqual(fill('America/Denver').json()['timezone'], 'Asia/Tokyo')    # a stored zone is never overwritten
-        self.assertEqual(fill('Not/AZone').status_code, 400)
+        self.assertEqual(fill('Not/AZone').json()['timezone'], 'Asia/Tokyo')         # not stored; saved zone still returned
         zones = self.client.get('/api/account/timezones/').json()
         self.assertIn('America/Los_Angeles', zones)
         self.assertEqual(zones, sorted(zones))
