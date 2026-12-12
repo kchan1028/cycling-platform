@@ -1,0 +1,427 @@
+// @covers backend/training/views/coach_plans.py
+// @covers backend/training/views/coach.py
+// @covers backend/training/views/__init__.py
+// @covers backend/training/urls.py
+import {expect, request, test, type APIRequestContext, type APIResponse} from '@playwright/test';
+import {spawn, spawnSync, type ChildProcess} from 'node:child_process';
+import {existsSync, rmSync} from 'node:fs';
+import net from 'node:net';
+import path from 'node:path';
+
+const backendDir = path.resolve(process.cwd(), 'backend');
+const MONDAY = '2026-12-14';
+const PASSWORD = 'Cycle-plan-assign-9';
+const baseItems = [
+ {day_offset: 1, title: 'Tempo', workout_type: 'Tempo', duration_minutes: 60, target_intensity: 0.85},
+ {day_offset: 5, title: 'Long', workout_type: 'Endurance', duration_minutes: 180, target_intensity: 0.65},
+];
+
+type Account = {ctx: APIRequestContext; email: string; name: string};
+type Plan = {key: string; name: string};
+type Workout = {
+ id: number; scheduled_date: string; name: string; duration_minutes: number;
+ status: string; is_draft: boolean; assigned_by: number | null;
+};
+type Session = {id: number; date: string; name: string; duration_minutes: number};
+type PreviewAthlete = {
+ athlete: {id: number; name: string};
+ add: Session[];
+ replace: Session[];
+ keep_edited: (Session & {changes: string[]})[];
+ keep_completed: Session[];
+ keep_other: Session[];
+};
+type Preview = {
+ plan: {key: string; name: string};
+ start: string; end: string; preview_token: string; athletes: PreviewAthlete[];
+};
+type Read = {status: number; text: string; body: any};
+
+let server: ChildProcess | undefined;
+let baseURL = '';
+let dbFile = '';
+const contexts: APIRequestContext[] = [];
+
+function freePort(): Promise<number> {
+ return new Promise((resolve, reject) => {
+  const listener = net.createServer();
+  listener.once('error', reject);
+  listener.listen(0, '127.0.0.1', () => {
+   const address = listener.address();
+   if (!address || typeof address === 'string') {
+    listener.close();
+    reject(new Error('Could not reserve a port'));
+    return;
+   }
+   const {port} = address;
+   listener.close(error => error ? reject(error) : resolve(port));
+  });
+ });
+}
+
+function djangoPython(): string {
+ const python = path.join('/tmp', 'cycling-ai-e2e-venv', 'bin', 'python');
+ if (!existsSync(python)) {
+  const created = spawnSync('python3', ['-m', 'venv', path.dirname(python)], {encoding: 'utf8'});
+  if (created.status !== 0) throw new Error(created.stderr || 'Could not create a Python environment for the API.');
+ }
+ const imported = spawnSync(python, ['-c', 'import django'], {encoding: 'utf8'});
+ if (imported.status !== 0) {
+  const pip = spawnSync(python, ['-m', 'pip', 'install', '-r', path.join(backendDir, 'requirements.txt')], {encoding: 'utf8'});
+  if (pip.status !== 0) throw new Error(pip.stderr || pip.stdout || 'Could not install the API dependencies.');
+ }
+ return python;
+}
+
+function runManage(python: string, args: string[], env: NodeJS.ProcessEnv) {
+ const result = spawnSync(python, ['manage.py', ...args], {cwd: backendDir, env, encoding: 'utf8'});
+ if (result.status !== 0) throw new Error(`manage.py ${args.join(' ')} failed\n${result.stdout}\n${result.stderr}`);
+}
+
+async function read(response: APIResponse): Promise<Read> {
+ const text = await response.text();
+ let body: any = null;
+ if (text) {
+  try { body = JSON.parse(text); } catch { body = text; }
+ }
+ return {status: response.status(), text, body};
+}
+
+async function send(ctx: APIRequestContext, method: 'POST' | 'PATCH', pathname: string, data: unknown): Promise<Read> {
+ const session = await read(await ctx.get('/api/auth/session/'));
+ expect(session.status, session.text).toBe(200);
+ const headers = {Origin: baseURL, Referer: `${baseURL}/`, 'X-CSRFToken': session.body.csrf_token};
+ const response = method === 'POST'
+  ? await ctx.post(pathname, {data, headers})
+  : await ctx.patch(pathname, {data, headers});
+ return read(response);
+}
+
+async function register(role: 'coach' | 'athlete', name: string): Promise<Account> {
+ const email = `${role}.${name}.${Date.now()}.${contexts.length}@example.com`.toLowerCase().replace(/[^a-z0-9.@]/g, '');
+ const ctx = await request.newContext({baseURL});
+ contexts.push(ctx);
+ const created = await send(ctx, 'POST', '/api/auth/session/', {
+  action: 'register', email, password: PASSWORD, name, role, health_consent: true, birth_year: 1990,
+ });
+ expect(created.status, created.text).toBe(200);
+ expect(created.body.user.email).toBe(email);
+ return {ctx, email, name};
+}
+
+async function link(coach: Account, athlete: Account): Promise<number> {
+ const invited = await send(coach.ctx, 'POST', '/api/coach/athletes/', {email: athlete.email});
+ expect(invited.status, invited.text).toBe(201);
+ const mine = await read(await athlete.ctx.get('/api/my-coaches/'));
+ expect(mine.status, mine.text).toBe(200);
+ const invitation = mine.body.invitations.find((row: {coach_name: string}) => row.coach_name === coach.name);
+ expect(invitation, mine.text).toBeTruthy();
+ const accepted = await send(athlete.ctx, 'POST', `/api/my-coaches/${invitation.id}/`, {});
+ expect(accepted.status, accepted.text).toBe(200);
+ return invited.body.athlete_id as number;
+}
+
+async function createPlan(coach: Account, name: string, items = baseItems): Promise<Plan> {
+ const created = await send(coach.ctx, 'POST', '/api/coach/templates/', {name, items});
+ expect(created.status, created.text).toBe(201);
+ return {key: created.body.key, name: created.body.name};
+}
+
+function assignment(plan: Plan, athleteIds: number[], extra: Record<string, unknown> = {}) {
+ return {group_key: plan.key, week_start: MONDAY, athlete_ids: athleteIds, ...extra};
+}
+
+async function preview(coach: Account, plan: Plan, athleteIds: number[], extra: Record<string, unknown> = {}): Promise<Read & {body: Preview}> {
+ return send(coach.ctx, 'POST', '/api/coach/plan-assignments/preview/', assignment(plan, athleteIds, extra));
+}
+
+async function publish(coach: Account, plan: Plan, athleteIds: number[], token: string, extra: Record<string, unknown> = {}) {
+ return send(coach.ctx, 'POST', '/api/coach/plan-assignments/', assignment(plan, athleteIds, {preview_token: token, ...extra}));
+}
+
+async function workoutsOf(coach: Account, athleteId: number): Promise<Workout[]> {
+ const response = await read(await coach.ctx.get(`/api/coach/athletes/${athleteId}/workouts/`));
+ expect(response.status, response.text).toBe(200);
+ return response.body.workouts;
+}
+
+function namesOn(workouts: Workout[]) {
+ return workouts.map(workout => `${workout.scheduled_date} ${workout.name} ${workout.duration_minutes} draft=${workout.is_draft}`).sort();
+}
+
+test.beforeAll(async () => {
+ test.setTimeout(180_000);
+ const port = await freePort();
+ baseURL = `http://127.0.0.1:${port}`;
+ dbFile = path.join('/tmp', `coach-plan-assignment-${process.pid}.sqlite3`);
+ const python = djangoPython();
+ const env = {
+  ...process.env,
+  DJANGO_DEBUG: 'true',
+  DJANGO_SSL_REDIRECT: 'false',
+  DJANGO_ALLOWED_HOSTS: '127.0.0.1,localhost',
+  DATABASE_SSL_REQUIRE: 'false',
+  DATABASE_URL: `sqlite:///${dbFile}`,
+  FRONTEND_URL: baseURL,
+  EMAIL_BACKEND: 'django.core.mail.backends.locmem.EmailBackend',
+ };
+ runManage(python, ['migrate', '--verbosity', '0'], env);
+ runManage(python, ['createcachetable'], env);
+ let log = '';
+ const child = spawn(python, ['manage.py', 'runserver', `127.0.0.1:${port}`, '--noreload'], {
+  cwd: backendDir, env, stdio: ['ignore', 'pipe', 'pipe'],
+ });
+ child.stdout?.on('data', chunk => { log += chunk; });
+ child.stderr?.on('data', chunk => { log += chunk; });
+ const deadline = Date.now() + 30_000;
+ while (Date.now() < deadline) {
+  if (child.exitCode != null) throw new Error(`API server exited\n${log}`);
+  try {
+   const response = await fetch(`${baseURL}/api/auth/session/`);
+   if (response.ok) { server = child; return; }
+  } catch {
+   // Not accepting connections yet.
+  }
+  await new Promise(resolve => setTimeout(resolve, 200));
+ }
+ child.kill('SIGTERM');
+ throw new Error(`API server did not start\n${log}`);
+});
+
+test.afterAll(() => {
+ server?.kill('SIGTERM');
+ if (dbFile) {
+  for (const suffix of ['', '-journal', '-wal', '-shm']) rmSync(dbFile + suffix, {force: true});
+ }
+});
+
+test.afterEach(async () => {
+ await Promise.all(contexts.splice(0).map(ctx => ctx.dispose()));
+});
+
+test('previews a plan for several athletes and publishes exactly that plan @smoke', async () => {
+ const coach = await register('coach', 'Coach Kim');
+ const ann = await register('athlete', 'Ann');
+ const bo = await register('athlete', 'Bo');
+ const annId = await link(coach, ann);
+ const boId = await link(coach, bo);
+ const plan = await createPlan(coach, 'Base week');
+
+ const drafted = await send(coach.ctx, 'POST', `/api/coach/athletes/${annId}/assign-plan/`, {group_key: plan.key, week_start: MONDAY});
+ expect(drafted.status, drafted.text).toBe(201);
+ expect(drafted.body).toHaveLength(2);
+ expect(drafted.body.every((workout: Workout) => workout.is_draft && workout.assigned_by)).toBe(true);
+ const coachId = drafted.body[0].assigned_by as number;
+ expect(namesOn(await workoutsOf(coach, annId))).toEqual(['2026-12-15 Tempo 60 draft=true', '2026-12-19 Long 180 draft=true']);
+
+ const looked = await preview(coach, plan, [annId, boId]);
+ expect(looked.status, looked.text).toBe(200);
+ expect(looked.body.plan).toEqual({key: plan.key, name: 'Base week'});
+ expect(looked.body.start).toBe('2026-12-15');
+ expect(looked.body.end).toBe('2026-12-19');
+ expect(looked.body.preview_token).toMatch(/^[a-f0-9]{64}$/);
+ const [annPreview, boPreview] = looked.body.athletes;
+ expect(annPreview.athlete).toEqual({id: annId, name: 'Ann'});
+ expect(annPreview.add.map(session => session.name)).toEqual(['Tempo', 'Long']);
+ expect(annPreview.replace.map(session => session.id).sort()).toEqual(drafted.body.map((workout: Workout) => workout.id).sort());
+ expect(annPreview.keep_edited).toEqual([]);
+ expect(annPreview.keep_completed).toEqual([]);
+ expect(annPreview.keep_other).toEqual([]);
+ expect(boPreview.replace).toEqual([]);
+ expect(namesOn(await workoutsOf(coach, annId))).toEqual(['2026-12-15 Tempo 60 draft=true', '2026-12-19 Long 180 draft=true']);
+
+ const published = await publish(coach, plan, [annId, boId], looked.body.preview_token);
+ expect(published.status, published.text).toBe(201);
+ expect(published.body.athletes).toEqual([
+  {athlete: {id: annId, name: 'Ann'}, added: 2, replaced: 2, kept_edited: 0, kept_completed: 0},
+  {athlete: {id: boId, name: 'Bo'}, added: 2, replaced: 0, kept_edited: 0, kept_completed: 0},
+ ]);
+ const annWeek = await workoutsOf(coach, annId);
+ const boWeek = await workoutsOf(coach, boId);
+ expect(namesOn(annWeek)).toEqual(['2026-12-15 Tempo 60 draft=false', '2026-12-19 Long 180 draft=false']);
+ expect(namesOn(boWeek)).toEqual(['2026-12-15 Tempo 60 draft=false', '2026-12-19 Long 180 draft=false']);
+ expect(annWeek.every(workout => workout.assigned_by === coachId && workout.status === 'planned')).toBe(true);
+ expect(boWeek.every(workout => workout.assigned_by === coachId)).toBe(true);
+});
+
+test('keeps completed, own, and edited sessions, and replaces an edited one only when asked @smoke', async () => {
+ const coach = await register('coach', 'Coach Kim');
+ const ann = await register('athlete', 'Ann');
+ const annId = await link(coach, ann);
+ const plan = await createPlan(coach, 'Base week');
+ const first = await preview(coach, plan, [annId]);
+ expect(first.status, first.text).toBe(200);
+ const published = await publish(coach, plan, [annId], first.body.preview_token);
+ expect(published.status, published.text).toBe(201);
+
+ const week = await workoutsOf(coach, annId);
+ const tempo = week.find(workout => workout.name === 'Tempo');
+ const long = week.find(workout => workout.name === 'Long');
+ expect(tempo && long).toBeTruthy();
+
+ const shortened = await send(ann.ctx, 'PATCH', `/api/workouts/${tempo!.id}/`, {duration_minutes: 45});
+ expect(shortened.status, shortened.text).toBe(200);
+ expect(shortened.body.duration_minutes).toBe(45);
+ const own = await send(ann.ctx, 'POST', '/api/workouts/', {
+  scheduled_date: '2026-12-18', name: 'Club ride', workout_type: 'Endurance',
+  duration_minutes: 90, target_intensity: 0.7, status: 'planned', notes: '',
+ });
+ expect(own.status, own.text).toBe(201);
+ expect(own.body.is_draft).toBe(false);
+ expect(own.body.assigned_by).toBeNull();
+ const done = await send(ann.ctx, 'PATCH', `/api/workouts/${long!.id}/`, {status: 'completed'});
+ expect(done.status, done.text).toBe(200);
+ expect(done.body.status).toBe('completed');
+
+ const looked = await preview(coach, plan, [annId]);
+ expect(looked.status, looked.text).toBe(200);
+ const [row] = looked.body.athletes;
+ expect(row.replace).toEqual([]);
+ expect(row.keep_edited).toEqual([{
+  id: tempo!.id, date: '2026-12-15', name: 'Tempo', workout_type: 'Tempo', duration_minutes: 45, changes: ['60 → 45 min'],
+ }]);
+ expect(row.keep_completed.map(session => session.id)).toEqual([long!.id]);
+ expect(row.keep_other.map(session => session.id)).toEqual([own.body.id]);
+
+ const kept = await publish(coach, plan, [annId], looked.body.preview_token);
+ expect(kept.status, kept.text).toBe(201);
+ expect(kept.body.athletes[0]).toMatchObject({added: 2, replaced: 0, kept_edited: 1, kept_completed: 1});
+ let after = await workoutsOf(coach, annId);
+ expect(after.find(workout => workout.id === tempo!.id)?.duration_minutes).toBe(45);
+ expect(after.find(workout => workout.id === long!.id)?.status).toBe('completed');
+ expect(after.find(workout => workout.id === own.body.id)?.name).toBe('Club ride');
+ expect(after.filter(workout => workout.name === 'Tempo' && workout.duration_minutes === 60)).toHaveLength(1);
+
+ const again = await preview(coach, plan, [annId]);
+ expect(again.status, again.text).toBe(200);
+ const approved = await publish(coach, plan, [annId], again.body.preview_token, {
+  replace_edited_ids: [tempo!.id, long!.id, own.body.id],
+ });
+ expect(approved.status, approved.text).toBe(201);
+ expect(approved.body.athletes[0].kept_edited).toBe(0);
+ after = await workoutsOf(coach, annId);
+ expect(after.find(workout => workout.id === tempo!.id)).toBeUndefined();
+ expect(after.find(workout => workout.id === long!.id)?.status).toBe('completed');
+ expect(after.find(workout => workout.id === own.body.id)?.name).toBe('Club ride');
+});
+
+test('refuses a publish when the plan, the dates, or the calendars changed after the preview', async () => {
+ const coach = await register('coach', 'Coach Kim');
+ const ann = await register('athlete', 'Ann');
+ const bo = await register('athlete', 'Bo');
+ const annId = await link(coach, ann);
+ const boId = await link(coach, bo);
+ const plan = await createPlan(coach, 'Base week');
+ const looked = await preview(coach, plan, [annId, boId]);
+ expect(looked.status, looked.text).toBe(200);
+ const token = looked.body.preview_token;
+
+ const added = await send(ann.ctx, 'POST', '/api/workouts/', {
+  scheduled_date: '2026-12-16', name: 'Club ride', workout_type: 'Endurance',
+  duration_minutes: 90, target_intensity: 0.7, status: 'planned', notes: '',
+ });
+ expect(added.status, added.text).toBe(201);
+ const stale = await publish(coach, plan, [annId, boId], token);
+ expect(stale.status, stale.text).toBe(409);
+ expect(stale.body.detail).toBe('These calendars changed after the preview. Preview again before publishing.');
+ expect(namesOn(await workoutsOf(coach, annId))).toEqual(['2026-12-16 Club ride 90 draft=false']);
+ expect(await workoutsOf(coach, boId)).toEqual([]);
+
+ const current = await preview(coach, plan, [annId, boId]);
+ expect(current.status, current.text).toBe(200);
+ const rebound = current.body.preview_token;
+ for (const extra of [{week_start: '2026-12-21'}, {athlete_ids: [annId]}]) {
+  const refused = await publish(coach, plan, [annId, boId], rebound, extra);
+  expect(refused.status, refused.text).toBe(409);
+  expect(refused.body.detail).toBe('These calendars changed after the preview. Preview again before publishing.');
+ }
+ const twin = await createPlan(coach, 'Twin week');
+ const otherPlan = await publish(coach, twin, [annId, boId], rebound);
+ expect(otherPlan.status, otherPlan.text).toBe(409);
+ expect(namesOn(await workoutsOf(coach, annId))).toEqual(['2026-12-16 Club ride 90 draft=false']);
+
+ const fresh = await preview(coach, plan, [annId, boId]);
+ const ok = await publish(coach, plan, [annId, boId], fresh.body.preview_token);
+ expect(ok.status, ok.text).toBe(201);
+ expect(namesOn(await workoutsOf(coach, annId))).toEqual([
+  '2026-12-15 Tempo 60 draft=false',
+  '2026-12-16 Club ride 90 draft=false',
+  '2026-12-19 Long 180 draft=false',
+ ]);
+ expect(namesOn(await workoutsOf(coach, boId))).toEqual(['2026-12-15 Tempo 60 draft=false', '2026-12-19 Long 180 draft=false']);
+});
+
+test('leaves another coach\'s unpublished drafts out of the preview and off the calendar', async () => {
+ const coach = await register('coach', 'Coach Kim');
+ const other = await register('coach', 'Coach Lee');
+ const ann = await register('athlete', 'Ann');
+ const annId = await link(coach, ann);
+ const alsoAnn = await link(other, ann);
+ expect(alsoAnn).toBe(annId);
+ const plan = await createPlan(coach, 'Base week');
+ const secret = await createPlan(other, 'Private', [
+  {day_offset: 2, title: 'Secret', workout_type: 'Endurance', duration_minutes: 45, target_intensity: 0.6},
+ ]);
+ const drafted = await send(other.ctx, 'POST', `/api/coach/athletes/${annId}/assign-plan/`, {group_key: secret.key, week_start: MONDAY});
+ expect(drafted.status, drafted.text).toBe(201);
+ const secretId = drafted.body[0].id as number;
+
+ const looked = await preview(coach, plan, [annId]);
+ expect(looked.status, looked.text).toBe(200);
+ const listed = looked.body.athletes[0];
+ const shown = [...listed.replace, ...listed.keep_edited, ...listed.keep_completed, ...listed.keep_other];
+ expect(shown.map(session => session.id)).not.toContain(secretId);
+ expect(shown.map(session => session.name)).not.toContain('Secret');
+
+ const published = await publish(coach, plan, [annId], looked.body.preview_token);
+ expect(published.status, published.text).toBe(201);
+ const stillThere = (await workoutsOf(other, annId)).find(workout => workout.id === secretId);
+ expect(stillThere?.name).toBe('Secret');
+ expect(stillThere?.is_draft).toBe(true);
+});
+
+test('rejects a coach who does not own the plan, a bad week, or a publish with no preview', async () => {
+ const coach = await register('coach', 'Coach Kim');
+ const other = await register('coach', 'Coach Lee');
+ const ann = await register('athlete', 'Ann');
+ const bo = await register('athlete', 'Bo');
+ const pat = await register('athlete', 'Pat');
+ const annId = await link(coach, ann);
+ const boId = await link(coach, bo);
+ const invited = await send(coach.ctx, 'POST', '/api/coach/athletes/', {email: pat.email});
+ expect(invited.status, invited.text).toBe(201);
+ const patId = invited.body.athlete_id as number;
+ const plan = await createPlan(coach, 'Base week');
+ const foreign = await createPlan(other, 'Not yours');
+ const valid = assignment(plan, [annId, boId]);
+
+ for (const pathname of ['/api/coach/plan-assignments/preview/', '/api/coach/plan-assignments/']) {
+  const denied = await send(ann.ctx, 'POST', pathname, valid);
+  expect(denied.status, denied.text).toBe(403);
+  expect(denied.body.detail).toBe('Only coach accounts can assign training plans.');
+ }
+ const cases: [Record<string, unknown>, number, string][] = [
+  [{group_key: 'missing'}, 404, 'Unknown training plan.'],
+  [{group_key: 'base\u0000week'}, 404, 'Unknown training plan.'],
+  [{group_key: foreign.key}, 404, 'Unknown training plan.'],
+  [{week_start: '2026-12-15'}, 400, 'week_start must be a Monday.'],
+  [{week_start: 'soon'}, 400, 'week_start must be an ISO date (YYYY-MM-DD).'],
+  [{week_start: '9999-12-31'}, 400, 'week_start must be an ISO date (YYYY-MM-DD).'],
+  [{athlete_ids: []}, 400, 'Choose at least one athlete.'],
+  [{athlete_ids: [true]}, 400, 'Choose at least one athlete.'],
+  [{athlete_ids: [annId, patId]}, 404, 'You do not coach one or more of these athletes.'],
+ ];
+ for (const [extra, status, detail] of cases) {
+  const response = await send(coach.ctx, 'POST', '/api/coach/plan-assignments/preview/', {...valid, ...extra});
+  expect(response.status, response.text).toBe(status);
+  expect(response.body.detail).toBe(detail);
+ }
+ const badIds = await send(coach.ctx, 'POST', '/api/coach/plan-assignments/', {...valid, replace_edited_ids: 'all'});
+ expect(badIds.status, badIds.text).toBe(400);
+ expect(badIds.body.detail).toBe('replace_edited_ids must be a list of workout ids.');
+ const noToken = await send(coach.ctx, 'POST', '/api/coach/plan-assignments/', {...valid, preview_token: ''});
+ expect(noToken.status, noToken.text).toBe(400);
+ expect(noToken.body.detail).toBe('Preview the assignment before publishing it.');
+ expect(await workoutsOf(coach, annId)).toEqual([]);
+ expect(await workoutsOf(coach, boId)).toEqual([]);
+});
