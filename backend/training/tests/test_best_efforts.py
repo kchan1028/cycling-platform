@@ -1,0 +1,107 @@
+from datetime import timedelta
+from unittest.mock import patch
+
+from django.contrib.auth import get_user_model
+from django.core.files.uploadedfile import SimpleUploadedFile
+from django.test import TestCase, SimpleTestCase
+from django.utils import timezone
+
+from training.models import Activity, Athlete
+from training.services.best_efforts import calculate_efforts, strava_efforts
+from training.services.strava import StravaStreamError
+from training.tests.test_interval_analysis import START, recording
+
+
+class BestEffortCalculationTests(SimpleTestCase):
+    def test_rolling_windows_use_time_and_linear_distance(self):
+        rows = [(0, 0, 65, 0), (2, 300, 95, 10), (5, 200, 70, 40),
+                (8, 0, 60, 70), (12, 100, 80, 90), (15, 100, 80, 120)]
+        result = calculate_efforts(rows)
+        self.assertEqual(result['power']['5'], {'value': 260, 'offset_seconds': 2})
+        self.assertEqual(result['cadence']['5']['value'], 85)
+        self.assertEqual(result['distance']['15'], {'value': 120, 'offset_seconds': 0})
+        self.assertNotIn('30', result['power'])
+
+    def test_pauses_missing_samples_and_distance_resets_split_windows(self):
+        streams = {
+            'time': {'data': [0, 4, 7, 10, 13, 16, 20, 23, 26, 36, 40]},
+            'watts': {'data': [300, 400, 200, 250, 250, None, 0, 0, 50, 500, 100]},
+            'moving': {'data': [True, False, True, True, True, True, True, True, True, True, True]},
+            'cadence': {'data': [90]},  # Unaligned source metric.
+            'distance': {'data': [0, 20, 30, 50, 65, 4, 32, 42, 62, 100, 120]},
+        }
+        result = strava_efforts(streams)
+        self.assertEqual(result['power']['1']['value'], 500)
+        self.assertEqual(result['power']['5']['value'], 250)
+        self.assertNotIn('15', result['power'])
+        self.assertNotIn('cadence', result)
+        self.assertNotIn('distance', result)
+
+
+class BestEffortApiTests(TestCase):
+    def setUp(self):
+        user = get_user_model().objects.create_user('effort-rider')
+        self.athlete = Athlete.objects.create(user=user, name='Rider', health_data_consent_at=timezone.now())
+        self.client.force_login(user)
+        self.ride = Activity.objects.create(athlete=self.athlete, name='Weekend ride', started_at=START,
+                                            duration_seconds=600, strava_id=10, source='strava')
+        self.url = f'/api/activities/{self.ride.pk}/best-efforts/'
+
+    def compare(self):
+        day = START.date()
+        yesterday = day - timedelta(days=1)
+        return self.client.get('/api/performance/trends/compare/', {
+            'first_start': day, 'first_end': day, 'second_start': yesterday, 'second_end': yesterday,
+        }).json()
+
+    @patch('training.views.get_activity_streams')
+    def test_strava_analysis_is_cached_and_available_in_period_comparison(self, streams):
+        streams.return_value = {key: {'data': data} for key, data in {
+            'time': [0, 5, 10, 15, 20], 'watts': [100, 200, 300, 400, 500],
+            'cadence': [70, 80, 90, 100, 120], 'distance': [0, 20, 40, 60, 100],
+        }.items()}
+        self.assertEqual(self.compare()['first']['efforts']['next_ride_ids'], [self.ride.pk])
+        self.assertEqual(self.client.post(self.url).json(), {'has_efforts': True})
+        self.assertEqual(self.client.post(self.url).json(), {'has_efforts': True})
+        streams.assert_called_once()
+        self.assertNotIn('best_efforts', self.client.get(f'/api/activities/{self.ride.pk}/').json())
+        efforts = self.compare()['first']['efforts']
+        self.assertEqual((efforts['analyzed'], efforts['pending']), (1, 0))
+        self.assertEqual(efforts['records']['power']['5']['value'], 400)
+        self.assertEqual(efforts['records']['cadence']['5']['ride_name'], 'Weekend ride')
+        self.assertEqual(efforts['records']['distance']['15']['value'], 80)
+
+    @patch('training.views.get_activity_streams', side_effect=StravaStreamError('Slow down', 429))
+    def test_provider_rate_limit_keeps_the_ride_pending(self, _):
+        self.assertEqual(self.client.post(self.url).status_code, 429)
+        self.ride.refresh_from_db()
+        self.assertIsNone(self.ride.best_efforts)
+        self.assertEqual(self.compare()['first']['efforts']['pending'], 1)
+
+    @patch('training.views.get_activity_streams')
+    def test_requires_ownership_and_consent_before_requesting_streams(self, streams):
+        self.client.force_login(get_user_model().objects.create_user('other-rider'))
+        self.assertEqual(self.client.post(self.url).status_code, 404)
+        self.client.force_login(self.athlete.user)
+        self.athlete.health_data_consent_at = None
+        self.athlete.save(update_fields=['health_data_consent_at'])
+        self.assertEqual(self.client.post(self.url).status_code, 403)
+        self.assertEqual(self.compare()['first']['efforts']['next_ride_ids'], [])
+        streams.assert_not_called()
+
+    def test_fit_upload_calculates_efforts_and_can_enrich_an_exact_duplicate(self):
+        data = recording(*[(second, {'power': 250, 'cadence': 90, 'distance': second * 5})
+                           for second in range(0, 31)])
+        self.ride.delete()
+        result = self.client.post('/api/fit/upload/', {'file': SimpleUploadedFile('efforts.fit', data)})
+        self.assertEqual(result.status_code, 201, result.content)
+        ride = self.athlete.activities.get()
+        self.assertEqual(ride.best_efforts['power']['30']['value'], 250)
+        self.assertEqual(ride.best_efforts['distance']['30']['value'], 150)
+        ride.best_efforts = None
+        ride.save(update_fields=['best_efforts'])
+        result = self.client.post('/api/fit/upload/', {'file': SimpleUploadedFile('efforts.fit', data)})
+        self.assertEqual(result.json()['status'], 'duplicate')
+        ride.refresh_from_db()
+        self.assertEqual(ride.best_efforts['cadence']['30']['value'], 90)
+        self.assertEqual(self.athlete.activities.count(), 1)

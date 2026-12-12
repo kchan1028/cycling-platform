@@ -1,7 +1,7 @@
 """FIT *Activity* import: a ride recorded on a bike computer or trainer app,
 uploaded as a .FIT file, becomes one Activity (source 'fit'). Only the session
-summary is kept, the same fields a Strava import stores; no GPS track or
-second-by-second records are read or saved.
+summary and best-effort values are kept. GPS tracks and sensor records
+are not saved.
 
 Decoded with Garmin's FIT SDK (`garmin-fit-sdk`), the same package that writes
 our FIT Workout files.
@@ -14,6 +14,7 @@ from garmin_fit_sdk import Decoder, Stream
 
 from ..models import Activity, Athlete
 from .activity_matching import nearby_ride
+from .best_efforts import MAX_POINTS, calculate_efforts
 from .strava import calculate_training_load
 
 SPORT_TYPES = {'cycling': 'Ride', 'running': 'Run', 'walking': 'Walk', 'swimming': 'Swim', 'training': 'Workout'}
@@ -59,9 +60,9 @@ def _decode(data, record_listener=None):
     return kept, errors
 
 
-def _summary(data):
+def _summary(data, record_listener=None):
     try:
-        messages, errors = _decode(data)
+        messages, errors = _decode(data, record_listener=record_listener)
     except Exception:
         raise FitImportError('That file couldn’t be read as a FIT file.')
     if errors:
@@ -96,7 +97,14 @@ def import_activity(athlete, data, filename, force=False):
     it matched and chose to import anyway. The exact same file (same SHA-256)
     is never imported twice, forced or not."""
     digest = hashlib.sha256(data).hexdigest()
-    sessions = _summary(data)
+    records = []
+
+    def collect(record):
+        timestamp = record.get('timestamp')
+        if timestamp is not None and len(records) < MAX_POINTS:
+            records.append((timestamp, record.get('power'), record.get('cadence'), record.get('distance')))
+
+    sessions = _summary(data, record_listener=collect)
     # A multisport file has one session per leg. Only the cycling leg is
     # imported (or the first leg if none is cycling), so its power, time and
     # distance always describe the same effort.
@@ -110,6 +118,16 @@ def import_activity(athlete, data, filename, force=False):
     if duration <= 0:
         raise FitImportError('That ride file has no recorded time.')
 
+    efforts = None
+    elapsed = _number(first.get('total_elapsed_time'))
+    if first.get('sport') == 'cycling' and elapsed and len(records) < MAX_POINTS:
+        samples = []
+        for timestamp, *metrics in records:
+            second = (timestamp - started_at).total_seconds()
+            if 0 <= second <= elapsed and (not samples or second > samples[-1][0]):
+                samples.append((second, *metrics))
+        efforts = calculate_efforts(samples)
+
     # The athlete row lock serializes concurrent uploads, so the same file sent
     # twice at once can't pass the duplicate check in both requests.
     with transaction.atomic():
@@ -119,15 +137,18 @@ def import_activity(athlete, data, filename, force=False):
             raise ConsentRequired('Turn on consent for training and heart-rate data in Profile before importing rides.')
         same_file = athlete.activities.filter(source_file_sha256=digest).first()
         if same_file:
+            if same_file.best_efforts is None and efforts is not None:
+                same_file.best_efforts = efforts
+                same_file.save(update_fields=['best_efforts'])
             return same_file, 'same_file'
         if not force:
             existing = nearby_ride(athlete.activities, started_at, sport)
             if existing:
                 return existing, 'probable'
-        return _create(athlete, first, started_at, duration, distance_m, sport, filename, digest), 'imported'
+        return _create(athlete, first, started_at, duration, distance_m, sport, filename, digest, efforts), 'imported'
 
 
-def _create(athlete, first, started_at, duration, distance_m, sport, filename, digest):
+def _create(athlete, first, started_at, duration, distance_m, sport, filename, digest, efforts):
     avg_power, norm_power = _number(first.get('avg_power')), _number(first.get('normalized_power'))
     name = Path(filename).stem.replace('_', ' ').strip()[:255] or 'Uploaded ride'
 
@@ -147,4 +168,5 @@ def _create(athlete, first, started_at, duration, distance_m, sport, filename, d
         source='fit',
         sport_type=sport,
         source_file_sha256=digest,
+        best_efforts=efforts,
     )

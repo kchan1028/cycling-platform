@@ -25,6 +25,7 @@ from training.serializers import (
 from training.serializers.events import EventSerializer
 from training.services import garmin as garmin_service
 from training.services import wahoo as wahoo_service
+from training.services.best_efforts import strava_efforts
 from training.services.coaching.types import RIDE_SPORTS
 from training.services.events import matched_announcements_for
 from training.services.fit_import import ConsentRequired, FitImportError, import_activity
@@ -34,6 +35,7 @@ from training.services.strava import (
     StravaStreamError,
     deauthorize,
     exchange_code_for_token,
+    get_activity_streams,
     get_strava_auth_url,
     purge_strava_data,
     sync_athlete_activities,
@@ -89,6 +91,36 @@ class ActivityViewSet(OwnedViewSet):
         except StravaStreamError as exc:
             return Response({'detail': str(exc)}, status=exc.status_code)
         return Response({'workout_id': workout.pk, 'intervals': intervals})
+
+    @action(detail=True, methods=['post'], url_path='best-efforts')
+    def best_efforts(self, request, pk=None):
+        ride = self.get_object()
+        if not ride.athlete.has_health_consent:
+            return Response({'detail': 'Turn on training data consent in My profile first.'}, status=403)
+        if ride.sport_type not in RIDE_SPORTS | {'EBikeRide'} or ride.source != 'strava' or not ride.strava_id:
+            raise ValidationError({'detail': 'Choose an imported Strava cycling activity.'})
+        if ride.best_efforts is not None:
+            return Response({'has_efforts': bool(ride.best_efforts)})
+
+        try:
+            streams = get_activity_streams(ride.athlete, ride.strava_id, keys='time,watts,cadence,distance,moving')
+            efforts = strava_efforts(streams)
+        except StravaStreamError as exc:
+            return Response({'detail': str(exc)}, status=exc.status_code)
+        except ValueError as exc:
+            return Response({'detail': str(exc)}, status=422)
+
+        with transaction.atomic():
+            athlete = Athlete.objects.select_for_update().get(pk=ride.athlete_id)
+            if not athlete.has_health_consent:
+                return Response({'detail': 'Training data consent is required to save best efforts.'}, status=403)
+            match = athlete.activities.filter(pk=ride.pk, source='strava', strava_id=ride.strava_id)
+            if not match.filter(best_efforts__isnull=True).update(best_efforts=efforts):
+                cached = match.values_list('best_efforts', flat=True).first()
+                if cached is None:
+                    raise NotFound('This ride has been removed.')
+                efforts = cached
+        return Response({'has_efforts': bool(efforts)})
 
     @action(detail=True, methods=['put'], url_path='workout-match')
     @transaction.atomic

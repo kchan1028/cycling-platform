@@ -1,3 +1,5 @@
+// @covers frontend/src/components/CyclingBestEfforts.tsx
+// @covers frontend/src/components/cyclingBestEfforts.css
 // @covers frontend/src/components/CyclingSensorTrends.tsx
 // @covers frontend/src/pages/PerformanceTrends.tsx
 // @covers frontend/src/pages/performanceTrends.css
@@ -563,4 +565,38 @@ test('labels each day and month, draws zero power, and leaves a missing average 
  await expect(overflow.getByRole('cell').nth(0)).not.toContainText('Jan');
  await expect(overflow.getByRole('cell').nth(1)).toContainText('—');
  await expect(overflow.getByRole('cell').nth(1)).not.toContainText('Dec');
+});
+
+test('analyzes a batch for best efforts and compares distance and speed on mobile', async ({page}) => {
+ let analyzed = false;
+ const ride = {value: 400, offset_seconds: 40, ride_name: 'River loop', ride_date: '2026-12-02'};
+ const records = {power: {'15': ride}, cadence: {'15': {...ride, value: 105}}, distance: {'15': {...ride, value: 240}}};
+ await stubApi(page);
+ await page.route(COMPARE, route => route.fulfill({json: {
+  first: stats({efforts: {records: analyzed ? records : {power: {}, cadence: {}, distance: {}},
+   analyzed: Number(analyzed), pending: Number(!analyzed), next_ride_ids: analyzed ? [] : [121]}}),
+  second: stats({efforts: {records: {power: {}, cadence: {}, distance: {}}, analyzed: 0, pending: 0, next_ride_ids: []}}),
+ }}));
+ await page.route('http://localhost:8000/api/activities/121/best-efforts/', route => {
+  expect(route.request().method()).toBe('POST');
+  analyzed = true;
+  return route.fulfill({json: {has_efforts: true}});
+ });
+ await page.setViewportSize({width: 320, height: 800});
+ await openTrends(page);
+ const panel = page.getByRole('region', {name: 'Best efforts'});
+ await expect(panel.getByText('0 of 4 rides analyzed from samples').first()).toBeVisible();
+ await panel.getByRole('button', {name: 'Analyze 1 Strava ride'}).click();
+ await expect(panel.getByRole('table', {name: 'Best power by duration'}).getByText('400 W', {exact: true})).toBeVisible();
+ await expect(panel.getByText('River loop')).toBeVisible();
+ await expect(panel.getByText('1 of 4 rides analyzed from samples')).toBeVisible();
+ await panel.getByRole('button', {name: 'Cadence', exact: true}).click();
+ await expect(panel.getByText('105 rpm', {exact: true})).toBeVisible();
+ await panel.getByRole('button', {name: 'Distance', exact: true}).click();
+ await expect(panel.getByText('0.24 km', {exact: true})).toBeVisible();
+ await panel.getByRole('button', {name: 'Speed', exact: true}).click();
+ const table = panel.getByRole('table', {name: 'Best speed by duration'});
+ await expect(table.getByText('57.6 km/h', {exact: true})).toBeVisible();
+ await expect(table.getByText('—', {exact: true})).toBeVisible();
+ expect((await panel.boundingBox())!.width).toBeLessThanOrEqual(320);
 });
