@@ -1,5 +1,5 @@
 import type {Athlete, WorkoutTemplateGroup} from '../types/types';
-import React, {useEffect, useState} from 'react';
+import React, {useEffect, useRef, useState} from 'react';
 import {Send} from 'lucide-react';
 import {previewPlanAssignment, publishPlanAssignment, type PlanPreview, type PlanPreviewSession} from '../api/coach';
 import {addDays, formatMinutes, shortDate} from './week/weekFormat';
@@ -31,6 +31,8 @@ export default function BulkAssignPlan({athletes, groups, onPublished}: {
  const [replaceEdited, setReplaceEdited] = useState<number[]>([]);
  const [busy, setBusy] = useState(false);
  const [error, setError] = useState('');
+ // Bumped whenever the choices change, so a preview answered for older choices is dropped.
+ const selection = useRef(0);
 
  // An athlete removed from the roster drops out of the selection, and any
  // preview that included them is no longer the one that would be published.
@@ -38,16 +40,20 @@ export default function BulkAssignPlan({athletes, groups, onPublished}: {
  useEffect(() => {
   const onRoster = new Set(athletes.map(a => a.id));
   if (chosen.every(id => onRoster.has(id))) return;
+  selection.current += 1;
   setChosen(chosen.filter(id => onRoster.has(id)));
   setPreview(null); setReplaceEdited([]);
  }, [rosterKey]);
 
  const assignment = {group_key: groupKey, week_start: weekStart, athlete_ids: chosen};
  // Any change to the choices makes the preview out of date.
- const change = (apply: () => void) => { apply(); setPreview(null); setReplaceEdited([]); setError(''); };
+ const change = (apply: () => void) => { selection.current += 1; apply(); setPreview(null); setReplaceEdited([]); setError(''); };
 
  const loadPreview = async () => {
-  setPreview(await previewPlanAssignment(assignment));
+  const asked = selection.current;
+  const result = await previewPlanAssignment(assignment);
+  if (asked !== selection.current) return;
+  setPreview(result);
   setReplaceEdited([]);
  };
 
