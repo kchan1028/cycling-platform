@@ -23,8 +23,9 @@ from training.serializers.workout_templates import WorkoutTemplateGroupSerialize
 from training.services import account
 from training.services.coaching.types import RIDE_SPORTS
 
-# Activities a coach can open on the ride page (cycling, e-bikes included).
-RIDE_PAGE_SPORTS = set(RIDE_SPORTS) | {'EBikeRide'}
+# Activities a coach can open on the ride page: the same cycling rides the
+# feedback list and roster show.
+RIDE_PAGE_SPORTS = RIDE_SPORTS
 from training.services.workout_structure import normalize_plan_item, structure_of
 
 COACH_INVITES_PER_HOUR = 30
