@@ -246,3 +246,11 @@ class StravaHistoryTests(TestCase):
             self.client.post(self.endpoint)
         fit.refresh_from_db()
         self.assertEqual(fit.strava_id, 10)
+
+    def test_links_the_matching_upload_when_a_warm_up_file_starts_nearby(self):
+        self.athlete.activities.create(started_at=START - timedelta(seconds=90), duration_seconds=300, source='fit')
+        main = self.athlete.activities.create(started_at=START, duration_seconds=3600, source='fit')
+        with patch('training.services.strava.requests.get', side_effect=[reply(200, [activity(10)]), reply(200, [])]):
+            self.assertEqual(self.client.post(self.endpoint).json()['imported'], 0)
+        main.refresh_from_db()
+        self.assertEqual(main.strava_id, 10)

@@ -7,7 +7,7 @@ from django.db import transaction
 from django.utils import timezone as django_timezone
 
 from ..models import Activity, Athlete
-from .activity_matching import nearby_ride
+from .activity_matching import nearby_ride, nearby_rides
 
 
 def get_strava_auth_url(state):
@@ -356,10 +356,13 @@ def _save_synced_activities(athlete, activities_data):
         wahoo_copy = None if existing else nearby_ride(
             athlete.activities.filter(source='wahoo'), started_at, sport_type,
         )
-        fit_copy = None if existing or wahoo_copy else nearby_ride(
-            athlete.activities.filter(source='fit', strava_id__isnull=True), started_at, sport_type,
-        )
-        if fit_copy and _same_recording(fit_copy, started_at, act):
+        # Check every upload nearby: a short warm-up file may sit next to the real match.
+        fit_copy = None if existing or wahoo_copy else next((
+            ride for ride in nearby_rides(athlete.activities.filter(source='fit', strava_id__isnull=True),
+                                          started_at, sport_type)
+            if _same_recording(ride, started_at, act)
+        ), None)
+        if fit_copy:
             # The same ride was uploaded as a FIT file: keep the upload and remember
             # its Strava id, so it isn't imported twice and Strava analysis still works.
             Activity.objects.filter(pk=fit_copy.pk).update(strava_id=strava_id)
