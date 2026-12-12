@@ -6,7 +6,7 @@ import {isCyclingRide} from '../utils/rideFormat';
 import RideDetailModal from '../components/RideDetailModal';
 import DeviceConnection from '../components/DeviceConnection';
 import ActivityDateField, {isActivityDate} from '../components/ActivityDateField';
-import {distanceInKilometers, useDistanceUnit} from '../utils/distance';
+import {distanceInKilometers, formatDistance, useDistanceUnit} from '../utils/distance';
 import {dateKey} from '../utils/calendarDates';
 import './activities.css';
 
@@ -109,6 +109,12 @@ export default function Activities({activities, workouts, onRideMatch, onActivit
 
  return (
   <>
+   <section className="stats" aria-label="Activity summary" style={{margin:'0 0 25px'}}>
+    <Card label="Total Rides" value={filteredActivities.length} sub="Synced activities"/>
+    <Card label="Total Distance" value={formatDistance(totalDist, distanceUnit, 0)} sub="Cumulative distance"/>
+    <Card label="Total Load" value={`${Math.round(totalTSS)} TSS`} sub="Cumulative load"/>
+    <Card label="Sources" value={sources === 'FIT' ? 'FIT only' : sources} sub="Connected integrations"/>
+   </section>
    <div className="activities-sync" role="group" aria-label="Strava connection">
      {strava.connected ? (
       <>
@@ -216,7 +222,7 @@ export default function Activities({activities, workouts, onRideMatch, onActivit
              </strong>
              <span style={{fontSize:'10px', textTransform:'uppercase', background: act.source==='strava'?'rgba(252,76,2,0.2)':'rgba(142,203,255,0.2)', color: act.source==='strava'?'#fc4c02':'#8ecbff', padding:'2px 6px', borderRadius:'4px', fontWeight:700}}>{act.source}</span>
             </div>
-            <span style={{color:'#828d9d', fontSize:'13px'}}>{new Date(act.started_at).toLocaleString()} • {Math.round(act.duration_seconds/60)} mins • {act.distance_km} km</span>
+            <span style={{color:'#828d9d', fontSize:'13px'}}>{new Date(act.started_at).toLocaleString()} • {Math.round(act.duration_seconds/60)} mins • {formatDistance(act.distance_km, distanceUnit, 2)}</span>
            </div>
           </div>
 
@@ -240,12 +246,6 @@ export default function Activities({activities, workouts, onRideMatch, onActivit
       </div>
      </>
     )}
-   </section>
-   <section className="stats" style={{margin:'25px 0'}}>
-    <Card label="Total Rides" value={filteredActivities.length} sub="Synced activities"/>
-    <Card label="Total Distance" value={`${Math.round(totalDist)} km`} sub="Cumulative distance"/>
-    <Card label="Total Load" value={`${Math.round(totalTSS)} TSS`} sub="Cumulative load"/>
-    <Card label="Sources" value={sources === 'FIT' ? 'FIT only' : sources} sub="Connected integrations"/>
    </section>
 
    {selectedActivity && (

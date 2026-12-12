@@ -25,6 +25,8 @@ class Athlete(models.Model):
     # Free-text home city/region, e.g. "Denver, CO" — matched (case-insensitive,
     # exact) against an announcement's target location to decide who sees it.
     home_location=models.CharField(max_length=120,blank=True,default='')
+    weight_unit = models.CharField(max_length=2, choices=[('kg', 'Kilograms'), ('lb', 'Pounds')], default='kg')
+    distance_unit = models.CharField(max_length=2, choices=[('km', 'Kilometers'), ('mi', 'Miles')], default='km')
     # IANA time zone (e.g. America/Los_Angeles), for dates that are "today" for
     # this rider: challenge start, joining and scoring. Empty means UTC.
     timezone=models.CharField(max_length=64,blank=True,default='')

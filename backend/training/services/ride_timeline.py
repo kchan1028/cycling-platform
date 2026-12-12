@@ -1,6 +1,7 @@
 """Build bounded chart series without persisting raw ride samples."""
 from math import ceil
 
+from .best_efforts import MAX_SAMPLE_GAP, best_windows, pause_check, pause_intervals
 from .fit_import import FitImportError
 from .interval_analysis import (
     IntervalAnalysisError, _Comparison, _sample_number, _timed_steps, read_fit_samples,
@@ -13,6 +14,7 @@ METRICS = ('power', 'heart_rate', 'cadence', 'speed', 'elevation')
 MAX_BUCKETS = 600
 MAX_SAMPLES = 200_000
 MAX_ELAPSED = 7 * 24 * 3600
+EFFORT_METRICS = ('power', 'cadence', 'speed')
 
 
 def build_timeline(ride, workout, data=None):
@@ -26,13 +28,10 @@ def build_timeline(ride, workout, data=None):
 
     samples = []
     route = RideRoute()
+    timer_events = []  # (second, stopped): Strava's moving flag or the FIT timer.
+    session_end = []  # A FIT reading exactly at the session end: closes the last effort only.
 
-    def add(second, record):
-        if not 0 <= second <= MAX_ELAPSED:
-            return
-        if len(samples) >= MAX_SAMPLES:
-            raise IntervalAnalysisError('This recording has too many samples to display on one timeline.')
-        route.add(second, route_position(record, from_fit=data is not None), split_on_missing=data is None)
+    def metric_values(record):
         if data is not None:
             speed = record.get('enhanced_speed')
             elevation = record.get('enhanced_altitude')
@@ -40,18 +39,31 @@ def build_timeline(ride, workout, data=None):
                 **record, 'speed': speed if _sample_number(speed) else record.get('speed'),
                 'elevation': elevation if _sample_number(elevation) else record.get('altitude'),
             }
-        values = tuple(_metric_value(metric, record.get(metric)) for metric in METRICS)
+        return tuple(_metric_value(metric, record.get(metric)) for metric in METRICS)
+
+    def add(second, record):
+        if not 0 <= second <= MAX_ELAPSED:
+            return
+        if len(samples) >= MAX_SAMPLES:
+            raise IntervalAnalysisError('This recording has too many samples to display on one timeline.')
+        route.add(second, route_position(record, from_fit=data is not None), split_on_missing=data is None)
+        values = metric_values(record)
         samples.append((second, values))
+        if data is None and 'moving' in record:
+            timer_events.append((second, record['moving'] is False))
         if comparison:
             comparison.add(second, dict(zip(METRICS, values)))
 
     if data is None:
         read_strava_samples(ride, add, extra_metrics={
-            'speed': 'velocity_smooth', 'elevation': 'altitude', 'position': 'latlng',
+            'speed': 'velocity_smooth', 'elevation': 'altitude', 'position': 'latlng', 'moving': 'moving',
         })
         elapsed = max(1, max((second for second, _ in samples), default=0))
     else:
-        elapsed = min(read_fit_samples(ride, data, add), MAX_ELAPSED)
+        elapsed = min(read_fit_samples(
+            ride, data, add, lambda second, stopped: timer_events.append((second, stopped)),
+            lambda second, record: session_end.append((second, metric_values(record))),
+        ), MAX_ELAPSED)
     interval_seconds = max(1, ceil(elapsed / MAX_BUCKETS))
     count = min(MAX_BUCKETS, max(1, ceil(elapsed / interval_seconds)))
 
@@ -93,8 +105,42 @@ def build_timeline(ride, workout, data=None):
         'intervals': intervals,
         'interval_note': interval_note,
         'workout_name': workout.name if workout else None,
+        'best_efforts': best_efforts(samples + session_end, pause_intervals(timer_events)),
     }
 
+
+def best_efforts(samples, pauses=()):
+    """Highest average power, cadence and speed over each duration in this ride.
+
+    Uses the same time-weighted windows as stored best efforts: each reading
+    counts until the next timestamp, and missing readings, gaps longer than
+    MAX_SAMPLE_GAP seconds and (stop, restart) pauses split the recording, so an
+    effort is always one continuous stretch of riding within the recorded data.
+    """
+    paused = pause_check(pauses)
+    results = {}
+    for metric in EFFORT_METRICS:
+        index = METRICS.index(metric)
+        best, times, totals = {}, [], []
+        for (start, left), (end, _) in zip(samples, samples[1:]):
+            value = left[index]
+            valid = value is not None and 0 < end - start <= MAX_SAMPLE_GAP and not paused(start, end)
+            if not valid or (times and start != times[-1]):
+                best_windows(times, totals, metric, best)
+                times, totals = [], []
+            if not valid:
+                continue
+            if not times:
+                times, totals = [start], [0.0]
+            times.append(end)
+            totals.append(totals[-1] + value * (end - start))
+        best_windows(times, totals, metric, best)
+        if best:
+            results[metric] = {
+                str(duration): {'value': round(average, 2), 'start_seconds': round(offset, 2)}
+                for duration, (average, offset) in sorted(best.items())
+            }
+    return results
 
 def _metric_value(metric, value):
     if not _sample_number(value):

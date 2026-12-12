@@ -23,6 +23,9 @@ export type TimelineMetric = 'power' | 'heart_rate' | 'cadence' | 'speed' | 'ele
 export type TimelineBucket = {average: number; low: number; high: number};
 export type RideRoutePoint = [latitude: number, longitude: number];
 
+export type EffortMetric = 'power' | 'cadence' | 'speed';
+// Keyed by duration in seconds. Speed is in metres per second.
+export type RideEfforts = Partial<Record<EffortMetric, Record<string, {value: number; start_seconds: number}>>>;
 export interface RideTimelineData {
  route?: RideRoutePoint[][];
  elapsed_seconds: number;
@@ -31,6 +34,7 @@ export interface RideTimelineData {
  intervals: RideInterval[];
  interval_note: string | null;
  workout_name: string | null;
+ best_efforts: RideEfforts;
 }
 
 export function getRide(rideId: string, signal: AbortSignal): Promise<Ride> {

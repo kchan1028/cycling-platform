@@ -1,3 +1,7 @@
+// @covers frontend/src/utils/weight.ts
+// @covers frontend/src/components/EstimatedCategory.tsx
+// @covers frontend/src/utils/distance.ts
+// @covers frontend/src/pages/Profile.tsx
 // @covers frontend/src/components/RideRouteMap.tsx
 // @covers frontend/src/components/rideRouteMap.css
 // @covers frontend/src/pages/RideAnalysis.tsx
@@ -1637,7 +1641,7 @@ test('paginates Activities and combines name, source, and date filters @smoke', 
  await log.getByRole('button', {name: 'Clear filters'}).click();
  await expect(log.getByText('Showing 1–20 of 42')).toBeVisible();
  await expect(summaryValue(page, 'Total Rides')).toHaveText('42');
- await expect(summaryValue(page, 'Total Distance')).toHaveText('1050 km');
+ await expect(summaryValue(page, 'Total Distance')).toHaveText('1,050 km');
  await expect(summaryValue(page, 'Total Load')).toHaveText('1680 TSS');
  await expect(search).toHaveValue('');
  await expect(log.getByRole('textbox', {name: 'From date'})).toHaveValue('');
@@ -2797,4 +2801,92 @@ test('returns to the first page when ride setting, races, or maximum distance ch
  await expect(page.getByRole('combobox', {name: 'Ride setting'})).toHaveValue('');
  await expect(page.getByRole('checkbox', {name: 'Races only'})).not.toBeChecked();
  await expect(page.getByRole('spinbutton', {name: 'Maximum distance (km)'})).toHaveValue('');
+});
+
+test('saves miles and pounds in the profile and shows converted distances in Activities @smoke', async ({page}) => {
+ await stubApi(page, [{
+  id: 801, name: 'Ten Mile Ride', started_at: FIXED_NOW.toISOString(), duration_seconds: 3600,
+  source: 'fit', distance_km: 16.09344, training_load: 40,
+ }], []);
+ await page.route('http://localhost:8000/api/my-coaches/', route => route.fulfill({json: {invitations: [], coaches: []}}));
+ let profile = {...dashboard.athlete, weight_kg: 75, weight_unit: 'kg', distance_unit: 'km'};
+ await page.route('http://localhost:8000/api/athletes/**', async route => {
+  if (route.request().method() === 'PATCH') {
+   const update = route.request().postDataJSON();
+   expect(update.distance_unit).toBe('mi');
+   expect(update.weight_unit).toBe('lb');
+   expect(update.weight_kg).toBeCloseTo(81.6466266, 6);
+   profile = {...profile, ...update};
+  }
+  await route.fulfill({json: route.request().url().endsWith('/athletes/') ? [profile] : profile});
+ });
+ await page.route('http://localhost:8000/api/dashboard/', route => route.fulfill({json: {...dashboard, athlete: profile}}));
+
+ await page.goto(baseURL + '/profile');
+ const units = page.getByLabel('Distance units');
+ await expect(units).toHaveValue('km');
+ await units.selectOption('mi');
+ const weightUnits = page.getByLabel('Weight units');
+ await expect(page.getByLabel('Weight (kg)')).toHaveValue('75');
+ await weightUnits.selectOption('lb');
+ await expect(page.getByLabel('Weight (lb)')).toHaveValue('165.35');
+ await page.getByLabel('Weight (lb)').fill('180');
+ await page.getByRole('button', {name: 'Save changes'}).click();
+ await expect(page.getByText('Your profile has been saved.')).toBeVisible();
+ await page.reload();
+ await expect(units).toHaveValue('mi');
+ await expect(weightUnits).toHaveValue('lb');
+ await expect(page.getByLabel('Weight (lb)')).toHaveValue('180');
+ await weightUnits.selectOption('kg');
+ await expect(page.getByLabel('Weight (kg)')).toHaveValue('81.65');
+
+ await page.goto(baseURL + '/activities');
+ const summary = page.getByRole('region', {name: 'Activity summary'});
+ const list = page.getByRole('region', {name: 'Activities (1)'});
+ await expect(summary.getByText('10 mi', {exact: true})).toBeVisible();
+ await expect(list.getByText(/• 10 mi$/)).toBeVisible();
+ expect(await summary.evaluate(element => element.getBoundingClientRect().bottom))
+  .toBeLessThan(await list.evaluate(element => element.getBoundingClientRect().top));
+ await page.getByRole('button', {name: 'View ride details: Ten Mile Ride'}).click();
+ await expect(stat(page.getByRole('dialog'), 'Distance')).toHaveText('10.0 mi');
+});
+
+test('rounds a stored kilogram in the profile and category @smoke', async ({page}) => {
+ await stubApi(page, [], []);
+ await page.route('http://localhost:8000/api/my-coaches/', route => route.fulfill({json: {invitations: [], coaches: []}}));
+ const estimate = {category: '3', watts_per_kg: 3.3, reason: '', bands: []};
+ let profile: {
+  id?: number; name: string; ftp: number; weekly_hours: number; primary_goal: string; role?: string;
+  weight_kg: number | null; weight_unit?: 'kg' | 'lb'; distance_unit: 'km';
+  category_estimate: typeof estimate;
+ } = {...dashboard.athlete, weight_kg: 81.6466266, weight_unit: 'kg', distance_unit: 'km', category_estimate: estimate};
+ await page.route('http://localhost:8000/api/athletes/**', async route => {
+  if (route.request().method() === 'PATCH') {
+   const update = route.request().postDataJSON();
+   expect(update.weight_unit).toBe('lb');
+   expect(update.weight_kg).toBeCloseTo(81.6466266, 6);
+   expect(update.distance_unit).toBe('km');
+   profile = {...profile, ...update};
+  }
+  await route.fulfill({json: route.request().url().endsWith('/athletes/') ? [profile] : profile});
+ });
+
+ await page.goto(baseURL + '/profile');
+ const category = page.locator('section.estimated-category p').first();
+ await expect(page.getByLabel('Weight (kg)')).toHaveValue('81.65');
+ await expect(category).toHaveText('3.3 W/kg · 250 W FTP / 81.65 kg');
+ await expect(page.getByText('81.6466266')).toHaveCount(0);
+
+ await page.getByLabel('Weight units').selectOption('lb');
+ await expect(page.getByLabel('Weight (lb)')).toHaveValue('180');
+ await expect(category).toHaveText('3.3 W/kg · 250 W FTP / 81.65 kg');
+ await page.getByRole('button', {name: 'Save changes'}).click();
+ await expect(page.getByText('Your profile has been saved.')).toBeVisible();
+ await expect(category).toHaveText('3.3 W/kg · 250 W FTP / 180 lb');
+
+ profile = {...profile, weight_kg: null, weight_unit: undefined};
+ await page.reload();
+ await expect(page.getByLabel('Weight units')).toHaveValue('kg');
+ await expect(page.getByLabel('Weight (kg)')).toHaveValue('');
+ await expect(category).toHaveText('3.3 W/kg · 250 W FTP / —');
 });

@@ -1,4 +1,4 @@
-import type {Athlete} from '../types/types';
+import type {Athlete, WeightUnit} from '../types/types';
 import React, {useEffect, useState} from 'react';
 import {apiFetch, API_BASE, setCsrfToken} from '../api';
 import {browserTimeZone, ensureTimeZone, timeZoneOptions} from '../utils/timeZone';
@@ -6,6 +6,7 @@ import {getStravaStatus} from '../api/strava';
 import EstimatedCategory from '../components/EstimatedCategory';
 import MyCoachesPanel from '../components/MyCoachesPanel';
 import PrivacyPanel from '../components/PrivacyPanel';
+import {displayWeight, weightInKilograms} from '../utils/weight';
 
 // What the picker starts on: the saved zone, else the browser's, else UTC, but only zones the server accepts.
 const initialZone = (saved: string | undefined, zones: string[]) =>
@@ -13,6 +14,9 @@ const initialZone = (saved: string | undefined, zones: string[]) =>
 
 export default function Profile({onSaved, onActivities}: {onSaved: (athlete: Athlete) => void; onActivities: () => void}) {
  const [profile, setProfile] = useState<Athlete | null>(null);
+ const [weightUnit, setWeightUnit] = useState<WeightUnit>('kg');
+ const [weightKg, setWeightKg] = useState<number | null>(null);
+ const [weightInput, setWeightInput] = useState('');
  const [account, setAccount] = useState<{email: string; username: string; email_verified?: boolean; health_consent?: boolean} | null>(null);
  const [accountMessage, setAccountMessage] = useState('');
  const [accountError, setAccountError] = useState('');
@@ -29,6 +33,14 @@ export default function Profile({onSaved, onActivities}: {onSaved: (athlete: Ath
   timeZoneOptions().then(setZones).catch(() => setZonesError(true));
  };
 
+ function loadWeight(athlete: Athlete) {
+  const unit = athlete.weight_unit ?? 'kg';
+  const kilograms = athlete.weight_kg ?? null;
+  setWeightUnit(unit);
+  setWeightKg(kilograms);
+  setWeightInput(kilograms === null ? '' : String(displayWeight(kilograms, unit)));
+ }
+
  async function load() {
   setLoading(true);
   setError('');
@@ -42,6 +54,7 @@ export default function Profile({onSaved, onActivities}: {onSaved: (athlete: Ath
    // Nothing saved yet: fill it from the browser first, so the picker shows what's stored.
    const loaded = profiles[0].timezone ? profiles[0] : {...profiles[0], timezone: (await ensureTimeZone()).timezone};
    setProfile(loaded);
+   loadWeight(loaded);
    // The picker lists only zones the server accepts; until they load it shows the current one.
    loadZones();
    setAccount(session.user);
@@ -87,10 +100,12 @@ export default function Profile({onSaved, onActivities}: {onSaved: (athlete: Ath
    gender: fields.get('gender'),
    performance_data_confirmed: fields.get('performance_data_confirmed') === 'on',
    ftp: Number(fields.get('ftp')),
-   weight_kg: Number(fields.get('weight_kg')),
+   weight_kg: weightKg === null ? null : Math.min(500, Math.max(1, weightKg)),
+   weight_unit: weightUnit,
    weekly_hours: Number(fields.get('weekly_hours')),
    primary_goal: String(fields.get('primary_goal') || '').trim(),
    a_race_date: fields.get('a_race_date') || null,
+   distance_unit: fields.get('distance_unit'),
    home_location: String(fields.get('home_location') || '').trim(),
    // Only when the rider touched the picker, so saving other details (say from an
    // older tab) never overwrites a zone saved elsewhere. An empty zone is filled
@@ -108,6 +123,7 @@ export default function Profile({onSaved, onActivities}: {onSaved: (athlete: Ath
    }
    setProfile(updated);
    setZoneTouched(false);
+   loadWeight(updated);
    onSaved(updated);
    setMessage('Your profile has been saved.');
   } catch (err) {setError(err.message);}
@@ -133,7 +149,25 @@ export default function Profile({onSaved, onActivities}: {onSaved: (athlete: Ath
        <option value="undisclosed">Prefer not to say</option>
       </select></label>
       <label>FTP (watts)<input name="ftp" type="number" defaultValue={profile.ftp} required min={1} max={2000} step={1} /></label>
-      <label>Weight (kg)<input name="weight_kg" type="number" defaultValue={profile.weight_kg} required min={1} max={500} step="any" /></label>
+      <label>Weight units<select value={weightUnit} onChange={event => {
+       const unit = event.target.value as WeightUnit;
+       setWeightUnit(unit);
+       setWeightInput(weightKg === null ? '' : String(displayWeight(weightKg, unit)));
+      }}>
+       <option value="kg">Kilograms (kg)</option>
+       <option value="lb">Pounds (lb)</option>
+      </select></label>
+      <label>Weight ({weightUnit})<input type="number" value={weightInput} required
+       min={displayWeight(1, weightUnit)} max={displayWeight(500, weightUnit)} step="any"
+       onChange={event => {
+        setWeightInput(event.target.value);
+        const value = event.target.valueAsNumber;
+        setWeightKg(Number.isFinite(value) ? weightInKilograms(value, weightUnit) : null);
+       }}/></label>
+      <label>Distance units<select name="distance_unit" defaultValue={profile.distance_unit ?? 'km'}>
+       <option value="km">Kilometers (km)</option>
+       <option value="mi">Miles (mi)</option>
+      </select></label>
       <label>Training hours per week<input name="weekly_hours" type="number" defaultValue={profile.weekly_hours} required min={0} max={168} step="any" /></label>
       <label>Primary goal<input name="primary_goal" defaultValue={profile.primary_goal} required maxLength={120} placeholder="e.g. Gran Fondo" /></label>
       <label>Target race date (optional)<input name="a_race_date" type="date" defaultValue={profile.a_race_date || ''} /></label>

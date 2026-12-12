@@ -1,4 +1,5 @@
-import type {CalendarEvent, Ride, Workout, CalendarView} from '../types/types';
+import {formatDistance, useDistanceUnit} from '../utils/distance';
+import type {CalendarEvent, DistanceUnit, Ride, Workout, CalendarView} from '../types/types';
 import React, {useState} from 'react';
 import {X} from 'lucide-react';
 import {dateKey, calendarDays, navigateDate, parseDateKey} from '../utils/calendarDates';
@@ -21,13 +22,14 @@ export const formatRideDuration = (seconds: number) => {
 const rideDay = (ride: Ride) => dateKey(new Date(ride.started_at));
 
 // A recorded zero is shown; only a metric the ride didn't record (null) is left out.
-export const rideSummary = (ride: Ride) => [
+export const rideSummary = (ride: Ride, distanceUnit?: DistanceUnit) => [
  formatRideDuration(ride.duration_seconds),
- ride.distance_km != null ? `${ride.distance_km.toFixed(1)} km` : '',
+ ride.distance_km != null ? formatDistance(ride.distance_km, distanceUnit, 1, 1) : '',
  ride.avg_power != null ? `${Math.round(ride.avg_power)} W` : '',
 ].filter(Boolean).join(' · ');
 
 export default function TrainingCalendar({date, onDateChange, workouts, events, rides, onOpenRide, onAdd, onOpen, onToggle, onDeleteDraft, onReschedule, onOpenEvent, readOnly}: {date: Date; onDateChange: (date: Date) => void; workouts: Workout[]; events?: CalendarEvent[]; rides?: Ride[]; onOpenRide?: (ride: Ride) => void; onAdd?: (date: string) => void; onOpen?: (workout: Workout) => void; onToggle?: (workout: Workout) => void; onDeleteDraft?: (workout: Workout) => void; onReschedule?: (workout: Workout, newDate: string) => void; onOpenEvent?: (event: CalendarEvent) => void; readOnly?: boolean}) {
+ const distanceUnit = useDistanceUnit();
  const [view, setView] = useState<CalendarView>('week');
  const draggable = !readOnly && !!onReschedule;
  const [draggedWorkoutId, setDraggedWorkoutId] = useState<number | null>(null);
@@ -146,7 +148,7 @@ export default function TrainingCalendar({date, onDateChange, workouts, events, 
          const body = <>
           <small>{ride.source === 'strava' ? 'Strava ride' : ride.source === 'wahoo' ? 'Wahoo ride' : 'Ride'}</small>
           <strong>{ride.name}</strong>
-          <span>{rideSummary(ride)}</span>
+          <span>{rideSummary(ride, distanceUnit)}</span>
          </>;
          return onOpenRide
           ? <button key={ride.id} className="calendar-ride" aria-label={'Ride details: ' + ride.name} onClick={() => onOpenRide(ride)}>{body}</button>
