@@ -25,7 +25,7 @@ type Workout = {
 };
 type Session = {id: number; date: string; name: string; duration_minutes: number};
 type PreviewAthlete = {
- athlete: {id: number; name: string};
+ athlete: {id: number; name: string; label: string};
  add: Session[];
  replace: Session[];
  keep_edited: (Session & {changes: string[]})[];
@@ -234,7 +234,7 @@ test('previews a plan for several athletes and publishes exactly that plan @smok
  expect(looked.body.end).toBe('2026-12-19');
  expect(looked.body.preview_token).toMatch(/^[a-f0-9]{64}$/);
  const [annPreview, boPreview] = looked.body.athletes;
- expect(annPreview.athlete).toEqual({id: annId, name: 'Ann'});
+ expect(annPreview.athlete).toEqual({id: annId, name: 'Ann', label: 'Ann'});
  expect(annPreview.add.map(session => session.name)).toEqual(['Tempo', 'Long']);
  expect(annPreview.replace.map(session => session.id).sort()).toEqual(drafted.body.map((workout: Workout) => workout.id).sort());
  expect(annPreview.keep_edited).toEqual([]);
@@ -246,8 +246,8 @@ test('previews a plan for several athletes and publishes exactly that plan @smok
  const published = await publish(coach, plan, [annId, boId], looked.body.preview_token);
  expect(published.status, published.text).toBe(201);
  expect(published.body.athletes).toEqual([
-  {athlete: {id: annId, name: 'Ann'}, added: 2, replaced: 2, kept_edited: 0, kept_completed: 0},
-  {athlete: {id: boId, name: 'Bo'}, added: 2, replaced: 0, kept_edited: 0, kept_completed: 0},
+  {athlete: {id: annId, name: 'Ann', label: 'Ann'}, added: 2, replaced: 2, kept_edited: 0, kept_completed: 0},
+  {athlete: {id: boId, name: 'Bo', label: 'Bo'}, added: 2, replaced: 0, kept_edited: 0, kept_completed: 0},
  ]);
  expect(published.body.wahoo_removals_failed).toBe(0);
  const annWeek = await workoutsOf(coach, annId);
@@ -482,11 +482,11 @@ test('publishes a repeated athlete once, and refuses a dropped athlete or a dele
 
  const looked = await preview(coach, plan, [annId, annId]);
  expect(looked.status, looked.text).toBe(200);
- expect(looked.body.athletes.map(row => row.athlete)).toEqual([{id: annId, name: 'Ann'}]);
+ expect(looked.body.athletes.map(row => row.athlete)).toEqual([{id: annId, name: 'Ann', label: 'Ann'}]);
  const published = await publish(coach, plan, [annId, annId], looked.body.preview_token);
  expect(published.status, published.text).toBe(201);
  expect(published.body.athletes).toEqual([
-  {athlete: {id: annId, name: 'Ann'}, added: 2, replaced: 0, kept_edited: 0, kept_completed: 0},
+  {athlete: {id: annId, name: 'Ann', label: 'Ann'}, added: 2, replaced: 0, kept_edited: 0, kept_completed: 0},
  ]);
  expect(published.body.wahoo_removals_failed).toBe(0);
  expect(namesOn(await workoutsOf(coach, annId))).toEqual(['2026-12-15 Tempo 60 draft=false', '2026-12-19 Long 180 draft=false']);
