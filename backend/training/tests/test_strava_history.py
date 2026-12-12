@@ -216,3 +216,23 @@ class StravaHistoryTests(TestCase):
             response = self.client.post('/api/strava/sync/')
         self.assertEqual(response.status_code, 429)
         self.assertIn('limiting', response.json()['detail'])
+
+    def test_a_paused_ride_still_links_to_its_fit_upload(self):
+        # The device timer ran 60 min; Strava counts 50 min moving inside a 65 min span.
+        fit = self.athlete.activities.create(started_at=START, duration_seconds=3600, distance_km=30, source='fit')
+        with patch('training.services.strava.requests.get', side_effect=[
+            reply(200, [activity(10, moving_time=3000, elapsed_time=3900, distance=30_100)]), reply(200, []),
+        ]):
+            self.assertEqual(self.client.post(self.endpoint).json()['imported'], 0)
+        fit.refresh_from_db()
+        self.assertEqual(fit.strava_id, 10)
+
+    def test_resuming_after_another_tab_finished_does_not_start_over(self):
+        with patch('training.services.strava.requests.get', side_effect=[reply(200, [activity(10)]), reply(200, [])]):
+            self.client.post(self.endpoint)
+            self.assertTrue(self.client.post(self.endpoint).json()['done'])
+        with patch('training.services.strava.requests.get') as upstream:
+            late = self.client.post(self.endpoint, {'resume': True}, content_type='application/json')
+        self.assertEqual(late.json(), {'done': True, 'scanned': 1, 'imported': 1})
+        upstream.assert_not_called()
+        self.assertFalse(self.client.get('/api/strava/status/').json()['history_pending'])

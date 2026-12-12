@@ -79,7 +79,7 @@ export function useStrava({loadDashboard, loadPerformance}: {
   let importedPage = false;
   try {
    while (!pauseRequested.current) {
-    const page = await importStravaHistoryPage();
+    const page = await importStravaHistoryPage(importedPage || historyState.pending);
     setHistoryState(prev => ({...prev, pending: !page.done}));
     const progress = `${page.scanned.toLocaleString()} checked · ${page.imported.toLocaleString()} new`;
     if (page.done) {

@@ -283,14 +283,21 @@ def save_history_page(athlete, activities):
     return result
 
 
-def _same_recording(fit_ride, started_at, duration, distance_km):
-    """An uploaded FIT ride and a Strava activity from the same recording cover
-    the same stretch of time; a nearby start alone could be a second ride."""
-    fit_start = fit_ride.started_at
-    overlap = (min(fit_start + timedelta(seconds=fit_ride.duration_seconds), started_at + timedelta(seconds=duration))
-               - max(fit_start, started_at)).total_seconds()
-    if overlap < 0.9 * max(fit_ride.duration_seconds, duration, 1):
+def _same_recording(fit_ride, started_at, act):
+    """An uploaded FIT ride and a Strava activity from the same recording cover the
+    same stretch of time and agree on length; a nearby start alone could be a second
+    ride. The FIT duration is timer time, so it is compared with Strava's elapsed
+    span for overlap and with its moving time for length."""
+    fit_seconds = fit_ride.duration_seconds
+    moving = act.get('moving_time') or act.get('elapsed_time') or 0
+    elapsed = act.get('elapsed_time') or moving
+    overlap = (min(fit_ride.started_at + timedelta(seconds=fit_seconds), started_at + timedelta(seconds=elapsed))
+               - max(fit_ride.started_at, started_at)).total_seconds()
+    if overlap < 0.9 * max(1, min(fit_seconds, elapsed)):
         return False
+    if min(fit_seconds, moving) < 0.7 * max(fit_seconds, moving, 1):
+        return False
+    distance_km = (act.get('distance') or 0) / 1000.0
     if fit_ride.distance_km and distance_km:
         return abs(fit_ride.distance_km - distance_km) <= max(0.2, 0.05 * max(fit_ride.distance_km, distance_km))
     return True
@@ -334,7 +341,7 @@ def _save_synced_activities(athlete, activities_data):
         fit_copy = None if existing or wahoo_copy else nearby_ride(
             athlete.activities.filter(source='fit', strava_id__isnull=True), started_at, sport_type,
         )
-        if fit_copy and _same_recording(fit_copy, started_at, duration, round((act.get('distance') or 0) / 1000.0, 2)):
+        if fit_copy and _same_recording(fit_copy, started_at, act):
             # The same ride was uploaded as a FIT file: keep the upload and remember
             # its Strava id, so it isn't imported twice and Strava analysis still works.
             Activity.objects.filter(pk=fit_copy.pk).update(strava_id=strava_id)

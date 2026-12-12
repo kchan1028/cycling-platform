@@ -16,6 +16,9 @@ export function disconnectStrava() {
  return apiFetch(API_BASE + '/strava/disconnect/', {method: 'POST'}).then(r => r.json());
 }
 
-export function importStravaHistoryPage(): Promise<{done: boolean; scanned: number; imported: number}> {
- return apiFetch(API_BASE + '/strava/history/', {method:'POST'}).then(response => response.json());
+// `resume` continues an import already under way; it never starts a new one.
+export function importStravaHistoryPage(resume: boolean): Promise<{done: boolean; scanned: number; imported: number}> {
+ return apiFetch(API_BASE + '/strava/history/', {
+  method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({resume}),
+ }).then(response => response.json());
 }

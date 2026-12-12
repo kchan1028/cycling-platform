@@ -362,11 +362,15 @@ def upload_fit(request):
     # reason: 'same_file' can't be overridden; 'probable' can be, with force.
     return Response({'status':'duplicate','reason':outcome,'activity':ActivitySerializer(activity).data},status=200)
 
+def _strava_history_record(athlete):
+    record = athlete.strava_history
+    return record if record and record.get('strava_id') == athlete.strava_athlete_id else None
+
+
 def _strava_history_checkpoint(athlete):
-    checkpoint = athlete.strava_history
-    if checkpoint and checkpoint.get('strava_id') == athlete.strava_athlete_id:
-        return checkpoint
-    return None
+    # An import still in progress. A finished one is kept only to answer late requests.
+    record = _strava_history_record(athlete)
+    return None if record is None or record.get('done') else record
 
 
 def _next_history_checkpoint(checkpoint, starts, new):
@@ -441,7 +445,9 @@ def strava_callback(request):
         exp = token_info.get('expires_at')
         if exp:
             athlete.strava_token_expires_at = datetime.fromtimestamp(exp, tz=timezone.utc)
-        athlete.save()
+        # Only the connection: a history page saved meanwhile keeps its progress.
+        athlete.save(update_fields=['strava_athlete_id', 'strava_access_token', 'strava_refresh_token',
+                                    'strava_token_expires_at'])
         # The new grant may share rides Strava refused before, so queue them again.
         athlete.activities.filter(best_efforts=DENIED).update(best_efforts=None)
 
@@ -482,6 +488,10 @@ def strava_history(request):
     if not athlete.has_health_consent:
         return Response(HEALTH_CONSENT_REQUIRED, status=403)
     started_from = _strava_history_checkpoint(athlete)
+    if started_from is None and request.data.get('resume') is True:
+        # Nothing left to resume: another tab finished the import. Report it rather than start over.
+        finished = _strava_history_record(athlete) or {'scanned': 0, 'imported': 0}
+        return Response({'done': True, 'scanned': finished['scanned'], 'imported': finished['imported']})
     checkpoint = started_from or {
         'strava_id': athlete.strava_athlete_id, 'before': int(time.time()) + 1, 'page': 1,
         'boundary_ids': [], 'scanned': 0, 'imported': 0,
@@ -504,7 +514,7 @@ def strava_history(request):
                 checkpoint = {**checkpoint, 'imported': checkpoint['imported'] + result['new']}
             else:
                 checkpoint = _next_history_checkpoint(checkpoint, starts, result['new'])
-            locked.strava_history = None if done else checkpoint
+            locked.strava_history = {**checkpoint, 'done': True} if done else checkpoint
             locked.save(update_fields=['strava_history'])
     except StravaHistoryError as exc:
         return Response({'detail': str(exc)}, status=exc.status_code)
