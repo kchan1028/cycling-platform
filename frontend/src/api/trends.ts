@@ -90,3 +90,17 @@ export interface IntensityWeek {
 export function getWeeklyIntensity(signal?: AbortSignal): Promise<{today: string; weeks: IntensityWeek[]}> {
  return apiFetch(`${API_BASE}/performance/weekly-intensity/`, {signal}).then(response => response.json());
 }
+
+export interface MonthlyRecap {
+ month: string; start: string; end: string; complete: boolean;
+ rides: number; hours: number; distance_km: number; elevation_m: number | null; previous_hours: number;
+ biggest_ride: {id: number; name: string; date: string; hours: number; distance_km: number | null} | null;
+ new_bests: {seconds: number; watts: number; previous_watts: number | null; ride_id: number; ride_name: string; ride_date: string}[];
+ has_earlier_power: boolean;
+ fitness: {start: number; end: number} | null;
+}
+// One calendar month (YYYY-MM) in the rider's time zone; without a month, this month so far.
+export function getMonthlyRecap(month?: string, signal?: AbortSignal): Promise<MonthlyRecap> {
+ return apiFetch(`${API_BASE}/performance/monthly-recap/${month ? `?month=${encodeURIComponent(month)}` : ''}`, {signal})
+  .then(response => response.json());
+}

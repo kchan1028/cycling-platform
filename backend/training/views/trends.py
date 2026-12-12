@@ -8,6 +8,7 @@ from rest_framework.response import Response
 from training.auth import current_athlete
 from training.services.season_analysis import rider_zone
 from training.services.trends import compute_cycling_comparison, compute_period_stats, cycling_period_extremes, season_bounds
+from training.services.monthly_recap import monthly_recap
 from training.services.weekly_intensity import weekly_intensity
 
 
@@ -27,6 +28,23 @@ def performance_trends(request):
         'this_season': compute_period_stats(athlete, this_season_start, this_season_end),
         'last_season': compute_period_stats(athlete, last_season_start, last_season_end),
     })
+
+
+@api_view(['GET'])
+def monthly_recap_view(request):
+    """One calendar month (?month=YYYY-MM, default this month) to share."""
+    athlete = current_athlete(request)
+    if not athlete.has_health_consent:
+        return Response({'detail': 'Turn on training data consent in My profile to see your monthly recap.'}, status=403)
+    zone = rider_zone(athlete)
+    today = django_timezone.now().astimezone(zone).date()
+    try:
+        start = date.fromisoformat(request.query_params['month'] + '-01') if 'month' in request.query_params else today.replace(day=1)
+    except ValueError:
+        return Response({'detail': 'Choose a month as YYYY-MM.'}, status=400)
+    if start > today:
+        return Response({'detail': 'That month hasn’t started yet.'}, status=400)
+    return Response(monthly_recap(athlete, start, today, zone))
 
 
 @api_view(['GET'])
