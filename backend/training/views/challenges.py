@@ -12,6 +12,7 @@ from training.services.challenges import (
     challenge_leaderboard,
     challenge_summary,
     create_challenge,
+    rider_today,
     set_registration,
 )
 
@@ -25,7 +26,8 @@ def challenges(request):
         serializer = ChallengeInput(data=request.data, context={'timezone': zone})
         serializer.is_valid(raise_exception=True)
         event = create_challenge(athlete, serializer.validated_data)
-        return Response(challenge_summary(event, athlete, today), status=201)
+        # Its status on the same date the start was checked against.
+        return Response(challenge_summary(event, athlete, rider_today(zone)), status=201)
     return Response([
         challenge_summary(event, athlete, today)
         for event in Challenge.objects.order_by('-starts_on', '-pk')

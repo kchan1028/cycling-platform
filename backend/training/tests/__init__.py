@@ -202,6 +202,8 @@ class AccountTests(TestCase):
         post = lambda body: self.client.post('/api/challenges/', body, content_type='application/json').status_code
         with patch('training.services.challenges.timezone.now', return_value=evening_utc):
             self.assertEqual(post(payload), 201)                                         # today in California
+            one_day = self.client.post('/api/challenges/', {**payload, 'ends_on': '2026-12-11'}, content_type='application/json')
+            self.assertEqual(one_day.json()['status'], 'active')                          # not ended: it's still the 11th there
             self.assertEqual(post({**payload, 'starts_on': '2026-12-10'}), 400)
             self.assertEqual(post({**payload, 'timezone': 'Asia/Tokyo'}), 400)           # already the 12th in Tokyo
             for missing in [None, 'Not/AZone', 'bad\x00zone']:
