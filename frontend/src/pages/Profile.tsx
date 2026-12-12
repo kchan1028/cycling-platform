@@ -143,7 +143,8 @@ export default function Profile({onSaved, onActivities}: {onSaved: (athlete: Ath
         <span role="alert">Time zones couldn’t be loaded. <button type="button" className="outline" onClick={loadZones}>Try again</button></span>
        ) : zones.length === 0 ? <span>Loading time zones…</span> : (
         // Only zones the server accepts (UTC among them); the saved or browser zone is preselected when it's one of them.
-        <select name="timezone" defaultValue={initialZone(profile.timezone, zones)} onChange={() => setZoneTouched(true)}>
+        // Keyed by the saved zone, so after any save it shows what is actually stored.
+        <select key={profile.timezone || 'unset'} name="timezone" defaultValue={initialZone(profile.timezone, zones)} onChange={() => setZoneTouched(true)}>
          {zones.map(zone => <option key={zone} value={zone}>{zone.replace(/_/g, ' ')}</option>)}
         </select>
        )}

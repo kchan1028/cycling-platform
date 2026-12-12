@@ -14,6 +14,14 @@ class AthleteSerializer(serializers.ModelSerializer):
     def get_category_estimate(self, athlete):
         return estimate_category(athlete)
 
+    def update(self, instance, validated_data):
+        # Write only the fields sent, so a save that started before another
+        # request changed, say, the time zone doesn't put the old value back.
+        for field, value in validated_data.items():
+            setattr(instance, field, value)
+        instance.save(update_fields=list(validated_data) or None)
+        return instance
+
     def validate_timezone(self, value):
         if value and value not in available_timezones():
             raise serializers.ValidationError('Choose a time zone from the list.')

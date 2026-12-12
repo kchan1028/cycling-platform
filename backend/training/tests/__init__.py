@@ -241,6 +241,19 @@ class AccountTests(TestCase):
             # Already the 12th in Tokyo, where this (zone-less) rider rode: the ride still scores.
             self.assertEqual(self.client.get(f'/api/challenges/{event.id}/leaderboard/').json()['entries'][0]['xp'], 25)
 
+    def test_a_profile_save_writes_only_the_fields_sent(self):
+        from unittest.mock import patch
+        from training.models import Athlete
+        from training.serializers import AthleteSerializer
+        real_save = Athlete.save
+        def zone_changes_meanwhile(athlete, *args, **kwargs):
+            Athlete.objects.filter(pk=athlete.pk).update(timezone='Asia/Tokyo')    # another tab, mid-request
+            return real_save(athlete, *args, **kwargs)
+        with patch.object(Athlete, 'save', zone_changes_meanwhile):
+            self.client.patch(f'/api/athletes/{self.athlete.id}/', {'home_location': 'Denver'}, content_type='application/json')
+        self.athlete.refresh_from_db()
+        self.assertEqual((self.athlete.home_location, self.athlete.timezone), ('Denver', 'Asia/Tokyo'))
+
     def test_profile_time_zone_must_be_a_real_zone(self):
         url = f'/api/athletes/{self.athlete.id}/'
         patch_zone = lambda zone: self.client.patch(url, {'timezone': zone}, content_type='application/json')
