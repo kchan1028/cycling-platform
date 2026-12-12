@@ -106,12 +106,17 @@ class ActivityViewSet(OwnedViewSet):
             streams = get_activity_streams(ride.athlete, ride.strava_id, keys='time,watts,cadence,distance,moving')
             efforts = strava_efforts(streams)
         except StravaStreamError as exc:
-            return Response({'detail': str(exc)}, status=exc.status_code)
-        except ValueError as exc:
-            return Response({'detail': str(exc)}, status=422)
+            if not exc.unavailable:
+                return Response({'detail': str(exc)}, status=exc.status_code)
+            efforts = {}
+        except ValueError:
+            # A ride without a usable time stream cannot produce continuous efforts.
+            efforts = {}
 
         with transaction.atomic():
-            athlete = Athlete.objects.select_for_update().get(pk=ride.athlete_id)
+            athlete = Athlete.objects.select_for_update().filter(pk=ride.athlete_id).first()
+            if athlete is None:
+                raise NotFound('This ride has been removed.')
             if not athlete.has_health_consent:
                 return Response({'detail': 'Training data consent is required to save best efforts.'}, status=403)
             match = athlete.activities.filter(pk=ride.pk, source='strava', strava_id=ride.strava_id)

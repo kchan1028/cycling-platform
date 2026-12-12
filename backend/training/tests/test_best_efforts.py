@@ -71,6 +71,25 @@ class BestEffortApiTests(TestCase):
         self.assertEqual(efforts['records']['cadence']['5']['ride_name'], 'Weekend ride')
         self.assertEqual(efforts['records']['distance']['15']['value'], 80)
 
+    @patch('training.views.get_activity_streams')
+    def test_unavailable_rides_advance_the_queue_without_refetching(self, streams):
+        older = Activity.objects.create(athlete=self.athlete, started_at=START - timedelta(minutes=30),
+                                        duration_seconds=600, strava_id=11, source='strava')
+        for failed_stream in (StravaStreamError('Ride was removed', 422, unavailable=True), {}):
+            with self.subTest(failed_stream=failed_stream):
+                Activity.objects.filter(pk=self.ride.pk).update(best_efforts=None)
+                streams.reset_mock()
+                if isinstance(failed_stream, Exception):
+                    streams.side_effect = failed_stream
+                else:
+                    streams.side_effect = None
+                    streams.return_value = failed_stream
+                self.assertEqual(self.compare()['first']['efforts']['next_ride_ids'], [self.ride.pk, older.pk])
+                self.assertEqual(self.client.post(self.url).json(), {'has_efforts': False})
+                self.assertEqual(self.client.post(self.url).json(), {'has_efforts': False})
+                streams.assert_called_once()
+                self.assertEqual(self.compare()['first']['efforts']['next_ride_ids'], [older.pk])
+
     @patch('training.views.get_activity_streams', side_effect=StravaStreamError('Slow down', 429))
     def test_provider_rate_limit_keeps_the_ride_pending(self, _):
         self.assertEqual(self.client.post(self.url).status_code, 429)
