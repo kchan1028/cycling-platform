@@ -32,6 +32,14 @@ class RideTimelineTests(TestCase):
         self.assertEqual(timeline['series']['elevation'][10]['average'], -5)
         self.assertEqual(timeline['intervals'], [])
 
+    def test_fit_timer_pause_splits_best_efforts(self):
+        data = recording(*[(second, {'power': 300}) for second in range(0, 21)], timer_stops=(10,), timer_starts=(12,))
+        result = self.client.post(self.url, {'file': SimpleUploadedFile('paused.fit', data)})
+        self.assertEqual(result.status_code, 200, result.content)
+        power = result.json()['best_efforts']['power']
+        self.assertIn('5', power)
+        self.assertNotIn('15', power)
+
     @patch('training.services.interval_analysis.get_activity_streams')
     def test_strava_timeline_uses_bounded_series_and_original_samples_for_intervals(self, streams):
         self.ride.source = 'strava'
@@ -57,6 +65,7 @@ class RideTimelineTests(TestCase):
         self.assertEqual(timeline['series']['speed'][0]['average'], 6.5)
         self.assertNotIn('heart_rate', timeline['series'])
         self.assertEqual(set(timeline['best_efforts']['power']), {'1'})  # One second of samples.
+        self.assertIn('moving', streams.call_args.kwargs['keys'])
         self.assertEqual(timeline['workout_name'], 'Sprint work')
         self.assertEqual(timeline['intervals'][0]['actual']['power'], {'average': 300, 'samples': 2})
         streams.assert_called_once()
@@ -131,6 +140,16 @@ class RideBestEffortTests(TestCase):
         rows = [(index / 2, 500, 90, 10) for index in range(6)] + [(second, 100, 90, 10) for second in range(3, 7)]
         efforts = best_efforts(self.samples(*rows))
         self.assertEqual(efforts['power']['5'], {'value': 340, 'start_seconds': 0})  # 3 s at 500 W, 2 s at 100 W.
+
+    def test_an_effort_that_exactly_fills_a_fractional_run_counts(self):
+        rows = [(3.04 + second, 250, 90, 10) for second in range(5)] + [(8.04, 250, 90, 10)]
+        self.assertEqual(best_efforts(self.samples(*rows))['power']['5']['value'], 250)
+
+    def test_pauses_split_efforts_like_stored_best_efforts(self):
+        rows = [(second, 300, 90, 10) for second in range(0, 21)]
+        efforts = best_efforts(self.samples(*rows), pauses=[(10, 12)])
+        self.assertIn('5', efforts['power'])
+        self.assertNotIn('15', efforts['power'])
 
     def test_weights_alternating_half_second_readings_by_time_and_stays_inside_the_run(self):
         rows = [(index / 2, 500 if index % 2 == 0 else 100, 90, 10) for index in range(12)]  # 0 to 5.5 s

@@ -1,7 +1,7 @@
 """Build bounded chart series without persisting raw ride samples."""
 from math import ceil
 
-from .best_efforts import MAX_SAMPLE_GAP, best_windows
+from .best_efforts import MAX_SAMPLE_GAP, best_windows, pause_check, pause_intervals
 from .fit_import import FitImportError
 from .interval_analysis import (
     IntervalAnalysisError, _Comparison, _sample_number, _timed_steps, read_fit_samples,
@@ -28,6 +28,7 @@ def build_timeline(ride, workout, data=None):
 
     samples = []
     route = RideRoute()
+    timer_events = []  # (second, stopped): Strava's moving flag or the FIT timer.
 
     def add(second, record):
         if not 0 <= second <= MAX_ELAPSED:
@@ -44,16 +45,19 @@ def build_timeline(ride, workout, data=None):
             }
         values = tuple(_metric_value(metric, record.get(metric)) for metric in METRICS)
         samples.append((second, values))
+        if data is None and 'moving' in record:
+            timer_events.append((second, record['moving'] is False))
         if comparison:
             comparison.add(second, dict(zip(METRICS, values)))
 
     if data is None:
         read_strava_samples(ride, add, extra_metrics={
-            'speed': 'velocity_smooth', 'elevation': 'altitude', 'position': 'latlng',
+            'speed': 'velocity_smooth', 'elevation': 'altitude', 'position': 'latlng', 'moving': 'moving',
         })
         elapsed = max(1, max((second for second, _ in samples), default=0))
     else:
-        elapsed = min(read_fit_samples(ride, data, add), MAX_ELAPSED)
+        elapsed = min(read_fit_samples(ride, data, add, lambda second, stopped: timer_events.append((second, stopped))),
+                      MAX_ELAPSED)
     interval_seconds = max(1, ceil(elapsed / MAX_BUCKETS))
     count = min(MAX_BUCKETS, max(1, ceil(elapsed / interval_seconds)))
 
@@ -95,25 +99,26 @@ def build_timeline(ride, workout, data=None):
         'intervals': intervals,
         'interval_note': interval_note,
         'workout_name': workout.name if workout else None,
-        'best_efforts': best_efforts(samples),
+        'best_efforts': best_efforts(samples, pause_intervals(timer_events)),
     }
 
 
-def best_efforts(samples):
+def best_efforts(samples, pauses=()):
     """Highest average power, cadence and speed over each duration in this ride.
 
     Uses the same time-weighted windows as stored best efforts: each reading
-    counts until the next timestamp, and missing readings or gaps longer than
-    MAX_SAMPLE_GAP seconds split the recording, so an effort is always one
-    continuous stretch within the recorded data.
+    counts until the next timestamp, and missing readings, gaps longer than
+    MAX_SAMPLE_GAP seconds and (stop, restart) pauses split the recording, so an
+    effort is always one continuous stretch of riding within the recorded data.
     """
+    paused = pause_check(pauses)
     results = {}
     for metric in EFFORT_METRICS:
         index = METRICS.index(metric)
         best, times, totals = {}, [], []
         for (start, left), (end, _) in zip(samples, samples[1:]):
             value = left[index]
-            valid = value is not None and 0 < end - start <= MAX_SAMPLE_GAP
+            valid = value is not None and 0 < end - start <= MAX_SAMPLE_GAP and not paused(start, end)
             if not valid or (times and start != times[-1]):
                 best_windows(times, totals, metric, best)
                 times, totals = [], []
