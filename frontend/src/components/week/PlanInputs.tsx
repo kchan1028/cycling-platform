@@ -73,6 +73,7 @@ export default function PlanInputs({data, busy, onSubmit, onCancel}: {
 
    <fieldset>
     <legend>Days you can’t ride</legend>
+    <p className="wk-hint">Remembered for next week. Change them any time.</p>
     <div className="wk-daypick">
      {DAYS.map((name, day) => (
       <button key={name} type="button" aria-pressed={restDays.includes(day)} onClick={() => toggleDay(day)}>{name}</button>

@@ -76,6 +76,18 @@ def _race_date(value):
         raise ValueError('race_date must be a date (YYYY-MM-DD).') from None
 
 
+# Inputs that describe only the week they were given for. A week not yet
+# generated starts with these unset; standing choices (riding and blocked
+# days, long-ride day, strength) carry over and the form says so.
+ONE_WEEK = {'focus': 'auto', 'hours': None}
+
+
+def _week_preferences(athlete, week):
+    """A generated week's own inputs, else the latest standing choices."""
+    own = (week.analysis or {}).get('preferences') if week else None
+    return own or {**last_preferences(athlete), **ONE_WEEK}
+
+
 def _response(athlete, start):
     week = athlete.training_weeks.filter(week_start=start).first()
     # Without a generated week, the rider's own workouts still show (the week
@@ -84,9 +96,7 @@ def _response(athlete, start):
     scheduled = [] if week else [session_json(w, today) for w in manual_workouts(athlete, start)]
     return Response({'week_start': start.isoformat(), 'week': week_payload(week) if week else None,
                      'scheduled': scheduled, 'suggestions': adjustments.propose(week, today) if week else [],
-                     'has_activities': athlete.activities.exists(), # The week's own inputs when it has been generated, so opening
-                     # another week doesn't prefill (and apply) this week's choices.
-                     'preferences': ((week.analysis or {}).get('preferences') if week else None) or last_preferences(athlete),
+                     'has_activities': athlete.activities.exists(), 'preferences': _week_preferences(athlete, week),
                      'race_date': athlete.a_race_date.isoformat() if athlete.a_race_date else None})
 
 

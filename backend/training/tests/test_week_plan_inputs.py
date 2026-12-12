@@ -91,6 +91,20 @@ class HoursAndLongDayTests(TestCase):
         self.assertEqual(prefs['ride_days'], [1, 3, 5])
 
 
+    def test_monday_long_day_waits_after_a_hard_sunday(self):
+        # Sunday's only ride is long and hard.
+        acts = [a for a in steady() if a.day != d(-1)] + [ride(d(-1), 180, relative_effort=220, avg_hr=168, avg_watts=250)]
+        week = plan(acts, long_day=0, ride_days=[0, 2, 5])
+        monday = [s for s in week.sessions if s.day.weekday() == 0 and s.session_type != 'strength']
+        self.assertEqual(monday[0].session_type, 'recovery')
+
+    def test_fixed_rides_keep_the_chosen_long_day(self):
+        state = build_state(steady(), STALE, WEEK, {})
+        target = planner.target_minutes(state, planner.choose_objective(state)[0])
+        week = planner.build_plan(state, {'ride_days': [1, 5, 6], 'long_day': 1}, fixed={0: target - 60})
+        self.assertIn(1, {s.day.weekday() for s in week.sessions if s.session_type not in ('strength', 'rest')})
+
+
 class CleanPreferencesTests(TestCase):
     def test_defaults(self):
         self.assertEqual(clean_preferences({}), {'rest_days': [], 'ride_days': [], 'strength_per_week': 0,
@@ -141,3 +155,10 @@ class RaceDateApiTests(TestCase):
                              content_type='application/json')
         earlier = self.client.get('/api/training-week/', {'start': WEEK.isoformat()}).json()
         self.assertEqual(earlier['preferences']['focus'], 'build')
+
+    def test_a_new_week_resets_one_week_inputs(self):
+        self.client.post('/api/training-week/generate/', {'start': WEEK.isoformat(), 'preferences': {
+            'focus': 'build', 'hours': 5, 'rest_days': [2], 'strength_per_week': 1}}, content_type='application/json')
+        later = self.client.get('/api/training-week/', {'start': (WEEK + timedelta(days=14)).isoformat()}).json()
+        self.assertEqual((later['preferences']['focus'], later['preferences']['hours']), ('auto', None))
+        self.assertEqual((later['preferences']['rest_days'], later['preferences']['strength_per_week']), ([2], 1))

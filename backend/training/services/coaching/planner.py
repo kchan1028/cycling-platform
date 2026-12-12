@@ -184,6 +184,14 @@ def layout(state, objective, prefs, target=None):
         return roles
     long_day = _long_weekday(state, prefs)
     long_day = long_day if long_day in ride_days else max(ride_days)
+    if long_day == 0 and tired:
+        # Not a long ride the day after a hard or long Sunday, even when chosen:
+        # Monday stays a recovery spin and the long ride moves to the latest day left.
+        later = [d for d in ride_days if d != 0]
+        if not later:
+            roles[0] = 'recovery'
+            return roles
+        long_day = max(later)
     max_hard = OBJECTIVES[objective][1]
     hard_long = max_hard >= 1 and f['hard_long_weekday'] == long_day
     roles[long_day] = 'long_hard' if hard_long else 'long'
@@ -531,7 +539,8 @@ def build_plan(state, prefs=None, fixed=None, fixed_hard=None, fixed_titles=None
         fits = max(1, remaining // MIN_SESSION_MINUTES)
         if len(open_days) > fits:
             gap = lambda d: min(abs(d - f) for f in fixed)
-            open_days = sorted(sorted(open_days, key=lambda d: (-gap(d), d))[:fits])
+            # The chosen long-ride day is kept first.
+            open_days = sorted(sorted(open_days, key=lambda d: (d != prefs.get('long_day'), -gap(d), d))[:fits])
         ride_prefs = {**prefs, 'rest_days': sorted(set(prefs.get('rest_days') or []) | set(fixed)),
                       'ride_days': open_days}
         # No further rides when the rider's own rides cover the target (or leave
