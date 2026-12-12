@@ -790,35 +790,26 @@ test('leaves best efforts unchanged when Strava analysis fails', async ({page}) 
  expect(compares).toBe(1);
 });
 
-test('skips a ride Strava will not share and keeps analyzing older rides', async ({page}) => {
+test('counts deleted, removed, and refused rides apart from analyzed ones', async ({page}) => {
  const posted: string[] = [];
- let compares = 0;
  await stubApi(page);
- await page.route(COMPARE, route => {
-  compares += 1;
-  const efforts = compares === 1
-   ? {records: EMPTY_EFFORTS, analyzed: 0, pending: 7, next_ride_ids: [1, 2, 3, 4, 5, 6, 7]}
-   : {records: EMPTY_EFFORTS, analyzed: 3, pending: 2, next_ride_ids: [1, 6]};
-  return route.fulfill({json: {
-   first: stats({efforts}),
-   second: stats({efforts: {records: EMPTY_EFFORTS, analyzed: 0, pending: 0, next_ride_ids: []}}),
-  }});
- });
+ await page.route(COMPARE, route => route.fulfill({json: {
+  first: stats({efforts: {records: EMPTY_EFFORTS, analyzed: 0, pending: 7, denied: 2, next_ride_ids: [1, 2, 3, 4, 5]}}),
+  second: stats({efforts: {records: EMPTY_EFFORTS, analyzed: 0, pending: 0, next_ride_ids: []}}),
+ }}));
  await page.route(/\/api\/activities\/(\d+)\/best-efforts\/$/, route => {
   const id = route.request().url().match(/activities\/(\d+)/)?.[1] ?? '';
   posted.push(id);
-  if (id === '1') return route.fulfill({status: 422, contentType: 'application/json', json: {detail: 'Strava could not share this ride.'}});
-  return route.fulfill({json: {has_efforts: id !== '2', unavailable: id === '2'}});
+  if (id === '1') return route.fulfill({status: 404, contentType: 'application/json', json: {detail: 'Not found.'}});
+  return route.fulfill({json: {has_efforts: id > '3', unavailable: id === '2', denied: id === '3'}});
  });
  await openTrends(page);
  const panel = page.getByRole('region', {name: 'Best efforts'});
+ await expect(panel.getByText('2 not shared by Strava. Reconnect Strava to try them again.')).toBeVisible();
  await panel.getByRole('button', {name: 'Analyze 5 Strava rides'}).click();
- await expect(panel.getByRole('status')).toHaveText("Analyzed 3 rides. 1 no longer on Strava. Skipped 1 Strava couldn't share.");
- await expect(panel.getByRole('alert')).toHaveText('Strava could not share this ride.');
+ await expect(panel.getByRole('status')).toHaveText('Analyzed 2 rides. 2 no longer available. 1 not shared by Strava.');
+ await expect(panel.getByRole('alert')).toHaveCount(0);
  expect(posted).toEqual(['1', '2', '3', '4', '5']);
- // The skipped ride stays pending on the server but does not block the next batch.
- await panel.getByRole('button', {name: 'Analyze 1 Strava ride'}).click();
- await expect.poll(() => posted.at(-1)).toBe('6');
 });
 
 test('shows best distance and speed in miles', async ({page}) => {

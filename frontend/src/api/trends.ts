@@ -35,6 +35,7 @@ export interface PeriodEfforts {
  records: Record<EffortMetric, Record<string, BestEffort>>;
  analyzed: number;
  pending: number;
+ denied?: number;
  next_ride_ids: number[];
 }
 
@@ -74,6 +75,6 @@ export function getCyclingExtremes(scale: 'month' | 'year', rideType: CyclingRid
 }
 
 
-export function analyzeStravaEfforts(rideId: number, signal: AbortSignal): Promise<{has_efforts: boolean; unavailable: boolean}> {
+export function analyzeStravaEfforts(rideId: number, signal: AbortSignal): Promise<{has_efforts: boolean; unavailable: boolean; denied: boolean}> {
  return apiFetch(API_BASE + `/activities/${rideId}/best-efforts/`, {method: 'POST', signal}).then(response => response.json());
 }

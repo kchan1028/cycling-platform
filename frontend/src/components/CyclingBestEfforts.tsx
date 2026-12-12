@@ -12,7 +12,6 @@ const METRICS = [
  {key: 'speed', label: 'Speed'},
 ] as const;
 type Metric = typeof METRICS[number]['key'];
-const BATCH_SIZE = 5;
 
 function durationLabel(seconds: number) {
  if (seconds >= 3600) return `${seconds / 3600} h`;
@@ -46,7 +45,6 @@ export default function CyclingBestEfforts({stats, first, second, onAnalyzed}: {
  const [progress, setProgress] = useState('');
  const [error, setError] = useState('');
  const [completed, setCompleted] = useState<number[]>([]);
- const [skipped, setSkipped] = useState<number[]>([]);
  const [busy, setBusy] = useState(false);
  const active = useRef<AbortController>();
  useEffect(() => () => active.current?.abort(), []);
@@ -69,31 +67,29 @@ export default function CyclingBestEfforts({stats, first, second, onAnalyzed}: {
   setBusy(true);
   setError('');
   const done: number[] = [];
-  const failed: number[] = [];
   let analyzedCount = 0;
   let removed = 0;
-  let lastFailure = '';
+  let refused = 0;
   try {
    for (const [index, id] of ids.entries()) {
     if (controller.signal.aborted) return;
     setProgress(`Analyzing ride ${index + 1} of ${ids.length}…`);
     try {
      const result = await analyzeStravaEfforts(id, controller.signal);
-     done.push(id);
      if (result.unavailable) removed += 1;
+     else if (result.denied) refused += 1;
      else analyzedCount += 1;
     } catch (error) {
-     // 422: Strava won't share this one ride. Skip it; anything else stops the batch.
-     if (controller.signal.aborted || (error as {status?: number}).status !== 422) throw error;
-     failed.push(id);
-     lastFailure = error instanceof Error ? error.message : 'Could not analyze this ride.';
+     // 404: the ride was deleted here after the comparison loaded. Anything else stops the batch.
+     if (controller.signal.aborted || (error as {status?: number}).status !== 404) throw error;
+     removed += 1;
     }
+    done.push(id);
    }
    const parts = [`Analyzed ${analyzedCount} ${analyzedCount === 1 ? 'ride' : 'rides'}.`];
-   if (removed) parts.push(`${removed} no longer on Strava.`);
-   if (failed.length) parts.push(`Skipped ${failed.length} Strava couldn't share.`);
+   if (removed) parts.push(`${removed} no longer available.`);
+   if (refused) parts.push(`${refused} not shared by Strava.`);
    setProgress(parts.join(' '));
-   if (failed.length) setError(lastFailure);
   } catch (error) {
    if (!controller.signal.aborted) {
     setError(error instanceof Error ? error.message : 'Could not analyze this ride.');
@@ -103,7 +99,6 @@ export default function CyclingBestEfforts({stats, first, second, onAnalyzed}: {
    active.current = undefined;
    if (!controller.signal.aborted) {
     setBusy(false);
-    if (failed.length) setSkipped(previous => [...previous, ...failed]);
     if (done.length) {
      setCompleted(previous => [...previous, ...done]);
      onAnalyzed();
@@ -133,10 +128,11 @@ export default function CyclingBestEfforts({stats, first, second, onAnalyzed}: {
    {[first, second].map((period, index) => {
     const data = recordings[index];
     const count = index === 0 ? stats.first.ride_count : stats.second.ride_count;
-    const ids = (data?.next_ride_ids ?? []).filter(id => !completed.includes(id) && !skipped.includes(id)).slice(0, BATCH_SIZE);
+    const ids = (data?.next_ride_ids ?? []).filter(id => !completed.includes(id));
     return <div key={index}>
      <strong>{period.label}</strong>
      <small>{data?.analyzed ?? 0} of {count} rides analyzed from samples</small>
+     {!!data?.denied && <small>{data.denied} not shared by Strava. Reconnect Strava to try them again.</small>}
      {!!data?.pending && <button type="button" className="outline" disabled={busy || !ids.length}
       onClick={() => void analyze(ids)}>Analyze {ids.length > 0 ? ids.length + ' ' : ''}Strava {ids.length === 1 ? 'ride' : 'rides'}</button>}
     </div>;

@@ -8,6 +8,8 @@ MAX_POINTS = 200_000
 METRICS = ('power', 'cadence', 'distance')
 # Stored for a ride the provider no longer has: it leaves the queue but was never analyzed.
 UNAVAILABLE = {'unavailable': True}
+# Stored for a ride Strava refused to share. Cleared when the rider reconnects Strava.
+DENIED = {'denied': True}
 
 
 def has_efforts(cached):

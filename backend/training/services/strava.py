@@ -86,10 +86,11 @@ def ensure_valid_token(athlete):
 
 
 class StravaStreamError(ValueError):
-    def __init__(self, message, status_code, *, unavailable=False):
+    def __init__(self, message, status_code, *, unavailable=False, denied=False):
         super().__init__(message)
         self.status_code = status_code
         self.unavailable = unavailable
+        self.denied = denied
 
 
 def get_activity_streams(athlete, strava_id, keys='time,watts,heartrate,cadence'):
@@ -107,8 +108,9 @@ def get_activity_streams(athlete, strava_id, keys='time,watts,heartrate,cadence'
         if response.status_code in (401, 403, 404):
             raise StravaStreamError(
                 'Strava could not share this ride. Check your connection or use its FIT file.', 422,
-                # Only a missing ride is final. Lost access can be fixed by reconnecting.
+                # Only a missing ride is final. A refused ride (403) can be shared after reconnecting.
                 unavailable=response.status_code == 404,
+                denied=response.status_code == 403,
             )
         if response.status_code == 429:
             raise StravaStreamError('Strava is limiting requests. Try again later or use the FIT file.', 429)

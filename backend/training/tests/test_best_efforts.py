@@ -1,5 +1,6 @@
 from datetime import timedelta
 from unittest.mock import patch
+from urllib.parse import parse_qs, urlparse
 
 from django.contrib.auth import get_user_model
 from django.core.files.uploadedfile import SimpleUploadedFile
@@ -61,8 +62,8 @@ class BestEffortApiTests(TestCase):
             'cadence': [70, 80, 90, 100, 120], 'distance': [0, 20, 40, 60, 100],
         }.items()}
         self.assertEqual(self.compare()['first']['efforts']['next_ride_ids'], [self.ride.pk])
-        self.assertEqual(self.client.post(self.url).json(), {'has_efforts': True, 'unavailable': False})
-        self.assertEqual(self.client.post(self.url).json(), {'has_efforts': True, 'unavailable': False})
+        self.assertEqual(self.client.post(self.url).json(), {'has_efforts': True, 'unavailable': False, 'denied': False})
+        self.assertEqual(self.client.post(self.url).json(), {'has_efforts': True, 'unavailable': False, 'denied': False})
         streams.assert_called_once()
         self.assertNotIn('best_efforts', self.client.get(f'/api/activities/{self.ride.pk}/').json())
         efforts = self.compare()['first']['efforts']
@@ -85,7 +86,7 @@ class BestEffortApiTests(TestCase):
                     streams.side_effect = None
                     streams.return_value = failed_stream
                 self.assertEqual(self.compare()['first']['efforts']['next_ride_ids'], [self.ride.pk, older.pk])
-                expected = {'has_efforts': False, 'unavailable': not analyzed}
+                expected = {'has_efforts': False, 'unavailable': not analyzed, 'denied': False}
                 self.assertEqual(self.client.post(self.url).json(), expected)
                 self.assertEqual(self.client.post(self.url).json(), expected)
                 streams.assert_called_once()
@@ -120,8 +121,21 @@ class BestEffortApiTests(TestCase):
 
     @patch('training.views.get_activity_streams', side_effect=StravaStreamError('Gone', 422, unavailable=True))
     def test_removed_ride_reports_unavailable(self, _):
-        self.assertEqual(self.client.post(self.url).json(), {'has_efforts': False, 'unavailable': True})
-        self.assertEqual(self.client.post(self.url).json(), {'has_efforts': False, 'unavailable': True})
+        expected = {'has_efforts': False, 'unavailable': True, 'denied': False}
+        self.assertEqual(self.client.post(self.url).json(), expected)
+        self.assertEqual(self.client.post(self.url).json(), expected)
+
+    @patch('training.views.sync_athlete_activities', return_value={'status': 'success'})
+    @patch('training.views.exchange_code_for_token', return_value={
+        'athlete_id': 123, 'access_token': 'new', 'refresh_token': 'refresh', 'expires_at': 1900000000})
+    @patch('training.views.get_activity_streams', side_effect=StravaStreamError('Refused', 422, denied=True))
+    def test_refused_ride_leaves_the_queue_until_strava_is_reconnected(self, streams, exchange, sync):
+        self.assertEqual(self.client.post(self.url).json(), {'has_efforts': False, 'unavailable': False, 'denied': True})
+        efforts = self.compare()['first']['efforts']
+        self.assertEqual((efforts['analyzed'], efforts['pending'], efforts['denied']), (0, 0, 1))
+        state = parse_qs(urlparse(self.client.get('/api/strava/connect/').json()['auth_url']).query)['state'][0]
+        self.assertEqual(self.client.get('/api/strava/callback/', {'state': state, 'code': 'ok'}).status_code, 302)
+        self.assertEqual(self.compare()['first']['efforts']['next_ride_ids'], [self.ride.pk])
 
     def test_strava_reported_power_best_is_kept_when_samples_give_less(self):
         Activity.objects.filter(pk=self.ride.pk).update(

@@ -3,7 +3,7 @@ from math import isfinite
 
 from django.db.models import Q
 
-from training.services.best_efforts import DURATIONS, METRICS, UNAVAILABLE
+from training.services.best_efforts import DENIED, DURATIONS, METRICS, UNAVAILABLE
 from training.services.coaching.types import RIDE_SPORTS
 
 
@@ -101,16 +101,19 @@ def compute_cycling_comparison(athlete, first, second, zone, ride_type):
 
 
 
-PENDING_IDS = 50
+BATCH_SIZE = 5
 
 
 def summarize_efforts(rides, zone, allow_analysis):
     records = {metric: {} for metric in METRICS}
     pending = []
-    analyzed = 0
+    analyzed = denied = 0
     for ride in rides:
         cached = ride['best_efforts']
-        if cached == UNAVAILABLE:
+        if cached == DENIED:
+            denied += 1
+            cached = {}
+        elif cached == UNAVAILABLE:
             cached = {}
         elif cached is not None:
             analyzed += 1
@@ -135,8 +138,8 @@ def summarize_efforts(rides, zone, allow_analysis):
                         'ride_date': ride['started_at'].astimezone(zone).date().isoformat(),
                     }
 
-    # More than one batch, so rides that fail can be skipped without stalling the queue.
-    return {'records': records, 'analyzed': analyzed, 'pending': len(pending), 'next_ride_ids': pending[:PENDING_IDS]}
+    return {'records': records, 'analyzed': analyzed, 'pending': len(pending), 'denied': denied,
+            'next_ride_ids': pending[:BATCH_SIZE]}
 
 SENSOR_FIELDS = {'heart_rate': 'avg_hr', 'power': 'avg_power', 'cadence': 'avg_cadence'}
 
