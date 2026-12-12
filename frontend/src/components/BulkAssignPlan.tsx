@@ -95,7 +95,7 @@ export default function BulkAssignPlan({athletes, groups, onPublished}: {
  return (
   <section aria-labelledby="bulk-assign-title" style={{background:'#121823', border:'1px solid #202837', borderRadius:'17px', padding:'25px', marginBottom:'25px'}}>
    <h3 id="bulk-assign-title" style={{margin:'0 0 6px', fontSize:'18px'}}>Assign a plan to several athletes</h3>
-   <p style={{margin:'0 0 14px', color:'#828d9d', fontSize:'13px'}}>Preview first: completed sessions, athletes’ own sessions and sessions they edited are kept unless you choose otherwise.</p>
+   <p style={{margin:'0 0 14px', color:'#828d9d', fontSize:'13px'}}>Preview first. Completed sessions and athletes’ own sessions are always kept. Sessions an athlete edited are kept unless you tick them to be replaced.</p>
    <div style={{display:'flex', gap:'10px', flexWrap:'wrap', alignItems:'end'}}>
     <label style={{display:'grid', gap:'4px', fontSize:'12px', color:'#828d9d', flex:'1 1 200px'}}>Plan
      <select value={groupKey} disabled={busy} style={field} onChange={e => change(() => setGroupKey(e.target.value))}>
