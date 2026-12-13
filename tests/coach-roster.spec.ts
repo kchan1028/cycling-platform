@@ -21,7 +21,8 @@ type Session = {
  status: 'completed' | 'missed' | 'planned' | 'draft' | 'rest' | 'moved_out'; from_coach: boolean; changes: string[];
 };
 type Totals = {completed: number; missed: number; planned: number; drafts: number; changed: number};
-type RosterAthlete = {athlete: {id: number; name: string}; sessions: Session[]; totals: Totals};
+type CheckInFlag = {kind: string; message: string};
+type RosterAthlete = {athlete: {id: number; name: string}; sessions: Session[]; totals: Totals; check_in_flags?: CheckInFlag[]};
 type Roster = {week_start: string; week_end: string; athletes: RosterAthlete[]};
 type RosterResult = {status: number; body: unknown};
 
@@ -418,4 +419,42 @@ test('reloads the week after a plan is assigned @smoke', async ({page}) => {
  await expect(annCard).not.toContainText('Nothing scheduled this week.');
  await expect.poll(() => calls).toBe(3);
  expect(assigned).toEqual([{url: expect.stringContaining('/coach/athletes/11/assign-plan/'), body: {group_key: 'base', week_start: startDate}}]);
+});
+
+test('shows an athlete\'s check-in flags and hides them when the roster sends none @smoke', async ({page}) => {
+ const roster = await openCoaching(page, {
+  athletes: () => [person(11, 'Ann'), person(12, 'Bo')],
+  roster: () => json(200, week('2026-12-07', '2026-12-13', [
+   {
+    athlete: {id: 11, name: 'Ann'},
+    sessions: [session(1, '2026-12-07', 'Endurance', 'completed', 60)],
+    totals: {...zero, completed: 1},
+    check_in_flags: [
+     {kind: 'sick', message: 'Marked sick on 2026-12-12.'},
+     {kind: 'resting_hr', message: 'Resting heart rate 54, 54, 54 bpm on the last 3 readings, against a usual 48 bpm.'},
+     {kind: 'sleep', message: "Under 6 hours' sleep on the last 3 readings."},
+    ],
+   },
+   {
+    athlete: {id: 12, name: 'Bo'},
+    sessions: [session(7, '2026-12-09', 'Recovery', 'draft', 30)],
+    totals: {...zero, drafts: 1},
+    check_in_flags: [],
+   },
+  ])),
+ });
+
+ const annCard = roster.getByRole('article', {name: 'Ann'});
+ const flags = annCard.getByRole('list', {name: 'Check-in flags'});
+ await expect(annCard.getByRole('list').first()).toHaveAttribute('aria-label', 'Check-in flags');
+ await expect(flags.getByRole('listitem')).toHaveText([
+  'Marked sick on 2026-12-12.',
+  'Resting heart rate 54, 54, 54 bpm on the last 3 readings, against a usual 48 bpm.',
+  "Under 6 hours' sleep on the last 3 readings.",
+ ]);
+ await expect(annCard.getByRole('listitem').filter({hasText: 'Endurance'})).toHaveText('DoneDec 7 · Endurance · 1h');
+
+ const boCard = roster.getByRole('article', {name: 'Bo'});
+ await expect(boCard.getByRole('list', {name: 'Check-in flags'})).toHaveCount(0);
+ await expect(boCard.getByRole('listitem')).toHaveText(['DraftDec 9 · Recovery · 30m']);
 });
