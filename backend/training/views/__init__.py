@@ -252,14 +252,17 @@ class ActivityViewSet(ReadOnlyModelViewSet):
         body, error = _feedback_body(request)
         if error:
             return error
+        athlete = current_athlete(request)
         with transaction.atomic():
-            ride = self.get_queryset().select_for_update().filter(pk=pk, sport_type__in=RIDE_SPORTS).first()
-            if not ride:
-                raise NotFound('Ride not found.')
-            link = CoachAthlete.objects.filter(coach_id=coach_id, athlete=ride.athlete, status='active') \
+            # Link first, then ride, as coach feedback does: locked, so revoking the coach
+            # can't land between this check and the reply.
+            link = CoachAthlete.objects.select_for_update().filter(coach_id=coach_id, athlete=athlete, status='active') \
                 .select_related('coach').first()
             if not link:
                 return Response({'detail': 'You can reply only to a coach you have now.'}, status=404)
+            ride = self.get_queryset().select_for_update().filter(pk=pk, sport_type__in=RIDE_SPORTS).first()
+            if not ride:
+                raise NotFound('Ride not found.')
             note = RideFeedback.objects.create(activity=ride, coach=link.coach, from_rider=True, body=body)
         return Response(feedback_json(note), status=201)
 

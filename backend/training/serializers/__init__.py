@@ -38,8 +38,8 @@ class AthleteSerializer(serializers.ModelSerializer):
         fields=['id','name','role','gender','performance_data_confirmed','category_estimate','ftp','weight_kg','weight_unit','weekly_hours','primary_goal','a_race_date','home_location','distance_unit','timezone','strava_athlete_id','strava_token_expires_at','guides_read']
         read_only_fields=['role','strava_athlete_id','strava_token_expires_at','guides_read']
 def visible_to_coach(note, coach_id):
-    """A coach (coach_id) sees every coach's notes but only the athlete's replies to them;
-    the athlete (coach_id None) sees everything on their ride."""
+    """A coach (coach_id) sees every coach's notes, as before replies existed, but only the
+    athlete's replies in their own thread; the athlete (coach_id None) sees everything."""
     return coach_id is None or not note.from_rider or note.coach_id == coach_id
 
 
