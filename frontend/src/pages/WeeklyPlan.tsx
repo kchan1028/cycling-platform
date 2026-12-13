@@ -1,4 +1,4 @@
-import type {PlanPreferences, SourcedValue, TrainingWeek, TrainingWeekResponse, WeekSuggestion} from '../types/types';
+import type {PlanPreferences, SourcedValue, TrainingWeek, TrainingWeekResponse, WeekLoad, WeekSuggestion} from '../types/types';
 import React, {useEffect, useState} from 'react';
 import {Link} from 'react-router-dom';
 import {ChevronLeft, ChevronRight, Download, RefreshCw} from 'lucide-react';
@@ -27,7 +27,35 @@ function Facts({items}: {items: SourcedValue[]}) {
  );
 }
 
-function Summary({week}: {week: TrainingWeek}) {
+const signed = (value: number) => `${value > 0 ? '+' : ''}${value.toFixed(1)}`;
+
+// The week's training load and fitness change, in the summary (or on their own before a plan is generated).
+function LoadStats({load}: {load: WeekLoad}) {
+ return (
+  <>
+   <div className="wk-stat" title="Training load (TSS): hours times intensity squared, times 100">
+    <span>Training load</span><strong>{load.planned}</strong><small>{load.done} done so far</small>
+   </div>
+   {load.ramp !== null && load.fitness_start !== null && load.fitness_end !== null && (
+    <div className="wk-stat" title="Fitness is your 42-day average training load">
+     <span>Fitness this week</span><strong>{signed(load.ramp)}</strong>
+     <small>{Math.round(load.fitness_start)} → {Math.round(load.fitness_end)}{load.projected ? ' if you ride the plan' : ''}</small>
+    </div>
+   )}
+  </>
+ );
+}
+
+function RampWarning({load}: {load?: WeekLoad | null}) {
+ if (!load?.steep || load.ramp === null) return null;
+ return (
+  <p className="wk-warn" role="status" style={{marginTop: 8}}>
+   This week would raise your fitness by {load.ramp.toFixed(1)}. More than about 7 a week is a steep ramp: think about an easier day.
+  </p>
+ );
+}
+
+function Summary({week, load}: {week: TrainingWeek; load?: WeekLoad | null}) {
  const t = week.totals;
  const long = t.long_ride;
  const longDay = long ? week.days.find(d => d.date === long.date)?.weekday : null;
@@ -46,6 +74,7 @@ function Summary({week}: {week: TrainingWeek}) {
    <div className="wk-stat"><span>Hard sessions</span><strong>{t.hard_sessions}</strong></div>
    <div className="wk-stat"><span>Long ride</span><strong>{longDay || '—'}</strong>{long && <small>{formatMinutes(long.minutes)}</small>}</div>
    <div className="wk-stat"><span>Strength</span><strong>{t.strength_sessions}</strong>{t.strength_sessions > 0 && <small>~{formatMinutes(t.strength_minutes)} total</small>}</div>
+   {load && <LoadStats load={load}/>}
   </section>
  );
 }
@@ -256,6 +285,12 @@ export default function WeeklyPlan() {
    </header>
    {error && <p role="alert" style={{color:'#ff9090'}}>{error}</p>}
    {asking && !loading && <PlanInputs key={data.week_start} data={data} busy={busy} onSubmit={generate} onCancel={() => setAsking(false)}/>}
+   {!week && data.load && (data.load.planned > 0 || data.load.done > 0) && (
+    <>
+     <section className="wk-summary" aria-label="This week's training load" style={{marginTop: 24}}><LoadStats load={data.load}/></section>
+     <RampWarning load={data.load}/>
+    </>
+   )}
    {!week && data.scheduled.length > 0 && (
     <section className="wk-box" style={{marginTop:'24px'}}>
      <h2>Already on your calendar</h2>
@@ -282,7 +317,8 @@ export default function WeeklyPlan() {
      {/* Keyed by the week's build too, so a rebuild clears the "rebuild the week" reminder. */}
      <FtpFromTest key={`${data.week_start} ${week.generated_at}`} data={data} disabled={busy || asking || loading}
       onBusy={setBusy} onSaved={applyWeek}/>
-     <Summary week={week}/>
+     <Summary week={week} load={data.load}/>
+     <RampWarning load={data.load}/>
      <Suggestions start={data.week_start} suggestions={data.suggestions || []}
       onChange={r => setData(current => current && current.week_start === r.week_start ? r : current)}/>
      <div className="wk-layout">
