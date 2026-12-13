@@ -74,6 +74,25 @@ def rider_ftp(athlete):
     return athlete.plan_ftp or profile_ftp(athlete)
 
 
+def ftp_from_test(athlete, week):
+    """The FTP the week's ridden FTP test points to, when it differs from the
+    FTP the plan uses: {'watts', 'twenty_minute', 'date', 'ride'} from the
+    latest test ride with 20-minute power, else None."""
+    if not week:
+        return None
+    tests = week.sessions.filter(plan__session_type='ftp_test', completed_activity__isnull=False) \
+        .select_related('completed_activity').order_by('-scheduled_date')
+    for workout in tests:
+        best = (workout.completed_activity.power_bests or {}).get('20min')
+        if best:
+            watts = round(best * lib.FTP_TEST_FACTOR)
+            if watts == zones_for(athlete).ftp:
+                return None
+            return {'watts': watts, 'twenty_minute': round(best), 'date': workout.scheduled_date.isoformat(),
+                    'ride': workout.completed_activity.name}
+    return None
+
+
 def zones_for(athlete):
     data = athlete.training_zones or {}
     if athlete.plan_ftp or not data.get('ftp'):

@@ -4,6 +4,7 @@ import {Link} from 'react-router-dom';
 import {ChevronLeft, ChevronRight, Download, RefreshCw} from 'lucide-react';
 import {applySuggestions, generateTrainingWeek, getTrainingWeek} from '../api/trainingWeek';
 import {downloadWorkoutsFitZip} from '../api/deviceExport';
+import FtpFromTest from '../components/week/FtpFromTest';
 import PlanInputs from '../components/week/PlanInputs';
 import SessionCard from '../components/week/SessionCard';
 import WeeklyIntensity from '../components/WeeklyIntensity';
@@ -276,6 +277,7 @@ export default function WeeklyPlan() {
    )}
    {week && (
     <>
+     <FtpFromTest key={data.week_start} data={data} onSaved={applyWeek}/>
      <Summary week={week}/>
      <Suggestions start={data.week_start} suggestions={data.suggestions || []}
       onChange={r => setData(current => current && current.week_start === r.week_start ? r : current)}/>
