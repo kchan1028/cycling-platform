@@ -97,20 +97,23 @@ class Athlete(models.Model):
             before = {} if creating else \
                 Athlete.objects.select_for_update().filter(pk=self.pk).values(*watched).first() or {}
             super().save(*args, **kwargs)
+            # The values as saved: a partial save (update_fields) leaves other fields as another
+            # request may have set them, so history follows the row, not this instance.
+            after = Athlete.objects.filter(pk=self.pk).values(*watched).first()
             dated = not creating and self.settings_history.filter(effective_at__isnull=False).exists()
-            if not dated and not (self.performance_data_confirmed and before.get('performance_data_confirmed')):
+            if not dated and not (after['performance_data_confirmed'] and before.get('performance_data_confirmed')):
                 # Until the rider has confirmed a value and then changed it, the values are
                 # placeholders or the first confirmed ones: kept undated, they stand for every
                 # earlier ride (when they were set isn't known).
                 for field in AthleteSetting.FIELDS:
                     AthleteSetting.objects.update_or_create(athlete=self, field=field, effective_at=None,
-                                                            defaults={'value': getattr(self, field)})
+                                                            defaults={'value': after[field]})
                 return
             from django.utils import timezone
             now = timezone.now()
             for field in AthleteSetting.FIELDS:
-                if field in before and before[field] != getattr(self, field):
-                    AthleteSetting.objects.create(athlete=self, field=field, value=getattr(self, field), effective_at=now)
+                if field in before and before[field] != after[field]:
+                    AthleteSetting.objects.create(athlete=self, field=field, value=after[field], effective_at=now)
 
     def setting_on(self, field, moment):
         """(value, effective_at) of FTP or weight in force at a moment (a ride's start). effective_at

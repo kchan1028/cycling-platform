@@ -61,6 +61,15 @@ class SettingHistoryTests(TestCase):
         self.assertEqual(rider.setting_on('ftp', NOV_3 - timedelta(days=30)), (300, None))
         self.assertFalse(rider.settings_history.filter(effective_at__isnull=False).exists())
 
+    def test_a_partial_save_records_the_saved_values_not_stale_ones(self):
+        stale = Athlete.objects.get(pk=self.athlete.pk)        # loaded before another request's change
+        self.change(NOV_3, weight_kg=80)                       # that other request
+        with patch('django.utils.timezone.now', return_value=DEC_1):
+            stale.ftp = 280
+            stale.save(update_fields=['ftp'])                  # saves FTP only, with weight 72 in memory
+        self.assertEqual(self.athlete.setting_on('weight_kg', DEC_1 + timedelta(days=1)), (80, NOV_3))
+        self.assertEqual(self.athlete.setting_on('ftp', DEC_1 + timedelta(days=1)), (280, DEC_1))
+
     def test_a_failed_history_write_leaves_the_profile_unchanged(self):
         with patch.object(AthleteSetting.objects, 'create', side_effect=RuntimeError('db down')):
             with self.assertRaises(RuntimeError):
