@@ -27,9 +27,12 @@ def strength_load(minutes, intensity=None):
 def strength_days(athlete, first, until, zone):
     """(day, load) for each recorded strength session from `first` up to `until`."""
     rows = athlete.activities.filter(sport_type__in=STRENGTH_SPORTS, started_at__gte=first, started_at__lt=until)
-    for started, seconds, rpe in rows.values_list('started_at', 'duration_seconds', 'rpe').iterator():
+    for started, seconds, rpe, hr, power, normalized in rows.values_list(
+            'started_at', 'duration_seconds', 'rpe', 'avg_hr', 'avg_power', 'normalized_power').iterator():
         if positive(seconds):
-            yield started.astimezone(zone).date(), strength_load(seconds / 60, rpe / 10 if positive(rpe) else None)
+            # The rider's RPE sets the effort only for a session recorded without sensors.
+            rated = positive(rpe) and not any(positive(value) for value in (hr, power, normalized))
+            yield started.astimezone(zone).date(), strength_load(seconds / 60, rpe / 10 if rated else None)
 
 
 def positive(value):
@@ -113,10 +116,11 @@ def rpe_load(minutes, rpe):
 
 
 def ride_load(seconds, power, normalized, heart_rate, saved, hr_threshold, rpe=None):
-    """(load, estimated): from power, else heart rate, else the rider's RPE, else the saved load."""
+    """(load, estimated): from power, else heart rate, else (with neither recorded) the rider's RPE,
+    else the saved load."""
     if not positive(power) and not positive(normalized) and positive(heart_rate) and hr_threshold:
         return seconds / 3600 * min(heart_rate / hr_threshold, 1.5) ** 2 * 100, True
-    if not positive(power) and not positive(normalized) and positive(rpe) and positive(seconds):
+    if not positive(power) and not positive(normalized) and not positive(heart_rate) and positive(rpe) and positive(seconds):
         return rpe_load(seconds / 60, rpe), True
     return (saved if positive(saved) else 0), not (positive(power) or positive(normalized))
 

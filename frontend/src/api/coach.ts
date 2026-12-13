@@ -90,6 +90,9 @@ export interface CheckInFlag {kind: 'sick' | 'injured' | 'resting_hr' | 'hrv' | 
 export interface RosterAthlete {athlete: {id: number; name: string; label?: string}; sessions: RosterSession[];
  // Sustained changes in the athlete's daily check-ins.
  check_in_flags?: CheckInFlag[];
+ // Sessions the athlete rated this week that aren't linked to a planned session.
+ other_rated?: {id: number; date: string; name: string; sport_type: string; ride_id: number | null;
+  feel: {rpe: number | null; comment: string} | null}[];
  totals: {completed: number; missed: number; planned: number; drafts: number; changed: number}}
 
 // Each active athlete's week: completed, missed, still planned, and coach sessions they changed.

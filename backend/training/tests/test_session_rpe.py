@@ -1,6 +1,6 @@
 """Riders rate each session (RPE and a comment); the coach sees it, and sessions
 without power or heart rate count in training load from it."""
-from datetime import datetime, timedelta, timezone as utc
+from datetime import datetime, time, timedelta, timezone as utc
 
 from django.contrib.auth import get_user_model
 from django.test import TestCase
@@ -51,6 +51,18 @@ class SessionFeelTests(TestCase):
         self.client.force_login(coach_user)
         session = lambda: self.client.get('/api/coach/roster/').json()['athletes'][0]['sessions'][0]
         self.assertEqual(session()['feel'], {'rpe': 9, 'comment': 'Cooked'})
+        today = athlete_today(self.rider)
+        monday = today - timedelta(days=today.weekday())
+        gym = Activity.objects.create(athlete=self.rider, name='Gym', sport_type='WeightTraining', duration_seconds=2700,
+                                      started_at=datetime.combine(monday, time(12), utc.utc), rpe=6)   # rated, not planned
+        athlete_row = lambda: self.client.get('/api/coach/roster/', {'start': monday.isoformat()}).json()['athletes'][0]
+        self.assertEqual(athlete_row()['other_rated'], [{'id': gym.id, 'date': monday.isoformat(), 'name': 'Gym',
+                                                         'sport_type': 'WeightTraining', 'ride_id': None,
+                                                         'feel': {'rpe': 6, 'comment': ''}}])
+        # Linked to a session in another week, it isn't listed as unplanned here.
+        Workout.objects.create(athlete=self.rider, name='Gym', workout_type='Strength', status='completed',
+                               scheduled_date=monday + timedelta(days=7), completed_activity=gym)
+        self.assertEqual(athlete_row()['other_rated'], [])
         Athlete.objects.filter(pk=self.rider.pk).update(health_data_consent_at=None)
         self.assertIsNone(session()['feel'])
 
@@ -64,6 +76,7 @@ class RpeLoadTests(TestCase):
         self.assertEqual(ride_load(3600, None, None, None, 50, None), (50, True))            # saved estimate without RPE
         self.assertEqual(ride_load(3600, 200, None, None, 84, None, rpe=9), (84, False))      # power comes first
         self.assertAlmostEqual(ride_load(3600, None, None, 150, 50, 150, rpe=3)[0], 100.0)          # then heart rate
+        self.assertEqual(ride_load(3600, None, None, 150, 50, None, rpe=3), (50, True))  # heart rate but no zones: keep the saved load
 
     def test_a_rated_strength_session_counts_at_its_rpe(self):
         athlete = Athlete.objects.create(user=get_user_model().objects.create_user('lifter'), name='Lifter')
@@ -72,3 +85,9 @@ class RpeLoadTests(TestCase):
                                 started_at=start, rpe=8)
         [(_, load)] = strength_days(athlete, start - timedelta(days=1), start + timedelta(days=1), utc.utc)
         self.assertEqual(load, rpe_load(60, 8))
+        Activity.objects.filter(athlete=athlete).update(normalized_power=150)   # recorded with power: RPE doesn't override
+        [(_, load)] = strength_days(athlete, start - timedelta(days=1), start + timedelta(days=1), utc.utc)
+        self.assertNotEqual(load, rpe_load(60, 8))
+        Activity.objects.filter(athlete=athlete).update(normalized_power=None, avg_hr=120)   # or with a strap
+        [(_, load)] = strength_days(athlete, start - timedelta(days=1), start + timedelta(days=1), utc.utc)
+        self.assertNotEqual(load, rpe_load(60, 8))
