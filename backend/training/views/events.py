@@ -72,7 +72,9 @@ def event_detail(request, event_id):
     serializer.is_valid(raise_exception=True)
     with transaction.atomic():
         # Locked from read to save: two edits to the dates can't each pass against the old range.
-        event = Event.objects.select_for_update().get(pk=event.pk)
+        event = Event.objects.select_for_update().filter(pk=event.pk).first()
+        if event is None:
+            return Response({'detail': 'Event not found, or you did not create it.'}, status=404)
         error = apply_event_input(event, serializer.validated_data, ranked=event.visibility != 'announcement')
         if error:
             return Response({'detail': error}, status=400)
@@ -131,10 +133,17 @@ def race_result(request, event_id):
             return Response({'detail': f"Unknown field: {', '.join(unknown)}."}, status=400)
         data = RaceResultInput(data=request.data)
         data.is_valid(raise_exception=True)
-        event.result_position = data.validated_data['position']
-        event.result_field_size = data.validated_data['field_size']
-        event.result_note = data.validated_data['note'].strip()
-        event.save(update_fields=['result_position', 'result_field_size', 'result_note'])
+        with transaction.atomic():
+            # Re-read under the lock calendar edits take: the race can't move or stop being one meanwhile.
+            event = Event.objects.select_for_update().filter(pk=event.pk, event_type='race').first()
+            if event is None:
+                return Response({'detail': 'Race not found.'}, status=404)
+            if event.event_date > athlete_today(rider):
+                return Response({'detail': 'A result can be recorded once the race has started.'}, status=400)
+            event.result_position = data.validated_data['position']
+            event.result_field_size = data.validated_data['field_size']
+            event.result_note = data.validated_data['note'].strip()
+            event.save(update_fields=['result_position', 'result_field_size', 'result_note'])
     started = event.event_date <= athlete_today(rider)
     review = race_review(event) if started and (is_rider or rider.has_health_consent) else None
     return Response(_result_json(event, review, started, is_rider))
