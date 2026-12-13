@@ -1,4 +1,4 @@
-import React, {useState} from 'react';
+import React, {useRef, useState} from 'react';
 import {saveSessionFeel} from '../api/rideAnalysis';
 import './sessionFeel.css';
 
@@ -16,6 +16,7 @@ export default function SessionFeel({rideId, rpe, comment, coachView}: {
  const [draftComment, setDraftComment] = useState(saved.comment);
  const [saving, setSaving] = useState(false);
  const [status, setStatus] = useState('');
+ const chipsRef = useRef<HTMLDivElement>(null);
 
  if (coachView) {
   if (saved.rpe === null && !saved.comment) return null;
@@ -61,7 +62,7 @@ export default function SessionFeel({rideId, rpe, comment, coachView}: {
         {rating ? `${rating} · ${SCALE[rating]}` : 'Not rated'}
        </span>
       </legend>
-      <div className="session-feel-chips">
+      <div className="session-feel-chips" ref={chipsRef}>
        {Object.entries(SCALE).map(([value, label]) => (
         <label key={value} className="session-feel-chip" data-level={value}>
          <input type="radio" name={`rpe-${rideId}`} value={value} checked={draftRpe === value}
@@ -71,7 +72,10 @@ export default function SessionFeel({rideId, rpe, comment, coachView}: {
        ))}
       </div>
       <div className="session-feel-ends" aria-hidden="true"><span>Very easy</span><span>Maximal</span></div>
-      {draftRpe && <button type="button" className="session-feel-clear" onClick={() => setDraftRpe('')}>Clear rating</button>}
+      {draftRpe && <button type="button" className="session-feel-clear" onClick={() => {
+       setDraftRpe('');
+       chipsRef.current?.querySelector('input')?.focus();
+      }}>Clear rating</button>}
      </fieldset>
      <label className="session-feel-comment">
       <span>Comment for your coach</span>

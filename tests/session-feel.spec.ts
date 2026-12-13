@@ -132,8 +132,10 @@ test('the rider rates effort on a 1 to 10 scale, comments, saves, and can clear 
  expect(saves).toEqual([{rpe: 7, comment: 'Legs heavy on the second set'}]);
  await expect(save).toBeDisabled();
 
- await card.getByRole('button', {name: 'Clear rating'}).click();
+ await card.getByRole('button', {name: 'Clear rating'}).focus();
+ await page.keyboard.press('Enter');
  await expect(card.getByText('Not rated')).toBeVisible();
+ await expect(card.getByRole('radio', {name: '1, very easy'})).toBeFocused();
  await expect(card.getByRole('radio', {name: '7, hard'})).not.toBeChecked();
  await card.getByRole('button', {name: 'Save'}).click();
  await expect.poll(() => saves.length).toBe(2);
