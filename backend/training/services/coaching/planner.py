@@ -641,8 +641,11 @@ def apply_review(plan, review):
     """A coach's second pass: replace or retune sessions by date and override
     notes. The coach's choices stand as given, including over the generated
     ride budget (the recomputed load checks show the effect). Load checks and
-    notes are recomputed from the reviewed sessions plus the rider's own rides."""
+    notes are recomputed from the reviewed sessions plus the rider's own rides.
+    That includes FTP tests: a coach may add, move or remove one (even next to a
+    test already ridden), and the test notes follow the reviewed week."""
     ctx = targets_context(plan.state)
+    had_test = any(s.session_type == 'ftp_test' for s in plan.sessions)
     for day_text, change in (review.get('sessions') or {}).items():
         day = _parse_day(day_text)
         kind = change.get('kind', 'ride')
@@ -676,6 +679,10 @@ def apply_review(plan, review):
             'Your hours', fmt_hours(riding / 60), f'you have {fmt_hours(plan.hours_limit)}',
             f'+{fmt_hours(riding / 60 - plan.hours_limit)}', 'watch',
             'The coach planned more riding than the hours you said you have this week.'))
+    if any(s.session_type == 'ftp_test' for s in plan.sessions):
+        plan.test_note = None   # the reviewed week has a test, so no reason for a missing one
+    elif had_test:
+        plan.test_note = "No FTP test this week: your coach's review took it out."
     override = review.get('coach_notes') or {}
     plan.coach_notes = {**coach_notes(whole_week, plan.state, plan.objective, plan.objective_label, ctx, plan.test_note),
                         **override}

@@ -80,6 +80,21 @@ class RebuildAndReviewTests(TestCase):
                                        {'coach_notes': {'watch': ['Sleep well.']}})
         self.assertTrue(any('No FTP test this week' in line for line in skipped.coach_notes['watch']))
 
+    def test_test_notes_follow_the_coachs_changes(self):
+        from training.services.coaching import planner
+        from training.services.coaching.state import build_state
+        from training.tests.test_weekly_plan import STALE, WEEK, steady
+        state = build_state(steady(), STALE, WEEK)
+        planned = planner.build_plan(state, {'ftp_test': True})
+        test_day = next(s.day for s in planned.sessions if s.session_type == 'ftp_test')
+        removed = planner.apply_review(planned, {'sessions': {test_day.isoformat(): {'session_type': 'endurance'}}})
+        self.assertTrue(any("coach's review took it out" in line for line in removed.coach_notes['watch']))
+        skipped = planner.build_plan(state, {'ftp_test': True, 'focus': 'easy'})
+        ride_day = next(s.day for s in skipped.sessions if s.session_type not in ('rest', 'strength'))
+        added = planner.apply_review(skipped, {'sessions': {ride_day.isoformat(): {'session_type': 'ftp_test'}}})
+        self.assertFalse(any('No FTP test this week' in line for line in added.coach_notes['watch']))
+        self.assertTrue(any('FTP test. Afterwards' in line for line in added.coach_notes['watch']))
+
     def test_a_rebuild_after_the_test_is_ridden_adds_no_second_test(self):
         from django.contrib.auth import get_user_model
         from django.utils import timezone
