@@ -92,3 +92,23 @@ class IllnessWeekScopeTests(TestCase):
         DailyCheckIn.objects.filter(status='injured').update(date=TODAY - timedelta(days=90))   # a long absence
         self.assertEqual(illness(athlete, TODAY)['first'], TODAY - timedelta(days=90))
 
+    def test_a_long_silent_gap_separates_two_spells(self):
+        user = get_user_model().objects.create_user('gap-rider')
+        athlete = Athlete.objects.create(user=user, name='Rider', health_data_consent_at=timezone.now())
+        DailyCheckIn.objects.create(athlete=athlete, date=TODAY - timedelta(days=90), status='injured')
+        DailyCheckIn.objects.create(athlete=athlete, date=TODAY - timedelta(days=1), status='sick')
+        DailyCheckIn.objects.create(athlete=athlete, date=TODAY, status='sick')
+        spell = illness(athlete, TODAY)
+        self.assertEqual((spell['status'], spell['first'], spell['days']), ('sick', TODAY - timedelta(days=1), 2))
+
+    def test_a_past_week_is_planned_as_it_was(self):
+        user = get_user_model().objects.create_user('past-rider')
+        athlete = Athlete.objects.create(user=user, name='Rider', health_data_consent_at=timezone.now())
+        today = athlete_today(athlete)
+        this_week = today - timedelta(days=today.weekday())
+        sick_week = this_week - timedelta(weeks=1)
+        for day in range(7):
+            DailyCheckIn.objects.create(athlete=athlete, date=sick_week + timedelta(days=day), status='sick')
+        DailyCheckIn.objects.create(athlete=athlete, date=this_week, status='well')
+        self.assertTrue(athlete_state(athlete, sick_week).facts['illness']['current'])
+

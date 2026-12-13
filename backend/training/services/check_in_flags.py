@@ -84,8 +84,14 @@ def illness(athlete, today):
     # Any later check-in is a well one, and the first of them ended the spell.
     after = check_ins.filter(date__gt=last).order_by('date').values_list('date', flat=True).first()
     before = check_ins.filter(date__lt=last, status='well').order_by('-date').values_list('date', flat=True).first()
-    first = check_ins.filter(date__lte=last, **({'date__gt': before} if before else {})).order_by('date') \
-        .values_list('date', flat=True).first()
+    # Back from the last day over sick or injured check-ins, until a well one or a gap
+    # long enough to have ended the pause (two silent days), which starts a new spell.
+    first = last
+    earlier = check_ins.filter(date__lt=last, **({'date__gt': before} if before else {})).order_by('-date')
+    for day in earlier.values_list('date', flat=True).iterator():
+        if (first - day).days > ILLNESS_DAYS:
+            break
+        first = day
     current = after is None and last > today - timedelta(days=ILLNESS_DAYS)
     # It ended with the next (well) check-in, or, with none since, on its last day.
     ended = after or last

@@ -90,12 +90,14 @@ def athlete_state(athlete, week_start):
     activities = activities_for(athlete, week_start - timedelta(weeks=8), week_start)
     week_end = week_start + timedelta(days=6)
     # A sick or injured spell from the rider's check-ins pauses the plan, then eases them back in.
-    spell = illness(athlete, athlete_today(athlete)) if athlete.has_health_consent else None
+    # As of the week's last day for a past week, so regenerating it later plans it as it was.
+    today = athlete_today(athlete)
+    spell = illness(athlete, min(today, week_end)) if athlete.has_health_consent else None
     # It shapes only the weeks from the one it started in to the end of the graded return,
     # and a week still to come is planned as the return, not the pause.
     if spell and not spell['first'] - timedelta(days=6) <= week_start < spell['ended'] + timedelta(days=RETURN_DAYS):
         spell = None
-    elif spell and week_start > athlete_today(athlete):
+    elif spell and week_start > today:
         spell = {**spell, 'current': False}
     b_race = race_calendar.b_race_between(athlete, week_start, week_end)
     return build_state(activities, zones_for(athlete), week_start, {
