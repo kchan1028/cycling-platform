@@ -226,8 +226,13 @@ test('another rider cannot read or match that ride @smoke', async () => {
  expect(hidden.status, hidden.text).toBe(404);
  expect(await rides(other)).toEqual([]);
 
+ // The workout is the caller's own, so only the ride's ownership can refuse the match.
+ const ownWorkout = await send(other.ctx, '/api/workouts/', {
+  name: 'Cam endurance', workout_type: 'Endurance', duration_minutes: 60, scheduled_date: '2026-12-01',
+ });
+ expect(ownWorkout.status, ownWorkout.text).toBe(201);
  const matched = await send(other.ctx, `/api/activities/${seeded.ride}/workout-match/`, {
-  workout_id: seeded.workout,
+  workout_id: ownWorkout.body.id,
  }, 'put');
  expect(matched.status, matched.text).toBe(404);
 
