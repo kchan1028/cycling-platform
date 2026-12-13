@@ -1,6 +1,6 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
-import {editOptions, formatMinutes, ftpChange, ftpFromTest, planPreferences, raceNote, sessionLine, shiftWeek, weekRange, weeksToRace} from '../../components/week/weekFormat';
+import {editOptions, formatMinutes, ftpChange, ftpFromTest, planPreferences, raceNote, startingPoint, sessionLine, shiftWeek, weekRange, weeksToRace} from '../../components/week/weekFormat';
 import type {PlanSession} from '../../types/types';
 
 const session = (over: Partial<PlanSession>): PlanSession => ({
@@ -69,4 +69,10 @@ test('FTP field: what to send, and the 20-minute test', () => {
  assert.equal(ftpChange('', 250), null);
  assert.equal(ftpChange(' 280 ', undefined), 280);
  for (const bad of ['0', '2001', '250.5', 'abc']) assert.equal(ftpChange(bad, null), 'invalid');
+});
+
+test('beginner answers: all three whole numbers within range', () => {
+ assert.deepEqual(startingPoint({longest: '75', rides: '2', minutes: '50'}), {longest_minutes: 75, rides_per_week: 2, ride_minutes: 50});
+ for (const bad of [{longest: '', rides: '2', minutes: '50'}, {longest: '75', rides: '8', minutes: '50'},
+  {longest: '75', rides: '2', minutes: '45.5'}, {longest: '10', rides: '2', minutes: '50'}, {longest: '75', rides: '4', minutes: '20'}]) assert.equal(startingPoint(bad), null);
 });

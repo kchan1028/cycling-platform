@@ -138,7 +138,8 @@ function RideAnalysisPage({rideId, athleteId, back}: {rideId: string; athleteId?
    </section>
 
    {highlights.length > 0 && <RideHighlights highlights={highlights} onFocus={recording ? focusTimeline : undefined}/>}
-   {recording && <RideRouteMap segments={recording.data.route ?? []}/>}
+   {/* Coaches don't get the athlete's GPS track, so there is no map to show them. */}
+   {recording && !coachView && <RideRouteMap segments={recording.data.route ?? []}/>}
    <section className="ride-analysis-panel" aria-labelledby="ride-timeline-title">
     <h2 id="ride-timeline-title" ref={timelineHeading} tabIndex={-1}>Ride timeline</h2>
     {pending && <p role="status">Loading ride samples…</p>}
