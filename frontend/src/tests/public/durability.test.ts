@@ -26,10 +26,14 @@ test('time to reach each work level, kJ per kg and retention match the guide', (
  assert.equal(Math.round(kjPerKg(1000, 75)), 13);
  assert.equal(kjPerKg(3000, 75), 40);
  assert.equal(retainedPercent(232, 250), 93);
- // FAQ arithmetic: a one-hour crit at 250 W, and 3,000 kJ for a 55 kg and an 85 kg rider.
- assert.equal(250 * 3600 / 1000, 900);
- assert.equal(Math.round(kjPerKg(3000, 55)), 55);
- assert.equal(Math.round(kjPerKg(3000, 85)), 35);
+});
+
+test('the FAQ figures match the arithmetic', () => {
+ const answers = pageMeta(PATH).faq!.map(item => item.a).join(' ');
+ const critKj = (250 * 3600) / 1000;   // an hour at 250 W
+ assert.ok(answers.includes(`one-hour criterium at an average of 250 W is about ${critKj} kJ`), `crit work isn't ${critKj} kJ`);
+ assert.ok(answers.includes(`about ${Math.round(kjPerKg(3000, 55))} kJ/kg for a 55 kg climber`));
+ assert.ok(answers.includes(`but ${Math.round(kjPerKg(3000, 85))} kJ/kg for an 85 kg rider`));
 });
 
 test('the guide pre-renders with one h1, answers first and its FAQ matches FAQPage markup', async () => {
