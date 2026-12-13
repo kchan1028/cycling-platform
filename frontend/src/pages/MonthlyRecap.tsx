@@ -80,7 +80,9 @@ export default function MonthlyRecapPage() {
  return <section className="monthly-recap">
   <Link className="training-analysis-link" to="/performance/trends">Performance Trends</Link>
   {error && <div><p role="alert">{error}</p>
-   <button type="button" className="outline" onClick={() => setAttempt(previous => previous + 1)}>Try again</button></div>}
+   <button type="button" className="outline" onClick={() => setAttempt(previous => previous + 1)}>Try again</button>
+   {/* A mistyped or future month in the address fails every retry, so offer a way out. */}
+   {requested && <> <Link to="/performance/recap">Go to this month</Link></>}</div>}
   {!recap && !error && <p role="status">Loading your month…</p>}
   {recap && <>
    <header className="recap-header">
