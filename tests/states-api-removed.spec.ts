@@ -5,6 +5,7 @@ import {spawn, spawnSync, type ChildProcess} from 'node:child_process';
 import {createHash} from 'node:crypto';
 import {existsSync, mkdirSync, mkdtempSync, readFileSync, renameSync, rmSync} from 'node:fs';
 import os from 'node:os';
+import http from 'node:http';
 import net from 'node:net';
 import path from 'node:path';
 
@@ -120,16 +121,25 @@ function storedStates(email: string): StoredState[] {
  return JSON.parse(line.slice('STATES '.length));
 }
 
+function statusFor(port: number, host: string): Promise<number> {
+ return new Promise(resolve => {
+  const req = http.get({host: '127.0.0.1', port, path: '/api/auth/session/', headers: {Host: host}}, res => { res.resume(); resolve(res.statusCode ?? 0); });
+  req.on('error', () => resolve(0));
+ });
+}
+
 test.beforeAll(async () => {
  test.setTimeout(180_000);
  // A database in a directory made for this run only, so nothing from another run is reused or deleted.
  dbDir = mkdtempSync(path.join(os.tmpdir(), 'states-api-removed-'));
+ const runHost = `${path.basename(dbDir).toLowerCase().replace(/[^a-z0-9-]/g, '')}.localhost`;
  const python = djangoPython();
  const baseEnv = {
   ...process.env,
   DJANGO_DEBUG: 'true',
   DJANGO_SSL_REDIRECT: 'false',
-  DJANGO_ALLOWED_HOSTS: '127.0.0.1,localhost',
+  // This run's own host name: only the server started below accepts it.
+  DJANGO_ALLOWED_HOSTS: `127.0.0.1,localhost,${runHost}`,
   DATABASE_SSL_REQUIRE: 'false',
   DATABASE_URL: `sqlite:///${path.join(dbDir, 'db.sqlite3')}`,
   EMAIL_BACKEND: 'django.core.mail.backends.locmem.EmailBackend',
@@ -152,9 +162,9 @@ test.beforeAll(async () => {
   const deadline = Date.now() + 30_000;
   while (Date.now() < deadline && child.exitCode == null) {
    try {
-    const response = await fetch(`${baseURL}/api/auth/session/`);
-    // Only our server answers with our process still running.
-    if (response.ok && child.exitCode == null) { server = child; return; }
+    // Another Django on this port would refuse our run's host name, so a 200 is our own server.
+    // fetch drops a custom Host header, so the check uses node:http.
+    if (await statusFor(port, `${runHost}:${port}`) === 200 && child.exitCode == null) { server = child; return; }
    } catch {
     // Not accepting connections yet.
    }
