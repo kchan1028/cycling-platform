@@ -64,6 +64,10 @@ Let riders add many races ranked A, B or C, including stage races that span seve
 
 Let riders log a short daily check-in (resting heart rate, HRV, sleep, soreness, illness). Flag sustained changes to the coach. When a rider marks themselves sick or injured, pause the plan and propose a graded return.
 
+### Riders record race results and see the power they raced at
+
+Once a race on the calendar has started, the rider records their place, the number of riders and a short note. Beside it, each ride on the race days shows the efforts that decide races (5 seconds, 1, 5 and 20 minutes) against the rider's best in the 90 days before. The rider's coach reads the result and, with the rider's health-data consent, the power. A placing alone doesn't say whether the rider raced at their level.
+
 ### Coaches can compare the whole team at once
 
 The coaching page shows every active athlete in one table over the last 1, 4, 8 or 12 weeks: sessions done against sessions planned, hours ridden, current fitness, fatigue and form, best 20-minute power and W/kg from the last 90 days, and the next A race. Training numbers appear only for athletes who gave health-data consent. A coach with a dozen riders needs to see who is falling behind without opening each one.
@@ -78,7 +82,7 @@ Recorded and planned strength sessions add to training load, so fitness, fatigue
 
 ### Later pro-coaching work
 
-Scheduled fitness tests with coach-approved zone updates, and race results and race-power review.
+Scheduled fitness tests with coach-approved zone updates.
 
 ## Ride data gaps
 

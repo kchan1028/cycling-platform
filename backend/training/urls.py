@@ -63,6 +63,7 @@ from training.views.events import (
     event_detail,
     event_join,
     events,
+    race_result,
 )
 
 r=DefaultRouter(); r.register('athletes',AthleteViewSet); r.register('activities',ActivityViewSet); r.register('workouts',WorkoutViewSet)
@@ -148,6 +149,7 @@ urlpatterns=[
     path('events/discover/',discover_events),
     path('events/<int:event_id>/',event_detail),
     path('events/<int:event_id>/join/',event_join),
+    path('events/<int:event_id>/result/',race_result),
     path('coach/athletes/<int:athlete_id>/events/',assign_event),
     path('admin/announcements/',announcements),
     path('admin/announcements/<int:event_id>/',announcement_detail),

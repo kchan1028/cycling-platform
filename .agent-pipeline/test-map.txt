@@ -36,6 +36,7 @@ backend/training/services/wahoo.py=tests/calendar-rides.spec.ts
 backend/training/urls.py=tests/coach-plan-assignment.spec.ts
 backend/training/urls.py=tests/states-api-removed.spec.ts
 backend/training/urls.py=tests/team-report-api.spec.ts
+backend/training/views/__init__.py=tests/activity-api-read-only.spec.ts
 backend/training/views/__init__.py=tests/coach-plan-assignment.spec.ts
 backend/training/views/__init__.py=tests/states-api-removed.spec.ts
 backend/training/views/coach.py=tests/check-in-flags.spec.ts
