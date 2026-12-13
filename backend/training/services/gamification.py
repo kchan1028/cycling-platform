@@ -64,8 +64,8 @@ def _power_bests(athlete, now):
     window = deque()      # (started, {seconds: watts}) of earlier rides in the last 90 days
     all_time = {}
     counts = {'all_time': 0, 'recent': 0}
-    # Rides that start at the same moment (one ride imported twice) are each scored
-    # against strictly earlier rides, so their order can't change the count.
+    # A rider can't start two rides at the same moment: rows that do are one ride imported
+    # twice (say from Strava and a FIT file), scored once against strictly earlier rides.
     for started, group in groupby(rows.iterator(), key=lambda row: row[0]):
         rides = [values for values in (_power_values(efforts, legacy) for _, efforts, legacy in group) if values]
         if not rides:
@@ -76,11 +76,10 @@ def _power_bests(athlete, now):
         for _, earlier_values in window:
             for seconds, watts in earlier_values.items():
                 recent[seconds] = max(recent[seconds], watts)
-        for values in rides:
-            if any(seconds in all_time and watts > all_time[seconds] for seconds, watts in values.items()):
-                counts['all_time'] += 1
-            if any(recent[seconds] and watts > recent[seconds] for seconds, watts in values.items()):
-                counts['recent'] += 1
+        if any(seconds in all_time and watts > all_time[seconds] for values in rides for seconds, watts in values.items()):
+            counts['all_time'] += 1
+        if any(recent[seconds] and watts > recent[seconds] for values in rides for seconds, watts in values.items()):
+            counts['recent'] += 1
         for values in rides:
             for seconds, watts in values.items():
                 all_time[seconds] = max(all_time.get(seconds, 0), watts)

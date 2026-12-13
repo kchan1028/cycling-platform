@@ -40,13 +40,14 @@ class ImprovementBadgeTests(TestCase):
         self.assertEqual(tracks['all_time_bests']['next_goal'], 3)
         self.assertEqual(tracks['all_time_bests']['progress_percent'], 50)
 
-    def test_rides_starting_together_are_scored_against_earlier_rides_only(self):
+    def test_one_ride_imported_twice_counts_once(self):
         self.ride(20, five=300)
-        self.ride(2, five=320)
         self.ride(2, five=310)
+        self.ride(2, five=320)   # the same start: the same ride from another source
+        self.ride(1, five=315)   # below the duplicate's 320, whichever copy came first
         tracks = self.tracks()
-        self.assertEqual(tracks['all_time_bests']['count'], 2)
-        self.assertEqual(tracks['recent_bests']['count'], 2)
+        self.assertEqual(tracks['all_time_bests']['count'], 1)
+        self.assertEqual(tracks['recent_bests']['count'], 1)
 
     def test_legacy_provider_power_bests_count(self):
         self.ride(20, five=300)
