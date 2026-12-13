@@ -3,6 +3,7 @@ from math import isfinite
 
 from django.db.models import Q
 
+from training.models import Activity
 from training.services.best_efforts import DENIED, DURATIONS, METRICS, UNAVAILABLE, lacks_durability, recorded_effort
 from training.services.coaching.types import RIDE_SPORTS
 
@@ -72,7 +73,7 @@ def compute_cycling_comparison(athlete, first, second, zone, ride_type):
     interval = 'day' if days <= 7 else 'week' if days <= 84 else 'month'
     rows = list(rides.order_by('-started_at', '-id').values(
         'id', 'name', 'source', 'strava_id', 'best_efforts', 'started_at', 'duration_seconds', 'distance_km', 'training_load',
-        'elevation_m', 'avg_power', 'normalized_power', 'avg_hr', 'avg_cadence', 'power_bests',
+        'elevation_m', 'avg_power', 'avg_power_source', 'normalized_power', 'avg_hr', 'avg_cadence', 'power_bests',
     ))
 
     def summarize(period, start, end):
@@ -97,6 +98,7 @@ def compute_cycling_comparison(athlete, first, second, zone, ride_type):
             'best_5_min_watts': power.get(300, {}).get('value'),
             'best_20_min_watts': power.get(1200, {}).get('value'),
             'sensors': summarize_sensors(selected, period, zone, interval),
+            'power_by_source': summarize_power_sources(selected),
             'efforts': efforts,
         }
 
@@ -154,6 +156,19 @@ def _positive_sensor_value(value):
     return value is not None and isfinite(value) and value > 0
 
 
+def _average(values):
+    return {'average': round(sum(values) / len(values), 1) if values else None, 'rides': len(values)}
+
+
+def summarize_power_sources(rides):
+    groups = {source: [] for source in Activity.PowerSource.values}
+    for ride in rides:
+        watts = ride['avg_power']
+        if _positive_sensor_value(watts) or watts == 0:
+            groups.get(ride['avg_power_source'], groups[Activity.PowerSource.UNKNOWN]).append(watts)
+    return {source: _average(values) for source, values in groups.items()}
+
+
 SENSOR_FIELDS = {'heart_rate': 'avg_hr', 'power': 'avg_power', 'cadence': 'avg_cadence'}
 
 
@@ -164,9 +179,6 @@ def summarize_sensors(rides, period, zone, interval):
         if interval == 'month':
             return (day.year - first_day.year) * 12 + day.month - first_day.month
         return (day - first_day).days // (7 if interval == 'week' else 1)
-
-    def average(values):
-        return {'average': round(sum(values) / len(values), 1) if values else None, 'rides': len(values)}
 
     buckets = [{sensor: [] for sensor in SENSOR_FIELDS} for _ in range(bucket_index(last_day) + 1)]
     totals = {sensor: [] for sensor in SENSOR_FIELDS}
@@ -179,7 +191,7 @@ def summarize_sensors(rides, period, zone, interval):
                 totals[sensor].append(value)
 
     return {
-        sensor: {**average(values), 'buckets': [average(bucket[sensor]) for bucket in buckets]}
+        sensor: {**_average(values), 'buckets': [_average(bucket[sensor]) for bucket in buckets]}
         for sensor, values in totals.items()
     }
 

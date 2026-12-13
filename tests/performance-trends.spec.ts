@@ -169,6 +169,26 @@ test('shows sensor and saved effort coverage with a missing power baseline on a 
  expect(await coverage.evaluate(element => element.scrollWidth - element.clientWidth)).toBeLessThanOrEqual(1);
 });
 
+test('separates measured, estimated and unknown power averages on a phone', async ({page}) => {
+ await page.setViewportSize({width: 360, height: 820});
+ await page.clock.setFixedTime(FIXED_NOW);
+ await stubApi(page);
+ await page.route(COMPARE, route => route.fulfill({json: {
+  first: stats({power_by_source: {
+   measured: {average: 240, rides: 2}, estimated: {average: 0, rides: 1}, unknown: {average: 190, rides: 1},
+  }}),
+  second: stats({power_by_source: {
+   measured: {average: null, rides: 0}, estimated: {average: 125, rides: 1}, unknown: {average: 175, rides: 3},
+  }}),
+ }}));
+ await page.goto(baseURL + '/performance/trends');
+ const table = page.getByRole('table', {name: 'Average power by source'});
+ await expect(table.getByRole('row', {name: /Measured power/}).getByRole('cell')).toHaveText(['240 W2 rides', '—0 rides']);
+ await expect(table.getByRole('row', {name: /Estimated power/}).getByRole('cell')).toHaveText(['0 W1 ride', '125 W1 ride']);
+ await expect(table.getByRole('row', {name: /Unknown power source/}).getByRole('cell')).toHaveText(['190 W1 ride', '175 W3 rides']);
+ expect(await table.evaluate(element => element.scrollWidth - element.clientWidth)).toBeLessThanOrEqual(1);
+});
+
 test('says when neither period has saved power efforts and leaves an unreported count blank', async ({page}) => {
  await page.clock.setFixedTime(FIXED_NOW);
  await stubApi(page);

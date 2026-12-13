@@ -138,7 +138,7 @@ Title each chart with its finding ("Your 5-minute power is up 12 W"), not its ty
 
 ### Riders can see which rides support a comparison
 
-Performance Trends shows how many rides in each period have a power, heart-rate or cadence summary, saved power efforts, or both normalized power and heart rate. Keep ride totals separate from sensor coverage, use the same indoor and outdoor classification in Trends and ride review, and name a missing power baseline before showing a change. When the import identifies the power source, let riders distinguish measured power, estimated power and an unknown source.
+Performance Trends shows how many rides in each period have a power, heart-rate or cadence summary, saved power efforts, or both normalized power and heart rate. Keep ride totals separate from sensor coverage, use the same indoor and outdoor classification in Trends and ride review, and name a missing power baseline before showing a change. Compare average watts and ride counts separately for measured, estimated and unknown power. Use provenance supplied by the import. Older activities and imports without the label stay unknown.
 
 ### Riders can compare repeat sessions and check how intervals went
 

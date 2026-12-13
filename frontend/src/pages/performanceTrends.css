@@ -185,3 +185,6 @@
 .coverage-second .coverage-track > div {
  background: repeating-linear-gradient(135deg, #c1d8fa 0 3px, #395471 3px 6px);
 }
+
+.cycling-power-sources { margin-top: 12px; }
+.power-source-ride-count { display: block; color: #bec8d8; }
