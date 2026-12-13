@@ -19,3 +19,4 @@ The proposed order starts with the rider’s week and device handoff, then bring
 | 13 | Done | Weekly hours by intensity against the plan, on This Week and Trends. | [Progress](PRODUCT.md#riders-can-see-whether-they-are-getting-fitter) |
 | 14 | Done | Coaches open an athlete's ride page, read-only, from the roster and feedback list. | [Ride page](PRODUCT.md#the-ride-page-says-what-the-ride-did) |
 | 15 | Done | Monthly recap the rider can share. | [Later ride-data work](PRODUCT.md#later-ride-data-work) |
+| 17 | Done | Strength sessions, recorded and planned, count in the season's fitness, fatigue and form and in the monthly recap's fitness. | [Strength load](PRODUCT.md#strength-sessions-count-in-fitness-and-fatigue) |
