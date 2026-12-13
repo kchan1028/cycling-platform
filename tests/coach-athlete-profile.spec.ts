@@ -90,7 +90,7 @@ async function startVite(): Promise<void> {
 const ann = person(11, 'Ann');
 const EMPTY = {goals: '', limiters: '', injury_history: '', notes: '', updated_at: null as string | null};
 
-async function install(page: Page, profile: typeof EMPTY, saveStatus = 200) {
+async function install(page: Page, profile: typeof EMPTY, saveStatus = 200, gate?: Promise<void>) {
  const saves: unknown[] = [];
  await page.clock.setFixedTime(new Date('2026-12-11T20:00:00.000Z'));
  await page.route('http://localhost:8000/**', async route => {
@@ -101,6 +101,7 @@ async function install(page: Page, profile: typeof EMPTY, saveStatus = 200) {
   if (url.includes('/coach/athletes/11/profile/') && method === 'PUT') {
    const body = route.request().postDataJSON();
    saves.push(body);
+   if (gate) await gate;
    if (saveStatus !== 200) return json({detail: 'This profile changed in another window. Reload it before saving.'}, saveStatus);
    const {expected_updated_at: _, ...fields} = body;
    return json({...fields, updated_at: '2026-12-11T20:01:00Z'});
@@ -155,4 +156,19 @@ test('a save from a stale window says so and keeps the form open', async ({page}
  await expect(panel.getByRole('alert')).toContainText('changed in another window');
  await expect(panel.getByLabel('Private notes')).toHaveValue('New note');
  expect((saves[0] as {expected_updated_at: string}).expected_updated_at).toBe('2026-12-10T10:00:00Z');
+});
+
+test('the fields stay read-only while a save is on its way', async ({page}) => {
+ let release = () => {};
+ const gate = new Promise<void>(resolve => { release = resolve; });
+ await install(page, EMPTY, 200, gate);
+ await page.goto(baseURL + '/coaching/11');
+ const panel = page.getByRole('region', {name: 'Athlete profile'});
+ await panel.getByRole('button', {name: 'Add profile'}).click();
+ await panel.getByLabel('Goals').fill('Podium');
+ await panel.getByRole('button', {name: 'Save profile'}).click();
+ await expect(panel.getByRole('button', {name: 'Saving…'})).toBeDisabled();
+ await expect(panel.getByLabel('Goals')).not.toBeEditable();
+ release();
+ await expect(panel.getByText('Podium', {exact: true})).toBeVisible();
 });

@@ -51,6 +51,7 @@ export default function AthleteProfilePanel({athleteId, athleteName, initial}: {
    {FIELDS.map(field => <label key={field.key} htmlFor={`${id}-${field.key}`} style={{display:'grid', gap:'4px', fontSize:'13px'}}>
     <span>{field.label}</span>
     <textarea id={`${id}-${field.key}`} rows={field.rows} maxLength={field.max} value={draft[field.key]}
+     readOnly={saving}   // nothing typed during a save can be lost when it closes the form
      aria-describedby={`${id}-${field.key}-hint`}
      onChange={e => setDraft(previous => ({...previous, [field.key]: e.target.value}))}
      style={{width:'100%', boxSizing:'border-box', background:'#0c1017', color:'#f5f7fb', border:'1px solid #43516a', borderRadius:'8px', padding:'8px', font:'inherit'}}/>
