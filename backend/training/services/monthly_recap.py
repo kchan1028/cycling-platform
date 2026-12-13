@@ -4,7 +4,7 @@ Months are calendar months in the rider's time zone."""
 from collections import defaultdict
 from datetime import datetime, time, timedelta
 
-from training.services.season_analysis import DAY, heart_rate_threshold, ride_load
+from training.services.season_analysis import DAY, heart_rate_threshold, ride_load, strength_days
 from training.services.trends import cycling_rides, summarize_efforts
 
 # Short sprint to hour power: the durations riders recognise.
@@ -34,6 +34,8 @@ def _fitness(athlete, start, last_day, zone):
         load, _ = ride_load(seconds, power, normalized, hr, saved, threshold)
         if load > 0:
             loads[started.astimezone(zone).date()] += load
+    for day, load in strength_days(athlete, first, until, zone):
+        loads[day] += load
     if not loads:
         return None
     fitness, before, day = 0.0, 0.0, start - WARMUP
