@@ -49,6 +49,7 @@ export function IntensityChart({weeks, current, currentLabel}: {weeks: Intensity
  const max = niceMax(Math.max(...weeks.map(week => Math.max(total(week.ridden), total(week.planned)))));
  const plotH = H - TOP - BOTTOM, slot = (W - LEFT) / weeks.length;
  const y = (value: number) => TOP + plotH - value / max * plotH;
+ const currentIndex = weeks.findIndex(week => week.week_start === current);
  return <svg className="intensity-chart" viewBox={`0 0 ${W} ${H}`} role="img"
   aria-label="Hours ridden each week by intensity, with planned hours outlined beside each week">
   {[0, max / 2, max].map(tick => <g key={tick}>
@@ -60,6 +61,7 @@ export function IntensityChart({weeks, current, currentLabel}: {weeks: Intensity
    let base = 0;
    const plannedHours = total(week.planned);
    const isCurrent = week.week_start === current;
+   const isLast = isCurrent && index === weeks.length - 1;
    const split = (values: Record<string, number>, levels: typeof LEVELS) =>
     levels.filter(level => values[level.key] > 0).map(level => `, ${level.label.toLowerCase()} ${hours(values[level.key])}`).join('');
    const summary = `${isCurrent ? currentLabel : `Week of ${shortDate(week.week_start)}`}: ${hours(total(week.ridden))} ridden` +
@@ -84,8 +86,11 @@ export function IntensityChart({weeks, current, currentLabel}: {weeks: Intensity
      return <rect key={level.key} x={x + slot * 0.45 + 2} y={top} width={slot * 0.3} height={Math.max(height - 2, 1)} rx={2}
       fill={level.color} fillOpacity={0.3} stroke={level.color} strokeWidth={1} className="intensity-planned"/>;
     })}
-    {(isCurrent || index % 3 === 0) && <text x={isCurrent ? W : x + slot * 0.4} y={H - 6} textAnchor={isCurrent ? 'end' : 'middle'}
-     className={isCurrent ? 'intensity-axis intensity-current' : 'intensity-axis'}>{isCurrent ? (currentLabel === 'This week' ? 'This wk' : shortDate(week.week_start)) : shortDate(week.week_start)}</text>}
+    {/* The page's week is labelled under its own bar (the last one right-aligned to fit), and
+       a regular label next to it is dropped so the two never overlap. */}
+    {(isCurrent || (index % 3 === 0 && (currentIndex < 0 || Math.abs(index - currentIndex) > 1))) && <text x={isLast ? W : x + slot * 0.4} y={H - 6}
+     textAnchor={isLast ? 'end' : 'middle'}
+     className={isCurrent ? 'intensity-axis intensity-current' : 'intensity-axis'}>{isCurrent && currentLabel === 'This week' ? 'This wk' : shortDate(week.week_start)}</text>}
    </g>;
   })}
  </svg>;
