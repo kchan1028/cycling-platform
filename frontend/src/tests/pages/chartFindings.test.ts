@@ -73,9 +73,9 @@ test('Performance and Lab tiles state their finding', () => {
  assert.equal(ftpZonesFinding(250, false), 'Power zones need a confirmed FTP');
  assert.equal(powerToWeightFinding(3.89), '3.89 W/kg at threshold');
  assert.equal(powerToWeightFinding(null), 'Power-to-weight needs your FTP and weight');
- assert.equal(formFinding(52, 64, -12), 'Form -12: fatigue 64 is ahead of fitness 52');
- assert.equal(formFinding(52, 47, 5), 'Form +5: fitness 52 is ahead of fatigue 47');
- assert.equal(formFinding(0, 0, 0), 'Form 0: fitness and fatigue level at 0');
+ assert.equal(formFinding(52, 64, -12), 'Form -12, with fitness 52 and fatigue 64');
+ assert.equal(formFinding(42, 55, 4), 'Form +4, with fitness 42 and fatigue 55');
+ assert.equal(formFinding(0, 0, 0), 'Form 0, with fitness 0 and fatigue 0');
  assert.equal(efficiencyFinding(1.43, 12), 'Efficiency factor 1.43 across 12 rides');
  assert.equal(efficiencyFinding(null, 0), 'Efficiency needs rides with power and heart rate');
  assert.equal(cadenceFinding(88.4, 1), 'Average cadence 88.4 rpm across 1 ride');
@@ -90,6 +90,8 @@ test('durability reports the most work after which a share of the fresh best was
   {kj: 2000, efforts: [effort(300, 95), effort(1200, 92)]},
   {kj: 3000, efforts: [effort(1200, null)]},
  ]}), `After ${(2000).toLocaleString()} kJ you held 92% of your best 20 min power`);
+ assert.equal(durabilityFinding({rides_analysed: 2, levels: [{kj: 1000, efforts: [effort(1200, null)]}]}),
+  `After ${(1000).toLocaleString()} kJ you held 300 W for 20 min`);
  assert.equal(durabilityFinding({rides_analysed: 0, levels: []}), 'No durability measured yet');
 });
 

@@ -248,7 +248,7 @@ test('shows saved efforts on Performance and Lab instead of estimated watts @smo
  await expect(labCard(page, 'Fueling')).toContainText('Not calculated yet. Fuelling isn\'t logged, so there\'s nothing to compare performance against.');
  await expect(labCard(page, 'Heat/altitude')).toContainText('Not calculated yet. It needs ride temperature and altitude compared with power at the same heart rate.');
  await expect(labCard(page, 'Aerodynamics')).toContainText('Not calculated yet. Estimating CdA needs steady efforts on flat roads with speed, power and wind.');
- await expect(labCard(page, 'Body composition')).toContainText('3.89 W/kg');
+ await expect(labCard(page, 'Body composition').getByText('3.89 W/kg', {exact: true})).toBeVisible();
  await expect(labCard(page, 'Body composition')).toContainText('280 W FTP at 72 kg, from your profile.');
  await expect(labCard(page, 'Body composition').locator('.lab-finding')).toHaveText('3.89 W/kg at threshold');
  await expect(labCard(page, 'Repeatability').locator('.lab-finding')).toHaveCount(0);

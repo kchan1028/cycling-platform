@@ -99,11 +99,10 @@ export function powerToWeightFinding(wattsPerKilo: number | null) {
 
 const signedNumber = (value: number) => `${value > 0 ? '+' : ''}${value}`;
 
-/** Form is fitness minus fatigue; the heading says which is ahead rather than labelling the number. */
+/** The three numbers as the backend sends them. Form isn't always today's fitness minus today's
+ * fatigue (it can lag a day), so the heading doesn't infer which one is ahead. */
 export function formFinding(fitness: number, fatigue: number, form: number) {
- if (!form) return `Form 0: fitness and fatigue level at ${fitness}`;
- return form > 0 ? `Form ${signedNumber(form)}: fitness ${fitness} is ahead of fatigue ${fatigue}`
-  : `Form ${form}: fatigue ${fatigue} is ahead of fitness ${fitness}`;
+ return `Form ${signedNumber(form)}, with fitness ${fitness} and fatigue ${fatigue}`;
 }
 
 export function efficiencyFinding(factor: number | null, rides: number) {
@@ -117,6 +116,11 @@ export function durabilityFinding(durability: Durability) {
   const kept = level.efforts.filter(effort => effort.retention_pct !== null);
   const effort = kept.find(entry => entry.seconds === 1200) ?? kept[0];
   if (effort) return `After ${level.kj.toLocaleString()} kJ you held ${effort.retention_pct}% of your best ${effortDuration(effort.seconds)} power`;
+ }
+ // Power measured after the work, but no fresh best to compare it with: report the watts.
+ for (const level of [...durability.levels].sort((a, b) => b.kj - a.kj)) {
+  const effort = level.efforts.find(entry => entry.seconds === 1200) ?? level.efforts[0];
+  if (effort) return `After ${level.kj.toLocaleString()} kJ you held ${effort.watts} W for ${effortDuration(effort.seconds)}`;
  }
  return 'No durability measured yet';
 }
