@@ -73,6 +73,12 @@ class Athlete(models.Model):
     email_verified_at=models.DateTimeField(null=True,blank=True)
     # Set when the inactive-account deletion warning is emailed; see purge_inactive_accounts.
     retention_notice_sent_at=models.DateTimeField(null=True,blank=True)
+    # A coach's daily email about athletes who need attention (services/coach_email.py):
+    # on unless the coach turns it off, when their athletes were last checked for it,
+    # and when one was last sent (at most one a day).
+    coach_daily_email=models.BooleanField(default=True)
+    coach_email_checked_at=models.DateTimeField(null=True,blank=True)
+    coach_email_sent_at=models.DateTimeField(null=True,blank=True)
 
     @property
     def has_health_consent(self):
@@ -437,6 +443,8 @@ class Event(models.Model):
     result_position = models.PositiveSmallIntegerField(null=True, blank=True)
     result_field_size = models.PositiveSmallIntegerField(null=True, blank=True)
     result_note = models.CharField(max_length=300, blank=True, default='')
+    # When the rider last saved the result, for the coach's daily email.
+    result_recorded_at = models.DateTimeField(null=True, blank=True)
     created_at = models.DateTimeField(auto_now_add=True)
 
     class Meta:
