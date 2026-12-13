@@ -400,6 +400,15 @@ def _fmt_change(change, suffix):
 
 # ---------------------------------------------------------- coach notes
 
+def _test_watch(rides, test_note=None):
+    """The FTP-test lines of the notes: how to use a planned test's result,
+    or why an asked-for test was left out."""
+    test = next((s for s in rides if s.session_type == 'ftp_test'), None)
+    lines = [f'{DAY[test.day.weekday()]}: FTP test. Afterwards, enter {lib.FTP_TEST_FACTOR:.0%} of its 20-minute '
+             'average power as your FTP on This Week.'] if test else []
+    return lines + ([test_note] if test_note else [])
+
+
 def coach_notes(plan_sessions, state, objective, label, ctx, test_note=None):
     f = state.facts
     rides = [s for s in plan_sessions if s.session_type not in ('rest', 'strength')]
@@ -421,11 +430,7 @@ def coach_notes(plan_sessions, state, objective, label, ctx, test_note=None):
     if strength:
         watch.append('Leg soreness after strength sessions — it should be gone before the weekend ride.')
     test = next((s for s in rides if s.session_type == 'ftp_test'), None)
-    if test:
-        watch.append(f'{DAY[test.day.weekday()]}: FTP test. Afterwards, enter {lib.FTP_TEST_FACTOR:.0%} of its 20-minute '
-                     'average power as your FTP on This Week.')
-    if test_note:
-        watch.append(test_note)
+    watch += _test_watch(rides, test_note)
     triggers = []
     if easy_hr:
         triggers.append(f'If heart rate stays above {easy_hr[1]} bpm at an easy effort on the endurance rides, cut the long ride to '
@@ -671,8 +676,14 @@ def apply_review(plan, review):
             'Your hours', fmt_hours(riding / 60), f'you have {fmt_hours(plan.hours_limit)}',
             f'+{fmt_hours(riding / 60 - plan.hours_limit)}', 'watch',
             'The coach planned more riding than the hours you said you have this week.'))
+    override = review.get('coach_notes') or {}
     plan.coach_notes = {**coach_notes(whole_week, plan.state, plan.objective, plan.objective_label, ctx, plan.test_note),
-                        **(review.get('coach_notes') or {})}
+                        **override}
+    if 'watch' in override:
+        # The coach's own list, still with the FTP-test lines (how to use the result, or why there's no test).
+        rides = [s for s in whole_week if s.session_type not in ('rest', 'strength')]
+        plan.coach_notes['watch'] = list(override['watch']) + [
+            line for line in _test_watch(rides, plan.test_note) if line not in override['watch']]
     return plan
 
 

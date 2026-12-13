@@ -68,6 +68,18 @@ class RebuildAndReviewTests(TestCase):
         reviewed = planner.apply_review(plan, {'note': ''})
         self.assertTrue(any('No FTP test this week' in note for note in reviewed.coach_notes['watch']))
 
+    def test_a_coach_watch_list_keeps_the_test_lines(self):
+        from training.services.coaching import planner
+        from training.services.coaching.state import build_state
+        from training.tests.test_weekly_plan import STALE, WEEK, steady
+        state = build_state(steady(), STALE, WEEK)
+        planned = planner.apply_review(planner.build_plan(state, {'ftp_test': True}), {'coach_notes': {'watch': ['Sleep well.']}})
+        self.assertEqual(planned.coach_notes['watch'][0], 'Sleep well.')
+        self.assertTrue(any('FTP test. Afterwards' in line for line in planned.coach_notes['watch']))
+        skipped = planner.apply_review(planner.build_plan(state, {'ftp_test': True, 'focus': 'easy'}),
+                                       {'coach_notes': {'watch': ['Sleep well.']}})
+        self.assertTrue(any('No FTP test this week' in line for line in skipped.coach_notes['watch']))
+
     def test_a_rebuild_after_the_test_is_ridden_adds_no_second_test(self):
         from django.contrib.auth import get_user_model
         from django.utils import timezone
