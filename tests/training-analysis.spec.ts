@@ -233,6 +233,8 @@ test('shows a poor fit, estimated load, and a race that has no projection yet', 
  await expect(load.getByText('12.5', {exact: true})).toBeVisible();
  await expect(load.getByText('-5.5', {exact: true})).toBeVisible();
  await expect(load.getByText('2 rides use load estimated from heart rate or duration.')).toBeVisible();
+ await expect(load.getByText('Fitness tracks training load over a longer period (42 days). Fatigue reacts faster (7 days). Form is fitness minus fatigue.')).toBeVisible();
+ await expect(load.getByText(/strength session/)).toHaveCount(0);
  await expect(load.getByText('Schedule workouts before your goal race to see a projection.')).toBeVisible();
  await expect(load.getByText(/published workouts/)).toHaveCount(0);
  await expect(load.getByRole('slider')).toHaveCount(0);
@@ -248,4 +250,37 @@ test('shows a poor fit, estimated load, and a race that has no projection yet', 
  await expect(table.getByRole('cell')).toHaveText(['—', '—', '—', '15.0 kJ']);
  await expect(page.getByRole('main')).not.toContainText('Hidden Name');
  await expect(page.getByRole('main').getByRole('link', {name: 'Performance Trends'})).toHaveAttribute('href', '/performance/trends');
+});
+
+test('a season that includes strength names how many sessions counted @smoke', async ({page}) => {
+ let sessions = 1;
+ const analysis = {
+  athlete_name: 'Hidden Name', today: '2026-12-11',
+  power_model: {date: '2026-12-11', cp_watts: null, w_prime_joules: null, status: 'insufficient_efforts', efforts: []},
+  power_history: [],
+  load: {
+   race_date: null, projected_form: null, power_rides: 1, estimated_rides: 0,
+   get strength_sessions() { return sessions; },
+   days: [{date: '2026-12-11', fitness: 3.5, fatigue: 21.1, form: -17.5, projected: false}],
+  },
+ };
+ await install(page, 'athlete', 'Rider Lee', route => route.fulfill({json: analysis}));
+ await page.goto(baseURL + '/performance/analysis');
+
+ const load = page.getByRole('region', {name: 'Fitness, fatigue and form'});
+ const note = (count: number) => `Includes ${count} strength ${count === 1 ? 'session' : 'sessions'} this season, counted as time at a moderate effort (about 42 an hour).`;
+ await expect(load.getByText('3.5', {exact: true})).toBeVisible();
+ await expect(load.getByText('21.1', {exact: true})).toBeVisible();
+ await expect(load.getByText('-17.5', {exact: true})).toBeVisible();
+ await expect(load.getByText(note(1))).toBeVisible();
+
+ sessions = 2;
+ await page.reload();
+ await expect(load.getByText(note(2))).toBeVisible();
+ await expect(load.getByText(note(1))).toHaveCount(0);
+
+ sessions = 0;
+ await page.reload();
+ await expect(load.getByText(/strength session/)).toHaveCount(0);
+ await expect(load.getByText('3.5', {exact: true})).toBeVisible();
 });
