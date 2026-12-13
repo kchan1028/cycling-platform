@@ -168,7 +168,15 @@ test.afterEach(async () => {
  await Promise.all(contexts.splice(0).map(ctx => ctx.dispose()));
 });
 
+const DAY_MS = 86_400_000;
+const MIDNIGHT_MARGIN_MS = 120_000;
+
 test('compares active athletes over the chosen weeks, and hides training numbers without consent @smoke', async () => {
+ test.setTimeout(200_000);
+ // The live server's clock can't be frozen, so the test never runs across UTC
+ // midnight: near it, wait until just after. The whole test takes seconds.
+ const untilMidnight = DAY_MS - (Date.now() % DAY_MS);
+ if (untilMidnight < MIDNIGHT_MARGIN_MS) await new Promise(resolve => setTimeout(resolve, untilMidnight + 5_000));
  const coach = await register('coach', 'Coach Kim');
  const ada = await register('athlete', 'Ada');
  const bea = await register('athlete', 'Bea');

@@ -16,20 +16,21 @@ function compliance({completed, planned}: TeamRow['compliance']) {
 // their goal race and, with their consent, training load and power.
 export default function TeamReport({reloadKey}: {reloadKey: string}) {
  const [weeks, setWeeks] = useState(4);
- // Each answer keeps the window it was for, so one window's rows never show under another's label.
- const [report, setReport] = useState<{weeks: number; rows: TeamRow[]} | null>(null);
+ // Each answer keeps the window and roster it was for, so one window's rows never show under another's label.
+ const [report, setReport] = useState<{weeks: number; reloadKey: string; rows: TeamRow[]} | null>(null);
  const [error, setError] = useState('');
 
  useEffect(() => {
   let current = true;
   setError('');
   getTeamReport(weeks)
-   .then(data => { if (current) setReport({weeks, rows: data.athletes}); })
+   .then(data => { if (current) setReport({weeks, reloadKey, rows: data.athletes}); })
    .catch(err => { if (current) { setReport(null); setError(err.message); } });
   return () => { current = false; };
  }, [weeks, reloadKey]);
 
- const rows = report?.weeks === weeks ? report.rows : null;
+ // A changed roster (reloadKey) hides the old rows too, so a removed athlete's data goes at once.
+ const rows = report?.weeks === weeks && report.reloadKey === reloadKey ? report.rows : null;
  return (
   <section aria-labelledby="team-report-title" style={{background:'#121823', border:'1px solid #202837', borderRadius:'17px', padding:'25px'}}>
    <div style={{display:'flex', justifyContent:'space-between', alignItems:'center', gap:'12px', flexWrap:'wrap', marginBottom:'12px'}}>
