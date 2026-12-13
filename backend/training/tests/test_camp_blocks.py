@@ -128,3 +128,9 @@ class CampBlockTests(TestCase):
     def test_an_all_camp_week_gives_no_heart_rate_advice(self):
         plan = plan_with({d: {'kind': 'heat', 'day': d + 5} for d in range(7)})
         self.assertFalse([line for line in plan.coach_notes['watch'] if 'heart rate and RPE' in line])
+
+    def test_a_mixed_week_scopes_the_heart_rate_trigger_to_rides_outside_the_camp(self):
+        plan = plan_with({0: {'kind': 'heat', 'day': 3}})
+        triggers = [t for t in plan.coach_notes['change_triggers'] if 'cut the long ride' in t]
+        self.assertTrue(triggers)
+        self.assertTrue(all('on the endurance rides outside the camp' in t for t in triggers))

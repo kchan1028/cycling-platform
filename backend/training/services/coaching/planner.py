@@ -445,8 +445,8 @@ def coach_notes(plan_sessions, state, objective, label, ctx):
         watch.append(CAMP_NOTE[kind] + ' Ease off if an easy ride feels hard.')
     triggers = []
     if easy_hr and not long_on_camp:
-        triggers.append(f'If heart rate stays above {easy_hr[1]} bpm at an easy effort on the endurance rides, cut the long ride to '
-                        '90 min and keep it easy.')
+        triggers.append(f'If heart rate stays above {easy_hr[1]} bpm at an easy effort on the endurance rides'
+                        f'{" outside the camp" if camp_days else ""}, cut the long ride to 90 min and keep it easy.')
     triggers.append("If you miss a weekday ride, let it go — don't add it to the weekend.")
     if hard and long_hr and not long_on_camp:
         triggers.append(f'If the group ride turns into a race (long stretches above {long_hr[1]} bpm), make the next day 30–45 min '
