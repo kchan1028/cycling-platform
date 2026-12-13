@@ -68,9 +68,13 @@ Let riders log a short daily check-in (resting heart rate, HRV, sleep, soreness,
 
 The coaching page shows every active athlete in one table over the last 1, 4, 8 or 12 weeks: sessions done against sessions planned, hours ridden, current fitness, fatigue and form, best 20-minute power and W/kg from the last 90 days, and the next A race. Training numbers appear only for athletes who gave health-data consent. A coach with a dozen riders needs to see who is falling behind without opening each one.
 
+### Strength sessions count in fitness and fatigue
+
+Recorded and planned strength sessions add to training load, so fitness, fatigue and form reflect the whole week, not only the bike. A session without power counts as time at a moderate effort, or at its planned RPE. A rider who lifts twice a week carries fatigue the chart must show, or race-day form reads too high.
+
 ### Later pro-coaching work
 
-Scheduled fitness tests with coach-approved zone updates, race results and race-power review, heat and altitude camp blocks, carbohydrate-per-hour targets for each session, and strength work counted in weekly load.
+Scheduled fitness tests with coach-approved zone updates, race results and race-power review, heat and altitude camp blocks, and carbohydrate-per-hour targets for each session.
 
 ## Ride data gaps
 
