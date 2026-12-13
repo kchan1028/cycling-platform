@@ -10,6 +10,7 @@ backend/training/models/__init__.py=tests/activity-ride-flags.spec.ts
 backend/training/models/__init__.py=tests/ranked-race-rules.spec.ts
 backend/training/models/__init__.py=tests/standing-plan-choices.spec.ts
 backend/training/models/__init__.py=tests/week-plan-ftp-api.spec.ts
+backend/training/serializers/**=tests/coach-plan-assignment.spec.ts
 backend/training/serializers/__init__.py=tests/activity-ride-flags.spec.ts
 backend/training/serializers/events.py=tests/ranked-race-rules.spec.ts
 backend/training/services/check_in_flags.py=tests/check-in-flags.spec.ts
