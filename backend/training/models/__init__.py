@@ -1,5 +1,5 @@
 from django.conf import settings
-from django.db import models
+from django.db import models, transaction
 
 from training.fields import EncryptedTextField
 
@@ -89,22 +89,27 @@ class Athlete(models.Model):
         fields = kwargs.get('update_fields')
         tracked = [field for field in AthleteSetting.FIELDS if fields is None or field in fields]
         creating = self._state.adding
-        before = {} if creating or not tracked else \
-            Athlete.objects.filter(pk=self.pk).values(*tracked).first() or {}
-        super().save(*args, **kwargs)
-        if creating:
-            # When the starting values were set isn't known, so they cover every earlier ride.
-            AthleteSetting.objects.bulk_create([AthleteSetting(athlete=self, field=field, value=getattr(self, field))
-                                                for field in AthleteSetting.FIELDS])
-            return
-        changed = [field for field in tracked if field in before and before[field] != getattr(self, field)]
-        if changed:
-            from training.services.challenges import athlete_today
-            today = athlete_today(self)
-            for field in changed:
-                # Several changes on one day: the last one is that day's value.
-                AthleteSetting.objects.update_or_create(athlete=self, field=field, effective_from=today,
-                                                        defaults={'value': getattr(self, field)})
+        if not creating and not tracked:
+            return super().save(*args, **kwargs)
+        # One transaction, with the athlete row locked while the old values are read: the
+        # profile and its history are written together, and concurrent saves queue in order.
+        with transaction.atomic():
+            before = {} if creating else \
+                Athlete.objects.select_for_update().filter(pk=self.pk).values(*tracked).first() or {}
+            super().save(*args, **kwargs)
+            if creating:
+                # When the starting values were set isn't known, so they cover every earlier ride.
+                AthleteSetting.objects.bulk_create([AthleteSetting(athlete=self, field=field, value=getattr(self, field))
+                                                    for field in AthleteSetting.FIELDS])
+                return
+            changed = [field for field in tracked if field in before and before[field] != getattr(self, field)]
+            if changed:
+                from training.services.challenges import athlete_today
+                today = athlete_today(self)
+                for field in changed:
+                    # Several changes on one day: the last one is that day's value.
+                    AthleteSetting.objects.update_or_create(athlete=self, field=field, effective_from=today,
+                                                            defaults={'value': getattr(self, field)})
 
     def setting_on(self, field, day):
         """(value, effective_from) of FTP or weight on a given day. effective_from is None when the
@@ -140,6 +145,13 @@ class AthleteSetting(models.Model):
     class Meta:
         ordering = ['athlete', 'field', 'effective_from', 'id']
         indexes = [models.Index(fields=['athlete', 'field', 'effective_from'])]
+        constraints = [
+            # One value per field per day, and one undated starting value per field.
+            models.UniqueConstraint(fields=['athlete', 'field', 'effective_from'],
+                                    condition=models.Q(effective_from__isnull=False), name='one_setting_per_day'),
+            models.UniqueConstraint(fields=['athlete', 'field'],
+                                    condition=models.Q(effective_from__isnull=True), name='one_undated_setting'),
+        ]
 
 
 class Activity(models.Model):

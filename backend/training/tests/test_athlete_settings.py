@@ -2,6 +2,7 @@ from datetime import date, datetime, timezone as dt_timezone
 from unittest.mock import patch
 
 from django.contrib.auth import get_user_model
+from django.db import IntegrityError, transaction
 from django.test import TestCase
 from django.utils import timezone
 
@@ -43,6 +44,20 @@ class SettingHistoryTests(TestCase):
         self.athlete.name = 'Renamed'
         self.athlete.save()
         self.assertEqual(AthleteSetting.objects.filter(athlete=self.athlete).count(), 2)
+
+    def test_a_failed_history_write_leaves_the_profile_unchanged(self):
+        with patch.object(AthleteSetting.objects, 'update_or_create', side_effect=RuntimeError('db down')):
+            with self.assertRaises(RuntimeError):
+                self.change(date(2026, 11, 3), ftp=270)
+        self.athlete.refresh_from_db()
+        self.assertEqual(self.athlete.ftp, 250)   # retrying the save will record the change
+
+    def test_one_value_per_field_per_day(self):
+        AthleteSetting.objects.create(athlete=self.athlete, field='ftp', value=260, effective_from=date(2026, 11, 3))
+        with self.assertRaises(IntegrityError), transaction.atomic():
+            AthleteSetting.objects.create(athlete=self.athlete, field='ftp', value=265, effective_from=date(2026, 11, 3))
+        with self.assertRaises(IntegrityError), transaction.atomic():
+            AthleteSetting.objects.create(athlete=self.athlete, field='ftp', value=240)   # a second undated value
 
     def test_a_day_no_record_covers_is_unknown(self):
         AthleteSetting.objects.filter(athlete=self.athlete, effective_from__isnull=True).delete()
