@@ -26,6 +26,8 @@ export default function RideAnalysis() {
   from === '/today' ? {path: '/today', label: 'Today'} :
   from === '/calendar' ? {path: '/calendar', label: 'Calendar'} :
   from === POWER_CURVE_PATH ? {path: POWER_CURVE_PATH, label: '90-day power curve'} :
+  // The recap passes its own address, month included, so Back returns to the same month.
+  typeof from === 'string' && from.startsWith('/performance/recap') ? {path: from, label: 'Monthly recap'} :
    {path: '/activities', label: 'Activities'};
  return <RideAnalysisPage key={`${athleteId}-${rideId}`} rideId={rideId} athleteId={athleteId} back={back}/>;
 }
