@@ -143,6 +143,9 @@ def starting_point(state, prefs):
     return start if start and not state.facts['avg8_hours'] else None
 
 
+RETURN_SHARE = 0.5   # of the usual week, the least a return from illness starts from
+
+
 def target_minutes(state, objective, start=None):
     """Weekly cycling minutes, progressing from current volume and capped so
     the week can't spike past recent weeks. Without recent riding, the week
@@ -154,6 +157,9 @@ def target_minutes(state, objective, start=None):
             return max(MIN_SESSION_MINUTES, start['rides_per_week'] * start['ride_minutes'] // 15 * 15)
         return NO_DATA_MINUTES
     base = max(last7, avg4)
+    if objective == 'rebuild_consistency' and f.get('illness'):
+        # Back from illness: build from last week's riding, or half the usual if they barely rode.
+        base = max(last7, RETURN_SHARE * avg4)
     ceiling = min(max(1.3 * avg8, 1.1 * last7), max(1.15 * base, last7 + 1.0))
     factor = OBJECTIVES[objective][2]
     hours = base * factor if objective in ('recovery', 'race_preparation') else min(base * factor, ceiling)

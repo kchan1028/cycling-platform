@@ -34,7 +34,7 @@ class IllnessSpellTests(TestCase):
             self.log(days_ago, 'sick')
         self.log(4, 'well')
         self.assertEqual(illness(self.athlete, TODAY), {
-            'status': 'sick', 'first': TODAY - timedelta(days=3), 'last': TODAY, 'ended': TODAY, 'days': 4, 'current': True})
+            'status': 'sick', 'first': TODAY - timedelta(days=3), 'last': TODAY, 'ended': TODAY + timedelta(days=7), 'days': 4, 'current': True})
 
     def test_a_spell_ends_with_a_well_check_in_or_a_silent_week_and_counts_for_two_weeks(self):
         self.log(6, 'injured')
@@ -65,6 +65,13 @@ class IllnessPlanTests(TestCase):
         key, reason = self.objective(spell, a_race_date=WEEK + timedelta(days=49))
         self.assertEqual(key, 'rebuild_consistency')
         self.assertIn('Back after 4 days injured', reason)
+
+    def test_the_return_builds_from_last_weeks_riding_not_the_usual_week(self):
+        spell = {'status': 'sick', 'first': WEEK - timedelta(days=7), 'last': WEEK - timedelta(days=3), 'days': 5,
+                 'current': False}
+        state = build_state(steady(), STALE, WEEK, {'illness': spell})
+        state.facts.update(last7_hours=2, avg4_hours=6, avg8_hours=6)
+        self.assertLessEqual(planner.target_minutes(state, 'rebuild_consistency'), int(3 * 1.15 * 60))
 
     def test_without_a_spell_the_plan_is_unchanged(self):
         self.assertNotEqual(self.objective(None)[0], 'recovery')

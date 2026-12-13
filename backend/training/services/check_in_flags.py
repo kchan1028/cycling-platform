@@ -75,7 +75,7 @@ def illness(athlete, today):
     """The rider's latest sick or injured spell, or None: {'status', 'first', 'last',
     'ended', 'days', 'current'}. It is current while the latest check-in, from the
     last PAUSE_SILENCE_DAYS, says sick or injured; an ended spell counts for RETURN_DAYS
-    after the well check-in that ended it (or its last day, with none since)."""
+    after the well check-in that ended it (or after the silent week that lapsed it)."""
     # No fixed look-back: a rider back after a long absence still gets the graded return.
     check_ins = athlete.check_ins.filter(date__lte=today)
     latest = check_ins.exclude(status='well').order_by('-date').values_list('date', 'status').first()
@@ -94,8 +94,8 @@ def illness(athlete, today):
             break
         first = day
     current = after is None and last > today - timedelta(days=PAUSE_SILENCE_DAYS)
-    # It ended with the next (well) check-in, or, with none since, on its last day.
-    ended = after or last
+    # It ended with the next (well) check-in, or, with none since, when the silent week lapsed it.
+    ended = after or last + timedelta(days=PAUSE_SILENCE_DAYS)
     if not current and ended <= today - timedelta(days=RETURN_DAYS):
         return None
     return {'status': status, 'first': first, 'last': last, 'ended': ended, 'days': (last - first).days + 1,
