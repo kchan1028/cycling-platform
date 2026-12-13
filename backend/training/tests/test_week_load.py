@@ -7,7 +7,7 @@ from django.test import TestCase
 from django.utils import timezone
 
 from training.models import Activity, Athlete, Workout
-from training.services.season_analysis import STEEP_RAMP, planned_load, week_load
+from training.services.season_analysis import STEEP_RAMP, planned_load, season_load, week_load
 
 WEEK = date(2026, 10, 5)   # a Monday
 TODAY = WEEK - timedelta(days=1)
@@ -98,6 +98,20 @@ class WeekLoadTests(TestCase):
         load = week_load(self.athlete, WEEK, WEEK, monday, UTC)
         self.assertEqual(load['done'], 120)
         self.assertFalse(load['projected'])   # nothing left to ride today
+
+    def test_recorded_load_counts_duplicate_ride_imports_once(self):
+        started = datetime.combine(WEEK, time(8), UTC)
+        monday = datetime.combine(WEEK, time(20), UTC)
+        Activity.objects.create(athlete=self.athlete, started_at=started, sport_type='Ride',
+                                duration_seconds=3600, training_load=85, avg_power=200)
+        baseline = season_load(self.athlete, WEEK, monday, UTC, start=WEEK)
+        Activity.objects.create(athlete=self.athlete, started_at=started, sport_type='Ride',
+                                duration_seconds=3600, training_load=40)
+
+        self.assertEqual(baseline['days'][0]['recorded'], 85)
+        self.assertEqual(baseline['power_rides'], 1)
+        self.assertEqual(season_load(self.athlete, WEEK, monday, UTC, start=WEEK), baseline)
+        self.assertEqual(week_load(self.athlete, WEEK, WEEK, monday, UTC)['done'], 85)
 
     def test_far_off_weeks_are_refused(self):
         self.client.force_login(self.athlete.user)

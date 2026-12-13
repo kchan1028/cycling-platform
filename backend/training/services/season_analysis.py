@@ -6,6 +6,7 @@ from math import exp, isfinite, sqrt
 from statistics import mean
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
+from .activity_load import unique_activity_loads
 from .best_efforts import MAX_SAMPLE_GAP, pause_check
 from .trends import cycling_rides
 from training.services.coaching.types import STRENGTH_SPORTS
@@ -147,8 +148,11 @@ def season_load(athlete, today, now, zone, until=None, start=None, pending_today
     rows = cycling_rides(athlete, 'all').filter(
         started_at__gte=datetime.combine(warmup, time.min, zone), started_at__lte=now,
     ).values_list('started_at', 'duration_seconds', 'avg_power', 'normalized_power', 'avg_hr', 'training_load', 'rpe')
-    for started, seconds, power, normalized, hr, saved, rpe in rows.iterator():
-        load, estimated = ride_load(seconds, power, normalized, hr, saved, threshold, rpe)
+    ride_loads = (
+        (started, *ride_load(seconds, power, normalized, hr, saved, threshold, rpe))
+        for started, seconds, power, normalized, hr, saved, rpe in rows.iterator()
+    )
+    for started, load, estimated in unique_activity_loads(ride_loads):
         if load <= 0:
             continue
         day = started.astimezone(zone).date()
