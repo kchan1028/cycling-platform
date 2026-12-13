@@ -214,6 +214,8 @@ def build_state(activities, zones: Zones, week_start, profile=None) -> AthleteSt
         # {weekday: race title} for A and B race days this week (0-6), and -1 / 7 for the
         # days just before and after it; the plan keeps race days free.
         'race_days': profile.get('race_days') or {},
+        # {weekday: {'kind': 'heat' | 'altitude', 'day': n}} for camp days this week.
+        'camp_days': profile.get('camp_days') or {},
         # The latest sick or injured spell from check-ins (check_in_flags.illness), or None.
         'illness': profile.get('illness'),
         'best20': bests.get('20min'),

@@ -7,7 +7,7 @@ import RaceResult from './RaceResult';
 import {eventDateRange, PRIORITY_LABEL} from '../utils/eventDates';
 import {useDialog} from '../hooks/useDialog';
 
-const EVENT_TYPE_LABEL: Record<string, string> = {race: 'Bike Race', run: 'Running Event', club: 'Club Event', other: 'Other'};
+const EVENT_TYPE_LABEL: Record<string, string> = {race: 'Bike Race', run: 'Running Event', club: 'Club Event', heat_camp: 'Heat camp', altitude_camp: 'Altitude camp', other: 'Other'};
 
 // Click-through detail view for a calendar event: read-only for anyone who
 // didn't create it, editable/deletable in place for whoever did (an

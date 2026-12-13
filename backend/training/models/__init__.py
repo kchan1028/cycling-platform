@@ -332,6 +332,19 @@ class CoachAthlete(models.Model):
     # to the athlete's profile or calendar until the athlete accepts it.
     status=models.CharField(max_length=10,default='pending',choices=[('pending','Pending'),('active','Active')])
     created_at=models.DateTimeField(auto_now_add=True)
+    # The coach's private profile of this athlete (views/athlete_profile.py): never shown
+    # to the athlete or another coach, and deleted with the link.
+    PROFILE_LIMITS = {'goals': 1000, 'limiters': 500, 'injury_history': 2000, 'notes': 4000}
+    goals=models.TextField(blank=True,default='',max_length=1000)
+    limiters=models.TextField(blank=True,default='',max_length=500)
+    injury_history=models.TextField(blank=True,default='',max_length=2000)
+    notes=models.TextField(blank=True,default='',max_length=4000)
+    profile_updated_at=models.DateTimeField(null=True,blank=True)
+
+    def profile(self):
+        """The coach's private profile, as the coach's views send it."""
+        return {**{field: getattr(self, field) for field in self.PROFILE_LIMITS},
+                'updated_at': self.profile_updated_at.isoformat() if self.profile_updated_at else None}
 
     class Meta:
         constraints=[models.UniqueConstraint(fields=['coach','athlete'],name='unique_coach_athlete')]
@@ -378,6 +391,10 @@ class Event(models.Model):
         ('race', 'Bike Race'),
         ('run', 'Running Event'),
         ('club', 'Club Event'),
+        # Training camps the weekly plan adapts to (race_calendar.camp_days_between):
+        # easy first days, and rides guided by feel.
+        ('heat_camp', 'Heat camp'),
+        ('altitude_camp', 'Altitude camp'),
         ('other', 'Other'),
     ]
     # How much a race matters to the season: A races are the goals the plan builds

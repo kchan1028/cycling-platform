@@ -6,6 +6,8 @@ const EVENT_TYPES: {value: NewEventInput['event_type']; label: string}[] = [
  {value: 'race', label: 'Bike Race'},
  {value: 'run', label: 'Running Event'},
  {value: 'club', label: 'Club Event'},
+ {value: 'heat_camp', label: 'Heat camp'},
+ {value: 'altitude_camp', label: 'Altitude camp'},
  {value: 'other', label: 'Other'},
 ];
 

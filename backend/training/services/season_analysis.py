@@ -24,6 +24,14 @@ def strength_load(minutes, intensity=None):
     return minutes / 60 * effort ** 2 * 100
 
 
+def planned_load(minutes, intensity, workout_type):
+    """Training load of a planned session: hours x intensity squared x 100 (the
+    TSS formula on its target intensity); strength at its own effort."""
+    if workout_type.lower() == 'strength':
+        return strength_load(minutes, intensity)
+    return minutes / 60 * intensity ** 2 * 100 if positive(intensity) and positive(minutes) else 0
+
+
 def strength_days(athlete, first, until, zone):
     """(day, load) for each recorded strength session from `first` up to `until`."""
     rows = athlete.activities.filter(sport_type__in=STRENGTH_SPORTS, started_at__gte=first, started_at__lt=until)
@@ -125,8 +133,12 @@ def ride_load(seconds, power, normalized, heart_rate, saved, hr_threshold, rpe=N
     return (saved if positive(saved) else 0), not (positive(power) or positive(normalized))
 
 
-def season_load(athlete, today, now, zone):
-    start = today.replace(month=1, day=1)
+def season_load(athlete, today, now, zone, until=None, start=None, pending_today=False):
+    """Daily fitness and fatigue from recorded load, then planned sessions
+    projected to the goal race, or to `until` instead when given. `start`: the first
+    day returned (default 1 January). `pending_today`: today's sessions not yet
+    ridden count too (a week's projection); `recorded` on each day is what was ridden."""
+    start = start or today.replace(month=1, day=1)
     # Warm up the 42-day average using the previous year of rides.
     warmup = start - timedelta(days=365)
     threshold = heart_rate_threshold(athlete)
@@ -151,17 +163,20 @@ def season_load(athlete, today, now, zone):
 
     race = goal_race_date(athlete, today)
     end = max(today, race) if race and race <= today + timedelta(days=365) else today
+    if until:
+        end = max(today, until)   # a fixed window (a week): later sessions don't change it
     race_date = race.isoformat() if race and start <= race <= end else None
-    if end > today:
+    if end > today or pending_today:
+        after = {'scheduled_date__gte' if pending_today else 'scheduled_date__gt': today}
         for day, minutes, intensity, workout_type in athlete.workouts.filter(
-            scheduled_date__gt=today, scheduled_date__lt=end, is_draft=False, status='planned',
+            scheduled_date__lt=max(end, today + DAY), is_draft=False, status='planned',
+            completed_activity__isnull=True, **after,   # a session matched to a ride is in the recorded load
         ).exclude(workout_type__iexact='Rest').values_list(
             'scheduled_date', 'duration_minutes', 'target_intensity', 'workout_type'
         ):
-            if workout_type.lower() == 'strength':
-                planned[day] += strength_load(minutes, intensity)
-            elif positive(intensity):
-                planned[day] += minutes / 60 * intensity ** 2 * 100
+            load = planned_load(minutes, intensity, workout_type)
+            if load > 0:   # a session with no load doesn't make a projection
+                planned[day] += load
 
     # Race-morning form excludes the race itself. Without a starting load or
     # future published sessions there's no plan-based projection.
@@ -172,13 +187,15 @@ def season_load(athlete, today, now, zone):
         day = min(actual)
         while day <= (end if can_project else today):
             recorded = day <= today
-            load = actual[day] if recorded else planned[day]
+            pending = planned.get(day, 0) if day == today else 0   # only with pending_today
+            load = actual[day] + pending if recorded else planned[day]
             if recorded or day != end:
                 fitness += (load - fitness) / 42
                 fatigue += (load - fatigue) / 7
             if day >= start:
                 points.append({'date': day.isoformat(), 'fitness': round(fitness, 1), 'fatigue': round(fatigue, 1),
-                               'form': round(fitness - fatigue, 1), 'projected': not recorded})
+                               'form': round(fitness - fatigue, 1), 'projected': not recorded or pending > 0,
+                               'load': round(load, 1), 'recorded': round(actual[day], 1) if recorded else 0})
             day += DAY
 
     return {'days': points, 'race_date': race_date, 'projected_form': points[-1]['form'] if can_project else None,
@@ -217,3 +234,29 @@ def modeled_balance(ride, samples, pauses, bucket_seconds, count):
 
     return {'capacity_kj': capacity / 1000, 'cp_watts': cp, 'minimum_kj': min(b for b in buckets if b is not None),
             'buckets': buckets}
+
+
+# Fitness rising faster than this in a week is a steep ramp.
+STEEP_RAMP = 7
+
+
+def week_load(athlete, week_start, today, now, zone):
+    """This week's training load and fitness: planned load of its sessions,
+    load done so far, fitness at its start and end (recorded, then projected
+    from the plan) and the change, with `steep` above STEEP_RAMP."""
+    week_end = week_start + timedelta(days=6)
+    sessions = athlete.workouts.filter(scheduled_date__gte=week_start, scheduled_date__lte=week_end, is_draft=False) \
+        .exclude(workout_type__iexact='Rest').values_list('duration_minutes', 'target_intensity', 'workout_type')
+    planned = sum(planned_load(minutes or 0, intensity, workout_type) for minutes, intensity, workout_type in sessions)
+    # Projected through Sunday: the season loop leaves out the last day's planned load, so it runs one day further.
+    season = season_load(athlete, today, now, zone, until=week_end + DAY, start=week_start - DAY, pending_today=True)
+    days = {point['date']: point for point in season['days']}
+    before, after = days.get((week_start - DAY).isoformat()), days.get(week_end.isoformat())
+    in_week = [point for point in season['days'] if week_start.isoformat() <= point['date'] <= week_end.isoformat()]
+    done = sum(point['recorded'] for point in in_week)
+    # Riding that starts this week starts from no fitness.
+    start_fitness = before['fitness'] if before else 0.0 if after else None
+    ramp = round(after['fitness'] - start_fitness, 1) if after else None
+    return {'planned': round(planned), 'done': round(done), 'ramp': ramp, 'steep': ramp is not None and ramp > STEEP_RAMP,
+            'fitness_start': start_fitness, 'fitness_end': after['fitness'] if after else None,
+            'projected': any(point['projected'] for point in in_week)}
