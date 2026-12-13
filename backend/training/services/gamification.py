@@ -2,6 +2,7 @@
 and improvement tracks from what the rider's own rides measured."""
 from collections import defaultdict, deque
 from datetime import timedelta
+from itertools import groupby
 
 from .best_efforts import DURATIONS, recorded_effort
 from .trends import cycling_rides
@@ -63,13 +64,11 @@ def _power_bests(athlete, now):
     window = deque()      # (started, {seconds: watts}) of earlier rides in the last 90 days
     all_time = {}
     counts = {'all_time': 0, 'recent': 0}
-    for started, efforts, legacy in rows.iterator():
-        values = {}
-        for seconds in DURATIONS:
-            effort = recorded_effort(efforts if isinstance(efforts, dict) else {}, legacy, 'power', seconds)
-            if effort and effort['value'] > 0:
-                values[seconds] = effort['value']
-        if not values:
+    # Rides that start at the same moment (one ride imported twice) are each scored
+    # against strictly earlier rides, so their order can't change the count.
+    for started, group in groupby(rows.iterator(), key=lambda row: row[0]):
+        rides = [values for values in (_power_values(efforts, legacy) for _, efforts, legacy in group) if values]
+        if not rides:
             continue
         while window and window[0][0] < started - RECENT:
             window.popleft()
@@ -77,14 +76,26 @@ def _power_bests(athlete, now):
         for _, earlier_values in window:
             for seconds, watts in earlier_values.items():
                 recent[seconds] = max(recent[seconds], watts)
-        if any(seconds in all_time and watts > all_time[seconds] for seconds, watts in values.items()):
-            counts['all_time'] += 1
-        if any(recent[seconds] and watts > recent[seconds] for seconds, watts in values.items()):
-            counts['recent'] += 1
-        for seconds, watts in values.items():
-            all_time[seconds] = max(all_time.get(seconds, 0), watts)
-        window.append((started, values))
+        for values in rides:
+            if any(seconds in all_time and watts > all_time[seconds] for seconds, watts in values.items()):
+                counts['all_time'] += 1
+            if any(recent[seconds] and watts > recent[seconds] for seconds, watts in values.items()):
+                counts['recent'] += 1
+        for values in rides:
+            for seconds, watts in values.items():
+                all_time[seconds] = max(all_time.get(seconds, 0), watts)
+            window.append((started, values))
     return counts
+
+
+def _power_values(efforts, legacy):
+    """A ride's best power {seconds: watts} at each duration it measured."""
+    values = {}
+    for seconds in DURATIONS:
+        effort = recorded_effort(efforts if isinstance(efforts, dict) else {}, legacy, 'power', seconds)
+        if effort and effort['value'] > 0:
+            values[seconds] = effort['value']
+    return values
 
 
 def _peak_fitness(athlete, today, now):
