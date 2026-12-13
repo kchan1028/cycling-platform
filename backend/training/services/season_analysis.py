@@ -27,9 +27,9 @@ def strength_load(minutes, intensity=None):
 def strength_days(athlete, first, until, zone):
     """(day, load) for each recorded strength session from `first` up to `until`."""
     rows = athlete.activities.filter(sport_type__in=STRENGTH_SPORTS, started_at__gte=first, started_at__lt=until)
-    for started, seconds in rows.values_list('started_at', 'duration_seconds').iterator():
+    for started, seconds, rpe in rows.values_list('started_at', 'duration_seconds', 'rpe').iterator():
         if positive(seconds):
-            yield started.astimezone(zone).date(), strength_load(seconds / 60)
+            yield started.astimezone(zone).date(), strength_load(seconds / 60, rpe / 10 if positive(rpe) else None)
 
 
 def positive(value):
@@ -107,9 +107,17 @@ def heart_rate_threshold(athlete):
         return None
 
 
-def ride_load(seconds, power, normalized, heart_rate, saved, hr_threshold):
+def rpe_load(minutes, rpe):
+    """Session-RPE load: time at an effort of RPE/10, on the same scale as power load."""
+    return minutes / 60 * (rpe / 10) ** 2 * 100
+
+
+def ride_load(seconds, power, normalized, heart_rate, saved, hr_threshold, rpe=None):
+    """(load, estimated): from power, else heart rate, else the rider's RPE, else the saved load."""
     if not positive(power) and not positive(normalized) and positive(heart_rate) and hr_threshold:
         return seconds / 3600 * min(heart_rate / hr_threshold, 1.5) ** 2 * 100, True
+    if not positive(power) and not positive(normalized) and positive(rpe) and positive(seconds):
+        return rpe_load(seconds / 60, rpe), True
     return (saved if positive(saved) else 0), not (positive(power) or positive(normalized))
 
 
@@ -122,9 +130,9 @@ def season_load(athlete, today, now, zone):
     power_rides = estimated_rides = 0
     rows = cycling_rides(athlete, 'all').filter(
         started_at__gte=datetime.combine(warmup, time.min, zone), started_at__lte=now,
-    ).values_list('started_at', 'duration_seconds', 'avg_power', 'normalized_power', 'avg_hr', 'training_load')
-    for started, seconds, power, normalized, hr, saved in rows.iterator():
-        load, estimated = ride_load(seconds, power, normalized, hr, saved, threshold)
+    ).values_list('started_at', 'duration_seconds', 'avg_power', 'normalized_power', 'avg_hr', 'training_load', 'rpe')
+    for started, seconds, power, normalized, hr, saved, rpe in rows.iterator():
+        load, estimated = ride_load(seconds, power, normalized, hr, saved, threshold, rpe)
         if load <= 0:
             continue
         day = started.astimezone(zone).date()

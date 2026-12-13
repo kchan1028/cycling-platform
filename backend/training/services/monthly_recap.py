@@ -29,9 +29,9 @@ def _fitness(athlete, start, last_day, zone):
     loads = defaultdict(float)
     first, until = _bounds(start - WARMUP, last_day + DAY, zone)
     rows = cycling_rides(athlete, 'all').filter(started_at__gte=first, started_at__lt=until).values_list(
-        'started_at', 'duration_seconds', 'avg_power', 'normalized_power', 'avg_hr', 'training_load')
-    for started, seconds, power, normalized, hr, saved in rows.iterator():
-        load, _ = ride_load(seconds, power, normalized, hr, saved, threshold)
+        'started_at', 'duration_seconds', 'avg_power', 'normalized_power', 'avg_hr', 'training_load', 'rpe')
+    for started, seconds, power, normalized, hr, saved, rpe in rows.iterator():
+        load, _ = ride_load(seconds, power, normalized, hr, saved, threshold, rpe)
         if load > 0:
             loads[started.astimezone(zone).date()] += load
     for day, load in strength_days(athlete, first, until, zone):

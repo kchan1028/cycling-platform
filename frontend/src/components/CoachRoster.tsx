@@ -77,6 +77,8 @@ export default function CoachRoster({reloadKey}: {reloadKey: string}) {
           ? <Link to={`/coaching/${athlete.id}/rides/${s.ride_id}`} state={{from: '/coaching'}}>{s.name}</Link>
           : s.name} · {formatMinutes(s.duration_minutes)}
          {s.changes.length > 0 && <span style={{color:'#ffb84d'}}> · athlete {s.changes.join(', ')}</span>}
+         {s.feel && <span style={{color:'#828d9d', overflowWrap:'anywhere'}}>
+          {s.feel.rpe !== null && ` · RPE ${s.feel.rpe}`}{s.feel.comment && ` · “${s.feel.comment}”`}</span>}
         </li>
        ))}
       </ul>

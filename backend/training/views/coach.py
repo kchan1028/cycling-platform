@@ -117,7 +117,9 @@ def coach_roster(request):
                              'from_coach': w.assigned_by_id == coach.id, 'changes': changes,
                              # A ride page needs the athlete's consent, so no link without it.
                              'ride_id': w.completed_activity_id if athlete.has_health_consent and w.completed_activity
-                             and w.completed_activity.sport_type in RIDE_PAGE_SPORTS else None})
+                             and w.completed_activity.sport_type in RIDE_PAGE_SPORTS else None,
+                             # How the athlete said it felt, with their consent, as for the ride page.
+                             'feel': _feel(w.completed_activity) if athlete.has_health_consent else None})
         count = lambda status: sum(1 for s in sessions if s['status'] == status)
         roster.append({'athlete': {'id': athlete.id, 'name': athlete.name, 'label': labels.get(athlete.id, athlete.name)},
                        'sessions': sessions,
@@ -147,6 +149,12 @@ def coach_team(request):
     if not TEAM_WEEKS[0] <= weeks <= TEAM_WEEKS[1]:
         return Response({'detail': f'weeks must be a whole number from {TEAM_WEEKS[0]} to {TEAM_WEEKS[1]}.'}, status=400)
     return Response({'weeks': weeks, 'athletes': team_report(coach, weeks, athlete_labels(coach))})
+
+
+def _feel(activity):
+    if not activity or (activity.rpe is None and not activity.rider_comment):
+        return None
+    return {'rpe': activity.rpe, 'comment': activity.rider_comment}
 
 def plan_workout_fields(group, week_start):
     """The workouts a plan places from week_start, as model field values."""
