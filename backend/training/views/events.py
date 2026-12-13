@@ -60,10 +60,6 @@ def event_detail(request, event_id):
     athlete = current_athlete(request)
     if not athlete:
         return Response({'detail': 'No athlete profile found.'}, status=400)
-    serializer = None
-    if request.method == 'PATCH':
-        serializer = EventInputSerializer(data=request.data, partial=True)
-        serializer.is_valid(raise_exception=True)
     with transaction.atomic():
         # The event is locked from read to save: two edits to the dates can't each pass against the old range.
         event = Event.objects.select_for_update().filter(id=event_id).first()
@@ -86,6 +82,9 @@ def event_detail(request, event_id):
         if request.method == 'DELETE':
             event.delete()
             return Response(status=204)
+        # Validated only once the caller may edit, so a bad body never hides a 403 or 404.
+        serializer = EventInputSerializer(data=request.data, partial=True)
+        serializer.is_valid(raise_exception=True)
         error = apply_event_input(event, serializer.validated_data, ranked=event.visibility != 'announcement')
         if error:
             return Response({'detail': error}, status=400)

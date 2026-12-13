@@ -36,6 +36,8 @@ class CoachEventAccessTests(TestCase):
     def test_the_athlete_can_remove_but_not_rewrite_a_coach_event(self):
         response = self.patch(self.as_rider, title='Renamed')
         self.assertEqual(response.status_code, 403)
+        # An invalid body still gets the permission answer, not a validation error.
+        self.assertEqual(self.patch(self.as_rider, event_date='not a date').status_code, 403)
         self.assertEqual(Event.objects.get().title, 'Club race')
         self.assertEqual(self.as_rider.delete(self.url).status_code, 204)
         self.assertFalse(Event.objects.exists())
