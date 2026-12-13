@@ -183,9 +183,18 @@ test('separates measured, estimated and unknown power averages on a phone', asyn
  }}));
  await page.goto(baseURL + '/performance/trends');
  const table = page.getByRole('table', {name: 'Average power by source'});
- await expect(table.getByRole('row', {name: /Measured power/}).getByRole('cell')).toHaveText(['240 W2 rides', '—0 rides']);
- await expect(table.getByRole('row', {name: /Estimated power/}).getByRole('cell')).toHaveText(['0 W1 ride', '125 W1 ride']);
- await expect(table.getByRole('row', {name: /Unknown power source/}).getByRole('cell')).toHaveText(['190 W1 ride', '175 W3 rides']);
+ for (const [name, firstWatts, firstRides, secondWatts, secondRides] of [
+  ['Measured power', '240 W', '2 rides', '—', '0 rides'],
+  ['Estimated power', '0 W', '1 ride', '125 W', '1 ride'],
+  ['Unknown power source', '190 W', '1 ride', '175 W', '3 rides'],
+ ]) {
+  const cells = table.getByRole('row', {name: new RegExp(name)}).getByRole('cell');
+  await expect(cells).toHaveCount(2);
+  await expect(cells.nth(0).getByText(firstWatts, {exact: true})).toBeVisible();
+  await expect(cells.nth(0).getByText(firstRides, {exact: true})).toBeVisible();
+  await expect(cells.nth(1).getByText(secondWatts, {exact: true})).toBeVisible();
+  await expect(cells.nth(1).getByText(secondRides, {exact: true})).toBeVisible();
+ }
  expect(await table.evaluate(element => element.scrollWidth - element.clientWidth)).toBeLessThanOrEqual(1);
 });
 

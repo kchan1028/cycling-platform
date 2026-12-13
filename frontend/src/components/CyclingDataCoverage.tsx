@@ -67,7 +67,7 @@ export default function CyclingDataCoverage({stats, first, second}: {
       {periods.map((period, index) => {
        const group = period.power_by_source?.[key];
        return <td key={index}>
-        {group?.average == null ? '—' : `${group.average.toLocaleString(undefined, {maximumFractionDigits: 1})} W`}
+        <span>{group?.average == null ? '—' : `${group.average.toLocaleString(undefined, {maximumFractionDigits: 1})} W`}</span>
         {group && <small className="power-source-ride-count">{group.rides} {group.rides === 1 ? 'ride' : 'rides'}</small>}
        </td>;
       })}
