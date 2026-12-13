@@ -123,7 +123,7 @@ def ride_load(seconds, power, normalized, heart_rate, saved, hr_threshold):
 
 def season_load(athlete, today, now, zone, until=None, start=None, pending_today=False):
     """Daily fitness and fatigue from recorded load, then planned sessions
-    projected to the goal race (or to `until`, when later). `start`: the first
+    projected to the goal race, or to `until` instead when given. `start`: the first
     day returned (default 1 January). `pending_today`: today's sessions not yet
     ridden count too (a week's projection); `recorded` on each day is what was ridden."""
     start = start or today.replace(month=1, day=1)
@@ -151,13 +151,14 @@ def season_load(athlete, today, now, zone, until=None, start=None, pending_today
 
     race = goal_race_date(athlete, today)
     end = max(today, race) if race and race <= today + timedelta(days=365) else today
-    if until and until > end:
-        end = until
+    if until:
+        end = max(today, until)   # a fixed window (a week): later sessions don't change it
     race_date = race.isoformat() if race and start <= race <= end else None
     if end > today or pending_today:
         after = {'scheduled_date__gte' if pending_today else 'scheduled_date__gt': today}
         for day, minutes, intensity, workout_type in athlete.workouts.filter(
-            scheduled_date__lt=max(end, today + DAY), is_draft=False, status='planned', **after,
+            scheduled_date__lt=max(end, today + DAY), is_draft=False, status='planned',
+            completed_activity__isnull=True, **after,   # a session matched to a ride is in the recorded load
         ).exclude(workout_type__iexact='Rest').values_list(
             'scheduled_date', 'duration_minutes', 'target_intensity', 'workout_type'
         ):

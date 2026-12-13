@@ -82,6 +82,23 @@ class WeekLoadTests(TestCase):
         self.assertEqual(load['fitness_start'], 0.0)
         self.assertTrue(load['steep'])
 
+    def test_a_session_after_the_week_changes_nothing(self):
+        self.plan(7, 60, 0.5)
+        before = week_load(self.athlete, WEEK, TODAY, NOW, UTC)
+        Workout.objects.create(athlete=self.athlete, scheduled_date=WEEK + timedelta(days=20), name='Later', workout_type='Endurance',
+                               duration_minutes=300, target_intensity=0.9)
+        self.assertEqual(week_load(self.athlete, WEEK, TODAY, NOW, UTC), before)
+
+    def test_a_session_matched_to_todays_ride_is_counted_once(self):
+        ride = Activity.objects.create(athlete=self.athlete, name='Done', sport_type='Ride', duration_seconds=7200, distance_km=60,
+                                       training_load=120, started_at=datetime.combine(WEEK, time(8), UTC))
+        Workout.objects.create(athlete=self.athlete, scheduled_date=WEEK, name='Ride', workout_type='Endurance',
+                               duration_minutes=120, target_intensity=0.8, completed_activity=ride)
+        monday = datetime.combine(WEEK, time(20), UTC)
+        load = week_load(self.athlete, WEEK, WEEK, monday, UTC)
+        self.assertEqual(load['done'], 120)
+        self.assertFalse(load['projected'])   # nothing left to ride today
+
     def test_far_off_weeks_are_refused(self):
         self.client.force_login(self.athlete.user)
         for start in ('0001-02-01', '1999-12-31', '2101-01-03', '9999-12-31'):
