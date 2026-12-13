@@ -6,6 +6,7 @@ from rest_framework.response import Response
 from training.models import Activity, Athlete, CoachAthlete
 from training.serializers import ActivitySerializer
 from training.services.ride_comparison import ride_comparison
+from training.services.ride_highlights import ride_highlights
 from training.views import timeline_response
 from training.views.coach import RIDE_PAGE_SPORTS, _coach_and_athlete
 
@@ -39,7 +40,9 @@ def coached_ride(request, athlete_id, activity_id):
     ride, error = _coached_ride(request, athlete_id, activity_id)
     if error:
         return error
-    return Response({**ActivitySerializer(ride).data, 'comparison': ride_comparison(ride)})
+    # The same highlights and comparison the athlete sees, against their own earlier rides.
+    return Response({**ActivitySerializer(ride).data, 'highlights': ride_highlights(ride),
+                     'comparison': ride_comparison(ride)})
 
 
 @api_view(['POST'])
