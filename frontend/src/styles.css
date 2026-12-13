@@ -224,3 +224,6 @@ button.calendar-ride:hover{background:#192a22}
 .check-in-history th,.check-in-history td{padding:6px 8px;border-top:1px solid #202837;text-align:left}
 .check-in-history thead th{color:#828d9d;font-weight:600}
 @media (max-width:600px){.check-in-history{display:block;overflow-x:auto}}
+
+/* Data views: the chart name as a small label above a heading that states the finding. */
+.chart-kind{margin:0 0 4px;font-size:12px;font-weight:600;letter-spacing:.06em;text-transform:uppercase;color:#9eacbd}

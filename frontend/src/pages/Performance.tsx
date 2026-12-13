@@ -49,7 +49,7 @@ export default function Performance({perfData, onEditProfile}: {
      FIT uploads save efforts on import. <Link to="/performance/trends" className="training-analysis-link">Analyze Strava rides in Performance Trends</Link>.
     </p>
     <Link className="training-analysis-link" to={POWER_CURVE_PATH}>Compare the last 90 days</Link>
-    {perfData.power_curve.length === 0 && <MissingData>No power best efforts saved for this period yet.</MissingData>}
+    {perfData.power_curve.length === 0 && <MissingData>No power best efforts saved for this period yet. Ride with a power meter or smart trainer, then import from Strava or a FIT file.</MissingData>}
     <div style={{display:'grid', gridTemplateColumns:'repeat(auto-fit, minmax(160px, 1fr))', gap:'15px', marginTop:'15px'}}>
      {perfData.power_curve.map(pt => (
       <div key={pt.duration} style={{background:'#171e2c', border:'1px solid #252e3e', borderRadius:'14px', padding:'16px', textAlign:'center'}}>
@@ -160,7 +160,7 @@ export default function Performance({perfData, onEditProfile}: {
     <section style={{background:'#121823', border:'1px solid #202837', borderRadius:'17px', padding:'25px'}}>
      <span className="kicker">Aerobic Efficiency</span>
      <h3 style={{margin:'4px 0 16px', fontSize:'22px'}}>5. HR vs Power (Efficiency Factor)</h3>
-     {perfData.hr_vs_power.efficiency_factor === null ? <MissingData>Needs rides with both normalized power and heart rate.</MissingData> :
+     {perfData.hr_vs_power.efficiency_factor === null ? <MissingData>Needs rides with both normalized power and heart rate: ride with a power meter and a heart-rate strap, then import from Strava or a FIT file.</MissingData> :
      <div style={{display:'flex', justifyContent:'space-between', alignItems:'center', background:'#171e2c', padding:'16px', borderRadius:'12px', border:'1px solid #252e3e', marginBottom:'12px'}}>
       <div>
        <span style={{color:'#828d9d', fontSize:'12px', display:'block'}}>Efficiency Factor (EF = NP / HR), {perfData.hr_vs_power.rides} rides</span>
@@ -187,7 +187,7 @@ export default function Performance({perfData, onEditProfile}: {
     <section style={{background:'#121823', border:'1px solid #202837', borderRadius:'17px', padding:'20px'}}>
      <span className="kicker">Pedaling Dynamics</span>
      <h4 style={{margin:'4px 0 12px', fontSize:'18px'}}>7. Cadence</h4>
-     {perfData.cadence.avg_rpm === null ? <MissingData>No rides with cadence recorded.</MissingData> :
+     {perfData.cadence.avg_rpm === null ? <MissingData>No rides with cadence recorded. A cadence sensor or smart trainer records it.</MissingData> :
      <div style={{background:'#171e2c', padding:'14px', borderRadius:'12px', border:'1px solid #252e3e'}}>
       <span style={{color:'#828d9d', fontSize:'12px', display:'block'}}>Avg cadence, {perfData.cadence.rides} rides</span>
       <strong style={{fontSize:'18px', color:'#f5f7fb'}}>{perfData.cadence.avg_rpm} RPM</strong>

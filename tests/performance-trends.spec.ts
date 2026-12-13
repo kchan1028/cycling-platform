@@ -958,7 +958,12 @@ test('opens the 90-day curve from Performance and keeps it off the other presets
  await link.click();
  await expect(page).toHaveURL(/\/performance\/trends\?period=power-90$/);
  await expect(page.getByRole('button', {name: '90-day power curve'})).toHaveAttribute('aria-pressed', 'true');
- await expect(page.getByRole('heading', {name: '90-day power curve'})).toBeVisible();
+ const curveName = page.locator('.recent-power-curve .chart-kind');
+ const curveFinding = page.locator('.recent-power-curve').getByRole('heading', {level: 3});
+ await expect(curveName).toBeVisible();
+ await expect(curveName).toHaveText('90-day power curve');
+ await expect(curveFinding).toBeVisible();
+ await expect(curveFinding).toContainText(/^Your 5 min power /);
 
  await page.reload();
  await expect(page.getByRole('button', {name: '90-day power curve'})).toHaveAttribute('aria-pressed', 'true');
@@ -1054,7 +1059,7 @@ test('shows a 90-day gain only when the recent effort is higher, and chooses a d
 
  await page.getByLabel('Ride type').selectOption('indoor');
  const indoorChart = page.locator('.recent-power-curve');
- await expect(indoorChart.getByText('One period has no saved power efforts. Analyze rides with power to compare both periods.')).toBeVisible();
+ await expect(indoorChart.getByText('One period has no saved power efforts. Ride with a power meter or smart trainer, or import rides from Strava or FIT files, then analyze them to compare both periods.')).toBeVisible();
  await expect(indoorChart.getByRole('slider')).toHaveCount(0);
  await expect(indoorChart.getByText('20 min effort', {exact: true})).toBeVisible();
  await expect(indoorChart.getByText('199.2 W', {exact: true})).toBeVisible();

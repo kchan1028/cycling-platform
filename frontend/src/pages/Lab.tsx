@@ -270,7 +270,7 @@ export default function Lab({perfData}: {perfData: Performance | null}) {
       tagBg: 'rgba(255,107,107,0.15)',
       tagColor: '#ff6b6b',
       content: !perfData ? noData : perfData.hr_vs_power.efficiency_factor === null
-       ? <MissingData>Needs rides with both normalized power and heart rate.</MissingData>
+       ? <MissingData>Needs rides with both normalized power and heart rate: ride with a power meter and a heart-rate strap, then import from Strava or a FIT file.</MissingData>
        : (
        <div>
         <div style={{display:'flex', justifyContent:'space-between', background:'#121823', padding:'10px', borderRadius:'8px', border:'1px solid #202837'}}>

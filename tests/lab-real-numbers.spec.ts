@@ -262,9 +262,9 @@ test('names the missing ride data instead of filling in numbers @smoke', async (
  await expect(page.locator('.missing-data')).toContainText([
   'No power best efforts saved for this period yet.',
   'Add your weight in Profile to see power-to-weight.',
-  'Needs rides with both normalized power and heart rate.',
+  'Needs rides with both normalized power and heart rate: ride with a power meter and a heart-rate strap, then import from Strava or a FIT file.',
   'No rides in the last 90 days have durability data yet. Upload a FIT file or analyze Strava rides in Performance Trends.',
-  'No rides with cadence recorded.',
+  'No rides with cadence recorded. A cadence sensor or smart trainer records it.',
  ]);
  await expect(page.getByRole('heading', {name: 'Peak Performances'})).toHaveCount(0);
  await expect(page.getByText('1.43')).toHaveCount(0);
@@ -281,7 +281,7 @@ test('names the missing ride data instead of filling in numbers @smoke', async (
  await expect(labCard(page, 'Power-duration curve')).toContainText(
   'No power best efforts saved in the last 90 days. Upload a FIT file or analyze Strava rides in Performance Trends.',
  );
- await expect(labCard(page, 'Power/HR relationship')).toContainText('Needs rides with both normalized power and heart rate.');
+ await expect(labCard(page, 'Power/HR relationship')).toContainText('Needs rides with both normalized power and heart rate: ride with a power meter and a heart-rate strap');
  await expect(labCard(page, 'Body composition')).toContainText('Add your weight in Profile to see power-to-weight.');
  await expect(labCard(page, 'Training load').getByText('0', {exact: true})).toHaveCount(3);
  await expect(page.getByText('912W')).toHaveCount(0);

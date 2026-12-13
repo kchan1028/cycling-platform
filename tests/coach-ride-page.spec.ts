@@ -220,8 +220,8 @@ test('points a coach at the athlete profile when power was recorded without zone
  await expect(power.getByRole('listitem').filter({hasText: 'Z2 Endurance'})).toContainText('137–186 W');
  await expect(power.getByRole('link')).toHaveCount(0);
  const highlights = page.getByRole('region', {name: 'Ride highlights'});
- await expect(highlights.getByText('Near all-time best')).toBeVisible();
- await expect(highlights.getByText('1 h power')).toBeVisible();
+ await expect(highlights.getByText('Near all-time best', {exact: true})).toBeVisible();
+ await expect(highlights.getByText('1 h power', {exact: true})).toBeVisible();
  await expect(highlights.getByText('+10.5 W vs. 200 W')).toBeVisible();
  const elapsed = page.getByRole('slider', {name: 'Elapsed time'});
  await expect(elapsed).toHaveAttribute('max', '4000');
@@ -249,8 +249,8 @@ test('shows the athlete’s ride highlights from the coach ride when the timelin
 
  await page.goto(baseURL + '/coaching/11/rides/23');
  const highlights = page.getByRole('region', {name: 'Ride highlights'});
- await expect(highlights.getByText('New all-time best')).toBeVisible();
- await expect(highlights.getByText('5 s power')).toBeVisible();
+ await expect(highlights.getByText('New all-time best', {exact: true})).toBeVisible();
+ await expect(highlights.getByText('5 s power', {exact: true})).toBeVisible();
  await expect(highlights.getByText('+50 W vs. 450 W')).toBeVisible();
  await expect(highlights.getByRole('button', {name: /show.*effort on timeline/i})).toHaveCount(0);
  expect(calls).toContain('GET /api/coach/athletes/11/rides/23/');

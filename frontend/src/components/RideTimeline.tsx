@@ -3,6 +3,10 @@ import type {RideTimelineData, TimelineBucket, TimelineMetric} from '../api/ride
 import {useDistanceUnit} from '../utils/distance';
 import {elapsedTime} from '../utils/rideFormat';
 
+// The sensor that records each trace, named when a ride is missing it.
+const SENSOR: Partial<Record<TimelineMetric, string>> = {
+ power: 'a power meter or smart trainer', heart_rate: 'a heart-rate strap or watch', cadence: 'a cadence sensor',
+};
 const METRICS: {key: TimelineMetric; label: string; color: string}[] = [
  {key: 'power', label: 'Power', color: '#bdabff'},
  {key: 'heart_rate', label: 'Heart rate', color: '#ff9ca6'},
@@ -178,5 +182,7 @@ export default function RideTimeline({data, range, setRange}: {
    <input type="range" aria-label="Elapsed time" min={Math.floor(range.start)} max={Math.ceil(range.end)} value={Math.floor(current)}
     step={1} aria-valuetext={elapsedTime(current)} onChange={event => setCursor(Number(event.target.value))}/>
   </label>
+  {METRICS.filter(metric => SENSOR[metric.key] && !available.includes(metric)).map(metric =>
+   <p key={metric.key} className="ride-chart-missing">No {metric.label.toLowerCase()} in this recording: it needs {SENSOR[metric.key]}.</p>)}
  </div>;
 }
