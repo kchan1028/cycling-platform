@@ -6,6 +6,7 @@ import TrainingCalendar from '../sections/TrainingCalendar';
 import AssignPlanControl from '../components/AssignPlanControl';
 import AthleteProfilePanel from '../components/AthleteProfilePanel';
 import CoachRideFeedback from '../components/CoachRideFeedback';
+import SeasonPlan from '../components/week/SeasonPlan';
 import EventForm from '../components/EventForm';
 import EventDetailModal from '../components/EventDetailModal';
 import {EVENTS_ENABLED} from '../features';
@@ -164,6 +165,7 @@ function AthleteCalendar({athleteId, viewerAthleteId}: {athleteId?: string; view
      />
     </div>
    )}
+   {athlete?.id === Number(athleteId) && <SeasonPlan key={`season-${athlete.id}`} athleteId={athlete.id}/>}
    {athlete?.id === Number(athleteId) && (
     <CoachRideFeedback key={athlete.id} athleteId={athlete.id} athleteName={athlete.label ?? athlete.name} viewerId={viewerAthleteId}/>
    )}

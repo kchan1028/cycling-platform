@@ -196,7 +196,8 @@ def generate(athlete, week_start, prefs=None, review=None, save=True):
     with transaction.atomic():
         # The athlete row stays locked from reading the standing choices to
         # saving the week, so a profile edit can't land between the two.
-        athlete.plan_preferences = Athlete.objects.select_for_update().get(pk=athlete.pk).plan_preferences
+        locked = Athlete.objects.select_for_update().get(pk=athlete.pk)
+        athlete.plan_preferences, athlete.week_targets = locked.plan_preferences, locked.week_targets
         return _generate(athlete, week_start, prefs, review, save)
 
 
@@ -229,6 +230,9 @@ def _generate(athlete, week_start, prefs, review, save):
     # Strength already on the calendar counts toward the weekly strength preference.
     own_strength = sum(1 for w in manual if w.workout_type == 'Strength')
     plan_prefs = {**prefs, 'strength_per_week': max(0, (prefs.get('strength_per_week') or 0) - own_strength)}
+    coach_target = athlete.week_targets.get(week_start.isoformat())
+    if coach_target:
+        plan_prefs['coach_target'] = coach_target   # the coach's target for this week (season plan)
     if existing and existing.sessions.filter(plan__session_type='ftp_test', completed_activity__isnull=False).exists():
         plan_prefs['ftp_test'] = False   # the week's test is ridden: a rebuild doesn't add another
     own_rides = [{'day': w.scheduled_date.weekday(), 'minutes': w.duration_minutes, 'title': w.name,

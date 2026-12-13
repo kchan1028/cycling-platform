@@ -1,4 +1,4 @@
-import type {CanonicalStructure, RideFeedbackNote} from '../types/types';
+import type {CanonicalStructure, RideFeedbackNote, SeasonPlan} from '../types/types';
 import {apiFetch, API_BASE} from './index';
 
 export function getCoachedAthletes() {
@@ -151,6 +151,18 @@ export interface TeamRow {
 // The coach's active athletes side by side over the last `weeks` weeks.
 export function getTeamReport(weeks: number): Promise<{weeks: number; athletes: TeamRow[]}> {
  return apiFetch(`${API_BASE}/coach/team/?weeks=${weeks}`).then(r => r.json());
+}
+
+// An athlete's season plan for their coach.
+export function getCoachSeasonPlan(athleteId: number): Promise<SeasonPlan> {
+ return apiFetch(`${API_BASE}/coach/athletes/${athleteId}/season-plan/`).then(r => r.json());
+}
+
+// Sets a week's target time in the athlete's season plan (hours null clears it).
+export function setCoachWeekTarget(athleteId: number, weekStart: string, hours: number | null): Promise<SeasonPlan> {
+ return apiFetch(`${API_BASE}/coach/athletes/${athleteId}/season-plan/`, {
+  method: 'PATCH', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({week_start: weekStart, hours}),
+ }).then(r => r.json());
 }
 
 // A coach's private profile of one athlete; the athlete never sees it.
