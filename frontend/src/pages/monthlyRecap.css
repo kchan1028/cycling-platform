@@ -16,3 +16,5 @@
 @media (max-width:520px){.recap-stats{grid-template-columns:repeat(2,minmax(0,1fr))}}
 .monthly-recap a{color:#8ecbff;text-underline-offset:3px}
 .recap-pending{color:#ffb84d !important}
+/* Long ride names without spaces (imported titles, emoji runs) wrap instead of widening the page. */
+.monthly-recap{overflow-wrap:anywhere}
