@@ -98,6 +98,54 @@ def ensure_valid_token(athlete):
         return locked.strava_access_token
 
 
+# Strava doesn't sign webhook events, so a delete or a deauthorization is acted on only
+# once Strava itself confirms it with the rider's own grant. Each check answers True
+# (confirmed), False (Strava says otherwise, or there is nothing to check with) or None
+# (Strava couldn't be asked just now, so the event should be delivered again).
+def strava_grant_revoked(athlete):
+    """Whether Strava refuses the rider's grant: a rejected refresh, or 401 on a fresh token."""
+    if not athlete.strava_access_token or athlete.strava_refresh_token == 'mock_refresh_token_xyz789':
+        return False
+    if not getattr(settings, 'STRAVA_CLIENT_ID', '') or not getattr(settings, 'STRAVA_CLIENT_SECRET', ''):
+        return False
+    try:
+        token = ensure_valid_token(athlete)
+    except StravaUnavailable:
+        return None
+    if token is None:
+        return True  # Strava rejected the refresh token.
+    try:
+        response = requests.get('https://www.strava.com/api/v3/athlete',
+                                headers={'Authorization': f'Bearer {token}'}, timeout=10)
+    except requests.RequestException:
+        return None
+    if response.status_code == 401:
+        return True
+    return None if response.status_code == 429 or response.status_code >= 500 else False
+
+
+def strava_activity_gone(athlete, strava_id):
+    """Whether Strava answers 404 for the rider's own activity."""
+    try:
+        strava_id = int(strava_id)
+    except (TypeError, ValueError):
+        return False
+    try:
+        token = ensure_valid_token(athlete)
+    except StravaUnavailable:
+        return None
+    if not token or token == 'mock_access_token_abc123':
+        return False
+    try:
+        response = requests.get(f'https://www.strava.com/api/v3/activities/{strava_id}',
+                                headers={'Authorization': f'Bearer {token}'}, timeout=10)
+    except requests.RequestException:
+        return None
+    if response.status_code == 404:
+        return True
+    return None if response.status_code == 429 or response.status_code >= 500 else False
+
+
 class StravaStreamError(ValueError):
     def __init__(self, message, status_code, *, unavailable=False, denied=False):
         super().__init__(message)

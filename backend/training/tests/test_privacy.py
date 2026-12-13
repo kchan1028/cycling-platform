@@ -2,7 +2,10 @@
 limits, data export and deletion, consent withdrawal, Strava lifecycle events,
 password reset, email verification and token encryption."""
 import re
+from datetime import timedelta
 from unittest.mock import patch
+
+import requests
 
 from django.contrib.auth import get_user_model
 from django.core import mail
@@ -111,15 +114,36 @@ class StravaWebhookTests(TestCase):
     def event(self, **event):
         return self.client.post('/api/strava/webhook/', {'subscription_id': 42, 'owner_id': 77, **event}, content_type='application/json')
 
-    def test_deauthorization_purges_strava_data(self):
+    @patch('training.views.strava_grant_revoked', return_value=True)
+    def test_deauthorization_purges_strava_data(self, revoked):
         self.event(object_type='athlete', aspect_type='update', object_id=77, updates={'authorized': 'false'})
         self.athlete.refresh_from_db()
         self.assertIsNone(self.athlete.strava_access_token)
         self.assertFalse(Activity.objects.exists())
 
-    def test_activity_delete_removes_it(self):
+    @patch('training.views.strava_activity_gone', return_value=True)
+    def test_activity_delete_removes_it(self, gone):
         self.event(object_type='activity', aspect_type='delete', object_id=5)
         self.assertFalse(Activity.objects.exists())
+        gone.assert_called_once()
+
+    # Strava doesn't sign events and athlete ids are public: a forged event must not wipe rides.
+    @patch('training.views.strava_grant_revoked', return_value=False)
+    @patch('training.views.strava_activity_gone', return_value=False)
+    def test_events_strava_does_not_confirm_change_nothing(self, gone, revoked):
+        self.event(object_type='athlete', aspect_type='update', object_id=77, updates={'authorized': 'false'})
+        self.event(object_type='activity', aspect_type='delete', object_id=5)
+        self.athlete.refresh_from_db()
+        self.assertEqual(self.athlete.strava_access_token, 't')
+        self.assertTrue(Activity.objects.filter(strava_id=5).exists())
+        revoked.assert_called_once(); gone.assert_called_once()
+
+    @patch('training.views.strava_activity_gone', return_value=None)
+    def test_an_unconfirmed_delete_asks_strava_to_send_it_again(self, gone):
+        response = self.event(object_type='activity', aspect_type='delete', object_id=5)
+        self.assertEqual(response.status_code, 503)
+        self.assertTrue(Activity.objects.filter(strava_id=5).exists())
+
 
     @patch('training.views.sync_athlete_activities')
     def test_ignores_other_subscriptions_and_debounces_sync(self, sync):
@@ -129,6 +153,39 @@ class StravaWebhookTests(TestCase):
         self.event(object_type='activity', aspect_type='create', object_id=7)
         sync.assert_called_once()
 
+@override_settings(STRAVA_CLIENT_ID='id', STRAVA_CLIENT_SECRET='secret')
+class StravaConfirmationTests(TestCase):
+    def setUp(self):
+        self.athlete = Athlete.objects.create(name='Rider', strava_athlete_id=77, strava_access_token='live',
+                                              strava_refresh_token='refresh',
+                                              strava_token_expires_at=timezone.now() + timedelta(hours=1))
+
+    @patch('training.services.strava.requests.get')
+    def test_a_ride_is_gone_only_on_404(self, get):
+        from training.services.strava import strava_activity_gone
+        for status, gone in ((404, True), (200, False), (401, False), (429, None), (500, None)):
+            get.return_value.status_code = status
+            self.assertEqual(strava_activity_gone(self.athlete, 5), gone, status)
+        self.assertFalse(strava_activity_gone(self.athlete, 'not-an-id'))
+        get.side_effect = requests.ConnectionError()
+        self.assertIsNone(strava_activity_gone(self.athlete, 5))
+
+    @patch('training.services.strava.requests.get')
+    def test_a_grant_is_revoked_only_when_strava_refuses_it(self, get):
+        from training.services.strava import strava_grant_revoked
+        for status, revoked in ((401, True), (200, False), (429, None), (500, None)):
+            get.return_value.status_code = status
+            self.assertEqual(strava_grant_revoked(self.athlete), revoked, status)
+
+    @patch('training.services.strava.requests.post')
+    def test_an_expired_token_counts_as_revoked_only_if_the_refresh_is_rejected(self, post):
+        from training.services.strava import strava_grant_revoked
+        self.athlete.strava_token_expires_at = timezone.now() - timedelta(hours=1)
+        self.athlete.save()
+        post.return_value.status_code = 400
+        self.assertTrue(strava_grant_revoked(self.athlete))
+        post.side_effect = requests.ConnectionError()
+        self.assertIsNone(strava_grant_revoked(self.athlete))
 
 class PasswordResetTests(TestCase):
     def test_reset_flow_and_no_account_enumeration(self):

@@ -51,6 +51,8 @@ from training.services.strava import (
     fetch_history_page,
     save_history_page,
     purge_strava_data,
+    strava_activity_gone,
+    strava_grant_revoked,
     sync_athlete_activities,
 )
 from training.services.training import compute_pmc_for_athlete, recommendation
@@ -691,11 +693,20 @@ def strava_webhook(request):
     aspect_type = event.get('aspect_type')
     updates = event.get('updates') if isinstance(event.get('updates'), dict) else {}
     if object_type == 'athlete' and str(updates.get('authorized')).lower() == 'false':
-        # The athlete revoked access on Strava: the token is already dead.
-        purge_strava_data(athlete)
+        # The athlete revoked access on Strava. Purged only once Strava confirms it, as a
+        # forged event naming a public athlete id must not wipe someone's rides.
+        revoked = strava_grant_revoked(athlete)
+        if revoked is None:
+            return Response({'status': 'retry'}, status=503)  # Strava delivers the event again.
+        if revoked:
+            purge_strava_data(athlete)
     elif object_type == 'activity' and aspect_type == 'delete':
-        athlete.activities.filter(strava_id=event.get('object_id'), source='strava').delete()
-        athlete.activities.filter(strava_id=event.get('object_id')).exclude(source='strava').update(strava_id=None)
+        gone = strava_activity_gone(athlete, event.get('object_id'))
+        if gone is None:
+            return Response({'status': 'retry'}, status=503)
+        if gone:
+            athlete.activities.filter(strava_id=event.get('object_id'), source='strava').delete()
+            athlete.activities.filter(strava_id=event.get('object_id')).exclude(source='strava').update(strava_id=None)
     elif object_type == 'activity' and aspect_type in ('create', 'update') and athlete.has_health_consent:
         # At most one sync per athlete per minute, however many events arrive.
         if cache.add(f'strava-webhook-sync:{athlete.pk}', 1, WEBHOOK_SYNC_COOLDOWN_SECONDS):
