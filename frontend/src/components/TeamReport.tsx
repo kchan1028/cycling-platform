@@ -22,6 +22,7 @@ export default function TeamReport({reloadKey}: {reloadKey: string}) {
  useEffect(() => {
   let current = true;
   setError('');
+  setRows(null);   // never show another window's numbers under this window's label
   getTeamReport(weeks)
    .then(data => { if (current) setRows(data.athletes); })
    .catch(err => { if (current) { setRows(null); setError(err.message); } });
