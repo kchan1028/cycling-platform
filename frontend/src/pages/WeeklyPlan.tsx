@@ -277,7 +277,9 @@ export default function WeeklyPlan() {
    )}
    {week && (
     <>
-     <FtpFromTest key={data.week_start} data={data} onSaved={applyWeek}/>
+     {/* One change at a time: no FTP save while the week is being rebuilt (or its form is open), and the
+         page is busy (Rebuild off) while the FTP saves, so a rebuild always starts from the saved FTP. */}
+     <FtpFromTest key={data.week_start} data={data} disabled={busy || asking} onBusy={setBusy} onSaved={applyWeek}/>
      <Summary week={week}/>
      <Suggestions start={data.week_start} suggestions={data.suggestions || []}
       onChange={r => setData(current => current && current.week_start === r.week_start ? r : current)}/>
