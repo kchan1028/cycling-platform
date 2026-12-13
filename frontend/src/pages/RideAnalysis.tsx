@@ -14,6 +14,7 @@ import RideComparisonPanel from '../components/RideComparison';
 import RideHighlights from '../components/RideHighlights';
 import RideTimeInZones from '../components/RideTimeInZones';
 import SessionFeel from '../components/SessionFeel';
+import RideConversation from '../components/RideConversation';
 import '../components/rideDetails.css';
 import './rideAnalysis.css';
 import AnalysisLineChart from '../components/AnalysisLineChart';
@@ -199,10 +200,7 @@ function RideAnalysisPage({rideId, athleteId, back}: {rideId: string; athleteId?
 
    <SessionFeel rideId={rideId} rpe={ride.rpe} comment={ride.rider_comment} coachView={coachView}/>
 
-   {!!ride.coach_feedback?.length && <section className="ride-analysis-panel" aria-labelledby="ride-page-feedback">
-    <h2 id="ride-page-feedback">Coach feedback</h2>
-    {ride.coach_feedback.map(note => <blockquote key={note.id}>{note.body}<footer>{note.coach_name}</footer></blockquote>)}
-   </section>}
+   <RideConversation rideId={rideId} notes={ride.coach_feedback ?? []} coachView={coachView} replyCoachIds={ride.reply_coach_ids}/>
   </>}
  </div>;
 }

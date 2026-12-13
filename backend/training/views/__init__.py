@@ -14,7 +14,7 @@ from rest_framework.response import Response
 from rest_framework.viewsets import ModelViewSet, ReadOnlyModelViewSet
 
 from training.auth import current_athlete
-from training.models import Activity, Athlete, DailyState, Workout
+from training.models import Activity, Athlete, CoachAthlete, DailyState, RideFeedback, Workout
 from training.serializers import (
     ActivitySerializer,
     AthleteSerializer,
@@ -241,6 +241,39 @@ class ActivityViewSet(ReadOnlyModelViewSet):
         ride.rider_comment = feel.validated_data['comment']
         ride.save(update_fields=['rpe', 'rider_comment'])
         return Response({'rpe': ride.rpe, 'rider_comment': ride.rider_comment})
+
+    @action(detail=True, methods=['post'], url_path='replies')
+    def replies(self, request, pk=None):
+        """The athlete replies in one active coach's thread on this ride."""
+        from training.views.coach import _feedback_body, feedback_json
+        coach_id = request.data.get('coach_id') if isinstance(request.data, dict) else None
+        if type(coach_id) is not int:
+            return Response({'detail': 'Say which coach the reply is for.'}, status=400)
+        body, error = _feedback_body(request)
+        if error:
+            return error
+        athlete = current_athlete(request)
+        with transaction.atomic():
+            # Link first, then ride, as coach feedback does: locked, so revoking the coach
+            # can't land between this check and the reply.
+            link = CoachAthlete.objects.select_for_update().filter(coach_id=coach_id, athlete=athlete, status='active') \
+                .select_related('coach').first()
+            if not link:
+                return Response({'detail': 'You can reply only to a coach you have now.'}, status=404)
+            ride = self.get_queryset().select_for_update().filter(pk=pk, sport_type__in=RIDE_SPORTS).first()
+            if not ride:
+                raise NotFound('Ride not found.')
+            note = RideFeedback.objects.create(activity=ride, coach=link.coach, from_rider=True, body=body)
+        return Response(feedback_json(note), status=201)
+
+    @action(detail=True, methods=['delete'], url_path=r'replies/(?P<reply_id>[0-9]+)')
+    def reply_detail(self, request, pk=None, reply_id=None):
+        """The athlete deletes one of their own replies (never a coach's note)."""
+        deleted, _ = RideFeedback.objects.filter(pk=reply_id, activity_id=pk, from_rider=True,
+                                                 activity__athlete__user=request.user).delete()
+        if not deleted:
+            raise NotFound('Reply not found.')
+        return Response(status=204)
 
     @action(detail=True, methods=['put'], url_path='workout-match')
     @transaction.atomic
