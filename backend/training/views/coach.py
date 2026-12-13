@@ -106,7 +106,8 @@ def coach_roster(request):
         # another week: they count as changed here, not toward adherence.
         published_here = Q(assigned_by=coach, published_date__gte=start.isoformat(), published_date__lte=end.isoformat())
         workouts = athlete.workouts.alias(published_date=Cast(KeyTextTransform('date', 'assigned_snapshot'), CharField())) \
-            .filter(Q(scheduled_date__range=(start, end)) | published_here).select_related('completed_activity') \
+            .filter(Q(scheduled_date__range=(start, end)) | published_here).filter(visible_to(coach)) \
+            .select_related('completed_activity') \
             .order_by('scheduled_date', 'id')
         for w in workouts:
             changes = athlete_changes(w) if w.assigned_by_id == coach.id else []
@@ -175,6 +176,17 @@ def athlete_labels(coach):
         if all(count == 1 for count in alike.values()):
             return labels
         labels = {athlete_id: label if alike[key(label)] == 1 else f'{label} #{athlete_id}' for athlete_id, label in labels.items()}
+
+
+def visible_to(coach):
+    """Another coach's unpublished drafts are theirs alone: not shown, not touched. Drafts
+    from before assigned_by existed have no owner, so any of the athlete's coaches sees them."""
+    return Q(is_draft=False) | Q(assigned_by=coach) | Q(assigned_by__isnull=True)
+
+
+def own_drafts(coach):
+    """The drafts this coach may publish or remove: exactly the drafts they can see."""
+    return Q(is_draft=True) & visible_to(coach)
 
 
 def _coached_athlete_or_none(coach, athlete_id):
@@ -282,7 +294,7 @@ def coached_athlete_workouts(request, athlete_id):
     if not athlete:
         return Response({'detail': 'You do not coach this athlete.'}, status=404)
 
-    workouts = athlete.workouts.order_by('scheduled_date')
+    workouts = athlete.workouts.filter(visible_to(coach)).order_by('scheduled_date')
     return Response({
         'athlete': {**AthleteSerializer(athlete).data, 'label': athlete_labels(coach).get(athlete.id, athlete.name)},
         'workouts': WorkoutSerializer(workouts, many=True).data,
@@ -402,7 +414,7 @@ def publish_draft_workouts(request, athlete_id):
     # workout as the baseline.
     draft_ids = []
     with transaction.atomic():
-        for workout in Workout.objects.select_for_update().filter(athlete=athlete, is_draft=True):
+        for workout in Workout.objects.select_for_update().filter(own_drafts(coach), athlete=athlete):
             workout.assigned_snapshot = _snapshot(workout)
             workout.is_draft = False
             # Drafts from before assigned_by existed: the publishing coach owns them.
@@ -425,7 +437,7 @@ def delete_coach_draft_workout(request, athlete_id, workout_id):
     if not athlete:
         return Response({'detail': 'You do not coach this athlete.'}, status=404)
 
-    deleted, _ = Workout.objects.filter(id=workout_id, athlete=athlete, is_draft=True).delete()
+    deleted, _ = Workout.objects.filter(own_drafts(coach), id=workout_id, athlete=athlete).delete()
     if not deleted:
         return Response({'detail': 'Draft workout not found. Published workouts cannot be removed this way.'}, status=404)
     return Response(status=204)

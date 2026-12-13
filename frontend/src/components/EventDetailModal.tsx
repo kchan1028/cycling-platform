@@ -13,9 +13,11 @@ const EVENT_TYPE_LABEL: Record<string, string> = {race: 'Bike Race', run: 'Runni
 // didn't create it, editable/deletable in place for whoever did (an
 // athlete/coach's own event, or a coach's own assigned one). Announcements
 // additionally show who's joined and let the viewer join/leave.
-export default function EventDetailModal({event, canEdit, onClose, onSave, onDelete, saving, onJoin, onLeave, joining}: {
+export default function EventDetailModal({event, canEdit, canDelete = canEdit, onClose, onSave, onDelete, saving, onJoin, onLeave, joining}: {
  event: CalendarEvent;
  canEdit: boolean;
+ // A coach's event on the athlete's own calendar can be removed but not edited.
+ canDelete?: boolean;
  onClose: () => void;
  onSave: (input: Partial<NewEventInput>) => void;
  onDelete: () => void;
@@ -99,18 +101,18 @@ export default function EventDetailModal({event, canEdit, onClose, onSave, onDel
      </div>
     )}
 
-    {canEdit && !editing && (
+    {canDelete && !editing && (
      <div style={{display:'flex', justifyContent:'space-between', alignItems:'center', marginTop:'20px', paddingTop:'16px', borderTop:'1px solid #252e3e'}}>
       <button
        onClick={onDelete}
        style={{background:'transparent', border:'1px solid #252e3e', color:'#ff7070', padding:'8px 14px', borderRadius:'10px', fontSize:'13px', cursor:'pointer', display:'flex', alignItems:'center', gap:'6px'}}>
        <Trash2 size={14}/> Delete
       </button>
-      <button
+      {canEdit && <button
        onClick={() => setEditing(true)}
        style={{background:'#171e2c', border:'1px solid #252e3e', color:'#8ecbff', padding:'8px 14px', borderRadius:'10px', fontSize:'13px', cursor:'pointer', display:'flex', alignItems:'center', gap:'6px'}}>
        <Pencil size={14}/> Edit
-      </button>
+      </button>}
      </div>
     )}
    </div>

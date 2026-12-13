@@ -72,6 +72,24 @@ class CoachRosterTests(TestCase):
         sessions = {s['id']: s for s in self.roster()['athletes'][0]['sessions']}
         self.assertEqual((sessions[w.id]['changes'], sessions[own.id]['from_coach']), ([], False))
 
+    def test_another_coachs_drafts_are_not_shown_published_or_removed(self):
+        other = Athlete.objects.create(user=get_user_model().objects.create_user('coach-b', password='pw-12345678'),
+                                       name='Coach B', role='coach')
+        CoachAthlete.objects.create(coach=other, athlete=self.ath, status='active')
+        theirs = self.workout(5, name='B draft', is_draft=True, assigned_by=other)
+        mine = self.workout(4, name='A draft', is_draft=True, assigned_by=self.coach)
+        # A draft from before assigned_by existed: every coach sees it, so publishing may include it.
+        legacy = self.workout(3, name='Old draft', is_draft=True)
+        sessions = {s['id'] for s in self.roster()['athletes'][0]['sessions']}
+        self.assertEqual((mine.id in sessions, theirs.id in sessions), (True, False))
+        listed = {w['id'] for w in self.client.get(f'/api/coach/athletes/{self.ath.id}/workouts/').json()['workouts']}
+        self.assertEqual((mine.id in listed, legacy.id in listed, theirs.id in listed), (True, True, False))
+        self.assertEqual(self.client.delete(f'/api/coach/athletes/{self.ath.id}/workouts/{theirs.id}/').status_code, 404)
+        published = self.client.post(f'/api/coach/athletes/{self.ath.id}/publish-drafts/').json()
+        self.assertEqual([w['id'] for w in published], [legacy.id, mine.id])
+        theirs.refresh_from_db()
+        self.assertEqual((theirs.is_draft, theirs.assigned_by_id), (True, other.id))
+
     def test_drafts_are_counted_as_drafts(self):
         self.workout(5, is_draft=True, assigned_by=self.coach)
         self.assertEqual(self.roster()['athletes'][0]['totals']['drafts'], 1)

@@ -60,21 +60,31 @@ def event_detail(request, event_id):
     athlete = current_athlete(request)
     if not athlete:
         return Response({'detail': 'No athlete profile found.'}, status=400)
-    event = Event.objects.filter(id=event_id, created_by=athlete).first()
-    if not event:
-        return Response({'detail': 'Event not found, or you did not create it.'}, status=404)
-
-    if request.method == 'DELETE':
-        event.delete()
-        return Response(status=204)
-
-    serializer = EventInputSerializer(data=request.data, partial=True)
-    serializer.is_valid(raise_exception=True)
     with transaction.atomic():
-        # Locked from read to save: two edits to the dates can't each pass against the old range.
-        event = Event.objects.select_for_update().filter(pk=event.pk).first()
-        if event is None:
+        # The event is locked from read to save: two edits to the dates can't each pass against the old range.
+        event = Event.objects.select_for_update().filter(id=event_id).first()
+        mine = event is not None and event.created_by_id == athlete.pk
+        # A coach manages an event on an athlete's calendar only while they still coach them. The link
+        # row is locked with it, so removing the coach waits for this request or has already won.
+        if mine and event.visibility == 'assigned' and event.athlete_id != athlete.pk:
+            mine = CoachAthlete.objects.select_for_update().filter(
+                coach=athlete, athlete_id=event.athlete_id, status='active').first() is not None
+        if not mine:
+            # The athlete may remove a coach's event from their own calendar, but not rewrite it.
+            theirs = event is not None and event.visibility == 'assigned' and event.athlete_id == athlete.pk
+            if theirs and request.method == 'DELETE':
+                event.delete()
+                return Response(status=204)
+            if theirs:
+                return Response({'detail': 'Your coach added this event. You can remove it, but not edit it.'}, status=403)
             return Response({'detail': 'Event not found, or you did not create it.'}, status=404)
+
+        if request.method == 'DELETE':
+            event.delete()
+            return Response(status=204)
+        # Validated only once the caller may edit, so a bad body never hides a 403 or 404.
+        serializer = EventInputSerializer(data=request.data, partial=True)
+        serializer.is_valid(raise_exception=True)
         error = apply_event_input(event, serializer.validated_data, ranked=event.visibility != 'announcement')
         if error:
             return Response({'detail': error}, status=400)
