@@ -40,6 +40,7 @@ from training.views.coach_plans import apply_plan_assignment, preview_plan_assig
 from training.views.coach_rides import coached_ride, coached_ride_timeline
 from training.views.coach import (
     coach_roster,
+    coach_team,
     coached_athlete_rides,
     add_ride_feedback,
     ride_feedback_detail,
@@ -123,6 +124,7 @@ urlpatterns=[
     path('wahoo/disconnect/',wahoo_disconnect),
     path('coach/athletes/',coached_athletes),
     path('coach/roster/',coach_roster),
+    path('coach/team/',coach_team),
     path('coach/plan-assignments/preview/',preview_plan_assignment),
     path('coach/plan-assignments/',apply_plan_assignment),
     path('coach/athletes/<int:athlete_id>/rides/',coached_athlete_rides),
