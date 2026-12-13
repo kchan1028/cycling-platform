@@ -20,5 +20,7 @@ def delete_workout(workout):
         # Queued with the delete, so the Wahoo ids can't be lost.
         on_wahoo = wahoo.queue_removal(locked.athlete, locked.wahoo_plan_id, locked.wahoo_workout_id)
         garmin_sync = garmin.delete_workout(locked)
-    wahoo_sync = wahoo.flush_removals(locked.athlete, only=on_wahoo) if on_wahoo else 'unchanged'
+    # The rider deleted it: a rejected grant disconnects Wahoo, as any other action they take would.
+    wahoo_sync = (wahoo.flush_removals(locked.athlete, only=on_wahoo, disconnect_if_refused=True)
+                  if on_wahoo else 'unchanged')
     return garmin_sync, wahoo_sync

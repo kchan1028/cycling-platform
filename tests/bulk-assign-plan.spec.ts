@@ -294,7 +294,7 @@ test('previews what a plan adds and replaces, then publishes it to those athlete
    group_key: 'base', week_start: WEEK, athlete_ids: [11, 12], preview_token: 'tok-1', replace_edited_ids: [44],
   }]);
   releasePublish();
-  await expect(page.getByText('Published Base block to 2 athletes, starting Dec 7. 2 replaced sessions are still on Wahoo; we’ll keep trying to remove them when the athlete next opens the app.')).toBeVisible();
+  await expect(page.getByText('Published Base block to 2 athletes, starting Dec 7. 2 replaced sessions are still on Wahoo; we’ll keep trying to remove them. If Wahoo keeps refusing, the athlete can delete them in the Wahoo app.')).toBeVisible();
  } finally {
   releasePublish();
   state.holdPublish = null;
@@ -479,7 +479,7 @@ test('names the athlete and a session left on Wahoo', async ({page}) => {
  await expect.poll(() => state.rosterUrls.length).toBe(2);
  await preview.getByRole('button', {name: 'Publish to 1 athlete'}).click();
 
- await expect(page.getByText('Published Base block to Ann, starting Dec 7. 1 replaced session is still on Wahoo; we’ll keep trying to remove it when the athlete next opens the app.')).toBeVisible();
+ await expect(page.getByText('Published Base block to Ann, starting Dec 7. 1 replaced session is still on Wahoo; we’ll keep trying to remove it. If Wahoo keeps refusing, the athlete can delete it in the Wahoo app.')).toBeVisible();
  await expect(preview).toHaveCount(0);
  await expect(section.getByRole('checkbox', {name: 'Ann'})).not.toBeChecked();
  await expect(section.getByRole('checkbox', {name: 'Bo'})).not.toBeChecked();

@@ -202,14 +202,49 @@ class WahooTests(TestCase):
             self.assertEqual(wahoo.flush_removals(self.athlete), 'removed')
         self.assertEqual([c[:2] for c in self.calls], [('DELETE', '/v1/plans/31')])
 
-    def test_a_rejected_grant_disconnects_and_keeps_the_removal_for_that_account(self):
+    def test_a_background_retry_never_disconnects_or_touches_imported_rides(self):
+        from training.models import Activity
         self.connect_athlete()
+        Activity.objects.create(athlete=self.athlete, source='wahoo', started_at=timezone.now(), duration_seconds=600)
         PendingWahooDeletion.objects.create(athlete=self.athlete, wahoo_user_id='w-1', wahoo_workout_id='41')
         with self.failing_wahoo(status=401):
-            self.assertEqual(wahoo.flush_removals(self.athlete), 'disconnected')
+            status = self.client.get('/api/wahoo/status/').json()
+        self.assertEqual((status['connected'], status['pending_removals']), (True, 1))
+        self.assertTrue(Activity.objects.filter(athlete=self.athlete, source='wahoo').exists())
+        # A refused token refresh during a retry doesn't disconnect either.
+        Athlete.objects.filter(pk=self.athlete.pk).update(wahoo_token_expires_at=timezone.now())
+        with patch('training.services.wahoo.requests.post', return_value=reply(401)), self.failing_wahoo(status=401):
+            self.assertEqual(wahoo.flush_removals(self.athlete), 'failed')
+        self.athlete.refresh_from_db()
+        self.assertTrue(wahoo.is_connected(self.athlete))
+
+    def test_a_rejected_grant_on_the_riders_own_delete_disconnects_and_keeps_the_removal(self):
+        self.connect_athlete()
+        Workout.objects.filter(pk=self.workout.pk).update(wahoo_workout_id='41')
+        with self.failing_wahoo(status=401):
+            self.assertEqual(self.client.delete(f'/api/workouts/{self.workout.id}/').json()['wahoo_sync'], 'disconnected')
         self.athlete.refresh_from_db()
         self.assertFalse(wahoo.is_connected(self.athlete))
         self.assertTrue(PendingWahooDeletion.objects.filter(wahoo_user_id='w-1').exists())
+
+    def test_no_call_starts_after_the_budget(self):
+        self.connect_athlete()
+        for n in range(3):
+            PendingWahooDeletion.objects.create(athlete=self.athlete, wahoo_user_id='w-1', wahoo_workout_id=str(n),
+                                                wahoo_plan_id=f'p{n}')
+        clock = [timezone.now()]
+
+        def slow(method, url, **kwargs):
+            self.calls.append((method, url.replace(wahoo.API_BASE, ''), kwargs.get('timeout')))
+            clock[0] += timedelta(seconds=3)
+            return reply(204)
+        with patch('training.services.wahoo.requests.request', side_effect=slow), \
+             patch('training.services.wahoo.timezone.now', side_effect=lambda: clock[0]):
+            self.assertEqual(wahoo.flush_removals(self.athlete), 'failed')
+        self.assertEqual(len(self.calls), 2)
+        self.assertEqual({call[2] for call in self.calls}, {wahoo.REMOVAL_TIMEOUT})
+        # The first entry's two deletes take 6 s, past the 5 s budget, so the other two wait for the next try.
+        self.assertEqual(PendingWahooDeletion.objects.count(), 2)
 
     def test_only_the_connected_account_removals_are_tried(self):
         self.connect_athlete()
