@@ -218,3 +218,25 @@ test('a plan week outside the chart highlights no other week', async ({page}) =>
  await expect(page.getByLabel(/^This week:/)).toHaveCount(0);
  await expect(page.locator('.intensity-current')).toHaveCount(0);
 });
+
+test('an earlier plan week is labelled under its own bar', async ({page}) => {
+ const earlier = {...trainingWeek, week_start: '2026-12-07', week: {...trainingWeek.week, week_start: '2026-12-07', week_end: '2026-12-13'}};
+ await stub(page, {status: 200, body: intensity}, earlier);
+ await page.goto(baseURL + '/plan');
+ const chart = page.locator('.wk-side');
+ const label = chart.locator('.intensity-current');
+ await expect(label).toHaveText('Dec 7');
+ const box = await label.boundingBox(), slot = await chart.locator('.intensity-week').nth(10).locator('.intensity-hit').boundingBox();
+ const middle = box!.x + box!.width / 2;
+ expect(middle).toBeGreaterThan(slot!.x);
+ expect(middle).toBeLessThan(slot!.x + slot!.width);
+});
+
+test('a focused week is outlined for keyboard users', async ({page}) => {
+ await stub(page, {status: 200, body: intensity});
+ await page.goto(baseURL + '/performance/trends');
+ await page.locator('.intensity-week').first().waitFor();
+ await page.keyboard.press('Tab');
+ await page.locator('.intensity-week').first().focus();
+ await expect(page.locator('.intensity-week').first().locator('.intensity-hit')).toHaveCSS('stroke', 'rgb(142, 203, 255)');
+});

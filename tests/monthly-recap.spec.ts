@@ -220,3 +220,22 @@ test('rides not yet analysed for power keep bests out of the shared text', async
  await expect(bests.getByRole('link', {name: 'Open Performance Trends'})).toHaveAttribute('href', '/performance/trends');
  await expect(page.locator('.recap-text')).not.toContainText('New power bests');
 });
+
+test('a long unbroken ride name wraps on a 320 px phone', async ({page}) => {
+ await page.setViewportSize({width: 320, height: 780});
+ const name = `${'A'.repeat(80)} 🚴‍♀️🔥`;
+ await stub(page, {'2026-11': {...november, biggest_ride: {...november.biggest_ride, name}}});
+ await page.goto(baseURL + '/performance/recap?month=2026-11');
+ await expect(page.getByRole('link', {name})).toBeVisible();
+ expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(320);
+});
+
+test('a month the recap refuses offers a way back to this month', async ({page}) => {
+ await stub(page, {current: december});
+ await page.route('http://localhost:8000/api/performance/monthly-recap/?month=nonsense', route =>
+  route.fulfill({status: 400, contentType: 'application/json', body: JSON.stringify({detail: 'Choose a month as YYYY-MM.'})}));
+ await page.goto(baseURL + '/performance/recap?month=nonsense');
+ await expect(page.getByRole('alert')).toHaveText('Choose a month as YYYY-MM.');
+ await page.getByRole('link', {name: 'Go to this month'}).click();
+ await expect(page.getByRole('heading', {level: 1})).toHaveText('7 h on the bike in December so far');
+});
