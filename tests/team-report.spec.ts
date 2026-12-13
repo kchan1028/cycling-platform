@@ -201,6 +201,9 @@ test('shows plan completion, training numbers and the next A race, and withholds
 test('changing the window drops the previous numbers and asks for that window @smoke', async ({page}) => {
  let release!: () => void;
  const gate = new Promise<void>(resolve => { release = () => resolve(); });
+ // Settles when the stub answers the old window, whether or not the page still listens for it.
+ let answered!: () => void;
+ const served = new Promise<void>(resolve => { answered = () => resolve(); });
  let oneWeekStarted = false;
  const teamWeeks: string[] = [];
  await openCoaching(page, {
@@ -210,6 +213,7 @@ test('changing the window drops the previous numbers and asks for that window @s
    if (weeks === '1') {
     oneWeekStarted = true;
     await gate;
+    answered();
     return {status: 200, body: {weeks: 1, athletes: [{...ada, athlete: {id: 11, name: 'Nia', label: 'Nia'}, performance: {...ada.performance, hours: 9}}]}};
    }
    return {status: 200, body: {weeks: 4, athletes: [ada]}};
@@ -235,11 +239,15 @@ test('changing the window drops the previous numbers and asks for that window @s
 test('a late answer for a window already left does not replace the current one', async ({page}) => {
  let release!: () => void;
  const gate = new Promise<void>(resolve => { release = () => resolve(); });
+ // Settles when the stub answers the old window, whether or not the page still listens for it.
+ let answered!: () => void;
+ const served = new Promise<void>(resolve => { answered = () => resolve(); });
  await openCoaching(page, {
   people: [person(11, 'Ada')],
   team: async weeks => {
    if (weeks === '1') {
     await gate;
+    answered();
     return {status: 200, body: {weeks: 1, athletes: [{...ada, performance: {...ada.performance, hours: 9}}]}};
    }
    if (weeks === '8') return {status: 200, body: {weeks: 8, athletes: [row(21, 'Cy', {compliance: {completed: 1, planned: 1}, performance: {hours: 8, fitness: 40, fatigue: 30, form: 10, best_20min_watts: 200, best_20min_wkg: 3}})]}};
@@ -256,9 +264,8 @@ test('a late answer for a window already left does not replace the current one',
  await expect(team.getByRole('rowheader', {name: 'Cy'})).toBeVisible();
  await expect(team.getByRole('cell', {name: '8 h'})).toBeVisible();
 
- const late = page.waitForResponse(response => response.url().includes('/coach/team/?weeks=1'));
  release();
- await (await late).finished();
+ await served;
  await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(() => setTimeout(resolve, 100)))));
  await expect(team.getByRole('table', {name: /last 8 weeks/})).toBeVisible();
  await expect(team.getByRole('rowheader', {name: 'Cy'})).toBeVisible();
