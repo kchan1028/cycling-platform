@@ -121,6 +121,10 @@ def race_result(request, event_id):
             return Response({'detail': 'A result can be recorded once the race has started.'}, status=400)
         if not isinstance(request.data, dict):
             return Response({'detail': 'Send the result as an object.'}, status=400)
+        unknown = sorted(set(request.data) - set(RaceResultInput().fields))
+        if unknown:
+            # A mistyped field must not pass as an empty result and clear the saved one.
+            return Response({'detail': f"Unknown field: {', '.join(unknown)}."}, status=400)
         data = RaceResultInput(data=request.data)
         data.is_valid(raise_exception=True)
         event.result_position = data.validated_data['position']

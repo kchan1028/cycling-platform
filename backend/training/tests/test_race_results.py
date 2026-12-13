@@ -62,7 +62,7 @@ class RaceResultTests(TestCase):
         self.assertEqual(self.put().json()['result'], {'position': None, 'field_size': None, 'note': ''})   # cleared
 
     def test_bad_results_and_future_races_are_refused(self):
-        for body in ({'position': 0}, {'position': 5, 'field_size': 4}, {'note': 'x' * 301}):
+        for body in ({'position': 0}, {'position': 5, 'field_size': 4}, {'note': 'x' * 301}, {'fieldSize': 40}):
             self.assertEqual(self.put(**body).status_code, 400, body)
         self.assertEqual(self.client.put(self.url(), [], content_type='application/json').status_code, 400)
         later = Event.objects.create(created_by=self.rider, athlete=self.rider, title='Nationals', event_type='race',
