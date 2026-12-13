@@ -27,11 +27,11 @@ def strength_load(minutes, intensity=None):
 def strength_days(athlete, first, until, zone):
     """(day, load) for each recorded strength session from `first` up to `until`."""
     rows = athlete.activities.filter(sport_type__in=STRENGTH_SPORTS, started_at__gte=first, started_at__lt=until)
-    for started, seconds, rpe, hr, power in rows.values_list(
-            'started_at', 'duration_seconds', 'rpe', 'avg_hr', 'avg_power').iterator():
+    for started, seconds, rpe, hr, power, normalized in rows.values_list(
+            'started_at', 'duration_seconds', 'rpe', 'avg_hr', 'avg_power', 'normalized_power').iterator():
         if positive(seconds):
             # The rider's RPE sets the effort only for a session recorded without sensors.
-            rated = positive(rpe) and not positive(hr) and not positive(power)
+            rated = positive(rpe) and not any(positive(value) for value in (hr, power, normalized))
             yield started.astimezone(zone).date(), strength_load(seconds / 60, rpe / 10 if rated else None)
 
 

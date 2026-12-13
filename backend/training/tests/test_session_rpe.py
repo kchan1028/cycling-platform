@@ -59,9 +59,12 @@ class SessionFeelTests(TestCase):
         self.assertEqual(athlete_row()['other_rated'], [{'id': gym.id, 'date': monday.isoformat(), 'name': 'Gym',
                                                          'sport_type': 'WeightTraining', 'ride_id': None,
                                                          'feel': {'rpe': 6, 'comment': ''}}])
+        # Linked to a session in another week, it isn't listed as unplanned here.
+        Workout.objects.create(athlete=self.rider, name='Gym', workout_type='Strength', status='completed',
+                               scheduled_date=monday + timedelta(days=7), completed_activity=gym)
+        self.assertEqual(athlete_row()['other_rated'], [])
         Athlete.objects.filter(pk=self.rider.pk).update(health_data_consent_at=None)
         self.assertIsNone(session()['feel'])
-        self.assertEqual(athlete_row()['other_rated'], [])
 
 
 class RpeLoadTests(TestCase):
@@ -82,6 +85,9 @@ class RpeLoadTests(TestCase):
                                 started_at=start, rpe=8)
         [(_, load)] = strength_days(athlete, start - timedelta(days=1), start + timedelta(days=1), utc.utc)
         self.assertEqual(load, rpe_load(60, 8))
-        Activity.objects.filter(athlete=athlete).update(avg_hr=120)   # recorded with a strap: RPE doesn't override
+        Activity.objects.filter(athlete=athlete).update(normalized_power=150)   # recorded with power: RPE doesn't override
+        [(_, load)] = strength_days(athlete, start - timedelta(days=1), start + timedelta(days=1), utc.utc)
+        self.assertNotEqual(load, rpe_load(60, 8))
+        Activity.objects.filter(athlete=athlete).update(normalized_power=None, avg_hr=120)   # or with a strap
         [(_, load)] = strength_days(athlete, start - timedelta(days=1), start + timedelta(days=1), utc.utc)
         self.assertNotEqual(load, rpe_load(60, 8))

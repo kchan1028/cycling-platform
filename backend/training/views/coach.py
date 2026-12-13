@@ -125,7 +125,7 @@ def coach_roster(request):
         count = lambda status: sum(1 for s in sessions if s['status'] == status)
         roster.append({'athlete': {'id': athlete.id, 'name': athlete.name, 'label': labels.get(athlete.id, athlete.name)},
                        'sessions': sessions,
-                       'other_rated': _other_rated(athlete, start, end, workouts) if athlete.has_health_consent else [],
+                       'other_rated': _other_rated(athlete, start, end) if athlete.has_health_consent else [],
                        # Sustained changes in the athlete's daily check-ins (health data: only with their consent).
                        'check_in_flags': check_in_flags(athlete, athlete_today(athlete)) if athlete.has_health_consent else [],
                        'totals': {'completed': count('completed'), 'missed': count('missed'), 'planned': count('planned'),
@@ -155,14 +155,15 @@ def coach_team(request):
 
 
 
-def _other_rated(athlete, start, end, workouts):
+def _other_rated(athlete, start, end):
     """Sessions this week the athlete rated that aren't linked to a planned one,
     so a rating on an unplanned ride or gym session still reaches the coach."""
     zone = rider_zone(athlete)
-    linked = {w.completed_activity_id for w in workouts if w.completed_activity_id}
+    # Linked to any planned session, in this week or another, it shows there instead.
     rated = athlete.activities.filter(
         started_at__gte=datetime.combine(start, time.min, zone), started_at__lt=datetime.combine(end + timedelta(days=1), time.min, zone),
-    ).exclude(pk__in=linked).filter(Q(rpe__isnull=False) | ~Q(rider_comment='')).order_by('started_at', 'id')
+        planned_workouts__isnull=True,
+    ).filter(Q(rpe__isnull=False) | ~Q(rider_comment='')).order_by('started_at', 'id')
     return [{'id': a.id, 'date': a.started_at.astimezone(zone).date().isoformat(), 'name': a.name, 'sport_type': a.sport_type,
              'ride_id': a.id if a.sport_type in RIDE_PAGE_SPORTS else None, 'feel': _feel(a)} for a in rated]
 
