@@ -59,12 +59,16 @@ CAMP_KINDS = {'heat_camp': 'heat', 'altitude_camp': 'altitude'}
 def camp_days_between(athlete, start, end):
     """{date: {'kind': 'heat' | 'altitude', 'day': n}} for every day of a heat or
     altitude camp on the rider's own calendar between the two dates (inclusive);
-    n counts from 0 on the camp's first day, even when that is before `start`."""
+    n counts from 0 on the camp's first day, even when that is before `start`;
+    where camps overlap, the one that started most recently counts."""
     days = {}
     camps = Event.objects.filter(athlete=athlete, event_type__in=CAMP_KINDS)
     for camp in camps.filter(_on_or_after(start), event_date__lte=end).order_by('event_date', 'id'):
         day = max(camp.event_date, start)
         while day <= min(camp.end_date or camp.event_date, end):
-            days.setdefault(day, {'kind': CAMP_KINDS[camp.event_type], 'day': (day - camp.event_date).days})
+            entry = {'kind': CAMP_KINDS[camp.event_type], 'day': (day - camp.event_date).days}
+            # Where camps overlap, the newer camp counts: its first days stay easy.
+            if day not in days or entry['day'] < days[day]['day']:
+                days[day] = entry
             day += timedelta(days=1)
     return days

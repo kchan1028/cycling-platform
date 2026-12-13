@@ -465,7 +465,17 @@ def coach_notes(plan_sessions, state, objective, label, ctx):
 
 # ----------------------------------------------------------------- plan
 
+def camp_guidance(guidance, note):
+    """Guidance for a ride in heat or at altitude: by feel only, with the camp note
+    (heart rate and power targets would mislead there)."""
+    rest = {key: value for key, value in guidance.items() if key not in ('hr', 'power')}
+    return {**rest, 'primary': 'RPE (no device target)', 'camp': note}
+
+
 def make_session(day, role, session_type, params, ctx, state, prefs, plan_total, strength_index=0, strength_count=0):
+    camp = (state.facts.get('camp_days') or {}).get((day - state.as_of).days)
+    if camp and session_type not in ('rest', 'strength'):
+        ctx = {**ctx, 'mode': 'rpe'}   # RPE step targets, so an exported camp ride sets no device target
     structure, title, workout_type, summary, params = lib.build(session_type, params, ctx)
     if session_type == 'strength':
         detail = lib.strength_session(params)
@@ -477,10 +487,9 @@ def make_session(day, role, session_type, params, ctx, state, prefs, plan_total,
         title = 'Long endurance ride'
     reason = why(role, session_type, params, state, prefs, plan_total, day)
     guidance = {**lib.guidance(session_type, ctx), 'summary': summary}
-    camp = (state.facts.get('camp_days') or {}).get((day - state.as_of).days)
     if camp and session_type != 'rest':
         # Device numbers mislead in heat and at altitude: the session is ridden by feel.
-        guidance.update(primary='RPE (no device target)', camp=CAMP_NOTE[camp['kind']])
+        guidance = camp_guidance(guidance, CAMP_NOTE[camp['kind']])
         if camp['day'] < CAMP_EASY_DAYS:
             reason += f" Day {camp['day'] + 1} of your {camp['kind']} camp: no hard sessions while you adjust."
     return PlannedSession(day, session_type, title, workout_type, minutes, session_type in lib.HARD_TYPES,

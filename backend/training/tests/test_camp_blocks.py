@@ -14,6 +14,11 @@ from training.tests.test_weekly_plan import STALE, WEEK, steady
 EVERY_DAY = {'ride_days': [0, 1, 2, 3, 4, 5, 6]}
 
 
+def _steps(steps):
+    for step in steps:
+        yield from _steps(step['steps']) if step.get('kind') == 'repeat' else [step]
+
+
 def plan_with(camp_days):
     return planner.build_plan(build_state(steady(), STALE, WEEK, {'camp_days': camp_days}), EVERY_DAY)
 
@@ -37,6 +42,13 @@ class CampBlockTests(TestCase):
         self.assertEqual(athlete_state(self.athlete, WEEK).facts['camp_days'], {
             0: {'kind': 'altitude', 'day': 2}, 1: {'kind': 'altitude', 'day': 3}, 5: {'kind': 'heat', 'day': 0}})
 
+    def test_where_camps_overlap_the_newer_camp_counts(self):
+        self.camp(-3, 6)
+        self.camp(3, 6, kind='heat_camp')
+        days = athlete_state(self.athlete, WEEK).facts['camp_days']
+        self.assertEqual(days[2], {'kind': 'altitude', 'day': 5})
+        self.assertEqual(days[3], {'kind': 'heat', 'day': 0})
+
     def test_no_hard_session_on_the_first_two_camp_days(self):
         self.assertIn(0, {s.day.weekday() for s in plan_with({}).sessions if s.hard})   # Monday is hard without a camp
         camp = {d: {'kind': 'altitude', 'day': d} for d in range(7)}
@@ -56,5 +68,10 @@ class CampBlockTests(TestCase):
             self.assertEqual(session.guidance['primary'], 'RPE (no device target)')
             self.assertIn('Heat camp', session.guidance['camp'])
             self.assertNotIn('camp: no hard sessions', session.why)   # past the camp's first days
+            self.assertNotIn('hr', session.guidance)
+            self.assertNotIn('power', session.guidance)
+            targets = [step['target'] for step in _steps(session.structure['steps'])]
+            self.assertTrue(targets)
+            self.assertFalse({target['type'] for target in targets} & {'hr_bpm', 'power_ftp'})   # no device target
         self.assertFalse([s for s in others if 'camp' in s.guidance])
         self.assertTrue(any(line.startswith('Heat camp') for line in plan.coach_notes['watch']))

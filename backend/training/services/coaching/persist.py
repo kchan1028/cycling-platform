@@ -358,6 +358,9 @@ def adjust(workout, action, value=None, sync=True):
     else:
         raise AdjustError('Unknown change.')
     ctx = week.analysis.get('targets') or {'mode': 'rpe'}
+    camp = (plan.get('guidance') or {}).get('camp')
+    if camp:
+        ctx = {**ctx, 'mode': 'rpe'}   # an edited camp-day ride is still ridden by feel
     structure, title, workout_type, summary_line, params = lib.build(session_type, params, ctx)
     minutes = round(lib_seconds(structure) / 60) if structure else 0
     workout.structure = structure
@@ -366,9 +369,8 @@ def adjust(workout, action, value=None, sync=True):
     workout.duration_minutes = minutes
     workout.target_intensity = _intensity(session_type, structure)
     guidance = {**lib.guidance(session_type, ctx), 'summary': summary_line}
-    camp = (plan.get('guidance') or {}).get('camp')
-    if camp and guidance.get('primary'):   # an edited camp-day ride is still ridden by feel
-        guidance.update(primary='RPE (no device target)', camp=camp)
+    if camp and guidance.get('primary'):
+        guidance = planner.camp_guidance(guidance, camp)
     session = PlannedSession(workout.scheduled_date, session_type, title, workout_type, minutes,
                              session_type in lib.HARD_TYPES, lib.PURPOSE[session_type], plan.get('why', ''),
                              guidance, params, structure)
