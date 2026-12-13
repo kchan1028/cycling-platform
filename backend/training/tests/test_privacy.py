@@ -114,12 +114,39 @@ class StravaWebhookTests(TestCase):
     def event(self, **event):
         return self.client.post('/api/strava/webhook/', {'subscription_id': 42, 'owner_id': 77, **event}, content_type='application/json')
 
-    @patch('training.views.strava_grant_revoked', return_value=True)
-    def test_deauthorization_purges_strava_data(self, revoked):
-        self.event(object_type='athlete', aspect_type='update', object_id=77, updates={'authorized': 'false'})
+    def confirmed(self, grant=None):
+        """Strava confirms the revocation of `grant` (by default the stored one)."""
+        def check(athlete, checked):
+            checked['grant'] = grant if grant is not None else athlete.strava_refresh_token
+            return True
+        return patch('training.views.strava_grant_revoked', side_effect=check)
+
+    def test_deauthorization_purges_strava_data(self):
+        with self.confirmed():
+            self.event(object_type='athlete', aspect_type='update', object_id=77, updates={'authorized': 'false'})
         self.athlete.refresh_from_db()
         self.assertIsNone(self.athlete.strava_access_token)
         self.assertFalse(Activity.objects.exists())
+
+    def test_a_grant_rotated_by_the_check_is_still_purged(self):
+        Athlete.objects.filter(pk=self.athlete.pk).update(strava_refresh_token='old-grant')
+        def rotate_then_revoked(athlete, checked):
+            Athlete.objects.filter(pk=athlete.pk).update(strava_refresh_token='rotated')
+            checked['grant'] = 'rotated'
+            return True
+        with patch('training.views.strava_grant_revoked', side_effect=rotate_then_revoked):
+            self.event(object_type='athlete', aspect_type='update', object_id=77, updates={'authorized': 'false'})
+        self.assertFalse(Activity.objects.exists())
+
+    @patch('training.views.strava_grant_revoked', return_value=False)
+    def test_deauthorization_checks_are_bounded(self, revoked):
+        deauth = dict(object_type='athlete', aspect_type='update', object_id=77, updates={'authorized': 'false'})
+        self.assertEqual(self.event(**deauth).status_code, 200)
+        self.assertEqual(self.event(**deauth).status_code, 503)  # one check per rider a minute
+        revoked.assert_called_once()
+        with patch('training.views.WEBHOOK_CHECKS_PER_MINUTE', 0):
+            self.assertEqual(self.event(object_type='activity', aspect_type='delete', object_id=5).status_code, 503)
+        revoked.assert_called_once()
 
     @patch('training.views.strava_activity_gone', return_value=True)
     def test_activity_delete_removes_it(self, gone):
@@ -157,7 +184,8 @@ class StravaWebhookTests(TestCase):
         gone.assert_called_once()
 
     def test_a_reconnect_during_the_check_keeps_the_new_connection(self):
-        def reconnect(athlete):
+        def reconnect(athlete, checked):
+            checked['grant'] = 'old-grant'
             Athlete.objects.filter(pk=athlete.pk).update(strava_refresh_token='new-grant', strava_access_token='new')
             return True
         Athlete.objects.filter(pk=self.athlete.pk).update(strava_refresh_token='old-grant')

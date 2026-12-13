@@ -117,8 +117,10 @@ def ensure_valid_token(athlete, report=None):
 # once Strava itself confirms it with the rider's own grant. Each check answers True
 # (confirmed), False (Strava says otherwise, or there is nothing to check with) or None
 # (Strava couldn't be asked just now, so the event should be delivered again).
-def strava_grant_revoked(athlete):
-    """Whether Strava refuses the rider's grant: a rejected refresh, or 401 on a fresh token."""
+def strava_grant_revoked(athlete, checked=None):
+    """Whether Strava refuses the rider's grant: a rejected refresh, or 401 on a fresh token.
+    `checked`, when given, gets the refresh token of the grant Strava actually judged
+    (checked['grant']), which a refresh may have rotated."""
     if not athlete.strava_access_token or athlete.strava_refresh_token == 'mock_refresh_token_xyz789':
         return False
     if not getattr(settings, 'STRAVA_CLIENT_ID', '') or not getattr(settings, 'STRAVA_CLIENT_SECRET', ''):
@@ -128,6 +130,10 @@ def strava_grant_revoked(athlete):
         token = ensure_valid_token(athlete, report=report)
     except StravaUnavailable:
         return None
+    if checked is not None:
+        # The grant that refresh used, or the one now stored if it was rotated.
+        checked['grant'] = athlete.strava_refresh_token if token is None else \
+            Athlete.objects.filter(pk=athlete.pk).values_list('strava_refresh_token', flat=True).first()
     if token is None:
         # Only Strava naming the refresh token counts; any other refusal can't be told apart
         # from a bad request, so it's asked again later.

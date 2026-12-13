@@ -665,6 +665,27 @@ def performance_metrics(request):
 WEBHOOK_SYNC_COOLDOWN_SECONDS=60
 
 
+# Unsigned webhook events are checked with Strava, so the checks are bounded: one per
+# rider (or ride) a minute, and a ceiling for the whole app, as Strava's quota is shared.
+WEBHOOK_CHECKS_PER_MINUTE = 60
+
+
+def _strava_check_allowed(key):
+    if not cache.add(key, 1, WEBHOOK_SYNC_COOLDOWN_SECONDS):
+        return False
+    window = f'strava-webhook-checks:{int(time.time() // 60)}'
+    cache.add(window, 0, 120)
+    try:
+        used = cache.incr(window)
+    except ValueError:  # the window expired between add and incr
+        cache.add(window, 1, 120)
+        used = 1
+    if used > WEBHOOK_CHECKS_PER_MINUTE:
+        cache.delete(key)  # not checked, so Strava's retry may be
+        return False
+    return True
+
+
 @api_view(['GET', 'POST'])
 @permission_classes([AllowAny])
 def strava_webhook(request):
@@ -695,15 +716,18 @@ def strava_webhook(request):
     if object_type == 'athlete' and str(updates.get('authorized')).lower() == 'false':
         # The athlete revoked access on Strava. Purged only once Strava confirms it, as a
         # forged event naming a public athlete id must not wipe someone's rides.
-        checked_grant = athlete.strava_refresh_token
-        revoked = strava_grant_revoked(athlete)
+        if not _strava_check_allowed(f'strava-grant-check:{athlete.pk}'):
+            return Response({'status': 'retry'}, status=503)
+        checked = {}
+        revoked = strava_grant_revoked(athlete, checked)
         if revoked is None:
+            cache.delete(f'strava-grant-check:{athlete.pk}')
             return Response({'status': 'retry'}, status=503)  # Strava delivers the event again.
         if revoked:
             with transaction.atomic():
                 locked = Athlete.objects.select_for_update().get(pk=athlete.pk)
                 # A rider who reconnected while Strava was asked keeps the new connection.
-                if locked.strava_refresh_token == checked_grant:
+                if locked.strava_refresh_token == checked.get('grant'):
                     purge_strava_data(locked)
     elif object_type == 'activity' and aspect_type == 'delete':
         try:
@@ -715,7 +739,7 @@ def strava_webhook(request):
         if not athlete.activities.filter(strava_id=object_id).exists():
             return Response({'status': 'ignored'}, status=200)
         check_key = f'strava-delete-check:{athlete.pk}:{object_id}'
-        if not cache.add(check_key, 1, WEBHOOK_SYNC_COOLDOWN_SECONDS):
+        if not _strava_check_allowed(check_key):
             return Response({'status': 'retry'}, status=503)
         gone = strava_activity_gone(athlete, object_id)
         if gone is None:
