@@ -278,6 +278,32 @@ class DailyState(models.Model):
         unique_together=('athlete','date')
 
 
+class DailyCheckIn(models.Model):
+    """How the rider says they are on a day, entered by the rider (health data:
+    saved only with consent, deleted when it is withdrawn). Every measure is
+    optional, so a rider can log just what they track."""
+    STATUSES = [('well', 'Well'), ('sick', 'Sick'), ('injured', 'Injured')]
+    # Plausible ranges; anything outside them is a typo, not a reading.
+    RESTING_HR_RANGE = (25, 120)
+    HRV_RANGE = (5, 300)
+    SLEEP_HOURS_RANGE = (0, 16)
+    SORENESS_RANGE = (1, 5)   # 1 none, 5 very sore
+
+    athlete = models.ForeignKey(Athlete, on_delete=models.CASCADE, related_name='check_ins')
+    date = models.DateField()
+    resting_hr = models.PositiveSmallIntegerField(null=True, blank=True)
+    hrv_ms = models.PositiveSmallIntegerField(null=True, blank=True)
+    sleep_hours = models.DecimalField(max_digits=3, decimal_places=1, null=True, blank=True)
+    soreness = models.PositiveSmallIntegerField(null=True, blank=True)
+    status = models.CharField(max_length=8, choices=STATUSES, default='well')
+    note = models.CharField(max_length=500, blank=True, default='')
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        ordering = ['-date']
+        constraints = [models.UniqueConstraint(fields=['athlete', 'date'], name='unique_check_in_per_day')]
+
+
 class CoachAthlete(models.Model):
     coach=models.ForeignKey(Athlete,on_delete=models.CASCADE,related_name='coached_athletes')
     athlete=models.ForeignKey(Athlete,on_delete=models.CASCADE,related_name='coaches')

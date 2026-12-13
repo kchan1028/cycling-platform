@@ -13,6 +13,7 @@ import DeviceConnection from '../components/DeviceConnection';
 import WeeklyRideSummary from '../components/WeeklyRideSummary';
 import {isCyclingRide} from '../utils/rideFormat';
 import './today.css';
+import DailyCheckIn from '../components/DailyCheckIn';
 import {eventDateRange} from '../utils/eventDates';
 
 interface StravaStatus {connected: boolean; loading: boolean; syncing: boolean; msg: string}
@@ -150,6 +151,7 @@ export default function Today({
    <WeeklyRideSummary activities={activities} status={activitiesStatus} onRetry={loadDashboard}/>
 
    <section className="stats today-readiness"><Card label="Readiness" value={`${state.readiness}/100`} sub="Ready to train"/><Card label="FTP" value={`${athlete.ftp} W`} sub="Current threshold"/><Card label="Fitness" value={state.chronic_load} sub="Chronic load"/><Card label="Form" value={state.form} sub="Fitness − fatigue"/></section>
+   <DailyCheckIn/>
 
    {EVENTS_ENABLED && announcements.length > 0 && (
     <section style={{marginTop:'25px'}}>
