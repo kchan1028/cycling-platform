@@ -21,20 +21,30 @@ export default function AthleteProfilePanel({athleteId, athleteName, initial}: {
  const [error, setError] = useState('');
  // After a 409: the version another window saved, shown beside the coach's own edits.
  const [newer, setNewer] = useState<AthleteProfile | null>(null);
+ const [conflicts, setConflicts] = useState<string[]>([]);
 
  const save = async (event: React.FormEvent) => {
   event.preventDefault();
   setSaving(true); setError('');
   try {
    const saved = await saveAthleteProfile(athleteId, draft, profile.updated_at);
-   setProfile(saved); setDraft(saved); setNewer(null); setEditing(false);
+   setProfile(saved); setDraft(saved); setNewer(null); setConflicts([]); setEditing(false);
   } catch (err) {
    if (err.status !== 409) { setError(err.message); return; }
    try {
-    // Keep the coach's edits; save again replaces the newer version on purpose.
+    // Rebase the coach's edits onto the newer version: a field only the other window
+    // changed takes its value, a field only this coach changed keeps theirs, and a field
+    // both changed keeps this coach's text and is named so they can compare.
     const latest = await getAthleteProfile(athleteId);
-    setProfile(latest); setNewer(latest);
-    setError('This profile was saved in another window. Its version is below; check it, then save again to keep yours.');
+    const both = FIELDS.filter(({key}) => draft[key] !== profile[key] && latest[key] !== profile[key] && draft[key] !== latest[key]);
+    setDraft(previous => ({...previous, ...Object.fromEntries(FIELDS.map(({key}) =>
+     [key, previous[key] === profile[key] ? latest[key] : previous[key]]))}));
+    setProfile(latest);
+    setNewer(both.length ? latest : null);
+    setConflicts(both.map(({key}) => key));
+    setError(both.length
+     ? `This profile was saved in another window. ${both.map(f => f.label).join(', ')} changed there too: its version is below. Save again to keep yours.`
+     : 'This profile was saved in another window. Its changes are now in the form with yours; save again to keep both.');
    } catch (again) { setError(again.message); }
   } finally { setSaving(false); }
  };
@@ -65,12 +75,12 @@ export default function AthleteProfilePanel({athleteId, athleteName, initial}: {
    </label>)}
    {error && <p role="alert" style={{color:'#ff9090', margin:0}}>{error}</p>}
    {newer && <dl aria-label="Saved in another window" style={{margin:0, display:'grid', gap:'6px', padding:'10px', border:'1px solid #43516a', borderRadius:'8px'}}>
-    {FIELDS.map(field => <div key={field.key}><dt style={{color:'#828d9d', fontSize:'12px'}}>{field.label}</dt>
+    {FIELDS.filter(field => conflicts.includes(field.key)).map(field => <div key={field.key}><dt style={{color:'#828d9d', fontSize:'12px'}}>{field.label}</dt>
      <dd style={{margin:0, whiteSpace:'pre-wrap', overflowWrap:'anywhere'}}>{newer[field.key] || '—'}</dd></div>)}
    </dl>}
    <div style={{display:'flex', gap:'8px', flexWrap:'wrap'}}>
     <button type="submit" disabled={saving}>{saving ? 'Saving…' : 'Save profile'}</button>
-    <button type="button" className="outline" disabled={saving} onClick={() => { setEditing(false); setError(''); setNewer(null); }}>Cancel</button>
+    <button type="button" className="outline" disabled={saving} onClick={() => { setEditing(false); setError(''); setNewer(null); setConflicts([]); }}>Cancel</button>
    </div>
   </form>}
  </section>;

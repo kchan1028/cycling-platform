@@ -146,26 +146,30 @@ test('a coach adds goals and limiters, and sees them beside the athlete\u2019s w
  await expect(panel.getByLabel('Injury history')).toHaveValue('Left knee, 2025');
 });
 
-test('after a save from a stale window the coach sees the newer version and can save theirs over it', async ({page}) => {
- const saved = {...EMPTY, goals: 'Win the club TT', updated_at: '2026-12-10T10:00:00Z'};
- const latest = {...saved, notes: 'Saved elsewhere', updated_at: '2026-12-11T09:00:00Z'};
+test('after a stale save, the other window\u2019s changes join the coach\u2019s, and a field both changed is named', async ({page}) => {
+ const saved = {...EMPTY, goals: 'Win the club TT', notes: 'Old note', updated_at: '2026-12-10T10:00:00Z'};
+ // The other window changed Goals and Private notes; this coach changes Private notes and Limiters.
+ const latest = {...saved, goals: 'Podium at nationals', notes: 'Saved elsewhere', updated_at: '2026-12-11T09:00:00Z'};
  const saves = await install(page, saved, 409, undefined, latest);
  await page.goto(baseURL + '/coaching/11');
  const panel = page.getByRole('region', {name: 'Athlete profile'});
  await panel.getByRole('button', {name: 'Edit profile'}).click();
  await panel.getByLabel('Private notes').fill('New note');
+ await panel.getByLabel('Limiters').fill('Sprint');
  await panel.getByRole('button', {name: 'Save profile'}).click();
- await expect(panel.getByRole('alert')).toContainText('saved in another window');
- await expect(panel.getByRole('definition').filter({hasText: 'Saved elsewhere'})).toBeVisible();
- await expect(panel.getByLabel('Private notes')).toHaveValue('New note');   // the coach's edits are kept
+
+ await expect(panel.getByRole('alert')).toContainText('Private notes changed there too');
+ await expect(panel.getByLabel('Goals')).toHaveValue('Podium at nationals');   // only the other window changed it
+ await expect(panel.getByLabel('Limiters')).toHaveValue('Sprint');            // only this coach changed it
+ await expect(panel.getByLabel('Private notes')).toHaveValue('New note');     // both: the coach's text is kept
+ const other = panel.getByLabel('Saved in another window');
+ await expect(other.getByRole('definition')).toHaveText(['Saved elsewhere']);
 
  await panel.getByRole('button', {name: 'Save profile'}).click();
- await expect(panel.getByRole('button', {name: 'Edit profile'})).toBeVisible();   // saved: the form closes
- await expect(panel.getByLabel('Saved in another window')).toHaveCount(0);
- await expect(panel.getByText('Win the club TT', {exact: true})).toBeVisible();
+ await expect(panel.getByRole('button', {name: 'Edit profile'})).toBeVisible();
  expect(saves.map(save => (save as {expected_updated_at: string}).expected_updated_at))
   .toEqual(['2026-12-10T10:00:00Z', '2026-12-11T09:00:00Z']);
- expect((saves[1] as {notes: string}).notes).toBe('New note');
+ expect(saves[1]).toMatchObject({goals: 'Podium at nationals', limiters: 'Sprint', notes: 'New note'});
 });
 
 test('the fields stay read-only while a save is on its way', async ({page}) => {
