@@ -276,6 +276,19 @@ class WahooTests(TestCase):
         self.assertFalse(Workout.objects.filter(pk=self.workout.pk).exists())
         self.assertEqual([c[:2] for c in self.calls], [('DELETE', '/v1/workouts/41'), ('DELETE', '/v1/plans/31')])
 
+    def test_a_rejected_grant_on_a_this_week_delete_keeps_wahoo_and_its_rides(self):
+        from training.models import Activity
+        from training.services.coaching import persist
+        self.connect_athlete()
+        self.week_session()
+        Activity.objects.create(athlete=self.athlete, source='wahoo', started_at=timezone.now(), duration_seconds=600)
+        with self.failing_wahoo(status=401):
+            persist.adjust(self.workout, 'delete')
+        self.athlete.refresh_from_db()
+        self.assertTrue(wahoo.is_connected(self.athlete))
+        self.assertTrue(Activity.objects.filter(source='wahoo').exists())
+        self.assertTrue(PendingWahooDeletion.objects.exists())
+
     def test_regenerating_a_week_queues_the_replaced_sessions_wahoo_copies(self):
         from types import SimpleNamespace
         from training.services.coaching import persist

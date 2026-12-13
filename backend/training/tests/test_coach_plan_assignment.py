@@ -173,6 +173,7 @@ class PlanAssignmentTests(TestCase):
         self.assertEqual(list(PendingGarminDeletion.objects.values_list('garmin_workout_id', flat=True)), ['g-1'])
         flush.assert_called_once()
         wahoo_flush.assert_called_once()
+        self.assertEqual(wahoo_flush.call_args.args[0].pk, self.ann.pk)
         self.assertEqual(list(PendingWahooDeletion.objects.values_list('wahoo_user_id', 'wahoo_plan_id', 'wahoo_workout_id')),
                          [('wu-1', '', 'w-1')])
 

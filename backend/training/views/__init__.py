@@ -301,7 +301,8 @@ class WorkoutViewSet(OwnedViewSet):
 
     def destroy(self, request, *args, **kwargs):
         # 200 with what happened on Garmin, so the calendar can say so truthfully.
-        outcome = device_removal.delete_workout(self.get_object())
+        # The calendar tells the rider if Wahoo had to be disconnected.
+        outcome = device_removal.delete_workout(self.get_object(), disconnect_if_refused=True)
         if outcome is None:
             raise NotFound('Workout not found')
         garmin_sync, wahoo_sync = outcome
