@@ -91,6 +91,15 @@ class RebuildAndReviewTests(TestCase):
         self.assertEqual(week.sessions.filter(plan__session_type='ftp_test').count(), 1)
 
 
+class ReplaceTests(TestCase):
+    def test_a_replaced_session_gets_its_own_reason(self):
+        from training.services.coaching.persist import _why_after
+        plan = {'why': 'The FTP test you asked for.'}
+        self.assertEqual(_why_after('replace', 'endurance', 'Endurance ride', plan), 'You swapped this day for endurance ride.')
+        self.assertIn('best even effort', _why_after('replace', 'ftp_test', 'FTP test — 20 minutes', {'why': 'Endurance.'}))
+        self.assertEqual(_why_after('duration', 'endurance', 'Endurance ride', plan), 'The FTP test you asked for.')
+
+
 class FtpTestInputTests(TestCase):
     def test_only_true_or_false(self):
         from training.views.training_week import clean_preferences

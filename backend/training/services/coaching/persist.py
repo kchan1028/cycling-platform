@@ -299,6 +299,16 @@ def save_plan(athlete, plan, prefs, reviewed=False, review_note='', standing=Non
 
 # ----------------------------------------------------------------- edits
 
+def _why_after(action, session_type, title, plan):
+    """The session's reason after an edit: a replaced session gets its own
+    (the old one described a different workout); other edits keep it."""
+    if action != 'replace':
+        return plan.get('why', '')
+    if session_type == 'ftp_test':
+        return f'You swapped this day for an FTP test. {lib.TEST_HOW}'
+    return f'You swapped this day for {title.lower()}.'
+
+
 def adjust(workout, action, value=None, sync=True):
     """Edit a generated session. Returns the workout, or None when deleted."""
     week = workout.training_week
@@ -367,7 +377,7 @@ def adjust(workout, action, value=None, sync=True):
     workout.duration_minutes = minutes
     workout.target_intensity = _intensity(session_type, structure)
     session = PlannedSession(workout.scheduled_date, session_type, title, workout_type, minutes,
-                             session_type in lib.HARD_TYPES, lib.PURPOSE[session_type], plan.get('why', ''),
+                             session_type in lib.HARD_TYPES, lib.PURPOSE[session_type], _why_after(action, session_type, title, plan),
                              {**lib.guidance(session_type, ctx), 'summary': summary_line}, params, structure)
     workout.notes = _notes(session)
     workout.plan = {**_plan_json(session, edited=True), 'original': original}

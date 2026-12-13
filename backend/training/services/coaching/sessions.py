@@ -47,6 +47,8 @@ KEY_OF = {'recovery': 'easy', 'endurance': 'endurance', 'endurance_cadence': 'en
 FTP_TEST = (15, 5, 10, 20, 10)
 FTP_TEST_FACTOR = 0.95
 TEST_RPE = '9/10'
+TEST_HOW = (f'Ride the 20 minutes as your best even effort; your FTP is about {FTP_TEST_FACTOR:.0%} of its average power. '
+            'Keep the day before easy.')
 PURPOSE = {
     'rest': 'Recovery', 'recovery': 'Recovery and riding frequency', 'endurance': 'Aerobic endurance and consistency',
     'endurance_cadence': 'Aerobic endurance and pedalling skill', 'long_controlled': 'Durability and group-ride skills',

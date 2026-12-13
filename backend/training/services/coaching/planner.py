@@ -269,8 +269,7 @@ def _ride_text(r):
 def why(role, session_type, params, state, prefs, plan_total, day):
     f, a = state.facts, state.assessments
     if session_type == 'ftp_test':
-        return ("The FTP test you asked for, in place of this week's hard session. Ride the 20 minutes as your best even "
-                f"effort; your FTP is about {lib.FTP_TEST_FACTOR:.0%} of its average power. Keep the day before easy.")
+        return f"The FTP test you asked for, in place of this week's hard session. {lib.TEST_HOW}"
     asked = bool(prefs.get('ride_days'))
     if role == 'rest':
         last = f['last_ride']
