@@ -104,7 +104,8 @@ export default function BerkeleyOmnium() {
    </p>
    <p>
     The weekend rewards all-rounders. You need the endurance and climbing to stay in contention on the Three Bears, then enough snap on
-    tired legs to hold position through a crit the next day.
+    tired legs to hold position through a crit the next day. To see where the weekend falls among the region’s other races, check the
+    <Link to="/guides/norcal-race-calendar/"> Northern California road race calendar</Link>.
    </p>
 
    <h2 id="training">Training for the weekend</h2>

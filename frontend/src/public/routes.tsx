@@ -18,6 +18,7 @@ import WorkoutTypes from './pages/guides/WorkoutTypes';
 import Recovery from './pages/guides/Recovery';
 import BerkeleyOmnium from './pages/guides/BerkeleyOmnium';
 import RoadRaceVsCriterium from './pages/guides/RoadRaceVsCriterium';
+import NorcalRaceCalendar from './pages/guides/NorcalRaceCalendar';
 import WattsPerKilogram from './pages/guides/WattsPerKilogram';
 import HeartRateZones from './pages/guides/HeartRateZones';
 import SweetSpot from './pages/guides/SweetSpot';
@@ -88,6 +89,7 @@ export const PUBLIC_COMPONENTS: Record<string, React.ComponentType> = {
  '/guides/pacing-a-climb/': ClimbPacing,
  '/guides/berkeley-omnium/': BerkeleyOmnium,
  '/guides/road-race-vs-criterium/': RoadRaceVsCriterium,
+ '/guides/norcal-race-calendar/': NorcalRaceCalendar,
  '/athletes/': AthletesPage,
  '/coaches/': CoachesPage,
  '/accounts/': AccountsPage,
