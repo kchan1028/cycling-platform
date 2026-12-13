@@ -86,7 +86,7 @@ export default function Durability() {
       {AVERAGE_POWERS.map(watts => (
        <tr key={watts}>
         <th scope="row">{watts} W</th>
-        {WORK_LEVELS_KJ.map(level => <td key={level} style={{whiteSpace: 'nowrap'}}>{formatDuration(minutesToReach(level, watts))}</td>)}
+        {WORK_LEVELS_KJ.map(level => <td key={level} className="nowrap">{formatDuration(minutesToReach(level, watts))}</td>)}
        </tr>
       ))}
      </tbody>

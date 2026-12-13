@@ -99,6 +99,7 @@
 .pub th{text-align:left;color:var(--muted);font-weight:600;font-size:.82rem;border-bottom:1px solid var(--line-2);padding:8px 10px 8px 0}
 .pub td{border-bottom:1px solid var(--line);padding:9px 10px 9px 0;color:var(--body);vertical-align:top}
 .pub .table-scroll{overflow-x:auto}
+.pub td.nowrap{white-space:nowrap}
 .pub code{font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:.88em;background:var(--panel-2);border:1px solid var(--line);border-radius:5px;padding:1px 5px;color:var(--text)}
 
 /* Flow diagram */
