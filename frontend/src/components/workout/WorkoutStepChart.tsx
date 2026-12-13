@@ -25,10 +25,20 @@ function Bar({step, flex, ftp}: {step: CanonicalStep; flex: number; ftp?: number
  const rampClip = step.ramp && (t.type === 'power_ftp' || t.type === 'power_watts') && t.low < t.high
   ? `polygon(0 ${100 - Math.round(t.low / t.high * 100)}%, 100% 0, 100% 100%, 0 100%)` : undefined;
  return (
-  <div title={`${KIND_LABEL[step.kind]}${step.label ? ` · ${step.label}` : ''} · ${formatDuration(step)} · ${formatTarget(t, step.ramp, ftp)}`}
+  <div aria-hidden="true"
    style={{flexGrow: flex, flexBasis: 0, minWidth: '3px', height: `${barHeight(t, step.kind)}%`, background: KIND_COLOR[step.kind],
     borderRadius: '3px 3px 0 0', clipPath: rampClip, opacity: step.duration.type === 'time' ? 1 : 0.7}}/>
  );
+}
+
+const stepText = (step: CanonicalStep, ftp?: number | null) =>
+ `${KIND_LABEL[step.kind]} ${formatDuration(step)} at ${formatTarget(step.target, step.ramp, ftp)}`;
+
+/** The chart in words, for readers who can't see the bars: "Warm-up 10 min at …, 5 × (Work 4 min at …, Recovery 3 min at …)". */
+export function structureSummary(structure: CanonicalStructure, ftp?: number | null) {
+ return structure.steps.map(step => isRepeat(step)
+  ? `${step.count} × (${step.steps.map(child => stepText(child, ftp)).join(', ')})`
+  : stepText(step, ftp)).join(', ');
 }
 
 // Draws the canonical structure — the same data FIT export encodes. Repeat
@@ -39,7 +49,7 @@ export default function WorkoutStepChart({structure, ftp, compact = false}: {str
 
  return (
   <div>
-   <div role="img" aria-label="Workout structure chart"
+   <div role="img" aria-label={`Workout structure: ${structureSummary(structure, ftp)}`}
     style={{display:'flex', alignItems:'flex-end', gap:'2px', height: compact ? '44px' : '96px', background:'#0d131c', borderRadius:'10px', padding: compact ? '4px' : '18px 8px 8px'}}>
     {structure.steps.map((step, i) => {
      if (!isRepeat(step)) return <Bar key={i} step={step} flex={layoutSeconds(step) / total} ftp={ftp}/>;

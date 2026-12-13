@@ -12,33 +12,37 @@ import WeeklyIntensity from '../components/WeeklyIntensity';
 import {addDays, formatMinutes, PROVENANCE, shiftWeek, shortDate, weekRange} from '../components/week/weekFormat';
 
 function Source({source}: {source: SourcedValue['source']}) {
- return <span className={`wk-src ${source}`} title={PROVENANCE[source].title}>{PROVENANCE[source].label}</span>;
+ return <span className={`wk-src ${source}`}>{PROVENANCE[source].label}</span>;
 }
 
 function Facts({items}: {items: SourcedValue[]}) {
- return (
+ return (<>
   <dl className="wk-facts">
    {items.map(item => (
-    <div key={item.label} title={item.detail || undefined}>
+    <div key={item.label}>
      <dt>{item.label}{item.detail && <small>{item.detail}</small>}</dt>
      <dd>{String(item.value)}<Source source={item.source}/></dd>
     </div>
    ))}
   </dl>
- );
+  <p className="wk-hint wk-sources">{[...new Set(items.map(item => item.source))].map(source =>
+   `${PROVENANCE[source].label}: ${PROVENANCE[source].title.charAt(0).toLowerCase()}${PROVENANCE[source].title.slice(1)}`).join('. ')}.</p>
+ </>);
 }
 
 const signed = (value: number) => `${value > 0 ? '+' : ''}${value.toFixed(1)}`;
+
+const LOAD_NOTE = 'Training load (TSS) is hours times intensity squared, times 100. Fitness is your 42-day average training load.';
 
 // The week's training load and fitness change, in the summary (or on their own before a plan is generated).
 function LoadStats({load}: {load: WeekLoad}) {
  return (
   <>
-   <div className="wk-stat" title="Training load (TSS): hours times intensity squared, times 100">
+   <div className="wk-stat">
     <span>Training load</span><strong>{load.planned}</strong><small>{load.done} done so far</small>
    </div>
    {load.ramp !== null && load.fitness_start !== null && load.fitness_end !== null && (
-    <div className="wk-stat" title="Fitness is your 42-day average training load">
+    <div className="wk-stat">
      <span>Fitness this week</span><strong>{signed(load.ramp)}</strong>
      <small>{Math.round(load.fitness_start)} → {Math.round(load.fitness_end)}{load.projected ? ' if you ride the plan' : ''}</small>
     </div>
@@ -64,9 +68,7 @@ function Summary({week, load}: {week: TrainingWeek; load?: WeekLoad | null}) {
   <section className="wk-summary" aria-label="This week at a glance">
    <div className="wk-stat wk-goal"><span>Goal</span><strong>{week.analysis.objective_label}</strong></div>
    {week.analysis.season && (
-    <div className="wk-stat" title={week.analysis.season.applied
-     ? `This block aims to ${week.analysis.season.purpose}.`
-     : `This week’s plan comes from your recent riding (${week.analysis.objective_label.toLowerCase()}) rather than the ${week.analysis.season.label.toLowerCase()} block.`}>
+    <div className="wk-stat">
      <span>Season</span><strong>{week.analysis.season.label} block</strong>
      <small>{week.analysis.season.weeks_to_race === 0 ? 'race week' : `${week.analysis.season.weeks_to_race} wk to A race`}</small>
     </div>
@@ -76,6 +78,12 @@ function Summary({week, load}: {week: TrainingWeek; load?: WeekLoad | null}) {
    <div className="wk-stat"><span>Long ride</span><strong>{longDay || '—'}</strong>{long && <small>{formatMinutes(long.minutes)}</small>}</div>
    <div className="wk-stat"><span>Strength</span><strong>{t.strength_sessions}</strong>{t.strength_sessions > 0 && <small>~{formatMinutes(t.strength_minutes)} total</small>}</div>
    {load && <LoadStats load={load}/>}
+   <p className="wk-hint wk-summary-notes">
+    {week.analysis.season && (week.analysis.season.applied
+     ? `This block aims to ${week.analysis.season.purpose}. `
+     : `This week’s plan comes from your recent riding (${week.analysis.objective_label.toLowerCase()}) rather than the ${week.analysis.season.label.toLowerCase()} block. `)}
+    {load && LOAD_NOTE}
+   </p>
   </section>
  );
 }
@@ -288,7 +296,8 @@ export default function WeeklyPlan() {
    {asking && !loading && <PlanInputs key={data.week_start} data={data} busy={busy} onSubmit={generate} onCancel={() => setAsking(false)}/>}
    {!week && data.load && (data.load.planned > 0 || data.load.done > 0) && (
     <>
-     <section className="wk-summary" aria-label="This week's training load" style={{marginTop: 24}}><LoadStats load={data.load}/></section>
+     <section className="wk-summary" aria-label="This week's training load" style={{marginTop: 24}}><LoadStats load={data.load}/>
+      <p className="wk-hint wk-summary-notes">{LOAD_NOTE}</p></section>
      <RampWarning load={data.load}/>
     </>
    )}
