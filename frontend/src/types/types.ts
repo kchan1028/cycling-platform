@@ -21,6 +21,7 @@ export interface Athlete {
  a_race_date?: string | null;
  home_location?: string;
  timezone?: string;          // IANA zone; '' means not set (treated as UTC)
+ guides_read?: string[];     // Guides opened on Learn, kept on the account
  // Coach views only: the name, plus the invite date (and #id if needed) when two athletes share a name.
  label?: string;
  performance_data_confirmed?: boolean;
@@ -41,6 +42,7 @@ export interface Workout {
  structure?: CanonicalStructure | null;
  // Per provider: a copy was sent, an edit hasn't reached it ('out_of_date'), or never sent (null).
  device_status?: Partial<Record<'garmin' | 'wahoo', 'sent' | 'out_of_date' | null>>;
+ fueling?: Fueling | null;
 }
 // Canonical structured workout (backend: training.services.workout_structure).
 // The step chart and every device export read this same shape.
@@ -119,6 +121,17 @@ export interface RideHighlight {
  start_seconds: number | null;
 }
 
+export interface RideComparisonMetric {
+ metric: 'effort' | 'duration' | 'climbing';
+ value: number;
+ usual: number;
+ rides: number;
+ rides_below: number;
+ rides_above: number;
+}
+// How a ride ranks among the rider's indoor or outdoor rides from the year before it.
+export interface RideComparison {kind: 'indoor' | 'outdoor'; window_days: number; metrics: RideComparisonMetric[]}
+
 export interface Ride {
  id: number;
  name: string;
@@ -139,6 +152,7 @@ export interface Ride {
  strava_id?: number | null;
  coach_feedback?: RideFeedbackNote[];
  highlights?: RideHighlight[];
+ comparison?: RideComparison | null;
 }
 // A coach's note on a ride. coach_id is only sent to coaches.
 export interface RideFeedbackNote {id: number; coach_id?: number; coach_name: string; body: string; created_at: string; updated_at: string}
@@ -241,6 +255,12 @@ export interface SourcedValue {label: string; value: string | number; source: Pr
 export interface LoadCheck {label: string; planned: string; recent: string; change: string; status: 'ok' | 'watch' | 'spike'; note: string}
 export interface SessionGuidance {summary?: string; primary?: string; power?: string; hr?: string; rpe?: string; talk?: string}
 export interface StrengthExercise {name: string; sets: number; reps: string; rest: string}
+/** Carbohydrate to take on a ride, in grams. */
+export interface Fueling {
+ per_hour: number;
+ total: number;
+}
+
 export interface PlanSession {
  id: number;
  date: string;
@@ -260,6 +280,7 @@ export interface PlanSession {
  exportable: boolean;
  exercises: StrengthExercise[] | null;
  status: 'planned' | 'completed' | 'missed' | 'rest';
+ fueling?: Fueling | null;
  completed: {name: string; minutes: number; difference_minutes: number; avg_hr: number | null; avg_watts: number | null; distance_km: number; strava_id: number | null} | null;
 }
 export interface TrainingWeek {

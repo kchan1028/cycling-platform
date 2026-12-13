@@ -2,11 +2,10 @@ from django.urls import include, path
 from rest_framework.routers import DefaultRouter
 
 from training.auth import session
-from training.views import account, check_ins
+from training.views import account, check_ins, guides
 from training.views import (
     ActivityViewSet,
     AthleteViewSet,
-    DailyStateViewSet,
     WorkoutViewSet,
     dashboard,
     export_workout,
@@ -65,7 +64,7 @@ from training.views.events import (
     events,
 )
 
-r=DefaultRouter(); r.register('athletes',AthleteViewSet); r.register('activities',ActivityViewSet); r.register('workouts',WorkoutViewSet); r.register('states',DailyStateViewSet)
+r=DefaultRouter(); r.register('athletes',AthleteViewSet); r.register('activities',ActivityViewSet); r.register('workouts',WorkoutViewSet)
 r.register('workout-templates',WorkoutTemplateViewSet); r.register('workout-template-groups',WorkoutTemplateGroupViewSet)
 urlpatterns=[
     path('challenges/', challenges),
@@ -79,6 +78,7 @@ urlpatterns=[
     path('account/export/', account.export_data),
     path('account/delete/', account.delete_account),
     path('account/health-consent/', account.health_consent),
+    path('guides/read/', guides.mark_read),
     path('check-ins/', check_ins.check_ins),
     path('check-ins/<str:day>/', check_ins.check_in_detail),
     path('account/timezone/default/', account.default_timezone),

@@ -10,7 +10,10 @@ from django.db import transaction
 from django.utils import timezone
 
 from training.models import Activity, Athlete, TrainingWeek, Workout
-from training.services import garmin, race_calendar
+from training.services import device_removal, garmin, race_calendar, wahoo
+from training.services.challenges import athlete_today
+from training.services.check_in_flags import RETURN_DAYS, illness
+from training.services.fueling import carb_target
 from training.services.workout_structure import NO_DEVICE_WORKOUT_TYPES, summary as structure_summary
 
 from . import GENERATOR_VERSION
@@ -69,7 +72,7 @@ def profile_ftp(athlete):
 
 def rider_ftp(athlete):
     """The FTP the rider gave that the plan uses: the one entered on This
-    Week, else the confirmed profile FTP without Strava zones. Else None."""
+    Week, else the confirmed profile FTP when Strava has no FTP. Else None."""
     return athlete.plan_ftp or profile_ftp(athlete)
 
 
@@ -87,6 +90,15 @@ def zones_for(athlete):
 def athlete_state(athlete, week_start):
     activities = activities_for(athlete, week_start - timedelta(weeks=8), week_start)
     week_end = week_start + timedelta(days=6)
+    # A sick or injured spell from the rider's check-ins pauses the plan, then eases them back in.
+    # As of the week's last day for a past week, so regenerating it later plans it as it was.
+    today = athlete_today(athlete)
+    spell = illness(athlete, min(today, week_end)) if athlete.has_health_consent else None
+    # An open pause carries forward. A confirmed return applies only to weeks
+    # that overlap the return window, and a later check-in never rewrites a past week.
+    if spell and (week_end < spell['first'] or
+                  (spell['ended'] and week_start >= spell['ended'] + timedelta(days=RETURN_DAYS))):
+        spell = None
     b_race = race_calendar.b_race_between(athlete, week_start, week_end)
     return build_state(activities, zones_for(athlete), week_start, {
         'a_race_date': race_calendar.goal_race_date(athlete, week_start),
@@ -95,6 +107,7 @@ def athlete_state(athlete, week_start):
         # which only keep hard sessions off the edges of the week.
         'race_days': {(day - week_start).days: title for day, title in race_calendar.race_days_between(
             athlete, week_start - timedelta(days=1), week_end + timedelta(days=1)).items()},
+        'illness': spell,
     })
 
 
@@ -281,6 +294,9 @@ def save_plan(athlete, plan, prefs, reviewed=False, review_note='', standing=Non
         if any(queued):
             # One bounded pass (garmin.DRAIN_BATCH); the rest go on the dashboard's status checks.
             transaction.on_commit(lambda: garmin.flush_removals(athlete))
+        # Wahoo copies the same way, so a regenerated week leaves no old sessions on the device.
+        if any([wahoo.queue_removal(athlete, w.wahoo_plan_id, w.wahoo_workout_id) for w in replaced]):
+            transaction.on_commit(lambda: wahoo.flush_removals(athlete))
         done = {(w.scheduled_date, w.workout_type == 'Strength') for w in week.sessions.all()}
         for session in plan.sessions:
             if (session.day, session.session_type == 'strength') in done:
@@ -306,7 +322,7 @@ def adjust(workout, action, value=None, sync=True):
     params = dict(plan.get('params') or {})
     original = plan.get('original') or {'title': workout.name, 'why': plan.get('why', '')}
     if action == 'delete':
-        garmin.delete_workout(workout)
+        device_removal.delete_workout(workout)
         return None
     if action == 'move':
         try:
@@ -450,6 +466,7 @@ def session_json(workout, today):
         'edited': bool(plan.get('edited')), 'original': plan.get('original'), 'structure': workout.structure,
         'exportable': bool(workout.structure) and workout.workout_type not in NO_DEVICE_WORKOUT_TYPES,
         'exercises': params.get('exercises'), 'status': status, 'completed': completed,
+        'fueling': carb_target(workout.workout_type, workout.duration_minutes, workout.target_intensity),
     }
 
 

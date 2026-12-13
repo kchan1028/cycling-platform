@@ -244,7 +244,7 @@ class HoursAndLongDayTests(TestCase):
         ctx = planner.targets_context(state)
         roles = {d: 'rest' for d in range(7)}
         roles.update({2: 'hard_mid', 4: 'recovery', 5: 'long'})
-        alloc = budget.allocate(roles, 135, state, 'progressive_overload', ctx, shaped=True)
+        alloc = budget.allocate(roles, 135, state, 'progressive_overload', ctx)
         new_roles, new_alloc = budget.small_week_keeps_long_ride(roles, alloc, 135, state, 'progressive_overload', ctx)
         self.assertEqual(new_roles[2], 'hard_mid', new_roles)
         self.assertEqual(new_roles[4], 'rest', new_roles)
@@ -263,7 +263,7 @@ class HoursAndLongDayTests(TestCase):
         ctx = planner.targets_context(state)
         roles = {d: 'rest' for d in range(7)}
         roles.update({2: 'hard_mid', 4: 'endurance', 5: 'long'})
-        alloc = budget.allocate(roles, 120, state, 'progressive_overload', ctx, shaped=True)
+        alloc = budget.allocate(roles, 120, state, 'progressive_overload', ctx)
         new_roles, _ = budget.small_week_keeps_long_ride(roles, alloc, 120, state, 'progressive_overload', ctx)
         self.assertEqual({d: r for d, r in new_roles.items() if r != 'rest'}, {2: 'endurance', 4: 'endurance', 5: 'long'})
 

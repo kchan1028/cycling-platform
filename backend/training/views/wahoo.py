@@ -25,7 +25,14 @@ def _back(path, outcome):
 @api_view(['GET'])
 def wahoo_status(request):
     athlete = current_athlete(request)
-    return Response({'configured': wahoo.is_configured(), 'connected': wahoo.is_connected(athlete)})
+    # Removals that failed earlier are retried whenever the dashboard checks in;
+    # a rejected grant disconnects Wahoo here.
+    if athlete:
+        wahoo.flush_removals(athlete)
+        athlete.refresh_from_db()   # the flush may have disconnected Wahoo
+    connected = wahoo.is_connected(athlete)
+    return Response({'configured': wahoo.is_configured(), 'connected': connected,
+                     'pending_removals': wahoo.pending_for_account(athlete).count() if connected else 0})
 
 
 @api_view(['GET'])

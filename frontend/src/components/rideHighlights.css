@@ -64,3 +64,26 @@
 @media (max-width: 680px) {
  .ride-zones-grid { grid-template-columns: minmax(0, 1fr); }
 }
+.ride-comparison-rows {
+ display: grid;
+ grid-template-columns: repeat(auto-fit, minmax(min(100%, 200px), 1fr));
+ list-style: none;
+ padding: 0;
+ gap: 8px;
+ margin: 12px 0;
+}
+.ride-comparison-rows li {
+ display: grid;
+ align-content: start;
+ gap: 4px;
+ min-width: 0;
+ background: #171e2c;
+ border: 1px solid #2b384c;
+ border-radius: 10px;
+ padding: 12px;
+}
+.ride-comparison-label, .ride-comparison-rows small { color: #bdc8d7; font-size: 13px; }
+.ride-comparison-rows strong { font-size: 22px; font-variant-numeric: tabular-nums; }
+.ride-comparison-rows span:not(.ride-comparison-label) { font-size: 14px; }
+.ride-comparison-track { height: 8px; border-radius: 8px; background: #263449; overflow: hidden; }
+.ride-comparison-track div { height: 100%; border-radius: inherit; background: #8ecbff; }
