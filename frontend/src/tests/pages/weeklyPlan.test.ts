@@ -72,5 +72,5 @@ test('FTP field: what to send, and the 20-minute test', () => {
 test('beginner answers: all three whole numbers within range', () => {
  assert.deepEqual(startingPoint({longest: '75', rides: '2', minutes: '50'}), {longest_minutes: 75, rides_per_week: 2, ride_minutes: 50});
  for (const bad of [{longest: '', rides: '2', minutes: '50'}, {longest: '75', rides: '8', minutes: '50'},
-  {longest: '75', rides: '2', minutes: '45.5'}, {longest: '10', rides: '2', minutes: '50'}]) assert.equal(startingPoint(bad), null);
+  {longest: '75', rides: '2', minutes: '45.5'}, {longest: '10', rides: '2', minutes: '50'}, {longest: '75', rides: '4', minutes: '20'}]) assert.equal(startingPoint(bad), null);
 });

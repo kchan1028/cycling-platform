@@ -37,6 +37,14 @@ class PlannerTests(TestCase):
         roles = planner.layout(build_state([], STALE, WEEK), 'rebuild_consistency', {'starting_point': start}, 60)
         self.assertEqual(sum(role != 'rest' for role in roles.values()), 2)
 
+    def test_short_rides_keep_the_volume_and_days_asked_for(self):
+        one = planner.build_plan(build_state([], STALE, WEEK), {'starting_point': {
+            'longest_minutes': 30, 'rides_per_week': 1, 'ride_minutes': 30}})
+        self.assertEqual(one.target_minutes, 30)
+        four = {'longest_minutes': 45, 'rides_per_week': 4, 'ride_minutes': 30}
+        roles = planner.layout(build_state([], STALE, WEEK), 'rebuild_consistency', {'starting_point': four}, 120)
+        self.assertEqual(sum(role != 'rest' for role in roles.values()), 4)
+
     def test_recent_riding_wins_over_the_answers(self):
         state = build_state(steady(), STALE, WEEK)
         self.assertEqual(planner.build_plan(state, {'starting_point': START}).target_minutes,
@@ -84,7 +92,7 @@ class ApiTests(TestCase):
         self.assertEqual(self.generate({'starting_point': START}).status_code, 200)
 
     def test_bad_answers_are_refused(self):
-        for bad in ([], {'longest_minutes': 75}, {**START, 'rides_per_week': 0}, {**START, 'ride_minutes': 301},
+        for bad in ([], {'longest_minutes': 75}, {**START, 'rides_per_week': 0}, {**START, 'ride_minutes': 301}, {**START, 'ride_minutes': 20},
                     {**START, 'longest_minutes': True}, {**START, 'rides_per_week': 2.5}):
             self.assertEqual(self.generate({'starting_point': bad}).status_code, 400, bad)
         self.assertFalse(self.athlete.training_weeks.exists())

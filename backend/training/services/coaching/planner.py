@@ -136,7 +136,7 @@ def target_minutes(state, objective, start=None):
     last7, avg4, avg8 = f['last7_hours'], f['avg4_hours'], f['avg8_hours']
     if not avg8:
         if start:
-            return max(60, start['rides_per_week'] * start['ride_minutes'] // 15 * 15)
+            return max(MIN_SESSION_MINUTES, start['rides_per_week'] * start['ride_minutes'] // 15 * 15)
         return NO_DATA_MINUTES
     base = max(last7, avg4)
     ceiling = min(max(1.3 * avg8, 1.1 * last7), max(1.15 * base, last7 + 1.0))

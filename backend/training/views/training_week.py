@@ -70,7 +70,8 @@ def clean_preferences(data):
 
 
 # The beginner questions: (key, lowest, highest).
-STARTING_POINT = (('longest_minutes', 15, 600), ('rides_per_week', 1, 7), ('ride_minutes', 15, 300))
+# Ride lengths start at 30 minutes, the shortest ride the planner plans (budget.MIN_SESSION_MINUTES).
+STARTING_POINT = (('longest_minutes', 30, 600), ('rides_per_week', 1, 7), ('ride_minutes', 30, 300))
 
 
 def _starting_point(value):

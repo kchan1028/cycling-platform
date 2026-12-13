@@ -93,13 +93,13 @@ export default function PlanInputs({data, busy, onSubmit, onCancel}: {
      <legend>Where are you starting from?</legend>
      <p className="wk-hint">You have no rides in the last 8 weeks, so the plan starts from what you can ride now. New to riding or coming back? Give your best guess.</p>
      <label className="wk-field">Longest ride you could do now, in minutes
-      <input type="number" inputMode="numeric" min={15} max={600} step={1} required value={longest} onChange={e => setLongest(e.target.value)}/>
+      <input type="number" inputMode="numeric" min={30} max={600} step={1} required value={longest} onChange={e => setLongest(e.target.value)}/>
      </label>
      <label className="wk-field">Rides a week you plan to do
       <input type="number" inputMode="numeric" min={1} max={7} step={1} required value={rides} onChange={e => setRides(e.target.value)}/>
      </label>
      <label className="wk-field">How long most rides can be, in minutes
-      <input type="number" inputMode="numeric" min={15} max={300} step={1} required value={rideMinutes} onChange={e => setRideMinutes(e.target.value)}/>
+      <input type="number" inputMode="numeric" min={30} max={300} step={1} required value={rideMinutes} onChange={e => setRideMinutes(e.target.value)}/>
      </label>
      {startMissing && <small className="wk-warn" role="status">Answer all three (whole numbers) to plan the week.</small>}
     </fieldset>
