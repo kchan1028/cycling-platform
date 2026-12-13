@@ -20,10 +20,11 @@ TEST_SECONDS = 1200
 
 
 def _compliance(athlete, start, today):
-    sessions = athlete.workouts.filter(scheduled_date__gte=start, scheduled_date__lt=today, is_draft=False) \
-        .exclude(workout_type__iexact='Rest')
-    done = sessions.filter(Q(completed_activity__isnull=False) | Q(status='completed')).count()
-    return {'completed': done, 'planned': sessions.count()}
+    """Sessions due so far: every one before today, and today's once it is done."""
+    done = Q(completed_activity__isnull=False) | Q(status='completed')
+    sessions = athlete.workouts.filter(scheduled_date__gte=start, scheduled_date__lte=today, is_draft=False) \
+        .exclude(workout_type__iexact='Rest').filter(Q(scheduled_date__lt=today) | done)
+    return {'completed': sessions.filter(done).count(), 'planned': sessions.count()}
 
 
 def _best_20min(athlete, now):

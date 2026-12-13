@@ -34,6 +34,8 @@ class TeamReportTests(TestCase):
         Workout.objects.create(name='Draft', scheduled_date=today - timedelta(days=1), is_draft=True, **session)
         Workout.objects.create(name='Rest', scheduled_date=today - timedelta(days=1), athlete=self.ada, workout_type='Rest')
         Workout.objects.create(name='Later', scheduled_date=today + timedelta(days=1), **session)
+        Workout.objects.create(name='Done today', scheduled_date=today, status='completed', **session)
+        Workout.objects.create(name='Still to ride today', scheduled_date=today, **session)
         Event.objects.create(created_by=self.ada, athlete=self.ada, title='Nationals', event_type='race', priority='A',
                              event_date=today + timedelta(days=40))
         Activity.objects.create(athlete=self.ada, name='Ride', sport_type='Ride', duration_seconds=5400,
@@ -48,7 +50,7 @@ class TeamReportTests(TestCase):
         self.assertEqual(data['weeks'], 4)
         ada, bea = data['athletes']
         self.assertEqual(ada['athlete']['name'], 'Ada')
-        self.assertEqual(ada['compliance'], {'completed': 1, 'planned': 2})
+        self.assertEqual(ada['compliance'], {'completed': 2, 'planned': 3})
         self.assertEqual(ada['next_a_race'], {'title': 'Nationals', 'date': (today + timedelta(days=40)).isoformat()})
         performance = ada['performance']
         self.assertEqual((performance['hours'], performance['best_20min_watts'], performance['best_20min_wkg']), (1.5, 270, 4.5))
