@@ -16,7 +16,7 @@ from rest_framework.response import Response
 
 from training.auth import current_athlete, normalize_email
 from training.models import Athlete, CoachAthlete, RideFeedback, Workout, WorkoutTemplateGroup, WorkoutTemplateGroupItem
-from training.serializers import AthleteSerializer, WorkoutSerializer
+from training.serializers import AthleteSerializer, WorkoutSerializer, visible_to_coach
 from training.serializers.coach import WorkoutTemplateGroupInput
 from training.serializers.events import EventSerializer
 from training.serializers.workout_templates import WorkoutTemplateGroupSerializer
@@ -515,7 +515,7 @@ def coached_athlete_rides(request, athlete_id):
                       'started_at': ride.started_at.isoformat(), 'duration_seconds': ride.duration_seconds,
                       'distance_km': ride.distance_km, 'avg_power': ride.avg_power,
                       'normalized_power': ride.normalized_power, 'training_load': ride.training_load,
-                      'feedback': [feedback_json(note) for note in ride.feedback.all()],
+                      'feedback': [feedback_json(note) for note in ride.feedback.all() if visible_to_coach(note, coach.id)],
                       # The ride page needs the athlete's training data consent.
                       'has_page': athlete.has_health_consent} for ride in rides])
 

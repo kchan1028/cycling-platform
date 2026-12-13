@@ -3,6 +3,7 @@ athlete sees, without any way to change the ride."""
 from rest_framework.decorators import api_view
 from rest_framework.response import Response
 
+from training.auth import current_athlete
 from training.models import Activity, Athlete, CoachAthlete
 from training.serializers import ActivitySerializer
 from training.services.ride_comparison import ride_comparison
@@ -41,7 +42,8 @@ def coached_ride(request, athlete_id, activity_id):
     if error:
         return error
     # The same highlights and comparison the athlete sees, against their own earlier rides.
-    return Response({**ActivitySerializer(ride).data, 'highlights': ride_highlights(ride),
+    viewer = {'viewer_coach_id': current_athlete(request).id}   # replies to other coaches stay with them
+    return Response({**ActivitySerializer(ride, context=viewer).data, 'highlights': ride_highlights(ride),
                      'comparison': ride_comparison(ride)})
 
 

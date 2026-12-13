@@ -63,3 +63,16 @@ class RideConversationTests(TestCase):
         self.client.force_login(self.rider_user)
         self.assertEqual(self.client.delete(f'/api/activities/{self.ride.id}/replies/{reply_id}/').status_code, 204)
         self.assertEqual(list(RideFeedback.objects.values_list('body', flat=True)), ['Pace the climbs.'])
+
+    def test_a_coach_does_not_see_replies_written_to_another_coach(self):
+        other_user = get_user_model().objects.create_user('second-coach')
+        other = Athlete.objects.create(user=other_user, name='Coach Lee', role='coach')
+        CoachAthlete.objects.create(coach=other, athlete=self.rider, status='active')
+        self.client.force_login(self.rider_user)
+        self.reply(body='Only for Kim')
+        self.client.force_login(other_user)
+        page = self.client.get(f'/api/coach/athletes/{self.rider.id}/rides/{self.ride.id}/').json()['coach_feedback']
+        rides = self.client.get(f'/api/coach/athletes/{self.rider.id}/rides/').json()[0]['feedback']
+        for thread in (page, rides):
+            self.assertEqual([m['body'] for m in thread], ['Pace the climbs.'])   # Kim's note, not the reply to Kim
+

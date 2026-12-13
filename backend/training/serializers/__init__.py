@@ -37,6 +37,12 @@ class AthleteSerializer(serializers.ModelSerializer):
         model=Athlete
         fields=['id','name','role','gender','performance_data_confirmed','category_estimate','ftp','weight_kg','weight_unit','weekly_hours','primary_goal','a_race_date','home_location','distance_unit','timezone','strava_athlete_id','strava_token_expires_at','guides_read']
         read_only_fields=['role','strava_athlete_id','strava_token_expires_at','guides_read']
+def visible_to_coach(note, coach_id):
+    """A coach (coach_id) sees every coach's notes but only the athlete's replies to them;
+    the athlete (coach_id None) sees everything on their ride."""
+    return coach_id is None or not note.from_rider or note.coach_id == coach_id
+
+
 class ActivitySerializer(serializers.ModelSerializer):
     # The coach-athlete conversation on this ride.
     coach_feedback = serializers.SerializerMethodField()
@@ -45,7 +51,8 @@ class ActivitySerializer(serializers.ModelSerializer):
         # Each coach's thread with the athlete: the coach's notes and the athlete's replies, oldest first.
         return [{'id': note.id, 'coach_id': note.coach_id, 'coach_name': note.coach.name, 'from_rider': note.from_rider,
                  'author_name': ride.athlete.name if note.from_rider else note.coach.name, 'body': note.body,
-                 'created_at': note.created_at, 'updated_at': note.updated_at} for note in ride.feedback.all()]
+                 'created_at': note.created_at, 'updated_at': note.updated_at} for note in ride.feedback.all()
+                if visible_to_coach(note, self.context.get('viewer_coach_id'))]
 
     class Meta:
         model=Activity
