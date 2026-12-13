@@ -84,6 +84,34 @@ Recorded and planned strength sessions add to training load, so fitness, fatigue
 
 Scheduled fitness tests with coach-approved zone updates.
 
+## Coaching loop gaps
+
+The app now measures what decides races, but a coach still can't run the daily loop with an athlete inside it. The coach doesn't hear how a session felt, can't hold a conversation, isn't told when something needs attention, and can't see the season ahead as a plan. These requirements come from a second review as a coach of professional riders. The [roadmap](ROADMAP.md) orders them.
+
+### Riders rate every session, and the coach sees how it felt
+
+After a ride or strength session, the rider records how hard it felt (RPE 1 to 10) and a short comment. The coach sees both on the roster and the ride page. Sessions without power or heart rate count in training load from RPE and duration (session RPE). Power says what the rider did; RPE says what it cost them, and a rising RPE at the same power is the earliest sign of fatigue or illness.
+
+### Riders and coaches can talk about a ride
+
+The rider can reply to a coach's note on a ride, and either side can add to the thread, newest last, with the author and time on each message. Feedback that can't be answered becomes a monologue, and the useful detail (a puncture, a missed gel, a bad night) never reaches the coach.
+
+### Coaches are told when an athlete needs attention
+
+A coach gets one email a day, only on days with something to act on: new check-in flags, an illness pause starting or ending, a key session missed, a race result recorded, or a rider's reply. Each item links to the page that shows it, and a coach can turn the email off. A coach with a dozen riders won't open the app to look for problems.
+
+### The week shows its training load and how fast fitness is rising
+
+This Week shows the planned and completed training load (TSS) beside hours, and the weekly change in fitness, with a warning when the plan would raise fitness faster than about 7 a week. Hours alone hide intensity: two 10-hour weeks can carry very different load.
+
+### The season is visible as a plan, week by week
+
+A season view lists every week from now to the next A race with its block (base, build, peak, taper), target hours and load, ranked races, camps and planned tests, and lets a coach adjust a week's target hours. A rider building toward a race in four months needs to see how the weeks between get there, not only this week.
+
+### Coaches keep a profile of each athlete
+
+For each athlete a coach records goals, limiters (for example, sprint or sustained climbing), injury history and private notes, which the athlete can't see. The planner shows the goals and limiters on the coach's view of the week. A coach managing many riders can't keep this in their head, and it shapes every plan.
+
 ## Ride data gaps
 
 Riders open their data to find out whether they are getting better and whether today's ride counted. The backend already calculates daily fitness, the best efforts in every ride, and eight weeks of easy, moderate and hard riding, but the app shows almost none of it as change over time and never marks a good ride. These requirements come from reviewing the app's data views against Intervals.icu, Garmin and Strava. The [roadmap](ROADMAP.md) orders them.

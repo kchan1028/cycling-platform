@@ -15,7 +15,7 @@ from training.models import (Athlete, CoachAthlete, PendingWahooDeletion, Workou
                              WorkoutTemplateGroupItem)
 from training.services import garmin as garmin_service
 from training.services import wahoo as wahoo_service
-from training.views.coach import _coach_or_none, _snapshot, athlete_changes, athlete_labels, plan_workout_fields
+from training.views.coach import _coach_or_none, _snapshot, athlete_changes, athlete_labels, plan_workout_fields, visible_to
 
 MAX_ATHLETES = 50
 PLAN_KEY = re.compile(r'[-a-zA-Z0-9_]{1,48}')   # a SlugField of 48
@@ -95,11 +95,6 @@ def _fingerprint(coach, group, week_start, athletes, fields, workouts_by_athlete
     return hashlib.sha256(json.dumps(state, sort_keys=True, default=str).encode()).hexdigest()
 
 
-def _visible(coach):
-    # Another coach's unpublished drafts are theirs alone: not shown, not touched.
-    return Q(is_draft=False) | Q(assigned_by=coach)
-
-
 def _window(fields):
     days = [f['scheduled_date'] for f in fields]
     return min(days), max(days)
@@ -120,7 +115,7 @@ def preview_plan_assignment(request):
             'duration_minutes': f['duration_minutes']} for f in fields]
     preview, seen, labels = [], [], athlete_labels(coach)
     for athlete in athletes:
-        workouts = list(athlete.workouts.filter(_visible(coach), scheduled_date__range=(start, end)).order_by('scheduled_date', 'id'))
+        workouts = list(athlete.workouts.filter(visible_to(coach), scheduled_date__range=(start, end)).order_by('scheduled_date', 'id'))
         seen.append(workouts)
         groups = _classify(coach, workouts)
         preview.append({
@@ -178,7 +173,7 @@ def apply_plan_assignment(request):
             if not CoachAthlete.objects.select_for_update().filter(coach=coach, athlete=athlete, status='active').exists():
                 return Response({'detail': 'You do not coach one or more of these athletes.'}, status=404)
             locked[athlete.id] = list(Workout.objects.select_for_update()
-                                      .filter(_visible(coach), athlete=athlete, scheduled_date__range=(start, end)).order_by('scheduled_date', 'id'))
+                                      .filter(visible_to(coach), athlete=athlete, scheduled_date__range=(start, end)).order_by('scheduled_date', 'id'))
         if _fingerprint(coach, group, week_start, athletes, fields, [locked[a.id] for a in athletes]) != token:
             return Response({'detail': 'These calendars changed after the preview. Preview again before publishing.'}, status=409)
         for athlete in athletes:

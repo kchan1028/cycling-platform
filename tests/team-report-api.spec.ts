@@ -227,34 +227,23 @@ test('compares active athletes over the chosen weeks, and hides training numbers
  });
  expect(pastA.status, pastA.text).toBe(201);
 
- const recent = await send(ada.ctx, 'POST', '/api/activities/', {
-  name: 'Ride', sport_type: 'Ride', started_at: `${shift(today, -2)}T12:00:00Z`,
-  duration_seconds: 5400, distance_km: 40, training_load: 80, power_bests: {'20min': 270},
- });
- expect(recent.status, recent.text).toBe(201);
- const old = await send(ada.ctx, 'POST', '/api/activities/', {
-  name: 'Old', sport_type: 'Ride', started_at: `${shift(today, -120)}T12:00:00Z`,
-  duration_seconds: 3600, distance_km: 30, power_bests: {'20min': 330},
- });
- expect(old.status, old.text).toBe(201);
- const hidden = await send(bea.ctx, 'POST', '/api/activities/', {
-  name: 'Ride', sport_type: 'Ride', started_at: `${shift(today, -1)}T12:00:00Z`,
-  duration_seconds: 3600, distance_km: 28, training_load: 60,
- });
- expect(hidden.status, hidden.text).toBe(201);
-
- // A draft cannot be created through the workout API. Withdrawing consent through
- // the account API would also delete the ride, so this only clears the flag.
+ // Rides come in only through imports (the activities API is read-only), and a draft
+ // cannot be created through the workout API, so both are seeded here. Withdrawing consent
+ // through the account API would also delete the ride, so this only clears the flag.
  runManage(djangoPython(), ['shell', '-c', [
   'import os',
-  'from datetime import date, timedelta',
+  'from datetime import date, datetime, time, timedelta, timezone',
   'from django.contrib.auth import get_user_model',
-  'from training.models import Workout',
+  'from training.models import Activity, Workout',
   'User = get_user_model()',
   'today = date.fromisoformat(os.environ["TODAY"])',
+  'noon = lambda days: datetime.combine(today + timedelta(days=days), time(12), timezone.utc)',
   'ada = User.objects.get(email=os.environ["ADA_EMAIL"]).athlete',
+  'Activity.objects.create(athlete=ada, name="Ride", sport_type="Ride", started_at=noon(-2), duration_seconds=5400, distance_km=40, training_load=80, power_bests={"20min": 270})',
+  'Activity.objects.create(athlete=ada, name="Old", sport_type="Ride", started_at=noon(-120), duration_seconds=3600, distance_km=30, power_bests={"20min": 330})',
   'Workout.objects.create(athlete=ada, name="Draft", scheduled_date=today - timedelta(days=1), workout_type="Endurance", duration_minutes=60, is_draft=True)',
   'bea = User.objects.get(email=os.environ["BEA_EMAIL"]).athlete',
+  'Activity.objects.create(athlete=bea, name="Ride", sport_type="Ride", started_at=noon(-1), duration_seconds=3600, distance_km=28, training_load=60)',
   'bea.health_data_consent_at = None',
   'bea.health_data_consent_version = ""',
   'bea.save(update_fields=["health_data_consent_at", "health_data_consent_version"])',

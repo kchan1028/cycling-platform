@@ -420,6 +420,7 @@ export default function CalendarPage({
     <EventDetailModal
      event={viewEvent}
      canEdit={viewEvent.created_by === athleteId}
+     canDelete={viewEvent.created_by === athleteId || (viewEvent.visibility === 'assigned' && viewEvent.athlete === athleteId)}
      onClose={() => setViewEvent(null)}
      onSave={handleUpdateEvent}
      onDelete={() => handleDeleteEvent(viewEvent)}
