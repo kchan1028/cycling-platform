@@ -174,3 +174,14 @@
  background: repeating-linear-gradient(135deg, var(--period-color) 0 3px, transparent 3px 6px);
  box-shadow: inset 0 0 0 1px var(--period-color);
 }
+
+.cycling-coverage { margin: 20px 0; }
+.cycling-coverage h2 { margin: 0 0 8px; }
+.cycling-coverage-table { table-layout: fixed; }
+.cycling-coverage-table th:first-child { width: 40%; }
+.cycling-coverage-table th { overflow-wrap: anywhere; }
+.coverage-track { height: 5px; margin-top: 4px; border-radius: 4px; background: #283448; overflow: hidden; }
+.coverage-track > div { height: 100%; background: #8ecbff; }
+.coverage-second .coverage-track > div {
+ background: repeating-linear-gradient(135deg, #c1d8fa 0 3px, #395471 3px 6px);
+}

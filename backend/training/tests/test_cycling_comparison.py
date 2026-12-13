@@ -67,6 +67,32 @@ class CyclingComparisonTests(TestCase):
         self.assertEqual((records['1200']['ride_id'], records['1200']['value']), (stored.pk, 255))
         self.assertEqual(records['1200']['offset_seconds'], 60)
 
+    def test_coverage_counts_each_qualifying_ride_once(self):
+        self.ride('2023-04-01T03:00', avg_hr=145, normalized_power=210, avg_power=190,
+                  power_bests={'5min': 210, '20min': 180}, best_efforts={
+                      'power': {'300': {'value': 220, 'offset_seconds': 0}},
+                  })
+        self.ride('2023-04-01T04:00', avg_hr=0, normalized_power=190, power_bests={'5min': 200})
+        self.ride('2023-04-01T05:00', avg_hr=145, normalized_power=0,
+                  best_efforts={'power': {'300': {'value': '300'}}})
+        self.ride('2023-04-01T06:00', avg_power=180, avg_hr=140)
+        self.ride('2023-04-01T08:00', avg_power=145)
+        result = self.compare().json()
+        self.assertEqual(result['first']['efforts']['power_rides'], 2)
+        self.assertEqual(result['first']['rides_with_paired_power_hr'], 1)
+        self.assertEqual(result['first']['sensors']['power']['rides'], 2)
+        self.assertEqual(result['second']['efforts']['power_rides'], 0)
+        self.assertEqual(result['second']['rides_with_paired_power_hr'], 0)
+        self.assertEqual(result['second']['sensors']['power']['rides'], 1)
+
+    def test_indoor_filter_includes_fit_rides_explicitly_marked_indoor(self):
+        self.ride('2023-04-01T03:00', is_indoor=True, source='fit')
+        self.ride('2023-04-01T04:00', sport='VirtualRide', is_indoor=None)
+        self.ride('2023-04-01T05:00', is_indoor=False)
+        self.ride('2023-04-01T06:00', is_indoor=None)
+        self.assertEqual(self.compare(ride_type='indoor').json()['first']['ride_count'], 2)
+        self.assertEqual(self.compare(ride_type='outdoor').json()['first']['ride_count'], 2)
+
     def test_validates_ranges_and_filters(self):
         for invalid in ({'first_end': '2023-03-30'}, {'first_start': '2020-03-31'},
                         {'timezone': 'No/Such_Zone'}, {'ride_type': 'run'}):

@@ -10,6 +10,7 @@ import {parseDateKey} from '../utils/calendarDates';
 import {formatDistance, useDistanceUnit} from '../utils/distance';
 import CyclingBestEfforts from '../components/CyclingBestEfforts';
 import CyclingSensorTrends from '../components/CyclingSensorTrends';
+import CyclingDataCoverage from '../components/CyclingDataCoverage';
 import WeeklyIntensity from '../components/WeeklyIntensity';
 import './performanceTrends.css';
 
@@ -150,8 +151,8 @@ export default function PerformanceTrends({activities}: {activities: Ride[]}) {
    <label>Ride type
     <select value={rideType} onChange={event => setRideType(event.target.value as CyclingRideType)}>
      <option value="all">All cycling</option>
-     <option value="indoor">Virtual rides</option>
-     <option value="outdoor">Non-virtual rides</option>
+     <option value="indoor">Indoor rides</option>
+     <option value="outdoor">Outdoor rides</option>
     </select>
    </label>
   </div>
@@ -192,6 +193,7 @@ export default function PerformanceTrends({activities}: {activities: Ride[]}) {
      ? 'No cycling rides recorded in either period.'
      : `No cycling rides recorded in ${!stats.first.ride_count ? first.label : second.label}.`}
    </p>}
+   <CyclingDataCoverage stats={stats} first={first} second={second}/>
    {(stats.first.efforts || stats.second.efforts) && (
     <CyclingBestEfforts key={[first.start, first.end, second.start, second.end, rideType].join('/')}
      stats={stats} first={first} second={second} onAnalyzed={refresh} showPowerCurve={preset === 'power-90'}/>

@@ -31,6 +31,7 @@ class RideTimelineTests(TestCase):
         self.assertEqual(timeline['series']['heart_rate'][5]['average'], 141)
         self.assertEqual(timeline['series']['elevation'][10]['average'], -5)
         self.assertEqual(timeline['intervals'], [])
+        self.assertIsNone(timeline['w_prime_balance_reason'])
 
     def test_fit_reading_at_the_session_end_closes_the_final_effort(self):
         # recording() ends the session at 100 s elapsed.
@@ -74,6 +75,8 @@ class RideTimelineTests(TestCase):
         self.assertEqual(set(timeline['best_efforts']['power']), {'1'})  # One second of samples.
         self.assertIn('moving', streams.call_args.kwargs['keys'])
         self.assertEqual(timeline['workout_name'], 'Sprint work')
+        self.assertIsNone(timeline['w_prime_balance'])
+        self.assertEqual(timeline['w_prime_balance_reason'], 'no_cp_fit')
         self.assertEqual(timeline['intervals'][0]['actual']['power'], {'average': 300, 'samples': 2})
         streams.assert_called_once()
 
@@ -101,6 +104,8 @@ class RideTimelineTests(TestCase):
         response = self.client.post(self.url, {'source': 'strava'})
         self.assertEqual(response.status_code, 200, response.content)
         self.assertEqual(response.json()['series'], {})
+        self.assertIsNone(response.json()['w_prime_balance'])
+        self.assertEqual(response.json()['w_prime_balance_reason'], 'no_power')
         self.assertEqual(response.json()['route'], [
             [[37.1, -122.4], [37.2, -122.5]], [[37.3, -122.6], [37.4, -122.7]],
         ])

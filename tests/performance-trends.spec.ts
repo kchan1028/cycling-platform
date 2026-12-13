@@ -6,6 +6,7 @@
 // @covers frontend/src/pages/Performance.tsx
 // @covers frontend/src/components/cyclingBestEfforts.css
 // @covers frontend/src/components/CyclingSensorTrends.tsx
+// @covers frontend/src/components/CyclingDataCoverage.tsx
 // @covers frontend/src/pages/PerformanceTrends.tsx
 // @covers frontend/src/pages/TrainingAnalysis.tsx
 // @covers frontend/src/pages/trainingAnalysis.css
@@ -137,6 +138,80 @@ test.afterAll(() => {
  devServer?.kill('SIGTERM');
 });
 
+test('shows sensor and saved effort coverage with a missing power baseline on a phone @smoke', async ({page}) => {
+ await page.setViewportSize({width: 360, height: 820});
+ await page.clock.setFixedTime(FIXED_NOW);
+ await stubApi(page);
+ const sensor = (rides: number) => ({average: null, rides, buckets: []});
+ const efforts = (power_rides: number) => ({
+  records: {power: {}, cadence: {}, distance: {}}, power_rides, analyzed: 0, pending: 0, next_ride_ids: [],
+ });
+ await page.route(COMPARE, route => route.fulfill({json: {
+  first: stats({ride_count: 4, sensors: {power: sensor(3), cadence: sensor(2), heart_rate: sensor(3)},
+   efforts: efforts(1), rides_with_paired_power_hr: 2}),
+  second: stats({ride_count: 6, sensors: {power: sensor(6), cadence: sensor(4), heart_rate: sensor(1)},
+   efforts: efforts(0), rides_with_paired_power_hr: 1}),
+ }}));
+ await page.goto(baseURL + '/performance/trends');
+ const coverage = page.getByRole('region', {name: 'Ride data coverage'});
+ await expect(coverage.getByRole('row', {name: /Power summary/}).getByRole('cell')).toHaveText(['3 of 4', '6 of 6']);
+ await expect(coverage.getByRole('row', {name: /Heart-rate summary/}).getByRole('cell')).toHaveText(['3 of 4', '1 of 6']);
+ await expect(coverage.getByRole('row', {name: /Cadence summary/}).getByRole('cell')).toHaveText(['2 of 4', '4 of 6']);
+ await expect(coverage.getByRole('row', {name: /Saved power efforts/}).getByRole('cell')).toHaveText(['1 of 4', '0 of 6']);
+ await expect(coverage.getByRole('row', {name: /Normalized power and heart rate/}).getByRole('cell')).toHaveText(['2 of 4', '1 of 6']);
+ await expect(coverage.getByText(/No saved power efforts in Previous 30 days/)).toBeVisible();
+ await expect(coverage.getByText(/Neither period has saved power efforts/)).toHaveCount(0);
+ await expect(coverage.getByText('Power summaries can include estimates. Saved power efforts come from analyzed recordings or bests reported by the import source.')).toBeVisible();
+ const secondBar = await coverage.locator('.coverage-second .coverage-track > div').first().evaluate(element => getComputedStyle(element).backgroundImage);
+ const firstBar = await coverage.locator('.coverage-first .coverage-track > div').first().evaluate(element => getComputedStyle(element).backgroundImage);
+ expect(secondBar).toContain('repeating-linear-gradient');
+ expect(firstBar).toBe('none');
+ expect(await coverage.evaluate(element => element.scrollWidth - element.clientWidth)).toBeLessThanOrEqual(1);
+});
+
+test('says when neither period has saved power efforts and leaves an unreported count blank', async ({page}) => {
+ await page.clock.setFixedTime(FIXED_NOW);
+ await stubApi(page);
+ const sensor = (rides: number) => ({average: null, rides, buckets: []});
+ const efforts = (power_rides: number) => ({
+  records: {power: {}, cadence: {}, distance: {}}, power_rides, analyzed: 0, pending: 0, next_ride_ids: [],
+ });
+ await page.route(COMPARE, route => route.fulfill({json: {
+  first: stats({ride_count: 3, sensors: {power: sensor(2), heart_rate: sensor(1)},
+   efforts: efforts(0), rides_with_paired_power_hr: 0}),
+  second: stats({ride_count: 0, sensors: {power: sensor(0)}, efforts: efforts(0)}),
+ }}));
+ await page.goto(baseURL + '/performance/trends');
+ const coverage = page.getByRole('region', {name: 'Ride data coverage'});
+ await expect(coverage.getByRole('table', {name: 'Rides contributing to each metric'})).toBeVisible();
+ await expect(coverage.getByText('Neither period has saved power efforts to compare.')).toBeVisible();
+ await expect(coverage.getByText(/no baseline/)).toHaveCount(0);
+ await expect(coverage.getByRole('row', {name: /Power summary/}).getByRole('cell')).toHaveText(['2 of 3', '0 of 0']);
+ await expect(coverage.getByRole('row', {name: /Saved power efforts/}).getByRole('cell')).toHaveText(['0 of 3', '0 of 0']);
+ await expect(coverage.getByRole('row', {name: /Heart-rate summary/}).getByRole('cell')).toHaveText(['1 of 3', '—']);
+ await expect(coverage.getByRole('row', {name: /Normalized power and heart rate/}).getByRole('cell')).toHaveText(['0 of 3', '—']);
+ await expect(coverage.getByRole('row', {name: /Cadence summary/})).toHaveCount(0);
+ await expect(coverage.locator('.coverage-second .coverage-track')).toHaveCount(0);
+ await expect(coverage.locator('.coverage-first .coverage-track')).toHaveCount(4);
+});
+
+test('names the earlier period when it has no saved power efforts to compare', async ({page}) => {
+ await page.clock.setFixedTime(FIXED_NOW);
+ await stubApi(page);
+ const efforts = (power_rides: number) => ({
+  records: {power: {}, cadence: {}, distance: {}}, power_rides, analyzed: 0, pending: 0, next_ride_ids: [],
+ });
+ await page.route(COMPARE, route => route.fulfill({json: {
+  first: stats({ride_count: 2, efforts: efforts(0)}),
+  second: stats({ride_count: 5, efforts: efforts(3)}),
+ }}));
+ await page.goto(baseURL + '/performance/trends');
+ const coverage = page.getByRole('region', {name: 'Ride data coverage'});
+ await expect(coverage.getByText(/No saved power efforts in Last 30 days/)).toBeVisible();
+ await expect(coverage.getByText(/Neither period has saved power efforts/)).toHaveCount(0);
+ await expect(coverage.getByRole('row', {name: /Saved power efforts/}).getByRole('cell')).toHaveText(['0 of 2', '3 of 5']);
+});
+
 test('shows the two cycling periods in kilometers, with blanks where a metric is missing @smoke', async ({page}) => {
  let release = () => {};
  const gate = new Promise<void>(resolve => { release = resolve; });
@@ -176,6 +251,7 @@ test('shows the two cycling periods in kilometers, with blanks where a metric is
   await expect(metricRow(page, 'Best 20-minute power').getByRole('cell')).toHaveText(['—', '270 W', '—']);
   await expect(page.getByRole('rowheader', {name: 'Average time per week'})).toHaveCount(0);
   await expect(page.getByText('Totals use imported rides. A dash means the metric wasn’t recorded.')).toBeVisible();
+  await expect(page.getByRole('region', {name: 'Ride data coverage'})).toHaveCount(0);
   expect(queries.at(-1)?.get('first_start')).toBe('2026-11-10');
   expect(queries.at(-1)?.get('first_end')).toBe('2026-12-09');
   expect(queries.at(-1)?.get('second_start')).toBe('2026-10-11');
@@ -204,6 +280,7 @@ test('says which period has no cycling rides @smoke', async ({page}) => {
   await route.fulfill({json: {first: empty, second: empty}});
  });
  await openTrends(page);
+ await expect(page.getByLabel('Ride type').locator('option')).toHaveText(['All cycling', 'Indoor rides', 'Outdoor rides']);
  await expect(page.getByRole('status')).toHaveText('No cycling rides recorded in either period.');
  await expect(metricRow(page, 'Rides').getByRole('cell')).toHaveText(['0', '0', '+0']);
 

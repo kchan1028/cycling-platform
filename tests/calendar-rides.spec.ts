@@ -3184,6 +3184,9 @@ test('shows W′ and aerobic drift on a ride and opens the measured steady stret
  await expect(balance).toContainText('Lowest balance 9 kJ · Starting capacity 18 kJ');
  await expect(balance).toContainText('Gaps in the power recording leave gaps in the estimate.');
  await expect(balance.locator('canvas')).toHaveAttribute('aria-hidden', 'true');
+ await expect(page.getByText(/W′ balance needs a critical power estimate/)).toHaveCount(0);
+ await expect(page.getByText('No W′ balance for this ride: it needs power from a power meter or smart trainer.')).toHaveCount(0);
+ await expect(page.getByText('Recorded power did not go above critical power, so no W′ was used.')).toHaveCount(0);
  const drift = page.getByRole('region', {name: 'Aerobic decoupling'});
  await expect(drift).toContainText('6.7%');
  await expect(drift).toContainText('Heart rate 140 → 150 bpm');
@@ -3194,20 +3197,31 @@ test('shows W′ and aerobic drift on a ride and opens the measured steady stret
  await expect(elapsed).toHaveAttribute('max', '4200');
 });
 
-test('hides drift and W′ when a timeline has neither, and shows a fall as a negative percent', async ({page}) => {
+test('explains missing W′ balance and shows falling aerobic drift as a negative percent @smoke', async ({page}) => {
  const ride = (id: number, name: string) => ({
   id, source: 'strava', strava_id: id, name, is_race: false,
   started_at: FIXED_NOW.toISOString(), duration_seconds: 4800, distance_km: 40, training_load: 80,
  });
+ const needsFit = /W′ balance needs a critical power estimate fitted from hard efforts/;
+ const needsPower = 'No W′ balance for this ride: it needs power from a power meter or smart trainer.';
+ const stayedBelowCp = 'Recorded power did not go above critical power, so no W′ was used.';
+ const powerSeries = {power: Array.from({length: 4}, () => ({average: 190, low: 170, high: 220}))};
+ let balanceReason: string | null = 'no_cp_fit';
+ let sendReason = true;
+ let sendPower = true;
  const timeline = {
   elapsed_seconds: 4800, bucket_seconds: 1200,
-  series: {power: Array.from({length: 4}, () => ({average: 190, low: 170, high: 220}))},
+  series: powerSeries,
   intervals: [], best_efforts: {}, workout_name: null,
  };
  await stubApi(page, [ride(993, 'Easy spin'), ride(994, 'Fading spin')], []);
  await page.route('http://localhost:8000/api/activities/993/', route => route.fulfill({json: ride(993, 'Easy spin')}));
  await page.route('http://localhost:8000/api/activities/993/timeline/', route => route.fulfill({json: {
-  ...timeline, aerobic_decoupling: null, w_prime_balance: null,
+  ...timeline,
+  series: sendPower ? powerSeries : {},
+  aerobic_decoupling: null,
+  w_prime_balance: null,
+  ...(sendReason ? {w_prime_balance_reason: balanceReason} : {}),
  }}));
  await page.route('http://localhost:8000/api/activities/994/', route => route.fulfill({json: ride(994, 'Fading spin')}));
  await page.route('http://localhost:8000/api/activities/994/timeline/', route => route.fulfill({json: {
@@ -3220,11 +3234,45 @@ test('hides drift and W′ when a timeline has neither, and shows a fall as a ne
  await expect(page.getByRole('region', {name: 'Aerobic decoupling'})).toHaveCount(0);
  await expect(page.getByRole('region', {name: 'Estimated W′ balance'})).toHaveCount(0);
 
+ await expect(page.getByText(needsFit)).toBeVisible();
+ await expect(page.getByRole('link', {name: 'Training analysis'})).toHaveAttribute('href', '/performance/analysis');
+ await expect(page.getByText(needsPower)).toHaveCount(0);
+ await expect(page.getByText(stayedBelowCp)).toHaveCount(0);
+
+ balanceReason = 'never_above_cp';
+ await page.reload();
+ await expect(page.getByText(stayedBelowCp)).toBeVisible();
+ await expect(page.getByText(needsFit)).toHaveCount(0);
+ await expect(page.getByText(needsPower)).toHaveCount(0);
+ await expect(page.getByRole('link', {name: 'Training analysis'})).toHaveCount(0);
+
+ balanceReason = 'no_power';
+ await page.reload();
+ await expect(page.getByText(needsPower)).toBeVisible();
+ await expect(page.getByText(needsFit)).toHaveCount(0);
+ await expect(page.getByText(stayedBelowCp)).toHaveCount(0);
+ await expect(page.getByRole('link', {name: 'Training analysis'})).toHaveCount(0);
+
+ // An older timeline omits the reason. No power samples still means a missing meter.
+ sendReason = false;
+ sendPower = false;
+ await page.reload();
+ await expect(page.getByText('No sensor samples were recorded for the timeline.')).toBeVisible();
+ await expect(page.getByText(needsPower)).toBeVisible();
+ await expect(page.getByText(needsFit)).toHaveCount(0);
+ await expect(page.getByText(stayedBelowCp)).toHaveCount(0);
+ await expect(page.getByRole('link', {name: 'Training analysis'})).toHaveCount(0);
+
  await page.goto(baseURL + '/activities/994');
  const drift = page.getByRole('region', {name: 'Aerobic decoupling'});
  await expect(drift).toContainText('-2.5%');
  await expect(drift).toContainText('Heart rate 150 → 142 bpm');
  await expect(page.getByRole('region', {name: 'Estimated W′ balance'})).toHaveCount(0);
+ // Power was recorded and no reason was sent, so the page does not invent one.
+ await expect(page.getByText(needsFit)).toHaveCount(0);
+ await expect(page.getByText(needsPower)).toHaveCount(0);
+ await expect(page.getByText(stayedBelowCp)).toHaveCount(0);
+ await expect(page.getByRole('link', {name: 'Training analysis'})).toHaveCount(0);
 });
 
 test('shows ride highlights above the timeline and counts recorded zones on mobile @smoke', async ({page}) => {
