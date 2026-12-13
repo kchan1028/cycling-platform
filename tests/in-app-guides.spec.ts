@@ -362,21 +362,15 @@ test('read marks stay with the rider who made them', async ({page}) => {
  await expect.poll(() => rider.sent).toEqual([['/guides/heart-rate-zones/']]);
 });
 
-test('only guide keys are saved, and at most five hundred at a time', async ({page}) => {
- const stored = ['Bad Key', 'not-a-guide', ...Array.from({length: 501}, (_, index) => `/guides/guide-${index}/`)];
+test('only guides Learn knows are saved to the account', async ({page}) => {
+ const stored = ['Bad Key', 'not-a-guide', '/guides/not-a-real-guide/', 'plan-week', '/guides/ftp-test/'];
  await page.addInitScript(marks => {
   localStorage.setItem('surgeiq.guides.read.7', JSON.stringify(marks));
  }, stored);
  const rider: Rider = {confirmed: true, strava: true, planned: true, garmin: true};
  await openGuides(page, rider);
 
- await expect.poll(() => rider.sent?.[0]?.length).toBe(500);
- const posted = rider.sent?.[0] ?? [];
- expect(posted[0]).toBe('/guides/guide-0/');
- expect(posted).not.toContain('Bad Key');
- expect(posted).not.toContain('not-a-guide');
- expect(posted).not.toContain('/guides/guide-500/');
- await expect(page.getByRole('heading', {name: '2 steps to a fully set-up app'})).toBeVisible();
+ await expect.poll(() => rider.sent).toEqual([['plan-week', '/guides/ftp-test/']]);
 });
 
 test('a full account keeps its marks, and this browser sends the new one again', async ({page}) => {
