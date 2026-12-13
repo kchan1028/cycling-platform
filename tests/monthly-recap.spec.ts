@@ -1,4 +1,5 @@
 // @covers frontend/src/pages/MonthlyRecap.tsx
+// @covers frontend/src/pages/monthlyRecap.css
 // @covers frontend/src/api/trends.ts
 // @covers frontend/src/routes/AppRoutes.tsx
 import {expect, test, type Page} from '@playwright/test';
@@ -219,4 +220,59 @@ test('rides not yet analysed for power keep bests out of the shared text', async
  await expect(bests.getByText(/3 Strava rides haven’t been analysed for power yet, so these may change/)).toBeVisible();
  await expect(bests.getByRole('link', {name: 'Open Performance Trends'})).toHaveAttribute('href', '/performance/trends');
  await expect(page.locator('.recap-text')).not.toContainText('New power bests');
+});
+
+test('a long unbroken ride name wraps on a 320 px phone', async ({page}) => {
+ await page.setViewportSize({width: 320, height: 780});
+ const name = `${'A'.repeat(80)} 🚴‍♀️🔥`;
+ await stub(page, {'2026-11': {...november, biggest_ride: {...november.biggest_ride, name}}});
+ await page.goto(baseURL + '/performance/recap?month=2026-11');
+ await expect(page.getByRole('link', {name})).toBeVisible();
+ expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(320);
+});
+
+test('a month the recap refuses offers a way back to this month', async ({page}) => {
+ await stub(page, {current: december});
+ await page.route('http://localhost:8000/api/performance/monthly-recap/?month=nonsense', route =>
+  route.fulfill({status: 400, contentType: 'application/json', body: JSON.stringify({detail: 'Choose a month as YYYY-MM.'})}));
+ await page.goto(baseURL + '/performance/recap?month=nonsense');
+ await expect(page.getByRole('alert')).toHaveText('Choose a month as YYYY-MM.');
+ await page.getByRole('link', {name: 'Go to this month'}).click();
+ await expect(page.getByRole('heading', {level: 1})).toHaveText('7 h on the bike in December so far');
+});
+
+test('a future month still offers a way back after trying again @smoke', async ({page}) => {
+ await stub(page, {current: december});
+ await page.route(/\/api\/performance\/monthly-recap\/\?month=2027-01$/, route =>
+  route.fulfill({status: 400, contentType: 'application/json', body: JSON.stringify({detail: 'That month is still ahead.'})}));
+ await page.goto(baseURL + '/performance/recap?month=2027-01');
+ await expect(page.getByRole('alert')).toHaveText('That month is still ahead.');
+ // The retry must really ask again, so wait for its response before checking the page.
+ const retried = page.waitForResponse(/\/api\/performance\/monthly-recap\/\?month=2027-01$/);
+ await page.getByRole('button', {name: 'Try again'}).click();
+ await retried;
+ await expect(page.getByRole('alert')).toHaveText('That month is still ahead.');
+ await expect(page.getByRole('link', {name: 'Go to this month'})).toHaveAttribute('href', '/performance/recap');
+});
+
+test('this month’s own failure offers another try and no link away', async ({page}) => {
+ let failures = 0;
+ await stub(page, {current: december});
+ await page.route(/\/api\/performance\/monthly-recap\/$/, async route => {
+  if (new URL(route.request().url()).searchParams.has('month')) {
+   await route.fallback();
+   return;
+  }
+  failures += 1;
+  if (failures === 1) {
+   await route.fulfill({status: 503, contentType: 'application/json', body: JSON.stringify({detail: 'The recap isn’t available right now.'})});
+   return;
+  }
+  await route.fallback();
+ });
+ await page.goto(baseURL + '/performance/recap');
+ await expect(page.getByRole('alert')).toHaveText('The recap isn’t available right now.');
+ await expect(page.getByRole('link', {name: 'Go to this month'})).toHaveCount(0);
+ await page.getByRole('button', {name: 'Try again'}).click();
+ await expect(page.getByRole('heading', {level: 1})).toHaveText('7 h on the bike in December so far');
 });

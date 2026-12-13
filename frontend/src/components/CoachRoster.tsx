@@ -53,7 +53,7 @@ export default function CoachRoster({reloadKey}: {reloadKey: string}) {
    )}
    {!data && !error && <p style={{color:'#828d9d'}}>Loading…</p>}
    {data && data.athletes.length === 0 && <p style={{color:'#828d9d'}}>No active athletes yet. Athletes appear here once they accept your invitation.</p>}
-   {data?.athletes.map(({athlete, sessions, totals}) => (
+   {data?.athletes.map(({athlete, sessions, totals, check_in_flags: flags = []}) => (
     <article key={athlete.id} aria-label={athlete.label ?? athlete.name} style={{borderTop:'1px solid #252e3e', padding:'14px 0 4px', marginTop:'12px'}}>
      <div style={{display:'flex', justifyContent:'space-between', gap:'10px', flexWrap:'wrap'}}>
       <strong><Link to={`/coaching/${athlete.id}`}>{athlete.label ?? athlete.name}</Link></strong>
@@ -63,6 +63,11 @@ export default function CoachRoster({reloadKey}: {reloadKey: string}) {
        {totals.changed > 0 && <span style={{color:'#ffb84d'}}> · {totals.changed} changed by athlete</span>}
       </span>
      </div>
+     {flags.length > 0 && (
+      <ul aria-label="Check-in flags" style={{listStyle:'none', padding:'8px 10px', margin:'8px 0', display:'grid', gap:'4px', background:'#2a2112', border:'1px solid #5a4520', borderRadius:'10px'}}>
+       {flags.map(flag => <li key={flag.kind} style={{fontSize:'13px', color:'#ffb84d'}}>{flag.message}</li>)}
+      </ul>
+     )}
      {sessions.length === 0 ? <p style={{color:'#828d9d', fontSize:'13px', margin:'6px 0'}}>Nothing scheduled this week.</p> : (
       <ul style={{listStyle:'none', padding:0, margin:'8px 0', display:'grid', gap:'4px'}}>
        {sessions.map(s => (

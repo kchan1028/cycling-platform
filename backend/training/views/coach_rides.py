@@ -5,6 +5,7 @@ from rest_framework.response import Response
 
 from training.models import Activity, Athlete, CoachAthlete
 from training.serializers import ActivitySerializer
+from training.services.ride_highlights import ride_highlights
 from training.views import timeline_response
 from training.views.coach import RIDE_PAGE_SPORTS, _coach_and_athlete
 
@@ -36,7 +37,10 @@ def _still_allowed(coach, ride):
 @api_view(['GET'])
 def coached_ride(request, athlete_id, activity_id):
     ride, error = _coached_ride(request, athlete_id, activity_id)
-    return error or Response(ActivitySerializer(ride).data)
+    if error:
+        return error
+    # The same highlights the athlete sees on their ride page, against their own earlier rides.
+    return Response({**ActivitySerializer(ride).data, 'highlights': ride_highlights(ride)})
 
 
 @api_view(['POST'])
@@ -50,4 +54,8 @@ def coached_ride_timeline(request, athlete_id, activity_id):
     response = timeline_response(ride)
     if not _still_allowed(ride.coach, ride):
         return Response({'detail': 'You no longer have access to this athlete’s rides.'}, status=403)
+    # The GPS track stays with the athlete: it shows where they live and ride, and athletes
+    # can be minors. The coach gets the power, heart rate and interval analysis.
+    if response.status_code == 200:
+        response.data.pop('route', None)
     return response
