@@ -46,6 +46,14 @@ export function useGuideProgress({athlete, loaded, stravaConnected, ridesCount, 
  const key = storageKey(athlete.id);
  const accountMarks = athlete.guides_read;
  const [read, setRead] = useState<Set<string>>(() => new Set([...loadRead(key), ...(accountMarks ?? [])]));
+ // A different rider (the demo rider, then the real one) starts from their own marks
+ // only. Reset while rendering, before any child's effect, so a guide opened by its
+ // link can mark itself read on the same render the rider loads.
+ const [shownKey, setShownKey] = useState(key);
+ if (shownKey !== key) {
+  setShownKey(key);
+  setRead(new Set([...loadRead(key), ...(accountMarks ?? [])]));
+ }
  const [deviceConnected, setDeviceConnected] = useState(false);
  // A different rider signed in on this browser: the account's marks are theirs.
  useEffect(() => { onAccount.current = new Set(); }, [key]);
@@ -53,8 +61,6 @@ export function useGuideProgress({athlete, loaded, stravaConnected, ridesCount, 
 
  // Another tab may mark a guide read; pick that up without a reload.
  useEffect(() => {
-  // A different rider on this hook starts from their own marks only.
-  setRead(new Set(loadRead(key)));
   const onStorage = (event: StorageEvent) => {
    if (event.key === key) setRead(previous => new Set([...previous, ...loadRead(key)]));
   };

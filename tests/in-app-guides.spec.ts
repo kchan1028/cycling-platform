@@ -445,3 +445,21 @@ test('a mark this tab could not store survives another tab updating read marks',
  await expect(page.locator('.learn-step.is-done', {hasText: 'Get more from a ride'})).toBeVisible();
  await expect(page.locator('.learn-step.is-done', {hasText: 'Read Today in a minute'})).toBeVisible();
 });
+
+test('a guide opened by its link stays read with storage blocked and the save refused', async ({page}) => {
+ await page.addInitScript(() => {
+  const original = Storage.prototype.setItem;
+  Storage.prototype.setItem = function (key, value) {
+   if (String(key).startsWith('surgeiq.guides.read.')) throw new Error('blocked');
+   return original.call(this, key, value);
+  };
+ });
+ const rider: Rider = {confirmed: true, strava: true, planned: true, garmin: true, guidesRead: ['read-today'], readFails: 99};
+ await stubApi(page, rider);
+ await page.clock.setFixedTime(FIXED_NOW);
+ await page.goto(baseURL + '/learn/read-a-ride');
+ await expect(page.getByRole('heading', {level: 1, name: 'Get more from a ride'})).toBeVisible();
+ await expect.poll(() => rider.sent).toEqual([['read-a-ride']]);
+ await page.getByRole('link', {name: 'All guides'}).click();
+ await expect(page.locator('.learn-step.is-done', {hasText: 'Get more from a ride'})).toBeVisible();
+});

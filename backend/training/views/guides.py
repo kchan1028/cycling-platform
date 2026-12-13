@@ -10,9 +10,9 @@ from training.auth import current_athlete
 from training.models import Athlete
 
 # An in-app guide slug ("set-ftp") or a public guide path ("/guides/ftp-test").
-GUIDE_KEY = re.compile(r'^/?[a-z0-9][a-z0-9/-]{0,119}$')
-# Far more than the guides there are. A full account keeps its marks and ignores
-# new ones rather than dropping old ones, so devices never disagree about a mark.
+GUIDE_KEY = re.compile(r'^([a-z0-9][a-z0-9-]{0,79}|/guides/[a-z0-9][a-z0-9-]{0,79}/)$')
+# Far more than the guides there are. A full account keeps its marks and refuses
+# new ones (409) rather than dropping old ones, so devices never disagree about a mark.
 MAX_MARKS = 500
 
 
@@ -29,7 +29,8 @@ def mark_read(request):
         locked = Athlete.objects.select_for_update().get(pk=athlete.pk)
         marks = [key for key in (locked.guides_read or []) if isinstance(key, str)]
         added = [key for key in dict.fromkeys(keys) if key not in marks]
-        added = added[:max(0, MAX_MARKS - len(marks))]
+        if len(marks) + len(added) > MAX_MARKS:
+            return Response({'detail': 'This account keeps no more guide marks.'}, status=409)
         if added:
             locked.guides_read = marks + added
             locked.save(update_fields=['guides_read'])

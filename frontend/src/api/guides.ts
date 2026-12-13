@@ -1,7 +1,7 @@
 import {apiFetch, API_BASE} from './index';
 
 // What the account accepts: a guide slug or a public guide path, at most 500 per save.
-const GUIDE_KEY = /^\/?[a-z0-9][a-z0-9/-]{0,119}$/;
+const GUIDE_KEY = /^([a-z0-9][a-z0-9-]{0,79}|\/guides\/[a-z0-9][a-z0-9-]{0,79}\/)$/;
 export const MAX_GUIDE_MARKS = 500;
 export const isGuideKey = (key: string) => GUIDE_KEY.test(key);
 
