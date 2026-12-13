@@ -61,7 +61,18 @@ def event_detail(request, event_id):
     if not athlete:
         return Response({'detail': 'No athlete profile found.'}, status=400)
     event = Event.objects.filter(id=event_id, created_by=athlete).first()
+    # A coach manages an event on an athlete's calendar only while they still coach them.
+    if event and event.visibility == 'assigned' and event.athlete_id != athlete.pk and \
+            not CoachAthlete.objects.filter(coach=athlete, athlete_id=event.athlete_id, status='active').exists():
+        event = None
     if not event:
+        # The athlete may remove a coach's event from their own calendar, but not rewrite it.
+        theirs = Event.objects.filter(id=event_id, athlete=athlete, visibility='assigned').exists()
+        if theirs and request.method == 'DELETE':
+            Event.objects.filter(id=event_id).delete()
+            return Response(status=204)
+        if theirs:
+            return Response({'detail': 'Your coach added this event. You can remove it, but not edit it.'}, status=403)
         return Response({'detail': 'Event not found, or you did not create it.'}, status=404)
 
     if request.method == 'DELETE':
