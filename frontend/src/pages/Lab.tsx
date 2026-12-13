@@ -3,6 +3,8 @@ import React, {useEffect, useState} from 'react';
 import {Filter, FlaskConical, Sliders} from 'lucide-react';
 import MissingData from '../components/MissingData';
 import DurabilityTable from '../components/DurabilityTable';
+import {performanceFindings} from '../utils/performanceFindings';
+import {Link} from 'react-router-dom';
 
 export default function Lab({perfData}: {perfData: Performance | null}) {
  const [labCategoryFilter, setLabCategoryFilter] = useState('all');
@@ -13,6 +15,7 @@ export default function Lab({perfData}: {perfData: Performance | null}) {
  const [simRideDuration, setSimRideDuration] = useState(90);
  const [simAvgPower, setSimAvgPower] = useState(210);
 
+ const findings = perfData ? performanceFindings(perfData) : null;
  const noData = <MissingData>Your performance data didn't load. Reload the page to try again.</MissingData>;
 
  // Seed the simulator sliders from the athlete's real stats whenever fresh performance data loads.
@@ -182,6 +185,7 @@ export default function Lab({perfData}: {perfData: Performance | null}) {
       id: 'pd_curve',
       cat: 'power',
       question: 'Power-duration curve',
+      finding: findings?.power,
       sub: 'Best 5s, 1m, 5m, 20m and 1h power from your recent rides',
       tag: '⚡ Power',
       tagBg: 'rgba(156,255,120,0.15)',
@@ -206,6 +210,7 @@ export default function Lab({perfData}: {perfData: Performance | null}) {
       id: 'durability',
       cat: 'endurance',
       question: 'Durability',
+      finding: findings?.durability,
       sub: 'How well does your power hold up after 1,000–3,000 kJ?',
       tag: '🔋 Durability',
       tagBg: 'rgba(142,203,255,0.15)',
@@ -216,6 +221,7 @@ export default function Lab({perfData}: {perfData: Performance | null}) {
       id: 'repeatability',
       cat: 'execution',
       question: 'Repeatability',
+      finding: 'Repeated hard efforts haven’t been measured',
       sub: 'Can the rider repeatedly produce race-winning efforts?',
       tag: '🎯 Execution',
       tagBg: 'rgba(255,184,77,0.15)',
@@ -226,6 +232,7 @@ export default function Lab({perfData}: {perfData: Performance | null}) {
       id: 'race_demands',
       cat: 'execution',
       question: 'Race demands',
+      finding: 'Race power demands haven’t been measured',
       sub: 'What power is actually required in target races?',
       tag: '🏁 Target Race',
       tagBg: 'rgba(209,112,255,0.15)',
@@ -236,6 +243,7 @@ export default function Lab({perfData}: {perfData: Performance | null}) {
       id: 'interval_execution',
       cat: 'execution',
       question: 'Interval execution',
+      finding: 'Compare intervals on the matched ride',
       sub: 'Did the athlete execute the intended physiological stimulus?',
       tag: '🎯 Quality',
       tagBg: 'rgba(156,255,120,0.15)',
@@ -246,6 +254,7 @@ export default function Lab({perfData}: {perfData: Performance | null}) {
       id: 'training_load',
       cat: 'endurance',
       question: 'Training load',
+      finding: findings?.load,
       sub: 'Is load progressing without compromising quality/recovery?',
       tag: '📊 Load PMC',
       tagBg: 'rgba(142,203,255,0.15)',
@@ -265,6 +274,7 @@ export default function Lab({perfData}: {perfData: Performance | null}) {
       id: 'power_hr',
       cat: 'readiness',
       question: 'Power/HR relationship',
+      finding: findings?.efficiency,
       sub: 'Is aerobic efficiency improving?',
       tag: '❤️ Efficiency',
       tagBg: 'rgba(255,107,107,0.15)',
@@ -277,7 +287,7 @@ export default function Lab({perfData}: {perfData: Performance | null}) {
          <span style={{fontSize:'12px', color:'#828d9d'}}>Efficiency Factor (EF), {perfData.hr_vs_power.rides} rides:</span>
          <strong style={{fontSize:'14px', color:'#8ecbff'}}>{perfData.hr_vs_power.efficiency_factor}</strong>
         </div>
-        <p style={{fontSize:'12px', color:'#828d9d', margin:'8px 0 0'}}>Lower HR at same power indicates cardiac adaptation.</p>
+        <p style={{fontSize:'12px', color:'#828d9d', margin:'8px 0 0'}}><Link to="/performance/trends" className="training-analysis-link">Compare with your earlier rides in Performance Trends</Link>.</p>
        </div>
       )
      },
@@ -285,6 +295,7 @@ export default function Lab({perfData}: {perfData: Performance | null}) {
       id: 'recovery',
       cat: 'readiness',
       question: 'Recovery/readiness',
+      finding: findings?.form,
       sub: 'Is the athlete ready for another quality session?',
       tag: '❤️ Recovery',
       tagBg: 'rgba(156,255,120,0.15)',
@@ -295,7 +306,7 @@ export default function Lab({perfData}: {perfData: Performance | null}) {
          <span style={{fontSize:'12px', color:'#828d9d'}}>Form (TSB):</span>
          <strong style={{fontSize:'14px', color:'#9cff78'}}>{perfData.training_load.tsb}</strong>
         </div>
-        <MissingData>Form comes from ride load only. Readiness also needs resting heart rate, HRV and sleep, which aren't recorded yet.</MissingData>
+        <MissingData>Form estimates training load balance. <Link to="/today" className="training-analysis-link">Log resting heart rate, HRV and sleep on Today</Link> to track recovery.</MissingData>
        </div>
       )
      },
@@ -303,6 +314,7 @@ export default function Lab({perfData}: {perfData: Performance | null}) {
       id: 'fueling',
       cat: 'readiness',
       question: 'Fueling',
+      finding: 'No fueling records to compare',
       sub: 'Does performance deteriorate when carbohydrate availability is inadequate?',
       tag: '🍌 Fueling',
       tagBg: 'rgba(255,184,77,0.15)',
@@ -313,6 +325,7 @@ export default function Lab({perfData}: {perfData: Performance | null}) {
       id: 'environment',
       cat: 'execution',
       question: 'Heat/altitude',
+      finding: 'No heat or altitude comparison yet',
       sub: 'How does environment affect performance?',
       tag: '🌡️ Environment',
       tagBg: 'rgba(142,203,255,0.15)',
@@ -323,6 +336,7 @@ export default function Lab({perfData}: {perfData: Performance | null}) {
       id: 'aerodynamics',
       cat: 'power',
       question: 'Aerodynamics',
+      finding: 'No aerodynamic estimate yet',
       sub: 'For TT/road: power vs speed/CdA context',
       tag: '💨 Aero / CdA',
       tagBg: 'rgba(209,112,255,0.15)',
@@ -333,6 +347,7 @@ export default function Lab({perfData}: {perfData: Performance | null}) {
       id: 'body_comp',
       cat: 'power',
       question: 'Body composition',
+      finding: findings?.weight,
       sub: 'Absolute W and W/kg depending on race demands',
       tag: '⚖️ Body Comp',
       tagBg: 'rgba(156,255,120,0.15)',
@@ -352,14 +367,15 @@ export default function Lab({perfData}: {perfData: Performance | null}) {
      const matchesCategory = labCategoryFilter === 'all' || item.cat === labCategoryFilter;
      const matchesSearch = !labSearch.trim() ||
       item.question.toLowerCase().includes(labSearch.toLowerCase()) ||
+      item.finding?.toLowerCase().includes(labSearch.toLowerCase()) ||
       item.sub.toLowerCase().includes(labSearch.toLowerCase());
      return matchesCategory && matchesSearch;
     })
     .map(card => (
-     <div key={card.id} style={{background:'#171e2c', border:'1px solid #252e3e', borderRadius:'14px', padding:'18px', display:'flex', flexDirection:'column', justifyContent:'space-between'}}>
+     <article key={card.id} aria-label={card.question} style={{background:'#171e2c', border:'1px solid #252e3e', borderRadius:'14px', padding:'18px', display:'flex', flexDirection:'column', justifyContent:'space-between'}}>
       <div>
-       <div style={{display:'flex', justifyContent:'space-between', alignItems:'center', marginBottom:'8px'}}>
-        <h4 style={{margin:0, fontSize:'16px', color:'#f5f7fb'}}>{card.question}</h4>
+       <div style={{display:'flex', justifyContent:'space-between', alignItems:'flex-start', flexWrap:'wrap', gap:'6px', marginBottom:'8px'}}>
+        <h4 style={{margin:0, fontSize:'16px', color:'#f5f7fb'}}>{card.finding ?? card.question}</h4>
         <span style={{background:card.tagBg, color:card.tagColor, padding:'2px 8px', borderRadius:'6px', fontSize:'11px', fontWeight:700}}>{card.tag}</span>
        </div>
        <p style={{color:'#828d9d', fontSize:'12px', margin:'0 0 12px', lineHeight:'1.4'}}>{card.sub}</p>
@@ -367,7 +383,7 @@ export default function Lab({perfData}: {perfData: Performance | null}) {
       <div>
        {card.content}
       </div>
-     </div>
+     </article>
     ))}
    </div>
   </>
