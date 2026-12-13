@@ -4,11 +4,12 @@ import {Link, useParams} from 'react-router-dom';
 import {CalendarPlus, ChevronLeft, Send, XCircle} from 'lucide-react';
 import TrainingCalendar from '../sections/TrainingCalendar';
 import AssignPlanControl from '../components/AssignPlanControl';
+import AthleteProfilePanel from '../components/AthleteProfilePanel';
 import CoachRideFeedback from '../components/CoachRideFeedback';
 import EventForm from '../components/EventForm';
 import EventDetailModal from '../components/EventDetailModal';
 import {EVENTS_ENABLED} from '../features';
-import {deleteDraftWorkout, getCoachTemplates, getCoachedAthleteWorkouts, publishDraftPlan} from '../api/coach';
+import {deleteDraftWorkout, getCoachTemplates, getCoachedAthleteWorkouts, publishDraftPlan, type AthleteProfile} from '../api/coach';
 import {assignEvent, deleteEvent, updateEvent, type NewEventInput} from '../api/events';
 
 export default function CoachAthleteCalendar({viewerAthleteId}: {viewerAthleteId?: number}) {
@@ -17,6 +18,7 @@ export default function CoachAthleteCalendar({viewerAthleteId}: {viewerAthleteId
  const [workouts, setWorkouts] = useState<Workout[]>([]);
  const [events, setEvents] = useState<CalendarEvent[]>([]);
  const [groups, setGroups] = useState<WorkoutTemplateGroup[]>([]);
+ const [profile, setProfile] = useState<AthleteProfile | null>(null);
  const [calendarDate, setCalendarDate] = useState(new Date());
  const [loading, setLoading] = useState(true);
  const [error, setError] = useState('');
@@ -29,7 +31,7 @@ export default function CoachAthleteCalendar({viewerAthleteId}: {viewerAthleteId
  useEffect(() => {
   setLoading(true);
   Promise.all([getCoachedAthleteWorkouts(Number(athleteId)), getCoachTemplates()])
-   .then(([data, templateGroups]) => { setAthlete(data.athlete); setWorkouts(data.workouts); setEvents(data.events || []); setGroups(templateGroups); })
+   .then(([data, templateGroups]) => { setAthlete(data.athlete); setProfile(data.profile ?? null); setWorkouts(data.workouts); setEvents(data.events || []); setGroups(templateGroups); })
    .catch(err => setError(err.message))
    .finally(() => setLoading(false));
  }, [athleteId]);
@@ -134,6 +136,10 @@ export default function CoachAthleteCalendar({viewerAthleteId}: {viewerAthleteId
 
    {error && <p role="alert" style={{color:'#ff9090', margin:'16px 0 0'}}>{error}</p>}
    {message && <p style={{color:'#9cff78', margin:'16px 0 0'}}>{message}</p>}
+
+   {athlete && profile && athlete.id === Number(athleteId) && (
+    <AthleteProfilePanel key={athlete.id} athleteId={athlete.id} athleteName={athlete.label ?? athlete.name} initial={profile}/>
+   )}
 
    {loading ? (
     <p style={{color:'#828d9d', marginTop:'20px'}}>Loading…</p>

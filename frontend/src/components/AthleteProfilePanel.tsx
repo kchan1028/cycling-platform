@@ -1,0 +1,66 @@
+import React, {useId, useState} from 'react';
+import {saveAthleteProfile, type AthleteProfile} from '../api/coach';
+
+const FIELDS: {key: keyof Omit<AthleteProfile, 'updated_at'>; label: string; hint: string; max: number; rows: number}[] = [
+ {key: 'goals', label: 'Goals', hint: 'What this season is for, e.g. a podium at the state crit.', max: 1000, rows: 2},
+ {key: 'limiters', label: 'Limiters', hint: 'What holds them back, e.g. sprint or sustained climbing.', max: 500, rows: 2},
+ {key: 'injury_history', label: 'Injury history', hint: 'Past injuries that shape the plan.', max: 2000, rows: 2},
+ {key: 'notes', label: 'Private notes', hint: 'Anything else worth remembering.', max: 4000, rows: 3},
+];
+
+// The coach's private profile of an athlete, beside their week: goals and limiters
+// at a glance, and a form for all four fields. The athlete never sees any of it.
+export default function AthleteProfilePanel({athleteId, athleteName, initial}: {
+ athleteId: number; athleteName: string; initial: AthleteProfile;
+}) {
+ const id = useId();
+ const [profile, setProfile] = useState(initial);
+ const [draft, setDraft] = useState(initial);
+ const [editing, setEditing] = useState(false);
+ const [saving, setSaving] = useState(false);
+ const [error, setError] = useState('');
+
+ const save = async (event: React.FormEvent) => {
+  event.preventDefault();
+  setSaving(true); setError('');
+  try {
+   const saved = await saveAthleteProfile(athleteId, draft, profile.updated_at);
+   setProfile(saved); setDraft(saved); setEditing(false);
+  } catch (err) {
+   if (err.status === 409) {
+    setError('This profile changed in another window. Reload the page to see the latest before saving.');
+   } else setError(err.message);
+  } finally { setSaving(false); }
+ };
+
+ const glance = [['Goals', profile.goals], ['Limiters', profile.limiters]].filter(([, value]) => value);
+ return <section aria-labelledby={`${id}-title`}
+  style={{marginTop:'20px', background:'#121823', border:'1px solid #252e3e', borderRadius:'14px', padding:'16px 18px'}}>
+  <div style={{display:'flex', justifyContent:'space-between', alignItems:'center', gap:'10px', flexWrap:'wrap'}}>
+   <h2 id={`${id}-title`} style={{margin:0, fontSize:'17px'}}>Athlete profile</h2>
+   {!editing && <button type="button" className="outline" onClick={() => { setDraft(profile); setEditing(true); }}>
+    {glance.length || profile.injury_history || profile.notes ? 'Edit profile' : 'Add profile'}
+   </button>}
+  </div>
+  <p style={{margin:'4px 0 0', color:'#828d9d', fontSize:'13px'}}>Private to you. {athleteName} can't see it.</p>
+  {!editing && (glance.length ? <dl style={{margin:'10px 0 0', display:'grid', gap:'6px'}}>
+   {glance.map(([label, value]) => <div key={label}><dt style={{color:'#828d9d', fontSize:'12px'}}>{label}</dt>
+    <dd style={{margin:0, whiteSpace:'pre-wrap', overflowWrap:'anywhere'}}>{value}</dd></div>)}
+  </dl> : <p style={{margin:'10px 0 0', color:'#bdc8d7'}}>No goals or limiters yet. Add them so every plan you write starts from them.</p>)}
+  {editing && <form onSubmit={save} style={{display:'grid', gap:'12px', marginTop:'12px'}}>
+   {FIELDS.map(field => <label key={field.key} htmlFor={`${id}-${field.key}`} style={{display:'grid', gap:'4px', fontSize:'13px'}}>
+    <span>{field.label}</span>
+    <textarea id={`${id}-${field.key}`} rows={field.rows} maxLength={field.max} value={draft[field.key]}
+     aria-describedby={`${id}-${field.key}-hint`}
+     onChange={e => setDraft(previous => ({...previous, [field.key]: e.target.value}))}
+     style={{width:'100%', boxSizing:'border-box', background:'#0c1017', color:'#f5f7fb', border:'1px solid #43516a', borderRadius:'8px', padding:'8px', font:'inherit'}}/>
+    <small id={`${id}-${field.key}-hint`} style={{color:'#828d9d'}}>{field.hint}</small>
+   </label>)}
+   {error && <p role="alert" style={{color:'#ff9090', margin:0}}>{error}</p>}
+   <div style={{display:'flex', gap:'8px', flexWrap:'wrap'}}>
+    <button type="submit" disabled={saving}>{saving ? 'Saving…' : 'Save profile'}</button>
+    <button type="button" className="outline" disabled={saving} onClick={() => { setEditing(false); setError(''); }}>Cancel</button>
+   </div>
+  </form>}
+ </section>;
+}
