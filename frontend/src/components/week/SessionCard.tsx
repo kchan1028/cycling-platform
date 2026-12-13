@@ -106,6 +106,9 @@ export default function SessionCard({session, days, onChange}: {session: PlanSes
     {session.source === 'manual' && <span className="wk-tag" title="Scheduled by you in Calendar">Your workout</span>}
    </h3>
    <p className="wk-line">{sessionLine(session)}</p>
+   {session.fueling && session.status === 'planned' && (
+    <p className="wk-line">Fuel: {session.fueling.per_hour} g carbohydrate an hour, about {session.fueling.total} g in all</p>
+   )}
    {session.completed && (
     <p className="wk-line" style={{color:'#9cff78'}}>
      Completed: {session.completed.name} · {formatMinutes(session.completed.minutes)}

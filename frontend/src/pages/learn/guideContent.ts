@@ -148,3 +148,10 @@ export const LIBRARY: LibraryTrack[] = [
   ['/guides/structured-workouts-outdoors/', 6], ['/guides/erg-vs-slope-mode/', 5], ['/guides/garmin-workout-troubleshooting/', 4],
  ]},
 ];
+
+// Every guide Learn can mark read: the setup guides by slug and the library by path.
+// The account accepts exactly these (backend/training/guide_catalog.json);
+// tests/pages/guideCatalog.test.ts keeps the two in step.
+export const GUIDE_KEYS: ReadonlySet<string> = new Set<string>([
+ ...SETUP_GUIDES.map(guide => guide.slug), ...LIBRARY.flatMap(track => track.guides.map(([path]) => path)),
+]);

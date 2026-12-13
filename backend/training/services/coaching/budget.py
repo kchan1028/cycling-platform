@@ -30,9 +30,9 @@ def round15(minutes):
     return int(round(minutes / 15) * 15)
 
 
-def allocate(roles, target, state, objective, ctx, shaped=False):
-    """weekday -> (session_type, params). shaped: the rider gave hours or a
-    long-ride day, so the long ride is kept the week's longest easy ride."""
+def allocate(roles, target, state, objective, ctx):
+    """weekday -> (session_type, params), with the long ride kept the week's
+    longest easy ride."""
     f = state.facts
     plan = {}
     used = 0
@@ -74,7 +74,7 @@ def allocate(roles, target, state, objective, ctx, shaped=False):
                 plan[d] = ('endurance_cadence', {'duration_min': minutes[d], 'reps': max(2, min(6, (minutes[d] - 15) // 5))})
             else:
                 plan[d] = ('endurance', {'duration_min': minutes[d]})
-    return _long_stays_longest(plan, roles, long_day, long_minutes, longest) if shaped else plan
+    return _long_stays_longest(plan, roles, long_day, long_minutes, longest)
 
 
 def _long_stays_longest(plan, roles, long_day, long_minutes, longest):
@@ -174,7 +174,7 @@ def small_week_keeps_long_ride(roles, allocation, target, state, objective, ctx)
                 return result
             break   # dropping didn't save the session: keep every day and ease it instead
     roles = {**roles, **{d: 'endurance' for d in too_long}}
-    return roles, allocate(roles, target, state, objective, ctx, shaped=True)
+    return roles, allocate(roles, target, state, objective, ctx)
 
 
 def _shorten_long_to_fit(roles, allocation, budget, ctx):
@@ -198,7 +198,7 @@ def structure_seconds(structure):
     return estimated_seconds(structure) or 0
 
 
-def fit_budget(roles, allocation, budget, hours_limit, target, state, objective, ctx, shaped):
+def fit_budget(roles, allocation, budget, hours_limit, target, state, objective, ctx):
     """(roles, allocation, generated minutes) trimmed to at most budget
     minutes. hours_limit: the rider gave hours, so the long ride may be
     shortened before a day is dropped."""
@@ -225,13 +225,13 @@ def fit_budget(roles, allocation, budget, hours_limit, target, state, objective,
                                                  allocation[d][1].get('duration_min', 0), d))
             dropped.append((drop, roles[drop]))
             roles[drop] = 'rest'
-            allocation = fit(roles, allocate(roles, target, state, objective, ctx, shaped))
+            allocation = fit(roles, allocate(roles, target, state, objective, ctx))
             planned_total = generated_minutes(allocation, ctx)
         # Once a big session is gone, an easier ride dropped before it may fit
         # again: try them back, most recently dropped first.
         for day, role in reversed(dropped[:-1]):
             trial = {**roles, day: role}
-            trial_allocation = fit(trial, allocate(trial, target, state, objective, ctx, shaped))
+            trial_allocation = fit(trial, allocate(trial, target, state, objective, ctx))
             if generated_minutes(trial_allocation, ctx) <= budget:
                 roles, allocation = trial, trial_allocation
                 planned_total = generated_minutes(allocation, ctx)

@@ -35,6 +35,8 @@ class Athlete(models.Model):
     # IANA time zone (e.g. America/Los_Angeles), for dates that are "today" for
     # this rider: challenge start, joining and scoring. Empty means UTC.
     timezone=models.CharField(max_length=64,blank=True,default='')
+    # Guide slugs and public guide paths the rider has opened (Learn), so read marks follow them across devices.
+    guides_read=models.JSONField(default=list,blank=True)
     # Standing This Week choices that carry from week to week: ride_days,
     # rest_days, long_day, strength_per_week (planner preference keys).
     plan_preferences=models.JSONField(default=dict,blank=True)
@@ -133,6 +135,21 @@ class PendingGarminDeletion(models.Model):
     garmin_user_id=models.CharField(max_length=64)
     garmin_workout_id=models.CharField(max_length=64)
     garmin_schedule_id=models.CharField(max_length=64,blank=True,default='')
+    created_at=models.DateTimeField(auto_now_add=True)
+    # Retries go oldest-attempt first, so items that keep failing don't starve the rest.
+    last_attempt_at=models.DateTimeField(null=True,blank=True)
+
+
+class PendingWahooDeletion(models.Model):
+    """A copy on Wahoo whose workout was deleted or replaced here. Queued in the
+    same transaction as the delete, removed right after, and kept for retry on
+    the rider's next Wahoo status check if that fails
+    (training.services.wahoo.flush_removals)."""
+    athlete=models.ForeignKey(Athlete,on_delete=models.CASCADE,related_name='pending_wahoo_deletions')
+    # The Wahoo account the copy lives in; only that account's token can remove it.
+    wahoo_user_id=models.CharField(max_length=64)
+    wahoo_plan_id=models.CharField(max_length=64,blank=True,default='')
+    wahoo_workout_id=models.CharField(max_length=64,blank=True,default='')
     created_at=models.DateTimeField(auto_now_add=True)
     # Retries go oldest-attempt first, so items that keep failing don't starve the rest.
     last_attempt_at=models.DateTimeField(null=True,blank=True)
