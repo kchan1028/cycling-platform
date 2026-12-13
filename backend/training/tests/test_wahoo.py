@@ -275,6 +275,14 @@ class WahooTests(TestCase):
             wahoo.flush_removals(self.athlete, deadline=timezone.now() + timedelta(seconds=3))
         self.assertLessEqual(post.call_args.kwargs['timeout'], 3)
 
+    def test_a_retry_never_waits_for_a_held_athlete_lock(self):
+        from django.db import OperationalError
+        self.connect_athlete()
+        PendingWahooDeletion.objects.create(athlete=self.athlete, wahoo_user_id='w-1', wahoo_workout_id='41')
+        with patch('training.services.wahoo._flush_locked', side_effect=OperationalError('lock not available')):
+            self.assertEqual(wahoo.flush_removals(self.athlete), 'failed')
+        self.assertTrue(PendingWahooDeletion.objects.exists())
+
     def test_nothing_is_queued_once_wahoo_is_disconnected(self):
         self.assertIsNone(wahoo.queue_removal(self.athlete, '31', '41'))
         self.connect_athlete()

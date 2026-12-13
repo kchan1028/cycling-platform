@@ -20,7 +20,7 @@ from urllib.parse import urlencode
 import requests
 from django.conf import settings
 from django.core.serializers.json import DjangoJSONEncoder
-from django.db import IntegrityError, models, transaction
+from django.db import IntegrityError, OperationalError, models, transaction
 from django.utils import timezone
 
 from .exporters.fit import iter_steps
@@ -506,30 +506,39 @@ def flush_removals(athlete, only=None, disconnect_if_refused=False, deadline=Non
     disconnect_if_refused (an action the rider took); background retries leave
     the connection, and the rider's imported Wahoo rides, alone. A caller
     draining several athletes passes one shared deadline."""
-    from ..models import Athlete
     deadline = deadline or timezone.now() + timedelta(seconds=DRAIN_BUDGET_SECONDS)
     # Under the athlete lock throughout, so a reconnect can't land between a
-    # rejected call and the disconnect that follows it.
-    with transaction.atomic():
-        athlete = Athlete.objects.select_for_update().filter(pk=athlete.pk).first()
-        if athlete is None or not is_connected(athlete) or not pending_for_account(athlete).exists():
-            return 'unchanged'
-        if only is not None:
-            entry = type(only).objects.filter(pk=only.pk).first()
-            if entry is None:
-                return 'removed'   # a concurrent request already removed it
-            if entry.wahoo_user_id != athlete.wahoo_user_id:
-                return 'failed'    # queued for another Wahoo account; only that account can remove it
-        if timezone.now() >= deadline:
-            return 'failed'   # waiting for the athlete lock used the budget; retried next time
-        try:
-            token = valid_token(athlete, disconnect_if_refused, timeout=_time_left(deadline))
-            return 'removed' if _drain(athlete, token, deadline, only) else 'failed'
-        except WahooAuthLost:
-            if not disconnect_if_refused:
-                return 'failed'
-            if is_connected(_fresh_athlete(athlete)):   # a refused refresh has already disconnected
-                purge_wahoo_data(athlete)
-            return 'disconnected'
-        except (WahooError, requests.RequestException):
+    # rejected call and the disconnect that follows it. The lock is not waited for:
+    # a send or another drain holding it means this retry waits for the next try.
+    try:
+        with transaction.atomic():
+            return _flush_locked(athlete, only, disconnect_if_refused, deadline)
+    except OperationalError:   # the lock is held elsewhere
+        return 'failed'
+
+
+def _flush_locked(athlete, only, disconnect_if_refused, deadline):
+    """flush_removals' work, inside its transaction."""
+    from ..models import Athlete
+    athlete = Athlete.objects.select_for_update(nowait=True).filter(pk=athlete.pk).first()
+    if athlete is None or not is_connected(athlete) or not pending_for_account(athlete).exists():
+        return 'unchanged'
+    if only is not None:
+        entry = type(only).objects.filter(pk=only.pk).first()
+        if entry is None:
+            return 'removed'   # a concurrent request already removed it
+        if entry.wahoo_user_id != athlete.wahoo_user_id:
+            return 'failed'    # queued for another Wahoo account; only that account can remove it
+    if timezone.now() >= deadline:
+        return 'failed'   # the budget is spent (shared across a publish); retried next time
+    try:
+        token = valid_token(athlete, disconnect_if_refused, timeout=_time_left(deadline))
+        return 'removed' if _drain(athlete, token, deadline, only) else 'failed'
+    except WahooAuthLost:
+        if not disconnect_if_refused:
             return 'failed'
+        if is_connected(_fresh_athlete(athlete)):   # a refused refresh has already disconnected
+            purge_wahoo_data(athlete)
+        return 'disconnected'
+    except (WahooError, requests.RequestException):
+        return 'failed'
