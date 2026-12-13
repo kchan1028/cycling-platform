@@ -14,6 +14,7 @@ import PerformancePage from '../pages/Performance';
 import TrainingProgress from '../sections/TrainingProgress';
 import PerformanceTrends from '../pages/PerformanceTrends';
 import TrainingAnalysis from '../pages/TrainingAnalysis';
+import MonthlyRecap from '../pages/MonthlyRecap';
 import Lab from '../pages/Lab';
 import CalendarPage from '../pages/Calendar';
 import Coach from '../pages/Coach';
@@ -124,6 +125,7 @@ export default function AppRoutes({
     onSchedule={handleScheduleWorkout}/>} />
 
    <Route path="/performance/analysis" element={<TrainingAnalysis/>} />
+   <Route path="/performance/recap" element={<MonthlyRecap/>} />
    {athlete.role === 'coach' && <Route path="/coaching/:athleteId/analysis" element={<TrainingAnalysis/>} />}
 
    <Route path="/performance/trends" element={<PerformanceTrends activities={activities} />} />
