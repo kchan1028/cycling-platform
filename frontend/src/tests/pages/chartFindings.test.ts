@@ -24,6 +24,7 @@ test('time in zones names the zone with the most time, power before heart rate',
  assert.equal(zonesFinding(zones([1200, 1050, 750], 3000), zones([], 0)), 'Z1 took the largest share of this ride (40% of power time)');
  assert.equal(zonesFinding({...zones([600], 3000), outside_seconds: 2400}, zones([], 0)),
   'Most of this ride was outside your zones (80% of power time)');
+ assert.equal(zonesFinding(zones([], 0), {...zones([], 3000), outside_seconds: 3000}), 'No zone time to show for this ride');
  assert.equal(zonesFinding(zones([], 0), zones([], 0)), 'No zone time to show for this ride');
 });
 
@@ -55,6 +56,6 @@ test('the season chart compares fitness with six weeks ago and gives race-day fo
 
 test('W′ balance says how much was used', () => {
  assert.equal(wPrimeFinding({minimum_kj: 5.8, capacity_kj: 20}), 'Used 14.2 of 20 kJ above critical power, down to 5.8 kJ');
- assert.equal(wPrimeFinding({minimum_kj: 20, capacity_kj: 20}), 'Stayed below critical power: all 20 kJ kept');
+ assert.equal(wPrimeFinding({minimum_kj: 20, capacity_kj: 20}), 'W′ balance held at 20 kJ: no drop recorded');
  assert.equal(wPrimeFinding({minimum_kj: 19.97, capacity_kj: 20}), 'Used 0.03 of 20 kJ above critical power, down to 19.97 kJ');
 });

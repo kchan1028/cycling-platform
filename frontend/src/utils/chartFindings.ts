@@ -25,7 +25,8 @@ export function zonesFinding(power: RideZoneSummary, heartRate: RideZoneSummary)
   const candidates = [...summary.zones.map(zone => ({where: `in ${zone.zone}`, name: zone.zone, seconds: zone.seconds})),
    {where: 'outside your zones', name: 'Time outside your zones', seconds: summary.outside_seconds}];
   const top = candidates.sort((a, b) => b.seconds - a.seconds)[0];
-  if (summary.recorded_seconds && top?.seconds) {
+  // No zones set yet (heart rate without a maximum): nothing to rank, outside time included.
+  if (summary.zones.length && summary.recorded_seconds && top?.seconds) {
    const share = top.seconds / summary.recorded_seconds;
    const of = `${percent.format(share)} of ${sensor} time`;
    return share >= 0.5 ? `Most of this ride was ${top.where} (${of})` : `${top.name} took the largest share of this ride (${of})`;
@@ -75,5 +76,5 @@ export function wPrimeFinding(balance: {minimum_kj: number; capacity_kj: number}
  // Decided on the unrounded drop, so a small dip is never reported as "all kept".
  const used = balance.capacity_kj - balance.minimum_kj;
  return used > 0 ? `Used ${number.format(used)} of ${balance.capacity_kj} kJ above critical power, down to ${balance.minimum_kj} kJ`
-  : `Stayed below critical power: all ${balance.capacity_kj} kJ kept`;
+  : `W′ balance held at ${balance.capacity_kj} kJ: no drop recorded`;
 }
