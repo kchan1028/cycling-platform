@@ -16,14 +16,21 @@ function formatValue(metric: RideComparisonMetric['metric'], value: number, unit
  return Math.round(value).toLocaleString();
 }
 
-// "Harder than 83% of" when most earlier rides were lower, "Easier than 60% of" when
-// most were higher, and "About the same as" when every earlier ride was equal.
+// A share of the earlier rides. Near 0% or 100% it gives the count instead
+// ("1 of your 250"), so one ride that differs is never rounded away.
+function share(count: number, rides: number) {
+ const percent = Math.round(100 * count / rides);
+ return percent === 0 || (percent === 100 && count < rides) ? `${count} of your ${rides}` : `${percent}% of your`;
+}
+
+// "Harder than 83% of" when more earlier rides were lower, "Easier than 60% of" when
+// more were higher, and "About the same as" only when every earlier ride was equal.
 function ranking(item: RideComparisonMetric, rides: string) {
  const words = WORDS[item.metric];
- if (item.percent_below === 0 && item.percent_above === 0) return `About the same as all of your ${rides}`;
- return item.percent_below >= item.percent_above
-  ? `${words.more} ${item.percent_below}% of your ${rides}`
-  : `${words.less} ${item.percent_above}% of your ${rides}`;
+ if (item.rides_below === 0 && item.rides_above === 0) return `About the same as all of your ${rides}`;
+ return item.rides_below >= item.rides_above
+  ? `${words.more} ${share(item.rides_below, item.rides)} ${rides}`
+  : `${words.less} ${share(item.rides_above, item.rides)} ${rides}`;
 }
 
 export default function RideComparisonPanel({comparison, unit}: {comparison: RideComparison; unit: DistanceUnit}) {
@@ -36,7 +43,7 @@ export default function RideComparisonPanel({comparison, unit}: {comparison: Rid
     <span className="ride-comparison-label">{WORDS[item.metric].label}</span>
     <strong>{formatValue(item.metric, item.value, unit)}</strong>
     <span>{ranking(item, rides)}</span>
-    <div className="ride-comparison-track" aria-hidden="true"><div style={{width: `${item.percent_below}%`}}/></div>
+    <div className="ride-comparison-track" aria-hidden="true"><div style={{width: `${100 * item.rides_below / item.rides}%`}}/></div>
     <small>Usual: {formatValue(item.metric, item.usual, unit)} · {item.rides} rides</small>
    </li>)}
   </ul>

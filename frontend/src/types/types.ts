@@ -124,8 +124,8 @@ export interface RideComparisonMetric {
  value: number;
  usual: number;
  rides: number;
- percent_below: number;
- percent_above: number;
+ rides_below: number;
+ rides_above: number;
 }
 // How a ride ranks among the rider's indoor or outdoor rides from the year before it.
 export interface RideComparison {kind: 'indoor' | 'outdoor'; window_days: number; metrics: RideComparisonMetric[]}

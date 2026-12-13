@@ -46,11 +46,11 @@ def ride_comparison(ride):
         values = [row[index] for row in rows if _measured(metric, row[index])]
         if len(values) < MIN_RIDES:
             continue
-        below = sum(1 for other in values if other < value)
-        above = sum(1 for other in values if other > value)
+        # Counts, not rounded percentages, so one different ride among hundreds still shows.
         metrics.append({
             'metric': metric, 'value': value, 'usual': median(values), 'rides': len(values),
-            'percent_below': round(100 * below / len(values)), 'percent_above': round(100 * above / len(values)),
+            'rides_below': sum(1 for other in values if other < value),
+            'rides_above': sum(1 for other in values if other > value),
         })
     if not metrics:
         return None

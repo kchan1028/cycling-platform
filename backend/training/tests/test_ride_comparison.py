@@ -35,8 +35,8 @@ class RideComparisonTests(TestCase):
         by_metric = {item['metric']: item for item in result['metrics']}
         self.assertEqual(set(by_metric), {'effort', 'duration'})  # No climbing recorded on this ride.
         self.assertEqual(by_metric['effort'], {'metric': 'effort', 'value': 95, 'usual': 75.0, 'rides': 6,
-                                               'percent_below': 83, 'percent_above': 17})
-        self.assertEqual(by_metric['duration']['percent_below'], 100)
+                                               'rides_below': 5, 'rides_above': 1})
+        self.assertEqual(by_metric['duration']['rides_below'], 6)
 
     def test_needs_five_earlier_rides_with_the_value(self):
         for day in range(1, 5):
@@ -53,7 +53,7 @@ class RideComparisonTests(TestCase):
         result = ride_comparison(self.ride(0, None, minutes=45, is_indoor=True))
         self.assertEqual(result['kind'], 'indoor')
         self.assertEqual(result['metrics'], [{'metric': 'duration', 'value': 2700, 'usual': 1800, 'rides': 5,
-                                              'percent_below': 100, 'percent_above': 0}])
+                                              'rides_below': 5, 'rides_above': 0}])
 
     def test_rider_and_coach_ride_pages_include_the_comparison(self):
         for day in range(1, 6):
@@ -62,7 +62,7 @@ class RideComparisonTests(TestCase):
         self.client.force_login(self.user)
         response = self.client.get(f'/api/activities/{ride.pk}/')
         self.assertEqual(response.status_code, 200)
-        self.assertEqual(response.json()['comparison']['metrics'][0]['percent_below'], 100)
+        self.assertEqual(response.json()['comparison']['metrics'][0]['rides_below'], 5)
 
         coach = Athlete.objects.create(user=get_user_model().objects.create_user('compare-coach'), name='Coach',
                                        role='coach')

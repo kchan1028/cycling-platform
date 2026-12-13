@@ -3447,9 +3447,9 @@ test('compares the ride with the rider’s usual rides on a phone @smoke', async
  await page.setViewportSize({width: 360, height: 820});
  const ride = {id: 996, source: 'fit', name: 'Marin loop', started_at: FIXED_NOW.toISOString(),
   duration_seconds: 13906, distance_km: 105, training_load: 0, comparison: {kind: 'outdoor', window_days: 365, metrics: [
-   {metric: 'effort', value: 270, usual: 158, rides: 18, percent_below: 89, percent_above: 6},
-   {metric: 'duration', value: 13906, usual: 9600, rides: 20, percent_below: 30, percent_above: 65},
-   {metric: 'climbing', value: 988, usual: 988, rides: 6, percent_below: 0, percent_above: 0},
+   {metric: 'effort', value: 270, usual: 158, rides: 18, rides_below: 16, rides_above: 1},
+   {metric: 'duration', value: 13906, usual: 9600, rides: 250, rides_below: 0, rides_above: 1},
+   {metric: 'climbing', value: 988, usual: 988, rides: 6, rides_below: 0, rides_above: 0},
   ]}};
  await stubApi(page, [ride], []);
  await page.route('http://localhost:8000/api/activities/996/', route => route.fulfill({json: ride}));
@@ -3461,7 +3461,7 @@ test('compares the ride with the rider’s usual rides on a phone @smoke', async
  await expect(effort).toContainText('270');
  await expect(effort).toContainText('Usual: 158 · 18 rides');
  await expect(section.getByRole('listitem').filter({hasText: 'Moving time'}))
-  .toContainText('Shorter than 65% of your outdoor rides in the past year');
+  .toContainText('Shorter than 1 of your 250 outdoor rides in the past year');
  await expect(section.getByRole('listitem').filter({hasText: 'Climbing'}))
   .toContainText('About the same as all of your outdoor rides in the past year');
  expect(await page.getByRole('main').evaluate(element => element.scrollWidth - element.clientWidth)).toBe(0);
