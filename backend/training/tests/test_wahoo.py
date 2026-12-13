@@ -283,6 +283,21 @@ class WahooTests(TestCase):
             self.assertEqual(wahoo.flush_removals(self.athlete), 'failed')
         self.assertTrue(PendingWahooDeletion.objects.exists())
 
+    def test_an_account_switch_before_the_drain_reports_the_copy_as_not_removed(self):
+        self.connect_athlete()
+        old = PendingWahooDeletion.objects.create(athlete=self.athlete, wahoo_user_id='w-1', wahoo_workout_id='9')
+        Athlete.objects.filter(pk=self.athlete.pk).update(wahoo_user_id='w-2')   # empty queue for the new account
+        with self.fake_wahoo():
+            self.assertEqual(wahoo.flush_removals(self.athlete, only=old), 'failed')
+
+    def test_an_unreadable_token_response_is_a_failed_retry(self):
+        self.connect_athlete(expires_in=timedelta(seconds=0))
+        PendingWahooDeletion.objects.create(athlete=self.athlete, wahoo_user_id='w-1', wahoo_workout_id='41')
+        with patch('training.services.wahoo.requests.post',
+                   return_value=reply(200, {'access_token': 'new', 'refresh_token': 'r', 'expires_in': 'soon'})):
+            self.assertEqual(self.client.get('/api/wahoo/status/').status_code, 200)
+        self.assertTrue(PendingWahooDeletion.objects.exists())
+
     def test_nothing_is_queued_once_wahoo_is_disconnected(self):
         self.assertIsNone(wahoo.queue_removal(self.athlete, '31', '41'))
         self.connect_athlete()

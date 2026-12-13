@@ -521,14 +521,16 @@ def _flush_locked(athlete, only, disconnect_if_refused, deadline):
     """flush_removals' work, inside its transaction."""
     from ..models import Athlete
     athlete = Athlete.objects.select_for_update(nowait=True).filter(pk=athlete.pk).first()
-    if athlete is None or not is_connected(athlete) or not pending_for_account(athlete).exists():
+    if athlete is None:
         return 'unchanged'
-    if only is not None:
+    if only is not None:   # checked first: the requested copy's own account decides
         entry = type(only).objects.filter(pk=only.pk).first()
         if entry is None:
             return 'removed'   # a concurrent request already removed it
-        if entry.wahoo_user_id != athlete.wahoo_user_id:
-            return 'failed'    # queued for another Wahoo account; only that account can remove it
+        if not is_connected(athlete) or entry.wahoo_user_id != athlete.wahoo_user_id:
+            return 'failed'    # queued for a Wahoo account not connected now; only it can remove the copy
+    if not is_connected(athlete) or not pending_for_account(athlete).exists():
+        return 'unchanged'
     if timezone.now() >= deadline:
         return 'failed'   # the budget is spent (shared across a publish); retried next time
     try:
@@ -540,5 +542,5 @@ def _flush_locked(athlete, only, disconnect_if_refused, deadline):
         if is_connected(_fresh_athlete(athlete)):   # a refused refresh has already disconnected
             purge_wahoo_data(athlete)
         return 'disconnected'
-    except (WahooError, requests.RequestException):
-        return 'failed'
+    except (WahooError, requests.RequestException, ValueError, TypeError):
+        return 'failed'   # ValueError/TypeError: a token response we couldn't read
