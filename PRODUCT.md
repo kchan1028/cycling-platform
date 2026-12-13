@@ -64,9 +64,21 @@ Let riders add many races ranked A, B or C, including stage races that span seve
 
 Let riders log a short daily check-in (resting heart rate, HRV, sleep, soreness, illness). Flag sustained changes to the coach. When a rider marks themselves sick or injured, pause the plan and propose a graded return.
 
+### Coaches can compare the whole team at once
+
+The coaching page shows every active athlete in one table over the last 1, 4, 8 or 12 weeks: sessions done against sessions planned, hours ridden, current fitness, fatigue and form, best 20-minute power and W/kg from the last 90 days, and the next A race. Training numbers appear only for athletes who gave health-data consent. A coach with a dozen riders needs to see who is falling behind without opening each one.
+
+### Every planned ride has a carbohydrate target
+
+Each planned ride of an hour or more shows how many grams of carbohydrate to take an hour, and in total, rising with its length and intensity: 30 to 60 g an hour for one to two hours, up to 90 g for long or hard rides. Riders who under-fuel long sessions lose the power that decides the end of a race, and a number per ride is what they can act on.
+
+### Strength sessions count in fitness and fatigue
+
+Recorded and planned strength sessions add to training load, so fitness, fatigue and form reflect the whole week, not only the bike. A session without power counts as time at a moderate effort, or at its planned RPE. A rider who lifts twice a week carries fatigue the chart must show, or race-day form reads too high.
+
 ### Later pro-coaching work
 
-Scheduled fitness tests with coach-approved zone updates, race results and race-power review, heat and altitude camp blocks, carbohydrate-per-hour targets for each session, strength work counted in weekly load, and team-wide comparison and reports.
+Scheduled fitness tests with coach-approved zone updates, race results and race-power review, and heat and altitude camp blocks.
 
 ## Ride data gaps
 
@@ -98,7 +110,7 @@ A monthly recap the rider can share: hours, new bests, biggest ride and the chan
 
 ## Signed-in riders can learn the app and their own numbers
 
-Guides in the app walk a new rider through six setup steps: import rides, set FTP and weight, read Today, plan your week, send workouts to a bike computer, and read a ride. Each step ticks off from the rider's own account (Strava connected, FTP confirmed, workouts planned, a device connected), or once the guide is opened. The same page shows the rider's power zones and sweet spot in watts from their FTP, picks up to three public guides from their situation (unconfirmed FTP, deep fatigue, a goal race, their main goal), and groups the public guides into reading tracks with a read count. Read marks are kept per browser.
+Guides in the app walk a new rider through six setup steps: import rides, set FTP and weight, read Today, plan your week, send workouts to a bike computer, and read a ride. Each step ticks off from the rider's own account (Strava connected, FTP confirmed, workouts planned, a device connected), or once the guide is opened. The same page shows the rider's power zones and sweet spot in watts from their FTP, picks up to three public guides from their situation (unconfirmed FTP, deep fatigue, a goal race, their main goal), and groups the public guides into reading tracks with a read count. Read marks are kept on the rider's account, so they follow the rider to every device.
 
 ## Public site purpose
 A genuinely useful training knowledge base and product site: accurate guides, interactive tools built on the product's own workout model, and honest product explanation. No SEO filler, no fabricated reviews/ratings/user counts, no claims of performance improvement or AdSense approval.

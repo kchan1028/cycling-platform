@@ -68,6 +68,33 @@ class RebuildAndReviewTests(TestCase):
         reviewed = planner.apply_review(plan, {'note': ''})
         self.assertTrue(any('No FTP test this week' in note for note in reviewed.coach_notes['watch']))
 
+    def test_a_coach_watch_list_keeps_the_test_lines(self):
+        from training.services.coaching import planner
+        from training.services.coaching.state import build_state
+        from training.tests.test_weekly_plan import STALE, WEEK, steady
+        state = build_state(steady(), STALE, WEEK)
+        planned = planner.apply_review(planner.build_plan(state, {'ftp_test': True}), {'coach_notes': {'watch': ['Sleep well.']}})
+        self.assertEqual(planned.coach_notes['watch'][0], 'Sleep well.')
+        self.assertTrue(any('FTP test. Afterwards' in line for line in planned.coach_notes['watch']))
+        skipped = planner.apply_review(planner.build_plan(state, {'ftp_test': True, 'focus': 'easy'}),
+                                       {'coach_notes': {'watch': ['Sleep well.']}})
+        self.assertTrue(any('No FTP test this week' in line for line in skipped.coach_notes['watch']))
+
+    def test_test_notes_follow_the_coachs_changes(self):
+        from training.services.coaching import planner
+        from training.services.coaching.state import build_state
+        from training.tests.test_weekly_plan import STALE, WEEK, steady
+        state = build_state(steady(), STALE, WEEK)
+        planned = planner.build_plan(state, {'ftp_test': True})
+        test_day = next(s.day for s in planned.sessions if s.session_type == 'ftp_test')
+        removed = planner.apply_review(planned, {'sessions': {test_day.isoformat(): {'session_type': 'endurance'}}})
+        self.assertTrue(any("coach's review took it out" in line for line in removed.coach_notes['watch']))
+        skipped = planner.build_plan(state, {'ftp_test': True, 'focus': 'easy'})
+        ride_day = next(s.day for s in skipped.sessions if s.session_type not in ('rest', 'strength'))
+        added = planner.apply_review(skipped, {'sessions': {ride_day.isoformat(): {'session_type': 'ftp_test'}}})
+        self.assertFalse(any('No FTP test this week' in line for line in added.coach_notes['watch']))
+        self.assertTrue(any('FTP test. Afterwards' in line for line in added.coach_notes['watch']))
+
     def test_a_rebuild_after_the_test_is_ridden_adds_no_second_test(self):
         from django.contrib.auth import get_user_model
         from django.utils import timezone
@@ -89,6 +116,15 @@ class RebuildAndReviewTests(TestCase):
         test.save()
         self.client.post('/api/training-week/generate/', body, content_type='application/json')
         self.assertEqual(week.sessions.filter(plan__session_type='ftp_test').count(), 1)
+
+
+class ReplaceTests(TestCase):
+    def test_a_replaced_session_gets_its_own_reason(self):
+        from training.services.coaching.persist import _why_after
+        plan = {'why': 'The FTP test you asked for.'}
+        self.assertEqual(_why_after('replace', 'endurance', 'Endurance ride', plan), 'You swapped this day for endurance ride.')
+        self.assertIn('best even effort', _why_after('replace', 'ftp_test', 'FTP test — 20 minutes', {'why': 'Endurance.'}))
+        self.assertEqual(_why_after('duration', 'endurance', 'Endurance ride', plan), 'The FTP test you asked for.')
 
 
 class FtpTestInputTests(TestCase):

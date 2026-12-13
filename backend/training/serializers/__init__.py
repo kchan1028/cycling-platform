@@ -4,6 +4,7 @@ from rest_framework import serializers
 
 from training.models import Activity, Athlete, Challenge, DailyState, Workout
 from training.services.category import estimate_category
+from training.services.fueling import carb_target
 from training.services.gamification import TRACKS
 from training.services.workout_structure import StructureError, summary, validate_structure
 
@@ -34,8 +35,8 @@ class AthleteSerializer(serializers.ModelSerializer):
 
     class Meta:
         model=Athlete
-        fields=['id','name','role','gender','performance_data_confirmed','category_estimate','ftp','weight_kg','weight_unit','weekly_hours','primary_goal','a_race_date','home_location','distance_unit','timezone','strava_athlete_id','strava_token_expires_at']
-        read_only_fields=['role','strava_athlete_id','strava_token_expires_at']
+        fields=['id','name','role','gender','performance_data_confirmed','category_estimate','ftp','weight_kg','weight_unit','weekly_hours','primary_goal','a_race_date','home_location','distance_unit','timezone','strava_athlete_id','strava_token_expires_at','guides_read']
+        read_only_fields=['role','strava_athlete_id','strava_token_expires_at','guides_read']
 class ActivitySerializer(serializers.ModelSerializer):
     # Coaches' notes on this ride, read-only for the athlete.
     coach_feedback = serializers.SerializerMethodField()
@@ -58,6 +59,11 @@ class WorkoutSerializer(serializers.ModelSerializer):
     # Where a copy of this workout is, per provider: 'sent', 'out_of_date' (an
     # edit hasn't reached it; send again) or null (never sent), for calendar badges.
     device_status = serializers.SerializerMethodField()
+    # Carbohydrate to take on the ride, {'per_hour', 'total'} grams, or null.
+    fueling = serializers.SerializerMethodField()
+
+    def get_fueling(self, workout):
+        return carb_target(workout.workout_type, workout.duration_minutes, workout.target_intensity)
 
     def get_device_status(self, workout):
         from training.services import wahoo
@@ -75,7 +81,10 @@ class WorkoutSerializer(serializers.ModelSerializer):
         # garmin_* ids are set only by the Garmin send/sync service (training.services.garmin).
         read_only_fields=['athlete', 'completion_confirmed', 'is_draft', 'training_week', 'plan', 'completed_activity',
                           'garmin_workout_id', 'garmin_schedule_id', 'garmin_out_of_date',
-                          'wahoo_plan_id', 'wahoo_workout_id', 'wahoo_scheduled_date', 'wahoo_sent_snapshot']
+                          'wahoo_plan_id', 'wahoo_workout_id', 'wahoo_scheduled_date', 'wahoo_sent_snapshot',
+                          # Set only when a coach publishes; the roster compares the session with the
+                          # snapshot to show the coach what the athlete changed.
+                          'assigned_by', 'assigned_snapshot']
 
     def validate_structure(self, value):
         return clean_structure(value)

@@ -84,7 +84,10 @@ export function removeCoachLink(linkId: number) {
 export interface RosterSession {id: number; date: string; name: string; workout_type: string; duration_minutes: number;
  status: 'completed' | 'missed' | 'planned' | 'draft' | 'rest' | 'moved_out'; from_coach: boolean; changes: string[];
  ride_id?: number | null}
+export interface CheckInFlag {kind: 'sick' | 'injured' | 'resting_hr' | 'hrv' | 'sleep' | 'soreness'; message: string}
 export interface RosterAthlete {athlete: {id: number; name: string; label?: string}; sessions: RosterSession[];
+ // Sustained changes in the athlete's daily check-ins.
+ check_in_flags?: CheckInFlag[];
  totals: {completed: number; missed: number; planned: number; drafts: number; changed: number}}
 
 // Each active athlete's week: completed, missed, still planned, and coach sessions they changed.
@@ -128,4 +131,19 @@ export function previewPlanAssignment(assignment: PlanAssignment): Promise<PlanP
 }
 export function publishPlanAssignment(assignment: PlanAssignment, previewToken: string, replaceEditedIds: number[]): Promise<PlanPublishResult> {
  return postJson(`${API_BASE}/coach/plan-assignments/`, {...assignment, preview_token: previewToken, replace_edited_ids: replaceEditedIds});
+}
+
+export interface TeamRow {
+ athlete: {id: number; name: string; label: string};
+ compliance: {completed: number; planned: number};
+ next_a_race: {title: string; date: string} | null;
+ consent: boolean;
+ // Null without the athlete's health-data consent.
+ performance: {hours: number; fitness: number | null; fatigue: number | null; form: number | null;
+  best_20min_watts: number | null; best_20min_wkg: number | null} | null;
+}
+
+// The coach's active athletes side by side over the last `weeks` weeks.
+export function getTeamReport(weeks: number): Promise<{weeks: number; athletes: TeamRow[]}> {
+ return apiFetch(`${API_BASE}/coach/team/?weeks=${weeks}`).then(r => r.json());
 }

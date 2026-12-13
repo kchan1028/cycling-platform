@@ -2,11 +2,10 @@ from django.urls import include, path
 from rest_framework.routers import DefaultRouter
 
 from training.auth import session
-from training.views import account, check_ins
+from training.views import account, check_ins, guides
 from training.views import (
     ActivityViewSet,
     AthleteViewSet,
-    DailyStateViewSet,
     WorkoutViewSet,
     dashboard,
     export_workout,
@@ -42,6 +41,7 @@ from training.views.coach_plans import apply_plan_assignment, preview_plan_assig
 from training.views.coach_rides import coached_ride, coached_ride_timeline
 from training.views.coach import (
     coach_roster,
+    coach_team,
     coached_athlete_rides,
     add_ride_feedback,
     ride_feedback_detail,
@@ -67,7 +67,7 @@ from training.views.events import (
     events,
 )
 
-r=DefaultRouter(); r.register('athletes',AthleteViewSet); r.register('activities',ActivityViewSet); r.register('workouts',WorkoutViewSet); r.register('states',DailyStateViewSet)
+r=DefaultRouter(); r.register('athletes',AthleteViewSet); r.register('activities',ActivityViewSet); r.register('workouts',WorkoutViewSet)
 r.register('workout-templates',WorkoutTemplateViewSet); r.register('workout-template-groups',WorkoutTemplateGroupViewSet)
 urlpatterns=[
     path('challenges/', challenges),
@@ -81,6 +81,7 @@ urlpatterns=[
     path('account/export/', account.export_data),
     path('account/delete/', account.delete_account),
     path('account/health-consent/', account.health_consent),
+    path('guides/read/', guides.mark_read),
     path('check-ins/', check_ins.check_ins),
     path('check-ins/<str:day>/', check_ins.check_in_detail),
     path('account/timezone/default/', account.default_timezone),
@@ -126,6 +127,7 @@ urlpatterns=[
     path('wahoo/disconnect/',wahoo_disconnect),
     path('coach/athletes/',coached_athletes),
     path('coach/roster/',coach_roster),
+    path('coach/team/',coach_team),
     path('coach/plan-assignments/preview/',preview_plan_assignment),
     path('coach/plan-assignments/',apply_plan_assignment),
     path('coach/athletes/<int:athlete_id>/rides/',coached_athlete_rides),

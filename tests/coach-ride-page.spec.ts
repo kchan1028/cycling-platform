@@ -5,6 +5,9 @@
 // @covers frontend/src/routes/AppRoutes.tsx
 // @covers frontend/src/components/RideHighlights.tsx
 // @covers frontend/src/components/RideTimeInZones.tsx
+// @covers backend/training/views/coach_rides.py
+// @covers frontend/src/components/RideComparison.tsx
+// @covers backend/training/services/ride_comparison.py
 import {expect, test, type Page, type Route} from '@playwright/test';
 import {spawn, type ChildProcess} from 'node:child_process';
 import net from 'node:net';
@@ -226,6 +229,68 @@ test('points a coach at the athlete profile when power was recorded without zone
  await expect(page.getByRole('heading', {name: 'Ride timeline'})).toBeFocused();
  await expect(elapsed).toHaveAttribute('min', '0');
  await expect(elapsed).toHaveAttribute('max', '3600');
+});
+
+test('shows the athlete’s ride highlights from the coach ride when the timeline omits them @smoke', async ({page}) => {
+ const highlight = {metric: 'power', seconds: 5, value: 500, previous_value: 450, kind: 'best',
+  scope: 'all_time', start_seconds: null};
+ const samples = {elapsed_seconds: 1200, bucket_seconds: 60, series: {power: [{average: 200, low: 100, high: 500}]},
+  intervals: [], best_efforts: {}, workout_name: null};
+ const calls = await installCoach(page, {
+  23: rideDetail(23, 'Sprint', {highlights: [highlight]}),
+  24: rideDetail(24, 'Empty curve', {highlights: [highlight]}),
+ }, true, {24: {...samples, highlights: []}});
+ let release = () => {};
+ const gate = new Promise<void>(resolve => { release = resolve; });
+ await page.route('http://localhost:8000/api/coach/athletes/11/rides/23/timeline/', async route => {
+  await gate;
+  await json(route, 200, {...samples, highlights: [{...highlight, start_seconds: 40}]});
+ });
+
+ await page.goto(baseURL + '/coaching/11/rides/23');
+ const highlights = page.getByRole('region', {name: 'Ride highlights'});
+ await expect(highlights.getByText('New all-time best')).toBeVisible();
+ await expect(highlights.getByText('5 s power')).toBeVisible();
+ await expect(highlights.getByText('+50 W vs. 450 W')).toBeVisible();
+ await expect(highlights.getByRole('button', {name: /show.*effort on timeline/i})).toHaveCount(0);
+ expect(calls).toContain('GET /api/coach/athletes/11/rides/23/');
+ expect(calls.filter(call => call.includes('/api/activities/23'))).toEqual([]);
+
+ release();
+ const elapsed = page.getByRole('slider', {name: 'Elapsed time'});
+ await highlights.getByRole('button', {name: 'Show 5 s power effort on timeline'}).click();
+ await expect(page.getByRole('heading', {name: 'Ride timeline'})).toBeFocused();
+ await expect(elapsed).toHaveAttribute('min', '40');
+ await expect(elapsed).toHaveAttribute('max', '45');
+
+ await page.goto(baseURL + '/coaching/11/rides/24');
+ await expect(page.getByRole('heading', {name: 'Best efforts'})).toBeVisible();
+ await expect(page.getByRole('region', {name: 'Ride highlights'})).toHaveCount(0);
+});
+
+test('a coach sees how the ride compares with the athlete’s usual rides @smoke', async ({page}) => {
+ const comparison = {kind: 'outdoor', window_days: 365, metrics: [
+  {metric: 'effort', value: 80, usual: 40, rides: 10, rides_below: 9, rides_above: 1},
+  {metric: 'climbing', value: 200, usual: 500, rides: 10, rides_below: 2, rides_above: 7},
+ ]};
+ const calls = await installCoach(page, {
+  21: rideDetail(21, 'Tempo', {source: 'fit', strava_id: null, coach_feedback: [], comparison}),
+ });
+ await page.goto(baseURL + '/coaching/11/rides/21');
+ const section = page.getByRole('region', {name: 'Harder than 90% of your outdoor rides in the 12 months before this one'});
+ await expect(section).toBeVisible();
+ const effort = section.getByRole('listitem').filter({hasText: 'Relative effort'});
+ await expect(effort).toContainText('80');
+ await expect(effort).toContainText('Usual: 40 · 10 rides');
+ const climbing = section.getByRole('listitem').filter({hasText: 'Climbing'});
+ await expect(climbing).toContainText('200 m');
+ await expect(climbing).toContainText('Less climbing than 70% of your outdoor rides in the 12 months before this one');
+ await expect(climbing).toContainText('Usual: 500 m · 10 rides');
+ await expect(section.getByRole('listitem')).toHaveCount(2);
+ await expect(section.getByText('Moving time')).toHaveCount(0);
+ await expect(page.getByLabel('Original FIT recording')).toHaveCount(0);
+ expect(calls).toContain('GET /api/coach/athletes/11/rides/21/');
+ expect(calls.filter(call => call.includes('/api/activities/21'))).toEqual([]);
 });
 
 test('the feedback list offers no ride page when the athlete hasn’t consented', async ({page}) => {

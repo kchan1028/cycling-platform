@@ -24,7 +24,6 @@ from training.serializers import (
 )
 from training.serializers.events import EventSerializer
 from training.services import garmin as garmin_service
-from training.services import wahoo as wahoo_service
 from training.services.best_efforts import (
     DURABILITY_DENIED,
     DENIED, NO_DURABILITY, UNAVAILABLE, has_efforts, lacks_durability, merge_efforts, strava_efforts,
@@ -37,6 +36,8 @@ from training.services.interval_analysis import IntervalAnalysisError, compare_f
 from training.services.challenges import athlete_zone
 from training.services.performance import power_profile
 from training.services.trends import cycling_rides
+from training.services import device_removal
+from training.services.ride_comparison import ride_comparison
 from training.services.ride_highlights import ride_highlights
 from training.services.ride_timeline import build_timeline
 from training.services.ride_zones import power_zone_limits
@@ -102,6 +103,7 @@ class ActivityViewSet(OwnedViewSet):
         details = self.get_serializer(ride).data
         if ride.athlete.has_health_consent and ride.sport_type in RIDE_SPORTS | {'EBikeRide'}:
             details['highlights'] = ride_highlights(ride)
+            details['comparison'] = ride_comparison(ride)
         return Response(details)
 
     @action(detail=True, methods=['post'], url_path='timeline')
@@ -301,22 +303,13 @@ class WorkoutViewSet(OwnedViewSet):
 
     def destroy(self, request, *args, **kwargs):
         # 200 with what happened on Garmin, so the calendar can say so truthfully.
-        workout = self.get_object()
-        with transaction.atomic():
-            # Same locks as a Wahoo or Garmin send (athlete, then workout), so a send
-            # running now finishes first and its new ids are the ones removed.
-            Athlete.objects.select_for_update().filter(pk=workout.athlete_id).first()
-            locked = Workout.objects.select_for_update().filter(pk=workout.pk).first()
-            if locked is None:
-                raise NotFound('Workout not found')
-            on_wahoo = (workout.athlete, locked.wahoo_plan_id, locked.wahoo_workout_id)
-            garmin_sync = garmin_service.delete_workout(locked)
-        return Response({'garmin_sync': garmin_sync, 'wahoo_sync': wahoo_service.remove_workout(*on_wahoo)})
+        # The calendar tells the rider if Wahoo had to be disconnected.
+        outcome = device_removal.delete_workout(self.get_object(), disconnect_if_refused=True)
+        if outcome is None:
+            raise NotFound('Workout not found')
+        garmin_sync, wahoo_sync = outcome
+        return Response({'garmin_sync': garmin_sync, 'wahoo_sync': wahoo_sync})
 
-
-class DailyStateViewSet(OwnedViewSet):
-    queryset=DailyState.objects.all().order_by('-date')
-    serializer_class=DailyStateSerializer
 
 @api_view(['GET'])
 def dashboard(request):

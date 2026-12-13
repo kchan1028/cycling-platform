@@ -90,6 +90,14 @@ def choose_objective(state, focus=None):
 
 def _objective_from_data(state):
     a, f = state.assessments, state.facts
+    spell = f.get('illness')
+    if spell and spell['current']:
+        # Sick or injured comes before everything, race weeks included.
+        return 'recovery', (f"You marked yourself {spell['status']} on {spell['last'].isoformat()}, so the plan is paused: "
+                            "no hard sessions while it’s open. Check in as well when you’re ready to plan your return.")
+    if spell:
+        # A graded return: about last week's (reduced) volume before intensity comes back.
+        return 'rebuild_consistency', "Your well check-in started a graded return. This week uses easy rides at about last week's volume."
     if f['last7_hours'] >= 1.5 * f['avg8_hours'] and f['last7_hard_days'] >= 2:
         return 'recovery', (f"Last week ({fmt_hours(f['last7_hours'])}) was "
                             f"{pct_change(f['last7_hours'], f['avg8_hours']):+.0%} above your 8-week average with "
@@ -139,6 +147,8 @@ def target_minutes(state, objective, start=None):
     the rider says they ride (start), else NO_DATA_MINUTES."""
     f = state.facts
     last7, avg4, avg8 = f['last7_hours'], f['avg4_hours'], f['avg8_hours']
+    if f.get('illness') and not f['illness']['current']:
+        return max(60, int(last7 * 60) // 15 * 15)
     if not avg8:
         if start:
             return max(MIN_SESSION_MINUTES, start['rides_per_week'] * start['ride_minutes'] // 15 * 15)
@@ -203,7 +213,7 @@ def layout(state, objective, prefs, target=None):
             roles[0] = 'recovery'
             return roles
         long_day = max(later)
-    max_hard = OBJECTIVES[objective][1]
+    max_hard = 0 if f.get('illness') else OBJECTIVES[objective][1]
     hard_long = max_hard >= 1 and f['hard_long_weekday'] == long_day
     roles[long_day] = 'long_hard' if hard_long else 'long'
     if long_day + 1 in ride_days:
@@ -269,8 +279,7 @@ def _ride_text(r):
 def why(role, session_type, params, state, prefs, plan_total, day):
     f, a = state.facts, state.assessments
     if session_type == 'ftp_test':
-        return ("The FTP test you asked for, in place of this week's hard session. Ride the 20 minutes as your best even "
-                f"effort; your FTP is about {lib.FTP_TEST_FACTOR:.0%} of its average power. Keep the day before easy.")
+        return f"The FTP test you asked for, in place of this week's hard session. {lib.TEST_HOW}"
     asked = bool(prefs.get('ride_days'))
     if role == 'rest':
         last = f['last_ride']
@@ -326,7 +335,7 @@ def why(role, session_type, params, state, prefs, plan_total, day):
 
 
 def _longest_text(f):
-    return 'the longest recent ride you told us about' if f.get('longest_told') else 'your longest ride in the last 14 days'
+    return 'the longest ride you said you could do now' if f.get('longest_told') else 'your longest ride in the last 14 days'
 
 
 def strength_why(index, count, f):
@@ -401,6 +410,15 @@ def _fmt_change(change, suffix):
 
 # ---------------------------------------------------------- coach notes
 
+def _test_watch(rides, test_note=None):
+    """The FTP-test lines of the notes: how to use a planned test's result,
+    or why an asked-for test was left out."""
+    test = next((s for s in rides if s.session_type == 'ftp_test'), None)
+    lines = [f'{DAY[test.day.weekday()]}: FTP test. Afterwards, enter {lib.FTP_TEST_FACTOR:.0%} of its 20-minute '
+             'average power as your FTP on This Week.'] if test else []
+    return lines + ([test_note] if test_note else [])
+
+
 def coach_notes(plan_sessions, state, objective, label, ctx, test_note=None):
     f = state.facts
     rides = [s for s in plan_sessions if s.session_type not in ('rest', 'strength')]
@@ -422,11 +440,7 @@ def coach_notes(plan_sessions, state, objective, label, ctx, test_note=None):
     if strength:
         watch.append('Leg soreness after strength sessions — it should be gone before the weekend ride.')
     test = next((s for s in rides if s.session_type == 'ftp_test'), None)
-    if test:
-        watch.append(f'{DAY[test.day.weekday()]}: FTP test. Afterwards, enter {lib.FTP_TEST_FACTOR:.0%} of its 20-minute '
-                     'average power as your FTP on This Week.')
-    if test_note:
-        watch.append(test_note)
+    watch += _test_watch(rides, test_note)
     triggers = []
     if easy_hr:
         triggers.append(f'If heart rate stays above {easy_hr[1]} bpm at an easy effort on the endurance rides, cut the long ride to '
@@ -541,7 +555,7 @@ def build_plan(state, prefs=None, fixed=None, fixed_hard=None, fixed_titles=None
     start = starting_point(state, prefs)
     if start:
         # The rider's answers stand in for the rides there aren't: the long ride
-        # is capped at the longest one they told us about.
+        # is capped at the longest one they said they could do now.
         state = replace(state, facts={**state.facts, 'longest14_minutes': start['longest_minutes'], 'longest_told': True})
     ctx = targets_context(state)
     objective, reason = choose_objective(state, prefs.get('focus'))
@@ -586,7 +600,7 @@ def build_plan(state, prefs=None, fixed=None, fixed_hard=None, fixed_titles=None
     roles = _ease_around(roles, fixed_hard, OBJECTIVES[objective][1], hard_count)
     # The rider shaped the week: a limit that actually cut it, or a chosen long-ride day.
     shaped = hours_bind or prefs.get('long_day') is not None
-    allocation = allocate(roles, target, state, objective, ctx, shaped)
+    allocation = allocate(roles, target, state, objective, ctx)
     if shaped:
         # Only for a week the rider shaped; automatic weeks keep their sessions.
         roles, allocation = small_week_keeps_long_ride(roles, allocation, target, state, objective, ctx)
@@ -597,16 +611,21 @@ def build_plan(state, prefs=None, fixed=None, fixed_hard=None, fixed_titles=None
     # the target plus a little tolerance; never past the hours the rider gave
     # (less their own rides). Without either, nothing is trimmed.
     budget = target + BUDGET_TOLERANCE if fixed else float('inf')
+    spell = state.facts.get('illness')
+    returning = bool(spell and not spell['current'])
+    if returning:
+        budget = target
     if cap is not None:
         budget = min(budget, max(0, cap - sum(fixed.values())))
-    roles, allocation, planned_total = fit_budget(roles, allocation, budget, cap is not None, target, state,
-                                                  objective, ctx, shaped)
+    roles, allocation, planned_total = fit_budget(roles, allocation, budget, cap is not None or returning, target, state,
+                                                  objective, ctx)
     days = {d: state.as_of + timedelta(days=d) for d in range(7)}
     # A day the rider already rides themselves gets no generated session at all
     # (not even a rest day next to their own workout).
     plan_sessions = [make_session(days[d], roles[d], *allocation[d], ctx, state, prefs, planned_total)
                      for d in range(7) if d not in fixed]
-    picked = strength_days(roles, prefs, set(prefs.get('rest_days') or []) | race_weekdays, taken=own_strength)
+    picked = [] if spell else strength_days(
+        roles, prefs, set(prefs.get('rest_days') or []) | race_weekdays, taken=own_strength)
     level = 'intro' if state.facts['strength_8w'] == 0 else 'restart' if state.facts['strength_4w'] == 0 else 'regular'
     for index, d in enumerate(picked):
         plan_sessions.append(make_session(days[d], 'strength', 'strength', {'variant': 'AB'[index % 2], 'level': level},
@@ -637,8 +656,11 @@ def apply_review(plan, review):
     """A coach's second pass: replace or retune sessions by date and override
     notes. The coach's choices stand as given, including over the generated
     ride budget (the recomputed load checks show the effect). Load checks and
-    notes are recomputed from the reviewed sessions plus the rider's own rides."""
+    notes are recomputed from the reviewed sessions plus the rider's own rides.
+    That includes FTP tests: a coach may add, move or remove one (even next to a
+    test already ridden), and the test notes follow the reviewed week."""
     ctx = targets_context(plan.state)
+    had_test = any(s.session_type == 'ftp_test' for s in plan.sessions)
     for day_text, change in (review.get('sessions') or {}).items():
         day = _parse_day(day_text)
         kind = change.get('kind', 'ride')
@@ -672,8 +694,18 @@ def apply_review(plan, review):
             'Your hours', fmt_hours(riding / 60), f'you have {fmt_hours(plan.hours_limit)}',
             f'+{fmt_hours(riding / 60 - plan.hours_limit)}', 'watch',
             'The coach planned more riding than the hours you said you have this week.'))
+    if any(s.session_type == 'ftp_test' for s in plan.sessions):
+        plan.test_note = None   # the reviewed week has a test, so no reason for a missing one
+    elif had_test:
+        plan.test_note = "No FTP test this week: your coach's review took it out."
+    override = review.get('coach_notes') or {}
     plan.coach_notes = {**coach_notes(whole_week, plan.state, plan.objective, plan.objective_label, ctx, plan.test_note),
-                        **(review.get('coach_notes') or {})}
+                        **override}
+    if 'watch' in override:
+        # The coach's own list, still with the FTP-test lines (how to use the result, or why there's no test).
+        rides = [s for s in whole_week if s.session_type not in ('rest', 'strength')]
+        plan.coach_notes['watch'] = list(override['watch']) + [
+            line for line in _test_watch(rides, plan.test_note) if line not in override['watch']]
     return plan
 
 

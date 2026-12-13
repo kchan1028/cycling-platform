@@ -6,6 +6,7 @@ from django.test import TestCase
 
 from training.models import Activity, Athlete, CoachAthlete, Workout
 from training.services.aerobic_decoupling import aerobic_decoupling
+from training.services.monthly_recap import _fitness as monthly_fitness
 from training.services.season_analysis import FIT_DURATIONS, fit_power_model, modeled_balance, rider_zone, season_load
 
 NOW = datetime(2026, 5, 3, 19, tzinfo=timezone.utc)
@@ -59,6 +60,18 @@ class TrainingAnalysisTests(TestCase):
         self.assertEqual([p['fatigue'] for p in result['days']], [12.0, 24.6, 35.3, 30.3, 30.3])
         self.assertEqual(result['projected_form'], result['days'][-2]['form'])
         self.assertTrue(result['days'][-1]['projected'])
+
+    def test_strength_sessions_count_as_load_recorded_and_planned(self):
+        self.rider.a_race_date = date(2026, 5, 5)
+        self.ride(NOW - timedelta(hours=15), avg_power=200, training_load=84)                # May 2 local
+        self.ride(NOW - timedelta(hours=2), sport_type='WeightTraining', training_load=500)  # May 3: time at RPE 6.5, not the saved load
+        Workout.objects.create(athlete=self.rider, name='Gym', workout_type='Strength', scheduled_date=date(2026, 5, 4),
+                               duration_minutes=60, target_intensity=0)
+        result = season_load(self.rider, NOW.date(), NOW, rider_zone(self.rider))
+        self.assertEqual(result['strength_sessions'], 1)
+        self.assertEqual([p['fatigue'] for p in result['days']], [12.0, 16.3, 20.0, 20.0])
+        recap = monthly_fitness(self.rider, date(2026, 5, 1), date(2026, 5, 3), rider_zone(self.rider))
+        self.assertEqual(recap['end'], round(84 / 42 * (41 / 42) + 42.25 / 42, 1))
 
     @patch('training.views.season_analysis.timezone.now', return_value=NOW)
     def test_coach_sees_same_season_only_with_active_link_and_consent(self, _now):
