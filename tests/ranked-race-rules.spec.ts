@@ -85,11 +85,13 @@ async function read(response: APIResponse): Promise<Read> {
  return {status: response.status(), text, body};
 }
 
-async function send(ctx: APIRequestContext, method: 'POST' | 'PATCH', pathname: string, data?: unknown): Promise<Read> {
+async function send(ctx: APIRequestContext, method: 'POST' | 'PATCH' | 'DELETE', pathname: string, data?: unknown): Promise<Read> {
  const session = await read(await ctx.get('/api/auth/session/'));
  expect(session.status, session.text).toBe(200);
  const headers = {Origin: baseURL, Referer: `${baseURL}/`, 'X-CSRFToken': session.body.csrf_token};
- const response = method === 'POST' ? await ctx.post(pathname, {data, headers}) : await ctx.patch(pathname, {data, headers});
+ const response = method === 'POST' ? await ctx.post(pathname, {data, headers})
+  : method === 'PATCH' ? await ctx.patch(pathname, {data, headers})
+  : await ctx.delete(pathname, {headers});
  return read(response);
 }
 
@@ -333,4 +335,41 @@ test('a coach can rank a race on an athlete calendar, and an announcement cannot
  expect(discover.body.find((row: EventRow) => row.id === broadcast.body.id)).toMatchObject({
   priority: '', end_date: '2027-07-05', event_date: '2027-07-01',
  });
+});
+
+test('an athlete can remove a coach event but not rewrite it, and a former coach cannot @smoke', async () => {
+ const coach = await register('coach', 'Coach Kim');
+ const rider = await register('athlete', 'Pat');
+ const athleteId = await link(coach, rider);
+ const assigned = await create(coach, {
+  title: 'Club race', priority: 'A', event_date: '2027-05-01',
+ }, `/api/coach/athletes/${athleteId}/events/`);
+ expect(assigned.status, assigned.text).toBe(201);
+ const url = `/api/events/${assigned.body.id}/`;
+
+ const renamed = await send(rider.ctx, 'PATCH', url, {title: 'Renamed'});
+ expect(renamed.status, renamed.text).toBe(403);
+ expect(renamed.body).toEqual({detail: 'Your coach added this event. You can remove it, but not edit it.'});
+ const invalid = await send(rider.ctx, 'PATCH', url, {event_date: 'not a date'});
+ expect(invalid.status, invalid.text).toBe(403);
+ expect(invalid.body).toEqual({detail: 'Your coach added this event. You can remove it, but not edit it.'});
+ expect((await eventsOf(rider)).find(row => row.id === assigned.body.id)).toMatchObject({title: 'Club race', priority: 'A'});
+
+ const dropped = await send(coach.ctx, 'DELETE', `/api/coach/athletes/${athleteId}/`);
+ expect(dropped.status, dropped.text).toBe(204);
+ const formerEdit = await send(coach.ctx, 'PATCH', url, {priority: 'C'});
+ expect(formerEdit.status, formerEdit.text).toBe(404);
+ expect(formerEdit.body).toEqual({detail: 'Event not found, or you did not create it.'});
+ const formerDelete = await send(coach.ctx, 'DELETE', url);
+ expect(formerDelete.status, formerDelete.text).toBe(404);
+ expect((await eventsOf(rider)).find(row => row.id === assigned.body.id)).toMatchObject({title: 'Club race', priority: 'A'});
+
+ const other = await register('athlete', 'Other');
+ expect((await send(other.ctx, 'PATCH', url, {title: 'Mine'})).status).toBe(404);
+ expect((await send(other.ctx, 'DELETE', url)).status).toBe(404);
+ expect((await eventsOf(rider)).find(row => row.id === assigned.body.id)?.title).toBe('Club race');
+
+ const removed = await send(rider.ctx, 'DELETE', url);
+ expect(removed.status, removed.text).toBe(204);
+ expect(await eventsOf(rider)).toEqual([]);
 });
