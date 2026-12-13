@@ -1,6 +1,6 @@
 """Riders rate each session (RPE and a comment); the coach sees it, and sessions
 without power or heart rate count in training load from it."""
-from datetime import datetime, timedelta, timezone as utc
+from datetime import datetime, time, timedelta, timezone as utc
 
 from django.contrib.auth import get_user_model
 from django.test import TestCase
@@ -51,10 +51,12 @@ class SessionFeelTests(TestCase):
         self.client.force_login(coach_user)
         session = lambda: self.client.get('/api/coach/roster/').json()['athletes'][0]['sessions'][0]
         self.assertEqual(session()['feel'], {'rpe': 9, 'comment': 'Cooked'})
+        today = athlete_today(self.rider)
+        monday = today - timedelta(days=today.weekday())
         gym = Activity.objects.create(athlete=self.rider, name='Gym', sport_type='WeightTraining', duration_seconds=2700,
-                                      started_at=timezone.now() - timedelta(hours=1), rpe=6)   # rated, not planned
-        athlete_row = lambda: self.client.get('/api/coach/roster/').json()['athletes'][0]
-        self.assertEqual(athlete_row()['other_rated'], [{'id': gym.id, 'date': athlete_today(self.rider).isoformat(), 'name': 'Gym',
+                                      started_at=datetime.combine(monday, time(12), utc.utc), rpe=6)   # rated, not planned
+        athlete_row = lambda: self.client.get('/api/coach/roster/', {'start': monday.isoformat()}).json()['athletes'][0]
+        self.assertEqual(athlete_row()['other_rated'], [{'id': gym.id, 'date': monday.isoformat(), 'name': 'Gym',
                                                          'sport_type': 'WeightTraining', 'ride_id': None,
                                                          'feel': {'rpe': 6, 'comment': ''}}])
         Athlete.objects.filter(pk=self.rider.pk).update(health_data_consent_at=None)
@@ -80,3 +82,6 @@ class RpeLoadTests(TestCase):
                                 started_at=start, rpe=8)
         [(_, load)] = strength_days(athlete, start - timedelta(days=1), start + timedelta(days=1), utc.utc)
         self.assertEqual(load, rpe_load(60, 8))
+        Activity.objects.filter(athlete=athlete).update(avg_hr=120)   # recorded with a strap: RPE doesn't override
+        [(_, load)] = strength_days(athlete, start - timedelta(days=1), start + timedelta(days=1), utc.utc)
+        self.assertNotEqual(load, rpe_load(60, 8))
