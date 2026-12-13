@@ -188,7 +188,7 @@ test('shows saved efforts on Performance and Lab instead of estimated watts @smo
  await expect(peaks.getByText('268 W')).toBeVisible();
  await expect(peaks.getByText('Gran fondo')).toBeVisible();
 
- await expect(page.getByRole('region', {name: 'FTP and power zones'}).getByRole('heading', {level: 3})).toHaveText('Your power zones are set from an FTP of 280 W');
+ await expect(page.getByRole('region', {name: 'FTP and power zones'}).getByRole('heading', {level: 3, name: 'Your power zones are set from an FTP of 280 W'})).toBeVisible();
  await expect(page.getByText('Z4 Threshold')).toBeVisible();
  await expect(page.getByText('252–293 W')).toBeVisible();
  await expect(page.getByText('Z6 Anaerobic')).toBeVisible();
@@ -197,16 +197,16 @@ test('shows saved efforts on Performance and Lab instead of estimated watts @smo
  await expect(page.getByText('+4', {exact: true}).nth(1)).toBeVisible();
 
  const efficiency = page.getByRole('region', {name: 'Heart rate and power'});
- await expect(efficiency.getByRole('heading', {level: 3})).toHaveText('Efficiency factor 1.43 across 4 rides');
+ await expect(efficiency.getByRole('heading', {level: 3, name: 'Efficiency factor 1.43 across 4 rides'})).toBeVisible();
  await expect(efficiency.getByText('Efficiency Factor (EF = NP / HR), 4 rides')).toBeVisible();
  await expect(efficiency.getByText('1.43', {exact: true})).toBeVisible();
  await expect(efficiency.getByText('214.5 W @ 150 bpm')).toBeVisible();
  const cadence = page.getByRole('region', {name: 'Cadence'});
- await expect(cadence.getByRole('heading', {level: 3})).toHaveText('Average cadence 88.4 rpm across 6 rides');
+ await expect(cadence.getByRole('heading', {level: 3, name: 'Average cadence 88.4 rpm across 6 rides'})).toBeVisible();
  await expect(cadence.getByText('Avg cadence, 6 rides')).toBeVisible();
  await expect(cadence.getByText('88.4 RPM', {exact: true})).toBeVisible();
  const durabilitySection = page.getByRole('region', {name: 'Durability'});
- await expect(durabilitySection.getByRole('heading', {level: 3})).toHaveText('After 2,000 kJ you held 85% of your best 5 min power');
+ await expect(durabilitySection.getByRole('heading', {level: 3, name: 'After 2,000 kJ you held 85% of your best 5 min power'})).toBeVisible();
  const durability = durabilitySection.getByRole('table');
  await expect(durability.getByRole('row', {name: /1,000 kJ/}).getByRole('cell')).toHaveText(['341 W92%', '281 W92%']);
  await expect(durability.getByRole('row', {name: /2,000 kJ/}).getByRole('cell')).toHaveText(['318 W85%', '—']);
@@ -341,7 +341,7 @@ test('hides zones and power-to-weight until the rider confirms FTP @smoke', asyn
  await expect(page.getByText('3.89 W/kg')).toHaveCount(0);
  await expect(page.getByText('12.7 W/kg')).toHaveCount(0);
 
- await expect(page.getByRole('region', {name: 'FTP and power zones'}).getByRole('heading', {level: 3})).toHaveText('Power zones need a confirmed FTP');
+ await expect(page.getByRole('region', {name: 'FTP and power zones'}).getByRole('heading', {level: 3, name: 'Power zones need a confirmed FTP'})).toBeVisible();
  await expect(page.getByText('Confirm your FTP in Profile to see power zones.')).toBeVisible();
  await expect(page.getByText('Z4 Threshold')).toHaveCount(0);
  const wkg = page.getByRole('region', {name: 'Power-to-weight'});
