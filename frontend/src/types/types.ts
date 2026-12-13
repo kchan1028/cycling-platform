@@ -315,7 +315,9 @@ export type PlanFocus = 'auto' | 'easy' | 'maintain' | 'build';
 export interface StartingPoint {longest_minutes: number; rides_per_week: number; ride_minutes: number}
 export interface PlanPreferences {rest_days: number[]; ride_days: number[]; strength_per_week: number; focus?: PlanFocus; hours?: number | null; long_day?: number | null; starting_point?: StartingPoint | null; ftp_test?: boolean}
 export interface WeekSuggestion {key: string; workout_id: number; action: string; value: string; title: string; change: string; reason: string}
-export interface TrainingWeekResponse {week_start: string; week: TrainingWeek | null; scheduled: PlanSession[]; suggestions: WeekSuggestion[]; has_activities: boolean; preferences: Partial<PlanPreferences>; race_date?: string | null; ftp?: number | null; strava_ftp?: number | null; profile_ftp?: number | null; needs_starting_point?: boolean;
+// This week's training load (TSS) and fitness change; null without training data consent.
+export interface WeekLoad {planned: number; done: number; ramp: number | null; steep: boolean; fitness_start: number | null; fitness_end: number | null; projected: boolean}
+export interface TrainingWeekResponse {load?: WeekLoad | null; week_start: string; week: TrainingWeek | null; scheduled: PlanSession[]; suggestions: WeekSuggestion[]; has_activities: boolean; preferences: Partial<PlanPreferences>; race_date?: string | null; ftp?: number | null; strava_ftp?: number | null; profile_ftp?: number | null; needs_starting_point?: boolean;
  // A ridden FTP test this week and the FTP it points to (left out when already in use).
  ftp_from_test?: {watts: number; twenty_minute: number; date: string; ride: string} | null;
  // The next A race on the calendar; when set, it replaces the Profile race date as the season goal.
