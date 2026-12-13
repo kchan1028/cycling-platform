@@ -8,6 +8,12 @@ const input = {background:'#0c1017', border:'1px solid #252e3e', color:'#f5f7fb'
 
 const numberOrNull = (value: string) => value.trim() === '' ? null : Number(value);
 
+// A place is optional (a DNF has none), so the field size and note show without one.
+function resultLine({position, field_size, note}: RaceResultData['result']) {
+ const placed = position ? `Finished ${position}${field_size ? ` of ${field_size}` : ''}.` : field_size ? `${field_size} riders, no place recorded.` : '';
+ return [placed, note].filter(Boolean).join(' ') || 'No result recorded yet.';
+}
+
 // A started race's result, recorded by the rider, and the power they produced in
 // it against their best in the 90 days before. Coaches read it.
 export default function RaceResult({eventId}: {eventId: number}) {
@@ -51,7 +57,9 @@ export default function RaceResult({eventId}: {eventId: number}) {
   <section aria-labelledby={`race-result-${eventId}`} style={box}>
    <h4 id={`race-result-${eventId}`} style={{margin:'0 0 10px', fontSize:'14px', color:'#f5f7fb'}}>Race result</h4>
    {data.can_record ? (
-    <form onSubmit={save} style={{display:'flex', flexWrap:'wrap', gap:'10px', alignItems:'flex-end'}}>
+    <form onSubmit={save}>
+     <fieldset disabled={saving} style={{border:'none', margin:0, padding:0, display:'flex', flexWrap:'wrap', gap:'10px', alignItems:'flex-end'}}>
+     <legend className="sr-only">Your result</legend>
      <label style={{fontSize:'12px', color:'#828d9d', display:'flex', flexDirection:'column', gap:'4px'}}>Place
       <input type="number" min={1} max={2000} value={position} onChange={e => setPosition(e.target.value)} style={input}/>
      </label>
@@ -65,11 +73,11 @@ export default function RaceResult({eventId}: {eventId: number}) {
      <button type="submit" disabled={saving} style={{background:'#9cff78', color:'#0c1017', border:'none', borderRadius:'8px', padding:'7px 14px', fontWeight:700, cursor:'pointer'}}>
       {saving ? 'Saving…' : 'Save result'}
      </button>
+     </fieldset>
     </form>
    ) : (
     <p style={{margin:0, fontSize:'13px', color:'#c7cedb'}}>
-     {result.position ? `Finished ${result.position}${result.field_size ? ` of ${result.field_size}` : ''}.` : 'No result recorded yet.'}
-     {result.note && ` ${result.note}`}
+     {resultLine(result)}
     </p>
    )}
    <p aria-live="polite" style={{margin: status ? '8px 0 0' : 0, fontSize:'12px', color:'#828d9d'}}>{status}</p>
