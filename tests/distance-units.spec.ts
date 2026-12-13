@@ -229,8 +229,10 @@ test('Today can retry a failed activity load before showing the empty state', as
  const weekly = page.getByRole('region', {name: 'This week’s rides'});
  await expect(weekly.getByRole('status')).toHaveText('Couldn’t load rides.');
  await expect(weekly.getByText('No rides recorded this week.')).toHaveCount(0);
+ await expect(weekly.getByRole('heading', {level: 2, name: 'Couldn’t load this week’s rides'})).toBeVisible();
  await weekly.getByRole('button', {name: 'Try again'}).click();
  await expect(weekly.getByText('No rides recorded this week.')).toBeVisible();
+ await expect(weekly.getByRole('heading', {level: 2, name: 'No rides yet this week'})).toBeVisible();
  await expect(weekly.getByRole('link', {name: 'Open Activities'})).toHaveAttribute('href', '/activities');
 });
 

@@ -4,6 +4,8 @@ import type {Ride} from '../types/types';
 import {dateKey, weekDays} from '../utils/calendarDates';
 import {formatDistance, useDistanceUnit} from '../utils/distance';
 import {isCyclingRide} from '../utils/rideFormat';
+import ChartHeading from './ChartHeading';
+import {weekRidesFinding} from '../utils/chartFindings';
 import './weeklyRideSummary.css';
 
 type Props = {
@@ -56,10 +58,11 @@ export default function WeeklyRideSummary({activities, status, onRetry}: Props) 
  const peak = Math.max(1, ...days.map(day => day.seconds));
 
  return (
-  <section className="weekly-rides" aria-labelledby="weekly-rides-title">
+  <section className="weekly-rides" aria-label="This week’s rides">
    <div className="weekly-rides-heading">
     <div>
-     <h2 id="weekly-rides-title">This week’s rides</h2>
+     <ChartHeading kind="This week’s rides" finding={status === 'loading' ? 'Loading this week’s rides' : status === 'error' ? 'Couldn’t load this week’s rides'
+      : weekRidesFinding(count, duration(seconds))}/>
      <p>{shortDate.formatRange(days[0].date, days[6].date)}</p>
     </div>
     <Link to="/plan" className="weekly-rides-link">View weekly plan <ArrowRight size={16} aria-hidden="true"/></Link>

@@ -1,6 +1,7 @@
 import {formatDistance} from '../utils/distance';
 import type {Athlete, CalendarEvent, Dashboard, Ride, Workout} from '../types/types';
 import React, {useRef, useState} from 'react';
+import {formFinding} from '../utils/chartFindings';
 import {Link, useNavigate} from 'react-router-dom';
 import {BrainCircuit, CalendarDays, ChevronRight, Megaphone, RefreshCw, Upload, Users, XCircle, Zap} from 'lucide-react';
 import {dateKey} from '../utils/calendarDates';
@@ -246,7 +247,7 @@ export default function Today({
    )}
 
    <section className="lower">
-    <article><span className="kicker">Training load</span><h3>Fitness vs fatigue</h3><div className="load"><div><strong>{state.chronic_load}</strong><span>Fitness</span></div><div><strong>{state.acute_load}</strong><span>Fatigue</span></div><div><strong>{state.form}</strong><span>Form</span></div></div></article>
+    <article aria-label="Training load"><span className="kicker">Training load</span><h3>{formFinding(state.chronic_load, state.acute_load, state.form)}</h3><div className="load"><div><strong>{state.chronic_load}</strong><span>Fitness</span></div><div><strong>{state.acute_load}</strong><span>Fatigue</span></div><div><strong>{state.form}</strong><span>Form</span></div></div></article>
     <article>
      <span className="kicker">Connections</span>
      <h3>Connect your training data</h3>

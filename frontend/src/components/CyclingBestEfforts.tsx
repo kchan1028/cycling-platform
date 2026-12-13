@@ -5,6 +5,8 @@ import {parseDateKey} from '../utils/calendarDates';
 import {formatDistance, useDistanceUnit} from '../utils/distance';
 import RecentPowerCurve, {EffortRideLink, recordImproved} from './RecentPowerCurve';
 import {effortDuration} from '../utils/rideFormat';
+import ChartHeading from './ChartHeading';
+import {bestEffortsFinding} from '../utils/chartFindings';
 import './cyclingBestEfforts.css';
 
 const METRICS = [
@@ -128,8 +130,8 @@ export default function CyclingBestEfforts({stats, first, second, onAnalyzed, sh
   return `${value.toLocaleString(undefined, {maximumFractionDigits: curve ? 2 : 1})} ${metric === 'power' ? 'W' : 'rpm'}`;
  }
 
- return <section className="cycling-efforts" aria-labelledby="cycling-efforts-title">
-  <h2 id="cycling-efforts-title">Best efforts</h2>
+ return <section className="cycling-efforts" aria-label="Best efforts">
+  <ChartHeading kind="Best efforts" finding={bestEffortsFinding(a, b, first.label, second.label)}/>
   <div className="calendar-controls" role="group" aria-label="Best effort metric">
    {METRICS.map(option => <button key={option.key} type="button" aria-pressed={metric === option.key}
     onClick={() => setMetric(option.key)}>{option.label}</button>)}
