@@ -9,6 +9,7 @@ export const isGuideKey = (key: string) => GUIDE_KEYS.has(key);
 export function saveGuidesRead(keys: string[]): Promise<string[]> {
  return apiFetch(`${API_BASE}/guides/read/`, {
   method: 'POST',
+  keepalive: true,   // opening a public guide can leave the app; the save still completes
   headers: {'Content-Type': 'application/json'},
   body: JSON.stringify({keys}),
  }).then(r => r.json()).then((body: {guides_read?: unknown}) =>

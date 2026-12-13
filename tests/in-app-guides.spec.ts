@@ -501,9 +501,10 @@ test('opening a suggested guide saves it, and it is not suggested again', async 
  await openGuides(page, rider);
  await page.locator('.learn-pick', {hasText: 'FTP isn’t confirmed'}).click();
  await expect(page).toHaveURL(/\/guides\/ftp-test\/$/);
+ // Saved by the click itself, before the rider comes back (no load-time retry needed).
+ await expect.poll(() => rider.sent?.some(batch => batch.includes('/guides/ftp-test/'))).toBe(true);
  await page.goto(baseURL + '/learn');
  await expect(page.getByRole('heading', {level: 1, name: 'Get more from every ride'})).toBeVisible();
- await expect.poll(() => rider.sent?.some(batch => batch.includes('/guides/ftp-test/'))).toBe(true);
  await page.waitForTimeout(400);
  const posts = rider.sent?.length ?? 0;
  await expect(page.locator('.learn-picks')).not.toContainText('FTP isn’t confirmed');
