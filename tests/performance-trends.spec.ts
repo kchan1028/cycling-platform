@@ -958,8 +958,12 @@ test('opens the 90-day curve from Performance and keeps it off the other presets
  await link.click();
  await expect(page).toHaveURL(/\/performance\/trends\?period=power-90$/);
  await expect(page.getByRole('button', {name: '90-day power curve'})).toHaveAttribute('aria-pressed', 'true');
- await expect(page.locator('.recent-power-curve .chart-kind')).toHaveText('90-day power curve');
- await expect(page.locator('.recent-power-curve').getByRole('heading', {level: 3})).toContainText(/^Your 5 min power /);
+ const curveName = page.locator('.recent-power-curve .chart-kind');
+ const curveFinding = page.locator('.recent-power-curve').getByRole('heading', {level: 3});
+ await expect(curveName).toBeVisible();
+ await expect(curveName).toHaveText('90-day power curve');
+ await expect(curveFinding).toBeVisible();
+ await expect(curveFinding).toContainText(/^Your 5 min power /);
 
  await page.reload();
  await expect(page.getByRole('button', {name: '90-day power curve'})).toHaveAttribute('aria-pressed', 'true');

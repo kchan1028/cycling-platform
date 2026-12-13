@@ -23,7 +23,9 @@ export function zonesFinding(power: RideZoneSummary, heartRate: RideZoneSummary)
  for (const [summary, sensor] of [[power, 'power'], [heartRate, 'heart rate']] as const) {
   const top = [...summary.zones].sort((a, b) => b.seconds - a.seconds)[0];
   if (summary.recorded_seconds && top?.seconds) {
-   return `Most of this ride was in ${top.zone} (${percent.format(top.seconds / summary.recorded_seconds)} of ${sensor} time)`;
+   const share = top.seconds / summary.recorded_seconds;
+   const of = `${percent.format(share)} of ${sensor} time`;
+   return share >= 0.5 ? `Most of this ride was in ${top.zone} (${of})` : `${top.zone} took the largest share of this ride (${of})`;
   }
  }
  return 'No zone time to show for this ride';
@@ -47,7 +49,8 @@ export function sensorFinding(label: string, unit: string, a: number | null | un
  const name = `Average ${label.toLowerCase()}`;
  if (a == null) return b == null ? `No ${label.toLowerCase()} data in either period` : `${name} ${reading(b, unit)} in ${second}`;
  if (b == null) return `${name} ${reading(a, unit)} in ${first}`;
- const change = oneDecimal(a - b);
+ // Compared as shown (one decimal), so the heading never calls two different readings the same.
+ const change = oneDecimal(oneDecimal(a) - oneDecimal(b));
  if (!change) return `${name} ${reading(a, unit)} in ${first}, the same as ${second}`;
  return `${name} ${reading(a, unit)} in ${first}, ${reading(Math.abs(change), unit)} ${change > 0 ? 'higher' : 'lower'} than ${second}`;
 }

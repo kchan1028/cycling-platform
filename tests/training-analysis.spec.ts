@@ -243,6 +243,7 @@ test('shows a poor fit, estimated load, and a race that has no projection yet', 
 
  const model = page.getByRole('region', {name: 'Critical power and W′'});
  await expect(model).toContainText('Recent efforts do not form a reliable power curve. Analyzed rides with hard efforts of different lengths can improve the fit.');
+ await expect(model.getByRole('heading', {level: 2})).toHaveText('Recent efforts don’t give a reliable critical power fit');
  await expect(model).toContainText('Estimates use the best recorded averages from the last 90 days. Easy rides alone can underestimate your capacity.');
  await expect(model.getByRole('link', {name: '310 W'})).toHaveAttribute('href', '/activities/9');
  await model.getByText('Power estimates by month').click();

@@ -21,6 +21,7 @@ const zones = (seconds: number[], recorded: number) => ({
 test('time in zones names the zone with the most time, power before heart rate', () => {
  assert.equal(zonesFinding(zones([600, 1800, 600], 3000), zones([3000], 3000)), 'Most of this ride was in Z2 (60% of power time)');
  assert.equal(zonesFinding(zones([], 0), zones([500, 2500], 3000)), 'Most of this ride was in Z2 (83.3% of heart rate time)');
+ assert.equal(zonesFinding(zones([1200, 1050, 750], 3000), zones([], 0)), 'Z1 took the largest share of this ride (40% of power time)');
  assert.equal(zonesFinding(zones([], 0), zones([], 0)), 'No zone time to show for this ride');
 });
 
@@ -37,6 +38,7 @@ test('sensor trends compare the first period with the second', () => {
   'Average heart rate 142 bpm in Last 30 days, 4 bpm lower than Previous 30 days');
  assert.equal(sensorFinding('Power', 'W', 210.5, 200, 'A', 'B'), 'Average power 210.5 W in A, 10.5 W higher than B');
  assert.equal(sensorFinding('Power', 'W', 200, 200, 'A', 'B'), 'Average power 200 W in A, the same as B');
+ assert.equal(sensorFinding('Power', 'W', 200.06, 200.04, 'A', 'B'), 'Average power 200.1 W in A, 0.1 W higher than B');
  assert.equal(sensorFinding('Cadence', 'rpm', null, 88, 'A', 'B'), 'Average cadence 88 rpm in B');
  assert.equal(sensorFinding('Cadence', 'rpm', null, null, 'A', 'B'), 'No cadence data in either period');
 });

@@ -94,6 +94,7 @@ function PowerModel({model, history, isCoach}: {model: Model; history: Model[]; 
  return <section className="training-analysis-panel" aria-label="Critical power and W′">
   <ChartHeading kind="Critical power and W′" finding={model.status === 'estimated'
    ? `Critical power ${Math.round(model.cp_watts!)} W, with ${kilojoules(model.w_prime_joules)} above it`
+   : model.status === 'poor_fit' ? 'Recent efforts don’t give a reliable critical power fit'
    : 'Not enough hard efforts yet to fit critical power'}/>
   {model.status === 'estimated' ? <dl className="training-analysis-stats">
    <div><dt>Critical power</dt><dd>{Math.round(model.cp_watts!)} W</dd></div>
