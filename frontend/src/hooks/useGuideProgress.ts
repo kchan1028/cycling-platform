@@ -1,7 +1,7 @@
 import {useCallback, useEffect, useMemo, useRef, useState} from 'react';
 import type {Athlete, Workout} from '../types/types';
 import {DEVICE_CONNECTION_CHANGED, getProviderStatus} from '../api/deviceExport';
-import {saveGuidesRead} from '../api/guides';
+import {isGuideKey, MAX_GUIDE_MARKS, saveGuidesRead} from '../api/guides';
 import {SETUP_GUIDES, type SetupGuide} from '../pages/learn/guideContent';
 
 export interface SetupStep {guide: SetupGuide; done: boolean}
@@ -53,7 +53,8 @@ export function useGuideProgress({athlete, loaded, stravaConnected, ridesCount, 
 
  // Another tab may mark a guide read; pick that up without a reload.
  useEffect(() => {
-  setRead(previous => new Set([...previous, ...loadRead(key)]));
+  // A different rider on this hook starts from their own marks only.
+  setRead(new Set(loadRead(key)));
   const onStorage = (event: StorageEvent) => {
    if (event.key === key) setRead(previous => new Set([...previous, ...loadRead(key)]));
   };
@@ -86,12 +87,17 @@ export function useGuideProgress({athlete, loaded, stravaConnected, ridesCount, 
 
  // Marks the account is known to hold, so reopening a guide doesn't send it again.
  const onAccount = useRef(new Set<string>());
+ const currentKey = useRef(key);
+ currentKey.current = key;
  const save = useCallback((marks: string[]) => {
-  saveGuidesRead(marks).then(saved => {
+  const valid = marks.filter(isGuideKey).slice(0, MAX_GUIDE_MARKS);
+  if (!valid.length) return;
+  saveGuidesRead(valid).then(saved => {
+   if (currentKey.current !== key) return;   // the rider changed while this was saving
    saved.forEach(mark => onAccount.current.add(mark));
    merge(saved);
   }).catch(() => { /* kept in this browser; sent again on the next load */ });
- }, [merge]);
+ }, [merge, key]);
 
  // Once the rider has loaded: take the account's marks, and send any this
  // browser has that the account lacks (marks made offline or before this existed).

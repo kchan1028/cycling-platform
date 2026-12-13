@@ -27,7 +27,7 @@ class GuideMarkTests(TestCase):
         self.assertEqual(self.athlete.guides_read, ['set-ftp'])
 
     def test_refuses_anything_but_a_list_of_guide_keys(self):
-        for body in ([], ['Bad Key'], ['https://example.com'], [1], ['a' * 200], 'set-ftp', ['x'] * 201):
+        for body in ([], ['Bad Key'], ['https://example.com'], [1], ['a' * 200], 'set-ftp', ['x'] * 501):
             self.assertEqual(self.post(body).status_code, 400, body)
         self.athlete.refresh_from_db()
         self.assertEqual(self.athlete.guides_read, ['set-ftp'])
@@ -35,3 +35,10 @@ class GuideMarkTests(TestCase):
     def test_needs_a_signed_in_rider(self):
         self.client.logout()
         self.assertIn(self.post(['set-ftp']).status_code, (401, 403))
+
+    def test_a_full_account_keeps_its_marks_and_ignores_new_ones(self):
+        full = [f'guide-{n}' for n in range(500)]
+        Athlete.objects.filter(pk=self.athlete.pk).update(guides_read=full)
+        response = self.post(['set-ftp', 'one-more'])
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.json()['guides_read'], full)
