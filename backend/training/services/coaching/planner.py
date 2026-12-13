@@ -1,6 +1,7 @@
 """Weekly plan generator: objective -> day layout -> sessions -> load checks
 -> coach's notes. Rules, not a model: every choice traces to a fact in
 AthleteState.facts, and every session carries the reason it exists."""
+from dataclasses import replace
 from datetime import timedelta
 
 from . import sessions as lib
@@ -125,12 +126,22 @@ def _objective_from_data(state):
     return 'maintain', f"Load and intensity look balanced ({a['recent_load'].detail})"
 
 
-def target_minutes(state, objective):
+def starting_point(state, prefs):
+    """The rider's own answers ({'longest_minutes', 'rides_per_week',
+    'ride_minutes'}) when there's no riding in the last 8 weeks to plan from."""
+    start = (prefs or {}).get('starting_point')
+    return start if start and not state.facts['avg8_hours'] else None
+
+
+def target_minutes(state, objective, start=None):
     """Weekly cycling minutes, progressing from current volume and capped so
-    the week can't spike past recent weeks."""
+    the week can't spike past recent weeks. Without recent riding, the week
+    the rider says they ride (start), else NO_DATA_MINUTES."""
     f = state.facts
     last7, avg4, avg8 = f['last7_hours'], f['avg4_hours'], f['avg8_hours']
     if not avg8:
+        if start:
+            return max(MIN_SESSION_MINUTES, start['rides_per_week'] * start['ride_minutes'] // 15 * 15)
         return NO_DATA_MINUTES
     base = max(last7, avg4)
     ceiling = min(max(1.3 * avg8, 1.1 * last7), max(1.15 * base, last7 + 1.0))
@@ -171,6 +182,13 @@ def layout(state, objective, prefs, target=None):
         count = 3 if objective == 'recovery' else max(3, min(5, recent + 2))
         if target:
             count = max(2, min(count, target // 40))
+        start = starting_point(state, prefs)
+        if start:
+            # As many days as the rider plans, but no more than the week's time
+            # fills at a session's minimum (an hours limit can make it small).
+            count = start['rides_per_week']
+            if target:
+                count = max(1, min(count, target // MIN_SESSION_MINUTES))
         ride_days = sorted([d for d in dict.fromkeys(order) if d not in rest_pref and not (d == 0 and tired and d != prefs.get('long_day'))][:count])
     roles = {d: 'rest' for d in range(7)}
     if not ride_days:
@@ -261,11 +279,11 @@ def why(role, session_type, params, state, prefs, plan_total, day):
         examples = '; '.join(_ride_text(r) for r in f['hard_long_examples'])
         return (f"Your recent {DAY[f['hard_long_weekday']]} rides of 90 min+ were hard ({examples}). Keeping that one "
                 f"hard day — usually your group ride — is realistic, but it is capped at {fmt_hours(params['duration_min'] / 60)} "
-                f"(your longest ride in the last 14 days was {fmt_hours(f['longest14_minutes'] / 60)}) with an HR ceiling so it "
+                f"({_longest_text(f)} was {fmt_hours(f['longest14_minutes'] / 60)}) with an HR ceiling so it "
                 "stays a training ride, not a race.")
     if role == 'long':
-        return (f"Longest ride of the week at {fmt_hours(params['duration_min'] / 60)}, no longer than your longest ride in the "
-                f"last 14 days ({fmt_hours(f['longest14_minutes'] / 60)}), kept aerobic.")
+        return (f"Longest ride of the week at {fmt_hours(params['duration_min'] / 60)}, no longer than "
+                f"{_longest_text(f)} ({fmt_hours(f['longest14_minutes'] / 60)}), kept aerobic.")
     if role == 'after_long':
         weekend = f['last_weekend']
         hard = [r for r in weekend if r['rating'] == 'hard']
@@ -302,6 +320,10 @@ def why(role, session_type, params, state, prefs, plan_total, day):
     if role == 'hard_mid':
         return f"{a['intensity'].label}: {a['intensity'].value} — {a['intensity'].detail} This is the week's structured session."
     return ''
+
+
+def _longest_text(f):
+    return 'the longest recent ride you told us about' if f.get('longest_told') else 'your longest ride in the last 14 days'
 
 
 def strength_why(index, count, f):
@@ -350,7 +372,7 @@ def load_checks(plan_sessions, state):
                             f'{recovery_days} of them are 30-minute recovery spins.' if recovery_days else ''))
     long = max((s.duration_minutes for s in rides), default=0)
     change = pct_change(long, f['longest14_minutes'])
-    checks.append(LoadCheck('Long ride', fmt_hours(long / 60), f"longest in last 14 days {fmt_hours(f['longest14_minutes'] / 60)}",
+    checks.append(LoadCheck('Long ride', fmt_hours(long / 60), f"{_longest_text(f)} {fmt_hours(f['longest14_minutes'] / 60)}",
                             _fmt_change(change, ''), _status(change, 0.0, 0.2)))
     hard = len({s.day for s in rides if s.hard})
     recent_hard = max(f['last7_hard_days'], f['avg4_hard_days'])
@@ -479,10 +501,15 @@ def build_plan(state, prefs=None, fixed=None, fixed_hard=None, fixed_titles=None
     hard_count = len(fixed_hard)   # one entry per hard session, so two on a day count twice
     # Every race day, and a race the day before or after the week (-1, 7), keeps hard sessions off the days beside it.
     fixed_hard = set(fixed_hard) | set(race_days)
+    start = starting_point(state, prefs)
+    if start:
+        # The rider's answers stand in for the rides there aren't: the long ride
+        # is capped at the longest one they told us about.
+        state = replace(state, facts={**state.facts, 'longest14_minutes': start['longest_minutes'], 'longest_told': True})
     ctx = targets_context(state)
     objective, reason = choose_objective(state, prefs.get('focus'))
     label = OBJECTIVES[objective][0]
-    target = target_minutes(state, objective)
+    target = target_minutes(state, objective, start)
     cap, hours_bind = None, False
     if prefs.get('hours'):
         # Hours available this week cap the target (they never raise it past
