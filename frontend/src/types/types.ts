@@ -253,7 +253,7 @@ export interface Performance {
 export type Provenance = 'strava' | 'calculated' | 'coach';
 export interface SourcedValue {label: string; value: string | number; source: Provenance; detail: string}
 export interface LoadCheck {label: string; planned: string; recent: string; change: string; status: 'ok' | 'watch' | 'spike'; note: string}
-export interface SessionGuidance {summary?: string; primary?: string; power?: string; hr?: string; rpe?: string; talk?: string}
+export interface SessionGuidance {summary?: string; primary?: string; power?: string; hr?: string; rpe?: string; talk?: string; camp?: string}
 export interface StrengthExercise {name: string; sets: number; reps: string; rest: string}
 /** Carbohydrate to take on a ride, in grams. */
 export interface Fueling {

@@ -128,6 +128,9 @@ def athlete_state(athlete, week_start):
         # which only keep hard sessions off the edges of the week.
         'race_days': {(day - week_start).days: title for day, title in race_calendar.race_days_between(
             athlete, week_start - timedelta(days=1), week_end + timedelta(days=1)).items()},
+        # Heat or altitude camp days this week (0-6): {weekday: {'kind', 'day' of the camp}}.
+        'camp_days': {(day - week_start).days: camp for day, camp in race_calendar.camp_days_between(
+            athlete, week_start, week_end).items()},
         'illness': spell,
     })
 
@@ -274,7 +277,8 @@ def _notes(session):
     if session.session_type == 'rest':
         return ''
     lines = [g.get('summary', '')]
-    lines += [f"{name}: {g[key]}" for key, name in (('hr', 'HR'), ('power', 'Power'), ('rpe', 'RPE'), ('talk', 'Talk test')) if g.get(key)]
+    lines += [f"{name}: {g[key]}" for key, name in (('hr', 'HR'), ('power', 'Power'), ('rpe', 'RPE'), ('talk', 'Talk test'),
+                                                    ('camp', 'Camp')) if g.get(key)]
     return '\n'.join(line for line in lines if line)
 
 
@@ -373,6 +377,18 @@ def adjust(workout, action, value=None, sync=True):
                 workout.status = 'completed' if workout.completion_confirmed else 'planned'
             workout.save(update_fields=['scheduled_date', 'completed_activity', 'status'])
             garmin.mark_needs_sync(workout.pk)
+            # Moved onto, off or within a camp: targets, guidance and reason follow the new
+            # date, saved with the move under the same lock (from the row as it is now).
+            plan = dict(workout.plan or {})
+            session_type = plan.get('session_type', session_type)   # as the locked row has it now
+            camp = _camp_on(workout.athlete, day)
+            why = _with_camp_why(plan.get('why', ''), camp, session_type)
+            note = planner.CAMP_NOTE[camp['kind']] if camp else None
+            if session_type not in ('rest', 'strength') and (note != (plan.get('guidance') or {}).get('camp')
+                                                             or why != (plan.get('why') or '')):
+                workout = _rebuild(workout, week, {**plan, 'why': why}, session_type, dict(plan.get('params') or {}),
+                                   plan.get('original') or original, note, plan.get('edited', False), sync=False,
+                                   keep_title=True)
         match_completed(week)
         if sync:   # callers in a larger transaction sync after it commits
             garmin.sync_change(workout)
@@ -404,19 +420,57 @@ def adjust(workout, action, value=None, sync=True):
             params['duration_min'] = max(params.get('duration_min', 60), 15 + 5 * params['reps'])
     else:
         raise AdjustError('Unknown change.')
+    with transaction.atomic():
+        # Locked and reloaded, so a move committed meanwhile decides the camp (its date wins).
+        Athlete.objects.select_for_update().get(pk=workout.athlete_id)
+        workout = Workout.objects.select_for_update().get(pk=workout.pk)
+        camp = _camp_on(workout.athlete, workout.scheduled_date)
+        workout = _rebuild(workout, week, plan, session_type, params, original,
+                           planner.CAMP_NOTE[camp['kind']] if camp else None, True, sync=False,
+                           action=action, camp_day=camp)
+    if sync:
+        garmin.sync_change(workout)
+    return workout
+
+
+def _camp_on(athlete, day):
+    """{'kind', 'day'} for a heat or altitude camp on that day, else None."""
+    return race_calendar.camp_days_between(athlete, day, day).get(day)
+
+
+def _with_camp_why(why, camp, session_type):
+    """The reason with its camp sentence matching the session's date and hardness."""
+    base = planner.CAMP_WHY.sub('', why or '')
+    if session_type in ('rest', 'strength'):
+        return base
+    return base + planner.camp_why(camp, session_type in lib.HARD_TYPES)
+
+
+def _rebuild(workout, week, plan, session_type, params, original, camp, edited, sync, keep_title=False,
+             action=None, camp_day=None):
+    """Rebuilds the session's structure, guidance and notes; a camp-day ride is ridden by feel."""
     ctx = week.analysis.get('targets') or {'mode': 'rpe'}
+    if camp:
+        ctx = {**ctx, 'mode': 'rpe'}
     structure, title, workout_type, summary_line, params = lib.build(session_type, params, ctx)
     minutes = round(lib_seconds(structure) / 60) if structure else 0
     workout.structure = structure
-    workout.name = title
+    if not keep_title:   # a move keeps the session's own name ('Long endurance ride', a coach's title)
+        workout.name = title
     workout.workout_type = workout_type
     workout.duration_minutes = minutes
     workout.target_intensity = _intensity(session_type, structure)
-    session = PlannedSession(workout.scheduled_date, session_type, title, workout_type, minutes,
-                             session_type in lib.HARD_TYPES, lib.PURPOSE[session_type], _why_after(action, session_type, title, plan),
-                             {**lib.guidance(session_type, ctx), 'summary': summary_line}, params, structure)
+    guidance = {**lib.guidance(session_type, ctx), 'summary': summary_line}
+    if camp and guidance.get('primary'):
+        guidance = planner.camp_guidance(guidance, camp)
+    why = plan.get('why', '')
+    if action is not None:   # an edit: a replaced session gets its own reason, then the camp sentence for its date
+        why = _with_camp_why(_why_after(action, session_type, title, plan), camp_day, session_type)
+    session = PlannedSession(workout.scheduled_date, session_type, workout.name, workout_type, minutes,
+                             session_type in lib.HARD_TYPES, lib.PURPOSE[session_type], why,
+                             guidance, params, structure)
     workout.notes = _notes(session)
-    workout.plan = {**_plan_json(session, edited=True), 'original': original}
+    workout.plan = {**_plan_json(session, edited=edited), 'original': original}
     # Only the edited fields: a full save could write stale Garmin ids over a
     # concurrent send's (garmin._replace_copy owns those).
     with transaction.atomic():

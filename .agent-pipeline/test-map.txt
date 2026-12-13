@@ -124,6 +124,7 @@ frontend/src/components/rideHighlights.css=tests/calendar-rides.spec.ts
 frontend/src/components/rideRouteMap.css=tests/calendar-rides.spec.ts
 frontend/src/components/week/PlanInputs.tsx=tests/week-plan-ftp.spec.ts
 frontend/src/components/week/SessionCard.tsx=tests/carb-targets.spec.ts
+frontend/src/components/week/SessionCard.tsx=tests/weekly-plan-season.spec.ts
 frontend/src/components/week/weekFormat.ts=tests/week-plan-ftp.spec.ts
 frontend/src/components/weeklyIntensity.css=tests/weekly-intensity.spec.ts
 frontend/src/components/weeklyRideSummary.css=tests/distance-units.spec.ts

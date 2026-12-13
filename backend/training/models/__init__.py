@@ -374,6 +374,10 @@ class Event(models.Model):
         ('race', 'Bike Race'),
         ('run', 'Running Event'),
         ('club', 'Club Event'),
+        # Training camps the weekly plan adapts to (race_calendar.camp_days_between):
+        # easy first days, and rides guided by feel.
+        ('heat_camp', 'Heat camp'),
+        ('altitude_camp', 'Altitude camp'),
         ('other', 'Other'),
     ]
     # How much a race matters to the season: A races are the goals the plan builds
