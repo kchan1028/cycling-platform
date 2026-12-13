@@ -49,6 +49,7 @@ const NP_PUBLISHED = '2026-11-30';
 const CP_PUBLISHED = '2026-12-02';
 const WARMUP_PUBLISHED = '2026-12-03';
 const DURABILITY_PUBLISHED = '2026-12-12';
+const CALENDAR_PUBLISHED = '2026-12-13';
 const INDOOR_PUBLISHED = '2026-11-24';
 
 const crumb = (label: string, path: string) => ({label, path});
@@ -183,6 +184,13 @@ const WARMUP_FAQ = [
   a: 'The same way as outdoors: a gradual build, one or two short efforts, then a few easy minutes. In ERG mode, short openers are hard to do because the trainer takes a few seconds to change resistance, so many riders switch to slope or resistance mode for them.'},
  {q: 'Do I need a longer warm-up on a cold day?',
   a: 'Usually a little longer at the easy end, and keep warm clothing on until shortly before the start. Muscle temperature drops quickly in the cold once you stop, so the gap between the end of the warm-up and the start matters more.'},
+];
+
+const CALENDAR_FAQ = [
+ {q: 'When does the Northern California road racing season start and end?',
+  a: 'The 2027 road season opens with the Cal Aggie Criterium in Sacramento on January 30 and runs to the Oakland Grand Prix on September 19. Most road races fall between February and May; summer and early autumn are mostly criteriums.'},
+ {q: 'Where do I register for Northern California road races?',
+  a: 'Most take entries on BikeReg. Search California events on BikeReg for the race by name, or follow the link from the organizer’s page. The 2027 Berkeley Omnium registers both days through a single BikeReg page.'},
 ];
 
 const DURABILITY_FAQ = [
@@ -458,6 +466,10 @@ export const PAGES: PageMeta[] = [
   published: RACING_PUBLISHED, updated: RACING_PUBLISHED, faq: OMNIUM_FAQ,
   title: 'Racing the Berkeley Omnium: Berkeley Hills Road Race & Berkeley Streets Criterium',
   description: 'A rider’s guide to the Berkeley Omnium, the Bay Area’s two-day race weekend: the historic Berkeley Hills Road Race, the Berkeley Streets Criterium, and how to train for both.'},
+ {path: '/guides/norcal-race-calendar/', kind: 'article', sitemap: true, crumbs: [GUIDES, crumb('NorCal race calendar', '/guides/norcal-race-calendar/')],
+  published: CALENDAR_PUBLISHED, updated: CALENDAR_PUBLISHED, faq: CALENDAR_FAQ,
+  title: 'NorCal Road Race Calendar 2027: Dates and Registration',
+  description: 'Northern California road race dates for 2027, from January criteriums to the Oakland Grand Prix, with organizer and BikeReg links and how to plan around them.'},
  {path: '/guides/road-race-vs-criterium/', kind: 'article', sitemap: true, crumbs: [GUIDES, crumb('Road race vs criterium', '/guides/road-race-vs-criterium/')],
   published: RACING_PUBLISHED, updated: RACING_PUBLISHED,
   title: 'Road Race vs Criterium: What’s Different and How to Train for Each',
