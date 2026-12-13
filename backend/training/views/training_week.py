@@ -11,6 +11,7 @@ from training.auth import current_athlete
 from training.services.coaching import adjustments
 from training.services.coaching.planner import FOCUS
 from training.services.race_calendar import goal_race
+from training.services.coaching.season_plan import season_plan
 from training.services.season_analysis import rider_zone, week_load
 from training.models import Athlete, Workout
 from training.services.coaching.persist import (
@@ -164,6 +165,14 @@ def training_week(request):
     if not start:
         return Response({'detail': 'start must be a date (YYYY-MM-DD).'}, status=400)
     return _response(athlete, start)
+
+
+@api_view(['GET'])
+def season_plan_view(request):
+    """Every week from this one to the goal race: block, target time, what is planned, races, camps and tests."""
+    athlete = current_athlete(request)
+    today = timezone.now().astimezone(rider_zone(athlete)).date()
+    return Response(season_plan(athlete, today, with_riding=athlete.has_health_consent))
 
 
 @api_view(['POST'])

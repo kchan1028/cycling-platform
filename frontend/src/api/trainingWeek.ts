@@ -1,4 +1,4 @@
-import type {PlanPreferences, TrainingWeekResponse} from '../types/types';
+import type {PlanPreferences, SeasonPlan, TrainingWeekResponse} from '../types/types';
 import {apiFetch, API_BASE} from './index';
 
 const json = (body: unknown): RequestInit => ({method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify(body)});
@@ -34,4 +34,9 @@ export function applySuggestions(start: string, keys: string[]): Promise<Trainin
 // Saves the rider's This Week FTP (as from an FTP test) without rebuilding the week.
 export function setPlanFtp(start: string, ftp: number): Promise<TrainingWeekResponse> {
  return apiFetch(API_BASE + '/training-week/ftp/', json({start, ftp})).then(r => r.json());
+}
+
+// Every week from this one to the goal race: block, target, planned time and load, races, camps and tests.
+export function getSeasonPlan(): Promise<SeasonPlan> {
+ return apiFetch(API_BASE + '/season-plan/').then(r => r.json());
 }
