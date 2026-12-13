@@ -35,6 +35,7 @@ export interface BestEffort {
 export interface PeriodEfforts {
  records: Record<EffortMetric, Record<string, BestEffort>>;
  analyzed: number;
+ power_rides?: number;
  pending: number;
  denied?: number;
  next_ride_ids: number[];
@@ -50,6 +51,7 @@ export interface CyclingPeriodStats {
  total_training_load: number;
  elevation_m: number | null;
  rides_with_power: number;
+ rides_with_paired_power_hr?: number;
  best_5_min_watts: number | null;
  best_20_min_watts: number | null;
 }

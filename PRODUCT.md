@@ -136,6 +136,26 @@ Show time in each power and heart-rate zone, maximum heart rate, Strava's relati
 
 Title each chart with its finding ("Your 5-minute power is up 12 W"), not its type. Compare the rider with their own past by default. Celebrate only real bests and near misses, never streaks that punish a rest day. When a number can't be measured, name the import or sensor that would unlock it. Make every chart readable on a 360 px phone without hover, and never use colour as the only signal.
 
+### Riders can see which rides support a comparison
+
+Performance Trends shows how many rides in each period have a power, heart-rate or cadence summary, saved power efforts, or both normalized power and heart rate. Keep ride totals separate from sensor coverage, use the same indoor and outdoor classification in Trends and ride review, and name a missing power baseline before showing a change. When the import identifies the power source, let riders distinguish measured power, estimated power and an unknown source.
+
+### Riders can compare repeat sessions and check how intervals went
+
+Compare repeats of the same workout or a chosen route, with ride count, power, heart rate and session RPE in view. For planned versus actual intervals, show the target band over the ride trace and let the rider align the workout start using available lap markers or a manual adjustment. Show how much of each interval has valid samples and label incomplete recordings.
+
+### Riders can compare power after more work
+
+Plot each ride’s best eligible 5- or 20-minute effort against the work done before it. Show how many rides qualify, link points back to the original rides and support kJ/kg when the rider’s weight on that date is available. Keep the existing fixed-work durability table for a quick read.
+
+### Historical metrics use the settings that applied on ride day
+
+Record effective dates for FTP and weight so riders can see which values historical zones and W/kg used. Keep source-reported power provenance and lap markers where providers supply them. Leave the source or historical setting unknown when it can’t be recovered.
+
+### Riders can compare planned and actual fueling
+
+Let riders optionally log carbohydrates consumed on long rides. Show the total and grams per hour beside that ride’s planned target. An unlogged ride should appear as missing data, with zero reserved for a rider who records none.
+
 ### Later ride-data work
 
 A monthly recap the rider can share: hours, new bests, biggest ride and the change in fitness.
