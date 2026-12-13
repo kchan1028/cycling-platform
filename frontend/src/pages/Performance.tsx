@@ -6,6 +6,8 @@ import {POWER_CURVE_PATH} from '../utils/comparisonPeriods';
 import EstimatedCategory from '../components/EstimatedCategory';
 import MissingData from '../components/MissingData';
 import DurabilityTable from '../components/DurabilityTable';
+import ChartHeading from '../components/ChartHeading';
+import {cadenceFinding, durabilityFinding, efficiencyFinding, formFinding, ftpZonesFinding, powerProfileFinding, powerToWeightFinding} from '../utils/chartFindings';
 
 export default function Performance({perfData, onEditProfile}: {
  perfData: PerformanceData;
@@ -36,11 +38,10 @@ export default function Performance({perfData, onEditProfile}: {
    </div>
 
    {/* Power Duration Curve Section */}
-   <section style={{background:'#121823', border:'1px solid #202837', borderRadius:'17px', padding:'25px', marginBottom:'20px'}}>
-    <div style={{display:'flex', justifyContent:'space-between', alignItems:'center', marginBottom:'16px'}}>
+   <section aria-label="Power duration curve" style={{background:'#121823', border:'1px solid #202837', borderRadius:'17px', padding:'25px', marginBottom:'20px'}}>
+    <div style={{display:'flex', justifyContent:'space-between', alignItems:'center', gap:'12px', flexWrap:'wrap', marginBottom:'16px'}}>
      <div>
-      <span className="kicker">Maximal Power Profile</span>
-      <h3 style={{margin:'4px 0 0', fontSize:'22px'}}>1. Power Duration Curve</h3>
+      <ChartHeading kind="Power duration curve" finding={powerProfileFinding(perfData.power_curve, perfData.power_curve_window_days)} level={3}/>
      </div>
      <span style={{background:'#1d2636', border:'1px solid #252e3e', padding:'6px 12px', borderRadius:'10px', fontSize:'12px', color:'#8ecbff'}}>Last {perfData.power_curve_window_days} days</span>
     </div>
@@ -97,9 +98,8 @@ export default function Performance({perfData, onEditProfile}: {
    {/* Grid row: FTP/Zones & W/kg */}
    <div style={{display:'grid', gridTemplateColumns:'repeat(auto-fit, minmax(min(100%, 360px), 1fr))', gap:'20px', marginBottom:'20px'}}>
     {/* 2. FTP & Threshold Zones */}
-    <section style={{background:'#121823', border:'1px solid #202837', borderRadius:'17px', padding:'25px'}}>
-     <span className="kicker">Power Zones</span>
-     <h3 style={{margin:'4px 0 16px', fontSize:'22px'}}>2. FTP & Threshold Zones{profileConfirmed && ` (${perfData.athlete.ftp} W)`}</h3>
+    <section aria-label="FTP and power zones" style={{background:'#121823', border:'1px solid #202837', borderRadius:'17px', padding:'25px'}}>
+     <ChartHeading kind="FTP and power zones" finding={ftpZonesFinding(perfData.athlete.ftp, profileConfirmed)} level={3}/>
      {!profileConfirmed && <MissingData>Confirm your FTP in Profile to see power zones.</MissingData>}
      <div style={{display:'flex', flexDirection:'column', gap:'10px'}}>
       {perfData.power_zones.map(z => (
@@ -115,10 +115,9 @@ export default function Performance({perfData, onEditProfile}: {
     </section>
 
     {/* 3. W/kg Metric */}
-    <section style={{background:'#121823', border:'1px solid #202837', borderRadius:'17px', padding:'25px', display:'flex', flexDirection:'column', justifyContent:'space-between'}}>
+    <section aria-label="Power-to-weight" style={{background:'#121823', border:'1px solid #202837', borderRadius:'17px', padding:'25px', display:'flex', flexDirection:'column', justifyContent:'space-between'}}>
      <div>
-      <span className="kicker">Body Composition & Power</span>
-      <h3 style={{margin:'4px 0 8px', fontSize:'22px'}}>3. W/kg (Watts per Kilogram)</h3>
+      <ChartHeading kind="Power-to-weight (W/kg)" finding={powerToWeightFinding(perfData.w_kg)} level={3}/>
       <p style={{color:'#828d9d', fontSize:'14px'}}>Power-to-weight ratio determines climbing performance and race category benchmark.</p>
       <div style={{background:'#171e2c', padding:'20px', borderRadius:'14px', border:'1px solid #252e3e', textAlign:'center', margin:'20px 0'}}>
        {perfData.w_kg === null ? <MissingData>{!profileConfirmed ? 'Confirm your FTP and weight in Profile to see power-to-weight.' : 'Add your weight in Profile to see power-to-weight.'}</MissingData> : <>
@@ -137,9 +136,8 @@ export default function Performance({perfData, onEditProfile}: {
    {/* Grid row: Training Load PMC & HR vs Power */}
    <div style={{display:'grid', gridTemplateColumns:'repeat(auto-fit, minmax(min(100%, 360px), 1fr))', gap:'20px', marginBottom:'20px'}}>
     {/* 4. Training Load */}
-    <section style={{background:'#121823', border:'1px solid #202837', borderRadius:'17px', padding:'25px'}}>
-     <span className="kicker">PMC Metrics</span>
-     <h3 style={{margin:'4px 0 16px', fontSize:'22px'}}>4. Training Load (Fitness vs Fatigue)</h3>
+    <section aria-label="Training load" style={{background:'#121823', border:'1px solid #202837', borderRadius:'17px', padding:'25px'}}>
+     <ChartHeading kind="Training load" finding={formFinding(perfData.training_load.ctl, perfData.training_load.atl, perfData.training_load.tsb)} level={3}/>
      <div style={{display:'grid', gridTemplateColumns:'repeat(3, minmax(0, 1fr))', gap:'12px', textAlign:'center'}}>
       <div style={{background:'#171e2c', padding:'14px', borderRadius:'12px', border:'1px solid #252e3e'}}>
        <span style={{fontSize:'11px', color:'#828d9d', display:'block', textTransform:'uppercase'}}>Fitness (CTL)</span>
@@ -157,9 +155,8 @@ export default function Performance({perfData, onEditProfile}: {
     </section>
 
     {/* 5. HR vs Power */}
-    <section style={{background:'#121823', border:'1px solid #202837', borderRadius:'17px', padding:'25px'}}>
-     <span className="kicker">Aerobic Efficiency</span>
-     <h3 style={{margin:'4px 0 16px', fontSize:'22px'}}>5. HR vs Power (Efficiency Factor)</h3>
+    <section aria-label="Heart rate and power" style={{background:'#121823', border:'1px solid #202837', borderRadius:'17px', padding:'25px'}}>
+     <ChartHeading kind="Heart rate and power" finding={efficiencyFinding(perfData.hr_vs_power.efficiency_factor, perfData.hr_vs_power.rides)} level={3}/>
      {perfData.hr_vs_power.efficiency_factor === null ? <MissingData>Needs rides with both normalized power and heart rate: ride with a power meter and a heart-rate strap, then import from Strava or a FIT file.</MissingData> :
      <div style={{display:'flex', justifyContent:'space-between', alignItems:'center', background:'#171e2c', padding:'16px', borderRadius:'12px', border:'1px solid #252e3e', marginBottom:'12px'}}>
       <div>
@@ -177,16 +174,14 @@ export default function Performance({perfData, onEditProfile}: {
    {/* Grid row: Durability and Cadence */}
    <div style={{display:'grid', gridTemplateColumns:'repeat(auto-fit, minmax(min(100%, 280px), 1fr))', gap:'20px'}}>
     {/* 6. Durability */}
-    <section style={{background:'#121823', border:'1px solid #202837', borderRadius:'17px', padding:'20px'}}>
-     <span className="kicker">Fatigue Resistance</span>
-     <h4 style={{margin:'4px 0 12px', fontSize:'18px'}}>6. Durability</h4>
+    <section aria-label="Durability" style={{background:'#121823', border:'1px solid #202837', borderRadius:'17px', padding:'20px'}}>
+     <ChartHeading kind="Durability" finding={durabilityFinding(perfData.durability)} level={3}/>
      <DurabilityTable durability={perfData.durability} windowDays={perfData.power_curve_window_days}/>
     </section>
 
     {/* 7. Cadence */}
-    <section style={{background:'#121823', border:'1px solid #202837', borderRadius:'17px', padding:'20px'}}>
-     <span className="kicker">Pedaling Dynamics</span>
-     <h4 style={{margin:'4px 0 12px', fontSize:'18px'}}>7. Cadence</h4>
+    <section aria-label="Cadence" style={{background:'#121823', border:'1px solid #202837', borderRadius:'17px', padding:'20px'}}>
+     <ChartHeading kind="Cadence" finding={cadenceFinding(perfData.cadence.avg_rpm, perfData.cadence.rides)} level={3}/>
      {perfData.cadence.avg_rpm === null ? <MissingData>No rides with cadence recorded. A cadence sensor or smart trainer records it.</MissingData> :
      <div style={{background:'#171e2c', padding:'14px', borderRadius:'12px', border:'1px solid #252e3e'}}>
       <span style={{color:'#828d9d', fontSize:'12px', display:'block'}}>Avg cadence, {perfData.cadence.rides} rides</span>

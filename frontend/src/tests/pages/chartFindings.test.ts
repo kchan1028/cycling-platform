@@ -1,6 +1,7 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
-import {highlightsFinding, loadFinding, powerCurveFinding, sensorFinding, wPrimeFinding, zonesFinding} from '../../utils/chartFindings';
+import {bestEffortsFinding, cadenceFinding, weekRidesFinding, durabilityFinding, efficiencyFinding, formFinding, ftpZonesFinding, highlightsFinding, loadFinding, powerCurveFinding,
+ powerProfileFinding, powerToWeightFinding, sensorFinding, wPrimeFinding, zonesFinding} from '../../utils/chartFindings';
 
 const effort = (value: number) => ({value, offset_seconds: null, ride_name: 'Ride', ride_date: '2026-11-01'});
 
@@ -58,4 +59,46 @@ test('W′ balance says how much was used', () => {
  assert.equal(wPrimeFinding({minimum_kj: 5.8, capacity_kj: 20}), 'Used 14.2 of 20 kJ above critical power, down to 5.8 kJ');
  assert.equal(wPrimeFinding({minimum_kj: 20, capacity_kj: 20}), 'W′ balance held at 20 kJ: no drop recorded');
  assert.equal(wPrimeFinding({minimum_kj: 19.97, capacity_kj: 20}), 'Used 0.03 of 20 kJ above critical power, down to 19.97 kJ');
+});
+
+const point = (seconds: number, watts: number, w_kg: number | null = null) =>
+ ({duration: `${seconds}s`, seconds, label: '', watts, w_kg, ride: 'Ride', date: '2026-11-01'});
+
+test('Performance and Lab tiles state their finding', () => {
+ assert.equal(powerProfileFinding([point(300, 372), point(1200, 305, 4.2), point(3600, 248)], 90),
+  'Your best 20 min power in the last 90 days is 305 W (4.2 W/kg)');
+ assert.equal(powerProfileFinding([point(5, 900), point(300, 372)], 90), 'Your best 5 min power in the last 90 days is 372 W');
+ assert.equal(powerProfileFinding([], 90), 'No power efforts saved in the last 90 days');
+ assert.equal(ftpZonesFinding(280, true), 'Your power zones are set from an FTP of 280 W');
+ assert.equal(ftpZonesFinding(250, false), 'Power zones need a confirmed FTP');
+ assert.equal(powerToWeightFinding(3.89), '3.89 W/kg at threshold');
+ assert.equal(powerToWeightFinding(null), 'Power-to-weight needs your FTP and weight');
+ assert.equal(formFinding(52, 64, -12), 'Form -12: fatigue 64 is ahead of fitness 52');
+ assert.equal(formFinding(52, 47, 5), 'Form +5: fitness 52 is ahead of fatigue 47');
+ assert.equal(formFinding(0, 0, 0), 'Form 0: fitness and fatigue level at 0');
+ assert.equal(efficiencyFinding(1.43, 12), 'Efficiency factor 1.43 across 12 rides');
+ assert.equal(efficiencyFinding(null, 0), 'Efficiency needs rides with power and heart rate');
+ assert.equal(cadenceFinding(88.4, 1), 'Average cadence 88.4 rpm across 1 ride');
+ assert.equal(cadenceFinding(null, 0), 'No cadence recorded yet');
+});
+
+test('durability reports the most work after which a share of the fresh best was measured', () => {
+ const effort = (seconds: number, retention_pct: number | null) =>
+  ({duration: '', seconds, watts: 300, fresh_watts: 330, retention_pct, ride: 'Ride', date: '2026-11-01'});
+ assert.equal(durabilityFinding({rides_analysed: 3, levels: [
+  {kj: 1000, efforts: [effort(1200, 97)]},
+  {kj: 2000, efforts: [effort(300, 95), effort(1200, 92)]},
+  {kj: 3000, efforts: [effort(1200, null)]},
+ ]}), 'After 2,000 kJ you held 92% of your best 20 min power');
+ assert.equal(durabilityFinding({rides_analysed: 0, levels: []}), 'No durability measured yet');
+});
+
+test('best efforts and the week count say what changed', () => {
+ const r = (value: number) => ({value});
+ assert.equal(bestEffortsFinding({5: r(900), 300: r(372), 1200: r(305)}, {5: r(880), 300: r(380), 3600: r(250)}, 'Last 30 days', 'Previous 30 days'),
+  'Higher at 1 of 2 durations in Last 30 days than in Previous 30 days');
+ assert.equal(bestEffortsFinding({5: r(900)}, {}, 'A', 'B'), 'No durations recorded in both A and B');
+ assert.equal(weekRidesFinding(3, '4 h 20 min'), '3 rides, 4 h 20 min so far this week');
+ assert.equal(weekRidesFinding(1, '45 min'), '1 ride, 45 min so far this week');
+ assert.equal(weekRidesFinding(0, '0 min'), 'No rides yet this week');
 });

@@ -2,7 +2,7 @@
 // 90 days", not "Power curve" (PRODUCT.md: every data view follows the same design rules).
 import type {RideZoneSummary} from '../api/rideAnalysis';
 import type {BestEffort} from '../api/trends';
-import type {RideHighlight} from '../types/types';
+import type {Durability, PowerPoint, RideHighlight} from '../types/types';
 import {effortDuration} from './rideFormat';
 
 const number = new Intl.NumberFormat(undefined, {maximumFractionDigits: 2});
@@ -77,4 +77,63 @@ export function wPrimeFinding(balance: {minimum_kj: number; capacity_kj: number}
  const used = balance.capacity_kj - balance.minimum_kj;
  return used > 0 ? `Used ${number.format(used)} of ${balance.capacity_kj} kJ above critical power, down to ${balance.minimum_kj} kJ`
   : `W′ balance held at ${balance.capacity_kj} kJ: no drop recorded`;
+}
+
+// Performance and Lab tiles.
+
+/** The 20-minute best (the usual threshold marker), else the longest effort saved. */
+export function powerProfileFinding(curve: PowerPoint[], windowDays: number) {
+ const point = curve.find(entry => entry.seconds === 1200) ?? [...curve].sort((a, b) => b.seconds - a.seconds)[0];
+ if (!point) return `No power efforts saved in the last ${windowDays} days`;
+ const perKilo = point.w_kg !== null ? ` (${point.w_kg} W/kg)` : '';
+ return `Your best ${effortDuration(point.seconds)} power in the last ${windowDays} days is ${point.watts} W${perKilo}`;
+}
+
+export function ftpZonesFinding(ftp: number, confirmed: boolean) {
+ return confirmed ? `Your power zones are set from an FTP of ${ftp} W` : 'Power zones need a confirmed FTP';
+}
+
+export function powerToWeightFinding(wattsPerKilo: number | null) {
+ return wattsPerKilo === null ? 'Power-to-weight needs your FTP and weight' : `${wattsPerKilo} W/kg at threshold`;
+}
+
+const signedNumber = (value: number) => `${value > 0 ? '+' : ''}${value}`;
+
+/** Form is fitness minus fatigue; the heading says which is ahead rather than labelling the number. */
+export function formFinding(fitness: number, fatigue: number, form: number) {
+ if (!form) return `Form 0: fitness and fatigue level at ${fitness}`;
+ return form > 0 ? `Form ${signedNumber(form)}: fitness ${fitness} is ahead of fatigue ${fatigue}`
+  : `Form ${form}: fatigue ${fatigue} is ahead of fitness ${fitness}`;
+}
+
+export function efficiencyFinding(factor: number | null, rides: number) {
+ return factor === null ? 'Efficiency needs rides with power and heart rate'
+  : `Efficiency factor ${factor} across ${rides} ${rides === 1 ? 'ride' : 'rides'}`;
+}
+
+/** The most work after which the rider still has a measured share of their fresh best, 20 minutes preferred. */
+export function durabilityFinding(durability: Durability) {
+ for (const level of [...durability.levels].sort((a, b) => b.kj - a.kj)) {
+  const kept = level.efforts.filter(effort => effort.retention_pct !== null);
+  const effort = kept.find(entry => entry.seconds === 1200) ?? kept[0];
+  if (effort) return `After ${level.kj.toLocaleString()} kJ you held ${effort.retention_pct}% of your best ${effortDuration(effort.seconds)} power`;
+ }
+ return 'No durability measured yet';
+}
+
+export function cadenceFinding(rpm: number | null, rides: number) {
+ return rpm === null ? 'No cadence recorded yet' : `Average cadence ${rpm} rpm across ${rides} ${rides === 1 ? 'ride' : 'rides'}`;
+}
+
+/** "Higher at 4 of 9 durations in Last 30 days than in Previous 30 days" (cadence or speed being higher isn't always better). */
+export function bestEffortsFinding(first: Record<string, {value: number}>, second: Record<string, {value: number}>,
+ firstLabel: string, secondLabel: string) {
+ const both = Object.keys(first).filter(key => second[key]);
+ if (!both.length) return `No durations recorded in both ${firstLabel} and ${secondLabel}`;
+ const higher = both.filter(key => first[key].value > second[key].value).length;
+ return `Higher at ${higher} of ${both.length} ${both.length === 1 ? 'duration' : 'durations'} in ${firstLabel} than in ${secondLabel}`;
+}
+
+export function weekRidesFinding(count: number, duration: string) {
+ return count ? `${count} ${count === 1 ? 'ride' : 'rides'}, ${duration} so far this week` : 'No rides yet this week';
 }

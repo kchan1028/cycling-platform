@@ -3,6 +3,7 @@ import React, {useEffect, useState} from 'react';
 import {Filter, FlaskConical, Sliders} from 'lucide-react';
 import MissingData from '../components/MissingData';
 import DurabilityTable from '../components/DurabilityTable';
+import {durabilityFinding, efficiencyFinding, formFinding, powerProfileFinding, powerToWeightFinding} from '../utils/chartFindings';
 
 export default function Lab({perfData}: {perfData: Performance | null}) {
  const [labCategoryFilter, setLabCategoryFilter] = useState('all');
@@ -180,6 +181,7 @@ export default function Lab({perfData}: {perfData: Performance | null}) {
     {[
      {
       id: 'pd_curve',
+      finding: perfData && powerProfileFinding(perfData.power_curve, perfData.power_curve_window_days),
       cat: 'power',
       question: 'Power-duration curve',
       sub: 'Best 5s, 1m, 5m, 20m and 1h power from your recent rides',
@@ -204,6 +206,7 @@ export default function Lab({perfData}: {perfData: Performance | null}) {
      },
      {
       id: 'durability',
+      finding: perfData && durabilityFinding(perfData.durability),
       cat: 'endurance',
       question: 'Durability',
       sub: 'How well does your power hold up after 1,000–3,000 kJ?',
@@ -244,6 +247,7 @@ export default function Lab({perfData}: {perfData: Performance | null}) {
      },
      {
       id: 'training_load',
+      finding: perfData && formFinding(perfData.training_load.ctl, perfData.training_load.atl, perfData.training_load.tsb),
       cat: 'endurance',
       question: 'Training load',
       sub: 'Is load progressing without compromising quality/recovery?',
@@ -263,6 +267,7 @@ export default function Lab({perfData}: {perfData: Performance | null}) {
      },
      {
       id: 'power_hr',
+      finding: perfData && efficiencyFinding(perfData.hr_vs_power.efficiency_factor, perfData.hr_vs_power.rides),
       cat: 'readiness',
       question: 'Power/HR relationship',
       sub: 'Is aerobic efficiency improving?',
@@ -331,6 +336,7 @@ export default function Lab({perfData}: {perfData: Performance | null}) {
      },
      {
       id: 'body_comp',
+      finding: perfData && powerToWeightFinding(perfData.w_kg),
       cat: 'power',
       question: 'Body composition',
       sub: 'Absolute W and W/kg depending on race demands',
@@ -362,6 +368,7 @@ export default function Lab({perfData}: {perfData: Performance | null}) {
         <h4 style={{margin:0, fontSize:'16px', color:'#f5f7fb'}}>{card.question}</h4>
         <span style={{background:card.tagBg, color:card.tagColor, padding:'2px 8px', borderRadius:'6px', fontSize:'11px', fontWeight:700}}>{card.tag}</span>
        </div>
+       {'finding' in card && card.finding && <p className="lab-finding" style={{color:'#f5f7fb', fontSize:'14px', fontWeight:600, margin:'0 0 6px'}}>{card.finding}</p>}
        <p style={{color:'#828d9d', fontSize:'12px', margin:'0 0 12px', lineHeight:'1.4'}}>{card.sub}</p>
       </div>
       <div>
