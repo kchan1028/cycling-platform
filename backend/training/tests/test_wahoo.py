@@ -242,7 +242,7 @@ class WahooTests(TestCase):
              patch('training.services.wahoo.timezone.now', side_effect=lambda: clock[0]):
             self.assertEqual(wahoo.flush_removals(self.athlete), 'failed')
         self.assertEqual(len(self.calls), 2)
-        self.assertEqual({call[2] for call in self.calls}, {wahoo.REMOVAL_TIMEOUT})
+        self.assertEqual([call[2] for call in self.calls], [wahoo.REMOVAL_TIMEOUT, 2])   # the second gets what's left
         # The first entry's two deletes take 6 s, past the 5 s budget, so the other two wait for the next try.
         self.assertEqual(PendingWahooDeletion.objects.count(), 2)
 
@@ -261,6 +261,19 @@ class WahooTests(TestCase):
             self.assertEqual(wahoo.flush_removals(self.athlete, only=old), 'failed')
         self.assertTrue(PendingWahooDeletion.objects.filter(pk=old.pk).exists())
         self.assertEqual(self.calls, [])
+
+    def test_a_spent_budget_makes_no_call_and_a_refresh_gets_only_whats_left(self):
+        self.connect_athlete(expires_in=timedelta(seconds=0))
+        PendingWahooDeletion.objects.create(athlete=self.athlete, wahoo_user_id='w-1', wahoo_workout_id='41')
+        with patch('training.services.wahoo.requests.post') as post, self.fake_wahoo():
+            self.assertEqual(wahoo.flush_removals(self.athlete, deadline=timezone.now()), 'failed')
+        post.assert_not_called()
+        self.assertEqual(self.calls, [])
+        with patch('training.services.wahoo.requests.post',
+                   return_value=reply(200, {'access_token': 'new', 'refresh_token': 'r2', 'expires_in': 3600})) as post, \
+             self.fake_wahoo():
+            wahoo.flush_removals(self.athlete, deadline=timezone.now() + timedelta(seconds=3))
+        self.assertLessEqual(post.call_args.kwargs['timeout'], 3)
 
     def test_nothing_is_queued_once_wahoo_is_disconnected(self):
         self.assertIsNone(wahoo.queue_removal(self.athlete, '31', '41'))
