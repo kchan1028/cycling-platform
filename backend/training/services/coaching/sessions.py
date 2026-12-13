@@ -38,15 +38,21 @@ INTERVALS = {
     'threshold': ('threshold', 2, 12, 6, 'Threshold', 'Threshold'),
     'vo2': ('vo2', 5, 3, 3, 'VO2max', 'VO2'),
 }
-SESSION_TYPES = ('rest', 'recovery', 'endurance', 'endurance_cadence', 'long_controlled', *INTERVALS, 'strength')
-HARD_TYPES = {'long_controlled', *INTERVALS}
+SESSION_TYPES = ('rest', 'recovery', 'endurance', 'endurance_cadence', 'long_controlled', *INTERVALS, 'ftp_test', 'strength')
+HARD_TYPES = {'long_controlled', *INTERVALS, 'ftp_test'}
 KEY_OF = {'recovery': 'easy', 'endurance': 'endurance', 'endurance_cadence': 'endurance', 'long_controlled': 'long',
-          **{name: spec[0] for name, spec in INTERVALS.items()}}
+          **{name: spec[0] for name, spec in INTERVALS.items()}, 'ftp_test': 'threshold'}
+# The 20-minute FTP test: (warm-up, opener, easy, test, cool-down) minutes.
+# FTP is about 95% of the test's average power.
+FTP_TEST = (15, 5, 10, 20, 10)
+FTP_TEST_FACTOR = 0.95
+TEST_RPE = '9/10'
 PURPOSE = {
     'rest': 'Recovery', 'recovery': 'Recovery and riding frequency', 'endurance': 'Aerobic endurance and consistency',
     'endurance_cadence': 'Aerobic endurance and pedalling skill', 'long_controlled': 'Durability and group-ride skills',
     'tempo': 'Sustained aerobic power', 'sweet_spot': 'Sustained power below threshold',
     'threshold': 'FTP development', 'vo2': 'Aerobic capacity', 'strength': 'General strength and injury resilience',
+    'ftp_test': 'Measure your FTP',
 }
 MIN_STEP_SECONDS = 10
 
@@ -128,6 +134,7 @@ def defaults(session_type):
         'endurance': {'duration_min': 60, 'intensity': 0},
         'endurance_cadence': {'duration_min': 60, 'reps': 6, 'intensity': 0},
         'long_controlled': {'duration_min': 120, 'intensity': 0},
+        'ftp_test': {},
         'strength': {'variant': 'A', 'level': 'restart'},
     }[session_type]
 
@@ -145,6 +152,16 @@ def build(session_type, params, ctx):
         return None, 'Rest day', 'Rest', 'Rest', params
     if session_type == 'strength':
         return None, *strength_title(params), params
+
+    if session_type == 'ftp_test':
+        warm, opener, easy, test, cool = FTP_TEST
+        steps = [_warmup(ctx, warm),
+                 _step('work', 'Opener', opener, intensity('threshold', ctx), _instruction('threshold', ctx, 'Hard but controlled; opens the legs.')),
+                 _step('recovery', 'Easy', easy, intensity('easy', ctx), 'Easy spin; recover fully.'),
+                 _step('work', '20-minute test', test, IntensityTarget('rpe', rpe=TEST_RPE),
+                       f'Your best even effort for 20 minutes: start a little conservative, finish strong. RPE {TEST_RPE}.'),
+                 _cooldown(ctx, cool)]
+        return _structure(steps), 'FTP test — 20 minutes', 'Threshold', f'20 min best effort · RPE {TEST_RPE}', params
 
     key = KEY_OF[session_type]
     main = intensity(key, ctx, offset)
@@ -213,6 +230,9 @@ def guidance(session_type, ctx):
     """Power / HR / RPE / talk-test guidance shown with the workout."""
     if session_type in ('rest', 'strength'):
         return {}
+    if session_type == 'ftp_test':
+        return {'primary': 'RPE (no device target)', 'power': f'No target in the test: ride your best even 20 minutes. FTP is about {FTP_TEST_FACTOR:.0%} of its average power.',
+                'hr': 'Not used to pace a test', 'rpe': TEST_RPE, 'talk': 'No talking'}
     key = KEY_OF[session_type]
     low, high = POWER[key]
     power = (f'{"<" + str(high) if not low else f"{low}–{high}"}% FTP' if ctx.get('ftp') else 'No FTP in Strava')

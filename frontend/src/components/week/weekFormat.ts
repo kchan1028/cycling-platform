@@ -41,7 +41,7 @@ export const REPLACE_OPTIONS: {value: string; label: string}[] = [
  {value: 'recovery', label: 'Recovery spin'}, {value: 'endurance', label: 'Endurance'},
  {value: 'endurance_cadence', label: 'Endurance + cadence drills'}, {value: 'long_controlled', label: 'Group / long ride (controlled)'},
  {value: 'tempo', label: 'Tempo'}, {value: 'sweet_spot', label: 'Sweet spot'}, {value: 'threshold', label: 'Threshold'},
- {value: 'vo2', label: 'VO2max'},
+ {value: 'vo2', label: 'VO2max'}, {value: 'ftp_test', label: 'FTP test (20 min)'},
 ];
 
 const DURATION_TYPES = ['recovery', 'endurance', 'endurance_cadence', 'long_controlled'];
@@ -55,7 +55,7 @@ export function editOptions(session: PlanSession) {
  return {
   duration: DURATION_TYPES.includes(type),
   reps: REPS_TYPES.includes(type),
-  intensity: !strength && !rest,
+  intensity: !strength && !rest && type !== 'ftp_test',
   replace: !strength,
   rest: !strength && !rest,
  };
@@ -94,11 +94,11 @@ export function raceNote(weeks: number | null, focus: PlanFocus = 'auto') {
 // earlier are standing choices and go back unchanged; the backend takes this
 // week's blocked days off them and adds the long-ride day.
 export function planPreferences(previous: Partial<PlanPreferences>, form: {
- focus: PlanFocus; hours: string; restDays: number[]; longDay: string; strength: number;
+ focus: PlanFocus; hours: string; restDays: number[]; longDay: string; strength: number; ftpTest?: boolean;
 }): PlanPreferences {
  const hours = form.hours.trim() === '' ? null : Number(form.hours);
  return {focus: form.focus, hours, rest_days: [...form.restDays].sort((a, b) => a - b), ride_days: (previous.ride_days || []).filter(d => Number.isInteger(d) && d >= 0 && d <= 6),
-  long_day: form.longDay === '' ? null : Number(form.longDay), strength_per_week: form.strength};
+  long_day: form.longDay === '' ? null : Number(form.longDay), strength_per_week: form.strength, ftp_test: Boolean(form.ftpTest)};
 }
 
 // A 20-minute all-out test: FTP is about 95% of its average power.

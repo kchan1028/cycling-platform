@@ -302,7 +302,7 @@ class CoachReviewTests(TestCase):
 class CleanPreferencesTests(TestCase):
     def test_defaults(self):
         self.assertEqual(clean_preferences({}), {'rest_days': [], 'ride_days': [], 'strength_per_week': 0,
-                                                 'focus': 'auto', 'hours': None, 'long_day': None})
+                                                 'focus': 'auto', 'hours': None, 'long_day': None, 'ftp_test': False})
 
     def test_rejects_bad_values(self):
         for bad in ({'focus': 'race'}, {'focus': False}, {'focus': 0}, {'focus': []}, {'hours': 0}, {'hours': 31}, {'hours': True}, {'hours': '5'},

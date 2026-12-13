@@ -1,0 +1,63 @@
+"""A 20-minute FTP test the plan can schedule: its structure, guidance and the
+edits it allows."""
+from django.test import TestCase
+
+from training.services.coaching import sessions as lib
+from training.services.workout_structure import estimated_seconds
+
+
+class FtpTestSessionTests(TestCase):
+    def test_the_test_is_warm_up_opener_easy_twenty_minutes_and_cool_down(self):
+        structure, title, workout_type, summary, _ = lib.build('ftp_test', {}, {'mode': 'power', 'ftp': 250})
+        steps = structure['steps']
+        self.assertEqual([s['label'] for s in steps], ['Warm-up', 'Opener', 'Easy', '20-minute test', 'Cool-down'])
+        self.assertEqual(steps[3]['duration']['seconds'], 20 * 60)
+        self.assertEqual(steps[3]['target'], {'type': 'none'})   # ridden at best effort, not to a target
+        self.assertEqual(round(estimated_seconds(structure) / 60), 60)
+        self.assertEqual((title, workout_type), ('FTP test — 20 minutes', 'Threshold'))
+        self.assertIn('RPE 9/10', summary)
+
+    def test_guidance_explains_how_ftp_comes_from_the_test(self):
+        guidance = lib.guidance('ftp_test', {'mode': 'power', 'ftp': 250})
+        self.assertIn('95%', guidance['power'])
+        self.assertEqual(guidance['rpe'], '9/10')
+
+    def test_it_counts_as_a_hard_session(self):
+        self.assertIn('ftp_test', lib.HARD_TYPES)
+
+
+class PlannedFtpTestTests(TestCase):
+    def plan(self, **prefs):
+        from training.services.coaching import planner
+        from training.services.coaching.state import build_state
+        from training.tests.test_weekly_plan import STALE, WEEK, steady
+        return planner.build_plan(build_state(steady(), STALE, WEEK), prefs)
+
+    def test_the_test_takes_the_weeks_hard_session(self):
+        without = [s for s in self.plan().sessions if s.hard]
+        tests = [s for s in self.plan(ftp_test=True).sessions if s.session_type == 'ftp_test']
+        self.assertEqual(len(tests), 1)
+        self.assertIn(tests[0].day, {s.day for s in without})
+        self.assertIn('FTP test you asked for', tests[0].why)
+
+    def test_no_test_in_a_recovery_week(self):
+        plan = self.plan(ftp_test=True, focus='easy')
+        self.assertFalse(any(s.session_type == 'ftp_test' for s in plan.sessions))
+        self.assertTrue(any('No FTP test this week' in note for note in plan.coach_notes['watch']))
+
+    def test_the_notes_say_how_to_use_the_result(self):
+        plan = self.plan(ftp_test=True)
+        self.assertTrue(any('FTP test. Afterwards' in note for note in plan.coach_notes['watch']))
+
+
+class FtpTestInputTests(TestCase):
+    def test_only_true_or_false(self):
+        from training.views.training_week import clean_preferences
+        self.assertTrue(clean_preferences({'ftp_test': True})['ftp_test'])
+        self.assertFalse(clean_preferences({})['ftp_test'])
+        with self.assertRaises(ValueError):
+            clean_preferences({'ftp_test': 'yes'})
+
+    def test_a_new_week_starts_without_a_test(self):
+        from training.services.coaching.persist import ONE_WEEK
+        self.assertIs(ONE_WEEK['ftp_test'], False)

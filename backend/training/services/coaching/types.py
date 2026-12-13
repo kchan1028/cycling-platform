@@ -12,7 +12,7 @@ STRENGTH_SPORTS = {'WeightTraining', 'Workout', 'Crossfit', 'Yoga', 'Pilates'}
 
 # Planned-session kinds the generator and the editor understand.
 SessionType = Literal['rest', 'recovery', 'endurance', 'endurance_cadence', 'long_controlled',
-                      'tempo', 'sweet_spot', 'threshold', 'vo2']
+                      'tempo', 'sweet_spot', 'threshold', 'vo2', 'ftp_test']
 Objective = Literal['rebuild_consistency', 'aerobic_base', 'resume_intensity', 'threshold_development',
                     'vo2_development', 'race_preparation', 'recovery', 'maintain', 'progressive_overload']
 

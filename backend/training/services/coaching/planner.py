@@ -250,6 +250,9 @@ def _ride_text(r):
 
 def why(role, session_type, params, state, prefs, plan_total, day):
     f, a = state.facts, state.assessments
+    if session_type == 'ftp_test':
+        return ("The FTP test you asked for, in place of this week's hard session. Ride the 20 minutes as your best even "
+                f"effort; your FTP is about {lib.FTP_TEST_FACTOR:.0%} of its average power. Keep the day before easy.")
     asked = bool(prefs.get('ride_days'))
     if role == 'rest':
         last = f['last_ride']
@@ -376,7 +379,7 @@ def _fmt_change(change, suffix):
 
 # ---------------------------------------------------------- coach notes
 
-def coach_notes(plan_sessions, state, objective, label, ctx):
+def coach_notes(plan_sessions, state, objective, label, ctx, test_note=None):
     f = state.facts
     rides = [s for s in plan_sessions if s.session_type not in ('rest', 'strength')]
     total = sum(s.duration_minutes for s in rides)
@@ -396,6 +399,12 @@ def coach_notes(plan_sessions, state, objective, label, ctx):
         watch.append('Power numbers: your Strava FTP may not reflect current fitness, so this week is guided by heart rate and RPE.')
     if strength:
         watch.append('Leg soreness after strength sessions — it should be gone before the weekend ride.')
+    test = next((s for s in rides if s.session_type == 'ftp_test'), None)
+    if test:
+        watch.append(f'{DAY[test.day.weekday()]}: FTP test. Afterwards, enter {lib.FTP_TEST_FACTOR:.0%} of its 20-minute '
+                     'average power as your FTP on This Week.')
+    if test_note:
+        watch.append(test_note)
     triggers = []
     if easy_hr:
         triggers.append(f'If heart rate stays above {easy_hr[1]} bpm at an easy effort on the endurance rides, cut the long ride to '
@@ -407,7 +416,7 @@ def coach_notes(plan_sessions, state, objective, label, ctx):
     if strength:
         triggers.append('If strength soreness lasts into the day before the hard ride, skip the second strength session.')
     triggers.append('If every ride goes to plan with heart rate in range, next week can add about 10% or one short tempo session.')
-    if state.ftp_status != 'current':
+    if state.ftp_status != 'current' and not test:
         triggers.append('Before structured threshold work, set a current FTP (a test, or a fresh all-out 20-minute effort).')
     return {
         'objective': (f"{label}: {len({s.day for s in rides})} riding days, {fmt_hours(total / 60)} of cycling "
@@ -441,6 +450,29 @@ def make_session(day, role, session_type, params, ctx, state, prefs, plan_total,
     return PlannedSession(day, session_type, title, workout_type, minutes, session_type in lib.HARD_TYPES,
                           lib.PURPOSE[session_type], reason, {**lib.guidance(session_type, ctx), 'summary': summary},
                           params, structure)
+
+
+# Weeks too light or too close to a race for an all-out test.
+NO_TEST_OBJECTIVES = ('recovery', 'race_preparation')
+
+
+def _place_ftp_test(roles, allocation, objective, label, fixed_hard=()):
+    """(roles, allocation, note): the asked-for FTP test on the week's hard
+    day, else the easy ride furthest from the long ride and not beside another
+    hard day (the rider's own or a hard long ride). note says why the week has
+    none (a recovery or race week, or no ride day to use)."""
+    if objective in NO_TEST_OBJECTIVES:
+        return roles, allocation, f'No FTP test this week: it is a {label.lower()} week. Ask for one in a normal training week.'
+    hard = [d for d, r in roles.items() if r == 'hard_mid']
+    long_day = next((d for d, r in roles.items() if r in ('long', 'long_hard')), None)
+    beside_hard = set(fixed_hard) | {d for d, r in roles.items() if r == 'long_hard'}
+    easy = sorted((d for d, r in roles.items() if r in ('endurance', 'cadence')
+                   and all(abs(d - x) > 1 for x in beside_hard)),
+                  key=lambda d: (-abs(d - long_day) if long_day is not None else 0, d))
+    day = (hard or easy or [None])[0]
+    if day is None:
+        return roles, allocation, 'No FTP test this week: there is no riding day besides the long ride to put it on.'
+    return {**roles, day: 'hard_mid'}, {**allocation, day: ('ftp_test', {})}, None
 
 
 def _this_week(prefs):
@@ -526,6 +558,9 @@ def build_plan(state, prefs=None, fixed=None, fixed_hard=None, fixed_titles=None
     if shaped:
         # Only for a week the rider shaped; automatic weeks keep their sessions.
         roles, allocation = small_week_keeps_long_ride(roles, allocation, target, state, objective, ctx)
+    test_note = None
+    if prefs.get('ftp_test'):
+        roles, allocation, test_note = _place_ftp_test(roles, allocation, objective, label, fixed_hard)
     # Generated minutes allowed: with the rider's own rides, what they left of
     # the target plus a little tolerance; never past the hours the rider gave
     # (less their own rides). Without either, nothing is trimmed.
@@ -562,7 +597,7 @@ def build_plan(state, prefs=None, fixed=None, fixed_hard=None, fixed_titles=None
         season_applied=plan_season_applied, own_sessions=own, hours_limit=prefs.get('hours'),
         week_start=state.as_of, objective=objective, objective_label=label, objective_reason=reason,
         target_minutes=target, sessions=plan_sessions, load_checks=load_checks(whole_week, state),
-        coach_notes=coach_notes(whole_week, state, objective, label, ctx), state=state,
+        coach_notes=coach_notes(whole_week, state, objective, label, ctx, test_note), state=state,
     )
 
 

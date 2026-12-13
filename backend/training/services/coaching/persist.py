@@ -20,7 +20,8 @@ from .types import RIDE_SPORTS, STRENGTH_SPORTS, ActivityRecord, PlannedSession,
 
 DAY = planner.DAY
 INTENSITY_OF = {'rest': 0, 'strength': 0, 'recovery': .5, 'endurance': .65, 'endurance_cadence': .65,
-                'long_controlled': .7, 'tempo': .8, 'sweet_spot': .9, 'threshold': .97, 'vo2': 1.1}
+                'long_controlled': .7, 'tempo': .8, 'sweet_spot': .9, 'threshold': .97, 'vo2': 1.1,
+                'ftp_test': 1.0}
 DURATION_TYPES = ('recovery', 'endurance', 'endurance_cadence', 'long_controlled')
 REPS_TYPES = ('endurance_cadence', *lib.INTERVALS)
 RIDE_TYPES = tuple(t for t in lib.SESSION_TYPES if t != 'strength')
@@ -100,7 +101,7 @@ def athlete_state(athlete, week_start):
 
 # Inputs that describe only the week they were given for. A week not yet
 # generated starts with these unset.
-ONE_WEEK = {'focus': 'auto', 'hours': None}
+ONE_WEEK = {'focus': 'auto', 'hours': None, 'ftp_test': False}
 # Choices that carry from week to week, kept on the athlete profile.
 STANDING = ('ride_days', 'rest_days', 'long_day', 'strength_per_week')
 
@@ -344,6 +345,8 @@ def adjust(workout, action, value=None, sync=True):
     elif action == 'intensity':
         if session_type == 'rest':
             raise AdjustError('A rest day has no intensity.')
+        if session_type == 'ftp_test':
+            raise AdjustError('An FTP test is ridden at your best effort, so it has no intensity to change.')
         params['intensity'] = max(-3, min(2, int(params.get('intensity', 0)) + _int(value, -3, 3)))
     elif action == 'reps':
         if session_type not in REPS_TYPES:
