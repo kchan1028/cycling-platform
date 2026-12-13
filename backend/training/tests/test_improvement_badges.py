@@ -71,6 +71,12 @@ class ImprovementBadgeTests(TestCase):
         self.assertEqual([badge['name'] for badge in peak['badges']], ['Base', 'Fit', 'Strong', 'Racing fit'])
         self.assertEqual(peak['next_goal'], 100)
 
+    def test_peak_fitness_counts_a_ride_imported_twice_once(self):
+        for _ in range(2):
+            Activity.objects.create(athlete=self.athlete, started_at=NOW - timedelta(days=1), duration_seconds=3600,
+                                    sport_type='Ride', training_load=840)
+        self.assertEqual(self.tracks()['peak_fitness']['count'], 20)   # 840 / 42, not 40
+
     def test_peak_fitness_ignores_rides_after_now(self):
         Activity.objects.create(athlete=self.athlete, started_at=NOW + timedelta(hours=3), duration_seconds=3600,
                                 sport_type='Ride', training_load=1000)
