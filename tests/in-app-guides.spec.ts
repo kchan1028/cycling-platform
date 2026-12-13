@@ -424,7 +424,8 @@ test('a mark this tab could not store survives another tab updating read marks',
    value: value => original.call(localStorage, 'surgeiq.guides.read.7', value),
   });
  });
- const rider: Rider = {confirmed: true, strava: true, planned: true, garmin: true, guidesRead: ['read-today']};
+ // The account refuses the save too, so only this tab's memory holds the mark.
+ const rider: Rider = {confirmed: true, strava: true, planned: true, garmin: true, guidesRead: ['read-today'], readFails: 99};
  await openGuides(page, rider);
  await expect(page.locator('.learn-step.is-done')).toHaveCount(5);
 
