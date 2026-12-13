@@ -85,7 +85,7 @@ export default function Lab({perfData}: {perfData: Performance | null}) {
    </section>
 
    {/* Interactive Lab Simulators (Always Accessible) */}
-   <div style={{display:'grid', gridTemplateColumns:'1fr 1fr', gap:'20px', marginBottom:'25px'}}>
+   <div style={{display:'grid', gridTemplateColumns:'repeat(auto-fit, minmax(min(280px, 100%), 1fr))', gap:'20px', marginBottom:'25px'}}>
     {/* Rider Physiology Simulator */}
     <section style={{background:'#121823', border:'1px solid #202837', borderRadius:'17px', padding:'22px'}}>
      <div style={{display:'flex', alignItems:'center', gap:'10px', marginBottom:'14px'}}>
@@ -176,7 +176,7 @@ export default function Lab({perfData}: {perfData: Performance | null}) {
    </div>
 
    {/* Modular Question-Driven Lab Modules */}
-   <div style={{display:'grid', gridTemplateColumns:'repeat(auto-fit, minmax(320px, 1fr))', gap:'20px'}}>
+   <div style={{display:'grid', gridTemplateColumns:'repeat(auto-fit, minmax(min(320px, 100%), 1fr))', gap:'20px'}}>
     {[
      {
       id: 'pd_curve',

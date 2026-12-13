@@ -385,8 +385,10 @@ test('shows durability only for efforts that continued after the work', async ({
  await expect(table.getByRole('columnheader', {name: '1h'})).toBeVisible();
  await expect(table.getByRole('row', {name: /1,000 kJ/}).getByRole('cell')).toHaveText(['0 W0%', '—']);
  await expect(table.getByRole('row', {name: /3,000 kJ/}).getByRole('cell')).toHaveText(['—', '198 W']);
- await expect(table.getByRole('cell', {name: '198 W'})).toHaveAttribute('title', 'All day · 2026-10-02');
- await expect(table.getByRole('cell', {name: '0 W0%'})).toHaveAttribute('title', 'Coasting · 2026-11-08');
+ const sources = page.getByRole('group').filter({hasText: 'Rides behind these efforts'}).first();
+ await page.getByText('Rides behind these efforts').first().click();
+ await expect(sources.getByText('1h after 3,000 kJ: All day · 2026-10-02')).toBeVisible();
+ await expect(sources.getByText('5m after 1,000 kJ: Coasting · 2026-11-08')).toBeVisible();
  await expect(page.getByText('From 4 analysed rides. A dash means no continuous power window was recorded after that amount of work.')).toBeVisible();
 
  await page.goto(baseURL + '/lab');
@@ -427,4 +429,6 @@ test('keeps a five-point lab power curve inside a phone viewport', async ({page}
  });
  expect(fit.cardOverflow).toBe(0);
  expect(fit.pastMain).toBeLessThanOrEqual(1);
+ // Every card grid, not just this card, fits the phone: no sideways scroll on the page.
+ expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(360);
 });

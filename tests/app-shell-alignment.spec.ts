@@ -229,6 +229,13 @@ test('opens Training progression on its own page and schedules a track workout @
  await expect(page.getByRole('alert')).toHaveText('Training progression could not be loaded.');
  await page.getByRole('button', {name: 'Try again'}).click();
  await expect(page.getByText('First Sprint', {exact: true})).toBeVisible();
+ await expect(page.locator('.progress-badges').getByText('1 day', {exact: true})).toBeVisible();
+ await expect(page.locator('.progress-badges [title]')).toHaveCount(0);
+ await expect(page.getByText('Rides that beat your best power ever. Badges at 1, 3, 7, 15 and 30 rides.')).toBeVisible();
+ await expect(page.getByText('The highest fitness you have reached. Badges at fitness 20, 40, 60, 80 and 100.')).toBeVisible();
+ await expect(page.locator('.progress-badges small').filter({hasText: '1 ride'})).toBeVisible();
+ await expect(page.locator('.progress-badges small').filter({hasText: 'fitness 20'})).toBeVisible();
+ await expect(page.locator('.progress-badges small').filter({hasText: 'fitness 40'})).toBeVisible();
  await expect(page.getByRole('heading', {level: 2, name: 'Measured improvement'})).toBeVisible();
  await expect(page.getByRole('heading', {level: 3, name: 'All-time power bests'})).toBeVisible();
  await expect(page.getByText('1 more ride with a new best to your next badge')).toBeVisible();
