@@ -33,6 +33,7 @@ def season_plan(athlete, today, with_riding=True):
     final_week = week_start_for(max(race_date, race.end_date or race_date) if race else race_date)
     last = min(final_week, first + WEEK * (MAX_WEEKS - 1))
     state = athlete_state(athlete, first) if with_riding else None
+    coach_targets = athlete.week_targets or {}
     generated = {w.week_start: w for w in athlete.training_weeks.filter(week_start__gte=first, week_start__lte=last)}
     workouts = athlete.workouts.filter(scheduled_date__gte=first, scheduled_date__lt=last + WEEK, is_draft=False) \
         .exclude(workout_type__iexact='Rest')
@@ -53,9 +54,10 @@ def season_plan(athlete, today, with_riding=True):
             'block': {'key': block.key, 'label': block.label} if block else None,
             # A generated week has its own target (part of its plan, shown on This Week with or
             # without consent); later weeks are an estimate from riding now, so only with consent.
-            'target_minutes': week.analysis.get('target_minutes') if week else planner.target_minutes(
-                state, block.objective if block else 'maintain') if state else None,
-            'target_estimated': week is None,
+            'target_minutes': coach_targets.get(start.isoformat()) or (week.analysis.get('target_minutes') if week else
+                planner.target_minutes(state, block.objective if block else 'maintain') if state else None),
+            'target_estimated': week is None and start.isoformat() not in coach_targets,
+            'coach_target': coach_targets.get(start.isoformat()),
             'planned_minutes': sum(w.duration_minutes or 0 for w in rides),
             'planned_load': round(sum(planned_load(w.duration_minutes or 0, w.target_intensity, w.workout_type)
                                       for w in sessions)) if with_riding else None,

@@ -15,7 +15,8 @@ TODAY = week_start_for(timezone.localdate()) + timedelta(days=2)   # a Wednesday
 FIRST = week_start_for(TODAY)
 
 
-class SeasonPlanTests(TestCase):
+class RiderWithRidesTests(TestCase):
+    """A rider with steady recent rides and helpers to add races and camps."""
     def setUp(self):
         user = get_user_model().objects.create_user('s@example.com', email='s@example.com', password='x')
         self.athlete = Athlete.objects.create(user=user, name='S', health_data_consent_at=timezone.now())
@@ -29,6 +30,8 @@ class SeasonPlanTests(TestCase):
         return Event.objects.create(created_by=self.athlete, athlete=self.athlete, event_type=kind, title=fields.pop('title', kind),
                                     event_date=day, **fields)
 
+
+class SeasonPlanTests(RiderWithRidesTests):
     def test_no_goal_race_no_season(self):
         self.assertEqual(season_plan(self.athlete, TODAY), {'race': None, 'weeks': [], 'truncated': False})
 
@@ -94,3 +97,48 @@ class SeasonPlanTests(TestCase):
         self.athlete.save()
         week = self.client.get('/api/season-plan/').json()['weeks'][0]
         self.assertEqual((week['planned_load'], week['target_minutes']), (None, None))   # nothing from recorded riding
+
+
+class CoachWeekTargetTests(RiderWithRidesTests):
+    """A coach sets a week's target time in the athlete's season plan, and
+    generating that week aims for it."""
+    def setUp(self):
+        super().setUp()
+        from training.models import CoachAthlete
+        coach_user = get_user_model().objects.create_user('c@example.com', email='c@example.com', password='x')
+        self.coach = Athlete.objects.create(user=coach_user, name='Coach', role='coach')
+        CoachAthlete.objects.create(coach=self.coach, athlete=self.athlete, status='active')
+        self.event('race', 6 * 7, title='Goal', priority='A')
+        self.client.force_login(coach_user)
+        self.url = f'/api/coach/athletes/{self.athlete.pk}/season-plan/'
+
+    def patch(self, week_start, hours):
+        return self.client.patch(self.url, {'week_start': week_start, 'hours': hours}, content_type='application/json')
+
+    def test_a_coach_target_shows_in_the_season(self):
+        week = (FIRST + timedelta(weeks=2)).isoformat()
+        weeks = self.patch(week, 7.5).json()['weeks']
+        self.assertEqual((weeks[2]['target_minutes'], weeks[2]['coach_target'], weeks[2]['target_estimated']), (450, 450, False))
+        self.assertIsNone(self.patch(week, None).json()['weeks'][2]['coach_target'])
+
+    def test_generating_the_week_aims_for_the_coach_target(self):
+        from training.services.coaching.persist import generate
+        self.patch(FIRST.isoformat(), 3)
+        self.athlete.refresh_from_db()
+        plan, _ = generate(self.athlete, FIRST, save=False)
+        self.assertEqual(plan.target_minutes, 180)
+
+    def test_bad_requests_change_nothing(self):
+        for week, hours in (('soon', 5), (FIRST.isoformat(), 0), (FIRST.isoformat(), 41), (FIRST.isoformat(), '5'),
+                            (FIRST.isoformat(), True), ((FIRST - timedelta(weeks=1)).isoformat(), 5)):
+            self.assertEqual(self.patch(week, hours).status_code, 400, (week, hours))
+        self.athlete.refresh_from_db()
+        self.assertEqual(self.athlete.week_targets, {})
+
+    def test_only_the_athletes_coach(self):
+        other = get_user_model().objects.create_user('o@example.com', email='o@example.com', password='x')
+        Athlete.objects.create(user=other, name='Other', role='coach')
+        self.client.force_login(other)
+        self.assertEqual(self.patch(FIRST.isoformat(), 5).status_code, 404)
+        self.client.force_login(self.athlete.user)
+        self.assertEqual(self.patch(FIRST.isoformat(), 5).status_code, 403)

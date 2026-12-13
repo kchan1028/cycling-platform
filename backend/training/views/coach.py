@@ -21,7 +21,10 @@ from training.serializers.coach import WorkoutTemplateGroupInput
 from training.serializers.events import EventSerializer
 from training.serializers.workout_templates import WorkoutTemplateGroupSerializer
 from training.services import account
+from training.services.coaching.persist import week_start_for
+from training.services.coaching.season_plan import season_plan
 from training.services.coaching.types import RIDE_SPORTS
+from training.services.season_analysis import rider_zone
 from training.services.team_report import team_report
 
 # Activities a coach can open on the ride page: the same cycling rides the
@@ -537,3 +540,36 @@ def ride_feedback_detail(request, athlete_id, activity_id, feedback_id):
         note.body = body
         note.save(update_fields=['body', 'updated_at'])
     return Response(feedback_json(note))
+
+
+@api_view(['GET', 'PATCH'])
+def coached_season_plan(request, athlete_id):
+    """An athlete's season plan for their coach; PATCH {week_start, hours} sets a
+    week's target time (hours null clears it), used when that week is generated."""
+    coach = _coach_or_none(request)
+    if not coach:
+        return Response({'detail': 'Coach access required.'}, status=403)
+    athlete = _coached_athlete_or_none(coach, athlete_id)
+    if not athlete:
+        return Response({'detail': 'You do not coach this athlete.'}, status=404)
+    today = timezone.now().astimezone(rider_zone(athlete)).date()
+    if request.method == 'PATCH':
+        try:
+            week = week_start_for(date.fromisoformat(str(request.data.get('week_start'))))
+        except ValueError:
+            return Response({'detail': 'week_start must be a date (YYYY-MM-DD).'}, status=400)
+        hours = request.data.get('hours')
+        if hours is not None and (isinstance(hours, bool) or not isinstance(hours, (int, float)) or not 1 <= hours <= 40):
+            return Response({'detail': 'hours must be a number from 1 to 40, or null to clear.'}, status=400)
+        if week < week_start_for(today):
+            return Response({'detail': 'Only this week and later weeks can be changed.'}, status=400)
+        with transaction.atomic():
+            athlete = Athlete.objects.select_for_update().get(pk=athlete.pk)
+            targets = dict(athlete.week_targets or {})
+            if hours is None:
+                targets.pop(week.isoformat(), None)
+            else:
+                targets[week.isoformat()] = round(hours * 60)
+            athlete.week_targets = targets
+            athlete.save(update_fields=['week_targets'])
+    return Response(season_plan(athlete, today, with_riding=athlete.has_health_consent))

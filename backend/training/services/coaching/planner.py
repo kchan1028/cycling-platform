@@ -618,6 +618,9 @@ def build_plan(state, prefs=None, fixed=None, fixed_hard=None, fixed_titles=None
     objective, reason = choose_objective(state, prefs.get('focus'))
     label = OBJECTIVES[objective][0]
     target = target_minutes(state, objective, start)
+    if prefs.get('coach_target'):
+        # The coach set this week's time in the season plan; the rider's hours still cap it below.
+        target = max(60, int(prefs['coach_target']) // 15 * 15)
     cap, hours_bind = None, False
     if prefs.get('hours'):
         # Hours available this week cap the target (they never raise it past

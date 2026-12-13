@@ -5,6 +5,7 @@ import {CalendarPlus, ChevronLeft, Send, XCircle} from 'lucide-react';
 import TrainingCalendar from '../sections/TrainingCalendar';
 import AssignPlanControl from '../components/AssignPlanControl';
 import CoachRideFeedback from '../components/CoachRideFeedback';
+import SeasonPlan from '../components/week/SeasonPlan';
 import EventForm from '../components/EventForm';
 import EventDetailModal from '../components/EventDetailModal';
 import {EVENTS_ENABLED} from '../features';
@@ -146,6 +147,7 @@ export default function CoachAthleteCalendar({viewerAthleteId}: {viewerAthleteId
      />
     </div>
    )}
+   {athlete?.id === Number(athleteId) && <SeasonPlan key={`season-${athlete.id}`} athleteId={athlete.id}/>}
    {athlete?.id === Number(athleteId) && (
     <CoachRideFeedback key={athlete.id} athleteId={athlete.id} athleteName={athlete.label ?? athlete.name} viewerId={viewerAthleteId}/>
    )}
