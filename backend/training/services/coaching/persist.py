@@ -331,6 +331,7 @@ def adjust(workout, action, value=None, sync=True):
             # Moved onto, off or within a camp: targets, guidance and reason follow the new
             # date, saved with the move under the same lock (from the row as it is now).
             plan = dict(workout.plan or {})
+            session_type = plan.get('session_type', session_type)   # as the locked row has it now
             camp = _camp_on(workout.athlete, day)
             why = _with_camp_why(plan.get('why', ''), camp, session_type)
             note = planner.CAMP_NOTE[camp['kind']] if camp else None
