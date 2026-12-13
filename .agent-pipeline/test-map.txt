@@ -138,6 +138,7 @@ frontend/src/components/week/SessionCard.tsx=tests/weekly-plan-season.spec.ts
 frontend/src/components/week/weekFormat.ts=tests/week-plan-ftp.spec.ts
 frontend/src/components/weeklyIntensity.css=tests/weekly-intensity.spec.ts
 frontend/src/components/weeklyRideSummary.css=tests/distance-units.spec.ts
+frontend/src/components/workout/WorkoutStepChart.tsx=tests/weekly-plan-season.spec.ts
 frontend/src/features.ts=tests/public-header.spec.ts
 frontend/src/hooks/useDashboard.ts=tests/calendar-rides.spec.ts
 frontend/src/hooks/useDashboard.ts=tests/distance-units.spec.ts
