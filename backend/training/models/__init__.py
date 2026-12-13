@@ -83,6 +83,41 @@ class Athlete(models.Model):
     coach_email_checked_at=models.DateTimeField(null=True,blank=True)
     coach_email_sent_at=models.DateTimeField(null=True,blank=True)
 
+    def save(self, *args, **kwargs):
+        """Records each FTP or weight change with the day it took effect (AthleteSetting), so
+        historical zones and W/kg use the value in force on a ride's day."""
+        fields = kwargs.get('update_fields')
+        tracked = [field for field in AthleteSetting.FIELDS if fields is None or field in fields]
+        creating = self._state.adding
+        before = {} if creating or not tracked else \
+            Athlete.objects.filter(pk=self.pk).values(*tracked).first() or {}
+        super().save(*args, **kwargs)
+        if creating:
+            # When the starting values were set isn't known, so they cover every earlier ride.
+            AthleteSetting.objects.bulk_create([AthleteSetting(athlete=self, field=field, value=getattr(self, field))
+                                                for field in AthleteSetting.FIELDS])
+            return
+        changed = [field for field in tracked if field in before and before[field] != getattr(self, field)]
+        if changed:
+            from training.services.challenges import athlete_today
+            today = athlete_today(self)
+            for field in changed:
+                # Several changes on one day: the last one is that day's value.
+                AthleteSetting.objects.update_or_create(athlete=self, field=field, effective_from=today,
+                                                        defaults={'value': getattr(self, field)})
+
+    def setting_on(self, field, day):
+        """(value, effective_from) of FTP or weight on a given day. effective_from is None when the
+        value was in use before dated records began; (None, None) when nothing covers that day."""
+        rows = self.settings_history.filter(field=field)
+        dated = rows.filter(effective_from__lte=day).order_by('-effective_from', '-id').first()
+        if dated:
+            return dated.value, dated.effective_from
+        undated = rows.filter(effective_from__isnull=True).order_by('-id').first()
+        if undated:
+            return undated.value, None
+        return (None, None) if rows.exists() else (getattr(self, field), None)
+
     @property
     def has_health_consent(self):
         return self.health_data_consent_at is not None
@@ -91,6 +126,21 @@ class Athlete(models.Model):
     def is_minor(self):
         from django.utils import timezone
         return self.birth_year is not None and timezone.now().year - self.birth_year < 18
+
+class AthleteSetting(models.Model):
+    """One FTP or weight value and the day it took effect. effective_from is null for a value in
+    use before dated records began (an account's starting values): when it was set isn't known."""
+    FIELDS = ('ftp', 'weight_kg')
+    athlete = models.ForeignKey(Athlete, on_delete=models.CASCADE, related_name='settings_history')
+    field = models.CharField(max_length=16, choices=[('ftp', 'FTP'), ('weight_kg', 'Weight')])
+    value = models.FloatField()
+    effective_from = models.DateField(null=True, blank=True)
+    recorded_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ['athlete', 'field', 'effective_from', 'id']
+        indexes = [models.Index(fields=['athlete', 'field', 'effective_from'])]
+
 
 class Activity(models.Model):
     class PowerSource(models.TextChoices):
