@@ -96,3 +96,25 @@ class CoachFtpApprovalTests(FtpFromTestTests):
         CoachAthlete.objects.filter(coach=later).delete()
         self.client.force_login(self.rider_user)
         self.assertIsNone(self.week()['ftp_proposal'])                  # no coach left to answer it
+
+    def test_clearing_the_ftp_asks_the_coach_to_go_back_to_the_strava_or_profile_ftp(self):
+        self.athlete.plan_ftp = 280
+        self.athlete.save()
+        self.coached()
+        week = self.client.post('/api/training-week/generate/', {'start': WEEK.isoformat(), 'ftp': None},
+                                content_type='application/json').json()
+        self.assertEqual((week['ftp'], week['ftp_proposal']['watts']), (280, None))
+        self.client.force_login(self.coach_user)
+        self.decide(True, self.roster_proposal()['id'])
+        self.athlete.refresh_from_db()
+        self.assertIsNone(self.athlete.plan_ftp)
+
+    def test_a_coach_removed_and_added_again_does_not_inherit_the_old_proposal(self):
+        self.coached()
+        self.ride_the_test(304)
+        self.propose()
+        self.link.delete()
+        CoachAthlete.objects.create(coach=self.coach, athlete=self.athlete, status='active')
+        self.client.force_login(self.coach_user)
+        self.assertIsNone(self.roster_proposal())
+

@@ -133,8 +133,7 @@ def coach_roster(request):
                        # Sustained changes in the athlete's daily check-ins (health data: only with their consent).
                        'check_in_flags': check_in_flags(athlete, athlete_today(athlete)) if athlete.has_health_consent else [],
                        # An FTP from a ridden test the athlete sent for approval, beside the FTP the plan uses now.
-                       'ftp_proposal': ({**pending_ftp_proposal(athlete, coach), 'current_ftp': zones_for(athlete).ftp}
-                                        if pending_ftp_proposal(athlete, coach) else None),
+                       'ftp_proposal': _proposal_row(athlete, coach),
                        'totals': {'completed': count('completed'), 'missed': count('missed'), 'planned': count('planned'),
                                   'drafts': count('draft'), 'changed': sum(1 for s in sessions if s['changes'])}})
     return Response({'week_start': start.isoformat(), 'week_end': end.isoformat(), 'athletes': roster})
@@ -179,6 +178,12 @@ def _feel(activity):
         return None
     return {'rpe': activity.rpe, 'comment': activity.rider_comment}
 
+
+
+def _proposal_row(athlete, coach):
+    """The FTP proposal waiting for this coach, beside the FTP the plan uses now; looked up once."""
+    proposal = pending_ftp_proposal(athlete, coach)
+    return {**proposal, 'current_ftp': zones_for(athlete).ftp} if proposal else None
 
 @api_view(['POST'])
 def decide_ftp_proposal(request, athlete_id):

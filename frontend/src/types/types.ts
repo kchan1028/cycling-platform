@@ -327,7 +327,8 @@ export interface WeekSuggestion {key: string; workout_id: number; action: string
 // This week's training load (TSS) and fitness change; null without training data consent.
 export interface WeekLoad {planned: number; done: number; ramp: number | null; steep: boolean; fitness_start: number | null; fitness_end: number | null; projected: boolean}
 // An FTP change sent to the athlete's coach: from a ridden test (with its details) or typed in.
-export interface FtpProposal {id: string; watts: number; source: 'test' | 'entered'; twenty_minute?: number; date?: string;
+// watts null asks to go back to the Strava or profile FTP.
+export interface FtpProposal {id: string; watts: number | null; source: 'test' | 'entered'; twenty_minute?: number; date?: string;
  ride?: string; sent_at: string}
 
 export interface TrainingWeekResponse {load?: WeekLoad | null; week_start: string; week: TrainingWeek | null; scheduled: PlanSession[]; suggestions: WeekSuggestion[]; has_activities: boolean; preferences: Partial<PlanPreferences>; race_date?: string | null; ftp?: number | null; strava_ftp?: number | null; profile_ftp?: number | null; needs_starting_point?: boolean;

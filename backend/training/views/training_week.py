@@ -204,24 +204,29 @@ def set_plan_ftp(request):
 
 
 def pending_ftp_proposal(athlete, coach=None):
-    """The athlete's FTP proposal while a coach it was sent to (or `coach`) still coaches them, else None."""
+    """The athlete's FTP proposal while a coaching link it was sent through (or
+    `coach`'s link) is still active, else None. Links, not accounts: a coach
+    removed and added again has a new link and doesn't inherit the old proposal."""
     proposal = athlete.ftp_proposal
     if not proposal:
         return None
-    active = set(_coach_ids(athlete)) & set(proposal.get('coach_ids') or [])
-    return proposal if (coach.id in active if coach else active) else None
+    links = athlete.coaches.filter(status='active', pk__in=proposal.get('link_ids') or [])
+    if coach:
+        links = links.filter(coach=coach)
+    return proposal if links.exists() else None
 
 
-def _coach_ids(athlete):
-    return list(athlete.coaches.filter(status='active').values_list('coach_id', flat=True))
+def _link_ids(athlete):
+    return list(athlete.coaches.filter(status='active').values_list('pk', flat=True))
 
 
 def send_ftp_to_coach(athlete, watts, test=None):
     """While the athlete has a coach, an FTP change waits for them: it's stored as
-    a proposal (with an id, and the coaches it went to) instead of changing the plan."""
+    a proposal (with an id, and the coaching links it went through) instead of
+    changing the plan. watts None asks to go back to the Strava or profile FTP."""
     athlete.ftp_proposal = {'id': uuid.uuid4().hex, 'watts': watts, 'source': 'test' if test else 'entered',
                             **({k: test[k] for k in ('twenty_minute', 'date', 'ride')} if test else {}),
-                            'sent_at': timezone.now().isoformat(), 'coach_ids': _coach_ids(athlete)}
+                            'sent_at': timezone.now().isoformat(), 'link_ids': _link_ids(athlete)}
     athlete.save(update_fields=['ftp_proposal'])
 
 
@@ -287,8 +292,7 @@ def generate_training_week(request):
             # the confirmed profile FTP). The profile itself is left as it was.
             # With a coach, a new FTP waits for their approval and the week uses the current one.
             if athlete.coaches.filter(status='active').exists():
-                if ftp is not None:
-                    send_ftp_to_coach(athlete, ftp)
+                send_ftp_to_coach(athlete, ftp)   # None: back to the Strava or profile FTP, once approved
             else:
                 athlete.plan_ftp = ftp
                 athlete.save(update_fields=['plan_ftp'])
