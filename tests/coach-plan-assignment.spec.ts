@@ -2,6 +2,7 @@
 // @covers backend/training/views/coach.py
 // @covers backend/training/views/__init__.py
 // @covers backend/training/urls.py
+// @covers backend/training/serializers/**
 import {expect, request, test, type APIRequestContext, type APIResponse} from '@playwright/test';
 import {spawn, spawnSync, type ChildProcess} from 'node:child_process';
 import {createHash} from 'node:crypto';
@@ -329,6 +330,56 @@ test('keeps completed, own, and edited sessions, and replaces an edited one only
  expect(after.find(workout => workout.id === tempo!.id)).toBeUndefined();
  expect(after.find(workout => workout.id === long!.id)?.status).toBe('completed');
  expect(after.find(workout => workout.id === own.body.id)?.name).toBe('Club ride');
+});
+
+test('an athlete cannot hide a published change or claim a coach wrote their own session @smoke', async () => {
+ const coach = await register('coach', 'Coach Kim');
+ const ann = await register('athlete', 'Ann');
+ const annId = await link(coach, ann);
+ const plan = await createPlan(coach, 'Base week');
+ const first = await preview(coach, plan, [annId]);
+ expect(first.status, first.text).toBe(200);
+ const published = await publish(coach, plan, [annId], first.body.preview_token);
+ expect(published.status, published.text).toBe(201);
+
+ const tempo = (await workoutsOf(coach, annId)).find(workout => workout.name === 'Tempo');
+ expect(tempo?.assigned_by).toBeTruthy();
+ const coachId = tempo!.assigned_by;
+ const current = await read(await ann.ctx.get(`/api/workouts/${tempo!.id}/`));
+ expect(current.status, current.text).toBe(200);
+ expect(current.body.assigned_snapshot.duration_minutes).toBe(60);
+
+ const hidden = await send(ann.ctx, 'PATCH', `/api/workouts/${tempo!.id}/`, {
+  duration_minutes: 45,
+  assigned_by: null,
+  assigned_snapshot: {...current.body.assigned_snapshot, duration_minutes: 45},
+ });
+ expect(hidden.status, hidden.text).toBe(200);
+ expect(hidden.body.duration_minutes).toBe(45);
+ expect(hidden.body.assigned_by).toBe(coachId);
+ expect(hidden.body.assigned_snapshot.duration_minutes).toBe(60);
+
+ const claimed = await send(ann.ctx, 'POST', '/api/workouts/', {
+  scheduled_date: '2026-12-16', name: 'My ride', workout_type: 'Endurance',
+  duration_minutes: 60, target_intensity: 0.65, status: 'planned', notes: '',
+  assigned_by: coachId,
+  assigned_snapshot: {
+   date: '2026-12-16', name: 'My ride', duration_minutes: 60, structure: null,
+   workout_type: 'Endurance', target_intensity: 0.65, notes: '',
+  },
+ });
+ expect(claimed.status, claimed.text).toBe(201);
+ expect(claimed.body.assigned_by).toBeNull();
+ expect(claimed.body.assigned_snapshot).toBeNull();
+
+ const roster = await read(await coach.ctx.get(`/api/coach/roster/?start=${MONDAY}`));
+ expect(roster.status, roster.text).toBe(200);
+ const athlete = roster.body.athletes.find((row: {athlete: {id: number}}) => row.athlete.id === annId);
+ const sessions = Object.fromEntries(athlete.sessions.map((session: {id: number}) => [session.id, session]));
+ expect(sessions[tempo!.id].from_coach).toBe(true);
+ expect(sessions[tempo!.id].changes).toEqual(['60 → 45 min']);
+ expect(sessions[claimed.body.id].from_coach).toBe(false);
+ expect(sessions[claimed.body.id].changes).toEqual([]);
 });
 
 test('refuses a publish when the plan, the dates, or the calendars changed after the preview', async () => {
