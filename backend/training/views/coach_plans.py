@@ -7,10 +7,12 @@ from datetime import date, timedelta
 
 from django.db import transaction
 from django.db.models import Q
+from django.utils import timezone
 from rest_framework.decorators import api_view
 from rest_framework.response import Response
 
-from training.models import Athlete, CoachAthlete, Workout, WorkoutTemplateGroup, WorkoutTemplateGroupItem
+from training.models import (Athlete, CoachAthlete, PendingWahooDeletion, Workout, WorkoutTemplateGroup,
+                             WorkoutTemplateGroupItem)
 from training.services import garmin as garmin_service
 from training.services import wahoo as wahoo_service
 from training.views.coach import _coach_or_none, _snapshot, athlete_changes, athlete_labels, plan_workout_fields
@@ -152,7 +154,7 @@ def apply_plan_assignment(request):
     token = request.data.get('preview_token')
     if not isinstance(token, str) or not token:
         return Response({'detail': 'Preview the assignment before publishing it.'}, status=400)
-    results, wahoo_removals, garmin_athletes = {}, [], set()
+    results, wahoo_queued, garmin_athletes = {}, [], set()
     labels = athlete_labels(coach)
     with transaction.atomic():
         # The plan as it is now, locked, so the sessions published are the ones checked below.
@@ -185,8 +187,9 @@ def apply_plan_assignment(request):
             for w in groups['replace'] + edited_replaced:
                 if garmin_service.queue_removal(athlete, w.garmin_workout_id, w.garmin_schedule_id):
                     garmin_athletes.add(athlete.pk)
-                if w.wahoo_plan_id or w.wahoo_workout_id:
-                    wahoo_removals.append((athlete, w.wahoo_plan_id, w.wahoo_workout_id))
+                queued = wahoo_service.queue_removal(athlete, w.wahoo_plan_id, w.wahoo_workout_id)
+                if queued:
+                    wahoo_queued.append(queued)
                 w.delete()
             for f in fields:
                 workout = Workout(athlete=athlete, is_draft=False, assigned_by=coach, **f)
@@ -197,12 +200,19 @@ def apply_plan_assignment(request):
                                    'replaced': len(groups['replace']) + len(edited_replaced),
                                    'kept_edited': len(groups['keep_edited']) - len(edited_replaced),
                                    'kept_completed': len(groups['keep_completed'])}
-    # Device copies go after the commit, best effort; Garmin keeps any failure
-    # queued and retries it each time the athlete opens the dashboard.
+    # Device copies go after the commit; Garmin and Wahoo keep any failure
+    # queued and retry it each time the athlete's dashboard checks the device.
     for athlete in Athlete.objects.filter(pk__in=garmin_athletes):
         garmin_service.flush_removals(athlete)
-    wahoo_failed = sum(wahoo_service.remove_workout(*args) == 'failed' for args in wahoo_removals)
+    # One time budget for the whole publish, so many athletes can't hold the response;
+    # whatever is left is retried on each athlete's next status check.
+    deadline = timezone.now() + timedelta(seconds=wahoo_service.DRAIN_BUDGET_SECONDS)
+    for athlete in Athlete.objects.filter(pk__in={queued.athlete_id for queued in wahoo_queued}):
+        if timezone.now() >= deadline:
+            break
+        wahoo_service.flush_removals(athlete, deadline=deadline)
+    wahoo_failed = PendingWahooDeletion.objects.filter(pk__in=[queued.pk for queued in wahoo_queued]).count()
     return Response({'plan': {'key': group.key, 'name': group.name}, 'start': start.isoformat(), 'end': end.isoformat(),
                      'athletes': [results[a.id] for a in athletes],
-                     # Copies Wahoo couldn't remove; the coach is told to delete them on the device.
+                     # Copies Wahoo couldn't remove yet; they stay queued and are retried.
                      'wahoo_removals_failed': wahoo_failed}, status=201)
