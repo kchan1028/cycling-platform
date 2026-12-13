@@ -51,8 +51,15 @@ class SessionFeelTests(TestCase):
         self.client.force_login(coach_user)
         session = lambda: self.client.get('/api/coach/roster/').json()['athletes'][0]['sessions'][0]
         self.assertEqual(session()['feel'], {'rpe': 9, 'comment': 'Cooked'})
+        gym = Activity.objects.create(athlete=self.rider, name='Gym', sport_type='WeightTraining', duration_seconds=2700,
+                                      started_at=timezone.now() - timedelta(hours=1), rpe=6)   # rated, not planned
+        athlete_row = lambda: self.client.get('/api/coach/roster/').json()['athletes'][0]
+        self.assertEqual(athlete_row()['other_rated'], [{'id': gym.id, 'date': athlete_today(self.rider).isoformat(), 'name': 'Gym',
+                                                         'sport_type': 'WeightTraining', 'ride_id': None,
+                                                         'feel': {'rpe': 6, 'comment': ''}}])
         Athlete.objects.filter(pk=self.rider.pk).update(health_data_consent_at=None)
         self.assertIsNone(session()['feel'])
+        self.assertEqual(athlete_row()['other_rated'], [])
 
 
 class RpeLoadTests(TestCase):
@@ -64,6 +71,7 @@ class RpeLoadTests(TestCase):
         self.assertEqual(ride_load(3600, None, None, None, 50, None), (50, True))            # saved estimate without RPE
         self.assertEqual(ride_load(3600, 200, None, None, 84, None, rpe=9), (84, False))      # power comes first
         self.assertAlmostEqual(ride_load(3600, None, None, 150, 50, 150, rpe=3)[0], 100.0)          # then heart rate
+        self.assertEqual(ride_load(3600, None, None, 150, 50, None, rpe=3), (50, True))  # heart rate but no zones: keep the saved load
 
     def test_a_rated_strength_session_counts_at_its_rpe(self):
         athlete = Athlete.objects.create(user=get_user_model().objects.create_user('lifter'), name='Lifter')

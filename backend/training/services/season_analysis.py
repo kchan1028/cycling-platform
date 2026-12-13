@@ -113,10 +113,11 @@ def rpe_load(minutes, rpe):
 
 
 def ride_load(seconds, power, normalized, heart_rate, saved, hr_threshold, rpe=None):
-    """(load, estimated): from power, else heart rate, else the rider's RPE, else the saved load."""
+    """(load, estimated): from power, else heart rate, else (with neither recorded) the rider's RPE,
+    else the saved load."""
     if not positive(power) and not positive(normalized) and positive(heart_rate) and hr_threshold:
         return seconds / 3600 * min(heart_rate / hr_threshold, 1.5) ** 2 * 100, True
-    if not positive(power) and not positive(normalized) and positive(rpe) and positive(seconds):
+    if not positive(power) and not positive(normalized) and not positive(heart_rate) and positive(rpe) and positive(seconds):
         return rpe_load(seconds / 60, rpe), True
     return (saved if positive(saved) else 0), not (positive(power) or positive(normalized))
 
