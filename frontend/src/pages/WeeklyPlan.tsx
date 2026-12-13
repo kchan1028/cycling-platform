@@ -246,7 +246,7 @@ export default function WeeklyPlan() {
     <div className="wk-toolbar">
      <button type="button" className="outline" aria-label="Previous week" disabled={busy} onClick={() => go(-1)}><ChevronLeft size={16}/></button>
      <button type="button" className="outline" aria-label="Next week" disabled={busy} onClick={() => go(1)}><ChevronRight size={16}/></button>
-     {data.has_activities && (
+     {(data.has_activities || data.needs_starting_point) && (
       <button type="button" className={week ? 'outline' : undefined} disabled={busy || asking || loading} aria-expanded={asking} onClick={() => setAsking(true)}>
        <RefreshCw size={16} className={busy ? 'spin' : undefined}/> {week ? 'Rebuild' : 'Generate this week'}
       </button>
@@ -271,7 +271,7 @@ export default function WeeklyPlan() {
    {!week && !data.has_activities && (
     <section className="wk-box" style={{marginTop:'24px'}}>
      <h2>No training data yet</h2>
-     <p>The plan is built from your recent rides. Connect Strava from Activities (or run the weekly-training-plan skill) and come back.</p>
+     <p>The plan is built from your recent rides. Connect Strava from Activities, or choose Generate this week and tell us how you ride now.</p>
     </section>
    )}
    {week && (

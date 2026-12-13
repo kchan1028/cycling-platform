@@ -5,6 +5,7 @@
 // @covers frontend/src/routes/AppRoutes.tsx
 // @covers frontend/src/components/RideHighlights.tsx
 // @covers frontend/src/components/RideTimeInZones.tsx
+// @covers backend/training/views/coach_rides.py
 import {expect, test, type Page, type Route} from '@playwright/test';
 import {spawn, type ChildProcess} from 'node:child_process';
 import net from 'node:net';
@@ -128,12 +129,38 @@ test('a coach opens an athlete’s ride from the feedback list, read-only @smoke
  await expect(page.getByText('No sensor samples were recorded for the timeline.')).toBeVisible();
  await expect(page.getByRole('region', {name: 'Coach feedback'}).getByText('Keep the cadence up.')).toBeVisible();
  await expect(page.getByText('Load route and timeline from a FIT file')).toHaveCount(0);
+ // The athlete's GPS track isn't shared with the coach, so there is no map panel.
+ await expect(page.getByRole('heading', {name: 'Route map'})).toHaveCount(0);
  await expect(page.getByText('No planned workout is linked to this ride.')).toBeVisible();
  expect(calls).toContain('POST /api/coach/athletes/11/rides/21/timeline/');
  expect(calls.filter(call => call.includes('/api/activities/21'))).toEqual([]);
 
  await page.getByRole('link', {name: 'Athlete calendar'}).click();
  await expect(page).toHaveURL(/\/coaching\/11$/);
+});
+
+test('a coach’s ride page hides a GPS route that the timeline includes @smoke', async ({page}) => {
+ const route = [[[37.87, -122.27], [37.871, -122.271], [37.872, -122.272]]];
+ const calls = await installCoach(page, {21: rideDetail(21, 'Tempo')}, true, {
+  21: {
+   elapsed_seconds: 60, bucket_seconds: 1,
+   series: {power: [{average: 200, low: 180, high: 220}]},
+   intervals: [], interval_note: null, workout_name: null, best_efforts: {},
+   route,
+  },
+ });
+ await page.goto(baseURL + '/coaching/11/rides/21');
+ await expect(page.getByRole('heading', {name: 'Tempo', level: 1})).toBeVisible();
+ await expect(page.getByRole('slider', {name: 'Elapsed time'})).toHaveAttribute('max', '60');
+ await expect(page.getByRole('heading', {name: 'Route map'})).toHaveCount(0);
+ await expect(page.getByRole('region', {name: 'Interactive ride route'})).toHaveCount(0);
+ await expect(page.getByRole('button', {name: 'Street map'})).toHaveCount(0);
+ await expect(page.getByRole('button', {name: 'Fit route'})).toHaveCount(0);
+ await expect(page.getByText('No GPS route is available for this recording.')).toHaveCount(0);
+ await expect(page.locator('body')).not.toContainText('-122.27');
+ await expect(page.locator('body')).not.toContainText('37.872');
+ expect(calls).toContain('POST /api/coach/athletes/11/rides/21/timeline/');
+ expect(calls.filter(call => call.includes('/api/activities/21'))).toEqual([]);
 });
 
 test('the roster links a completed session to its ride and back to the roster', async ({page}) => {
@@ -200,6 +227,43 @@ test('points a coach at the athlete profile when power was recorded without zone
  await expect(page.getByRole('heading', {name: 'Ride timeline'})).toBeFocused();
  await expect(elapsed).toHaveAttribute('min', '0');
  await expect(elapsed).toHaveAttribute('max', '3600');
+});
+
+test('shows the athlete’s ride highlights from the coach ride when the timeline omits them @smoke', async ({page}) => {
+ const highlight = {metric: 'power', seconds: 5, value: 500, previous_value: 450, kind: 'best',
+  scope: 'all_time', start_seconds: null};
+ const samples = {elapsed_seconds: 1200, bucket_seconds: 60, series: {power: [{average: 200, low: 100, high: 500}]},
+  intervals: [], best_efforts: {}, workout_name: null};
+ const calls = await installCoach(page, {
+  23: rideDetail(23, 'Sprint', {highlights: [highlight]}),
+  24: rideDetail(24, 'Empty curve', {highlights: [highlight]}),
+ }, true, {24: {...samples, highlights: []}});
+ let release = () => {};
+ const gate = new Promise<void>(resolve => { release = resolve; });
+ await page.route('http://localhost:8000/api/coach/athletes/11/rides/23/timeline/', async route => {
+  await gate;
+  await json(route, 200, {...samples, highlights: [{...highlight, start_seconds: 40}]});
+ });
+
+ await page.goto(baseURL + '/coaching/11/rides/23');
+ const highlights = page.getByRole('region', {name: 'Ride highlights'});
+ await expect(highlights.getByText('New all-time best')).toBeVisible();
+ await expect(highlights.getByText('5 s power')).toBeVisible();
+ await expect(highlights.getByText('+50 W vs. 450 W')).toBeVisible();
+ await expect(highlights.getByRole('button', {name: /show.*effort on timeline/i})).toHaveCount(0);
+ expect(calls).toContain('GET /api/coach/athletes/11/rides/23/');
+ expect(calls.filter(call => call.includes('/api/activities/23'))).toEqual([]);
+
+ release();
+ const elapsed = page.getByRole('slider', {name: 'Elapsed time'});
+ await highlights.getByRole('button', {name: 'Show 5 s power effort on timeline'}).click();
+ await expect(page.getByRole('heading', {name: 'Ride timeline'})).toBeFocused();
+ await expect(elapsed).toHaveAttribute('min', '40');
+ await expect(elapsed).toHaveAttribute('max', '45');
+
+ await page.goto(baseURL + '/coaching/11/rides/24');
+ await expect(page.getByRole('heading', {name: 'Best efforts'})).toBeVisible();
+ await expect(page.getByRole('region', {name: 'Ride highlights'})).toHaveCount(0);
 });
 
 test('the feedback list offers no ride page when the athlete hasn’t consented', async ({page}) => {
