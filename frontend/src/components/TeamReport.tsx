@@ -16,19 +16,20 @@ function compliance({completed, planned}: TeamRow['compliance']) {
 // their goal race and, with their consent, training load and power.
 export default function TeamReport({reloadKey}: {reloadKey: string}) {
  const [weeks, setWeeks] = useState(4);
- const [rows, setRows] = useState<TeamRow[] | null>(null);
+ // Each answer keeps the window it was for, so one window's rows never show under another's label.
+ const [report, setReport] = useState<{weeks: number; rows: TeamRow[]} | null>(null);
  const [error, setError] = useState('');
 
  useEffect(() => {
   let current = true;
   setError('');
-  setRows(null);   // never show another window's numbers under this window's label
   getTeamReport(weeks)
-   .then(data => { if (current) setRows(data.athletes); })
-   .catch(err => { if (current) { setRows(null); setError(err.message); } });
+   .then(data => { if (current) setReport({weeks, rows: data.athletes}); })
+   .catch(err => { if (current) { setReport(null); setError(err.message); } });
   return () => { current = false; };
  }, [weeks, reloadKey]);
 
+ const rows = report?.weeks === weeks ? report.rows : null;
  return (
   <section aria-labelledby="team-report-title" style={{background:'#121823', border:'1px solid #202837', borderRadius:'17px', padding:'25px'}}>
    <div style={{display:'flex', justifyContent:'space-between', alignItems:'center', gap:'12px', flexWrap:'wrap', marginBottom:'12px'}}>

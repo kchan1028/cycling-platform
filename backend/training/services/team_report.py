@@ -6,7 +6,7 @@ health-data consent, as for their ride pages and training analysis.
 """
 from datetime import datetime, time, timedelta
 
-from django.db.models import Q
+from django.db.models import Count, Q
 from django.utils import timezone
 
 from training.models import CoachAthlete
@@ -24,7 +24,8 @@ def _compliance(athlete, start, today):
     done = Q(completed_activity__isnull=False) | Q(status='completed')
     sessions = athlete.workouts.filter(scheduled_date__gte=start, scheduled_date__lte=today, is_draft=False) \
         .exclude(workout_type__iexact='Rest').filter(Q(scheduled_date__lt=today) | done)
-    return {'completed': sessions.filter(done).count(), 'planned': sessions.count()}
+    # One query, so the two counts always describe the same sessions.
+    return sessions.aggregate(completed=Count('id', filter=done), planned=Count('id'))
 
 
 def _best_20min(athlete, now):
