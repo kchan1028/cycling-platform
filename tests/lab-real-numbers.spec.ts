@@ -1,5 +1,6 @@
 // @covers frontend/src/pages/Performance.tsx
 // @covers frontend/src/pages/Lab.tsx
+// @covers frontend/src/utils/performanceFindings.ts
 // @covers frontend/src/components/MissingData.tsx
 // @covers frontend/src/components/DurabilityTable.tsx
 // @covers frontend/src/types/types.ts
@@ -168,6 +169,9 @@ test('shows saved efforts on Performance and Lab instead of estimated watts @smo
  await expect(form.locator('small')).toHaveText('Fitness 42 · Fatigue 55');
  await expect(page.locator('article.card').filter({hasText: 'FTP / Threshold'}).locator('strong')).toHaveText('280 W');
  await expect(page.locator('article.card').filter({hasText: 'Power-to-Weight'}).locator('strong')).toHaveText('3.89 W/kg');
+ await expect(page.getByRole('heading', {name: 'Your threshold power is 3.89 W/kg'})).toBeVisible();
+ await expect(page.getByText('Cat 3 / Competitive Benchmark')).toHaveCount(0);
+ await expect(page.getByText('3.0 - 3.8 W/kg')).toHaveCount(0);
 
  await expect(page.getByTestId('power-curve-source')).toHaveText(
   '2 of 5 rides in the last 90 days have saved power efforts. FIT uploads save efforts on import. Analyze Strava rides in Performance Trends.',
@@ -244,12 +248,22 @@ test('shows saved efforts on Performance and Lab instead of estimated watts @smo
  await expect(load.getByText('4', {exact: true})).toBeVisible();
  await expect(load).toContainText('Fitness (CTL) is your 42-day load, fatigue (ATL) your 7-day load, and form (TSB) the difference.');
  const powerHr = labCard(page, 'Power/HR relationship');
+ await expect(powerHr.getByRole('heading')).toHaveText('Your average efficiency factor is 1.43');
  await expect(powerHr.getByText('Efficiency Factor (EF), 4 rides:')).toBeVisible();
  await expect(powerHr.getByText('1.43', {exact: true})).toBeVisible();
+ await expect(powerHr.getByRole('link', {name: 'Compare with your earlier rides in Performance Trends'})).toHaveAttribute('href', '/performance/trends');
  await expect(labCard(page, 'Recovery/readiness')).toContainText('Log resting heart rate, HRV and sleep on Today');
+ await expect(labCard(page, 'Recovery/readiness').getByRole('link', {name: 'Log resting heart rate, HRV and sleep on Today'})).toHaveAttribute('href', '/today');
+ await expect(labCard(page, 'Repeatability').getByRole('heading')).toHaveText('Repeated hard efforts haven’t been measured');
+ await expect(labCard(page, 'Race demands').getByRole('heading')).toHaveText('Race power demands haven’t been measured');
+ await expect(labCard(page, 'Interval execution').getByRole('heading')).toHaveText('Compare intervals on the matched ride');
+ await expect(labCard(page, 'Fueling').getByRole('heading')).toHaveText('No fueling records to compare');
  await expect(labCard(page, 'Fueling')).toContainText('Not calculated yet. Fuelling isn\'t logged, so there\'s nothing to compare performance against.');
+ await expect(labCard(page, 'Heat/altitude').getByRole('heading')).toHaveText('No heat or altitude comparison yet');
  await expect(labCard(page, 'Heat/altitude')).toContainText('Not calculated yet. It needs ride temperature and altitude compared with power at the same heart rate.');
+ await expect(labCard(page, 'Aerodynamics').getByRole('heading')).toHaveText('No aerodynamic estimate yet');
  await expect(labCard(page, 'Aerodynamics')).toContainText('Not calculated yet. Estimating CdA needs steady efforts on flat roads with speed, power and wind.');
+ await expect(labCard(page, 'Body composition').getByRole('heading')).toHaveText('Your threshold power is 3.89 W/kg');
  await expect(labCard(page, 'Body composition')).toContainText('3.89 W/kg');
  await expect(labCard(page, 'Body composition')).toContainText('280 W FTP at 72 kg, from your profile.');
 });
@@ -275,6 +289,11 @@ test('names the missing ride data instead of filling in numbers @smoke', async (
  await expect(page.locator('section').filter({hasText: 'Personal Bests'})).toHaveCount(0);
  await expect(page.getByText('1.43')).toHaveCount(0);
  await expect(page.getByText('88.4 RPM')).toHaveCount(0);
+ await expect(page.getByRole('heading', {name: 'No cadence recorded yet'})).toBeVisible();
+ await expect(page.getByRole('heading', {name: 'No rides with power and heart rate'})).toBeVisible();
+ await expect(page.getByRole('heading', {name: 'Power-to-weight needs FTP and weight'})).toBeVisible();
+ await expect(page.getByRole('heading', {name: 'No training load in the current model'})).toBeVisible();
+ await expect(page.getByRole('heading', {name: 'No saved power effort after 1,000 kJ yet'})).toBeVisible();
  const powerToWeight = page.locator('article.card').filter({hasText: 'Power-to-Weight'});
  await expect(powerToWeight.locator('strong')).toHaveText('—');
  await expect(powerToWeight.locator('small')).toHaveText('Add your weight in Profile');
@@ -287,7 +306,13 @@ test('names the missing ride data instead of filling in numbers @smoke', async (
  await expect(labCard(page, 'Power-duration curve')).toContainText(
   'No power best efforts saved in the last 90 days. Upload a FIT file or analyze Strava rides in Performance Trends.',
  );
+ await expect(labCard(page, 'Power-duration curve').getByRole('heading')).toHaveText('No power efforts saved yet');
+ await expect(labCard(page, 'Durability').getByRole('heading')).toHaveText('No saved power effort after 1,000 kJ yet');
+ await expect(labCard(page, 'Training load').getByRole('heading')).toHaveText('No training load in the current model');
+ await expect(labCard(page, 'Power/HR relationship').getByRole('heading')).toHaveText('No rides with power and heart rate');
  await expect(labCard(page, 'Power/HR relationship')).toContainText('Needs rides with both normalized power and heart rate: ride with a power meter and a heart-rate strap');
+ await expect(labCard(page, 'Recovery/readiness').getByRole('heading')).toHaveText('Estimated form is 0');
+ await expect(labCard(page, 'Body composition').getByRole('heading')).toHaveText('Power-to-weight needs FTP and weight');
  await expect(labCard(page, 'Body composition')).toContainText('Add your weight in Profile to see power-to-weight.');
  await expect(labCard(page, 'Training load').getByText('0', {exact: true})).toHaveCount(3);
  await expect(page.getByText('912W')).toHaveCount(0);
@@ -299,6 +324,12 @@ test('asks the rider to reload when performance data does not load', async ({pag
  await page.goto(baseURL + '/lab');
  await expect(page.getByRole('heading', {name: 'Performance Lab'})).toBeVisible();
  const reload = 'Your performance data didn\'t load. Reload the page to try again.';
+ await expect(labCard(page, 'Power-duration curve').getByRole('heading')).toHaveText('Power-duration curve');
+ await expect(labCard(page, 'Training load').getByRole('heading')).toHaveText('Training load');
+ await expect(labCard(page, 'Durability').getByRole('heading')).toHaveText('Durability');
+ await expect(labCard(page, 'Power/HR relationship').getByRole('heading')).toHaveText('Power/HR relationship');
+ await expect(labCard(page, 'Recovery/readiness').getByRole('heading')).toHaveText('Recovery/readiness');
+ await expect(labCard(page, 'Body composition').getByRole('heading')).toHaveText('Body composition');
  await expect(labCard(page, 'Power-duration curve')).toContainText(reload);
  await expect(labCard(page, 'Training load')).toContainText(reload);
  await expect(labCard(page, 'Power/HR relationship')).toContainText(reload);
@@ -358,6 +389,7 @@ test('hides zones and power-to-weight until the rider confirms FTP @smoke', asyn
  await expect(labCard(page, 'Power-duration curve').getByText('W/kg')).toHaveCount(0);
  await expect(labCard(page, 'Training load').getByText('-8', {exact: true})).toBeVisible();
  await expect(labCard(page, 'Recovery/readiness').getByText('-8', {exact: true})).toBeVisible();
+ await expect(labCard(page, 'Recovery/readiness').getByRole('heading')).toHaveText('Estimated form is -8');
 });
 
 test('shows durability only for efforts that continued after the work', async ({page}) => {
@@ -391,6 +423,7 @@ test('shows durability only for efforts that continued after the work', async ({
  await expect(table.getByRole('columnheader', {name: '1h'})).toBeVisible();
  await expect(table.getByRole('row', {name: /1,000 kJ/}).getByRole('cell')).toHaveText(['0 W0%', '—']);
  await expect(table.getByRole('row', {name: /3,000 kJ/}).getByRole('cell')).toHaveText(['—', '198 W']);
+ await expect(page.getByRole('heading', {name: '198 W for 1h after 3,000 kJ'})).toBeVisible();
  const sources = page.getByRole('group').filter({hasText: 'Rides behind these efforts'}).first();
  await page.getByText('Rides behind these efforts').first().click();
  await expect(sources.getByText('1h after 3,000 kJ: All day · 2026-10-02')).toBeVisible();
@@ -399,8 +432,57 @@ test('shows durability only for efforts that continued after the work', async ({
 
  await page.goto(baseURL + '/lab');
  const labTable = labCard(page, 'Durability').getByRole('table');
+ await expect(labCard(page, 'Durability').getByRole('heading')).toHaveText('198 W for 1h after 3,000 kJ');
  await expect(labTable.getByRole('row', {name: /3,000 kJ/}).getByRole('cell')).toHaveText(['—', '198 W']);
  await expect(labTable.getByRole('cell', {name: '198 W'})).not.toContainText('%');
+});
+
+test('leads with a level load, the first power best, and the longest deep effort @smoke', async ({page}) => {
+ const level = {
+  ...filledPerformance,
+  power_curve: [
+   {duration: '1m', seconds: 60, label: 'Anaerobic', watts: 640, w_kg: 8.9, ride: 'Hill repeats', date: '2026-11-02'},
+  ],
+  training_load: {ctl: 48, atl: 48, tsb: 0},
+  durability: {rides_analysed: 2, levels: [
+   {kj: 1000, efforts: [
+    {duration: '20m', seconds: 1200, watts: 280, fresh_watts: 305, retention_pct: 92, ride: 'Long race', date: '2026-11-08'},
+   ]},
+   {kj: 2000, efforts: [
+    {duration: '5m', seconds: 300, watts: 300, fresh_watts: null, retention_pct: 90, ride: 'Gran fondo', date: '2026-11-01'},
+    {duration: '1h', seconds: 3600, watts: 210, fresh_watts: 248, retention_pct: 85, ride: 'All day', date: '2026-10-02'},
+   ]},
+  ]},
+ };
+ await stubApi(page, level);
+ await page.goto(baseURL + '/performance');
+ await expect(page.getByRole('heading', {name: 'Your 1m best is 640 W'})).toBeVisible();
+ await expect(page.getByRole('heading', {name: 'Your 20m best is 305 W'})).toHaveCount(0);
+ await expect(page.getByRole('heading', {name: 'Estimated fitness and fatigue are level'})).toBeVisible();
+ await expect(page.getByRole('heading', {name: '85% of your 1h best after 2,000 kJ'})).toBeVisible();
+
+ await page.goto(baseURL + '/lab');
+ await expect(labCard(page, 'Power-duration curve').getByRole('heading')).toHaveText('Your 1m best is 640 W');
+ await expect(labCard(page, 'Training load').getByRole('heading')).toHaveText('Estimated fitness and fatigue are level');
+ await expect(labCard(page, 'Recovery/readiness').getByRole('heading')).toHaveText('Estimated form is 0');
+ await expect(labCard(page, 'Durability').getByRole('heading')).toHaveText('85% of your 1h best after 2,000 kJ');
+ const search = page.getByPlaceholder('Search questions or metrics...');
+ await search.fill('your 1m best');
+ await expect(page.getByRole('article')).toHaveCount(1);
+ await expect(labCard(page, 'Power-duration curve')).toBeVisible();
+ await search.fill('no such finding');
+ await expect(page.getByRole('article')).toHaveCount(0);
+
+ const fresher = {
+  ...filledPerformance,
+  training_load: {ctl: 60, atl: 40, tsb: 20},
+ };
+ await stubApi(page, fresher);
+ await page.goto(baseURL + '/performance');
+ await expect(page.getByRole('heading', {name: 'Estimated fitness is above fatigue'})).toBeVisible();
+ await page.goto(baseURL + '/lab');
+ await expect(labCard(page, 'Training load').getByRole('heading')).toHaveText('Estimated fitness is above fatigue');
+ await expect(labCard(page, 'Recovery/readiness').getByRole('heading')).toHaveText('Estimated form is +20');
 });
 
 test('keeps a five-point lab power curve inside a phone viewport', async ({page}) => {
