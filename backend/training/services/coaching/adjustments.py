@@ -113,7 +113,8 @@ def _unwell(week, today):
 
 
 def _pause(spell, upcoming):
-    reason = f"You marked yourself {spell['status']} on {spell['last'].isoformat()}. Hard sessions wait until you're well."
+    reason = (f"You marked yourself {spell['status']} on {spell['last'].isoformat()}. Hard sessions wait until you're well. "
+              "Workouts you scheduled yourself in Calendar aren't changed here, so ease or skip hard ones there.")
     return [{
         'key': f'unwell:{w.id}:{w.id}:{w.scheduled_date.isoformat()}:{_type(w)}:recovery',
         'workout_id': w.id, 'action': 'replace', 'value': 'recovery', 'title': _label(w),

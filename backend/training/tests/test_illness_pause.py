@@ -7,8 +7,10 @@ from django.test import TestCase
 from django.utils import timezone
 
 from training.models import Athlete, DailyCheckIn
+from training.services.challenges import athlete_today
 from training.services.check_in_flags import illness
 from training.services.coaching import planner
+from training.services.coaching.persist import athlete_state
 from training.services.coaching.state import build_state
 from training.tests.test_weekly_plan import STALE, WEEK, steady
 
@@ -64,3 +66,17 @@ class IllnessPlanTests(TestCase):
 
     def test_without_a_spell_the_plan_is_unchanged(self):
         self.assertNotEqual(self.objective(None)[0], 'recovery')
+
+
+class IllnessWeekScopeTests(TestCase):
+    def test_a_spell_shapes_only_the_weeks_around_it(self):
+        user = get_user_model().objects.create_user('scope-rider')
+        athlete = Athlete.objects.create(user=user, name='Rider', health_data_consent_at=timezone.now())
+        today = athlete_today(athlete)
+        DailyCheckIn.objects.create(athlete=athlete, date=today, status='sick')
+        this_week = today - timedelta(days=today.weekday())
+        self.assertEqual(athlete_state(athlete, this_week).facts['illness']['status'], 'sick')
+        self.assertIsNotNone(athlete_state(athlete, this_week + timedelta(weeks=2)).facts['illness'])   # graded return
+        self.assertIsNone(athlete_state(athlete, this_week + timedelta(weeks=4)).facts['illness'])
+        self.assertIsNone(athlete_state(athlete, this_week - timedelta(weeks=1)).facts['illness'])
+
