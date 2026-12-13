@@ -559,7 +559,7 @@ def build_plan(state, prefs=None, fixed=None, fixed_hard=None, fixed_titles=None
     roles = _ease_around(roles, fixed_hard, OBJECTIVES[objective][1], hard_count)
     # The rider shaped the week: a limit that actually cut it, or a chosen long-ride day.
     shaped = hours_bind or prefs.get('long_day') is not None
-    allocation = allocate(roles, target, state, objective, ctx, shaped)
+    allocation = allocate(roles, target, state, objective, ctx)
     if shaped:
         # Only for a week the rider shaped; automatic weeks keep their sessions.
         roles, allocation = small_week_keeps_long_ride(roles, allocation, target, state, objective, ctx)
@@ -574,7 +574,7 @@ def build_plan(state, prefs=None, fixed=None, fixed_hard=None, fixed_titles=None
     if cap is not None:
         budget = min(budget, max(0, cap - sum(fixed.values())))
     roles, allocation, planned_total = fit_budget(roles, allocation, budget, cap is not None or returning, target, state,
-                                                  objective, ctx, shaped)
+                                                  objective, ctx)
     days = {d: state.as_of + timedelta(days=d) for d in range(7)}
     # A day the rider already rides themselves gets no generated session at all
     # (not even a rest day next to their own workout).
