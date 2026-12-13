@@ -3,7 +3,7 @@ templates, and assign those plans onto an athlete's calendar."""
 import unicodedata
 import uuid
 from collections import Counter
-from datetime import date, timedelta
+from datetime import date, datetime, time, timedelta
 
 from django.db import transaction
 from django.db.models import CharField, Q
@@ -30,6 +30,7 @@ RIDE_PAGE_SPORTS = RIDE_SPORTS
 from training.services.workout_structure import normalize_plan_item, structure_of
 from training.services.challenges import athlete_today
 from training.services.check_in_flags import check_in_flags
+from training.services.season_analysis import rider_zone
 
 COACH_INVITES_PER_HOUR = 30
 RECENT_RIDES = 20
@@ -118,10 +119,13 @@ def coach_roster(request):
                              'from_coach': w.assigned_by_id == coach.id, 'changes': changes,
                              # A ride page needs the athlete's consent, so no link without it.
                              'ride_id': w.completed_activity_id if athlete.has_health_consent and w.completed_activity
-                             and w.completed_activity.sport_type in RIDE_PAGE_SPORTS else None})
+                             and w.completed_activity.sport_type in RIDE_PAGE_SPORTS else None,
+                             # How the athlete said it felt, with their consent, as for the ride page.
+                             'feel': _feel(w.completed_activity) if athlete.has_health_consent else None})
         count = lambda status: sum(1 for s in sessions if s['status'] == status)
         roster.append({'athlete': {'id': athlete.id, 'name': athlete.name, 'label': labels.get(athlete.id, athlete.name)},
                        'sessions': sessions,
+                       'other_rated': _other_rated(athlete, start, end) if athlete.has_health_consent else [],
                        # Sustained changes in the athlete's daily check-ins (health data: only with their consent).
                        'check_in_flags': check_in_flags(athlete, athlete_today(athlete)) if athlete.has_health_consent else [],
                        'totals': {'completed': count('completed'), 'missed': count('missed'), 'planned': count('planned'),
@@ -148,6 +152,25 @@ def coach_team(request):
     if not TEAM_WEEKS[0] <= weeks <= TEAM_WEEKS[1]:
         return Response({'detail': f'weeks must be a whole number from {TEAM_WEEKS[0]} to {TEAM_WEEKS[1]}.'}, status=400)
     return Response({'weeks': weeks, 'athletes': team_report(coach, weeks, athlete_labels(coach))})
+
+
+
+def _other_rated(athlete, start, end):
+    """Sessions this week the athlete rated that aren't linked to a planned one,
+    so a rating on an unplanned ride or gym session still reaches the coach."""
+    zone = rider_zone(athlete)
+    # Linked to any planned session, in this week or another, it shows there instead.
+    rated = athlete.activities.filter(
+        started_at__gte=datetime.combine(start, time.min, zone), started_at__lt=datetime.combine(end + timedelta(days=1), time.min, zone),
+        planned_workouts__isnull=True,
+    ).filter(Q(rpe__isnull=False) | ~Q(rider_comment='')).order_by('started_at', 'id')
+    return [{'id': a.id, 'date': a.started_at.astimezone(zone).date().isoformat(), 'name': a.name, 'sport_type': a.sport_type,
+             'ride_id': a.id if a.sport_type in RIDE_PAGE_SPORTS else None, 'feel': _feel(a)} for a in rated]
+
+def _feel(activity):
+    if not activity or (activity.rpe is None and not activity.rider_comment):
+        return None
+    return {'rpe': activity.rpe, 'comment': activity.rider_comment}
 
 def plan_workout_fields(group, week_start):
     """The workouts a plan places from week_start, as model field values."""

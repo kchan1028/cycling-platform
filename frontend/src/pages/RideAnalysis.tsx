@@ -13,6 +13,7 @@ import RideBestEfforts from '../components/RideBestEfforts';
 import RideComparisonPanel from '../components/RideComparison';
 import RideHighlights from '../components/RideHighlights';
 import RideTimeInZones from '../components/RideTimeInZones';
+import SessionFeel from '../components/SessionFeel';
 import '../components/rideDetails.css';
 import './rideAnalysis.css';
 import AnalysisLineChart from '../components/AnalysisLineChart';
@@ -195,6 +196,8 @@ function RideAnalysisPage({rideId, athleteId, back}: {rideId: string; athleteId?
     ) : <p>{recording.data.interval_note ?? (coachView ? 'No planned workout is linked to this ride.' :
      'Link a planned workout from the ride details to compare its intervals.')}</p>}
    </section>}
+
+   <SessionFeel rideId={rideId} rpe={ride.rpe} comment={ride.rider_comment} coachView={coachView}/>
 
    {!!ride.coach_feedback?.length && <section className="ride-analysis-panel" aria-labelledby="ride-page-feedback">
     <h2 id="ride-page-feedback">Coach feedback</h2>

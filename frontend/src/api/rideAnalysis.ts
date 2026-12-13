@@ -65,3 +65,12 @@ export function getRideTimeline(rideId: string, source: 'strava' | File, signal:
  return apiFetch(`${rideUrl(rideId, athleteId)}timeline/`, {method: 'POST', body, signal})
   .then(response => response.json());
 }
+
+// The rider's own rating of a session; both empty clears it.
+export function saveSessionFeel(rideId: string, rpe: number | null, comment: string): Promise<{rpe: number | null; rider_comment: string}> {
+ return apiFetch(`${API_BASE}/activities/${rideId}/feel/`, {
+  method: 'PUT',
+  headers: {'Content-Type': 'application/json'},
+  body: JSON.stringify({rpe, comment}),
+ }).then(response => response.json());
+}

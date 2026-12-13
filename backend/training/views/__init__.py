@@ -20,6 +20,7 @@ from training.serializers import (
     AthleteSerializer,
     DailyStateSerializer,
     RideWorkoutMatchInput,
+    SessionFeelInput,
     WorkoutSerializer,
 )
 from training.serializers.events import EventSerializer
@@ -224,6 +225,22 @@ class ActivityViewSet(ReadOnlyModelViewSet):
                     raise NotFound('This ride has been removed.')
                 efforts = cached
         return Response(_effort_result(efforts))
+
+    @action(detail=True, methods=['put'], url_path='feel')
+    def feel(self, request, pk=None):
+        """The rider records how hard the session felt (RPE 1-10) and a comment for the coach."""
+        ride = self.get_object()
+        if not isinstance(request.data, dict):
+            return Response({'detail': 'Send RPE and comment as an object.'}, status=400)
+        unknown = sorted(set(request.data) - set(SessionFeelInput().fields))
+        if unknown:
+            return Response({'detail': f"Unknown field: {', '.join(unknown)}."}, status=400)
+        feel = SessionFeelInput(data=request.data)
+        feel.is_valid(raise_exception=True)
+        ride.rpe = feel.validated_data['rpe']
+        ride.rider_comment = feel.validated_data['comment']
+        ride.save(update_fields=['rpe', 'rider_comment'])
+        return Response({'rpe': ride.rpe, 'rider_comment': ride.rider_comment})
 
     @action(detail=True, methods=['put'], url_path='workout-match')
     @transaction.atomic
