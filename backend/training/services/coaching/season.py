@@ -1,4 +1,4 @@
-"""Season blocks counted back from the rider's A-race date (Profile).
+"""Season blocks counted back from the rider's goal race: the next A race on the calendar, else the Profile date.
 
 Each week falls in a block, and the block sets the week's objective, which in
 turn sets the weekly volume target and how many hard sessions it holds

@@ -10,6 +10,7 @@ from rest_framework.response import Response
 from training.auth import current_athlete
 from training.services.coaching import adjustments
 from training.services.coaching.planner import FOCUS
+from training.services.race_calendar import goal_race
 from training.models import Athlete, Workout
 from training.services.coaching.persist import (
     AdjustError, adjust, athlete_state, generate, manual_workouts, profile_ftp, session_json, week_payload,
@@ -124,6 +125,7 @@ def _response(athlete, start):
     # payload includes them once it exists).
     today = timezone.localdate()
     scheduled = [] if week else [session_json(w, today) for w in manual_workouts(athlete, start)]
+    goal = goal_race(athlete, start)
     return Response({'week_start': start.isoformat(), 'week': week_payload(week) if week else None,
                      'scheduled': scheduled, 'suggestions': adjustments.propose(week, today) if week else [],
                      'has_activities': athlete.activities.exists(), 'preferences': week_preferences(athlete, week),
@@ -131,7 +133,11 @@ def _response(athlete, start):
                      'ftp': athlete.plan_ftp, 'profile_ftp': profile_ftp(athlete),
                      # No riding in the 8 weeks before this week: the form asks where the rider is starting from.
                      'needs_starting_point': needs_starting_point(athlete, start),
-                     'strava_ftp': (athlete.training_zones or {}).get('ftp')})
+                     'strava_ftp': (athlete.training_zones or {}).get('ftp'),
+                     # A calendar A race replaces the Profile date as the season's goal.
+                     # plan_date: the date the plan counts back from (the week start while a stage race is under way).
+                     'goal_race': {'title': goal.title, 'date': goal.event_date.isoformat(),
+                                   'plan_date': max(goal.event_date, start).isoformat()} if goal else None})
 
 
 @api_view(['GET'])

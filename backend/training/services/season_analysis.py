@@ -7,6 +7,7 @@ from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 from .best_efforts import MAX_SAMPLE_GAP, pause_check
 from .trends import cycling_rides
+from training.services.race_calendar import goal_race_date
 
 FIT_DURATIONS = (180, 300, 600, 1200)
 FIT_PERIOD = timedelta(days=90)
@@ -114,7 +115,7 @@ def season_load(athlete, today, now, zone):
             power_rides += int(not estimated)
             estimated_rides += int(estimated)
 
-    race = athlete.a_race_date
+    race = goal_race_date(athlete, today)
     end = max(today, race) if race and race <= today + timedelta(days=365) else today
     race_date = race.isoformat() if race and start <= race <= end else None
     if end > today:
