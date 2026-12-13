@@ -80,6 +80,20 @@ function runManage(python: string, args: string[], env: NodeJS.ProcessEnv) {
  if (result.status !== 0) throw new Error(`manage.py ${args.join(' ')} failed\n${result.stdout}\n${result.stderr}`);
 }
 
+// A ride as another import (Wahoo) would have saved it. The API itself can't create
+// rides: they arrive only through imports that check training data consent.
+function seedRide(account: Account, fields: Record<string, unknown>): number {
+ const code = 'import json, os\nfrom training.models import Activity, Athlete\n'
+  + 'athlete = Athlete.objects.get(user__email=os.environ["SEED_EMAIL"])\n'
+  + 'print("SEEDED", Activity.objects.create(athlete=athlete, **json.loads(os.environ["SEED_FIELDS"])).pk)';
+ const result = spawnSync(djangoPython(), ['manage.py', 'shell', '-c', code], {
+  cwd: backendDir, env: {...serverEnv, SEED_EMAIL: account.email, SEED_FIELDS: JSON.stringify(fields)}, encoding: 'utf8',
+ });
+ const line = result.stdout.split('\n').find(row => row.startsWith('SEEDED '));
+ if (result.status !== 0 || !line) throw new Error(`Could not seed a ride\n${result.stdout}\n${result.stderr}`);
+ return Number(line.slice('SEEDED '.length));
+}
+
 async function read(response: APIResponse): Promise<Read> {
  const text = await response.text();
  let body: any = null;
@@ -320,18 +334,15 @@ test('reads a race from Strava tags and ignores lookalikes', async () => {
 test('replaces a Wahoo ride with Strava indoor and race flags', async () => {
  const rider = await register('Cia');
  await connect(rider);
- const created = await send(rider.ctx, '/api/activities/', {
+ const createdId = seedRide(rider, {
   name: 'Wahoo Endurance', source: 'wahoo', sport_type: 'Ride', started_at: STARTED_AT,
   duration_seconds: 3600, distance_km: 28, training_load: 40,
-  is_indoor: true, is_race: true,
  });
- expect(created.status, created.text).toBe(201);
- expect(created.body).toMatchObject({source: 'wahoo', is_indoor: null, is_race: false});
 
  publish([activity(7301, {trainer: true, workout_type: 11, name: 'Morning Loop'})]);
  expect((await sync(rider)).body.updated).toBe(1);
  const replaced = await ride(rider, 7301);
- expect(replaced.id).toBe(created.body.id);
+ expect(replaced.id).toBe(createdId);
  expect(replaced).toMatchObject({source: 'strava', name: 'Morning Loop', is_indoor: true, is_race: true});
  expect(await activities(rider)).toHaveLength(1);
 });
@@ -356,20 +367,15 @@ test('marks indoor cycling, spin, and virtual FIT rides indoors, and leaves a ro
  expect(rows.road).toMatchObject({source: 'fit', sport_type: 'Ride', is_indoor: null, is_race: false});
 });
 
-test('ignores indoor and race flags sent by the client', async () => {
+test('the client cannot create a ride or change its indoor and race flags', async () => {
  const rider = await register('Evan');
  const created = await send(rider.ctx, '/api/activities/', {
   name: 'Manual', source: 'fit', sport_type: 'Ride', started_at: '2026-08-01T12:00:00Z',
   duration_seconds: 600, distance_km: 5, training_load: 10,
   is_indoor: true, is_race: true,
  });
- expect(created.status, created.text).toBe(201);
- expect(created.body).toMatchObject({is_indoor: null, is_race: false});
- const patched = await send(rider.ctx, `/api/activities/${created.body.id}/`, {
-  is_indoor: true, is_race: true, name: 'Manual renamed',
- }, 'patch');
- expect(patched.status, patched.text).toBe(200);
- expect(patched.body).toMatchObject({name: 'Manual renamed', is_indoor: null, is_race: false});
+ expect(created.status, created.text).toBe(405);
+ expect(await activities(rider)).toEqual([]);
 
  await connect(rider);
  publish([activity(7401, {trainer: true, tags: {Competition: true}})]);
@@ -378,9 +384,8 @@ test('ignores indoor and race flags sent by the client', async () => {
  const overridden = await send(rider.ctx, `/api/activities/${synced.id}/`, {
   is_indoor: false, is_race: false, name: 'Renamed loop',
  }, 'patch');
- expect(overridden.status, overridden.text).toBe(200);
- expect(overridden.body).toMatchObject({name: 'Renamed loop', is_indoor: true, is_race: true});
- expect(await ride(rider, 7401)).toMatchObject({name: 'Renamed loop', is_indoor: true, is_race: true});
+ expect(overridden.status, overridden.text).toBe(405);
+ expect(await ride(rider, 7401)).toMatchObject({name: synced.name, is_indoor: true, is_race: true});
 });
 
 test('defaults a ride with no flags, and a trainer update does not clear the race', async () => {

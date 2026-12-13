@@ -10,14 +10,20 @@ a training Workout. Three flows:
     one who created it — can view, edit (`announcement_detail`), or delete
     one. Announcements are also the only events anyone can browse
     (`discover_events`) and join (`event_join`), which adds it to their own
-    calendar regardless of a location match."""
+    calendar regardless of a location match.
+A race on a rider's calendar also takes a result (`race_result`) once it has
+started, shown beside the power the rider produced in it."""
+from django.db import transaction
+from rest_framework import serializers
 from rest_framework.decorators import api_view
 from rest_framework.response import Response
 
 from training.auth import current_athlete
 from training.models import CoachAthlete, Event, EventParticipant
 from training.serializers.events import EventInputSerializer, EventSerializer, apply_event_input
+from training.services.challenges import athlete_today
 from training.services.events import matched_announcements_for
+from training.services.race_review import race_review
 
 
 @api_view(['GET', 'POST'])
@@ -64,11 +70,83 @@ def event_detail(request, event_id):
 
     serializer = EventInputSerializer(data=request.data, partial=True)
     serializer.is_valid(raise_exception=True)
-    error = apply_event_input(event, serializer.validated_data, ranked=event.visibility != 'announcement')
-    if error:
-        return Response({'detail': error}, status=400)
-    event.save()
+    with transaction.atomic():
+        # Locked from read to save: two edits to the dates can't each pass against the old range.
+        event = Event.objects.select_for_update().filter(pk=event.pk).first()
+        if event is None:
+            return Response({'detail': 'Event not found, or you did not create it.'}, status=404)
+        error = apply_event_input(event, serializer.validated_data, ranked=event.visibility != 'announcement')
+        if error:
+            return Response({'detail': error}, status=400)
+        # Only the fields this edit sets (apply_event_input may also clear the priority
+        # and end date), so a race result saved meanwhile is not written back over.
+        event.save(update_fields=[*serializer.validated_data, 'priority', 'end_date'])
     return Response(EventSerializer(event, context={'athlete': athlete}).data)
+
+
+class RaceResultInput(serializers.Serializer):
+    position = serializers.IntegerField(min_value=1, max_value=2000, allow_null=True, default=None)
+    field_size = serializers.IntegerField(min_value=1, max_value=2000, allow_null=True, default=None)
+    note = serializers.CharField(max_length=300, allow_blank=True, default='')
+
+    def validate(self, attrs):
+        if attrs['position'] and attrs['field_size'] and attrs['position'] > attrs['field_size']:
+            raise serializers.ValidationError('The finishing place cannot be beyond the number of riders.')
+        return attrs
+
+
+def _result_json(event, review, started, can_record):
+    return {'event_id': event.id, 'title': event.title, 'date': event.event_date.isoformat(),
+            'athlete_id': event.athlete_id, 'started': started, 'can_record': can_record,
+            'end_date': event.end_date.isoformat() if event.end_date else None,
+            'result': {'position': event.result_position, 'field_size': event.result_field_size, 'note': event.result_note},
+            'review': review}
+
+
+@api_view(['GET', 'PUT'])
+def race_result(request, event_id):
+    """The result of a race on the rider's calendar and its race-power review.
+    The rider reads and records it once the race has started; their active
+    coach reads it, with the power review only while the rider has given
+    health-data consent (as for ride pages)."""
+    athlete = current_athlete(request)
+    if not athlete:
+        return Response({'detail': 'No athlete profile found.'}, status=400)
+    event = Event.objects.filter(id=event_id, event_type='race', visibility__in=('personal', 'assigned')) \
+        .select_related('athlete').first()
+    rider = event.athlete if event else None
+    is_rider = rider is not None and rider.id == athlete.id
+    is_coach = rider is not None and athlete.role == 'coach' and \
+        CoachAthlete.objects.filter(coach=athlete, athlete=rider, status='active').exists()
+    if not (is_rider or is_coach):
+        return Response({'detail': 'Race not found.'}, status=404)
+    if request.method == 'PUT':
+        if not is_rider:
+            return Response({'detail': 'Only the rider records a race result.'}, status=403)
+        if event.event_date > athlete_today(rider):
+            return Response({'detail': 'A result can be recorded once the race has started.'}, status=400)
+        if not isinstance(request.data, dict):
+            return Response({'detail': 'Send the result as an object.'}, status=400)
+        unknown = sorted(set(request.data) - set(RaceResultInput().fields))
+        if unknown:
+            # A mistyped field must not pass as an empty result and clear the saved one.
+            return Response({'detail': f"Unknown field: {', '.join(unknown)}."}, status=400)
+        data = RaceResultInput(data=request.data)
+        data.is_valid(raise_exception=True)
+        with transaction.atomic():
+            # Re-read under the lock calendar edits take: the race can't move or stop being one meanwhile.
+            event = Event.objects.select_for_update().filter(pk=event.pk, event_type='race').first()
+            if event is None:
+                return Response({'detail': 'Race not found.'}, status=404)
+            if event.event_date > athlete_today(rider):
+                return Response({'detail': 'A result can be recorded once the race has started.'}, status=400)
+            event.result_position = data.validated_data['position']
+            event.result_field_size = data.validated_data['field_size']
+            event.result_note = data.validated_data['note'].strip()
+            event.save(update_fields=['result_position', 'result_field_size', 'result_note'])
+    started = event.event_date <= athlete_today(rider)
+    review = race_review(event) if started and (is_rider or rider.has_health_consent) else None
+    return Response(_result_json(event, review, started, is_rider))
 
 
 @api_view(['POST'])

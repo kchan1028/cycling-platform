@@ -11,7 +11,7 @@ from rest_framework.decorators import action, api_view, permission_classes
 from rest_framework.exceptions import NotFound, ValidationError
 from rest_framework.permissions import AllowAny
 from rest_framework.response import Response
-from rest_framework.viewsets import ModelViewSet
+from rest_framework.viewsets import ModelViewSet, ReadOnlyModelViewSet
 
 from training.auth import current_athlete
 from training.models import Activity, Athlete, DailyState, Workout
@@ -94,8 +94,15 @@ def _effort_result(efforts):
     return {'has_efforts': has_efforts(efforts), 'unavailable': efforts == UNAVAILABLE, 'denied': efforts == DENIED}
 
 
-class ActivityViewSet(OwnedViewSet):
+class ActivityViewSet(ReadOnlyModelViewSet):
+    """Rides arrive only through Strava, Wahoo or a FIT upload, which check
+    training data consent; the actions below change only what they name.
+    So there is no create, edit or delete of the ride itself here."""
     queryset=Activity.objects.prefetch_related('feedback__coach').order_by('-started_at')
+
+    def get_queryset(self):
+        return self.queryset.filter(athlete__user=self.request.user)
+
     serializer_class=ActivitySerializer
 
     def retrieve(self, request, *args, **kwargs):

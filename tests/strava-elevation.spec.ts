@@ -67,6 +67,20 @@ function runManage(python: string, args: string[], env: NodeJS.ProcessEnv) {
  if (result.status !== 0) throw new Error(`manage.py ${args.join(' ')} failed\n${result.stdout}\n${result.stderr}`);
 }
 
+// A ride as another import (Wahoo) would have saved it. The API itself can't create
+// rides: they arrive only through imports that check training data consent.
+function seedRide(account: Account, fields: Record<string, unknown>): number {
+ const code = 'import json, os\nfrom training.models import Activity, Athlete\n'
+  + 'athlete = Athlete.objects.get(user__email=os.environ["SEED_EMAIL"])\n'
+  + 'print("SEEDED", Activity.objects.create(athlete=athlete, **json.loads(os.environ["SEED_FIELDS"])).pk)';
+ const result = spawnSync(djangoPython(), ['manage.py', 'shell', '-c', code], {
+  cwd: backendDir, env: {...serverEnv, SEED_EMAIL: account.email, SEED_FIELDS: JSON.stringify(fields)}, encoding: 'utf8',
+ });
+ const line = result.stdout.split('\n').find(row => row.startsWith('SEEDED '));
+ if (result.status !== 0 || !line) throw new Error(`Could not seed a ride\n${result.stdout}\n${result.stderr}`);
+ return Number(line.slice('SEEDED '.length));
+}
+
 async function read(response: APIResponse): Promise<Read> {
  const text = await response.text();
  let body: any = null;
@@ -261,18 +275,15 @@ test('fills climbing the next time Strava includes it', async () => {
 test('replaces a Wahoo ride with Strava climbing, and clears it when Strava omits climbing @smoke', async () => {
  const rider = await register('Cia');
  await connect(rider);
- const created = await send(rider.ctx, '/api/activities/', {
+ const createdId = seedRide(rider, {
   name: 'Wahoo Endurance', source: 'wahoo', sport_type: 'Ride', started_at: STARTED_AT,
   duration_seconds: 3600, distance_km: 28, elevation_m: 500, training_load: 40,
  });
- expect(created.status, created.text).toBe(201);
- expect(created.body.source).toBe('wahoo');
- expect(created.body.elevation_m).toBe(500);
 
  publish([activity(2503, {total_elevation_gain: 163, name: 'Morning Loop'})]);
  expect((await sync(rider)).body.updated).toBe(1);
  const replaced = await ride(rider, 2503);
- expect(replaced.id).toBe(created.body.id);
+ expect(replaced.id).toBe(createdId);
  expect(replaced.source).toBe('strava');
  expect(replaced.name).toBe('Morning Loop');
  expect(replaced.elevation_m).toBe(163);
@@ -283,15 +294,14 @@ test('replaces a Wahoo ride with Strava climbing, and clears it when Strava omit
  // Strava first takes over the Wahoo row and reports no climbing.
  const other = await register('Evan');
  await connect(other);
- const wahoo = await send(other.ctx, '/api/activities/', {
+ const wahooId = seedRide(other, {
   name: 'Wahoo Endurance', source: 'wahoo', sport_type: 'Ride', started_at: STARTED_AT,
   duration_seconds: 3600, distance_km: 28, elevation_m: 500, training_load: 40,
  });
- expect(wahoo.status, wahoo.text).toBe(201);
  publish([activity(2504, {name: 'Strava copy'})]);
  expect((await sync(other)).body.updated).toBe(1);
  const cleared = await ride(other, 2504);
- expect(cleared.id).toBe(wahoo.body.id);
+ expect(cleared.id).toBe(wahooId);
  expect(cleared.source).toBe('strava');
  expect(cleared.name).toBe('Strava copy');
  expect(cleared.elevation_m).toBeNull();
