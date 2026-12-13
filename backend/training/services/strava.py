@@ -57,9 +57,10 @@ class StravaUnavailable(Exception):
 
 
 def _grant_invalid(response):
-    """Strava's own word that the refresh token is no good: 401, or a 400 naming the refresh token."""
-    if response.status_code == 401:
-        return True
+    """Strava's own word that the refresh token is no good: a 400 or 401 whose errors name it.
+    A bare 401 can also mean the app's client credentials were refused."""
+    if response.status_code not in (400, 401):
+        return False
     try:
         errors = response.json().get('errors') or []
     except (ValueError, AttributeError):
@@ -67,9 +68,7 @@ def _grant_invalid(response):
     return any(isinstance(error, dict) and error.get('field') == 'refresh_token' for error in errors)
 
 
-def ensure_valid_token(athlete, report=None):
-    """The rider's access token, refreshed when expired, or None. `report`, when given,
-    is told whether Strava rejected the grant itself (report['grant_invalid'])."""
+def ensure_valid_token(athlete):
     if not athlete.strava_access_token:
         return None
 
@@ -96,8 +95,6 @@ def ensure_valid_token(athlete, report=None):
                 'refresh_token': locked.strava_refresh_token,
             }, timeout=10)
             if response.status_code in (400, 401):
-                if report is not None:
-                    report['grant_invalid'] = _grant_invalid(response)
                 return None  # Strava rejected the grant: the rider has to reconnect.
             if response.status_code == 429:
                 raise StravaUnavailable('Strava is limiting requests. Try again in a few minutes.', 429)
@@ -116,36 +113,41 @@ def ensure_valid_token(athlete, report=None):
 # Strava doesn't sign webhook events, so a delete or a deauthorization is acted on only
 # once Strava itself confirms it with the rider's own grant. Each check answers True
 # (confirmed), False (Strava says otherwise, or there is nothing to check with) or None
-# (Strava couldn't be asked just now, so the event should be delivered again).
+# (no clear answer just now, so the event should be delivered again).
 def strava_grant_revoked(athlete, checked=None):
-    """Whether Strava refuses the rider's grant: a rejected refresh, or 401 on a fresh token.
-    `checked`, when given, gets the refresh token of the grant Strava actually judged
-    (checked['grant']), which a refresh may have rotated."""
-    if not athlete.strava_access_token or athlete.strava_refresh_token == 'mock_refresh_token_xyz789':
-        return False
+    """Whether Strava refuses the rider's grant. The refresh token is tried directly, under a
+    lock so the token judged is the one stored: Strava naming it invalid means revoked; a new
+    token (saved) means not. `checked`, when given, gets that refresh token (checked['grant'])."""
     if not getattr(settings, 'STRAVA_CLIENT_ID', '') or not getattr(settings, 'STRAVA_CLIENT_SECRET', ''):
         return False
-    report = {}
-    try:
-        token = ensure_valid_token(athlete, report=report)
-    except StravaUnavailable:
-        return None
-    if checked is not None:
-        # The grant that refresh used, or the one now stored if it was rotated.
-        checked['grant'] = athlete.strava_refresh_token if token is None else \
-            Athlete.objects.filter(pk=athlete.pk).values_list('strava_refresh_token', flat=True).first()
-    if token is None:
-        # Only Strava naming the refresh token counts; any other refusal can't be told apart
-        # from a bad request, so it's asked again later.
-        return True if report.get('grant_invalid') else None
-    try:
-        response = requests.get('https://www.strava.com/api/v3/athlete',
-                                headers={'Authorization': f'Bearer {token}'}, timeout=10)
-    except requests.RequestException:
-        return None
-    if response.status_code == 401:
-        return True
-    return None if response.status_code == 429 or response.status_code >= 500 else False
+    with transaction.atomic():
+        locked = Athlete.objects.select_for_update().filter(pk=athlete.pk).first()
+        if not locked or not locked.strava_refresh_token or locked.strava_refresh_token == 'mock_refresh_token_xyz789':
+            return False
+        if checked is not None:
+            checked['grant'] = locked.strava_refresh_token
+        try:
+            response = requests.post('https://www.strava.com/oauth/token', data={
+                'client_id': settings.STRAVA_CLIENT_ID,
+                'client_secret': settings.STRAVA_CLIENT_SECRET,
+                'grant_type': 'refresh_token',
+                'refresh_token': locked.strava_refresh_token,
+            }, timeout=10)
+        except requests.RequestException:
+            return None
+        if _grant_invalid(response):
+            return True
+        if response.status_code != 200:
+            return None
+        try:
+            data = response.json()
+            locked.strava_access_token = data['access_token']
+            locked.strava_refresh_token = data['refresh_token']
+            locked.strava_token_expires_at = datetime.fromtimestamp(data['expires_at'], tz=timezone.utc)
+        except (KeyError, TypeError, ValueError, OverflowError, OSError):
+            return None
+        locked.save(update_fields=['strava_access_token', 'strava_refresh_token', 'strava_token_expires_at'])
+        return False
 
 
 def strava_activity_gone(athlete, strava_id):
@@ -165,9 +167,8 @@ def strava_activity_gone(athlete, strava_id):
                                 headers={'Authorization': f'Bearer {token}'}, timeout=10)
     except requests.RequestException:
         return None
-    if response.status_code == 404:
-        return True
-    return None if response.status_code == 429 or response.status_code >= 500 else False
+    # Only a clear answer counts; anything else (an expired token included) is asked again.
+    return {404: True, 200: False}.get(response.status_code)
 
 
 class StravaStreamError(ValueError):

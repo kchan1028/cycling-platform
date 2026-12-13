@@ -212,35 +212,41 @@ class StravaConfirmationTests(TestCase):
                                               strava_token_expires_at=timezone.now() + timedelta(hours=1))
 
     @patch('training.services.strava.requests.get')
-    def test_a_ride_is_gone_only_on_404(self, get):
+    def test_a_ride_is_gone_only_on_404_and_present_only_on_200(self, get):
         from training.services.strava import strava_activity_gone
-        for status, gone in ((404, True), (200, False), (401, False), (429, None), (500, None)):
+        for status, gone in ((404, True), (200, False), (401, None), (403, None), (429, None), (500, None)):
             get.return_value.status_code = status
             self.assertEqual(strava_activity_gone(self.athlete, 5), gone, status)
         self.assertFalse(strava_activity_gone(self.athlete, 'not-an-id'))
         get.side_effect = requests.ConnectionError()
         self.assertIsNone(strava_activity_gone(self.athlete, 5))
 
-    @patch('training.services.strava.requests.get')
-    def test_a_grant_is_revoked_only_when_strava_refuses_it(self, get):
-        from training.services.strava import strava_grant_revoked
-        for status, revoked in ((401, True), (200, False), (429, None), (500, None)):
-            get.return_value.status_code = status
-            self.assertEqual(strava_grant_revoked(self.athlete), revoked, status)
-
     @patch('training.services.strava.requests.post')
-    def test_an_expired_token_counts_as_revoked_only_if_the_refresh_is_rejected(self, post):
+    def test_a_grant_is_revoked_only_when_strava_names_the_refresh_token(self, post):
         from training.services.strava import strava_grant_revoked
-        self.athlete.strava_token_expires_at = timezone.now() - timedelta(hours=1)
-        self.athlete.save()
-        post.return_value.status_code = 400
-        post.return_value.json.return_value = {'errors': [{'resource': 'RefreshToken', 'field': 'refresh_token', 'code': 'invalid'}]}
-        self.assertTrue(strava_grant_revoked(self.athlete))
-        # A 400 that doesn't name the refresh token could be a bad request: asked again, not purged.
-        post.return_value.json.return_value = {'errors': [{'field': 'client_id', 'code': 'invalid'}]}
-        self.assertIsNone(strava_grant_revoked(self.athlete))
+        named = {'errors': [{'resource': 'RefreshToken', 'field': 'refresh_token', 'code': 'invalid'}]}
+        for status, body, revoked in ((400, named, True), (401, named, True),
+                                      # A bare 401 or another field can be the app's own credentials.
+                                      (401, {'errors': [{'field': 'client_secret'}]}, None),
+                                      (400, {}, None), (500, {}, None)):
+            post.return_value.status_code = status
+            post.return_value.json.return_value = body
+            checked = {}
+            self.assertEqual(strava_grant_revoked(self.athlete, checked), revoked, (status, body))
+            self.assertEqual(checked['grant'], 'refresh')
         post.side_effect = requests.ConnectionError()
         self.assertIsNone(strava_grant_revoked(self.athlete))
+
+    @patch('training.services.strava.requests.post')
+    def test_a_working_grant_is_kept_and_its_new_token_saved(self, post):
+        from training.services.strava import strava_grant_revoked
+        post.return_value.status_code = 200
+        post.return_value.json.return_value = {'access_token': 'a2', 'refresh_token': 'r2',
+                                               'expires_at': int((timezone.now() + timedelta(hours=6)).timestamp())}
+        self.assertFalse(strava_grant_revoked(self.athlete))
+        self.athlete.refresh_from_db()
+        self.assertEqual((self.athlete.strava_access_token, self.athlete.strava_refresh_token), ('a2', 'r2'))
+
 
 class PasswordResetTests(TestCase):
     def test_reset_flow_and_no_account_enumeration(self):
