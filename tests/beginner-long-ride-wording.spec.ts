@@ -134,9 +134,10 @@ function longCheck(week: {load_checks: {label: string; recent: string}[]}) {
 function longWhy(week: {days: {sessions: Session[]}[]}): string {
  const rides = week.days.flatMap(day => day.sessions).filter(session =>
   session.source === 'generated' && session.workout_type !== 'Rest' && session.workout_type !== 'Strength');
- const told = rides.find(session => session.why.includes(TOLD) || session.why.includes(HISTORY));
- expect(told, rides.map(session => session.why).join('\n')).toBeTruthy();
- return told!.why;
+ // The long ride by its role (the planner's long-ride text), not by the wording under test.
+ const long = rides.find(session => /^Longest ride of the week|is capped at/.test(session.why));
+ expect(long, JSON.stringify(rides.map(session => [session.duration_minutes, session.why]))).toBeTruthy();
+ return long!.why;
 }
 
 test.beforeAll(async () => {
