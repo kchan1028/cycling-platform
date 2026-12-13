@@ -18,5 +18,11 @@ class Command(BaseCommand):
             due = sum(1 for coach in coaches if coach_email.digest(coach, now))
             self.stdout.write(f'{due} of {len(coaches)} coaches have something to act on (dry run)')
             return
-        sent = sum(1 for coach in coaches if coach_email.send(coach, now))
-        self.stdout.write(f'Sent {sent} of {len(coaches)} coaches an email')
+        sent = failed = 0
+        for coach in coaches:
+            try:
+                sent += coach_email.send(coach, now)
+            except Exception as error:  # one bad address or mail error mustn't stop the other coaches' emails
+                failed += 1
+                self.stderr.write(f'Coach {coach.id}: {error.__class__.__name__}: {error}')
+        self.stdout.write(f'Sent {sent} of {len(coaches)} coaches an email' + (f', {failed} failed' if failed else ''))

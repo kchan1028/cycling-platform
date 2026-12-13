@@ -16,14 +16,12 @@ from django.core.mail import send_mail
 from django.db import transaction
 
 from training.models import Athlete, CoachAthlete, Event, Workout
-from training.services.challenges import athlete_today
+from training.services.challenges import athlete_today, athlete_zone
 from training.services.check_in_flags import check_in_flags, illness
 from training.services.coaching.adjustments import is_hard
 
 # The pause items already say when an athlete marks themselves sick or injured.
 PAUSE_KINDS = ('sick', 'injured')
-# A second run on the same day (a retried job) sends nothing.
-RESEND_AFTER = timedelta(hours=20)
 # Race results are looked for this far back at most (a missed daily run is still covered).
 RESULTS_DAYS = 2
 
@@ -51,8 +49,8 @@ def _missed_key_sessions(athlete, coach, day):
             for w in workouts if w.assigned_by_id == coach.id or is_hard(w)]
 
 
-def _race_results(athlete, since):
-    races = Event.objects.filter(athlete=athlete, event_type='race', result_recorded_at__gt=since) \
+def _race_results(athlete, since, until):
+    races = Event.objects.filter(athlete=athlete, event_type='race', result_recorded_at__gt=since, result_recorded_at__lte=until) \
         .order_by('event_date', 'id')
     lines = []
     for race in races:
@@ -63,7 +61,7 @@ def _race_results(athlete, since):
     return lines
 
 
-def athlete_items(athlete, coach, since):
+def athlete_items(athlete, coach, since, until):
     """What this athlete's coach should look at: [(line, path)]."""
     day = athlete_today(athlete) - timedelta(days=1)
     calendar = f'/coaching/{athlete.id}'
@@ -74,7 +72,7 @@ def athlete_items(athlete, coach, since):
             items.append((pause, calendar))
         items += [(line, '/coaching') for line in _new_flags(athlete, day)]
     items += [(line, calendar) for line in _missed_key_sessions(athlete, coach, day)]
-    items += [(line, calendar) for line in _race_results(athlete, since)]
+    items += [(line, calendar) for line in _race_results(athlete, since, until)]
     return items
 
 
@@ -87,7 +85,7 @@ def digest(coach, now):
     since = max(filter(None, (coach.coach_email_sent_at, now - timedelta(days=RESULTS_DAYS))))
     labels = athlete_labels(coach)
     links = CoachAthlete.objects.filter(coach=coach, status='active').select_related('athlete').order_by('athlete__name')
-    sections = [(labels.get(link.athlete_id, link.athlete.name), athlete_items(link.athlete, coach, since))
+    sections = [(labels.get(link.athlete_id, link.athlete.name), athlete_items(link.athlete, coach, since, now))
                 for link in links]
     return [(label, items) for label, items in sections if items]
 
@@ -106,11 +104,12 @@ def body(sections):
 def send(coach, now):
     """Emails one coach their digest; True when an email went out."""
     with transaction.atomic():
-        # Locked so two overlapping runs can't both send.
-        coach = Athlete.objects.select_for_update().select_related('user').get(pk=coach.pk)
+        # Locked so two overlapping runs can't both send. Only the athlete row: PostgreSQL
+        # can't lock the nullable side of the join to the user.
+        coach = Athlete.objects.select_for_update(of=('self',)).select_related('user').get(pk=coach.pk)
         if not coach.coach_daily_email or not (coach.user and coach.user.is_active and coach.user.email):
             return False
-        if coach.coach_email_sent_at and coach.coach_email_sent_at > now - RESEND_AFTER:
+        if sent_today(coach, now):
             return False
         sections = digest(coach, now)
         if not sections:
@@ -121,6 +120,13 @@ def send(coach, now):
         coach.coach_email_sent_at = now
         coach.save(update_fields=['coach_email_sent_at'])
     return True
+
+
+def sent_today(coach, now):
+    """Already emailed on the coach's current day (their time zone): a retried run sends nothing."""
+    zone = athlete_zone(coach)
+    sent = coach.coach_email_sent_at
+    return bool(sent) and sent.astimezone(zone).date() == now.astimezone(zone).date()
 
 
 def coaches():

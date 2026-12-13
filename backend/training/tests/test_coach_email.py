@@ -82,6 +82,9 @@ class CoachEmailTests(TestCase):
         self.coach.coach_email_sent_at = NOW - timedelta(hours=1)
         self.assertEqual(self.lines(), [])
         self.coach.coach_email_sent_at = None
+        race.result_recorded_at = NOW + timedelta(minutes=1)  # saved while the run was going: the next email has it
+        race.save()
+        self.assertEqual(self.lines(), [])
         race.result_recorded_at = NOW - timedelta(days=coach_email.RESULTS_DAYS, hours=1)
         race.save()
         self.assertEqual(self.lines(), [])
@@ -99,11 +102,21 @@ class CoachEmailTests(TestCase):
     def test_sends_once_a_day_and_not_when_turned_off(self):
         self.workout(target_intensity=0.95)
         self.assertTrue(coach_email.send(self.coach, NOW))
-        self.assertFalse(coach_email.send(self.coach, NOW + timedelta(hours=2)))
+        self.assertFalse(coach_email.send(self.coach, NOW + timedelta(hours=17)))  # a late retry, same day
         self.assertEqual(len(mail.outbox), 1)
+        self.assertTrue(coach_email.send(self.coach, NOW + timedelta(hours=23)))  # the next morning
+        self.assertEqual(len(mail.outbox), 2)
+        mail.outbox.clear()
         Athlete.objects.filter(pk=self.coach.pk).update(coach_daily_email=False, coach_email_sent_at=None)
         self.assertFalse(coach_email.send(self.coach, NOW))
-        self.assertEqual(len(mail.outbox), 1)
+        self.assertEqual(mail.outbox, [])
+
+    def test_the_day_is_the_coachs_own(self):
+        Athlete.objects.filter(pk=self.coach.pk).update(timezone='America/Los_Angeles')
+        self.coach.refresh_from_db()
+        self.workout(target_intensity=0.95)
+        self.assertTrue(coach_email.send(self.coach, NOW))  # 22:00 on the 14th in Los Angeles
+        self.assertTrue(coach_email.send(self.coach, NOW + timedelta(hours=3)))  # 01:00 on the 15th there
 
     def test_pending_links_get_nothing(self):
         CoachAthlete.objects.filter(coach=self.coach).update(status='pending')
@@ -120,6 +133,25 @@ class CoachEmailTests(TestCase):
             call_command('send_coach_email', '--execute', stdout=out)
         self.assertEqual(len(mail.outbox), 1)
         self.assertIn('1 of 1 coaches have something to act on (dry run)', out.getvalue())
+
+    def test_one_coachs_mail_failure_does_not_stop_the_rest(self):
+        self.workout(target_intensity=0.95)
+        other = Athlete.objects.create(user=get_user_model().objects.create_user('coach2', email='c2@example.test'),
+                                       name='Coach 2', role='coach')
+        CoachAthlete.objects.create(coach=other, athlete=self.rider, status='active')
+        real = coach_email.send_mail
+        def flaky(subject, body, sender, to):
+            if to == ['coach@example.test']:
+                raise OSError('mailbox unavailable')
+            return real(subject, body, sender, to)
+        out, err = StringIO(), StringIO()
+        with patch('training.management.commands.send_coach_email.timezone.now', return_value=NOW), \
+                patch('training.services.coach_email.send_mail', flaky):
+            call_command('send_coach_email', '--execute', stdout=out, stderr=err)
+        self.assertEqual([m.to for m in mail.outbox], [['c2@example.test']])
+        self.assertIn('Sent 1 of 2 coaches an email, 1 failed', out.getvalue())
+        self.coach.refresh_from_db()
+        self.assertIsNone(self.coach.coach_email_sent_at)  # tried again on the next run
 
 
 class RaceResultTimestampTests(TestCase):
