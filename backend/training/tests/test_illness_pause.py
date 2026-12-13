@@ -89,4 +89,6 @@ class IllnessWeekScopeTests(TestCase):
         DailyCheckIn.objects.create(athlete=athlete, date=TODAY - timedelta(days=1), status='well')   # back after time off
         spell = illness(athlete, TODAY)
         self.assertEqual((spell['current'], spell['ended']), (False, TODAY - timedelta(days=1)))
+        DailyCheckIn.objects.filter(status='injured').update(date=TODAY - timedelta(days=90))   # a long absence
+        self.assertEqual(illness(athlete, TODAY)['first'], TODAY - timedelta(days=90))
 

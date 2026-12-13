@@ -93,7 +93,7 @@ def athlete_state(athlete, week_start):
     spell = illness(athlete, athlete_today(athlete)) if athlete.has_health_consent else None
     # It shapes only the weeks from the one it started in to the end of the graded return,
     # and a week still to come is planned as the return, not the pause.
-    if spell and not spell['first'] - timedelta(days=6) <= week_start <= spell['ended'] + timedelta(days=RETURN_DAYS):
+    if spell and not spell['first'] - timedelta(days=6) <= week_start < spell['ended'] + timedelta(days=RETURN_DAYS):
         spell = None
     elif spell and week_start > athlete_today(athlete):
         spell = {**spell, 'current': False}

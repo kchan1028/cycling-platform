@@ -75,20 +75,20 @@ def illness(athlete, today):
     'ended', 'days', 'current'}. It is current while the latest check-in, from the
     last ILLNESS_DAYS, says sick or injured; an ended spell counts for RETURN_DAYS
     after the well check-in that ended it (or its last day, with none since)."""
-    rows = list(athlete.check_ins.filter(date__gt=today - timedelta(days=RETURN_DAYS + BASELINE_DAYS[1]), date__lte=today)
-                .order_by('-date').values_list('date', 'status'))
-    start = next((index for index, (_, status) in enumerate(rows) if status != 'well'), None)
-    if start is None:
+    # No fixed look-back: a rider back after a long absence still gets the graded return.
+    check_ins = athlete.check_ins.filter(date__lte=today)
+    latest = check_ins.exclude(status='well').order_by('-date').values_list('date', 'status').first()
+    if latest is None:
         return None
-    last, status = rows[start]
-    first = last
-    for day, other in rows[start + 1:]:
-        if other == 'well':
-            break
-        first = day
-    current = start == 0 and last > today - timedelta(days=ILLNESS_DAYS)
+    last, status = latest
+    # Any later check-in is a well one, and the first of them ended the spell.
+    after = check_ins.filter(date__gt=last).order_by('date').values_list('date', flat=True).first()
+    before = check_ins.filter(date__lt=last, status='well').order_by('-date').values_list('date', flat=True).first()
+    first = check_ins.filter(date__lte=last, **({'date__gt': before} if before else {})).order_by('date') \
+        .values_list('date', flat=True).first()
+    current = after is None and last > today - timedelta(days=ILLNESS_DAYS)
     # It ended with the next (well) check-in, or, with none since, on its last day.
-    ended = rows[start - 1][0] if start else last
+    ended = after or last
     if not current and ended <= today - timedelta(days=RETURN_DAYS):
         return None
     return {'status': status, 'first': first, 'last': last, 'ended': ended, 'days': (last - first).days + 1,
