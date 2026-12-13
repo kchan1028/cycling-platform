@@ -68,9 +68,13 @@ Let riders log a short daily check-in (resting heart rate, HRV, sleep, soreness,
 
 Once a race on the calendar has started, the rider records their place, the number of riders and a short note. Beside it, each ride on the race days shows the efforts that decide races (5 seconds, 1, 5 and 20 minutes) against the rider's best in the 90 days before. The rider's coach reads the result and, with the rider's health-data consent, the power. A placing alone doesn't say whether the rider raced at their level.
 
+### Strength sessions count in fitness and fatigue
+
+Recorded and planned strength sessions add to training load, so fitness, fatigue and form reflect the whole week, not only the bike. A session without power counts as time at a moderate effort, or at its planned RPE. A rider who lifts twice a week carries fatigue the chart must show, or race-day form reads too high.
+
 ### Later pro-coaching work
 
-Scheduled fitness tests with coach-approved zone updates, heat and altitude camp blocks, carbohydrate-per-hour targets for each session, strength work counted in weekly load, and team-wide comparison and reports.
+Scheduled fitness tests with coach-approved zone updates, heat and altitude camp blocks, carbohydrate-per-hour targets for each session, and team-wide comparison and reports.
 
 ## Ride data gaps
 

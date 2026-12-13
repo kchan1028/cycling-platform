@@ -27,6 +27,7 @@ interface SeasonLoad {
  projected_form: number | null;
  power_rides: number;
  estimated_rides: number;
+ strength_sessions: number;
 }
 
 interface Analysis {
@@ -78,7 +79,8 @@ function LoadChart({load, today}: {load: SeasonLoad; today: string}) {
     <input type="range" min="0" max={days.length - 1} value={selected} aria-valuetext={dateFull(day.date)}
      onChange={event => setPicked(Number(event.target.value))}/>
    </label>}
-   <p>Fitness tracks cycling load over a longer period (42 days). Fatigue reacts faster (7 days). Form is fitness minus fatigue.</p>
+   <p>Fitness tracks training load over a longer period (42 days). Fatigue reacts faster (7 days). Form is fitness minus fatigue.</p>
+   {!!load.strength_sessions && <p>Includes {load.strength_sessions} strength {load.strength_sessions === 1 ? 'session' : 'sessions'} this season, counted as time at a moderate effort (about 42 an hour).</p>}
    {!!load.estimated_rides && <p>{load.estimated_rides} {load.estimated_rides === 1 ? 'ride uses' : 'rides use'} load estimated from heart rate or duration.</p>}
    {load.projected_form !== null && <p>The shaded area uses published workouts. Unscheduled days count as rest. Race-day form is shown before the race.</p>}
    {load.race_date && raceIndex < 0 && <p>Schedule workouts before your goal race to see a projection.</p>}
