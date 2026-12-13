@@ -62,6 +62,11 @@ class ImprovementBadgeTests(TestCase):
         self.assertEqual([badge['name'] for badge in peak['badges']], ['Base', 'Fit', 'Strong', 'Racing fit'])
         self.assertEqual(peak['next_goal'], 100)
 
+    def test_peak_fitness_ignores_rides_after_now(self):
+        Activity.objects.create(athlete=self.athlete, started_at=NOW + timedelta(hours=3), duration_seconds=3600,
+                                sport_type='Ride', training_load=1000)
+        self.assertEqual(self.tracks()['peak_fitness']['count'], 0)
+
     def test_needs_health_data_consent(self):
         self.athlete.health_data_consent_at = None
         self.ride(5, five=300)
