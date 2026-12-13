@@ -128,6 +128,8 @@ test('a coach opens an athlete’s ride from the feedback list, read-only @smoke
  await expect(page.getByText('No sensor samples were recorded for the timeline.')).toBeVisible();
  await expect(page.getByRole('region', {name: 'Coach feedback'}).getByText('Keep the cadence up.')).toBeVisible();
  await expect(page.getByText('Load route and timeline from a FIT file')).toHaveCount(0);
+ // The athlete's GPS track isn't shared with the coach, so there is no map panel.
+ await expect(page.getByRole('heading', {name: 'Route map'})).toHaveCount(0);
  await expect(page.getByText('No planned workout is linked to this ride.')).toBeVisible();
  expect(calls).toContain('POST /api/coach/athletes/11/rides/21/timeline/');
  expect(calls.filter(call => call.includes('/api/activities/21'))).toEqual([]);
