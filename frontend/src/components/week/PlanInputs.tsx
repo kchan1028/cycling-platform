@@ -35,7 +35,8 @@ export default function PlanInputs({data, busy, onSubmit, onCancel}: {
  const strengthOptions = saved > 2 ? [...STRENGTH, {value: saved, label: `${saved} sessions`}] : STRENGTH;
  const [raceDate, setRaceDate] = useState(data.race_date || '');
  const [loadedRace] = useState(raceDate);   // as the form opened, to tell an edit from a refresh
- const note = raceNote(weeksToRace(data.week_start, raceDate), focus);
+ const goal = data.goal_race;
+ const note = raceNote(weeksToRace(data.week_start, goal ? goal.plan_date : raceDate), focus);
  const longBlocked = longDay !== '' && restDays.includes(Number(longDay));
  const [ftp, setFtp] = useState(data.ftp ? String(data.ftp) : '');
  const [testAverage, setTestAverage] = useState('');
@@ -69,7 +70,7 @@ export default function PlanInputs({data, busy, onSubmit, onCancel}: {
   // Only an edited race date is sent, so an untouched field can't overwrite
   // a date changed elsewhere (the profile) since the form opened.
   onSubmit(planPreferences(previous, {focus, hours, restDays, longDay, strength}),
-   raceDate !== loadedRace ? raceDate : undefined, ftpSend as number | null | undefined);
+   !goal && raceDate !== loadedRace ? raceDate : undefined, ftpSend as number | null | undefined);
  };
 
  return (
@@ -135,10 +136,17 @@ export default function PlanInputs({data, busy, onSubmit, onCancel}: {
     <small>Your FTP is about 95% of a 20-minute all-out average. Entering one fills in your FTP above.</small>
    </label>
 
-   <label className="wk-field">Target race date (optional)
-    <input type="date" value={raceDate} onChange={e => setRaceDate(e.target.value)}/>
-    <small>{note || 'Saved to your profile. The plan counts back from it in base, build, peak and taper blocks.'}</small>
-   </label>
+   {goal ? (
+    <div className="wk-field" data-testid="goal-race">Target race
+     <strong>{goal.title} · {goal.date}</strong>
+     <small>The next A race on your calendar. {note || 'The plan counts back from it in base, build, peak and taper blocks.'} Change a race's rank on the calendar.</small>
+    </div>
+   ) : (
+    <label className="wk-field">Target race date (optional)
+     <input type="date" value={raceDate} onChange={e => setRaceDate(e.target.value)}/>
+     <small>{note || 'Saved to your profile. The plan counts back from it in base, build, peak and taper blocks. An A race on your calendar replaces it.'}</small>
+    </label>
+   )}
 
    </fieldset>
 

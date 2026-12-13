@@ -89,8 +89,6 @@ def choose_objective(state, focus=None):
 
 def _objective_from_data(state):
     a, f = state.assessments, state.facts
-    if not f['avg8_hours']:
-        return 'aerobic_base', 'There are no rides in the last 8 weeks, so the week starts with easy aerobic riding.'
     if f['last7_hours'] >= 1.5 * f['avg8_hours'] and f['last7_hard_days'] >= 2:
         return 'recovery', (f"Last week ({fmt_hours(f['last7_hours'])}) was "
                             f"{pct_change(f['last7_hours'], f['avg8_hours']):+.0%} above your 8-week average with "
@@ -99,6 +97,13 @@ def _objective_from_data(state):
     if f['race_in_days'] is not None and 0 <= f['race_in_days'] <= 13:
         state.season_block = season.block_for(f['race_in_days'])   # the taper chose this week
         return 'race_preparation', f"Your target race is in {f['race_in_days']} days."
+    if f.get('b_race_in_days') is not None:
+        days = f['b_race_in_days']
+        when = 'today' if days == 0 else f"in {days} day{'s' if days != 1 else ''}"
+        return 'race_preparation', f"Your B race, {f['b_race_title']}, is {when}, so this week is a short taper."
+    # No recent riding: easy aerobic riding, unless a race taper above already set the week.
+    if not f['avg8_hours']:
+        return 'aerobic_base', 'There are no rides in the last 8 weeks, so the week starts with easy aerobic riding.'
     if a['fitness'].value == 'rebuilding' or a['consistency'].value == 'low':
         reason = (f"Fitness is {a['fitness'].value}: {a['fitness'].detail} Consistency is {a['consistency'].value}: "
                   f"{a['consistency'].detail}")
@@ -457,9 +462,23 @@ def build_plan(state, prefs=None, fixed=None, fixed_hard=None, fixed_titles=None
     among them that are hard; they use up the week's hard sessions and keep a
     generated hard session off the days either side."""
     prefs = _this_week(prefs or {})
-    fixed = fixed or {}
-    hard_count = len(fixed_hard or ())   # one entry per hard session, so two on a day count twice
-    fixed_hard = set(fixed_hard or ())
+    fixed = dict(fixed or {})
+    fixed_hard = list(fixed_hard or ())
+    fixed_titles = dict(fixed_titles or {})
+    # A ranked race day is that day's hard effort: no generated session on it,
+    # and no generated hard session the day before or after.
+    race_days = state.facts.get('race_days', {})
+    race_weekdays = {weekday for weekday in race_days if 0 <= weekday <= 6}
+    # A race day the rider already filled with their own workout keeps it as it is (that
+    # workout counts as itself); otherwise the race is added as the day's hard session.
+    race_only = {weekday for weekday in race_weekdays if weekday not in fixed}
+    for weekday in sorted(race_only):
+        fixed[weekday] = 0
+        fixed_hard.append(weekday)
+        fixed_titles.setdefault(weekday, race_days[weekday])
+    hard_count = len(fixed_hard)   # one entry per hard session, so two on a day count twice
+    # Every race day, and a race the day before or after the week (-1, 7), keeps hard sessions off the days beside it.
+    fixed_hard = set(fixed_hard) | set(race_days)
     ctx = targets_context(state)
     objective, reason = choose_objective(state, prefs.get('focus'))
     label = OBJECTIVES[objective][0]
@@ -520,7 +539,7 @@ def build_plan(state, prefs=None, fixed=None, fixed_hard=None, fixed_titles=None
     # (not even a rest day next to their own workout).
     plan_sessions = [make_session(days[d], roles[d], *allocation[d], ctx, state, prefs, planned_total)
                      for d in range(7) if d not in fixed]
-    picked = strength_days(roles, prefs, set(prefs.get('rest_days') or []), taken=own_strength)
+    picked = strength_days(roles, prefs, set(prefs.get('rest_days') or []) | race_weekdays, taken=own_strength)
     level = 'intro' if state.facts['strength_8w'] == 0 else 'restart' if state.facts['strength_4w'] == 0 else 'regular'
     for index, d in enumerate(picked):
         plan_sessions.append(make_session(days[d], 'strength', 'strength', {'variant': 'AB'[index % 2], 'level': level},
@@ -529,7 +548,9 @@ def build_plan(state, prefs=None, fixed=None, fixed_hard=None, fixed_titles=None
     # The rider's own rides are part of the week the notes and checks describe,
     # though only the generated sessions are saved.
     # One per ride (two on a day stay two), with each ride's own title and hardness.
-    rides = own_rides if own_rides is not None else [
+    # Race days count as hard efforts in the week's checks and notes, whoever lists the rider's own rides.
+    races = [{'day': d, 'minutes': 0, 'hard': True, 'title': race_days[d]} for d in sorted(race_only)]
+    rides = own_rides + races if own_rides is not None else [
         {'day': d, 'minutes': m, 'hard': d in fixed_hard, 'title': (fixed_titles or {}).get(d, 'Your workout')}
         for d, m in sorted(fixed.items())]
     own = [PlannedSession(days[r['day']], 'threshold' if r['hard'] else 'endurance', r['title'],
