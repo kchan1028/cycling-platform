@@ -10,7 +10,7 @@ type Panel = 'view' | 'why' | 'edit' | 'export' | null;
 
 function Guidance({session}: {session: PlanSession}) {
  const g = session.guidance;
- const rows = [['Device target', g.primary], ['Heart rate', g.hr], ['Power', g.power], ['RPE', g.rpe], ['Talk test', g.talk]]
+ const rows = [['Device target', g.primary], ['Heart rate', g.hr], ['Power', g.power], ['RPE', g.rpe], ['Talk test', g.talk], ['Camp', g.camp]]
   .filter(([, value]) => value);
  if (!rows.length) return null;
  return (

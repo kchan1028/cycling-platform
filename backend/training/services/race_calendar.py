@@ -17,26 +17,26 @@ def _ranked(athlete, priority):
     return Event.objects.filter(athlete=athlete, event_type='race', priority=priority)
 
 
-def _on_or_after(day):
+def on_or_after(day):
     # Still ahead or still under way: a stage race counts until its last day.
     return Q(event_date__gte=day) | Q(end_date__gte=day)
 
 
-def goal_race(athlete, on_or_after):
+def goal_race(athlete, day):
     """The earliest A race not yet over by the date, else None."""
-    return _ranked(athlete, 'A').filter(_on_or_after(on_or_after)).order_by('event_date', 'id').first()
+    return _ranked(athlete, 'A').filter(on_or_after(day)).order_by('event_date', 'id').first()
 
 
-def goal_race_date(athlete, on_or_after):
+def goal_race_date(athlete, day):
     """The date the season builds toward: the next calendar A race (the date itself
     while a stage race is under way), else the Profile race date."""
-    race = goal_race(athlete, on_or_after)
-    return max(race.event_date, on_or_after) if race else athlete.a_race_date
+    race = goal_race(athlete, day)
+    return max(race.event_date, day) if race else athlete.a_race_date
 
 
 def b_race_between(athlete, start, end):
     """The first B race on any day between the two dates (inclusive), else None."""
-    return _ranked(athlete, 'B').filter(_on_or_after(start), event_date__lte=end).order_by('event_date', 'id').first()
+    return _ranked(athlete, 'B').filter(on_or_after(start), event_date__lte=end).order_by('event_date', 'id').first()
 
 
 def race_days_between(athlete, start, end):
@@ -45,9 +45,30 @@ def race_days_between(athlete, start, end):
     are trained through and change nothing."""
     days = {}
     races = Event.objects.filter(athlete=athlete, event_type='race', priority__in=('A', 'B'))
-    for race in races.filter(_on_or_after(start), event_date__lte=end).order_by('event_date', 'id'):
+    for race in races.filter(on_or_after(start), event_date__lte=end).order_by('event_date', 'id'):
         day = max(race.event_date, start)
         while day <= min(race.end_date or race.event_date, end):
             days.setdefault(day, race.title)
+            day += timedelta(days=1)
+    return days
+
+
+CAMP_KINDS = {'heat_camp': 'heat', 'altitude_camp': 'altitude'}
+
+
+def camp_days_between(athlete, start, end):
+    """{date: {'kind': 'heat' | 'altitude', 'day': n}} for every day of a heat or
+    altitude camp on the rider's own calendar between the two dates (inclusive);
+    n counts from 0 on the camp's first day, even when that is before `start`;
+    where camps overlap, the one that started most recently counts."""
+    days = {}
+    camps = Event.objects.filter(athlete=athlete, event_type__in=CAMP_KINDS)
+    for camp in camps.filter(on_or_after(start), event_date__lte=end).order_by('event_date', 'id'):
+        day = max(camp.event_date, start)
+        while day <= min(camp.end_date or camp.event_date, end):
+            entry = {'kind': CAMP_KINDS[camp.event_type], 'day': (day - camp.event_date).days}
+            # Where camps overlap, the newer camp counts: its first days stay easy.
+            if day not in days or entry['day'] < days[day]['day']:
+                days[day] = entry
             day += timedelta(days=1)
     return days

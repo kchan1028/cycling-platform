@@ -11,11 +11,18 @@ from training.auth import current_athlete
 from training.services.coaching import adjustments
 from training.services.coaching.planner import FOCUS
 from training.services.race_calendar import goal_race
+from training.services.coaching.season_plan import season_plan
+from training.services.season_analysis import rider_zone, week_load
 from training.models import Athlete, Workout
 from training.services.coaching.persist import (
     AdjustError, adjust, athlete_state, ftp_from_test, generate, manual_workouts, profile_ftp, session_json, week_payload,
     week_preferences, week_start_for,
 )
+
+
+# Weeks the app plans for; far older or later dates would overflow the date
+# arithmetic that looks back over earlier weeks.
+WEEKS = (date(2000, 1, 1), date(2100, 12, 31))
 
 
 def _start(value):
@@ -25,8 +32,7 @@ def _start(value):
         start = week_start_for(date.fromisoformat(str(value)))
     except ValueError:
         return None
-    # The whole week must fit in the calendar (the last week of year 9999 doesn't).
-    return start if start <= date.max - timedelta(days=6) else None
+    return start if WEEKS[0] <= start <= WEEKS[1] else None
 
 
 FOCUS_CHOICES = ('auto', *FOCUS)
@@ -130,7 +136,13 @@ def _response(athlete, start):
     today = timezone.localdate()
     scheduled = [] if week else [session_json(w, today) for w in manual_workouts(athlete, start)]
     goal = goal_race(athlete, start)
+    zone = rider_zone(athlete)
+    now = timezone.now()
     return Response({'week_start': start.isoformat(), 'week': week_payload(week) if week else None,
+                     # Planned and done training load, and how fast fitness rises this week
+                     # (training analysis, so only with training data consent, like Trends).
+                     'load': week_load(athlete, start, now.astimezone(zone).date(), now, zone)
+                     if athlete.has_health_consent else None,
                      'scheduled': scheduled, 'suggestions': adjustments.propose(week, today) if week else [],
                      'has_activities': athlete.activities.exists(), 'preferences': week_preferences(athlete, week),
                      'race_date': athlete.a_race_date.isoformat() if athlete.a_race_date else None,
@@ -153,6 +165,14 @@ def training_week(request):
     if not start:
         return Response({'detail': 'start must be a date (YYYY-MM-DD).'}, status=400)
     return _response(athlete, start)
+
+
+@api_view(['GET'])
+def season_plan_view(request):
+    """Every week from this one to the goal race: block, target time, what is planned, races, camps and tests."""
+    athlete = current_athlete(request)
+    today = timezone.now().astimezone(rider_zone(athlete)).date()
+    return Response(season_plan(athlete, today, with_riding=athlete.has_health_consent))
 
 
 @api_view(['POST'])

@@ -313,12 +313,14 @@ def coached_athlete_workouts(request, athlete_id):
     coach = _coach_or_none(request)
     if not coach:
         return Response({'detail': 'Only coach accounts can view an athlete roster.'}, status=403)
-    athlete = _coached_athlete_or_none(coach, athlete_id)
-    if not athlete:
+    link = CoachAthlete.objects.filter(coach=coach, athlete_id=athlete_id, status='active').select_related('athlete').first()
+    if not link:
         return Response({'detail': 'You do not coach this athlete.'}, status=404)
+    athlete = link.athlete
 
     workouts = athlete.workouts.filter(visible_to(coach)).order_by('scheduled_date')
     return Response({
+        'profile': link.profile(),   # this coach's private profile, shown beside the week
         'athlete': {**AthleteSerializer(athlete).data, 'label': athlete_labels(coach).get(athlete.id, athlete.name)},
         'workouts': WorkoutSerializer(workouts, many=True).data,
         'events': EventSerializer(athlete.events.all(), many=True).data,

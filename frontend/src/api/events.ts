@@ -3,7 +3,7 @@ import {apiFetch, API_BASE} from './index';
 export interface NewEventInput {
  title: string;
  description?: string;
- event_type: 'race' | 'run' | 'club' | 'other';
+ event_type: 'race' | 'run' | 'club' | 'heat_camp' | 'altitude_camp' | 'other';
  event_date: string;
  // The last day of a stage race or other multi-day event; null for one day.
  end_date?: string | null;
