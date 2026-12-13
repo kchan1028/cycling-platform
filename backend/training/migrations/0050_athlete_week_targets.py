@@ -6,7 +6,7 @@ from django.db import migrations, models
 class Migration(migrations.Migration):
 
     dependencies = [
-        ('training', '0048_coach_athlete_profile'),
+        ('training', '0049_activity_rpe'),
     ]
 
     operations = [

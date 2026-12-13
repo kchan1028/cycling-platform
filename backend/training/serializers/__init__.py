@@ -48,7 +48,13 @@ class ActivitySerializer(serializers.ModelSerializer):
     class Meta:
         model=Activity
         exclude=['best_efforts']
-        read_only_fields=['athlete', 'workout_match_manual', 'wahoo_activity_id', 'is_indoor', 'is_race']
+        read_only_fields=['athlete', 'workout_match_manual', 'wahoo_activity_id', 'is_indoor', 'is_race', 'rpe', 'rider_comment']
+
+
+class SessionFeelInput(serializers.Serializer):
+    """How a session felt, from the rider: RPE 1-10 and a comment. Sending both empty clears them."""
+    rpe = serializers.IntegerField(min_value=1, max_value=10, allow_null=True, default=None)
+    comment = serializers.CharField(max_length=500, allow_blank=True, default='', trim_whitespace=True)
 
 
 class RideWorkoutMatchInput(serializers.Serializer):

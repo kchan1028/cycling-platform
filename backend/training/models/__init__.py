@@ -111,6 +111,10 @@ class Activity(models.Model):
     power_bests=models.JSONField(null=True,blank=True)
     best_efforts = models.JSONField(null=True, blank=True)
     description=models.TextField(blank=True,default='')
+    # How hard the rider says the session felt (RPE 1-10) and what they want the
+    # coach to know about it. Load comes from RPE when there's no power or heart rate.
+    rpe=models.PositiveSmallIntegerField(null=True,blank=True)
+    rider_comment=models.CharField(max_length=500,blank=True,default='')
     # SHA-256 of an uploaded .FIT file, so the same file is never imported twice.
     source_file_sha256=models.CharField(max_length=64,blank=True,default='',db_index=True)
 

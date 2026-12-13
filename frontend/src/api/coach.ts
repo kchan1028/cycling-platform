@@ -83,11 +83,16 @@ export function removeCoachLink(linkId: number) {
 
 export interface RosterSession {id: number; date: string; name: string; workout_type: string; duration_minutes: number;
  status: 'completed' | 'missed' | 'planned' | 'draft' | 'rest' | 'moved_out'; from_coach: boolean; changes: string[];
- ride_id?: number | null}
+ ride_id?: number | null;
+ // How the athlete said it felt (RPE 1-10 and a comment); null without consent or a rating.
+ feel?: {rpe: number | null; comment: string} | null}
 export interface CheckInFlag {kind: 'sick' | 'injured' | 'resting_hr' | 'hrv' | 'sleep' | 'soreness'; message: string}
 export interface RosterAthlete {athlete: {id: number; name: string; label?: string}; sessions: RosterSession[];
  // Sustained changes in the athlete's daily check-ins.
  check_in_flags?: CheckInFlag[];
+ // Sessions the athlete rated this week that aren't linked to a planned session.
+ other_rated?: {id: number; date: string; name: string; sport_type: string; ride_id: number | null;
+  feel: {rpe: number | null; comment: string} | null}[];
  totals: {completed: number; missed: number; planned: number; drafts: number; changed: number}}
 
 // Each active athlete's week: completed, missed, still planned, and coach sessions they changed.
