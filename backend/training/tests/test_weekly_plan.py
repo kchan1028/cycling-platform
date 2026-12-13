@@ -20,7 +20,7 @@ HR = [[0, 132], [133, 164], [165, 181], [182, 197], [198, None]]
 STALE = Zones(ftp=275, ftp_is_estimated=False, hr_zones=HR)
 PREFS = {'rest_days': [0], 'ride_days': [1, 2, 3, 4, 5, 6], 'strength_per_week': 2}
 # PREFS as the API saves them, with this week's optional inputs left unset.
-SAVED_PREFS = {**PREFS, 'focus': 'auto', 'hours': None, 'long_day': None}
+SAVED_PREFS = {**PREFS, 'focus': 'auto', 'hours': None, 'long_day': None, 'ftp_test': False}
 
 
 def ride(day, minutes, name='Ride', sport='Ride', **kw):

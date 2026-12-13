@@ -175,7 +175,7 @@ test.afterEach(async () => {
 
 test('a week not yet planned keeps standing choices and resets focus and hours @smoke', async () => {
  const rider = await register('Ada');
- expect(await preferences(rider, LATER)).toEqual({focus: 'auto', hours: null});
+ expect(await preferences(rider, LATER)).toEqual({focus: 'auto', hours: null, ftp_test: false});
 
  seedRide(rider.email);
  const saved = await generate(rider, FIRST, {
@@ -186,7 +186,7 @@ test('a week not yet planned keeps standing choices and resets focus and hours @
  });
 
  expect(await preferences(rider, LATER)).toEqual({
-  focus: 'auto', hours: null,
+  focus: 'auto', hours: null, ftp_test: false,
   rest_days: [0, 4], ride_days: [1, 2, 5], long_day: 6, strength_per_week: 2,
  });
  expect(await preferences(rider, FIRST)).toMatchObject({focus: 'build', hours: 6, rest_days: [0, 4], long_day: 6});
@@ -219,7 +219,7 @@ test('plan_week keeps a standing long-ride day it does not send', async () => {
  runManage(djangoPython(), ['plan_week', '--email', rider.email, '--week-start', NEXT, '--rest-days', 'mon', '--strength', '1'], serverEnv);
 
  expect(await preferences(rider, AFTER)).toEqual({
-  focus: 'auto', hours: null,
+  focus: 'auto', hours: null, ftp_test: false,
   long_day: 5, strength_per_week: 1, rest_days: [0], ride_days: [],
  });
  const replanned = await preferences(rider, NEXT);
@@ -241,7 +241,7 @@ test('migration copies standing choices from the latest saved week', async () =>
  runManage(djangoPython(), ['migrate', 'training'], serverEnv);
 
  expect(await preferences(rider, AFTER)).toEqual({
-  focus: 'auto', hours: null,
+  focus: 'auto', hours: null, ftp_test: false,
   ride_days: [], rest_days: [3], long_day: 6, strength_per_week: 0,
  });
  const earlier = await preferences(rider, NEXT);

@@ -28,6 +28,7 @@ test('card line shows the duration, then the target', () => {
 test('edit controls match what each session supports', () => {
  assert.deepEqual(editOptions(session({})), {duration: true, reps: false, intensity: true, replace: true, rest: true});
  assert.deepEqual(editOptions(session({session_type: 'threshold'})), {duration: false, reps: true, intensity: true, replace: true, rest: true});
+ assert.deepEqual(editOptions(session({session_type: 'ftp_test'})), {duration: false, reps: false, intensity: false, replace: true, rest: true});
  assert.deepEqual(editOptions(session({session_type: 'strength', workout_type: 'Strength'})), {duration: false, reps: false, intensity: false, replace: false, rest: false});
  assert.equal(editOptions(session({session_type: 'rest', workout_type: 'Rest'})).rest, false);
 });
@@ -45,13 +46,14 @@ test('race date: weeks to go and the block the week falls in', () => {
 test('plan inputs map to preferences', () => {
  const form = {focus: 'build' as const, hours: '6.5', restDays: [4, 0], longDay: '6', strength: 1};
  assert.deepEqual(planPreferences({}, form),
-  {focus: 'build', hours: 6.5, rest_days: [0, 4], ride_days: [], long_day: 6, strength_per_week: 1});
+  {focus: 'build', hours: 6.5, rest_days: [0, 4], ride_days: [], long_day: 6, strength_per_week: 1, ftp_test: false});
  // Standing riding days go back unchanged, even when blocked this week.
  assert.deepEqual(planPreferences({ride_days: [0, 1, 3, 5]}, form).ride_days, [0, 1, 3, 5]);
  // Old saves with true/false in place of weekdays are cleaned.
  assert.deepEqual(planPreferences({ride_days: [true, 2, false] as unknown as number[]}, form).ride_days, [2]);
  assert.deepEqual(planPreferences({}, {...form, hours: ' ', longDay: ''}),
-  {focus: 'build', hours: null, rest_days: [0, 4], ride_days: [], long_day: null, strength_per_week: 1});
+  {focus: 'build', hours: null, rest_days: [0, 4], ride_days: [], long_day: null, strength_per_week: 1, ftp_test: false});
+ assert.equal(planPreferences({}, {...form, ftpTest: true}).ftp_test, true);
 });
 
 test('race note says when the focus overrides the block', () => {

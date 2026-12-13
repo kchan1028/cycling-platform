@@ -134,3 +134,17 @@ class CampBlockTests(TestCase):
         triggers = [t for t in plan.coach_notes['change_triggers'] if 'cut the long ride' in t]
         self.assertTrue(triggers)
         self.assertTrue(all('on the endurance rides outside the camp' in t for t in triggers))
+
+    def test_replacing_a_camp_day_session_gives_its_own_reason_and_the_camp_sentence(self):
+        from training.models import TrainingWeek, Workout
+        from training.services.coaching import persist
+        week = TrainingWeek.objects.create(athlete=self.athlete, week_start=WEEK, objective='base', generator_version='test',
+                                           analysis={'targets': {'mode': 'rpe'}})
+        workout = Workout.objects.create(athlete=self.athlete, training_week=week, scheduled_date=WEEK, name='Endurance',
+                                         workout_type='Endurance', duration_minutes=60,
+                                         plan={'session_type': 'endurance', 'params': {'duration_min': 60}, 'why': 'Old reason.'})
+        self.camp(0, 3, kind='heat_camp')
+        replaced = persist.adjust(workout, 'replace', 'recovery', sync=False)
+        self.assertTrue(replaced.plan['why'].startswith('You swapped this day for'))
+        self.assertTrue(replaced.plan['why'].endswith('Day 1 of your heat camp: no hard sessions while you adjust.'))
+        self.assertIn('Heat camp', replaced.plan['guidance']['camp'])

@@ -22,6 +22,7 @@ from training.serializers.events import EventSerializer
 from training.serializers.workout_templates import WorkoutTemplateGroupSerializer
 from training.services import account
 from training.services.coaching.types import RIDE_SPORTS
+from training.services.team_report import team_report
 
 # Activities a coach can open on the ride page: the same cycling rides the
 # feedback list and roster show.
@@ -126,6 +127,26 @@ def coach_roster(request):
                                   'drafts': count('draft'), 'changed': sum(1 for s in sessions if s['changes'])}})
     return Response({'week_start': start.isoformat(), 'week_end': end.isoformat(), 'athletes': roster})
 
+
+
+TEAM_WEEKS = (1, 12)
+
+
+@api_view(['GET'])
+def coach_team(request):
+    """The coach's team side by side: plan compliance over the last ?weeks=N
+    (1-12, default 4), the next A race, and, with each athlete's health-data
+    consent, ride hours, fitness, fatigue, form and best 20-minute power."""
+    coach = _coach_or_none(request)
+    if not coach:
+        return Response({'detail': 'Only coach accounts can view a team report.'}, status=403)
+    try:
+        weeks = int(request.GET.get('weeks', 4))
+    except ValueError:
+        weeks = 0
+    if not TEAM_WEEKS[0] <= weeks <= TEAM_WEEKS[1]:
+        return Response({'detail': f'weeks must be a whole number from {TEAM_WEEKS[0]} to {TEAM_WEEKS[1]}.'}, status=400)
+    return Response({'weeks': weeks, 'athletes': team_report(coach, weeks, athlete_labels(coach))})
 
 def plan_workout_fields(group, week_start):
     """The workouts a plan places from week_start, as model field values."""
