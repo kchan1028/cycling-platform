@@ -2,7 +2,7 @@
 // 90 days", not "Power curve" (PRODUCT.md: every data view follows the same design rules).
 import type {RideZoneSummary} from '../api/rideAnalysis';
 import type {BestEffort} from '../api/trends';
-import type {Durability, PowerPoint, RideHighlight} from '../types/types';
+import type {RideHighlight} from '../types/types';
 import {effortDuration} from './rideFormat';
 
 const number = new Intl.NumberFormat(undefined, {maximumFractionDigits: 2});
@@ -79,54 +79,12 @@ export function wPrimeFinding(balance: {minimum_kj: number; capacity_kj: number}
   : `W′ balance held at ${balance.capacity_kj} kJ: no drop recorded`;
 }
 
-// Performance and Lab tiles.
-
-/** The 20-minute best (the usual threshold marker), else the longest effort saved. */
-export function powerProfileFinding(curve: PowerPoint[], windowDays: number) {
- const point = curve.find(entry => entry.seconds === 1200) ?? [...curve].sort((a, b) => b.seconds - a.seconds)[0];
- if (!point) return `No power efforts saved in the last ${windowDays} days`;
- const perKilo = point.w_kg !== null ? ` (${point.w_kg} W/kg)` : '';
- return `Your best ${effortDuration(point.seconds)} power in the last ${windowDays} days is ${point.watts} W${perKilo}`;
-}
-
-export function ftpZonesFinding(ftp: number, confirmed: boolean) {
- return confirmed ? `Your power zones are set from an FTP of ${ftp} W` : 'Power zones need a confirmed FTP';
-}
-
-export function powerToWeightFinding(wattsPerKilo: number | null) {
- return wattsPerKilo === null ? 'Power-to-weight needs your FTP and weight' : `${wattsPerKilo} W/kg at threshold`;
-}
-
 const signedNumber = (value: number) => `${value > 0 ? '+' : ''}${value}`;
 
 /** The three numbers as the backend sends them. Form isn't always today's fitness minus today's
  * fatigue (it can lag a day), so the heading doesn't infer which one is ahead. */
 export function formFinding(fitness: number, fatigue: number, form: number) {
  return `Form ${signedNumber(form)}, with fitness ${fitness} and fatigue ${fatigue}`;
-}
-
-export function efficiencyFinding(factor: number | null, rides: number) {
- return factor === null ? 'Efficiency needs rides with power and heart rate'
-  : `Efficiency factor ${factor} across ${rides} ${rides === 1 ? 'ride' : 'rides'}`;
-}
-
-/** The most work after which the rider still has a measured share of their fresh best, 20 minutes preferred. */
-export function durabilityFinding(durability: Durability) {
- for (const level of [...durability.levels].sort((a, b) => b.kj - a.kj)) {
-  const kept = level.efforts.filter(effort => effort.retention_pct !== null);
-  const effort = kept.find(entry => entry.seconds === 1200) ?? kept[0];
-  if (effort) return `After ${level.kj.toLocaleString()} kJ you held ${effort.retention_pct}% of your best ${effortDuration(effort.seconds)} power`;
- }
- // Power measured after the work, but no fresh best to compare it with: report the watts.
- for (const level of [...durability.levels].sort((a, b) => b.kj - a.kj)) {
-  const effort = level.efforts.find(entry => entry.seconds === 1200) ?? level.efforts[0];
-  if (effort) return `After ${level.kj.toLocaleString()} kJ you held ${effort.watts} W for ${effortDuration(effort.seconds)}`;
- }
- return 'No durability measured yet';
-}
-
-export function cadenceFinding(rpm: number | null, rides: number) {
- return rpm === null ? 'No cadence recorded yet' : `Average cadence ${rpm} rpm across ${rides} ${rides === 1 ? 'ride' : 'rides'}`;
 }
 
 /** "Higher at 4 of 9 durations in Last 30 days than in Previous 30 days" (cadence or speed being higher isn't always better). */
