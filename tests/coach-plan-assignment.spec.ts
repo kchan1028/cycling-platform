@@ -49,6 +49,7 @@ type Read = {status: number; text: string; body: any};
 let server: ChildProcess | undefined;
 let baseURL = '';
 let dbFile = '';
+let serverEnv: NodeJS.ProcessEnv = process.env;
 const contexts: APIRequestContext[] = [];
 
 function freePort(): Promise<number> {
@@ -170,6 +171,24 @@ function namesOn(workouts: Workout[]) {
  return workouts.map(workout => `${workout.scheduled_date} ${workout.name} ${workout.duration_minutes} draft=${workout.is_draft}`).sort();
 }
 
+function seedUnownedDraft(athleteId: number): number {
+ // Drafts from before assigned_by existed cannot be created through the API.
+ const script = [
+  'from datetime import date',
+  'from training.models import Athlete, Workout',
+  `athlete = Athlete.objects.get(pk=${athleteId})`,
+  'workout = Workout.objects.create(athlete=athlete, name="Old draft", scheduled_date=date(2026, 12, 17), workout_type="Endurance", duration_minutes=60, is_draft=True)',
+  'print(workout.id)',
+ ].join('\n');
+ const result = spawnSync(djangoPython(), ['manage.py', 'shell', '-c', script], {
+  cwd: backendDir, env: serverEnv, encoding: 'utf8',
+ });
+ if (result.status !== 0) throw new Error(`Could not seed an unowned draft\n${result.stdout}\n${result.stderr}`);
+ const id = Number(result.stdout.trim().split('\n').pop());
+ if (!id) throw new Error(`Could not read the seeded draft id\n${result.stdout}`);
+ return id;
+}
+
 function labelKey(text: string): string {
  const folded = text.normalize('NFKC').split(/\s+/).filter(Boolean).join(' ').toLocaleLowerCase('en-US');
  return folded.normalize('NFKC');
@@ -193,6 +212,7 @@ test.beforeAll(async () => {
   FRONTEND_URL: baseURL,
   EMAIL_BACKEND: 'django.core.mail.backends.locmem.EmailBackend',
  };
+ serverEnv = env;
  runManage(python, ['migrate', '--verbosity', '0'], env);
  runManage(python, ['createcachetable'], env);
  clearRateLimits = () => runManage(python, ['shell', '-c', 'from django.core.cache import cache; cache.clear()'], env);
@@ -460,6 +480,76 @@ test('leaves another coach\'s unpublished drafts out of the preview and off the 
  const stillThere = (await workoutsOf(other, annId)).find(workout => workout.id === secretId);
  expect(stillThere?.name).toBe('Secret');
  expect(stillThere?.is_draft).toBe(true);
+});
+
+test('hides another coach\'s drafts from the roster and the calendar, and still publishes an unowned draft @smoke', async () => {
+ const coach = await register('coach', 'Coach Kim');
+ const other = await register('coach', 'Coach Lee');
+ const ann = await register('athlete', 'Ann');
+ const annId = await link(coach, ann);
+ expect(await link(other, ann)).toBe(annId);
+ const plan = await createPlan(coach, 'Base week');
+ const minePlan = await createPlan(coach, 'Mine', [
+  {day_offset: 4, title: 'A draft', workout_type: 'Endurance', duration_minutes: 60, target_intensity: 0.65},
+ ]);
+ const theirsPlan = await createPlan(other, 'Theirs', [
+  {day_offset: 5, title: 'B draft', workout_type: 'Endurance', duration_minutes: 60, target_intensity: 0.65},
+ ]);
+ const mine = await send(coach.ctx, 'POST', `/api/coach/athletes/${annId}/assign-plan/`, {group_key: minePlan.key, week_start: MONDAY});
+ expect(mine.status, mine.text).toBe(201);
+ const mineId = mine.body[0].id as number;
+ const coachId = mine.body[0].assigned_by as number;
+ const theirs = await send(other.ctx, 'POST', `/api/coach/athletes/${annId}/assign-plan/`, {group_key: theirsPlan.key, week_start: MONDAY});
+ expect(theirs.status, theirs.text).toBe(201);
+ const theirsId = theirs.body[0].id as number;
+ const otherId = theirs.body[0].assigned_by as number;
+ const legacyId = seedUnownedDraft(annId);
+
+ async function rosterIds(account: Account) {
+  const roster = await read(await account.ctx.get(`/api/coach/roster/?start=${MONDAY}`));
+  expect(roster.status, roster.text).toBe(200);
+  const row = roster.body.athletes.find((athlete: {athlete: {id: number}}) => athlete.athlete.id === annId);
+  expect(row.totals.drafts).toBe(2);
+  return row.sessions as {id: number; status: string; from_coach: boolean}[];
+ }
+ const ownSessions = await rosterIds(coach);
+ expect(ownSessions.map(session => session.id).sort()).toEqual([legacyId, mineId].sort());
+ expect(ownSessions.find(session => session.id === mineId)).toMatchObject({status: 'draft', from_coach: true});
+ expect(ownSessions.find(session => session.id === legacyId)).toMatchObject({status: 'draft', from_coach: false});
+ expect((await rosterIds(other)).map(session => session.id).sort()).toEqual([legacyId, theirsId].sort());
+
+ expect((await workoutsOf(coach, annId)).map(workout => workout.id).sort()).toEqual([legacyId, mineId].sort());
+ expect((await workoutsOf(other, annId)).map(workout => workout.id).sort()).toEqual([legacyId, theirsId].sort());
+
+ const looked = await preview(coach, plan, [annId]);
+ expect(looked.status, looked.text).toBe(200);
+ const row = looked.body.athletes[0];
+ expect(row.replace.map(session => session.id)).toEqual([mineId]);
+ expect(row.keep_other.map(session => session.id)).toEqual([legacyId]);
+ expect(row.keep_edited).toEqual([]);
+ expect(row.keep_completed).toEqual([]);
+ const shown = [...row.replace, ...row.keep_edited, ...row.keep_completed, ...row.keep_other];
+ expect(shown.map(session => session.id)).not.toContain(theirsId);
+
+ const removed = await send(coach.ctx, 'DELETE', `/api/coach/athletes/${annId}/workouts/${theirsId}/`);
+ expect(removed.status, removed.text).toBe(404);
+ expect(removed.body.detail).toBe('Draft workout not found. Published workouts cannot be removed this way.');
+ const blocked = await send(other.ctx, 'DELETE', `/api/coach/athletes/${annId}/workouts/${mineId}/`);
+ expect(blocked.status, blocked.text).toBe(404);
+ expect(blocked.body.detail).toBe('Draft workout not found. Published workouts cannot be removed this way.');
+ expect((await workoutsOf(other, annId)).map(workout => workout.id)).toContain(theirsId);
+ expect((await workoutsOf(coach, annId)).map(workout => workout.id)).toContain(mineId);
+
+ const published = await send(coach.ctx, 'POST', `/api/coach/athletes/${annId}/publish-drafts/`);
+ expect(published.status, published.text).toBe(200);
+ expect(published.body.map((workout: Workout) => workout.id)).toEqual([legacyId, mineId]);
+ expect(published.body.every((workout: Workout) => workout.is_draft === false)).toBe(true);
+ expect(published.body.find((workout: Workout) => workout.id === legacyId).assigned_by).toBe(coachId);
+ const hidden = (await workoutsOf(other, annId)).find(workout => workout.id === theirsId);
+ expect(hidden).toMatchObject({name: 'B draft', is_draft: true, assigned_by: otherId});
+ expect((await workoutsOf(coach, annId)).map(workout => workout.id)).not.toContain(theirsId);
+ const claimed = (await workoutsOf(coach, annId)).find(workout => workout.id === legacyId);
+ expect(claimed).toMatchObject({is_draft: false, assigned_by: coachId});
 });
 
 test('rejects a coach who does not own the plan, a bad week, or a publish with no preview', async () => {
