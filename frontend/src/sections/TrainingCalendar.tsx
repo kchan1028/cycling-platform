@@ -180,11 +180,11 @@ export default function TrainingCalendar({date, onDateChange, workouts, events, 
         )}
         {readOnly ? (
          <div className="calendar-workout-open" style={{cursor:'default'}}>
-          <small>{workout.workout_type}</small><strong>{workout.name}</strong><span>{workout.duration_minutes} min · {tss(workout)} TSS{workout.fueling ? ` · ${workout.fueling.per_hour} g carbs/h` : ''}</span>
+          <small>{workout.workout_type}</small><strong>{workout.name}</strong><span>{workout.duration_minutes} min · {tss(workout)} TSS{workout.fueling ? ` · ${workout.fueling.per_hour} g carbs/h (${workout.fueling.total} g)` : ''}</span>
          </div>
         ) : (
          <button className="calendar-workout-open" onClick={() => onOpen(workout)}>
-          <small>{workout.workout_type}</small><strong>{workout.name}</strong><span>{workout.duration_minutes} min · {tss(workout)} TSS{workout.fueling ? ` · ${workout.fueling.per_hour} g carbs/h` : ''}</span>
+          <small>{workout.workout_type}</small><strong>{workout.name}</strong><span>{workout.duration_minutes} min · {tss(workout)} TSS{workout.fueling ? ` · ${workout.fueling.per_hour} g carbs/h (${workout.fueling.total} g)` : ''}</span>
           {deviceBadges(workout.device_status).map(badge => (
            <em key={badge.provider} className={'calendar-device' + (badge.warning ? ' calendar-device-warning' : '')}>{badge.text}</em>
           ))}
