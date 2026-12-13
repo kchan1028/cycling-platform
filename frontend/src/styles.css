@@ -116,7 +116,8 @@ button.calendar-ride:hover{background:#192a22}
 .progress-totals strong,.progress-totals span{display:flex;gap:6px;align-items:center;color:#9cff78}
 .progress-tracks{display:grid;grid-template-columns:repeat(auto-fit,minmax(230px,1fr));gap:14px;margin:20px 0}
 .progress-track{display:flex;flex-direction:column;background:#17202e;border:1px solid #2b394e;border-radius:12px;padding:18px;min-width:0}
-.progress-track h2{font-size:18px;margin:0}
+.progress-track h3{font-size:18px;margin:0}
+.progress-group{font-size:20px;margin:24px 0 0}
 .progress-track-title span{color:#8ecbff;font-size:12px}
 .progress-xp{font-size:27px;color:#9cff78;margin-top:16px}
 .progress-track progress{width:100%;height:9px;accent-color:#9cff78}

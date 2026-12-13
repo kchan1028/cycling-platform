@@ -189,6 +189,18 @@ export interface Progression {
  badges_earned: number;
  rules: string;
  tracks: {id: string; name: string; days: number; xp: number; level: number; next_goal: number | null; progress_percent: number; description: string; workout_type: string; badges: {name: string; days: number}[]}[];
+ // Badges for what the rider's rides measured; null without health-data consent.
+ improvement?: ImprovementTrack[] | null;
+}
+export interface ImprovementTrack {
+ id: 'all_time_bests' | 'recent_bests' | 'peak_fitness';
+ name: string;
+ count: number;
+ unit: 'ride' | 'fitness';
+ next_goal: number | null;
+ progress_percent: number;
+ description: string;
+ badges: {name: string; goal: number}[];
 }
 export interface PeriodStats {
  start_date: string;

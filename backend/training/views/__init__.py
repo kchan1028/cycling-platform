@@ -695,7 +695,7 @@ def performance_metrics(request):
 
     return Response({
         'athlete': AthleteSerializer(athlete).data,
-        'progression': training_progress(athlete, today_date),
+        'progression': training_progress(athlete, today_date, now),
         'w_kg': w_kg,
         'power_curve': profile['curve'],
         'power_curve_window_days': profile['window_days'],
