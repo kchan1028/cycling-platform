@@ -74,9 +74,11 @@ class Athlete(models.Model):
     # Set when the inactive-account deletion warning is emailed; see purge_inactive_accounts.
     retention_notice_sent_at=models.DateTimeField(null=True,blank=True)
     # A coach's daily email about athletes who need attention (services/coach_email.py):
-    # on unless the coach turns it off, and when their athletes were last checked for it.
+    # on unless the coach turns it off, when their athletes were last checked for it,
+    # and when one was last sent (at most one a day).
     coach_daily_email=models.BooleanField(default=True)
     coach_email_checked_at=models.DateTimeField(null=True,blank=True)
+    coach_email_sent_at=models.DateTimeField(null=True,blank=True)
 
     @property
     def has_health_consent(self):

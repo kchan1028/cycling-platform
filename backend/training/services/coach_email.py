@@ -71,11 +71,12 @@ def _race_results(athlete, days):
 
 def unchecked_days(athlete, checked_at, now):
     """The athlete's days that ended after the last check, oldest first: a run checks
-    every day before its own, so the next one starts on the day of that run."""
+    every day before its own, so the next one starts on the day of that run. Never
+    checked (a first run, or one that failed): the last CATCH_UP_DAYS."""
     zone = athlete_zone(athlete)
     today = now.astimezone(zone).date()
-    first = checked_at.astimezone(zone).date() if checked_at else today - timedelta(days=1)
-    first = max(first, today - timedelta(days=CATCH_UP_DAYS))
+    earliest = today - timedelta(days=CATCH_UP_DAYS)
+    first = max(checked_at.astimezone(zone).date(), earliest) if checked_at else earliest
     return [first + timedelta(days=n) for n in range((today - first).days)]
 
 
@@ -119,14 +120,19 @@ def body(sections):
 
 def send(coach, now):
     """Checks one coach's athletes and emails what needs attention; True when an email went out.
-    The check is recorded only once any email is sent, so a failed send is retried next run."""
+    At most one email per day of the coach's: a later run that day checks nothing, so what
+    turned up since waits for tomorrow's. The check is recorded only with a successful send
+    (or nothing to send), so a failed send is retried next run."""
     with transaction.atomic():
         # Locked so two overlapping runs can't both send. Only the athlete row: PostgreSQL
         # can't lock the nullable side of the join to the user.
         coach = Athlete.objects.select_for_update(of=('self',)).select_related('user').get(pk=coach.pk)
-        if not coach.coach_daily_email or not (coach.user and coach.user.is_active and coach.user.email):
+        # A verified address only: the email names athletes and can say one is ill or injured.
+        if not coach.coach_daily_email or not coach.email_verified_at \
+                or not (coach.user and coach.user.is_active and coach.user.email):
             return False
-        if coach.coach_email_checked_at and coach.coach_email_checked_at >= now:
+        zone = athlete_zone(coach)
+        if coach.coach_email_sent_at and coach.coach_email_sent_at.astimezone(zone).date() >= now.astimezone(zone).date():
             return False
         sections = digest(coach, now)
         if sections:
@@ -135,8 +141,9 @@ def send(coach, now):
                                   body(sections), None, [coach.user.email])
             if not delivered:  # rolls back, so the next run tries these days again
                 raise RuntimeError('the mail backend sent nothing')
+            coach.coach_email_sent_at = now
         coach.coach_email_checked_at = now
-        coach.save(update_fields=['coach_email_checked_at'])
+        coach.save(update_fields=['coach_email_checked_at', 'coach_email_sent_at'])
     return bool(sections)
 
 

@@ -21,7 +21,7 @@ class CoachEmailTests(TestCase):
     def setUp(self):
         User = get_user_model()
         self.coach = Athlete.objects.create(user=User.objects.create_user('coach', email='coach@example.test'),
-                                            name='Coach', role='coach')
+                                            name='Coach', role='coach', email_verified_at=timezone.now())
         self.rider = Athlete.objects.create(user=User.objects.create_user('rider'), name='Rider',
                                             health_data_consent_at=timezone.now())
         CoachAthlete.objects.create(coach=self.coach, athlete=self.rider, status='active')
@@ -138,6 +138,34 @@ class CoachEmailTests(TestCase):
         self.assertFalse(coach_email.send(self.coach, NOW))
         self.assertTrue(coach_email.send(self.coach, NOW + timedelta(hours=3)))  # 01:00 on the 15th there
 
+    def test_only_to_a_verified_address(self):
+        Athlete.objects.filter(pk=self.coach.pk).update(email_verified_at=None)
+        self.workout(target_intensity=0.95)
+        self.assertFalse(coach_email.send(self.coach, NOW))
+        self.assertEqual(mail.outbox, [])
+
+    def test_a_failed_first_send_is_caught_up_the_next_day(self):
+        self.workout(target_intensity=0.95)
+        with patch('training.services.coach_email.send_mail', side_effect=OSError('down')):
+            with self.assertRaises(OSError):
+                coach_email.send(self.coach, NOW)
+        self.assertTrue(coach_email.send(self.coach, NOW + timedelta(days=1)))
+        self.assertIn('Missed VO2 intervals (75 min) on 2027-03-14.', mail.outbox[0].body)
+
+    def test_one_email_a_day_even_as_athletes_days_end_at_different_times(self):
+        other = Athlete.objects.create(user=get_user_model().objects.create_user('west'), name='West',
+                                       timezone='America/Los_Angeles')
+        CoachAthlete.objects.create(coach=self.coach, athlete=other, status='active')
+        Workout.objects.create(athlete=other, scheduled_date=YESTERDAY, name='Hill repeats', workout_type='Intervals',
+                               duration_minutes=60, target_intensity=0.95)
+        self.workout(target_intensity=0.95)
+        self.assertTrue(coach_email.send(self.coach, NOW))  # 06:00 UTC: only the rider's 14th has ended
+        self.assertNotIn('Hill repeats', mail.outbox[0].body)
+        self.assertFalse(coach_email.send(self.coach, NOW + timedelta(hours=3)))  # West's 14th ends: waits
+        self.assertTrue(coach_email.send(self.coach, NOW + timedelta(days=1)))
+        self.assertIn('Missed Hill repeats (60 min) on 2027-03-14.', mail.outbox[1].body)
+        self.assertNotIn('VO2 intervals', mail.outbox[1].body)
+
     def test_pending_links_get_nothing(self):
         CoachAthlete.objects.filter(coach=self.coach).update(status='pending')
         self.workout(target_intensity=0.95)
@@ -157,7 +185,7 @@ class CoachEmailTests(TestCase):
     def test_one_coachs_mail_failure_does_not_stop_the_rest(self):
         self.workout(target_intensity=0.95)
         other = Athlete.objects.create(user=get_user_model().objects.create_user('coach2', email='c2@example.test'),
-                                       name='Coach 2', role='coach')
+                                       name='Coach 2', role='coach', email_verified_at=timezone.now())
         CoachAthlete.objects.create(coach=other, athlete=self.rider, status='active')
         real = coach_email.send_mail
         def flaky(subject, body, sender, to):
