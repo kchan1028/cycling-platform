@@ -197,8 +197,15 @@ test.afterEach(async () => {
  await Promise.all(contexts.splice(0).map(ctx => ctx.dispose()));
 });
 
+const DAY_MS = 86_400_000;
+const MIDNIGHT_MARGIN_MS = 120_000;
+
 test('recorded and planned strength sessions raise fitness, fatigue and the monthly recap', async () => {
- test.setTimeout(60_000);
+ test.setTimeout(200_000);
+ // The live server's clock can't be frozen, so the test never runs across UTC
+ // midnight: near it, wait until just after. The whole test takes seconds.
+ const untilMidnight = DAY_MS - (Date.now() % DAY_MS);
+ if (untilMidnight < MIDNIGHT_MARGIN_MS) await new Promise(resolve => setTimeout(resolve, untilMidnight + 5_000));
  const rider = await register('Ada');
  const other = await register('Bea');
  const before = await read(await rider.ctx.get('/api/performance/analysis/'));
