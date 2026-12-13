@@ -14,6 +14,8 @@
 .intensity-hit{fill:transparent}
 .intensity-week:hover .intensity-hit,.intensity-week:focus-visible .intensity-hit{fill:#202837}
 .intensity-week:focus-visible{outline:none}
+/* The hover fill alone is too faint against the panel to mark keyboard focus. */
+.intensity-week:focus-visible .intensity-hit{stroke:#8ecbff;stroke-width:1.5}
 .intensity-table{margin-top:10px;font-size:13px;color:#c7cedb}
 .intensity-table summary{cursor:pointer;color:#8ecbff}
 .intensity-table table{width:100%;border-collapse:collapse;margin-top:8px;font-variant-numeric:tabular-nums}

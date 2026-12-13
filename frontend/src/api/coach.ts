@@ -84,7 +84,10 @@ export function removeCoachLink(linkId: number) {
 export interface RosterSession {id: number; date: string; name: string; workout_type: string; duration_minutes: number;
  status: 'completed' | 'missed' | 'planned' | 'draft' | 'rest' | 'moved_out'; from_coach: boolean; changes: string[];
  ride_id?: number | null}
+export interface CheckInFlag {kind: 'sick' | 'injured' | 'resting_hr' | 'hrv' | 'sleep' | 'soreness'; message: string}
 export interface RosterAthlete {athlete: {id: number; name: string; label?: string}; sessions: RosterSession[];
+ // Sustained changes in the athlete's daily check-ins.
+ check_in_flags?: CheckInFlag[];
  totals: {completed: number; missed: number; planned: number; drafts: number; changed: number}}
 
 // Each active athlete's week: completed, missed, still planned, and coach sessions they changed.
