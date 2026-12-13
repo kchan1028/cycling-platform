@@ -316,10 +316,6 @@ class WorkoutViewSet(OwnedViewSet):
         return Response({'garmin_sync': garmin_sync, 'wahoo_sync': wahoo_service.remove_workout(*on_wahoo)})
 
 
-class DailyStateViewSet(OwnedViewSet):
-    queryset=DailyState.objects.all().order_by('-date')
-    serializer_class=DailyStateSerializer
-
 @api_view(['GET'])
 def dashboard(request):
     athlete = current_athlete(request)
