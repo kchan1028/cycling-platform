@@ -12,8 +12,14 @@ import {EVENTS_ENABLED} from '../features';
 import {deleteDraftWorkout, getCoachTemplates, getCoachedAthleteWorkouts, publishDraftPlan, type AthleteProfile} from '../api/coach';
 import {assignEvent, deleteEvent, updateEvent, type NewEventInput} from '../api/events';
 
+// One page per athlete: switching athletes remounts it, so nothing from the
+// previous athlete (calendar, profile, a form mid-edit) can show for the next.
 export default function CoachAthleteCalendar({viewerAthleteId}: {viewerAthleteId?: number}) {
  const {athleteId} = useParams();
+ return <AthleteCalendar key={athleteId} athleteId={athleteId} viewerAthleteId={viewerAthleteId}/>;
+}
+
+function AthleteCalendar({athleteId, viewerAthleteId}: {athleteId?: string; viewerAthleteId?: number}) {
  const [athlete, setAthlete] = useState<Athlete | null>(null);
  const [workouts, setWorkouts] = useState<Workout[]>([]);
  const [events, setEvents] = useState<CalendarEvent[]>([]);

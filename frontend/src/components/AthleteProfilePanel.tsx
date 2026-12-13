@@ -10,8 +10,8 @@ const FIELDS: {key: keyof Omit<AthleteProfile, 'updated_at'>; label: string; hin
 
 // The coach's private profile of an athlete, beside their week: goals and limiters
 // at a glance, and a form for all four fields. The athlete never sees any of it.
-export default function AthleteProfilePanel({athleteId, athleteName, initial}: {
- athleteId: number; athleteName: string; initial: AthleteProfile;
+export default function AthleteProfilePanel({athleteId, athleteName, initial, onSaved}: {
+ athleteId: number; athleteName: string; initial: AthleteProfile; onSaved?: (profile: AthleteProfile) => void;
 }) {
  const id = useId();
  const [profile, setProfile] = useState(initial);
@@ -28,7 +28,7 @@ export default function AthleteProfilePanel({athleteId, athleteName, initial}: {
   setSaving(true); setError('');
   try {
    const saved = await saveAthleteProfile(athleteId, draft, profile.updated_at);
-   setProfile(saved); setDraft(saved); setNewer(null); setConflicts([]); setEditing(false);
+   setProfile(saved); setDraft(saved); setNewer(null); setConflicts([]); setEditing(false); onSaved?.(saved);
   } catch (err) {
    if (err.status !== 409) { setError(err.message); return; }
    try {

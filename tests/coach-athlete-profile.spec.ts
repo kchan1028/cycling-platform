@@ -212,3 +212,39 @@ test('a late reply for the athlete the coach just left never replaces the curren
  await expect(page.getByRole('heading', {name: "Bo's Calendar"})).toBeVisible();
  await expect(page.getByRole('region', {name: 'Athlete profile'}).getByText('Bo goal', {exact: true})).toBeVisible();
 });
+
+test('returning to an athlete before the other one loads shows their fresh profile, not an old one', async ({page}) => {
+ const bo = person(12, 'Bo');
+ let annGoal = 'Old goal';
+ let releaseAnn = () => {};
+ let annGate = Promise.resolve();
+ const boGate = new Promise<void>(() => {});   // Bo's calendar never answers in this test
+ await page.clock.setFixedTime(new Date('2026-12-11T20:00:00.000Z'));
+ await page.route('http://localhost:8000/**', async route => {
+  const url = route.request().url();
+  const json = (body: unknown) => route.fulfill({status: 200, contentType: 'application/json', body: JSON.stringify(body)});
+  if (url.includes('/auth/session/')) return json({user: signedInUser, csrf_token: 'test'});
+  if (url.includes('/coach/athletes/11/workouts/')) {
+   const goal = annGoal;
+   await annGate;
+   return json({athlete: ann, profile: {...EMPTY, goals: goal, updated_at: '2026-12-11T09:00:00Z'}, workouts: [], events: []});
+  }
+  if (url.includes('/coach/athletes/12/workouts/')) { await boGate; return json({athlete: bo, profile: EMPTY, workouts: [], events: []}); }
+  if (url.includes('/coach/athletes/')) return json([]);
+  return json(url.includes('/dashboard/') ? dashboard : url.includes('/strava/status/') ? {connected: false} : []);
+ });
+ const go = (path: string) => page.evaluate(to => { window.history.pushState({}, '', to); window.dispatchEvent(new PopStateEvent('popstate')); }, path);
+ const panel = page.getByRole('region', {name: 'Athlete profile'});
+ await page.goto(baseURL + '/coaching/11');
+ await expect(panel.getByText('Old goal', {exact: true})).toBeVisible();
+
+ await go('/coaching/12');
+ await expect(panel).toHaveCount(0);                 // Bo still loading: nothing of Ann's left on screen
+ annGoal = 'New goal';                               // saved elsewhere meanwhile
+ annGate = new Promise<void>(resolve => { releaseAnn = resolve; });
+ await go('/coaching/11');
+ await expect(page.getByText('Loading…')).toBeVisible();
+ await expect(panel).toHaveCount(0);                 // no stale profile while Ann reloads
+ releaseAnn();
+ await expect(panel.getByText('New goal', {exact: true})).toBeVisible();
+});
