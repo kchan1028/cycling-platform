@@ -48,6 +48,23 @@ class CoachRosterTests(TestCase):
         self.assertTrue(session['from_coach'])
         self.assertEqual(session['changes'], ['moved from Fri 11 Dec', '60 → 45 min'])
 
+    def test_an_athlete_cannot_hide_their_changes_or_claim_a_coach_session(self):
+        w = self.workout(4, name='Threshold', is_draft=True, assigned_by=self.coach)
+        self.client.post(f'/api/coach/athletes/{self.ath.id}/publish-drafts/')
+        snapshot = Workout.objects.get(pk=w.pk).assigned_snapshot
+        rider = Client(); rider.force_login(self.ath.user)
+        # Shorten the session and try to rewrite the snapshot to match, so the coach sees no change.
+        response = rider.patch(f'/api/workouts/{w.pk}/', {'duration_minutes': 45, 'assigned_by': None,
+                                                           'assigned_snapshot': {**snapshot, 'duration_minutes': 45}},
+                               content_type='application/json')
+        self.assertEqual(response.status_code, 200, response.content)
+        own = rider.post('/api/workouts/', {'name': 'My ride', 'workout_type': 'Endurance', 'duration_minutes': 60,
+                                            'scheduled_date': (MONDAY + timedelta(days=2)).isoformat(),
+                                            'assigned_by': self.coach.id}, content_type='application/json').json()
+        sessions = {s['id']: s for s in self.roster()['athletes'][0]['sessions']}
+        self.assertEqual((sessions[w.id]['from_coach'], sessions[w.id]['changes']), (True, ['60 → 45 min']))
+        self.assertFalse(sessions[own['id']]['from_coach'])
+
     def test_unchanged_and_own_sessions_show_no_changes(self):
         w = self.workout(4, is_draft=True, assigned_by=self.coach)
         self.client.post(f'/api/coach/athletes/{self.ath.id}/publish-drafts/')
