@@ -78,3 +78,24 @@ export function wPrimeFinding(balance: {minimum_kj: number; capacity_kj: number}
  return used > 0 ? `Used ${number.format(used)} of ${balance.capacity_kj} kJ above critical power, down to ${balance.minimum_kj} kJ`
   : `W′ balance held at ${balance.capacity_kj} kJ: no drop recorded`;
 }
+
+const signedNumber = (value: number) => `${value > 0 ? '+' : ''}${value}`;
+
+/** The three numbers as the backend sends them. Form isn't always today's fitness minus today's
+ * fatigue (it can lag a day), so the heading doesn't infer which one is ahead. */
+export function formFinding(fitness: number, fatigue: number, form: number) {
+ return `Form ${signedNumber(form)}, with fitness ${fitness} and fatigue ${fatigue}`;
+}
+
+/** "Higher at 4 of 9 durations in Last 30 days than in Previous 30 days" (cadence or speed being higher isn't always better). */
+export function bestEffortsFinding(first: Record<string, {value: number}>, second: Record<string, {value: number}>,
+ firstLabel: string, secondLabel: string) {
+ const both = Object.keys(first).filter(key => second[key]);
+ if (!both.length) return `No durations recorded in both ${firstLabel} and ${secondLabel}`;
+ const higher = both.filter(key => first[key].value > second[key].value).length;
+ return `Higher at ${higher} of ${both.length} ${both.length === 1 ? 'duration' : 'durations'} in ${firstLabel} than in ${secondLabel}`;
+}
+
+export function weekRidesFinding(count: number, duration: string) {
+ return count ? `${count} ${count === 1 ? 'ride' : 'rides'}, ${duration} so far this week` : 'No rides yet this week';
+}

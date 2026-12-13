@@ -161,7 +161,7 @@ test('shows sensor and saved effort coverage with a missing power baseline on a 
  await expect(coverage.getByRole('row', {name: /Normalized power and heart rate/}).getByRole('cell')).toHaveText(['2 of 4', '1 of 6']);
  await expect(coverage.getByText(/No saved power efforts in Previous 30 days/)).toBeVisible();
  await expect(coverage.getByText(/Neither period has saved power efforts/)).toHaveCount(0);
- await expect(coverage.getByText('Power summaries can include estimates. Saved power efforts are the recorded windows used to compare best power.')).toBeVisible();
+ await expect(coverage.getByText('Power summaries can include estimates. Saved power efforts come from analyzed recordings or bests reported by the import source.')).toBeVisible();
  const secondBar = await coverage.locator('.coverage-second .coverage-track > div').first().evaluate(element => getComputedStyle(element).backgroundImage);
  const firstBar = await coverage.locator('.coverage-first .coverage-track > div').first().evaluate(element => getComputedStyle(element).backgroundImage);
  expect(secondBar).toContain('repeating-linear-gradient');

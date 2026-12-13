@@ -1,6 +1,7 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
-import {highlightsFinding, loadFinding, powerCurveFinding, sensorFinding, wPrimeFinding, zonesFinding} from '../../utils/chartFindings';
+import {bestEffortsFinding, formFinding, highlightsFinding, loadFinding, powerCurveFinding, sensorFinding, weekRidesFinding,
+ wPrimeFinding, zonesFinding} from '../../utils/chartFindings';
 
 const effort = (value: number) => ({value, offset_seconds: null, ride_name: 'Ride', ride_date: '2026-11-01'});
 
@@ -58,4 +59,19 @@ test('W′ balance says how much was used', () => {
  assert.equal(wPrimeFinding({minimum_kj: 5.8, capacity_kj: 20}), 'Used 14.2 of 20 kJ above critical power, down to 5.8 kJ');
  assert.equal(wPrimeFinding({minimum_kj: 20, capacity_kj: 20}), 'W′ balance held at 20 kJ: no drop recorded');
  assert.equal(wPrimeFinding({minimum_kj: 19.97, capacity_kj: 20}), 'Used 0.03 of 20 kJ above critical power, down to 19.97 kJ');
+});
+
+test('the Today load tile states form with fitness and fatigue', () => {
+ assert.equal(formFinding(52, 64, -12), 'Form -12, with fitness 52 and fatigue 64');
+ assert.equal(formFinding(42, 55, 4), 'Form +4, with fitness 42 and fatigue 55');
+});
+
+test('best efforts and the week count say what changed', () => {
+ const r = (value: number) => ({value});
+ assert.equal(bestEffortsFinding({5: r(900), 300: r(372), 1200: r(305)}, {5: r(880), 300: r(380), 3600: r(250)}, 'Last 30 days', 'Previous 30 days'),
+  'Higher at 1 of 2 durations in Last 30 days than in Previous 30 days');
+ assert.equal(bestEffortsFinding({5: r(900)}, {}, 'A', 'B'), 'No durations recorded in both A and B');
+ assert.equal(weekRidesFinding(3, '4 h 20 min'), '3 rides, 4 h 20 min so far this week');
+ assert.equal(weekRidesFinding(1, '45 min'), '1 ride, 45 min so far this week');
+ assert.equal(weekRidesFinding(0, '0 min'), 'No rides yet this week');
 });

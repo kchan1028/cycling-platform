@@ -48,6 +48,6 @@ export default function CyclingDataCoverage({stats, first, second}: {
     </tr>)}</tbody>
    </table>
   </div>
-  <p className="comparison-note">Power summaries can include estimates. Saved power efforts are the recorded windows used to compare best power.</p>
+  <p className="comparison-note">Power summaries can include estimates. Saved power efforts come from analyzed recordings or bests reported by the import source.</p>
  </section>;
 }
