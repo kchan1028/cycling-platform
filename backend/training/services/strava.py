@@ -444,6 +444,17 @@ def _save_synced_activities(athlete, activities_data):
         name = (act.get('name') or f"Strava Ride #{strava_id}")[:255]
         distance_km = round((act.get('distance') or 0) / 1000.0, 2)
         avg_power = act.get('average_watts')
+        power_source = Activity.PowerSource.UNKNOWN
+        if type(avg_power) in (int, float) and isfinite(avg_power) and avg_power >= 0:
+            device_watts = act.get('device_watts')
+            if device_watts is True:
+                power_source = Activity.PowerSource.MEASURED
+            elif device_watts is False:
+                power_source = Activity.PowerSource.ESTIMATED
+            elif existing and existing.source == 'strava' and existing.avg_power == avg_power:
+                # Some summary refreshes omit the flag. Keep a previous classification
+                # for the same average from the same source.
+                power_source = existing.avg_power_source
         norm_power = act.get('weighted_average_watts')
         avg_hr = act.get('average_heartrate')
         avg_cadence = act.get('average_cadence')
@@ -456,6 +467,7 @@ def _save_synced_activities(athlete, activities_data):
             'duration_seconds': duration,
             'distance_km': distance_km,
             'avg_power': avg_power,
+            'avg_power_source': power_source,
             'normalized_power': norm_power,
             'avg_hr': avg_hr,
             'avg_cadence': avg_cadence,

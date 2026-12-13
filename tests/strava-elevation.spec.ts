@@ -1,4 +1,7 @@
 // @covers backend/training/services/strava.py
+// @covers backend/training/services/trends.py
+// @covers backend/training/models/__init__.py
+// @covers backend/training/migrations/0054_activity_avg_power_source.py
 import {expect, request, test, type APIRequestContext, type APIResponse} from '@playwright/test';
 import {spawn, spawnSync, type ChildProcess} from 'node:child_process';
 import {createHash} from 'node:crypto';
@@ -166,6 +169,18 @@ async function ride(account: Account, stravaId: number): Promise<ActivityRow> {
  return row!;
 }
 
+async function powerBySource(account: Account) {
+ const query = new URLSearchParams({
+  first_start: RIDE_DAY, first_end: RIDE_DAY,
+  second_start: '2026-04-01', second_end: '2026-04-01',
+  timezone: 'UTC', ride_type: 'all',
+ });
+ const response = await read(await account.ctx.get(`/api/performance/trends/compare/?${query}`));
+ expect(response.status, response.text).toBe(200);
+ expect(response.body.second.ride_count).toBe(0);
+ return response.body.first.power_by_source;
+}
+
 async function climbing(account: Account): Promise<number | null> {
  const query = new URLSearchParams({
   first_start: RIDE_DAY, first_end: RIDE_DAY,
@@ -331,4 +346,127 @@ test('imports the ride when climbing is not a usable number, and does not replac
  publishRaw(`[${activityRaw(2515, '"total_elevation_gain": -4')}]`);
  expect((await sync(rider)).body.updated).toBe(1);
  expect((await ride(rider, 2515)).elevation_m).toBe(163);
+});
+
+test('classifies Strava average power from the device flag and keeps it when a refresh omits the flag', async () => {
+ const rider = await register('Power');
+ await connect(rider);
+ const empty = {average: null, rides: 0};
+
+ publish([activity(2601, {average_watts: 210})]);
+ expect((await sync(rider)).body.new).toBe(1);
+ expect(await powerBySource(rider)).toEqual({measured: empty, estimated: empty, unknown: {average: 210, rides: 1}});
+
+ publish([activity(2601, {average_watts: 210, device_watts: true})]);
+ expect((await sync(rider)).body.updated).toBe(1);
+ expect(await powerBySource(rider)).toEqual({measured: {average: 210, rides: 1}, estimated: empty, unknown: empty});
+
+ publish([activity(2601, {average_watts: 210})]);
+ expect((await sync(rider)).body.updated).toBe(1);
+ expect((await powerBySource(rider)).measured).toEqual({average: 210, rides: 1});
+
+ publish([activity(2601, {average_watts: 210, device_watts: 'true'})]);
+ expect((await sync(rider)).body.updated).toBe(1);
+ expect((await powerBySource(rider)).measured).toEqual({average: 210, rides: 1});
+
+ publish([activity(2601, {average_watts: 200})]);
+ expect((await sync(rider)).body.updated).toBe(1);
+ expect(await powerBySource(rider)).toEqual({measured: empty, estimated: empty, unknown: {average: 200, rides: 1}});
+
+ publish([activity(2601, {average_watts: 0, device_watts: false})]);
+ expect((await sync(rider)).body.updated).toBe(1);
+ expect(await powerBySource(rider)).toEqual({measured: empty, estimated: {average: 0, rides: 1}, unknown: empty});
+
+ publish([
+  activity(2601, {device_watts: true}),
+  activity(2602, {average_watts: 150, device_watts: 'yes'}),
+ ]);
+ const last = await sync(rider);
+ expect(last.body.updated).toBe(1);
+ expect(last.body.new).toBe(1);
+ expect(await powerBySource(rider)).toEqual({measured: empty, estimated: empty, unknown: {average: 150, rides: 1}});
+});
+
+test('replaces a Wahoo power label with the Strava device flag', async () => {
+ const rider = await register('WahooPower');
+ await connect(rider);
+ seedRide(rider, {
+  name: 'Wahoo Endurance', source: 'wahoo', sport_type: 'Ride', started_at: STARTED_AT,
+  duration_seconds: 3600, distance_km: 28, avg_power: 300, avg_power_source: 'measured', training_load: 40,
+ });
+ publish([activity(2610, {average_watts: 180, device_watts: false, name: 'Strava copy'})]);
+ expect((await sync(rider)).body.updated).toBe(1);
+ expect(await activities(rider)).toHaveLength(1);
+ expect(await powerBySource(rider)).toEqual({
+  measured: {average: null, rides: 0},
+  estimated: {average: 180, rides: 1},
+  unknown: {average: null, rides: 0},
+ });
+});
+
+test('counts a boolean device flag only, and an explicit flag replaces the previous label at the same watts', async () => {
+ const rider = await register('Flags');
+ await connect(rider);
+ const empty = {average: null, rides: 0};
+
+ publish([activity(2801, {average_watts: 200, device_watts: 1})]);
+ expect((await sync(rider)).body.new).toBe(1);
+ expect(await powerBySource(rider)).toEqual({measured: empty, estimated: empty, unknown: {average: 200, rides: 1}});
+
+ publish([activity(2802, {average_watts: 150, device_watts: 0})]);
+ expect((await sync(rider)).body.new).toBe(1);
+ expect(await powerBySource(rider)).toEqual({measured: empty, estimated: empty, unknown: {average: 175, rides: 2}});
+
+ publish([activity(2803, {average_watts: 100, device_watts: 'false'})]);
+ expect((await sync(rider)).body.new).toBe(1);
+ expect(await powerBySource(rider)).toEqual({measured: empty, estimated: empty, unknown: {average: 150, rides: 3}});
+
+ publish([activity(2805, {average_watts: 220, device_watts: true})]);
+ expect((await sync(rider)).body.new).toBe(1);
+ expect(await powerBySource(rider)).toEqual({
+  measured: {average: 220, rides: 1}, estimated: empty, unknown: {average: 150, rides: 3},
+ });
+
+ publish([activity(2805, {average_watts: 220, device_watts: false})]);
+ expect((await sync(rider)).body.updated).toBe(1);
+ expect(await powerBySource(rider)).toEqual({
+  measured: empty, estimated: {average: 220, rides: 1}, unknown: {average: 150, rides: 3},
+ });
+
+ publish([activity(2805, {average_watts: 220, device_watts: true})]);
+ expect((await sync(rider)).body.updated).toBe(1);
+ expect(await powerBySource(rider)).toEqual({
+  measured: {average: 220, rides: 1}, estimated: empty, unknown: {average: 150, rides: 3},
+ });
+});
+
+test('drops a Wahoo power label when Strava omits the flag, and leaves a linked file unchanged', async () => {
+ const rider = await register('WahooOmit');
+ await connect(rider);
+ const empty = {average: null, rides: 0};
+ seedRide(rider, {
+  name: 'Wahoo Endurance', source: 'wahoo', sport_type: 'Ride', started_at: STARTED_AT,
+  duration_seconds: 3600, distance_km: 28, avg_power: 180, avg_power_source: 'measured', training_load: 40,
+ });
+ publish([activity(2810, {average_watts: 180, name: 'Strava copy'})]);
+ expect((await sync(rider)).body.updated).toBe(1);
+ expect(await activities(rider)).toHaveLength(1);
+ expect(await powerBySource(rider)).toEqual({
+  measured: empty, estimated: empty, unknown: {average: 180, rides: 1},
+ });
+
+ const filed = await register('LinkedFile');
+ await connect(filed);
+ seedRide(filed, {
+  name: 'Uploaded ride', source: 'fit', sport_type: 'Ride', started_at: STARTED_AT, strava_id: 2811,
+  duration_seconds: 3600, distance_km: 28, avg_power: 300, avg_power_source: 'measured', training_load: 40,
+ });
+ publish([activity(2811, {average_watts: 111, device_watts: false, name: 'Strava copy'})]);
+ const skipped = await sync(filed);
+ expect(skipped.body.new).toBe(0);
+ expect(skipped.body.updated).toBe(0);
+ expect(await activities(filed)).toHaveLength(1);
+ expect(await powerBySource(filed)).toEqual({
+  measured: {average: 300, rides: 1}, estimated: empty, unknown: empty,
+ });
 });

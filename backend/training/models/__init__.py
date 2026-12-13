@@ -93,6 +93,11 @@ class Athlete(models.Model):
         return self.birth_year is not None and timezone.now().year - self.birth_year < 18
 
 class Activity(models.Model):
+    class PowerSource(models.TextChoices):
+        MEASURED = 'measured', 'Measured'
+        ESTIMATED = 'estimated', 'Estimated'
+        UNKNOWN = 'unknown', 'Unknown'
+
     athlete=models.ForeignKey(Athlete,on_delete=models.CASCADE,related_name='activities')
     strava_id=models.BigIntegerField(null=True,blank=True,unique=True)
     wahoo_activity_id=models.BigIntegerField(null=True,blank=True,unique=True)
@@ -101,6 +106,7 @@ class Activity(models.Model):
     duration_seconds=models.PositiveIntegerField()
     distance_km=models.FloatField(default=0)
     avg_power=models.FloatField(null=True,blank=True)
+    avg_power_source = models.CharField(max_length=9, choices=PowerSource.choices, default=PowerSource.UNKNOWN)
     normalized_power=models.FloatField(null=True,blank=True)
     avg_hr=models.FloatField(null=True,blank=True)
     avg_cadence=models.FloatField(null=True,blank=True)

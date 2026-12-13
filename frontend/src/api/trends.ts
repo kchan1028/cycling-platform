@@ -12,6 +12,7 @@ export type CyclingRideType = 'all' | 'indoor' | 'outdoor';
 
 export type CyclingSensor = 'heart_rate' | 'power' | 'cadence';
 export type SensorInterval = 'day' | 'week' | 'month';
+export type PowerSource = 'measured' | 'estimated' | 'unknown';
 
 export interface SensorAverage {
  average: number | null;
@@ -43,6 +44,7 @@ export interface PeriodEfforts {
 
 export interface CyclingPeriodStats {
  sensors?: Record<CyclingSensor, SensorTrend>;
+ power_by_source?: Record<PowerSource, SensorAverage>;
  efforts?: PeriodEfforts;
  days: number;
  ride_count: number;

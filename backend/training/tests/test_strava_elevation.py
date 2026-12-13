@@ -34,6 +34,20 @@ class StravaElevationTests(TestCase):
         self.sync(total_elevation_gain=420)
         self.assertEqual(Activity.objects.get().elevation_m, 420)
 
+    def test_power_source_uses_explicit_strava_device_flags(self):
+        self.sync(average_watts=210)
+        self.assertEqual(Activity.objects.get().avg_power_source, Activity.PowerSource.UNKNOWN)
+        self.sync(average_watts=210, device_watts=True)
+        self.assertEqual(Activity.objects.get().avg_power_source, Activity.PowerSource.MEASURED)
+        self.sync(average_watts=210)
+        self.assertEqual(Activity.objects.get().avg_power_source, Activity.PowerSource.MEASURED)
+        self.sync(average_watts=200)
+        self.assertEqual(Activity.objects.get().avg_power_source, Activity.PowerSource.UNKNOWN)
+        self.sync(average_watts=0, device_watts=False)
+        self.assertEqual(Activity.objects.get().avg_power_source, Activity.PowerSource.ESTIMATED)
+        self.sync(device_watts=True)
+        self.assertEqual(Activity.objects.get().avg_power_source, Activity.PowerSource.UNKNOWN)
+
     def test_does_not_retain_wahoo_climbing_when_strava_omits_it(self):
         wahoo = Activity.objects.create(
             athlete=self.athlete, started_at=datetime(2026, 4, 28, 23, 12, 23, tzinfo=utc_timezone.utc),

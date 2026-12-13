@@ -1,5 +1,11 @@
 import React from 'react';
-import type {ComparisonPeriod, CyclingComparison, CyclingPeriodStats} from '../api/trends';
+import type {ComparisonPeriod, CyclingComparison, CyclingPeriodStats, PowerSource} from '../api/trends';
+
+const POWER_SOURCES: {key: PowerSource; label: string}[] = [
+ {key: 'measured', label: 'Measured power'},
+ {key: 'estimated', label: 'Estimated power'},
+ {key: 'unknown', label: 'Unknown power source'},
+];
 
 const METRICS: {label: string; count: (period: CyclingPeriodStats) => number | undefined}[] = [
  {label: 'Power summary', count: period => period.sensors?.power?.rides},
@@ -16,7 +22,8 @@ export default function CyclingDataCoverage({stats, first, second}: {
 }) {
  const periods = [{...stats.first, label: first.label}, {...stats.second, label: second.label}];
  const metrics = METRICS.filter(metric => periods.some(period => metric.count(period) !== undefined));
- if (!metrics.length) return null;
+ const hasPowerSources = periods.some(period => period.power_by_source !== undefined);
+ if (!metrics.length && !hasPowerSources) return null;
 
  const noPower = periods.filter(period => period.efforts?.power_rides === 0);
  const hasPower = periods.some(period => (period.efforts?.power_rides ?? 0) > 0);
@@ -48,6 +55,27 @@ export default function CyclingDataCoverage({stats, first, second}: {
     </tr>)}</tbody>
    </table>
   </div>
+  {hasPowerSources && <>
+   <div className="comparison-table-wrap cycling-power-sources">
+    <table className="comparison-table cycling-coverage-table">
+     <caption>Average power by source</caption>
+     <thead><tr><th scope="col">Power source</th>
+      {periods.map((period, index) => <th key={index} scope="col">{period.label}</th>)}
+     </tr></thead>
+     <tbody>{POWER_SOURCES.map(({key, label}) => <tr key={key}>
+      <th scope="row">{label}</th>
+      {periods.map((period, index) => {
+       const group = period.power_by_source?.[key];
+       return <td key={index}>
+        <span>{group?.average == null ? '—' : `${group.average.toLocaleString(undefined, {maximumFractionDigits: 1})} W`}</span>
+        {group && <small className="power-source-ride-count">{group.rides} {group.rides === 1 ? 'ride' : 'rides'}</small>}
+       </td>;
+      })}
+     </tr>)}</tbody>
+    </table>
+   </div>
+   <p className="comparison-note">Unknown means the import did not identify how average power was obtained. Each ride counts once.</p>
+  </>}
   <p className="comparison-note">Power summaries can include estimates. Saved power efforts come from analyzed recordings or bests reported by the import source.</p>
  </section>;
 }
