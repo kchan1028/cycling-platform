@@ -125,6 +125,8 @@ function statusFor(port: number, host: string): Promise<number> {
  return new Promise(resolve => {
   const req = http.get({host: '127.0.0.1', port, path: '/api/auth/session/', headers: {Host: host}}, res => { res.resume(); resolve(res.statusCode ?? 0); });
   req.on('error', () => resolve(0));
+  // A process that accepts the connection but never answers must not stall setup.
+  req.setTimeout(2_000, () => { req.destroy(); resolve(0); });
  });
 }
 
@@ -157,6 +159,8 @@ test.beforeAll(async () => {
   const child = spawn(python, ['manage.py', 'runserver', `127.0.0.1:${port}`, '--noreload'], {
    cwd: backendDir, env: serverEnv, stdio: ['ignore', 'pipe', 'pipe'],
   });
+  // Tracked at once, so teardown stops it even if setup times out.
+  server = child;
   child.stdout?.on('data', chunk => { log += chunk; });
   child.stderr?.on('data', chunk => { log += chunk; });
   const deadline = Date.now() + 30_000;
@@ -164,13 +168,14 @@ test.beforeAll(async () => {
    try {
     // Another Django on this port would refuse our run's host name, so a 200 is our own server.
     // fetch drops a custom Host header, so the check uses node:http.
-    if (await statusFor(port, `${runHost}:${port}`) === 200 && child.exitCode == null) { server = child; return; }
+    if (await statusFor(port, `${runHost}:${port}`) === 200 && child.exitCode == null) return;
    } catch {
     // Not accepting connections yet.
    }
    await new Promise(resolve => setTimeout(resolve, 200));
   }
   child.kill('SIGTERM');
+  server = undefined;
   if (!/already in use/i.test(log)) break;
  }
  throw new Error(`API server did not start\n${log}`);
