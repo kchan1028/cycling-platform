@@ -17,7 +17,7 @@ class Migration(migrations.Migration):
         ),
         migrations.AddField(
             model_name='athlete',
-            name='coach_email_sent_at',
+            name='coach_email_checked_at',
             field=models.DateTimeField(blank=True, null=True),
         ),
         migrations.AddField(

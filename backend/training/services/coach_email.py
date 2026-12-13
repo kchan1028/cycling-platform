@@ -1,13 +1,14 @@
 """A coach's daily email: what needs attention across their athletes.
 
-Sent once a day, and only when there is something to act on. It covers each
-active athlete's previous day in the athlete's own time zone:
-- check-in flags that appeared that day (health data: only with the athlete's consent),
-- an illness or injury pause starting or ending that day (also check-in data),
-- key sessions scheduled that day and not ridden: a hard session, or one the coach assigned,
-plus race results the rider recorded since the coach's last email. Each item
-links to the page that shows it. Rider replies come with ride conversations
-(roadmap item 22).
+Run daily; it emails only when there is something to act on. Each run covers,
+for each active athlete, the days (in the athlete's own time zone) that ended
+since the coach was last checked, at most CATCH_UP_DAYS back, so a failed or
+skipped run is caught up and a second run the same day finds nothing new:
+- check-in flags that appeared on a day (health data: only with the athlete's consent),
+- an illness or injury pause starting or ending (also check-in data),
+- key sessions scheduled and not ridden: a hard session, or one the coach assigned,
+plus race results the rider recorded since the last check. Each item links to
+the page that shows it. Rider replies come with ride conversations (roadmap item 22).
 """
 from datetime import timedelta
 
@@ -16,14 +17,15 @@ from django.core.mail import send_mail
 from django.db import transaction
 
 from training.models import Athlete, CoachAthlete, Event, Workout
-from training.services.challenges import athlete_today, athlete_zone
+from training.services.challenges import athlete_zone
 from training.services.check_in_flags import check_in_flags, illness
 from training.services.coaching.adjustments import is_hard
 
 # The pause items already say when an athlete marks themselves sick or injured.
 PAUSE_KINDS = ('sick', 'injured')
-# Race results are looked for this far back at most (a missed daily run is still covered).
-RESULTS_DAYS = 2
+# How far back a run looks at most: missed runs are caught up, but an email
+# turned back on after months doesn't replay old news.
+CATCH_UP_DAYS = 3
 
 
 def _new_flags(athlete, day):
@@ -61,17 +63,27 @@ def _race_results(athlete, since, until):
     return lines
 
 
+def unchecked_days(athlete, checked_at, now):
+    """The athlete's days that ended after the last check, oldest first: a run checks
+    every day before its own, so the next one starts on the day of that run."""
+    zone = athlete_zone(athlete)
+    today = now.astimezone(zone).date()
+    first = checked_at.astimezone(zone).date() if checked_at else today - timedelta(days=1)
+    first = max(first, today - timedelta(days=CATCH_UP_DAYS))
+    return [first + timedelta(days=n) for n in range((today - first).days)]
+
+
 def athlete_items(athlete, coach, since, until):
     """What this athlete's coach should look at: [(line, path)]."""
-    day = athlete_today(athlete) - timedelta(days=1)
     calendar = f'/coaching/{athlete.id}'
     items = []
-    if athlete.has_health_consent:
-        pause = _pause(athlete, day)
-        if pause:
-            items.append((pause, calendar))
-        items += [(line, '/coaching') for line in _new_flags(athlete, day)]
-    items += [(line, calendar) for line in _missed_key_sessions(athlete, coach, day)]
+    for day in unchecked_days(athlete, coach.coach_email_checked_at, until):
+        if athlete.has_health_consent:
+            pause = _pause(athlete, day)
+            if pause:
+                items.append((pause, calendar))
+            items += [(line, '/coaching') for line in _new_flags(athlete, day)]
+        items += [(line, calendar) for line in _missed_key_sessions(athlete, coach, day)]
     items += [(line, calendar) for line in _race_results(athlete, since, until)]
     return items
 
@@ -80,9 +92,7 @@ def digest(coach, now):
     """[(athlete label, [(line, path)])] for the coach's active athletes with something to act on."""
     # Deferred: the coach views import services, and the label rule lives with them.
     from training.views.coach import athlete_labels
-    # Results since the last email, but no further back than RESULTS_DAYS: an email
-    # turned back on after months doesn't replay old results.
-    since = max(filter(None, (coach.coach_email_sent_at, now - timedelta(days=RESULTS_DAYS))))
+    since = max(filter(None, (coach.coach_email_checked_at, now - timedelta(days=CATCH_UP_DAYS))))
     labels = athlete_labels(coach)
     links = CoachAthlete.objects.filter(coach=coach, status='active').select_related('athlete').order_by('athlete__name')
     sections = [(labels.get(link.athlete_id, link.athlete.name), athlete_items(link.athlete, coach, since, now))
@@ -102,31 +112,24 @@ def body(sections):
 
 
 def send(coach, now):
-    """Emails one coach their digest; True when an email went out."""
+    """Checks one coach's athletes and emails what needs attention; True when an email went out.
+    The check is recorded only once any email is sent, so a failed send is retried next run."""
     with transaction.atomic():
         # Locked so two overlapping runs can't both send. Only the athlete row: PostgreSQL
         # can't lock the nullable side of the join to the user.
         coach = Athlete.objects.select_for_update(of=('self',)).select_related('user').get(pk=coach.pk)
         if not coach.coach_daily_email or not (coach.user and coach.user.is_active and coach.user.email):
             return False
-        if sent_today(coach, now):
+        if coach.coach_email_checked_at and coach.coach_email_checked_at >= now:
             return False
         sections = digest(coach, now)
-        if not sections:
-            return False
-        count = sum(len(items) for _, items in sections)
-        send_mail(f"{count} {'thing' if count == 1 else 'things'} to look at today: SurgeIQ Lab",
-                  body(sections), None, [coach.user.email])
-        coach.coach_email_sent_at = now
-        coach.save(update_fields=['coach_email_sent_at'])
-    return True
-
-
-def sent_today(coach, now):
-    """Already emailed on the coach's current day (their time zone): a retried run sends nothing."""
-    zone = athlete_zone(coach)
-    sent = coach.coach_email_sent_at
-    return bool(sent) and sent.astimezone(zone).date() == now.astimezone(zone).date()
+        if sections:
+            count = sum(len(items) for _, items in sections)
+            send_mail(f"{count} {'thing' if count == 1 else 'things'} to look at today: SurgeIQ Lab",
+                      body(sections), None, [coach.user.email])
+        coach.coach_email_checked_at = now
+        coach.save(update_fields=['coach_email_checked_at'])
+    return bool(sections)
 
 
 def coaches():

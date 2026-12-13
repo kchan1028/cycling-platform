@@ -17,7 +17,6 @@ NOW = datetime(2027, 3, 15, 6, 0, tzinfo=dt_timezone.utc)
 
 
 @override_settings(FRONTEND_URL='https://app.test')
-@patch('training.services.coach_email.athlete_today', lambda athlete: TODAY)
 class CoachEmailTests(TestCase):
     def setUp(self):
         User = get_user_model()
@@ -31,8 +30,8 @@ class CoachEmailTests(TestCase):
         DailyCheckIn.objects.create(athlete=self.rider, date=day, **fields)
 
     def workout(self, **fields):
-        fields = {'name': 'VO2 intervals', 'workout_type': 'Intervals', **fields}
-        return Workout.objects.create(athlete=self.rider, scheduled_date=YESTERDAY, duration_minutes=75, **fields)
+        fields = {'name': 'VO2 intervals', 'workout_type': 'Intervals', 'scheduled_date': YESTERDAY, **fields}
+        return Workout.objects.create(athlete=self.rider, duration_minutes=75, **fields)
 
     def lines(self):
         return [line for _, items in coach_email.digest(self.coach, NOW) for line, _ in items]
@@ -79,13 +78,13 @@ class CoachEmailTests(TestCase):
                                     event_date=YESTERDAY, result_position=3, result_field_size=40,
                                     result_note='Bridged late', result_recorded_at=NOW - timedelta(hours=3))
         self.assertEqual(self.lines(), ['Result for Crit: placed 3 of 40, Bridged late.'])
-        self.coach.coach_email_sent_at = NOW - timedelta(hours=1)
+        self.coach.coach_email_checked_at = NOW - timedelta(hours=1)
         self.assertEqual(self.lines(), [])
-        self.coach.coach_email_sent_at = None
+        self.coach.coach_email_checked_at = None
         race.result_recorded_at = NOW + timedelta(minutes=1)  # saved while the run was going: the next email has it
         race.save()
         self.assertEqual(self.lines(), [])
-        race.result_recorded_at = NOW - timedelta(days=coach_email.RESULTS_DAYS, hours=1)
+        race.result_recorded_at = NOW - timedelta(days=coach_email.CATCH_UP_DAYS, hours=1)
         race.save()
         self.assertEqual(self.lines(), [])
 
@@ -104,18 +103,32 @@ class CoachEmailTests(TestCase):
         self.assertTrue(coach_email.send(self.coach, NOW))
         self.assertFalse(coach_email.send(self.coach, NOW + timedelta(hours=17)))  # a late retry, same day
         self.assertEqual(len(mail.outbox), 1)
+        self.workout(target_intensity=0.95, scheduled_date=TODAY, name='Threshold')
         self.assertTrue(coach_email.send(self.coach, NOW + timedelta(hours=23)))  # the next morning
         self.assertEqual(len(mail.outbox), 2)
         mail.outbox.clear()
-        Athlete.objects.filter(pk=self.coach.pk).update(coach_daily_email=False, coach_email_sent_at=None)
+        Athlete.objects.filter(pk=self.coach.pk).update(coach_daily_email=False, coach_email_checked_at=None)
         self.assertFalse(coach_email.send(self.coach, NOW))
         self.assertEqual(mail.outbox, [])
 
-    def test_the_day_is_the_coachs_own(self):
-        Athlete.objects.filter(pk=self.coach.pk).update(timezone='America/Los_Angeles')
+    def test_a_missed_run_is_caught_up_but_not_further_than_catch_up_days(self):
+        Athlete.objects.filter(pk=self.coach.pk).update(coach_email_checked_at=NOW - timedelta(days=2))
         self.coach.refresh_from_db()
+        self.workout(target_intensity=0.95, scheduled_date=TODAY - timedelta(days=2), name='Sunday hills')
         self.workout(target_intensity=0.95)
-        self.assertTrue(coach_email.send(self.coach, NOW))  # 22:00 on the 14th in Los Angeles
+        self.workout(target_intensity=0.95, scheduled_date=TODAY - timedelta(days=3), name='Already checked')
+        self.assertEqual(self.lines(), ['Missed Sunday hills (75 min) on 2027-03-13.',
+                                        'Missed VO2 intervals (75 min) on 2027-03-14.'])
+        Athlete.objects.filter(pk=self.coach.pk).update(coach_email_checked_at=NOW - timedelta(days=30))
+        self.coach.refresh_from_db()
+        self.assertEqual(len(self.lines()), 3)  # three days back at most
+
+    def test_each_athlete_is_checked_in_their_own_time_zone(self):
+        self.rider.timezone = 'America/Los_Angeles'  # 22:00 on the 14th there: the 14th isn't over
+        self.rider.save()
+        self.workout(target_intensity=0.95)
+        self.assertEqual(self.lines(), [])
+        self.assertFalse(coach_email.send(self.coach, NOW))
         self.assertTrue(coach_email.send(self.coach, NOW + timedelta(hours=3)))  # 01:00 on the 15th there
 
     def test_pending_links_get_nothing(self):
@@ -151,7 +164,7 @@ class CoachEmailTests(TestCase):
         self.assertEqual([m.to for m in mail.outbox], [['c2@example.test']])
         self.assertIn('Sent 1 of 2 coaches an email, 1 failed', out.getvalue())
         self.coach.refresh_from_db()
-        self.assertIsNone(self.coach.coach_email_sent_at)  # tried again on the next run
+        self.assertIsNone(self.coach.coach_email_checked_at)  # tried again on the next run
 
 
 class RaceResultTimestampTests(TestCase):
