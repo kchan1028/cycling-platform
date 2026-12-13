@@ -463,3 +463,14 @@ test('a guide opened by its link stays read with storage blocked and the save re
  await page.getByRole('link', {name: 'All guides'}).click();
  await expect(page.locator('.learn-step.is-done', {hasText: 'Get more from a ride'})).toBeVisible();
 });
+
+test('a guide opened by its link is saved to the account once', async ({page}) => {
+ const rider: Rider = {confirmed: true, strava: true, planned: true, garmin: true, guidesRead: ['read-today']};
+ await stubApi(page, rider);
+ await page.clock.setFixedTime(FIXED_NOW);
+ await page.goto(baseURL + '/learn/read-a-ride');
+ await expect(page.getByRole('heading', {level: 1, name: 'Get more from a ride'})).toBeVisible();
+ await expect.poll(() => rider.sent).toEqual([['read-a-ride']]);
+ await page.waitForTimeout(300);
+ expect(rider.sent).toEqual([['read-a-ride']]);
+});

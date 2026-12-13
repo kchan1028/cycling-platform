@@ -95,10 +95,14 @@ export function useGuideProgress({athlete, loaded, stravaConnected, ridesCount, 
  const onAccount = useRef(new Set<string>());
  const currentKey = useRef(key);
  currentKey.current = key;
+ // Marks being saved now, so the load-time sync doesn't send a guide's own save again.
+ const saving = useRef(new Set<string>());
  const save = useCallback((marks: string[]) => {
-  const valid = marks.filter(isGuideKey).slice(0, MAX_GUIDE_MARKS);
+  const valid = marks.filter(mark => isGuideKey(mark) && !saving.current.has(mark)).slice(0, MAX_GUIDE_MARKS);
   if (!valid.length) return;
-  saveGuidesRead(valid).then(saved => {
+  valid.forEach(mark => saving.current.add(mark));
+  const done = () => valid.forEach(mark => saving.current.delete(mark));
+  saveGuidesRead(valid).finally(done).then(saved => {
    if (currentKey.current !== key) return;   // the rider changed while this was saving
    saved.forEach(mark => onAccount.current.add(mark));
    merge(saved);

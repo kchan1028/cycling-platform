@@ -44,3 +44,10 @@ class GuideMarkTests(TestCase):
         self.assertEqual(self.post(['one-more']).status_code, 409)               # full: refused, never dropped
         self.athlete.refresh_from_db()
         self.assertEqual(self.athlete.guides_read, full)
+
+    def test_a_nearly_full_account_saves_what_fits(self):
+        almost = [f'guide-{n}' for n in range(499)]
+        Athlete.objects.filter(pk=self.athlete.pk).update(guides_read=almost)
+        response = self.post(['one-more', 'two-more'])
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.json()['guides_read'], almost + ['one-more'])
