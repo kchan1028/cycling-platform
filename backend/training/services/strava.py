@@ -56,6 +56,18 @@ class StravaUnavailable(Exception):
         self.status_code = status_code
 
 
+def _grant_invalid(response):
+    """Strava's own word that the refresh token is no good: a 400 or 401 whose errors name it.
+    A bare 401 can also mean the app's client credentials were refused."""
+    if response.status_code not in (400, 401):
+        return False
+    try:
+        errors = response.json().get('errors') or []
+    except (ValueError, AttributeError):
+        return False
+    return any(isinstance(error, dict) and error.get('field') == 'refresh_token' for error in errors)
+
+
 def ensure_valid_token(athlete):
     if not athlete.strava_access_token:
         return None
@@ -96,6 +108,67 @@ def ensure_valid_token(athlete):
             raise StravaUnavailable('Strava could not be reached. Try again in a few minutes.', 503) from exc
         locked.save(update_fields=['strava_access_token', 'strava_refresh_token', 'strava_token_expires_at'])
         return locked.strava_access_token
+
+
+# Strava doesn't sign webhook events, so a delete or a deauthorization is acted on only
+# once Strava itself confirms it with the rider's own grant. Each check answers True
+# (confirmed), False (Strava says otherwise, or there is nothing to check with) or None
+# (no clear answer just now, so the event should be delivered again).
+def strava_grant_revoked(athlete, checked=None):
+    """Whether Strava refuses the rider's grant. The refresh token is tried directly, under a
+    lock so the token judged is the one stored: Strava naming it invalid means revoked; a new
+    token (saved) means not. `checked`, when given, gets that refresh token (checked['grant'])."""
+    if not getattr(settings, 'STRAVA_CLIENT_ID', '') or not getattr(settings, 'STRAVA_CLIENT_SECRET', ''):
+        return False
+    with transaction.atomic():
+        locked = Athlete.objects.select_for_update().filter(pk=athlete.pk).first()
+        if not locked or not locked.strava_refresh_token or locked.strava_refresh_token == 'mock_refresh_token_xyz789':
+            return False
+        if checked is not None:
+            checked['grant'] = locked.strava_refresh_token
+        try:
+            response = requests.post('https://www.strava.com/oauth/token', data={
+                'client_id': settings.STRAVA_CLIENT_ID,
+                'client_secret': settings.STRAVA_CLIENT_SECRET,
+                'grant_type': 'refresh_token',
+                'refresh_token': locked.strava_refresh_token,
+            }, timeout=10)
+        except requests.RequestException:
+            return None
+        if _grant_invalid(response):
+            return True
+        if response.status_code != 200:
+            return None
+        try:
+            data = response.json()
+            locked.strava_access_token = data['access_token']
+            locked.strava_refresh_token = data['refresh_token']
+            locked.strava_token_expires_at = datetime.fromtimestamp(data['expires_at'], tz=timezone.utc)
+        except (KeyError, TypeError, ValueError, OverflowError, OSError):
+            return None
+        locked.save(update_fields=['strava_access_token', 'strava_refresh_token', 'strava_token_expires_at'])
+        return False
+
+
+def strava_activity_gone(athlete, strava_id):
+    """Whether Strava answers 404 for the rider's own activity."""
+    try:
+        strava_id = int(strava_id)
+    except (TypeError, ValueError):
+        return False
+    try:
+        token = ensure_valid_token(athlete)
+    except StravaUnavailable:
+        return None
+    if not token or token == 'mock_access_token_abc123':
+        return False
+    try:
+        response = requests.get(f'https://www.strava.com/api/v3/activities/{strava_id}',
+                                headers={'Authorization': f'Bearer {token}'}, timeout=10)
+    except requests.RequestException:
+        return None
+    # Only a clear answer counts; anything else (an expired token included) is asked again.
+    return {404: True, 200: False}.get(response.status_code)
 
 
 class StravaStreamError(ValueError):

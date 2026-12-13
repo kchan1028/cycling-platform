@@ -203,7 +203,7 @@ async function stubApi(page: Page, options: {
   const request = route.request();
   const url = new URL(request.url());
   const method = request.method();
-  const body = method === 'GET' || method === 'HEAD' ? null : request.postDataJSON() as Record<string, unknown>;
+  const body = method === 'GET' || method === 'HEAD' || method === 'DELETE' ? null : request.postDataJSON() as Record<string, unknown>;
   const json = (payload: unknown, status = 200) => route.fulfill({status, contentType: 'application/json', body: JSON.stringify(payload)});
   const record = () => options.calls.push({method, path: url.pathname, body});
 
@@ -285,6 +285,13 @@ async function stubApi(page: Page, options: {
    const index = events.findIndex(item => item.id === saved.event!.id);
    if (index >= 0) events[index] = saved.event;
    await json(saved.event);
+   return;
+  }
+  if (detail && method === 'DELETE') {
+   record();
+   const index = events.findIndex(item => item.id === Number(detail[1]));
+   if (index >= 0) events.splice(index, 1);
+   await route.fulfill({status: 204, body: ''});
    return;
   }
   if (url.pathname.endsWith('/events/') && method === 'POST') {
@@ -653,4 +660,42 @@ test('a run over several days is not ranked, and an announcement edit cannot add
  expect(calls[2].path).toBe('/api/admin/announcements/');
  expect(calls[2].body).toMatchObject({end_date: '2026-12-31', priority: ''});
  await expect(page.getByRole('button', {name: /Too Long/})).toHaveCount(0);
+});
+
+test('an athlete can delete a coach event from the calendar but cannot edit it @smoke', async ({page}) => {
+ const calls: Recorded[] = [];
+ const own = event({id: 31, title: 'Hill Crit', event_date: '2026-12-12', priority: 'B'});
+ const assigned = event({
+  id: 32, title: 'Club race', event_date: '2026-12-11', priority: 'A',
+  visibility: 'assigned', athlete: 7, created_by: 11, created_by_name: 'Coach Kim',
+ });
+ const broadcast = event({
+  id: 33, title: 'Club Stage Race', event_date: '2026-12-09',
+  visibility: 'announcement', athlete: null, created_by: 3, created_by_name: 'Admin',
+ });
+ await open(page, '/calendar', {role: 'athlete', calls, events: [own, assigned, broadcast]});
+
+ await day(page, 'Saturday, December 12, 2026').getByRole('button', {name: 'Hill Crit'}).click();
+ const ownDialog = page.getByRole('dialog');
+ await expect(ownDialog.getByRole('button', {name: 'Delete'})).toBeVisible();
+ await expect(ownDialog.getByRole('button', {name: 'Edit'})).toBeVisible();
+ await ownDialog.getByRole('button', {name: 'Close'}).click();
+
+ await day(page, 'Wednesday, December 9, 2026').getByRole('button', {name: 'Club Stage Race'}).click();
+ const announcement = page.getByRole('dialog');
+ await expect(announcement.getByText('Sent as an announcement')).toBeVisible();
+ await expect(announcement.getByRole('button', {name: 'Delete'})).toHaveCount(0);
+ await expect(announcement.getByRole('button', {name: 'Edit'})).toHaveCount(0);
+ await announcement.getByRole('button', {name: 'Close'}).click();
+
+ await day(page, 'Friday, December 11, 2026').getByRole('button', {name: 'Club race'}).click();
+ const dialog = page.getByRole('dialog');
+ await expect(dialog.getByText('Added by Coach Kim')).toBeVisible();
+ await expect(dialog.getByRole('button', {name: 'Delete'})).toBeVisible();
+ await expect(dialog.getByRole('button', {name: 'Edit'})).toHaveCount(0);
+ await dialog.getByRole('button', {name: 'Delete'}).click();
+ await expect.poll(() => calls).toEqual([{method: 'DELETE', path: '/api/events/32/', body: null}]);
+ await expect(page.getByRole('dialog')).toHaveCount(0);
+ await expect(page.getByRole('button', {name: 'Club race'})).toHaveCount(0);
+ await expect(page.getByRole('button', {name: 'Hill Crit'})).toBeVisible();
 });
