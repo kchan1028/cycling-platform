@@ -95,6 +95,9 @@ def athlete_state(athlete, week_start):
         # which only keep hard sessions off the edges of the week.
         'race_days': {(day - week_start).days: title for day, title in race_calendar.race_days_between(
             athlete, week_start - timedelta(days=1), week_end + timedelta(days=1)).items()},
+        # Heat or altitude camp days this week (0-6): {weekday: {'kind', 'day' of the camp}}.
+        'camp_days': {(day - week_start).days: camp for day, camp in race_calendar.camp_days_between(
+            athlete, week_start, week_end).items()},
     })
 
 
@@ -238,7 +241,8 @@ def _notes(session):
     if session.session_type == 'rest':
         return ''
     lines = [g.get('summary', '')]
-    lines += [f"{name}: {g[key]}" for key, name in (('hr', 'HR'), ('power', 'Power'), ('rpe', 'RPE'), ('talk', 'Talk test')) if g.get(key)]
+    lines += [f"{name}: {g[key]}" for key, name in (('hr', 'HR'), ('power', 'Power'), ('rpe', 'RPE'), ('talk', 'Talk test'),
+                                                    ('camp', 'Camp')) if g.get(key)]
     return '\n'.join(line for line in lines if line)
 
 
@@ -361,9 +365,13 @@ def adjust(workout, action, value=None, sync=True):
     workout.workout_type = workout_type
     workout.duration_minutes = minutes
     workout.target_intensity = _intensity(session_type, structure)
+    guidance = {**lib.guidance(session_type, ctx), 'summary': summary_line}
+    camp = (plan.get('guidance') or {}).get('camp')
+    if camp and guidance.get('primary'):   # an edited camp-day ride is still ridden by feel
+        guidance.update(primary='RPE (no device target)', camp=camp)
     session = PlannedSession(workout.scheduled_date, session_type, title, workout_type, minutes,
                              session_type in lib.HARD_TYPES, lib.PURPOSE[session_type], plan.get('why', ''),
-                             {**lib.guidance(session_type, ctx), 'summary': summary_line}, params, structure)
+                             guidance, params, structure)
     workout.notes = _notes(session)
     workout.plan = {**_plan_json(session, edited=True), 'original': original}
     # Only the edited fields: a full save could write stale Garmin ids over a

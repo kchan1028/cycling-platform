@@ -6,7 +6,7 @@ import EventDetailModal from '../components/EventDetailModal';
 import {createAnnouncement, deleteAnnouncement, getAnnouncements, joinEvent, leaveEvent, updateAnnouncement, type NewEventInput} from '../api/events';
 import {eventDateRange} from '../utils/eventDates';
 
-const EVENT_TYPE_LABEL: Record<string, string> = {race: 'Bike Race', run: 'Running Event', club: 'Club Event', other: 'Other'};
+const EVENT_TYPE_LABEL: Record<string, string> = {race: 'Bike Race', run: 'Running Event', club: 'Club Event', heat_camp: 'Heat camp', altitude_camp: 'Altitude camp', other: 'Other'};
 
 export default function AdminAnnouncements() {
  const [announcements, setAnnouncements] = useState<CalendarEvent[]>([]);

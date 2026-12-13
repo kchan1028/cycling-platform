@@ -58,7 +58,7 @@ Calculate training load from imported power (and heart rate when power is missin
 
 ### Riders can plan a season with several ranked races
 
-Let riders add many races ranked A, B or C, including stage races that span several days. Season blocks build toward A races, B races get a short taper and C races none.
+Let riders add many races ranked A, B or C, including stage races that span several days. Season blocks build toward A races, B races get a short taper and C races none. Riders can also add heat and altitude camps: the plan keeps the first two camp days free of hard sessions and guides camp rides by feel (RPE), since heart rate and power read differently in heat and at altitude.
 
 ### Coaches can see how the rider feels, not only what they rode
 
@@ -66,7 +66,7 @@ Let riders log a short daily check-in (resting heart rate, HRV, sleep, soreness,
 
 ### Later pro-coaching work
 
-Scheduled fitness tests with coach-approved zone updates, race results and race-power review, heat and altitude camp blocks, carbohydrate-per-hour targets for each session, strength work counted in weekly load, and team-wide comparison and reports.
+Scheduled fitness tests with coach-approved zone updates, race results and race-power review, carbohydrate-per-hour targets for each session, strength work counted in weekly load, and team-wide comparison and reports.
 
 ## Ride data gaps
 

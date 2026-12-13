@@ -33,6 +33,20 @@ NO_DATA_MINUTES = 180
 # isn't worth a generated ride.
 MIN_GENERATED_MINUTES = 60
 
+# The first days of a heat or altitude camp carry no hard session while the rider adjusts.
+CAMP_EASY_DAYS = 2
+CAMP_NOTE = {
+    'heat': 'Heat camp: heart rate runs higher in the heat for the same effort, so ride by feel (RPE) and drink regularly.',
+    'altitude': 'Altitude camp: power and heart rate both read differently at altitude, so ride by feel (RPE) '
+                'and expect less power for the same effort.',
+}
+
+
+def _ease_camp_start(roles, camp_days):
+    """No generated hard session on a camp's first CAMP_EASY_DAYS days."""
+    return {d: EASIER_ROLE.get(role, role) if camp_days.get(d, {}).get('day', CAMP_EASY_DAYS) < CAMP_EASY_DAYS else role
+            for d, role in roles.items()}
+
 
 def _ease_around(roles, fixed_hard, max_hard, hard_count=None):
     """Generated hard sessions give way to the rider's own hard workouts: none
@@ -418,6 +432,8 @@ def coach_notes(plan_sessions, state, objective, label, ctx):
         watch.append('Power numbers: your Strava FTP may not reflect current fitness, so this week is guided by heart rate and RPE.')
     if strength:
         watch.append('Leg soreness after strength sessions — it should be gone before the weekend ride.')
+    for kind in sorted({camp['kind'] for camp in (f.get('camp_days') or {}).values()}):
+        watch.append(CAMP_NOTE[kind] + ' Ease off if an easy ride feels hard.')
     triggers = []
     if easy_hr:
         triggers.append(f'If heart rate stays above {easy_hr[1]} bpm at an easy effort on the endurance rides, cut the long ride to '
@@ -460,9 +476,15 @@ def make_session(day, role, session_type, params, ctx, state, prefs, plan_total,
     if session_type == 'endurance' and role == 'long':
         title = 'Long endurance ride'
     reason = why(role, session_type, params, state, prefs, plan_total, day)
+    guidance = {**lib.guidance(session_type, ctx), 'summary': summary}
+    camp = (state.facts.get('camp_days') or {}).get((day - state.as_of).days)
+    if camp and session_type != 'rest':
+        # Device numbers mislead in heat and at altitude: the session is ridden by feel.
+        guidance.update(primary='RPE (no device target)', camp=CAMP_NOTE[camp['kind']])
+        if camp['day'] < CAMP_EASY_DAYS:
+            reason += f" Day {camp['day'] + 1} of your {camp['kind']} camp: no hard sessions while you adjust."
     return PlannedSession(day, session_type, title, workout_type, minutes, session_type in lib.HARD_TYPES,
-                          lib.PURPOSE[session_type], reason, {**lib.guidance(session_type, ctx), 'summary': summary},
-                          params, structure)
+                          lib.PURPOSE[session_type], reason, guidance, params, structure)
 
 
 def _this_week(prefs):
@@ -547,6 +569,7 @@ def build_plan(state, prefs=None, fixed=None, fixed_hard=None, fixed_titles=None
         target = 0 if no_rides else remaining
     roles = {d: 'rest' for d in range(7)} if no_rides else layout(state, objective, ride_prefs, target)
     roles = _ease_around(roles, fixed_hard, OBJECTIVES[objective][1], hard_count)
+    roles = _ease_camp_start(roles, state.facts.get('camp_days') or {})
     # The rider shaped the week: a limit that actually cut it, or a chosen long-ride day.
     shaped = hours_bind or prefs.get('long_day') is not None
     allocation = allocate(roles, target, state, objective, ctx, shaped)

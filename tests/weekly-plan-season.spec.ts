@@ -1,4 +1,5 @@
 // @covers frontend/src/pages/WeeklyPlan.tsx
+// @covers frontend/src/components/week/SessionCard.tsx
 import {expect, test, type Locator, type Page} from '@playwright/test';
 import {spawn, type ChildProcess} from 'node:child_process';
 import net from 'node:net';
@@ -201,4 +202,36 @@ test('no upcoming race leaves the season stat off the week', async ({page}) => {
  await expect(glance).toBeVisible();
  await expect(glance.locator('.wk-goal strong')).toHaveText('Aerobic base');
  await expect(seasonStat(glance)).toHaveCount(0);
+});
+
+test('a camp-day ride is guided by feel and says why @smoke', async ({page}) => {
+ const week = trainingWeek(null as unknown as Season, 'Aerobic base');
+ week.week.days[2].sessions = [{
+  id: 31, date: '2026-12-09', title: 'Endurance ride', workout_type: 'Endurance', session_type: 'endurance',
+  duration_minutes: 60, hard: false, source: 'generated', purpose: 'Aerobic endurance',
+  why: 'Aerobic only. Day 1 of your altitude camp: no hard sessions while you adjust.',
+  guidance: {summary: 'RPE 3–4/10', primary: 'RPE (no device target)', rpe: '3–4/10',
+   camp: 'Altitude camp: power and heart rate both read differently at altitude, so ride by feel (RPE) and expect less power for the same effort.'},
+  params: {duration_min: 60}, edited: false, original: null, exportable: false, exercises: null, status: 'planned', completed: null,
+  structure: {version: 1, steps: [{kind: 'work', label: 'Endurance', instruction: 'Steady.', duration: {type: 'time', seconds: 3600},
+   target: {type: 'rpe', low: 3, high: 4}, cadence: null, ramp: false}]},
+ }] as never;
+ await page.unroute('http://localhost:8000/**');
+ await page.route('http://localhost:8000/**', async route => {
+  const url = route.request().url();
+  const body = url.includes('/auth/session/') ? {user: signedInUser, csrf_token: 'test'}
+   : url.includes('/training-week/') ? week
+   : url.includes('/dashboard/') ? dashboard
+   : url.includes('/activities/') ? []
+   : url.includes('/strava/status/') ? {connected: false}
+   : {};
+  await route.fulfill({status: 200, contentType: 'application/json', body: JSON.stringify(body)});
+ });
+ await page.goto(baseURL + '/plan');
+ const card = page.locator('article, li, div').filter({has: page.getByRole('heading', {name: 'Endurance ride'})}).last();
+ await card.getByRole('button', {name: 'View workout'}).click();
+ await expect(card.getByText('RPE (no device target)')).toBeVisible();
+ await expect(card.getByText(/^Altitude camp: power and heart rate both read differently/)).toBeVisible();
+ await card.getByRole('button', {name: 'Why this workout?'}).click();
+ await expect(card.getByText(/Day 1 of your altitude camp/)).toBeVisible();
 });
