@@ -13,6 +13,7 @@ a training Workout. Three flows:
     calendar regardless of a location match.
 A race on a rider's calendar also takes a result (`race_result`) once it has
 started, shown beside the power the rider produced in it."""
+from django.db import transaction
 from rest_framework import serializers
 from rest_framework.decorators import api_view
 from rest_framework.response import Response
@@ -69,12 +70,15 @@ def event_detail(request, event_id):
 
     serializer = EventInputSerializer(data=request.data, partial=True)
     serializer.is_valid(raise_exception=True)
-    error = apply_event_input(event, serializer.validated_data, ranked=event.visibility != 'announcement')
-    if error:
-        return Response({'detail': error}, status=400)
-    # Only the fields this edit sets (apply_event_input may also clear the priority
-    # and end date), so a race result saved meanwhile is not written back over.
-    event.save(update_fields=[*serializer.validated_data, 'priority', 'end_date'])
+    with transaction.atomic():
+        # Locked from read to save: two edits to the dates can't each pass against the old range.
+        event = Event.objects.select_for_update().get(pk=event.pk)
+        error = apply_event_input(event, serializer.validated_data, ranked=event.visibility != 'announcement')
+        if error:
+            return Response({'detail': error}, status=400)
+        # Only the fields this edit sets (apply_event_input may also clear the priority
+        # and end date), so a race result saved meanwhile is not written back over.
+        event.save(update_fields=[*serializer.validated_data, 'priority', 'end_date'])
     return Response(EventSerializer(event, context={'athlete': athlete}).data)
 
 
