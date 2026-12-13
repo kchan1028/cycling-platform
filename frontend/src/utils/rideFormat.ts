@@ -13,3 +13,9 @@ export function elapsedTime(seconds: number) {
  const remainder = String(total % 60).padStart(2, '0');
  return hours ? `${hours}:${String(minutes).padStart(2, '0')}:${remainder}` : `${minutes}:${remainder}`;
 }
+
+export function effortDuration(seconds: number) {
+ if (seconds >= 3600) return `${seconds / 3600} h`;
+ if (seconds >= 60) return `${seconds / 60} min`;
+ return `${seconds} s`;
+}

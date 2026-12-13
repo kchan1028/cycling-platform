@@ -1,18 +1,13 @@
 import React from 'react';
 import type {EffortMetric, RideEfforts} from '../api/rideAnalysis';
 import {useDistanceUnit} from '../utils/distance';
+import {effortDuration} from '../utils/rideFormat';
 
 const COLUMNS: {metric: EffortMetric; label: string}[] = [
  {metric: 'power', label: 'Power'},
  {metric: 'cadence', label: 'Cadence'},
  {metric: 'speed', label: 'Speed'},
 ];
-
-function durationLabel(seconds: number) {
- if (seconds >= 3600) return `${seconds / 3600} h`;
- if (seconds >= 60) return `${seconds / 60} min`;
- return `${seconds} s`;
-}
 
 // The ride's highest continuous averages. Choosing a value shows that stretch on the timeline.
 export default function RideBestEfforts({efforts, onFocus}: {
@@ -36,11 +31,11 @@ export default function RideBestEfforts({efforts, onFocus}: {
    <caption>Highest continuous average for each duration. Choose a value to show it on the timeline.</caption>
    <thead><tr><th scope="col">Time</th>{COLUMNS.map(({metric, label}) => <th key={metric} scope="col">{label}</th>)}</tr></thead>
    <tbody>{durations.map(seconds => <tr key={seconds}>
-    <th scope="row">{durationLabel(seconds)}</th>
+    <th scope="row">{effortDuration(seconds)}</th>
     {COLUMNS.map(({metric, label}) => {
      const effort = efforts[metric]?.[seconds];
      return <td key={metric}>{effort
-      ? <button type="button" className="ride-interval-focus" aria-label={`${label} best ${durationLabel(seconds)}: ${format(metric, effort.value)}. Show on timeline`}
+      ? <button type="button" className="ride-interval-focus" aria-label={`${label} best ${effortDuration(seconds)}: ${format(metric, effort.value)}. Show on timeline`}
         onClick={() => onFocus(effort.start_seconds, seconds)}>{format(metric, effort.value)}</button>
       : '—'}</td>;
     })}

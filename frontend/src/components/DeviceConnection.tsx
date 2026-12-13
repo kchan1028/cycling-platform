@@ -1,6 +1,6 @@
 import React, {useEffect, useState} from 'react';
 import {Link2} from 'lucide-react';
-import {connectProvider, disconnectProvider, getProviderStatus, importWahooRides} from '../api/deviceExport';
+import {DEVICE_CONNECTION_CHANGED, connectProvider, disconnectProvider, getProviderStatus, importWahooRides} from '../api/deviceExport';
 import {PROVIDERS, type Provider} from './providers';
 
 const outcomeText = (name: string): Record<string, string> => ({
@@ -52,6 +52,7 @@ export default function DeviceConnection({provider, onActivitiesChange, showRide
   try {
    await disconnectProvider(provider);
    setStatus({...status, connected: false});
+   window.dispatchEvent(new Event(DEVICE_CONNECTION_CHANGED));
    setMessage(`${meta.name} disconnected.`);
    onActivitiesChange?.();
   }

@@ -3,6 +3,7 @@ import {Link} from 'react-router-dom';
 import type {BestEffort, ComparisonPeriod} from '../api/trends';
 import {POWER_CURVE_PATH} from '../utils/comparisonPeriods';
 import {parseDateKey} from '../utils/calendarDates';
+import {effortDuration} from '../utils/rideFormat';
 import AnalysisLineChart from './AnalysisLineChart';
 import './recentPowerCurve.css';
 
@@ -13,12 +14,6 @@ const LINES = [
 const dateFormat = new Intl.DateTimeFormat(undefined, {month: 'short', day: 'numeric', year: 'numeric'});
 const watts = new Intl.NumberFormat(undefined, {maximumFractionDigits: 2});
 const signedWatts = new Intl.NumberFormat(undefined, {maximumFractionDigits: 2, signDisplay: 'exceptZero'});
-
-export function effortDuration(seconds: number) {
- if (seconds >= 3600) return `${seconds / 3600} h`;
- if (seconds >= 60) return `${seconds / 60} min`;
- return `${seconds} s`;
-}
 
 export function recordImproved(current?: BestEffort, previous?: BestEffort) {
  return Boolean(current && previous && current.value > previous.value);
