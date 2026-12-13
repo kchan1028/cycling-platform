@@ -86,7 +86,7 @@ export default function NorcalRaceCalendar() {
     starts 12 days after Berkeley Streets, which leaves time for a recovery week before three more days of racing.
    </p>
    <p>
-    The formats ask for different things. Early-season and summer criteriums reward repeated surges and a sprint; Snelling,
+    The formats ask for different things. Early-season and summer criteriums reward repeated surges and a sprint; Patterson Pass,
     Copperopolis, Berkeley Hills and Pescadero reward sustained climbing. <Link to="/guides/road-race-vs-criterium/">Road race vs
     criterium</Link> covers how to train for each, and the <Link to="/tools/training-load-planner/" data-track="guide_to_tool">training
     load planner</Link> helps you set weekly load so you arrive fresh rather than tired.

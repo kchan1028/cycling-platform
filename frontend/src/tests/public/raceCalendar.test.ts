@@ -57,3 +57,10 @@ test('the guide is linked from the guides hub and the Berkeley Omnium guide', as
   assert.ok((await render(from)).includes(`href="${PATH}"`), `${from} doesn't link the calendar`);
  }
 });
+
+test('the FAQ season dates match the first and last races', () => {
+ const answers = pageMeta(PATH).faq!.map(item => item.a).join(' ');
+ const longDate = (iso: string) => new Date(`${iso}T12:00:00Z`).toLocaleDateString('en-US', {month: 'long', day: 'numeric', timeZone: 'UTC'});
+ assert.ok(answers.includes(`${RACES[0].name} in Sacramento on ${longDate(RACES[0].start)}`));
+ assert.ok(answers.includes(`${RACES.at(-1)!.name} on ${longDate(RACES.at(-1)!.start)}`));
+});
