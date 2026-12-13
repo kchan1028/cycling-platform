@@ -179,14 +179,14 @@ def athlete_labels(coach):
 
 
 def visible_to(coach):
-    """Another coach's unpublished drafts are theirs alone: not shown, not touched."""
-    return Q(is_draft=False) | Q(assigned_by=coach)
+    """Another coach's unpublished drafts are theirs alone: not shown, not touched. Drafts
+    from before assigned_by existed have no owner, so any of the athlete's coaches sees them."""
+    return Q(is_draft=False) | Q(assigned_by=coach) | Q(assigned_by__isnull=True)
 
 
 def own_drafts(coach):
-    """The drafts this coach may publish or remove: their own, and drafts from before
-    assigned_by existed (the publishing coach owns those)."""
-    return Q(is_draft=True) & (Q(assigned_by=coach) | Q(assigned_by__isnull=True))
+    """The drafts this coach may publish or remove: exactly the drafts they can see."""
+    return Q(is_draft=True) & visible_to(coach)
 
 
 def _coached_athlete_or_none(coach, athlete_id):
