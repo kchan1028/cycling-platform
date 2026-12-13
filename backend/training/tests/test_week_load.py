@@ -72,6 +72,16 @@ class WeekLoadTests(TestCase):
         self.assertGreater(load['ramp'], 0)   # the 230-load ride lifts fitness
         self.assertEqual(load['done'], 0)    # but it isn't done yet
 
+    def test_riding_that_starts_this_week_starts_from_no_fitness(self):
+        Activity.objects.filter(athlete=self.athlete).delete()
+        Activity.objects.create(athlete=self.athlete, name='First', sport_type='Ride', duration_seconds=3600, distance_km=30,
+                                training_load=60, started_at=datetime.combine(WEEK, time(9), UTC))
+        self.plan(7, 180, 0.85)
+        monday = datetime.combine(WEEK, time(20), UTC)
+        load = week_load(self.athlete, WEEK, WEEK, monday, UTC)
+        self.assertEqual(load['fitness_start'], 0.0)
+        self.assertTrue(load['steep'])
+
     def test_far_off_weeks_are_refused(self):
         self.client.force_login(self.athlete.user)
         for start in ('0001-02-01', '1999-12-31', '2101-01-03', '9999-12-31'):

@@ -241,7 +241,9 @@ def week_load(athlete, week_start, today, now, zone):
     before, after = days.get((week_start - DAY).isoformat()), days.get(week_end.isoformat())
     in_week = [point for point in season['days'] if week_start.isoformat() <= point['date'] <= week_end.isoformat()]
     done = sum(point['recorded'] for point in in_week)
-    ramp = round(after['fitness'] - before['fitness'], 1) if before and after else None
+    # Riding that starts this week starts from no fitness.
+    start_fitness = before['fitness'] if before else 0.0 if after else None
+    ramp = round(after['fitness'] - start_fitness, 1) if after else None
     return {'planned': round(planned), 'done': round(done), 'ramp': ramp, 'steep': ramp is not None and ramp > STEEP_RAMP,
-            'fitness_start': before['fitness'] if before else None, 'fitness_end': after['fitness'] if after else None,
+            'fitness_start': start_fitness, 'fitness_end': after['fitness'] if after else None,
             'projected': any(point['projected'] for point in in_week)}
