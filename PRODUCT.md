@@ -142,7 +142,9 @@ Performance Trends shows how many rides in each period have a power, heart-rate 
 
 ### Riders can compare repeat sessions and check how intervals went
 
-Compare repeats of the same workout or a chosen route, with ride count, power, heart rate and session RPE in view. For planned versus actual intervals, show the target band over the ride trace and let the rider align the workout start using available lap markers or a manual adjustment. Show how much of each interval has valid samples and label incomplete recordings.
+In ride review, compare earlier rides that share the linked workout prescription or a route name you assign. See the total ride count, then open the latest earlier rides from the comparison. Each row shows moving time, average power and its source, heart rate, and session RPE.
+
+For planned versus actual intervals, show the target band over the ride trace and let the rider align the workout start using available lap markers or a manual adjustment. Show how much of each interval has valid samples and label incomplete recordings.
 
 ### Riders can compare power after more work
 

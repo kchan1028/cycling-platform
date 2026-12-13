@@ -7,8 +7,9 @@ const SCALE: Record<number, string> = {
 
 // How hard the session felt (RPE 1-10) and a comment for the coach. The rider
 // edits it; a coach reads it. It sets the load of a session without power or heart rate.
-export default function SessionFeel({rideId, rpe, comment, coachView}: {
+export default function SessionFeel({rideId, rpe, comment, coachView, onSaved}: {
  rideId: string; rpe: number | null | undefined; comment: string | undefined; coachView: boolean;
+ onSaved?: (rpe: number | null) => void;
 }) {
  const [saved, setSaved] = useState({rpe: rpe ?? null, comment: comment ?? ''});
  const [draftRpe, setDraftRpe] = useState(saved.rpe?.toString() ?? '');
@@ -35,6 +36,7 @@ export default function SessionFeel({rideId, rpe, comment, coachView}: {
    setSaved({rpe: result.rpe, comment: result.rider_comment});
    setDraftRpe(result.rpe?.toString() ?? '');
    setDraftComment(result.rider_comment);
+   onSaved?.(result.rpe);
    setStatus('Saved.');
   } catch (error) {
    setStatus(error.message);

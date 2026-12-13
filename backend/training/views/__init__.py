@@ -19,6 +19,7 @@ from training.serializers import (
     ActivitySerializer,
     AthleteSerializer,
     DailyStateSerializer,
+    RideRouteInput,
     RideWorkoutMatchInput,
     SessionFeelInput,
     WorkoutSerializer,
@@ -40,6 +41,7 @@ from training.services.trends import cycling_rides
 from training.services import device_removal
 from training.services.ride_comparison import ride_comparison
 from training.services.ride_highlights import ride_highlights
+from training.services.repeat_sessions import repeat_sessions
 from training.services.ride_timeline import build_timeline
 from training.services.ride_zones import power_zone_limits
 from training.services.strava import (
@@ -114,7 +116,21 @@ class ActivityViewSet(ReadOnlyModelViewSet):
         if ride.athlete.has_health_consent and ride.sport_type in RIDE_SPORTS | {'EBikeRide'}:
             details['highlights'] = ride_highlights(ride)
             details['comparison'] = ride_comparison(ride)
+            details['repeat_sessions'] = repeat_sessions(ride)
         return Response(details)
+
+    @action(detail=True, methods=['put'], url_path='comparison-route')
+    def comparison_route(self, request, pk=None):
+        ride = self.get_object()
+        if not ride.athlete.has_health_consent:
+            return Response({'detail': 'Turn on training data consent in My profile to group your rides.'}, status=403)
+        if ride.sport_type not in RIDE_SPORTS | {'EBikeRide'}:
+            raise ValidationError({'detail': 'Choose a cycling activity.'})
+        route = RideRouteInput(data=request.data)
+        route.is_valid(raise_exception=True)
+        ride.route_label = route.validated_data['route_label']
+        ride.save(update_fields=['route_label'])
+        return Response(repeat_sessions(ride))
 
     @action(detail=True, methods=['post'], url_path='timeline')
     def timeline(self, request, pk=None):

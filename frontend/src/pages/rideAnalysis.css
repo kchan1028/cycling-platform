@@ -117,3 +117,69 @@
 @media (max-width: 560px) {
  .ride-efforts-table :is(th, td) { padding: 7px 6px; font-size: 13px; }
 }
+
+.ride-repeats h3 {
+ margin: 0;
+ overflow-wrap: anywhere;
+}
+
+.ride-repeats-switch {
+ display: flex;
+ flex-wrap: wrap;
+ gap: 8px;
+}
+
+.ride-repeats > .ride-repeats-switch {
+ margin: 12px 0 16px;
+}
+
+.ride-repeats-table {
+ width: 100%;
+ border-collapse: collapse;
+ font-variant-numeric: tabular-nums;
+}
+
+.ride-repeats-table :is(th, td) {
+ padding: 10px 6px;
+ border-bottom: 1px solid var(--border, #263142);
+ text-align: left;
+ vertical-align: top;
+}
+
+.ride-repeats-table th[scope="row"] {
+ width: 42%;
+ overflow-wrap: anywhere;
+}
+
+.ride-repeats-table small {
+ display: block;
+ margin-top: 4px;
+ color: var(--muted, #a9b5c5);
+ font-weight: 400;
+}
+
+.ride-repeats-route {
+ display: grid;
+ gap: 8px;
+ max-width: 32rem;
+ margin-top: 16px;
+}
+
+.ride-repeats-route p {
+ margin: 0;
+}
+
+@media (max-width: 480px) {
+ .ride-repeats-table {
+  table-layout: fixed;
+  font-size: 0.8125rem;
+ }
+
+ .ride-repeats-table th:first-child {
+  width: 42%;
+ }
+
+ .ride-repeats-table th:last-child {
+  width: 14%;
+ }
+}

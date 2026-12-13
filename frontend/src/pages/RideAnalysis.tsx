@@ -13,6 +13,7 @@ import RideBestEfforts from '../components/RideBestEfforts';
 import RideComparisonPanel from '../components/RideComparison';
 import RideHighlights from '../components/RideHighlights';
 import RideTimeInZones from '../components/RideTimeInZones';
+import RepeatRideComparison from '../components/RepeatRideComparison';
 import SessionFeel from '../components/SessionFeel';
 import RideConversation from '../components/RideConversation';
 import '../components/rideDetails.css';
@@ -212,7 +213,9 @@ function RideAnalysisPage({rideId, athleteId, back}: {rideId: string; athleteId?
      'Link a planned workout from the ride details to compare its intervals.')}</p>}
    </section>}
 
-   <SessionFeel rideId={rideId} rpe={ride.rpe} comment={ride.rider_comment} coachView={coachView}/>
+   {ride.repeat_sessions && <RepeatRideComparison ride={ride} initial={ride.repeat_sessions} from={back.path}/>}
+   <SessionFeel rideId={rideId} rpe={ride.rpe} comment={ride.rider_comment} coachView={coachView}
+    onSaved={rpe => setRide(previous => previous && {...previous, rpe})}/>
 
    <RideConversation rideId={rideId} notes={ride.coach_feedback ?? []} coachView={coachView} replyCoachIds={ride.reply_coach_ids}/>
   </>}
