@@ -545,5 +545,5 @@ def _flush_locked(athlete, only, disconnect_if_refused, deadline):
         if is_connected(_fresh_athlete(athlete)):   # a refused refresh has already disconnected
             purge_wahoo_data(athlete)
         return 'disconnected'
-    except (WahooError, requests.RequestException, ValueError, TypeError):
-        return 'failed'   # ValueError/TypeError: a token response we couldn't read
+    except (WahooError, requests.RequestException, ValueError, TypeError, OverflowError):
+        return 'failed'   # ValueError/TypeError/OverflowError: a token response we couldn't read
