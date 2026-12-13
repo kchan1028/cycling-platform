@@ -162,6 +162,8 @@ test('shows sensor and saved effort coverage with a missing power baseline on a 
  await expect(coverage.getByText(/No saved power efforts in Previous 30 days/)).toBeVisible();
  await expect(coverage.getByText(/Neither period has saved power efforts/)).toHaveCount(0);
  await expect(coverage.getByText('Power summaries can include estimates. Saved power efforts come from analyzed recordings or bests reported by the import source.')).toBeVisible();
+ await expect(coverage.getByRole('table', {name: 'Average power by source'})).toHaveCount(0);
+ await expect(coverage.getByText('Unknown means the import did not identify how average power was obtained. Each ride counts once.')).toHaveCount(0);
  const secondBar = await coverage.locator('.coverage-second .coverage-track > div').first().evaluate(element => getComputedStyle(element).backgroundImage);
  const firstBar = await coverage.locator('.coverage-first .coverage-track > div').first().evaluate(element => getComputedStyle(element).backgroundImage);
  expect(secondBar).toContain('repeating-linear-gradient');
@@ -169,7 +171,7 @@ test('shows sensor and saved effort coverage with a missing power baseline on a 
  expect(await coverage.evaluate(element => element.scrollWidth - element.clientWidth)).toBeLessThanOrEqual(1);
 });
 
-test('separates measured, estimated and unknown power averages on a phone', async ({page}) => {
+test('separates measured, estimated and unknown power averages on a phone @smoke', async ({page}) => {
  await page.setViewportSize({width: 360, height: 820});
  await page.clock.setFixedTime(FIXED_NOW);
  await stubApi(page);
@@ -195,7 +197,51 @@ test('separates measured, estimated and unknown power averages on a phone', asyn
   await expect(cells.nth(1).getByText(secondWatts, {exact: true})).toBeVisible();
   await expect(cells.nth(1).getByText(secondRides, {exact: true})).toBeVisible();
  }
+ await expect(page.getByText('Unknown means the import did not identify how average power was obtained. Each ride counts once.')).toBeVisible();
+ const measured = table.getByRole('row', {name: /Measured power/}).getByRole('cell').nth(0);
+ const wattsBox = (await measured.locator('span').boundingBox())!;
+ const countBox = (await measured.locator('small').boundingBox())!;
+ expect(countBox.y).toBeGreaterThanOrEqual(wattsBox.y + wattsBox.height - 1);
+ await expect(measured.locator('small')).toHaveCSS('color', 'rgb(190, 200, 216)');
+ await expect(page.locator('.cycling-power-sources')).toHaveCSS('margin-top', '12px');
  expect(await table.evaluate(element => element.scrollWidth - element.clientWidth)).toBeLessThanOrEqual(1);
+});
+
+test.describe('power source formatting', () => {
+ test.use({locale: 'en-US'});
+
+ test('rounds each source average to one decimal and leaves an unlabeled source blank @smoke', async ({page}) => {
+  await page.setViewportSize({width: 360, height: 820});
+  await page.clock.setFixedTime(FIXED_NOW);
+  await stubApi(page);
+  await page.route(COMPARE, route => route.fulfill({json: {
+   first: stats({power_by_source: {
+    measured: {average: 240.26, rides: 2},
+    estimated: {average: 1199.94, rides: 1},
+    unknown: {average: 190.04, rides: 12},
+   }}),
+   second: stats({power_by_source: {
+    measured: {average: null, rides: 0},
+    unknown: {average: 10, rides: 2},
+   }}),
+  }}));
+  await page.goto(baseURL + '/performance/trends');
+  const table = page.getByRole('table', {name: 'Average power by source'});
+  const cells = (name: string) => table.getByRole('row', {name: new RegExp(name)}).getByRole('cell');
+  await expect(cells('Measured power').nth(0).getByText('240.3 W', {exact: true})).toBeVisible();
+  await expect(cells('Measured power').nth(0).getByText('2 rides', {exact: true})).toBeVisible();
+  await expect(cells('Estimated power').nth(0).getByText('1,199.9 W', {exact: true})).toBeVisible();
+  await expect(cells('Estimated power').nth(0).getByText('1 ride', {exact: true})).toBeVisible();
+  await expect(cells('Unknown power source').nth(0).getByText('190 W', {exact: true})).toBeVisible();
+  await expect(cells('Unknown power source').nth(0).getByText('12 rides', {exact: true})).toBeVisible();
+  const unlabeled = cells('Estimated power').nth(1);
+  await expect(unlabeled.getByText('—', {exact: true})).toBeVisible();
+  await expect(unlabeled.locator('small')).toHaveCount(0);
+  await expect(cells('Measured power').nth(1).getByText('—', {exact: true})).toBeVisible();
+  await expect(cells('Measured power').nth(1).getByText('0 rides', {exact: true})).toBeVisible();
+  await expect(cells('Unknown power source').nth(1).getByText('10 W', {exact: true})).toBeVisible();
+  expect(await table.evaluate(element => element.scrollWidth - element.clientWidth)).toBeLessThanOrEqual(1);
+ });
 });
 
 test('says when neither period has saved power efforts and leaves an unreported count blank', async ({page}) => {

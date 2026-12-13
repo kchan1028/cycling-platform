@@ -2,6 +2,8 @@
 // @covers backend/training/services/ride_comparison.py
 // @covers backend/training/views/trends.py
 // @covers backend/training/views/__init__.py
+// @covers backend/training/models/__init__.py
+// @covers backend/training/migrations/0054_activity_avg_power_source.py
 import {expect, request, test, type APIRequestContext, type APIResponse} from '@playwright/test';
 import {spawn, spawnSync, type ChildProcess} from 'node:child_process';
 import {createHash} from 'node:crypto';
@@ -256,4 +258,36 @@ test('counts rides that support a comparison and ranks indoor rides together', a
  expect(outdoorPage.status, outdoorPage.text).toBe(200);
  expect(outdoorPage.body.comparison.kind).toBe('outdoor');
  expect(metric(outdoorPage.body.comparison, 'effort')).toMatchObject({value: 210, usual: 200, rides: 6, rides_below: 6, rides_above: 0});
+});
+
+test('keeps measured, estimated and unknown power averages separate, including a valid zero', async () => {
+ const rider = await register('Sources');
+ const other = await register('OtherSource');
+ seedRides(rider, [
+  ride('Measured', '2023-04-01T02:00:00Z', {avg_power: 240, avg_power_source: 'measured'}),
+  ride('Estimated', '2023-04-01T03:00:00Z', {avg_power: 120, avg_power_source: 'estimated'}),
+  ride('Estimated zero', '2023-04-01T04:00:00Z', {avg_power: 0, avg_power_source: 'estimated'}),
+  ride('Default unknown', '2023-04-01T05:00:00Z', {avg_power: 200}),
+  ride('No average', '2023-04-01T05:30:00Z', {normalized_power: 210}),
+  ride('Negative', '2023-04-01T05:45:00Z', {avg_power: -5, avg_power_source: 'measured'}),
+  ride('Unrecognized', '2023-04-01T06:00:00Z', {avg_power: 50, avg_power_source: 'meter'}),
+  ride('Next day', '2023-04-01T07:00:00Z', {avg_power: 175, avg_power_source: 'measured'}),
+ ]);
+ seedRides(other, [
+  ride('Someone else', '2023-04-01T02:00:00Z', {avg_power: 999, avg_power_source: 'measured'}),
+ ]);
+
+ const compared = await compare(rider, 'all', '2023-03-31', '2023-04-01');
+ expect(compared.first.power_by_source).toEqual({
+  measured: {average: 240, rides: 1},
+  estimated: {average: 60, rides: 2},
+  unknown: {average: 125, rides: 2},
+ });
+ expect(compared.first.sensors.power.rides).toBe(5);
+ expect(compared.second.power_by_source).toEqual({
+  measured: {average: 175, rides: 1},
+  estimated: {average: null, rides: 0},
+  unknown: {average: null, rides: 0},
+ });
+ expect(compared.second.sensors.power.rides).toBe(1);
 });
