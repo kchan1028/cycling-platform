@@ -18,6 +18,9 @@ class Athlete(models.Model):
     )
     performance_data_confirmed = models.BooleanField(default=False)
     ftp=models.PositiveIntegerField(default=250)
+    # FTP the rider entered on This Week for planning: wins over Strava's and
+    # the profile's until they clear it (the profile ftp is left as it was).
+    plan_ftp=models.PositiveIntegerField(null=True,blank=True)
     weight_kg=models.FloatField(default=75)
     weekly_hours=models.FloatField(default=8)
     primary_goal=models.CharField(max_length=120,default='Road racing')

@@ -3,6 +3,8 @@
 // @covers frontend/src/components/CoachRideFeedback.tsx
 // @covers frontend/src/components/CoachRoster.tsx
 // @covers frontend/src/routes/AppRoutes.tsx
+// @covers frontend/src/components/RideHighlights.tsx
+// @covers frontend/src/components/RideTimeInZones.tsx
 import {expect, test, type Page, type Route} from '@playwright/test';
 import {spawn, type ChildProcess} from 'node:child_process';
 import net from 'node:net';
@@ -73,7 +75,8 @@ async function json(route: Route, status: number, body: unknown) {
 }
 
 // Records every API call so a test can prove the page used only the coach endpoints.
-async function installCoach(page: Page, rides: Record<number, ReturnType<typeof rideDetail>>, consent = true) {
+async function installCoach(page: Page, rides: Record<number, ReturnType<typeof rideDetail>>, consent = true,
+ timelines: Record<number, object> = {}) {
  const calls: string[] = [];
  await page.route('http://localhost:8000/**', async route => {
   const request = route.request();
@@ -81,7 +84,7 @@ async function installCoach(page: Page, rides: Record<number, ReturnType<typeof 
   calls.push(`${request.method()} ${pathname}`);
   if (pathname.endsWith('/auth/session/')) return json(route, 200, {user: {email: 'coach@example.com', username: 'coach', email_verified: true}, csrf_token: 'test'});
   const one = pathname.match(/^\/api\/coach\/athletes\/11\/rides\/(\d+)\/(timeline\/)?$/);
-  if (one) return one[2] ? json(route, 200, timeline) : json(route, 200, rides[Number(one[1])]);
+  if (one) return one[2] ? json(route, 200, timelines[Number(one[1])] ?? timeline) : json(route, 200, rides[Number(one[1])]);
   if (pathname === '/api/coach/athletes/11/rides/') {
    return json(route, 200, [{id: 21, name: 'Tempo', sport_type: 'Ride', started_at: MON, duration_seconds: 5400, distance_km: 42.2,
     avg_power: 180, normalized_power: 210, training_load: 80, feedback, has_page: consent}]);
@@ -152,6 +155,51 @@ test('a ride without Strava tells the coach only Strava rides have a timeline', 
  await expect(page.getByLabel('Original FIT recording')).toHaveCount(0);
  await expect(page.getByRole('button', {name: 'Load Strava timeline'})).toHaveCount(0);
  expect(calls.some(call => call.endsWith('/timeline/'))).toBe(false);
+});
+
+test('points a coach at the athlete profile when power was recorded without zones', async ({page}) => {
+ const samples = {elapsed_seconds: 4000, bucket_seconds: 1000, series: {power: [{average: 180, low: 120, high: 250}]},
+  intervals: [], best_efforts: {}, workout_name: null};
+ const noHeartRate = {zones: [], recorded_seconds: 0, outside_seconds: 0, basis: null, bpm_seconds: {}};
+ await installCoach(page, {
+  21: rideDetail(21, 'Tempo'),
+  22: rideDetail(22, 'Long climb'),
+ }, true, {
+  21: {...samples, time_in_zones: {
+   power: {zones: [], recorded_seconds: 400, outside_seconds: 0, basis: null},
+   heart_rate: noHeartRate,
+  }},
+  22: {...samples, highlights: [{
+   metric: 'power', seconds: 3600, value: 210.5, previous_value: 200, kind: 'near', scope: 'all_time', start_seconds: 0,
+  }], time_in_zones: {
+   power: {zones: [{zone: 'Z2 Endurance', min: 137, max: 187, seconds: 600, color: '#8ecbff'}],
+    recorded_seconds: 600, outside_seconds: 0, basis: 'Confirmed FTP of 250 W'},
+   heart_rate: noHeartRate,
+  }},
+ });
+
+ await page.goto(baseURL + '/coaching/11/rides/21');
+ const missing = page.getByRole('region', {name: 'Power zones'});
+ await expect(missing).toContainText('Power zones require a confirmed FTP in the athlete’s profile.');
+ await expect(missing.getByRole('link')).toHaveCount(0);
+ await expect(page.getByRole('region', {name: 'Heart-rate zones'})).toContainText('No usable heart-rate samples.');
+ await expect(page.getByRole('region', {name: 'Ride highlights'})).toHaveCount(0);
+
+ await page.goto(baseURL + '/coaching/11/rides/22');
+ const power = page.getByRole('region', {name: 'Power zones'});
+ await expect(power).toContainText('Confirmed FTP of 250 W · 10:00 recorded');
+ await expect(power.getByRole('listitem').filter({hasText: 'Z2 Endurance'})).toContainText('137–186 W');
+ await expect(power.getByRole('link')).toHaveCount(0);
+ const highlights = page.getByRole('region', {name: 'Ride highlights'});
+ await expect(highlights.getByText('Near all-time best')).toBeVisible();
+ await expect(highlights.getByText('1 h power')).toBeVisible();
+ await expect(highlights.getByText('+10.5 W vs. 200 W')).toBeVisible();
+ const elapsed = page.getByRole('slider', {name: 'Elapsed time'});
+ await expect(elapsed).toHaveAttribute('max', '4000');
+ await highlights.getByRole('button', {name: 'Show 1 h power effort on timeline'}).click();
+ await expect(page.getByRole('heading', {name: 'Ride timeline'})).toBeFocused();
+ await expect(elapsed).toHaveAttribute('min', '0');
+ await expect(elapsed).toHaveAttribute('max', '3600');
 });
 
 test('the feedback list offers no ride page when the athlete hasn’t consented', async ({page}) => {

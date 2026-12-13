@@ -1,0 +1,73 @@
+"""Compare measured power and cadence with the rider's history before a ride."""
+from datetime import timedelta
+
+from django.db.models import Q
+
+from .best_efforts import DURATIONS, _number, recorded_effort
+from .trends import cycling_rides
+
+METRICS = ('power', 'cadence')
+RECENT = timedelta(days=90)
+NEAR_BEST = 0.97
+
+
+def ride_highlights(ride, recordings=None):
+    cached = ride.best_efforts if isinstance(ride.best_efforts, dict) else {}
+    current = {}
+    for metric in METRICS:
+        measured = (recordings or {}).get(metric, {})
+        legacy = ride.power_bests if metric == 'power' else None
+        for duration in DURATIONS:
+            key = str(duration)
+            saved = recorded_effort(cached, legacy, metric, duration)
+            live = measured.get(key)
+            if live and (not saved or live['value'] >= saved['value']):
+                best, offset = live['value'], live['start_seconds']
+            elif saved:
+                best, offset = saved['value'], None
+            else:
+                continue
+            if best > 0:
+                current[(metric, key)] = (best, offset)
+
+    if not current:
+        return []
+
+    all_time, recent = {}, {}
+    cutoff = ride.started_at - RECENT
+    rows = cycling_rides(ride.athlete, 'all').filter(started_at__lt=ride.started_at).filter(
+        Q(best_efforts__isnull=False) | Q(power_bests__isnull=False),
+    ).values_list('started_at', 'best_efforts', 'power_bests')
+    for started, efforts, legacy in rows.iterator():
+        for key in current:
+            metric, seconds = key
+            effort = recorded_effort(efforts, legacy, metric, seconds)
+            if not effort or effort['value'] <= 0:
+                continue
+            value = effort['value']
+            all_time[key] = max(value, all_time.get(key, 0))
+            if started >= cutoff:
+                recent[key] = max(value, recent.get(key, 0))
+
+    highlights = []
+    for key, (value, offset) in current.items():
+        lifetime, last_90 = all_time.get(key), recent.get(key)
+        if lifetime is None:  # A first effort sets a benchmark but doesn't beat one.
+            continue
+        if value > lifetime:
+            kind, scope, previous = 'best', 'all_time', lifetime
+        elif last_90 is not None and value > last_90:
+            kind, scope, previous = 'best', 'recent', last_90
+        elif value >= lifetime * NEAR_BEST:
+            kind, scope, previous = ('tied' if value == lifetime else 'near'), 'all_time', lifetime
+        elif last_90 is not None and value >= last_90 * NEAR_BEST:
+            kind, scope, previous = ('tied' if value == last_90 else 'near'), 'recent', last_90
+        else:
+            continue
+        metric, seconds = key
+        highlights.append({'metric': metric, 'seconds': int(seconds), 'value': value, 'previous_value': previous,
+                           'kind': kind, 'scope': scope, 'start_seconds': offset if _number(offset) else None})
+
+    return sorted(highlights, key=lambda item: (
+        item['kind'] != 'best', item['scope'] != 'all_time', item['metric'] != 'power', item['seconds'],
+    ))

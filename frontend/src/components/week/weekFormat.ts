@@ -100,3 +100,15 @@ export function planPreferences(previous: Partial<PlanPreferences>, form: {
  return {focus: form.focus, hours, rest_days: [...form.restDays].sort((a, b) => a - b), ride_days: (previous.ride_days || []).filter(d => Number.isInteger(d) && d >= 0 && d <= 6),
   long_day: form.longDay === '' ? null : Number(form.longDay), strength_per_week: form.strength};
 }
+
+// A 20-minute all-out test: FTP is about 95% of its average power.
+export const ftpFromTest = (average: number) => Math.round(average * 0.95);
+
+// The FTP field as the change to send: undefined when it still shows the saved
+// FTP, null when cleared (Strava's or the profile's is used again), else whole watts; 'invalid'
+// for anything outside 1-2000 W.
+export function ftpChange(text: string, saved: number | null | undefined): number | null | undefined | 'invalid' {
+ const value = text.trim() === '' ? null : Number(text);
+ if (value !== null && !(Number.isInteger(value) && value >= 1 && value <= 2000)) return 'invalid';
+ return value === (saved ?? null) ? undefined : value;
+}
