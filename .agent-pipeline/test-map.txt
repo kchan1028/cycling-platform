@@ -2,6 +2,7 @@
 # To add a pair: put "// @covers <source glob>" at the top of the spec,
 # or add it under test_map in AGENTS.md.
 backend/training/management/commands/plan_week.py=tests/standing-plan-choices.spec.ts
+backend/training/management/commands/send_coach_email.py=tests/coach-digest-format.spec.ts
 backend/training/migrations/0036_activity_ride_flags.py=tests/activity-ride-flags.spec.ts
 backend/training/migrations/0040_athlete_plan_preferences.py=tests/standing-plan-choices.spec.ts
 backend/training/migrations/0041_event_priority_end_date.py=tests/ranked-race-rules.spec.ts
@@ -17,6 +18,7 @@ backend/training/serializers/__init__.py=tests/activity-ride-flags.spec.ts
 backend/training/serializers/__init__.py=tests/carb-targets.spec.ts
 backend/training/serializers/events.py=tests/ranked-race-rules.spec.ts
 backend/training/services/check_in_flags.py=tests/check-in-flags.spec.ts
+backend/training/services/coach_email.py=tests/coach-digest-format.spec.ts
 backend/training/services/coaching/budget.py=tests/week-budget.spec.ts
 backend/training/services/coaching/persist.py=tests/beginner-long-ride-wording.spec.ts
 backend/training/services/coaching/persist.py=tests/carb-targets.spec.ts
@@ -35,6 +37,7 @@ backend/training/services/strava.py=tests/calendar-rides.spec.ts
 backend/training/services/strava.py=tests/strava-elevation.spec.ts
 backend/training/services/team_report.py=tests/team-report-api.spec.ts
 backend/training/services/wahoo.py=tests/calendar-rides.spec.ts
+backend/training/templates/training/coach_digest.html=tests/coach-digest-format.spec.ts
 backend/training/urls.py=tests/coach-athlete-profile-api.spec.ts
 backend/training/urls.py=tests/coach-plan-assignment.spec.ts
 backend/training/urls.py=tests/states-api-removed.spec.ts
