@@ -10,7 +10,7 @@ from django.db import transaction
 from django.utils import timezone
 
 from training.models import Activity, Athlete, TrainingWeek, Workout
-from training.services import garmin
+from training.services import garmin, race_calendar
 from training.services.challenges import athlete_today
 from training.services.check_in_flags import illness
 from training.services.workout_structure import NO_DEVICE_WORKOUT_TYPES, summary as structure_summary
@@ -88,16 +88,26 @@ def zones_for(athlete):
 
 def athlete_state(athlete, week_start):
     activities = activities_for(athlete, week_start - timedelta(weeks=8), week_start)
+    week_end = week_start + timedelta(days=6)
     # A sick or injured spell from the rider's check-ins pauses the plan, then eases them back in.
     spell = illness(athlete, athlete_today(athlete)) if athlete.has_health_consent else None
-    return build_state(activities, zones_for(athlete), week_start, {'a_race_date': athlete.a_race_date, 'illness': spell})
+    b_race = race_calendar.b_race_between(athlete, week_start, week_end)
+    return build_state(activities, zones_for(athlete), week_start, {
+        'a_race_date': race_calendar.goal_race_date(athlete, week_start),
+        'b_race': (max(b_race.event_date, week_start), b_race.title) if b_race else None,
+        # Race days this week, plus the days just before and after it (weekday -1 and 7),
+        # which only keep hard sessions off the edges of the week.
+        'race_days': {(day - week_start).days: title for day, title in race_calendar.race_days_between(
+            athlete, week_start - timedelta(days=1), week_end + timedelta(days=1)).items()},
+        'illness': spell,
+    })
 
 
 # Inputs that describe only the week they were given for. A week not yet
 # generated starts with these unset.
 ONE_WEEK = {'focus': 'auto', 'hours': None}
 # Choices that carry from week to week, kept on the athlete profile.
-STANDING = ('ride_days', 'rest_days', 'long_day', 'strength_per_week')
+STANDING = ('ride_days', 'rest_days', 'long_day', 'strength_per_week', 'starting_point')
 
 
 def week_preferences(athlete, week):

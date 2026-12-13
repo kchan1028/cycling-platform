@@ -1,6 +1,6 @@
 import type {PlanFocus, PlanPreferences, TrainingWeekResponse} from '../../types/types';
 import React, {useState} from 'react';
-import {ftpChange, ftpFromTest, planPreferences, raceNote, weeksToRace} from './weekFormat';
+import {ftpChange, ftpFromTest, planPreferences, raceNote, startingPoint, weeksToRace} from './weekFormat';
 
 const weekdays = (days: unknown) => Array.isArray(days) ? days.filter((d): d is number => Number.isInteger(d) && d >= 0 && d <= 6) : [];
 const DAYS = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
@@ -35,7 +35,8 @@ export default function PlanInputs({data, busy, onSubmit, onCancel}: {
  const strengthOptions = saved > 2 ? [...STRENGTH, {value: saved, label: `${saved} sessions`}] : STRENGTH;
  const [raceDate, setRaceDate] = useState(data.race_date || '');
  const [loadedRace] = useState(raceDate);   // as the form opened, to tell an edit from a refresh
- const note = raceNote(weeksToRace(data.week_start, raceDate), focus);
+ const goal = data.goal_race;
+ const note = raceNote(weeksToRace(data.week_start, goal ? goal.plan_date : raceDate), focus);
  const longBlocked = longDay !== '' && restDays.includes(Number(longDay));
  const [ftp, setFtp] = useState(data.ftp ? String(data.ftp) : '');
  const [testAverage, setTestAverage] = useState('');
@@ -46,6 +47,14 @@ export default function PlanInputs({data, busy, onSubmit, onCancel}: {
  // The FTP field as it was before a test average was typed, restored when the
  // average is cleared again (so a half-deleted average can't leave a stray FTP).
  const [ftpBeforeTest, setFtpBeforeTest] = useState<string | null>(null);
+ // No recent rides: where the rider is starting from (kept on the profile).
+ const asked = Boolean(data.needs_starting_point);
+ const savedStart = previous.starting_point;
+ const [longest, setLongest] = useState(savedStart ? String(savedStart.longest_minutes) : '');
+ const [rides, setRides] = useState(savedStart ? String(savedStart.rides_per_week) : '');
+ const [rideMinutes, setRideMinutes] = useState(savedStart ? String(savedStart.ride_minutes) : '');
+ const start = startingPoint({longest, rides, minutes: rideMinutes});
+ const startMissing = asked && start === null;
  const fillFromTest = (text: string) => {
   setTestAverage(text);
   if (text.trim() === '') {
@@ -65,11 +74,12 @@ export default function PlanInputs({data, busy, onSubmit, onCancel}: {
  const toggleDay = (day: number) => setRestDays(days => days.includes(day) ? days.filter(d => d !== day) : [...days, day]);
  const submit = (event: React.FormEvent) => {
   event.preventDefault();
-  if (longBlocked || ftpInvalid) return;
+  if (longBlocked || ftpInvalid || startMissing) return;
   // Only an edited race date is sent, so an untouched field can't overwrite
   // a date changed elsewhere (the profile) since the form opened.
-  onSubmit(planPreferences(previous, {focus, hours, restDays, longDay, strength}),
-   raceDate !== loadedRace ? raceDate : undefined, ftpSend as number | null | undefined);
+  const preferences = planPreferences(previous, {focus, hours, restDays, longDay, strength});
+  onSubmit(asked ? {...preferences, starting_point: start} : preferences,
+   !goal && raceDate !== loadedRace ? raceDate : undefined, ftpSend as number | null | undefined);
  };
 
  return (
@@ -78,6 +88,23 @@ export default function PlanInputs({data, busy, onSubmit, onCancel}: {
    {data.week && <p>Generated sessions you edited or haven’t done yet are replaced. Completed ones and workouts you scheduled yourself stay.</p>}
    {/* Locked while building: edits made now wouldn't be part of the request. */}
    <fieldset className="wk-inputs-body" disabled={busy}>
+
+   {asked && (
+    <fieldset>
+     <legend>Where are you starting from?</legend>
+     <p className="wk-hint">You have no rides in the last 8 weeks, so the plan starts from what you can ride now. New to riding or coming back? Give your best guess.</p>
+     <label className="wk-field">Longest ride you could do now, in minutes
+      <input type="number" inputMode="numeric" min={30} max={600} step={1} required value={longest} onChange={e => setLongest(e.target.value)}/>
+     </label>
+     <label className="wk-field">Rides a week you plan to do
+      <input type="number" inputMode="numeric" min={1} max={7} step={1} required value={rides} onChange={e => setRides(e.target.value)}/>
+     </label>
+     <label className="wk-field">How long most rides can be, in minutes
+      <input type="number" inputMode="numeric" min={30} max={300} step={1} required value={rideMinutes} onChange={e => setRideMinutes(e.target.value)}/>
+     </label>
+     {startMissing && <small className="wk-warn" role="status">Answer all three (whole numbers) to plan the week.</small>}
+    </fieldset>
+   )}
 
    <fieldset>
     <legend>What do you want from this week?</legend>
@@ -135,15 +162,22 @@ export default function PlanInputs({data, busy, onSubmit, onCancel}: {
     <small>Your FTP is about 95% of a 20-minute all-out average. Entering one fills in your FTP above.</small>
    </label>
 
-   <label className="wk-field">Target race date (optional)
-    <input type="date" value={raceDate} onChange={e => setRaceDate(e.target.value)}/>
-    <small>{note || 'Saved to your profile. The plan counts back from it in base, build, peak and taper blocks.'}</small>
-   </label>
+   {goal ? (
+    <div className="wk-field" data-testid="goal-race">Target race
+     <strong>{goal.title} · {goal.date}</strong>
+     <small>The next A race on your calendar. {note || 'The plan counts back from it in base, build, peak and taper blocks.'} Change a race's rank on the calendar.</small>
+    </div>
+   ) : (
+    <label className="wk-field">Target race date (optional)
+     <input type="date" value={raceDate} onChange={e => setRaceDate(e.target.value)}/>
+     <small>{note || 'Saved to your profile. The plan counts back from it in base, build, peak and taper blocks. An A race on your calendar replaces it.'}</small>
+    </label>
+   )}
 
    </fieldset>
 
    <div className="wk-toolbar">
-    <button type="submit" disabled={busy || longBlocked || ftpInvalid}>{busy ? 'Building…' : data.week ? 'Rebuild week' : 'Generate week'}</button>
+    <button type="submit" disabled={busy || longBlocked || ftpInvalid || startMissing}>{busy ? 'Building…' : data.week ? 'Rebuild week' : 'Generate week'}</button>
     <button type="button" className="outline" onClick={onCancel} disabled={busy}>Cancel</button>
    </div>
   </form>

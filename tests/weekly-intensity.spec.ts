@@ -1,4 +1,5 @@
 // @covers frontend/src/components/WeeklyIntensity.tsx
+// @covers frontend/src/components/weeklyIntensity.css
 // @covers frontend/src/api/trends.ts
 // @covers frontend/src/pages/PerformanceTrends.tsx
 // @covers frontend/src/pages/WeeklyPlan.tsx
@@ -217,4 +218,92 @@ test('a plan week outside the chart highlights no other week', async ({page}) =>
  await expect(page.getByText(/planned\./)).toHaveCount(0);
  await expect(page.getByLabel(/^This week:/)).toHaveCount(0);
  await expect(page.locator('.intensity-current')).toHaveCount(0);
+});
+
+test('an earlier plan week is labelled under its own bar', async ({page}) => {
+ const earlier = {...trainingWeek, week_start: '2026-12-07', week: {...trainingWeek.week, week_start: '2026-12-07', week_end: '2026-12-13'}};
+ await stub(page, {status: 200, body: intensity}, earlier);
+ await page.goto(baseURL + '/plan');
+ const chart = page.locator('.wk-side');
+ const label = chart.locator('.intensity-current');
+ await expect(label).toHaveText('Dec 7');
+ const box = await label.boundingBox(), slot = await chart.locator('.intensity-week').nth(10).locator('.intensity-hit').boundingBox();
+ const middle = box!.x + box!.width / 2;
+ expect(middle).toBeGreaterThan(slot!.x);
+ expect(middle).toBeLessThan(slot!.x + slot!.width);
+});
+
+test('a focused week is outlined for keyboard users', async ({page}) => {
+ await stub(page, {status: 200, body: intensity});
+ await page.goto(baseURL + '/performance/trends');
+ const week = page.locator('.intensity-week').first();
+ await week.waitFor();
+ // Hover only fills the bar. The stroke is there so keyboard focus is visible.
+ await week.hover();
+ await expect(week.locator('.intensity-hit')).toHaveCSS('stroke', 'none');
+ await page.keyboard.press('Tab');
+ await week.focus();
+ const hit = week.locator('.intensity-hit');
+ await expect(hit).toHaveCSS('stroke', 'rgb(142, 203, 255)');
+ await expect(hit).toHaveCSS('stroke-width', '1.5px');
+});
+
+test('the date beside a highlighted week is left off so the labels do not overlap @smoke', async ({page}) => {
+ const earlier = {...trainingWeek, week_start: '2026-12-07', week: {...trainingWeek.week, week_start: '2026-12-07', week_end: '2026-12-13'}};
+ await stub(page, {status: 200, body: intensity}, earlier);
+ await page.goto(baseURL + '/plan');
+ const chart = page.locator('.wk-side .intensity-chart');
+ const dates = chart.locator('.intensity-axis');
+ await expect(chart.locator('.intensity-current')).toHaveText('Dec 7');
+ await expect(dates.filter({hasText: /^Nov 30$/})).toHaveCount(0);
+ await expect(dates.filter({hasText: /^Nov 9$/})).toHaveCount(1);
+ await expect(dates.filter({hasText: /^Sep 28$/})).toHaveCount(1);
+ await expect(dates.filter({hasText: /^Oct 19$/})).toHaveCount(1);
+ const label = await chart.locator('.intensity-current').boundingBox();
+ const svg = await chart.boundingBox();
+ expect(svg!.x + svg!.width - (label!.x + label!.width)).toBeGreaterThan(16);
+});
+
+test('this week keeps its short label, and the date two weeks back still shows @smoke', async ({page}) => {
+ await stub(page, {status: 200, body: intensity});
+ await page.goto(baseURL + '/performance/trends');
+ const chart = page.locator('.intensity-chart');
+ const dates = chart.locator('.intensity-axis');
+ await expect(chart.locator('.intensity-current')).toHaveText('This wk');
+ await expect(dates.filter({hasText: /^Nov 30$/})).toHaveCount(1);
+ await expect(dates.filter({hasText: /^Dec 7$/})).toHaveCount(0);
+ await expect(dates.filter({hasText: /^Dec 14$/})).toHaveCount(0);
+ const older = await dates.filter({hasText: /^Nov 30$/}).boundingBox();
+ const current = await chart.locator('.intensity-current').boundingBox();
+ expect(older!.x + older!.width).toBeLessThanOrEqual(current!.x + 1);
+ // The last bar's label is pulled to the chart edge. A centred label hangs past it.
+ const svg = await chart.boundingBox();
+ const rightGap = svg!.x + svg!.width - (current!.x + current!.width);
+ expect(rightGap).toBeGreaterThanOrEqual(-2);
+ expect(rightGap).toBeLessThanOrEqual(6);
+});
+
+test('the date after a highlighted week is left off, and the date two weeks before stays', async ({page}) => {
+ const shown = {...trainingWeek, week_start: '2026-11-23', week: {...trainingWeek.week, week_start: '2026-11-23', week_end: '2026-11-29'}};
+ await stub(page, {status: 200, body: intensity}, shown);
+ await page.goto(baseURL + '/plan');
+ const chart = page.locator('.wk-side .intensity-chart');
+ const dates = chart.locator('.intensity-axis');
+ await expect(chart.locator('.intensity-current')).toHaveText('Nov 23');
+ await expect(dates.filter({hasText: /^Nov 30$/})).toHaveCount(0);
+ await expect(dates.filter({hasText: /^Nov 9$/})).toHaveCount(1);
+ await expect(dates.filter({hasText: /^Oct 19$/})).toHaveCount(1);
+ await expect(dates.filter({hasText: /^Sep 28$/})).toHaveCount(1);
+});
+
+test('a plan week the chart does not include still dates every third week', async ({page}) => {
+ const next = {...trainingWeek, week_start: '2026-12-21', week: {...trainingWeek.week, week_start: '2026-12-21', week_end: '2026-12-27'}};
+ await stub(page, {status: 200, body: intensity}, next);
+ await page.goto(baseURL + '/plan');
+ const dates = page.locator('.wk-side .intensity-chart .intensity-axis');
+ await expect(page.locator('.intensity-current')).toHaveCount(0);
+ await expect(dates.filter({hasText: /^Sep 28$/})).toHaveCount(1);
+ await expect(dates.filter({hasText: /^Oct 19$/})).toHaveCount(1);
+ await expect(dates.filter({hasText: /^Nov 9$/})).toHaveCount(1);
+ await expect(dates.filter({hasText: /^Nov 30$/})).toHaveCount(1);
 });

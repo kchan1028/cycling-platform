@@ -35,8 +35,8 @@ class CheckInFlagTests(TestCase):
             self.log(days_ago, resting_hr=54, hrv_ms=66)
         flags = check_in_flags(self.athlete, TODAY)
         self.assertEqual([flag['kind'] for flag in flags], ['resting_hr', 'hrv'])
-        self.assertEqual(flags[0]['message'], 'Resting heart rate 54, 54, 54 bpm on the last 3 check-ins, against a usual 48 bpm.')
-        self.assertEqual(flags[1]['message'], 'HRV 66, 66, 66 ms on the last 3 check-ins, against a usual 80 ms.')
+        self.assertEqual(flags[0]['message'], 'Resting heart rate 54, 54, 54 bpm on the last 3 readings, against a usual 48 bpm.')
+        self.assertEqual(flags[1]['message'], 'HRV 66, 66, 66 ms on the last 3 readings, against a usual 80 ms.')
 
     def test_one_normal_reading_or_a_small_change_is_not_sustained(self):
         self.usual(resting_hr=48, hrv_ms=80)
@@ -46,6 +46,14 @@ class CheckInFlagTests(TestCase):
         self.assertEqual(self.kinds(), [])
         DailyCheckIn.objects.filter(date__gte=TODAY - timedelta(days=2)).update(resting_hr=52, hrv_ms=70)  # +4 bpm, -12.5%
         self.assertEqual(self.kinds(), [])
+
+    def test_a_check_in_without_the_reading_is_skipped_for_that_measure(self):
+        self.usual(resting_hr=48)
+        self.log(0, sleep_hours=7)   # no heart rate today
+        for days_ago in (1, 2, 3):
+            self.log(days_ago, resting_hr=55)
+        flags = check_in_flags(self.athlete, TODAY)
+        self.assertEqual(flags[0]['message'], 'Resting heart rate 55, 55, 55 bpm on the last 3 readings, against a usual 48 bpm.')
 
     def test_without_a_usual_level_heart_rate_is_not_flagged(self):
         for days_ago in (8, 10, 12, 14):  # only four baseline check-ins

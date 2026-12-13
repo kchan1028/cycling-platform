@@ -208,6 +208,12 @@ def build_state(activities, zones: Zones, week_start, profile=None) -> AthleteSt
         'strength_4w': len(strength4),
         'last_strength': max((a.day for a in strength8), default=None),
         'race_in_days': (profile['a_race_date'] - week_start).days if profile.get('a_race_date') else None,
+        # A B race this week (from the calendar) gets a short taper; C races change nothing.
+        'b_race_in_days': (profile['b_race'][0] - week_start).days if profile.get('b_race') else None,
+        'b_race_title': profile['b_race'][1] if profile.get('b_race') else None,
+        # {weekday: race title} for A and B race days this week (0-6), and -1 / 7 for the
+        # days just before and after it; the plan keeps race days free.
+        'race_days': profile.get('race_days') or {},
         # The latest sick or injured spell from check-ins (check_in_flags.illness), or None.
         'illness': profile.get('illness'),
         'best20': bests.get('20min'),
