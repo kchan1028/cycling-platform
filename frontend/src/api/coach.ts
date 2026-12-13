@@ -1,4 +1,4 @@
-import type {CanonicalStructure, RideFeedbackNote} from '../types/types';
+import type {CanonicalStructure, RideFeedbackNote, SeasonPlan} from '../types/types';
 import {apiFetch, API_BASE} from './index';
 
 export function getCoachedAthletes() {
@@ -83,11 +83,16 @@ export function removeCoachLink(linkId: number) {
 
 export interface RosterSession {id: number; date: string; name: string; workout_type: string; duration_minutes: number;
  status: 'completed' | 'missed' | 'planned' | 'draft' | 'rest' | 'moved_out'; from_coach: boolean; changes: string[];
- ride_id?: number | null}
+ ride_id?: number | null;
+ // How the athlete said it felt (RPE 1-10 and a comment); null without consent or a rating.
+ feel?: {rpe: number | null; comment: string} | null}
 export interface CheckInFlag {kind: 'sick' | 'injured' | 'resting_hr' | 'hrv' | 'sleep' | 'soreness'; message: string}
 export interface RosterAthlete {athlete: {id: number; name: string; label?: string}; sessions: RosterSession[];
  // Sustained changes in the athlete's daily check-ins.
  check_in_flags?: CheckInFlag[];
+ // Sessions the athlete rated this week that aren't linked to a planned session.
+ other_rated?: {id: number; date: string; name: string; sport_type: string; ride_id: number | null;
+  feel: {rpe: number | null; comment: string} | null}[];
  totals: {completed: number; missed: number; planned: number; drafts: number; changed: number}}
 
 // Each active athlete's week: completed, missed, still planned, and coach sessions they changed.
@@ -146,6 +151,18 @@ export interface TeamRow {
 // The coach's active athletes side by side over the last `weeks` weeks.
 export function getTeamReport(weeks: number): Promise<{weeks: number; athletes: TeamRow[]}> {
  return apiFetch(`${API_BASE}/coach/team/?weeks=${weeks}`).then(r => r.json());
+}
+
+// An athlete's season plan for their coach.
+export function getCoachSeasonPlan(athleteId: number): Promise<SeasonPlan> {
+ return apiFetch(`${API_BASE}/coach/athletes/${athleteId}/season-plan/`).then(r => r.json());
+}
+
+// Sets a week's target time in the athlete's season plan (hours null clears it).
+export function setCoachWeekTarget(athleteId: number, weekStart: string, hours: number | null): Promise<SeasonPlan> {
+ return apiFetch(`${API_BASE}/coach/athletes/${athleteId}/season-plan/`, {
+  method: 'PATCH', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({week_start: weekStart, hours}),
+ }).then(r => r.json());
 }
 
 // A coach's private profile of one athlete; the athlete never sees it.

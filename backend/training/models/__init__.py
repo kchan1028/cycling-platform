@@ -21,6 +21,9 @@ class Athlete(models.Model):
     # FTP the rider entered on This Week for planning: wins over Strava's and
     # the profile's until they clear it (the profile ftp is left as it was).
     plan_ftp=models.PositiveIntegerField(null=True,blank=True)
+    # A coach's weekly time targets from the season plan: {week start (YYYY-MM-DD): minutes}.
+    # Generating that week aims for it instead of the estimate from recent riding.
+    week_targets=models.JSONField(default=dict,blank=True)
     weight_kg=models.FloatField(default=75)
     weekly_hours=models.FloatField(default=8)
     primary_goal=models.CharField(max_length=120,default='Road racing')
@@ -112,6 +115,10 @@ class Activity(models.Model):
     power_bests=models.JSONField(null=True,blank=True)
     best_efforts = models.JSONField(null=True, blank=True)
     description=models.TextField(blank=True,default='')
+    # How hard the rider says the session felt (RPE 1-10) and what they want the
+    # coach to know about it. Load comes from RPE when there's no power or heart rate.
+    rpe=models.PositiveSmallIntegerField(null=True,blank=True)
+    rider_comment=models.CharField(max_length=500,blank=True,default='')
     # SHA-256 of an uploaded .FIT file, so the same file is never imported twice.
     source_file_sha256=models.CharField(max_length=64,blank=True,default='',db_index=True)
 

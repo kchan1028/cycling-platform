@@ -153,6 +153,9 @@ export interface Ride {
  elevation_m?: number | null;
  strava_id?: number | null;
  coach_feedback?: RideFeedbackNote[];
+ // How hard the rider said the session felt (1-10) and their comment for the coach.
+ rpe?: number | null;
+ rider_comment?: string;
  highlights?: RideHighlight[];
  comparison?: RideComparison | null;
 }
@@ -328,7 +331,7 @@ export interface TrainingWeekResponse {load?: WeekLoad | null; week_start: strin
 // Every week from this one to the goal race (GET /season-plan/).
 export interface SeasonWeek {
  week_start: string; block: {key: string; label: string} | null; target_minutes: number | null; target_estimated: boolean;
- planned_minutes: number; planned_load: number | null; ftp_tests: number;
+ planned_minutes: number; planned_load: number | null; ftp_tests: number; coach_target: number | null;
  races: {title: string; priority: string; date: string}[]; camps: {title: string; kind: string}[];
 }
 export interface SeasonPlan {race: {title: string; date: string} | null; weeks: SeasonWeek[]; truncated: boolean}

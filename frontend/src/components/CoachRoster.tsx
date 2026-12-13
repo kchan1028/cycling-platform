@@ -53,7 +53,7 @@ export default function CoachRoster({reloadKey}: {reloadKey: string}) {
    )}
    {!data && !error && <p style={{color:'#828d9d'}}>Loading…</p>}
    {data && data.athletes.length === 0 && <p style={{color:'#828d9d'}}>No active athletes yet. Athletes appear here once they accept your invitation.</p>}
-   {data?.athletes.map(({athlete, sessions, totals, check_in_flags: flags = []}) => (
+   {data?.athletes.map(({athlete, sessions, totals, check_in_flags: flags = [], other_rated: otherRated = []}) => (
     <article key={athlete.id} aria-label={athlete.label ?? athlete.name} style={{borderTop:'1px solid #252e3e', padding:'14px 0 4px', marginTop:'12px'}}>
      <div style={{display:'flex', justifyContent:'space-between', gap:'10px', flexWrap:'wrap'}}>
       <strong><Link to={`/coaching/${athlete.id}`}>{athlete.label ?? athlete.name}</Link></strong>
@@ -77,6 +77,22 @@ export default function CoachRoster({reloadKey}: {reloadKey: string}) {
           ? <Link to={`/coaching/${athlete.id}/rides/${s.ride_id}`} state={{from: '/coaching'}}>{s.name}</Link>
           : s.name} · {formatMinutes(s.duration_minutes)}
          {s.changes.length > 0 && <span style={{color:'#ffb84d'}}> · athlete {s.changes.join(', ')}</span>}
+         {s.feel && <span style={{color:'#828d9d', overflowWrap:'anywhere'}}>
+          {s.feel.rpe !== null && ` · RPE ${s.feel.rpe}`}{s.feel.comment && ` · “${s.feel.comment}”`}</span>}
+        </li>
+       ))}
+      </ul>
+     )}
+     {otherRated.length > 0 && (
+      <ul aria-label="Other sessions the athlete rated" style={{listStyle:'none', padding:0, margin:'4px 0 8px', display:'grid', gap:'4px'}}>
+       {otherRated.map(o => (
+        <li key={o.id} style={{fontSize:'13px', color:'#c7cedb'}}>
+         <span style={{color:'#828d9d', display:'inline-block', minWidth:'64px'}}>Unplanned</span>
+         {shortDate(o.date)} · {o.ride_id
+          ? <Link to={`/coaching/${athlete.id}/rides/${o.ride_id}`} state={{from: '/coaching'}}>{o.name}</Link>
+          : o.name}
+         {o.feel && <span style={{color:'#828d9d', overflowWrap:'anywhere'}}>
+          {o.feel.rpe !== null && ` · RPE ${o.feel.rpe}`}{o.feel.comment && ` · “${o.feel.comment}”`}</span>}
         </li>
        ))}
       </ul>

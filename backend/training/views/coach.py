@@ -3,7 +3,7 @@ templates, and assign those plans onto an athlete's calendar."""
 import unicodedata
 import uuid
 from collections import Counter
-from datetime import date, timedelta
+from datetime import date, datetime, time, timedelta
 
 from django.db import transaction
 from django.db.models import CharField, Q
@@ -21,7 +21,10 @@ from training.serializers.coach import WorkoutTemplateGroupInput
 from training.serializers.events import EventSerializer
 from training.serializers.workout_templates import WorkoutTemplateGroupSerializer
 from training.services import account
+from training.services.coaching.persist import week_start_for
+from training.services.coaching.season_plan import season_plan
 from training.services.coaching.types import RIDE_SPORTS
+from training.services.season_analysis import rider_zone
 from training.services.team_report import team_report
 
 # Activities a coach can open on the ride page: the same cycling rides the
@@ -30,6 +33,7 @@ RIDE_PAGE_SPORTS = RIDE_SPORTS
 from training.services.workout_structure import normalize_plan_item, structure_of
 from training.services.challenges import athlete_today
 from training.services.check_in_flags import check_in_flags
+from training.services.season_analysis import rider_zone
 
 COACH_INVITES_PER_HOUR = 30
 RECENT_RIDES = 20
@@ -118,10 +122,13 @@ def coach_roster(request):
                              'from_coach': w.assigned_by_id == coach.id, 'changes': changes,
                              # A ride page needs the athlete's consent, so no link without it.
                              'ride_id': w.completed_activity_id if athlete.has_health_consent and w.completed_activity
-                             and w.completed_activity.sport_type in RIDE_PAGE_SPORTS else None})
+                             and w.completed_activity.sport_type in RIDE_PAGE_SPORTS else None,
+                             # How the athlete said it felt, with their consent, as for the ride page.
+                             'feel': _feel(w.completed_activity) if athlete.has_health_consent else None})
         count = lambda status: sum(1 for s in sessions if s['status'] == status)
         roster.append({'athlete': {'id': athlete.id, 'name': athlete.name, 'label': labels.get(athlete.id, athlete.name)},
                        'sessions': sessions,
+                       'other_rated': _other_rated(athlete, start, end) if athlete.has_health_consent else [],
                        # Sustained changes in the athlete's daily check-ins (health data: only with their consent).
                        'check_in_flags': check_in_flags(athlete, athlete_today(athlete)) if athlete.has_health_consent else [],
                        'totals': {'completed': count('completed'), 'missed': count('missed'), 'planned': count('planned'),
@@ -148,6 +155,25 @@ def coach_team(request):
     if not TEAM_WEEKS[0] <= weeks <= TEAM_WEEKS[1]:
         return Response({'detail': f'weeks must be a whole number from {TEAM_WEEKS[0]} to {TEAM_WEEKS[1]}.'}, status=400)
     return Response({'weeks': weeks, 'athletes': team_report(coach, weeks, athlete_labels(coach))})
+
+
+
+def _other_rated(athlete, start, end):
+    """Sessions this week the athlete rated that aren't linked to a planned one,
+    so a rating on an unplanned ride or gym session still reaches the coach."""
+    zone = rider_zone(athlete)
+    # Linked to any planned session, in this week or another, it shows there instead.
+    rated = athlete.activities.filter(
+        started_at__gte=datetime.combine(start, time.min, zone), started_at__lt=datetime.combine(end + timedelta(days=1), time.min, zone),
+        planned_workouts__isnull=True,
+    ).filter(Q(rpe__isnull=False) | ~Q(rider_comment='')).order_by('started_at', 'id')
+    return [{'id': a.id, 'date': a.started_at.astimezone(zone).date().isoformat(), 'name': a.name, 'sport_type': a.sport_type,
+             'ride_id': a.id if a.sport_type in RIDE_PAGE_SPORTS else None, 'feel': _feel(a)} for a in rated]
+
+def _feel(activity):
+    if not activity or (activity.rpe is None and not activity.rider_comment):
+        return None
+    return {'rpe': activity.rpe, 'comment': activity.rider_comment}
 
 def plan_workout_fields(group, week_start):
     """The workouts a plan places from week_start, as model field values."""
@@ -539,3 +565,42 @@ def ride_feedback_detail(request, athlete_id, activity_id, feedback_id):
         note.body = body
         note.save(update_fields=['body', 'updated_at'])
     return Response(feedback_json(note))
+
+
+@api_view(['GET', 'PATCH'])
+def coached_season_plan(request, athlete_id):
+    """An athlete's season plan for their coach; PATCH {week_start, hours} sets a
+    week's target time (hours null clears it), used when that week is generated."""
+    coach = _coach_or_none(request)
+    if not coach:
+        return Response({'detail': 'Coach access required.'}, status=403)
+    athlete = _coached_athlete_or_none(coach, athlete_id)
+    if not athlete:
+        return Response({'detail': 'You do not coach this athlete.'}, status=404)
+    today = timezone.now().astimezone(rider_zone(athlete)).date()
+    if request.method == 'PATCH':
+        if not isinstance(request.data, dict) or 'hours' not in request.data:
+            return Response({'detail': 'Send {week_start, hours}; hours null clears the target.'}, status=400)
+        try:
+            week = week_start_for(date.fromisoformat(str(request.data.get('week_start'))))
+        except ValueError:
+            return Response({'detail': 'week_start must be a date (YYYY-MM-DD).'}, status=400)
+        hours = request.data['hours']
+        if hours is not None and (isinstance(hours, bool) or not isinstance(hours, (int, float)) or not 1 <= hours <= 40):
+            return Response({'detail': 'hours must be a number from 1 to 40, or null to clear.'}, status=400)
+        if week < week_start_for(today):
+            return Response({'detail': 'Only this week and later weeks can be changed.'}, status=400)
+        with transaction.atomic():
+            # Athlete row first (the lock order every path uses), then the coach link,
+            # checked under lock: access revoked meanwhile stops the change.
+            athlete = Athlete.objects.select_for_update().get(pk=athlete.pk)
+            if not CoachAthlete.objects.select_for_update().filter(coach=coach, athlete_id=athlete.pk, status='active').exists():
+                return Response({'detail': 'You do not coach this athlete.'}, status=404)
+            targets = dict(athlete.week_targets or {})
+            if hours is None:
+                targets.pop(week.isoformat(), None)
+            else:
+                targets[week.isoformat()] = round(hours * 60)
+            athlete.week_targets = targets
+            athlete.save(update_fields=['week_targets'])
+    return Response(season_plan(athlete, today, with_riding=athlete.has_health_consent))
