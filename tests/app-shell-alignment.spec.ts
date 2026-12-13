@@ -229,6 +229,7 @@ test('opens Training progression on its own page and schedules a track workout @
  await expect(page.getByRole('alert')).toHaveText('Training progression could not be loaded.');
  await page.getByRole('button', {name: 'Try again'}).click();
  await expect(page.getByText('First Sprint', {exact: true})).toBeVisible();
+ await expect(page.locator('.progress-badges').getByText('1 day', {exact: true})).toBeVisible();
  await expect(page.getByRole('heading', {level: 2, name: 'Measured improvement'})).toBeVisible();
  await expect(page.getByRole('heading', {level: 3, name: 'All-time power bests'})).toBeVisible();
  await expect(page.getByText('1 more ride with a new best to your next badge')).toBeVisible();

@@ -387,8 +387,8 @@ test('shows durability only for efforts that continued after the work', async ({
  await expect(table.getByRole('row', {name: /3,000 kJ/}).getByRole('cell')).toHaveText(['—', '198 W']);
  const sources = page.getByRole('group').filter({hasText: 'Rides behind these efforts'}).first();
  await page.getByText('Rides behind these efforts').first().click();
- await expect(sources).toContainText('1h after 3,000 kJ: All day · 2026-10-02');
- await expect(sources).toContainText('5m after 1,000 kJ: Coasting · 2026-11-08');
+ await expect(sources.getByText('1h after 3,000 kJ: All day · 2026-10-02')).toBeVisible();
+ await expect(sources.getByText('5m after 1,000 kJ: Coasting · 2026-11-08')).toBeVisible();
  await expect(page.getByText('From 4 analysed rides. A dash means no continuous power window was recorded after that amount of work.')).toBeVisible();
 
  await page.goto(baseURL + '/lab');

@@ -20,7 +20,7 @@ function barHeight(target: CanonicalTarget, kind: CanonicalStep['kind']) {
  return NO_TARGET_HEIGHT[kind];
 }
 
-function Bar({step, flex, ftp}: {step: CanonicalStep; flex: number; ftp?: number | null}) {
+function Bar({step, flex}: {step: CanonicalStep; flex: number}) {
  const t = step.target;
  const rampClip = step.ramp && (t.type === 'power_ftp' || t.type === 'power_watts') && t.low < t.high
   ? `polygon(0 ${100 - Math.round(t.low / t.high * 100)}%, 100% 0, 100% 100%, 0 100%)` : undefined;
@@ -31,16 +31,6 @@ function Bar({step, flex, ftp}: {step: CanonicalStep; flex: number; ftp?: number
  );
 }
 
-const stepText = (step: CanonicalStep, ftp?: number | null) =>
- `${KIND_LABEL[step.kind]} ${formatDuration(step)} at ${formatTarget(step.target, step.ramp, ftp)}`;
-
-/** The chart in words, for readers who can't see the bars: "Warm-up 10 min at …, 5 × (Work 4 min at …, Recovery 3 min at …)". */
-export function structureSummary(structure: CanonicalStructure, ftp?: number | null) {
- return structure.steps.map(step => isRepeat(step)
-  ? `${step.count} × (${step.steps.map(child => stepText(child, ftp)).join(', ')})`
-  : stepText(step, ftp)).join(', ');
-}
-
 // Draws the canonical structure — the same data FIT export encodes. Repeat
 // blocks stay grouped (with their count) instead of becoming unrelated bars.
 export default function WorkoutStepChart({structure, ftp, compact = false}: {structure: CanonicalStructure; ftp?: number | null; compact?: boolean}) {
@@ -49,21 +39,31 @@ export default function WorkoutStepChart({structure, ftp, compact = false}: {str
 
  return (
   <div>
-   <div role="img" aria-label={`Workout structure: ${structureSummary(structure, ftp)}`}
+   <div role="img" aria-label="Workout structure chart"
     style={{display:'flex', alignItems:'flex-end', gap:'2px', height: compact ? '44px' : '96px', background:'#0d131c', borderRadius:'10px', padding: compact ? '4px' : '18px 8px 8px'}}>
     {structure.steps.map((step, i) => {
-     if (!isRepeat(step)) return <Bar key={i} step={step} flex={layoutSeconds(step) / total} ftp={ftp}/>;
+     if (!isRepeat(step)) return <Bar key={i} step={step} flex={layoutSeconds(step) / total}/>;
      const blockSeconds = step.count * step.steps.reduce((a, c) => a + layoutSeconds(c), 0);
      return (
       <div key={i} style={{flexGrow: blockSeconds / total, flexBasis: 0, height:'100%', display:'flex', alignItems:'flex-end', gap:'1px', position:'relative', borderTop: compact ? undefined : '1px dashed #3b4658'}}>
        {!compact && <span style={{position:'absolute', top:'-15px', left:0, fontSize:'10px', color:'#8ecbff', fontWeight:700}}>{step.count}×</span>}
        {Array.from({length: step.count}).flatMap((_, r) =>
-        step.steps.map((child, j) => <Bar key={`${r}-${j}`} step={child} flex={layoutSeconds(child)} ftp={ftp}/>))}
+        step.steps.map((child, j) => <Bar key={`${r}-${j}`} step={child} flex={layoutSeconds(child)}/>))}
       </div>
      );
     })}
    </div>
-   {!compact && (
+   {compact ? <details className="workout-steps-compact" style={{marginTop:'6px', fontSize:'12px'}}>
+    <summary>Show steps</summary>
+    <StepList structure={structure} ftp={ftp}/>
+   </details> : <StepList structure={structure} ftp={ftp}/>}
+  </div>
+ );
+}
+
+// Every step in words: the chart's bars carry no tooltips, so this list is where the values live.
+function StepList({structure, ftp}: {structure: CanonicalStructure; ftp?: number | null}) {
+ return (
     <ol style={{listStyle:'none', margin:'10px 0 0', padding:0, display:'grid', gap:'6px', fontSize:'12px'}}>
      {structure.steps.map((s, i) => isRepeat(s) ? (
       <li key={i} style={{border:'1px solid #252e3e', borderRadius:'8px', padding:'6px 8px'}}>
@@ -74,8 +74,6 @@ export default function WorkoutStepChart({structure, ftp, compact = false}: {str
       </li>
      ) : <StepRow key={i} step={s} ftp={ftp}/>)}
     </ol>
-   )}
-  </div>
  );
 }
 

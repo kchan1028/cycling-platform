@@ -160,6 +160,7 @@ test('an applied season block names the block, the weeks left, and what it is fo
  const season = seasonStat(glance);
  await expect(season.locator('strong')).toHaveText('Build block');
  await expect(season.locator('small')).toHaveText('7 wk to A race');
+ await expect(glance.locator('.wk-summary-notes')).toBeVisible();
  await expect(glance.locator('.wk-summary-notes')).toContainText('This block aims to raise threshold with structured hard sessions.');
  await expect(season).not.toHaveAttribute('title');
  await expect(glance.getByText('Planned cycling')).toBeVisible();
@@ -175,6 +176,7 @@ test('race week says race week, and one week out still counts the week @smoke', 
  await expect(taper.locator('strong')).toHaveText('Taper block');
  await expect(taper.locator('small')).toHaveText('race week');
  await expect(taper).not.toContainText('0 wk');
+ await expect(raceWeek.locator('.wk-summary-notes')).toBeVisible();
  await expect(raceWeek.locator('.wk-summary-notes')).toContainText('This block aims to cut volume so you arrive fresh.');
 
  const oneOut = await openPlan(page, {
@@ -192,6 +194,7 @@ test('a week the block did not choose keeps the block and says which goal overro
  const season = seasonStat(glance);
  await expect(season.locator('strong')).toHaveText('Build block');
  await expect(season.locator('small')).toHaveText('7 wk to A race');
+ await expect(glance.locator('.wk-summary-notes')).toBeVisible();
  await expect(glance.locator('.wk-summary-notes')).toContainText(
   'This week\u2019s plan comes from your recent riding (recovery) rather than the build block.',
  );
