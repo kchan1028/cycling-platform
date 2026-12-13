@@ -478,7 +478,7 @@ def make_session(day, role, session_type, params, ctx, state, prefs, plan_total,
 NO_TEST_OBJECTIVES = ('recovery', 'race_preparation')
 
 
-def _place_ftp_test(roles, allocation, objective, label, fixed_hard=()):
+def _place_ftp_test(roles, allocation, objective, label, fixed_hard=(), hard_count=0):
     """(roles, allocation, note): the asked-for FTP test on the week's hard
     day, else the easy ride furthest from the long ride and not beside another
     hard day (the rider's own or a hard long ride). note says why the week has
@@ -486,6 +486,11 @@ def _place_ftp_test(roles, allocation, objective, label, fixed_hard=()):
     if objective in NO_TEST_OBJECTIVES:
         return roles, allocation, f'No FTP test this week: it is a {label.lower()} week. Ask for one in a normal training week.'
     hard = [d for d, r in roles.items() if r == 'hard_mid']
+    # An easy ride becomes the test only while the week's hard sessions aren't
+    # used up by the rider's own hard workouts and a hard long ride.
+    hard_long = sum(1 for r in roles.values() if r == 'long_hard')
+    if not hard and OBJECTIVES[objective][1] - hard_count - hard_long <= 0:
+        return roles, allocation, 'No FTP test this week: your own hard workouts already fill its hard days.'
     long_day = next((d for d, r in roles.items() if r in ('long', 'long_hard')), None)
     beside_hard = set(fixed_hard) | {d for d, r in roles.items() if r == 'long_hard'}
     easy = sorted((d for d, r in roles.items() if r in ('endurance', 'cadence')
@@ -587,7 +592,7 @@ def build_plan(state, prefs=None, fixed=None, fixed_hard=None, fixed_titles=None
         roles, allocation = small_week_keeps_long_ride(roles, allocation, target, state, objective, ctx)
     test_note = None
     if prefs.get('ftp_test'):
-        roles, allocation, test_note = _place_ftp_test(roles, allocation, objective, label, fixed_hard)
+        roles, allocation, test_note = _place_ftp_test(roles, allocation, objective, label, fixed_hard, hard_count)
     # Generated minutes allowed: with the rider's own rides, what they left of
     # the target plus a little tolerance; never past the hours the rider gave
     # (less their own rides). Without either, nothing is trimmed.
@@ -624,7 +629,7 @@ def build_plan(state, prefs=None, fixed=None, fixed_hard=None, fixed_titles=None
         season_applied=plan_season_applied, own_sessions=own, hours_limit=prefs.get('hours'),
         week_start=state.as_of, objective=objective, objective_label=label, objective_reason=reason,
         target_minutes=target, sessions=plan_sessions, load_checks=load_checks(whole_week, state),
-        coach_notes=coach_notes(whole_week, state, objective, label, ctx, test_note), state=state,
+        coach_notes=coach_notes(whole_week, state, objective, label, ctx, test_note), state=state, test_note=test_note,
     )
 
 
@@ -667,7 +672,7 @@ def apply_review(plan, review):
             'Your hours', fmt_hours(riding / 60), f'you have {fmt_hours(plan.hours_limit)}',
             f'+{fmt_hours(riding / 60 - plan.hours_limit)}', 'watch',
             'The coach planned more riding than the hours you said you have this week.'))
-    plan.coach_notes = {**coach_notes(whole_week, plan.state, plan.objective, plan.objective_label, ctx),
+    plan.coach_notes = {**coach_notes(whole_week, plan.state, plan.objective, plan.objective_label, ctx, plan.test_note),
                         **(review.get('coach_notes') or {})}
     return plan
 

@@ -159,5 +159,6 @@ class TrainingWeekPlan:
     season_applied: bool = False   # the season block chose this week's objective
     hours_limit: Optional[float] = None   # riding hours the rider said they have this week
     done_minutes: int = 0   # generated rides already done that a rebuild keeps
+    test_note: Optional[str] = None   # why an asked-for FTP test isn't in the week
     done_days: set = field(default_factory=set)   # their dates (the save keeps those days as they are)
     own_sessions: list = field(default_factory=list)   # the rider's own rides, for notes and checks only
