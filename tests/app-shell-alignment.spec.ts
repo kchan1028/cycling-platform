@@ -205,6 +205,12 @@ test('opens Training progression on its own page and schedules a track workout @
   id: 'sprint', name: 'Sprint', workout_type: 'Sprint', level: 1, days: 1, xp: 25,
   progress_percent: 33, next_goal: 3, badges: [{name: 'First Sprint', days: 1}],
   description: 'Sprint-focused workout',
+ }], improvement: [{
+  id: 'all_time_bests', name: 'All-time power bests', count: 2, unit: 'ride', next_goal: 3, progress_percent: 50,
+  description: 'Rides that beat your best power ever.', badges: [{name: 'First best', goal: 1}],
+ }, {
+  id: 'peak_fitness', name: 'Peak fitness', count: 45, unit: 'fitness', next_goal: 60, progress_percent: 25,
+  description: 'The highest fitness you have reached.', badges: [{name: 'Base', goal: 20}, {name: 'Fit', goal: 40}],
  }]};
  let attempts = 0;
  await page.route('http://localhost:8000/api/performance/', route => {
@@ -223,6 +229,11 @@ test('opens Training progression on its own page and schedules a track workout @
  await expect(page.getByRole('alert')).toHaveText('Training progression could not be loaded.');
  await page.getByRole('button', {name: 'Try again'}).click();
  await expect(page.getByText('First Sprint', {exact: true})).toBeVisible();
+ await expect(page.getByRole('heading', {level: 2, name: 'Measured improvement'})).toBeVisible();
+ await expect(page.getByRole('heading', {level: 3, name: 'All-time power bests'})).toBeVisible();
+ await expect(page.getByText('1 more ride with a new best to your next badge')).toBeVisible();
+ await expect(page.getByText('Next badge at fitness 60')).toBeVisible();
+ await expect(page.getByText('First best', {exact: true})).toBeVisible();
  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(320);
 
  await page.setViewportSize({width: 1280, height: 800});
