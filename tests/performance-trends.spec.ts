@@ -524,6 +524,12 @@ test('labels each day and month, draws zero power, and leaves a missing average 
  const secondHeight = await heartBars.nth(1).locator('span').evaluate(node => Number.parseFloat(node.style.height));
  expect(firstHeight).toBeCloseTo(148.26 / 150 * 100, 3);
  expect(secondHeight).toBeCloseTo(130 / 150 * 100, 3);
+ await expect(heartBars.nth(0).locator('span')).toHaveCSS('background-image', 'none');
+ await expect(heartBars.nth(1).locator('span')).toHaveCSS('background-image', /repeating-linear-gradient/);
+ await expect(heartBars.nth(1).locator('span')).toHaveCSS('box-shadow', /inset/);
+ const legendMark = async (period: string) => sensors.locator(`.sensor-legend .sensor-${period}`).evaluate(node => getComputedStyle(node, '::before').backgroundImage);
+ expect(await legendMark('first')).not.toContain('repeating-linear-gradient');
+ expect(await legendMark('second')).toContain('repeating-linear-gradient');
  await expect(sensors.locator('.sensor-bin').nth(1).locator('span')).toHaveCount(0);
 
  await sensors.getByText('Show day values').click();

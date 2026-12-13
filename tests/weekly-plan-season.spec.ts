@@ -1,5 +1,6 @@
 // @covers frontend/src/pages/WeeklyPlan.tsx
 // @covers frontend/src/components/week/SessionCard.tsx
+// @covers frontend/src/components/workout/WorkoutStepChart.tsx
 import {expect, test, type Locator, type Page} from '@playwright/test';
 import {spawn, type ChildProcess} from 'node:child_process';
 import net from 'node:net';
@@ -233,6 +234,9 @@ test('a camp-day ride is guided by feel and says why @smoke', async ({page}) => 
  await page.goto(baseURL + '/plan');
  const card = page.locator('article, li, div').filter({has: page.getByRole('heading', {name: 'Endurance ride'})}).last();
  await card.getByRole('button', {name: 'View workout'}).click();
+ await expect(card.getByText('Work · Endurance')).toBeVisible();
+ await expect(card.getByText('Steady.')).toBeVisible();
+ await expect(card.getByRole('img', {name: 'Workout structure chart'}).locator('[title]')).toHaveCount(0);
  await expect(card.getByText('RPE (no device target)')).toBeVisible();
  await expect(card.getByText(/^Altitude camp: power and heart rate both read differently/)).toBeVisible();
  await card.getByRole('button', {name: 'Why this workout?'}).click();

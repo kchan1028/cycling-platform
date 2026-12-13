@@ -129,7 +129,20 @@ test('Trends titles the chart with the finding and offers the numbers @smoke', a
  await expect(region).toBeVisible();
  await expect(region.getByText('Up 2.5 h a week from the 4 weeks before. This week: 2 h of 7 h planned.')).toBeVisible();
  await expect(region.getByRole('list', {name: 'Legend'}).getByRole('listitem')).toHaveText(['Easy', 'Moderate', 'Hard', 'Not rated', 'Planned (paler bar beside each week)']);
- await expect(region.getByRole('img', {name: /Hours ridden each week by intensity/})).toBeVisible();
+ const swatch = (label: string) => region.getByRole('list', {name: 'Legend'}).getByRole('listitem').filter({hasText: label}).locator('span');
+ await expect(swatch('Easy')).toHaveCSS('background-image', 'none');
+ await expect(swatch('Moderate')).toHaveCSS('background-image', /repeating-linear-gradient/);
+ await expect(swatch('Hard')).toHaveCSS('background-image', /repeating-linear-gradient/);
+ await expect(swatch('Not rated')).toHaveCSS('background-image', /radial-gradient/);
+ const chart = region.getByRole('img', {name: /Hours ridden each week by intensity/});
+ await expect(chart).toBeVisible();
+ const fills = await chart.locator('rect').evaluateAll(nodes => nodes.map(node => node.getAttribute('fill')).filter((fill): fill is string => Boolean(fill)));
+ expect(fills).toContain('#00a888');
+ expect(fills.some(fill => fill.startsWith('url(#') && fill.includes('-moderate'))).toBe(true);
+ expect(fills.some(fill => fill.startsWith('url(#') && fill.includes('-hard'))).toBe(true);
+ expect(fills.some(fill => fill.startsWith('url(#') && fill.includes('-unknown'))).toBe(true);
+ await expect(chart.locator('pattern line')).toHaveCount(3);
+ await expect(chart.locator('pattern circle')).toHaveCount(1);
  await expect(region.getByLabel('This week: 2 h ridden, easy 1 h, hard 0.5 h, not rated 0.5 h; 7 h planned, easy 4 h, moderate 1 h, hard 2 h')).toHaveCount(1);
  await expect(region.getByText(/Not rated: rides without Strava relative effort/)).toBeVisible();
 
