@@ -85,6 +85,23 @@ class CyclingComparisonTests(TestCase):
         self.assertEqual(result['second']['rides_with_paired_power_hr'], 0)
         self.assertEqual(result['second']['sensors']['power']['rides'], 1)
 
+    def test_power_source_averages_stay_separate_and_include_valid_zeroes(self):
+        self.ride('2023-04-01T02:00', avg_power=240, avg_power_source=Activity.PowerSource.MEASURED)
+        self.ride('2023-04-01T03:00', avg_power=120, avg_power_source=Activity.PowerSource.ESTIMATED)
+        self.ride('2023-04-01T04:00', avg_power=0, avg_power_source=Activity.PowerSource.ESTIMATED)
+        self.ride('2023-04-01T05:00', avg_power=200)
+        self.ride('2023-04-01T06:00', normalized_power=210)
+        self.ride('2023-04-01T07:00', avg_power=175, avg_power_source=Activity.PowerSource.MEASURED)
+        result = self.compare().json()
+        self.assertEqual(result['first']['power_by_source'], {
+            'measured': {'average': 240, 'rides': 1},
+            'estimated': {'average': 60, 'rides': 2},
+            'unknown': {'average': 200, 'rides': 1},
+        })
+        self.assertEqual(result['first']['sensors']['power']['rides'], 4)
+        self.assertEqual(result['second']['power_by_source']['measured'], {'average': 175, 'rides': 1})
+        self.assertEqual(result['second']['power_by_source']['estimated'], {'average': None, 'rides': 0})
+
     def test_indoor_filter_includes_fit_rides_explicitly_marked_indoor(self):
         self.ride('2023-04-01T03:00', is_indoor=True, source='fit')
         self.ride('2023-04-01T04:00', sport='VirtualRide', is_indoor=None)
