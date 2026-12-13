@@ -1,4 +1,4 @@
-import type {CanonicalStructure, RideFeedbackNote, SeasonPlan} from '../types/types';
+import type {CanonicalStructure, FtpProposal, RideFeedbackNote, SeasonPlan} from '../types/types';
 import {apiFetch, API_BASE} from './index';
 
 export function getCoachedAthletes() {
@@ -90,6 +90,8 @@ export interface CheckInFlag {kind: 'sick' | 'injured' | 'resting_hr' | 'hrv' | 
 export interface RosterAthlete {athlete: {id: number; name: string; label?: string}; sessions: RosterSession[];
  // Sustained changes in the athlete's daily check-ins.
  check_in_flags?: CheckInFlag[];
+ // An FTP from a ridden test the athlete sent for approval, beside the FTP the plan uses now.
+ ftp_proposal?: (FtpProposal & {current_ftp: number | null}) | null;
  // Sessions the athlete rated this week that aren't linked to a planned session.
  other_rated?: {id: number; date: string; name: string; sport_type: string; ride_id: number | null;
   feel: {rpe: number | null; comment: string} | null}[];
@@ -179,5 +181,12 @@ export function saveAthleteProfile(athleteId: number, profile: Omit<AthleteProfi
   headers: {'Content-Type': 'application/json'},
   body: JSON.stringify({goals: profile.goals, limiters: profile.limiters, injury_history: profile.injury_history,
    notes: profile.notes, expected_updated_at: expectedUpdatedAt}),
+ }).then(r => r.json());
+}
+
+// Approve (the FTP becomes the athlete's plan FTP) or decline the FTP their test points to.
+export function decideFtpProposal(athleteId: number, approve: boolean, proposalId: string): Promise<{approved: boolean; ftp: number | null}> {
+ return apiFetch(`${API_BASE}/coach/athletes/${athleteId}/ftp-proposal/`, {
+  method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({approve, proposal_id: proposalId}),
  }).then(r => r.json());
 }

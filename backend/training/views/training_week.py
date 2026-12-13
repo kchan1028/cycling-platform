@@ -1,6 +1,7 @@
 """This week's plan: read it, generate it from stored Strava data, and edit
 its sessions. Only ever the signed-in athlete's own week."""
 from datetime import date, timedelta
+import uuid
 
 from django.db import transaction
 from django.utils import timezone
@@ -149,6 +150,10 @@ def _response(athlete, start):
                      'ftp': athlete.plan_ftp, 'profile_ftp': profile_ftp(athlete),
                      # A ridden FTP test in this week, and the FTP it points to.
                      'ftp_from_test': ftp_from_test(athlete, week),
+                     # A coached athlete sends a test's FTP to their coach, who approves it.
+                     'has_coach': athlete.coaches.filter(status='active').exists(),
+                     # Pending only while a coach it went to still coaches them; otherwise the athlete decides again.
+                     'ftp_proposal': pending_ftp_proposal(athlete),
                      # No riding in the 8 weeks before this week: the form asks where the rider is starting from.
                      'needs_starting_point': needs_starting_point(athlete, start),
                      'strava_ftp': (athlete.training_zones or {}).get('ftp'),
@@ -190,8 +195,57 @@ def set_plan_ftp(request):
         return Response({'detail': 'ftp must be whole watts from 1 to 2000.'}, status=400)
     with transaction.atomic():
         athlete = Athlete.objects.select_for_update().get(pk=athlete.pk)
-        athlete.plan_ftp = ftp
-        athlete.save(update_fields=['plan_ftp'])
+        if athlete.coaches.filter(status='active').exists():
+            send_ftp_to_coach(athlete, ftp)   # the coach approves it before the plan uses it
+        else:
+            athlete.plan_ftp = ftp
+            athlete.save(update_fields=['plan_ftp'])
+        return _response(athlete, start)
+
+
+def pending_ftp_proposal(athlete, coach=None):
+    """The athlete's FTP proposal while a coaching link it was sent through (or
+    `coach`'s link) is still active, else None. Links, not accounts: a coach
+    removed and added again has a new link and doesn't inherit the old proposal."""
+    proposal = athlete.ftp_proposal
+    if not proposal:
+        return None
+    links = athlete.coaches.filter(status='active', pk__in=proposal.get('link_ids') or [])
+    if coach:
+        links = links.filter(coach=coach)
+    return proposal if links.exists() else None
+
+
+def _link_ids(athlete):
+    return list(athlete.coaches.filter(status='active').values_list('pk', flat=True))
+
+
+def send_ftp_to_coach(athlete, watts, test=None):
+    """While the athlete has a coach, an FTP change waits for them: it's stored as
+    a proposal (with an id, and the coaching links it went through) instead of
+    changing the plan. watts None asks to go back to the Strava or profile FTP."""
+    athlete.ftp_proposal = {'id': uuid.uuid4().hex, 'watts': watts, 'source': 'test' if test else 'entered',
+                            **({k: test[k] for k in ('twenty_minute', 'date', 'ride')} if test else {}),
+                            'sent_at': timezone.now().isoformat(), 'link_ids': _link_ids(athlete)}
+    athlete.save(update_fields=['ftp_proposal'])
+
+
+@api_view(['POST'])
+def propose_plan_ftp(request):
+    """A coached athlete sends the FTP their ridden test points to to their coach.
+    The FTP comes from the test itself, never from the request."""
+    athlete = current_athlete(request)
+    start = _start(request.data.get('start') if isinstance(request.data, dict) else None)
+    if not start:
+        return Response({'detail': 'start must be a date (YYYY-MM-DD).'}, status=400)
+    with transaction.atomic():
+        athlete = Athlete.objects.select_for_update().get(pk=athlete.pk)
+        if not athlete.coaches.filter(status='active').exists():
+            return Response({'detail': 'You have no coach to send it to; save it as your FTP instead.'}, status=400)
+        test = ftp_from_test(athlete, athlete.training_weeks.filter(week_start=start).first())
+        if not test:
+            return Response({'detail': 'There is no ridden FTP test this week to send.'}, status=400)
+        send_ftp_to_coach(athlete, test['watts'], test)
         return _response(athlete, start)
 
 
@@ -233,11 +287,15 @@ def generate_training_week(request):
             # The same target race as the profile's, so the season blocks follow it.
             athlete.a_race_date = race_date
             athlete.save(update_fields=['a_race_date'])
-        if asked_ftp:
+        if asked_ftp and ftp != athlete.plan_ftp:
             # The rider's FTP for the plan, or None to go back to Strava's (or
             # the confirmed profile FTP). The profile itself is left as it was.
-            athlete.plan_ftp = ftp
-            athlete.save(update_fields=['plan_ftp'])
+            # With a coach, a new FTP waits for their approval and the week uses the current one.
+            if athlete.coaches.filter(status='active').exists():
+                send_ftp_to_coach(athlete, ftp)   # None: back to the Strava or profile FTP, once approved
+            else:
+                athlete.plan_ftp = ftp
+                athlete.save(update_fields=['plan_ftp'])
         generate(athlete, start, prefs)
         # Built under the lock, so the plan and the race date it used match.
         return _response(athlete, start)
