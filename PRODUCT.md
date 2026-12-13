@@ -64,9 +64,13 @@ Let riders add many races ranked A, B or C, including stage races that span seve
 
 Let riders log a short daily check-in (resting heart rate, HRV, sleep, soreness, illness). Flag sustained changes to the coach. When a rider marks themselves sick or injured, pause the plan and propose a graded return.
 
+### Strength sessions count in fitness and fatigue
+
+Recorded and planned strength sessions add to training load, so fitness, fatigue and form reflect the whole week, not only the bike. A session without power counts as time at a moderate effort, or at its planned RPE. A rider who lifts twice a week carries fatigue the chart must show, or race-day form reads too high.
+
 ### Later pro-coaching work
 
-Scheduled fitness tests with coach-approved zone updates, race results and race-power review, heat and altitude camp blocks, carbohydrate-per-hour targets for each session, strength work counted in weekly load, and team-wide comparison and reports.
+Scheduled fitness tests with coach-approved zone updates, race results and race-power review, heat and altitude camp blocks, carbohydrate-per-hour targets for each session, and team-wide comparison and reports.
 
 ## Ride data gaps
 

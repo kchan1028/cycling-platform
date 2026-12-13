@@ -26,7 +26,7 @@ class PlannerTests(TestCase):
         self.assertEqual(len(rides(plan)), 2)
         self.assertLessEqual(max(s.duration_minutes for s in rides(plan)), 75)
         long_check = next(c for c in plan.load_checks if c.label == 'Long ride')
-        self.assertIn('you told us about', long_check.recent)
+        self.assertIn('you said you could do now', long_check.recent)
 
     def test_an_hours_limit_still_caps_the_riding_days(self):
         start = {'longest_minutes': 90, 'rides_per_week': 7, 'ride_minutes': 60}
