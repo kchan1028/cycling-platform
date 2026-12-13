@@ -54,7 +54,9 @@ def season_plan(athlete, today, with_riding=True):
             'block': {'key': block.key, 'label': block.label} if block else None,
             # A generated week has its own target (part of its plan, shown on This Week with or
             # without consent); later weeks are an estimate from riding now, so only with consent.
-            'target_minutes': coach_targets.get(start.isoformat()) or (week.analysis.get('target_minutes') if week else
+            # A generated week's own target (what it was built to, after the rider's hours); else the
+            # coach's target; else an estimate. coach_target is the coach's wish either way.
+            'target_minutes': week.analysis.get('target_minutes') if week else coach_targets.get(start.isoformat()) or (
                 planner.target_minutes(state, block.objective if block else 'maintain') if state else None),
             'target_estimated': week is None and start.isoformat() not in coach_targets,
             'coach_target': coach_targets.get(start.isoformat()),

@@ -21,12 +21,17 @@ export default function SeasonPlan({athleteId}: {athleteId?: number}) {
    .then(result => { if (id === latest.current) setPlan(result); })
    .catch(err => { if (id === latest.current) setError(err instanceof Error ? err.message : failure); });
  };
+ // A reload waits for saves still in flight, so it can't read the target from before them.
+ const saving = useRef<Promise<unknown>>(Promise.resolve());
  const saveTarget = (weekStart: string, hours: number | null) => {
-  if (athleteId) show(setCoachWeekTarget(athleteId, weekStart, hours), 'Could not save the target.');
+  if (!athleteId) return;
+  const request = setCoachWeekTarget(athleteId, weekStart, hours);
+  saving.current = Promise.all([saving.current, request.catch(() => undefined)]);
+  show(request, 'Could not save the target.');
  };
  const load = (event: React.SyntheticEvent<HTMLDetailsElement>) => {
   if (!event.currentTarget.open) return;
-  show(athleteId ? getCoachSeasonPlan(athleteId) : getSeasonPlan(), 'Could not load the season.');
+  show(saving.current.then(() => athleteId ? getCoachSeasonPlan(athleteId) : getSeasonPlan()), 'Could not load the season.');
  };
  return (
   <details className="wk-box" style={{marginTop: 24}} onToggle={load}>
@@ -73,7 +78,9 @@ function TargetInput({week, minutes, onSave}: {week: string; minutes: number | n
  const [text, setText] = useState(saved);
  // A new saved value (another edit, a reload) replaces what the field shows.
  useEffect(() => { setText(saved); }, [saved]);
- const save = () => {
+ const save = (input: HTMLInputElement) => {
+  // Text the browser can't read as a number shows as empty: that isn't a request to clear.
+  if (input.validity.badInput) { setText(saved); return; }
   if (text === saved) return;
   const hours = text.trim() === '' ? null : Number(text);
   if (hours !== null && !(hours >= 1 && hours <= 40)) { setText(saved); return; }
@@ -82,6 +89,6 @@ function TargetInput({week, minutes, onSave}: {week: string; minutes: number | n
  return (
   <input type="number" inputMode="decimal" min={1} max={40} step={0.5} value={text} placeholder="Set h"
    aria-label={`Target hours for the week of ${week}`} style={{width: 64, marginLeft: 6}}
-   onChange={e => setText(e.target.value)} onBlur={save} onKeyDown={e => { if (e.key === 'Enter') e.currentTarget.blur(); }}/>
+   onChange={e => setText(e.target.value)} onBlur={e => save(e.currentTarget)} onKeyDown={e => { if (e.key === 'Enter') e.currentTarget.blur(); }}/>
  );
 }

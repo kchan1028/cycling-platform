@@ -121,6 +121,12 @@ class CoachWeekTargetTests(RiderWithRidesTests):
         self.assertEqual((weeks[2]['target_minutes'], weeks[2]['coach_target'], weeks[2]['target_estimated']), (450, 450, False))
         self.assertIsNone(self.patch(week, None).json()['weeks'][2]['coach_target'])
 
+    def test_a_generated_week_shows_what_it_was_built_to(self):
+        self.patch(FIRST.isoformat(), 10)
+        TrainingWeek.objects.create(athlete=self.athlete, week_start=FIRST, objective='maintain', analysis={'target_minutes': 360})
+        first = self.client.get(self.url).json()['weeks'][0]
+        self.assertEqual((first['target_minutes'], first['coach_target']), (360, 600))
+
     def test_generating_the_week_aims_for_the_coach_target(self):
         from training.services.coaching.persist import generate
         self.patch(FIRST.isoformat(), 3)
