@@ -41,6 +41,7 @@ export interface Workout {
  structure?: CanonicalStructure | null;
  // Per provider: a copy was sent, an edit hasn't reached it ('out_of_date'), or never sent (null).
  device_status?: Partial<Record<'garmin' | 'wahoo', 'sent' | 'out_of_date' | null>>;
+ fueling?: Fueling | null;
 }
 // Canonical structured workout (backend: training.services.workout_structure).
 // The step chart and every device export read this same shape.
@@ -253,6 +254,12 @@ export interface SourcedValue {label: string; value: string | number; source: Pr
 export interface LoadCheck {label: string; planned: string; recent: string; change: string; status: 'ok' | 'watch' | 'spike'; note: string}
 export interface SessionGuidance {summary?: string; primary?: string; power?: string; hr?: string; rpe?: string; talk?: string}
 export interface StrengthExercise {name: string; sets: number; reps: string; rest: string}
+/** Carbohydrate to take on a ride, in grams. */
+export interface Fueling {
+ per_hour: number;
+ total: number;
+}
+
 export interface PlanSession {
  id: number;
  date: string;
@@ -272,6 +279,7 @@ export interface PlanSession {
  exportable: boolean;
  exercises: StrengthExercise[] | null;
  status: 'planned' | 'completed' | 'missed' | 'rest';
+ fueling?: Fueling | null;
  completed: {name: string; minutes: number; difference_minutes: number; avg_hr: number | null; avg_watts: number | null; distance_km: number; strava_id: number | null} | null;
 }
 export interface TrainingWeek {
