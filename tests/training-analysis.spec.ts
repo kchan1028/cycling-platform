@@ -281,6 +281,6 @@ test('a season that includes strength names how many sessions counted @smoke', a
 
  sessions = 0;
  await page.reload();
- await expect(load.getByText(/strength session/)).toHaveCount(0);
  await expect(load.getByText('3.5', {exact: true})).toBeVisible();
+ await expect(load.getByText(/strength session/)).toHaveCount(0);
 });
