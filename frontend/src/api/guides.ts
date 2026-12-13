@@ -1,9 +1,12 @@
 import {apiFetch, API_BASE} from './index';
+import {SETUP_GUIDES} from '../pages/learn/guideContent';
 
-// What the account accepts: a guide slug or a public guide path, at most 500 per save.
-const GUIDE_KEY = /^([a-z0-9][a-z0-9-]{0,79}|\/guides\/[a-z0-9][a-z0-9-]{0,79}\/)$/;
+// What the account accepts: an in-app guide's slug or a public guide path, at most 500 per save.
+
+const IN_APP = new Set<string>(SETUP_GUIDES.map(guide => guide.slug));
+const PUBLIC_GUIDE = /^\/guides\/[a-z0-9][a-z0-9-]{0,79}\/$/;
 export const MAX_GUIDE_MARKS = 500;
-export const isGuideKey = (key: string) => GUIDE_KEY.test(key);
+export const isGuideKey = (key: string) => IN_APP.has(key) || PUBLIC_GUIDE.test(key);
 
 // Adds guides to the rider's read marks on their account; resolves to every mark.
 export function saveGuidesRead(keys: string[]): Promise<string[]> {

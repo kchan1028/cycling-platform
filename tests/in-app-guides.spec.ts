@@ -363,7 +363,7 @@ test('read marks stay with the rider who made them', async ({page}) => {
 });
 
 test('only guide keys are saved, and at most five hundred at a time', async ({page}) => {
- const stored = ['Bad Key', ...Array.from({length: 501}, (_, index) => `guide-${index}`)];
+ const stored = ['Bad Key', 'not-a-guide', ...Array.from({length: 501}, (_, index) => `/guides/guide-${index}/`)];
  await page.addInitScript(marks => {
   localStorage.setItem('surgeiq.guides.read.7', JSON.stringify(marks));
  }, stored);
@@ -372,9 +372,10 @@ test('only guide keys are saved, and at most five hundred at a time', async ({pa
 
  await expect.poll(() => rider.sent?.[0]?.length).toBe(500);
  const posted = rider.sent?.[0] ?? [];
- expect(posted[0]).toBe('guide-0');
+ expect(posted[0]).toBe('/guides/guide-0/');
  expect(posted).not.toContain('Bad Key');
- expect(posted).not.toContain('guide-500');
+ expect(posted).not.toContain('not-a-guide');
+ expect(posted).not.toContain('/guides/guide-500/');
  await expect(page.getByRole('heading', {name: '2 steps to a fully set-up app'})).toBeVisible();
 });
 

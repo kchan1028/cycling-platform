@@ -98,10 +98,12 @@ export function useGuideProgress({athlete, loaded, stravaConnected, ridesCount, 
  // Marks being saved now, so the load-time sync doesn't send a guide's own save again.
  const saving = useRef(new Set<string>());
  const save = useCallback((marks: string[]) => {
-  const valid = marks.filter(mark => isGuideKey(mark) && !saving.current.has(mark)).slice(0, MAX_GUIDE_MARKS);
+  // Keyed by rider too, so another rider's save of the same guide is never skipped.
+  const inFlight = (mark: string) => `${key} ${mark}`;
+  const valid = marks.filter(mark => isGuideKey(mark) && !saving.current.has(inFlight(mark))).slice(0, MAX_GUIDE_MARKS);
   if (!valid.length) return;
-  valid.forEach(mark => saving.current.add(mark));
-  const done = () => valid.forEach(mark => saving.current.delete(mark));
+  valid.forEach(mark => saving.current.add(inFlight(mark)));
+  const done = () => valid.forEach(mark => saving.current.delete(inFlight(mark)));
   saveGuidesRead(valid).finally(done).then(saved => {
    if (currentKey.current !== key) return;   // the rider changed while this was saving
    saved.forEach(mark => onAccount.current.add(mark));

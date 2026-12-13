@@ -27,7 +27,7 @@ class GuideMarkTests(TestCase):
         self.assertEqual(self.athlete.guides_read, ['set-ftp'])
 
     def test_refuses_anything_but_a_list_of_guide_keys(self):
-        for body in ([], ['Bad Key'], ['https://example.com'], ['/guides/a/b/'], ['/other/x/'], [1], ['a' * 200], 'set-ftp',
+        for body in ([], ['Bad Key'], ['https://example.com'], ['/guides/a/b/'], ['/other/x/'], ['not-a-guide'], [1], ['a' * 200], 'set-ftp',
                      ['x'] * 501):
             self.assertEqual(self.post(body).status_code, 400, body)
         self.athlete.refresh_from_db()
@@ -38,16 +38,16 @@ class GuideMarkTests(TestCase):
         self.assertIn(self.post(['set-ftp']).status_code, (401, 403))
 
     def test_a_full_account_keeps_its_marks_and_ignores_new_ones(self):
-        full = [f'guide-{n}' for n in range(500)]
+        full = [f'/guides/guide-{n}/' for n in range(500)]
         Athlete.objects.filter(pk=self.athlete.pk).update(guides_read=full)
-        self.assertEqual(self.post(['guide-1']).json()['guides_read'], full)   # nothing new: fine
-        self.assertEqual(self.post(['one-more']).status_code, 409)               # full: refused, never dropped
+        self.assertEqual(self.post(['/guides/guide-1/']).json()['guides_read'], full)   # nothing new: fine
+        self.assertEqual(self.post(['read-today']).status_code, 409)               # full: refused, never dropped
         self.athlete.refresh_from_db()
         self.assertEqual(self.athlete.guides_read, full)
 
     def test_a_nearly_full_account_saves_what_fits(self):
-        almost = [f'guide-{n}' for n in range(499)]
+        almost = [f'/guides/guide-{n}/' for n in range(499)]
         Athlete.objects.filter(pk=self.athlete.pk).update(guides_read=almost)
-        response = self.post(['one-more', 'two-more'])
+        response = self.post(['read-today', 'plan-week'])
         self.assertEqual(response.status_code, 200)
-        self.assertEqual(response.json()['guides_read'], almost + ['one-more'])
+        self.assertEqual(response.json()['guides_read'], almost + ['read-today'])

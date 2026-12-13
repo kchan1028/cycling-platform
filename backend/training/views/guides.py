@@ -10,7 +10,14 @@ from training.auth import current_athlete
 from training.models import Athlete
 
 # An in-app guide slug ("set-ftp") or a public guide path ("/guides/ftp-test").
-GUIDE_KEY = re.compile(r'^([a-z0-9][a-z0-9-]{0,79}|/guides/[a-z0-9][a-z0-9-]{0,79}/)$')
+# The six in-app setup guides (frontend/src/pages/learn/guideContent.ts) by slug,
+# and public guides by path.
+IN_APP_GUIDES = {'bring-in-rides', 'set-ftp', 'read-today', 'plan-week', 'send-to-device', 'read-a-ride'}
+PUBLIC_GUIDE = re.compile(r'^/guides/[a-z0-9][a-z0-9-]{0,79}/$')
+
+
+def _is_guide_key(key):
+    return isinstance(key, str) and (key in IN_APP_GUIDES or bool(PUBLIC_GUIDE.match(key)))
 # Far more than the guides there are. A full account keeps its marks: new ones are
 # saved while there is room and refused (409) once there is none, never by dropping old ones.
 MAX_MARKS = 500
@@ -21,7 +28,7 @@ def mark_read(request):
     """Adds the guides in `keys` to the rider's read marks; returns every mark."""
     keys = request.data.get('keys') if isinstance(request.data, dict) else None
     if not isinstance(keys, list) or not keys or len(keys) > MAX_MARKS \
-            or not all(isinstance(key, str) and GUIDE_KEY.match(key) for key in keys):
+            or not all(_is_guide_key(key) for key in keys):
         return Response({'detail': 'Send the guides read as a list of guide keys.'}, status=400)
     athlete = current_athlete(request)
     with transaction.atomic():
