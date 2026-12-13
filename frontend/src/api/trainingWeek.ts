@@ -30,3 +30,8 @@ export function adjustSession(id: number, action: SessionAction, value?: string 
 export function applySuggestions(start: string, keys: string[]): Promise<TrainingWeekResponse & {applied: string[]; skipped: string[]}> {
  return apiFetch(API_BASE + '/training-week/suggestions/apply/', json({start, keys})).then(r => r.json());
 }
+
+// Saves the rider's This Week FTP (as from an FTP test) without rebuilding the week.
+export function setPlanFtp(start: string, ftp: number): Promise<TrainingWeekResponse> {
+ return apiFetch(API_BASE + '/training-week/ftp/', json({start, ftp})).then(r => r.json());
+}

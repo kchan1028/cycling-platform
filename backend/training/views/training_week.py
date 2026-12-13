@@ -13,7 +13,7 @@ from training.services.coaching.planner import FOCUS
 from training.services.race_calendar import goal_race
 from training.models import Athlete, Workout
 from training.services.coaching.persist import (
-    AdjustError, adjust, athlete_state, generate, manual_workouts, profile_ftp, session_json, week_payload,
+    AdjustError, adjust, athlete_state, ftp_from_test, generate, manual_workouts, profile_ftp, session_json, week_payload,
     week_preferences, week_start_for,
 )
 
@@ -135,6 +135,8 @@ def _response(athlete, start):
                      'has_activities': athlete.activities.exists(), 'preferences': week_preferences(athlete, week),
                      'race_date': athlete.a_race_date.isoformat() if athlete.a_race_date else None,
                      'ftp': athlete.plan_ftp, 'profile_ftp': profile_ftp(athlete),
+                     # A ridden FTP test in this week, and the FTP it points to.
+                     'ftp_from_test': ftp_from_test(athlete, week),
                      # No riding in the 8 weeks before this week: the form asks where the rider is starting from.
                      'needs_starting_point': needs_starting_point(athlete, start),
                      'strava_ftp': (athlete.training_zones or {}).get('ftp'),
@@ -151,6 +153,26 @@ def training_week(request):
     if not start:
         return Response({'detail': 'start must be a date (YYYY-MM-DD).'}, status=400)
     return _response(athlete, start)
+
+
+@api_view(['POST'])
+def set_plan_ftp(request):
+    """Saves the rider's This Week FTP (as from an FTP test) without rebuilding the week."""
+    athlete = current_athlete(request)
+    start = _start(request.data.get('start'))
+    if not start:
+        return Response({'detail': 'start must be a date (YYYY-MM-DD).'}, status=400)
+    try:
+        ftp = _ftp(request.data.get('ftp'))
+    except ValueError as exc:
+        return Response({'detail': str(exc)}, status=400)
+    if ftp is None:
+        return Response({'detail': 'ftp must be whole watts from 1 to 2000.'}, status=400)
+    with transaction.atomic():
+        athlete = Athlete.objects.select_for_update().get(pk=athlete.pk)
+        athlete.plan_ftp = ftp
+        athlete.save(update_fields=['plan_ftp'])
+        return _response(athlete, start)
 
 
 @api_view(['POST'])
