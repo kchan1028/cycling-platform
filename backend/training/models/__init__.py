@@ -389,6 +389,11 @@ class Event(models.Model):
     location = models.CharField(max_length=120, blank=True, default='')
     # Optional external link — race registration page, club site, route, etc.
     link = models.URLField(max_length=500, blank=True, default='')
+    # The rider's result once a race has started: finishing place, riders in the
+    # field and a short note (DNF, the move that decided it). Races only.
+    result_position = models.PositiveSmallIntegerField(null=True, blank=True)
+    result_field_size = models.PositiveSmallIntegerField(null=True, blank=True)
+    result_note = models.CharField(max_length=300, blank=True, default='')
     created_at = models.DateTimeField(auto_now_add=True)
 
     class Meta:

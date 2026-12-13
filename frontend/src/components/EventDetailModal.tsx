@@ -3,6 +3,7 @@ import type {NewEventInput} from '../api/events';
 import React, {useState} from 'react';
 import {Pencil, Trash2, Users, XCircle} from 'lucide-react';
 import EventForm from './EventForm';
+import RaceResult from './RaceResult';
 import {eventDateRange, PRIORITY_LABEL} from '../utils/eventDates';
 import {useDialog} from '../hooks/useDialog';
 
@@ -62,6 +63,8 @@ export default function EventDetailModal({event, canEdit, onClose, onSave, onDel
       </div>
 
       {event.description && <p style={{color:'#c7cedb', fontSize:'13px', margin:0, lineHeight:'1.5'}}>{event.description}</p>}
+
+      {event.event_type === 'race' && !isAnnouncement && <RaceResult eventId={event.id}/>}
 
       {event.link && (
        <a href={event.link} target="_blank" rel="noopener noreferrer" style={{color:'#8ecbff', fontSize:'13px', overflowWrap:'anywhere'}}>{event.link} ↗</a>
