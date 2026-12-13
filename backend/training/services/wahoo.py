@@ -507,8 +507,12 @@ def flush_removals(athlete, only=None, disconnect_if_refused=False):
         athlete = Athlete.objects.select_for_update().filter(pk=athlete.pk).first()
         if athlete is None or not is_connected(athlete) or not pending_for_account(athlete).exists():
             return 'unchanged'
-        if only is not None and not type(only).objects.filter(pk=only.pk).exists():
-            return 'removed'
+        if only is not None:
+            entry = type(only).objects.filter(pk=only.pk).first()
+            if entry is None:
+                return 'removed'   # a concurrent request already removed it
+            if entry.wahoo_user_id != athlete.wahoo_user_id:
+                return 'failed'    # queued for another Wahoo account; only that account can remove it
         try:
             token = valid_token(athlete, disconnect_if_refused)
             return 'removed' if _drain(athlete, token, deadline, only) else 'failed'

@@ -253,6 +253,15 @@ class WahooTests(TestCase):
             self.assertEqual(wahoo.flush_removals(self.athlete), 'unchanged')
         self.assertEqual(self.calls, [])
 
+    def test_a_removal_for_another_account_is_never_reported_as_removed(self):
+        self.connect_athlete()
+        PendingWahooDeletion.objects.create(athlete=self.athlete, wahoo_user_id='w-1', wahoo_workout_id='1')
+        old = PendingWahooDeletion.objects.create(athlete=self.athlete, wahoo_user_id='w-old', wahoo_workout_id='9')
+        with self.fake_wahoo():
+            self.assertEqual(wahoo.flush_removals(self.athlete, only=old), 'failed')
+        self.assertTrue(PendingWahooDeletion.objects.filter(pk=old.pk).exists())
+        self.assertEqual(self.calls, [])
+
     def test_nothing_is_queued_once_wahoo_is_disconnected(self):
         self.assertIsNone(wahoo.queue_removal(self.athlete, '31', '41'))
         self.connect_athlete()
