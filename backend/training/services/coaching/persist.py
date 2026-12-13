@@ -71,7 +71,7 @@ def profile_ftp(athlete):
 
 def rider_ftp(athlete):
     """The FTP the rider gave that the plan uses: the one entered on This
-    Week, else the confirmed profile FTP without Strava zones. Else None."""
+    Week, else the confirmed profile FTP when Strava has no FTP. Else None."""
     return athlete.plan_ftp or profile_ftp(athlete)
 
 
