@@ -104,8 +104,11 @@ def build_timeline(ride, workout, data=None):
     pauses = pause_intervals(timer_events)
     complete_samples = samples + session_end
     efforts = best_efforts(complete_samples, pauses)
-    balance = modeled_balance(ride, complete_samples, pauses, interval_seconds, count) \
-        if any(series.get('power', [])) and (ride.is_race or workout) else None
+    balance, balance_reason = None, None
+    if not series.get('power'):
+        balance_reason = 'no_power'
+    elif ride.is_race or workout:
+        balance, balance_reason = modeled_balance(ride, complete_samples, pauses, interval_seconds, count)
     return {
         'elapsed_seconds': elapsed,
         'bucket_seconds': interval_seconds,
@@ -119,6 +122,7 @@ def build_timeline(ride, workout, data=None):
         'time_in_zones': time_in_zones(ride.athlete, complete_samples, pauses,
                                       power_index=METRICS.index('power'), heart_rate_index=METRICS.index('heart_rate')),
         'w_prime_balance': balance,
+        'w_prime_balance_reason': balance_reason,
         'aerobic_decoupling': aerobic_decoupling(complete_samples, pauses, elapsed),
     }
 

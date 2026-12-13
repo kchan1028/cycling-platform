@@ -88,6 +88,8 @@ function RideAnalysisPage({rideId, athleteId, back}: {rideId: string; athleteId?
   timelineHeading.current?.focus();
  }
 
+ const balanceReason = recording?.data.w_prime_balance_reason ??
+  (recording && !recording.data.series.power?.some(Boolean) ? 'no_power' : null);
  const decoupling = recording?.data.aerobic_decoupling;
  const highlights = recording?.data.highlights ?? ride?.highlights ?? [];
  const zones = recording?.data.time_in_zones;
@@ -186,8 +188,15 @@ function RideAnalysisPage({rideId, athleteId, back}: {rideId: string; athleteId?
     <p>Uses {coachView ? 'the athlete’s' : 'your'} fitted critical power before this ride. Gaps in the power recording leave gaps in the estimate.</p>
    </section>}
 
-   {recording && !recording.data.w_prime_balance && !recording.data.series.power?.some(Boolean) &&
+   {!recording?.data.w_prime_balance && balanceReason === 'no_cp_fit' &&
+    <p className="ride-analysis-note">
+     W′ balance needs a critical power estimate fitted from hard efforts in the 90 days before this ride.{' '}
+     <Link to={athleteId ? `/coaching/${athleteId}/analysis` : '/performance/analysis'}>Training analysis</Link>
+    </p>}
+   {!recording?.data.w_prime_balance && balanceReason === 'no_power' &&
     <p className="ride-analysis-note">No W′ balance for this ride: it needs power from a power meter or smart trainer.</p>}
+   {!recording?.data.w_prime_balance && balanceReason === 'never_above_cp' &&
+    <p className="ride-analysis-note">Recorded power did not go above critical power, so no W′ was used.</p>}
 
    {recording && <section className="ride-analysis-panel" aria-labelledby="ride-best-efforts">
     <h2 id="ride-best-efforts">Best efforts</h2>

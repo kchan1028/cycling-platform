@@ -203,18 +203,21 @@ def season_load(athlete, today, now, zone, until=None, start=None, pending_today
 
 
 def modeled_balance(ride, samples, pauses, bucket_seconds, count):
-    """Calculate at sample resolution, then keep the lowest balance per chart bucket."""
+    """Return the bucketed balance or the reason the recording has no estimate."""
+    paused = pause_check(pauses)
+    spans = [(start, end, values[0]) for (start, values), (end, _) in zip(samples, samples[1:])
+             if 0 < end - start <= MAX_SAMPLE_GAP and values[0] is not None and not paused(start, end)]
+    if not spans:
+        return None, 'no_power'
+
     end = ride.started_at
     start = end - FIT_PERIOD
     estimate = fit_power_model(measured_efforts(ride.athlete, start, end), start, end)
     if estimate['status'] != 'estimated':
-        return None
+        return None, 'no_cp_fit'
     cp, capacity = estimate['cp_watts'], estimate['w_prime_joules']
-    paused = pause_check(pauses)
-    spans = [(start, end, values[0]) for (start, values), (end, _) in zip(samples, samples[1:])
-             if 0 < end - start <= MAX_SAMPLE_GAP and values[0] is not None and not paused(start, end)]
-    if not spans or not any(power > cp for _, _, power in spans):
-        return None
+    if not any(power > cp for _, _, power in spans):
+        return None, 'never_above_cp'
 
     below_seconds = sum(end - start for start, end, power in spans if power < cp)
     below_work = sum(power * (end - start) for start, end, power in spans if power < cp)
@@ -233,7 +236,7 @@ def modeled_balance(ride, samples, pauses, bucket_seconds, count):
         buckets[index] = balance if buckets[index] is None else min(buckets[index], balance)
 
     return {'capacity_kj': capacity / 1000, 'cp_watts': cp, 'minimum_kj': min(b for b in buckets if b is not None),
-            'buckets': buckets}
+            'buckets': buckets}, None
 
 
 # Fitness rising faster than this in a week is a steep ramp.

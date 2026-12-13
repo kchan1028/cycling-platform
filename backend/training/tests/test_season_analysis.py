@@ -97,12 +97,21 @@ class TrainingAnalysisTests(TestCase):
     def test_balance_uses_only_power_fitted_before_the_ride_and_leaves_gaps(self):
         ride = self.ride(NOW, is_race=True, best_efforts=saved_efforts(375, 24000))
         samples = [(0, (340,)), (1, (340,)), (20, (180,)), (21, (180,))]
-        self.assertIsNone(modeled_balance(ride, samples, [], 5, 5))
+        self.assertEqual(modeled_balance(ride, samples, [], 5, 5), (None, 'no_cp_fit'))
         self.ride(NOW - timedelta(days=1), best_efforts=saved_efforts(240, 18000))
-        result = modeled_balance(ride, samples, [], 5, 5)
+        result, reason = modeled_balance(ride, samples, [], 5, 5)
+        self.assertIsNone(reason)
         self.assertEqual(result['cp_watts'], 240)
         self.assertEqual(result['minimum_kj'], 17.9)
         self.assertEqual(result['buckets'][1:4], [None, None, None])
+
+    def test_balance_distinguishes_unusable_power_from_power_at_or_below_cp(self):
+        ride = self.ride(NOW, is_race=True)
+        self.ride(NOW - timedelta(days=1), best_efforts=saved_efforts(240, 18000))
+        samples = [(0, (300,)), (20, (240,))]
+        self.assertEqual(modeled_balance(ride, samples, [], 5, 5), (None, 'no_power'))
+        samples = [(0, (240,)), (1, (200,)), (2, (200,))]
+        self.assertEqual(modeled_balance(ride, samples, [], 5, 5), (None, 'never_above_cp'))
 
     def test_decoupling_uses_steady_recorded_power_and_heart_rate(self):
         samples = [(t, (200, 140 if t < 2400 else 150)) for t in range(0, 4201)]
