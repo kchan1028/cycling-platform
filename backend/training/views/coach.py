@@ -452,7 +452,9 @@ def delete_coach_draft_workout(request, athlete_id, workout_id):
 
 
 def feedback_json(note):
-    return {'id': note.id, 'coach_id': note.coach_id, 'coach_name': note.coach.name, 'body': note.body,
+    """One message in a ride's coach-athlete thread; `coach_id` names the thread."""
+    return {'id': note.id, 'coach_id': note.coach_id, 'coach_name': note.coach.name, 'from_rider': note.from_rider,
+            'author_name': note.activity.athlete.name if note.from_rider else note.coach.name, 'body': note.body,
             'created_at': note.created_at.isoformat(), 'updated_at': note.updated_at.isoformat()}
 
 
@@ -522,7 +524,7 @@ def add_ride_feedback(request, athlete_id, activity_id):
 
 @api_view(['PATCH', 'DELETE'])
 def ride_feedback_detail(request, athlete_id, activity_id, feedback_id):
-    """A coach edits or deletes only their own feedback."""
+    """A coach edits or deletes only their own feedback, never the athlete's replies."""
     coach, athlete, error = _coach_and_athlete(request, athlete_id)
     if error:
         return error
@@ -535,8 +537,9 @@ def ride_feedback_detail(request, athlete_id, activity_id, feedback_id):
     with transaction.atomic():
         if not _link_still_active(coach, athlete):
             return Response({'detail': 'You do not coach this athlete.'}, status=404)
+        # Only the coach's own notes: the athlete's replies in the thread are theirs to change.
         note = RideFeedback.objects.select_for_update().filter(
-            pk=feedback_id, coach=coach, activity_id=activity_id, activity__athlete=athlete).first()
+            pk=feedback_id, coach=coach, from_rider=False, activity_id=activity_id, activity__athlete=athlete).first()
         if not note:
             return Response({'detail': 'Feedback not found.'}, status=404)
         if request.method == 'DELETE':

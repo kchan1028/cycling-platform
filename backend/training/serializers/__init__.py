@@ -38,11 +38,13 @@ class AthleteSerializer(serializers.ModelSerializer):
         fields=['id','name','role','gender','performance_data_confirmed','category_estimate','ftp','weight_kg','weight_unit','weekly_hours','primary_goal','a_race_date','home_location','distance_unit','timezone','strava_athlete_id','strava_token_expires_at','guides_read']
         read_only_fields=['role','strava_athlete_id','strava_token_expires_at','guides_read']
 class ActivitySerializer(serializers.ModelSerializer):
-    # Coaches' notes on this ride, read-only for the athlete.
+    # The coach-athlete conversation on this ride.
     coach_feedback = serializers.SerializerMethodField()
 
     def get_coach_feedback(self, ride):
-        return [{'id': note.id, 'coach_name': note.coach.name, 'body': note.body,
+        # Each coach's thread with the athlete: the coach's notes and the athlete's replies, oldest first.
+        return [{'id': note.id, 'coach_id': note.coach_id, 'coach_name': note.coach.name, 'from_rider': note.from_rider,
+                 'author_name': ride.athlete.name if note.from_rider else note.coach.name, 'body': note.body,
                  'created_at': note.created_at, 'updated_at': note.updated_at} for note in ride.feedback.all()]
 
     class Meta:

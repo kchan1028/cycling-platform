@@ -89,8 +89,8 @@ function RideFeedbackItem({athleteId, ride, viewerId, onChange}: {
      <blockquote key={note.id} style={{margin:0, padding:'8px 10px', background:'#171e2c', borderRadius:'8px', fontSize:'14px', color:'#e6eaf2', whiteSpace:'pre-wrap'}}>
       {note.body}
       <footer style={{marginTop:'4px', color:'#828d9d', fontSize:'12px', display:'flex', gap:'8px', flexWrap:'wrap', alignItems:'center'}}>
-       {note.coach_name}, {new Date(note.created_at).toLocaleDateString(undefined, {day: 'numeric', month: 'short'})}
-       {note.coach_id === viewerId && (
+       {note.author_name ?? note.coach_name}, {new Date(note.created_at).toLocaleDateString(undefined, {day: 'numeric', month: 'short'})}
+       {note.coach_id === viewerId && !note.from_rider && (
         <>
          <button type="button" className="outline" disabled={busy || editing !== null} onClick={() => setEditing({id: note.id, body: note.body})}>Edit</button>
          <button type="button" className="outline" disabled={busy} onClick={() => remove(note.id)}>Delete</button>

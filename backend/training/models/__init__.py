@@ -117,10 +117,12 @@ class Activity(models.Model):
 
 
 class RideFeedback(models.Model):
-    """A coach's note on one of their athlete's rides; the athlete reads it
-    in the ride's details."""
+    """A message in the conversation between a coach and their athlete about one
+    ride: the coach's notes, and the athlete's replies (from_rider). Each coach has
+    their own thread with the athlete on a ride; `coach` names it."""
     activity=models.ForeignKey(Activity,on_delete=models.CASCADE,related_name='feedback')
     coach=models.ForeignKey(Athlete,on_delete=models.CASCADE,related_name='ride_feedback_given')
+    from_rider=models.BooleanField(default=False)
     body=models.TextField()
     created_at=models.DateTimeField(auto_now_add=True)
     updated_at=models.DateTimeField(auto_now=True)

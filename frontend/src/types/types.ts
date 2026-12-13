@@ -157,8 +157,10 @@ export interface Ride {
  highlights?: RideHighlight[];
  comparison?: RideComparison | null;
 }
-// A coach's note on a ride. coach_id is only sent to coaches.
-export interface RideFeedbackNote {id: number; coach_id?: number; coach_name: string; body: string; created_at: string; updated_at: string}
+// One message in a ride's coach-athlete conversation: a coach's note, or the
+// athlete's reply (from_rider). coach_id names the coach's thread.
+export interface RideFeedbackNote {id: number; coach_id?: number; coach_name: string; from_rider?: boolean; author_name?: string;
+ body: string; created_at: string; updated_at: string}
 export interface Dashboard {
  athlete: Athlete;
  state: {readiness: number; acute_load: number; chronic_load: number; form: number};
