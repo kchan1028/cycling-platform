@@ -45,6 +45,15 @@ class PlannedFtpTestTests(TestCase):
         self.assertFalse(any(s.session_type == 'ftp_test' for s in plan.sessions))
         self.assertTrue(any('No FTP test this week' in note for note in plan.coach_notes['watch']))
 
+    def test_no_test_when_own_hard_workouts_fill_the_week(self):
+        from training.services.coaching import planner
+        from training.services.coaching.state import build_state
+        from training.tests.test_weekly_plan import STALE, WEEK, steady
+        plan = planner.build_plan(build_state(steady(), STALE, WEEK), {'ftp_test': True},
+                                  fixed={1: 60, 3: 60}, fixed_hard=[1, 3])
+        self.assertFalse(any(s.session_type == 'ftp_test' for s in plan.sessions))
+        self.assertTrue(any('own hard workouts' in note for note in plan.coach_notes['watch']))
+
     def test_the_notes_say_how_to_use_the_result(self):
         plan = self.plan(ftp_test=True)
         self.assertTrue(any('FTP test. Afterwards' in note for note in plan.coach_notes['watch']))
