@@ -3,8 +3,6 @@ rank against the same kind of ride (indoor or outdoor) over the year before it."
 from datetime import timedelta
 from statistics import median
 
-from django.db.models import Q
-
 from .trends import cycling_rides
 
 WINDOW = timedelta(days=365)
@@ -31,11 +29,10 @@ def _is_indoor(ride):
 def ride_comparison(ride):
     """None when no metric has enough earlier rides of the same kind to compare with."""
     indoor = _is_indoor(ride)
-    kind = Q(sport_type='VirtualRide') | Q(is_indoor=True)
-    peers = cycling_rides(ride.athlete, 'all').filter(
+    kind = 'indoor' if indoor else 'outdoor'
+    peers = cycling_rides(ride.athlete, kind).filter(
         started_at__lt=ride.started_at, started_at__gte=ride.started_at - WINDOW,
     ).exclude(pk=ride.pk)
-    peers = peers.filter(kind) if indoor else peers.exclude(kind)
     rows = list(peers.values_list(*(field for _, field in METRICS)))
 
     metrics = []
@@ -54,4 +51,4 @@ def ride_comparison(ride):
         })
     if not metrics:
         return None
-    return {'kind': 'indoor' if indoor else 'outdoor', 'window_days': WINDOW.days, 'metrics': metrics}
+    return {'kind': kind, 'window_days': WINDOW.days, 'metrics': metrics}

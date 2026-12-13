@@ -7,6 +7,9 @@ from training.services.best_efforts import DENIED, DURATIONS, METRICS, UNAVAILAB
 from training.services.coaching.types import RIDE_SPORTS
 
 
+INDOOR_RIDES = Q(sport_type='VirtualRide') | Q(is_indoor=True)
+
+
 def season_bounds(today, seasons_ago=0):
     """Return the (start, end) dates for a training season.
 
@@ -87,6 +90,10 @@ def compute_cycling_comparison(athlete, first, second, zone, ride_type):
             'total_training_load': sum(ride['training_load'] for ride in selected),
             'elevation_m': sum(elevations) if elevations else None,
             'rides_with_power': sum(bool(ride['avg_power'] or ride['normalized_power'] or ride['power_bests']) for ride in selected),
+            'rides_with_paired_power_hr': sum(
+                _positive_sensor_value(ride['normalized_power']) and _positive_sensor_value(ride['avg_hr'])
+                for ride in selected
+            ),
             'best_5_min_watts': power.get(300, {}).get('value'),
             'best_20_min_watts': power.get(1200, {}).get('value'),
             'sensors': summarize_sensors(selected, period, zone, interval),
@@ -108,7 +115,7 @@ PENDING_IDS = 50
 def summarize_efforts(rides, zone, allow_analysis):
     records = {metric: {} for metric in METRICS}
     pending, backfill = [], []
-    analyzed = denied = 0
+    analyzed = denied = power_rides = 0
     for ride in rides:
         cached = ride['best_efforts']
         if cached == DENIED:
@@ -124,19 +131,28 @@ def summarize_efforts(rides, zone, allow_analysis):
             pending.append(ride['id'])
         legacy_power = ride['power_bests'] if isinstance(ride['power_bests'], dict) else {}
 
+        has_power = False
         for metric, winners in records.items():
             for duration in DURATIONS:
                 effort = recorded_effort(cached, legacy_power, metric, duration)
-                if effort is not None and (duration not in winners or effort['value'] > winners[duration]['value']):
+                if effort is None:
+                    continue
+                has_power = has_power or metric == 'power'
+                if duration not in winners or effort['value'] > winners[duration]['value']:
                     winners[duration] = {
                         **effort, 'ride_id': ride['id'], 'ride_name': ride['name'],
                         'ride_date': ride['started_at'].astimezone(zone).date().isoformat(),
                     }
+        power_rides += has_power
 
     # Rides never analysed come first, so durability backfills can't crowd them out.
     pending += backfill
     return {'records': records, 'analyzed': analyzed, 'pending': len(pending), 'denied': denied,
-            'next_ride_ids': pending[:PENDING_IDS]}
+            'next_ride_ids': pending[:PENDING_IDS], 'power_rides': power_rides}
+
+def _positive_sensor_value(value):
+    return value is not None and isfinite(value) and value > 0
+
 
 SENSOR_FIELDS = {'heart_rate': 'avg_hr', 'power': 'avg_power', 'cadence': 'avg_cadence'}
 
@@ -158,7 +174,7 @@ def summarize_sensors(rides, period, zone, interval):
         bucket = buckets[bucket_index(ride['started_at'].astimezone(zone).date())]
         for sensor, field in SENSOR_FIELDS.items():
             value = ride[field]
-            if value is not None and isfinite(value) and (value > 0 or sensor == 'power' and value == 0):
+            if _positive_sensor_value(value) or (sensor == 'power' and value == 0):
                 bucket[sensor].append(value)
                 totals[sensor].append(value)
 
@@ -171,9 +187,9 @@ def summarize_sensors(rides, period, zone, interval):
 def cycling_rides(athlete, ride_type):
     rides = athlete.activities.filter(sport_type__in=RIDE_SPORTS | {'EBikeRide'})
     if ride_type == 'indoor':
-        return rides.filter(sport_type='VirtualRide')
+        return rides.filter(INDOOR_RIDES)
     if ride_type == 'outdoor':
-        return rides.exclude(sport_type='VirtualRide')
+        return rides.exclude(INDOOR_RIDES)
     return rides
 
 

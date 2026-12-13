@@ -137,6 +137,29 @@ test.afterAll(() => {
  devServer?.kill('SIGTERM');
 });
 
+test('shows sensor and saved effort coverage with a missing power baseline on a phone', async ({page}) => {
+ await page.setViewportSize({width: 360, height: 820});
+ await page.clock.setFixedTime(FIXED_NOW);
+ await stubApi(page);
+ const sensor = (rides: number) => ({average: null, rides, buckets: []});
+ const efforts = (power_rides: number) => ({
+  records: {power: {}, cadence: {}, distance: {}}, power_rides, analyzed: 0, pending: 0, next_ride_ids: [],
+ });
+ await page.route(COMPARE, route => route.fulfill({json: {
+  first: stats({ride_count: 4, sensors: {power: sensor(3), cadence: sensor(2), heart_rate: sensor(3)},
+   efforts: efforts(1), rides_with_paired_power_hr: 2}),
+  second: stats({ride_count: 6, sensors: {power: sensor(6), cadence: sensor(4), heart_rate: sensor(1)},
+   efforts: efforts(0), rides_with_paired_power_hr: 1}),
+ }}));
+ await page.goto(baseURL + '/performance/trends');
+ const coverage = page.getByRole('region', {name: 'Ride data coverage'});
+ await expect(coverage.getByRole('row', {name: /Power summary/}).getByRole('cell')).toHaveText(['3 of 4', '6 of 6']);
+ await expect(coverage.getByRole('row', {name: /Saved power efforts/}).getByRole('cell')).toHaveText(['1 of 4', '0 of 6']);
+ await expect(coverage.getByRole('row', {name: /Normalized power and heart rate/}).getByRole('cell')).toHaveText(['2 of 4', '1 of 6']);
+ await expect(coverage.getByText(/No saved power efforts in Previous 30 days/)).toBeVisible();
+ expect(await coverage.evaluate(element => element.scrollWidth - element.clientWidth)).toBeLessThanOrEqual(1);
+});
+
 test('shows the two cycling periods in kilometers, with blanks where a metric is missing @smoke', async ({page}) => {
  let release = () => {};
  const gate = new Promise<void>(resolve => { release = resolve; });
