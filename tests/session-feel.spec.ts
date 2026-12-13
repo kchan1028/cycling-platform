@@ -124,6 +124,15 @@ test('the rider rates effort on a 1 to 10 scale, comments, saves, and can clear 
 
  await card.getByRole('radio', {name: '7, hard'}).check();
  await expect(card.getByText('7 · Hard')).toBeVisible();
+ // The chosen chip differs by shape (border and underline), not colour alone.
+ const chosen = card.locator('.session-feel-chip[data-level="7"] span');
+ const other = card.locator('.session-feel-chip[data-level="6"] span');
+ const style = (chip: typeof chosen) => chip.evaluate(el => {
+  const css = getComputedStyle(el);
+  return `${css.borderTopWidth} ${css.borderTopStyle} ${css.textDecorationLine}`;
+ });
+ expect(await style(chosen)).toBe('3px double underline');
+ expect(await style(other)).toBe('1px solid none');
  await card.getByRole('textbox', {name: 'Comment for your coach'}).fill('Legs heavy on the second set');
  await expect(card.getByText('28/500')).toBeVisible();
  await page.screenshot({path: testInfo.outputPath('session-feel-desktop.png'), fullPage: true, animations: 'disabled'});

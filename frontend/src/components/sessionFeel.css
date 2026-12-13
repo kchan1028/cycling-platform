@@ -36,7 +36,15 @@
  transition: background-color 150ms ease-out, border-color 150ms ease-out, color 150ms ease-out;
 }
 .session-feel-chip:hover span { border-color: var(--level); color: #f5f7fb; }
-.session-feel-chip input:checked + span { background: var(--level); border-color: var(--level); color: #10150c; }
+.session-feel-chip input:checked + span {
+ background: var(--level);
+ border: 3px double #10150c;
+ box-shadow: 0 0 0 1px var(--level);
+ color: #10150c;
+ font-weight: 800;
+ text-decoration: underline;
+ text-underline-offset: 3px;
+}
 .session-feel-chip input:focus-visible + span { outline: 2px solid #8ecbff; outline-offset: 2px; }
 .session-feel-fields:disabled .session-feel-chip { cursor: default; opacity: .6; }
 
@@ -89,6 +97,15 @@
 @media (max-width: 480px) {
  .session-feel-chips { gap: 4px; }
  .session-feel-chip span { height: 40px; border-radius: 8px; font-size: 14px; }
+}
+
+@media (forced-colors: active) {
+ .session-feel-chip input:checked + span {
+  forced-color-adjust: none;
+  background: Highlight;
+  border: 3px solid CanvasText;
+  color: HighlightText;
+ }
 }
 
 @media (prefers-reduced-motion: reduce) {
