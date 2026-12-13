@@ -138,6 +138,21 @@ class PendingGarminDeletion(models.Model):
     last_attempt_at=models.DateTimeField(null=True,blank=True)
 
 
+class PendingWahooDeletion(models.Model):
+    """A copy on Wahoo whose workout was deleted or replaced here. Queued in the
+    same transaction as the delete, removed right after, and kept for retry on
+    the rider's next Wahoo status check if that fails
+    (training.services.wahoo.flush_removals)."""
+    athlete=models.ForeignKey(Athlete,on_delete=models.CASCADE,related_name='pending_wahoo_deletions')
+    # The Wahoo account the copy lives in; only that account's token can remove it.
+    wahoo_user_id=models.CharField(max_length=64)
+    wahoo_plan_id=models.CharField(max_length=64,blank=True,default='')
+    wahoo_workout_id=models.CharField(max_length=64,blank=True,default='')
+    created_at=models.DateTimeField(auto_now_add=True)
+    # Retries go oldest-attempt first, so items that keep failing don't starve the rest.
+    last_attempt_at=models.DateTimeField(null=True,blank=True)
+
+
 class TrainingWeek(models.Model):
     """One generated week (Monday start) and the analysis behind it. Its
     sessions are ordinary Workouts linked by `training_week`, so the calendar,

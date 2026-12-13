@@ -20,6 +20,7 @@ type Session = {
  session_type: string | null;
  duration_minutes: number;
  source: string;
+ why: string;
 };
 
 let server: ChildProcess | undefined;
@@ -143,6 +144,7 @@ type Choices = {
  long_day?: number | null;
  ride_days?: number[];
  rest_days?: number[];
+ starting_point?: {longest_minutes: number; rides_per_week: number; ride_minutes: number};
 };
 
 async function generate(account: Account, choices: Choices) {
@@ -155,6 +157,7 @@ async function generate(account: Account, choices: Choices) {
    focus: choices.focus ?? 'auto',
    hours: choices.hours ?? null,
    long_day: choices.long_day ?? null,
+   ...(choices.starting_point ? {starting_point: choices.starting_point} : {}),
   },
  });
  expect(response.status, response.text).toBe(200);
@@ -222,6 +225,20 @@ test.afterAll(() => {
 
 test.afterEach(async () => {
  await Promise.all(contexts.splice(0).map(ctx => ctx.dispose()));
+});
+
+test('a week the rider did not shape still keeps the long ride the longest @smoke', async () => {
+ // Two 60-minute rides and no hours or long-ride day: the long ride used to
+ // come out at 45 min beside a 75-minute easy ride, while the week's time stayed 120.
+ const rider = await register('Kay');
+ const rides = generatedRides(await generate(rider, {
+  starting_point: {longest_minutes: 75, rides_per_week: 2, ride_minutes: 60},
+ }));
+ const long = rides.filter(session => session.why.startsWith('Longest ride of the week'));
+ expect(rides).toHaveLength(2);
+ expect(long).toHaveLength(1);
+ expect(long[0].duration_minutes).toBe(Math.max(...rides.map(session => session.duration_minutes)));
+ expect(minutes(rides)).toBe(120);
 });
 
 test('decimal hours set the week to that many minutes and the rides stay inside them @smoke', async () => {
