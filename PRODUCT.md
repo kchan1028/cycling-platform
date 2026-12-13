@@ -68,9 +68,13 @@ Let riders log a short daily check-in (resting heart rate, HRV, sleep, soreness,
 
 Each planned ride of an hour or more shows how many grams of carbohydrate to take an hour, and in total, rising with its length and intensity: 30 to 60 g an hour for one to two hours, up to 90 g for long or hard rides. Riders who under-fuel long sessions lose the power that decides the end of a race, and a number per ride is what they can act on.
 
+### Strength sessions count in fitness and fatigue
+
+Recorded and planned strength sessions add to training load, so fitness, fatigue and form reflect the whole week, not only the bike. A session without power counts as time at a moderate effort, or at its planned RPE. A rider who lifts twice a week carries fatigue the chart must show, or race-day form reads too high.
+
 ### Later pro-coaching work
 
-Scheduled fitness tests with coach-approved zone updates, race results and race-power review, heat and altitude camp blocks, strength work counted in weekly load, and team-wide comparison and reports.
+Scheduled fitness tests with coach-approved zone updates, race results and race-power review, heat and altitude camp blocks, and team-wide comparison and reports.
 
 ## Ride data gaps
 
