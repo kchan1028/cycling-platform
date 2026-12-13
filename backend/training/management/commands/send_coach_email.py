@@ -1,4 +1,4 @@
-from django.core.management.base import BaseCommand
+from django.core.management.base import BaseCommand, CommandError
 from django.utils import timezone
 
 from training.services import coach_email
@@ -26,3 +26,5 @@ class Command(BaseCommand):
                 failed += 1
                 self.stderr.write(f'Coach {coach.id}: {error.__class__.__name__}: {error}')
         self.stdout.write(f'Sent {sent} of {len(coaches)} coaches an email' + (f', {failed} failed' if failed else ''))
+        if failed:  # a non-zero exit, so the scheduler reports a mail outage
+            raise CommandError(f'{failed} coach email(s) failed')

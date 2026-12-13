@@ -4,7 +4,7 @@ from unittest.mock import patch
 
 from django.contrib.auth import get_user_model
 from django.core import mail
-from django.core.management import call_command
+from django.core.management import CommandError, call_command
 from django.test import TestCase, override_settings
 from django.utils import timezone
 
@@ -195,7 +195,8 @@ class CoachEmailTests(TestCase):
         out, err = StringIO(), StringIO()
         with patch('training.management.commands.send_coach_email.timezone.now', return_value=NOW), \
                 patch('training.services.coach_email.send_mail', flaky):
-            call_command('send_coach_email', '--execute', stdout=out, stderr=err)
+            with self.assertRaisesMessage(CommandError, '1 coach email(s) failed'):
+                call_command('send_coach_email', '--execute', stdout=out, stderr=err)
         self.assertEqual([m.to for m in mail.outbox], [['c2@example.test']])
         self.assertIn('Sent 1 of 2 coaches an email, 1 failed', out.getvalue())
         self.coach.refresh_from_db()
@@ -213,7 +214,16 @@ class RaceResultTimestampTests(TestCase):
                                    content_type='application/json')
         self.assertEqual(response.status_code, 200, response.content)
         race.refresh_from_db()
-        self.assertIsNotNone(race.result_recorded_at)
+        first = race.result_recorded_at
+        self.assertIsNotNone(first)
+        self.client.put(f'/api/events/{race.id}/result/', {'position': 2, 'field_size': 30, 'note': ''},
+                        content_type='application/json')
+        race.refresh_from_db()
+        self.assertEqual(race.result_recorded_at, first)  # a retried save isn't a new result
+        self.client.put(f'/api/events/{race.id}/result/', {'position': None, 'field_size': None, 'note': ''},
+                        content_type='application/json')
+        race.refresh_from_db()
+        self.assertIsNone(race.result_recorded_at)
 
 
 class CoachEmailSettingTests(TestCase):

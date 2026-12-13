@@ -151,10 +151,15 @@ def race_result(request, event_id):
                 return Response({'detail': 'Race not found.'}, status=404)
             if event.event_date > athlete_today(rider):
                 return Response({'detail': 'A result can be recorded once the race has started.'}, status=400)
+            before = (event.result_position, event.result_field_size, event.result_note)
             event.result_position = data.validated_data['position']
             event.result_field_size = data.validated_data['field_size']
             event.result_note = data.validated_data['note'].strip()
-            event.result_recorded_at = timezone.now()
+            result = (event.result_position, event.result_field_size, event.result_note)
+            # Stamped only when the result changes (a retried save isn't news for the coach's
+            # email), and cleared with it.
+            if result != before:
+                event.result_recorded_at = timezone.now() if any(result) else None
             event.save(update_fields=['result_position', 'result_field_size', 'result_note', 'result_recorded_at'])
     started = event.event_date <= athlete_today(rider)
     review = race_review(event) if started and (is_rider or rider.has_health_consent) else None
