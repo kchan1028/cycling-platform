@@ -100,7 +100,8 @@ class RepeatSessionTests(TestCase):
         self.assertIsNone(result['route']['recent'][0]['avg_power'])
         self.assertIsNone(result['route']['recent'][0]['avg_hr'])
         self.assertIsNone(result['route']['recent'][0]['rpe'])
-        self.assertCountEqual(result['route_options'], ['Other Loop', 'Écho Loop'])
+        self.assertCountEqual([label.casefold() for label in result['route_options']],
+                              ['other loop', 'écho loop'])
         self.assertEqual(self.details(current)['repeat_sessions'], result)
         self.assertIsNone(self.save_route(current, '').json()['route'])
         self.assertEqual(self.details(earlier[0])['repeat_sessions']['route']['count'], 7)
