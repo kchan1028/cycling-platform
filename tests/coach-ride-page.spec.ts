@@ -141,6 +141,15 @@ test('a coach opens an athlete’s ride from the feedback list, read-only @smoke
  await expect(page).toHaveURL(/\/coaching\/11$/);
 });
 
+test('a missing critical power fit links a coach to the athlete’s training analysis', async ({page}) => {
+ await installCoach(page, {21: rideDetail(21, 'Tempo', {is_race: true})}, true, {21: {
+  ...timeline, series: {power: [{average: 210, low: 210, high: 210}]},
+  w_prime_balance: null, w_prime_balance_reason: 'no_cp_fit',
+ }});
+ await page.goto(baseURL + '/coaching/11/rides/21');
+ await expect(page.getByRole('link', {name: 'Training analysis'})).toHaveAttribute('href', '/coaching/11/analysis');
+});
+
 test('a coach’s ride page hides a GPS route that the timeline includes @smoke', async ({page}) => {
  const route = [[[37.87, -122.27], [37.871, -122.271], [37.872, -122.272]]];
  const calls = await installCoach(page, {21: rideDetail(21, 'Tempo')}, true, {

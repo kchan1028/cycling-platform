@@ -3194,11 +3194,12 @@ test('shows W′ and aerobic drift on a ride and opens the measured steady stret
  await expect(elapsed).toHaveAttribute('max', '4200');
 });
 
-test('hides drift and W′ when a timeline has neither, and shows a fall as a negative percent', async ({page}) => {
+test('explains missing W′ balance and shows falling aerobic drift as a negative percent', async ({page}) => {
  const ride = (id: number, name: string) => ({
   id, source: 'strava', strava_id: id, name, is_race: false,
   started_at: FIXED_NOW.toISOString(), duration_seconds: 4800, distance_km: 40, training_load: 80,
  });
+ let balanceReason = 'no_cp_fit';
  const timeline = {
   elapsed_seconds: 4800, bucket_seconds: 1200,
   series: {power: Array.from({length: 4}, () => ({average: 190, low: 170, high: 220}))},
@@ -3207,7 +3208,7 @@ test('hides drift and W′ when a timeline has neither, and shows a fall as a ne
  await stubApi(page, [ride(993, 'Easy spin'), ride(994, 'Fading spin')], []);
  await page.route('http://localhost:8000/api/activities/993/', route => route.fulfill({json: ride(993, 'Easy spin')}));
  await page.route('http://localhost:8000/api/activities/993/timeline/', route => route.fulfill({json: {
-  ...timeline, aerobic_decoupling: null, w_prime_balance: null,
+  ...timeline, aerobic_decoupling: null, w_prime_balance: null, w_prime_balance_reason: balanceReason,
  }}));
  await page.route('http://localhost:8000/api/activities/994/', route => route.fulfill({json: ride(994, 'Fading spin')}));
  await page.route('http://localhost:8000/api/activities/994/timeline/', route => route.fulfill({json: {
@@ -3219,6 +3220,17 @@ test('hides drift and W′ when a timeline has neither, and shows a fall as a ne
  await expect(page.getByRole('heading', {name: 'Best efforts'})).toBeVisible();
  await expect(page.getByRole('region', {name: 'Aerobic decoupling'})).toHaveCount(0);
  await expect(page.getByRole('region', {name: 'Estimated W′ balance'})).toHaveCount(0);
+
+ await expect(page.getByText(/W′ balance needs a critical power estimate fitted from hard efforts/)).toBeVisible();
+ await expect(page.getByRole('link', {name: 'Training analysis'})).toHaveAttribute('href', '/performance/analysis');
+
+ balanceReason = 'never_above_cp';
+ await page.reload();
+ await expect(page.getByText('Recorded power did not go above critical power, so no W′ was used.')).toBeVisible();
+
+ balanceReason = 'no_power';
+ await page.reload();
+ await expect(page.getByText('No W′ balance for this ride: it needs power from a power meter or smart trainer.')).toBeVisible();
 
  await page.goto(baseURL + '/activities/994');
  const drift = page.getByRole('region', {name: 'Aerobic decoupling'});
