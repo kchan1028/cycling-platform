@@ -336,7 +336,7 @@ def adjust(workout, action, value=None, sync=True):
             why = _with_camp_why(plan.get('why', ''), camp, session_type)
             note = planner.CAMP_NOTE[camp['kind']] if camp else None
             if session_type not in ('rest', 'strength') and (note != (plan.get('guidance') or {}).get('camp')
-                                                             or why != plan.get('why', '')):
+                                                             or why != (plan.get('why') or '')):
                 workout = _rebuild(workout, week, {**plan, 'why': why}, session_type, dict(plan.get('params') or {}),
                                    plan.get('original') or original, note, plan.get('edited', False), sync=False,
                                    keep_title=True)
@@ -369,10 +369,17 @@ def adjust(workout, action, value=None, sync=True):
             params['duration_min'] = max(params.get('duration_min', 60), 15 + 5 * params['reps'])
     else:
         raise AdjustError('Unknown change.')
-    camp = _camp_on(workout.athlete, workout.scheduled_date)
-    plan = {**plan, 'why': _with_camp_why(plan.get('why', ''), camp, session_type)}
-    return _rebuild(workout, week, plan, session_type, params, original,
-                    planner.CAMP_NOTE[camp['kind']] if camp else None, True, sync)
+    with transaction.atomic():
+        # Locked and reloaded, so a move committed meanwhile decides the camp (its date wins).
+        Athlete.objects.select_for_update().get(pk=workout.athlete_id)
+        workout = Workout.objects.select_for_update().get(pk=workout.pk)
+        camp = _camp_on(workout.athlete, workout.scheduled_date)
+        plan = {**plan, 'why': _with_camp_why(plan.get('why', ''), camp, session_type)}
+        workout = _rebuild(workout, week, plan, session_type, params, original,
+                           planner.CAMP_NOTE[camp['kind']] if camp else None, True, sync=False)
+    if sync:
+        garmin.sync_change(workout)
+    return workout
 
 
 def _camp_on(athlete, day):
