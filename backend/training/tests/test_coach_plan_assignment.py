@@ -8,7 +8,7 @@ from django.contrib.auth import get_user_model
 from django.db.models import F
 from django.test import Client, TestCase
 
-from training.models import (Activity, Athlete, CoachAthlete, PendingGarminDeletion, Workout,
+from training.models import (Activity, Athlete, CoachAthlete, PendingGarminDeletion, PendingWahooDeletion, Workout,
                              WorkoutTemplateGroup, WorkoutTemplateGroupItem)
 from training.views.coach import _snapshot
 
@@ -163,14 +163,18 @@ class PlanAssignmentTests(TestCase):
         self.assertTrue(Workout.objects.filter(pk=theirs.pk, is_draft=True).exists())
 
     def test_replaced_device_copies_are_removed(self):
+        Athlete.objects.filter(pk=self.ann.pk).update(wahoo_user_id='wu-1', wahoo_access_token='access')
         sent = self.published(self.ann, 2, garmin_workout_id='g-1', garmin_schedule_id='s-1', wahoo_workout_id='w-1')
+        # Wahoo can't be reached: the copy stays queued for a retry and the coach is told.
         with patch('training.views.coach_plans.garmin_service.flush_removals') as flush, \
-             patch('training.views.coach_plans.wahoo_service.remove_workout', return_value='failed') as wahoo_remove:
+             patch('training.views.coach_plans.wahoo_service.flush_removals', return_value='failed') as wahoo_flush:
             self.assertEqual(self.publish().json()['wahoo_removals_failed'], 1)
         self.assertFalse(Workout.objects.filter(pk=sent.pk).exists())
         self.assertEqual(list(PendingGarminDeletion.objects.values_list('garmin_workout_id', flat=True)), ['g-1'])
         flush.assert_called_once()
-        wahoo_remove.assert_called_once_with(self.ann, '', 'w-1')
+        wahoo_flush.assert_called_once()
+        self.assertEqual(list(PendingWahooDeletion.objects.values_list('wahoo_user_id', 'wahoo_plan_id', 'wahoo_workout_id')),
+                         [('wu-1', '', 'w-1')])
 
     def test_only_active_athletes_known_plans_and_valid_input(self):
         self.assertEqual(self.post('', athlete_ids=[self.ann.id, self.pat.id]).status_code, 404)

@@ -20,7 +20,7 @@ from urllib.parse import urlencode
 import requests
 from django.conf import settings
 from django.core.serializers.json import DjangoJSONEncoder
-from django.db import IntegrityError, transaction
+from django.db import IntegrityError, models, transaction
 from django.utils import timezone
 
 from .exporters.fit import iter_steps
@@ -429,19 +429,85 @@ def out_of_date(workout):
     return sent_snapshot(workout) != workout.wahoo_sent_snapshot
 
 
-def remove_workout(athlete, plan_id, workout_id):
-    """Removes a copy from Wahoo after its workout was deleted here. Best effort:
-    returns 'removed', 'unchanged' (nothing sent or not connected) or 'failed'."""
-    if not (plan_id or workout_id) or not is_connected(athlete):
-        return 'unchanged'
-    token = None
-    try:
-        token = valid_token(athlete)
-        _remove(token, plan_id, workout_id)
-    except WahooAuthLost:
-        if token is not None:
-            _disconnect_if_current(athlete, token)
-        return 'failed'
-    except (WahooError, requests.RequestException):
-        return 'failed'
-    return 'removed'
+def queue_removal(athlete, plan_id, workout_id):
+    """Records a Wahoo copy to remove. Called in the same transaction as the
+    local delete, so the ids can't be lost; flush_removals then does the work
+    and a failed removal stays queued."""
+    from ..models import PendingWahooDeletion
+    if not (plan_id or workout_id):
+        return None
+    # The account as it is now: the caller's copy may predate a (re)connect.
+    current = _fresh_athlete(athlete)
+    if not current.wahoo_user_id:
+        return None   # Wahoo disconnected: its links were cleared and the copy can't be reached
+    return PendingWahooDeletion.objects.create(athlete=current, wahoo_user_id=current.wahoo_user_id,
+                                               wahoo_plan_id=plan_id or '', wahoo_workout_id=workout_id or '')
+
+
+def pending_for_account(athlete):
+    """Queued removals for the Wahoo account connected now."""
+    return athlete.pending_wahoo_deletions.filter(wahoo_user_id=athlete.wahoo_user_id or '')
+
+
+DRAIN_BATCH = 5            # per call, so a backlog never makes one request slow
+DRAIN_BUDGET_SECONDS = 5   # and no more than this, even when Wahoo is down
+
+
+def _fresh_athlete(athlete):
+    from ..models import Athlete
+    return Athlete.objects.filter(pk=athlete.pk).first() or athlete
+
+
+def _drain(athlete, token, only=None):
+    """Tries queued removals for the connected Wahoo account (at most
+    DRAIN_BATCH, or just `only`). One that fails stays queued without blocking
+    the others. Returns True when every attempted removal succeeded; a rejected
+    grant raises WahooAuthLost."""
+    ok = True
+    queue = pending_for_account(athlete)
+    if only is not None:
+        queue = queue.filter(pk=only.pk)
+    order = (models.F('last_attempt_at').asc(nulls_first=True), 'created_at')
+    deadline = timezone.now() + timedelta(seconds=DRAIN_BUDGET_SECONDS)
+    for pending in list(queue.order_by(*order)[:DRAIN_BATCH]):
+        if timezone.now() >= deadline:
+            return False
+        # Queryset updates, harmless if a concurrent request already finished this entry.
+        entry = type(pending).objects.filter(pk=pending.pk)
+        try:
+            if pending.wahoo_workout_id:
+                _call('DELETE', f'{WORKOUTS_URL}/{pending.wahoo_workout_id}', token)
+                entry.update(wahoo_workout_id='')   # a retry resumes at the plan delete
+            if pending.wahoo_plan_id:
+                _call('DELETE', f'{PLANS_URL}/{pending.wahoo_plan_id}', token)
+        except WahooAuthLost:
+            raise
+        except (WahooError, requests.RequestException):
+            ok = False
+            entry.update(last_attempt_at=timezone.now())
+            continue
+        entry.delete()
+    return ok
+
+
+def flush_removals(athlete, only=None):
+    """Works through the removal queue. Returns 'unchanged' (nothing queued or
+    Wahoo not connected), 'removed', 'failed' (some stay queued for the next
+    try) or 'disconnected' (Wahoo rejected our access; it was disconnected)."""
+    from ..models import Athlete
+    # Under the athlete lock throughout, so a reconnect can't land between a
+    # rejected call and the disconnect that follows it.
+    with transaction.atomic():
+        athlete = Athlete.objects.select_for_update().filter(pk=athlete.pk).first()
+        if athlete is None or not is_connected(athlete) or not pending_for_account(athlete).exists():
+            return 'unchanged'
+        if only is not None and not type(only).objects.filter(pk=only.pk).exists():
+            return 'removed'
+        try:
+            return 'removed' if _drain(athlete, valid_token(athlete), only) else 'failed'
+        except WahooAuthLost:
+            if is_connected(athlete):   # a refused refresh has already disconnected
+                purge_wahoo_data(athlete)
+            return 'disconnected'
+        except (WahooError, requests.RequestException):
+            return 'failed'

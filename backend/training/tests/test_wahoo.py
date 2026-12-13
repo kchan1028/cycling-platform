@@ -10,7 +10,7 @@ from django.contrib.auth import get_user_model
 from django.test import Client, TestCase, override_settings
 from django.utils import timezone
 
-from training.models import Athlete, Workout
+from training.models import Athlete, PendingWahooDeletion, Workout
 from training.services import wahoo
 from training.services.workout_structure import normalize_workout, validate_structure
 from training.tests.test_workout_export import CLASSIC
@@ -159,6 +159,99 @@ class WahooTests(TestCase):
             response = self.client.delete(f'/api/workouts/{self.workout.id}/')
         self.assertEqual(response.json()['wahoo_sync'], 'removed')
         self.assertEqual([c[:2] for c in self.calls], [('DELETE', '/v1/workouts/41'), ('DELETE', '/v1/plans/31')])
+
+    def failing_wahoo(self, status=503):
+        def fake(method, url, **kwargs):
+            self.calls.append((method, url.replace(wahoo.API_BASE, ''), kwargs.get('data')))
+            return reply(status)
+        return patch('training.services.wahoo.requests.request', side_effect=fake)
+
+    def test_a_removal_wahoo_refuses_stays_queued_and_is_retried_on_the_status_check(self):
+        self.connect_athlete()
+        Workout.objects.filter(pk=self.workout.pk).update(wahoo_plan_id='31', wahoo_workout_id='41')
+        with self.failing_wahoo():
+            response = self.client.delete(f'/api/workouts/{self.workout.id}/')
+        self.assertEqual(response.json()['wahoo_sync'], 'failed')
+        self.assertFalse(Workout.objects.filter(pk=self.workout.pk).exists())
+        self.assertEqual(list(PendingWahooDeletion.objects.values_list('wahoo_plan_id', 'wahoo_workout_id')), [('31', '41')])
+
+        with self.failing_wahoo():
+            self.assertEqual(self.client.get('/api/wahoo/status/').json()['pending_removals'], 1)
+        self.calls.clear()
+        with self.fake_wahoo():
+            status = self.client.get('/api/wahoo/status/').json()
+        self.assertEqual((status['connected'], status['pending_removals']), (True, 0))
+        self.assertEqual([c[:2] for c in self.calls], [('DELETE', '/v1/workouts/41'), ('DELETE', '/v1/plans/31')])
+        self.assertFalse(PendingWahooDeletion.objects.exists())
+
+    def test_a_retry_resumes_at_the_plan_when_the_workout_was_already_removed(self):
+        self.connect_athlete()
+        pending = PendingWahooDeletion.objects.create(athlete=self.athlete, wahoo_user_id='w-1',
+                                                      wahoo_plan_id='31', wahoo_workout_id='41')
+
+        def plan_fails(method, url, **kwargs):
+            self.calls.append((method, url.replace(wahoo.API_BASE, '')))
+            return reply(204 if '/workouts/' in url else 503)
+        with patch('training.services.wahoo.requests.request', side_effect=plan_fails):
+            self.assertEqual(wahoo.flush_removals(self.athlete), 'failed')
+        pending.refresh_from_db()
+        self.assertEqual((pending.wahoo_workout_id, pending.wahoo_plan_id), ('', '31'))
+        self.assertIsNotNone(pending.last_attempt_at)
+        self.calls.clear()
+        with self.fake_wahoo():
+            self.assertEqual(wahoo.flush_removals(self.athlete), 'removed')
+        self.assertEqual([c[:2] for c in self.calls], [('DELETE', '/v1/plans/31')])
+
+    def test_a_rejected_grant_disconnects_and_keeps_the_removal_for_that_account(self):
+        self.connect_athlete()
+        PendingWahooDeletion.objects.create(athlete=self.athlete, wahoo_user_id='w-1', wahoo_workout_id='41')
+        with self.failing_wahoo(status=401):
+            self.assertEqual(wahoo.flush_removals(self.athlete), 'disconnected')
+        self.athlete.refresh_from_db()
+        self.assertFalse(wahoo.is_connected(self.athlete))
+        self.assertTrue(PendingWahooDeletion.objects.filter(wahoo_user_id='w-1').exists())
+
+    def test_only_the_connected_account_removals_are_tried(self):
+        self.connect_athlete()
+        PendingWahooDeletion.objects.create(athlete=self.athlete, wahoo_user_id='w-old', wahoo_workout_id='9')
+        with self.fake_wahoo():
+            self.assertEqual(wahoo.flush_removals(self.athlete), 'unchanged')
+        self.assertEqual(self.calls, [])
+
+    def test_nothing_is_queued_once_wahoo_is_disconnected(self):
+        self.assertIsNone(wahoo.queue_removal(self.athlete, '31', '41'))
+        self.connect_athlete()
+        self.assertIsNone(wahoo.queue_removal(self.athlete, '', ''))
+
+    def week_session(self):
+        from training.models import TrainingWeek
+        week = TrainingWeek.objects.create(athlete=self.athlete, week_start=date(2026, 12, 14), objective='base',
+                                           generator_version='test')
+        Workout.objects.filter(pk=self.workout.pk).update(training_week=week, plan={'session_type': 'endurance'},
+                                                          wahoo_plan_id='31', wahoo_workout_id='41')
+        self.workout.refresh_from_db()
+        return week
+
+    def test_deleting_a_this_week_session_removes_its_wahoo_copy(self):
+        from training.services.coaching import persist
+        self.connect_athlete()
+        self.week_session()
+        with self.fake_wahoo():
+            persist.adjust(self.workout, 'delete')
+        self.assertFalse(Workout.objects.filter(pk=self.workout.pk).exists())
+        self.assertEqual([c[:2] for c in self.calls], [('DELETE', '/v1/workouts/41'), ('DELETE', '/v1/plans/31')])
+
+    def test_regenerating_a_week_queues_the_replaced_sessions_wahoo_copies(self):
+        from types import SimpleNamespace
+        from training.services.coaching import persist
+        self.connect_athlete()
+        week = self.week_session()
+        plan = SimpleNamespace(week_start=week.week_start, objective='base', sessions=[], coach_notes={})
+        with patch('training.services.coaching.persist.analysis_json', return_value={}), \
+             patch('training.services.coaching.persist.to_json', return_value={}), self.failing_wahoo():
+            persist.save_plan(self.athlete, plan, {})
+        self.assertFalse(Workout.objects.filter(pk=self.workout.pk).exists())
+        self.assertEqual(list(PendingWahooDeletion.objects.values_list('wahoo_plan_id', 'wahoo_workout_id')), [('31', '41')])
 
     def test_wahoo_ids_cannot_be_set_through_the_api(self):
         self.client.patch(f'/api/workouts/{self.workout.id}/', {'wahoo_plan_id': '9'}, content_type='application/json')

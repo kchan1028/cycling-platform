@@ -77,7 +77,7 @@ export default function BulkAssignPlan({athletes, groups, onPublished}: {
    const result = await publishPlanAssignment(assignment, preview.preview_token, replaceEdited);
    const people = result.athletes.length === 1 ? (result.athletes[0].athlete.label ?? result.athletes[0].athlete.name) : `${result.athletes.length} athletes`;
    const failed = result.wahoo_removals_failed;
-   const wahoo = failed ? ` ${failed} replaced session${failed === 1 ? ' is' : 's are'} still on a Wahoo device; ask the athlete to delete ${failed === 1 ? 'it' : 'them'} there.` : '';
+   const wahoo = failed ? ` ${failed} replaced session${failed === 1 ? ' is' : 's are'} still on Wahoo; we’ll keep trying to remove ${failed === 1 ? 'it' : 'them'} when the athlete next opens the app.` : '';
    onPublished(`Published ${result.plan.name} to ${people}, starting ${shortDate(result.start)}.${wahoo}`);
    setPreview(null); setReplaceEdited([]); setChosen([]);
   } catch (err) {
