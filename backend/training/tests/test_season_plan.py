@@ -80,10 +80,17 @@ class SeasonPlanTests(TestCase):
         self.assertEqual(len(plan['weeks']), 52)
         self.assertTrue(plan['truncated'])
 
+    def test_a_stage_race_keeps_its_last_week(self):
+        self.event('race', 3 * 7 + 6, title='Tour', priority='A', end_date=FIRST + timedelta(days=4 * 7 + 1))
+        weeks = season_plan(self.athlete, TODAY)['weeks']
+        self.assertEqual(weeks[-1]['week_start'], (FIRST + timedelta(weeks=4)).isoformat())
+        self.assertIn('Tour', [r['title'] for r in weeks[-1]['races']])
+
     def test_the_api_leaves_out_load_without_consent(self):
         self.event('race', 3 * 7, priority='A')
         self.client.force_login(self.athlete.user)
         self.assertIsNotNone(self.client.get('/api/season-plan/').json()['weeks'][0]['planned_load'])
         self.athlete.health_data_consent_at = None
         self.athlete.save()
-        self.assertIsNone(self.client.get('/api/season-plan/').json()['weeks'][0]['planned_load'])
+        week = self.client.get('/api/season-plan/').json()['weeks'][0]
+        self.assertEqual((week['planned_load'], week['target_minutes']), (None, None))   # nothing from recorded riding

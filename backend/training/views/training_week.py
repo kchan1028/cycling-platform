@@ -172,7 +172,7 @@ def season_plan_view(request):
     """Every week from this one to the goal race: block, target time, what is planned, races, camps and tests."""
     athlete = current_athlete(request)
     today = timezone.now().astimezone(rider_zone(athlete)).date()
-    return Response(season_plan(athlete, today, with_load=athlete.has_health_consent))
+    return Response(season_plan(athlete, today, with_riding=athlete.has_health_consent))
 
 
 @api_view(['POST'])

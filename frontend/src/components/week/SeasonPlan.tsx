@@ -1,5 +1,5 @@
 import type {SeasonPlan as SeasonPlanData} from '../../types/types';
-import React, {useState} from 'react';
+import React, {useRef, useState} from 'react';
 import {getSeasonPlan} from '../../api/trainingWeek';
 import {formatMinutes, shortDate} from './weekFormat';
 
@@ -9,10 +9,14 @@ import {formatMinutes, shortDate} from './weekFormat';
 export default function SeasonPlan() {
  const [plan, setPlan] = useState<SeasonPlanData | null>(null);
  const [error, setError] = useState('');
+ const latest = useRef(0);
  const load = (event: React.SyntheticEvent<HTMLDetailsElement>) => {
   if (!event.currentTarget.open) return;
+  const request = ++latest.current;   // only the newest request's answer is shown
   setError('');
-  getSeasonPlan().then(setPlan).catch(err => setError(err instanceof Error ? err.message : 'Could not load the season.'));
+  getSeasonPlan()
+   .then(result => { if (request === latest.current) setPlan(result); })
+   .catch(err => { if (request === latest.current) setError(err instanceof Error ? err.message : 'Could not load the season.'); });
  };
  return (
   <details className="wk-box" style={{marginTop: 24}} onToggle={load}>
@@ -30,7 +34,7 @@ export default function SeasonPlan() {
          <td>{shortDate(week.week_start)}</td>
          <td>{week.block?.label ?? '—'}</td>
          <td title={week.target_estimated ? 'Estimated from your riding now; set when the week is generated' : 'From the generated week'}>
-          {week.target_estimated ? '~' : ''}{formatMinutes(week.target_minutes)}
+          {week.target_minutes === null ? '—' : `${week.target_estimated ? '~' : ''}${formatMinutes(week.target_minutes)}`}
          </td>
          <td>{week.planned_minutes ? formatMinutes(week.planned_minutes) : '—'}</td>
          <td>{week.planned_load ?? '—'}</td>

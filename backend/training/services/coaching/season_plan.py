@@ -18,18 +18,21 @@ MAX_WEEKS = 52
 WEEK = timedelta(days=7)
 
 
-def season_plan(athlete, today, with_load=True):
+def season_plan(athlete, today, with_riding=True):
     """{'race': {'title', 'date'} | None, 'weeks': [...], 'truncated'} from this
-    week to the goal race week (at most MAX_WEEKS; truncated when the race is further). with_load: include planned load
-    (training analysis, so only with training data consent)."""
+    week to the goal race's last week (at most MAX_WEEKS; truncated when the race is
+    further). with_riding: include planned load and targets estimated from recorded
+    riding (training analysis, so only with training data consent)."""
     first = week_start_for(today)
     # The goal is the race still ahead today (a race earlier this week is over); rows start at this week.
     race_date = goal_race_date(athlete, today)
     if not race_date or race_date < today:
         return {'race': None, 'weeks': [], 'truncated': False}
     race = goal_race(athlete, today)
-    last = min(week_start_for(race_date), first + WEEK * (MAX_WEEKS - 1))
-    state = athlete_state(athlete, first)
+    # Through the race's last day: a stage race can run into the next week.
+    final_week = week_start_for(max(race_date, race.end_date or race_date) if race else race_date)
+    last = min(final_week, first + WEEK * (MAX_WEEKS - 1))
+    state = athlete_state(athlete, first) if with_riding else None
     generated = {w.week_start: w for w in athlete.training_weeks.filter(week_start__gte=first, week_start__lte=last)}
     workouts = athlete.workouts.filter(scheduled_date__gte=first, scheduled_date__lt=last + WEEK, is_draft=False) \
         .exclude(workout_type__iexact='Rest')
@@ -50,11 +53,11 @@ def season_plan(athlete, today, with_load=True):
             'block': {'key': block.key, 'label': block.label} if block else None,
             # A generated week has its own target; later weeks are an estimate from riding now.
             'target_minutes': week.analysis.get('target_minutes') if week else planner.target_minutes(
-                state, block.objective if block else 'maintain'),
+                state, block.objective if block else 'maintain') if state else None,
             'target_estimated': week is None,
             'planned_minutes': sum(w.duration_minutes or 0 for w in rides),
             'planned_load': round(sum(planned_load(w.duration_minutes or 0, w.target_intensity, w.workout_type)
-                                      for w in sessions)) if with_load else None,
+                                      for w in sessions)) if with_riding else None,
             'ftp_tests': sum(1 for w in sessions if (w.plan or {}).get('session_type') == 'ftp_test'),
             'races': [{'title': e.title, 'priority': e.priority, 'date': e.event_date.isoformat()}
                       for e in overlapping if e.event_type == 'race'],
@@ -62,4 +65,4 @@ def season_plan(athlete, today, with_load=True):
         })
         start += WEEK
     return {'race': {'title': race.title if race else 'Race date in Profile', 'date': race_date.isoformat()}, 'weeks': weeks,
-            'truncated': last < week_start_for(race_date)}   # the race is more than MAX_WEEKS away
+            'truncated': last < final_week}   # the race is more than MAX_WEEKS away

@@ -325,7 +325,7 @@ export interface TrainingWeekResponse {load?: WeekLoad | null; week_start: strin
 
 // Every week from this one to the goal race (GET /season-plan/).
 export interface SeasonWeek {
- week_start: string; block: {key: string; label: string} | null; target_minutes: number; target_estimated: boolean;
+ week_start: string; block: {key: string; label: string} | null; target_minutes: number | null; target_estimated: boolean;
  planned_minutes: number; planned_load: number | null; ftp_tests: number;
  races: {title: string; priority: string; date: string}[]; camps: {title: string; kind: string}[];
 }
