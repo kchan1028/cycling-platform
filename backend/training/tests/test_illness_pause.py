@@ -34,9 +34,9 @@ class IllnessSpellTests(TestCase):
             self.log(days_ago, 'sick')
         self.log(4, 'well')
         self.assertEqual(illness(self.athlete, TODAY), {
-            'status': 'sick', 'first': TODAY - timedelta(days=3), 'last': TODAY, 'ended': TODAY + timedelta(days=7), 'days': 4, 'current': True})
+            'status': 'sick', 'first': TODAY - timedelta(days=3), 'last': TODAY, 'ended': None, 'days': 4, 'current': True})
 
-    def test_a_spell_ends_with_a_well_check_in_or_a_silent_week_and_counts_for_two_weeks(self):
+    def test_only_a_well_check_in_ends_the_pause_and_starts_the_return(self):
         self.log(6, 'injured')
         self.log(5, 'injured')
         self.log(4, 'well')
@@ -46,7 +46,7 @@ class IllnessSpellTests(TestCase):
         self.assertIsNone(illness(self.athlete, TODAY + timedelta(days=10)))   # 14 days after the well check-in that ended it
         DailyCheckIn.objects.filter(status='well').delete()
         self.assertEqual(illness(self.athlete, TODAY)['current'], True)      # five quiet days: still paused
-        self.assertEqual(illness(self.athlete, TODAY + timedelta(days=2))['current'], False)   # a silent week ends it
+        self.assertTrue(illness(self.athlete, TODAY + timedelta(days=40))['current'])
 
 
 class IllnessPlanTests(TestCase):
@@ -64,14 +64,17 @@ class IllnessPlanTests(TestCase):
                  'current': False}
         key, reason = self.objective(spell, a_race_date=WEEK + timedelta(days=49))
         self.assertEqual(key, 'rebuild_consistency')
-        self.assertIn('Back after 4 days injured', reason)
+        self.assertIn('Your well check-in started a graded return', reason)
 
     def test_the_return_builds_from_last_weeks_riding_not_the_usual_week(self):
         spell = {'status': 'sick', 'first': WEEK - timedelta(days=7), 'last': WEEK - timedelta(days=3), 'days': 5,
                  'current': False}
         state = build_state(steady(), STALE, WEEK, {'illness': spell})
         state.facts.update(last7_hours=2, avg4_hours=6, avg8_hours=6)
-        self.assertLessEqual(planner.target_minutes(state, 'rebuild_consistency'), int(3 * 1.15 * 60))
+        self.assertEqual(planner.target_minutes(state, 'rebuild_consistency'), 120)
+        plan = planner.build_plan(state, {'focus': 'build', 'ride_days': [1, 2, 3, 4, 5, 6], 'strength_per_week': 2})
+        self.assertFalse(any(session.hard or session.session_type == 'strength' for session in plan.sessions))
+        self.assertLessEqual(sum(session.duration_minutes for session in plan.sessions), 120)
 
     def test_without_a_spell_the_plan_is_unchanged(self):
         self.assertNotEqual(self.objective(None)[0], 'recovery')
@@ -86,8 +89,8 @@ class IllnessWeekScopeTests(TestCase):
         this_week = today - timedelta(days=today.weekday())
         self.assertEqual(athlete_state(athlete, this_week).facts['illness']['status'], 'sick')
         future = athlete_state(athlete, this_week + timedelta(weeks=2))
-        self.assertEqual(planner.choose_objective(future)[0], 'rebuild_consistency')   # planned as the return, not the pause
-        self.assertIsNone(athlete_state(athlete, this_week + timedelta(weeks=4)).facts['illness'])
+        self.assertEqual(planner.choose_objective(future)[0], 'recovery')
+        self.assertTrue(athlete_state(athlete, this_week + timedelta(weeks=4)).facts['illness']['current'])
         self.assertIsNone(athlete_state(athlete, this_week - timedelta(weeks=1)).facts['illness'])
 
     def test_the_return_counts_from_the_well_check_in_that_ended_the_spell(self):
@@ -100,14 +103,14 @@ class IllnessWeekScopeTests(TestCase):
         DailyCheckIn.objects.filter(status='injured').update(date=TODAY - timedelta(days=90))   # a long absence
         self.assertEqual(illness(athlete, TODAY)['first'], TODAY - timedelta(days=90))
 
-    def test_a_long_silent_gap_separates_two_spells(self):
+    def test_a_long_silent_gap_keeps_the_same_open_pause(self):
         user = get_user_model().objects.create_user('gap-rider')
         athlete = Athlete.objects.create(user=user, name='Rider', health_data_consent_at=timezone.now())
         DailyCheckIn.objects.create(athlete=athlete, date=TODAY - timedelta(days=90), status='injured')
         DailyCheckIn.objects.create(athlete=athlete, date=TODAY - timedelta(days=1), status='sick')
         DailyCheckIn.objects.create(athlete=athlete, date=TODAY, status='sick')
         spell = illness(athlete, TODAY)
-        self.assertEqual((spell['status'], spell['first'], spell['days']), ('sick', TODAY - timedelta(days=1), 2))
+        self.assertEqual((spell['status'], spell['first'], spell['days']), ('sick', TODAY - timedelta(days=90), 91))
 
     def test_a_past_week_is_planned_as_it_was(self):
         user = get_user_model().objects.create_user('past-rider')

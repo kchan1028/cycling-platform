@@ -105,18 +105,21 @@ def _should_ease(done, nxt, today):
             and nxt.scheduled_date == local_day(done.completed_activity.started_at) + timedelta(days=1))
 
 
-def _unwell(week, today):
-    """The rider's current sick or injured spell, or None."""
+def _illness_plan(week, today):
     athlete = week.athlete
-    spell = illness(athlete, today) if athlete.has_health_consent else None
-    return spell if spell and spell['current'] else None
+    return illness(athlete, today) if athlete.has_health_consent else None
 
 
 def _pause(spell, upcoming):
-    reason = (f"You marked yourself {spell['status']} on {spell['last'].isoformat()}. Hard sessions wait until you're well. "
-              "Workouts you scheduled yourself in Calendar aren't changed here, so ease or skip hard ones there.")
+    if spell['current']:
+        kind = 'unwell'
+        reason = f"You marked yourself {spell['status']} on {spell['last'].isoformat()}. The training pause is still open."
+    else:
+        kind = 'illness_return'
+        reason = "Your well check-in started a graded return. This suggestion holds off on hard efforts."
+    reason += " Review any workouts you scheduled yourself in Calendar."
     return [{
-        'key': f'unwell:{w.id}:{w.id}:{w.scheduled_date.isoformat()}:{_type(w)}:recovery',
+        'key': f'{kind}:{w.id}:{w.id}:{w.scheduled_date.isoformat()}:{_type(w)}:recovery',
         'workout_id': w.id, 'action': 'replace', 'value': 'recovery', 'title': _label(w),
         'change': f'{w.name} becomes a recovery ride', 'reason': reason,
     } for w in upcoming if _is_hard(w)]
@@ -126,9 +129,9 @@ def propose(week, today):
     """[{key, workout_id, action, value, title, change, reason}] for this week."""
     workouts, generated, longest = _context(week, today)
     upcoming = sorted((w for w in generated if _upcoming(w, today)), key=lambda w: w.scheduled_date)
-    spell = _unwell(week, today)
+    spell = _illness_plan(week, today)
     if spell:
-        # Making up missed work is wrong while unwell: only the pause is suggested.
+        # Making up missed work is wrong while unwell: only easier replacements are suggested.
         return _pause(spell, upcoming)
     suggestions, taken, made_hard = [], set(), set()
 
@@ -184,15 +187,17 @@ def _still_valid(key, week, today):
     if (not source or not target or target.scheduled_date.isoformat() != target_date
             or _type(target) != target_type):
         return None
-    if kind in ('missed', 'ranlong') and _unwell(week, today):
-        return None   # while unwell, only the pause applies (a list shown earlier may still offer these)
+    if kind in ('missed', 'ranlong') and _illness_plan(week, today):
+        return None   # during the pause or return, only easier replacements apply (a list shown earlier may still offer these)
     if kind == 'missed' and value == _type(source) and _can_make_up(source, target, workouts, longest, today):
         return target, value
     if kind == 'ranlong' and value == 'endurance' and _should_ease(source, target, today):
         return target, value
-    if (kind == 'unwell' and value == 'recovery' and source == target and _upcoming(target, today)
-            and _is_hard(target) and _unwell(week, today)):
-        return target, value
+    if (kind in ('unwell', 'illness_return') and value == 'recovery' and source == target
+            and _upcoming(target, today) and _is_hard(target)):
+        spell = _illness_plan(week, today)
+        if spell and spell['current'] == (kind == 'unwell'):
+            return target, value
     return None
 
 

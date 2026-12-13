@@ -20,7 +20,6 @@ HRV_DROP = 0.15               # fraction below usual
 SHORT_SLEEP_HOURS = 6
 HIGH_SORENESS = 4
 ILLNESS_DAYS = 2              # a sick or injured check-in this recent is flagged
-PAUSE_SILENCE_DAYS = 7        # a pause lasts until a well check-in, or this many days without any
 RETURN_DAYS = 14              # a graded return follows a spell that ended this recently
 
 
@@ -72,31 +71,19 @@ def check_in_flags(athlete, today):
 
 
 def illness(athlete, today):
-    """The rider's latest sick or injured spell, or None: {'status', 'first', 'last',
-    'ended', 'days', 'current'}. It is current while the latest check-in, from the
-    last PAUSE_SILENCE_DAYS, says sick or injured; an ended spell counts for RETURN_DAYS
-    after the well check-in that ended it (or after the silent week that lapsed it)."""
-    # No fixed look-back: a rider back after a long absence still gets the graded return.
+    """An open pause or its 14-day return, as known on the given date."""
     check_ins = athlete.check_ins.filter(date__lte=today)
     latest = check_ins.exclude(status='well').order_by('-date').values_list('date', 'status').first()
     if latest is None:
         return None
     last, status = latest
-    # Any later check-in is a well one, and the first of them ended the spell.
-    after = check_ins.filter(date__gt=last).order_by('date').values_list('date', flat=True).first()
-    before = check_ins.filter(date__lt=last, status='well').order_by('-date').values_list('date', flat=True).first()
-    # Back from the last day over sick or injured check-ins, until a well one or a gap
-    # long enough to have ended the pause (a silent week), which starts a new spell.
-    first = last
-    earlier = check_ins.filter(date__lt=last, **({'date__gt': before} if before else {})).order_by('-date')
-    for day in earlier.values_list('date', flat=True).iterator():
-        if (first - day).days > PAUSE_SILENCE_DAYS:
-            break
-        first = day
-    current = after is None and last > today - timedelta(days=PAUSE_SILENCE_DAYS)
-    # It ended with the next (well) check-in, or, with none since, when the silent week lapsed it.
-    ended = after or last + timedelta(days=PAUSE_SILENCE_DAYS)
-    if not current and ended <= today - timedelta(days=RETURN_DAYS):
+    ended = check_ins.filter(date__gt=last, status='well').order_by('date').values_list('date', flat=True).first()
+    if ended and ended <= today - timedelta(days=RETURN_DAYS):
         return None
+    before = check_ins.filter(date__lt=last, status='well').order_by('-date').values_list('date', flat=True).first()
+    spell = check_ins.filter(date__lte=last).exclude(status='well')
+    if before:
+        spell = spell.filter(date__gt=before)
+    first = spell.order_by('date').values_list('date', flat=True).first()
     return {'status': status, 'first': first, 'last': last, 'ended': ended, 'days': (last - first).days + 1,
-            'current': current}
+            'current': ended is None}

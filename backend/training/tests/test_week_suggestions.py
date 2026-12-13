@@ -201,17 +201,27 @@ class WeekSuggestionTests(WeekApiTests):
         self.sick(0)
         suggestions = self.read(0)['suggestions']
         self.assertEqual(sorted(s['workout_id'] for s in suggestions), sorted(w.id for w in hard))
-        self.assertTrue(all(s['value'] == 'recovery' and 'Hard sessions wait until you' in s['reason'] for s in suggestions))
+        self.assertTrue(all(s['value'] == 'recovery' and 'The training pause is still open' in s['reason'] for s in suggestions))
         response = self.apply(0, [suggestions[0]['key']]).json()
         self.assertEqual(response['applied'], [suggestions[0]['key']])
         self.assertEqual(Workout.objects.get(pk=suggestions[0]['workout_id']).plan['session_type'], 'recovery')
 
-    def test_once_well_again_the_pause_is_no_longer_offered_or_applied(self):
+    def test_once_well_again_a_stale_pause_suggestion_cannot_apply(self):
         self.generate()
         self.sick(0)
         key = self.read(0)['suggestions'][0]['key']
         self.sick(0, status='well')
         self.assertEqual(self.apply(0, [key]).json()['skipped'], [key])
+
+    def test_the_return_offers_easier_sessions_without_reusing_pause_keys(self):
+        self.generate()
+        self.sick(-12)
+        pause = self.read(0)['suggestions'][0]['key']
+        self.sick(0, status='well')
+        suggestions = self.read(0)['suggestions']
+        self.assertTrue(suggestions)
+        self.assertTrue(all(s['key'].startswith('illness_return:') and s['value'] == 'recovery' for s in suggestions))
+        self.assertEqual(self.apply(0, [pause]).json()['skipped'], [pause])
 
     def test_a_missed_session_suggestion_shown_before_the_rider_fell_sick_is_not_applied(self):
         self.generate()

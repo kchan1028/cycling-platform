@@ -12,7 +12,7 @@ from django.utils import timezone
 from training.models import Activity, Athlete, TrainingWeek, Workout
 from training.services import garmin, race_calendar
 from training.services.challenges import athlete_today
-from training.services.check_in_flags import PAUSE_SILENCE_DAYS, RETURN_DAYS, illness
+from training.services.check_in_flags import RETURN_DAYS, illness
 from training.services.workout_structure import NO_DEVICE_WORKOUT_TYPES, summary as structure_summary
 
 from . import GENERATOR_VERSION
@@ -93,12 +93,11 @@ def athlete_state(athlete, week_start):
     # As of the week's last day for a past week, so regenerating it later plans it as it was.
     today = athlete_today(athlete)
     spell = illness(athlete, min(today, week_end)) if athlete.has_health_consent else None
-    # It shapes only the weeks from the one it started in to the end of the graded return,
-    # and a week starting after the pause would have lapsed is planned as the return.
-    if spell and not spell['first'] - timedelta(days=6) <= week_start < spell['ended'] + timedelta(days=RETURN_DAYS):
+    # An open pause carries forward. A confirmed return applies only to weeks
+    # that overlap the return window, and a later check-in never rewrites a past week.
+    if spell and (week_end < spell['first'] or
+                  (spell['ended'] and week_start >= spell['ended'] + timedelta(days=RETURN_DAYS))):
         spell = None
-    elif spell and week_start >= spell['last'] + timedelta(days=PAUSE_SILENCE_DAYS):
-        spell = {**spell, 'current': False}
     b_race = race_calendar.b_race_between(athlete, week_start, week_end)
     return build_state(activities, zones_for(athlete), week_start, {
         'a_race_date': race_calendar.goal_race_date(athlete, week_start),

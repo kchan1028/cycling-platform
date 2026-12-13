@@ -94,16 +94,14 @@ def _objective_from_data(state):
     if spell and spell['current']:
         # Sick or injured comes before everything, race weeks included.
         return 'recovery', (f"You marked yourself {spell['status']} on {spell['last'].isoformat()}, so the plan is paused: "
-                            "easy riding only, if you ride at all. Rebuild the week once you're well.")
+                            "no hard sessions while it’s open. Check in as well when you’re ready to plan your return.")
+    if spell:
+        # A graded return: about last week's (reduced) volume before intensity comes back.
+        return 'rebuild_consistency', "Your well check-in started a graded return. This week uses easy rides at about last week's volume."
     if f['last7_hours'] >= 1.5 * f['avg8_hours'] and f['last7_hard_days'] >= 2:
         return 'recovery', (f"Last week ({fmt_hours(f['last7_hours'])}) was "
                             f"{pct_change(f['last7_hours'], f['avg8_hours']):+.0%} above your 8-week average with "
                             f"{f['last7_hard_days']} hard days; this week absorbs it.")
-    if spell:
-        # A graded return: about last week's (reduced) volume before intensity comes back.
-        days = f"{spell['days']} day{'s' if spell['days'] != 1 else ''}"
-        return 'rebuild_consistency', (f"Back after {days} {spell['status']}: this week eases back in at about last "
-                                       "week's volume before adding intensity.")
     # Race week comes after absorbing a spike: recovery first, even before a race.
     if f['race_in_days'] is not None and 0 <= f['race_in_days'] <= 13:
         state.season_block = season.block_for(f['race_in_days'])   # the taper chose this week
@@ -143,23 +141,19 @@ def starting_point(state, prefs):
     return start if start and not state.facts['avg8_hours'] else None
 
 
-RETURN_SHARE = 0.5   # of the usual week, the least a return from illness starts from
-
-
 def target_minutes(state, objective, start=None):
     """Weekly cycling minutes, progressing from current volume and capped so
     the week can't spike past recent weeks. Without recent riding, the week
     the rider says they ride (start), else NO_DATA_MINUTES."""
     f = state.facts
     last7, avg4, avg8 = f['last7_hours'], f['avg4_hours'], f['avg8_hours']
+    if f.get('illness') and not f['illness']['current']:
+        return max(60, int(last7 * 60) // 15 * 15)
     if not avg8:
         if start:
             return max(MIN_SESSION_MINUTES, start['rides_per_week'] * start['ride_minutes'] // 15 * 15)
         return NO_DATA_MINUTES
     base = max(last7, avg4)
-    if objective == 'rebuild_consistency' and f.get('illness'):
-        # Back from illness: build from last week's riding, or half the usual if they barely rode.
-        base = max(last7, RETURN_SHARE * avg4)
     ceiling = min(max(1.3 * avg8, 1.1 * last7), max(1.15 * base, last7 + 1.0))
     factor = OBJECTIVES[objective][2]
     hours = base * factor if objective in ('recovery', 'race_preparation') else min(base * factor, ceiling)
@@ -219,7 +213,7 @@ def layout(state, objective, prefs, target=None):
             roles[0] = 'recovery'
             return roles
         long_day = max(later)
-    max_hard = OBJECTIVES[objective][1]
+    max_hard = 0 if f.get('illness') else OBJECTIVES[objective][1]
     hard_long = max_hard >= 1 and f['hard_long_weekday'] == long_day
     roles[long_day] = 'long_hard' if hard_long else 'long'
     if long_day + 1 in ride_days:
@@ -573,16 +567,21 @@ def build_plan(state, prefs=None, fixed=None, fixed_hard=None, fixed_titles=None
     # the target plus a little tolerance; never past the hours the rider gave
     # (less their own rides). Without either, nothing is trimmed.
     budget = target + BUDGET_TOLERANCE if fixed else float('inf')
+    spell = state.facts.get('illness')
+    returning = bool(spell and not spell['current'])
+    if returning:
+        budget = target
     if cap is not None:
         budget = min(budget, max(0, cap - sum(fixed.values())))
-    roles, allocation, planned_total = fit_budget(roles, allocation, budget, cap is not None, target, state,
+    roles, allocation, planned_total = fit_budget(roles, allocation, budget, cap is not None or returning, target, state,
                                                   objective, ctx, shaped)
     days = {d: state.as_of + timedelta(days=d) for d in range(7)}
     # A day the rider already rides themselves gets no generated session at all
     # (not even a rest day next to their own workout).
     plan_sessions = [make_session(days[d], roles[d], *allocation[d], ctx, state, prefs, planned_total)
                      for d in range(7) if d not in fixed]
-    picked = strength_days(roles, prefs, set(prefs.get('rest_days') or []) | race_weekdays, taken=own_strength)
+    picked = [] if spell else strength_days(
+        roles, prefs, set(prefs.get('rest_days') or []) | race_weekdays, taken=own_strength)
     level = 'intro' if state.facts['strength_8w'] == 0 else 'restart' if state.facts['strength_4w'] == 0 else 'regular'
     for index, d in enumerate(picked):
         plan_sessions.append(make_session(days[d], 'strength', 'strength', {'variant': 'AB'[index % 2], 'level': level},
