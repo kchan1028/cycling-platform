@@ -1,5 +1,5 @@
 import type {SeasonPlan as SeasonPlanData} from '../../types/types';
-import React, {useRef, useState} from 'react';
+import React, {useEffect, useRef, useState} from 'react';
 import {getCoachSeasonPlan, setCoachWeekTarget} from '../../api/coach';
 import {getSeasonPlan} from '../../api/trainingWeek';
 import {formatMinutes, shortDate} from './weekFormat';
@@ -12,19 +12,21 @@ export default function SeasonPlan({athleteId}: {athleteId?: number}) {
  const [plan, setPlan] = useState<SeasonPlanData | null>(null);
  const [error, setError] = useState('');
  const latest = useRef(0);
- const saveTarget = (weekStart: string, hours: number | null) => {
-  if (!athleteId) return;
+ // Loads and saves share one counter: only the newest request's answer is shown,
+ // so a slow earlier answer can't put back an older plan.
+ const show = (request: Promise<SeasonPlanData>, failure: string) => {
+  const id = ++latest.current;
   setError('');
-  setCoachWeekTarget(athleteId, weekStart, hours).then(setPlan)
-   .catch(err => setError(err instanceof Error ? err.message : 'Could not save the target.'));
+  request
+   .then(result => { if (id === latest.current) setPlan(result); })
+   .catch(err => { if (id === latest.current) setError(err instanceof Error ? err.message : failure); });
+ };
+ const saveTarget = (weekStart: string, hours: number | null) => {
+  if (athleteId) show(setCoachWeekTarget(athleteId, weekStart, hours), 'Could not save the target.');
  };
  const load = (event: React.SyntheticEvent<HTMLDetailsElement>) => {
   if (!event.currentTarget.open) return;
-  const request = ++latest.current;   // only the newest request's answer is shown
-  setError('');
-  (athleteId ? getCoachSeasonPlan(athleteId) : getSeasonPlan())
-   .then(result => { if (request === latest.current) setPlan(result); })
-   .catch(err => { if (request === latest.current) setError(err instanceof Error ? err.message : 'Could not load the season.'); });
+  show(athleteId ? getCoachSeasonPlan(athleteId) : getSeasonPlan(), 'Could not load the season.');
  };
  return (
   <details className="wk-box" style={{marginTop: 24}} onToggle={load}>
@@ -69,6 +71,8 @@ export default function SeasonPlan({athleteId}: {athleteId?: number}) {
 function TargetInput({week, minutes, onSave}: {week: string; minutes: number | null; onSave: (hours: number | null) => void}) {
  const saved = minutes ? String(minutes / 60) : '';
  const [text, setText] = useState(saved);
+ // A new saved value (another edit, a reload) replaces what the field shows.
+ useEffect(() => { setText(saved); }, [saved]);
  const save = () => {
   if (text === saved) return;
   const hours = text.trim() === '' ? null : Number(text);

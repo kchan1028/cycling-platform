@@ -135,6 +135,21 @@ class CoachWeekTargetTests(RiderWithRidesTests):
         self.athlete.refresh_from_db()
         self.assertEqual(self.athlete.week_targets, {})
 
+    def test_hours_must_be_sent_and_the_body_must_be_an_object(self):
+        self.patch(FIRST.isoformat(), 5)
+        self.assertEqual(self.client.patch(self.url, {'week_start': FIRST.isoformat()}, content_type='application/json').status_code, 400)
+        for body in ('[]', '"x"', 'null'):
+            self.assertEqual(self.client.patch(self.url, body, content_type='application/json').status_code, 400, body)
+        self.athlete.refresh_from_db()
+        self.assertEqual(self.athlete.week_targets, {FIRST.isoformat(): 300})
+
+    def test_a_recovery_week_keeps_its_own_target(self):
+        from training.services.coaching import planner
+        from training.services.coaching.persist import athlete_state
+        state = athlete_state(self.athlete, FIRST)
+        easy = planner.build_plan(state, {'focus': 'easy'}).target_minutes
+        self.assertEqual(planner.build_plan(state, {'focus': 'easy', 'coach_target': 40 * 60}).target_minutes, easy)
+
     def test_only_the_athletes_coach(self):
         other = get_user_model().objects.create_user('o@example.com', email='o@example.com', password='x')
         Athlete.objects.create(user=other, name='Other', role='coach')

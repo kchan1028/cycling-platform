@@ -554,17 +554,23 @@ def coached_season_plan(request, athlete_id):
         return Response({'detail': 'You do not coach this athlete.'}, status=404)
     today = timezone.now().astimezone(rider_zone(athlete)).date()
     if request.method == 'PATCH':
+        if not isinstance(request.data, dict) or 'hours' not in request.data:
+            return Response({'detail': 'Send {week_start, hours}; hours null clears the target.'}, status=400)
         try:
             week = week_start_for(date.fromisoformat(str(request.data.get('week_start'))))
         except ValueError:
             return Response({'detail': 'week_start must be a date (YYYY-MM-DD).'}, status=400)
-        hours = request.data.get('hours')
+        hours = request.data['hours']
         if hours is not None and (isinstance(hours, bool) or not isinstance(hours, (int, float)) or not 1 <= hours <= 40):
             return Response({'detail': 'hours must be a number from 1 to 40, or null to clear.'}, status=400)
         if week < week_start_for(today):
             return Response({'detail': 'Only this week and later weeks can be changed.'}, status=400)
         with transaction.atomic():
+            # Athlete row first (the lock order every path uses), then the coach link,
+            # checked under lock: access revoked meanwhile stops the change.
             athlete = Athlete.objects.select_for_update().get(pk=athlete.pk)
+            if not CoachAthlete.objects.select_for_update().filter(coach=coach, athlete_id=athlete.pk, status='active').exists():
+                return Response({'detail': 'You do not coach this athlete.'}, status=404)
             targets = dict(athlete.week_targets or {})
             if hours is None:
                 targets.pop(week.isoformat(), None)

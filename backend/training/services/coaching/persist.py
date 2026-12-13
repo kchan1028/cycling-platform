@@ -196,7 +196,8 @@ def generate(athlete, week_start, prefs=None, review=None, save=True):
     with transaction.atomic():
         # The athlete row stays locked from reading the standing choices to
         # saving the week, so a profile edit can't land between the two.
-        athlete.plan_preferences = Athlete.objects.select_for_update().get(pk=athlete.pk).plan_preferences
+        locked = Athlete.objects.select_for_update().get(pk=athlete.pk)
+        athlete.plan_preferences, athlete.week_targets = locked.plan_preferences, locked.week_targets
         return _generate(athlete, week_start, prefs, review, save)
 
 
