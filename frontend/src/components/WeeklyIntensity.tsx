@@ -1,4 +1,4 @@
-import React, {useEffect, useState} from 'react';
+import React, {useEffect, useId, useState} from 'react';
 import {getWeeklyIntensity, type IntensityLevel, type IntensityWeek} from '../api/trends';
 import './weeklyIntensity.css';
 
@@ -10,6 +10,36 @@ const LEVELS: {key: IntensityLevel | 'unknown'; label: string; color: string}[] 
  {key: 'unknown', label: 'Not rated', color: '#5b6676'},
 ];
 const PLANNED_LEVELS = LEVELS.slice(0, 3);
+// Each level has its own texture as well as its colour (easy solid, moderate striped, hard
+// cross-hatched, not rated dotted), so the segments never differ by colour alone.
+type Texture = 'solid' | 'lines' | 'cross' | 'dots';
+const TEXTURE: Record<string, Texture> = {easy: 'solid', moderate: 'lines', hard: 'cross', unknown: 'dots'};
+const INK = '#0d131c';
+
+function Patterns({prefix}: {prefix: string}) {
+ return <defs>{LEVELS.filter(level => TEXTURE[level.key] !== 'solid').map(level => {
+  const texture = TEXTURE[level.key];
+  return <pattern key={level.key} id={`${prefix}-${level.key}`} width={6} height={6} patternUnits="userSpaceOnUse"
+   patternTransform={texture === 'dots' ? undefined : 'rotate(45)'}>
+   <rect width={6} height={6} fill={level.color}/>
+   {texture === 'dots' ? <circle cx={3} cy={3} r={1.3} fill={INK}/> : <line x1={0} y1={0} x2={0} y2={6} stroke={INK} strokeWidth={2}/>}
+   {texture === 'cross' && <line x1={0} y1={3} x2={6} y2={3} stroke={INK} strokeWidth={2}/>}
+  </pattern>;
+ })}</defs>;
+}
+
+const fill = (prefix: string, level: typeof LEVELS[number]) =>
+ TEXTURE[level.key] === 'solid' ? level.color : `url(#${prefix}-${level.key})`;
+
+/** The legend swatch in the same texture as the bars. */
+function swatch(level: typeof LEVELS[number]): React.CSSProperties {
+ const texture = TEXTURE[level.key];
+ const stripes = (angle: number) => `repeating-linear-gradient(${angle}deg, ${level.color} 0 3px, ${INK} 3px 4.5px)`;
+ if (texture === 'lines') return {background: stripes(45)};
+ if (texture === 'cross') return {background: `${stripes(45)}, ${stripes(-45)}`, backgroundBlendMode: 'darken'};
+ if (texture === 'dots') return {background: `radial-gradient(${INK} 1.2px, transparent 1.4px) 0 0 / 4px 4px, ${level.color}`};
+ return {background: level.color};
+}
 const W = 360, H = 170, LEFT = 30, BOTTOM = 22, TOP = 8;
 
 const total = (values: Record<string, number>) => Object.values(values).reduce((sum, value) => sum + value, 0);
@@ -50,8 +80,10 @@ export function IntensityChart({weeks, current, currentLabel}: {weeks: Intensity
  const plotH = H - TOP - BOTTOM, slot = (W - LEFT) / weeks.length;
  const y = (value: number) => TOP + plotH - value / max * plotH;
  const currentIndex = weeks.findIndex(week => week.week_start === current);
+ const prefix = `intensity${useId().replace(/:/g, '')}`;
  return <svg className="intensity-chart" viewBox={`0 0 ${W} ${H}`} role="img"
   aria-label="Hours ridden each week by intensity, with planned hours outlined beside each week">
+  <Patterns prefix={prefix}/>
   {[0, max / 2, max].map(tick => <g key={tick}>
    <line x1={LEFT} x2={W} y1={y(tick)} y2={y(tick)} className="intensity-grid"/>
    <text x={LEFT - 4} y={y(tick) + 3} textAnchor="end" className="intensity-axis">{tick} h</text>
@@ -75,7 +107,7 @@ export function IntensityChart({weeks, current, currentLabel}: {weeks: Intensity
      if (!value) return null;
      const top = y(base + value), height = y(base) - top;
      base += value;
-     return <rect key={level.key} x={x} y={top} width={slot * 0.45} height={Math.max(height - 2, 1)} rx={2} fill={level.color}/>;
+     return <rect key={level.key} x={x} y={top} width={slot * 0.45} height={Math.max(height - 2, 1)} rx={2} fill={fill(prefix, level)}/>;
     })}
     {/* Planned: the same intensity colours, paler and outlined, stacked in the same order beside the ridden bar. */}
     {PLANNED_LEVELS.map(level => {
@@ -84,7 +116,7 @@ export function IntensityChart({weeks, current, currentLabel}: {weeks: Intensity
      const top = y(plannedBase + value), height = y(plannedBase) - top;
      plannedBase += value;
      return <rect key={level.key} x={x + slot * 0.45 + 2} y={top} width={slot * 0.3} height={Math.max(height - 2, 1)} rx={2}
-      fill={level.color} fillOpacity={0.3} stroke={level.color} strokeWidth={1} className="intensity-planned"/>;
+      fill={fill(prefix, level)} fillOpacity={0.3} stroke={level.color} strokeWidth={1} className="intensity-planned"/>;
     })}
     {/* The page's week is labelled under its own bar (the last one right-aligned to fit), and
        a regular label next to it is dropped so the two never overlap. */}
@@ -129,7 +161,7 @@ export default function WeeklyIntensity({className = '', refresh, week}: {classN
   <p className="intensity-detail">{detail}{current && total(current.planned) > 0 &&
    ` ${currentLabel}: ${hours(total(current.ridden))} of ${hours(total(current.planned))} planned.`}</p>
   <ul className="intensity-legend" aria-label="Legend">
-   {LEVELS.map(level => <li key={level.key}><span style={{background: level.color}} aria-hidden="true"/>{level.label}</li>)}
+   {LEVELS.map(level => <li key={level.key}><span style={swatch(level)} aria-hidden="true"/>{level.label}</li>)}
    <li><span className="intensity-legend-planned" aria-hidden="true"/>Planned (paler bar beside each week)</li>
   </ul>
   <IntensityChart weeks={data.weeks} current={current?.week_start ?? ''} currentLabel={currentLabel}/>

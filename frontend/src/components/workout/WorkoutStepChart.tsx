@@ -20,12 +20,12 @@ function barHeight(target: CanonicalTarget, kind: CanonicalStep['kind']) {
  return NO_TARGET_HEIGHT[kind];
 }
 
-function Bar({step, flex, ftp}: {step: CanonicalStep; flex: number; ftp?: number | null}) {
+function Bar({step, flex}: {step: CanonicalStep; flex: number}) {
  const t = step.target;
  const rampClip = step.ramp && (t.type === 'power_ftp' || t.type === 'power_watts') && t.low < t.high
   ? `polygon(0 ${100 - Math.round(t.low / t.high * 100)}%, 100% 0, 100% 100%, 0 100%)` : undefined;
  return (
-  <div title={`${KIND_LABEL[step.kind]}${step.label ? ` · ${step.label}` : ''} · ${formatDuration(step)} · ${formatTarget(t, step.ramp, ftp)}`}
+  <div aria-hidden="true"
    style={{flexGrow: flex, flexBasis: 0, minWidth: '3px', height: `${barHeight(t, step.kind)}%`, background: KIND_COLOR[step.kind],
     borderRadius: '3px 3px 0 0', clipPath: rampClip, opacity: step.duration.type === 'time' ? 1 : 0.7}}/>
  );
@@ -42,18 +42,28 @@ export default function WorkoutStepChart({structure, ftp, compact = false}: {str
    <div role="img" aria-label="Workout structure chart"
     style={{display:'flex', alignItems:'flex-end', gap:'2px', height: compact ? '44px' : '96px', background:'#0d131c', borderRadius:'10px', padding: compact ? '4px' : '18px 8px 8px'}}>
     {structure.steps.map((step, i) => {
-     if (!isRepeat(step)) return <Bar key={i} step={step} flex={layoutSeconds(step) / total} ftp={ftp}/>;
+     if (!isRepeat(step)) return <Bar key={i} step={step} flex={layoutSeconds(step) / total}/>;
      const blockSeconds = step.count * step.steps.reduce((a, c) => a + layoutSeconds(c), 0);
      return (
       <div key={i} style={{flexGrow: blockSeconds / total, flexBasis: 0, height:'100%', display:'flex', alignItems:'flex-end', gap:'1px', position:'relative', borderTop: compact ? undefined : '1px dashed #3b4658'}}>
        {!compact && <span style={{position:'absolute', top:'-15px', left:0, fontSize:'10px', color:'#8ecbff', fontWeight:700}}>{step.count}×</span>}
        {Array.from({length: step.count}).flatMap((_, r) =>
-        step.steps.map((child, j) => <Bar key={`${r}-${j}`} step={child} flex={layoutSeconds(child)} ftp={ftp}/>))}
+        step.steps.map((child, j) => <Bar key={`${r}-${j}`} step={child} flex={layoutSeconds(child)}/>))}
       </div>
      );
     })}
    </div>
-   {!compact && (
+   {compact ? <details className="workout-steps-compact" style={{marginTop:'6px', fontSize:'12px'}}>
+    <summary>Show steps</summary>
+    <StepList structure={structure} ftp={ftp}/>
+   </details> : <StepList structure={structure} ftp={ftp}/>}
+  </div>
+ );
+}
+
+// Every step in words: the chart's bars carry no tooltips, so this list is where the values live.
+function StepList({structure, ftp}: {structure: CanonicalStructure; ftp?: number | null}) {
+ return (
     <ol style={{listStyle:'none', margin:'10px 0 0', padding:0, display:'grid', gap:'6px', fontSize:'12px'}}>
      {structure.steps.map((s, i) => isRepeat(s) ? (
       <li key={i} style={{border:'1px solid #252e3e', borderRadius:'8px', padding:'6px 8px'}}>
@@ -64,8 +74,6 @@ export default function WorkoutStepChart({structure, ftp, compact = false}: {str
       </li>
      ) : <StepRow key={i} step={s} ftp={ftp}/>)}
     </ol>
-   )}
-  </div>
  );
 }
 
@@ -74,7 +82,7 @@ function StepRow({step, ftp}: {step: CanonicalStep; ftp?: number | null}) {
   <li style={{color:'#c7cedb'}}>
    <div style={{display:'flex', gap:'8px', alignItems:'baseline', flexWrap:'wrap'}}>
     <span style={{width:'8px', height:'8px', borderRadius:'2px', background:KIND_COLOR[step.kind], flexShrink:0}}/>
-    <strong style={{color:'#f5f7fb', minWidth:'64px'}}>{step.label || KIND_LABEL[step.kind]}</strong>
+    <strong style={{color:'#f5f7fb', minWidth:'64px'}}>{step.label ? `${KIND_LABEL[step.kind]} · ${step.label}` : KIND_LABEL[step.kind]}</strong>
     <span>{formatDuration(step)}</span>
     <span style={{color:'#8ecbff'}}>{formatTarget(step.target, step.ramp, ftp)}</span>
     {step.cadence && <span>{formatCadence(step)}</span>}

@@ -49,10 +49,9 @@ export default function SeasonPlan({athleteId}: {athleteId?: number}) {
         <tr key={week.week_start}>
          <td>{shortDate(week.week_start)}</td>
          <td>{week.block?.label ?? '—'}</td>
-         <td title={week.coach_target ? 'Set by the coach' : week.target_estimated
-          ? 'Estimated from riding now; set when the week is generated' : 'From the generated week'}>
+         <td>
           {week.target_minutes === null ? '—' : `${week.target_estimated ? '~' : ''}${formatMinutes(week.target_minutes)}`}
-          {week.coach_target && !athleteId && (week.coach_target === week.target_minutes
+          {week.coach_target && (week.coach_target === week.target_minutes
            ? ' (coach)' : ` · coach ${formatMinutes(week.coach_target)}`)}
           {athleteId && <TargetInput week={week.week_start} minutes={week.coach_target} onSave={hours => saveTarget(week.week_start, hours)}/>}
          </td>
@@ -67,6 +66,7 @@ export default function SeasonPlan({athleteId}: {athleteId?: number}) {
        ))}
       </tbody>
      </table>
+     <p className="wk-hint">Target: ~ means estimated from your riding now and set when the week is generated; (coach) means your coach set it.</p>
      {plan.truncated && <p className="wk-hint">Showing the next {plan.weeks.length} weeks; the race is further away.</p>}
     </div>
    )}

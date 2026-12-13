@@ -30,7 +30,7 @@ export default function TrainingProgress({progression, unavailable, onRetry, onS
     <p>{track.days} completed training {track.days === 1 ? 'day' : 'days'}</p>
     <progress max="100" value={track.progress_percent} aria-label={track.name + ' progress to next badge'}/>
     <p>{track.next_goal ? track.next_goal - track.days + ' more training days to your next badge' : 'All five milestones unlocked'}</p>
-    <div className="progress-badges">{track.badges.length ? track.badges.map(badge => <span key={badge.name} title={badge.days + ' training days'}><Award size={13}/>{badge.name}</span>) : <span className="progress-locked">First badge: complete one training day</span>}</div>
+    <div className="progress-badges">{track.badges.length ? track.badges.map(badge => <span key={badge.name}><Award size={13}/><span>{badge.name}</span><small>{badge.days} {badge.days === 1 ? 'day' : 'days'}</small></span>) : <span className="progress-locked">First badge: complete one training day</span>}</div>
     <small>{track.description}</small>
     <button className="outline" onClick={() => onSchedule(track.workout_type)}>Schedule workout</button>
    </article>)}
@@ -54,8 +54,8 @@ export function ImprovementCard({track}: {track: ImprovementTrack}) {
    : track.unit === 'fitness' ? `Next badge at fitness ${next}`
    : `${next - track.count} more ${next - track.count === 1 ? 'ride' : 'rides'} with a new best to your next badge`}</p>
   <div className="progress-badges">{track.badges.length ? track.badges.map(badge =>
-   <span key={badge.name} title={improvementCount(track, badge.goal)}><Award size={13}/>{badge.name}</span>)
+   <span key={badge.name}><Award size={13}/><span>{badge.name}</span><small>{improvementCount(track, badge.goal)}</small></span>)
    : <span className="progress-locked">First badge: {track.unit === 'fitness' ? `reach fitness ${next}` : 'set a new best'}</span>}</div>
-  <small>{track.description}</small>
+  <small>{track.description} Badges at {track.unit === 'fitness' ? 'fitness 20, 40, 60, 80 and 100' : '1, 3, 7, 15 and 30 rides'}.</small>
  </article>;
 }

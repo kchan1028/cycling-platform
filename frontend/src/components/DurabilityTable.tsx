@@ -32,7 +32,7 @@ export default function DurabilityTable({durability, windowDays}: {durability: D
        {durations.map(([seconds]) => {
         const effort = level.efforts.find(e => e.seconds === seconds);
         return (
-         <td key={seconds} style={{textAlign:'right', padding:'6px 4px'}} title={effort ? `${effort.ride} · ${effort.date}` : undefined}>
+         <td key={seconds} style={{textAlign:'right', padding:'6px 4px'}}>
           {effort ? <><strong style={{color:'#f5f7fb'}}>{effort.watts} W</strong>{effort.retention_pct !== null && <small style={{color:'#9cff78', marginLeft:'4px'}}>{effort.retention_pct}%</small>}</> : <span style={{color:'#828d9d'}}>—</span>}
          </td>
         );
@@ -41,6 +41,15 @@ export default function DurabilityTable({durability, windowDays}: {durability: D
      ))}
     </tbody>
    </table>
+   <details style={{fontSize:'12px', color:'#9eacbd', marginTop:'8px'}}>
+    <summary>Rides behind these efforts</summary>
+    <ul style={{margin:'6px 0 0', paddingLeft:'18px'}}>
+     {durability.levels.flatMap(level => durations.flatMap(([seconds, label]) => {
+      const effort = level.efforts.find(e => e.seconds === seconds);
+      return effort ? [<li key={`${level.kj}-${seconds}`}>{label} after {level.kj.toLocaleString()} kJ: {effort.ride} · {effort.date}</li>] : [];
+     }))}
+    </ul>
+   </details>
    <p style={{fontSize:'12px', color:'#828d9d', margin:'8px 0 0'}}>From {durability.rides_analysed} analysed rides. A dash means no continuous power window was recorded after that amount of work.</p>
   </div>
  );
