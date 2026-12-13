@@ -433,8 +433,10 @@ def coach_notes(plan_sessions, state, objective, label, ctx):
     if easy_hr:
         watch.append(f'Heart rate on the endurance rides{" outside the camp" if camp_days else ""}: the target is '
                      f'{easy_hr[0]}–{easy_hr[1]} bpm at an easy, conversational effort.')
-    if any(o.label == 'Heart rate vs power' for o in state.observations):
-        watch.append('Whether heart rate for a given power settles over the week (see the heart rate vs power observation).')
+    if off_camp and any(o.label == 'Heart rate vs power' for o in state.observations):
+        rides_meant = ' on the rides outside the camp' if camp_days else ''
+        watch.append(f'Whether heart rate for a given power settles over the week{rides_meant} '
+                     '(see the heart rate vs power observation).')
     if state.ftp_status != 'current':
         if off_camp:
             guided = 'rides outside the camp are' if camp_days else 'this week is'
