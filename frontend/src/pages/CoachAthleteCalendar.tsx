@@ -29,11 +29,17 @@ export default function CoachAthleteCalendar({viewerAthleteId}: {viewerAthleteId
  const [savingEvent, setSavingEvent] = useState(false);
 
  useEffect(() => {
+  // A reply for an athlete the coach has already left is ignored.
+  let current = true;
   setLoading(true);
   Promise.all([getCoachedAthleteWorkouts(Number(athleteId)), getCoachTemplates()])
-   .then(([data, templateGroups]) => { setAthlete(data.athlete); setProfile(data.profile ?? null); setWorkouts(data.workouts); setEvents(data.events || []); setGroups(templateGroups); })
-   .catch(err => setError(err.message))
-   .finally(() => setLoading(false));
+   .then(([data, templateGroups]) => {
+    if (!current) return;
+    setAthlete(data.athlete); setProfile(data.profile ?? null); setWorkouts(data.workouts); setEvents(data.events || []); setGroups(templateGroups);
+   })
+   .catch(err => { if (current) setError(err.message); })
+   .finally(() => { if (current) setLoading(false); });
+  return () => { current = false; };
  }, [athleteId]);
 
  const handleCreateEvent = async (input: NewEventInput) => {

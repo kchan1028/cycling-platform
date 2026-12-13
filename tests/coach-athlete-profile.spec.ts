@@ -90,7 +90,7 @@ async function startVite(): Promise<void> {
 const ann = person(11, 'Ann');
 const EMPTY = {goals: '', limiters: '', injury_history: '', notes: '', updated_at: null as string | null};
 
-async function install(page: Page, profile: typeof EMPTY, saveStatus = 200, gate?: Promise<void>) {
+async function install(page: Page, profile: typeof EMPTY, saveStatus = 200, gate?: Promise<void>, latest?: typeof EMPTY) {
  const saves: unknown[] = [];
  await page.clock.setFixedTime(new Date('2026-12-11T20:00:00.000Z'));
  await page.route('http://localhost:8000/**', async route => {
@@ -102,10 +102,11 @@ async function install(page: Page, profile: typeof EMPTY, saveStatus = 200, gate
    const body = route.request().postDataJSON();
    saves.push(body);
    if (gate) await gate;
-   if (saveStatus !== 200) return json({detail: 'This profile changed in another window. Reload it before saving.'}, saveStatus);
+   if (saveStatus !== 200 && saves.length === 1) return json({detail: 'This profile changed in another window. Reload it before saving.'}, saveStatus);
    const {expected_updated_at: _, ...fields} = body;
    return json({...fields, updated_at: '2026-12-11T20:01:00Z'});
   }
+  if (url.includes('/coach/athletes/11/profile/') && method === 'GET') return json(latest ?? profile);
   if (url.includes('/coach/athletes/11/workouts/')) return json({athlete: ann, profile, workouts: [], events: []});
   if (/\/coach\/athletes\/\d+\/rides\//.test(url)) return json([]);
   const body = url.includes('/coach/templates/') ? []
@@ -145,17 +146,26 @@ test('a coach adds goals and limiters, and sees them beside the athlete\u2019s w
  await expect(panel.getByLabel('Injury history')).toHaveValue('Left knee, 2025');
 });
 
-test('a save from a stale window says so and keeps the form open', async ({page}) => {
+test('after a save from a stale window the coach sees the newer version and can save theirs over it', async ({page}) => {
  const saved = {...EMPTY, goals: 'Win the club TT', updated_at: '2026-12-10T10:00:00Z'};
- const saves = await install(page, saved, 409);
+ const latest = {...saved, notes: 'Saved elsewhere', updated_at: '2026-12-11T09:00:00Z'};
+ const saves = await install(page, saved, 409, undefined, latest);
  await page.goto(baseURL + '/coaching/11');
  const panel = page.getByRole('region', {name: 'Athlete profile'});
  await panel.getByRole('button', {name: 'Edit profile'}).click();
  await panel.getByLabel('Private notes').fill('New note');
  await panel.getByRole('button', {name: 'Save profile'}).click();
- await expect(panel.getByRole('alert')).toContainText('changed in another window');
- await expect(panel.getByLabel('Private notes')).toHaveValue('New note');
- expect((saves[0] as {expected_updated_at: string}).expected_updated_at).toBe('2026-12-10T10:00:00Z');
+ await expect(panel.getByRole('alert')).toContainText('saved in another window');
+ await expect(panel.getByRole('definition').filter({hasText: 'Saved elsewhere'})).toBeVisible();
+ await expect(panel.getByLabel('Private notes')).toHaveValue('New note');   // the coach's edits are kept
+
+ await panel.getByRole('button', {name: 'Save profile'}).click();
+ await expect(panel.getByRole('button', {name: 'Edit profile'})).toBeVisible();   // saved: the form closes
+ await expect(panel.getByLabel('Saved in another window')).toHaveCount(0);
+ await expect(panel.getByText('Win the club TT', {exact: true})).toBeVisible();
+ expect(saves.map(save => (save as {expected_updated_at: string}).expected_updated_at))
+  .toEqual(['2026-12-10T10:00:00Z', '2026-12-11T09:00:00Z']);
+ expect((saves[1] as {notes: string}).notes).toBe('New note');
 });
 
 test('the fields stay read-only while a save is on its way', async ({page}) => {
@@ -171,4 +181,30 @@ test('the fields stay read-only while a save is on its way', async ({page}) => {
  await expect(panel.getByLabel('Goals')).not.toBeEditable();
  release();
  await expect(panel.getByText('Podium', {exact: true})).toBeVisible();
+});
+
+test('a late reply for the athlete the coach just left never replaces the current one', async ({page}) => {
+ const bo = person(12, 'Bo');
+ let release = () => {};
+ const gate = new Promise<void>(resolve => { release = resolve; });
+ await page.clock.setFixedTime(new Date('2026-12-11T20:00:00.000Z'));
+ await page.route('http://localhost:8000/**', async route => {
+  const url = route.request().url();
+  const json = (body: unknown) => route.fulfill({status: 200, contentType: 'application/json', body: JSON.stringify(body)});
+  if (url.includes('/auth/session/')) return json({user: signedInUser, csrf_token: 'test'});
+  if (url.includes('/coach/athletes/11/workouts/')) {
+   await gate;
+   return json({athlete: ann, profile: {...EMPTY, goals: 'Ann goal'}, workouts: [], events: []});
+  }
+  if (url.includes('/coach/athletes/12/workouts/')) return json({athlete: bo, profile: {...EMPTY, goals: 'Bo goal'}, workouts: [], events: []});
+  if (url.includes('/coach/athletes/')) return json([]);
+  return json(url.includes('/dashboard/') ? dashboard : url.includes('/strava/status/') ? {connected: false} : []);
+ });
+ await page.goto(baseURL + '/coaching/11');
+ await page.evaluate(() => { window.history.pushState({}, '', '/coaching/12'); window.dispatchEvent(new PopStateEvent('popstate')); });
+ await expect(page.getByRole('heading', {name: "Bo's Calendar"})).toBeVisible();
+ release();
+ await page.waitForTimeout(300);
+ await expect(page.getByRole('heading', {name: "Bo's Calendar"})).toBeVisible();
+ await expect(page.getByRole('region', {name: 'Athlete profile'}).getByText('Bo goal', {exact: true})).toBeVisible();
 });

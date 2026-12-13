@@ -151,6 +151,10 @@ export function getTeamReport(weeks: number): Promise<{weeks: number; athletes: 
 // A coach's private profile of one athlete; the athlete never sees it.
 export interface AthleteProfile {goals: string; limiters: string; injury_history: string; notes: string; updated_at: string | null}
 
+export function getAthleteProfile(athleteId: number): Promise<AthleteProfile> {
+ return apiFetch(`${API_BASE}/coach/athletes/${athleteId}/profile/`).then(r => r.json());
+}
+
 // expected_updated_at: the version the form loaded; a 409 means another window saved first.
 export function saveAthleteProfile(athleteId: number, profile: Omit<AthleteProfile, 'updated_at'>, expectedUpdatedAt: string | null): Promise<AthleteProfile> {
  return apiFetch(`${API_BASE}/coach/athletes/${athleteId}/profile/`, {

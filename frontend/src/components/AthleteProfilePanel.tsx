@@ -1,5 +1,5 @@
 import React, {useId, useState} from 'react';
-import {saveAthleteProfile, type AthleteProfile} from '../api/coach';
+import {getAthleteProfile, saveAthleteProfile, type AthleteProfile} from '../api/coach';
 
 const FIELDS: {key: keyof Omit<AthleteProfile, 'updated_at'>; label: string; hint: string; max: number; rows: number}[] = [
  {key: 'goals', label: 'Goals', hint: 'What this season is for, e.g. a podium at the state crit.', max: 1000, rows: 2},
@@ -19,17 +19,23 @@ export default function AthleteProfilePanel({athleteId, athleteName, initial}: {
  const [editing, setEditing] = useState(false);
  const [saving, setSaving] = useState(false);
  const [error, setError] = useState('');
+ // After a 409: the version another window saved, shown beside the coach's own edits.
+ const [newer, setNewer] = useState<AthleteProfile | null>(null);
 
  const save = async (event: React.FormEvent) => {
   event.preventDefault();
   setSaving(true); setError('');
   try {
    const saved = await saveAthleteProfile(athleteId, draft, profile.updated_at);
-   setProfile(saved); setDraft(saved); setEditing(false);
+   setProfile(saved); setDraft(saved); setNewer(null); setEditing(false);
   } catch (err) {
-   if (err.status === 409) {
-    setError('This profile changed in another window. Reload the page to see the latest before saving.');
-   } else setError(err.message);
+   if (err.status !== 409) { setError(err.message); return; }
+   try {
+    // Keep the coach's edits; save again replaces the newer version on purpose.
+    const latest = await getAthleteProfile(athleteId);
+    setProfile(latest); setNewer(latest);
+    setError('This profile was saved in another window. Its version is below; check it, then save again to keep yours.');
+   } catch (again) { setError(again.message); }
   } finally { setSaving(false); }
  };
 
@@ -58,9 +64,13 @@ export default function AthleteProfilePanel({athleteId, athleteName, initial}: {
     <small id={`${id}-${field.key}-hint`} style={{color:'#828d9d'}}>{field.hint}</small>
    </label>)}
    {error && <p role="alert" style={{color:'#ff9090', margin:0}}>{error}</p>}
+   {newer && <dl aria-label="Saved in another window" style={{margin:0, display:'grid', gap:'6px', padding:'10px', border:'1px solid #43516a', borderRadius:'8px'}}>
+    {FIELDS.map(field => <div key={field.key}><dt style={{color:'#828d9d', fontSize:'12px'}}>{field.label}</dt>
+     <dd style={{margin:0, whiteSpace:'pre-wrap', overflowWrap:'anywhere'}}>{newer[field.key] || '—'}</dd></div>)}
+   </dl>}
    <div style={{display:'flex', gap:'8px', flexWrap:'wrap'}}>
     <button type="submit" disabled={saving}>{saving ? 'Saving…' : 'Save profile'}</button>
-    <button type="button" className="outline" disabled={saving} onClick={() => { setEditing(false); setError(''); }}>Cancel</button>
+    <button type="button" className="outline" disabled={saving} onClick={() => { setEditing(false); setError(''); setNewer(null); }}>Cancel</button>
    </div>
   </form>}
  </section>;
