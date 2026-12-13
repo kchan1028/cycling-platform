@@ -10,7 +10,8 @@ type Panel = 'view' | 'why' | 'edit' | 'export' | null;
 
 function Guidance({session}: {session: PlanSession}) {
  const g = session.guidance;
- const rows = [['Device target', g.primary], ['Heart rate', g.hr], ['Power', g.power], ['RPE', g.rpe], ['Talk test', g.talk]]
+ const fuel = session.fueling && `${session.fueling.per_hour} g carbohydrate an hour, about ${session.fueling.total} g in all`;
+ const rows = [['Device target', g.primary], ['Heart rate', g.hr], ['Power', g.power], ['RPE', g.rpe], ['Talk test', g.talk], ['Fuel', fuel]]
   .filter(([, value]) => value);
  if (!rows.length) return null;
  return (

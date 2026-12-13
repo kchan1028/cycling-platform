@@ -11,6 +11,7 @@ from django.utils import timezone
 
 from training.models import Activity, Athlete, TrainingWeek, Workout
 from training.services import garmin, race_calendar
+from training.services.fueling import carb_target
 from training.services.workout_structure import NO_DEVICE_WORKOUT_TYPES, summary as structure_summary
 
 from . import GENERATOR_VERSION
@@ -450,6 +451,7 @@ def session_json(workout, today):
         'edited': bool(plan.get('edited')), 'original': plan.get('original'), 'structure': workout.structure,
         'exportable': bool(workout.structure) and workout.workout_type not in NO_DEVICE_WORKOUT_TYPES,
         'exercises': params.get('exercises'), 'status': status, 'completed': completed,
+        'fueling': carb_target(workout.workout_type, workout.duration_minutes, workout.target_intensity),
     }
 
 
