@@ -2,6 +2,8 @@ import {useEffect, useState} from 'react';
 import {Link, useParams} from 'react-router-dom';
 import {API_BASE, apiFetch} from '../api';
 import AnalysisLineChart from '../components/AnalysisLineChart';
+import ChartHeading from '../components/ChartHeading';
+import {loadFinding} from '../utils/chartFindings';
 import {parseDateKey} from '../utils/calendarDates';
 import './trainingAnalysis.css';
 
@@ -55,9 +57,9 @@ function LoadChart({load, today}: {load: SeasonLoad; today: string}) {
  const day = days[selected];
  const raceIndex = days.findIndex(point => point.date === load.race_date);
 
- return <section className="training-analysis-panel" aria-labelledby="season-load-title">
-  <h2 id="season-load-title">Fitness, fatigue and form</h2>
-  {!day ? <p>Import rides with training load to see your season here.</p> : <>
+ return <section className="training-analysis-panel" aria-label="Fitness, fatigue and form">
+  <ChartHeading kind="Fitness, fatigue and form" finding={loadFinding(days, todayIndex, load.projected_form)}/>
+  {!day ? <p>Import rides with training load to see your season here: connect Strava or upload FIT files from rides with a power meter or heart-rate strap.</p> : <>
    <div className="training-analysis-heading">
     <strong>{dateFull(day.date)}{day.projected ? ' (projected)' : ''}</strong>
     {load.race_date && <span>Goal race {dateLabel(load.race_date)}
@@ -89,14 +91,16 @@ function LoadChart({load, today}: {load: SeasonLoad; today: string}) {
 }
 
 function PowerModel({model, history, isCoach}: {model: Model; history: Model[]; isCoach: boolean}) {
- return <section className="training-analysis-panel" aria-labelledby="power-model-title">
-  <h2 id="power-model-title">Critical power and W′</h2>
+ return <section className="training-analysis-panel" aria-label="Critical power and W′">
+  <ChartHeading kind="Critical power and W′" finding={model.status === 'estimated'
+   ? `Critical power ${Math.round(model.cp_watts!)} W, with ${kilojoules(model.w_prime_joules)} above it`
+   : 'Not enough hard efforts yet to fit critical power'}/>
   {model.status === 'estimated' ? <dl className="training-analysis-stats">
    <div><dt>Critical power</dt><dd>{Math.round(model.cp_watts!)} W</dd></div>
    <div><dt>Work above critical power</dt><dd>{kilojoules(model.w_prime_joules)}</dd></div>
   </dl> : <p>{model.status === 'poor_fit'
    ? 'Recent efforts do not form a reliable power curve. Analyzed rides with hard efforts of different lengths can improve the fit.'
-   : 'Analyze rides with power from the last 90 days. The fit needs at least three effort lengths between 3 and 20 minutes.'}</p>}
+   : 'Analyze rides with power from the last 90 days (a power meter or smart trainer, imported from Strava or FIT files). The fit needs at least three effort lengths between 3 and 20 minutes.'}</p>}
   <p>Estimates use the best recorded averages from the last 90 days. Easy rides alone can underestimate your capacity.</p>
   {!!model.efforts.length && <dl className="training-analysis-efforts">
    {model.efforts.map(effort => <div key={effort.seconds}>

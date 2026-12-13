@@ -2,6 +2,8 @@ import {useState} from 'react';
 import {Link} from 'react-router-dom';
 import type {RideZoneSummary} from '../api/rideAnalysis';
 import {elapsedTime} from '../utils/rideFormat';
+import ChartHeading from './ChartHeading';
+import {zonesFinding} from '../utils/chartFindings';
 import './rideHighlights.css';
 
 const HR_COLORS = ['#758092', '#8ecbff', '#9cff78', '#ffb84d', '#ff7070'];
@@ -52,20 +54,20 @@ export default function RideTimeInZones({power, heartRate, coachView = false}: {
   ? estimatedHeartRateZones(heartRate, maximum)
   : heartRate;
 
- return <section className="ride-analysis-panel" aria-labelledby="ride-zones-title">
-  <h2 id="ride-zones-title">Time in zones</h2>
+ return <section className="ride-analysis-panel" aria-label="Time in zones">
+  <ChartHeading kind="Time in zones" finding={zonesFinding(power, hr)}/>
   <p className="ride-zones-note">Percentages use the recorded time for each sensor. Pauses and gaps are left out.</p>
   <div className="ride-zones-grid">
    <section className="ride-zone-card" aria-labelledby="ride-power-zones-title">
     <h3 id="ride-power-zones-title">Power zones</h3>
-    {!power.recorded_seconds ? <p>No usable power samples.</p> : power.zones.length
+    {!power.recorded_seconds ? <p>No usable power samples. Ride with a power meter or smart trainer, or import the ride's FIT file, to see power zones.</p> : power.zones.length
      ? <ZoneRows summary={power} unit="W"/>
      : coachView ? <p>Power zones require a confirmed FTP in the athlete’s profile.</p>
       : <p><Link to="/profile">Confirm your FTP in My profile</Link> to see power zones.</p>}
    </section>
    <section className="ride-zone-card" aria-labelledby="ride-hr-zones-title">
     <h3 id="ride-hr-zones-title">Heart-rate zones</h3>
-    {!heartRate.recorded_seconds ? <p>No usable heart-rate samples.</p> : <>
+    {!heartRate.recorded_seconds ? <p>No usable heart-rate samples. Wear a heart-rate strap or watch, or import the ride's FIT file, to see heart-rate zones.</p> : <>
      {hr.zones.length > 0 && <ZoneRows summary={hr} unit="bpm"/>}
      {!heartRate.zones.length && Object.keys(heartRate.bpm_seconds ?? {}).length > 0 && <form className="ride-zone-form"
       onSubmit={event => {

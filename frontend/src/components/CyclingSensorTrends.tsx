@@ -1,11 +1,13 @@
 import React from 'react';
 import type {ComparisonPeriod, CyclingComparison, CyclingSensor, SensorAverage, SensorInterval} from '../api/trends';
 import {parseDateKey, shiftDays} from '../utils/calendarDates';
+import ChartHeading from './ChartHeading';
+import {sensorFinding} from '../utils/chartFindings';
 
-const SENSORS: {key: CyclingSensor; label: string; unit: string}[] = [
- {key: 'heart_rate', label: 'Heart rate', unit: 'bpm'},
- {key: 'power', label: 'Power', unit: 'W'},
- {key: 'cadence', label: 'Cadence', unit: 'rpm'},
+const SENSORS: {key: CyclingSensor; label: string; unit: string; source: string}[] = [
+ {key: 'heart_rate', label: 'Heart rate', unit: 'bpm', source: 'Wear a heart-rate strap or watch'},
+ {key: 'power', label: 'Power', unit: 'W', source: 'Ride with a power meter or smart trainer'},
+ {key: 'cadence', label: 'Cadence', unit: 'rpm', source: 'Use a cadence sensor or a smart trainer'},
 ];
 const EMPTY_AVERAGE: SensorAverage = {average: null, rides: 0};
 
@@ -44,8 +46,9 @@ export default function CyclingSensorTrends({stats, first, second, sensor, onSen
  const hasData = Boolean(a?.rides || b?.rides);
  const axisMaximum = Math.max(10, Math.ceil(maximum / 10) * 10);
 
- return <section className="sensor-trends" aria-labelledby="sensor-trends-title">
-  <h2 id="sensor-trends-title">Cycling sensor trends</h2>
+ return <section className="sensor-trends" aria-label="Cycling sensor trends">
+  <ChartHeading kind="Cycling sensor trends"
+   finding={sensorFinding(metric.label, metric.unit, a?.average, b?.average, first.label, second.label)}/>
   <div className="sensor-legend">
    <span className="sensor-first">{first.label}</span><span className="sensor-second">{second.label}</span>
   </div>
@@ -92,7 +95,7 @@ export default function CyclingSensorTrends({stats, first, second, sensor, onSen
      </tr>)}</tbody>
     </table>
    </details>
-  </> : <p>No {metric.label.toLowerCase()} data in either period.</p>}
+  </> : <p>No {metric.label.toLowerCase()} data in either period. {metric.source}, or import rides from Strava or FIT files.</p>}
   <p className="comparison-note">Each ride with a recorded average counts once. Power can include estimates from the source. Time in zones requires sensor samples.</p>
  </section>;
 }

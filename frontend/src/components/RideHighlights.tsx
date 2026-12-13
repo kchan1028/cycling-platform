@@ -1,5 +1,7 @@
 import type {RideHighlight} from '../types/types';
 import {effortDuration} from '../utils/rideFormat';
+import ChartHeading from './ChartHeading';
+import {highlightsFinding} from '../utils/chartFindings';
 import './rideHighlights.css';
 
 const number = new Intl.NumberFormat(undefined, {maximumFractionDigits: 2});
@@ -31,8 +33,8 @@ export default function RideHighlights({highlights, onFocus}: {
 }) {
  const render = (effort: RideHighlight) => <Highlight key={`${effort.metric}-${effort.seconds}`} effort={effort} onFocus={onFocus}/>;
  const more = highlights.length - 3;
- return <section className="ride-analysis-panel" aria-labelledby="ride-highlights-title">
-  <h2 id="ride-highlights-title">Ride highlights</h2>
+ return <section className="ride-analysis-panel" aria-label="Ride highlights">
+  <ChartHeading kind="Ride highlights" finding={highlightsFinding(highlights)}/>
   <ul className="ride-highlights">{highlights.slice(0, 3).map(render)}</ul>
   {more > 0 && <details className="ride-highlights-more">
    <summary>Show {more} more</summary>

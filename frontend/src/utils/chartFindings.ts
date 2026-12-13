@@ -1,0 +1,72 @@
+// What each data view found, as its heading: "Your 5 min power is up 12 W on the previous
+// 90 days", not "Power curve" (PRODUCT.md: every data view follows the same design rules).
+import type {RideZoneSummary} from '../api/rideAnalysis';
+import type {BestEffort} from '../api/trends';
+import type {RideHighlight} from '../types/types';
+import {effortDuration} from './rideFormat';
+
+const number = new Intl.NumberFormat(undefined, {maximumFractionDigits: 2});
+const percent = new Intl.NumberFormat(undefined, {maximumFractionDigits: 1, style: 'percent'});
+const oneDecimal = (value: number) => Math.round(value * 10) / 10;
+
+export function powerCurveFinding(seconds: number, latest?: BestEffort, previous?: BestEffort) {
+ const effort = effortDuration(seconds);
+ if (!latest) return previous ? `No ${effort} effort in the last 90 days` : `No ${effort} power saved yet`;
+ if (!previous) return `Your ${effort} power is ${number.format(latest.value)} W in the last 90 days`;
+ const change = latest.value - previous.value;
+ if (!change) return `Your ${effort} power matches the previous 90 days at ${number.format(latest.value)} W`;
+ return `Your ${effort} power is ${change > 0 ? 'up' : 'down'} ${number.format(Math.abs(change))} W on the previous 90 days`;
+}
+
+/** Where most of the recorded time went: power zones first, else heart rate. */
+export function zonesFinding(power: RideZoneSummary, heartRate: RideZoneSummary) {
+ for (const [summary, sensor] of [[power, 'power'], [heartRate, 'heart rate']] as const) {
+  const top = [...summary.zones].sort((a, b) => b.seconds - a.seconds)[0];
+  if (summary.recorded_seconds && top?.seconds) {
+   return `Most of this ride was in ${top.zone} (${percent.format(top.seconds / summary.recorded_seconds)} of ${sensor} time)`;
+  }
+ }
+ return 'No zone time to show for this ride';
+}
+
+/** The headline effort; highlights arrive best first. */
+export function highlightsFinding(highlights: RideHighlight[]) {
+ const top = highlights[0];
+ if (!top) return 'No efforts near your bests on this ride';
+ const scope = top.scope === 'all_time' ? 'all-time' : '90-day';
+ const what = top.kind === 'best' ? `New ${scope} best` : top.kind === 'tied' ? `Matched your ${scope} best` : `Close to your ${scope} best`;
+ const unit = top.metric === 'power' ? 'W' : 'rpm';
+ return `${what}: ${effortDuration(top.seconds)} ${top.metric}, ${number.format(top.value)} ${unit}`;
+}
+
+const reading = (value: number, unit: string) => `${value.toLocaleString(undefined, {maximumFractionDigits: 1})} ${unit}`;
+
+/** Compares the first period's average with the second's (the periods can be any two the rider picks). */
+export function sensorFinding(label: string, unit: string, a: number | null | undefined, b: number | null | undefined,
+ first: string, second: string) {
+ const name = `Average ${label.toLowerCase()}`;
+ if (a == null) return b == null ? `No ${label.toLowerCase()} data in either period` : `${name} ${reading(b, unit)} in ${second}`;
+ if (b == null) return `${name} ${reading(a, unit)} in ${first}`;
+ const change = oneDecimal(a - b);
+ if (!change) return `${name} ${reading(a, unit)} in ${first}, the same as ${second}`;
+ return `${name} ${reading(a, unit)} in ${first}, ${reading(Math.abs(change), unit)} ${change > 0 ? 'higher' : 'lower'} than ${second}`;
+}
+
+const FITNESS_DAYS = 42;
+
+/** Today's fitness against six weeks before, with race-day form when it's projected. */
+export function loadFinding(days: {fitness: number}[], todayIndex: number, projectedForm: number | null) {
+ const today = days[todayIndex];
+ if (!today) return 'No training load this season yet';
+ const before = days[todayIndex - FITNESS_DAYS];
+ const change = before ? oneDecimal(today.fitness - before.fitness) : null;
+ const trend = change === null ? '' : change ? `, ${change > 0 ? 'up' : 'down'} ${Math.abs(change)} on six weeks ago` : ', level with six weeks ago';
+ const race = projectedForm !== null ? `; form ${projectedForm > 0 ? '+' : ''}${projectedForm} projected for race day` : '';
+ return `Fitness ${today.fitness} today${trend}${race}`;
+}
+
+export function wPrimeFinding(balance: {minimum_kj: number; capacity_kj: number}) {
+ const used = Math.max(0, oneDecimal(balance.capacity_kj - balance.minimum_kj));
+ return used ? `Used ${used} of ${balance.capacity_kj} kJ above critical power, down to ${balance.minimum_kj} kJ`
+  : `Stayed below critical power: all ${balance.capacity_kj} kJ kept`;
+}

@@ -3254,7 +3254,7 @@ test('shows ride highlights above the timeline and counts recorded zones on mobi
 
  await page.goto(baseURL + '/activities/994');
  const highlights = page.getByRole('region', {name: 'Ride highlights'});
- await expect(highlights.getByText('New all-time best')).toBeVisible();
+ await expect(highlights.getByText('New all-time best', {exact: true})).toBeVisible();
  await expect(highlights.getByText('+18 W vs. 312 W')).toBeVisible();
  await expect(highlights.getByRole('button', {name: /show.*effort on timeline/i})).toHaveCount(0);
 
@@ -3291,17 +3291,17 @@ test('shows near and matched efforts, including ones past the first three @smoke
 
  await page.goto(baseURL + '/activities/995');
  const section = page.getByRole('region', {name: 'Ride highlights'});
- await expect(section.getByText('New all-time best')).toBeVisible();
- await expect(section.getByText('5 s power')).toBeVisible();
+ await expect(section.getByText('New all-time best', {exact: true})).toBeVisible();
+ await expect(section.getByText('5 s power', {exact: true})).toBeVisible();
  await expect(section.getByText('+50 W vs. 850 W')).toBeVisible();
- await expect(section.getByText('New 90-day best')).toBeVisible();
- await expect(section.getByText('1 min cadence')).toBeVisible();
+ await expect(section.getByText('New 90-day best', {exact: true})).toBeVisible();
+ await expect(section.getByText('1 min cadence', {exact: true})).toBeVisible();
  await expect(section.getByText('+8 rpm vs. 102 rpm')).toBeVisible();
  const matched = section.getByRole('listitem').filter({hasText: 'Matched all-time best'});
  await expect(matched).toBeVisible();
  await expect(matched).toContainText('0 W vs. 320 W');
  await expect(matched.getByRole('button')).toHaveCount(0);
- await expect(section.getByText('Near 90-day best')).toBeHidden();
+ await expect(section.getByText('Near 90-day best', {exact: true})).toBeHidden();
  await expect(section.getByText('A near best is within 3% of the previous best.')).toBeVisible();
  const highlightsBox = await section.boundingBox();
  const timelineBox = await page.getByRole('heading', {name: 'Ride timeline'}).boundingBox();
@@ -3343,8 +3343,8 @@ test('keeps activity highlights when a timeline omits them and drops them when t
 
  await page.goto(baseURL + '/activities/996');
  await expect(page.getByRole('heading', {name: 'Best efforts'})).toBeVisible();
- await expect(page.getByRole('region', {name: 'Ride highlights'}).getByText('New all-time best')).toBeVisible();
- await expect(page.getByRole('heading', {name: 'Time in zones'})).toHaveCount(0);
+ await expect(page.getByRole('region', {name: 'Ride highlights'}).getByText('New all-time best', {exact: true})).toBeVisible();
+ await expect(page.getByRole('region', {name: 'Time in zones'})).toHaveCount(0);
 
  await page.goto(baseURL + '/activities/997');
  await expect(page.getByRole('heading', {name: 'Best efforts'})).toBeVisible();

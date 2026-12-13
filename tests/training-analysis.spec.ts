@@ -197,9 +197,10 @@ test('a failed analysis can be loaded again, including an empty season @smoke', 
 
  mode = 'empty';
  await page.getByRole('button', {name: 'Try again'}).click();
- await expect(page.getByRole('region', {name: 'Fitness, fatigue and form'})).toContainText('Import rides with training load to see your season here.');
+ await expect(page.getByRole('region', {name: 'Fitness, fatigue and form'})).toContainText('Import rides with training load to see your season here: connect Strava or upload FIT files');
  const model = page.getByRole('region', {name: 'Critical power and W′'});
- await expect(model).toContainText('Analyze rides with power from the last 90 days. The fit needs at least three effort lengths between 3 and 20 minutes.');
+ await expect(model).toContainText('Analyze rides with power from the last 90 days (a power meter or smart trainer, imported from Strava or FIT files). The fit needs at least three effort lengths between 3 and 20 minutes.');
+ await expect(model.getByRole('heading', {level: 2})).toHaveText('Not enough hard efforts yet to fit critical power');
  await expect(model.getByRole('link')).toHaveCount(0);
  await expect(page.getByRole('slider')).toHaveCount(0);
  await expect(page.getByRole('main')).not.toContainText('Hidden Name');

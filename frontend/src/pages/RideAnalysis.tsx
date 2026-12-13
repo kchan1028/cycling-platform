@@ -18,6 +18,8 @@ import RideConversation from '../components/RideConversation';
 import '../components/rideDetails.css';
 import './rideAnalysis.css';
 import AnalysisLineChart from '../components/AnalysisLineChart';
+import ChartHeading from '../components/ChartHeading';
+import {wPrimeFinding} from '../utils/chartFindings';
 
 export default function RideAnalysis() {
  // athleteId is set on a coach's read-only view of a coached athlete's ride.
@@ -175,14 +177,17 @@ function RideAnalysisPage({rideId, athleteId, back}: {rideId: string; athleteId?
     </button>
    </section>}
 
-   {recording?.data.w_prime_balance && <section className="ride-analysis-panel" aria-labelledby="ride-w-prime">
-    <h2 id="ride-w-prime">Estimated W′ balance</h2>
+   {recording?.data.w_prime_balance && <section className="ride-analysis-panel" aria-label="Estimated W′ balance">
+    <ChartHeading kind="Estimated W′ balance" finding={wPrimeFinding(recording.data.w_prime_balance)}/>
     <p>Lowest balance {recording.data.w_prime_balance.minimum_kj} kJ · Starting capacity {recording.data.w_prime_balance.capacity_kj} kJ</p>
     <AnalysisLineChart lines={[{color: '#8ecbff', values: recording.data.w_prime_balance.buckets}]}
      length={recording.data.w_prime_balance.buckets.length} startLabel="Start"
      endLabel={elapsedTime(recording.data.elapsed_seconds)} unit="kJ"/>
     <p>Uses {coachView ? 'the athlete’s' : 'your'} fitted critical power before this ride. Gaps in the power recording leave gaps in the estimate.</p>
    </section>}
+
+   {recording && !recording.data.w_prime_balance && !recording.data.series.power?.some(Boolean) &&
+    <p className="ride-analysis-note">No W′ balance for this ride: it needs power from a power meter or smart trainer.</p>}
 
    {recording && <section className="ride-analysis-panel" aria-labelledby="ride-best-efforts">
     <h2 id="ride-best-efforts">Best efforts</h2>

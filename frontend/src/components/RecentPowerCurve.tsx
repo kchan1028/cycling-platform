@@ -5,6 +5,8 @@ import {POWER_CURVE_PATH} from '../utils/comparisonPeriods';
 import {parseDateKey} from '../utils/calendarDates';
 import {effortDuration} from '../utils/rideFormat';
 import AnalysisLineChart from './AnalysisLineChart';
+import ChartHeading from './ChartHeading';
+import {powerCurveFinding} from '../utils/chartFindings';
 import './recentPowerCurve.css';
 
 const LINES = [
@@ -41,7 +43,7 @@ export default function RecentPowerCurve({periods, records, durations}: {
 
  return <div className="recent-power-curve">
   <div className="power-curve-heading">
-   <h3>90-day power curve</h3>
+   <div><ChartHeading kind="90-day power curve" finding={powerCurveFinding(seconds, latest, previous)} level={3}/></div>
    <span>{effortDuration(seconds)} effort</span>
   </div>
   <div className="power-curve-series">
@@ -76,6 +78,6 @@ export default function RecentPowerCurve({periods, records, durations}: {
     onChange={event => setDuration(durations[Number(event.target.value)])}/>
   </label>}
   {(!durations.some(time => records[0][time]) || !durations.some(time => records[1][time])) &&
-   <p className="comparison-note">One period has no saved power efforts. Analyze rides with power to compare both periods.</p>}
+   <p className="comparison-note">One period has no saved power efforts. Ride with a power meter or smart trainer, or import rides from Strava or FIT files, then analyze them to compare both periods.</p>}
  </div>;
 }
