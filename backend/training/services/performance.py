@@ -91,10 +91,10 @@ def power_profile(athlete, now):
     zone = athlete_zone(athlete)
 
     def weight_on(started):
-        # The weight in force on the effort's day, so an old best keeps the W/kg it had.
+        # The weight in force when the effort's ride started, so an old best keeps the W/kg it had.
         if not athlete.performance_data_confirmed:
             return None
-        weight, _ = athlete.setting_on('weight_kg', started.astimezone(zone).date())
+        weight, _ = athlete.setting_on('weight_kg', started)
         return weight if weight and weight > 0 else None
 
     return {

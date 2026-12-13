@@ -49,29 +49,24 @@ def _heart_rate_zones(athlete):
     return result
 
 
-def ride_day(ride):
-    """The ride's date in the rider's time zone."""
-    from .challenges import athlete_zone
-    return ride.started_at.astimezone(athlete_zone(ride.athlete)).date()
-
-
-def ride_day_ftp(athlete, day):
-    """(ftp, basis) for power zones on a ride's day: the FTP in force then, and which value that was.
-    (None, basis) when no FTP is recorded for that day; (None, None) without a confirmed FTP."""
+def ride_ftp(athlete, started_at):
+    """(ftp, basis) for power zones on a ride: the FTP in force when it started, and which value that
+    was. (None, basis) when no FTP is recorded for then; (None, None) without a confirmed FTP."""
     if not athlete.performance_data_confirmed:
         return None, None
-    ftp, since = athlete.setting_on('ftp', day) if day else (athlete.ftp, None)
+    ftp, since = athlete.setting_on('ftp', started_at) if started_at else (athlete.ftp, None)
     if ftp is None:
         return None, 'No FTP is recorded for the date of this ride.'
     if ftp < 10:
         return None, None
     if since:
-        return ftp, f'FTP of {ftp:g} W, in use from {since:%-d %b %Y}'
+        from .challenges import athlete_zone
+        return ftp, f'FTP of {ftp:g} W, in use from {since.astimezone(athlete_zone(athlete)):%-d %b %Y}'
     return ftp, f'FTP of {ftp:g} W (when it was set isn’t known)'
 
 
-def time_in_zones(athlete, samples, pauses, *, power_index, heart_rate_index, day=None):
-    ftp, power_basis = ride_day_ftp(athlete, day)
+def time_in_zones(athlete, samples, pauses, *, power_index, heart_rate_index, started_at=None):
+    ftp, power_basis = ride_ftp(athlete, started_at)
     power = power_zone_limits(int(ftp)) if ftp else []
     hr = _heart_rate_zones(athlete)
     paused = pause_check(pauses)

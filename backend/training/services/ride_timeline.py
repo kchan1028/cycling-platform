@@ -11,7 +11,7 @@ from .interval_analysis import (
 
 from .ride_highlights import ride_highlights
 from .ride_route import RideRoute, route_position
-from .ride_zones import ride_day, time_in_zones
+from .ride_zones import time_in_zones
 from .season_analysis import modeled_balance
 
 METRICS = ('power', 'heart_rate', 'cadence', 'speed', 'elevation')
@@ -119,7 +119,7 @@ def build_timeline(ride, workout, data=None):
         'workout_name': workout.name if workout else None,
         'best_efforts': efforts,
         'highlights': ride_highlights(ride, efforts),
-        'time_in_zones': time_in_zones(ride.athlete, complete_samples, pauses, day=ride_day(ride),
+        'time_in_zones': time_in_zones(ride.athlete, complete_samples, pauses, started_at=ride.started_at,
                                       power_index=METRICS.index('power'), heart_rate_index=METRICS.index('heart_rate')),
         'w_prime_balance': balance,
         'w_prime_balance_reason': balance_reason,

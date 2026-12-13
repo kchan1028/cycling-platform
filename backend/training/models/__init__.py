@@ -84,41 +84,42 @@ class Athlete(models.Model):
     coach_email_sent_at=models.DateTimeField(null=True,blank=True)
 
     def save(self, *args, **kwargs):
-        """Records each FTP or weight change with the day it took effect (AthleteSetting), so
-        historical zones and W/kg use the value in force on a ride's day."""
+        """Records each confirmed FTP or weight change with the moment it took effect
+        (AthleteSetting), so historical zones and W/kg use the value in force when a ride started."""
         fields = kwargs.get('update_fields')
-        tracked = [field for field in AthleteSetting.FIELDS if fields is None or field in fields]
+        watched = (*AthleteSetting.FIELDS, 'performance_data_confirmed')
         creating = self._state.adding
-        if not creating and not tracked:
+        if not creating and fields is not None and not set(watched) & set(fields):
             return super().save(*args, **kwargs)
         # One transaction, with the athlete row locked while the old values are read: the
         # profile and its history are written together, and concurrent saves queue in order.
         with transaction.atomic():
             before = {} if creating else \
-                Athlete.objects.select_for_update().filter(pk=self.pk).values(*tracked).first() or {}
+                Athlete.objects.select_for_update().filter(pk=self.pk).values(*watched).first() or {}
             super().save(*args, **kwargs)
-            if creating:
-                # When the starting values were set isn't known, so they cover every earlier ride.
-                AthleteSetting.objects.bulk_create([AthleteSetting(athlete=self, field=field, value=getattr(self, field))
-                                                    for field in AthleteSetting.FIELDS])
-                return
-            changed = [field for field in tracked if field in before and before[field] != getattr(self, field)]
-            if changed:
-                from training.services.challenges import athlete_today
-                today = athlete_today(self)
-                for field in changed:
-                    # Several changes on one day: the last one is that day's value.
-                    AthleteSetting.objects.update_or_create(athlete=self, field=field, effective_from=today,
+            dated = not creating and self.settings_history.filter(effective_at__isnull=False).exists()
+            if not dated and not (self.performance_data_confirmed and before.get('performance_data_confirmed')):
+                # Until the rider has confirmed a value and then changed it, the values are
+                # placeholders or the first confirmed ones: kept undated, they stand for every
+                # earlier ride (when they were set isn't known).
+                for field in AthleteSetting.FIELDS:
+                    AthleteSetting.objects.update_or_create(athlete=self, field=field, effective_at=None,
                                                             defaults={'value': getattr(self, field)})
+                return
+            from django.utils import timezone
+            now = timezone.now()
+            for field in AthleteSetting.FIELDS:
+                if field in before and before[field] != getattr(self, field):
+                    AthleteSetting.objects.create(athlete=self, field=field, value=getattr(self, field), effective_at=now)
 
-    def setting_on(self, field, day):
-        """(value, effective_from) of FTP or weight on a given day. effective_from is None when the
-        value was in use before dated records began; (None, None) when nothing covers that day."""
+    def setting_on(self, field, moment):
+        """(value, effective_at) of FTP or weight in force at a moment (a ride's start). effective_at
+        is None for a value in use before dated records began; (None, None) when nothing covers it."""
         rows = self.settings_history.filter(field=field)
-        dated = rows.filter(effective_from__lte=day).order_by('-effective_from', '-id').first()
+        dated = rows.filter(effective_at__lte=moment).order_by('-effective_at', '-id').first()
         if dated:
-            return dated.value, dated.effective_from
-        undated = rows.filter(effective_from__isnull=True).order_by('-id').first()
+            return dated.value, dated.effective_at
+        undated = rows.filter(effective_at__isnull=True).first()
         if undated:
             return undated.value, None
         return (None, None) if rows.exists() else (getattr(self, field), None)
@@ -133,24 +134,23 @@ class Athlete(models.Model):
         return self.birth_year is not None and timezone.now().year - self.birth_year < 18
 
 class AthleteSetting(models.Model):
-    """One FTP or weight value and the day it took effect. effective_from is null for a value in
-    use before dated records began (an account's starting values): when it was set isn't known."""
+    """One FTP or weight value and the moment it took effect. effective_at is null for the value in
+    use before dated records began (an account's starting or first confirmed values): when it was
+    set isn't known, so it covers every earlier ride."""
     FIELDS = ('ftp', 'weight_kg')
     athlete = models.ForeignKey(Athlete, on_delete=models.CASCADE, related_name='settings_history')
     field = models.CharField(max_length=16, choices=[('ftp', 'FTP'), ('weight_kg', 'Weight')])
     value = models.FloatField()
-    effective_from = models.DateField(null=True, blank=True)
+    effective_at = models.DateTimeField(null=True, blank=True)
     recorded_at = models.DateTimeField(auto_now_add=True)
 
     class Meta:
-        ordering = ['athlete', 'field', 'effective_from', 'id']
-        indexes = [models.Index(fields=['athlete', 'field', 'effective_from'])]
+        ordering = ['athlete', 'field', 'effective_at', 'id']
+        indexes = [models.Index(fields=['athlete', 'field', 'effective_at'])]
         constraints = [
-            # One value per field per day, and one undated starting value per field.
-            models.UniqueConstraint(fields=['athlete', 'field', 'effective_from'],
-                                    condition=models.Q(effective_from__isnull=False), name='one_setting_per_day'),
+            # One undated starting value per field.
             models.UniqueConstraint(fields=['athlete', 'field'],
-                                    condition=models.Q(effective_from__isnull=True), name='one_undated_setting'),
+                                    condition=models.Q(effective_at__isnull=True), name='one_undated_setting'),
         ]
 
 
