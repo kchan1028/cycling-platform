@@ -151,6 +151,8 @@ export interface Ride {
  elevation_m?: number | null;
  strava_id?: number | null;
  coach_feedback?: RideFeedbackNote[];
+ // Coaches the athlete has now: only their threads take a reply.
+ reply_coach_ids?: number[];
  // How hard the rider said the session felt (1-10) and their comment for the coach.
  rpe?: number | null;
  rider_comment?: string;

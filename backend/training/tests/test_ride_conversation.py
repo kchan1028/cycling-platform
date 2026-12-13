@@ -44,8 +44,10 @@ class RideConversationTests(TestCase):
                                           content_type='application/json').status_code, 400)
         stranger = Athlete.objects.create(user=get_user_model().objects.create_user('stranger'), name='Stranger', role='coach')
         self.assertEqual(self.reply(coach_id=stranger.id).status_code, 404)
+        self.assertEqual(self.client.get(f'/api/activities/{self.ride.id}/').json()['reply_coach_ids'], [self.coach.id])
         CoachAthlete.objects.filter(coach=self.coach).update(status='pending')
         self.assertEqual(self.reply().status_code, 404)
+        self.assertEqual(self.client.get(f'/api/activities/{self.ride.id}/').json()['reply_coach_ids'], [])
         other = Athlete.objects.create(user=get_user_model().objects.create_user('other-rider'), name='Other')
         theirs = Activity.objects.create(athlete=other, name='Ride', sport_type='Ride', duration_seconds=60, started_at=timezone.now())
         self.assertEqual(self.client.post(f'/api/activities/{theirs.id}/replies/', {'coach_id': self.coach.id, 'body': 'Hi'},

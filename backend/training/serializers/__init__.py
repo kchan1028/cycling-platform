@@ -47,6 +47,14 @@ class ActivitySerializer(serializers.ModelSerializer):
     # The coach-athlete conversation on this ride.
     coach_feedback = serializers.SerializerMethodField()
 
+    # Coaches the athlete has now, whose threads take a reply; a coach viewing the ride gets none.
+    reply_coach_ids = serializers.SerializerMethodField()
+
+    def get_reply_coach_ids(self, ride):
+        if self.context.get('viewer_coach_id') is not None:
+            return []
+        return list(ride.athlete.coaches.filter(status='active').values_list('coach_id', flat=True))
+
     def get_coach_feedback(self, ride):
         # Each coach's thread with the athlete: the coach's notes and the athlete's replies, oldest first.
         return [{'id': note.id, 'coach_id': note.coach_id, 'coach_name': note.coach.name, 'from_rider': note.from_rider,

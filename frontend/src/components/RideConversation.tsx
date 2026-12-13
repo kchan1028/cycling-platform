@@ -9,7 +9,9 @@ const when = (iso: string) => new Date(iso).toLocaleDateString(undefined, {day: 
 // The conversation between the athlete and each coach about this ride, one thread
 // per coach, oldest first. The athlete replies and deletes their own replies; a
 // coach reads it here and writes from the coaching page.
-export default function RideConversation({rideId, notes, coachView}: {rideId: string; notes: RideFeedbackNote[]; coachView: boolean}) {
+export default function RideConversation({rideId, notes, coachView, replyCoachIds = []}: {
+ rideId: string; notes: RideFeedbackNote[]; coachView: boolean; replyCoachIds?: number[];
+}) {
  const [messages, setMessages] = useState(notes);
  const [drafts, setDrafts] = useState<Record<number, string>>({});
  const [busy, setBusy] = useState(false);
@@ -68,7 +70,7 @@ export default function RideConversation({rideId, notes, coachView}: {rideId: st
        </footer>
       </blockquote>
      ))}
-     {!coachView && coachId > 0 && (
+     {!coachView && replyCoachIds.includes(coachId) && (
       <form onSubmit={event => { event.preventDefault(); send(coachId); }} style={{display:'grid', gap:'6px'}}>
        <label htmlFor={`reply-${coachId}`}>Reply to {thread[0].coach_name}</label>
        <textarea id={`reply-${coachId}`} rows={2} maxLength={MAX_CHARS} disabled={busy} value={drafts[coachId] ?? ''}
