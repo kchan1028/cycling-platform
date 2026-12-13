@@ -64,7 +64,7 @@ def team_report(coach, weeks, labels):
         athlete = link.athlete
         zone = rider_zone(athlete)
         today = now.astimezone(zone).date()
-        start = today - timedelta(weeks=weeks)
+        start = today - timedelta(weeks=weeks) + timedelta(days=1)   # N weeks of calendar days, today included
         race = goal_race(athlete, today)
         rows.append({
             'athlete': {'id': athlete.id, 'name': athlete.name, 'label': labels.get(athlete.id, athlete.name)},

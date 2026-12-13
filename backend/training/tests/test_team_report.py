@@ -30,7 +30,7 @@ class TeamReportTests(TestCase):
         session = {'athlete': self.ada, 'workout_type': 'Endurance', 'duration_minutes': 60}
         Workout.objects.create(name='Done', scheduled_date=today - timedelta(days=3), status='completed', **session)
         Workout.objects.create(name='Missed', scheduled_date=today - timedelta(days=2), **session)
-        Workout.objects.create(name='Too old', scheduled_date=today - timedelta(weeks=5), **session)
+        Workout.objects.create(name='Too old', scheduled_date=today - timedelta(weeks=4), **session)   # 29 days ago
         Workout.objects.create(name='Draft', scheduled_date=today - timedelta(days=1), is_draft=True, **session)
         Workout.objects.create(name='Rest', scheduled_date=today - timedelta(days=1), athlete=self.ada, workout_type='Rest')
         Workout.objects.create(name='Later', scheduled_date=today + timedelta(days=1), **session)
