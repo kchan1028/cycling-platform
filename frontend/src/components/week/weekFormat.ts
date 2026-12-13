@@ -1,4 +1,4 @@
-import type {PlanFocus, PlanPreferences, PlanSession, Provenance} from '../../types/types';
+import type {StartingPoint, PlanFocus, PlanPreferences, PlanSession, Provenance} from '../../types/types';
 
 // Display helpers for the weekly plan. Coaching decisions live in the backend
 // (training.services.coaching); these only format what it returns.
@@ -111,4 +111,16 @@ export function ftpChange(text: string, saved: number | null | undefined): numbe
  const value = text.trim() === '' ? null : Number(text);
  if (value !== null && !(Number.isInteger(value) && value >= 1 && value <= 2000)) return 'invalid';
  return value === (saved ?? null) ? undefined : value;
+}
+
+// The beginner answers, or null while any is missing or out of range (the
+// backend's limits: longest 30-600 min, 1-7 rides, usual ride 30-300 min; 30 is the shortest ride the planner plans).
+export function startingPoint(form: {longest: string; rides: string; minutes: string}): StartingPoint | null {
+ const whole = (text: string, low: number, high: number) => {
+  const value = Number(text);
+  return text.trim() !== '' && Number.isInteger(value) && value >= low && value <= high ? value : null;
+ };
+ const longest = whole(form.longest, 30, 600), rides = whole(form.rides, 1, 7), minutes = whole(form.minutes, 30, 300);
+ return longest === null || rides === null || minutes === null ? null
+  : {longest_minutes: longest, rides_per_week: rides, ride_minutes: minutes};
 }
