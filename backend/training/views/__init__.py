@@ -37,6 +37,7 @@ from training.services.challenges import athlete_zone
 from training.services.performance import power_profile
 from training.services.trends import cycling_rides
 from training.services import device_removal
+from training.services.ride_comparison import ride_comparison
 from training.services.ride_highlights import ride_highlights
 from training.services.ride_timeline import build_timeline
 from training.services.ride_zones import power_zone_limits
@@ -102,6 +103,7 @@ class ActivityViewSet(OwnedViewSet):
         details = self.get_serializer(ride).data
         if ride.athlete.has_health_consent and ride.sport_type in RIDE_SPORTS | {'EBikeRide'}:
             details['highlights'] = ride_highlights(ride)
+            details['comparison'] = ride_comparison(ride)
         return Response(details)
 
     @action(detail=True, methods=['post'], url_path='timeline')
@@ -308,10 +310,6 @@ class WorkoutViewSet(OwnedViewSet):
         garmin_sync, wahoo_sync = outcome
         return Response({'garmin_sync': garmin_sync, 'wahoo_sync': wahoo_sync})
 
-
-class DailyStateViewSet(OwnedViewSet):
-    queryset=DailyState.objects.all().order_by('-date')
-    serializer_class=DailyStateSerializer
 
 @api_view(['GET'])
 def dashboard(request):
