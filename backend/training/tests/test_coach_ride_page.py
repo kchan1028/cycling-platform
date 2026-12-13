@@ -40,6 +40,18 @@ class CoachRidePageTests(TestCase):
         self.assertEqual(response.json()['name'], 'Tempo')
         self.assertEqual([n['body'] for n in response.json()['coach_feedback']], ['Steady'])
 
+    def test_the_coach_sees_the_same_highlights_as_the_athlete(self):
+        best = lambda watts: {'power': {'5': {'value': watts, 'offset_seconds': 0}}}
+        self.ride.best_efforts = best(500); self.ride.save()
+        earlier = self.make_ride(self.ath, strava_id=510, best_efforts=best(450))
+        earlier.started_at = self.ride.started_at.replace(month=11); earlier.save()
+        # The coach's own rides are never the comparison.
+        self.make_ride(self.coach, strava_id=511, best_efforts=best(999)).save()
+        highlights = self.client.get(self.url()).json()['highlights']
+        rider = Client(); rider.force_login(self.ath.user)
+        self.assertEqual(highlights, rider.get(f'/api/activities/{self.ride.id}/').json()['highlights'])
+        self.assertEqual([(h['metric'], h['seconds'], h['previous_value']) for h in highlights], [('power', 5, 450)])
+
     def test_only_an_active_coach_sees_that_athletes_cycling_rides(self):
         self.assertEqual(self.client.get(self.url(athlete=self.pending, ride=self.make_ride(self.pending, strava_id=502))).status_code, 404)
         self.assertEqual(self.client.get(self.url(ride=self.make_ride(self.pending, strava_id=503))).status_code, 404)
@@ -65,6 +77,15 @@ class CoachRidePageTests(TestCase):
         self.assertEqual(response.status_code, 200, response.content)
         self.assertEqual(response.json()['series']['power'][0]['average'], 200)
         streams.assert_called_once()
+
+    @patch('training.services.interval_analysis.get_activity_streams')
+    def test_the_coach_timeline_leaves_out_the_gps_route(self, streams):
+        streams.return_value = {'time': {'data': [0, 1, 2]}, 'watts': {'data': [200, 210, 220]},
+                                'latlng': {'data': [[37.87, -122.27], [37.871, -122.271], [37.872, -122.272]]}}
+        response = self.client.post(self.url(timeline=True))
+        self.assertEqual(response.status_code, 200, response.content)
+        self.assertNotIn('route', response.json())
+        self.assertEqual(response.json()['series']['power'][0]['average'], 200)
 
     def test_a_ride_without_strava_has_no_coach_timeline(self):
         fit_ride = self.make_ride(self.ath, strava_id=None, source='fit')

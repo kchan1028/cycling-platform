@@ -13,7 +13,8 @@ from training.services.coaching.planner import FOCUS
 from training.services.race_calendar import goal_race
 from training.models import Athlete, Workout
 from training.services.coaching.persist import (
-    AdjustError, adjust, generate, manual_workouts, profile_ftp, session_json, week_payload, week_preferences, week_start_for,
+    AdjustError, adjust, athlete_state, generate, manual_workouts, profile_ftp, session_json, week_payload,
+    week_preferences, week_start_for,
 )
 
 
@@ -64,7 +65,31 @@ def clean_preferences(data):
     if long_day is not None and long_day in prefs['rest_days']:
         raise ValueError('The long-ride day cannot be a day you can\'t ride.')
     prefs['long_day'] = long_day
+    if 'starting_point' in data:
+        prefs['starting_point'] = _starting_point(data['starting_point'])
     return prefs
+
+
+# The beginner questions: (key, lowest, highest).
+# Ride lengths start at 30 minutes, the shortest ride the planner plans (budget.MIN_SESSION_MINUTES).
+STARTING_POINT = (('longest_minutes', 30, 600), ('rides_per_week', 1, 7), ('ride_minutes', 30, 300))
+
+
+def _starting_point(value):
+    """None, or where the rider starts with no recent rides to go on: the
+    longest ride they could do now and how long most rides can be (minutes),
+    and the rides a week they plan."""
+    if value is None:
+        return None
+    if not isinstance(value, dict):
+        raise ValueError('starting_point must be an object.')
+    start = {}
+    for key, low, high in STARTING_POINT:
+        number = value.get(key)
+        if isinstance(number, bool) or not isinstance(number, int) or not low <= number <= high:
+            raise ValueError(f'starting_point.{key} must be a whole number from {low} to {high}.')
+        start[key] = number
+    return start
 
 
 def _race_date(value):
@@ -89,6 +114,11 @@ def _ftp(value):
     return value
 
 
+def needs_starting_point(athlete, start):
+    """No cycling in the 8 weeks before this week: the plan needs the rider's starting point."""
+    return not athlete_state(athlete, start).facts['avg8_hours']
+
+
 def _response(athlete, start):
     week = athlete.training_weeks.filter(week_start=start).first()
     # Without a generated week, the rider's own workouts still show (the week
@@ -101,6 +131,8 @@ def _response(athlete, start):
                      'has_activities': athlete.activities.exists(), 'preferences': week_preferences(athlete, week),
                      'race_date': athlete.a_race_date.isoformat() if athlete.a_race_date else None,
                      'ftp': athlete.plan_ftp, 'profile_ftp': profile_ftp(athlete),
+                     # No riding in the 8 weeks before this week: the form asks where the rider is starting from.
+                     'needs_starting_point': needs_starting_point(athlete, start),
                      'strava_ftp': (athlete.training_zones or {}).get('ftp'),
                      # A calendar A race replaces the Profile date as the season's goal.
                      # plan_date: the date the plan counts back from (the week start while a stage race is under way).
@@ -141,12 +173,16 @@ def generate_training_week(request):
             ftp = _ftp(request.data['ftp'])
         except ValueError as exc:
             return Response({'detail': str(exc)}, status=400)
-    if not athlete.activities.exists():
-        return Response({'detail': 'No activities yet. Import your Strava rides first.'}, status=400)
     # The race date, FTP and the week they shape are saved together or not at all,
     # from the profile as it is now (locked, so a concurrent edit can't slip in).
     with transaction.atomic():
         athlete = Athlete.objects.select_for_update().get(pk=athlete.pk)
+        # With no cycling in the last 8 weeks, the week is built from the rider's
+        # starting point (sent now, or saved on the profile), so one is needed.
+        starting = prefs['starting_point'] if prefs and 'starting_point' in prefs else athlete.plan_preferences.get('starting_point')
+        if needs_starting_point(athlete, start) and not starting:
+            return Response({'detail': 'No recent rides to plan from. Import your Strava rides, or tell us how you ride now.'},
+                            status=400)
         if asked_race and race_date != athlete.a_race_date:
             # The same target race as the profile's, so the season blocks follow it.
             athlete.a_race_date = race_date
