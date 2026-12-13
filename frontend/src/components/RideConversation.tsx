@@ -63,7 +63,7 @@ export default function RideConversation({rideId, notes, coachView, replyCoachId
        ...(note.from_rider ? {borderLeftColor:'#8ecbff'} : {})}}>
        {note.body}
        <footer>
-        {note.author_name ?? note.coach_name}, {when(note.created_at)}
+        <span>{note.author_name ?? note.coach_name}</span>, <time dateTime={note.created_at}>{when(note.created_at)}</time>
         {!coachView && note.from_rider && (
          <> · <button type="button" className="outline" disabled={busy} onClick={() => remove(note)}>Delete</button></>
         )}
