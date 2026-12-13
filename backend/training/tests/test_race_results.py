@@ -1,12 +1,14 @@
 """A rider records a race's result and sees the power they produced in it
 against their usual best; their coach reads it."""
 from datetime import datetime, time, timedelta, timezone as utc
+from unittest.mock import patch
 
 from django.contrib.auth import get_user_model
 from django.test import TestCase
 from django.utils import timezone
 
 from training.models import Activity, Athlete, CoachAthlete, Event
+from training.serializers.events import apply_event_input
 from training.services.challenges import athlete_today
 
 
@@ -49,6 +51,14 @@ class RaceResultTests(TestCase):
         self.assertEqual(ride['efforts'], [{'seconds': 5, 'watts': 1100, 'usual_best': 1000, 'percent': 110},
                                            {'seconds': 60, 'watts': 450, 'usual_best': 500, 'percent': 90}])
         self.assertEqual(self.client.get(self.url()).json()['result']['position'], 4)
+        # A result saved while a calendar edit is in flight is not written back over.
+        def result_saved_meanwhile(event, validated, **options):
+            Event.objects.filter(pk=event.pk).update(result_position=7)
+            return apply_event_input(event, validated, **options)
+        with patch('training.views.events.apply_event_input', side_effect=result_saved_meanwhile):
+            self.assertEqual(self.client.patch(f'/api/events/{self.race.id}/', {'title': 'Club crit (final)'},
+                                               content_type='application/json').status_code, 200)
+        self.assertEqual(Event.objects.values_list('title', 'result_position').get(pk=self.race.pk), ('Club crit (final)', 7))
         self.assertEqual(self.put().json()['result'], {'position': None, 'field_size': None, 'note': ''})   # cleared
 
     def test_bad_results_and_future_races_are_refused(self):
