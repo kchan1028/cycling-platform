@@ -41,9 +41,9 @@ class RideComparisonTests(TestCase):
     def test_needs_five_earlier_rides_with_the_value(self):
         for day in range(1, 5):
             self.ride(day, 50)
-        self.ride(5, None)
+        self.ride(5, None, minutes=0)  # No effort, and no moving time to rank either.
         result = ride_comparison(self.ride(0, 80))
-        self.assertEqual([item['metric'] for item in result['metrics']], ['duration'])  # Only 4 rides have an effort.
+        self.assertIsNone(result)  # 4 rides with an effort and 4 with a moving time.
         self.assertIsNone(ride_comparison(self.ride(-10, 80, sport_type='VirtualRide')))  # No earlier indoor rides.
 
     def test_indoor_ride_compares_with_indoor_rides_only(self):

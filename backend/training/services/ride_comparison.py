@@ -19,6 +19,11 @@ METRICS = (
 )
 
 
+def _measured(metric, value):
+    # A ride saved with no moving time (a stopped recording) has no length to rank.
+    return value is not None and (metric != 'duration' or value > 0)
+
+
 def _is_indoor(ride):
     return ride.sport_type == 'VirtualRide' or ride.is_indoor is True
 
@@ -36,9 +41,9 @@ def ride_comparison(ride):
     metrics = []
     for index, (metric, field) in enumerate(METRICS):
         value = getattr(ride, field)
-        if value is None or (metric == 'duration' and value <= 0):
+        if not _measured(metric, value):
             continue
-        values = [row[index] for row in rows if row[index] is not None]
+        values = [row[index] for row in rows if _measured(metric, row[index])]
         if len(values) < MIN_RIDES:
             continue
         below = sum(1 for other in values if other < value)
