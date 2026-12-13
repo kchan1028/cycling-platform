@@ -21,6 +21,7 @@ export interface Athlete {
  a_race_date?: string | null;
  home_location?: string;
  timezone?: string;          // IANA zone; '' means not set (treated as UTC)
+ guides_read?: string[];     // Guides opened on Learn, kept on the account
  // Coach views only: the name, plus the invite date (and #id if needed) when two athletes share a name.
  label?: string;
  performance_data_confirmed?: boolean;

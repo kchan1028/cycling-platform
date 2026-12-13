@@ -2,7 +2,7 @@ from django.urls import include, path
 from rest_framework.routers import DefaultRouter
 
 from training.auth import session
-from training.views import account, check_ins
+from training.views import account, check_ins, guides
 from training.views import (
     ActivityViewSet,
     AthleteViewSet,
@@ -78,6 +78,7 @@ urlpatterns=[
     path('account/export/', account.export_data),
     path('account/delete/', account.delete_account),
     path('account/health-consent/', account.health_consent),
+    path('guides/read/', guides.mark_read),
     path('check-ins/', check_ins.check_ins),
     path('check-ins/<str:day>/', check_ins.check_in_detail),
     path('account/timezone/default/', account.default_timezone),

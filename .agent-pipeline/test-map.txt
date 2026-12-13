@@ -55,6 +55,7 @@ frontend/src/api/deviceExport.ts=tests/calendar-rides.spec.ts
 frontend/src/api/deviceExport.ts=tests/device-send-status.spec.ts
 frontend/src/api/deviceExport.ts=tests/in-app-guides.spec.ts
 frontend/src/api/events.ts=tests/ranked-races.spec.ts
+frontend/src/api/guides.ts=tests/in-app-guides.spec.ts
 frontend/src/api/index.ts=tests/bulk-assign-plan.spec.ts
 frontend/src/api/index.ts=tests/calendar-rides.spec.ts
 frontend/src/api/rideAnalysis.ts=tests/calendar-rides.spec.ts
