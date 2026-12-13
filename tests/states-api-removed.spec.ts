@@ -177,7 +177,6 @@ test('a rider cannot read or write daily readiness, and the dashboard works it o
 
  const rider = await register('Ada');
  expect((await call(rider.ctx, 'GET', '/api/states/')).status).toBe(404);
- expect((await call(rider.ctx, 'GET', '/api/states/1/')).status).toBe(404);
  const posted = await call(rider.ctx, 'POST', '/api/states/', forged(FORGED_DAY));
  expect(posted.status, posted.text).toBe(404);
  expect(storedStates(rider.email)).toEqual([]);
@@ -190,6 +189,8 @@ test('a rider cannot read or write daily readiness, and the dashboard works it o
  expect(stored).toHaveLength(1);
  expect(stored[0].date).toBe(dashboard.body.state.date);
  expect(stored[0].readiness).toBe(dashboard.body.state.readiness);
+ // The row exists now, so a 404 here means the detail route is gone, not that the row is missing.
+ expect((await call(rider.ctx, 'GET', `/api/states/${stored[0].id}/`)).status).toBe(404);
 
  const overwrite = await call(rider.ctx, 'POST', '/api/states/', forged(dashboard.body.state.date));
  expect(overwrite.status, overwrite.text).toBe(404);
