@@ -75,3 +75,30 @@ class CampBlockTests(TestCase):
             self.assertFalse({target['type'] for target in targets} & {'hr_bpm', 'power_ftp'})   # no device target
         self.assertFalse([s for s in others if 'camp' in s.guidance])
         self.assertTrue(any(line.startswith('Heat camp') for line in plan.coach_notes['watch']))
+
+    def test_moving_a_ride_onto_or_off_a_camp_day_rebuilds_its_targets(self):
+        from training.models import TrainingWeek, Workout
+        from training.services.coaching import persist
+        zones = [[0, 132], [133, 164], [165, 181], [182, 197], [198, None]]
+        week = TrainingWeek.objects.create(athlete=self.athlete, week_start=WEEK, objective='base', generator_version='test',
+                                           analysis={'targets': {'mode': 'hr', 'hr_zones': zones}})
+        workout = Workout.objects.create(athlete=self.athlete, training_week=week, scheduled_date=WEEK, name='Endurance',
+                                         workout_type='Endurance', duration_minutes=60,
+                                         plan={'session_type': 'endurance', 'params': {'duration_min': 60},
+                                               'guidance': {'primary': 'Heart rate', 'hr': '133–150 bpm'}})
+        self.camp(3, 5, kind='heat_camp')
+
+        moved = persist.adjust(workout, 'move', (WEEK + timedelta(days=3)).isoformat(), sync=False)
+        self.assertIn('Heat camp', moved.plan['guidance']['camp'])
+        self.assertNotIn('hr', moved.plan['guidance'])
+        self.assertFalse({step['target']['type'] for step in _steps(moved.structure['steps'])} & {'hr_bpm', 'power_ftp'})
+        self.assertFalse(moved.plan['edited'])
+
+        back = persist.adjust(moved, 'move', WEEK.isoformat(), sync=False)
+        self.assertNotIn('camp', back.plan['guidance'])
+        self.assertIn('hr_bpm', {step['target']['type'] for step in _steps(back.structure['steps'])})
+
+    def test_heart_rate_notes_speak_only_to_rides_outside_the_camp(self):
+        everywhere = plan_with({d: {'kind': 'altitude', 'day': d + 5} for d in range(7)})
+        self.assertFalse([line for line in everywhere.coach_notes['watch'] + everywhere.coach_notes['change_triggers']
+                          if 'bpm' in line])

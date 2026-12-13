@@ -419,13 +419,19 @@ def coach_notes(plan_sessions, state, objective, label, ctx):
     hard = [s for s in rides if s.hard]
     strength = [s for s in plan_sessions if s.session_type == 'strength']
     rest = [s for s in plan_sessions if s.session_type == 'rest']
-    easy_hr = lib.hr_range('endurance', ctx.get('hr_zones'))
-    long_hr = lib.hr_range('long', ctx.get('hr_zones'))
+    # Camp rides are ridden by feel, so heart-rate limits only speak to the rides outside camp.
+    camp_days = set(f.get('camp_days') or {})
+    off_camp = [s for s in rides if (s.day - state.as_of).days not in camp_days]
+    easy_hr = lib.hr_range('endurance', ctx.get('hr_zones')) if off_camp else None
+    long_ride = max(rides, key=lambda s: s.duration_minutes, default=None)
+    long_on_camp = long_ride is not None and (long_ride.day - state.as_of).days in camp_days
+    long_hr = lib.hr_range('long', ctx.get('hr_zones')) if any(s.hard for s in off_camp) else None
     hardest = [f'{DAY[s.day.weekday()]}: {s.title} ({fmt_hours(s.duration_minutes / 60)})' for s in hard]
     hardest += [f'{DAY[s.day.weekday()]}: {s.title}' for s in strength[:1]]
     watch = []
     if easy_hr:
-        watch.append(f'Heart rate on the endurance rides: the target is {easy_hr[0]}–{easy_hr[1]} bpm at an easy, conversational effort.')
+        watch.append(f'Heart rate on the endurance rides{" outside the camp" if camp_days else ""}: the target is '
+                     f'{easy_hr[0]}–{easy_hr[1]} bpm at an easy, conversational effort.')
     if any(o.label == 'Heart rate vs power' for o in state.observations):
         watch.append('Whether heart rate for a given power settles over the week (see the heart rate vs power observation).')
     if state.ftp_status != 'current':
@@ -435,7 +441,7 @@ def coach_notes(plan_sessions, state, objective, label, ctx):
     for kind in sorted({camp['kind'] for camp in (f.get('camp_days') or {}).values()}):
         watch.append(CAMP_NOTE[kind] + ' Ease off if an easy ride feels hard.')
     triggers = []
-    if easy_hr:
+    if easy_hr and not long_on_camp:
         triggers.append(f'If heart rate stays above {easy_hr[1]} bpm at an easy effort on the endurance rides, cut the long ride to '
                         '90 min and keep it easy.')
     triggers.append("If you miss a weekday ride, let it go — don't add it to the weekend.")
