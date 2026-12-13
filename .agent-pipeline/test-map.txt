@@ -23,6 +23,7 @@ backend/training/services/strava.py=tests/calendar-rides.spec.ts
 backend/training/services/strava.py=tests/strava-elevation.spec.ts
 backend/training/services/wahoo.py=tests/calendar-rides.spec.ts
 backend/training/urls.py=tests/coach-plan-assignment.spec.ts
+backend/training/views/__init__.py=tests/activity-api-read-only.spec.ts
 backend/training/views/__init__.py=tests/coach-plan-assignment.spec.ts
 backend/training/views/coach.py=tests/check-in-flags.spec.ts
 backend/training/views/coach.py=tests/coach-plan-assignment.spec.ts
