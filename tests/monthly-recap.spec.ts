@@ -247,7 +247,10 @@ test('a future month still offers a way back after trying again @smoke', async (
   route.fulfill({status: 400, contentType: 'application/json', body: JSON.stringify({detail: 'That month is still ahead.'})}));
  await page.goto(baseURL + '/performance/recap?month=2027-01');
  await expect(page.getByRole('alert')).toHaveText('That month is still ahead.');
+ // The retry must really ask again, so wait for its response before checking the page.
+ const retried = page.waitForResponse(/\/api\/performance\/monthly-recap\/\?month=2027-01$/);
  await page.getByRole('button', {name: 'Try again'}).click();
+ await retried;
  await expect(page.getByRole('alert')).toHaveText('That month is still ahead.');
  await expect(page.getByRole('link', {name: 'Go to this month'})).toHaveAttribute('href', '/performance/recap');
 });
