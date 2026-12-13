@@ -175,6 +175,8 @@ function labelKey(text: string): string {
  return folded.normalize('NFKC');
 }
 
+let clearRateLimits = () => {};
+
 test.beforeAll(async () => {
  test.setTimeout(180_000);
  const port = await freePort();
@@ -193,6 +195,7 @@ test.beforeAll(async () => {
  };
  runManage(python, ['migrate', '--verbosity', '0'], env);
  runManage(python, ['createcachetable'], env);
+ clearRateLimits = () => runManage(python, ['shell', '-c', 'from django.core.cache import cache; cache.clear()'], env);
  let log = '';
  const child = spawn(python, ['manage.py', 'runserver', `127.0.0.1:${port}`, '--noreload'], {
   cwd: backendDir, env, stdio: ['ignore', 'pipe', 'pipe'],
@@ -223,6 +226,8 @@ test.afterAll(() => {
 
 test.afterEach(async () => {
  await Promise.all(contexts.splice(0).map(ctx => ctx.dispose()));
+ // Sign-ups are limited per IP in the cache; every test here registers several riders.
+ clearRateLimits();
 });
 
 test('previews a plan for several athletes and publishes exactly that plan @smoke', async () => {
