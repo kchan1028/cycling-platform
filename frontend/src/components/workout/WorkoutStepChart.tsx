@@ -82,7 +82,7 @@ function StepRow({step, ftp}: {step: CanonicalStep; ftp?: number | null}) {
   <li style={{color:'#c7cedb'}}>
    <div style={{display:'flex', gap:'8px', alignItems:'baseline', flexWrap:'wrap'}}>
     <span style={{width:'8px', height:'8px', borderRadius:'2px', background:KIND_COLOR[step.kind], flexShrink:0}}/>
-    <strong style={{color:'#f5f7fb', minWidth:'64px'}}>{step.label || KIND_LABEL[step.kind]}</strong>
+    <strong style={{color:'#f5f7fb', minWidth:'64px'}}>{step.label ? `${KIND_LABEL[step.kind]} · ${step.label}` : KIND_LABEL[step.kind]}</strong>
     <span>{formatDuration(step)}</span>
     <span style={{color:'#8ecbff'}}>{formatTarget(step.target, step.ramp, ftp)}</span>
     {step.cadence && <span>{formatCadence(step)}</span>}

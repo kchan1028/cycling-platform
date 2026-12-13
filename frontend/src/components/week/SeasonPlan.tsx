@@ -51,7 +51,7 @@ export default function SeasonPlan({athleteId}: {athleteId?: number}) {
          <td>{week.block?.label ?? '—'}</td>
          <td>
           {week.target_minutes === null ? '—' : `${week.target_estimated ? '~' : ''}${formatMinutes(week.target_minutes)}`}
-          {week.coach_target && (athleteId ? ' (coach)' : week.coach_target === week.target_minutes
+          {week.coach_target && (week.coach_target === week.target_minutes
            ? ' (coach)' : ` · coach ${formatMinutes(week.coach_target)}`)}
           {athleteId && <TargetInput week={week.week_start} minutes={week.coach_target} onSave={hours => saveTarget(week.week_start, hours)}/>}
          </td>
