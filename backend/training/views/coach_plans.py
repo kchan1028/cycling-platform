@@ -7,6 +7,7 @@ from datetime import date, timedelta
 
 from django.db import transaction
 from django.db.models import Q
+from django.utils import timezone
 from rest_framework.decorators import api_view
 from rest_framework.response import Response
 
@@ -203,8 +204,13 @@ def apply_plan_assignment(request):
     # queued and retry it each time the athlete's dashboard checks the device.
     for athlete in Athlete.objects.filter(pk__in=garmin_athletes):
         garmin_service.flush_removals(athlete)
+    # One time budget for the whole publish, so many athletes can't hold the response;
+    # whatever is left is retried on each athlete's next status check.
+    deadline = timezone.now() + timedelta(seconds=wahoo_service.DRAIN_BUDGET_SECONDS)
     for athlete in Athlete.objects.filter(pk__in={queued.athlete_id for queued in wahoo_queued}):
-        wahoo_service.flush_removals(athlete)
+        if timezone.now() >= deadline:
+            break
+        wahoo_service.flush_removals(athlete, deadline=deadline)
     wahoo_failed = PendingWahooDeletion.objects.filter(pk__in=[queued.pk for queued in wahoo_queued]).count()
     return Response({'plan': {'key': group.key, 'name': group.name}, 'start': start.isoformat(), 'end': end.isoformat(),
                      'athletes': [results[a.id] for a in athletes],

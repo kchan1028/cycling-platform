@@ -493,14 +493,15 @@ def _drain(athlete, token, deadline, only=None):
     return ok
 
 
-def flush_removals(athlete, only=None, disconnect_if_refused=False):
+def flush_removals(athlete, only=None, disconnect_if_refused=False, deadline=None):
     """Works through the removal queue. Returns 'unchanged' (nothing queued or
     Wahoo not connected), 'removed', 'failed' (some stay queued for the next
     try) or 'disconnected'. Wahoo is disconnected on a rejected grant only when
     disconnect_if_refused (an action the rider took); background retries leave
-    the connection, and the rider's imported Wahoo rides, alone."""
+    the connection, and the rider's imported Wahoo rides, alone. A caller
+    draining several athletes passes one shared deadline."""
     from ..models import Athlete
-    deadline = timezone.now() + timedelta(seconds=DRAIN_BUDGET_SECONDS)
+    deadline = deadline or timezone.now() + timedelta(seconds=DRAIN_BUDGET_SECONDS)
     # Under the athlete lock throughout, so a reconnect can't land between a
     # rejected call and the disconnect that follows it.
     with transaction.atomic():
