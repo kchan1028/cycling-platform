@@ -21,11 +21,14 @@ export function powerCurveFinding(seconds: number, latest?: BestEffort, previous
 /** Where most of the recorded time went: power zones first, else heart rate. */
 export function zonesFinding(power: RideZoneSummary, heartRate: RideZoneSummary) {
  for (const [summary, sensor] of [[power, 'power'], [heartRate, 'heart rate']] as const) {
-  const top = [...summary.zones].sort((a, b) => b.seconds - a.seconds)[0];
+  // Time outside the configured zones competes too, so a small zone is never called the largest share.
+  const candidates = [...summary.zones.map(zone => ({where: `in ${zone.zone}`, name: zone.zone, seconds: zone.seconds})),
+   {where: 'outside your zones', name: 'Time outside your zones', seconds: summary.outside_seconds}];
+  const top = candidates.sort((a, b) => b.seconds - a.seconds)[0];
   if (summary.recorded_seconds && top?.seconds) {
    const share = top.seconds / summary.recorded_seconds;
    const of = `${percent.format(share)} of ${sensor} time`;
-   return share >= 0.5 ? `Most of this ride was in ${top.zone} (${of})` : `${top.zone} took the largest share of this ride (${of})`;
+   return share >= 0.5 ? `Most of this ride was ${top.where} (${of})` : `${top.name} took the largest share of this ride (${of})`;
   }
  }
  return 'No zone time to show for this ride';
@@ -69,7 +72,8 @@ export function loadFinding(days: {fitness: number}[], todayIndex: number, proje
 }
 
 export function wPrimeFinding(balance: {minimum_kj: number; capacity_kj: number}) {
- const used = Math.max(0, oneDecimal(balance.capacity_kj - balance.minimum_kj));
- return used ? `Used ${used} of ${balance.capacity_kj} kJ above critical power, down to ${balance.minimum_kj} kJ`
+ // Decided on the unrounded drop, so a small dip is never reported as "all kept".
+ const used = balance.capacity_kj - balance.minimum_kj;
+ return used > 0 ? `Used ${number.format(used)} of ${balance.capacity_kj} kJ above critical power, down to ${balance.minimum_kj} kJ`
   : `Stayed below critical power: all ${balance.capacity_kj} kJ kept`;
 }
