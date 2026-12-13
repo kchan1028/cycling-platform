@@ -113,13 +113,15 @@ function FtpProposal({athleteId, proposal, onDone}: {
  const [error, setError] = useState('');
  const decide = async (approve: boolean) => {
   setBusy(true); setError('');
-  try { await decideFtpProposal(athleteId, approve, proposal.watts); onDone(); }
+  try { await decideFtpProposal(athleteId, approve, proposal.id); onDone(); }
   catch (err) { setError(err.message); setBusy(false); }
  };
  return (
   <div style={{padding:'8px 10px', margin:'8px 0', background:'#14202e', border:'1px solid #24415e', borderRadius:'10px', fontSize:'13px', color:'#c7cedb'}}>
-   <p style={{margin:'0 0 6px'}}>FTP test on {shortDate(proposal.date)} ({proposal.ride}): best 20 minutes {proposal.twenty_minute} W,
-    so FTP about <strong>{proposal.watts} W</strong>{proposal.current_ftp ? ` (now ${proposal.current_ftp} W)` : ''}.</p>
+   <p style={{margin:'0 0 6px'}}>{proposal.source === 'test' && proposal.date
+     ? <>FTP test on {shortDate(proposal.date)} ({proposal.ride}): best 20 minutes {proposal.twenty_minute} W, so FTP about </>
+     : <>The athlete entered a new FTP of </>}
+    <strong>{proposal.watts} W</strong>{proposal.current_ftp ? ` (now ${proposal.current_ftp} W)` : ''}.</p>
    <div style={{display:'flex', gap:'8px', flexWrap:'wrap'}}>
     <button type="button" disabled={busy} onClick={() => decide(true)}>Approve {proposal.watts} W</button>
     <button type="button" className="outline" disabled={busy} onClick={() => decide(false)}>Decline</button>

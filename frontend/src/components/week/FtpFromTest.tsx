@@ -19,7 +19,8 @@ export default function FtpFromTest({data, disabled, onBusy, onSaved}: {
  const proposal = data.ftp_proposal;
  if (proposal && (!test || proposal.watts === test.watts)) {
   return <p className="wk-box" role="status" style={{marginTop: 16}}>
-   You sent {proposal.watts} W from your FTP test on {shortDate(proposal.date)} to your coach. It becomes your FTP once they approve it.
+   You sent {proposal.watts} W{proposal.source === 'test' && proposal.date ? ` from your FTP test on ${shortDate(proposal.date)}` : ''} to
+   your coach. It becomes your FTP once they approve it.
   </p>;
  }
  if (!test) return null;

@@ -30,6 +30,12 @@ class AthleteSerializer(serializers.ModelSerializer):
         return value
 
     ftp = serializers.IntegerField(min_value=1, max_value=2000, required=False)
+
+    def validate_ftp(self, value):
+        # While the athlete has a coach, FTP changes go to the coach from This Week.
+        if self.instance and value != self.instance.ftp and self.instance.coaches.filter(status='active').exists():
+            raise serializers.ValidationError('Your coach approves FTP changes: send the new FTP from This Week.')
+        return value
     weight_kg = serializers.FloatField(min_value=1, max_value=500, required=False)
     weekly_hours = serializers.FloatField(min_value=0, max_value=168, required=False)
 
