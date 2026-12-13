@@ -20,6 +20,7 @@ HRV_DROP = 0.15               # fraction below usual
 SHORT_SLEEP_HOURS = 6
 HIGH_SORENESS = 4
 ILLNESS_DAYS = 2              # a sick or injured check-in this recent is flagged
+RETURN_DAYS = 14              # a graded return follows a spell that ended this recently
 
 
 def _values(rows, field):
@@ -67,3 +68,22 @@ def check_in_flags(athlete, today):
     if _sustained(recent, 'soreness', lambda value: value >= HIGH_SORENESS):
         flags.append({'kind': 'soreness', 'message': f"Soreness {HIGH_SORENESS} or higher on the last {SUSTAINED} readings."})
     return flags
+
+
+def illness(athlete, today):
+    """An open pause or its 14-day return, as known on the given date."""
+    check_ins = athlete.check_ins.filter(date__lte=today)
+    latest = check_ins.exclude(status='well').order_by('-date').values_list('date', 'status').first()
+    if latest is None:
+        return None
+    last, status = latest
+    ended = check_ins.filter(date__gt=last, status='well').order_by('date').values_list('date', flat=True).first()
+    if ended and ended <= today - timedelta(days=RETURN_DAYS):
+        return None
+    before = check_ins.filter(date__lt=last, status='well').order_by('-date').values_list('date', flat=True).first()
+    spell = check_ins.filter(date__lte=last).exclude(status='well')
+    if before:
+        spell = spell.filter(date__gt=before)
+    first = spell.order_by('date').values_list('date', flat=True).first()
+    return {'status': status, 'first': first, 'last': last, 'ended': ended, 'days': (last - first).days + 1,
+            'current': ended is None}
