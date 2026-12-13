@@ -25,8 +25,9 @@ export default function SeasonPlan({athleteId}: {athleteId?: number}) {
  const saving = useRef<Promise<unknown>>(Promise.resolve());
  const saveTarget = (weekStart: string, hours: number | null) => {
   if (!athleteId) return;
-  const request = setCoachWeekTarget(athleteId, weekStart, hours);
-  saving.current = Promise.all([saving.current, request.catch(() => undefined)]);
+  // Saves go one after another, in the order the coach made them.
+  const request = saving.current.then(() => setCoachWeekTarget(athleteId, weekStart, hours));
+  saving.current = request.catch(() => undefined);
   show(request, 'Could not save the target.');
  };
  const load = (event: React.SyntheticEvent<HTMLDetailsElement>) => {
@@ -51,7 +52,8 @@ export default function SeasonPlan({athleteId}: {athleteId?: number}) {
          <td title={week.coach_target ? 'Set by the coach' : week.target_estimated
           ? 'Estimated from riding now; set when the week is generated' : 'From the generated week'}>
           {week.target_minutes === null ? '—' : `${week.target_estimated ? '~' : ''}${formatMinutes(week.target_minutes)}`}
-          {week.coach_target && !athleteId ? ' (coach)' : ''}
+          {week.coach_target && !athleteId && (week.coach_target === week.target_minutes
+           ? ' (coach)' : ` · coach ${formatMinutes(week.coach_target)}`)}
           {athleteId && <TargetInput week={week.week_start} minutes={week.coach_target} onSave={hours => saveTarget(week.week_start, hours)}/>}
          </td>
          <td>{week.planned_minutes ? formatMinutes(week.planned_minutes) : '—'}</td>
