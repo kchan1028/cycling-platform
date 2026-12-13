@@ -56,6 +56,24 @@ class RideHighlightTests(TestCase):
         self.athlete.save(update_fields=['health_data_consent_at'])
         self.assertNotIn('highlights', self.client.get(f'/api/activities/{self.ride.pk}/').json())
 
+    def test_unanalysed_older_rides_make_an_all_time_best_a_best_since_the_first_analysed_ride(self):
+        self.activity(30, {'power': {'5': effort(450)}})
+        self.activity(400, avg_power=210)                          # power, never analysed
+        self.activity(500, avg_power=None)                         # no power: nothing to analyse
+        self.activity(600, avg_power=230, power_bests={'5s': 480})  # older import with saved bests
+        self.activity(2, avg_power=190, sport_type='Run')          # not a ride
+        response = self.client.get(f'/api/activities/{self.ride.pk}/')
+        top = response.json()['highlights'][0]
+        self.assertEqual((top['metric'], top['seconds'], top['kind'], top['scope']), ('power', 5, 'best', 'all_time'))
+        self.assertEqual(top['unanalysed_rides'], 1)
+        self.assertEqual(top['since'], (START - timedelta(days=600)).isoformat())
+
+        # Once every earlier ride with power is analysed, the best is all-time again.
+        Activity.objects.filter(athlete=self.athlete, avg_power=210).update(best_efforts={'power': {'5': effort(300)}})
+        top = self.client.get(f'/api/activities/{self.ride.pk}/').json()['highlights'][0]
+        self.assertEqual(top['unanalysed_rides'], 0)
+        self.assertNotIn('since', top)
+
     def test_missing_timeline_offset_does_not_point_at_a_different_effort(self):
         self.activity(2, {'power': {'5': effort(450)}})
         self.ride.power_bests = {'5s': 520}

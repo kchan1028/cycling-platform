@@ -35,6 +35,12 @@ test('ride highlights lead with the best effort', () => {
  assert.equal(highlightsFinding([{...highlight, kind: 'near', scope: 'recent'}]), 'Close to your 90-day best: 1 h power, 251.5 W');
  assert.equal(highlightsFinding([{...highlight, kind: 'tied', scope: 'all_time', metric: 'cadence'}]), 'Matched your all-time best: 1 h cadence, 251.5 rpm');
  assert.equal(highlightsFinding([]), 'No efforts near your bests on this ride');
+ // While older rides with power aren't analysed, an all-time best is only a best since the first analysed ride.
+ const since = new Intl.DateTimeFormat(undefined, {month: 'short', day: 'numeric', year: 'numeric'}).format(new Date('2026-10-24T14:32:52Z'));
+ assert.equal(highlightsFinding([{...highlight, kind: 'best', scope: 'all_time', since: '2026-10-24T14:32:52+00:00', unanalysed_rides: 1400}]),
+  `New best since ${since}: 1 h power, 251.5 W`);
+ assert.equal(highlightsFinding([{...highlight, kind: 'near', scope: 'recent', since: '2026-10-24T14:32:52+00:00', unanalysed_rides: 1400}]),
+  'Close to your 90-day best: 1 h power, 251.5 W');
 });
 
 test('sensor trends compare the first period with the second', () => {

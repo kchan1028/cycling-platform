@@ -121,6 +121,9 @@ export interface RideHighlight {
  kind: 'best' | 'tied' | 'near';
  scope: 'all_time' | 'recent';
  start_seconds: number | null;
+ // Earlier rides with power not yet analysed; while any are, an all-time best is only a best since `since`.
+ unanalysed_rides?: number;
+ since?: string;
 }
 
 export interface RideComparisonMetric {

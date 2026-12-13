@@ -3321,6 +3321,30 @@ test('shows ride highlights above the timeline and counts recorded zones on mobi
  expect(await page.getByRole('main').evaluate(element => element.scrollWidth - element.clientWidth)).toBe(0);
 });
 
+test('calls a best "since" the first analysed ride while older rides with power are not analysed', async ({page}) => {
+ const since = '2026-10-24T14:32:52+00:00';
+ const highlights = [
+  {metric: 'power', seconds: 1, value: 782, previous_value: 338, kind: 'best', scope: 'all_time', start_seconds: null,
+   since, unanalysed_rides: 1447},
+  {metric: 'cadence', seconds: 5, value: 109.6, previous_value: 112.8, kind: 'near', scope: 'recent', start_seconds: null,
+   since, unanalysed_rides: 1447},
+ ];
+ const ride = {id: 997, source: 'strava', strava_id: 12, name: 'Tempo', started_at: FIXED_NOW.toISOString(),
+  duration_seconds: 3600, distance_km: 40, training_load: 90, highlights};
+ await stubApi(page, [ride], []);
+ await page.route('http://localhost:8000/api/activities/997/', route => route.fulfill({json: ride}));
+ await page.route('http://localhost:8000/api/activities/997/timeline/', route => route.fulfill({status: 404, json: {detail: 'No stream.'}}));
+ await page.goto(baseURL + '/activities/997');
+ const region = page.getByRole('region', {name: 'Ride highlights'});
+ const date = await page.evaluate(value => new Intl.DateTimeFormat(undefined, {month: 'short', day: 'numeric', year: 'numeric'})
+  .format(new Date(value)), since);
+ await expect(region.getByText(`New best since ${date}`, {exact: true})).toBeVisible();
+ await expect(region.getByRole('heading', {name: `New best since ${date}: 1 s power, 782 W`})).toBeVisible();
+ await expect(region.getByText('Near 90-day best', {exact: true})).toBeVisible();
+ await expect(region.getByText('all-time', {exact: false})).toHaveCount(0);
+ await expect(region.getByText("1,447 earlier rides with power haven't been analysed yet", {exact: false})).toBeVisible();
+});
+
 test('shows near and matched efforts, including ones past the first three @smoke', async ({page}) => {
  const highlights = [
   {metric: 'power', seconds: 5, value: 900, previous_value: 850, kind: 'best', scope: 'all_time', start_seconds: 10},
