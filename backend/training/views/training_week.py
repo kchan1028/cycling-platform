@@ -65,6 +65,10 @@ def clean_preferences(data):
     if long_day is not None and long_day in prefs['rest_days']:
         raise ValueError('The long-ride day cannot be a day you can\'t ride.')
     prefs['long_day'] = long_day
+    ftp_test = data.get('ftp_test', False)
+    if not isinstance(ftp_test, bool):
+        raise ValueError('ftp_test must be true or false.')
+    prefs['ftp_test'] = ftp_test
     if 'starting_point' in data:
         prefs['starting_point'] = _starting_point(data['starting_point'])
     return prefs

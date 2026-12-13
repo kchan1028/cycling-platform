@@ -313,7 +313,7 @@ export interface TrainingWeek {
 export type PlanFocus = 'auto' | 'easy' | 'maintain' | 'build';
 // A rider's riding when there are no recent rides to plan from.
 export interface StartingPoint {longest_minutes: number; rides_per_week: number; ride_minutes: number}
-export interface PlanPreferences {rest_days: number[]; ride_days: number[]; strength_per_week: number; focus?: PlanFocus; hours?: number | null; long_day?: number | null; starting_point?: StartingPoint | null}
+export interface PlanPreferences {rest_days: number[]; ride_days: number[]; strength_per_week: number; focus?: PlanFocus; hours?: number | null; long_day?: number | null; starting_point?: StartingPoint | null; ftp_test?: boolean}
 export interface WeekSuggestion {key: string; workout_id: number; action: string; value: string; title: string; change: string; reason: string}
 export interface TrainingWeekResponse {week_start: string; week: TrainingWeek | null; scheduled: PlanSession[]; suggestions: WeekSuggestion[]; has_activities: boolean; preferences: Partial<PlanPreferences>; race_date?: string | null; ftp?: number | null; strava_ftp?: number | null; profile_ftp?: number | null; needs_starting_point?: boolean;
  // The next A race on the calendar; when set, it replaces the Profile race date as the season goal.

@@ -31,6 +31,8 @@ export default function PlanInputs({data, busy, onSubmit, onCancel}: {
  const [longDay, setLongDay] = useState(previous.long_day != null ? String(previous.long_day) : '');
  const saved = previous.strength_per_week || 0;
  const [strength, setStrength] = useState(saved);
+ // One week only: a rebuild of this week keeps it, a new week starts without it.
+ const [ftpTest, setFtpTest] = useState(Boolean(previous.ftp_test));
  // Keep a saved count set elsewhere (up to 4) selectable rather than silently lowering it.
  const strengthOptions = saved > 2 ? [...STRENGTH, {value: saved, label: `${saved} sessions`}] : STRENGTH;
  const [raceDate, setRaceDate] = useState(data.race_date || '');
@@ -77,7 +79,7 @@ export default function PlanInputs({data, busy, onSubmit, onCancel}: {
   if (longBlocked || ftpInvalid || startMissing) return;
   // Only an edited race date is sent, so an untouched field can't overwrite
   // a date changed elsewhere (the profile) since the form opened.
-  const preferences = planPreferences(previous, {focus, hours, restDays, longDay, strength});
+  const preferences = planPreferences(previous, {focus, hours, restDays, longDay, strength, ftpTest});
   onSubmit(asked ? {...preferences, starting_point: start} : preferences,
    !goal && raceDate !== loadedRace ? raceDate : undefined, ftpSend as number | null | undefined);
  };
@@ -146,6 +148,12 @@ export default function PlanInputs({data, busy, onSubmit, onCancel}: {
     <select value={strength} onChange={e => setStrength(Number(e.target.value))}>
      {strengthOptions.map(option => <option key={option.value} value={option.value}>{option.label}</option>)}
     </select>
+   </label>
+
+   <label className="wk-choice">
+    <input type="checkbox" checked={ftpTest} onChange={e => setFtpTest(e.target.checked)}/>
+    <span><strong>Include a 20-minute FTP test</strong>
+     <small>Replaces this week’s hard session (not in a recovery or race week). <a href="/guides/ftp-test/" target="_blank" rel="noreferrer">How to ride it</a></small></span>
    </label>
 
    <label className="wk-field">Your FTP in watts (optional)
