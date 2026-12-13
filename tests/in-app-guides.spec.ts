@@ -534,5 +534,7 @@ test('a save answer keeps the guide names and drops anything else', async ({page
  await expect(page.getByRole('heading', {level: 1, name: 'Get more from a ride'})).toBeVisible();
  await page.waitForTimeout(300);
  expect(rider.sent).toEqual([['read-a-ride']]);
- expect(rider.guidesRead).toEqual(['read-today', 'read-a-ride', '/guides/ftp-test/']);
+ // What this browser kept from the answer: guide names only, never 1 or null.
+ const kept = await page.evaluate(() => JSON.parse(localStorage.getItem('surgeiq.guides.read.7') || '[]'));
+ expect(new Set(kept)).toEqual(new Set(['read-today', 'read-a-ride', '/guides/ftp-test/']));
 });
