@@ -695,18 +695,35 @@ def strava_webhook(request):
     if object_type == 'athlete' and str(updates.get('authorized')).lower() == 'false':
         # The athlete revoked access on Strava. Purged only once Strava confirms it, as a
         # forged event naming a public athlete id must not wipe someone's rides.
+        checked_grant = athlete.strava_refresh_token
         revoked = strava_grant_revoked(athlete)
         if revoked is None:
             return Response({'status': 'retry'}, status=503)  # Strava delivers the event again.
         if revoked:
-            purge_strava_data(athlete)
+            with transaction.atomic():
+                locked = Athlete.objects.select_for_update().get(pk=athlete.pk)
+                # A rider who reconnected while Strava was asked keeps the new connection.
+                if locked.strava_refresh_token == checked_grant:
+                    purge_strava_data(locked)
     elif object_type == 'activity' and aspect_type == 'delete':
-        gone = strava_activity_gone(athlete, event.get('object_id'))
+        try:
+            object_id = int(event.get('object_id'))
+        except (TypeError, ValueError):
+            return Response({'status': 'ignored'}, status=200)
+        # Strava is asked only about a ride the app holds, and each ride at most once a minute,
+        # so unsigned events can't spend the app's shared Strava quota.
+        if not athlete.activities.filter(strava_id=object_id).exists():
+            return Response({'status': 'ignored'}, status=200)
+        check_key = f'strava-delete-check:{athlete.pk}:{object_id}'
+        if not cache.add(check_key, 1, WEBHOOK_SYNC_COOLDOWN_SECONDS):
+            return Response({'status': 'retry'}, status=503)
+        gone = strava_activity_gone(athlete, object_id)
         if gone is None:
+            cache.delete(check_key)  # Strava couldn't answer, so its retry gets a real check.
             return Response({'status': 'retry'}, status=503)
         if gone:
-            athlete.activities.filter(strava_id=event.get('object_id'), source='strava').delete()
-            athlete.activities.filter(strava_id=event.get('object_id')).exclude(source='strava').update(strava_id=None)
+            athlete.activities.filter(strava_id=object_id, source='strava').delete()
+            athlete.activities.filter(strava_id=object_id).exclude(source='strava').update(strava_id=None)
     elif object_type == 'activity' and aspect_type in ('create', 'update') and athlete.has_health_consent:
         # At most one sync per athlete per minute, however many events arrive.
         if cache.add(f'strava-webhook-sync:{athlete.pk}', 1, WEBHOOK_SYNC_COOLDOWN_SECONDS):

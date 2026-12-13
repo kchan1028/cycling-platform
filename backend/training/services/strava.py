@@ -56,7 +56,20 @@ class StravaUnavailable(Exception):
         self.status_code = status_code
 
 
-def ensure_valid_token(athlete):
+def _grant_invalid(response):
+    """Strava's own word that the refresh token is no good: 401, or a 400 naming the refresh token."""
+    if response.status_code == 401:
+        return True
+    try:
+        errors = response.json().get('errors') or []
+    except (ValueError, AttributeError):
+        return False
+    return any(isinstance(error, dict) and error.get('field') == 'refresh_token' for error in errors)
+
+
+def ensure_valid_token(athlete, report=None):
+    """The rider's access token, refreshed when expired, or None. `report`, when given,
+    is told whether Strava rejected the grant itself (report['grant_invalid'])."""
     if not athlete.strava_access_token:
         return None
 
@@ -83,6 +96,8 @@ def ensure_valid_token(athlete):
                 'refresh_token': locked.strava_refresh_token,
             }, timeout=10)
             if response.status_code in (400, 401):
+                if report is not None:
+                    report['grant_invalid'] = _grant_invalid(response)
                 return None  # Strava rejected the grant: the rider has to reconnect.
             if response.status_code == 429:
                 raise StravaUnavailable('Strava is limiting requests. Try again in a few minutes.', 429)
@@ -108,12 +123,15 @@ def strava_grant_revoked(athlete):
         return False
     if not getattr(settings, 'STRAVA_CLIENT_ID', '') or not getattr(settings, 'STRAVA_CLIENT_SECRET', ''):
         return False
+    report = {}
     try:
-        token = ensure_valid_token(athlete)
+        token = ensure_valid_token(athlete, report=report)
     except StravaUnavailable:
         return None
     if token is None:
-        return True  # Strava rejected the refresh token.
+        # Only Strava naming the refresh token counts; any other refusal can't be told apart
+        # from a bad request, so it's asked again later.
+        return True if report.get('grant_invalid') else None
     try:
         response = requests.get('https://www.strava.com/api/v3/athlete',
                                 headers={'Authorization': f'Bearer {token}'}, timeout=10)

@@ -143,6 +143,29 @@ class StravaWebhookTests(TestCase):
         response = self.event(object_type='activity', aspect_type='delete', object_id=5)
         self.assertEqual(response.status_code, 503)
         self.assertTrue(Activity.objects.filter(strava_id=5).exists())
+        # The retry is checked again rather than throttled.
+        self.assertEqual(self.event(object_type='activity', aspect_type='delete', object_id=5).status_code, 503)
+        self.assertEqual(gone.call_count, 2)
+
+    @patch('training.views.strava_activity_gone', return_value=False)
+    def test_strava_is_asked_only_about_held_rides_and_at_most_once_a_minute(self, gone):
+        self.assertEqual(self.event(object_type='activity', aspect_type='delete', object_id=999).status_code, 200)
+        self.assertEqual(self.event(object_type='activity', aspect_type='delete', object_id='x').status_code, 200)
+        gone.assert_not_called()
+        self.assertEqual(self.event(object_type='activity', aspect_type='delete', object_id=5).status_code, 200)
+        self.assertEqual(self.event(object_type='activity', aspect_type='delete', object_id=5).status_code, 503)
+        gone.assert_called_once()
+
+    def test_a_reconnect_during_the_check_keeps_the_new_connection(self):
+        def reconnect(athlete):
+            Athlete.objects.filter(pk=athlete.pk).update(strava_refresh_token='new-grant', strava_access_token='new')
+            return True
+        Athlete.objects.filter(pk=self.athlete.pk).update(strava_refresh_token='old-grant')
+        with patch('training.views.strava_grant_revoked', side_effect=reconnect):
+            self.event(object_type='athlete', aspect_type='update', object_id=77, updates={'authorized': 'false'})
+        self.athlete.refresh_from_db()
+        self.assertEqual(self.athlete.strava_refresh_token, 'new-grant')
+        self.assertTrue(Activity.objects.filter(strava_id=5).exists())
 
 
     @patch('training.views.sync_athlete_activities')
@@ -183,7 +206,11 @@ class StravaConfirmationTests(TestCase):
         self.athlete.strava_token_expires_at = timezone.now() - timedelta(hours=1)
         self.athlete.save()
         post.return_value.status_code = 400
+        post.return_value.json.return_value = {'errors': [{'resource': 'RefreshToken', 'field': 'refresh_token', 'code': 'invalid'}]}
         self.assertTrue(strava_grant_revoked(self.athlete))
+        # A 400 that doesn't name the refresh token could be a bad request: asked again, not purged.
+        post.return_value.json.return_value = {'errors': [{'field': 'client_id', 'code': 'invalid'}]}
+        self.assertIsNone(strava_grant_revoked(self.athlete))
         post.side_effect = requests.ConnectionError()
         self.assertIsNone(strava_grant_revoked(self.athlete))
 
