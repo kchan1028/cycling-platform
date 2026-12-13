@@ -329,4 +329,4 @@ export interface SeasonWeek {
  planned_minutes: number; planned_load: number | null; ftp_tests: number;
  races: {title: string; priority: string; date: string}[]; camps: {title: string; kind: string}[];
 }
-export interface SeasonPlan {race: {title: string; date: string} | null; weeks: SeasonWeek[]}
+export interface SeasonPlan {race: {title: string; date: string} | null; weeks: SeasonWeek[]; truncated: boolean}

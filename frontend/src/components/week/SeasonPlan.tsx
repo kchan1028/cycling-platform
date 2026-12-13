@@ -5,12 +5,13 @@ import {formatMinutes, shortDate} from './weekFormat';
 
 // Every week from this one to the goal race: block, target time (an estimate
 // until the week is generated), what is planned, and races, camps and tests.
-// Loaded when opened, so This Week doesn't wait for it.
+// Loaded each time it's opened, so it reflects weeks generated or edited since.
 export default function SeasonPlan() {
  const [plan, setPlan] = useState<SeasonPlanData | null>(null);
  const [error, setError] = useState('');
  const load = (event: React.SyntheticEvent<HTMLDetailsElement>) => {
-  if (!event.currentTarget.open || plan) return;
+  if (!event.currentTarget.open) return;
+  setError('');
   getSeasonPlan().then(setPlan).catch(err => setError(err instanceof Error ? err.message : 'Could not load the season.'));
  };
  return (
@@ -42,6 +43,7 @@ export default function SeasonPlan() {
        ))}
       </tbody>
      </table>
+     {plan.truncated && <p className="wk-hint">Showing the next {plan.weeks.length} weeks; the race is further away.</p>}
     </div>
    )}
   </details>

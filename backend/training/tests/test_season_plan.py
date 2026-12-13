@@ -30,7 +30,7 @@ class SeasonPlanTests(TestCase):
                                     event_date=day, **fields)
 
     def test_no_goal_race_no_season(self):
-        self.assertEqual(season_plan(self.athlete, TODAY), {'race': None, 'weeks': []})
+        self.assertEqual(season_plan(self.athlete, TODAY), {'race': None, 'weeks': [], 'truncated': False})
 
     def test_every_week_to_the_race_with_its_block(self):
         self.event('race', 10 * 7 + 5, title='Nationals', priority='A')
@@ -68,6 +68,17 @@ class SeasonPlanTests(TestCase):
         self.athlete.save()
         plan = season_plan(self.athlete, TODAY)
         self.assertEqual((plan['race']['title'], len(plan['weeks'])), ('Race date in Profile', 4))
+
+    def test_a_race_earlier_this_week_is_over(self):
+        self.event('race', 0, title='Monday race', priority='A')
+        self.event('race', 5 * 7, title='Next goal', priority='A')
+        self.assertEqual(season_plan(self.athlete, FIRST + timedelta(days=1))['race']['title'], 'Next goal')
+
+    def test_a_race_beyond_a_year_is_marked_truncated(self):
+        self.event('race', 60 * 7, priority='A')
+        plan = season_plan(self.athlete, TODAY)
+        self.assertEqual(len(plan['weeks']), 52)
+        self.assertTrue(plan['truncated'])
 
     def test_the_api_leaves_out_load_without_consent(self):
         self.event('race', 3 * 7, priority='A')

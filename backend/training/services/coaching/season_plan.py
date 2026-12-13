@@ -19,14 +19,15 @@ WEEK = timedelta(days=7)
 
 
 def season_plan(athlete, today, with_load=True):
-    """{'race': {'title', 'date'} | None, 'weeks': [...]} from this week to the
-    goal race week (at most MAX_WEEKS). with_load: include planned load
+    """{'race': {'title', 'date'} | None, 'weeks': [...], 'truncated'} from this
+    week to the goal race week (at most MAX_WEEKS; truncated when the race is further). with_load: include planned load
     (training analysis, so only with training data consent)."""
     first = week_start_for(today)
-    race_date = goal_race_date(athlete, first)
-    if not race_date or race_date < first:
-        return {'race': None, 'weeks': []}
-    race = goal_race(athlete, first)
+    # The goal is the race still ahead today (a race earlier this week is over); rows start at this week.
+    race_date = goal_race_date(athlete, today)
+    if not race_date or race_date < today:
+        return {'race': None, 'weeks': [], 'truncated': False}
+    race = goal_race(athlete, today)
     last = min(week_start_for(race_date), first + WEEK * (MAX_WEEKS - 1))
     state = athlete_state(athlete, first)
     generated = {w.week_start: w for w in athlete.training_weeks.filter(week_start__gte=first, week_start__lte=last)}
@@ -60,4 +61,5 @@ def season_plan(athlete, today, with_load=True):
             'camps': [{'title': e.title, 'kind': CAMP_KINDS[e.event_type]} for e in overlapping if e.event_type in CAMP_KINDS],
         })
         start += WEEK
-    return {'race': {'title': race.title if race else 'Race date in Profile', 'date': race_date.isoformat()}, 'weeks': weeks}
+    return {'race': {'title': race.title if race else 'Race date in Profile', 'date': race_date.isoformat()}, 'weeks': weeks,
+            'truncated': last < week_start_for(race_date)}   # the race is more than MAX_WEEKS away
