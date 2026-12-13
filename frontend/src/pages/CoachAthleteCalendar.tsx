@@ -4,20 +4,28 @@ import {Link, useParams} from 'react-router-dom';
 import {CalendarPlus, ChevronLeft, Send, XCircle} from 'lucide-react';
 import TrainingCalendar from '../sections/TrainingCalendar';
 import AssignPlanControl from '../components/AssignPlanControl';
+import AthleteProfilePanel from '../components/AthleteProfilePanel';
 import CoachRideFeedback from '../components/CoachRideFeedback';
 import SeasonPlan from '../components/week/SeasonPlan';
 import EventForm from '../components/EventForm';
 import EventDetailModal from '../components/EventDetailModal';
 import {EVENTS_ENABLED} from '../features';
-import {deleteDraftWorkout, getCoachTemplates, getCoachedAthleteWorkouts, publishDraftPlan} from '../api/coach';
+import {deleteDraftWorkout, getCoachTemplates, getCoachedAthleteWorkouts, publishDraftPlan, type AthleteProfile} from '../api/coach';
 import {assignEvent, deleteEvent, updateEvent, type NewEventInput} from '../api/events';
 
+// One page per athlete: switching athletes remounts it, so nothing from the
+// previous athlete (calendar, profile, a form mid-edit) can show for the next.
 export default function CoachAthleteCalendar({viewerAthleteId}: {viewerAthleteId?: number}) {
  const {athleteId} = useParams();
+ return <AthleteCalendar key={athleteId} athleteId={athleteId} viewerAthleteId={viewerAthleteId}/>;
+}
+
+function AthleteCalendar({athleteId, viewerAthleteId}: {athleteId?: string; viewerAthleteId?: number}) {
  const [athlete, setAthlete] = useState<Athlete | null>(null);
  const [workouts, setWorkouts] = useState<Workout[]>([]);
  const [events, setEvents] = useState<CalendarEvent[]>([]);
  const [groups, setGroups] = useState<WorkoutTemplateGroup[]>([]);
+ const [profile, setProfile] = useState<AthleteProfile | null>(null);
  const [calendarDate, setCalendarDate] = useState(new Date());
  const [loading, setLoading] = useState(true);
  const [error, setError] = useState('');
@@ -28,11 +36,17 @@ export default function CoachAthleteCalendar({viewerAthleteId}: {viewerAthleteId
  const [savingEvent, setSavingEvent] = useState(false);
 
  useEffect(() => {
+  // A reply for an athlete the coach has already left is ignored.
+  let current = true;
   setLoading(true);
   Promise.all([getCoachedAthleteWorkouts(Number(athleteId)), getCoachTemplates()])
-   .then(([data, templateGroups]) => { setAthlete(data.athlete); setWorkouts(data.workouts); setEvents(data.events || []); setGroups(templateGroups); })
-   .catch(err => setError(err.message))
-   .finally(() => setLoading(false));
+   .then(([data, templateGroups]) => {
+    if (!current) return;
+    setAthlete(data.athlete); setProfile(data.profile ?? null); setWorkouts(data.workouts); setEvents(data.events || []); setGroups(templateGroups);
+   })
+   .catch(err => { if (current) setError(err.message); })
+   .finally(() => { if (current) setLoading(false); });
+  return () => { current = false; };
  }, [athleteId]);
 
  const handleCreateEvent = async (input: NewEventInput) => {
@@ -135,6 +149,10 @@ export default function CoachAthleteCalendar({viewerAthleteId}: {viewerAthleteId
 
    {error && <p role="alert" style={{color:'#ff9090', margin:'16px 0 0'}}>{error}</p>}
    {message && <p style={{color:'#9cff78', margin:'16px 0 0'}}>{message}</p>}
+
+   {athlete && profile && athlete.id === Number(athleteId) && (
+    <AthleteProfilePanel key={athlete.id} athleteId={athlete.id} athleteName={athlete.label ?? athlete.name} initial={profile}/>
+   )}
 
    {loading ? (
     <p style={{color:'#828d9d', marginTop:'20px'}}>Loading…</p>
