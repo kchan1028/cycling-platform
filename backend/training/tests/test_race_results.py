@@ -1,6 +1,6 @@
 """A rider records a race's result and sees the power they produced in it
 against their usual best; their coach reads it."""
-from datetime import datetime, time, timedelta, timezone as utc
+from datetime import date, datetime, time, timedelta, timezone as utc
 from unittest.mock import patch
 
 from django.contrib.auth import get_user_model
@@ -47,7 +47,7 @@ class RaceResultTests(TestCase):
         data = response.json()
         self.assertEqual(data['result'], {'position': 4, 'field_size': 60, 'note': 'Missed the winning move'})
         [ride] = data['review']['rides']
-        self.assertEqual((ride['name'], ride['normalized_power']), ('Club crit', 290))
+        self.assertEqual((ride['name'], ride['normalized_power'], ride['coach_page']), ('Club crit', 290, True))
         self.assertEqual(ride['efforts'], [{'seconds': 5, 'watts': 1100, 'usual_best': 1000, 'percent': 110},
                                            {'seconds': 60, 'watts': 450, 'usual_best': 500, 'percent': 90}])
         self.assertEqual(self.client.get(self.url()).json()['result']['position'], 4)
@@ -69,6 +69,10 @@ class RaceResultTests(TestCase):
                                      event_date=self.today + timedelta(days=3))
         self.assertEqual(self.client.put(self.url(later), {'position': 1}, content_type='application/json').status_code, 400)
         self.assertIsNone(self.client.get(self.url(later)).json()['review'])
+        ancient = Event.objects.create(created_by=self.rider, athlete=self.rider, title='Old race', event_type='race',
+                                       event_date=date(1, 1, 5))
+        self.assertEqual(self.client.put(self.url(ancient), {'position': 1}, content_type='application/json').json()['review'],
+                         {'rides': []})
         club = Event.objects.create(created_by=self.rider, athlete=self.rider, title='Club ride', event_type='club',
                                     event_date=self.today)
         self.assertEqual(self.client.get(self.url(club)).status_code, 404)
@@ -79,7 +83,10 @@ class RaceResultTests(TestCase):
         self.put(position=2, field_size=30)
         self.client.force_login(coach_user)
         self.assertEqual(self.client.get(self.url()).status_code, 404)    # not their athlete
-        CoachAthlete.objects.create(coach=coach, athlete=self.rider, status='active')
+        link = CoachAthlete.objects.create(coach=coach, athlete=self.rider, status='active')
+        Athlete.objects.filter(pk=coach.pk).update(role='athlete')
+        self.assertEqual(self.client.get(self.url()).status_code, 404)    # no longer a coach
+        Athlete.objects.filter(pk=coach.pk).update(role='coach')
         self.assertEqual(self.client.get(self.url()).json()['review'], {'rides': []})
         self.assertEqual(self.client.put(self.url(), {'position': 1}, content_type='application/json').status_code, 403)
         Athlete.objects.filter(pk=self.rider.pk).update(health_data_consent_at=None)

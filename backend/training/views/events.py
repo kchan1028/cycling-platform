@@ -110,7 +110,8 @@ def race_result(request, event_id):
         .select_related('athlete').first()
     rider = event.athlete if event else None
     is_rider = rider is not None and rider.id == athlete.id
-    is_coach = rider is not None and CoachAthlete.objects.filter(coach=athlete, athlete=rider, status='active').exists()
+    is_coach = rider is not None and athlete.role == 'coach' and \
+        CoachAthlete.objects.filter(coach=athlete, athlete=rider, status='active').exists()
     if not (is_rider or is_coach):
         return Response({'detail': 'Race not found.'}, status=404)
     if request.method == 'PUT':

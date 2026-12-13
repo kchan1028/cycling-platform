@@ -15,7 +15,7 @@ export interface RaceResultData {
  can_record: boolean;
  result: {position: number | null; field_size: number | null; note: string};
  // Null before the race starts, or for a coach without the rider's health-data consent.
- review: {rides: {id: number; name: string; date: string; minutes: number; normalized_power: number | null; efforts: RaceEffort[]}[]} | null;
+ review: {rides: {id: number; name: string; date: string; minutes: number; normalized_power: number | null; coach_page: boolean; efforts: RaceEffort[]}[]} | null;
 }
 
 export function getRaceResult(eventId: number): Promise<RaceResultData> {

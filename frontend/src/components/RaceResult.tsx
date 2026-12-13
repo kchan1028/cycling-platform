@@ -85,7 +85,9 @@ export default function RaceResult({eventId}: {eventId: number}) {
    {review && (review.rides.length ? review.rides.map(ride => (
     <div key={ride.id} style={{marginTop:'12px'}}>
      <p style={{margin:'0 0 6px', fontSize:'13px', color:'#c7cedb', overflowWrap:'anywhere'}}>
-      <Link to={data.can_record ? `/activities/${ride.id}` : `/coaching/${data.athlete_id}/rides/${ride.id}`} style={{color:'#8ecbff'}}>{ride.name}</Link> · {ride.minutes} min
+      {data.can_record || ride.coach_page
+       ? <Link to={data.can_record ? `/activities/${ride.id}` : `/coaching/${data.athlete_id}/rides/${ride.id}`} style={{color:'#8ecbff'}}>{ride.name}</Link>
+       : ride.name} · {ride.minutes} min
       {ride.normalized_power ? ` · ${Math.round(ride.normalized_power)} W normalized` : ''}
      </p>
      {ride.efforts.length ? (
