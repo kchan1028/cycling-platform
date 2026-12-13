@@ -3,7 +3,8 @@
 import {expect, request, test, type APIRequestContext, type APIResponse} from '@playwright/test';
 import {spawn, spawnSync, type ChildProcess} from 'node:child_process';
 import {createHash} from 'node:crypto';
-import {existsSync, mkdirSync, readFileSync, renameSync, rmSync} from 'node:fs';
+import {existsSync, mkdirSync, mkdtempSync, readFileSync, renameSync, rmSync} from 'node:fs';
+import os from 'node:os';
 import net from 'node:net';
 import path from 'node:path';
 
@@ -18,7 +19,7 @@ type StoredState = {id: number; date: string; readiness: number};
 
 let server: ChildProcess | undefined;
 let baseURL = '';
-let dbFile = '';
+let dbDir = '';
 let serverEnv: NodeJS.ProcessEnv = {};
 const contexts: APIRequestContext[] = [];
 
@@ -121,48 +122,53 @@ function storedStates(email: string): StoredState[] {
 
 test.beforeAll(async () => {
  test.setTimeout(180_000);
- const port = await freePort();
- baseURL = `http://127.0.0.1:${port}`;
- dbFile = path.join('/tmp', `states-api-removed-${process.pid}.sqlite3`);
+ // A database in a directory made for this run only, so nothing from another run is reused or deleted.
+ dbDir = mkdtempSync(path.join(os.tmpdir(), 'states-api-removed-'));
  const python = djangoPython();
- serverEnv = {
+ const baseEnv = {
   ...process.env,
   DJANGO_DEBUG: 'true',
   DJANGO_SSL_REDIRECT: 'false',
   DJANGO_ALLOWED_HOSTS: '127.0.0.1,localhost',
   DATABASE_SSL_REQUIRE: 'false',
-  DATABASE_URL: `sqlite:///${dbFile}`,
-  FRONTEND_URL: baseURL,
+  DATABASE_URL: `sqlite:///${path.join(dbDir, 'db.sqlite3')}`,
   EMAIL_BACKEND: 'django.core.mail.backends.locmem.EmailBackend',
  };
- runManage(python, ['migrate', '--verbosity', '0'], serverEnv);
- runManage(python, ['createcachetable'], serverEnv);
+ serverEnv = baseEnv;
+ runManage(python, ['migrate', '--verbosity', '0'], baseEnv);
+ runManage(python, ['createcachetable'], baseEnv);
+ // The port is chosen just before launch, and chosen again if another process took it first.
  let log = '';
- const child = spawn(python, ['manage.py', 'runserver', `127.0.0.1:${port}`, '--noreload'], {
-  cwd: backendDir, env: serverEnv, stdio: ['ignore', 'pipe', 'pipe'],
- });
- child.stdout?.on('data', chunk => { log += chunk; });
- child.stderr?.on('data', chunk => { log += chunk; });
- const deadline = Date.now() + 30_000;
- while (Date.now() < deadline) {
-  if (child.exitCode != null) throw new Error(`API server exited\n${log}`);
-  try {
-   const response = await fetch(`${baseURL}/api/auth/session/`);
-   if (response.ok) { server = child; return; }
-  } catch {
-   // Not accepting connections yet.
+ for (let attempt = 0; attempt < 3; attempt++) {
+  const port = await freePort();
+  baseURL = `http://127.0.0.1:${port}`;
+  serverEnv = {...baseEnv, FRONTEND_URL: baseURL};
+  log = '';
+  const child = spawn(python, ['manage.py', 'runserver', `127.0.0.1:${port}`, '--noreload'], {
+   cwd: backendDir, env: serverEnv, stdio: ['ignore', 'pipe', 'pipe'],
+  });
+  child.stdout?.on('data', chunk => { log += chunk; });
+  child.stderr?.on('data', chunk => { log += chunk; });
+  const deadline = Date.now() + 30_000;
+  while (Date.now() < deadline && child.exitCode == null) {
+   try {
+    const response = await fetch(`${baseURL}/api/auth/session/`);
+    // Only our server answers with our process still running.
+    if (response.ok && child.exitCode == null) { server = child; return; }
+   } catch {
+    // Not accepting connections yet.
+   }
+   await new Promise(resolve => setTimeout(resolve, 200));
   }
-  await new Promise(resolve => setTimeout(resolve, 200));
+  child.kill('SIGTERM');
+  if (!/already in use/i.test(log)) break;
  }
- child.kill('SIGTERM');
  throw new Error(`API server did not start\n${log}`);
 });
 
 test.afterAll(() => {
  server?.kill('SIGTERM');
- if (dbFile) {
-  for (const suffix of ['', '-journal', '-wal', '-shm']) rmSync(dbFile + suffix, {force: true});
- }
+ if (dbDir) rmSync(dbDir, {recursive: true, force: true});
 });
 
 test.afterEach(async () => {
