@@ -342,6 +342,7 @@ test('hides zones and power-to-weight until the rider confirms FTP @smoke', asyn
  await expect(page.getByText('12.7 W/kg')).toHaveCount(0);
 
  await expect(page.getByRole('region', {name: 'FTP and power zones'}).getByRole('heading', {level: 3, name: 'Power zones need a confirmed FTP'})).toBeVisible();
+ await expect(page.getByRole('region', {name: 'FTP and power zones'})).not.toContainText('280 W');
  await expect(page.getByText('Confirm your FTP in Profile to see power zones.')).toBeVisible();
  await expect(page.getByText('Z4 Threshold')).toHaveCount(0);
  const wkg = page.getByRole('region', {name: 'Power-to-weight'});

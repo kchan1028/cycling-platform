@@ -89,7 +89,7 @@ test('durability reports the most work after which a share of the fresh best was
   {kj: 1000, efforts: [effort(1200, 97)]},
   {kj: 2000, efforts: [effort(300, 95), effort(1200, 92)]},
   {kj: 3000, efforts: [effort(1200, null)]},
- ]}), 'After 2,000 kJ you held 92% of your best 20 min power');
+ ]}), `After ${(2000).toLocaleString()} kJ you held 92% of your best 20 min power`);
  assert.equal(durabilityFinding({rides_analysed: 0, levels: []}), 'No durability measured yet');
 });
 
