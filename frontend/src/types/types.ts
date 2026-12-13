@@ -329,6 +329,9 @@ export interface WeekLoad {planned: number; done: number; ramp: number | null; s
 export interface TrainingWeekResponse {load?: WeekLoad | null; week_start: string; week: TrainingWeek | null; scheduled: PlanSession[]; suggestions: WeekSuggestion[]; has_activities: boolean; preferences: Partial<PlanPreferences>; race_date?: string | null; ftp?: number | null; strava_ftp?: number | null; profile_ftp?: number | null; needs_starting_point?: boolean;
  // A ridden FTP test this week and the FTP it points to (left out when already in use).
  ftp_from_test?: {watts: number; twenty_minute: number; date: string; ride: string} | null;
+ // A coached athlete sends a test's FTP to their coach; it waits here until the coach answers.
+ has_coach?: boolean;
+ ftp_proposal?: {watts: number; twenty_minute: number; date: string; ride: string; sent_at: string} | null;
  // The next A race on the calendar; when set, it replaces the Profile race date as the season goal.
  goal_race?: {title: string; date: string; plan_date: string} | null}
 

@@ -36,6 +36,11 @@ export function setPlanFtp(start: string, ftp: number): Promise<TrainingWeekResp
  return apiFetch(API_BASE + '/training-week/ftp/', json({start, ftp})).then(r => r.json());
 }
 
+// A coached athlete sends the FTP this week's ridden test points to to their coach for approval.
+export function proposePlanFtp(start: string): Promise<TrainingWeekResponse> {
+ return apiFetch(API_BASE + '/training-week/ftp/propose/', json({start})).then(r => r.json());
+}
+
 // Every week from this one to the goal race: block, target, planned time and load, races, camps and tests.
 export function getSeasonPlan(): Promise<SeasonPlan> {
  return apiFetch(API_BASE + '/season-plan/').then(r => r.json());

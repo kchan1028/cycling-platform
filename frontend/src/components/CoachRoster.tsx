@@ -1,7 +1,7 @@
 import React, {useEffect, useState} from 'react';
 import {Link} from 'react-router-dom';
 import {ChevronLeft, ChevronRight} from 'lucide-react';
-import {getCoachRoster, type RosterAthlete} from '../api/coach';
+import {decideFtpProposal, getCoachRoster, type RosterAthlete} from '../api/coach';
 import {formatMinutes, shiftWeek, shortDate, weekRange} from './week/weekFormat';
 
 const STATUS: Record<string, {label: string; color: string}> = {
@@ -53,7 +53,7 @@ export default function CoachRoster({reloadKey}: {reloadKey: string}) {
    )}
    {!data && !error && <p style={{color:'#828d9d'}}>Loading…</p>}
    {data && data.athletes.length === 0 && <p style={{color:'#828d9d'}}>No active athletes yet. Athletes appear here once they accept your invitation.</p>}
-   {data?.athletes.map(({athlete, sessions, totals, check_in_flags: flags = [], other_rated: otherRated = []}) => (
+   {data?.athletes.map(({athlete, sessions, totals, check_in_flags: flags = [], other_rated: otherRated = [], ftp_proposal: ftpProposal}) => (
     <article key={athlete.id} aria-label={athlete.label ?? athlete.name} style={{borderTop:'1px solid #252e3e', padding:'14px 0 4px', marginTop:'12px'}}>
      <div style={{display:'flex', justifyContent:'space-between', gap:'10px', flexWrap:'wrap'}}>
       <strong><Link to={`/coaching/${athlete.id}`}>{athlete.label ?? athlete.name}</Link></strong>
@@ -63,6 +63,7 @@ export default function CoachRoster({reloadKey}: {reloadKey: string}) {
        {totals.changed > 0 && <span style={{color:'#ffb84d'}}> · {totals.changed} changed by athlete</span>}
       </span>
      </div>
+     {ftpProposal && <FtpProposal athleteId={athlete.id} proposal={ftpProposal} onDone={() => setAttempt(n => n + 1)}/>}
      {flags.length > 0 && (
       <ul aria-label="Check-in flags" style={{listStyle:'none', padding:'8px 10px', margin:'8px 0', display:'grid', gap:'4px', background:'#2a2112', border:'1px solid #5a4520', borderRadius:'10px'}}>
        {flags.map(flag => <li key={flag.kind} style={{fontSize:'13px', color:'#ffb84d'}}>{flag.message}</li>)}
@@ -100,5 +101,30 @@ export default function CoachRoster({reloadKey}: {reloadKey: string}) {
     </article>
    ))}
   </section>
+ );
+}
+
+// An FTP from the athlete's ridden test, waiting for the coach: approving makes it
+// the FTP their plan and zones use.
+function FtpProposal({athleteId, proposal, onDone}: {
+ athleteId: number; proposal: NonNullable<RosterAthlete['ftp_proposal']>; onDone: () => void;
+}) {
+ const [busy, setBusy] = useState(false);
+ const [error, setError] = useState('');
+ const decide = async (approve: boolean) => {
+  setBusy(true); setError('');
+  try { await decideFtpProposal(athleteId, approve, proposal.watts); onDone(); }
+  catch (err) { setError(err.message); setBusy(false); }
+ };
+ return (
+  <div style={{padding:'8px 10px', margin:'8px 0', background:'#14202e', border:'1px solid #24415e', borderRadius:'10px', fontSize:'13px', color:'#c7cedb'}}>
+   <p style={{margin:'0 0 6px'}}>FTP test on {shortDate(proposal.date)} ({proposal.ride}): best 20 minutes {proposal.twenty_minute} W,
+    so FTP about <strong>{proposal.watts} W</strong>{proposal.current_ftp ? ` (now ${proposal.current_ftp} W)` : ''}.</p>
+   <div style={{display:'flex', gap:'8px', flexWrap:'wrap'}}>
+    <button type="button" disabled={busy} onClick={() => decide(true)}>Approve {proposal.watts} W</button>
+    <button type="button" className="outline" disabled={busy} onClick={() => decide(false)}>Decline</button>
+   </div>
+   {error && <p role="alert" style={{margin:'6px 0 0', color:'#ff9090'}}>{error}</p>}
+  </div>
  );
 }

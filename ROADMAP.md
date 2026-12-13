@@ -30,3 +30,4 @@ The proposed order starts with the rider’s week and device handoff, then bring
 | 24 | Done | Planned and completed training load (TSS) on This Week, the weekly change in fitness, and a warning on a steep ramp. | [Weekly load](PRODUCT.md#the-week-shows-its-training-load-and-how-fast-fitness-is-rising) |
 | 25 | Done | A season view of every week to the next A race: block, target hours and load, races, camps and tests, with coach-adjustable weekly targets. | [Season plan](PRODUCT.md#the-season-is-visible-as-a-plan-week-by-week) |
 | 26 | Done | A coach's private profile of each athlete: goals, limiters, injury history and notes, shown on the coach's view of the week. | [Athlete profile](PRODUCT.md#coaches-keep-a-profile-of-each-athlete) |
+| 27 | Done | A coached athlete sends the FTP their test points to to their coach, who approves or declines it on the roster. | [FTP approval](PRODUCT.md#a-coach-approves-the-ftp-an-athletes-test-points-to) |

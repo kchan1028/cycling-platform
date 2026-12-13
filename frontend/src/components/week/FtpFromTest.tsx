@@ -1,6 +1,6 @@
 import type {TrainingWeekResponse} from '../../types/types';
 import React, {useState} from 'react';
-import {setPlanFtp} from '../../api/trainingWeek';
+import {proposePlanFtp, setPlanFtp} from '../../api/trainingWeek';
 import {shortDate} from './weekFormat';
 
 // After a ridden FTP test: offers the FTP it points to (95% of its
@@ -16,12 +16,20 @@ export default function FtpFromTest({data, disabled, onBusy, onSaved}: {
  if (saved !== null && !test) {
   return <p className="wk-box" role="status" style={{marginTop: 16}}>Saved {saved} W as your FTP. Rebuild the week to update its targets.</p>;
  }
+ const proposal = data.ftp_proposal;
+ if (proposal && (!test || proposal.watts === test.watts)) {
+  return <p className="wk-box" role="status" style={{marginTop: 16}}>
+   You sent {proposal.watts} W from your FTP test on {shortDate(proposal.date)} to your coach. It becomes your FTP once they approve it.
+  </p>;
+ }
  if (!test) return null;
+ // A coached athlete's new FTP goes to their coach to approve; otherwise the rider saves it.
+ const coached = !!data.has_coach;
  const use = async () => {
   setBusy(true); onBusy(true); setError('');
   try {
-   const result = await setPlanFtp(data.week_start, test.watts);
-   setSaved(test.watts);
+   const result = coached ? await proposePlanFtp(data.week_start) : await setPlanFtp(data.week_start, test.watts);
+   if (!coached) setSaved(test.watts);
    onSaved(result);
   }
   catch (err) { setError(err instanceof Error ? err.message : 'Could not save the FTP.'); }
@@ -34,7 +42,7 @@ export default function FtpFromTest({data, disabled, onBusy, onSaved}: {
    <p>Was <strong>{test.ride}</strong> on {shortDate(test.date)} your FTP test? Its best 20 minutes averaged
     <strong> {test.twenty_minute} W</strong>, which puts your FTP at about <strong>{test.watts} W</strong> (95% of it).</p>
    {error && <p role="alert" className="wk-warn">{error}</p>}
-   <button type="button" disabled={busy || disabled} onClick={use}>{busy ? 'Saving…' : `Yes, use ${test.watts} W as my FTP`}</button>
+   <button type="button" disabled={busy || disabled} onClick={use}>{busy ? (coached ? 'Sending…' : 'Saving…') : coached ? `Yes, send ${test.watts} W to my coach` : `Yes, use ${test.watts} W as my FTP`}</button>
   </section>
  );
 }

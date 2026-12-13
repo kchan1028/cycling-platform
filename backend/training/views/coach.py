@@ -21,7 +21,7 @@ from training.serializers.coach import WorkoutTemplateGroupInput
 from training.serializers.events import EventSerializer
 from training.serializers.workout_templates import WorkoutTemplateGroupSerializer
 from training.services import account
-from training.services.coaching.persist import week_start_for
+from training.services.coaching.persist import week_start_for, zones_for
 from training.services.coaching.season_plan import season_plan
 from training.services.coaching.types import RIDE_SPORTS
 from training.services.season_analysis import rider_zone
@@ -131,6 +131,8 @@ def coach_roster(request):
                        'other_rated': _other_rated(athlete, start, end) if athlete.has_health_consent else [],
                        # Sustained changes in the athlete's daily check-ins (health data: only with their consent).
                        'check_in_flags': check_in_flags(athlete, athlete_today(athlete)) if athlete.has_health_consent else [],
+                       # An FTP from a ridden test the athlete sent for approval, beside the FTP the plan uses now.
+                       'ftp_proposal': {**athlete.ftp_proposal, 'current_ftp': zones_for(athlete).ftp} if athlete.ftp_proposal else None,
                        'totals': {'completed': count('completed'), 'missed': count('missed'), 'planned': count('planned'),
                                   'drafts': count('draft'), 'changed': sum(1 for s in sessions if s['changes'])}})
     return Response({'week_start': start.isoformat(), 'week_end': end.isoformat(), 'athletes': roster})
@@ -174,6 +176,37 @@ def _feel(activity):
     if not activity or (activity.rpe is None and not activity.rider_comment):
         return None
     return {'rpe': activity.rpe, 'comment': activity.rider_comment}
+
+
+@api_view(['POST'])
+def decide_ftp_proposal(request, athlete_id):
+    """The coach approves (the FTP becomes the athlete's plan FTP, and their
+    zones follow) or declines the FTP an athlete's test points to. `watts` must
+    match the proposal the coach saw, so a newer one isn't approved unseen."""
+    coach, athlete, error = _coach_and_athlete(request, athlete_id)
+    if error:
+        return error
+    data = request.data if isinstance(request.data, dict) else {}
+    approve, watts = data.get('approve'), data.get('watts')
+    if type(approve) is not bool or type(watts) is not int:
+        return Response({'detail': 'Send approve (true or false) and the proposal\'s watts.'}, status=400)
+    with transaction.atomic():
+        if not _link_still_active(coach, athlete):
+            return Response({'detail': 'You do not coach this athlete.'}, status=404)
+        athlete = Athlete.objects.select_for_update().get(pk=athlete.pk)
+        proposal = athlete.ftp_proposal
+        if not proposal:
+            return Response({'detail': 'There is no FTP waiting for approval.'}, status=404)
+        if proposal.get('watts') != watts:
+            return Response({'detail': 'The athlete sent a different FTP since; reload to see it.',
+                             'ftp_proposal': proposal}, status=409)
+        fields = ['ftp_proposal']
+        if approve:
+            athlete.plan_ftp = watts
+            fields.append('plan_ftp')
+        athlete.ftp_proposal = None
+        athlete.save(update_fields=fields)
+    return Response({'approved': approve, 'ftp': zones_for(athlete).ftp})
 
 def plan_workout_fields(group, week_start):
     """The workouts a plan places from week_start, as model field values."""

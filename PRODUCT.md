@@ -80,9 +80,9 @@ Each planned ride of an hour or more shows how many grams of carbohydrate to tak
 
 Recorded and planned strength sessions add to training load, so fitness, fatigue and form reflect the whole week, not only the bike. A session without power counts as time at a moderate effort, or at its planned RPE. A rider who lifts twice a week carries fatigue the chart must show, or race-day form reads too high.
 
-### Later pro-coaching work
+### A coach approves the FTP an athlete's test points to
 
-Scheduled fitness tests with coach-approved zone updates.
+When a coached athlete rides an FTP test, they send the FTP it points to (95% of the test's best 20 minutes) to their coach instead of saving it themselves. The coach sees it on the roster beside the FTP the plan uses now, and approves it (the plan and zones use it from then on) or declines it. A rider without a coach saves it as before. Zones set every target in the plan, so the coach who writes the plan should decide when they change.
 
 ## Coaching loop gaps
 

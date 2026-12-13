@@ -71,6 +71,9 @@ class Athlete(models.Model):
     health_data_consent_at=models.DateTimeField(null=True,blank=True)
     health_data_consent_version=models.CharField(max_length=16,blank=True,default='')
     email_verified_at=models.DateTimeField(null=True,blank=True)
+    # An FTP from a ridden test that the athlete sent to their coach to approve:
+    # {'watts', 'twenty_minute', 'date', 'ride', 'sent_at'}. Approving sets plan_ftp.
+    ftp_proposal=models.JSONField(null=True,blank=True)
     # Set when the inactive-account deletion warning is emailed; see purge_inactive_accounts.
     retention_notice_sent_at=models.DateTimeField(null=True,blank=True)
     # A coach's daily email about athletes who need attention (services/coach_email.py):

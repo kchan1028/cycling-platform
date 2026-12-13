@@ -149,6 +149,9 @@ def _response(athlete, start):
                      'ftp': athlete.plan_ftp, 'profile_ftp': profile_ftp(athlete),
                      # A ridden FTP test in this week, and the FTP it points to.
                      'ftp_from_test': ftp_from_test(athlete, week),
+                     # A coached athlete sends a test's FTP to their coach, who approves it.
+                     'has_coach': athlete.coaches.filter(status='active').exists(),
+                     'ftp_proposal': athlete.ftp_proposal,
                      # No riding in the 8 weeks before this week: the form asks where the rider is starting from.
                      'needs_starting_point': needs_starting_point(athlete, start),
                      'strava_ftp': (athlete.training_zones or {}).get('ftp'),
@@ -192,6 +195,26 @@ def set_plan_ftp(request):
         athlete = Athlete.objects.select_for_update().get(pk=athlete.pk)
         athlete.plan_ftp = ftp
         athlete.save(update_fields=['plan_ftp'])
+        return _response(athlete, start)
+
+
+@api_view(['POST'])
+def propose_plan_ftp(request):
+    """A coached athlete sends the FTP their ridden test points to to their coach.
+    The FTP comes from the test itself, never from the request."""
+    athlete = current_athlete(request)
+    start = _start(request.data.get('start') if isinstance(request.data, dict) else None)
+    if not start:
+        return Response({'detail': 'start must be a date (YYYY-MM-DD).'}, status=400)
+    with transaction.atomic():
+        athlete = Athlete.objects.select_for_update().get(pk=athlete.pk)
+        if not athlete.coaches.filter(status='active').exists():
+            return Response({'detail': 'You have no coach to send it to; save it as your FTP instead.'}, status=400)
+        test = ftp_from_test(athlete, athlete.training_weeks.filter(week_start=start).first())
+        if not test:
+            return Response({'detail': 'There is no ridden FTP test this week to send.'}, status=400)
+        athlete.ftp_proposal = {**test, 'sent_at': timezone.now().isoformat()}
+        athlete.save(update_fields=['ftp_proposal'])
         return _response(athlete, start)
 
 
