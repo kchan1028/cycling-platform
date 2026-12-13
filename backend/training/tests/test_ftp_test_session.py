@@ -59,6 +59,38 @@ class PlannedFtpTestTests(TestCase):
         self.assertTrue(any('FTP test. Afterwards' in note for note in plan.coach_notes['watch']))
 
 
+class RebuildAndReviewTests(TestCase):
+    def test_a_coach_review_keeps_the_reason_a_test_was_left_out(self):
+        from training.services.coaching import planner
+        from training.services.coaching.state import build_state
+        from training.tests.test_weekly_plan import STALE, WEEK, steady
+        plan = planner.build_plan(build_state(steady(), STALE, WEEK), {'ftp_test': True, 'focus': 'easy'})
+        reviewed = planner.apply_review(plan, {'note': ''})
+        self.assertTrue(any('No FTP test this week' in note for note in reviewed.coach_notes['watch']))
+
+    def test_a_rebuild_after_the_test_is_ridden_adds_no_second_test(self):
+        from django.contrib.auth import get_user_model
+        from django.utils import timezone
+
+        from training.models import Activity, Athlete
+        from training.tests.test_weekly_plan import WEEK, steady
+        user = get_user_model().objects.create_user('t@example.com', email='t@example.com', password='x')
+        athlete = Athlete.objects.create(user=user, name='T')
+        for a in steady():
+            Activity.objects.create(athlete=athlete, name=a.name, sport_type=a.sport_type, started_at=timezone.make_aware(a.started_at),
+                                    duration_seconds=a.moving_seconds, distance_km=a.distance_m / 1000)
+        self.client.force_login(user)
+        # With an hours limit, the ridden test's day is taken, so a rebuild looks for another day.
+        body = {'start': WEEK.isoformat(), 'preferences': {'ftp_test': True, 'hours': 8}}
+        self.client.post('/api/training-week/generate/', body, content_type='application/json')
+        week = athlete.training_weeks.get(week_start=WEEK)
+        test = week.sessions.get(plan__session_type='ftp_test')
+        test.completed_activity = athlete.activities.first()
+        test.save()
+        self.client.post('/api/training-week/generate/', body, content_type='application/json')
+        self.assertEqual(week.sessions.filter(plan__session_type='ftp_test').count(), 1)
+
+
 class FtpTestInputTests(TestCase):
     def test_only_true_or_false(self):
         from training.views.training_week import clean_preferences

@@ -629,7 +629,7 @@ def build_plan(state, prefs=None, fixed=None, fixed_hard=None, fixed_titles=None
         season_applied=plan_season_applied, own_sessions=own, hours_limit=prefs.get('hours'),
         week_start=state.as_of, objective=objective, objective_label=label, objective_reason=reason,
         target_minutes=target, sessions=plan_sessions, load_checks=load_checks(whole_week, state),
-        coach_notes=coach_notes(whole_week, state, objective, label, ctx, test_note), state=state,
+        coach_notes=coach_notes(whole_week, state, objective, label, ctx, test_note), state=state, test_note=test_note,
     )
 
 
@@ -672,7 +672,7 @@ def apply_review(plan, review):
             'Your hours', fmt_hours(riding / 60), f'you have {fmt_hours(plan.hours_limit)}',
             f'+{fmt_hours(riding / 60 - plan.hours_limit)}', 'watch',
             'The coach planned more riding than the hours you said you have this week.'))
-    plan.coach_notes = {**coach_notes(whole_week, plan.state, plan.objective, plan.objective_label, ctx),
+    plan.coach_notes = {**coach_notes(whole_week, plan.state, plan.objective, plan.objective_label, ctx, plan.test_note),
                         **(review.get('coach_notes') or {})}
     return plan
 
