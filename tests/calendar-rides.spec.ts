@@ -3442,3 +3442,37 @@ test('explains missing zone data and counts time outside saved bands', async ({p
  await expect(saved.getByRole('listitem').filter({hasText: 'Outside zones'})).toContainText('25%');
  await expect(saved.getByRole('spinbutton')).toHaveCount(0);
 });
+
+test('compares the ride with the rider’s usual rides on a phone @smoke', async ({page}) => {
+ await page.setViewportSize({width: 360, height: 820});
+ const ride = {id: 996, source: 'fit', name: 'Marin loop', started_at: FIXED_NOW.toISOString(),
+  duration_seconds: 13906, distance_km: 105, training_load: 0, comparison: {kind: 'outdoor', window_days: 365, metrics: [
+   {metric: 'effort', value: 270, usual: 158, rides: 18, percent_below: 89, percent_above: 6},
+   {metric: 'duration', value: 13906, usual: 9600, rides: 20, percent_below: 30, percent_above: 65},
+   {metric: 'climbing', value: 988, usual: 988, rides: 6, percent_below: 0, percent_above: 0},
+  ]}};
+ await stubApi(page, [ride], []);
+ await page.route('http://localhost:8000/api/activities/996/', route => route.fulfill({json: ride}));
+
+ await page.goto(baseURL + '/activities/996');
+ const section = page.getByRole('region', {name: 'Harder than 89% of your outdoor rides in the past year'});
+ await expect(section).toBeVisible();
+ const effort = section.getByRole('listitem').filter({hasText: 'Relative effort'});
+ await expect(effort).toContainText('270');
+ await expect(effort).toContainText('Usual: 158 · 18 rides');
+ await expect(section.getByRole('listitem').filter({hasText: 'Moving time'}))
+  .toContainText('Shorter than 65% of your outdoor rides in the past year');
+ await expect(section.getByRole('listitem').filter({hasText: 'Climbing'}))
+  .toContainText('About the same as all of your outdoor rides in the past year');
+ expect(await page.getByRole('main').evaluate(element => element.scrollWidth - element.clientWidth)).toBe(0);
+});
+
+test('leaves out the comparison when there are too few earlier rides', async ({page}) => {
+ const ride = {id: 997, source: 'fit', name: 'First ride', started_at: FIXED_NOW.toISOString(),
+  duration_seconds: 1800, distance_km: 12, training_load: 0, comparison: null};
+ await stubApi(page, [ride], []);
+ await page.route('http://localhost:8000/api/activities/997/', route => route.fulfill({json: ride}));
+ await page.goto(baseURL + '/activities/997');
+ await expect(page.getByRole('heading', {name: 'First ride'})).toBeVisible();
+ await expect(page.getByText(/rides in the past year/)).toHaveCount(0);
+});

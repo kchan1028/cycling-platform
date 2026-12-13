@@ -10,6 +10,7 @@ import RideRouteMap from '../components/RideRouteMap';
 import RideTimeline, {type TimelineRange} from '../components/RideTimeline';
 import {RideIntervalResults} from '../components/RideIntervalAnalysis';
 import RideBestEfforts from '../components/RideBestEfforts';
+import RideComparisonPanel from '../components/RideComparison';
 import RideHighlights from '../components/RideHighlights';
 import RideTimeInZones from '../components/RideTimeInZones';
 import '../components/rideDetails.css';
@@ -137,6 +138,7 @@ function RideAnalysisPage({rideId, athleteId, back}: {rideId: string; athleteId?
     </dl>
    </section>
 
+   {ride.comparison && <RideComparisonPanel comparison={ride.comparison} unit={unit}/>}
    {highlights.length > 0 && <RideHighlights highlights={highlights} onFocus={recording ? focusTimeline : undefined}/>}
    {recording && <RideRouteMap segments={recording.data.route ?? []}/>}
    <section className="ride-analysis-panel" aria-labelledby="ride-timeline-title">
