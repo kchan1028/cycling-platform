@@ -11,6 +11,7 @@ from training.auth import current_athlete
 from training.services.coaching import adjustments
 from training.services.coaching.planner import FOCUS
 from training.services.race_calendar import goal_race
+from training.services.season_analysis import rider_zone, week_load
 from training.models import Athlete, Workout
 from training.services.coaching.persist import (
     AdjustError, adjust, athlete_state, ftp_from_test, generate, manual_workouts, profile_ftp, session_json, week_payload,
@@ -130,7 +131,13 @@ def _response(athlete, start):
     today = timezone.localdate()
     scheduled = [] if week else [session_json(w, today) for w in manual_workouts(athlete, start)]
     goal = goal_race(athlete, start)
+    zone = rider_zone(athlete)
+    now = timezone.now()
     return Response({'week_start': start.isoformat(), 'week': week_payload(week) if week else None,
+                     # Planned and done training load, and how fast fitness rises this week
+                     # (training analysis, so only with training data consent, like Trends).
+                     'load': week_load(athlete, start, now.astimezone(zone).date(), now, zone)
+                     if athlete.has_health_consent else None,
                      'scheduled': scheduled, 'suggestions': adjustments.propose(week, today) if week else [],
                      'has_activities': athlete.activities.exists(), 'preferences': week_preferences(athlete, week),
                      'race_date': athlete.a_race_date.isoformat() if athlete.a_race_date else None,
