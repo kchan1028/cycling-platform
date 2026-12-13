@@ -7,16 +7,17 @@ skipped run is caught up and a second run the same day finds nothing new:
 - check-in flags that appeared on a day (health data: only with the athlete's consent),
 - an illness or injury pause starting or ending (also check-in data),
 - key sessions scheduled and not ridden: a hard session, or one the coach assigned,
-- race results the rider recorded on those days. Each item links to
-the page that shows it. Rider replies come with ride conversations (roadmap item 22).
+- race results the rider recorded on those days,
+- rider replies addressed to this coach. Each item links to the app.
 """
 from datetime import datetime, time, timedelta
 
 from django.conf import settings
 from django.core.mail import send_mail
 from django.db import transaction
+from django.db.models import Count
 
-from training.models import Athlete, CoachAthlete, Event, Workout
+from training.models import Athlete, CoachAthlete, Event, RideFeedback, Workout
 from training.services.challenges import athlete_zone
 from training.services.check_in_flags import check_in_flags, illness
 from training.services.coaching.adjustments import is_hard
@@ -51,13 +52,17 @@ def _missed_key_sessions(athlete, coach, day):
             for w in workouts if w.assigned_by_id == coach.id or is_hard(w)]
 
 
+def _day_bounds(athlete, days):
+    zone = athlete_zone(athlete)
+    return (datetime.combine(days[0], time.min, tzinfo=zone),
+            datetime.combine(days[-1] + timedelta(days=1), time.min, tzinfo=zone))
+
+
 def _race_results(athlete, days):
     """Results the rider saved on these days of theirs (a result saved today waits for tomorrow)."""
     if not days:
         return []
-    zone = athlete_zone(athlete)
-    start = datetime.combine(days[0], time.min, tzinfo=zone)
-    end = datetime.combine(days[-1] + timedelta(days=1), time.min, tzinfo=zone)
+    start, end = _day_bounds(athlete, days)
     races = Event.objects.filter(athlete=athlete, event_type='race', result_recorded_at__gte=start,
                                  result_recorded_at__lt=end).order_by('event_date', 'id')
     lines = []
@@ -67,6 +72,23 @@ def _race_results(athlete, days):
         detail = ', '.join(part for part in (place and f'placed {place}', race.result_note) if part)
         lines.append(f"Result for {race.title}: {detail or 'recorded'}.")
     return lines
+
+
+def _ride_replies(athlete, coach, days):
+    if not days:
+        return []
+    start, end = _day_bounds(athlete, days)
+    rides = (RideFeedback.objects.filter(activity__athlete=athlete, coach=coach, from_rider=True,
+                                         created_at__gte=start, created_at__lt=end)
+             .values('activity_id').annotate(count=Count('id')).order_by('activity_id'))
+    calendar = f'/coaching/{athlete.id}'
+    items = []
+    for ride in rides:
+        count = ride['count']
+        line = 'New reply on a ride.' if count == 1 else f'{count} new replies on a ride.'
+        path = f"{calendar}/rides/{ride['activity_id']}" if athlete.has_health_consent else calendar
+        items.append((line, path))
+    return items
 
 
 def unchecked_days(athlete, checked_at, now):
@@ -93,6 +115,7 @@ def athlete_items(athlete, coach, now):
             items += [(line, '/coaching') for line in _new_flags(athlete, day)]
         items += [(line, calendar) for line in _missed_key_sessions(athlete, coach, day)]
     items += [(line, calendar) for line in _race_results(athlete, days)]
+    items += _ride_replies(athlete, coach, days)
     return items
 
 

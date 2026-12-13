@@ -8,7 +8,7 @@ from django.core.management import CommandError, call_command
 from django.test import TestCase, override_settings
 from django.utils import timezone
 
-from training.models import Athlete, CoachAthlete, DailyCheckIn, Event, Workout
+from training.models import Activity, Athlete, CoachAthlete, DailyCheckIn, Event, RideFeedback, Workout
 from training.services import coach_email
 
 TODAY = date(2027, 3, 15)
@@ -85,6 +85,38 @@ class CoachEmailTests(TestCase):
         self.assertFalse(coach_email.send(self.coach, NOW + timedelta(hours=8)))  # an afternoon rerun: still nothing
         self.assertTrue(coach_email.send(self.coach, NOW + timedelta(days=1)))
         self.assertIn('Result for Crit', mail.outbox[0].body)
+
+    def test_only_completed_days_and_replies_addressed_to_the_coach_are_included(self):
+        other_coach = Athlete.objects.create(name='Other coach', role='coach')
+        CoachAthlete.objects.create(coach=other_coach, athlete=self.rider, status='active')
+        ride = Activity.objects.create(athlete=self.rider, name='Long ride', sport_type='Ride',
+                                       started_at=NOW - timedelta(days=1), duration_seconds=3600)
+        yesterday = NOW - timedelta(hours=10)
+        with patch('django.utils.timezone.now', return_value=yesterday):
+            RideFeedback.objects.create(activity=ride, coach=self.coach, body='Coach note')
+            RideFeedback.objects.create(activity=ride, coach=other_coach, from_rider=True, body='Other coach reply')
+            for reply in ('Private reply', 'More detail'):
+                RideFeedback.objects.create(activity=ride, coach=self.coach, from_rider=True, body=reply)
+        with patch('django.utils.timezone.now', return_value=NOW):
+            RideFeedback.objects.create(activity=ride, coach=self.coach, from_rider=True, body='Next day reply')
+
+        self.assertTrue(coach_email.send(self.coach, NOW))
+        message = mail.outbox[0].body
+        self.assertIn(f'2 new replies on a ride. https://app.test/coaching/{self.rider.id}/rides/{ride.id}', message)
+        for text in ('Private reply', 'More detail', 'Other coach reply', 'Coach note', 'Next day reply'):
+            self.assertNotIn(text, message)
+        self.assertTrue(coach_email.send(self.coach, NOW + timedelta(days=1)))
+        self.assertIn('New reply on a ride.', mail.outbox[1].body)
+
+    def test_reply_links_to_the_coach_calendar_without_health_data_consent(self):
+        self.rider.health_data_consent_at = None
+        self.rider.save(update_fields=['health_data_consent_at'])
+        ride = Activity.objects.create(athlete=self.rider, name='Long ride', sport_type='Ride',
+                                       started_at=NOW - timedelta(days=1), duration_seconds=3600)
+        with patch('django.utils.timezone.now', return_value=NOW - timedelta(hours=10)):
+            RideFeedback.objects.create(activity=ride, coach=self.coach, from_rider=True, body='A reply')
+        self.assertEqual(coach_email.athlete_items(self.rider, self.coach, NOW),
+                         [('New reply on a ride.', f'/coaching/{self.rider.id}')])
 
     def test_a_send_that_delivers_nothing_is_retried(self):
         self.workout(target_intensity=0.95)

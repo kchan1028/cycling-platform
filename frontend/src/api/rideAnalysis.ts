@@ -1,4 +1,4 @@
-import type {CanonicalStep, Ride, RideHighlight} from '../types/types';
+import type {CanonicalStep, Ride, RideFeedbackNote, RideHighlight} from '../types/types';
 import {apiFetch, API_BASE} from './index';
 
 export type RecordedAverage = {average: number; samples: number};
@@ -73,4 +73,17 @@ export function saveSessionFeel(rideId: string, rpe: number | null, comment: str
   headers: {'Content-Type': 'application/json'},
   body: JSON.stringify({rpe, comment}),
  }).then(response => response.json());
+}
+
+// The athlete replies in one coach's thread on a ride.
+export function replyToCoach(rideId: string, coachId: number, body: string): Promise<RideFeedbackNote> {
+ return apiFetch(`${API_BASE}/activities/${rideId}/replies/`, {
+  method: 'POST',
+  headers: {'Content-Type': 'application/json'},
+  body: JSON.stringify({coach_id: coachId, body}),
+ }).then(response => response.json());
+}
+
+export function deleteReply(rideId: string, replyId: number): Promise<void> {
+ return apiFetch(`${API_BASE}/activities/${rideId}/replies/${replyId}/`, {method: 'DELETE'}).then(() => undefined);
 }
