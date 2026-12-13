@@ -310,7 +310,7 @@ test('shows each training track after the progression page loads @smoke', async 
  await expect(region.getByText('70 XP')).toBeVisible();
  await expect(region.getByText('2 badges')).toBeVisible();
  await expect(region.getByText('Rewards track self-reported training participation, not measured physiological ability.')).toBeVisible();
- await expect(region.getByRole('heading', {level: 2, name: 'Sprint'})).toBeVisible();
+ await expect(region.getByRole('heading', {level: 3, name: 'Sprint'})).toBeVisible();
  await expect(region.getByText('Level 2')).toBeVisible();
  await expect(region.getByText('3 completed training days')).toBeVisible();
  await expect(region.getByRole('progressbar', {name: 'Sprint progress to next badge'})).toHaveAttribute('value', '40');
@@ -319,7 +319,7 @@ test('shows each training track after the progression page loads @smoke', async 
  await expect(region.getByText('1 completed training day')).toBeVisible();
  await expect(region.getByText('2 more training days to your next badge')).toBeVisible();
  await expect(region.getByText('First badge: complete one training day')).toBeVisible();
- await expect(region.getByRole('heading', {level: 2, name: 'Durability'})).toBeVisible();
+ await expect(region.getByRole('heading', {level: 3, name: 'Durability'})).toBeVisible();
  await expect(region.getByText('30 completed training days')).toBeVisible();
  await expect(region.getByText('All five milestones unlocked')).toBeVisible();
  await expect(region.getByRole('button', {name: 'Schedule workout'})).toHaveCount(3);
@@ -343,7 +343,7 @@ test('a performance payload without progression asks the athlete to try again', 
  await expect(region.getByRole('status')).toHaveCount(0);
  await expect(region.getByText('70 XP')).toHaveCount(0);
  await page.getByRole('button', {name: 'Try again'}).click();
- await expect(region.getByRole('heading', {level: 2, name: 'Sprint'})).toBeVisible();
+ await expect(region.getByRole('heading', {level: 3, name: 'Sprint'})).toBeVisible();
  await expect(region.getByText('70 XP')).toBeVisible();
  await expect(region.getByRole('alert')).toHaveCount(0);
 });
