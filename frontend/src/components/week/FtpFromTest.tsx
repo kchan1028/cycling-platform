@@ -30,10 +30,11 @@ export default function FtpFromTest({data, disabled, onBusy, onSaved}: {
  return (
   <section className="wk-box" style={{marginTop: 16}} aria-labelledby="ftp-test-title">
    <h2 id="ftp-test-title">Your FTP test</h2>
-   <p>Your test on {shortDate(test.date)} ({test.ride}) averaged <strong>{test.twenty_minute} W</strong> for 20 minutes,
-    so your FTP is about <strong>{test.watts} W</strong> (95% of it).</p>
+   {/* The ride was matched to the planned test by day, so the rider confirms it was the test. */}
+   <p>Was <strong>{test.ride}</strong> on {shortDate(test.date)} your FTP test? Its best 20 minutes averaged
+    <strong> {test.twenty_minute} W</strong>, which puts your FTP at about <strong>{test.watts} W</strong> (95% of it).</p>
    {error && <p role="alert" className="wk-warn">{error}</p>}
-   <button type="button" disabled={busy || disabled} onClick={use}>{busy ? 'Saving…' : `Use ${test.watts} W as my FTP`}</button>
+   <button type="button" disabled={busy || disabled} onClick={use}>{busy ? 'Saving…' : `Yes, use ${test.watts} W as my FTP`}</button>
   </section>
  );
 }

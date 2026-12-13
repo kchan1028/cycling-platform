@@ -279,7 +279,9 @@ export default function WeeklyPlan() {
     <>
      {/* One change at a time: no FTP save while the week is being rebuilt (or its form is open), and the
          page is busy (Rebuild off) while the FTP saves, so a rebuild always starts from the saved FTP. */}
-     <FtpFromTest key={data.week_start} data={data} disabled={busy || asking} onBusy={setBusy} onSaved={applyWeek}/>
+     {/* Keyed by the week's build too, so a rebuild clears the "rebuild the week" reminder. */}
+     <FtpFromTest key={`${data.week_start} ${week.generated_at}`} data={data} disabled={busy || asking || loading}
+      onBusy={setBusy} onSaved={applyWeek}/>
      <Summary week={week}/>
      <Suggestions start={data.week_start} suggestions={data.suggestions || []}
       onChange={r => setData(current => current && current.week_start === r.week_start ? r : current)}/>
