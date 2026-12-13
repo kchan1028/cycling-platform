@@ -35,6 +35,8 @@ class Athlete(models.Model):
     # IANA time zone (e.g. America/Los_Angeles), for dates that are "today" for
     # this rider: challenge start, joining and scoring. Empty means UTC.
     timezone=models.CharField(max_length=64,blank=True,default='')
+    # Guide slugs and public guide paths the rider has opened (Learn), so read marks follow them across devices.
+    guides_read=models.JSONField(default=list,blank=True)
     # Standing This Week choices that carry from week to week: ride_days,
     # rest_days, long_day, strength_per_week (planner preference keys).
     plan_preferences=models.JSONField(default=dict,blank=True)
