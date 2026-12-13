@@ -184,6 +184,8 @@ def _still_valid(key, week, today):
     if (not source or not target or target.scheduled_date.isoformat() != target_date
             or _type(target) != target_type):
         return None
+    if kind in ('missed', 'ranlong') and _unwell(week, today):
+        return None   # while unwell, only the pause applies (a list shown earlier may still offer these)
     if kind == 'missed' and value == _type(source) and _can_make_up(source, target, workouts, longest, today):
         return target, value
     if kind == 'ranlong' and value == 'endurance' and _should_ease(source, target, today):

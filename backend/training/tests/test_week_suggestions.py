@@ -213,6 +213,13 @@ class WeekSuggestionTests(WeekApiTests):
         self.sick(0, status='well')
         self.assertEqual(self.apply(0, [key]).json()['skipped'], [key])
 
+    def test_a_missed_session_suggestion_shown_before_the_rider_fell_sick_is_not_applied(self):
+        self.generate()
+        offset = (self.hard_session().scheduled_date - WEEK).days + 1
+        key = self.read(offset)['suggestions'][0]['key']
+        self.sick(offset)
+        self.assertEqual(self.apply(offset, [key]).json()['skipped'], [key])
+
     def test_without_consent_check_ins_do_not_pause_the_plan(self):
         self.generate()
         self.sick(0)

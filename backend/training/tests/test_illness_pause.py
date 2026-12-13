@@ -34,7 +34,7 @@ class IllnessSpellTests(TestCase):
             self.log(days_ago, 'sick')
         self.log(4, 'well')
         self.assertEqual(illness(self.athlete, TODAY), {
-            'status': 'sick', 'first': TODAY - timedelta(days=3), 'last': TODAY, 'days': 4, 'current': True})
+            'status': 'sick', 'first': TODAY - timedelta(days=3), 'last': TODAY, 'ended': TODAY, 'days': 4, 'current': True})
 
     def test_a_spell_ends_with_a_well_check_in_or_silence_and_counts_for_two_weeks(self):
         self.log(6, 'injured')
@@ -42,7 +42,8 @@ class IllnessSpellTests(TestCase):
         self.log(4, 'well')
         self.assertEqual(illness(self.athlete, TODAY)['current'], False)
         self.assertEqual(illness(self.athlete, TODAY)['days'], 2)
-        self.assertIsNone(illness(self.athlete, TODAY + timedelta(days=9)))   # 14 days after the last injured day
+        self.assertIsNotNone(illness(self.athlete, TODAY + timedelta(days=9)))
+        self.assertIsNone(illness(self.athlete, TODAY + timedelta(days=10)))   # 14 days after the well check-in that ended it
         DailyCheckIn.objects.filter(status='well').delete()
         self.assertEqual(illness(self.athlete, TODAY)['current'], False)     # no check-in for days: not current
 
@@ -76,7 +77,16 @@ class IllnessWeekScopeTests(TestCase):
         DailyCheckIn.objects.create(athlete=athlete, date=today, status='sick')
         this_week = today - timedelta(days=today.weekday())
         self.assertEqual(athlete_state(athlete, this_week).facts['illness']['status'], 'sick')
-        self.assertIsNotNone(athlete_state(athlete, this_week + timedelta(weeks=2)).facts['illness'])   # graded return
+        future = athlete_state(athlete, this_week + timedelta(weeks=2))
+        self.assertEqual(planner.choose_objective(future)[0], 'rebuild_consistency')   # planned as the return, not the pause
         self.assertIsNone(athlete_state(athlete, this_week + timedelta(weeks=4)).facts['illness'])
         self.assertIsNone(athlete_state(athlete, this_week - timedelta(weeks=1)).facts['illness'])
+
+    def test_the_return_counts_from_the_well_check_in_that_ended_the_spell(self):
+        user = get_user_model().objects.create_user('return-rider')
+        athlete = Athlete.objects.create(user=user, name='Rider', health_data_consent_at=timezone.now())
+        DailyCheckIn.objects.create(athlete=athlete, date=TODAY - timedelta(days=20), status='injured')
+        DailyCheckIn.objects.create(athlete=athlete, date=TODAY - timedelta(days=1), status='well')   # back after time off
+        spell = illness(athlete, TODAY)
+        self.assertEqual((spell['current'], spell['ended']), (False, TODAY - timedelta(days=1)))
 

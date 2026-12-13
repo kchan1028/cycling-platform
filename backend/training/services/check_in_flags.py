@@ -72,8 +72,9 @@ def check_in_flags(athlete, today):
 
 def illness(athlete, today):
     """The rider's latest sick or injured spell, or None: {'status', 'first', 'last',
-    'days', 'current'}. It is current while the latest check-in, from the last
-    ILLNESS_DAYS, says sick or injured; an ended spell counts for RETURN_DAYS."""
+    'ended', 'days', 'current'}. It is current while the latest check-in, from the
+    last ILLNESS_DAYS, says sick or injured; an ended spell counts for RETURN_DAYS
+    after the well check-in that ended it (or its last day, with none since)."""
     rows = list(athlete.check_ins.filter(date__gt=today - timedelta(days=RETURN_DAYS + BASELINE_DAYS[1]), date__lte=today)
                 .order_by('-date').values_list('date', 'status'))
     start = next((index for index, (_, status) in enumerate(rows) if status != 'well'), None)
@@ -86,6 +87,9 @@ def illness(athlete, today):
             break
         first = day
     current = start == 0 and last > today - timedelta(days=ILLNESS_DAYS)
-    if not current and last <= today - timedelta(days=RETURN_DAYS):
+    # It ended with the next (well) check-in, or, with none since, on its last day.
+    ended = rows[start - 1][0] if start else last
+    if not current and ended <= today - timedelta(days=RETURN_DAYS):
         return None
-    return {'status': status, 'first': first, 'last': last, 'days': (last - first).days + 1, 'current': current}
+    return {'status': status, 'first': first, 'last': last, 'ended': ended, 'days': (last - first).days + 1,
+            'current': current}
