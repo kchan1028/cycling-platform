@@ -1,7 +1,9 @@
 """Sustained changes in a rider's daily check-ins, flagged to their coach.
 
-A change counts as sustained when the rider's last few check-ins (all within
-the last few days) are all past a threshold. Resting heart rate and HRV are
+A change counts as sustained when the rider's last few readings of a measure
+(all within the last few days) are all past a threshold. A check-in that leaves
+a measure blank is skipped for that measure, so a missed reading neither starts
+nor breaks a run. Resting heart rate and HRV are
 compared with the rider's own usual level, the median of their earlier
 check-ins; sleep and soreness use fixed thresholds. A sick or injured check-in
 is flagged at once.
@@ -9,7 +11,7 @@ is flagged at once.
 from datetime import timedelta
 from statistics import median
 
-SUSTAINED = 3                 # check-ins in a row past the threshold
+SUSTAINED = 3                 # readings in a row past the threshold
 RECENT_DAYS = 5               # ...all within this many days, today included
 BASELINE_DAYS = (6, 35)       # usual level: check-ins this many days back
 BASELINE_MIN = 5              # check-ins needed for a usual level
@@ -48,7 +50,7 @@ def check_in_flags(athlete, today):
         values = _sustained(recent, 'resting_hr', lambda value: value >= usual + RESTING_HR_RISE)
         if values:
             flags.append({'kind': 'resting_hr', 'message': (
-                f"Resting heart rate {', '.join(map(str, values))} bpm on the last {SUSTAINED} check-ins, "
+                f"Resting heart rate {', '.join(map(str, values))} bpm on the last {SUSTAINED} readings, "
                 f"against a usual {usual:g} bpm.")})
 
     usual_hrv = _values(earlier, 'hrv_ms')
@@ -57,11 +59,11 @@ def check_in_flags(athlete, today):
         values = _sustained(recent, 'hrv_ms', lambda value: value <= usual * (1 - HRV_DROP))
         if values:
             flags.append({'kind': 'hrv', 'message': (
-                f"HRV {', '.join(map(str, values))} ms on the last {SUSTAINED} check-ins, against a usual {usual:g} ms.")})
+                f"HRV {', '.join(map(str, values))} ms on the last {SUSTAINED} readings, against a usual {usual:g} ms.")})
 
     if _sustained(recent, 'sleep_hours', lambda value: value < SHORT_SLEEP_HOURS):
-        flags.append({'kind': 'sleep', 'message': f"Under {SHORT_SLEEP_HOURS} hours' sleep on the last {SUSTAINED} check-ins."})
+        flags.append({'kind': 'sleep', 'message': f"Under {SHORT_SLEEP_HOURS} hours' sleep on the last {SUSTAINED} readings."})
 
     if _sustained(recent, 'soreness', lambda value: value >= HIGH_SORENESS):
-        flags.append({'kind': 'soreness', 'message': f"Soreness {HIGH_SORENESS} or higher on the last {SUSTAINED} check-ins."})
+        flags.append({'kind': 'soreness', 'message': f"Soreness {HIGH_SORENESS} or higher on the last {SUSTAINED} readings."})
     return flags
