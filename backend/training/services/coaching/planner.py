@@ -1,6 +1,7 @@
 """Weekly plan generator: objective -> day layout -> sessions -> load checks
 -> coach's notes. Rules, not a model: every choice traces to a fact in
 AthleteState.facts, and every session carries the reason it exists."""
+import re
 from dataclasses import replace
 from datetime import timedelta
 
@@ -445,12 +446,15 @@ def coach_notes(plan_sessions, state, objective, label, ctx):
         triggers.append(f'If heart rate stays above {easy_hr[1]} bpm at an easy effort on the endurance rides, cut the long ride to '
                         '90 min and keep it easy.')
     triggers.append("If you miss a weekday ride, let it go — don't add it to the weekend.")
-    if hard and long_hr:
+    if hard and long_hr and not long_on_camp:
         triggers.append(f'If the group ride turns into a race (long stretches above {long_hr[1]} bpm), make the next day 30–45 min '
                         'of easy spinning or rest.')
     if strength:
         triggers.append('If strength soreness lasts into the day before the hard ride, skip the second strength session.')
-    triggers.append('If every ride goes to plan with heart rate in range, next week can add about 10% or one short tempo session.')
+    in_range = ('with heart rate in range' if not camp_days else
+                'at the planned effort' if not off_camp else
+                'with heart rate in range outside the camp and camp rides at the planned effort')
+    triggers.append(f'If every ride goes to plan {in_range}, next week can add about 10% or one short tempo session.')
     if state.ftp_status != 'current':
         triggers.append('Before structured threshold work, set a current FTP (a test, or a fresh all-out 20-minute effort).')
     return {
@@ -470,6 +474,19 @@ def coach_notes(plan_sessions, state, objective, label, ctx):
 
 
 # ----------------------------------------------------------------- plan
+
+def camp_why(camp, hard):
+    """The sentence a session's reason gains on a camp's first days ('' after them)."""
+    if not camp or camp['day'] >= CAMP_EASY_DAYS:
+        return ''
+    lead = f" Day {camp['day'] + 1} of your {camp['kind']} camp:"
+    if hard:   # a coach's or the rider's choice: say so rather than claim there are none
+        return lead + ' this hard session comes before you have adjusted, so ride it by feel and ease off if it feels too hard.'
+    return lead + ' no hard sessions while you adjust.'
+
+
+CAMP_WHY = re.compile(r' Day \d+ of your (heat|altitude) camp: [^.]*\.')
+
 
 def camp_guidance(guidance, note):
     """Guidance for a ride in heat or at altitude: by feel only, with the camp note
@@ -496,8 +513,7 @@ def make_session(day, role, session_type, params, ctx, state, prefs, plan_total,
     if camp and session_type != 'rest':
         # Device numbers mislead in heat and at altitude: the session is ridden by feel.
         guidance = camp_guidance(guidance, CAMP_NOTE[camp['kind']])
-        if camp['day'] < CAMP_EASY_DAYS:
-            reason += f" Day {camp['day'] + 1} of your {camp['kind']} camp: no hard sessions while you adjust."
+        reason += camp_why(camp, session_type in lib.HARD_TYPES)
     return PlannedSession(day, session_type, title, workout_type, minutes, session_type in lib.HARD_TYPES,
                           lib.PURPOSE[session_type], reason, guidance, params, structure)
 

@@ -82,7 +82,7 @@ class CampBlockTests(TestCase):
         zones = [[0, 132], [133, 164], [165, 181], [182, 197], [198, None]]
         week = TrainingWeek.objects.create(athlete=self.athlete, week_start=WEEK, objective='base', generator_version='test',
                                            analysis={'targets': {'mode': 'hr', 'hr_zones': zones}})
-        workout = Workout.objects.create(athlete=self.athlete, training_week=week, scheduled_date=WEEK, name='Endurance',
+        workout = Workout.objects.create(athlete=self.athlete, training_week=week, scheduled_date=WEEK, name='Long endurance ride',
                                          workout_type='Endurance', duration_minutes=60,
                                          plan={'session_type': 'endurance', 'params': {'duration_min': 60},
                                                'guidance': {'primary': 'Heart rate', 'hr': '133–150 bpm'}})
@@ -93,12 +93,34 @@ class CampBlockTests(TestCase):
         self.assertNotIn('hr', moved.plan['guidance'])
         self.assertFalse({step['target']['type'] for step in _steps(moved.structure['steps'])} & {'hr_bpm', 'power_ftp'})
         self.assertFalse(moved.plan['edited'])
+        self.assertEqual(moved.name, 'Long endurance ride')
+        self.assertTrue(moved.plan['why'].endswith('Day 1 of your heat camp: no hard sessions while you adjust.'))
+
+        later = persist.adjust(moved, 'move', (WEEK + timedelta(days=4)).isoformat(), sync=False)
+        self.assertTrue(later.plan['why'].endswith('Day 2 of your heat camp: no hard sessions while you adjust.'))
+        self.assertEqual(later.plan['why'].count('heat camp'), 1)
+        moved = later
 
         back = persist.adjust(moved, 'move', WEEK.isoformat(), sync=False)
         self.assertNotIn('camp', back.plan['guidance'])
+        self.assertNotIn('camp:', back.plan['why'])
+        self.assertEqual(back.name, 'Long endurance ride')
         self.assertIn('hr_bpm', {step['target']['type'] for step in _steps(back.structure['steps'])})
 
     def test_heart_rate_notes_speak_only_to_rides_outside_the_camp(self):
         everywhere = plan_with({d: {'kind': 'altitude', 'day': d + 5} for d in range(7)})
         self.assertFalse([line for line in everywhere.coach_notes['watch'] + everywhere.coach_notes['change_triggers']
                           if 'bpm' in line])
+
+    def test_a_hard_session_on_an_early_camp_day_says_so_honestly(self):
+        state = build_state(steady(), STALE, WEEK, {'camp_days': {0: {'kind': 'heat', 'day': 0}}})
+        session = planner.make_session(WEEK, 'hard_mid', 'threshold', {}, planner.targets_context(state), state, {}, 300)
+        self.assertTrue(session.hard)
+        self.assertNotIn('no hard sessions', session.why)
+        self.assertIn('Day 1 of your heat camp: this hard session comes before you have adjusted', session.why)
+
+    def test_triggers_follow_the_rides_they_describe(self):
+        camp_week = plan_with({d: {'kind': 'altitude', 'day': d + 5} for d in range(7)})
+        self.assertIn('If every ride goes to plan at the planned effort, next week can add about 10% or one short tempo session.',
+                      camp_week.coach_notes['change_triggers'])
+        self.assertFalse([t for t in camp_week.coach_notes['change_triggers'] if 'group ride' in t])

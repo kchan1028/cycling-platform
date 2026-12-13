@@ -329,10 +329,14 @@ def adjust(workout, action, value=None, sync=True):
             workout.save(update_fields=['scheduled_date', 'completed_activity', 'status'])
             garmin.mark_needs_sync(workout.pk)
         match_completed(week)
-        camp = _camp_note(workout.athlete, day)
-        if session_type not in ('rest', 'strength') and camp != (plan.get('guidance') or {}).get('camp'):
-            # Moved onto or off a camp day: targets and guidance follow the new date.
-            return _rebuild(workout, week, plan, session_type, params, original, camp, plan.get('edited', False), sync)
+        camp = _camp_on(workout.athlete, day)
+        why = _with_camp_why(plan.get('why', ''), camp, session_type)
+        note = planner.CAMP_NOTE[camp['kind']] if camp else None
+        if session_type not in ('rest', 'strength') and (note != (plan.get('guidance') or {}).get('camp')
+                                                         or why != plan.get('why', '')):
+            # Moved onto, off or within a camp: targets, guidance and reason follow the new date.
+            return _rebuild(workout, week, {**plan, 'why': why}, session_type, params, original, note,
+                            plan.get('edited', False), sync, keep_title=True)
         if sync:   # callers in a larger transaction sync after it commits
             garmin.sync_change(workout)
         return workout
@@ -361,17 +365,26 @@ def adjust(workout, action, value=None, sync=True):
             params['duration_min'] = max(params.get('duration_min', 60), 15 + 5 * params['reps'])
     else:
         raise AdjustError('Unknown change.')
+    camp = _camp_on(workout.athlete, workout.scheduled_date)
+    plan = {**plan, 'why': _with_camp_why(plan.get('why', ''), camp, session_type)}
     return _rebuild(workout, week, plan, session_type, params, original,
-                    _camp_note(workout.athlete, workout.scheduled_date), True, sync)
+                    planner.CAMP_NOTE[camp['kind']] if camp else None, True, sync)
 
 
-def _camp_note(athlete, day):
-    """The camp note for a heat or altitude camp on that day, else None."""
-    camp = race_calendar.camp_days_between(athlete, day, day).get(day)
-    return planner.CAMP_NOTE[camp['kind']] if camp else None
+def _camp_on(athlete, day):
+    """{'kind', 'day'} for a heat or altitude camp on that day, else None."""
+    return race_calendar.camp_days_between(athlete, day, day).get(day)
 
 
-def _rebuild(workout, week, plan, session_type, params, original, camp, edited, sync):
+def _with_camp_why(why, camp, session_type):
+    """The reason with its camp sentence matching the session's date and hardness."""
+    base = planner.CAMP_WHY.sub('', why or '')
+    if session_type in ('rest', 'strength'):
+        return base
+    return base + planner.camp_why(camp, session_type in lib.HARD_TYPES)
+
+
+def _rebuild(workout, week, plan, session_type, params, original, camp, edited, sync, keep_title=False):
     """Rebuilds the session's structure, guidance and notes; a camp-day ride is ridden by feel."""
     ctx = week.analysis.get('targets') or {'mode': 'rpe'}
     if camp:
@@ -379,14 +392,15 @@ def _rebuild(workout, week, plan, session_type, params, original, camp, edited, 
     structure, title, workout_type, summary_line, params = lib.build(session_type, params, ctx)
     minutes = round(lib_seconds(structure) / 60) if structure else 0
     workout.structure = structure
-    workout.name = title
+    if not keep_title:   # a move keeps the session's own name ('Long endurance ride', a coach's title)
+        workout.name = title
     workout.workout_type = workout_type
     workout.duration_minutes = minutes
     workout.target_intensity = _intensity(session_type, structure)
     guidance = {**lib.guidance(session_type, ctx), 'summary': summary_line}
     if camp and guidance.get('primary'):
         guidance = planner.camp_guidance(guidance, camp)
-    session = PlannedSession(workout.scheduled_date, session_type, title, workout_type, minutes,
+    session = PlannedSession(workout.scheduled_date, session_type, workout.name, workout_type, minutes,
                              session_type in lib.HARD_TYPES, lib.PURPOSE[session_type], plan.get('why', ''),
                              guidance, params, structure)
     workout.notes = _notes(session)
