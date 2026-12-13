@@ -1,4 +1,5 @@
-"""Recorded cycling load, calendar projections and rider-specific power estimates."""
+"""Recorded training load (rides and strength sessions), calendar projections and
+rider-specific power estimates."""
 from collections import defaultdict
 from datetime import datetime, time, timedelta, timezone as utc_timezone
 from math import exp, isfinite, sqrt
@@ -7,11 +8,28 @@ from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 from .best_efforts import MAX_SAMPLE_GAP, pause_check
 from .trends import cycling_rides
+from training.services.coaching.types import STRENGTH_SPORTS
 from training.services.race_calendar import goal_race_date
 
 FIT_DURATIONS = (180, 300, 600, 1200)
 FIT_PERIOD = timedelta(days=90)
 DAY = timedelta(days=1)
+# Strength sessions carry no power, so their load is time at an effort: a
+# session at RPE 6.5 (moderate) scores like an hour at 0.65 of FTP, about 42 an hour.
+STRENGTH_INTENSITY = 0.65
+
+
+def strength_load(minutes, intensity=None):
+    effort = intensity if positive(intensity) else STRENGTH_INTENSITY
+    return minutes / 60 * effort ** 2 * 100
+
+
+def strength_days(athlete, first, until, zone):
+    """(day, load) for each recorded strength session from `first` up to `until`."""
+    rows = athlete.activities.filter(sport_type__in=STRENGTH_SPORTS, started_at__gte=first, started_at__lt=until)
+    for started, seconds in rows.values_list('started_at', 'duration_seconds').iterator():
+        if positive(seconds):
+            yield started.astimezone(zone).date(), strength_load(seconds / 60)
 
 
 def positive(value):
@@ -114,17 +132,23 @@ def season_load(athlete, today, now, zone):
         if day >= start:
             power_rides += int(not estimated)
             estimated_rides += int(estimated)
+    strength_sessions = 0
+    for day, load in strength_days(athlete, datetime.combine(warmup, time.min, zone), now, zone):
+        actual[day] += load
+        strength_sessions += int(day >= start)
 
     race = goal_race_date(athlete, today)
     end = max(today, race) if race and race <= today + timedelta(days=365) else today
     race_date = race.isoformat() if race and start <= race <= end else None
     if end > today:
-        for day, minutes, intensity in athlete.workouts.filter(
+        for day, minutes, intensity, workout_type in athlete.workouts.filter(
             scheduled_date__gt=today, scheduled_date__lt=end, is_draft=False, status='planned',
-        ).exclude(workout_type__iexact='Rest').exclude(workout_type__iexact='Strength').values_list(
-            'scheduled_date', 'duration_minutes', 'target_intensity'
+        ).exclude(workout_type__iexact='Rest').values_list(
+            'scheduled_date', 'duration_minutes', 'target_intensity', 'workout_type'
         ):
-            if positive(intensity):
+            if workout_type.lower() == 'strength':
+                planned[day] += strength_load(minutes, intensity)
+            elif positive(intensity):
                 planned[day] += minutes / 60 * intensity ** 2 * 100
 
     # Race-morning form excludes the race itself. Without a starting load or
@@ -146,7 +170,7 @@ def season_load(athlete, today, now, zone):
             day += DAY
 
     return {'days': points, 'race_date': race_date, 'projected_form': points[-1]['form'] if can_project else None,
-            'power_rides': power_rides, 'estimated_rides': estimated_rides}
+            'power_rides': power_rides, 'estimated_rides': estimated_rides, 'strength_sessions': strength_sessions}
 
 
 def modeled_balance(ride, samples, pauses, bucket_seconds, count):
