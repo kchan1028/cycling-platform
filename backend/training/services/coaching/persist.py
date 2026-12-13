@@ -328,15 +328,18 @@ def adjust(workout, action, value=None, sync=True):
                 workout.status = 'completed' if workout.completion_confirmed else 'planned'
             workout.save(update_fields=['scheduled_date', 'completed_activity', 'status'])
             garmin.mark_needs_sync(workout.pk)
+            # Moved onto, off or within a camp: targets, guidance and reason follow the new
+            # date, saved with the move under the same lock (from the row as it is now).
+            plan = dict(workout.plan or {})
+            camp = _camp_on(workout.athlete, day)
+            why = _with_camp_why(plan.get('why', ''), camp, session_type)
+            note = planner.CAMP_NOTE[camp['kind']] if camp else None
+            if session_type not in ('rest', 'strength') and (note != (plan.get('guidance') or {}).get('camp')
+                                                             or why != plan.get('why', '')):
+                workout = _rebuild(workout, week, {**plan, 'why': why}, session_type, dict(plan.get('params') or {}),
+                                   plan.get('original') or original, note, plan.get('edited', False), sync=False,
+                                   keep_title=True)
         match_completed(week)
-        camp = _camp_on(workout.athlete, day)
-        why = _with_camp_why(plan.get('why', ''), camp, session_type)
-        note = planner.CAMP_NOTE[camp['kind']] if camp else None
-        if session_type not in ('rest', 'strength') and (note != (plan.get('guidance') or {}).get('camp')
-                                                         or why != plan.get('why', '')):
-            # Moved onto, off or within a camp: targets, guidance and reason follow the new date.
-            return _rebuild(workout, week, {**plan, 'why': why}, session_type, params, original, note,
-                            plan.get('edited', False), sync, keep_title=True)
         if sync:   # callers in a larger transaction sync after it commits
             garmin.sync_change(workout)
         return workout
