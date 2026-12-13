@@ -3,6 +3,7 @@ import type {NewEventInput} from '../api/events';
 import React, {useState} from 'react';
 import {Pencil, Trash2, Users, XCircle} from 'lucide-react';
 import EventForm from './EventForm';
+import RaceResult from './RaceResult';
 import {eventDateRange, PRIORITY_LABEL} from '../utils/eventDates';
 import {useDialog} from '../hooks/useDialog';
 
@@ -28,8 +29,8 @@ export default function EventDetailModal({event, canEdit, onClose, onSave, onDel
  const isAnnouncement = event.visibility === 'announcement';
 
  return (
-  <div style={{position:'fixed', top:0, left:0, right:0, bottom:0, background:'rgba(0,0,0,0.8)', display:'flex', alignItems:'center', justifyContent:'center', zIndex:1200}}>
-   <div ref={dialogRef} role="dialog" aria-modal="true" aria-labelledby="event-detail-title" tabIndex={-1} style={{background:'#121823', border:'1px solid #252e3e', borderRadius:'18px', padding:'28px', maxWidth:'480px', width:'100%'}}>
+  <div style={{position:'fixed', top:0, left:0, right:0, bottom:0, background:'rgba(0,0,0,0.8)', display:'flex', alignItems:'center', justifyContent:'center', zIndex:1200, padding:'16px'}}>
+   <div ref={dialogRef} role="dialog" aria-modal="true" aria-labelledby="event-detail-title" tabIndex={-1} style={{background:'#121823', border:'1px solid #252e3e', borderRadius:'18px', padding:'28px', maxWidth:'480px', width:'100%', maxHeight:'calc(100vh - 32px)', overflowY:'auto', boxSizing:'border-box'}}>
     <div style={{display:'flex', justifyContent:'space-between', alignItems:'center', marginBottom:'16px'}}>
      <div>
       <span className="kicker">{EVENT_TYPE_LABEL[event.event_type] || event.event_type}{event.priority && ` · ${PRIORITY_LABEL[event.priority]}`}</span>
@@ -62,6 +63,8 @@ export default function EventDetailModal({event, canEdit, onClose, onSave, onDel
       </div>
 
       {event.description && <p style={{color:'#c7cedb', fontSize:'13px', margin:0, lineHeight:'1.5'}}>{event.description}</p>}
+
+      {event.event_type === 'race' && !isAnnouncement && <RaceResult eventId={event.id}/>}
 
       {event.link && (
        <a href={event.link} target="_blank" rel="noopener noreferrer" style={{color:'#8ecbff', fontSize:'13px', overflowWrap:'anywhere'}}>{event.link} ↗</a>
