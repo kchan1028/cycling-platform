@@ -1,6 +1,7 @@
 import {useCallback, useEffect, useMemo, useRef, useState} from 'react';
 import type {Athlete, Workout} from '../types/types';
 import {DEVICE_CONNECTION_CHANGED, getProviderStatus} from '../api/deviceExport';
+import {isGuideKey, MAX_GUIDE_MARKS, saveGuidesRead} from '../api/guides';
 import {SETUP_GUIDES, type SetupGuide} from '../pages/learn/guideContent';
 
 export interface SetupStep {guide: SetupGuide; done: boolean}
@@ -15,9 +16,14 @@ export interface GuideProgress {
  markRead: (key: string) => void;
 }
 
-// Read marks are a per-browser convenience; setup progress comes from the
-// account itself, so it is the same on every device.
+// Read marks live on the rider's account, so they follow the rider to every
+// device; this browser keeps a copy so a mark shows at once and survives a
+// failed save. Setup progress comes from the account itself.
 const storageKey = (athleteId: number | undefined) => `surgeiq.guides.read.${athleteId ?? 'me'}`;
+
+function storeRead(key: string, marks: Iterable<string>) {
+ try { window.localStorage.setItem(key, JSON.stringify([...marks])); } catch { /* storage blocked: keep it for this visit */ }
+}
 
 function loadRead(key: string): Set<string> {
  try {
@@ -38,14 +44,26 @@ export function useGuideProgress({athlete, loaded, stravaConnected, ridesCount, 
  upcoming: Workout[];
 }): GuideProgress {
  const key = storageKey(athlete.id);
- const [read, setRead] = useState<Set<string>>(() => loadRead(key));
+ const accountMarks = athlete.guides_read;
+ const [read, setRead] = useState<Set<string>>(() => new Set([...loadRead(key), ...(accountMarks ?? [])]));
+ // A different rider (the demo rider, then the real one) starts from their own marks
+ // only. Reset while rendering, before any child's effect, so a guide opened by its
+ // link can mark itself read on the same render the rider loads.
+ const [shownKey, setShownKey] = useState(key);
+ if (shownKey !== key) {
+  setShownKey(key);
+  setRead(new Set([...loadRead(key), ...(accountMarks ?? [])]));
+ }
  const [deviceConnected, setDeviceConnected] = useState(false);
+ // A different rider signed in on this browser: the account's marks are theirs.
+ useEffect(() => { onAccount.current = new Set(); }, [key]);
  const latestRefresh = useRef(0);
 
  // Another tab may mark a guide read; pick that up without a reload.
  useEffect(() => {
-  setRead(loadRead(key));
-  const onStorage = (event: StorageEvent) => { if (event.key === key) setRead(loadRead(key)); };
+  const onStorage = (event: StorageEvent) => {
+   if (event.key === key) setRead(previous => new Set([...previous, ...loadRead(key)]));
+  };
   window.addEventListener('storage', onStorage);
   return () => window.removeEventListener('storage', onStorage);
  }, [key]);
@@ -65,14 +83,53 @@ export function useGuideProgress({athlete, loaded, stravaConnected, ridesCount, 
   return () => { latestRefresh.current++; window.removeEventListener(DEVICE_CONNECTION_CHANGED, refresh); };
  }, [athlete.id, loaded]);
 
+ // Adds marks from the account; the account answers with every mark it has.
+ const merge = useCallback((marks: string[]) => {
+  if (!marks.length) return;
+  const next = new Set([...loadRead(key), ...marks]);
+  storeRead(key, next);
+  setRead(previous => marks.every(mark => previous.has(mark)) ? previous : new Set([...previous, ...next]));
+ }, [key]);
+
+ // Marks the account is known to hold, so reopening a guide doesn't send it again.
+ const onAccount = useRef(new Set<string>());
+ const currentKey = useRef(key);
+ currentKey.current = key;
+ // Marks being saved now, so the load-time sync doesn't send a guide's own save again.
+ const saving = useRef(new Set<string>());
+ const save = useCallback((marks: string[]) => {
+  // Keyed by rider too, so another rider's save of the same guide is never skipped.
+  const inFlight = (mark: string) => `${key} ${mark}`;
+  const valid = marks.filter(mark => isGuideKey(mark) && !saving.current.has(inFlight(mark))).slice(0, MAX_GUIDE_MARKS);
+  if (!valid.length) return;
+  valid.forEach(mark => saving.current.add(inFlight(mark)));
+  const done = () => valid.forEach(mark => saving.current.delete(inFlight(mark)));
+  saveGuidesRead(valid).finally(done).then(saved => {
+   if (currentKey.current !== key) return;   // the rider changed while this was saving
+   saved.forEach(mark => onAccount.current.add(mark));
+   merge(saved);
+  }).catch(() => { /* kept in this browser; sent again on the next load */ });
+ }, [merge, key]);
+
+ // Once the rider has loaded: take the account's marks, and send any this
+ // browser has that the account lacks (marks made offline or before this existed).
+ useEffect(() => {
+  if (!loaded) return;
+  const saved = accountMarks ?? [];
+  saved.forEach(mark => onAccount.current.add(mark));
+  merge(saved);
+  const missing = [...loadRead(key)].filter(mark => !saved.includes(mark));
+  if (missing.length) save(missing);
+ }, [loaded, key, accountMarks, merge, save]);
+
  const markRead = useCallback((item: string) => {
   // Until the rider loads there is no account to keep marks under; Learn says so.
   if (!loaded) return;
   // Merge with what is stored now, so marks saved by another tab survive.
-  const next = new Set([...loadRead(key), item]);
-  try { window.localStorage.setItem(key, JSON.stringify([...next])); } catch { /* storage blocked: keep it for this visit */ }
-  setRead(previous => previous.has(item) && previous.size >= next.size ? previous : new Set([...previous, ...next]));
- }, [key, loaded]);
+  merge([item]);
+  // The guide page marks itself before this hook's effects run, so check the loaded marks too.
+  if (!onAccount.current.has(item) && !accountMarks?.includes(item)) save([item]);
+ }, [loaded, merge, save, accountMarks]);
 
  const steps = useMemo(() => {
   const saved = [...workouts, ...upcoming];

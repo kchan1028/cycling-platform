@@ -9,6 +9,7 @@
 // @covers frontend/src/App.tsx
 // @covers frontend/src/components/DeviceConnection.tsx
 // @covers frontend/src/api/deviceExport.ts
+// @covers frontend/src/api/guides.ts
 import {expect, test, type Page} from '@playwright/test';
 import {spawn, type ChildProcess} from 'node:child_process';
 import net from 'node:net';
@@ -24,11 +25,18 @@ const signedInUser = {email: 'rider@example.com', username: 'rider', email_verif
 // Sent to Garmin before any disconnect: that history must not tick the device step.
 const PLANNED = {id: 1, name: 'Sweet Spot', workout_type: 'Endurance', scheduled_date: '2026-12-10', duration_minutes: 60, target_intensity: 0.9, status: 'planned', notes: '', device_status: {garmin: 'sent'}};
 
-type Rider = {raceDate?: string; ftp?: number; dashboardFails?: number; confirmed: boolean; strava: boolean; planned: boolean; garmin: boolean; form?: number};
+type Rider = {
+ guidesRead?: string[]; sent?: string[][];
+ // The next saves fail, answer with something other than a list, leave the stored marks unchanged,
+ // or answer with this list even when it contains values that are not guide names.
+ readFails?: number; malformedReplies?: number; ignoreNewMarks?: boolean; extraMarks?: string[]; replyMarks?: unknown[];
+ raceDate?: string; ftp?: number; dashboardFails?: number; confirmed: boolean; strava: boolean; planned: boolean; garmin: boolean; form?: number;
+};
 
 function dashboard(rider: Rider) {
  return {
-  athlete: {id: 7, name: 'Demo Athlete', ftp: rider.ftp ?? 250, weight_kg: 70, weight_unit: 'kg', weekly_hours: 8, primary_goal: 'Criterium', role: 'athlete', performance_data_confirmed: rider.confirmed, a_race_date: rider.raceDate ?? null},
+  athlete: {id: 7, name: 'Demo Athlete', ftp: rider.ftp ?? 250, weight_kg: 70, weight_unit: 'kg', weekly_hours: 8, primary_goal: 'Criterium', role: 'athlete', performance_data_confirmed: rider.confirmed, a_race_date: rider.raceDate ?? null,
+   guides_read: rider.guidesRead ?? []},
   state: {readiness: 76, acute_load: 78, chronic_load: 68, form: rider.form ?? -10},
   recommendation: {workout: {name: 'Aerobic Endurance', workout_type: 'Endurance', duration_minutes: 75, target_intensity: 0.68, notes: ''}, reasons: []},
   upcoming: rider.planned ? [PLANNED] : [], announcements: [],
@@ -101,6 +109,31 @@ async function stubApi(page: Page, rider: Rider) {
   if (url.includes('/dashboard/') && rider.dashboardFails) {
    rider.dashboardFails--;
    await route.fulfill({status: 500, contentType: 'application/json', body: '{}'});
+   return;
+  }
+  if (url.includes('/guides/read/')) {
+   const keys: string[] = route.request().postDataJSON().keys;
+   (rider.sent ??= []).push(keys);
+   if (rider.readFails) {
+    rider.readFails--;
+    await route.fulfill({status: 500, contentType: 'application/json', body: JSON.stringify({detail: 'unavailable'})});
+    return;
+   }
+   if (rider.malformedReplies) {
+    rider.malformedReplies--;
+    await route.fulfill({status: 200, contentType: 'application/json', body: JSON.stringify({guides_read: 'read-today'})});
+    return;
+   }
+   if (rider.replyMarks) {
+    rider.guidesRead = [...new Set(rider.replyMarks.filter((key): key is string => typeof key === 'string'))];
+    await route.fulfill({status: 200, contentType: 'application/json', body: JSON.stringify({guides_read: rider.replyMarks})});
+    return;
+   }
+   if (!rider.ignoreNewMarks) {
+    rider.guidesRead = [...new Set([...(rider.guidesRead ?? []), ...keys, ...(rider.extraMarks ?? [])])];
+    rider.extraMarks = [];
+   }
+   await route.fulfill({status: 200, contentType: 'application/json', body: JSON.stringify({guides_read: rider.guidesRead ?? []})});
    return;
   }
   const body = url.includes('/auth/session/') ? {user: signedInUser, csrf_token: 'test'}
@@ -253,4 +286,256 @@ test('only a race still ahead earns the season-planning pick', async ({page}) =>
 
  await openGuides(page, {raceDate: '2027-04-18', confirmed: true, strava: true, planned: true, garmin: true});
  await expect(page.locator('.learn-picks')).toContainText('goal race on the calendar');
+});
+
+test('read marks follow the rider to a new browser, and new ones are saved to the account @smoke', async ({page}) => {
+ const rider: Rider = {confirmed: true, strava: true, planned: true, garmin: true,
+  guidesRead: ['read-today', '/guides/ftp-test/']};
+ await openGuides(page, rider);
+
+ // Read on another device: this browser has never opened them.
+ await expect(page.locator('.learn-step.is-done')).toHaveCount(5);
+ await expect(page.locator('.learn-upnext')).toContainText('Get more from a ride');
+ expect(rider.sent ?? []).toEqual([]);
+
+ await page.locator('.learn-step', {hasText: 'Get more from a ride'}).click();
+ await expect(page.getByRole('heading', {level: 1, name: 'Get more from a ride'})).toBeVisible();
+ await expect.poll(() => rider.sent).toEqual([['read-a-ride']]);
+ await page.getByRole('link', {name: 'All guides'}).click();
+ await expect(page.getByRole('heading', {name: 'You’re fully set up'})).toBeVisible();
+
+ // Reopening a guide the account already holds sends nothing more.
+ await page.goto(baseURL + '/learn/read-today');
+ await expect(page.getByRole('heading', {level: 1, name: 'Read Today in a minute'})).toBeVisible();
+ await page.waitForTimeout(300);
+ expect(rider.sent).toEqual([['read-a-ride']]);
+});
+
+test('marks made in this browser before the account kept them are sent once it loads', async ({page}) => {
+ const rider: Rider = {confirmed: true, strava: true, planned: true, garmin: true, guidesRead: ['read-today']};
+ await page.addInitScript(() => window.localStorage.setItem('surgeiq.guides.read.7', JSON.stringify(['read-today', 'plan-week'])));
+ await openGuides(page, rider);
+ await expect.poll(() => rider.sent).toEqual([['plan-week']]);
+ await expect(page.locator('.learn-step.is-done')).toHaveCount(5);
+});
+
+test('a failed save still marks the guide read, and the next visit sends it again @smoke', async ({page}) => {
+ const rider: Rider = {confirmed: true, strava: true, planned: true, garmin: true, guidesRead: ['read-today'], readFails: 1};
+ await openGuides(page, rider);
+ await page.locator('.learn-step', {hasText: 'Get more from a ride'}).click();
+ await expect(page.getByRole('heading', {level: 1, name: 'Get more from a ride'})).toBeVisible();
+ await expect.poll(() => rider.sent).toEqual([['read-a-ride']]);
+ await page.getByRole('link', {name: 'All guides'}).click();
+ await expect(page.getByRole('heading', {name: 'You’re fully set up'})).toBeVisible();
+
+ await page.goto(baseURL + '/learn');
+ await expect(page.getByRole('heading', {name: 'You’re fully set up'})).toBeVisible();
+ await expect.poll(() => rider.sent).toEqual([['read-a-ride'], ['read-a-ride']]);
+ expect(rider.guidesRead).toEqual(['read-today', 'read-a-ride']);
+});
+
+test('a save answer that is not a list of marks keeps the guide read here and sends it again', async ({page}) => {
+ const rider: Rider = {confirmed: true, strava: true, planned: true, garmin: true, guidesRead: ['read-today'], malformedReplies: 1};
+ await openGuides(page, rider);
+ await page.locator('.learn-step', {hasText: 'Get more from a ride'}).click();
+ await expect.poll(() => rider.sent).toEqual([['read-a-ride']]);
+ await page.getByRole('link', {name: 'All guides'}).click();
+ await expect(page.locator('.learn-step.is-done', {hasText: 'Get more from a ride'})).toBeVisible();
+ await expect(page.locator('.learn-step.is-done', {hasText: 'Read Today in a minute'})).toBeVisible();
+
+ await page.goto(baseURL + '/learn');
+ await expect.poll(() => rider.sent).toEqual([['read-a-ride'], ['read-a-ride']]);
+ await expect(page.locator('.learn-step.is-done', {hasText: 'Get more from a ride'})).toBeVisible();
+ expect(rider.guidesRead).toEqual(['read-today', 'read-a-ride']);
+});
+
+test('read marks stay with the rider who made them', async ({page}) => {
+ await page.addInitScript(() => {
+  localStorage.setItem('surgeiq.guides.read.99', JSON.stringify(['read-a-ride', '/guides/ftp-test/']));
+  localStorage.setItem('surgeiq.guides.read.me', JSON.stringify(['/guides/sweet-spot-training/']));
+  localStorage.setItem('surgeiq.guides.read.7', JSON.stringify(['Not A Key', '/guides/heart-rate-zones/']));
+ });
+ const rider: Rider = {confirmed: true, strava: true, planned: true, garmin: true, guidesRead: ['read-today']};
+ await openGuides(page, rider);
+
+ await expect(page.locator('.learn-step.is-done', {hasText: 'Read Today in a minute'})).toBeVisible();
+ await expect(page.locator('.learn-step', {hasText: 'Get more from a ride'})).not.toHaveClass(/is-done/);
+ const train = page.locator('.learn-track', {hasText: 'Train smarter'});
+ await expect(train).toContainText('1 of 8 read');
+ await expect(train.getByRole('link', {name: /Heart rate zones \(read\)/})).toBeVisible();
+ await expect(train.getByRole('link', {name: /FTP test \(read\)/})).toHaveCount(0);
+ await expect(train.getByRole('link', {name: /Sweet spot training \(read\)/})).toHaveCount(0);
+ await expect.poll(() => rider.sent).toEqual([['/guides/heart-rate-zones/']]);
+});
+
+test('only guides Learn knows are saved to the account', async ({page}) => {
+ const stored = ['Bad Key', 'not-a-guide', '/guides/not-a-real-guide/', 'plan-week', '/guides/ftp-test/'];
+ await page.addInitScript(marks => {
+  localStorage.setItem('surgeiq.guides.read.7', JSON.stringify(marks));
+ }, stored);
+ const rider: Rider = {confirmed: true, strava: true, planned: true, garmin: true};
+ await openGuides(page, rider);
+
+ await expect.poll(() => rider.sent).toEqual([['plan-week', '/guides/ftp-test/']]);
+});
+
+test('a full account keeps its marks, and this browser sends the new one again', async ({page}) => {
+ const rider: Rider = {confirmed: true, strava: true, planned: true, garmin: true,
+  guidesRead: ['read-today', '/guides/ftp-test/'], ignoreNewMarks: true};
+ await openGuides(page, rider);
+ await expect(page.locator('.learn-step.is-done')).toHaveCount(5);
+ await expect(page.locator('.learn-track', {hasText: 'Train smarter'})).toContainText('1 of 8 read');
+
+ await page.locator('.learn-step', {hasText: 'Get more from a ride'}).click();
+ await expect.poll(() => rider.sent).toEqual([['read-a-ride']]);
+ expect(rider.guidesRead).toEqual(['read-today', '/guides/ftp-test/']);
+ await page.getByRole('link', {name: 'All guides'}).click();
+ await expect(page.getByRole('heading', {name: 'You’re fully set up'})).toBeVisible();
+ await expect(page.locator('.learn-track', {hasText: 'Train smarter'})).toContainText('1 of 8 read');
+
+ await page.goto(baseURL + '/learn');
+ await expect(page.getByRole('heading', {name: 'You’re fully set up'})).toBeVisible();
+ await expect.poll(() => rider.sent).toEqual([['read-a-ride'], ['read-a-ride']]);
+ expect(rider.guidesRead).toEqual(['read-today', '/guides/ftp-test/']);
+ await expect(page.locator('.learn-track', {hasText: 'Train smarter'})).toContainText('1 of 8 read');
+});
+
+test('a mark already on the account shows up in the save answer', async ({page}) => {
+ const rider: Rider = {confirmed: true, strava: true, planned: true, garmin: true,
+  guidesRead: ['read-today'], extraMarks: ['/guides/ftp-test/']};
+ await openGuides(page, rider);
+ await expect(page.locator('.learn-track', {hasText: 'Train smarter'})).toContainText('0 of 8 read');
+
+ await page.locator('.learn-step', {hasText: 'Get more from a ride'}).click();
+ await expect.poll(() => rider.sent).toEqual([['read-a-ride']]);
+ await page.getByRole('link', {name: 'All guides'}).click();
+ await expect(page.locator('.learn-track', {hasText: 'Train smarter'})).toContainText('1 of 8 read');
+ await expect(page.locator('.learn-track', {hasText: 'Train smarter'}).getByRole('link', {name: /FTP test \(read\)/})).toBeVisible();
+ await expect(page.getByRole('heading', {name: 'You’re fully set up'})).toBeVisible();
+});
+
+test('a mark this tab could not store survives another tab updating read marks', async ({page}) => {
+ await page.addInitScript(() => {
+  const original = Storage.prototype.setItem;
+  Storage.prototype.setItem = function (key, value) {
+   if (String(key).startsWith('surgeiq.guides.read.')) throw new Error('blocked');
+   return original.call(this, key, value);
+  };
+  Object.defineProperty(window, '__writeGuides', {
+   value: value => original.call(localStorage, 'surgeiq.guides.read.7', value),
+  });
+ });
+ // The account refuses the save too, so only this tab's memory holds the mark.
+ const rider: Rider = {confirmed: true, strava: true, planned: true, garmin: true, guidesRead: ['read-today'], readFails: 99};
+ await openGuides(page, rider);
+ await expect(page.locator('.learn-step.is-done')).toHaveCount(5);
+
+ await page.locator('.learn-step', {hasText: 'Get more from a ride'}).click();
+ await expect(page.getByRole('heading', {level: 1, name: 'Get more from a ride'})).toBeVisible();
+ await expect.poll(() => rider.sent).toEqual([['read-a-ride']]);
+ await page.getByRole('link', {name: 'All guides'}).click();
+ await expect(page.locator('.learn-step.is-done', {hasText: 'Get more from a ride'})).toBeVisible();
+ await expect(page.locator('.learn-track', {hasText: 'Train smarter'})).toContainText('0 of 8 read');
+
+ await page.evaluate(() => {
+  const write = (window as unknown as {__writeGuides: (value: string) => void}).__writeGuides;
+  write(JSON.stringify(['/guides/ftp-test/']));
+  window.dispatchEvent(new StorageEvent('storage', {key: 'surgeiq.guides.read.7', newValue: JSON.stringify(['/guides/ftp-test/'])}));
+ });
+ await expect(page.locator('.learn-track', {hasText: 'Train smarter'})).toContainText('1 of 8 read');
+ await expect(page.locator('.learn-step.is-done', {hasText: 'Get more from a ride'})).toBeVisible();
+ await expect(page.locator('.learn-step.is-done', {hasText: 'Read Today in a minute'})).toBeVisible();
+});
+
+test('a guide opened by its link stays read with storage blocked and the save refused', async ({page}) => {
+ await page.addInitScript(() => {
+  const original = Storage.prototype.setItem;
+  Storage.prototype.setItem = function (key, value) {
+   if (String(key).startsWith('surgeiq.guides.read.')) throw new Error('blocked');
+   return original.call(this, key, value);
+  };
+ });
+ const rider: Rider = {confirmed: true, strava: true, planned: true, garmin: true, guidesRead: ['read-today'], readFails: 99};
+ await stubApi(page, rider);
+ await page.clock.setFixedTime(FIXED_NOW);
+ await page.goto(baseURL + '/learn/read-a-ride');
+ await expect(page.getByRole('heading', {level: 1, name: 'Get more from a ride'})).toBeVisible();
+ await expect.poll(() => rider.sent).toEqual([['read-a-ride']]);
+ await page.getByRole('link', {name: 'All guides'}).click();
+ await expect(page.locator('.learn-step.is-done', {hasText: 'Get more from a ride'})).toBeVisible();
+});
+
+test('a guide opened by its link is saved to the account once', async ({page}) => {
+ const rider: Rider = {confirmed: true, strava: true, planned: true, garmin: true, guidesRead: ['read-today']};
+ await stubApi(page, rider);
+ await page.clock.setFixedTime(FIXED_NOW);
+ await page.goto(baseURL + '/learn/read-a-ride');
+ await expect(page.getByRole('heading', {level: 1, name: 'Get more from a ride'})).toBeVisible();
+ await expect.poll(() => rider.sent).toEqual([['read-a-ride']]);
+ await page.waitForTimeout(300);
+ expect(rider.sent).toEqual([['read-a-ride']]);
+});
+
+test('guides already read on the account are not offered again on a new browser @smoke', async ({page}) => {
+ const rider: Rider = {confirmed: true, strava: true, planned: true, garmin: true, form: -22,
+  guidesRead: ['read-today', '/guides/ftp-test/', '/guides/recovery-in-training-plans/']};
+ await openGuides(page, rider);
+
+ await expect(page.getByRole('heading', {name: '1 step to a fully set-up app'})).toBeVisible();
+ await expect(page.getByRole('navigation', {name: 'App'}).getByRole('link', {name: /Guides \(1 setup step left\)/})).toBeVisible();
+ await expect(page.locator('.learn-upnext')).toContainText('Get more from a ride');
+ const picks = page.locator('.learn-pick');
+ await expect(picks).toHaveCount(3);
+ await expect(picks.nth(0)).toContainText('Your goal is Criterium');
+ await expect(page.locator('.learn-picks')).not.toContainText('FTP isn’t confirmed');
+ await expect(page.locator('.learn-picks')).not.toContainText('Your form is -22');
+ await expect(page.locator('.learn-track', {hasText: 'Train smarter'})).toContainText('1 of 8 read');
+ await expect(page.locator('.learn-track', {hasText: 'Train smarter'}).getByRole('link', {name: /FTP test \(read\)/})).toBeVisible();
+ await expect(page.locator('.learn-track', {hasText: 'Race and plan a season'})).toContainText('1 of 6 read');
+ await expect(page.locator('.learn-track', {hasText: 'Race and plan a season'}).getByRole('link', {name: /Recovery in training plans \(read\)/})).toBeVisible();
+ expect(rider.sent ?? []).toEqual([]);
+});
+
+test('opening a suggested guide saves it, and it is not suggested again', async ({page}) => {
+ const rider: Rider = {confirmed: false, strava: true, planned: true, garmin: true, form: -22};
+ await openGuides(page, rider);
+ await page.locator('.learn-pick', {hasText: 'FTP isn’t confirmed'}).click();
+ await expect(page).toHaveURL(/\/guides\/ftp-test\/$/);
+ // Saved by the click itself, before the rider comes back (no load-time retry needed).
+ await expect.poll(() => rider.sent?.some(batch => batch.includes('/guides/ftp-test/'))).toBe(true);
+ await page.goto(baseURL + '/learn');
+ await expect(page.getByRole('heading', {level: 1, name: 'Get more from every ride'})).toBeVisible();
+ await page.waitForTimeout(400);
+ const posts = rider.sent?.length ?? 0;
+ await expect(page.locator('.learn-picks')).not.toContainText('FTP isn’t confirmed');
+ await expect(page.locator('.learn-pick').nth(0)).toContainText('Your form is -22');
+ await expect(page.locator('.learn-track', {hasText: 'Train smarter'}).getByRole('link', {name: /FTP test \(read\)/})).toBeVisible();
+
+ await page.goto(baseURL + '/learn');
+ await expect(page.getByRole('heading', {level: 1, name: 'Get more from every ride'})).toBeVisible();
+ await page.waitForTimeout(400);
+ expect(rider.sent?.length).toBe(posts);
+ expect(rider.guidesRead).toContain('/guides/ftp-test/');
+});
+
+test('a save answer keeps the guide names and drops anything else', async ({page}) => {
+ const rider: Rider = {confirmed: true, strava: true, planned: true, garmin: true, guidesRead: ['read-today'],
+  replyMarks: ['read-today', 'read-a-ride', 1, null, '/guides/ftp-test/']};
+ await openGuides(page, rider);
+ await expect(page.locator('.learn-track', {hasText: 'Train smarter'})).toContainText('0 of 8 read');
+
+ await page.locator('.learn-step', {hasText: 'Get more from a ride'}).click();
+ await expect.poll(() => rider.sent).toEqual([['read-a-ride']]);
+ await page.getByRole('link', {name: 'All guides'}).click();
+ await expect(page.getByRole('heading', {name: 'You’re fully set up'})).toBeVisible();
+ await expect(page.locator('.learn-track', {hasText: 'Train smarter'})).toContainText('1 of 8 read');
+ await expect(page.locator('.learn-track', {hasText: 'Train smarter'}).getByRole('link', {name: /FTP test \(read\)/})).toBeVisible();
+
+ await page.goto(baseURL + '/learn/read-a-ride');
+ await expect(page.getByRole('heading', {level: 1, name: 'Get more from a ride'})).toBeVisible();
+ await page.waitForTimeout(300);
+ expect(rider.sent).toEqual([['read-a-ride']]);
+ // What this browser kept from the answer: guide names only, never 1 or null.
+ const kept = await page.evaluate(() => JSON.parse(localStorage.getItem('surgeiq.guides.read.7') || '[]'));
+ expect(new Set(kept)).toEqual(new Set(['read-today', 'read-a-ride', '/guides/ftp-test/']));
 });

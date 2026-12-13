@@ -1,0 +1,41 @@
+{
+ "in_app": [
+  "bring-in-rides",
+  "set-ftp",
+  "read-today",
+  "plan-week",
+  "send-to-device",
+  "read-a-ride"
+ ],
+ "library": [
+  "/guides/structured-training/",
+  "/guides/ftp-and-power-zones/",
+  "/guides/endurance-threshold-vo2/",
+  "/guides/sweet-spot-training/",
+  "/guides/training-load-fitness-fatigue/",
+  "/guides/polarized-vs-pyramidal-training/",
+  "/guides/ftp-test/",
+  "/guides/heart-rate-zones/",
+  "/guides/normalized-power/",
+  "/guides/watts-per-kilogram/",
+  "/guides/critical-power-w-prime/",
+  "/guides/cycling-durability/",
+  "/guides/indoor-vs-outdoor-power/",
+  "/guides/cycling-cadence/",
+  "/guides/season-periodization/",
+  "/guides/recovery-in-training-plans/",
+  "/guides/road-race-vs-criterium/",
+  "/guides/cycling-warm-up/",
+  "/guides/pacing-a-climb/",
+  "/guides/gearing-for-climbs/",
+  "/guides/read-a-structured-workout/",
+  "/guides/fit-workout-files/",
+  "/guides/export-workout-to-garmin/",
+  "/guides/send-workout-to-garmin-edge/",
+  "/guides/start-workout-garmin-edge/",
+  "/guides/garmin-workout-targets/",
+  "/guides/structured-workouts-outdoors/",
+  "/guides/erg-vs-slope-mode/",
+  "/guides/garmin-workout-troubleshooting/"
+ ]
+}
