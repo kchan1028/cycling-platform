@@ -26,7 +26,7 @@ class PlannerTests(TestCase):
         self.assertEqual(len(rides(plan)), 2)
         self.assertLessEqual(max(s.duration_minutes for s in rides(plan)), 75)
         long_check = next(c for c in plan.load_checks if c.label == 'Long ride')
-        self.assertIn('you told us about', long_check.recent)
+        self.assertIn('you said you could do now', long_check.recent)
 
     def test_an_hours_limit_still_caps_the_riding_days(self):
         start = {'longest_minutes': 90, 'rides_per_week': 7, 'ride_minutes': 60}
@@ -44,6 +44,15 @@ class PlannerTests(TestCase):
         four = {'longest_minutes': 45, 'rides_per_week': 4, 'ride_minutes': 30}
         roles = planner.layout(build_state([], STALE, WEEK), 'rebuild_consistency', {'starting_point': four}, 120)
         self.assertEqual(sum(role != 'rest' for role in roles.values()), 4)
+
+    def test_the_long_ride_is_the_longest_ride_of_the_week(self):
+        # Two 60-minute rides a week: the long ride used to come out at 45 min
+        # next to a 75-minute midweek ride while still called the longest.
+        start = {'longest_minutes': 75, 'rides_per_week': 2, 'ride_minutes': 60}
+        plan = planner.build_plan(build_state([], STALE, WEEK), {'starting_point': start})
+        long = next(s for s in rides(plan) if s.why.startswith('Longest ride of the week'))
+        self.assertEqual(long.duration_minutes, max(s.duration_minutes for s in rides(plan)))
+        self.assertEqual(sum(s.duration_minutes for s in rides(plan)), 120)   # the week's time is kept
 
     def test_recent_riding_wins_over_the_answers(self):
         state = build_state(steady(), STALE, WEEK)

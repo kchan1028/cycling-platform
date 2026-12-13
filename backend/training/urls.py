@@ -6,7 +6,6 @@ from training.views import account, check_ins
 from training.views import (
     ActivityViewSet,
     AthleteViewSet,
-    DailyStateViewSet,
     WorkoutViewSet,
     dashboard,
     export_workout,
@@ -66,7 +65,7 @@ from training.views.events import (
     events,
 )
 
-r=DefaultRouter(); r.register('athletes',AthleteViewSet); r.register('activities',ActivityViewSet); r.register('workouts',WorkoutViewSet); r.register('states',DailyStateViewSet)
+r=DefaultRouter(); r.register('athletes',AthleteViewSet); r.register('activities',ActivityViewSet); r.register('workouts',WorkoutViewSet)
 r.register('workout-templates',WorkoutTemplateViewSet); r.register('workout-template-groups',WorkoutTemplateGroupViewSet)
 urlpatterns=[
     path('challenges/', challenges),

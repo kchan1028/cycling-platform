@@ -45,6 +45,8 @@
 // @covers frontend/src/utils/calendarDates.ts
 // @covers frontend/src/utils/distance.ts
 // @covers frontend/src/types/types.ts
+// @covers frontend/src/components/RideComparison.tsx
+// @covers backend/training/services/ride_comparison.py
 import {expect, test, type Locator, type Page} from '@playwright/test';
 import {spawn, type ChildProcess} from 'node:child_process';
 import net from 'node:net';
@@ -3441,4 +3443,93 @@ test('explains missing zone data and counts time outside saved bands', async ({p
  await expect(saved.getByRole('listitem').filter({hasText: 'Z2'})).toContainText('151+ bpm');
  await expect(saved.getByRole('listitem').filter({hasText: 'Outside zones'})).toContainText('25%');
  await expect(saved.getByRole('spinbutton')).toHaveCount(0);
+});
+
+test('compares the ride with the rider’s usual rides on a phone @smoke', async ({page}) => {
+ await page.setViewportSize({width: 360, height: 820});
+ const ride = {id: 996, source: 'fit', name: 'Marin loop', started_at: FIXED_NOW.toISOString(),
+  duration_seconds: 13906, distance_km: 105, training_load: 0, comparison: {kind: 'outdoor', window_days: 365, metrics: [
+   {metric: 'effort', value: 270, usual: 158, rides: 18, rides_below: 16, rides_above: 1},
+   {metric: 'duration', value: 13906, usual: 9600, rides: 250, rides_below: 0, rides_above: 1},
+   {metric: 'climbing', value: 988, usual: 988, rides: 6, rides_below: 0, rides_above: 0},
+  ]}};
+ await stubApi(page, [ride], []);
+ await page.route('http://localhost:8000/api/activities/996/', route => route.fulfill({json: ride}));
+
+ await page.goto(baseURL + '/activities/996');
+ const section = page.getByRole('region', {name: 'Harder than 89% of your outdoor rides in the 12 months before this one'});
+ await expect(section).toBeVisible();
+ const effort = section.getByRole('listitem').filter({hasText: 'Relative effort'});
+ await expect(effort).toContainText('270');
+ await expect(effort).toContainText('Usual: 158 · 18 rides');
+ await expect(section.getByRole('listitem').filter({hasText: 'Moving time'}))
+  .toContainText('Shorter than 1 of your 250 outdoor rides in the 12 months before this one');
+ await expect(section.getByRole('listitem').filter({hasText: 'Climbing'}))
+  .toContainText('About the same as all of your outdoor rides in the 12 months before this one');
+ expect(await page.getByRole('main').evaluate(element => element.scrollWidth - element.clientWidth)).toBe(0);
+});
+
+test('leaves out the comparison when there are too few earlier rides', async ({page}) => {
+ const ride = {id: 997, source: 'fit', name: 'First ride', started_at: FIXED_NOW.toISOString(),
+  duration_seconds: 1800, distance_km: 12, training_load: 0, comparison: null};
+ await stubApi(page, [ride], []);
+ await page.route('http://localhost:8000/api/activities/997/', route => route.fulfill({json: ride}));
+ await page.goto(baseURL + '/activities/997');
+ await expect(page.getByRole('heading', {name: 'First ride'})).toBeVisible();
+ await expect(page.getByText(/rides in the 12 months before/)).toHaveCount(0);
+});
+
+test('ranks an indoor ride in miles and keeps a near-unanimous share as a count', async ({page}) => {
+ const ride = {id: 995, source: 'fit', name: 'Trainer hour', started_at: FIXED_NOW.toISOString(),
+  duration_seconds: 5400, distance_km: 30, elevation_m: 100, training_load: 0,
+  comparison: {kind: 'indoor', window_days: 365, metrics: [
+   {metric: 'effort', value: 90, usual: 140, rides: 20, rides_below: 4, rides_above: 12},
+   {metric: 'duration', value: 5400, usual: 3600, rides: 250, rides_below: 249, rides_above: 0},
+   {metric: 'climbing', value: 100, usual: 50, rides: 8, rides_below: 8, rides_above: 0},
+  ]}};
+ await stubApi(page, [ride], []);
+ await page.route('http://localhost:8000/api/dashboard/', route => route.fulfill({
+  json: {...dashboard, athlete: {...dashboard.athlete, distance_unit: 'mi'}},
+ }));
+ await page.route('http://localhost:8000/api/activities/995/', route => route.fulfill({json: ride}));
+
+ await page.goto(baseURL + '/activities/995');
+ const section = page.getByRole('region', {name: 'Easier than 60% of your indoor rides in the 12 months before this one'});
+ await expect(section).toBeVisible();
+ const effort = section.getByRole('listitem').filter({hasText: 'Relative effort'});
+ await expect(effort).toContainText('90');
+ await expect(effort).toContainText('Easier than 60% of your indoor rides in the 12 months before this one');
+ await expect(effort).toContainText('Usual: 140 · 20 rides');
+ await expect(effort.locator('.ride-comparison-track div')).toHaveAttribute('style', /width:\s*20%/);
+ const moving = section.getByRole('listitem').filter({hasText: 'Moving time'});
+ await expect(moving).toContainText('1:30:00');
+ await expect(moving).toContainText('Longer than 249 of your 250 indoor rides in the 12 months before this one');
+ await expect(moving).toContainText('Usual: 1:00:00 · 250 rides');
+ await expect(moving.locator('.ride-comparison-track div')).toHaveAttribute('style', /width:\s*99\.6%/);
+ const climbing = section.getByRole('listitem').filter({hasText: 'Climbing'});
+ await expect(climbing).toContainText('328 ft');
+ await expect(climbing).toContainText('More climbing than 100% of your indoor rides in the 12 months before this one');
+ await expect(climbing).toContainText('Usual: 164 ft · 8 rides');
+ await expect(climbing.locator('.ride-comparison-track div')).toHaveAttribute('style', /width:\s*100%/);
+ await expect(section).toContainText('Usual is the middle value of those rides.');
+ await expect(section.getByText(/outdoor rides/)).toHaveCount(0);
+});
+
+test('shows only the metrics the comparison includes, and a tie is not the same', async ({page}) => {
+ const ride = {id: 994, source: 'fit', name: 'Climb only', started_at: FIXED_NOW.toISOString(),
+  duration_seconds: 3600, distance_km: 20, training_load: 0,
+  comparison: {kind: 'outdoor', window_days: 365, metrics: [
+   {metric: 'climbing', value: 400, usual: 410, rides: 6, rides_below: 3, rides_above: 3},
+  ]}};
+ await stubApi(page, [ride], []);
+ await page.route('http://localhost:8000/api/activities/994/', route => route.fulfill({json: ride}));
+
+ await page.goto(baseURL + '/activities/994');
+ const section = page.getByRole('region', {name: 'More climbing than 50% of your outdoor rides in the 12 months before this one'});
+ await expect(section.getByRole('listitem')).toHaveCount(1);
+ await expect(section.getByRole('listitem')).toContainText('400 m');
+ await expect(section.getByRole('listitem')).toContainText('Usual: 410 m · 6 rides');
+ await expect(section.getByText('About the same')).toHaveCount(0);
+ await expect(section.getByText('Relative effort')).toHaveCount(0);
+ await expect(section.getByText('Moving time')).toHaveCount(0);
 });

@@ -323,7 +323,7 @@ def why(role, session_type, params, state, prefs, plan_total, day):
 
 
 def _longest_text(f):
-    return 'the longest recent ride you told us about' if f.get('longest_told') else 'your longest ride in the last 14 days'
+    return 'the longest ride you said you could do now' if f.get('longest_told') else 'your longest ride in the last 14 days'
 
 
 def strength_why(index, count, f):
@@ -504,7 +504,7 @@ def build_plan(state, prefs=None, fixed=None, fixed_hard=None, fixed_titles=None
     start = starting_point(state, prefs)
     if start:
         # The rider's answers stand in for the rides there aren't: the long ride
-        # is capped at the longest one they told us about.
+        # is capped at the longest one they said they could do now.
         state = replace(state, facts={**state.facts, 'longest14_minutes': start['longest_minutes'], 'longest_told': True})
     ctx = targets_context(state)
     objective, reason = choose_objective(state, prefs.get('focus'))
@@ -549,7 +549,7 @@ def build_plan(state, prefs=None, fixed=None, fixed_hard=None, fixed_titles=None
     roles = _ease_around(roles, fixed_hard, OBJECTIVES[objective][1], hard_count)
     # The rider shaped the week: a limit that actually cut it, or a chosen long-ride day.
     shaped = hours_bind or prefs.get('long_day') is not None
-    allocation = allocate(roles, target, state, objective, ctx, shaped)
+    allocation = allocate(roles, target, state, objective, ctx)
     if shaped:
         # Only for a week the rider shaped; automatic weeks keep their sessions.
         roles, allocation = small_week_keeps_long_ride(roles, allocation, target, state, objective, ctx)
@@ -560,7 +560,7 @@ def build_plan(state, prefs=None, fixed=None, fixed_hard=None, fixed_titles=None
     if cap is not None:
         budget = min(budget, max(0, cap - sum(fixed.values())))
     roles, allocation, planned_total = fit_budget(roles, allocation, budget, cap is not None, target, state,
-                                                  objective, ctx, shaped)
+                                                  objective, ctx)
     days = {d: state.as_of + timedelta(days=d) for d in range(7)}
     # A day the rider already rides themselves gets no generated session at all
     # (not even a rest day next to their own workout).

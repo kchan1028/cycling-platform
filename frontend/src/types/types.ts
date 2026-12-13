@@ -119,6 +119,17 @@ export interface RideHighlight {
  start_seconds: number | null;
 }
 
+export interface RideComparisonMetric {
+ metric: 'effort' | 'duration' | 'climbing';
+ value: number;
+ usual: number;
+ rides: number;
+ rides_below: number;
+ rides_above: number;
+}
+// How a ride ranks among the rider's indoor or outdoor rides from the year before it.
+export interface RideComparison {kind: 'indoor' | 'outdoor'; window_days: number; metrics: RideComparisonMetric[]}
+
 export interface Ride {
  id: number;
  name: string;
@@ -139,6 +150,7 @@ export interface Ride {
  strava_id?: number | null;
  coach_feedback?: RideFeedbackNote[];
  highlights?: RideHighlight[];
+ comparison?: RideComparison | null;
 }
 // A coach's note on a ride. coach_id is only sent to coaches.
 export interface RideFeedbackNote {id: number; coach_id?: number; coach_name: string; body: string; created_at: string; updated_at: string}
