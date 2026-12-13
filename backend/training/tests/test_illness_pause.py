@@ -36,7 +36,7 @@ class IllnessSpellTests(TestCase):
         self.assertEqual(illness(self.athlete, TODAY), {
             'status': 'sick', 'first': TODAY - timedelta(days=3), 'last': TODAY, 'ended': TODAY, 'days': 4, 'current': True})
 
-    def test_a_spell_ends_with_a_well_check_in_or_silence_and_counts_for_two_weeks(self):
+    def test_a_spell_ends_with_a_well_check_in_or_a_silent_week_and_counts_for_two_weeks(self):
         self.log(6, 'injured')
         self.log(5, 'injured')
         self.log(4, 'well')
@@ -45,7 +45,8 @@ class IllnessSpellTests(TestCase):
         self.assertIsNotNone(illness(self.athlete, TODAY + timedelta(days=9)))
         self.assertIsNone(illness(self.athlete, TODAY + timedelta(days=10)))   # 14 days after the well check-in that ended it
         DailyCheckIn.objects.filter(status='well').delete()
-        self.assertEqual(illness(self.athlete, TODAY)['current'], False)     # no check-in for days: not current
+        self.assertEqual(illness(self.athlete, TODAY)['current'], True)      # five quiet days: still paused
+        self.assertEqual(illness(self.athlete, TODAY + timedelta(days=2))['current'], False)   # a silent week ends it
 
 
 class IllnessPlanTests(TestCase):
