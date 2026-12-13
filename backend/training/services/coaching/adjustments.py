@@ -29,7 +29,8 @@ RAN_LONG_MINUTES = 30
 RAN_LONG_SHARE = 0.25
 
 
-def _is_hard(workout):
+def is_hard(workout):
+    """A key session: a generated hard session, or a workout of the rider's own at hard intensity."""
     if workout.training_week_id is None:
         return (workout.target_intensity or 0) >= MANUAL_HARD_INTENSITY
     return bool((workout.plan or {}).get('hard'))
@@ -78,7 +79,7 @@ def _can_make_up(missed, day, workouts, longest, today, also_hard=()):
     not made up, `day` is an upcoming easy ride that isn't the long ride, and
     no hard session (done or to come, or one of `also_hard`) is the day
     before, of or after."""
-    if not (_is_hard(missed) and _missed(missed, today)) or (missed.plan or {}).get('made_up_on'):
+    if not (is_hard(missed) and _missed(missed, today)) or (missed.plan or {}).get('made_up_on'):
         return False
     if not _upcoming(day, today) or _type(day) not in EASY_TYPES or day.duration_minutes == longest:
         return False
@@ -86,7 +87,7 @@ def _can_make_up(missed, day, workouts, longest, today, also_hard=()):
     if any(_overage(w) is not None and local_day(w.completed_activity.started_at) + timedelta(days=1) == day.scheduled_date
            for w in workouts if w.training_week_id):
         return False
-    hard_days = {_ridden_on(w) for w in workouts if w.pk != missed.pk and _is_hard(w) and not _missed(w, today)}
+    hard_days = {_ridden_on(w) for w in workouts if w.pk != missed.pk and is_hard(w) and not _missed(w, today)}
     return not any(abs((day.scheduled_date - h).days) <= 1 for h in hard_days | set(also_hard))
 
 
@@ -101,7 +102,7 @@ def _overage(done):
 
 def _should_ease(done, nxt, today):
     over = _overage(done)
-    return (over is not None and _upcoming(nxt, today) and _is_hard(nxt)
+    return (over is not None and _upcoming(nxt, today) and is_hard(nxt)
             and nxt.scheduled_date == local_day(done.completed_activity.started_at) + timedelta(days=1))
 
 
@@ -122,7 +123,7 @@ def _pause(spell, upcoming):
         'key': f'{kind}:{w.id}:{w.id}:{w.scheduled_date.isoformat()}:{_type(w)}:recovery',
         'workout_id': w.id, 'action': 'replace', 'value': 'recovery', 'title': _label(w),
         'change': f'{w.name} becomes a recovery ride', 'reason': reason,
-    } for w in upcoming if _is_hard(w)]
+    } for w in upcoming if is_hard(w)]
 
 
 def propose(week, today):
@@ -194,7 +195,7 @@ def _still_valid(key, week, today):
     if kind == 'ranlong' and value == 'endurance' and _should_ease(source, target, today):
         return target, value
     if (kind in ('unwell', 'illness_return') and value == 'recovery' and source == target
-            and _upcoming(target, today) and _is_hard(target)):
+            and _upcoming(target, today) and is_hard(target)):
         spell = _illness_plan(week, today)
         if spell and spell['current'] == (kind == 'unwell'):
             return target, value

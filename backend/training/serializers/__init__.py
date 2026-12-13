@@ -35,7 +35,7 @@ class AthleteSerializer(serializers.ModelSerializer):
 
     class Meta:
         model=Athlete
-        fields=['id','name','role','gender','performance_data_confirmed','category_estimate','ftp','weight_kg','weight_unit','weekly_hours','primary_goal','a_race_date','home_location','distance_unit','timezone','strava_athlete_id','strava_token_expires_at','guides_read']
+        fields=['id','name','role','gender','performance_data_confirmed','category_estimate','ftp','weight_kg','weight_unit','weekly_hours','primary_goal','a_race_date','home_location','coach_daily_email','distance_unit','timezone','strava_athlete_id','strava_token_expires_at','guides_read']
         read_only_fields=['role','strava_athlete_id','strava_token_expires_at','guides_read']
 class ActivitySerializer(serializers.ModelSerializer):
     # Coaches' notes on this ride, read-only for the athlete.

@@ -107,6 +107,7 @@ export default function Profile({onSaved, onActivities}: {onSaved: (athlete: Ath
    a_race_date: fields.get('a_race_date') || null,
    distance_unit: fields.get('distance_unit'),
    home_location: String(fields.get('home_location') || '').trim(),
+   ...(profile.role === 'coach' ? {coach_daily_email: fields.get('coach_daily_email') === 'on'} : {}),
    // Only when the rider touched the picker, so saving other details (say from an
    // older tab) never overwrites a zone saved elsewhere. An empty zone is filled
    // from the browser automatically (ensureTimeZone).
@@ -184,6 +185,7 @@ export default function Profile({onSaved, onActivities}: {onSaved: (athlete: Ath
        )}
        <small>Sets when a day starts and ends for you, e.g. for challenges.</small>
       </label>
+      {profile.role === 'coach' && <label className="profile-confirm"><input name="coach_daily_email" type="checkbox" defaultChecked={profile.coach_daily_email !== false} />Email me in the morning when an athlete needs attention (only on days with something to act on).</label>}
       <label className="profile-confirm"><input name="performance_data_confirmed" type="checkbox" defaultChecked={profile.performance_data_confirmed} />I confirm my FTP and weight reflect my current performance.</label>
      </fieldset>
      <div className="profile-actions"><button type="submit" disabled={busy}>{busy ? 'Saving…' : 'Save changes'}</button><span role="status">{message}</span></div>

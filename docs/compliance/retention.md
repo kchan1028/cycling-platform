@@ -15,5 +15,6 @@
 Run daily from the host's scheduler (not set up yet):
 
     python manage.py purge_inactive_accounts --execute
+    python manage.py send_coach_email --execute
 
-Without `--execute` it only prints counts (dry run). It needs working email settings so warnings are delivered.
+Without `--execute` each only prints counts (dry run). Both need working email settings. `send_coach_email` (run it early morning) emails each coach what needs attention across their athletes, only on days with something to act on; a second run the same day sends nothing.

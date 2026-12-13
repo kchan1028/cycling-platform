@@ -14,6 +14,7 @@ a training Workout. Three flows:
 A race on a rider's calendar also takes a result (`race_result`) once it has
 started, shown beside the power the rider produced in it."""
 from django.db import transaction
+from django.utils import timezone
 from rest_framework import serializers
 from rest_framework.decorators import api_view
 from rest_framework.response import Response
@@ -153,7 +154,8 @@ def race_result(request, event_id):
             event.result_position = data.validated_data['position']
             event.result_field_size = data.validated_data['field_size']
             event.result_note = data.validated_data['note'].strip()
-            event.save(update_fields=['result_position', 'result_field_size', 'result_note'])
+            event.result_recorded_at = timezone.now()
+            event.save(update_fields=['result_position', 'result_field_size', 'result_note', 'result_recorded_at'])
     started = event.event_date <= athlete_today(rider)
     review = race_review(event) if started and (is_rider or rider.has_health_consent) else None
     return Response(_result_json(event, review, started, is_rider))

@@ -1,0 +1,149 @@
+from datetime import date, datetime, timedelta, timezone as dt_timezone
+from io import StringIO
+from unittest.mock import patch
+
+from django.contrib.auth import get_user_model
+from django.core import mail
+from django.core.management import call_command
+from django.test import TestCase, override_settings
+from django.utils import timezone
+
+from training.models import Athlete, CoachAthlete, DailyCheckIn, Event, Workout
+from training.services import coach_email
+
+TODAY = date(2027, 3, 15)
+YESTERDAY = TODAY - timedelta(days=1)
+NOW = datetime(2027, 3, 15, 6, 0, tzinfo=dt_timezone.utc)
+
+
+@override_settings(FRONTEND_URL='https://app.test')
+@patch('training.services.coach_email.athlete_today', lambda athlete: TODAY)
+class CoachEmailTests(TestCase):
+    def setUp(self):
+        User = get_user_model()
+        self.coach = Athlete.objects.create(user=User.objects.create_user('coach', email='coach@example.test'),
+                                            name='Coach', role='coach')
+        self.rider = Athlete.objects.create(user=User.objects.create_user('rider'), name='Rider',
+                                            health_data_consent_at=timezone.now())
+        CoachAthlete.objects.create(coach=self.coach, athlete=self.rider, status='active')
+
+    def check_in(self, day, **fields):
+        DailyCheckIn.objects.create(athlete=self.rider, date=day, **fields)
+
+    def workout(self, **fields):
+        fields = {'name': 'VO2 intervals', 'workout_type': 'Intervals', **fields}
+        return Workout.objects.create(athlete=self.rider, scheduled_date=YESTERDAY, duration_minutes=75, **fields)
+
+    def lines(self):
+        return [line for _, items in coach_email.digest(self.coach, NOW) for line, _ in items]
+
+    def test_nothing_to_act_on_sends_nothing(self):
+        self.workout(target_intensity=0.6)  # an easy ride of the rider's own, missed
+        self.assertFalse(coach_email.send(self.coach, NOW))
+        self.assertEqual(mail.outbox, [])
+
+    def test_missed_key_sessions_hard_or_assigned_by_this_coach(self):
+        self.workout(target_intensity=0.95)
+        self.workout(target_intensity=0.6, assigned_by=self.coach, name='Endurance')
+        self.workout(target_intensity=0.95, is_draft=True, name='Draft')
+        self.workout(target_intensity=0.95, status='completed', name='Done')
+        self.workout(target_intensity=0.95, workout_type='Strength', name='Gym')
+        self.assertEqual(self.lines(), ['Missed VO2 intervals (75 min) on 2027-03-14.',
+                                        'Missed Endurance (75 min) on 2027-03-14.'])
+
+    def test_a_pause_starting_and_ending(self):
+        self.check_in(YESTERDAY - timedelta(days=1), status='well')
+        self.check_in(YESTERDAY, status='sick')
+        self.assertEqual(self.lines(), ['Marked sick on 2027-03-14: the plan is paused.'])
+        DailyCheckIn.objects.all().delete()
+        self.check_in(YESTERDAY - timedelta(days=3), status='sick')
+        self.check_in(YESTERDAY - timedelta(days=2), status='sick')
+        self.check_in(YESTERDAY, status='well')
+        self.assertEqual(self.lines(), ['Back to well on 2027-03-14 after 2 days sick: a graded return starts.'])
+
+    def test_only_flags_new_yesterday(self):
+        for day in (YESTERDAY - timedelta(days=2), YESTERDAY - timedelta(days=1)):
+            self.check_in(day, sleep_hours=5)
+        self.assertEqual(self.lines(), [])
+        self.check_in(YESTERDAY, sleep_hours=5)
+        self.assertEqual(self.lines(), ["Under 6 hours' sleep on the last 3 readings."])
+
+    def test_check_in_items_need_the_athletes_health_consent(self):
+        self.rider.health_data_consent_at = None
+        self.rider.save()
+        self.check_in(YESTERDAY, status='sick')
+        self.assertEqual(self.lines(), [])
+
+    def test_race_results_since_the_last_email(self):
+        race = Event.objects.create(created_by=self.rider, athlete=self.rider, event_type='race', title='Crit',
+                                    event_date=YESTERDAY, result_position=3, result_field_size=40,
+                                    result_note='Bridged late', result_recorded_at=NOW - timedelta(hours=3))
+        self.assertEqual(self.lines(), ['Result for Crit: placed 3 of 40, Bridged late.'])
+        self.coach.coach_email_sent_at = NOW - timedelta(hours=1)
+        self.assertEqual(self.lines(), [])
+        self.coach.coach_email_sent_at = None
+        race.result_recorded_at = NOW - timedelta(days=coach_email.RESULTS_DAYS, hours=1)
+        race.save()
+        self.assertEqual(self.lines(), [])
+
+    def test_email_links_each_item_and_says_how_to_turn_it_off(self):
+        self.workout(target_intensity=0.95)
+        self.assertTrue(coach_email.send(self.coach, NOW))
+        message = mail.outbox[0]
+        self.assertEqual(message.to, ['coach@example.test'])
+        self.assertEqual(message.subject, '1 thing to look at today: SurgeIQ Lab')
+        self.assertIn(f'Rider\n- Missed VO2 intervals (75 min) on 2027-03-14. https://app.test/coaching/{self.rider.id}',
+                      message.body)
+        self.assertIn('Turn it off in Profile: https://app.test/profile', message.body)
+
+    def test_sends_once_a_day_and_not_when_turned_off(self):
+        self.workout(target_intensity=0.95)
+        self.assertTrue(coach_email.send(self.coach, NOW))
+        self.assertFalse(coach_email.send(self.coach, NOW + timedelta(hours=2)))
+        self.assertEqual(len(mail.outbox), 1)
+        Athlete.objects.filter(pk=self.coach.pk).update(coach_daily_email=False, coach_email_sent_at=None)
+        self.assertFalse(coach_email.send(self.coach, NOW))
+        self.assertEqual(len(mail.outbox), 1)
+
+    def test_pending_links_get_nothing(self):
+        CoachAthlete.objects.filter(coach=self.coach).update(status='pending')
+        self.workout(target_intensity=0.95)
+        self.assertEqual(list(coach_email.coaches()), [])
+        self.assertEqual(coach_email.digest(self.coach, NOW), [])
+
+    def test_command_is_a_dry_run_unless_execute(self):
+        self.workout(target_intensity=0.95)
+        out = StringIO()
+        with patch('training.management.commands.send_coach_email.timezone.now', return_value=NOW):
+            call_command('send_coach_email', stdout=out)
+            self.assertEqual(mail.outbox, [])
+            call_command('send_coach_email', '--execute', stdout=out)
+        self.assertEqual(len(mail.outbox), 1)
+        self.assertIn('1 of 1 coaches have something to act on (dry run)', out.getvalue())
+
+
+class RaceResultTimestampTests(TestCase):
+    def test_saving_a_result_records_when(self):
+        user = get_user_model().objects.create_user('racer')
+        rider = Athlete.objects.create(user=user, name='Racer')
+        race = Event.objects.create(created_by=rider, athlete=rider, event_type='race', title='Crit',
+                                    event_date=timezone.localdate() - timedelta(days=1))
+        self.client.force_login(user)
+        response = self.client.put(f'/api/events/{race.id}/result/', {'position': 2, 'field_size': 30, 'note': ''},
+                                   content_type='application/json')
+        self.assertEqual(response.status_code, 200, response.content)
+        race.refresh_from_db()
+        self.assertIsNotNone(race.result_recorded_at)
+
+
+class CoachEmailSettingTests(TestCase):
+    def test_a_coach_turns_the_email_off_in_profile(self):
+        user = get_user_model().objects.create_user('profile-coach')
+        coach = Athlete.objects.create(user=user, name='Coach', role='coach')
+        self.client.force_login(user)
+        response = self.client.patch(f'/api/athletes/{coach.id}/', {'coach_daily_email': False},
+                                     content_type='application/json')
+        self.assertEqual(response.status_code, 200, response.content)
+        self.assertFalse(response.json()['coach_daily_email'])
+        coach.refresh_from_db()
+        self.assertFalse(coach.coach_daily_email)

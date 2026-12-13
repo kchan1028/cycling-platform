@@ -25,6 +25,8 @@ export interface Athlete {
  // Coach views only: the name, plus the invite date (and #id if needed) when two athletes share a name.
  label?: string;
  performance_data_confirmed?: boolean;
+ // Coaches: the daily email about athletes who need attention (on by default).
+ coach_daily_email?: boolean;
  category_estimate?: CategoryEstimate;
 }
 export interface Workout {
