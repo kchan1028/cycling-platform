@@ -291,3 +291,44 @@ test('keeps measured, estimated and unknown power averages separate, including a
  });
  expect(compared.second.sensors.power.rides).toBe(1);
 });
+
+test('rounds each source to one decimal and keeps the indoor and outdoor split', async () => {
+ const rider = await register('Rounded');
+ seedRides(rider, [
+  ride('Measured early', '2023-04-01T15:00:00Z', {avg_power: 100, avg_power_source: 'measured', is_indoor: true}),
+  ride('Measured middle', '2023-04-01T16:00:00Z', {avg_power: 100, avg_power_source: 'measured', is_indoor: true}),
+  ride('Measured late', '2023-04-01T17:00:00Z', {avg_power: 101, avg_power_source: 'measured', is_indoor: true}),
+  ride('Outdoor estimate', '2023-04-01T18:00:00Z', {avg_power: 180, avg_power_source: 'estimated', is_indoor: false}),
+  ride('Virtual estimate', '2023-04-01T19:00:00Z', {avg_power: 90, avg_power_source: 'estimated', sport_type: 'VirtualRide', is_indoor: null}),
+  ride('Outdoor unlabeled', '2023-04-01T20:00:00Z', {avg_power: 50, is_indoor: false}),
+  ride('Run', '2023-04-01T21:00:00Z', {avg_power: 999, avg_power_source: 'measured', sport_type: 'Run'}),
+ ]);
+
+ const empty = {average: null, rides: 0};
+ const compared = await compare(rider, 'all', '2023-04-01', '2023-04-03');
+ expect(compared.first.ride_count).toBe(6);
+ expect(compared.first.power_by_source).toEqual({
+  measured: {average: 100.3, rides: 3},
+  estimated: {average: 135, rides: 2},
+  unknown: {average: 50, rides: 1},
+ });
+ expect(compared.first.sensors.power.rides).toBe(6);
+ expect(compared.second.ride_count).toBe(0);
+ expect(compared.second.power_by_source).toEqual({measured: empty, estimated: empty, unknown: empty});
+
+ const indoor = await compare(rider, 'indoor', '2023-04-01', '2023-04-03');
+ expect(indoor.first.ride_count).toBe(4);
+ expect(indoor.first.power_by_source).toEqual({
+  measured: {average: 100.3, rides: 3},
+  estimated: {average: 90, rides: 1},
+  unknown: empty,
+ });
+
+ const outdoor = await compare(rider, 'outdoor', '2023-04-01', '2023-04-03');
+ expect(outdoor.first.ride_count).toBe(2);
+ expect(outdoor.first.power_by_source).toEqual({
+  measured: empty,
+  estimated: {average: 180, rides: 1},
+  unknown: {average: 50, rides: 1},
+ });
+});

@@ -175,16 +175,23 @@ test('separates measured, estimated and unknown power averages on a phone @smoke
  await page.setViewportSize({width: 360, height: 820});
  await page.clock.setFixedTime(FIXED_NOW);
  await stubApi(page);
+ const sensor = (rides: number) => ({average: null, rides, buckets: []});
  await page.route(COMPARE, route => route.fulfill({json: {
-  first: stats({power_by_source: {
+  first: stats({ride_count: 4, sensors: {power: sensor(4), heart_rate: sensor(2)}, power_by_source: {
    measured: {average: 240, rides: 2}, estimated: {average: 0, rides: 1}, unknown: {average: 190, rides: 1},
   }}),
-  second: stats({power_by_source: {
+  second: stats({ride_count: 6, sensors: {power: sensor(2), heart_rate: sensor(1)}, power_by_source: {
    measured: {average: null, rides: 0}, estimated: {average: 125, rides: 1}, unknown: {average: 175, rides: 3},
   }}),
  }}));
  await page.goto(baseURL + '/performance/trends');
- const table = page.getByRole('table', {name: 'Average power by source'});
+ const coverage = page.getByRole('region', {name: 'Ride data coverage'});
+ const table = coverage.getByRole('table', {name: 'Average power by source'});
+ await expect(table.getByRole('columnheader', {name: 'Last 30 days'})).toBeVisible();
+ await expect(table.getByRole('columnheader', {name: 'Previous 30 days'})).toBeVisible();
+ await expect(coverage.getByRole('row', {name: /Power summary/}).getByRole('cell')).toHaveText(['4 of 4', '2 of 6']);
+ await expect(coverage.getByRole('row', {name: /Heart-rate summary/}).getByRole('cell')).toHaveText(['2 of 4', '1 of 6']);
+ await expect(coverage.getByText('Power summaries can include estimates. Saved power efforts come from analyzed recordings or bests reported by the import source.')).toBeVisible();
  for (const [name, firstWatts, firstRides, secondWatts, secondRides] of [
   ['Measured power', '240 W', '2 rides', '—', '0 rides'],
   ['Estimated power', '0 W', '1 ride', '125 W', '1 ride'],
