@@ -97,8 +97,11 @@ def _token_request(fields, timeout=TIMEOUT):
     if response.status_code in (400, 401):
         raise WahooAuthLost('Wahoo no longer accepts this connection. Connect Wahoo again.')
     response.raise_for_status()
-    data = response.json()
-    if not data.get('access_token'):
+    try:
+        data = response.json()
+    except ValueError:
+        raise WahooError('Wahoo sent a token response we could not read.')
+    if not isinstance(data, dict) or not data.get('access_token'):
         raise WahooError('Wahoo returned an incomplete token response.')
     return data
 

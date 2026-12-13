@@ -293,9 +293,9 @@ class WahooTests(TestCase):
     def test_an_unreadable_token_response_is_a_failed_retry(self):
         self.connect_athlete(expires_in=timedelta(seconds=0))
         PendingWahooDeletion.objects.create(athlete=self.athlete, wahoo_user_id='w-1', wahoo_workout_id='41')
-        with patch('training.services.wahoo.requests.post',
-                   return_value=reply(200, {'access_token': 'new', 'refresh_token': 'r', 'expires_in': 'soon'})):
-            self.assertEqual(self.client.get('/api/wahoo/status/').status_code, 200)
+        for body in ({'access_token': 'new', 'refresh_token': 'r', 'expires_in': 'soon'}, None, ['token']):
+            with patch('training.services.wahoo.requests.post', return_value=reply(200, body)):
+                self.assertEqual(self.client.get('/api/wahoo/status/').status_code, 200, body)
         self.assertTrue(PendingWahooDeletion.objects.exists())
 
     def test_nothing_is_queued_once_wahoo_is_disconnected(self):
