@@ -121,10 +121,11 @@ def ride_load(seconds, power, normalized, heart_rate, saved, hr_threshold):
     return (saved if positive(saved) else 0), not (positive(power) or positive(normalized))
 
 
-def season_load(athlete, today, now, zone, until=None, start=None):
+def season_load(athlete, today, now, zone, until=None, start=None, pending_today=False):
     """Daily fitness and fatigue from recorded load, then planned sessions
     projected to the goal race (or to `until`, when later). `start`: the first
-    day returned (default 1 January)."""
+    day returned (default 1 January). `pending_today`: today's sessions not yet
+    ridden count too (a week's projection); `recorded` on each day is what was ridden."""
     start = start or today.replace(month=1, day=1)
     # Warm up the 42-day average using the previous year of rides.
     warmup = start - timedelta(days=365)
@@ -153,13 +154,16 @@ def season_load(athlete, today, now, zone, until=None, start=None):
     if until and until > end:
         end = until
     race_date = race.isoformat() if race and start <= race <= end else None
-    if end > today:
+    if end > today or pending_today:
+        after = {'scheduled_date__gte' if pending_today else 'scheduled_date__gt': today}
         for day, minutes, intensity, workout_type in athlete.workouts.filter(
-            scheduled_date__gt=today, scheduled_date__lt=end, is_draft=False, status='planned',
+            scheduled_date__lt=max(end, today + DAY), is_draft=False, status='planned', **after,
         ).exclude(workout_type__iexact='Rest').values_list(
             'scheduled_date', 'duration_minutes', 'target_intensity', 'workout_type'
         ):
-            planned[day] += planned_load(minutes, intensity, workout_type)
+            load = planned_load(minutes, intensity, workout_type)
+            if load > 0:   # a session with no load doesn't make a projection
+                planned[day] += load
 
     # Race-morning form excludes the race itself. Without a starting load or
     # future published sessions there's no plan-based projection.
@@ -170,13 +174,15 @@ def season_load(athlete, today, now, zone, until=None, start=None):
         day = min(actual)
         while day <= (end if can_project else today):
             recorded = day <= today
-            load = actual[day] if recorded else planned[day]
+            pending = planned.get(day, 0) if day == today else 0   # only with pending_today
+            load = actual[day] + pending if recorded else planned[day]
             if recorded or day != end:
                 fitness += (load - fitness) / 42
                 fatigue += (load - fatigue) / 7
             if day >= start:
                 points.append({'date': day.isoformat(), 'fitness': round(fitness, 1), 'fatigue': round(fatigue, 1),
-                               'form': round(fitness - fatigue, 1), 'projected': not recorded, 'load': round(load, 1)})
+                               'form': round(fitness - fatigue, 1), 'projected': not recorded or pending > 0,
+                               'load': round(load, 1), 'recorded': round(actual[day], 1) if recorded else 0})
             day += DAY
 
     return {'days': points, 'race_date': race_date, 'projected_form': points[-1]['form'] if can_project else None,
@@ -230,12 +236,12 @@ def week_load(athlete, week_start, today, now, zone):
         .exclude(workout_type__iexact='Rest').values_list('duration_minutes', 'target_intensity', 'workout_type')
     planned = sum(planned_load(minutes or 0, intensity, workout_type) for minutes, intensity, workout_type in sessions)
     # Projected through Sunday: the season loop leaves out the last day's planned load, so it runs one day further.
-    season = season_load(athlete, today, now, zone, until=week_end + DAY, start=week_start - DAY)
+    season = season_load(athlete, today, now, zone, until=week_end + DAY, start=week_start - DAY, pending_today=True)
     days = {point['date']: point for point in season['days']}
     before, after = days.get((week_start - DAY).isoformat()), days.get(week_end.isoformat())
-    done = sum(point['load'] for point in season['days']
-               if week_start.isoformat() <= point['date'] <= week_end.isoformat() and not point['projected'])
+    in_week = [point for point in season['days'] if week_start.isoformat() <= point['date'] <= week_end.isoformat()]
+    done = sum(point['recorded'] for point in in_week)
     ramp = round(after['fitness'] - before['fitness'], 1) if before and after else None
     return {'planned': round(planned), 'done': round(done), 'ramp': ramp, 'steep': ramp is not None and ramp > STEEP_RAMP,
             'fitness_start': before['fitness'] if before else None, 'fitness_end': after['fitness'] if after else None,
-            'projected': bool(after and after['projected'])}
+            'projected': any(point['projected'] for point in in_week)}

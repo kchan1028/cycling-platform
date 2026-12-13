@@ -62,3 +62,31 @@ class WeekLoadTests(TestCase):
         self.athlete.health_data_consent_at = None
         self.athlete.save()
         self.assertIsNone(self.client.get('/api/training-week/', {'start': WEEK.isoformat()}).json()['load'])
+
+    def test_todays_session_still_to_ride_counts_in_the_projection(self):
+        sunday = WEEK + timedelta(days=6)
+        Workout.objects.create(athlete=self.athlete, scheduled_date=sunday, name='Big ride', workout_type='Endurance',
+                               duration_minutes=360, target_intensity=0.8)
+        load = week_load(self.athlete, WEEK, sunday, datetime.combine(sunday, time(7), UTC), UTC)
+        self.assertTrue(load['projected'])
+        self.assertGreater(load['ramp'], 0)   # the 230-load ride lifts fitness
+        self.assertEqual(load['done'], 0)    # but it isn't done yet
+
+    def test_far_off_weeks_are_refused(self):
+        self.client.force_login(self.athlete.user)
+        for start in ('0001-02-01', '1999-12-31', '2101-01-03', '9999-12-31'):
+            self.assertEqual(self.client.get('/api/training-week/', {'start': start}).status_code, 400, start)
+
+
+class SeasonProjectionTests(TestCase):
+    def test_a_session_with_no_load_makes_no_projection(self):
+        from training.services.season_analysis import season_load
+        user = get_user_model().objects.create_user('p@example.com', email='p@example.com', password='x')
+        athlete = Athlete.objects.create(user=user, name='P', health_data_consent_at=timezone.now())
+        Activity.objects.create(athlete=athlete, name='Ride', sport_type='Ride', duration_seconds=3600, distance_km=30,
+                                training_load=40, started_at=datetime.combine(TODAY, time(9), UTC))
+        Workout.objects.create(athlete=athlete, scheduled_date=TODAY + timedelta(days=3), name='Ride', workout_type='Endurance',
+                               duration_minutes=60, target_intensity=0)
+        season = season_load(athlete, TODAY, NOW, UTC, until=TODAY + timedelta(days=7))
+        self.assertIsNone(season['projected_form'])
+        self.assertFalse(any(day['projected'] for day in season['days']))

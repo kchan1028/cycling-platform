@@ -19,6 +19,11 @@ from training.services.coaching.persist import (
 )
 
 
+# Weeks the app plans for; far older or later dates would overflow the date
+# arithmetic that looks back over earlier weeks.
+WEEKS = (date(2000, 1, 1), date(2100, 12, 31))
+
+
 def _start(value):
     if not value:
         return week_start_for(timezone.localdate())
@@ -26,8 +31,7 @@ def _start(value):
         start = week_start_for(date.fromisoformat(str(value)))
     except ValueError:
         return None
-    # The whole week must fit in the calendar (the last week of year 9999 doesn't).
-    return start if start <= date.max - timedelta(days=6) else None
+    return start if WEEKS[0] <= start <= WEEKS[1] else None
 
 
 FOCUS_CHOICES = ('auto', *FOCUS)
