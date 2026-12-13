@@ -6,6 +6,7 @@ from django.utils import timezone
 
 from training.models import Activity, Athlete
 from training.services.gamification import improvement_badges, training_progress
+from training.services.training import compute_pmc_for_athlete
 
 NOW = datetime(2027, 6, 1, 12, 0, tzinfo=dt_timezone.utc)
 TODAY = NOW.date()
@@ -71,11 +72,15 @@ class ImprovementBadgeTests(TestCase):
         self.assertEqual([badge['name'] for badge in peak['badges']], ['Base', 'Fit', 'Strong', 'Racing fit'])
         self.assertEqual(peak['next_goal'], 100)
 
-    def test_peak_fitness_counts_a_ride_imported_twice_once(self):
-        for _ in range(2):
-            Activity.objects.create(athlete=self.athlete, started_at=NOW - timedelta(days=1), duration_seconds=3600,
-                                    sport_type='Ride', training_load=840)
-        self.assertEqual(self.tracks()['peak_fitness']['count'], 20)   # 840 / 42, not 40
+    def test_today_and_peak_fitness_keep_the_highest_load_for_duplicate_imports(self):
+        self.ride(0, load=420)
+        self.ride(0, load=840)
+        Activity.objects.create(athlete=self.athlete, started_at=NOW - timedelta(hours=2),
+                                duration_seconds=3600, sport_type='Ride', training_load=42)
+
+        pmc = compute_pmc_for_athlete(self.athlete, TODAY)
+        self.assertEqual(pmc, {'chronic_load': 21.0, 'acute_load': 126.0, 'form': -105.0, 'readiness': 0})
+        self.assertEqual(self.tracks()['peak_fitness']['count'], 21)
 
     def test_peak_fitness_ignores_rides_after_now(self):
         Activity.objects.create(athlete=self.athlete, started_at=NOW + timedelta(hours=3), duration_seconds=3600,

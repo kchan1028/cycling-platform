@@ -3,6 +3,7 @@ from datetime import date, timedelta
 from django.utils import timezone
 
 from ..models import WorkoutTemplate
+from .activity_load import unique_activity_loads
 from .workout_structure import normalize, normalize_template, structure_of
 
 # Only used if the tagged template row is missing from the DB (e.g. a fresh
@@ -22,8 +23,9 @@ def compute_pmc_for_athlete(athlete, end_date=None):
     if end_date is None:
         end_date = timezone.now().date()
 
-    activities = athlete.activities.order_by('started_at')
-    if not activities.exists():
+    rows = athlete.activities.values_list('started_at', 'training_load')
+    loads = unique_activity_loads(rows.iterator())
+    if not loads:
         return {
             'acute_load': 0.0,
             'chronic_load': 0.0,
@@ -31,14 +33,12 @@ def compute_pmc_for_athlete(athlete, end_date=None):
             'readiness': 80,
         }
 
-    first_activity_date = activities.first().started_at.date()
-    start_date = min(first_activity_date, end_date - timedelta(days=90))
-
     # Map dates to total TSS for that day
     daily_tss = {}
-    for act in activities:
-        act_date = act.started_at.date()
-        daily_tss[act_date] = daily_tss.get(act_date, 0.0) + (act.training_load or 0.0)
+    for started, load in loads:
+        act_date = started.date()
+        daily_tss[act_date] = daily_tss.get(act_date, 0.0) + (load or 0.0)
+    start_date = min(min(daily_tss), end_date - timedelta(days=90))
 
     ctl = 0.0
     atl = 0.0

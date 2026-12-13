@@ -4,6 +4,7 @@ from collections import defaultdict, deque
 from datetime import timedelta
 from itertools import groupby
 
+from .activity_load import unique_activity_loads
 from .best_efforts import DURATIONS, recorded_effort
 from .trends import cycling_rides
 
@@ -100,14 +101,10 @@ def _power_values(efforts, legacy):
 def _peak_fitness(athlete, today, now):
     """The highest fitness (42-day training load) the rider has reached, by the same daily
     model as Today's fitness number."""
-    # Rows starting at the same moment are one activity imported twice: its load counts once.
-    loads = defaultdict(float)
-    for started, load in athlete.activities.filter(started_at__lte=now) \
-            .values_list('started_at', 'training_load'):
-        loads[started] = max(loads[started], load or 0.0)
+    rows = athlete.activities.filter(started_at__lte=now).values_list('started_at', 'training_load')
     daily = defaultdict(float)
-    for started, load in loads.items():
-        daily[started.date()] += load
+    for started, load in unique_activity_loads(rows.iterator()):
+        daily[started.date()] += load or 0.0
     if not daily:
         return 0
     fitness = peak = 0.0
