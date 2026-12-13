@@ -338,7 +338,7 @@ def why(role, session_type, params, state, prefs, plan_total, day):
 
 
 def _longest_text(f):
-    return 'the longest recent ride you told us about' if f.get('longest_told') else 'your longest ride in the last 14 days'
+    return 'the longest ride you said you could do now' if f.get('longest_told') else 'your longest ride in the last 14 days'
 
 
 def strength_why(index, count, f):
@@ -559,7 +559,7 @@ def build_plan(state, prefs=None, fixed=None, fixed_hard=None, fixed_titles=None
     start = starting_point(state, prefs)
     if start:
         # The rider's answers stand in for the rides there aren't: the long ride
-        # is capped at the longest one they told us about.
+        # is capped at the longest one they said they could do now.
         state = replace(state, facts={**state.facts, 'longest14_minutes': start['longest_minutes'], 'longest_told': True})
     ctx = targets_context(state)
     objective, reason = choose_objective(state, prefs.get('focus'))
