@@ -16,6 +16,7 @@ from django.conf import settings
 from django.core.mail import send_mail
 from django.db import transaction
 from django.db.models import Count
+from django.template import Context, Engine
 
 from training.models import Athlete, CoachAthlete, Event, RideFeedback, Workout
 from training.services.challenges import athlete_zone
@@ -27,6 +28,7 @@ PAUSE_KINDS = ('sick', 'injured')
 # How far back a run looks at most: missed runs are caught up, but an email
 # turned back on after months doesn't replay old news.
 CATCH_UP_DAYS = 3
+EMAIL_TEMPLATES = Engine(app_dirs=True)
 
 
 def _new_flags(athlete, day):
@@ -141,6 +143,25 @@ def body(sections):
     return '\n'.join(lines)
 
 
+def _link_label(path):
+    if '/rides/' in path:
+        return 'Open ride conversation'
+    if path == '/coaching':
+        return 'Open coaching roster'
+    return 'Open athlete calendar'
+
+
+def html_body(sections, *, preview=False):
+    template = EMAIL_TEMPLATES.get_template('training/coach_digest.html')
+    return template.render(Context({
+        'base_url': settings.FRONTEND_URL.rstrip('/'),
+        'count': sum(len(items) for _, items in sections),
+        'sections': [(athlete, [(line, path, _link_label(path)) for line, path in items])
+                     for athlete, items in sections],
+        'preview': preview,
+    }))
+
+
 def send(coach, now):
     """Checks one coach's athletes and emails what needs attention; True when an email went out.
     At most one email per day of the coach's: a later run that day checks nothing, so what
@@ -159,9 +180,8 @@ def send(coach, now):
             return False
         sections = digest(coach, now)
         if sections:
-            count = sum(len(items) for _, items in sections)
-            delivered = send_mail(f"{count} {'thing' if count == 1 else 'things'} to look at today: SurgeIQ Lab",
-                                  body(sections), None, [coach.user.email])
+            delivered = send_mail('Your daily coaching digest | SurgeIQ Lab', body(sections), None,
+                                  [coach.user.email], html_message=html_body(sections))
             if not delivered:  # rolls back, so the next run tries these days again
                 raise RuntimeError('the mail backend sent nothing')
             coach.coach_email_sent_at = now
