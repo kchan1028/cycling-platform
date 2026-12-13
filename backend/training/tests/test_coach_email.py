@@ -132,10 +132,25 @@ class CoachEmailTests(TestCase):
         self.assertTrue(coach_email.send(self.coach, NOW))
         message = mail.outbox[0]
         self.assertEqual(message.to, ['coach@example.test'])
-        self.assertEqual(message.subject, '1 thing to look at today: SurgeIQ Lab')
+        self.assertEqual(message.subject, 'Your daily coaching digest | SurgeIQ Lab')
         self.assertIn(f'Rider\n- Missed VO2 intervals (75 min) on 2027-03-14. https://app.test/coaching/{self.rider.id}',
                       message.body)
         self.assertIn('Turn it off in Profile: https://app.test/profile', message.body)
+        html, mime = message.alternatives[0]
+        self.assertEqual(mime, 'text/html')
+        self.assertIn('1 item to review', html)
+        self.assertIn(f'href="https://app.test/coaching/{self.rider.id}"', html)
+        self.assertIn('Open athlete calendar', html)
+        self.assertIn('href="https://app.test/profile"', html)
+
+    def test_html_escapes_athlete_names_and_alert_text(self):
+        html = coach_email.html_body([
+            ('Rider <A>', [('Result: <img src=x> & note', '/coaching/42/rides/10')]),
+        ])
+        self.assertNotIn('<img src=x>', html)
+        self.assertIn('Rider &lt;A&gt;', html)
+        self.assertIn('Result: &lt;img src=x&gt; &amp; note', html)
+        self.assertIn('Open ride conversation', html)
 
     def test_sends_once_a_day_and_not_when_turned_off(self):
         self.workout(target_intensity=0.95)
@@ -220,10 +235,10 @@ class CoachEmailTests(TestCase):
                                        name='Coach 2', role='coach', email_verified_at=timezone.now())
         CoachAthlete.objects.create(coach=other, athlete=self.rider, status='active')
         real = coach_email.send_mail
-        def flaky(subject, body, sender, to):
+        def flaky(subject, body, sender, to, **kwargs):
             if to == ['coach@example.test']:
                 raise OSError('mailbox unavailable')
-            return real(subject, body, sender, to)
+            return real(subject, body, sender, to, **kwargs)
         out, err = StringIO(), StringIO()
         with patch('training.management.commands.send_coach_email.timezone.now', return_value=NOW), \
                 patch('training.services.coach_email.send_mail', flaky):

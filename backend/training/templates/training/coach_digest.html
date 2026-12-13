@@ -1,0 +1,43 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Daily coaching digest</title>
+</head>
+<body style="margin:0;background:#edf1f5;color:#182331;font-family:Arial,Helvetica,sans-serif;">
+  <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:#edf1f5;">
+    <tr><td align="center" style="padding:24px 12px;">
+      <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="max-width:600px;background:#ffffff;border:1px solid #dce3ea;border-radius:12px;">
+        <tr><td bgcolor="#14212d" style="padding:24px;color:#ffffff;border-radius:11px 11px 0 0;">
+          <p style="margin:0 0 10px;color:#c9f78e;font-size:14px;font-weight:bold;">SurgeIQ Lab</p>
+          <h1 style="margin:0 0 8px;font-size:26px;line-height:1.25;">Daily coaching digest</h1>
+          <p style="margin:0;color:#e2eaf1;font-size:16px;line-height:1.5;">{{ count }} item{{ count|pluralize }} to review</p>
+        </td></tr>
+        {% if preview %}
+        <tr><td style="padding:14px 24px;background:#ecf8df;font-size:14px;line-height:1.5;">
+          Test email with sample data. The links point to the local app.
+        </td></tr>
+        {% endif %}
+        {% for athlete, items in sections %}
+        <tr><td style="padding:22px 24px 0;">
+          <h2 style="margin:0 0 10px;font-size:19px;line-height:1.35;">{{ athlete }}</h2>
+          <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:#f4f7fa;border:1px solid #dce3ea;border-radius:8px;">
+            {% for line, path, label in items %}
+            <tr><td style="padding:14px 16px;{% if not forloop.first %}border-top:1px solid #dce3ea;{% endif %}">
+              <p style="margin:0 0 6px;font-size:16px;line-height:1.5;overflow-wrap:break-word;">{{ line }}</p>
+              <a href="{{ base_url }}{{ path }}" style="color:#115395;font-size:14px;font-weight:bold;line-height:1.5;text-decoration:underline;">{{ label }}</a>
+            </td></tr>
+            {% endfor %}
+          </table>
+        </td></tr>
+        {% endfor %}
+        <tr><td style="padding:24px;color:#475568;font-size:13px;line-height:1.55;">
+          You receive this email on days with items to review.
+          <a href="{{ base_url }}/profile" style="color:#115395;text-decoration:underline;">Manage daily email in Profile</a>.
+        </td></tr>
+      </table>
+    </td></tr>
+  </table>
+</body>
+</html>
