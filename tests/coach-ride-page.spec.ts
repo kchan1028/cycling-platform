@@ -128,12 +128,38 @@ test('a coach opens an athlete’s ride from the feedback list, read-only @smoke
  await expect(page.getByText('No sensor samples were recorded for the timeline.')).toBeVisible();
  await expect(page.getByRole('region', {name: 'Coach feedback'}).getByText('Keep the cadence up.')).toBeVisible();
  await expect(page.getByText('Load route and timeline from a FIT file')).toHaveCount(0);
+ // The athlete's GPS track isn't shared with the coach, so there is no map panel.
+ await expect(page.getByRole('heading', {name: 'Route map'})).toHaveCount(0);
  await expect(page.getByText('No planned workout is linked to this ride.')).toBeVisible();
  expect(calls).toContain('POST /api/coach/athletes/11/rides/21/timeline/');
  expect(calls.filter(call => call.includes('/api/activities/21'))).toEqual([]);
 
  await page.getByRole('link', {name: 'Athlete calendar'}).click();
  await expect(page).toHaveURL(/\/coaching\/11$/);
+});
+
+test('a coach’s ride page hides a GPS route that the timeline includes @smoke', async ({page}) => {
+ const route = [[[37.87, -122.27], [37.871, -122.271], [37.872, -122.272]]];
+ const calls = await installCoach(page, {21: rideDetail(21, 'Tempo')}, true, {
+  21: {
+   elapsed_seconds: 60, bucket_seconds: 1,
+   series: {power: [{average: 200, low: 180, high: 220}]},
+   intervals: [], interval_note: null, workout_name: null, best_efforts: {},
+   route,
+  },
+ });
+ await page.goto(baseURL + '/coaching/11/rides/21');
+ await expect(page.getByRole('heading', {name: 'Tempo', level: 1})).toBeVisible();
+ await expect(page.getByRole('slider', {name: 'Elapsed time'})).toHaveAttribute('max', '60');
+ await expect(page.getByRole('heading', {name: 'Route map'})).toHaveCount(0);
+ await expect(page.getByRole('region', {name: 'Interactive ride route'})).toHaveCount(0);
+ await expect(page.getByRole('button', {name: 'Street map'})).toHaveCount(0);
+ await expect(page.getByRole('button', {name: 'Fit route'})).toHaveCount(0);
+ await expect(page.getByText('No GPS route is available for this recording.')).toHaveCount(0);
+ await expect(page.locator('body')).not.toContainText('-122.27');
+ await expect(page.locator('body')).not.toContainText('37.872');
+ expect(calls).toContain('POST /api/coach/athletes/11/rides/21/timeline/');
+ expect(calls.filter(call => call.includes('/api/activities/21'))).toEqual([]);
 });
 
 test('the roster links a completed session to its ride and back to the roster', async ({page}) => {

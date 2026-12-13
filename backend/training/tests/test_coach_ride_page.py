@@ -66,6 +66,15 @@ class CoachRidePageTests(TestCase):
         self.assertEqual(response.json()['series']['power'][0]['average'], 200)
         streams.assert_called_once()
 
+    @patch('training.services.interval_analysis.get_activity_streams')
+    def test_the_coach_timeline_leaves_out_the_gps_route(self, streams):
+        streams.return_value = {'time': {'data': [0, 1, 2]}, 'watts': {'data': [200, 210, 220]},
+                                'latlng': {'data': [[37.87, -122.27], [37.871, -122.271], [37.872, -122.272]]}}
+        response = self.client.post(self.url(timeline=True))
+        self.assertEqual(response.status_code, 200, response.content)
+        self.assertNotIn('route', response.json())
+        self.assertEqual(response.json()['series']['power'][0]['average'], 200)
+
     def test_a_ride_without_strava_has_no_coach_timeline(self):
         fit_ride = self.make_ride(self.ath, strava_id=None, source='fit')
         self.assertEqual(self.client.post(self.url(ride=fit_ride, timeline=True)).status_code, 400)
