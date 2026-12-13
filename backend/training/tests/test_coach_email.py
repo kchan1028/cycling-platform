@@ -73,20 +73,27 @@ class CoachEmailTests(TestCase):
         self.check_in(YESTERDAY, status='sick')
         self.assertEqual(self.lines(), [])
 
-    def test_race_results_since_the_last_email(self):
+    def test_race_results_saved_on_the_checked_days(self):
         race = Event.objects.create(created_by=self.rider, athlete=self.rider, event_type='race', title='Crit',
                                     event_date=YESTERDAY, result_position=3, result_field_size=40,
-                                    result_note='Bridged late', result_recorded_at=NOW - timedelta(hours=3))
+                                    result_note='Bridged late', result_recorded_at=NOW - timedelta(hours=10))
         self.assertEqual(self.lines(), ['Result for Crit: placed 3 of 40, Bridged late.'])
-        self.coach.coach_email_checked_at = NOW - timedelta(hours=1)
-        self.assertEqual(self.lines(), [])
-        self.coach.coach_email_checked_at = None
-        race.result_recorded_at = NOW + timedelta(minutes=1)  # saved while the run was going: the next email has it
+        race.result_recorded_at = NOW - timedelta(hours=3)  # saved this morning: tomorrow's email has it
         race.save()
         self.assertEqual(self.lines(), [])
-        race.result_recorded_at = NOW - timedelta(days=coach_email.CATCH_UP_DAYS, hours=1)
-        race.save()
-        self.assertEqual(self.lines(), [])
+        self.assertFalse(coach_email.send(self.coach, NOW))
+        self.assertFalse(coach_email.send(self.coach, NOW + timedelta(hours=8)))  # an afternoon rerun: still nothing
+        self.assertTrue(coach_email.send(self.coach, NOW + timedelta(days=1)))
+        self.assertIn('Result for Crit', mail.outbox[0].body)
+
+    def test_a_send_that_delivers_nothing_is_retried(self):
+        self.workout(target_intensity=0.95)
+        with patch('training.services.coach_email.send_mail', return_value=0):
+            with self.assertRaises(RuntimeError):
+                coach_email.send(self.coach, NOW)
+        self.coach.refresh_from_db()
+        self.assertIsNone(self.coach.coach_email_checked_at)
+        self.assertTrue(coach_email.send(self.coach, NOW))
 
     def test_email_links_each_item_and_says_how_to_turn_it_off(self):
         self.workout(target_intensity=0.95)

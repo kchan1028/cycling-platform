@@ -7,10 +7,10 @@ skipped run is caught up and a second run the same day finds nothing new:
 - check-in flags that appeared on a day (health data: only with the athlete's consent),
 - an illness or injury pause starting or ending (also check-in data),
 - key sessions scheduled and not ridden: a hard session, or one the coach assigned,
-plus race results the rider recorded since the last check. Each item links to
+- race results the rider recorded on those days. Each item links to
 the page that shows it. Rider replies come with ride conversations (roadmap item 22).
 """
-from datetime import timedelta
+from datetime import datetime, time, timedelta
 
 from django.conf import settings
 from django.core.mail import send_mail
@@ -51,9 +51,15 @@ def _missed_key_sessions(athlete, coach, day):
             for w in workouts if w.assigned_by_id == coach.id or is_hard(w)]
 
 
-def _race_results(athlete, since, until):
-    races = Event.objects.filter(athlete=athlete, event_type='race', result_recorded_at__gt=since, result_recorded_at__lte=until) \
-        .order_by('event_date', 'id')
+def _race_results(athlete, days):
+    """Results the rider saved on these days of theirs (a result saved today waits for tomorrow)."""
+    if not days:
+        return []
+    zone = athlete_zone(athlete)
+    start = datetime.combine(days[0], time.min, tzinfo=zone)
+    end = datetime.combine(days[-1] + timedelta(days=1), time.min, tzinfo=zone)
+    races = Event.objects.filter(athlete=athlete, event_type='race', result_recorded_at__gte=start,
+                                 result_recorded_at__lt=end).order_by('event_date', 'id')
     lines = []
     for race in races:
         place = f"{race.result_position} of {race.result_field_size}" if race.result_position and race.result_field_size \
@@ -73,18 +79,19 @@ def unchecked_days(athlete, checked_at, now):
     return [first + timedelta(days=n) for n in range((today - first).days)]
 
 
-def athlete_items(athlete, coach, since, until):
+def athlete_items(athlete, coach, now):
     """What this athlete's coach should look at: [(line, path)]."""
     calendar = f'/coaching/{athlete.id}'
     items = []
-    for day in unchecked_days(athlete, coach.coach_email_checked_at, until):
+    days = unchecked_days(athlete, coach.coach_email_checked_at, now)
+    for day in days:
         if athlete.has_health_consent:
             pause = _pause(athlete, day)
             if pause:
                 items.append((pause, calendar))
             items += [(line, '/coaching') for line in _new_flags(athlete, day)]
         items += [(line, calendar) for line in _missed_key_sessions(athlete, coach, day)]
-    items += [(line, calendar) for line in _race_results(athlete, since, until)]
+    items += [(line, calendar) for line in _race_results(athlete, days)]
     return items
 
 
@@ -92,10 +99,9 @@ def digest(coach, now):
     """[(athlete label, [(line, path)])] for the coach's active athletes with something to act on."""
     # Deferred: the coach views import services, and the label rule lives with them.
     from training.views.coach import athlete_labels
-    since = max(filter(None, (coach.coach_email_checked_at, now - timedelta(days=CATCH_UP_DAYS))))
     labels = athlete_labels(coach)
     links = CoachAthlete.objects.filter(coach=coach, status='active').select_related('athlete').order_by('athlete__name')
-    sections = [(labels.get(link.athlete_id, link.athlete.name), athlete_items(link.athlete, coach, since, now))
+    sections = [(labels.get(link.athlete_id, link.athlete.name), athlete_items(link.athlete, coach, now))
                 for link in links]
     return [(label, items) for label, items in sections if items]
 
@@ -125,8 +131,10 @@ def send(coach, now):
         sections = digest(coach, now)
         if sections:
             count = sum(len(items) for _, items in sections)
-            send_mail(f"{count} {'thing' if count == 1 else 'things'} to look at today: SurgeIQ Lab",
-                      body(sections), None, [coach.user.email])
+            delivered = send_mail(f"{count} {'thing' if count == 1 else 'things'} to look at today: SurgeIQ Lab",
+                                  body(sections), None, [coach.user.email])
+            if not delivered:  # rolls back, so the next run tries these days again
+                raise RuntimeError('the mail backend sent nothing')
         coach.coach_email_checked_at = now
         coach.save(update_fields=['coach_email_checked_at'])
     return bool(sections)
