@@ -3455,15 +3455,15 @@ test('compares the ride with the rider’s usual rides on a phone @smoke', async
  await page.route('http://localhost:8000/api/activities/996/', route => route.fulfill({json: ride}));
 
  await page.goto(baseURL + '/activities/996');
- const section = page.getByRole('region', {name: 'Harder than 89% of your outdoor rides in the past year'});
+ const section = page.getByRole('region', {name: 'Harder than 89% of your outdoor rides in the 12 months before this one'});
  await expect(section).toBeVisible();
  const effort = section.getByRole('listitem').filter({hasText: 'Relative effort'});
  await expect(effort).toContainText('270');
  await expect(effort).toContainText('Usual: 158 · 18 rides');
  await expect(section.getByRole('listitem').filter({hasText: 'Moving time'}))
-  .toContainText('Shorter than 1 of your 250 outdoor rides in the past year');
+  .toContainText('Shorter than 1 of your 250 outdoor rides in the 12 months before this one');
  await expect(section.getByRole('listitem').filter({hasText: 'Climbing'}))
-  .toContainText('About the same as all of your outdoor rides in the past year');
+  .toContainText('About the same as all of your outdoor rides in the 12 months before this one');
  expect(await page.getByRole('main').evaluate(element => element.scrollWidth - element.clientWidth)).toBe(0);
 });
 
@@ -3474,5 +3474,5 @@ test('leaves out the comparison when there are too few earlier rides', async ({p
  await page.route('http://localhost:8000/api/activities/997/', route => route.fulfill({json: ride}));
  await page.goto(baseURL + '/activities/997');
  await expect(page.getByRole('heading', {name: 'First ride'})).toBeVisible();
- await expect(page.getByText(/rides in the past year/)).toHaveCount(0);
+ await expect(page.getByText(/rides in the 12 months before/)).toHaveCount(0);
 });

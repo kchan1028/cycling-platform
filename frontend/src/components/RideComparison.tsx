@@ -34,7 +34,8 @@ function ranking(item: RideComparisonMetric, rides: string) {
 }
 
 export default function RideComparisonPanel({comparison, unit}: {comparison: RideComparison; unit: DistanceUnit}) {
- const rides = `${comparison.kind} rides in the past year`;
+ // The window ends at this ride, not today, so older rides compare with their own year.
+ const rides = `${comparison.kind} rides in the 12 months before this one`;
  const [lead] = comparison.metrics;
  return <section className="ride-analysis-panel" aria-labelledby="ride-comparison-title">
   <h2 id="ride-comparison-title">{ranking(lead, rides)}</h2>
@@ -47,6 +48,6 @@ export default function RideComparisonPanel({comparison, unit}: {comparison: Rid
     <small>Usual: {formatValue(item.metric, item.usual, unit)} · {item.rides} rides</small>
    </li>)}
   </ul>
-  <p className="ride-zones-note">Compared with your {comparison.kind} rides from the year before this one. Usual is the middle value.</p>
+  <p className="ride-zones-note">Usual is the middle value of those rides.</p>
  </section>;
 }
