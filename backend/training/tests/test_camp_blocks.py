@@ -124,3 +124,7 @@ class CampBlockTests(TestCase):
         self.assertIn('If every ride goes to plan at the planned effort, next week can add about 10% or one short tempo session.',
                       camp_week.coach_notes['change_triggers'])
         self.assertFalse([t for t in camp_week.coach_notes['change_triggers'] if 'group ride' in t])
+
+    def test_an_all_camp_week_gives_no_heart_rate_advice(self):
+        plan = plan_with({d: {'kind': 'heat', 'day': d + 5} for d in range(7)})
+        self.assertFalse([line for line in plan.coach_notes['watch'] if 'heart rate and RPE' in line])

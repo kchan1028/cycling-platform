@@ -436,7 +436,9 @@ def coach_notes(plan_sessions, state, objective, label, ctx):
     if any(o.label == 'Heart rate vs power' for o in state.observations):
         watch.append('Whether heart rate for a given power settles over the week (see the heart rate vs power observation).')
     if state.ftp_status != 'current':
-        watch.append('Power numbers: your Strava FTP may not reflect current fitness, so this week is guided by heart rate and RPE.')
+        if off_camp:
+            guided = 'rides outside the camp are' if camp_days else 'this week is'
+            watch.append(f'Power numbers: your Strava FTP may not reflect current fitness, so {guided} guided by heart rate and RPE.')
     if strength:
         watch.append('Leg soreness after strength sessions — it should be gone before the weekend ride.')
     for kind in sorted({camp['kind'] for camp in (f.get('camp_days') or {}).values()}):
