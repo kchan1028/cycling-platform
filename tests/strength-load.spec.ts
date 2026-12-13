@@ -108,23 +108,22 @@ function decay(fitness: number, fatigue: number, load: number) {
 // Recorded strength uses duration, not the saved training load. Planned strength
 // counts even at intensity 0. Drafts, completed sessions, rests, zero-duration
 // logs and non-strength sports stay out.
-function seed(email: string): string {
+function seed(email: string, today: string): string {
  const output = runManage(djangoPython(), ['shell', '-c', [
   'import os',
-  'from datetime import datetime, time, timedelta, timezone as utc',
+  'from datetime import date, datetime, time, timedelta, timezone as utc',
   'from django.contrib.auth import get_user_model',
   'from django.utils import timezone',
   'from training.models import Activity, Workout',
   'user = get_user_model().objects.get(email=os.environ["RIDER_EMAIL"])',
   'athlete = user.athlete',
   'athlete.timezone = "UTC"',
-  'now = timezone.now()',
-  'today = now.astimezone(utc.utc).date()',
+  // The API's own date, read before seeding, so the seed and the server agree on today.
+  'today = date.fromisoformat(os.environ["TODAY"])',
   'athlete.a_race_date = today + timedelta(days=2)',
   'athlete.save()',
-  'stamp = now - timedelta(seconds=5)',
-  'if stamp.astimezone(utc.utc).date() < today:',
-  '    stamp = datetime.combine(today, time.min, utc.utc)',
+  'stamp = min(timezone.now() - timedelta(seconds=5), datetime.combine(today, time(23, 59), utc.utc))',
+  'stamp = max(stamp, datetime.combine(today, time.min, utc.utc))',
   'def add(sport, seconds, **fields):',
   '    Activity.objects.create(athlete=athlete, name=sport, sport_type=sport, started_at=stamp, duration_seconds=seconds, **fields)',
   'add("Ride", 3600, avg_power=200, training_load=84)',
@@ -142,7 +141,7 @@ function seed(email: string): string {
   'plan("Done gym", "Strength", 30, 1, status="completed")',
   'plan("Rest day", "Rest", 60, 0)',
   'print(today.isoformat())',
- ].join('\n')], {...serverEnv, RIDER_EMAIL: email});
+ ].join('\n')], {...serverEnv, RIDER_EMAIL: email, TODAY: today});
  const seeded = output.trim().split('\n').filter(Boolean).at(-1) ?? '';
  if (!/^\d{4}-\d{2}-\d{2}$/.test(seeded)) throw new Error(`Seed did not report a date\n${output}`);
  return seeded;
@@ -207,7 +206,7 @@ test('recorded and planned strength sessions raise fitness, fatigue and the mont
  expect(before.body.load.strength_sessions).toBe(0);
  expect(before.body.load.days).toEqual([]);
 
- const today = seed(rider.email);
+ const today = seed(rider.email, before.body.today);
  const tomorrow = shift(today, 1);
  const race = shift(today, 2);
  const recorded = 84 + STRENGTH_HOUR + STRENGTH_HOUR / 2;
@@ -217,8 +216,7 @@ test('recorded and planned strength sessions raise fitness, fatigue and the mont
 
  const analysis = await read(await rider.ctx.get('/api/performance/analysis/'));
  expect(analysis.status, analysis.text).toBe(200);
- // The seed and the server each read today's date; a run across UTC midnight can't compare them.
- test.skip(analysis.body.today !== today, 'The run crossed UTC midnight between seeding and reading.');
+ expect(analysis.body.today).toBe(today);
  const load = analysis.body.load;
  expect(load.strength_sessions).toBe(2);
  expect(load.power_rides).toBe(1);
