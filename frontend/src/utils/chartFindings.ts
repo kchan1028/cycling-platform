@@ -36,11 +36,22 @@ export function zonesFinding(power: RideZoneSummary, heartRate: RideZoneSummary)
 }
 
 /** The headline effort; highlights arrive best first. */
+const shortDate = new Intl.DateTimeFormat(undefined, {month: 'short', day: 'numeric', year: 'numeric'});
+
+/** "all-time best" or "90-day best", or "best since Oct 24, 2026" while older unanalysed rides could hold a better effort. */
+export function bestScope(effort: Pick<RideHighlight, 'scope' | 'partial' | 'since'>) {
+ if (effort.partial && effort.since) {
+  const [year, month, day] = effort.since.split('-').map(Number);  // the rider's calendar day, not an instant
+  return `best since ${shortDate.format(new Date(year, month - 1, day))}`;
+ }
+ return effort.scope === 'recent' ? '90-day best' : 'all-time best';
+}
+
 export function highlightsFinding(highlights: RideHighlight[]) {
  const top = highlights[0];
  if (!top) return 'No efforts near your bests on this ride';
- const scope = top.scope === 'all_time' ? 'all-time' : '90-day';
- const what = top.kind === 'best' ? `New ${scope} best` : top.kind === 'tied' ? `Matched your ${scope} best` : `Close to your ${scope} best`;
+ const scope = bestScope(top);
+ const what = top.kind === 'best' ? `New ${scope}` : top.kind === 'tied' ? `Matched your ${scope}` : `Close to your ${scope}`;
  const unit = top.metric === 'power' ? 'W' : 'rpm';
  return `${what}: ${effortDuration(top.seconds)} ${top.metric}, ${number.format(top.value)} ${unit}`;
 }

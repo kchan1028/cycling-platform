@@ -121,6 +121,11 @@ export interface RideHighlight {
  kind: 'best' | 'tied' | 'near';
  scope: 'all_time' | 'recent';
  start_seconds: number | null;
+ // Earlier Strava rides not yet analysed. While one could hold a better effort, a lifetime best is
+ // `partial`: proven over only the rides from `since` (YYYY-MM-DD, the rider's day after the latest of them).
+ unanalysed_rides?: number;
+ partial?: boolean;
+ since?: string;
 }
 
 export interface RideComparisonMetric {
