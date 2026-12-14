@@ -184,11 +184,17 @@ def w_prime_past(ride, record):
     lows = [efforts['w_prime_low']['low_pct'] for efforts in rows.iterator()
             if isinstance(efforts, dict) and isinstance(efforts.get('w_prime_low'), dict)
             and _number(efforts['w_prime_low'].get('low_pct'))]
-    return {'days': PAST_ZONE_DAYS, 'rides': len(lows),
+    return {'days': PAST_ZONE_DAYS, 'rides': len(lows), 'low_pct': record['low_pct'],
             'deeper_than': sum(low > record['low_pct'] for low in lows),
             # Earlier rides that went deeper still; the rest tie this ride's low point.
             'shallower_than': sum(low < record['low_pct'] for low in lows),
             'lowest_pct': min(lows) if lows else None}
+
+
+# Records a fresh calculation can withdraw: a missing W′ estimate clears the saved low point, so later
+# rides never rank against an estimate the ride's own recording no longer gives. A missing power-zone
+# record is only skipped, since a recording without zoned power says nothing new about the zones.
+CLEARED_WHEN_MISSING = ('w_prime_low',)
 
 
 def save_timeline_records(ride, records, consent_at):
@@ -202,8 +208,9 @@ def save_timeline_records(ride, records, consent_at):
     zones = records.get('power_zones')
     if zones and not sum(zones['seconds']):
         records = {**records, 'power_zones': None}
+    cleared = [key for key in CLEARED_WHEN_MISSING if key in records and not records[key]]
     records = {key: record for key, record in records.items() if record}
-    if not records or consent_at is None:
+    if not (records or cleared) or consent_at is None:
         return
     with transaction.atomic():
         current = Athlete.objects.select_for_update().filter(pk=ride.athlete_id).values_list(
@@ -214,5 +221,7 @@ def save_timeline_records(ride, records, consent_at):
         if not isinstance(efforts, dict) or not efforts.get('power'):
             return
         changed = {key: record for key, record in records.items() if efforts.get(key) != record}
-        if changed:
-            Activity.objects.filter(pk=ride.pk).update(best_efforts={**efforts, **changed})
+        removed = [key for key in cleared if key in efforts]
+        if changed or removed:
+            kept = {key: value for key, value in efforts.items() if key not in removed}
+            Activity.objects.filter(pk=ride.pk).update(best_efforts={**kept, **changed})

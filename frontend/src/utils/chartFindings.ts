@@ -106,10 +106,11 @@ export function wPrimeFinding(balance: {minimum_kj: number; capacity_kj: number}
 
 // How deep this ride's W′ balance went against the rider's modeled rides before it, or null without any.
 export function wPrimePastFinding(balance: {minimum_kj: number; capacity_kj: number;
- past?: {days: number; rides: number; deeper_than: number; shallower_than?: number; lowest_pct: number | null} | null}): string | null {
+ past?: {days: number; rides: number; low_pct?: number; deeper_than: number; shallower_than?: number; lowest_pct: number | null} | null}): string | null {
  const past = balance.past;
  if (!past) return null;
- const low = Math.round(1000 * balance.minimum_kj / balance.capacity_kj) / 10;
+ // The percentage the backend ranked with, so a tie is never shown beside different numbers.
+ const low = past.low_pct ?? Math.round(1000 * balance.minimum_kj / balance.capacity_kj) / 10;
  if (!past.rides) return `No modeled ride in the ${past.days} days before this one to compare with. Races and rides with a planned workout are modeled once opened.`;
  const span = `in the previous ${past.days} days`;
  const rides = `${past.rides} modeled ${past.rides === 1 ? 'ride' : 'rides'} ${span}`;

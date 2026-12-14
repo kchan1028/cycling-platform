@@ -22,3 +22,8 @@ test('a tie with earlier rides is level, not shallower', () => {
  assert.equal(wPrimePastFinding({minimum_kj: 0, capacity_kj: 20, past: {days: 90, rides: 3, deeper_than: 0, shallower_than: 1, lowest_pct: -5}}),
   'Lowest at 0% of W′: level with 2 of your 3 modeled rides in the previous 90 days, with 1 going deeper (deepest -5%).');
 });
+
+test('shows the percentage the backend ranked with', () => {
+ assert.equal(wPrimePastFinding({minimum_kj: 5.25, capacity_kj: 20, past: {days: 90, rides: 1, low_pct: 26.2, deeper_than: 0, shallower_than: 0, lowest_pct: 26.2}}),
+  'Lowest at 26.2% of W′: level with your deepest modeled ride in the previous 90 days.');
+});
