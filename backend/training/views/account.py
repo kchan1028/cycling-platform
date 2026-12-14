@@ -135,10 +135,26 @@ def health_consent(request):
             athlete.check_ins.all().delete()
             athlete.health_data_consent_at = None
             athlete.health_data_consent_version = ''
-            athlete.save(update_fields=['health_data_consent_at', 'health_data_consent_version'])
+            athlete.coach_route_sharing_at = None
+            athlete.save(update_fields=['health_data_consent_at', 'health_data_consent_version', 'coach_route_sharing_at'])
     else:
         return Response({'detail': 'Send consent as true or false.'}, status=400)
     return Response({'health_consent': athlete.has_health_consent})
+
+
+@api_view(['POST'])
+def coach_route_sharing(request):
+    """{"share": true} lets the athlete's coaches see their rides' GPS route maps; false stops it.
+    Needs training data consent, since coaches see no rides without it."""
+    athlete = current_athlete(request)
+    share = request.data.get('share')
+    if share not in (True, False):
+        return Response({'detail': 'Send share as true or false.'}, status=400)
+    if share and not athlete.has_health_consent:
+        return Response({'detail': 'Turn on training data consent first.'}, status=400)
+    athlete.coach_route_sharing_at = timezone.now() if share else None
+    athlete.save(update_fields=['coach_route_sharing_at'])
+    return Response({'coach_route_sharing': share})
 
 
 @api_view(['POST'])

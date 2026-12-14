@@ -94,6 +94,20 @@ class AccountRightsTests(TestCase):
         self.assertFalse(Activity.objects.exists())
         self.assertEqual(self.client.get('/api/strava/connect/').status_code, 403)
 
+    def test_route_sharing_is_off_until_turned_on_and_ends_with_consent(self):
+        share = lambda value: self.client.post('/api/account/coach-route-sharing/', {'share': value}, content_type='application/json')
+        self.assertFalse(self.client.get('/api/auth/session/').json()['user']['coach_route_sharing'])
+        self.assertEqual(share('yes').status_code, 400)
+        self.assertEqual(share(True).json(), {'coach_route_sharing': True})
+        self.assertTrue(self.client.get('/api/auth/session/').json()['user']['coach_route_sharing'])
+        self.assertEqual(share(False).json(), {'coach_route_sharing': False})
+        share(True)
+        with patch('training.views.account.deauthorize'):
+            self.client.post('/api/account/health-consent/', {'consent': False}, content_type='application/json')
+        self.athlete.refresh_from_db()
+        self.assertIsNone(self.athlete.coach_route_sharing_at)
+        self.assertEqual(share(True).status_code, 400)
+
     def test_tokens_are_encrypted_at_rest(self):
         with connection.cursor() as cursor:
             cursor.execute('SELECT strava_access_token FROM training_athlete WHERE id = %s', [self.athlete.pk])

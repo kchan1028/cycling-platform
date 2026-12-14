@@ -1,7 +1,7 @@
 import React, {useState} from 'react';
 import {apiFetch, API_BASE} from '../api';
 
-type Account = {email: string; email_verified?: boolean; health_consent?: boolean} | null;
+type Account = {email: string; email_verified?: boolean; health_consent?: boolean; coach_route_sharing?: boolean} | null;
 
 const post = (path: string, body: object = {}) => apiFetch(API_BASE + path, {
  method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify(body),
@@ -30,6 +30,15 @@ export default function PrivacyPanel({account, onChanged}: {account: Account; on
   return consent ? 'Consent recorded.' : 'Consent withdrawn and the related data deleted.';
  });
 
+ const setRouteSharing = (share: boolean) => run(async () => {
+  const response = await apiFetch(API_BASE + '/account/coach-route-sharing/', {
+   method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({share}),
+  });
+  if (!response.ok) throw new Error((await response.json()).detail || 'Could not change route sharing.');
+  onChanged();
+  return share ? 'Your coaches can now see your route maps.' : 'Your route maps are private again.';
+ });
+
  const download = () => run(async () => {
   const blob = await apiFetch(API_BASE + '/account/export/').then(r => r.blob());
   const url = URL.createObjectURL(blob);
@@ -56,6 +65,10 @@ export default function PrivacyPanel({account, onChanged}: {account: Account; on
   </>}
   <p>Training and heart-rate data: <strong>{account?.health_consent ? 'consent given' : 'no consent'}</strong>. It lets us import Strava activities and calculate load and readiness. See the <a href="/privacy/">privacy policy</a> and <a href="/health-data-privacy/">consumer health data policy</a>.</p>
   <button type="button" className="outline" disabled={busy} onClick={() => setConsent(!account?.health_consent)}>{account?.health_consent ? 'Withdraw consent' : 'Give consent'}</button>
+  {account?.health_consent && <>
+   <p>Route maps: <strong>{account.coach_route_sharing ? 'shared with your coaches' : 'only you see them'}</strong>. A route shows where you start and finish, which is often home. Coaches always see power, heart rate and intervals.</p>
+   <button type="button" className="outline" disabled={busy} onClick={() => setRouteSharing(!account.coach_route_sharing)}>{account.coach_route_sharing ? 'Stop sharing route maps' : 'Share my route maps with my coach'}</button>
+  </>}
   <p>Download a copy of everything stored about you (JSON).</p>
   <button type="button" className="outline" disabled={busy} onClick={download}>Download my data</button>
   <form onSubmit={remove}>

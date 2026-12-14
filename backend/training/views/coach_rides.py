@@ -58,8 +58,9 @@ def coached_ride_timeline(request, athlete_id, activity_id):
     response = timeline_response(ride)
     if not _still_allowed(ride.coach, ride):
         return Response({'detail': 'You no longer have access to this athlete’s rides.'}, status=403)
-    # The GPS track stays with the athlete: it shows where they live and ride, and athletes
-    # can be minors. The coach gets the power, heart rate and interval analysis.
-    if response.status_code == 200:
+    # The GPS track shows where the athlete lives and rides, and athletes can be minors, so a
+    # coach gets it only while the athlete has opted in (read now, after the slow fetch).
+    shares_route = Athlete.objects.filter(pk=ride.athlete_id, coach_route_sharing_at__isnull=False).exists()
+    if response.status_code == 200 and not shares_route:
         response.data.pop('route', None)
     return response
