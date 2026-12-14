@@ -37,7 +37,7 @@ def analyse_ride(ride):
     current = Athlete.objects.filter(pk=ride.athlete_id).values_list('health_data_consent_at', 'strava_refresh_token').first()
     if current is None or current[0] is None:
         raise BackfillStopped('Training data consent is required to save best efforts.')
-    grant = current[1]
+    consent_at, grant = current
     try:
         efforts = strava_efforts(get_activity_streams(ride.athlete, ride.strava_id, keys=STREAM_KEYS))
         outcome = 'analysed' if efforts.get('power') or efforts.get('cadence') else 'no_data'
@@ -56,7 +56,8 @@ def analyse_ride(ride):
     with transaction.atomic():
         # The same athlete lock as the ride page's analysis, so neither overwrites the other.
         athlete = Athlete.objects.select_for_update().filter(pk=ride.athlete_id).first()
-        if athlete is None or not athlete.has_health_consent:
+        if athlete is None or athlete.health_data_consent_at != consent_at:
+            # Withdrawn, or withdrawn and given again, while Strava answered: the data was fetched under the old consent.
             raise BackfillStopped('Training data consent is required to save best efforts.')
         if efforts == DENIED and athlete.strava_refresh_token != grant:
             return 'skipped'  # Strava was reconnected meanwhile; the new grant may share this ride.

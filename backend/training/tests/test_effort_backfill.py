@@ -66,6 +66,8 @@ class BackfillBestEffortsTests(TestCase):
         self.assertEqual((gone.best_efforts, refused.best_efforts, failed.best_efforts, empty.best_efforts),
                          (UNAVAILABLE, DENIED, None, {}))
         self.assertIn('Done: 1 no data, 1 unavailable, 1 denied, 1 skipped. 1 left in all.', output)
+        # Even a single failure says how to move past it.
+        self.assertIn(f'with --before {failed.started_at:%Y-%m-%d}', output)
 
     def test_stops_on_a_rate_limit_and_after_repeated_failures(self, streams):
         first, second = self.ride(1, 21), self.ride(2, 22)
@@ -83,7 +85,8 @@ class BackfillBestEffortsTests(TestCase):
         self.assertEqual(streams.call_count, 5)
         # Newest first: rides 21 and 22, then 30, 31 and 32 (40 to 42 days ago).
         fifth = Activity.objects.get(strava_id=32)
-        self.assertIn(f'run again with --before {fifth.started_at:%Y-%m-%d}', output)
+        self.assertIn('Strava failed on 5 rides in a row.', output)
+        self.assertIn(f'with --before {fifth.started_at:%Y-%m-%d}', output)
 
         # --before moves past the failing rides, which stay queued for a later run.
         streams.reset_mock()
@@ -129,4 +132,20 @@ class BackfillBestEffortsTests(TestCase):
             run()
         with self.assertRaisesMessage(CommandError, 'No athlete account uses nobody@example.com.'):
             call_command('backfill_best_efforts', email='nobody@example.com', stdout=StringIO())
+        self.athlete.strava_refresh_token = 'refresh'
+        self.athlete.save(update_fields=['strava_refresh_token'])
+        for interval in ('nan', 'inf', '-1'):
+            with self.assertRaisesMessage(CommandError, '--interval a number of seconds'):
+                call_command('backfill_best_efforts', email='rider@example.com', interval=float(interval), stdout=StringIO())
         streams.assert_not_called()
+
+    def test_consent_withdrawn_and_given_again_during_a_fetch_saves_nothing(self, streams):
+        ride = self.ride(1, 71)
+
+        def renew(*args, **kwargs):
+            Athlete.objects.filter(pk=self.athlete.pk).update(health_data_consent_at=NOW + timedelta(minutes=1))
+            return STREAMS
+        streams.side_effect = renew
+        self.assertIn('Stopped early: Training data consent', run())
+        ride.refresh_from_db()
+        self.assertIsNone(ride.best_efforts)

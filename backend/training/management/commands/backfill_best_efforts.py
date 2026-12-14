@@ -1,3 +1,4 @@
+import math
 import time
 from collections import Counter
 from datetime import date, datetime, time as day_start, timezone as dt_timezone
@@ -25,6 +26,7 @@ class Command(BaseCommand):
                             help='Only rides that started before this day (YYYY-MM-DD, UTC), to move past rides Strava keeps failing on.')
 
     def handle(self, *args, email, limit, interval, before=None, **options):
+        # Emails are unique regardless of case (auth_user_email_ci_unique), so this is one account.
         athlete = Athlete.objects.filter(user__email__iexact=email.strip()).first()
         if not athlete:
             raise CommandError(f'No athlete account uses {email}.')
@@ -32,8 +34,8 @@ class Command(BaseCommand):
             raise CommandError('Turn on training data consent in My profile first.')
         if not athlete.strava_refresh_token:
             raise CommandError('Connect Strava first.')
-        if limit < 1 or interval < 0:
-            raise CommandError('--limit must be at least 1 and --interval at least 0.')
+        if limit < 1 or not math.isfinite(interval) or interval < 0:
+            raise CommandError('--limit must be at least 1 and --interval a number of seconds, 0 or more.')
 
         queue = unanalysed_rides(athlete)
         if before:
@@ -43,6 +45,7 @@ class Command(BaseCommand):
         counts = Counter()
         stopped = None
         failures = 0
+        oldest_skipped = None
         for index, ride in enumerate(list(queue[:limit])):
             if index and interval:
                 time.sleep(interval)
@@ -52,10 +55,11 @@ class Command(BaseCommand):
                 stopped = str(exc)
                 break
             counts[outcome] += 1
+            if outcome == 'skipped':
+                oldest_skipped = ride.started_at
             failures = failures + 1 if outcome == 'skipped' else 0
             if failures >= MAX_FAILURES_IN_A_ROW:
-                stopped = (f'Strava failed on {failures} rides in a row. They stay queued; to go on past them, '
-                           f'run again with --before {ride.started_at:%Y-%m-%d}.')
+                stopped = f'Strava failed on {failures} rides in a row.'
                 break
             done = sum(counts.values())
             if done % 25 == 0:
@@ -66,3 +70,6 @@ class Command(BaseCommand):
         self.stdout.write(f'Done: {summary or "nothing to analyse"}. {unanalysed_rides(athlete).count()} left in all.')
         if stopped:
             self.stdout.write(f'Stopped early: {stopped} Run the command again later to continue.')
+        if oldest_skipped:
+            self.stdout.write(f'Skipped rides stay queued. If Strava keeps failing on them, go on past them '
+                              f'with --before {oldest_skipped:%Y-%m-%d}.')
