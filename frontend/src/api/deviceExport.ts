@@ -58,3 +58,13 @@ export function sendWorkoutToProvider(provider: Provider, workoutId: number): Pr
 export function importWahooRides(): Promise<{imported: number; duplicates: number}> {
  return apiFetch(`${API_BASE}/wahoo/sync/`, {method:'POST'}).then(response => response.json());
 }
+
+// The rider's earlier sessions of a planned workout: the RPE they gave each and their form going in.
+export interface SessionHistory {with_form: boolean; sessions: {date: string; ride_id: number; ride: string; rpe: number | null; form: number | null}[]}
+
+export function getWorkoutHistory(workoutId: number): Promise<SessionHistory> {
+ return apiFetch(API_BASE + '/workouts/' + workoutId + '/history/').then(r => r.json()).then((reply: SessionHistory) => {
+  if (!reply || !Array.isArray(reply.sessions)) throw new Error('The server sent an unexpected reply.');
+  return reply;
+ });
+}

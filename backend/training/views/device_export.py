@@ -172,3 +172,13 @@ def export_training_plan_fit(request, group_id):
     if not entries:
         return Response({'detail': 'No workouts in this plan are ready to export.'}, status=422)
     return _zip_response(entries, skipped, _slug(group.name))
+
+
+@api_view(['GET'])
+def workout_history(request, workout_id):
+    """The rider's earlier sessions of this workout, with how hard they rated each and their form then."""
+    from training.services.session_history import session_history
+    workout = own_workout(request, workout_id)
+    if not workout:
+        return Response({'detail': 'Workout not found'}, status=404)
+    return Response(session_history(workout))

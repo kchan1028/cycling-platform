@@ -5,6 +5,7 @@ import TrainingCalendar from '../sections/TrainingCalendar';
 import TrainingPlanBuilder from '../components/TrainingPlanBuilder';
 import EventForm from '../components/EventForm';
 import EventDetailModal from '../components/EventDetailModal';
+import SessionHistory from '../components/SessionHistory';
 import RideDetailModal from '../components/RideDetailModal';
 import BikeComputerPanel from '../components/BikeComputerPanel';
 import PlanOverview from '../components/workout/PlanOverview';
@@ -812,6 +813,8 @@ export default function CalendarPage({
         </strong>
        </div>
       </div>
+
+      <SessionHistory workoutId={exportModalWorkout.id}/>
 
       {exportModalWorkout.notes && (
        <div style={{background:'#171e2c', border:'1px solid #252e3e', padding:'14px', borderRadius:'12px', marginBottom:'18px'}}>
