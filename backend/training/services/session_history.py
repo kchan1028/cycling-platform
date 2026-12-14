@@ -1,13 +1,12 @@
 """How a planned session went for the rider before: their earlier sessions of the same workout (same
 name and type, ridden and linked to a ride), with the effort they rated it (session RPE) and their
 form going into that day. Only what the rider recorded; nothing is predicted."""
-from datetime import timedelta
+from datetime import datetime, time, timedelta
 
 from django.db.models.functions import Lower
 
 from training.models import Workout
-from training.services.season_analysis import rider_zone
-from training.services.training import compute_pmc_for_athlete
+from training.services.season_analysis import rider_zone, season_load
 
 MAX_SESSIONS = 5
 
@@ -23,18 +22,21 @@ def session_history(workout):
     ).select_related('completed_activity').order_by('-completed_activity__started_at', '-id')[:MAX_SESSIONS])
     with_form = athlete.has_health_consent
     zone = rider_zone(athlete)
-    # The day the session was ridden, which may not be the day it was planned for. The PMC counts
-    # each ride on its start's calendar date as stored (as compute_pmc_for_athlete does), so form
-    # going in is looked up on that day's eve the same way.
-    ridden = [(session, session.completed_activity.started_at) for session in earlier]
-    eves = {session.pk: started.date() - timedelta(days=1) for session, started in ridden}
+    # The day the session was ridden in the rider's time zone, which may not be the day it was planned
+    # for. Form going in is the season chart's form (daily load in the rider's zone) after the day before.
+    ridden = [(session, session.completed_activity.started_at.astimezone(zone).date()) for session in earlier]
+    eves = {session.pk: day - timedelta(days=1) for session, day in ridden}
     form_on = {}
     if ridden and with_form:
-        form_on = compute_pmc_for_athlete(athlete, max(eves.values()), also_on=list(eves.values()))['form_on']
+        first, last = min(eves.values()), max(eves.values())
+        load = season_load(athlete, last, datetime.combine(last + timedelta(days=1), time.min, zone), zone,
+                           until=last, start=first)
+        form_on = {point['date']: point['form'] for point in load['days']}
     return {'with_form': with_form, 'sessions': [{
-        'date': started.astimezone(zone).date().isoformat(),
+        'date': day.isoformat(),
         'ride_id': session.completed_activity_id,
         'ride': session.completed_activity.name,
         'rpe': session.completed_activity.rpe,
-        'form': form_on.get(eves[session.pk].isoformat()) if with_form else None,
-    } for session, started in ridden]}
+        # No riding at all before that day: form was zero.
+        'form': form_on.get(eves[session.pk].isoformat(), 0.0) if with_form else None,
+    } for session, day in ridden]}

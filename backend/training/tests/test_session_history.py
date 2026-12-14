@@ -67,3 +67,14 @@ class SessionHistoryTests(TestCase):
         entry = self.history().json()['sessions'][0]
         self.assertEqual(entry['date'], '2026-12-09')
         self.assertLess(entry['form'], 0)     # Tuesday's ride counts in the form going in
+
+    def test_days_are_the_riders_own(self):
+        self.athlete.timezone = 'America/Los_Angeles'
+        self.athlete.save(update_fields=['timezone'])
+        session = self.workout(self.today - timedelta(days=7), 'Over-unders 3x10', rpe=7, ridden=True)
+        # Monday 7 Dec at 18:00 in Los Angeles is Tuesday in UTC; a morning ride that Monday came first.
+        Activity.objects.filter(pk=session.completed_activity_id).update(started_at=datetime(2026, 12, 8, 2, tzinfo=dt_timezone.utc))
+        Activity.objects.create(athlete=self.athlete, name='Morning spin', sport_type='Ride', duration_seconds=3600,
+                                started_at=datetime(2026, 12, 7, 16, tzinfo=dt_timezone.utc), training_load=90)
+        entry = self.history().json()['sessions'][0]
+        self.assertEqual((entry['date'], entry['form']), ('2026-12-07', 0.0))   # the morning ride isn't "before Monday"
