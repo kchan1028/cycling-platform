@@ -12,3 +12,23 @@ export function setRideWorkoutMatch(rideId: number, workoutId: number | null): P
   body: JSON.stringify({workout_id: workoutId}),
  }).then(response => response.json());
 }
+
+export type SavedWorkout = Pick<Workout, 'id' | 'name' | 'workout_type' | 'duration_minutes' | 'target_intensity' | 'notes'> & {
+ structure: NonNullable<Workout['structure']> | null;
+};
+
+export function getSavedWorkouts(): Promise<SavedWorkout[]> {
+ return apiFetch(API_BASE + '/workout-library/').then(response => response.json());
+}
+
+export function saveLibraryDraft(draft: Omit<SavedWorkout, 'id'>): Promise<SavedWorkout> {
+ return apiFetch(API_BASE + '/workout-library/', {
+  method: 'POST',
+  headers: {'Content-Type': 'application/json'},
+  body: JSON.stringify(draft),
+ }).then(response => response.json());
+}
+
+export function saveWorkoutToLibrary(workoutId: number): Promise<SavedWorkout> {
+ return apiFetch(`${API_BASE}/workouts/${workoutId}/save-to-library/`, {method: 'POST'}).then(response => response.json());
+}

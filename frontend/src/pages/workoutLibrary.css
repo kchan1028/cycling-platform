@@ -1,0 +1,81 @@
+.workout-library {
+ display: grid;
+ gap: 12px;
+ padding: 12px;
+ margin-bottom: 16px;
+ border: 1px solid #2b3546;
+ border-radius: 12px;
+ background: #171e2c;
+}
+
+.workout-library p {
+ margin: 0;
+ color: #b8c4d4;
+}
+
+.workout-library > button {
+ justify-self: start;
+}
+
+.workout-library-filters {
+ display: grid;
+ grid-template-columns: minmax(0, 2fr) repeat(2, minmax(0, 1fr));
+ gap: 10px;
+}
+
+.workout-library-filters > div {
+ display: grid;
+ gap: 5px;
+}
+
+.workout-library-filters label {
+ font-size: 13px;
+ color: #c7d2e2;
+}
+
+.workout-library-results {
+ display: grid;
+ gap: 6px;
+ max-height: 250px;
+ overflow: auto;
+ margin: 8px 0 0;
+ padding: 3px;
+ list-style: none;
+}
+
+.workout-library-results button {
+ display: grid;
+ gap: 4px;
+ width: 100%;
+ text-align: left;
+ overflow-wrap: anywhere;
+}
+
+.workout-library-results button:hover {
+ background: #202c3e;
+}
+
+.workout-library-results span {
+ color: #aebcd0;
+ font-size: 12px;
+ font-weight: 500;
+}
+
+.workout-library :is(button, input, select):focus-visible {
+ outline: 2px solid #9cff78;
+ outline-offset: 2px;
+}
+
+.workout-library-error button {
+ margin-top: 8px;
+}
+
+@media (max-width: 560px) {
+ .workout-library-filters {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+ }
+
+ .workout-library-filters > div:first-child {
+  grid-column: 1 / -1;
+ }
+}

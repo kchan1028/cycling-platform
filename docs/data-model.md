@@ -15,3 +15,9 @@ Ride details expose the stored context to the ride owner with training-data cons
 `training_heartratezonesetting` keeps each rider's heart-rate zones with the moment they took effect: `zones` is Strava's `hr_zones` list as saved on the athlete (or null for none), and `effective_at` is when it took effect. The row with a null `effective_at` holds the zones in use before dated records began and covers every earlier ride; there is at most one per rider (`one_undated_heart_rate_zones`). Migration `0060_heart_rate_zone_history` seeds that row from each account's current zones.
 
 `Athlete.save` writes the history whenever `training_zones` changes: a rider's first zones replace the empty undated row, and later changes (including clearing them on a Strava disconnect) add a dated row. Ride analysis, the ride chart, interval target bands and the past-ride heart-rate comparison use the zones in force when the ride started. Rows are deleted with the athlete, and when Strava data is removed (disconnect, deauthorization or withdrawn consent), together with the heart-rate zone records on the rider's remaining rides, since the zones came from Strava.
+
+## Saved workouts
+
+Migration `0061_saved_workout` adds `training_savedworkout`. Each row belongs to one athlete and stores the name (160 characters), workout type (80 characters), duration in whole minutes (default 60), target intensity (default 0.65), notes, and optional structured steps. Saving a calendar workout copies those fields into the library. A later edit or deletion on the calendar leaves the saved workout available for reuse.
+
+Only the athlete can list or save their workouts. The account export includes the library, and deleting the athlete deletes their saved workouts.
