@@ -248,6 +248,36 @@ Riders can compare aerobic efficiency across similar sessions, see indoor and ou
 - Performance and Training Analysis default to All cycling and offer Indoor and Outdoor. Use the same classification as Trends, including virtual rides and explicitly indoor rides. Selection recalculates the power profile, durability, efficiency, and CP and W′ history from matching rides, even when a selection has too few efforts to fit a model. Performance's overall form still summarizes all activities. Filtered season load uses recorded rides of the selected type. Strength and calendar projections appear in All cycling.
 - A tap, click, drag, or keyboard adjustment of the date slider selects the same chart day. Below the chart, name the load sources for that day in text, including measured power, estimates from heart rate or perceived effort, and other recorded or planned load. Identify projected days and days with no new load. The chart, slider, and source labels fit a 360 px viewport and can be read without hover or colour.
 
+## Next improvements for planning, ride review, and coaching
+
+### Riders can set availability for specific dates
+
+Block a date or date range for travel, work, or time off, or give a date a shorter training window. Show the exception in Calendar and This Week and use it in generation and session swaps ahead of the standing weekday settings. If the date already has a workout, show it and let the rider review any proposed move or shortening. Allow active coaches to see the exception when planning.
+
+TrainingPeaks supports date-specific availability on its calendar. [Athlete availability](https://help.trainingpeaks.com/hc/en-us/articles/360057043252-Athlete-Availability-Limited-Availability)
+
+### Riders can resolve duplicate ride imports
+
+Surface probable duplicates from FIT and connected imports in Activities. Show source, start time, duration, and distance side by side. Let the rider confirm which record represents the ride or mark the entries as separate rides. When the rider confirms a duplicate, count the ride once in load, totals, and best efforts. Preserve both source records and retain the workout match, notes, and saved intervals with their original recording. Let the rider undo the decision.
+
+### Riders can reopen a saved FIT recording
+
+Offer to keep the original FIT file privately when a rider imports it or attaches it to an existing ride. Reopen the timeline, saved intervals, and sensor corrections from that file on later visits. Show which recording is in use when a ride also has Strava data. Let the rider download or remove the file and apply account deletion and training data consent rules to the stored copy.
+
+### Riders can review suggested intervals
+
+Suggest work and recovery ranges from measured power in available Strava and FIT recordings, including unplanned rides and rides without lap markers. Split suggestions at pauses, gaps, and sensor exclusions. Label them as suggestions and let the rider edit, dismiss, or save them through the existing recorded-interval editor. Keep device laps available as a separate starting point.
+
+Intervals.icu documents power-based interval detection and the option to use recorded laps. [Laps and interval detection](https://forum.intervals.icu/t/laps-and-interval-detection-updates/10779)
+
+### Riders can compare race pacing with the ride
+
+Keep the targets from the pacing plan the rider used on race day. On the linked race ride, compare planned and recorded time and power for each course section, and link each section to its place on the ride timeline. Use recorded positions to establish course coverage and flag detours or missing GPS or power samples. Keep the existing race results and comparison with past efforts available alongside this review.
+
+### Riders and coaches can find unread coaching updates
+
+Show unread counts for private coaching threads and team announcements. Keep each person’s read state across devices and mark updates as read only when that person opens the relevant conversation or announcement. Bring unread threads to the top and show direct links to items in the daily messaging summary. Apply the same relationship access rules to messages, unread counts, and links.
+
 ## Signed-in riders can learn the app and their own numbers
 
 Guides in the app walk a new rider through six setup steps: import rides, set FTP and weight, read Today, plan your week, send workouts to a bike computer, and read a ride. Each step ticks off from the rider's own account (Strava connected, FTP confirmed, workouts planned, a device connected), or once the guide is opened. The same page shows the rider's power zones and sweet spot in watts from their FTP, picks up to three public guides from their situation (unconfirmed FTP, deep fatigue, a goal race, their main goal), and groups the public guides into reading tracks with a read count. Read marks are kept on the rider's account, so they follow the rider to every device.
