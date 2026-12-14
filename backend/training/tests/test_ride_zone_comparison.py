@@ -93,3 +93,15 @@ class PastZoneShareTests(TestCase):
             timeline_response(self.ride, data=b'fit bytes')
         self.ride.refresh_from_db()
         self.assertNotIn('power_zones', self.ride.best_efforts)
+
+    def test_no_power_or_changed_consent_never_overwrites_a_record(self):
+        from training.services.ride_zones import save_power_zones
+        saved = zones(300.0, 0, 600, 0, 0, 0, 0)
+        Activity.objects.filter(pk=self.ride.pk).update(best_efforts={'power': {'5': {}}, 'power_zones': saved})
+        save_power_zones(self.ride, zones(300.0, 0, 0, 0, 0, 0, 0), self.athlete.health_data_consent_at)
+        save_power_zones(self.ride, zones(300.0, 60, 0, 0, 0, 0, 0), NOW - timedelta(days=400))   # consent regranted since
+        self.ride.refresh_from_db()
+        self.assertEqual(self.ride.best_efforts['power_zones'], saved)
+        save_power_zones(self.ride, zones(300.0, 60, 0, 0, 0, 0, 0), self.athlete.health_data_consent_at)
+        self.ride.refresh_from_db()
+        self.assertEqual(self.ride.best_efforts['power_zones'], zones(300.0, 60, 0, 0, 0, 0, 0))

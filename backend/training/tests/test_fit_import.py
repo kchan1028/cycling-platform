@@ -132,6 +132,17 @@ class FitImportTests(TestCase):
         self.assertEqual((again['status'], again['reason']), ('duplicate', 'same_file'))
         self.assertEqual(Activity.objects.filter(athlete=self.athlete).count(), 1)
 
+    def test_reuploading_the_same_file_adds_its_power_zones_and_keeps_saved_efforts(self):
+        from unittest.mock import patch
+        saved = {'power': {'5': {'value': 400, 'offset_seconds': 0}}}
+        with patch('training.services.fit_import.calculate_efforts', return_value=saved):
+            self.assertEqual(self.upload(fit_file()).status_code, 201)
+        zones = {'ftp': 250.0, 'seconds': [60.0, 0, 0, 0, 0, 0]}
+        with patch('training.services.fit_import.calculate_efforts', return_value={'power': {}, 'power_zones': zones}):
+            self.assertEqual(self.upload(fit_file()).json()['reason'], 'same_file')
+        ride = Activity.objects.get(athlete=self.athlete)
+        self.assertEqual(ride.best_efforts, {**saved, 'power_zones': zones})
+
     def test_records_are_not_kept_in_memory(self):
         from training.services.fit_import import _decode
         encoder = Encoder()

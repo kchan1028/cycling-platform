@@ -162,14 +162,20 @@ def past_zone_shares(ride, record):
                       for index, (label, total) in enumerate(zip(labels, sums))] if rides else []}
 
 
-def save_power_zones(ride, record):
+def save_power_zones(ride, record, consent_at):
     """Keeps a ride's zone seconds from its timeline when its saved analysis has power but no current
-    record. Only rides already analysed with power are touched, so an unanalysed ride stays queued."""
+    record. Only rides already analysed with power are touched, so an unanalysed ride stays queued.
+    Nothing is saved without zoned power time, or when health-data consent changed since `consent_at`
+    (the consent the samples were fetched under)."""
     from django.db import transaction
-    from training.models import Activity
-    if not record:
+    from training.models import Activity, Athlete
+    if not record or not sum(record['seconds']) or consent_at is None:
         return
     with transaction.atomic():
+        current = Athlete.objects.select_for_update().filter(pk=ride.athlete_id).values_list(
+            'health_data_consent_at', flat=True).first()
+        if current != consent_at:
+            return
         efforts = Activity.objects.select_for_update().filter(pk=ride.pk).values_list('best_efforts', flat=True).first()
         if isinstance(efforts, dict) and efforts.get('power') and efforts.get('power_zones') != record:
             Activity.objects.filter(pk=ride.pk).update(best_efforts={**efforts, 'power_zones': record})

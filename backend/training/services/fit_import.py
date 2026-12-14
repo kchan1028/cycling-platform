@@ -155,6 +155,11 @@ def import_activity(athlete, data, filename, force=False):
             if same_file.best_efforts is None and efforts is not None:
                 same_file.best_efforts = efforts
                 same_file.save(update_fields=['best_efforts'])
+            elif (isinstance(same_file.best_efforts, dict) and efforts and efforts.get('power_zones')
+                  and same_file.best_efforts.get('power_zones') != efforts['power_zones']):
+                # The same verified file again: add (or refresh) its zone seconds, keeping the saved efforts.
+                same_file.best_efforts = {**same_file.best_efforts, 'power_zones': efforts['power_zones']}
+                same_file.save(update_fields=['best_efforts'])
             return same_file, 'same_file'
         if not force:
             existing = nearby_ride(athlete.activities, started_at, sport)
