@@ -124,7 +124,7 @@ function RideAnalysisPage({rideId, athleteId, back}: {rideId: string; athleteId?
   ['Elevation gain', formatNumber(ride.elevation_m == null ? null : ride.elevation_m * (unit === 'mi' ? 3.28084 : 1), unit === 'mi' ? 'ft' : 'm')],
   ['Normalized power', formatNumber(ride.normalized_power, 'W')],
   ['Average power', formatNumber(ride.avg_power, 'W'),
-   ride.avg_power != null ? powerSourceLabel[ride.avg_power_source ?? 'unknown'] : undefined],
+   ride.avg_power != null && ride.avg_power_source ? powerSourceLabel[ride.avg_power_source] : undefined],
   ['Average heart rate', formatNumber(ride.avg_hr, 'bpm')],
   ['Average cadence', formatNumber(ride.avg_cadence, 'rpm')],
   ['Training load', formatNumber(ride.training_load, 'TSS')],
