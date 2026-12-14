@@ -57,3 +57,13 @@ class SessionHistoryTests(TestCase):
         Athlete.objects.create(user=other, name='Other')
         self.client.force_login(other)
         self.assertEqual(self.history().status_code, 404)
+
+    def test_a_session_ridden_late_uses_the_ride_day(self):
+        monday = self.today - timedelta(days=7)
+        session = self.workout(monday, 'Over-unders 3x10', rpe=7, ridden=True)
+        Activity.objects.filter(pk=session.completed_activity_id).update(
+            started_at=datetime(2026, 12, 9, 9, tzinfo=dt_timezone.utc))          # ridden on Wednesday
+        self.workout(monday + timedelta(days=1), 'Endurance', 'Endurance', ridden=True)   # Tuesday's ride
+        entry = self.history().json()['sessions'][0]
+        self.assertEqual(entry['date'], '2026-12-09')
+        self.assertLess(entry['form'], 0)     # Tuesday's ride counts in the form going in
