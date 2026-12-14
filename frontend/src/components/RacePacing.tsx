@@ -1,4 +1,4 @@
-import React, {useCallback, useEffect, useState} from 'react';
+import React, {useCallback, useEffect, useRef, useState} from 'react';
 import {
  getRaceCourse, getRacePacing, removeRaceCourse, saveCourseAssumptions, uploadRaceCourse,
  type RaceCourse, type RacePacing as Pacing,
@@ -26,31 +26,41 @@ export default function RacePacing({eventId}: {eventId: number}) {
  // The course API answers only the rider and their active coach, the same people who may change it,
  // so a refused request (404) hides the panel; whoever can read the course may edit it.
  const [hidden, setHidden] = useState(false);
+ // Each reload is numbered; an answer from an earlier one (say, a slow plan request for a course
+ // since replaced) is dropped, so it can't bring back targets for the wrong course.
+ const latest = useRef(0);
  const [form, setForm] = useState({cda: '', crr: '', bike_kg: ''});
  const [status, setStatus] = useState('');
  const [busy, setBusy] = useState(false);
 
+ // True when the course loaded; false when it didn't (the old plan is cleared, the error shown).
  const refresh = useCallback(async () => {
+  const request = ++latest.current;
   let loaded: RaceCourse | null;
   try {
    loaded = await getRaceCourse(eventId);
   } catch (error) {
+   if (request !== latest.current) return false;
    if (error.status === 404) setHidden(true);
    else setLoadError(`Couldn’t load the course: ${error.message}`);
-   return;
+   setPacing(null);
+   return false;
   }
+  if (request !== latest.current) return false;
   setLoadError('');
   setCourse(loaded);
   if (loaded) setForm({cda: String(loaded.cda), crr: String(loaded.crr), bike_kg: String(loaded.bike_kg)});
   // The old plan goes as soon as its inputs may have changed, so it never sits beside a new course.
   setPacing(null);
   setPacingError('');
-  if (!loaded) return;
+  if (!loaded) return true;
   try {
-   setPacing(await getRacePacing(eventId));
+   const plan = await getRacePacing(eventId);
+   if (request === latest.current) setPacing(plan);
   } catch (error) {
-   setPacingError(`Couldn’t work out the pacing plan: ${error.message}`);
+   if (request === latest.current) setPacingError(`Couldn’t work out the pacing plan: ${error.message}`);
   }
+  return true;
  }, [eventId]);
 
  useEffect(() => { void refresh(); }, [refresh]);
@@ -60,8 +70,8 @@ export default function RacePacing({eventId}: {eventId: number}) {
   setStatus('');
   try {
    await work();
-   await refresh();
-   setStatus(done);
+   // A save that worked but couldn't be reloaded says so, rather than reporting success beside old data.
+   setStatus(await refresh() ? done : 'Saved, but the panel couldn’t reload it. Close and reopen the race.');
   } catch (error) {
    setStatus(error.message);
   } finally {
@@ -107,6 +117,7 @@ export default function RacePacing({eventId}: {eventId: number}) {
   {pacing && pacing.status !== 'paced' && pacing.status !== 'no_course' && <p style={{fontSize:'13px'}}>{MISSING[pacing.status]}</p>}
   {pacing?.status === 'paced' && <PacingPlan pacing={pacing}/>}
   {pacingError && <p role="alert" style={{fontSize:'13px'}}>{pacingError}</p>}
+  {loadError && <p role="alert" style={{fontSize:'13px'}}>{loadError}</p>}
   <p aria-live="polite" style={{margin:'6px 0 0', fontSize:'13px', color:'#9eacbd'}}>{status}</p>
  </section>;
 }
