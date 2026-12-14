@@ -78,3 +78,14 @@ class SessionHistoryTests(TestCase):
                                 started_at=datetime(2026, 12, 7, 16, tzinfo=dt_timezone.utc), training_load=90)
         entry = self.history().json()['sessions'][0]
         self.assertEqual((entry['date'], entry['form']), ('2026-12-07', 0.0))   # the morning ride isn't "before Monday"
+
+    def test_only_sessions_ridden_before_this_workouts_day(self):
+        later = self.workout(self.today + timedelta(days=2), 'Over-unders 3x10', rpe=6, ridden=True)
+        Activity.objects.filter(pk=later.completed_activity_id).update(   # planned later, ridden early
+            started_at=datetime(2026, 12, 10, 9, tzinfo=dt_timezone.utc))
+        self.assertEqual([s['date'] for s in self.history().json()['sessions']], ['2026-12-10'])
+        planned_late = self.workout(self.today + timedelta(days=1), 'Over-unders 3x10', rpe=6, ridden=True)
+        Activity.objects.filter(pk=planned_late.completed_activity_id).update(   # planned earlier, ridden after
+            started_at=datetime(2026, 12, 16, 9, tzinfo=dt_timezone.utc))
+        self.assertEqual([s['date'] for s in self.history().json()['sessions']], ['2026-12-10'])
+        self.assertEqual(self.history(later).json()['sessions'], [])     # never itself, nor later rides

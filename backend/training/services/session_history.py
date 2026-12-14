@@ -16,12 +16,15 @@ def session_history(workout):
     rider's training form at the start of the day they rode it (fitness minus fatigue after the day before), and
     only with training data consent, like the rest of the training analysis."""
     athlete = workout.athlete
+    zone = rider_zone(athlete)
+    # Sessions ridden before this workout's day began for the rider, whatever day they were planned for.
+    day_start = datetime.combine(workout.scheduled_date, time.min, zone)
     earlier = list(Workout.objects.annotate(lower_name=Lower('name')).filter(
         athlete=athlete, is_draft=False, lower_name=workout.name.lower(), workout_type=workout.workout_type,
-        scheduled_date__lt=workout.scheduled_date, completed_activity__isnull=False,
-    ).select_related('completed_activity').order_by('-completed_activity__started_at', '-id')[:MAX_SESSIONS])
+        completed_activity__started_at__lt=day_start,
+    ).exclude(pk=workout.pk).select_related('completed_activity')
+        .order_by('-completed_activity__started_at', '-id')[:MAX_SESSIONS])
     with_form = athlete.has_health_consent
-    zone = rider_zone(athlete)
     # The day the session was ridden in the rider's time zone, which may not be the day it was planned
     # for. Form going in is the season chart's form (daily load in the rider's zone) after the day before.
     ridden = [(session, session.completed_activity.started_at.astimezone(zone).date()) for session in earlier]
