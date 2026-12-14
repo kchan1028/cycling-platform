@@ -1,6 +1,6 @@
 """Swapping a planned session for a shorter, easier or moved version that keeps its purpose, with the
 week's load before and after; applying one goes through the ordinary session adjust."""
-from datetime import date
+from datetime import date, timedelta
 from unittest.mock import patch
 
 from django.contrib.auth import get_user_model
@@ -56,18 +56,26 @@ class SessionSwapTests(WeekApiTests):
 
     def test_a_move_goes_to_a_free_later_day_that_suits_it_and_keeps_the_load(self):
         self.generate()
-        hard = self.generated(True)
-        moved = next((s for s in self.swaps(hard).json()['swaps'] if s['kind'] == 'moved'), None)
-        if moved is None:
-            return   # this plan has no suitable free day after the session
+        hard = min((w for w in Workout.objects.filter(training_week__isnull=False) if (w.plan or {}).get('hard')),
+                   key=lambda w: w.scheduled_date)
+        # The session goes to Monday and every other ride becomes a rest day, so the days after it are free
+        # and beside no other hard one.
+        Workout.objects.filter(athlete=self.athlete).exclude(pk=hard.pk).update(workout_type='Rest', plan=None)
+        Workout.objects.filter(pk=hard.pk).update(scheduled_date=WEEK)
+        hard.refresh_from_db()
+        free = hard.scheduled_date + timedelta(days=1)
+        self.assertLessEqual(free, d(6))
+        moved = next(s for s in self.swaps(hard).json()['swaps'] if s['kind'] == 'moved')
+        self.assertEqual(moved['value'], free.isoformat())
         self.assertEqual(moved['week_load_after'], moved['week_load_before'])
-        target = date.fromisoformat(moved['value'])
-        others = Workout.objects.filter(athlete=self.athlete, scheduled_date=target).exclude(workout_type__in=('Rest', 'Strength'))
-        self.assertFalse(others.exists())
-        prefs_easy = ['easy' if i == target.weekday() else 'either' for i in range(7)]
-        Athlete.objects.filter(pk=self.athlete.pk).update(plan_preferences={'day_kinds': prefs_easy})
-        again = next((s for s in self.swaps(hard).json()['swaps'] if s['kind'] == 'moved'), None)
-        self.assertNotEqual((again or {}).get('value'), moved['value'])    # never onto the rider's easy day
+        kinds = ['easy' if i == free.weekday() else 'either' for i in range(7)]
+        Athlete.objects.filter(pk=self.athlete.pk).update(plan_preferences={'day_kinds': kinds})
+        again = next(s for s in self.swaps(hard).json()['swaps'] if s['kind'] == 'moved')
+        self.assertEqual(again['value'], (free + timedelta(days=1)).isoformat())   # past the rider's easy day
+        self.assertEqual(self.client.post(f'/api/training-week/sessions/{hard.id}/', {'action': 'move', 'value': again['value']},
+                                          content_type='application/json').status_code, 200)
+        hard.refresh_from_db()
+        self.assertEqual(hard.scheduled_date.isoformat(), again['value'])
 
     def test_nothing_to_swap_for_a_ridden_or_past_session_or_someone_elses(self):
         self.generate()

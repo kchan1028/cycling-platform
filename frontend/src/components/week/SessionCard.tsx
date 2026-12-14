@@ -97,16 +97,23 @@ function Swaps({session, onChange}: {session: PlanSession; onChange: (r: Trainin
  const [swaps, setSwaps] = useState<SessionSwap[] | null>(null);
  const [error, setError] = useState('');
  const [busy, setBusy] = useState(false);
+ // Bumped after a swap is applied, so the options are worked out again from the changed session.
+ const [version, setVersion] = useState(0);
  useEffect(() => {
   let current = true;
+  setSwaps(null);
   getSessionSwaps(session.id).then(list => { if (current) setSwaps(list); })
    .catch(err => { if (current) setError(`Couldn’t load swaps: ${err.message}`); });
   return () => { current = false; };
- }, [session.id]);
+ }, [session.id, version]);
  const apply = async (swap: SessionSwap) => {
   setBusy(true); setError('');
-  try { onChange(await adjustSession(session.id, swap.action, swap.value)); }
-  catch (err) { setError(err.message); setBusy(false); }
+  try {
+   onChange(await adjustSession(session.id, swap.action, swap.value));
+   setVersion(v => v + 1);
+  }
+  catch (err) { setError(err.message); }
+  finally { setBusy(false); }
  };
  if (error) return <p role="alert" className="wk-warn">{error}</p>;
  if (!swaps) return <p className="wk-hint">Loading swaps…</p>;
