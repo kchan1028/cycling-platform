@@ -383,3 +383,56 @@
   padding: 8px 10px;
  }
 }
+
+.ride-compare-fit {
+ display: flex;
+ flex-wrap: wrap;
+ align-items: end;
+ gap: 8px;
+}
+
+.ride-distance-axis {
+ margin: 12px 0;
+}
+
+.route-coverage {
+ --coverage-both: #84e4ca;
+ --coverage-current: #91caff;
+ --coverage-previous: #f4c778;
+ --coverage-gap: #475569;
+ margin-bottom: 12px;
+}
+
+.route-coverage-strip {
+ display: flex;
+ height: 8px;
+ overflow: hidden;
+ border-radius: 4px;
+ background: var(--coverage-gap);
+}
+
+.route-coverage ul {
+ display: flex;
+ flex-wrap: wrap;
+ gap: 4px 14px;
+ margin: 5px 0 0;
+ padding: 0;
+ list-style: none;
+ color: #abb8ca;
+ font-size: 13px;
+}
+
+.route-coverage li span {
+ display: inline-block;
+ width: 8px;
+ height: 8px;
+ margin-right: 6px;
+ border-radius: 2px;
+}
+
+.route-coverage .both { background: var(--coverage-both); }
+.route-coverage .current { background: var(--coverage-current); }
+.route-coverage .previous { background: var(--coverage-previous); }
+.route-coverage .gap {
+ background: repeating-linear-gradient(135deg, var(--coverage-gap) 0 3px, #283344 3px 6px);
+}

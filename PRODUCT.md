@@ -190,7 +190,7 @@ TrainingPeaks shows planned-versus-completed duration, distance, or load on work
 
 ### Riders can compare route repeats by distance
 
-For two rides on a rider-selected route with recorded distance, switch the timeline between elapsed time and cumulative distance. Compare speed, power, and heart rate where both rides cover the distance. Show gaps from missing samples, and keep the elapsed-time view available for other rides.
+Compare rides on a saved route by elapsed time or recorded distance from the start of each ride. Use Strava recordings or the original FIT files. Speed, power, and heart-rate traces leave gaps where samples are missing. A coverage strip marks stretches recorded on only one ride.
 
 Intervals.icu offers time and distance axes for activity overlays. [Activity Compare Page](https://forum.intervals.icu/t/activity-compare-page/68311)
 

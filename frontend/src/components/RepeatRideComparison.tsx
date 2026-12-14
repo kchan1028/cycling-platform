@@ -4,12 +4,11 @@ import {saveComparisonRoute} from '../api/rideAnalysis';
 import {elapsedTime, powerSourceLabel} from '../utils/rideFormat';
 import type {RepeatRide, RepeatSessions} from '../types/types';
 
-export default function RepeatRideComparison({ride, initial, from}: {
- ride: RepeatRide; initial: RepeatSessions; from: string;
+export default function RepeatRideComparison({ride, data, from, onSaved}: {
+ ride: RepeatRide; data: RepeatSessions; from: string; onSaved: (data: RepeatSessions) => void;
 }) {
- const [data, setData] = useState(initial);
- const [kind, setKind] = useState<'workout' | 'route'>(initial.workout ? 'workout' : 'route');
- const [label, setLabel] = useState(initial.route?.name ?? '');
+ const [kind, setKind] = useState<'workout' | 'route'>(data.workout ? 'workout' : 'route');
+ const [label, setLabel] = useState(data.route?.name ?? '');
  const [saving, setSaving] = useState(false);
  const [status, setStatus] = useState('');
  const [error, setError] = useState('');
@@ -21,7 +20,7 @@ export default function RepeatRideComparison({ride, initial, from}: {
   setError('');
   try {
    const result = await saveComparisonRoute(ride.id, routeLabel);
-   setData(result);
+   onSaved(result);
    setLabel(result.route?.name ?? '');
    setStatus(result.route ? 'Route saved.' : 'Route removed from this ride.');
   } catch (error) {
