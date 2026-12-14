@@ -107,10 +107,13 @@ export default function RacePacing({eventId}: {eventId: number}) {
    </p>
    <form onSubmit={event => { event.preventDefault(); if (valid) void act(() => saveCourseAssumptions(eventId, values), 'Assumptions saved.'); }}
     style={{display:'flex', flexWrap:'wrap', gap:'10px', alignItems:'end', marginBottom:'10px', fontSize:'13px'}}>
+    {/* Locked while a save or reload is under way, so the reload can't overwrite an edit begun meanwhile. */}
+    <fieldset disabled={busy} style={{display:'contents', border:0, margin:0, padding:0}}>
     <label>Drag area, CdA (m²)<br/><input style={input} inputMode="decimal" value={form.cda} onChange={e => setForm({...form, cda: e.target.value})}/></label>
     <label>Rolling resistance, Crr<br/><input style={input} inputMode="decimal" value={form.crr} onChange={e => setForm({...form, crr: e.target.value})}/></label>
     <label>Bike and kit (kg)<br/><input style={input} inputMode="decimal" value={form.bike_kg} onChange={e => setForm({...form, bike_kg: e.target.value})}/></label>
     <button type="submit" disabled={busy || !valid}>Save assumptions</button>
+    </fieldset>
     {!valid && <span role="alert">CdA 0.15–0.6, Crr 0.002–0.015, bike and kit 4–30 kg.</span>}
    </form>
   </>}
