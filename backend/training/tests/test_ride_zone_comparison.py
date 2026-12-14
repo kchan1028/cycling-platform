@@ -141,7 +141,7 @@ class WPrimeComparisonTests(TestCase):
             self.past(days, low)
         record = w_prime_record({'minimum_kj': 5, 'capacity_kj': 20, 'cp_watts': 280})
         self.assertEqual(record, {'low_pct': 25.0, 'cp_watts': 280, 'capacity_kj': 20})
-        self.assertEqual(w_prime_past(self.ride, record), {'days': 90, 'rides': 3, 'deeper_than': 2, 'lowest_pct': 15.0})
+        self.assertEqual(w_prime_past(self.ride, record), {'days': 90, 'rides': 3, 'deeper_than': 2, 'shallower_than': 1, 'lowest_pct': 15.0})
 
     def test_no_estimate_no_comparison(self):
         from training.services.ride_zones import w_prime_past, w_prime_record
@@ -155,6 +155,6 @@ class WPrimeComparisonTests(TestCase):
         with patch('training.views.build_timeline', return_value={
                 'time_in_zones': {'power': {'record': None}}, 'w_prime_balance': dict(balance)}):
             data = timeline_response(self.ride).data
-        self.assertEqual(data['w_prime_balance']['past'], {'days': 90, 'rides': 1, 'deeper_than': 1, 'lowest_pct': 50.0})
+        self.assertEqual(data['w_prime_balance']['past'], {'days': 90, 'rides': 1, 'deeper_than': 1, 'shallower_than': 0, 'lowest_pct': 50.0})
         self.ride.refresh_from_db()
         self.assertEqual(self.ride.best_efforts['w_prime_low'], {'low_pct': 10.0, 'cp_watts': 280, 'capacity_kj': 20.0})

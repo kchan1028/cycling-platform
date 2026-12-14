@@ -172,7 +172,7 @@ def w_prime_record(balance):
 
 def w_prime_past(ride, record):
     """How deep this ride's W′ balance went against the rider's modeled rides in the PAST_ZONE_DAYS
-    before it: {'days', 'rides', 'deeper_than', 'lowest_pct'}. Only races and rides with a planned
+    before it: {'days', 'rides', 'deeper_than', 'shallower_than', 'lowest_pct'}. Only races and rides with a planned
     workout are modeled, once their timeline is opened. None when this ride has no estimate."""
     from .trends import cycling_rides
     from datetime import timedelta
@@ -186,6 +186,8 @@ def w_prime_past(ride, record):
             and _number(efforts['w_prime_low'].get('low_pct'))]
     return {'days': PAST_ZONE_DAYS, 'rides': len(lows),
             'deeper_than': sum(low > record['low_pct'] for low in lows),
+            # Earlier rides that went deeper still; the rest tie this ride's low point.
+            'shallower_than': sum(low < record['low_pct'] for low in lows),
             'lowest_pct': min(lows) if lows else None}
 
 
