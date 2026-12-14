@@ -33,7 +33,11 @@ def analyse_ride(ride):
     Returns 'analysed', 'no_data', 'unavailable', 'denied' or 'skipped' (left for a later
     run). Raises BackfillStopped when Strava rate-limits or the connection can't be used.
     """
-    grant = ride.athlete.strava_refresh_token
+    # Read fresh: the rider may have withdrawn consent or reconnected Strava since the run began.
+    current = Athlete.objects.filter(pk=ride.athlete_id).values_list('health_data_consent_at', 'strava_refresh_token').first()
+    if current is None or current[0] is None:
+        raise BackfillStopped('Training data consent is required to save best efforts.')
+    grant = current[1]
     try:
         efforts = strava_efforts(get_activity_streams(ride.athlete, ride.strava_id, keys=STREAM_KEYS))
         outcome = 'analysed' if efforts.get('power') or efforts.get('cadence') else 'no_data'

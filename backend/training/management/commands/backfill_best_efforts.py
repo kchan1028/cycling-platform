@@ -1,5 +1,6 @@
 import time
 from collections import Counter
+from datetime import date, datetime, time as day_start, timezone as dt_timezone
 
 from django.core.management.base import BaseCommand, CommandError
 
@@ -20,8 +21,10 @@ class Command(BaseCommand):
         parser.add_argument('--email', required=True, help="The athlete's login email.")
         parser.add_argument('--limit', type=int, default=DEFAULT_LIMIT, help='Most rides to analyse in this run.')
         parser.add_argument('--interval', type=float, default=DEFAULT_INTERVAL, help='Seconds to wait between rides.')
+        parser.add_argument('--before', type=date.fromisoformat,
+                            help='Only rides that started before this day (YYYY-MM-DD, UTC), to move past rides Strava keeps failing on.')
 
-    def handle(self, *args, email, limit, interval, **options):
+    def handle(self, *args, email, limit, interval, before=None, **options):
         athlete = Athlete.objects.filter(user__email__iexact=email.strip()).first()
         if not athlete:
             raise CommandError(f'No athlete account uses {email}.')
@@ -32,12 +35,15 @@ class Command(BaseCommand):
         if limit < 1 or interval < 0:
             raise CommandError('--limit must be at least 1 and --interval at least 0.')
 
-        waiting = unanalysed_rides(athlete).count()
+        queue = unanalysed_rides(athlete)
+        if before:
+            queue = queue.filter(started_at__lt=datetime.combine(before, day_start(), dt_timezone.utc))
+        waiting = queue.count()
         self.stdout.write(f'{waiting} rides to analyse; this run does up to {min(limit, waiting)}.')
         counts = Counter()
         stopped = None
         failures = 0
-        for index, ride in enumerate(list(unanalysed_rides(athlete)[:limit])):
+        for index, ride in enumerate(list(queue[:limit])):
             if index and interval:
                 time.sleep(interval)
             try:
@@ -48,7 +54,8 @@ class Command(BaseCommand):
             counts[outcome] += 1
             failures = failures + 1 if outcome == 'skipped' else 0
             if failures >= MAX_FAILURES_IN_A_ROW:
-                stopped = f'Strava failed on {failures} rides in a row.'
+                stopped = (f'Strava failed on {failures} rides in a row. They stay queued; to go on past them, '
+                           f'run again with --before {ride.started_at:%Y-%m-%d}.')
                 break
             done = sum(counts.values())
             if done % 25 == 0:
@@ -56,6 +63,6 @@ class Command(BaseCommand):
 
         summary = ', '.join(f'{counts[key]} {key.replace("_", " ")}' for key in
                             ('analysed', 'no_data', 'unavailable', 'denied', 'skipped') if counts[key])
-        self.stdout.write(f'Done: {summary or "nothing to analyse"}. {unanalysed_rides(athlete).count()} left.')
+        self.stdout.write(f'Done: {summary or "nothing to analyse"}. {unanalysed_rides(athlete).count()} left in all.')
         if stopped:
             self.stdout.write(f'Stopped early: {stopped} Run the command again later to continue.')

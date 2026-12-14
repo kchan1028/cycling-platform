@@ -183,7 +183,9 @@ python manage.py backfill_best_efforts --email rider@example.com
 ```
 It waits 10 seconds between rides and stops after 900, to stay under Strava's
 default read limits (100 requests per 15 minutes, 1,000 a day). It stops early
-on a rate limit. Run it again to continue; it resumes where it left off.
+on a rate limit. Run it again to continue; it resumes where it left off. If
+Strava keeps failing on the same rides, it stops and names a date: pass it as
+`--before YYYY-MM-DD` to carry on with older rides (the failed ones stay queued).
 
 ### Migrating existing SQLite data (optional)
 `backend/db.sqlite3` currently holds only demo/dev data. Don't load it into

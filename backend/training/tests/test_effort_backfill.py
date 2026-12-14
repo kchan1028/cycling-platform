@@ -43,7 +43,7 @@ class BackfillBestEffortsTests(TestCase):
         self.assertEqual([call.args[1] for call in streams.call_args_list], [2])
         new.refresh_from_db()
         self.assertGreater(new.best_efforts['power']['5']['value'], 0)
-        self.assertIn('Done: 1 analysed. 2 left.', output)
+        self.assertIn('Done: 1 analysed. 2 left in all.', output)
         run()
         self.assertEqual([call.args[1] for call in streams.call_args_list], [2, 4, 1])
         for ride in (old, legacy):
@@ -65,7 +65,7 @@ class BackfillBestEffortsTests(TestCase):
             ride.refresh_from_db()
         self.assertEqual((gone.best_efforts, refused.best_efforts, failed.best_efforts, empty.best_efforts),
                          (UNAVAILABLE, DENIED, None, {}))
-        self.assertIn('Done: 1 no data, 1 unavailable, 1 denied, 1 skipped. 1 left.', output)
+        self.assertIn('Done: 1 no data, 1 unavailable, 1 denied, 1 skipped. 1 left in all.', output)
 
     def test_stops_on_a_rate_limit_and_after_repeated_failures(self, streams):
         first, second = self.ride(1, 21), self.ride(2, 22)
@@ -81,7 +81,17 @@ class BackfillBestEffortsTests(TestCase):
         streams.side_effect = StravaStreamError('network', 502)
         output = run()
         self.assertEqual(streams.call_count, 5)
-        self.assertIn('Strava failed on 5 rides in a row.', output)
+        # Newest first: rides 21 and 22, then 30, 31 and 32 (40 to 42 days ago).
+        fifth = Activity.objects.get(strava_id=32)
+        self.assertIn(f'run again with --before {fifth.started_at:%Y-%m-%d}', output)
+
+        # --before moves past the failing rides, which stay queued for a later run.
+        streams.reset_mock()
+        streams.side_effect = None
+        streams.return_value = STREAMS
+        run(before=fifth.started_at.date())
+        self.assertEqual([call.args[1] for call in streams.call_args_list], [33, 34, 35, 36])
+        self.assertIsNone(Activity.objects.get(strava_id=30).best_efforts)
 
     def test_a_refusal_is_not_saved_when_strava_was_reconnected_meanwhile(self, streams):
         ride = self.ride(1, 41)
@@ -93,6 +103,18 @@ class BackfillBestEffortsTests(TestCase):
         run(limit=1)
         ride.refresh_from_db()
         self.assertIsNone(ride.best_efforts)
+
+    def test_consent_withdrawn_during_a_run_stops_it_before_the_next_fetch(self, streams):
+        self.ride(1, 61), self.ride(2, 62)
+
+        def withdraw(*args, **kwargs):
+            Athlete.objects.filter(pk=self.athlete.pk).update(health_data_consent_at=None)
+            return STREAMS
+        streams.side_effect = withdraw
+        output = run()
+        self.assertEqual(streams.call_count, 1)
+        self.assertFalse(Activity.objects.filter(athlete=self.athlete, best_efforts__isnull=False).exists())
+        self.assertIn('Stopped early: Training data consent is required', output)
 
     def test_needs_consent_and_a_strava_connection(self, streams):
         self.ride(1, 51)
