@@ -45,7 +45,8 @@ export default function WorkoutTypes() {
    <p>
     Long, steady rides in zone 2 make up most training time for most endurance cyclists. Research on how well-trained endurance
     athletes distribute their training consistently finds a large share at low intensity (Seiler, 2010). These rides are easy to
-    underrate and easy to overcook: the target is steady and sustainable, not a slow race.
+    underrate and easy to overcook: the target is steady and sustainable, not a slow race. <Link to="/guides/aerobic-decoupling/">Aerobic decoupling</Link> shows
+    whether a steady ride stayed aerobic from start to finish.
    </p>
    <WorkoutFigure structure={EXAMPLES.endurance.structure} caption="Endurance 90: warmup, 70 min at 60–70% FTP, cooldown."/>
 
