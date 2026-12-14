@@ -136,6 +136,45 @@
  display: none;
 }
 
+.ride-target-time {
+ margin-top: 8px;
+}
+
+.ride-target-bar {
+ display: flex;
+ height: 5px;
+ overflow: hidden;
+ border-radius: 4px;
+}
+
+.ride-target-bar span {
+ flex-basis: 0;
+}
+
+.ride-target-bar .below { background: #8ecbff; }
+.ride-target-bar .within { background: #9cff78; }
+.ride-target-bar .above { background: #ffb84d; }
+
+.ride-target-times {
+ display: grid;
+ gap: 2px;
+ margin: 5px 0;
+ font-size: 12px;
+}
+
+.ride-target-times div {
+ display: flex;
+ justify-content: space-between;
+ flex-wrap: wrap;
+ gap: 0 4px;
+}
+
+.ride-target-times dt { color: #a9b6c8; }
+.ride-target-times dd { margin: 0; font-variant-numeric: tabular-nums; }
+
+.ride-interval-table .ride-target-low-coverage { color: #ffb84d; }
+
+
 @media (max-width: 600px) {
  .ride-detail-overlay {
   padding: 8px;

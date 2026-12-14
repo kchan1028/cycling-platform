@@ -135,7 +135,7 @@ class IntervalAnalysisTests(TestCase):
         self.assertEqual(response.status_code, 200, response.content)
         request.assert_called_once_with(
             'https://www.strava.com/api/v3/activities/1024/streams',
-            params={'keys': 'time,watts,heartrate,cadence', 'key_by_type': 'true'},
+            params={'keys': 'time,watts,heartrate,cadence,moving', 'key_by_type': 'true'},
             headers={'Authorization': 'Bearer example-test-token'}, timeout=10,
         )
         result = response.json()['intervals']
@@ -144,6 +144,43 @@ class IntervalAnalysisTests(TestCase):
         self.assertEqual(result[3]['actual']['cadence'], {'average': 86, 'samples': 1})
         self.assertIsNone(result[0]['actual']['heart_rate'])
         self.assertIsNone(result[4]['actual']['power'])
+
+    def test_strava_target_time_skips_pauses_missing_values_and_long_gaps(self):
+        self.ride.strava_id = 1024
+        self.ride.save(update_fields=['strava_id'])
+        self.assertEqual(self.match(self.first.pk).status_code, 200)
+        with patch('training.services.interval_analysis.get_activity_streams') as streams:
+            streams.return_value = {
+                'time': {'data': [0, 5, 10, 15, 20, 25, 30, 45, 50, 56, 60]},
+                'watts': {'data': [185, 200, 260, 0, None, 250, 220, 210, 220, 300, 220]},
+                'moving': {'data': [True, True, True, False, True, True, True, True, True, True, True]},
+            }
+            response = self.client.post(f'/api/activities/{self.ride.pk}/interval-analysis/', {'source': 'strava'})
+        self.assertEqual(response.status_code, 200, response.content)
+        first, recovery, second, *_ = response.json()['intervals']
+        self.assertEqual(first['recorded_seconds']['power'], 20)
+        self.assertEqual(first['target_time']['power'], {
+            'status': 'recorded', 'below_seconds': 5, 'within_seconds': 10, 'above_seconds': 5,
+        })
+        self.assertEqual(recovery['target_time'], {})
+        self.assertEqual(second['recording_end'], 'during_step')
+        self.assertEqual(second['target_time']['power'], {
+            'status': 'low_coverage', 'below_seconds': 0, 'within_seconds': 5, 'above_seconds': 4,
+        })
+
+    def test_fit_ramp_splits_time_against_the_moving_band(self):
+        ramp = step('work', 10, type='power_watts', low=100, high=200)
+        ramp['ramp'] = True
+        self.first.structure = {'version': 1, 'steps': [step('warmup', 90, type='none'), ramp]}
+        self.first.save(update_fields=['structure'])
+        self.assertEqual(self.match(self.first.pk).status_code, 200)
+        response = self.analyze(recording((90, {'power': 150}), (95, {'power': 150}), (100, {'power': 200})))
+        self.assertEqual(response.status_code, 200, response.content)
+        result = response.json()['intervals'][1]
+        self.assertEqual(result['recorded_seconds']['power'], 10)
+        self.assertEqual(result['target_time']['power'], {
+            'status': 'recorded', 'below_seconds': 4.211, 'within_seconds': 1.504, 'above_seconds': 4.286,
+        })
 
     def test_strava_errors_and_ineligible_rides_are_reported(self):
 

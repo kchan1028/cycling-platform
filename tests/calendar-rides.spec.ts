@@ -1172,12 +1172,20 @@ test('shows interval labels on a phone and column headers on a wide screen @smok
    step: {kind: 'recovery', duration: {type: 'time', seconds: 90},
           target: {type: 'power_watts', low: 120, high: 120}, cadence: {low: 85, high: 95}},
    actual: {power: {average: 118, samples: 1}, heart_rate: {average: 140, samples: 1}, cadence: null},
+   recorded_seconds: {power: 25, heart_rate: 20, cadence: 0},
+   target_time: {
+    power: {status: 'low_coverage', below_seconds: 10, within_seconds: 12, above_seconds: 3},
+    cadence: {status: 'no_usable_time'},
+   },
   },
   {
    start_seconds: 90,
    step: {kind: 'work', label: 'Second effort', duration: {type: 'time', seconds: 300},
           target: {type: 'power_watts', low: 200, high: 260}, ramp: true},
    actual: {power: null, heart_rate: null, cadence: {average: 90, samples: 2}},
+   recording_end: 'during_step',
+   recorded_seconds: {power: 0, heart_rate: 0, cadence: 2},
+   target_time: {power: {status: 'no_usable_time'}},
   },
   {
    start_seconds: 390,
@@ -1240,6 +1248,14 @@ test('shows interval labels on a phone and column headers on a wide screen @smok
  await expect(recovery.locator('td').nth(1).getByText('118 W', {exact: true})).toBeVisible();
  await expect(recovery.locator('td').nth(2).getByText('140 bpm', {exact: true})).toBeVisible();
  await expect(recovery.locator('td').nth(3).getByText('—', {exact: true})).toBeVisible();
+ const powerCell = recovery.getByRole('cell').nth(1);
+ await expect(powerCell.locator('dt')).toHaveText(['Below', 'In target', 'Above']);
+ await expect(powerCell.locator('dd')).toHaveText(['10 s', '12 s', '3 s']);
+ await expect(powerCell.getByText('25 s recorded')).toBeVisible();
+ await expect(powerCell.getByText('Low coverage')).toBeVisible();
+ await expect(recovery.getByRole('cell').nth(3).getByText('No usable sensor time')).toBeVisible();
+ await expect(effort.getByText('Recording ended early')).toBeVisible();
+ await expect(table.locator('caption')).toContainText('within 5%');
  await expect(effort.locator('td').nth(0).getByText('Ramp 200→260 W', {exact: true})).toBeVisible();
  await expect(effort.locator('td').nth(1).getByText('—', {exact: true})).toBeVisible();
  await expect(effort.locator('td').nth(3).getByText('90 rpm', {exact: true})).toBeVisible();
@@ -3522,11 +3538,15 @@ test('shows planned targets and coverage, then applies a 1:30 workout start @smo
   step: {kind: 'work', label: 'Tempo', duration: {type: 'time', seconds: 200}, target: {type: 'none'}},
   start_seconds: 0,
   actual: {power: {average: 240, samples: 80}, heart_rate: null, cadence: null},
-  recorded_seconds: {power: 100},
+  recorded_seconds: {power: 100, heart_rate: 0, cadence: 0},
   target_bands: {power: {low: 200, high: 250}},
+  target_time: {power: {status: 'recorded', below_seconds: 18, within_seconds: 60, above_seconds: 22}},
  };
  const timeline = (workoutStart: number) => ({
-  elapsed_seconds: 600, bucket_seconds: 150, series: {power: [point]}, intervals: [interval],
+  elapsed_seconds: 600, bucket_seconds: 150, series: {power: [point]},
+  intervals: [{...interval, start_seconds: workoutStart, target_time: workoutStart
+   ? {power: {status: 'recorded', below_seconds: 14, within_seconds: 75, above_seconds: 11}}
+   : interval.target_time}],
   best_efforts: {}, workout_name: 'Sweet spot repeats', workout_start_seconds: workoutStart, lap_starts: [90, 210],
  });
  await stubApi(page, [ride], []);
@@ -3545,6 +3565,8 @@ test('shows planned targets and coverage, then applies a 1:30 workout start @smo
  const intervals = page.getByRole('region', {name: 'Planned vs. actual intervals'});
  await expect(intervals.getByText('50% coverage', {exact: true})).toBeVisible();
  await expect(intervals.getByText('80 samples')).toHaveCount(0);
+ await expect(intervals.getByText('1:40 recorded', {exact: true})).toBeVisible();
+ await expect(intervals.locator('dd')).toHaveText(['18 s', '1:00', '22 s']);
  await expect(intervals.getByText('Workout starts at 0:00 in this recording.')).toBeVisible();
  const laps = intervals.getByRole('combobox', {name: 'Start from a recorded lap'});
  await expect(laps.locator('option')).toHaveText(['Choose a lap', 'Lap 1 · 1:30', 'Lap 2 · 3:30']);
@@ -3554,6 +3576,7 @@ test('shows planned targets and coverage, then applies a 1:30 workout start @smo
  await expect.poll(() => submitted).toBe('90');
  await expect(intervals.getByText('Workout starts at 1:30 in this recording.')).toBeVisible();
  await expect(intervals.getByRole('textbox', {name: 'Workout start time'})).toHaveValue('1:30');
+ await expect(intervals.locator('dd')).toHaveText(['14 s', '1:15', '11 s']);
 });
 
 test('calls a best "since" the first ride after unanalysed ones and explains it only when one is shown', async ({page}) => {
