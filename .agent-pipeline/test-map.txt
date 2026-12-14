@@ -130,6 +130,7 @@ frontend/src/components/EstimatedCategory.tsx=tests/calendar-rides.spec.ts
 frontend/src/components/EventDetailModal.tsx=tests/ranked-races.spec.ts
 frontend/src/components/EventForm.tsx=tests/ranked-races.spec.ts
 frontend/src/components/MissingData.tsx=tests/lab-real-numbers.spec.ts
+frontend/src/components/PrivacyPanel.tsx=tests/coach-route-sharing.spec.ts
 frontend/src/components/RecentPowerCurve.tsx=tests/performance-trends.spec.ts
 frontend/src/components/RepeatRideComparison.tsx=tests/repeat-ride-comparison.spec.ts
 frontend/src/components/RideComparison.tsx=tests/calendar-rides.spec.ts
