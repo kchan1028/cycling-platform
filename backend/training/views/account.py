@@ -148,12 +148,14 @@ def coach_route_sharing(request):
     Needs training data consent, since coaches see no rides without it."""
     athlete = current_athlete(request)
     share = request.data.get('share')
-    if share not in (True, False):
+    if not isinstance(share, bool):   # 1 == True in Python; only a JSON boolean counts
         return Response({'detail': 'Send share as true or false.'}, status=400)
-    if share and not athlete.has_health_consent:
+    athletes = Athlete.objects.filter(pk=athlete.pk)
+    if not share:
+        athletes.update(coach_route_sharing_at=None)
+    # One conditional write, so a withdrawal of consent racing this can't leave sharing on.
+    elif not athletes.filter(health_data_consent_at__isnull=False).update(coach_route_sharing_at=timezone.now()):
         return Response({'detail': 'Turn on training data consent first.'}, status=400)
-    athlete.coach_route_sharing_at = timezone.now() if share else None
-    athlete.save(update_fields=['coach_route_sharing_at'])
     return Response({'coach_route_sharing': share})
 
 

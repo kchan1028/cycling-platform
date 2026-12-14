@@ -169,6 +169,7 @@ test('a coach sees the route map only when the athlete shared it @smoke', async 
  await expect(page.getByRole('heading', {name: 'Tempo', level: 1})).toBeVisible();
  await expect(page.getByRole('slider', {name: 'Elapsed time'})).toHaveAttribute('max', '60');
  await expect(page.getByRole('heading', {name: 'Route map'})).toBeVisible();
+ await expect(page.getByRole('region', {name: 'Interactive ride route'})).toBeVisible();
  expect(calls).toContain('POST /api/coach/athletes/11/rides/21/timeline/');
  expect(calls.filter(call => call.includes('/api/activities/21'))).toEqual([]);
 });

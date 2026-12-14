@@ -98,6 +98,7 @@ class AccountRightsTests(TestCase):
         share = lambda value: self.client.post('/api/account/coach-route-sharing/', {'share': value}, content_type='application/json')
         self.assertFalse(self.client.get('/api/auth/session/').json()['user']['coach_route_sharing'])
         self.assertEqual(share('yes').status_code, 400)
+        self.assertEqual(share(1).status_code, 400)
         self.assertEqual(share(True).json(), {'coach_route_sharing': True})
         self.assertTrue(self.client.get('/api/auth/session/').json()['user']['coach_route_sharing'])
         self.assertEqual(share(False).json(), {'coach_route_sharing': False})
