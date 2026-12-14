@@ -4,7 +4,7 @@ from rest_framework import serializers
 
 from training.models import Activity, Athlete, Challenge, DailyState, Workout
 from training.services.category import estimate_category
-from training.services.fueling import carb_target
+from training.services.fueling import carb_target, ride_fueling
 from training.services.gamification import TRACKS
 from training.services.workout_structure import StructureError, summary, validate_structure
 
@@ -56,6 +56,12 @@ class ActivitySerializer(serializers.ModelSerializer):
     # Coaches the athlete has now, whose threads take a reply; a coach viewing the ride gets none.
     reply_coach_ids = serializers.SerializerMethodField()
 
+    # Carbohydrate the rider logged beside the planned target, or null for a ride too short to fuel.
+    fueling = serializers.SerializerMethodField()
+
+    def get_fueling(self, ride):
+        return ride_fueling(ride)
+
     def get_reply_coach_ids(self, ride):
         if self.context.get('viewer_coach_id') is not None:
             return []
@@ -71,7 +77,7 @@ class ActivitySerializer(serializers.ModelSerializer):
     class Meta:
         model=Activity
         exclude=['best_efforts', 'route_label']
-        read_only_fields=['athlete', 'workout_match_manual', 'wahoo_activity_id', 'is_indoor', 'is_race', 'rpe', 'rider_comment']
+        read_only_fields=['athlete', 'workout_match_manual', 'wahoo_activity_id', 'is_indoor', 'is_race', 'rpe', 'rider_comment', 'carbs_g']
 
 
 class SessionFeelInput(serializers.Serializer):
@@ -85,6 +91,11 @@ class RideRouteInput(serializers.Serializer):
 
     def validate_route_label(self, value):
         return ' '.join(value.split())
+
+
+class RideCarbsInput(serializers.Serializer):
+    """Grams of carbohydrate taken on a ride; null clears the record, 0 means none taken."""
+    carbs_g = serializers.IntegerField(min_value=0, max_value=2000, allow_null=True)
 
 
 class RideWorkoutMatchInput(serializers.Serializer):

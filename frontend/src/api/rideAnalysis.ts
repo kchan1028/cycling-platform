@@ -1,4 +1,4 @@
-import type {CanonicalStep, RepeatSessions, Ride, RideFeedbackNote, RideHighlight} from '../types/types';
+import type {CanonicalStep, RepeatSessions, Ride, RideFeedbackNote, RideFueling, RideHighlight} from '../types/types';
 import {apiFetch, API_BASE} from './index';
 
 export type RecordedAverage = {average: number; samples: number};
@@ -81,6 +81,16 @@ export function saveSessionFeel(rideId: string, rpe: number | null, comment: str
   method: 'PUT',
   headers: {'Content-Type': 'application/json'},
   body: JSON.stringify({rpe, comment}),
+ }).then(response => response.json());
+}
+
+// Grams of carbohydrate the rider took on a ride; null clears the record, 0 means none.
+// Resolves to null when a cleared ride no longer takes a log (under an hour, no planned target).
+export function saveRideCarbs(rideId: string, carbsG: number | null): Promise<RideFueling | null> {
+ return apiFetch(`${API_BASE}/activities/${rideId}/carbs/`, {
+  method: 'PUT',
+  headers: {'Content-Type': 'application/json'},
+  body: JSON.stringify({carbs_g: carbsG}),
  }).then(response => response.json());
 }
 

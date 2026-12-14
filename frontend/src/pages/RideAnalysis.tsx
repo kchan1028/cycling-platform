@@ -14,6 +14,7 @@ import RideComparisonPanel from '../components/RideComparison';
 import RideHighlights from '../components/RideHighlights';
 import RideTimeInZones from '../components/RideTimeInZones';
 import RepeatRideComparison from '../components/RepeatRideComparison';
+import RideFueling from '../components/RideFueling';
 import SessionFeel from '../components/SessionFeel';
 import RideConversation from '../components/RideConversation';
 import '../components/rideDetails.css';
@@ -216,6 +217,8 @@ function RideAnalysisPage({rideId, athleteId, back}: {rideId: string; athleteId?
    {ride.repeat_sessions && <RepeatRideComparison ride={ride} initial={ride.repeat_sessions} from={back.path}/>}
    <SessionFeel rideId={rideId} rpe={ride.rpe} comment={ride.rider_comment} coachView={coachView}
     onSaved={rpe => setRide(previous => previous && {...previous, rpe})}/>
+
+   <RideFueling key={rideId} rideId={rideId} fueling={ride.fueling} coachView={coachView}/>
 
    <RideConversation rideId={rideId} notes={ride.coach_feedback ?? []} coachView={coachView} replyCoachIds={ride.reply_coach_ids}/>
   </>}

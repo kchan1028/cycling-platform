@@ -139,6 +139,12 @@ export interface RideComparisonMetric {
 // How a ride ranks among the rider's indoor or outdoor rides from the year before it.
 export interface RideComparison {kind: 'indoor' | 'outdoor'; window_days: number; metrics: RideComparisonMetric[]}
 
+export interface RideFueling {
+ target: Fueling | null;
+ carbs_g: number | null;   // null: not logged; 0: logged as none
+ per_hour: number | null;
+}
+
 export interface RepeatRide {
  duration_seconds: number;
  id: number;
@@ -179,6 +185,8 @@ export interface Ride extends RepeatRide {
  reply_coach_ids?: number[];
  // The rider’s comment for their coach.
  rider_comment?: string;
+ // Carbohydrate logged on the ride beside its planned target; null for a ride too short to fuel.
+ fueling?: RideFueling | null;
  highlights?: RideHighlight[];
  comparison?: RideComparison | null;
  repeat_sessions?: RepeatSessions;

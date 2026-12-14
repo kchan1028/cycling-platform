@@ -94,6 +94,24 @@
 .session-feel-actions button:disabled { cursor: default; opacity: .45; }
 .session-feel .session-feel-actions p { margin: 0; font-size: 14px; }
 
+.ride-fueling-summary { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(180px, 100%), 1fr)); gap: 12px; margin: 0 0 18px; }
+.ride-fueling-summary div { padding: 12px 14px; border: 1px solid #2a3344; border-radius: 10px; background: #0c1017; }
+.ride-fueling-summary dt { font-size: 13px; color: #8f9bad; }
+.ride-fueling-summary dd { margin: 4px 0 0; font-weight: 700; font-variant-numeric: tabular-nums; }
+.ride-fueling-entry { display: grid; gap: 10px; max-width: 240px; font-weight: 700; }
+.ride-fueling-entry input {
+ padding: 10px 14px;
+ background: #0c1017;
+ border: 1px solid #354055;
+ border-radius: 10px;
+ color: #f5f7fb;
+ font: inherit;
+ font-variant-numeric: tabular-nums;
+ color-scheme: dark;
+}
+.ride-fueling-entry input[aria-invalid="true"] { border-color: #ff8f5a; }
+.session-feel .ride-fueling-error { margin: -10px 0 0; font-size: 14px; color: #ffb08a; }
+
 @media (max-width: 480px) {
  .session-feel-chips { gap: 4px; }
  .session-feel-chip span { height: 40px; border-radius: 8px; font-size: 14px; }
