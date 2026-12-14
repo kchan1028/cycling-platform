@@ -215,7 +215,7 @@ function RideAnalysisPage({rideId, athleteId, back}: {rideId: string; athleteId?
 
    <SessionFeel rideId={rideId} rpe={ride.rpe} comment={ride.rider_comment} coachView={coachView}/>
 
-   <RideFueling rideId={rideId} fueling={ride.fueling} coachView={coachView}/>
+   <RideFueling key={rideId} rideId={rideId} fueling={ride.fueling} coachView={coachView}/>
 
    <RideConversation rideId={rideId} notes={ride.coach_feedback ?? []} coachView={coachView} replyCoachIds={ride.reply_coach_ids}/>
   </>}
