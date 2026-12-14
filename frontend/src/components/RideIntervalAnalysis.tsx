@@ -1,15 +1,22 @@
 import React, {useState} from 'react';
 import {analyzeRide, type RecordedAverage, type RideInterval} from '../api/rideAnalysis';
+import {elapsedTime} from '../utils/rideFormat';
 import {formatCadence, formatDuration, formatTarget, KIND_LABEL} from './workout/workoutFormat';
 
-function RecordedMetric({value, unit}: {value: RecordedAverage | null; unit: string}) {
- if (!value) return <span title="No samples">—</span>;
- return <><span>{value.average} {unit}</span><br/><small>{value.samples} {value.samples === 1 ? 'sample' : 'samples'}</small></>;
+function RecordedMetric({value, unit, recorded, duration}: {
+ value: RecordedAverage | null; unit: string; recorded?: number; duration?: number;
+}) {
+ return <>
+  {value ? <span>{value.average} {unit}</span> : <span aria-label="No samples">—</span>}
+  {recorded !== undefined && duration ? <small>{Math.floor(100 * recorded / duration)}% coverage</small> :
+   value && <small>{value.samples} {value.samples === 1 ? 'sample' : 'samples'}</small>}
+ </>;
 }
 
-export function RideIntervalResults({intervals, resultsSource, onFocus}: {
+export function RideIntervalResults({intervals, resultsSource, onFocus, elapsed}: {
  intervals: RideInterval[];
  resultsSource: string;
+ elapsed?: number;
  onFocus?: (start: number, duration: number) => void;
 }) {
  return (
@@ -17,6 +24,7 @@ export function RideIntervalResults({intervals, resultsSource, onFocus}: {
      <table className="ride-interval-table" role="table">
       <caption>
        {resultsSource} sample averages within each planned window. A dash means there were no samples for that metric.
+       {elapsed !== undefined && ' Coverage is the share of the interval with usable sensor time. Pauses and recording gaps reduce coverage.'}
       </caption>
       <thead role="rowgroup">
        <tr role="row">
@@ -28,25 +36,26 @@ export function RideIntervalResults({intervals, resultsSource, onFocus}: {
        </tr>
       </thead>
       <tbody role="rowgroup">
-       {intervals.map(({step, start_seconds, actual}, index) => (
-        <tr key={start_seconds} role="row">
+       {intervals.map(({step, start_seconds, actual, recorded_seconds}, index) => {
+        const duration = step.duration.type === 'time' ? step.duration.seconds : undefined;
+        return <tr key={start_seconds} role="row">
          <th scope="row" role="rowheader" className="ride-interval-step">
-          {onFocus && step.duration.type === 'time'
-           ? <button className="ride-interval-focus" type="button" onClick={() => {
-            if (step.duration.type === 'time') onFocus(start_seconds, step.duration.seconds);
-           }}>{index + 1}. {step.label || KIND_LABEL[step.kind]}</button>
+          {onFocus && duration !== undefined && (elapsed === undefined || start_seconds < elapsed)
+           ? <button className="ride-interval-focus" type="button" onClick={() => onFocus(start_seconds, duration)}>{index + 1}. {step.label || KIND_LABEL[step.kind]}</button>
            : <span>{index + 1}. {step.label || KIND_LABEL[step.kind]}</span>}
-          <small>{formatDuration(step)}</small>
+          <small>{formatDuration(step)}{elapsed !== undefined && ` · ${elapsedTime(start_seconds)}`}</small>
+          {elapsed !== undefined && duration !== undefined && start_seconds + duration > elapsed &&
+           <small>{start_seconds >= elapsed ? 'After recording' : 'Recording ended early'}</small>}
          </th>
          <td role="cell" className="ride-interval-target">
           <span className="ride-interval-mobile-label" aria-hidden="true">Planned target</span>
           <span>{formatTarget(step.target, step.ramp)}</span>{step.cadence && <><br/>{formatCadence(step)}</>}
          </td>
-         <td role="cell"><span className="ride-interval-mobile-label" aria-hidden="true">Power</span><RecordedMetric value={actual.power} unit="W"/></td>
-         <td role="cell"><span className="ride-interval-mobile-label" aria-hidden="true">Heart rate</span><RecordedMetric value={actual.heart_rate} unit="bpm"/></td>
-         <td role="cell"><span className="ride-interval-mobile-label" aria-hidden="true">Cadence</span><RecordedMetric value={actual.cadence} unit="rpm"/></td>
+         <td role="cell"><span className="ride-interval-mobile-label" aria-hidden="true">Power</span><RecordedMetric value={actual.power} unit="W" recorded={recorded_seconds?.power} duration={duration}/></td>
+         <td role="cell"><span className="ride-interval-mobile-label" aria-hidden="true">Heart rate</span><RecordedMetric value={actual.heart_rate} unit="bpm" recorded={recorded_seconds?.heart_rate} duration={duration}/></td>
+         <td role="cell"><span className="ride-interval-mobile-label" aria-hidden="true">Cadence</span><RecordedMetric value={actual.cadence} unit="rpm" recorded={recorded_seconds?.cadence} duration={duration}/></td>
         </tr>
-       ))}
+       })}
       </tbody>
      </table>
     </div>
