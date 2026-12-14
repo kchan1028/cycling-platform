@@ -1,13 +1,13 @@
 import type {PlanSession, TrainingWeekResponse} from '../../types/types';
-import React, {useState} from 'react';
+import React, {useEffect, useState} from 'react';
 import {Link} from 'react-router-dom';
 import BikeComputerPanel from '../BikeComputerPanel';
 import WorkoutStepChart from '../workout/WorkoutStepChart';
-import {adjustSession, type SessionAction} from '../../api/trainingWeek';
+import {adjustSession, applySessionSwap, getSessionSwaps, type SessionAction, type SessionSwap} from '../../api/trainingWeek';
 import {editOptions, formatMinutes, REPLACE_OPTIONS, sessionLine, shortDate} from './weekFormat';
 import SessionHistory from '../SessionHistory';
 
-type Panel = 'view' | 'why' | 'edit' | 'export' | null;
+type Panel = 'view' | 'why' | 'edit' | 'swap' | 'export' | null;
 
 function Guidance({session}: {session: PlanSession}) {
  const g = session.guidance;
@@ -89,6 +89,48 @@ function Editor({session, days, onChange}: {session: PlanSession; days: {date: s
  );
 }
 
+const SWAP_LABEL = {shorter: 'Shorter', easier: 'Easier', moved: 'Another day'};
+
+// Ready-made swaps that keep the session's purpose, each with the week's planned load before and after.
+// Applying one is an ordinary edit, so the week reloads with it.
+function Swaps({session, onChange}: {session: PlanSession; onChange: (r: TrainingWeekResponse) => void}) {
+ const [swaps, setSwaps] = useState<SessionSwap[] | null>(null);
+ const [error, setError] = useState('');
+ const [busy, setBusy] = useState(false);
+ // Bumped after a swap is applied, so the options are worked out again from the changed session.
+ const [version, setVersion] = useState(0);
+ useEffect(() => {
+  let current = true;
+  setSwaps(null);
+  getSessionSwaps(session.id).then(list => { if (current) setSwaps(list); })
+   .catch(err => { if (current) setError(`Couldn’t load swaps: ${err.message}`); });
+  return () => { current = false; };
+ }, [session.id, version]);
+ const apply = async (swap: SessionSwap) => {
+  setBusy(true); setError('');
+  try {
+   onChange(await applySessionSwap(session.id, swap));
+   setVersion(v => v + 1);
+  }
+  catch (err) {
+   // A swap that no longer fits: say so and show the ones that do now.
+   setError(err.message);
+   setVersion(v => v + 1);
+  }
+  finally { setBusy(false); }
+ };
+ if (!swaps) return error ? <p role="alert" className="wk-warn">{error}</p> : <p className="wk-hint">Loading swaps…</p>;
+ if (!swaps.length) return <>{error && <p role="alert" className="wk-warn">{error}</p>}
+  <p className="wk-hint">No swap keeps this session’s purpose this week.</p></>;
+ return <>{error && <p role="alert" className="wk-warn">{error}</p>}<ul className="wk-swaps">
+  {swaps.map(swap => <li key={swap.kind}>
+   <strong>{SWAP_LABEL[swap.kind]}</strong>: {swap.detail} ({formatMinutes(swap.minutes)}).
+   {' '}Week’s planned load {swap.week_load_before} → {swap.week_load_after}.
+   {' '}<button type="button" disabled={busy} onClick={() => apply(swap)}>Swap</button>
+  </li>)}
+ </ul></>;
+}
+
 export default function SessionCard({session, days, onChange}: {session: PlanSession; days: {date: string; weekday: string}[]; onChange: (r: TrainingWeekResponse) => void}) {
  const [panel, setPanel] = useState<Panel>(null);
  const toggle = (next: Panel) => setPanel(panel === next ? null : next);
@@ -123,6 +165,7 @@ export default function SessionCard({session, days, onChange}: {session: PlanSes
     {(session.structure || strength) && tab('view', 'View workout')}
     {session.why && tab('why', 'Why this workout?')}
     {session.session_type && tab('edit', 'Edit')}
+    {session.status === 'planned' && session.session_type && !['rest', 'strength'].includes(session.session_type) && tab('swap', 'Swap')}
     {session.exportable && tab('export', 'Export to Garmin')}
     {session.source === 'manual' && <Link to="/calendar">Edit in Calendar</Link>}
    </div>
@@ -143,6 +186,7 @@ export default function SessionCard({session, days, onChange}: {session: PlanSes
     </div>
    )}
    {panel === 'edit' && <div className="wk-panel"><Editor session={session} days={days} onChange={onChange}/></div>}
+   {panel === 'swap' && <div className="wk-panel"><Swaps session={session} onChange={onChange}/></div>}
    {panel === 'export' && <div className="wk-panel" style={{padding:0, border:0}}><BikeComputerPanel workoutId={session.id}/></div>}
   </div>
  );
