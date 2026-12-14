@@ -86,3 +86,16 @@ class DaySettingsTests(TestCase):
     def test_without_a_usual_long_day_the_most_hours_win(self):
         week = plan([], ride_days=[1, 5], day_hours=[None, 4, None, None, None, 0.5, None])
         self.assertEqual(max(rides(week), key=lambda s: s.duration_minutes).day.weekday(), 1)
+
+    def test_a_usual_long_day_that_isnt_a_riding_day_never_wins(self):
+        week = plan(ride_days=[1, 5], day_hours=[None, 4, None, None, None, 1, None])
+        self.assertEqual(max(rides(week), key=lambda s: s.duration_minutes).day.weekday(), 1)
+
+    def test_a_capped_ride_does_not_cost_another_ride_its_place(self):
+        uncapped = plan(ride_days=[1, 3, 5, 6], hours=5)
+        long_day = max(rides(uncapped), key=lambda s: s.duration_minutes).day.weekday()
+        limits = [None] * 7
+        limits[long_day] = 1
+        week = plan(ride_days=[1, 3, 5, 6], hours=5, day_hours=limits, long_day=long_day)
+        self.assertEqual({s.day.weekday() for s in rides(week)}, {s.day.weekday() for s in rides(uncapped)})
+        self.assertLessEqual(sum(s.duration_minutes for s in rides(week)), 300)

@@ -191,16 +191,14 @@ def _long_weekday(state, prefs):
     if chosen is not None:
         return chosen
     usual = state.facts['long_weekday']
-    capped = any(day_cap(prefs, d) is not None for d in range(7))
-    if not capped or (usual is not None and day_cap(prefs, usual) is None):
+    if all(day_cap(prefs, d) is None for d in range(7)):
         return usual
     rest = set(prefs.get('rest_days') or [])
-    # Only days the long ride can go on: the rider's chosen riding days when they gave some.
+    # Only days the long ride can go on: the rider's chosen riding days when they gave some. The day
+    # with the most hours wins; the usual day breaks a tie (when it is one of them), then the latest.
     eligible = [d for d in (prefs.get('ride_days') or range(7)) if d not in rest]
     room = lambda d: day_cap(prefs, d) or float('inf')
-    best = max(eligible, key=lambda d: (room(d), d == usual, d), default=usual)
-    # With no usual day, the day with the most hours (the latest on a tie) is the long-ride day.
-    return best if usual is None or room(best) > room(usual) else usual
+    return max(eligible, key=lambda d: (room(d), d == usual, d), default=usual)
 
 
 def layout(state, objective, prefs, target=None):
@@ -706,11 +704,10 @@ def build_plan(state, prefs=None, fixed=None, fixed_hard=None, fixed_titles=None
         budget = target
     if cap is not None:
         budget = min(budget, max(0, cap - sum(fixed.values())))
+    # No session longer than the hours the rider has on its day, applied while the week is fitted to its
+    # budget so the budget sees each ride as it will be.
     roles, allocation, planned_total = fit_budget(roles, allocation, budget, cap is not None or returning, target, state,
-                                                  objective, ctx)
-    # No session longer than the hours the rider has on its day.
-    roles, allocation = cap_days(roles, allocation, prefs, ctx)
-    planned_total = generated_minutes(allocation, ctx)
+                                                  objective, ctx, day_caps=lambda r, a: cap_days(r, a, prefs, ctx))
     days = {d: state.as_of + timedelta(days=d) for d in range(7)}
     # A day the rider already rides themselves gets no generated session at all
     # (not even a rest day next to their own workout).
