@@ -114,7 +114,7 @@ For each athlete a coach records goals, limiters (for example, sprint or sustain
 
 ## Ride data gaps
 
-Riders open their data to find out whether they are getting better and whether today's ride counted. The backend already calculates daily fitness, the best efforts in every ride, and eight weeks of easy, moderate and hard riding, but the app shows almost none of it as change over time and never marks a good ride. These requirements come from reviewing the app's data views against Intervals.icu, Garmin and Strava. The [roadmap](ROADMAP.md) orders them.
+Riders open their data to see whether they are getting fitter and how a ride fits into their training. The [feature inventory](FEATURE.md) describes the current analysis, and the [roadmap](ROADMAP.md) tracks the remaining work.
 
 ### Riders can see whether they are getting fitter
 
@@ -161,6 +161,44 @@ Let riders optionally log carbohydrates consumed on long rides. Show the total a
 ### Later ride-data work
 
 A monthly recap the rider can share: hours, new bests, biggest ride and the change in fitness.
+
+## More control over workouts and ride analysis
+
+Make it easier to repeat a workout, review what happened on the bike, and decide what to change in the next training block. These improvements use existing workouts and Strava or FIT recordings.
+
+### Riders can save and reuse their own workouts
+
+Save an individual workout from the calendar or builder to a private library. Search by name and filter by type or duration. Scheduling from the library creates a copy of the steps and notes. Changes to the copy leave the saved workout available to reuse.
+
+TrainingPeaks lets riders save a calendar workout to a searchable library. [Workout Libraries](https://help.trainingpeaks.com/hc/en-us/articles/204072434-Workout-Libraries)
+
+### Riders can see how long they held an interval target
+
+Show time below, within, and above the planned target for each step with a usable power, heart-rate, or cadence target. Give the recorded duration alongside the result so riders can distinguish missed targets from sensor gaps or an early stop. Apply the target in force at each point in a ramp. Keep results unavailable when the recording or the settings needed to interpret the target are missing.
+
+### Riders can save and edit intervals from a ride
+
+Let riders select a time range on the trace or start with a recorded lap, then save it as a named effort on a planned or unplanned ride. Let them adjust the start and end, rename, and remove the interval. Show its duration, averages and usable recording time for each sensor.
+
+Intervals.icu surfaces recorded efforts on the ride timeline. [Activity analysis](https://www.intervals.icu/)
+
+### Riders and coaches can review how a training block went
+
+Review a completed block week by week. Compare cycling time, load, and key sessions with the saved plan, and link sessions back to the calendar or ride. Give moved, missed, and unplanned sessions distinct labels. Use the plan saved at the time and show when a past week has no saved baseline.
+
+TrainingPeaks shows planned-versus-completed duration, distance, or load on workout cards. [Workout Card Overview](https://help.trainingpeaks.com/hc/en-us/articles/204861204-Workout-Card-Overview)
+
+### Riders can compare route repeats by distance
+
+For two rides on a rider-selected route with recorded distance, switch the timeline between elapsed time and cumulative distance. Compare speed, power, and heart rate where both rides cover the distance. Show gaps from missing samples, and keep the elapsed-time view available for other rides.
+
+Intervals.icu offers time and distance axes for activity overlays. [Activity Compare Page](https://forum.intervals.icu/t/activity-compare-page/68311)
+
+### Riders can correct sensor errors in their analysis
+
+Exclude a power spike, a bad heart-rate trace, or an unreliable cadence recording from analysis while keeping the original ride. Let riders review and undo exclusions. Recompute affected calculations when the recording is available, and label results that still need to be refreshed. Keep missing samples out of derived averages.
+
+Intervals.icu documents spike detection and correction for power and heart-rate data. [Activity analysis](https://www.intervals.icu/)
 
 ## Signed-in riders can learn the app and their own numbers
 
