@@ -274,6 +274,13 @@ class CourseAssumptionsInput(serializers.Serializer):
     crr = serializers.FloatField(min_value=0.002, max_value=0.015, required=False)
     bike_kg = serializers.FloatField(min_value=4, max_value=30, required=False)
 
+    def validate(self, data):
+        # "NaN" passes float() and slips past both range checks, so finiteness is checked here.
+        from math import isfinite
+        if not all(isfinite(value) for value in data.values()):
+            raise serializers.ValidationError('Send finite numbers.')
+        return data
+
 
 def _course_json(course):
     return {'name': course.name, 'distance_m': course.distance_m, 'climbing_m': course.climbing_m,
@@ -312,9 +319,14 @@ def race_course(request, event_id):
             return Response({'detail': 'Send cda, crr or bike_kg.'}, status=400)
         data = CourseAssumptionsInput(data=request.data)
         data.is_valid(raise_exception=True)
-        for field, value in data.validated_data.items():
-            setattr(course, field, value)
-        course.save(update_fields=[*data.validated_data, 'uploaded_at'])
+        with transaction.atomic():
+            # Locked, so a removal at the same moment makes this a 404 rather than a failed save.
+            course = RaceCourse.objects.select_for_update().filter(event=event).first()
+            if not course:
+                return Response({'detail': 'Upload the course first.'}, status=404)
+            for field, value in data.validated_data.items():
+                setattr(course, field, value)
+            course.save(update_fields=[*data.validated_data, 'uploaded_at'])
         return Response(_course_json(course))
     upload = request.FILES.get('file')
     if not upload or not upload.name.lower().endswith('.gpx'):
@@ -368,3 +380,4 @@ def race_pacing(request, event_id):
     return Response({'status': 'paced', **plan, 'inputs': {
         'cp_w': fit['cp_watts'], 'w_prime_kj': round(fit['w_prime_joules'] / 1000, 1), 'rider_kg': weight,
         'bike_kg': course.bike_kg, 'cda': course.cda, 'crr': course.crr}})
+

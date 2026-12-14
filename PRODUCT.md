@@ -200,6 +200,46 @@ Exclude a power spike, a bad heart-rate trace, or an unreliable cadence recordin
 
 Intervals.icu documents spike detection and correction for power and heart-rate data. [Activity analysis](https://www.intervals.icu/)
 
+## Competitive review gaps
+
+A December 2026 review of TrainingPeaks, Intervals.icu, TrainerRoad, Xert, Zwift, Garmin Connect and Strava found that most competitors sell AI estimates riders can't check. Riders distrust readiness scores and FTP estimates that hide their inputs and misread outdoor rides. SurgeIQ Lab wins by keeping every estimate tied to the rider's own rides and showing which rides produced it. The [roadmap](ROADMAP.md) orders these.
+
+### Riders can pace a race course from their own CP and W′
+
+For an A race with a course file (GPX), split the course into sections by gradient and give each section a target power, an expected time and the expected W′ balance at its end, from the rider's fitted CP and W′ and the weight in force on race day. Show the assumptions (drag area, rolling resistance, bike and kit weight) and let the rider change them. Send the plan to Garmin or Wahoo as a workout with steps measured in distance. Best Bike Split and Garmin PowerGuide pace courses, but from models riders can't see.
+
+### FTP changes are suggested with the rides behind them
+
+When the rider's CP fit or recent bests move enough, propose a new FTP and list the rides that support it, indoor and outdoor alike. The proposal goes through the existing coach approval, and a rider who keeps their own FTP loses nothing. TrainerRoad's AI FTP Detection is criticised for low or erratic estimates on outdoor rides and for hiding why.
+
+### Riders see how hard a planned session was for them before
+
+On a planned workout, show how the rider rated the same workout before (session RPE) and their form on those days, from their repeat sessions, or say there's no history yet. TrainerRoad predicts difficulty with a model the rider can't inspect.
+
+### Riders set the hours and the kind of day for each weekday
+
+Beyond ride, rest and long-ride days, let riders set the hours available on each weekday and mark days as hard, easy or either. Weekly generation and session swaps respect them. Xert and TrainerRoad let riders choose their hard days.
+
+### Riders can swap a session and keep its purpose
+
+From This Week, offer a shorter, easier or moved version of a planned session that keeps its zone and purpose, and show the change in the week's load before applying it. TrainerRoad and Xert offer this; today the rider can only accept the plan's own suggestions.
+
+### The ride page compares carbohydrate burned with carbohydrate taken
+
+Estimate the carbohydrate a ride burned from its power and the rider's weight on that day, labelled as an estimate, beside the planned target and the logged intake. TrainingPeaks offers a burn estimate on its paid tier.
+
+### Coaches can bring their library and calendar from another platform
+
+Import a coach's workout files (ZWO, ERG, MRC and FIT workouts) into templates ready for bulk assignment, and import a calendar export. Coaches describe switching platforms as too much work to attempt, and Today's Plan's closure left its coaches stranded.
+
+### Coaches and athletes can message outside a ride
+
+One conversation per athlete for messages that aren't about a ride, and announcements from a coach to their team, delivered by web push and in the daily coach email. TrainingPeaks and Intervals.icu both have this.
+
+### Riders can export their data and use it with their own tools
+
+Let a rider export all their data and create a read-only personal access token, so they can use their own AI assistant or tools without SurgeIQ Lab shipping one. The token is off for minors. Intervals.icu charges for a similar connector.
+
 ## Signed-in riders can learn the app and their own numbers
 
 Guides in the app walk a new rider through six setup steps: import rides, set FTP and weight, read Today, plan your week, send workouts to a bike computer, and read a ride. Each step ticks off from the rider's own account (Strava connected, FTP confirmed, workouts planned, a device connected), or once the guide is opened. The same page shows the rider's power zones and sweet spot in watts from their FTP, picks up to three public guides from their situation (unconfirmed FTP, deep fatigue, a goal race, their main goal), and groups the public guides into reading tracks with a read count. Read marks are kept on the rider's account, so they follow the rider to every device.
