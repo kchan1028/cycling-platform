@@ -33,7 +33,8 @@ export default function PlanInputs({data, busy, onSubmit, onCancel}: {
  const [hoursByDay, setHoursByDay] = useState<string[]>(
   savedDays(previous.day_hours, null, v => v === null || typeof v === 'number').map(v => v === null ? '' : String(v)));
  const [kinds, setKinds] = useState<DayKind[]>(savedDays(previous.day_kinds, 'either', v => DAY_KINDS.includes(v)));
- const byDay = dayHours(hoursByDay);
+ // A day the rider can't ride has its field disabled, so a bad value left there doesn't block the form (it's sent as no limit).
+ const byDay = dayHours(hoursByDay.map((text, day) => restDays.includes(day) && dayHours([text]) === 'invalid' ? '' : text));
  const dayHoursInvalid = byDay === 'invalid';
  const saved = previous.strength_per_week || 0;
  const [strength, setStrength] = useState(saved);
@@ -152,10 +153,10 @@ export default function PlanInputs({data, busy, onSubmit, onCancel}: {
      <tbody>
       {DAYS.map((name, day) => {
        const value = hoursByDay[day];
-       const bad = value.trim() !== '' && dayHours([value]) === 'invalid';
+       const bad = !restDays.includes(day) && dayHours([value]) === 'invalid';
        return <tr key={name}>
         <th scope="row">{name}</th>
-        <td><input type="number" inputMode="decimal" min={MIN_DAY_HOURS} max={MAX_DAY_HOURS} step={0.25} value={value}
+        <td><input type="number" inputMode="decimal" min={MIN_DAY_HOURS} max={MAX_DAY_HOURS} step="any" value={value}
          aria-label={`Hours on ${name}`} aria-invalid={bad} disabled={restDays.includes(day)} placeholder="Any"
          onChange={e => setHoursByDay(all => all.map((v, i) => i === day ? e.target.value : v))}/></td>
         <td><select aria-label={`Kind of day on ${name}`} value={kinds[day]} disabled={restDays.includes(day)}
