@@ -216,6 +216,7 @@ class ZoneRefreshTests(TestCase):
         self.ride(120, 2, {'power': {}})                       # older than 90 days
         self.ride(5, 3, UNAVAILABLE)                           # Strava no longer has it
         done = self.ride(6, 4, {'power': {}, ZONES_REFRESHED: True})
+        self.ride(7, 5, {'power': {}, 'power_zones': {'ftp': 250.0, 'seconds': [1, 0, 0, 0, 0, 0]}})   # analysed since
         output = run()
         self.assertEqual([call.args[1] for call in streams.call_args_list], [1])
         recent.refresh_from_db()

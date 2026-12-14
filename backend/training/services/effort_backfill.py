@@ -38,7 +38,7 @@ ZONE_KEYS = ('power_zones', 'heart_rate_zones')
 
 
 def rides_lacking_zone_records(athlete, now, before=None):
-    """Analysed Strava rides from the last REFRESH_DAYS without both zone records, newest first,
+    """Analysed Strava rides from the last REFRESH_DAYS with neither zone record, newest first,
     that haven't been refreshed (or refused) yet, and only those started before `before` when given.
     A provider marker (unavailable, denied) is left alone."""
     from datetime import timedelta
@@ -51,7 +51,9 @@ def rides_lacking_zone_records(athlete, now, before=None):
     return [ride for ride in rows if isinstance(ride.best_efforts, dict)
             and ride.best_efforts not in (UNAVAILABLE, DENIED)
             and not ride.best_efforts.get(ZONES_REFRESHED) and not ride.best_efforts.get(ZONES_DENIED)
-            and not all(key in ride.best_efforts for key in ZONE_KEYS)]
+            # Only rides analysed before zone records existed: a ride with either record was analysed
+            # since, so a refresh could only replace a record worked out the same way (or under other settings).
+            and not any(key in ride.best_efforts for key in ZONE_KEYS)]
 
 
 def _fetch_efforts(ride):
