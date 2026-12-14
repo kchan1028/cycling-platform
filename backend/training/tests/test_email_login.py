@@ -113,7 +113,7 @@ class ExistingAccountTests(TestCase):
         response = self.post(Client(), action='login', email='oldrider', password=PASSWORD)
         self.assertEqual(response.status_code, 200)
         self.assertEqual(response.json()['user'], {'id': self.user.pk, 'email': '', 'username': 'oldrider',
-                                                   'email_verified': False, 'health_consent': False, 'is_minor': False})
+                                                   'email_verified': False, 'health_consent': False, 'coach_route_sharing': False, 'is_minor': False})
         # A session started by the stock backend before this change.
         client = Client()
         client.force_login(self.user, backend='django.contrib.auth.backends.ModelBackend')
