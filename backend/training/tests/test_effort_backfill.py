@@ -1,0 +1,191 @@
+from datetime import timedelta
+from io import StringIO
+from unittest.mock import patch
+
+from django.contrib.auth import get_user_model
+from django.core.cache import cache
+from django.core.management import call_command
+from django.core.management.base import CommandError
+from django.test import TestCase
+from django.utils import timezone
+
+from training.management.commands.backfill_best_efforts import LOCK_KEY
+from training.models import Activity, Athlete
+from training.services.best_efforts import DENIED, UNAVAILABLE
+from training.services.strava import StravaStreamError
+
+STREAMS = {'time': {'data': [0, 5, 10, 15, 20]}, 'watts': {'data': [100, 200, 300, 400, 500]}}
+NOW = timezone.now()
+
+
+def run(**options):
+    out = StringIO()
+    call_command('backfill_best_efforts', email='rider@example.com', stdout=out, **options)
+    return out.getvalue()
+
+
+@patch('training.management.commands.backfill_best_efforts.time.sleep')
+@patch('training.services.effort_backfill.get_activity_streams', return_value=STREAMS)
+class BackfillBestEffortsTests(TestCase):
+    def setUp(self):
+        user = get_user_model().objects.create_user('backfill-rider', email='rider@example.com')
+        self.athlete = Athlete.objects.create(user=user, name='Rider', health_data_consent_at=NOW,
+                                              strava_refresh_token='refresh')
+
+    def ride(self, days_ago, strava_id, **fields):
+        return Activity.objects.create(athlete=self.athlete, started_at=NOW - timedelta(days=days_ago),
+                                       duration_seconds=3600, source='strava', strava_id=strava_id, **fields)
+
+    def test_analyses_unanalysed_strava_rides_newest_first_and_resumes(self, streams, sleep):
+        old, new = self.ride(900, 1), self.ride(10, 2)
+        self.ride(5, 3, best_efforts={'power': {}})              # already analysed
+        legacy = self.ride(600, 4, power_bests={'5s': 300})      # legacy power bests only: no cadence
+        self.ride(7, 5, sport_type='Run')                        # not a ride
+        Activity.objects.create(athlete=self.athlete, started_at=NOW, duration_seconds=60, source='fit')
+        output = run(limit=1)
+        self.assertEqual([call.args[1] for call in streams.call_args_list], [2])
+        new.refresh_from_db()
+        self.assertGreater(new.best_efforts['power']['5']['value'], 0)
+        self.assertIn('Done: 1 analysed. 2 left in all.', output)
+        run()
+        self.assertEqual([call.args[1] for call in streams.call_args_list], [2, 4, 1])
+        for ride in (old, legacy):
+            ride.refresh_from_db()
+            self.assertIn('power', ride.best_efforts)
+        self.assertEqual(legacy.power_bests, {'5s': 300})
+        self.assertIn('nothing to analyse', run())
+
+    def test_marks_rides_strava_no_longer_serves_or_refuses_and_skips_failures(self, streams, sleep):
+        gone, refused, failed, empty = self.ride(1, 11), self.ride(2, 12), self.ride(3, 13), self.ride(4, 14)
+        streams.side_effect = [
+            StravaStreamError('gone', 422, unavailable=True),
+            StravaStreamError('no access', 422, denied=True),
+            StravaStreamError('network', 502),
+            {'time': {'data': [5, 3]}, 'watts': {'data': [100, 200]}},   # timestamps unusable: nothing to measure
+        ]
+        output = run()
+        for ride in (gone, refused, failed, empty):
+            ride.refresh_from_db()
+        self.assertEqual((gone.best_efforts, refused.best_efforts, failed.best_efforts, empty.best_efforts),
+                         (UNAVAILABLE, DENIED, None, {}))
+        self.assertIn('Done: 1 no data, 1 unavailable, 1 denied, 1 failed. 1 left in all.', output)
+        # Even a single failure says how to move past it.
+        self.assertIn(f'with --before {failed.started_at:%Y-%m-%d}', output)
+
+    def test_stops_on_a_rate_limit_and_after_repeated_failures(self, streams, sleep):
+        first, second = self.ride(1, 21), self.ride(2, 22)
+        streams.side_effect = StravaStreamError('Strava is limiting requests.', 429)
+        output = run()
+        self.assertEqual(streams.call_count, 1)
+        self.assertIn('Stopped early: Strava is limiting requests.', output)
+        self.assertIsNone(Activity.objects.get(pk=first.pk).best_efforts)
+
+        for strava_id in range(30, 37):
+            self.ride(10 + strava_id, strava_id)
+        streams.reset_mock()
+        streams.side_effect = StravaStreamError('network', 502)
+        output = run()
+        self.assertEqual(streams.call_count, 5)
+        # Newest first: rides 21 and 22, then 30, 31 and 32 (40 to 42 days ago).
+        fifth = Activity.objects.get(strava_id=32)
+        self.assertIn('Strava failed on 5 rides in a row.', output)
+        self.assertIn(f'with --before {fifth.started_at:%Y-%m-%d}', output)
+
+        # --before moves past the failing rides, which stay queued for a later run.
+        streams.reset_mock()
+        streams.side_effect = None
+        streams.return_value = STREAMS
+        run(before=fifth.started_at.date())
+        self.assertEqual([call.args[1] for call in streams.call_args_list], [33, 34, 35, 36])
+        self.assertIsNone(Activity.objects.get(strava_id=30).best_efforts)
+
+    def test_rides_analysed_elsewhere_meanwhile_do_not_count_as_strava_failures(self, streams, sleep):
+        rides = [self.ride(day, 80 + day) for day in range(1, 7)]
+
+        def analysed_on_the_ride_page(athlete, strava_id, **kwargs):
+            Activity.objects.filter(strava_id=strava_id).update(best_efforts={'power': {}})
+            return STREAMS
+        streams.side_effect = analysed_on_the_ride_page
+        output = run()
+        self.assertEqual(streams.call_count, len(rides))
+        self.assertIn('Done: 6 skipped.', output)
+        self.assertNotIn('Strava failed', output)
+
+    def test_a_refusal_is_not_saved_when_strava_was_reconnected_meanwhile(self, streams, sleep):
+        ride = self.ride(1, 41)
+
+        def reconnect(*args, **kwargs):
+            Athlete.objects.filter(pk=self.athlete.pk).update(strava_refresh_token='new-grant')
+            raise StravaStreamError('no access', 422, denied=True)
+        streams.side_effect = reconnect
+        run(limit=1)
+        ride.refresh_from_db()
+        self.assertIsNone(ride.best_efforts)
+
+    def test_consent_withdrawn_during_a_run_stops_it_before_the_next_fetch(self, streams, sleep):
+        self.ride(1, 61), self.ride(2, 62)
+
+        def withdraw(*args, **kwargs):
+            Athlete.objects.filter(pk=self.athlete.pk).update(health_data_consent_at=None)
+            return STREAMS
+        streams.side_effect = withdraw
+        output = run()
+        self.assertEqual(streams.call_count, 1)
+        self.assertFalse(Activity.objects.filter(athlete=self.athlete, best_efforts__isnull=False).exists())
+        self.assertIn('Stopped early: Training data consent is required', output)
+
+    def test_needs_consent_and_a_strava_connection(self, streams, sleep):
+        self.ride(1, 51)
+        self.athlete.health_data_consent_at = None
+        self.athlete.save(update_fields=['health_data_consent_at'])
+        with self.assertRaisesMessage(CommandError, 'training data consent'):
+            run()
+        self.athlete.health_data_consent_at = NOW
+        self.athlete.strava_refresh_token = ''
+        self.athlete.save(update_fields=['health_data_consent_at', 'strava_refresh_token'])
+        with self.assertRaisesMessage(CommandError, 'Connect Strava first.'):
+            run()
+        with self.assertRaisesMessage(CommandError, 'No athlete account uses nobody@example.com.'):
+            call_command('backfill_best_efforts', email='nobody@example.com', stdout=StringIO())
+        self.athlete.strava_refresh_token = 'refresh'
+        self.athlete.save(update_fields=['strava_refresh_token'])
+        for interval in ('nan', 'inf', '-1', '0', '8.9'):
+            with self.assertRaisesMessage(CommandError, '--interval a number of seconds, 9 or more'):
+                call_command('backfill_best_efforts', email='rider@example.com', interval=float(interval), stdout=StringIO())
+        for limit in (0, 901):
+            with self.assertRaisesMessage(CommandError, '--limit must be 1 to 900'):
+                run(limit=limit)
+        streams.assert_not_called()
+
+    def test_paces_rides_and_runs_one_backfill_at_a_time(self, streams, sleep):
+        self.ride(1, 91), self.ride(2, 92)
+        run()
+        sleep.assert_called_once_with(10)
+        cache.add(LOCK_KEY, 'other-run', 60)
+        with self.assertRaisesMessage(CommandError, 'Another backfill is running'):
+            run()
+        self.assertEqual(cache.get(LOCK_KEY), 'other-run')   # the refused run leaves the other run's lock
+        cache.delete(LOCK_KEY)
+        self.assertIn('nothing to analyse', run())   # the lock is released after a run
+
+    def test_a_malformed_strava_answer_stays_queued(self, streams, sleep):
+        ride = self.ride(1, 95)
+        for answer in ('upstream error', None, {'message': 'upstream unavailable'}, [{'type': 'watts', 'data': []}]):
+            streams.return_value = answer
+            self.assertIn('Done: 1 failed.', run())
+            ride.refresh_from_db()
+            self.assertIsNone(ride.best_efforts)
+        # An empty answer is a manual entry with nothing recorded: done, with no data.
+        streams.return_value = []
+        self.assertIn('Done: 1 no data.', run())
+
+    def test_consent_withdrawn_and_given_again_during_a_fetch_saves_nothing(self, streams, sleep):
+        ride = self.ride(1, 71)
+
+        def renew(*args, **kwargs):
+            Athlete.objects.filter(pk=self.athlete.pk).update(health_data_consent_at=NOW + timedelta(minutes=1))
+            return STREAMS
+        streams.side_effect = renew
+        self.assertIn('Stopped early: Training data consent', run())
+        ride.refresh_from_db()
+        self.assertIsNone(ride.best_efforts)
