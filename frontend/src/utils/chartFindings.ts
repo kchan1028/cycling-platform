@@ -19,6 +19,20 @@ export function powerCurveFinding(seconds: number, latest?: BestEffort, previous
 }
 
 /** Where most of the recorded time went: power zones first, else heart rate. */
+// The zone where this ride's share of power time differs most from the rider's usual share, in points.
+export function usualZoneDifference(power: RideZoneSummary): string | null {
+ const past = power.past;
+ if (!past?.rides || !power.recorded_seconds || !power.zones.length) return null;
+ // Both shares come from saved zone seconds with each ride day's FTP, so both sides are classified alike.
+ const differences = past.zones.filter(entry => entry.this_ride_pct !== null)
+  .map(entry => ({zone: entry.zone, share: entry.this_ride_pct as number, usual: entry.pct}));
+ if (!differences.length) return null;
+ const biggest = differences.reduce((most, entry) =>
+  Math.abs(entry.share - entry.usual) > Math.abs(most.share - most.usual) ? entry : most);
+ if (Math.abs(biggest.share - biggest.usual) < 5) return 'This ride’s power zones were close to your usual mix';
+ return `Biggest difference from your usual mix: ${biggest.zone}, ${biggest.share}% of this ride against ${biggest.usual}% usually`;
+}
+
 export function zonesFinding(power: RideZoneSummary, heartRate: RideZoneSummary) {
  for (const [summary, sensor] of [[power, 'power'], [heartRate, 'heart rate']] as const) {
   // Time outside the configured zones competes too, so a small zone is never called the largest share.
@@ -88,6 +102,30 @@ export function wPrimeFinding(balance: {minimum_kj: number; capacity_kj: number}
  const used = balance.capacity_kj - balance.minimum_kj;
  return used > 0 ? `Used ${number.format(used)} of ${balance.capacity_kj} kJ above critical power, down to ${balance.minimum_kj} kJ`
   : `W′ balance held at ${balance.capacity_kj} kJ: no drop recorded`;
+}
+
+// How deep this ride's W′ balance went against the rider's modeled rides before it, or null without any.
+export function wPrimePastFinding(balance: {minimum_kj: number; capacity_kj: number;
+ past?: {days: number; rides: number; low_pct?: number; deeper_than: number; shallower_than?: number; lowest_pct: number | null} | null}): string | null {
+ const past = balance.past;
+ if (!past) return null;
+ // The percentage the backend ranked with, so a tie is never shown beside different numbers.
+ const low = past.low_pct ?? Math.round(1000 * balance.minimum_kj / balance.capacity_kj) / 10;
+ if (!past.rides) return `No modeled ride in the ${past.days} days before this one to compare with. Races and rides with a planned workout are modeled once opened.`;
+ const span = `in the previous ${past.days} days`;
+ const rides = `${past.rides} modeled ${past.rides === 1 ? 'ride' : 'rides'} ${span}`;
+ if (past.deeper_than === past.rides) return `Lowest at ${low}% of W′: deeper than all ${rides}.`;
+ // Ties count as neither deeper nor shallower: "as deep as" when no earlier ride went deeper still.
+ if (past.deeper_than === 0 && past.shallower_than !== undefined && past.shallower_than < past.rides) {
+  return past.shallower_than === 0
+   ? `Lowest at ${low}% of W′: level with your deepest modeled ${past.rides === 1 ? 'ride' : 'rides'} ${span}.`
+   : `Lowest at ${low}% of W′: level with ${past.rides - past.shallower_than} of your ${rides}, with ${past.shallower_than} going deeper (deepest ${past.lowest_pct}%).`;
+ }
+ if (past.deeper_than === 0) {
+  const others = past.rides === 1 ? `your one modeled ride ${span}` : `any of your ${rides}`;
+  return `Lowest at ${low}% of W′: not as deep as ${others} (deepest ${past.lowest_pct}%).`;
+ }
+ return `Lowest at ${low}% of W′: deeper than ${past.deeper_than} of your ${rides} (deepest ${past.lowest_pct}%).`;
 }
 
 const signedNumber = (value: number) => `${value > 0 ? '+' : ''}${value}`;

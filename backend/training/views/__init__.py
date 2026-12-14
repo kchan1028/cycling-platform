@@ -1,3 +1,4 @@
+import hashlib
 import secrets
 import time
 from datetime import datetime, timedelta, timezone
@@ -38,14 +39,16 @@ from training.services.fit_import import ConsentRequired, FitImportError, import
 from training.services.gamification import training_progress
 from training.services.interval_analysis import IntervalAnalysisError, compare_fit, compare_strava
 from training.services.challenges import athlete_zone
-from training.services.performance import power_profile
+from training.services.performance import period_comparison, power_profile
 from training.services.trends import cycling_rides
 from training.services import device_removal
 from training.services.ride_comparison import ride_comparison
 from training.services.ride_highlights import ride_highlights
 from training.services.repeat_sessions import repeat_sessions
 from training.services.ride_timeline import build_timeline
-from training.services.ride_zones import power_zone_limits
+from training.services.ride_zones import (
+    past_zone_shares, power_zone_limits, ride_ftp, save_timeline_records, w_prime_past, w_prime_record,
+)
 from training.services.strava import (
     StravaHistoryError,
     StravaStreamError,
@@ -89,12 +92,25 @@ class OwnedViewSet(ModelViewSet):
 def timeline_response(ride, data=None):
     """The ride's timeline from its Strava streams, or from FIT bytes when given."""
     workout = ride.planned_workouts.filter(athlete_id=ride.athlete_id, is_draft=False).order_by('pk').first()
+    consent_at = ride.athlete.health_data_consent_at   # the consent the samples are fetched under
     try:
-        return Response(build_timeline(ride, workout, data))
+        timeline = build_timeline(ride, workout, data)
     except (FitImportError, IntervalAnalysisError) as exc:
         return Response({'detail': str(exc)}, status=422)
     except StravaStreamError as exc:
         return Response({'detail': str(exc)}, status=exc.status_code)
+    power = timeline['time_in_zones']['power']
+    record = power.pop('record')
+    low = w_prime_record(timeline.get('w_prime_balance'))
+    # Kept only from the ride's own data: its Strava streams, or the very file it was imported from.
+    # Another uploaded file may be the wrong recording.
+    if data is None or (ride.source_file_sha256 and hashlib.sha256(data).hexdigest() == ride.source_file_sha256):
+        save_timeline_records(ride, {'power_zones': record, 'w_prime_low': low}, consent_at)
+    # The rider's usual share of time in each power zone, from their rides in the 90 days before this one.
+    power['past'] = past_zone_shares(ride, record)
+    if timeline.get('w_prime_balance'):
+        timeline['w_prime_balance']['past'] = w_prime_past(ride, low)
+    return Response(timeline)
 
 
 def _effort_result(efforts):
@@ -207,7 +223,7 @@ class ActivityViewSet(ReadOnlyModelViewSet):
         grant = ride.athlete.strava_refresh_token
         try:
             streams = get_activity_streams(ride.athlete, ride.strava_id, keys='time,watts,cadence,distance,moving')
-            efforts = strava_efforts(streams)
+            efforts = strava_efforts(streams, zone_ftp=ride_ftp(ride.athlete, ride.started_at)[0])
         except StravaStreamError as exc:
             if previous is not None and exc.denied:
                 # Kept, and left out of the queue until the rider reconnects Strava.
@@ -769,6 +785,7 @@ def performance_metrics(request):
         },
         'hr_vs_power': hr_vs_power,
         'cadence': {'avg_rpm': mean_cadence, 'rides': len(avg_cadence_vals)},
+        'period_comparison': period_comparison(athlete, now, today_date, pmc['form']),
     })
 
 WEBHOOK_SYNC_COOLDOWN_SECONDS=60

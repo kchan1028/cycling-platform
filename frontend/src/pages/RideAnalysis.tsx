@@ -22,7 +22,7 @@ import '../components/rideDetails.css';
 import './rideAnalysis.css';
 import AnalysisLineChart from '../components/AnalysisLineChart';
 import ChartHeading from '../components/ChartHeading';
-import {wPrimeFinding} from '../utils/chartFindings';
+import {wPrimeFinding, wPrimePastFinding} from '../utils/chartFindings';
 
 export default function RideAnalysis() {
  // athleteId is set on a coach's read-only view of a coached athlete's ride.
@@ -185,6 +185,7 @@ function RideAnalysisPage({rideId, athleteId, back}: {rideId: string; athleteId?
    {recording?.data.w_prime_balance && <section className="ride-analysis-panel" aria-label="Estimated W′ balance">
     <ChartHeading kind="Estimated W′ balance" finding={wPrimeFinding(recording.data.w_prime_balance)}/>
     <p>Lowest balance {recording.data.w_prime_balance.minimum_kj} kJ · Starting capacity {recording.data.w_prime_balance.capacity_kj} kJ</p>
+    {wPrimePastFinding(recording.data.w_prime_balance) && <p>{wPrimePastFinding(recording.data.w_prime_balance)}</p>}
     <AnalysisLineChart lines={[{color: '#8ecbff', values: recording.data.w_prime_balance.buckets}]}
      length={recording.data.w_prime_balance.buckets.length} startLabel="Start"
      endLabel={elapsedTime(recording.data.elapsed_seconds)} unit="kJ"/>

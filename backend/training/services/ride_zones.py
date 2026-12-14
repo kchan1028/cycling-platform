@@ -100,7 +100,128 @@ def time_in_zones(athlete, samples, pauses, *, power_index, heart_rate_index, st
                 'outside_seconds': round(max(0, recorded - sum(totals)), 3), 'basis': basis}
 
     return {
-        'power': summary(power, power_totals, power_seconds, power_basis),
+        # 'record' is saved on the ride for later comparisons; the view takes it out of the response.
+        'power': {**summary(power, power_totals, power_seconds, power_basis),
+                  'record': {'ftp': ftp, 'seconds': [round(total, 1) for total in power_totals]} if power else None},
         'heart_rate': {**summary(hr, hr_totals, heart_rate_seconds, 'Saved heart-rate zones' if hr else None),
                        'bpm_seconds': {bpm: round(secs, 3) for bpm, secs in heart_rate_bins.items()}},
     }
+
+
+# Past rides compared with a ride: those in this many days before it.
+PAST_ZONE_DAYS = 90
+
+
+def zone_record(pieces, ftp):
+    """{'ftp', 'seconds'}: seconds in each power zone for that FTP from (seconds, watts) pieces."""
+    minimums = [zone['min'] for zone in power_zone_limits(int(ftp))]
+    totals = [0.0] * len(minimums)
+    for seconds, watts in pieces:
+        totals[max(0, bisect_right(minimums, watts) - 1)] += seconds
+    return {'ftp': ftp, 'seconds': [round(total, 1) for total in totals]}
+
+
+def _shares(record, ftp):
+    """Share of zoned time per zone from a saved record, or None when it was zoned with another FTP."""
+    if not isinstance(record, dict) or record.get('ftp') != ftp:
+        return None
+    seconds = record.get('seconds')
+    if not isinstance(seconds, list) or len(seconds) != len(POWER_LEVELS) or not all(_number(v) for v in seconds):
+        return None
+    total = sum(seconds)
+    return [value / total for value in seconds] if total else None
+
+
+def past_zone_shares(ride, record):
+    """The rider's usual share of time in each power zone, averaged over their rides in the PAST_ZONE_DAYS
+    before this one, beside this ride's share from `record`. Every ride counts with the zones of the FTP
+    in force on its day; a ride saved under an FTP since replaced for that day is left out until reopened.
+    None without a confirmed FTP."""
+    from .trends import cycling_rides
+    from datetime import timedelta
+    athlete = ride.athlete
+    if not athlete.performance_data_confirmed or not ride.started_at:
+        return None
+    ftp_at = athlete.setting_lookup('ftp')
+    rows = (cycling_rides(athlete, 'all').exclude(pk=ride.pk)
+            .filter(started_at__lt=ride.started_at, started_at__gte=ride.started_at - timedelta(days=PAST_ZONE_DAYS))
+            .values_list('started_at', 'best_efforts'))
+    sums, rides = None, 0
+    for started, efforts in rows.iterator():
+        ftp, _ = ftp_at(started)
+        shares = _shares(efforts.get('power_zones'), ftp) if isinstance(efforts, dict) and ftp else None
+        if shares is None:
+            continue
+        sums = shares if sums is None else [a + b for a, b in zip(sums, shares)]
+        rides += 1
+    own = _shares(record, ftp_at(ride.started_at)[0])
+    labels = [label for label, _, _ in POWER_LEVELS]
+    return {'days': PAST_ZONE_DAYS, 'rides': rides,
+            'zones': [{'zone': label, 'pct': round(100 * total / rides, 1),
+                       'this_ride_pct': round(100 * own[index], 1) if own else None}
+                      for index, (label, total) in enumerate(zip(labels, sums))] if rides else []}
+
+
+def w_prime_record(balance):
+    """{'low_pct', 'cp_watts', 'capacity_kj'}: the lowest modeled W′ balance as a share of capacity."""
+    if not balance or not balance.get('capacity_kj'):
+        return None
+    return {'low_pct': round(100 * balance['minimum_kj'] / balance['capacity_kj'], 1),
+            'cp_watts': balance['cp_watts'], 'capacity_kj': balance['capacity_kj']}
+
+
+def w_prime_past(ride, record):
+    """How deep this ride's W′ balance went against the rider's modeled rides in the PAST_ZONE_DAYS
+    before it: {'days', 'rides', 'deeper_than', 'shallower_than', 'lowest_pct'}. Only races and rides with a planned
+    workout are modeled, once their timeline is opened. None when this ride has no estimate."""
+    from .trends import cycling_rides
+    from datetime import timedelta
+    if not record or not ride.started_at:
+        return None
+    rows = (cycling_rides(ride.athlete, 'all').exclude(pk=ride.pk)
+            .filter(started_at__lt=ride.started_at, started_at__gte=ride.started_at - timedelta(days=PAST_ZONE_DAYS))
+            .values_list('best_efforts', flat=True))
+    lows = [efforts['w_prime_low']['low_pct'] for efforts in rows.iterator()
+            if isinstance(efforts, dict) and isinstance(efforts.get('w_prime_low'), dict)
+            and _number(efforts['w_prime_low'].get('low_pct'))]
+    return {'days': PAST_ZONE_DAYS, 'rides': len(lows), 'low_pct': record['low_pct'],
+            'deeper_than': sum(low > record['low_pct'] for low in lows),
+            # Earlier rides that went deeper still; the rest tie this ride's low point.
+            'shallower_than': sum(low < record['low_pct'] for low in lows),
+            'lowest_pct': min(lows) if lows else None}
+
+
+# Records a fresh calculation can withdraw: a missing W′ estimate clears the saved low point, so later
+# rides never rank against an estimate the ride's own recording no longer gives. A missing power-zone
+# record is only skipped, since a recording without zoned power says nothing new about the zones.
+CLEARED_WHEN_MISSING = ('w_prime_low',)
+
+
+def save_timeline_records(ride, records, consent_at):
+    """Keeps records worked out from a ride's own samples (power-zone seconds, lowest W′ balance) for
+    comparisons with later rides. Only rides already analysed with power are touched, so an unanalysed
+    ride stays queued. Empty records are skipped, a power-zone record without zoned time too, and
+    nothing is saved when health-data consent changed since `consent_at` (the consent the samples were
+    fetched under)."""
+    from django.db import transaction
+    from training.models import Activity, Athlete
+    zones = records.get('power_zones')
+    if zones and not sum(zones['seconds']):
+        records = {**records, 'power_zones': None}
+    cleared = [key for key in CLEARED_WHEN_MISSING if key in records and not records[key]]
+    records = {key: record for key, record in records.items() if record}
+    if not (records or cleared) or consent_at is None:
+        return
+    with transaction.atomic():
+        current = Athlete.objects.select_for_update().filter(pk=ride.athlete_id).values_list(
+            'health_data_consent_at', flat=True).first()
+        if current != consent_at:
+            return
+        efforts = Activity.objects.select_for_update().filter(pk=ride.pk).values_list('best_efforts', flat=True).first()
+        if not isinstance(efforts, dict) or not efforts.get('power'):
+            return
+        changed = {key: record for key, record in records.items() if efforts.get(key) != record}
+        removed = [key for key in cleared if key in efforts]
+        if changed or removed:
+            kept = {key: value for key, value in efforts.items() if key not in removed}
+            Activity.objects.filter(pk=ride.pk).update(best_efforts={**kept, **changed})
