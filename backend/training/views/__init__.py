@@ -19,6 +19,7 @@ from training.serializers import (
     ActivitySerializer,
     AthleteSerializer,
     DailyStateSerializer,
+    RideCarbsInput,
     RideWorkoutMatchInput,
     SessionFeelInput,
     WorkoutSerializer,
@@ -30,6 +31,7 @@ from training.services.best_efforts import (
     DENIED, NO_DURABILITY, UNAVAILABLE, has_efforts, lacks_durability, merge_efforts, strava_efforts,
 )
 from training.services.coaching.types import RIDE_SPORTS
+from training.services.fueling import ride_fueling
 from training.services.events import matched_announcements_for
 from training.services.fit_import import ConsentRequired, FitImportError, import_activity
 from training.services.gamification import training_progress
@@ -101,7 +103,7 @@ class ActivityViewSet(ReadOnlyModelViewSet):
     """Rides arrive only through Strava, Wahoo or a FIT upload, which check
     training data consent; the actions below change only what they name.
     So there is no create, edit or delete of the ride itself here."""
-    queryset=Activity.objects.prefetch_related('feedback__coach').order_by('-started_at')
+    queryset=Activity.objects.prefetch_related('feedback__coach', 'planned_workouts').order_by('-started_at')
 
     def get_queryset(self):
         return self.queryset.filter(athlete__user=self.request.user)
@@ -241,6 +243,20 @@ class ActivityViewSet(ReadOnlyModelViewSet):
         ride.rider_comment = feel.validated_data['comment']
         ride.save(update_fields=['rpe', 'rider_comment'])
         return Response({'rpe': ride.rpe, 'rider_comment': ride.rider_comment})
+
+    @action(detail=True, methods=['put'], url_path='carbs')
+    def carbs(self, request, pk=None):
+        """The rider records the carbohydrate they took on a ride, or clears it with null."""
+        ride = self.get_object()
+        if ride.sport_type not in RIDE_SPORTS | {'EBikeRide'}:
+            return Response({'detail': 'Carbohydrate is logged on rides only.'}, status=400)
+        if not isinstance(request.data, dict) or set(request.data) != {'carbs_g'}:
+            return Response({'detail': 'Send carbs_g in grams, or null to clear it.'}, status=400)
+        entry = RideCarbsInput(data=request.data)
+        entry.is_valid(raise_exception=True)
+        ride.carbs_g = entry.validated_data['carbs_g']
+        ride.save(update_fields=['carbs_g'])
+        return Response(ride_fueling(ride))
 
     @action(detail=True, methods=['post'], url_path='replies')
     def replies(self, request, pk=None):
