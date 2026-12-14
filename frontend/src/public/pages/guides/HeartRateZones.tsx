@@ -122,7 +122,8 @@ export default function HeartRateZones() {
    </p>
    <p>
     Over a long ride it drifts the other way. Riding at a steady power for an hour or more, heart rate tends to creep upward, a pattern known as
-    cardiovascular drift. Coyle and González-Alonso link it largely to rising body temperature and dehydration. Heat, poor sleep, caffeine,
+    cardiovascular drift. Coyle and González-Alonso argue the faster heart rate is itself the main reason each beat then pumps less blood, since
+    the heart has less time to fill, and that rising body temperature and fluid loss make the drift larger. Heat, poor sleep, caffeine,
     accumulated fatigue, altitude and illness all shift heart rate too, so the same effort can read several beats apart from one day to the next.
     <Link to="/guides/aerobic-decoupling/"> Aerobic decoupling</Link> puts a number on the drift and explains how to read it.
    </p>
