@@ -59,8 +59,12 @@ def coached_ride_timeline(request, athlete_id, activity_id):
     if not _still_allowed(ride.coach, ride):
         return Response({'detail': 'You no longer have access to this athlete’s rides.'}, status=403)
     # The GPS track shows where the athlete lives and rides, and athletes can be minors, so a
-    # coach gets it only while the athlete has opted in (read now, after the slow fetch).
-    shares_route = Athlete.objects.filter(pk=ride.athlete_id, coach_route_sharing_at__isnull=False).exists()
+    # coach gets it only while the athlete has opted in. One query, after the slow fetch, checks the
+    # opt-in together with the coach link, consent and the ride, so they come from one state.
+    shares_route = Athlete.objects.filter(
+        pk=ride.athlete_id, coach_route_sharing_at__isnull=False, health_data_consent_at__isnull=False,
+        coaches__coach=ride.coach, coaches__status='active',
+        activities__pk=ride.pk, activities__strava_id=ride.strava_id).exists()
     if response.status_code == 200 and not shares_route:
         response.data.pop('route', None)
     return response

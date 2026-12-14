@@ -147,7 +147,7 @@ def coach_route_sharing(request):
     """{"share": true} lets the athlete's coaches see their rides' GPS route maps; false stops it.
     Needs training data consent, since coaches see no rides without it."""
     athlete = current_athlete(request)
-    share = request.data.get('share')
+    share = request.data.get('share') if isinstance(request.data, dict) else None
     if not isinstance(share, bool):   # 1 == True in Python; only a JSON boolean counts
         return Response({'detail': 'Send share as true or false.'}, status=400)
     athletes = Athlete.objects.filter(pk=athlete.pk)

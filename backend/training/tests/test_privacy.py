@@ -99,6 +99,7 @@ class AccountRightsTests(TestCase):
         self.assertFalse(self.client.get('/api/auth/session/').json()['user']['coach_route_sharing'])
         self.assertEqual(share('yes').status_code, 400)
         self.assertEqual(share(1).status_code, 400)
+        self.assertEqual(self.client.post('/api/account/coach-route-sharing/', [], content_type='application/json').status_code, 400)
         self.assertEqual(share(True).json(), {'coach_route_sharing': True})
         self.assertTrue(self.client.get('/api/auth/session/').json()['user']['coach_route_sharing'])
         self.assertEqual(share(False).json(), {'coach_route_sharing': False})
