@@ -22,7 +22,11 @@ export default function DurabilityTrend({trend, windowDays}: {trend: Trend; wind
  const unit = workAxis === 'kj' ? 'kJ' : 'kJ/kg';
  const plottedRides = new Set(points.map(point => point.ride_id)).size;
 
- const heading = <h4 style={{margin:'4px 0 12px', fontSize:'18px'}}>{durabilityTrendFinding(trend.points, seconds, label)}</h4>;
+ // The heading describes only what the chart plots: kJ/kg leaves out efforts without a weight for their date.
+ const finding = points.length === 0 && withoutWeight > 0
+  ? `No weight is recorded for your ${label} efforts' dates`
+  : durabilityTrendFinding(points, seconds, label);
+ const heading = <h4 style={{margin:'4px 0 12px', fontSize:'18px'}}>{finding}</h4>;
  if (trend.rides === 0) {
   return <>{heading}<MissingData>No rides in the last {windowDays} days have 5 or 20 minutes of power after 1,000 kJ of work.</MissingData></>;
  }
