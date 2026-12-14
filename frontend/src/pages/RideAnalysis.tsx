@@ -225,7 +225,8 @@ function RideAnalysisPage({rideId, athleteId, back}: {rideId: string; athleteId?
       {alignmentError && <p className="ride-analysis-error" role="alert">{alignmentError}</p>}
       <RideIntervalResults intervals={recording.data.intervals}
        resultsSource={recording.input === 'strava' ? 'Strava' : 'FIT'}
-       onFocus={focusTimeline} elapsed={recording.data.elapsed_seconds}/>
+       onFocus={focusTimeline} elapsed={recording.data.workout_start_seconds === undefined
+        ? undefined : recording.data.elapsed_seconds}/>
      </>
     ) : <p>{recording.data.interval_note ?? (coachView ? 'No planned workout is linked to this ride.' :
      'Link a planned workout from the ride details to compare its intervals.')}</p>}
