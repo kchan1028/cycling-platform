@@ -1,0 +1,61 @@
+import time
+from collections import Counter
+
+from django.core.management.base import BaseCommand, CommandError
+
+from training.models import Athlete
+from training.services.effort_backfill import BackfillStopped, analyse_ride, unanalysed_rides
+
+# Strava's default read limits are 100 requests per 15 minutes and 1,000 a day.
+DEFAULT_INTERVAL = 10  # seconds between rides: 90 per 15 minutes
+DEFAULT_LIMIT = 900
+MAX_FAILURES_IN_A_ROW = 5  # Strava failing ride after ride: stop rather than spend the run
+
+
+class Command(BaseCommand):
+    help = ("Analyses a rider's older Strava rides that have no saved best efforts, newest first, "
+            "pacing requests under Strava's rate limits. Safe to stop and run again; it resumes.")
+
+    def add_arguments(self, parser):
+        parser.add_argument('--email', required=True, help="The athlete's login email.")
+        parser.add_argument('--limit', type=int, default=DEFAULT_LIMIT, help='Most rides to analyse in this run.')
+        parser.add_argument('--interval', type=float, default=DEFAULT_INTERVAL, help='Seconds to wait between rides.')
+
+    def handle(self, *args, email, limit, interval, **options):
+        athlete = Athlete.objects.filter(user__email__iexact=email.strip()).first()
+        if not athlete:
+            raise CommandError(f'No athlete account uses {email}.')
+        if not athlete.has_health_consent:
+            raise CommandError('Turn on training data consent in My profile first.')
+        if not athlete.strava_refresh_token:
+            raise CommandError('Connect Strava first.')
+        if limit < 1 or interval < 0:
+            raise CommandError('--limit must be at least 1 and --interval at least 0.')
+
+        waiting = unanalysed_rides(athlete).count()
+        self.stdout.write(f'{waiting} rides to analyse; this run does up to {min(limit, waiting)}.')
+        counts = Counter()
+        stopped = None
+        failures = 0
+        for index, ride in enumerate(list(unanalysed_rides(athlete)[:limit])):
+            if index and interval:
+                time.sleep(interval)
+            try:
+                outcome = analyse_ride(ride)
+            except BackfillStopped as exc:
+                stopped = str(exc)
+                break
+            counts[outcome] += 1
+            failures = failures + 1 if outcome == 'skipped' else 0
+            if failures >= MAX_FAILURES_IN_A_ROW:
+                stopped = f'Strava failed on {failures} rides in a row.'
+                break
+            done = sum(counts.values())
+            if done % 25 == 0:
+                self.stdout.write(f'{done} done, back to {ride.started_at:%Y-%m-%d}.')
+
+        summary = ', '.join(f'{counts[key]} {key.replace("_", " ")}' for key in
+                            ('analysed', 'no_data', 'unavailable', 'denied', 'skipped') if counts[key])
+        self.stdout.write(f'Done: {summary or "nothing to analyse"}. {unanalysed_rides(athlete).count()} left.')
+        if stopped:
+            self.stdout.write(f'Stopped early: {stopped} Run the command again later to continue.')

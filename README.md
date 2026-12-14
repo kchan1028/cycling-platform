@@ -173,6 +173,18 @@ export DATABASE_URL=postgres://postgres:postgres@localhost:5432/cycling_ai
 export DJANGO_DEBUG=true
 ```
 
+### Analysing a rider's older rides
+A ride's best efforts come from its second-by-second Strava data, which the app
+fetches only when the rider opens the ride or compares periods in Trends. Until
+the older rides are analysed, ride highlights say "best since" a date instead of
+"all-time best". To analyse them all, newest first:
+```bash
+python manage.py backfill_best_efforts --email rider@example.com
+```
+It waits 10 seconds between rides and stops after 900, to stay under Strava's
+default read limits (100 requests per 15 minutes, 1,000 a day). It stops early
+on a rate limit. Run it again to continue; it resumes where it left off.
+
 ### Migrating existing SQLite data (optional)
 `backend/db.sqlite3` currently holds only demo/dev data. Don't load it into
 production unless you mean to. To copy it into a Postgres database anyway:

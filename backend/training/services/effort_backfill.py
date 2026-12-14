@@ -1,0 +1,62 @@
+"""Analyse a rider's older Strava rides that have no saved best efforts yet.
+
+The ride page analyses a ride when the rider opens it, and Performance Trends analyses
+the rides in a comparison. Rides never opened keep no efforts, so a ride's highlights can
+only prove a best since the latest of them. This works through them, newest first.
+"""
+from django.db import transaction
+
+from training.models import Athlete
+
+from .best_efforts import DENIED, UNAVAILABLE, strava_efforts
+from .strava import StravaStreamError, get_activity_streams
+from .trends import cycling_rides
+
+STREAM_KEYS = 'time,watts,cadence,distance,moving'
+
+
+class BackfillStopped(Exception):
+    """Strava can't serve more rides now (a rate limit, or no usable connection)."""
+
+
+def unanalysed_rides(athlete):
+    """Strava cycling rides without their own analysis, newest first. Rides with only the
+    legacy power bests are included: they hold no cadence or durability."""
+    return cycling_rides(athlete, 'all').filter(
+        source='strava', strava_id__isnull=False, best_efforts__isnull=True,
+    ).order_by('-started_at', '-id')
+
+
+def analyse_ride(ride):
+    """Fetch one ride's streams from Strava and save its efforts.
+
+    Returns 'analysed', 'no_data', 'unavailable', 'denied' or 'skipped' (left for a later
+    run). Raises BackfillStopped when Strava rate-limits or the connection can't be used.
+    """
+    grant = ride.athlete.strava_refresh_token
+    try:
+        efforts = strava_efforts(get_activity_streams(ride.athlete, ride.strava_id, keys=STREAM_KEYS))
+        outcome = 'analysed' if efforts.get('power') or efforts.get('cadence') else 'no_data'
+    except StravaStreamError as exc:
+        if exc.unavailable:
+            efforts, outcome = UNAVAILABLE, 'unavailable'
+        elif exc.denied:
+            efforts, outcome = DENIED, 'denied'
+        elif exc.status_code == 502:
+            return 'skipped'  # Strava failed on this ride; a later run retries it.
+        else:
+            raise BackfillStopped(str(exc)) from exc
+    except ValueError:
+        efforts, outcome = {}, 'no_data'  # No usable time stream: nothing continuous to measure.
+
+    with transaction.atomic():
+        # The same athlete lock as the ride page's analysis, so neither overwrites the other.
+        athlete = Athlete.objects.select_for_update().filter(pk=ride.athlete_id).first()
+        if athlete is None or not athlete.has_health_consent:
+            raise BackfillStopped('Training data consent is required to save best efforts.')
+        if efforts == DENIED and athlete.strava_refresh_token != grant:
+            return 'skipped'  # Strava was reconnected meanwhile; the new grant may share this ride.
+        saved = athlete.activities.filter(
+            pk=ride.pk, source='strava', strava_id=ride.strava_id, best_efforts__isnull=True,
+        ).update(best_efforts=efforts)
+    return outcome if saved else 'skipped'
