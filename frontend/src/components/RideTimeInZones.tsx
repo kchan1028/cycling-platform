@@ -12,9 +12,10 @@ const duration = (seconds: number) => seconds > 0 && seconds < 1 ? '<1 s' : elap
 
 function ZoneRows({summary, unit}: {summary: RideZoneSummary; unit: 'W' | 'bpm'}) {
  const {zones, recorded_seconds: total, outside_seconds: outside, basis} = summary;
- // The usual share applies to the classified zones; a marker on each bar and the same number in text.
- const usual = summary.past?.rides ? summary.past.zones : null;
  const classified = zones.reduce((sum, zone) => sum + zone.seconds, 0);
+ // The usual share is of zoned time, so it sits beside this ride's share of zoned time (not of all
+ // recorded time): a marker on each bar and both numbers in text. Nothing zoned, nothing to compare.
+ const usual = summary.past?.rides && classified > 0 ? summary.past.zones : null;
  const rows = outside
   ? [...zones, {zone: 'Outside zones', seconds: outside, min: undefined, max: null, color: '#758092'}]
   : zones;
@@ -31,7 +32,8 @@ function ZoneRows({summary, unit}: {summary: RideZoneSummary; unit: 'W' | 'bpm'}
      {usualShare(usual, zone) !== null && <i className="ride-zone-usual" style={{left: `${Math.min(100, usualShare(usual, zone)! * classified / total)}%`}}/>}
     </div>
     <div className="ride-zone-value"><strong>{duration(seconds)}</strong><span>{percent.format(seconds / total)}</span>
-     {usualShare(usual, zone) !== null && <span className="ride-zone-usual-text">usually {usualShare(usual, zone)}%</span>}</div>
+     {usualShare(usual, zone) !== null && <span className="ride-zone-usual-text">
+      {percent.format(seconds / classified)} of zoned time · usually {usualShare(usual, zone)}%</span>}</div>
    </li>)}
   </ul>
  </>;
@@ -57,6 +59,7 @@ function estimatedHeartRateZones(summary: RideZoneSummary, max: number): RideZon
 
 function PastNote({summary, kind}: {summary: RideZoneSummary; kind: 'power' | 'heart-rate'}) {
  const past = summary.past!;
+ if (!summary.zones.some(zone => zone.seconds > 0)) return null;   // nothing zoned on this ride
  const basis = kind === 'power' ? 'each zoned with the FTP of its day' : 'zoned with your current heart-rate zones';
  if (!past.rides) {
   return <p className="ride-zones-note">No rides in the {past.days} days before this one have saved {kind} zones to compare. A ride’s zones are saved when it is analysed or opened.</p>;

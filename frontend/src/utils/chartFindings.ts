@@ -23,6 +23,7 @@ export function powerCurveFinding(seconds: number, latest?: BestEffort, previous
 export function usualZoneDifference(power: RideZoneSummary, kind: 'power' | 'heart-rate' = 'power'): string | null {
  const past = power.past;
  if (!past?.rides || !power.recorded_seconds || !power.zones.length) return null;
+ if (!power.zones.some(zone => zone.seconds > 0)) return null;   // nothing zoned, nothing to compare
  // Both shares come from saved zone seconds classified the same way (each ride day's FTP, or the same
  // heart-rate zones), so both sides are classified alike.
  const differences = past.zones.filter(entry => entry.this_ride_pct !== null)
