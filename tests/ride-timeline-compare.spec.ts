@@ -641,6 +641,7 @@ test('excludes a sensor range, labels a failed refresh, and restores the reading
 
 test('sensor corrections load only when opened and a bad response stays inside the panel', async ({page}) => {
  await install(page, 'athlete');
+ await page.route('http://localhost:8000/api/activities/50/recorded-intervals/', route => json(route, 200, []));
  let requests = 0;
  await page.route(/\/api\/activities\/50\/sensor-corrections\/$/, async route => {
   requests++;
