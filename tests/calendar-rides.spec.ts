@@ -1438,6 +1438,51 @@ test('explains the single-value allowance for a cadence target but not for a sin
  await expect(caption).not.toContainText('Single-value targets');
 });
 
+test('explains the single-value allowance for a fixed heart-rate target', async ({page}) => {
+ const today = weekDates(FIXED_NOW).today;
+ const ride = {
+  id: 189, name: 'Steady HR Ride', source: 'fit', started_at: atLocal(today, 9, 0), duration_seconds: 1200,
+  distance_km: 10, avg_power: 170, avg_hr: 141, avg_cadence: 90, training_load: 20,
+ };
+ const matched = {...workout(190, 'HR hold', today, 'completed', 'Endurance', 20), completed_activity: ride.id};
+ const hrStep = (target_time: Record<string, unknown>) => ({
+  start_seconds: 0,
+  step: {kind: 'work', label: 'HR hold', duration: {type: 'time', seconds: 600},
+         target: {type: 'hr_bpm', low: 140, high: 140}},
+  actual: {power: {average: 170, samples: 600}, heart_rate: {average: 141, samples: 600}, cadence: null},
+  recorded_seconds: {power: 600, heart_rate: 600, cadence: 0},
+  target_time,
+ });
+ let intervals: unknown[] = [hrStep({heart_rate: {status: 'recorded', below_seconds: 40, within_seconds: 500, above_seconds: 60}})];
+ await stubApi(page, [ride], [matched]);
+ await page.route('http://localhost:8000/api/activities/189/interval-analysis/', route =>
+  route.fulfill({json: {workout_id: matched.id, intervals}}));
+
+ await page.setViewportSize({width: 1280, height: 800});
+ await openCalendar(page);
+ await page.getByRole('button', {name: 'Ride details: ' + ride.name, exact: true}).click();
+ const dialog = page.getByRole('dialog', {name: ride.name, exact: true});
+ const analyze = async () => {
+  await dialog.getByLabel('Ride FIT file').setInputFiles({
+   name: 'hr.fit', mimeType: 'application/octet-stream', buffer: Buffer.from('fit'),
+  });
+  await dialog.getByRole('button', {name: 'Analyze FIT file'}).click();
+  await expect(dialog.getByRole('status')).toHaveText('1 intervals analyzed');
+ };
+ await analyze();
+ const table = dialog.getByRole('region', {name: 'Interval comparison'}).getByRole('table');
+ const caption = table.locator('caption');
+ await expect(caption).toContainText('Single-value targets allow 5% for power, 3 bpm for heart rate, and 3 rpm for cadence.');
+ await expect(caption).not.toContainText('A ramp counts power');
+ const hrCell = table.getByRole('row').nth(1).getByRole('cell').nth(2);
+ await expect(hrCell.locator('dd')).toHaveText(['40 s', '8:20', '1:00']);
+
+ // With no heart-rate time graded, a fixed HR target needs no allowance note.
+ intervals = [hrStep({power: {status: 'recorded', below_seconds: 0, within_seconds: 600, above_seconds: 0}})];
+ await analyze();
+ await expect(caption).not.toContainText('Single-value targets');
+});
+
 test('opens linked ride analysis directly from Activities @smoke', async ({page}) => {
  const {today, other} = weekDates(FIXED_NOW);
  const ride = {id: 191, name: 'Before Work Ride', source: 'strava', started_at: atLocal(today, 7, 0), duration_seconds: 3600};
