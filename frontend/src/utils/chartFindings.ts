@@ -23,12 +23,10 @@ export function powerCurveFinding(seconds: number, latest?: BestEffort, previous
 export function usualZoneDifference(power: RideZoneSummary): string | null {
  const past = power.past;
  if (!past?.rides || !power.recorded_seconds || !power.zones.length) return null;
- const classified = power.zones.reduce((total, zone) => total + zone.seconds, 0);
- if (!classified) return null;
- const differences = power.zones.map(zone => {
-  const usual = past.zones.find(entry => entry.zone === zone.zone)?.pct ?? 0;
-  return {zone: zone.zone, share: Math.round(1000 * zone.seconds / classified) / 10, usual};
- });
+ // Both shares come from the same 10 W bands, so a zone boundary inside a band treats both rides alike.
+ const differences = past.zones.filter(entry => entry.this_ride_pct !== null)
+  .map(entry => ({zone: entry.zone, share: entry.this_ride_pct as number, usual: entry.pct}));
+ if (!differences.length) return null;
  const biggest = differences.reduce((most, entry) =>
   Math.abs(entry.share - entry.usual) > Math.abs(most.share - most.usual) ? entry : most);
  if (Math.abs(biggest.share - biggest.usual) < 5) return 'This ride’s power zones were close to your usual mix';

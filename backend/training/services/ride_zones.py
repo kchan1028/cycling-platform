@@ -124,9 +124,18 @@ def zone_seconds_from_bins(bins, ftp):
     return totals
 
 
-def past_zone_shares(ride):
+def zone_shares_from_bins(bins, ftp):
+    """Fraction of zoned time in each power zone, or None when the bands hold no zoned time."""
+    totals = zone_seconds_from_bins(bins, ftp)
+    recorded = sum(totals)
+    return [total / recorded for total in totals] if recorded else None
+
+
+def past_zone_shares(ride, bins):
     """The rider's usual share of time in each power zone, averaged over their rides in the PAST_ZONE_DAYS
-    before this one, each ride's zones set by the FTP in force on its day. None without a confirmed FTP."""
+    before this one, each ride's zones set by the FTP in force on its day, beside this ride's share
+    worked out the same way from its own bands (`bins`), so both sides classify time alike.
+    None without a confirmed FTP."""
     from .trends import cycling_rides
     from datetime import timedelta
     athlete = ride.athlete
@@ -137,22 +146,22 @@ def past_zone_shares(ride):
             .filter(started_at__lt=ride.started_at, started_at__gte=ride.started_at - timedelta(days=PAST_ZONE_DAYS))
             .values_list('started_at', 'best_efforts'))
     sums, rides = None, 0
+    own_bins = bins
     for started, efforts in rows.iterator():
         bins = efforts.get('power_bins') if isinstance(efforts, dict) else None
         ftp, _ = ftp_at(started)
-        if not isinstance(bins, dict) or not bins or not ftp or ftp < 10:
+        shares = zone_shares_from_bins(bins, ftp) if isinstance(bins, dict) and bins and ftp and ftp >= 10 else None
+        if shares is None:
             continue
-        totals = zone_seconds_from_bins(bins, ftp)
-        recorded = sum(totals)
-        if not recorded:
-            continue
-        shares = [total / recorded for total in totals]
         sums = shares if sums is None else [a + b for a, b in zip(sums, shares)]
         rides += 1
     labels = [label for label, _, _ in POWER_LEVELS]
+    ftp, _ = ftp_at(ride.started_at)
+    own = zone_shares_from_bins(own_bins, ftp) if own_bins and ftp and ftp >= 10 else None
     return {'days': PAST_ZONE_DAYS, 'rides': rides,
-            'zones': [{'zone': label, 'pct': round(100 * total / rides, 1)} for label, total in zip(labels, sums)]
-            if rides else []}
+            'zones': [{'zone': label, 'pct': round(100 * total / rides, 1),
+                       'this_ride_pct': round(100 * own[index], 1) if own else None}
+                      for index, (label, total) in enumerate(zip(labels, sums))] if rides else []}
 
 
 def save_power_bins(ride, bins):

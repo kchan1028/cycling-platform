@@ -50,15 +50,17 @@ class PastZoneShareTests(TestCase):
         self.activity(-1, {'power': {}, 'power_bins': {'500': 600}})   # after this ride
         self.activity(5, {'power': {}})                                 # analysed before bands
         self.activity(6, {'power': {}, 'power_bins': {'190': 600}}, sport_type='Run')
-        past = past_zone_shares(self.ride)
+        past = past_zone_shares(self.ride, {'250': 60})
         self.assertEqual((past['days'], past['rides']), (90, 2))
         self.assertEqual([zone['pct'] for zone in past['zones']], [0, 50.0, 0, 50.0, 0, 0])
         self.assertEqual(past['zones'][1]['zone'], 'Z2 Endurance')
+        # This ride (255 W, 85% of a 300 W FTP) is classified from its bands the same way: tempo.
+        self.assertEqual([zone['this_ride_pct'] for zone in past['zones']], [0, 0, 100.0, 0, 0, 0])
 
     def test_no_past_rides_and_no_confirmed_ftp(self):
-        self.assertEqual(past_zone_shares(self.ride), {'days': 90, 'rides': 0, 'zones': []})
+        self.assertEqual(past_zone_shares(self.ride, {}), {'days': 90, 'rides': 0, 'zones': []})
         self.athlete.performance_data_confirmed = False
-        self.assertIsNone(past_zone_shares(self.ride))
+        self.assertIsNone(past_zone_shares(self.ride, {}))
 
     @patch('training.services.interval_analysis.get_activity_streams')
     def test_opening_a_ride_saves_its_bands_and_shows_the_usual_share(self, streams):
@@ -76,3 +78,10 @@ class PastZoneShareTests(TestCase):
         self.client.post(f'/api/activities/{unanalysed.pk}/timeline/', {'source': 'strava'})
         unanalysed.refresh_from_db()
         self.assertIsNone(unanalysed.best_efforts)
+
+    def test_a_fit_preview_never_saves_its_bands(self):
+        from training.views import timeline_response
+        with patch('training.views.build_timeline', return_value={'time_in_zones': {'power': {'bins': {'900': 60}}}}):
+            timeline_response(self.ride, data=b'fit bytes')
+        self.ride.refresh_from_db()
+        self.assertNotIn('power_bins', self.ride.best_efforts)

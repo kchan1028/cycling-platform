@@ -94,9 +94,12 @@ def timeline_response(ride, data=None):
     except StravaStreamError as exc:
         return Response({'detail': str(exc)}, status=exc.status_code)
     power = timeline['time_in_zones']['power']
-    save_power_bins(ride, power.pop('bins'))
+    bins = power.pop('bins')
+    if data is None:
+        # Only the ride's own Strava data is kept: an uploaded FIT preview may be the wrong file.
+        save_power_bins(ride, bins)
     # The rider's usual share of time in each power zone, from their rides in the 90 days before this one.
-    power['past'] = past_zone_shares(ride)
+    power['past'] = past_zone_shares(ride, bins)
     return Response(timeline)
 
 

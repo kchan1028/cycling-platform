@@ -60,7 +60,7 @@ function PastNote({power}: {power: RideZoneSummary}) {
   return <p className="ride-zones-note">No rides in the {past.days} days before this one have saved power zones to compare. A ride’s zones are saved when it is analysed or opened.</p>;
  }
  return <>
-  <p className="ride-zones-note"><strong>{usualZoneDifference(power)}.</strong></p>
+  {usualZoneDifference(power) && <p className="ride-zones-note"><strong>{usualZoneDifference(power)}.</strong></p>}
   <p className="ride-zones-note">“Usually” is your average share of zoned time over {past.rides} {past.rides === 1 ? 'ride' : 'rides'} in the {past.days} days before this one, each zoned with the FTP of its day. The white mark on each bar shows it.</p>
  </>;
 }
