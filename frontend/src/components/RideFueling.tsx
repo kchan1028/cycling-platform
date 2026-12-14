@@ -24,7 +24,8 @@ export default function RideFueling({rideId, fueling, coachView}: {
    </div>
    <div>
     <dt>Taken</dt>
-    <dd>{saved.carbs_g === null ? 'Not logged' : `${saved.carbs_g} g, ${saved.per_hour} g an hour`}</dd>
+    <dd>{saved.carbs_g === null ? 'Not logged'
+     : saved.per_hour === null ? `${saved.carbs_g} g` : `${saved.carbs_g} g, ${saved.per_hour} g an hour`}</dd>
    </div>
    {comparison && <div><dt>Against the plan</dt><dd>{comparison}</dd></div>}
   </dl>

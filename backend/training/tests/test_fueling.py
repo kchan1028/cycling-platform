@@ -113,3 +113,19 @@ class RideFuelingTests(TestCase):
         with CaptureQueriesContext(connection) as queries:
             self.client.get('/api/activities/')
         self.assertEqual(sum('training_workout' in query['sql'] for query in queries.captured_queries), 1)
+
+    def test_a_short_unplanned_ride_takes_no_new_log_but_an_old_one_can_be_cleared(self):
+        from training.models import Activity
+        Activity.objects.filter(pk=self.ride.pk).update(duration_seconds=45 * 60, carbs_g=30)
+        self.ride.planned_workouts.update(completed_activity=None)
+        self.assertEqual(self.fueling(), {'target': None, 'carbs_g': 30, 'per_hour': 40})
+        self.assertEqual(self.log({'carbs_g': 40}).status_code, 400)
+        response = self.log({'carbs_g': None})
+        self.assertEqual((response.status_code, response.json()),
+                         (200, {'target': None, 'carbs_g': None, 'per_hour': None}))
+        self.assertIsNone(self.fueling())
+
+    def test_a_ride_without_a_duration_gives_no_hourly_rate(self):
+        from training.models import Activity
+        Activity.objects.filter(pk=self.ride.pk).update(duration_seconds=0)
+        self.assertEqual(self.log({'carbs_g': 60}).json()['per_hour'], None)

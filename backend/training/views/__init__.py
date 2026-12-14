@@ -254,9 +254,14 @@ class ActivityViewSet(ReadOnlyModelViewSet):
             return Response({'detail': 'Send carbs_g in grams, or null to clear it.'}, status=400)
         entry = RideCarbsInput(data=request.data)
         entry.is_valid(raise_exception=True)
-        ride.carbs_g = entry.validated_data['carbs_g']
+        carbs_g = entry.validated_data['carbs_g']
+        # A short ride without a planned target takes no new log; clearing an old one always works.
+        if carbs_g is not None and ride_fueling(ride, logged=carbs_g) is None:
+            return Response({'detail': 'Carbohydrate is logged on rides of an hour or more, or with a planned target.'},
+                            status=400)
+        ride.carbs_g = carbs_g
         ride.save(update_fields=['carbs_g'])
-        return Response(ride_fueling(ride))
+        return Response(ride_fueling(ride) or {'target': None, 'carbs_g': None, 'per_hour': None})
 
     @action(detail=True, methods=['post'], url_path='replies')
     def replies(self, request, pk=None):

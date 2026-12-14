@@ -32,20 +32,22 @@ def linked_workout(ride):
     return min(workouts, key=lambda workout: workout.pk, default=None)
 
 
-def ride_fueling(ride):
+def ride_fueling(ride, logged=None):
     """What the rider took on a ride beside its planned target, or None for a ride too short to fuel.
 
     {'target': {'per_hour', 'total'} or None, 'carbs_g': grams or None when not logged,
     'per_hour': grams an hour or None}. A logged 0 is a real record of taking nothing.
+    `logged` asks about a new entry instead of the saved one: is this ride one that takes a log?
     """
     from training.services.coaching.types import RIDE_SPORTS
     if ride.sport_type not in RIDE_SPORTS | {'EBikeRide'}:
         return None
+    carbs_g = ride.carbs_g if logged is None else logged
     workout = linked_workout(ride)
     target = workout and carb_target(workout.workout_type, workout.duration_minutes, workout.target_intensity)
     long_ride = (ride.duration_seconds or 0) >= SHORTEST_FUELED_MINUTES * 60
-    if not (long_ride or target or ride.carbs_g is not None):
+    if not (long_ride or target or (logged is None and carbs_g is not None)):
         return None
     hours = (ride.duration_seconds or 0) / 3600
-    per_hour = round(ride.carbs_g / hours) if ride.carbs_g is not None and hours else None
-    return {'target': target, 'carbs_g': ride.carbs_g, 'per_hour': per_hour}
+    per_hour = round(carbs_g / hours) if carbs_g is not None and hours else None
+    return {'target': target, 'carbs_g': carbs_g, 'per_hour': per_hour}
