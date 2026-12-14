@@ -43,7 +43,7 @@ from training.services import device_removal
 from training.services.ride_comparison import ride_comparison
 from training.services.ride_highlights import ride_highlights
 from training.services.ride_timeline import build_timeline
-from training.services.ride_zones import power_zone_limits
+from training.services.ride_zones import past_zone_shares, power_zone_limits, save_power_bins
 from training.services.strava import (
     StravaHistoryError,
     StravaStreamError,
@@ -88,11 +88,16 @@ def timeline_response(ride, data=None):
     """The ride's timeline from its Strava streams, or from FIT bytes when given."""
     workout = ride.planned_workouts.filter(athlete_id=ride.athlete_id, is_draft=False).order_by('pk').first()
     try:
-        return Response(build_timeline(ride, workout, data))
+        timeline = build_timeline(ride, workout, data)
     except (FitImportError, IntervalAnalysisError) as exc:
         return Response({'detail': str(exc)}, status=422)
     except StravaStreamError as exc:
         return Response({'detail': str(exc)}, status=exc.status_code)
+    power = timeline['time_in_zones']['power']
+    save_power_bins(ride, power.pop('bins'))
+    # The rider's usual share of time in each power zone, from their rides in the 90 days before this one.
+    power['past'] = past_zone_shares(ride)
+    return Response(timeline)
 
 
 def _effort_result(efforts):

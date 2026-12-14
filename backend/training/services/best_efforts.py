@@ -13,6 +13,9 @@ DENIED = {'denied': True}
 # Durability: best power once this much work (kJ) is already done in the ride, saved under 'after_kj'.
 DURABILITY_KJ = (1000, 2000, 3000)
 DURABILITY_DURATIONS = (300, 1200, 3600)
+# Time at power is saved per band of this many watts under 'power_bins', so past rides' zones can be
+# worked out later with the FTP in force on each ride's day.
+POWER_BIN_WATTS = 10
 
 
 # Set on efforts saved before durability when a new analysis can never add it
@@ -43,6 +46,8 @@ def merge_efforts(previous, new):
             merged[metric] = winners
     if 'after_kj' in new:
         merged['after_kj'] = new['after_kj']
+    if 'power_bins' in new:
+        merged['power_bins'] = new['power_bins']
     return merged
 
 
@@ -113,6 +118,7 @@ def calculate_efforts(samples, pauses=()):
     paused = pause_check(pauses)
     results = {}
     power_runs = []
+    power_pieces = []  # (seconds, watts) for every valid power interval
     for index, metric in enumerate(METRICS, start=1):
         best = {}
         times, totals = [], []
@@ -135,6 +141,8 @@ def calculate_efforts(samples, pauses=()):
             if not times:
                 times, totals = [start], [0.0]
             amount = right[index] - value if metric == 'distance' else value * (end - start)
+            if metric == 'power':
+                power_pieces.append((end - start, value))
             times.append(end)
             totals.append(totals[-1] + amount)
         finish(times, totals)
@@ -145,7 +153,18 @@ def calculate_efforts(samples, pauses=()):
             }
     if 'power' in results:
         results['after_kj'] = efforts_after_work(power_runs)
+        results['power_bins'] = power_bins(power_pieces)
     return results
+
+
+def power_bins(pieces):
+    """Seconds at each POWER_BIN_WATTS band from (seconds, watts) pieces, keyed by the band's lowest watts."""
+    bins = {}
+    for seconds, watts in pieces:
+        if watts >= 0:
+            band = int(watts // POWER_BIN_WATTS) * POWER_BIN_WATTS
+            bins[band] = bins.get(band, 0.0) + seconds
+    return {str(band): round(seconds, 1) for band, seconds in sorted(bins.items())}
 
 
 def efforts_after_work(power_runs):

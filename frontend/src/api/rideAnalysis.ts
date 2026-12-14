@@ -32,7 +32,10 @@ export interface RideZoneSummary {
  outside_seconds: number;
  basis: string | null;
  bpm_seconds?: Record<string, number>;
+ // Power only: the rider's usual share of time per zone over their rides in the `days` before this one.
+ past?: PastZoneShares | null;
 }
+export interface PastZoneShares {days: number; rides: number; zones: {zone: string; pct: number}[]}
 
 export interface RideTimelineData {
  route?: RideRoutePoint[][];
