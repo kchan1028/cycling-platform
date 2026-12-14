@@ -70,7 +70,7 @@ class RideHighlightTests(TestCase):
         # 500 W beats the 450 W since the gap, though not the 520 W before it, so it is a best since the gap.
         self.assertEqual((power['kind'], power['scope'], power['previous_value']), ('best', 'all_time', 450))
         self.assertEqual((power['unanalysed_rides'], power['partial']), (1, True))
-        # Every metric is proven from the same ride: all rides from it on were analysed.
+        # Every metric is proven from the first ride compared: all rides from it on were analysed.
         self.assertEqual(power['since'], (START - timedelta(days=300)).isoformat())
         self.assertEqual(highlights()[('cadence', 5)]['since'], power['since'])
 

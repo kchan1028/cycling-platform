@@ -1,7 +1,7 @@
 """Compare measured power and cadence with the rider's history before a ride."""
 from datetime import timedelta
 
-from django.db.models import Count, Max, Min, Q
+from django.db.models import Count, Max, Q
 
 from .best_efforts import DURATIONS, _number, recorded_effort
 from .trends import cycling_rides
@@ -41,10 +41,10 @@ def ride_highlights(ride, recordings=None):
     gap = earlier.filter(source='strava', strava_id__isnull=False, best_efforts__isnull=True,
                          power_bests__isnull=True).aggregate(count=Count('id'), latest=Max('started_at'))
     gap_end = gap['latest']
-    covered_from = earlier.filter(started_at__gt=gap_end).aggregate(first=Min('started_at'))['first'] if gap_end else None
     recent_whole = gap_end is None or gap_end < cutoff  # the 90 days hold no unanalysed ride
 
     all_time, recent = {}, {}
+    covered_from = None  # the first compared ride, from the same rows as the comparison
     rows = earlier.filter(Q(best_efforts__isnull=False) | Q(power_bests__isnull=False))
     if gap_end:
         rows = rows.filter(started_at__gt=gap_end)
@@ -55,6 +55,7 @@ def ride_highlights(ride, recordings=None):
             if not effort or effort['value'] <= 0:
                 continue
             value = effort['value']
+            covered_from = started if covered_from is None else min(started, covered_from)
             all_time[key] = max(value, all_time.get(key, 0))
             if recent_whole and started >= cutoff:
                 recent[key] = max(value, recent.get(key, 0))
@@ -62,7 +63,7 @@ def ride_highlights(ride, recordings=None):
     def history(scope):
         details = {'unanalysed_rides': gap['count']}
         if scope == 'all_time' and gap_end:
-            # The longest proven period starts at the first ride after the gap.
+            # Every ride after the gap was analysed, so the best holds from the first one compared.
             details.update(partial=True, since=covered_from.isoformat())
         return details
 
