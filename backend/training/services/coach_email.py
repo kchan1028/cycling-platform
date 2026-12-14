@@ -18,7 +18,7 @@ from django.db import transaction
 from django.db.models import Count
 from django.template import Context, Engine
 
-from training.models import Athlete, CoachAthlete, Event, RideFeedback, Workout
+from training.models import Athlete, CoachAthlete, CoachNote, Event, RideFeedback, Workout
 from training.services.challenges import athlete_zone
 from training.services.check_in_flags import check_in_flags, illness
 from training.services.coaching.adjustments import is_hard
@@ -104,6 +104,20 @@ def unchecked_days(athlete, checked_at, now):
     return [first + timedelta(days=n) for n in range((today - first).days)]
 
 
+def _coach_messages(athlete, coach, days):
+    if not days:
+        return []
+    start, end = _day_bounds(athlete, days)
+    rows = CoachNote.objects.filter(link__athlete=athlete, link__coach=coach, link__status='active', from_coach=False,
+                                   created_at__gte=start, created_at__lt=end)
+    thread = rows.values('link_id').annotate(count=Count('pk')).order_by('link_id').first()
+    if thread is None:
+        return []
+    count = thread['count']
+    text = 'New message from this athlete.' if count == 1 else f'{count} new messages from this athlete.'
+    return [(text, f"/messages?thread={thread['link_id']}")]
+
+
 def athlete_items(athlete, coach, now):
     """What this athlete's coach should look at: [(line, path)]."""
     calendar = f'/coaching/{athlete.id}'
@@ -118,6 +132,7 @@ def athlete_items(athlete, coach, now):
         items += [(line, calendar) for line in _missed_key_sessions(athlete, coach, day)]
     items += [(line, calendar) for line in _race_results(athlete, days)]
     items += _ride_replies(athlete, coach, days)
+    items += _coach_messages(athlete, coach, days)
     return items
 
 
@@ -144,6 +159,8 @@ def body(sections):
 
 
 def _link_label(path):
+    if path.startswith('/messages'):
+        return 'Open messages'
     if '/rides/' in path:
         return 'Open ride conversation'
     if path == '/coaching':

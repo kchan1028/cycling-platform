@@ -3,6 +3,10 @@
 // @covers frontend/src/api/coach.ts
 // @covers frontend/src/components/week/TrainingBlockReview.tsx
 // @covers frontend/src/api/trainingWeek.ts
+// @covers frontend/src/pages/Messages.tsx
+// @covers frontend/src/pages/messages.css
+// @covers frontend/src/components/MessageNotificationSettings.tsx
+// @covers frontend/src/api/messaging.ts
 import {expect, test, type Page} from '@playwright/test';
 import {spawn, type ChildProcess} from 'node:child_process';
 import net from 'node:net';
@@ -282,4 +286,162 @@ test('a coach reviews the athlete’s completed weeks and every link stays on th
  await expect(session.getByRole('link', {name: /Ride ·/})).toHaveAttribute('href', '/coaching/11/rides/18');
  await expect(panel.getByRole('listitem').filter({hasText: 'Cafe spin'}).getByRole('link', {name: 'Open ride'}))
   .toHaveAttribute('href', '/coaching/11/rides/19');
+});
+
+test('coach messages stay in their conversation and an announcement requires team confirmation on mobile @smoke', async ({page}) => {
+ await install(page, EMPTY);
+ await page.setViewportSize({width: 360, height: 800});
+ const calls: {path: string; body: {body: string; client_id: string}}[] = [];
+ const inbox = {
+  threads: [
+   {id: 71, name: 'Ann', athlete_id: 11, viewer_is_coach: true},
+   {id: 72, name: 'Cameron', athlete_id: 12, viewer_is_coach: true},
+  ],
+  can_announce: true, message_daily_email: false, push_public_key: '',
+ };
+ const posts = new Map<string, {id: number; sender: string; body: string; created_at: string; mine: boolean}[]>();
+ await page.route('http://localhost:8000/api/messages/**', async route => {
+  const request = route.request();
+  const path = new URL(request.url()).pathname;
+  if (path === '/api/messages/') return route.fulfill({json: inbox});
+  if (path === '/api/messages/email/') {
+   expect(request.postDataJSON()).toEqual({enabled: true});
+   inbox.message_daily_email = true;
+   return route.fulfill({json: {message_daily_email: true}});
+  }
+  const messages = posts.get(path) ?? [];
+  if (request.method() === 'POST') {
+   const body = request.postDataJSON();
+   calls.push({path, body});
+   const sent = {id: calls.length, sender: 'Coach Kim', body: body.body, created_at: '2026-12-11T20:10:00Z', mine: true};
+   posts.set(path, [...messages, sent]);
+   return route.fulfill({status: 201, json: sent});
+  }
+  return route.fulfill({json: {items: messages, before: null}});
+ });
+
+ await page.goto(baseURL + '/messages');
+ const list = page.getByRole('navigation', {name: 'Coaching messages'});
+ await list.getByRole('link', {name: 'Ann', exact: true}).click();
+ await page.getByLabel('Message', {exact: true}).fill('Keep tomorrow easy.');
+ await page.getByRole('button', {name: 'Send message'}).click();
+ await expect(page.getByText('Keep tomorrow easy.', {exact: true})).toBeVisible();
+ await expect.poll(() => calls[0]?.path).toBe('/api/messages/threads/71/');
+ expect(calls[0].body.client_id).toMatch(/^[a-f0-9-]{36}$/);
+ await list.getByRole('link', {name: 'Cameron'}).click();
+ await expect(page.getByText('No messages yet.')).toBeVisible();
+ await expect(page.getByText('Keep tomorrow easy.', {exact: true})).toHaveCount(0);
+
+ await list.getByRole('link', {name: 'Team announcements'}).click();
+ await page.getByLabel('Team announcement', {exact: true}).fill('Meet at the park Saturday.');
+ await page.getByRole('button', {name: 'Review announcement'}).click();
+ expect(calls).toHaveLength(1);
+ await expect(page.getByText('Send this announcement to all your active athletes?')).toBeVisible();
+ await page.getByRole('button', {name: 'Send to team'}).click();
+ await expect(page.getByText('Meet at the park Saturday.', {exact: true})).toBeVisible();
+ expect(calls[1].path).toBe('/api/messages/announcements/');
+
+ await page.locator('summary').getByText('Notifications', {exact: true}).click();
+ const email = page.getByRole('checkbox', {name: 'Daily email for updates from my coaches'});
+ await email.click();
+ await expect(email).toBeChecked();
+ await expect(page.getByText('Email preference saved.')).toBeVisible();
+ expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(360);
+});
+
+test('an athlete reads older coach messages, retries a failed reply with the same key, and cannot post announcements', async ({page}) => {
+ await install(page, EMPTY);
+ await page.route('http://localhost:8000/api/auth/session/', route => route.fulfill({json: {
+  user: {email: 'ann@example.com', username: 'ann', email_verified: true}, csrf_token: 'test',
+ }}));
+ await page.route('http://localhost:8000/api/dashboard/**', route => route.fulfill({json: {
+  ...dashboard, athlete: {...dashboard.athlete, id: 11, name: 'Ann', role: 'athlete'},
+ }}));
+ const sends: {body: string; client_id: string}[] = [];
+ const coachPost = (id: number, body: string) => ({id, sender: 'Coach Kim', body, created_at: '2026-12-10T18:00:00Z', mine: false});
+ await page.route('http://localhost:8000/api/messages/**', async route => {
+  const request = route.request();
+  const url = new URL(request.url());
+  if (url.pathname === '/api/messages/') return route.fulfill({json: {
+   threads: [{id: 81, name: 'Coach Kim', athlete_id: 3, viewer_is_coach: false}],
+   can_announce: false, message_daily_email: false, push_public_key: '',
+  }});
+  if (url.pathname === '/api/messages/announcements/') return route.fulfill({json: {items: [coachPost(5, 'Club ride moved to 8am.')], before: null}});
+  expect(url.pathname).toBe('/api/messages/threads/81/');
+  if (request.method() === 'POST') {
+   sends.push(request.postDataJSON());
+   if (sends.length === 1) return route.fulfill({status: 503, json: {detail: 'Messages are briefly unavailable.'}});
+   return route.fulfill({status: 201, json: {id: 30, sender: 'Ann', body: sends[1].body, created_at: '2026-12-11T20:05:00Z', mine: true}});
+  }
+  if (url.searchParams.get('before') === '20') return route.fulfill({json: {items: [coachPost(10, 'Welcome to the team.')], before: null}});
+  return route.fulfill({json: {items: [coachPost(20, 'How did the intervals feel?')], before: 20}});
+ });
+
+ await page.goto(baseURL + '/messages');
+ await expect(page.getByRole('heading', {name: 'Coach Kim', level: 2})).toBeVisible();
+ const thread = page.getByRole('list', {name: 'Messages'});
+ await expect(thread.getByText('How did the intervals feel?')).toBeVisible();
+ await page.getByRole('button', {name: 'Load older messages'}).click();
+ await expect(thread.getByRole('listitem')).toHaveText([/Welcome to the team\./, /How did the intervals feel\?/]);
+ await expect(page.getByRole('button', {name: 'Load older messages'})).toHaveCount(0);
+
+ const composer = page.getByLabel('Message', {exact: true});
+ await composer.fill('Legs felt good.');
+ await page.getByRole('button', {name: 'Send message'}).click();
+ await expect(page.getByRole('alert').filter({hasText: 'Messages are briefly unavailable.'})).toBeVisible();
+ await expect(composer).toHaveValue('Legs felt good.');
+ await page.getByRole('button', {name: 'Send message'}).click();
+ await expect(thread.getByRole('listitem').last()).toContainText('You');
+ await expect(thread.getByRole('listitem').last()).toContainText('Legs felt good.');
+ expect(sends).toHaveLength(2);
+ expect(sends[0].client_id).toMatch(/^[a-f0-9-]{36}$/);
+ expect(sends[1].client_id).toBe(sends[0].client_id);
+ await expect(composer).toHaveValue('');
+
+ await page.getByRole('navigation', {name: 'Coaching messages'}).getByRole('link', {name: 'Team announcements'}).click();
+ await expect(page.getByRole('list', {name: 'Team announcements'}).getByText('Club ride moved to 8am.')).toBeVisible();
+ await expect(page.getByLabel('Team announcement', {exact: true})).toHaveCount(0);
+ await expect(page.getByRole('button', {name: 'Review announcement'})).toHaveCount(0);
+
+ await page.goto(baseURL + '/messages?thread=99');
+ await expect(page.getByText('This conversation is no longer available.')).toBeVisible();
+ await page.getByRole('button', {name: 'Back to inbox'}).click();
+ await expect(page.getByRole('heading', {name: 'Coach Kim', level: 2})).toBeVisible();
+});
+
+test('declining the browser notification prompt explains how to allow alerts and saves no push subscription', async ({page}) => {
+ await install(page, EMPTY);
+ await page.addInitScript(() => {
+  const state = window as unknown as {registered: string[]};
+  state.registered = [];
+  Object.defineProperty(Notification, 'requestPermission', {configurable: true, value: async () => 'denied'});
+  navigator.serviceWorker.register = async (url: string | URL) => {
+   state.registered.push(String(url));
+   throw new Error('register should not run');
+  };
+ });
+ const pushCalls: string[] = [];
+ await page.route('http://localhost:8000/api/messages/**', async route => {
+  const path = new URL(route.request().url()).pathname;
+  if (path === '/api/messages/') return route.fulfill({json: {
+   threads: [{id: 81, name: 'Coach Kim', athlete_id: 3, viewer_is_coach: false}],
+   can_announce: false, message_daily_email: false,
+   push_public_key: 'BEl62iUYgUivxIkv69yViEuiBIa-Ib9-SkvMeAtA3LFgDzkrxZJjSgSnfckjBJuBkr3qBUYIHBQFLXYp5Nksh8U',
+  }});
+  if (path === '/api/messages/push/') {
+   pushCalls.push(route.request().method());
+   return route.fulfill({status: 204});
+  }
+  return route.fulfill({json: {items: [], before: null}});
+ });
+
+ await page.goto(baseURL + '/messages');
+ await page.locator('summary').getByText('Notifications', {exact: true}).click();
+ const toggle = page.getByRole('button', {name: 'Turn on browser notifications'});
+ await toggle.click();
+ await expect(page.getByRole('alert').filter({hasText: 'Allow notifications in your browser to turn on alerts.'})).toBeVisible();
+ await expect(toggle).toBeEnabled();
+ await expect(page.getByRole('status').filter({hasText: 'Browser notifications'})).toHaveCount(0);
+ expect(await page.evaluate(() => (window as unknown as {registered: string[]}).registered)).toEqual([]);
+ expect(pushCalls).toEqual([]);
 });

@@ -87,6 +87,8 @@ class Athlete(models.Model):
     coach_daily_email=models.BooleanField(default=True)
     coach_email_checked_at=models.DateTimeField(null=True,blank=True)
     coach_email_sent_at=models.DateTimeField(null=True,blank=True)
+    message_daily_email=models.BooleanField(default=False)
+    message_email_checked_at=models.DateTimeField(null=True,blank=True)
 
     def save(self, *args, **kwargs):
         """Records each confirmed FTP or weight change with the moment it took effect
@@ -658,3 +660,6 @@ class EventParticipant(models.Model):
 
     class Meta:
         constraints = [models.UniqueConstraint(fields=['event', 'athlete'], name='unique_event_participant')]
+
+
+from .messaging import CoachNote, MessagePushDelivery, MessagePushSubscription, TeamAnnouncement  # noqa: E402

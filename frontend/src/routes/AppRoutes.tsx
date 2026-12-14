@@ -15,6 +15,7 @@ import TrainingProgress from '../sections/TrainingProgress';
 import PerformanceTrends from '../pages/PerformanceTrends';
 import TrainingAnalysis from '../pages/TrainingAnalysis';
 import MonthlyRecap from '../pages/MonthlyRecap';
+import Messages from '../pages/Messages';
 import Lab from '../pages/Lab';
 import CalendarPage from '../pages/Calendar';
 import Coach from '../pages/Coach';
@@ -143,6 +144,7 @@ export default function AppRoutes({
    } />
 
    <Route path="/activities/:rideId" element={<RideAnalysis />} />
+   <Route path="/messages" element={<Messages />} />
 
    <Route path="/calendar" element={
     <CalendarPage

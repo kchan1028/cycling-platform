@@ -1,0 +1,58 @@
+.messages-page {
+ width: min(100%, 960px);
+ margin: 0 auto;
+ min-width: 0;
+}
+
+.messages-heading {
+ display: flex;
+ flex-wrap: wrap;
+ justify-content: space-between;
+ align-items: baseline;
+ gap: 12px;
+ margin-bottom: 18px;
+}
+
+.messages-heading h1 { margin: 0; }
+.message-notifications summary { cursor: pointer; }
+.message-notification-options { display: grid; gap: 10px; padding-top: 12px; }
+.message-notification-options p { margin: 0; }
+.message-email-option { display: flex; align-items: center; gap: 8px; }
+
+.messages-layout {
+ display: grid;
+ grid-template-columns: minmax(148px, 230px) minmax(0, 1fr);
+ gap: 14px;
+}
+
+.message-destinations,
+.message-conversation {
+ border: 1px solid #2a3649;
+ border-radius: 12px;
+ padding: 14px;
+ background: #121823;
+ min-width: 0;
+}
+
+.message-destinations { display: grid; align-content: start; gap: 5px; }
+.message-destinations a { color: #c7cedb; padding: 10px; border-radius: 8px; overflow-wrap: anywhere; }
+.message-destinations a[aria-current] { color: #f5f7fb; background: #26344a; font-weight: 650; }
+.message-conversation h2 { margin: 0 0 12px; overflow-wrap: anywhere; }
+
+.message-scroll { max-height: min(52vh, 560px); overflow: auto; }
+.message-list { padding: 0; margin: 6px 0; display: grid; gap: 8px; list-style: none; }
+.message-list li { max-width: 90%; justify-self: start; padding: 10px 12px; background: #202837; border-radius: 10px; overflow-wrap: anywhere; }
+.message-list li.mine { justify-self: end; background: #263d33; }
+.message-list p { white-space: pre-wrap; margin: 4px 0 0; }
+.message-meta { display: flex; flex-wrap: wrap; gap: 4px 12px; font-size: 13px; }
+.message-meta time { color: #abb8ca; }
+.message-composer { display: grid; gap: 8px; margin-top: 14px; }
+.message-composer textarea { width: 100%; resize: vertical; }
+.message-composer p { margin: 0; }
+.message-actions { display: flex; flex-wrap: wrap; justify-content: end; gap: 8px; }
+
+@media (max-width: 620px) {
+ .messages-layout { grid-template-columns: minmax(0, 1fr); }
+ .message-destinations { max-height: 155px; overflow-y: auto; }
+ .message-list li { max-width: 95%; }
+}

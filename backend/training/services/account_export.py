@@ -6,7 +6,8 @@ from django.db.models import DateTimeField, Q
 from django.http import HttpResponse
 from django.utils import timezone
 
-from training.models import ChallengeRegistration, RaceCourse, RecordedInterval, RideFeedback
+from training.models import ChallengeRegistration, CoachNote, RaceCourse, RecordedInterval, RideFeedback
+from training.services.messaging import announcements_for, links_for
 
 # Connection credentials are never part of an account archive.
 PROFILE_SECRETS = {
@@ -60,6 +61,8 @@ def download_account_data(athlete):
         'challenge_registrations': [{**_row(join), 'challenge_details': _row(join.challenge)}
                                     for join in ChallengeRegistration.objects.filter(athlete=athlete).select_related('challenge')],
         'challenges_created': _rows(athlete.created_challenges.all()),
+        'coach_messages': _rows(CoachNote.objects.filter(link__in=links_for(athlete))),
+        'team_announcements': list(announcements_for(athlete).values('id', 'coach_id', 'body', 'created_at')),
         'ride_feedback_received': [
             {'ride': note.activity_id, 'coach': note.coach.name, 'body': note.body, 'from_rider': note.from_rider,
              'created_at': note.created_at, 'updated_at': note.updated_at}

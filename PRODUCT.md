@@ -234,7 +234,7 @@ Import a coach's workout files (ZWO, ERG, MRC and FIT workouts) into templates r
 
 ### Coaches and athletes can message outside a ride
 
-One conversation per athlete for messages that aren't about a ride, and announcements from a coach to their team, delivered by web push and in the daily coach email. TrainingPeaks and Intervals.icu both have this.
+Messages gives each accepted coach-athlete pair a private conversation. A coach can announce updates to the active roster. Browser alerts and daily emails link to Messages and keep the conversation text inside the app.
 
 ### Riders can export their data and use it with their own tools
 
