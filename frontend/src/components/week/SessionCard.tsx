@@ -3,7 +3,7 @@ import React, {useEffect, useState} from 'react';
 import {Link} from 'react-router-dom';
 import BikeComputerPanel from '../BikeComputerPanel';
 import WorkoutStepChart from '../workout/WorkoutStepChart';
-import {adjustSession, getSessionSwaps, type SessionAction, type SessionSwap} from '../../api/trainingWeek';
+import {adjustSession, applySessionSwap, getSessionSwaps, type SessionAction, type SessionSwap} from '../../api/trainingWeek';
 import {editOptions, formatMinutes, REPLACE_OPTIONS, sessionLine, shortDate} from './weekFormat';
 import SessionHistory from '../SessionHistory';
 
@@ -109,22 +109,25 @@ function Swaps({session, onChange}: {session: PlanSession; onChange: (r: Trainin
  const apply = async (swap: SessionSwap) => {
   setBusy(true); setError('');
   try {
-   onChange(await adjustSession(session.id, swap.action, swap.value));
+   onChange(await applySessionSwap(session.id, swap));
    setVersion(v => v + 1);
   }
-  catch (err) { setError(err.message); }
+  catch (err) {
+   // A swap that no longer fits: say so and show the ones that do now.
+   setError(err.message);
+   setVersion(v => v + 1);
+  }
   finally { setBusy(false); }
  };
- if (error) return <p role="alert" className="wk-warn">{error}</p>;
- if (!swaps) return <p className="wk-hint">Loading swaps…</p>;
+ if (!swaps) return error ? <p role="alert" className="wk-warn">{error}</p> : <p className="wk-hint">Loading swaps…</p>;
  if (!swaps.length) return <p className="wk-hint">No swap keeps this session’s purpose this week.</p>;
- return <ul className="wk-swaps">
+ return <>{error && <p role="alert" className="wk-warn">{error}</p>}<ul className="wk-swaps">
   {swaps.map(swap => <li key={swap.kind}>
    <strong>{SWAP_LABEL[swap.kind]}</strong>: {swap.detail} ({formatMinutes(swap.minutes)}).
    {' '}Week’s planned load {swap.week_load_before} → {swap.week_load_after}.
    {' '}<button type="button" disabled={busy} onClick={() => apply(swap)}>Swap</button>
   </li>)}
- </ul>;
+ </ul></>;
 }
 
 export default function SessionCard({session, days, onChange}: {session: PlanSession; days: {date: string; weekday: string}[]; onChange: (r: TrainingWeekResponse) => void}) {

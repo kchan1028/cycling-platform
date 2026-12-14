@@ -77,6 +77,43 @@ class SessionSwapTests(WeekApiTests):
         hard.refresh_from_db()
         self.assertEqual(hard.scheduled_date.isoformat(), again['value'])
 
+    def free_monday_session(self):
+        """The week's first hard session on Monday, every other ride a rest day."""
+        self.generate()
+        hard = min((w for w in Workout.objects.filter(training_week__isnull=False) if (w.plan or {}).get('hard')),
+                   key=lambda w: w.scheduled_date)
+        Workout.objects.filter(athlete=self.athlete).exclude(pk=hard.pk).update(workout_type='Rest', plan=None)
+        Workout.objects.filter(pk=hard.pk).update(scheduled_date=WEEK)
+        hard.refresh_from_db()
+        return hard
+
+    def apply_swap(self, workout, swap):
+        with self.at(0):
+            return self.client.post(f'/api/training-week/sessions/{workout.id}/swaps/',
+                                    {'kind': swap['kind'], 'value': swap['value']}, content_type='application/json')
+
+    def test_a_swap_that_no_longer_fits_is_refused(self):
+        hard = self.free_monday_session()
+        moved = next(s for s in self.swaps(hard).json()['swaps'] if s['kind'] == 'moved')
+        Workout.objects.create(athlete=self.athlete, scheduled_date=date.fromisoformat(moved['value']), name='Club ride',
+                               workout_type='Endurance', duration_minutes=60, target_intensity=0.6)   # added meanwhile
+        response = self.apply_swap(hard, moved)
+        self.assertEqual(response.status_code, 409)
+        self.assertNotIn(moved['value'], [s['value'] for s in response.json()['swaps'] if s['kind'] == 'moved'])
+        hard.refresh_from_db()
+        self.assertEqual(hard.scheduled_date, WEEK)
+        shorter = next(s for s in self.swaps(hard).json()['swaps'] if s['kind'] == 'shorter')
+        self.assertEqual(self.apply_swap(hard, shorter).status_code, 200)
+
+    def test_a_move_keeps_clear_of_a_hard_session_next_week(self):
+        hard = self.free_monday_session()
+        Workout.objects.filter(pk=hard.pk).update(scheduled_date=d(5))      # Saturday: the only free later day is Sunday
+        hard.refresh_from_db()
+        self.assertEqual(next(s for s in self.swaps(hard).json()['swaps'] if s['kind'] == 'moved')['value'], d(6).isoformat())
+        Workout.objects.create(athlete=self.athlete, scheduled_date=d(7), name='Next week intervals', workout_type='Threshold',
+                               duration_minutes=60, target_intensity=0.9)
+        self.assertNotIn('moved', {s['kind'] for s in self.swaps(hard).json()['swaps']})
+
     def test_nothing_to_swap_for_a_ridden_or_past_session_or_someone_elses(self):
         self.generate()
         hard = self.generated(True)

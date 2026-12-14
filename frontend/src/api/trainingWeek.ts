@@ -36,6 +36,11 @@ export function getSessionSwaps(id: number): Promise<SessionSwap[]> {
  });
 }
 
+// Applies a swap as previewed; the server works the swaps out again and refuses (409) one that no longer fits.
+export function applySessionSwap(id: number, swap: SessionSwap): Promise<TrainingWeekResponse> {
+ return apiFetch(`${API_BASE}/training-week/sessions/${id}/swaps/`, json({kind: swap.kind, value: swap.value})).then(r => r.json());
+}
+
 // Applies the chosen suggested changes; the server recomputes them first and
 // skips any that no longer apply.
 export function applySuggestions(start: string, keys: string[]): Promise<TrainingWeekResponse & {applied: string[]; skipped: string[]}> {

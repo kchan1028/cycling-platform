@@ -372,17 +372,30 @@ def adjust_training_session(request, workout_id):
     return _response(athlete, start)
 
 
-@api_view(['GET'])
+@api_view(['GET', 'POST'])
 def session_swaps(request, workout_id):
-    """Shorter, easier and moved versions of an upcoming generated session, each with the week's
-    planned load before and after. Applying one is an ordinary adjust (the action and value given)."""
-    from training.services.coaching.swaps import swap_options
+    """GET: shorter, easier and moved versions of an upcoming generated session, each with the week's
+    planned load before and after. POST {kind, value}: applies that swap if it still stands as shown,
+    worked out again now; otherwise 409, so a stale preview is never applied."""
+    from training.services.coaching.swaps import chosen_swap, swap_options
     athlete = current_athlete(request)
     workout = (Workout.objects.select_related('training_week', 'athlete')
                .filter(id=workout_id, athlete=athlete, training_week__isnull=False, is_draft=False).first())
     if not workout:
         return Response({'detail': 'Session not found.'}, status=404)
-    return Response({'swaps': swap_options(workout, timezone.localdate())})
+    today = timezone.localdate()
+    if request.method == 'GET':
+        return Response({'swaps': swap_options(workout, today)})
+    data = request.data if isinstance(request.data, dict) else {}
+    swap = chosen_swap(workout, today, data.get('kind'), data.get('value'))
+    if not swap:
+        return Response({'detail': 'That swap no longer fits this week. Here are the ones that do now.',
+                         'swaps': swap_options(workout, today)}, status=409)
+    try:
+        adjust(workout, swap['action'], swap['value'])
+    except AdjustError as exc:
+        return Response({'detail': str(exc)}, status=400)
+    return _response(athlete, workout.training_week.week_start)
 
 
 @api_view(['POST'])

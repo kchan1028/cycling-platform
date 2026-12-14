@@ -14,9 +14,11 @@ SHORTER_SHARE = 0.75   # a shorter easy ride keeps three quarters of its time
 MIN_MINUTES = 20       # adjust() accepts no ride shorter than this
 
 
-def _week(workout):
+def _week(workout, margin=0):
+    """The rider's workouts in the session's week, plus `margin` days either side."""
     start = workout.training_week.week_start
-    return list(workout.athlete.workouts.filter(is_draft=False, scheduled_date__range=(start, start + timedelta(days=6))))
+    return list(workout.athlete.workouts.filter(is_draft=False, scheduled_date__range=(
+        start - timedelta(days=margin), start + timedelta(days=6 + margin))))
 
 
 def swap_options(workout, today):
@@ -60,7 +62,8 @@ def swap_options(workout, today):
     # Only when it changes the targets: a session ridden by feel (no power or heart-rate targets) is the same.
     if session_type != 'ftp_test' and intensity > -3 and lib.build(session_type, easier, ctx)[0] != current_structure:
         options.append(option('easier', 'intensity', -1, easier, 'The same session at the lower end of its zone'))
-    day = _move_day(workout, week, today)
+    # The day either side of the week too: a hard session on the next Monday rules out this Sunday.
+    day = _move_day(workout, _week(workout, margin=1), today)
     if day:
         moved = option('moved', 'move', day.isoformat(), params, f'Moved to {day:%A}, the same session')
         moved['week_load_after'] = moved['week_load_before']   # the same session: the week's load is unchanged
@@ -73,7 +76,7 @@ def _move_day(workout, week, today):
     rider has that weekday, and for a hard session not an easy day nor beside another hard one."""
     prefs = workout.athlete.plan_preferences
     hard = (workout.plan or {}).get('session_type') in lib.HARD_TYPES
-    rides = [w for w in week if w.pk != workout.pk and w.workout_type not in ('Rest', 'Strength')]
+    rides = [w for w in week if w.pk != workout.pk and w.workout_type not in ('Rest', 'Strength')]   # week: with a day either side
     ridden_days = {w.scheduled_date for w in rides}
     # Generated sessions say whether they're hard; the rider's own workouts count by their intensity.
     hard_days = {w.scheduled_date for w in rides if (w.plan or {}).get('hard')
@@ -91,3 +94,10 @@ def _move_day(workout, week, today):
             continue
         return day
     return None
+
+
+def chosen_swap(workout, today, kind, value):
+    """The swap of that kind and value as it stands now, or None when it no longer applies (the session or
+    its week changed since the rider saw it, say a ride was put on the day a move would use)."""
+    return next((swap for swap in swap_options(workout, today)
+                 if swap['kind'] == kind and str(swap['value']) == str(value)), None)
