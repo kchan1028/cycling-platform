@@ -166,3 +166,11 @@ class CarbsBurnedTests(TestCase):
         Athlete.objects.filter(pk=self.athlete.pk).update(performance_data_confirmed=False)
         burned = self.burned()
         self.assertEqual((burned['intensity'], burned['weight_kg'], burned['grams']), (None, None, 330))
+
+    def test_a_very_easy_ride_uses_the_low_share_not_the_no_ftp_one(self):
+        from training.models import Activity
+        # 1 W for 1,000 hours: 3,600 kJ of work, about 3,661 kcal. Intensity rounds to 0.0 but is still known,
+        # so 45% comes from carbohydrate (about 412 g), not the 60% used without an FTP (about 549 g).
+        Activity.objects.filter(pk=self.ride.pk).update(avg_power=1, duration_seconds=1000 * 3600)
+        burned = self.burned()
+        self.assertEqual((burned['intensity'], burned['grams']), (0.0, 410))

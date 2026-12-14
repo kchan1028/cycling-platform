@@ -58,8 +58,9 @@ def carbs_burned(ride):
     kcal = work_kj / GROSS_EFFICIENCY / KJ_PER_KCAL
     athlete = ride.athlete
     ftp, _ = ride_ftp(athlete, ride.started_at)
-    intensity = round((ride.normalized_power or power) / ftp, 2) if ftp else None
-    grams = kcal * (carb_share(intensity) if intensity else UNKNOWN_INTENSITY_SHARE) / KCAL_PER_GRAM_CARB
+    ratio = (ride.normalized_power or power) / ftp if ftp else None
+    grams = kcal * (carb_share(ratio) if ratio is not None else UNKNOWN_INTENSITY_SHARE) / KCAL_PER_GRAM_CARB
+    intensity = round(ratio, 2) if ratio is not None else None
     weight = athlete.setting_on('weight_kg', ride.started_at)[0] if athlete.performance_data_confirmed else None
     return {'grams': round(grams / 5) * 5, 'per_hour': round(grams / (seconds / 3600)), 'intensity': intensity,
             'weight_kg': weight, 'g_per_kg': round(grams / weight, 1) if weight else None}
