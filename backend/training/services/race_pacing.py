@@ -62,7 +62,7 @@ def _join(a, b):
 
 def sections(profile):
     """[(start_m, end_m, grade, mean_elevation_m), ...]: runs of the profile in one gradient band,
-    each at least MIN_SECTION_M long (a short run joins its neighbour)."""
+    at least MIN_SECTION_M long where a short run has a neighbour of similar gradient to join."""
     runs = []
     for (d0, e0), (d1, e1) in zip(profile, profile[1:]):
         if d1 <= d0:
@@ -73,13 +73,18 @@ def sections(profile):
             runs[-1] = _join(runs[-1], piece)
         else:
             runs.append(piece)
+    # A short run joins its neighbour only when their gradients are alike (the same or the next band):
+    # rolling 400 m climbs and descents stay apart rather than averaging out to a flat road.
+    def alike(a, b):
+        return abs(_band(a['grade']) - _band(b['grade'])) <= 1
+
     merged = []
     for run in runs:
-        if merged and run['end'] - run['start'] < MIN_SECTION_M:
+        if merged and run['end'] - run['start'] < MIN_SECTION_M and alike(merged[-1], run):
             merged[-1] = _join(merged[-1], run)
         else:
             merged.append(run)
-    if len(merged) > 1 and merged[0]['end'] - merged[0]['start'] < MIN_SECTION_M:
+    if len(merged) > 1 and merged[0]['end'] - merged[0]['start'] < MIN_SECTION_M and alike(merged[0], merged[1]):
         merged[:2] = [_join(merged[0], merged[1])]
     return [(run['start'], run['end'], run['grade'], run['elevation_sum'] / run['samples']) for run in merged]
 
@@ -101,7 +106,8 @@ def simulate(parts, base, cp, w_prime, mass_kg, cda, crr):
     differential model: spent above CP, recovered below it in proportion to what's missing)."""
     balance, lowest, plan, time, work = w_prime, w_prime, [], 0.0, 0.0
     for start, end, grade, elevation in parts:
-        power = base * share_for_grade(grade)
+        # The whole watts the plan prescribes, so its W′ balance is what riding those targets gives.
+        power = round(base * share_for_grade(grade))
         speed = speed_for_power(power, grade, mass_kg, cda, crr, air_density(elevation))
         seconds = (end - start) / speed
         if power > cp:

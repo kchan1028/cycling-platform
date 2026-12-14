@@ -63,6 +63,16 @@ class PlanTests(TestCase):
         sections(profile((400_000, 0.0)))    # 8,000 samples in one steady band
         self.assertLess(time.monotonic() - start, 2)
 
+    def test_rolling_climbs_and_descents_stay_apart(self):
+        rolling = profile(*[(400, 0.08), (400, -0.08)] * 25)
+        grades = {round(grade * 100) for _, _, grade, _ in sections(rolling)}
+        self.assertEqual(grades, {8, -8})
+
+    def test_the_reserve_holds_at_the_whole_watt_targets_returned(self):
+        plan = pace_course(profile((5_000, 0.08), (10_000, -0.07)), CP, W_PRIME, 75, 9, 0.32, 0.005)
+        self.assertTrue(all(isinstance(section['target_w'], int) for section in plan['sections']))
+        self.assertGreaterEqual(plan['lowest_w_prime_kj'], plan['reserve_kj'])
+
     def test_a_lower_drag_area_is_faster(self):
         upright = pace_course(self.course, CP, W_PRIME, 75, 9, 0.36, 0.005)
         tucked = pace_course(self.course, CP, W_PRIME, 75, 9, 0.26, 0.005)
