@@ -622,7 +622,7 @@ test('says when neither period has sensor samples, and keeps averages hidden unt
  await expect(sensors.getByRole('heading', {name: 'Heart rate', exact: true})).toBeVisible();
  await expect(sensors.getByText('No heart rate data in either period.')).toBeVisible();
  await expect(sensors.locator('.sensor-chart')).toHaveCount(0);
- await expect(sensors.getByText('Each ride with a recorded average counts once. Power can include estimates from the source. Time in zones requires sensor samples.')).toBeVisible();
+ await expect(sensors.getByText('Each ride with a recorded average counts once. More easy rides can lower average power or heart rate. Use Efficiency Factor to compare similar sessions. Power can include estimates.')).toBeVisible();
 
  await sensors.getByRole('button', {name: 'Power', exact: true}).click();
  await expect(sensors.getByText('No power data in either period.')).toBeVisible();
