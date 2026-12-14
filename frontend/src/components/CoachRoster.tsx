@@ -1,5 +1,6 @@
 import React, {useEffect, useState} from 'react';
 import {Link} from 'react-router-dom';
+import {SuggestionEfforts} from './week/FtpSuggestion';
 import {ChevronLeft, ChevronRight} from 'lucide-react';
 import {decideFtpProposal, getCoachRoster, type RosterAthlete} from '../api/coach';
 import {formatMinutes, shiftWeek, shortDate, weekRange} from './week/weekFormat';
@@ -120,8 +121,11 @@ function FtpProposal({athleteId, proposal, onDone}: {
   <div style={{padding:'8px 10px', margin:'8px 0', background:'#14202e', border:'1px solid #24415e', borderRadius:'10px', fontSize:'13px', color:'#c7cedb'}}>
    <p style={{margin:'0 0 6px'}}>{proposal.source === 'test' && proposal.date
      ? <>FTP test on {shortDate(proposal.date)} ({proposal.ride}): best 20 minutes {proposal.twenty_minute} W, so FTP about </>
+     : proposal.source === 'suggestion' ? <>The athlete's critical power from their last 90 days of best efforts puts FTP at about </>
      : proposal.watts === null ? <>The athlete asks to go back to their Strava or profile FTP</> : <>The athlete entered a new FTP of </>}
     {proposal.watts !== null && <strong>{proposal.watts} W</strong>}{proposal.current_ftp ? ` (now ${proposal.current_ftp} W)` : ''}.</p>
+   {proposal.source === 'suggestion' && proposal.efforts?.length
+    ? <SuggestionEfforts efforts={proposal.efforts} rideLink={rideId => `/coaching/${athleteId}/rides/${rideId}`}/> : null}
    <div style={{display:'flex', gap:'8px', flexWrap:'wrap'}}>
     <button type="button" disabled={busy} onClick={() => decide(true)}>{proposal.watts === null ? 'Approve' : `Approve ${proposal.watts} W`}</button>
     <button type="button" className="outline" disabled={busy} onClick={() => decide(false)}>Decline</button>

@@ -5,6 +5,7 @@ import {ChevronLeft, ChevronRight, Download, RefreshCw} from 'lucide-react';
 import {applySuggestions, generateTrainingWeek, getTrainingWeek} from '../api/trainingWeek';
 import {downloadWorkoutsFitZip} from '../api/deviceExport';
 import FtpFromTest from '../components/week/FtpFromTest';
+import FtpSuggestion from '../components/week/FtpSuggestion';
 import PlanInputs from '../components/week/PlanInputs';
 import SeasonPlan from '../components/week/SeasonPlan';
 import SessionCard from '../components/week/SessionCard';
@@ -320,6 +321,8 @@ export default function WeeklyPlan() {
      <p>The plan is built from your recent rides. Connect Strava from Activities, or choose Generate this week and tell us how you ride now.</p>
     </section>
    )}
+   {/* Keyed by the week too, so "Keep my FTP" and a save message don't carry over to another week. */}
+   <FtpSuggestion key={data.week_start} data={data} disabled={busy || asking || loading} onBusy={setBusy} onSaved={applyWeek}/>
    {week && (
     <>
      {/* One change at a time: no FTP save while the week is being rebuilt (or its form is open), and the

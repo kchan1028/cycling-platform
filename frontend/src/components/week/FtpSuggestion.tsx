@@ -1,0 +1,64 @@
+import type {FtpEffort, TrainingWeekResponse} from '../../types/types';
+import React, {useState} from 'react';
+import {Link} from 'react-router-dom';
+import {acceptFtpSuggestion} from '../../api/trainingWeek';
+import {shortDate} from './weekFormat';
+
+const duration = (seconds: number) => seconds % 60 ? `${seconds} s` : `${seconds / 60} min`;
+const where = (indoor: boolean | null) => indoor === null ? '' : indoor ? ', indoors' : ', outdoors';
+
+// The best efforts a critical-power fit used, each linked to its ride. Shared with the coach's roster,
+// so the coach approving a suggested FTP sees the same rides the rider did.
+export function SuggestionEfforts({efforts, rideLink}: {efforts: FtpEffort[]; rideLink: (rideId: number) => string}) {
+ return <ul style={{margin:'6px 0', paddingLeft:'18px'}}>
+  {efforts.map(effort => <li key={effort.seconds}>
+   {duration(effort.seconds)} at <strong>{effort.watts} W</strong>: <Link to={rideLink(effort.ride_id)}>{effort.ride}</Link>,
+   {' '}{shortDate(effort.date)}{where(effort.indoor)}
+  </li>)}
+ </ul>;
+}
+
+// When the rider's critical power, fitted to their best efforts in the last 90 days, has moved away
+// from the FTP the plan uses, offers it with the efforts behind it. Nothing changes unless the rider
+// takes it; a coached rider's goes to their coach to approve. Saving doesn't rebuild the week.
+export default function FtpSuggestion({data, disabled, onBusy, onSaved}: {
+ data: TrainingWeekResponse; disabled: boolean; onBusy: (busy: boolean) => void; onSaved: (result: TrainingWeekResponse) => void;
+}) {
+ const suggestion = data.ftp_suggestion;
+ const [busy, setBusy] = useState(false);
+ const [error, setError] = useState('');
+ const [kept, setKept] = useState(false);
+ // Said after the save, since the suggestion itself is gone from the reply.
+ const [done, setDone] = useState('');
+ if (done) return <p className="wk-box" role="status" style={{marginTop: 16}}>{done}</p>;
+ if (!suggestion || kept) return null;
+ const coached = !!data.has_coach;
+ const use = async () => {
+  setBusy(true); onBusy(true); setError('');
+  try {
+   const result = await acceptFtpSuggestion(data.week_start, suggestion.watts);
+   // With a generated week, the FTP test card already says a proposal is waiting for the coach.
+   if (!coached) setDone(`Saved ${suggestion.watts} W as your FTP. Rebuild the week to update its targets.`);
+   else if (!data.week) setDone(`Sent ${suggestion.watts} W to your coach. It becomes your FTP once they approve it.`);
+   onSaved(result);
+  }
+  catch (err) { setError(err instanceof Error ? err.message : 'Could not save the FTP.'); }
+  finally { setBusy(false); onBusy(false); }
+ };
+ const direction = suggestion.current_ftp === null ? '' : suggestion.watts > suggestion.current_ftp ? 'up' : 'down';
+ return (
+  <section className="wk-box" style={{marginTop: 16}} aria-labelledby="ftp-suggestion-title">
+   <h2 id="ftp-suggestion-title">{direction ? `Your FTP looks ${direction === 'up' ? 'higher' : 'lower'}` : 'An FTP from your rides'}</h2>
+   <p>Your best efforts in the last 90 days point to an FTP of about <strong>{suggestion.watts} W</strong>
+    {suggestion.current_ftp !== null && <> (your plan uses {suggestion.current_ftp} W)</>}. It is the critical power
+    fitted to these efforts:</p>
+   <SuggestionEfforts efforts={suggestion.efforts} rideLink={id => `/activities/${id}`}/>
+   {error && <p role="alert" className="wk-warn">{error}</p>}
+   <div style={{display:'flex', gap:'8px', flexWrap:'wrap'}}>
+    <button type="button" disabled={busy || disabled} onClick={use}>
+     {busy ? (coached ? 'Sending…' : 'Saving…') : coached ? `Send ${suggestion.watts} W to my coach` : `Use ${suggestion.watts} W as my FTP`}</button>
+    <button type="button" className="outline" disabled={busy} onClick={() => setKept(true)}>Keep my FTP</button>
+   </div>
+  </section>
+ );
+}
