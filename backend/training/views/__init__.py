@@ -247,6 +247,12 @@ class ActivityViewSet(ReadOnlyModelViewSet):
         # Efforts saved before durability existed are analysed again, but kept until a
         # new analysis succeeds, so a ride Strava no longer serves keeps its records.
         previous = ride.best_efforts
+        if (previous or {}).get('sensor_refresh_pending'):
+            response = timeline_response(ride)
+            if response.status_code != 200:
+                return response
+            ride.refresh_from_db(fields=['best_efforts'])
+            return Response(_effort_result(ride.best_efforts))
         if previous is not None and not lacks_durability(previous):
             return Response(_effort_result(previous))
 

@@ -41,7 +41,8 @@ def ride_highlights(ride, recordings=None, live_only=()):
     # Strava refused (reconnecting can share them). A ride Strava deleted is gone for good.
     # A best is then proven only over the rides after the latest gap, and compared with them alone.
     gaps = [started for started, source, strava_id, efforts, _ in earlier
-            if source == 'strava' and strava_id and (efforts is None or efforts == DENIED)]
+            if source == 'strava' and strava_id
+            and (efforts is None or efforts == DENIED or (efforts or {}).get('sensor_refresh_pending'))]
     gap_end = max(gaps, default=None)
     recent_whole = gap_end is None or gap_end < cutoff  # the 90 days hold no gap
 

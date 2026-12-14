@@ -8,6 +8,8 @@ from django.utils import timezone
 
 from training.models import Activity, Athlete
 from training.services.best_efforts import recorded_effort
+from training.services.effort_backfill import analyse_ride, unanalysed_rides
+from training.services.strava import StravaStreamError
 from training.tests.test_interval_analysis import START, recording
 
 
@@ -102,3 +104,31 @@ class SensorCorrectionsTests(TestCase):
         self.assertEqual(after.status_code, 200, after.content)
         self.assertNotIn('cadence', after.json()['series'])
         self.assertEqual(self.load()['series']['cadence'][3]['average'], 86)
+
+
+    @patch('training.services.interval_analysis.get_activity_streams')
+    def test_strava_backfill_retries_pending_corrections_without_reviving_the_spike(self, streams):
+        self.ride.source = 'strava'
+        self.ride.strava_id = 18
+        self.ride.power_bests = {'1s': 900}
+        self.ride.save()
+        streams.return_value = {'time': {'data': [0, 3, 6, 10]}, 'watts': {'data': [100, 900, 200, 220]}}
+        before = self.client.post(self.url + 'timeline/', {'source': 'strava'}).json()
+        self.assertEqual(self.exclude(before).status_code, 200)
+        self.ride.refresh_from_db()
+        self.assertTrue(unanalysed_rides(self.athlete).filter(pk=self.ride.pk).exists())
+        with patch('training.services.interval_analysis.get_activity_streams',
+                   side_effect=StravaStreamError('Unavailable', 422, unavailable=True)):
+            self.assertEqual(analyse_ride(self.ride), 'unavailable')
+        self.assertTrue(unanalysed_rides(self.athlete).filter(pk=self.ride.pk).exists())
+        self.assertEqual(analyse_ride(self.ride), 'analysed')
+        self.ride.refresh_from_db()
+        self.assertFalse(unanalysed_rides(self.athlete).filter(pk=self.ride.pk).exists())
+        self.assertFalse(self.client.get(self.corrections).json()[0]['needs_refresh'])
+        self.assertEqual(recorded_effort(self.ride.best_efforts, self.ride.power_bests, 'power', 1)['value'], 200)
+        exclusion = self.client.get(self.corrections).json()[0]['exclusions'][0]['id']
+        self.assertEqual(self.client.delete(self.corrections + exclusion + '/').status_code, 200)
+        self.assertEqual(self.client.post(self.url + 'best-efforts/').status_code, 200)
+        self.ride.refresh_from_db()
+        self.assertFalse(unanalysed_rides(self.athlete).filter(pk=self.ride.pk).exists())
+        self.assertEqual(recorded_effort(self.ride.best_efforts, self.ride.power_bests, 'power', 1)['value'], 900)

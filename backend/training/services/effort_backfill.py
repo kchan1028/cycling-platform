@@ -5,6 +5,7 @@ the rides in a comparison. Rides never opened keep no efforts, so a ride's highl
 only prove a best since the latest of them. This works through them, newest first.
 """
 from django.db import transaction
+from django.db.models import Q
 
 from training.models import Athlete
 
@@ -23,8 +24,8 @@ def unanalysed_rides(athlete):
     """Strava cycling rides without their own analysis, newest first. Rides with only the
     legacy power bests are included: they hold no cadence or durability."""
     return cycling_rides(athlete, 'all').filter(
-        source='strava', strava_id__isnull=False, best_efforts__isnull=True,
-    ).order_by('-started_at', '-id')
+        source='strava', strava_id__isnull=False,
+    ).filter(Q(best_efforts__isnull=True) | Q(best_efforts__sensor_refresh_pending=True)).order_by('-started_at', '-id')
 
 
 # Set on an analysed ride once its zone records were refreshed from its streams, so a ride without
@@ -109,6 +110,24 @@ def analyse_ride(ride):
     later run retries it) or 'skipped' (analysed elsewhere meanwhile, or Strava reconnected).
     Raises BackfillStopped when Strava rate-limits or the connection can't be used.
     """
+    if (ride.best_efforts or {}).get('sensor_refresh_pending'):
+        from .correction_refresh import refresh_corrected_strava
+        from .interval_analysis import IntervalAnalysisError
+        consent_at = ride.athlete.health_data_consent_at
+        if consent_at is None or not Athlete.objects.filter(pk=ride.athlete_id, health_data_consent_at=consent_at).exists():
+            raise BackfillStopped('Training data consent is required to save best efforts.')
+        try:
+            return 'analysed' if refresh_corrected_strava(ride) else 'skipped'
+        except IntervalAnalysisError:
+            return 'failed'
+        except StravaStreamError as exc:
+            if exc.unavailable:
+                return 'unavailable'
+            if exc.denied:
+                return 'denied'
+            if exc.status_code == 502:
+                return 'failed'
+            raise BackfillStopped(str(exc)) from exc
     consent_at, grant, efforts, outcome = _fetch_efforts(ride)
     if efforts is None:
         return outcome

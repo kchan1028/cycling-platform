@@ -111,4 +111,5 @@ def invalidate_efforts(ride, key, sensor):
     ride.best_efforts = {name: value for name, value in cached.items()
                          if name not in (*CACHE_KEYS[sensor], 'denied', 'unavailable')}
     sensors = set(ride.best_efforts.get('corrected_sensors', []))
-    ride.best_efforts.update(corrected_sensors=sorted(sensors | {sensor}), zones_refreshed=True, after_kj_unavailable=True)
+    ride.best_efforts.update(corrected_sensors=sorted(sensors | {sensor}), sensor_refresh_pending=True,
+                             zones_refreshed=True, after_kj_unavailable=True)

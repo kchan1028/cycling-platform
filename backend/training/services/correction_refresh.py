@@ -7,7 +7,7 @@ from training.models import Activity, Athlete
 
 from .best_efforts import MAX_SAMPLE_GAP, pause_check
 from .recorded_intervals import summarize_samples
-from .ride_zones import heart_rate_record_current
+from .ride_zones import heart_rate_record_current, w_prime_record
 from .sensor_corrections import canonical_recording, correction_revision, recording_key
 
 
@@ -25,7 +25,8 @@ def save_corrected_analysis(ride, analysis, zone_records):
         sensors = sorted({entry['sensor'] for entry in state['exclusions']})
         if sensors:
             efforts['corrected_sensors'] = sensors
-        zones = {name: record for name, record in zone_records.items() if record}
+        zones = {name: record for name, record in zone_records.items()
+                 if record and (not name.endswith('_zones') or sum(record['seconds']))}
         if 'heart_rate_zones' in zones and not heart_rate_record_current(athlete, ride.started_at, zones['heart_rate_zones']):
             zones.pop('heart_rate_zones')
         locked.best_efforts = {**efforts, **zones,
@@ -48,3 +49,19 @@ def save_corrected_analysis(ride, analysis, zone_records):
     state['analysed_revision'] = revision
     locked.save(update_fields=['sensor_corrections', 'best_efforts'])
     return True
+
+
+def refresh_corrected_strava(ride):
+    """Let the existing effort queue refresh a corrected Strava recording."""
+    from .ride_timeline import build_timeline
+
+    workout = ride.planned_workouts.filter(athlete_id=ride.athlete_id, is_draft=False).order_by('pk').first()
+    timeline = build_timeline(ride, workout)
+    zones = timeline['time_in_zones']
+    records = {
+        'power_zones': zones['power'].get('record'),
+        'heart_rate_zones': (zones.get('heart_rate') or {}).get('record'),
+        'w_prime_low': w_prime_record(timeline.get('w_prime_balance')),
+    }
+    analysis = timeline.get('_correction_analysis')
+    return bool(analysis and save_corrected_analysis(ride, analysis, records))
