@@ -192,7 +192,8 @@ Once every ride is analysed, the same command fetches analysed rides from the la
 90 days once more for their power and heart-rate zone records, which the ride
 page compares with. It does this only for rides analysed before those records
 existed, keeps their saved efforts, and fetches each ride once. A run with
-`--before` skips this step.
+`--before` refreshes only rides from before that day. A ride Strava refuses is tried
+again after the rider reconnects Strava.
 
 ### Migrating existing SQLite data (optional)
 `backend/db.sqlite3` currently holds only demo/dev data. Don't load it into

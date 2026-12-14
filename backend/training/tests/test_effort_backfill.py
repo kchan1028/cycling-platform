@@ -257,3 +257,15 @@ class ZoneRefreshTests(TestCase):
         self.assertEqual(refresh_zone_records(other), 'skipped')
         other.refresh_from_db()
         self.assertNotIn(ZONES_REFRESHED, other.best_efforts)
+
+    def test_a_refused_refresh_is_tried_again_after_reconnecting_and_before_limits_it(self, streams, sleep):
+        from training.services.effort_backfill import ZONES_DENIED, rides_lacking_zone_records
+        ride = self.ride(3, 10, {'power': {}})
+        older = self.ride(20, 11, {'power': {}})
+        streams.side_effect = StravaStreamError('no access', 422, denied=True)
+        run(before=(NOW - timedelta(days=10)).date())       # only rides before that day
+        ride.refresh_from_db()
+        older.refresh_from_db()
+        self.assertNotIn(ZONES_DENIED, ride.best_efforts)
+        self.assertTrue(older.best_efforts[ZONES_DENIED])
+        self.assertEqual([r.pk for r in rides_lacking_zone_records(self.athlete, timezone.now())], [ride.pk])

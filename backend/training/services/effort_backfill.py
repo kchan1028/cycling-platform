@@ -30,21 +30,27 @@ def unanalysed_rides(athlete):
 # Set on an analysed ride once its zone records were refreshed from its streams, so a ride without
 # power or heart rate isn't fetched again on every run.
 ZONES_REFRESHED = 'zones_refreshed'
+# Set instead when Strava refused the refresh; reconnecting Strava clears it, so the ride is queued again.
+ZONES_DENIED = 'zones_refresh_denied'
 # Analysed rides this recent are refreshed for the zone comparisons on the ride page.
 REFRESH_DAYS = 90
 ZONE_KEYS = ('power_zones', 'heart_rate_zones')
 
 
-def rides_lacking_zone_records(athlete, now):
+def rides_lacking_zone_records(athlete, now, before=None):
     """Analysed Strava rides from the last REFRESH_DAYS without both zone records, newest first,
-    that haven't been refreshed yet. A provider marker (unavailable, denied) is left alone."""
+    that haven't been refreshed (or refused) yet, and only those started before `before` when given.
+    A provider marker (unavailable, denied) is left alone."""
     from datetime import timedelta
     rows = cycling_rides(athlete, 'all').filter(
         source='strava', strava_id__isnull=False, best_efforts__isnull=False,
         started_at__gte=now - timedelta(days=REFRESH_DAYS), started_at__lte=now,
     ).order_by('-started_at', '-id')
+    if before is not None:
+        rows = rows.filter(started_at__lt=before)
     return [ride for ride in rows if isinstance(ride.best_efforts, dict)
-            and ride.best_efforts not in (UNAVAILABLE, DENIED) and not ride.best_efforts.get(ZONES_REFRESHED)
+            and ride.best_efforts not in (UNAVAILABLE, DENIED)
+            and not ride.best_efforts.get(ZONES_REFRESHED) and not ride.best_efforts.get(ZONES_DENIED)
             and not all(key in ride.best_efforts for key in ZONE_KEYS)]
 
 
@@ -118,7 +124,8 @@ def refresh_zone_records(ride):
     """Fetch an analysed ride's streams again and add its power and heart-rate zone records, leaving
     its saved efforts as they are. Returns 'refreshed', 'no_data' (nothing zoned), 'unavailable',
     'denied', 'failed' or 'skipped' (its analysis changed meanwhile); raises BackfillStopped like
-    analyse_ride. Every outcome except 'failed' and 'skipped' marks the ride so it isn't fetched again."""
+    analyse_ride. Every outcome except 'failed' and 'skipped' marks the ride so it isn't fetched again;
+    a denial's marker is cleared when the rider reconnects Strava."""
     consent_at, grant, efforts, outcome = _fetch_efforts(ride)
     if efforts is None:
         return outcome
@@ -132,7 +139,9 @@ def refresh_zone_records(ride):
         if current != ride.best_efforts:
             # Saved again while Strava answered (say, the ride page's own analysis): that is newer.
             return 'skipped'
-        match.update(best_efforts={**current, **zones, ZONES_REFRESHED: True})
+        # A refusal is kept apart from a refresh: reconnecting clears it, so the ride is tried again.
+        marker = ZONES_DENIED if efforts == DENIED else ZONES_REFRESHED
+        match.update(best_efforts={**current, **zones, marker: True})
     if outcome in ('unavailable', 'denied'):
         return outcome
     return 'refreshed' if zones else 'no_data'

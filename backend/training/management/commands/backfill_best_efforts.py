@@ -64,7 +64,8 @@ class Command(BaseCommand):
             queue = queue.filter(started_at__lt=datetime.combine(before, day_start(), dt_timezone.utc))
         waiting = queue.count()
         # Then analysed recent rides without zone records, so the ride page can compare zones with them.
-        refresh = [] if before else rides_lacking_zone_records(athlete, timezone.now())
+        cutoff = datetime.combine(before, day_start(), dt_timezone.utc) if before else None
+        refresh = rides_lacking_zone_records(athlete, timezone.now(), cutoff)
         self.stdout.write(f'{waiting} rides to analyse and {len(refresh)} recent rides to refresh zones for; '
                           f'this run does up to {min(limit, waiting + len(refresh))}.')
         work = [(ride, analyse_ride) for ride in queue[:limit]]
