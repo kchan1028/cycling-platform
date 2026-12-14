@@ -32,6 +32,7 @@ import NormalizedPower from './pages/guides/NormalizedPower';
 import CriticalPower from './pages/guides/CriticalPower';
 import WarmUp from './pages/guides/WarmUp';
 import Durability from './pages/guides/Durability';
+import AerobicDecoupling from './pages/guides/AerobicDecoupling';
 import TrainingLoad from './pages/guides/TrainingLoad';
 import Cadence from './pages/guides/Cadence';
 import ClimbPacing from './pages/guides/ClimbPacing';
@@ -84,6 +85,7 @@ export const PUBLIC_COMPONENTS: Record<string, React.ComponentType> = {
  '/guides/critical-power-w-prime/': CriticalPower,
  '/guides/cycling-warm-up/': WarmUp,
  '/guides/cycling-durability/': Durability,
+ '/guides/aerobic-decoupling/': AerobicDecoupling,
  '/guides/training-load-fitness-fatigue/': TrainingLoad,
  '/guides/cycling-cadence/': Cadence,
  '/guides/pacing-a-climb/': ClimbPacing,

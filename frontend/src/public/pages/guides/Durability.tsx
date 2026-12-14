@@ -150,6 +150,10 @@ export default function Durability() {
     says what’s available.
    </p>
    <p>
+    The heart rate side of the same question is <Link to="/guides/aerobic-decoupling/">aerobic decoupling</Link>: how much harder your
+    heart works to hold a steady power as a long ride goes on.
+   </p>
+   <p>
     Hard efforts after hours of riding are demanding. Eat and drink as you would in an event, and check with a doctor first if you have a
     heart condition or other health concern.
    </p>
