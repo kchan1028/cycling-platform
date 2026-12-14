@@ -39,7 +39,7 @@ from training.services.fit_import import ConsentRequired, FitImportError, import
 from training.services.gamification import training_progress
 from training.services.interval_analysis import IntervalAnalysisError, compare_fit, compare_strava
 from training.services.challenges import athlete_zone
-from training.services.performance import power_profile
+from training.services.performance import period_comparison, power_profile
 from training.services.trends import cycling_rides
 from training.services import device_removal
 from training.services.ride_comparison import ride_comparison
@@ -765,6 +765,7 @@ def performance_metrics(request):
         },
         'hr_vs_power': hr_vs_power,
         'cadence': {'avg_rpm': mean_cadence, 'rides': len(avg_cadence_vals)},
+        'period_comparison': period_comparison(athlete, now, today_date, pmc['form']),
     })
 
 WEBHOOK_SYNC_COOLDOWN_SECONDS=60

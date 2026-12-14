@@ -206,8 +206,9 @@ test('shows saved efforts on Performance and Lab instead of estimated watts @smo
  await expect(efficiency.getByText('1.43', {exact: true})).toBeVisible();
  await expect(efficiency.getByText('214.5 W @ 150 bpm')).toBeVisible();
  const cadence = page.locator('section').filter({has: page.getByRole('heading', {name: 'You averaged 88.4 RPM'})});
- await expect(cadence.getByText('Avg cadence, 6 rides')).toBeVisible();
+ await expect(cadence.getByText('Avg cadence, all 6 rides')).toBeVisible();
  await expect(cadence.getByText('88.4 RPM', {exact: true})).toBeVisible();
+ await expect(page.getByText(/Last \d+ days:/)).toHaveCount(0);
  await expect(page.getByRole('heading', {name: '85% of your 5m best after 2,000 kJ'})).toBeVisible();
  const durability = page.locator('section').filter({has: page.getByRole('heading', {name: '85% of your 5m best after 2,000 kJ'})}).getByRole('table');
  await expect(durability.getByRole('row', {name: /1,000 kJ/}).getByRole('cell')).toHaveText(['341 W92%', '281 W92%']);
@@ -266,6 +267,88 @@ test('shows saved efforts on Performance and Lab instead of estimated watts @smo
  await expect(labCard(page, 'Body composition').getByRole('heading')).toHaveText('Your threshold power is 3.89 W/kg');
  await expect(labCard(page, 'Body composition')).toContainText('3.89 W/kg');
  await expect(labCard(page, 'Body composition')).toContainText('280 W FTP at 72 kg, from your profile.');
+});
+
+const compared = {
+ ...filledPerformance,
+ period_comparison: {
+  days: 28,
+  efficiency: {current: {value: 1.59, rides: 3}, previous: {value: 1.43, rides: 2}},
+  cadence: {current: {value: 86, rides: 3}, previous: {value: 88.5, rides: 2}},
+  form: {current: 3.2, previous: -12},
+ },
+};
+
+test('compares efficiency, cadence and form with the previous 28 days @smoke', async ({page}) => {
+ await stubApi(page, compared);
+ await page.goto(baseURL + '/performance');
+
+ const efficiency = page.locator('section').filter({has: page.getByRole('heading', {name: 'Your efficiency factor is 1.59, up 0.16 on the previous 28 days'})});
+ await expect(efficiency.getByText('Efficiency Factor (EF = NP / HR), 4 rides')).toBeVisible();
+ await expect(efficiency.getByText('1.43', {exact: true})).toBeVisible();
+ await expect(efficiency.getByText('214.5 W @ 150 bpm')).toBeVisible();
+ await expect(efficiency.getByText('Last 28 days: 1.59 (3 rides). The 28 days before: 1.43 (2 rides).')).toBeVisible();
+
+ const cadence = page.locator('section').filter({has: page.getByRole('heading', {name: 'You averaged 86 RPM, down 2.5 on the previous 28 days'})});
+ await expect(cadence.getByText('Avg cadence, all 6 rides')).toBeVisible();
+ await expect(cadence.getByText('88.4 RPM', {exact: true})).toBeVisible();
+ await expect(cadence.getByText('Last 28 days: 86 RPM (3 rides). The 28 days before: 88.5 RPM (2 rides).')).toBeVisible();
+
+ const load = page.locator('section').filter({hasText: 'PMC Metrics'});
+ await expect(load.getByRole('heading')).toHaveText('Estimated fatigue is above fitness');
+ await expect(load.getByText('Form is up 15.2 on 28 days ago: -12 then, +3.2 today.')).toBeVisible();
+ await expect(load.getByText('+4', {exact: true})).toBeVisible();
+
+ await page.goto(baseURL + '/lab');
+ await expect(labCard(page, 'Power/HR relationship').getByRole('heading')).toHaveText('Your efficiency factor is 1.59, up 0.16 on the previous 28 days');
+ await expect(labCard(page, 'Power/HR relationship').getByText('Efficiency Factor (EF), 4 rides:')).toBeVisible();
+ await expect(labCard(page, 'Power/HR relationship').getByText('1.43', {exact: true})).toBeVisible();
+ await expect(labCard(page, 'Recovery/readiness').getByRole('heading')).toHaveText('Estimated form is +4');
+ await expect(page.getByText('Form is up 15.2 on 28 days ago')).toHaveCount(0);
+});
+
+test('names a one-sided or level period and keeps the all-time heading when the recent average is missing', async ({page}) => {
+ await stubApi(page, {
+  ...filledPerformance,
+  period_comparison: {
+   days: 28,
+   efficiency: {current: {value: 1.5, rides: 1}, previous: {value: null, rides: 0}},
+   cadence: {current: {value: null, rides: 0}, previous: {value: 90, rides: 1}},
+   form: {current: -2.5, previous: 2},
+  },
+ });
+ await page.goto(baseURL + '/performance');
+
+ const efficiency = page.locator('section').filter({has: page.getByRole('heading', {name: 'Your efficiency factor is 1.5 over the last 28 days'})});
+ await expect(efficiency.getByText('Last 28 days: 1.5 (1 ride). The 28 days before: no rides with the data.')).toBeVisible();
+ await expect(efficiency.getByText('1.43', {exact: true})).toBeVisible();
+
+ const cadence = page.locator('section').filter({has: page.getByRole('heading', {name: 'You averaged 88.4 RPM'})});
+ await expect(cadence.getByText('Avg cadence, all 6 rides')).toBeVisible();
+ await expect(cadence.getByText('Last 28 days: no rides with the data. The 28 days before: 90 RPM (1 ride).')).toBeVisible();
+
+ const load = page.locator('section').filter({hasText: 'PMC Metrics'});
+ await expect(load.getByText('Form is down 4.5 on 28 days ago: +2 then, -2.5 today.')).toBeVisible();
+
+ await page.goto(baseURL + '/lab');
+ await expect(labCard(page, 'Power/HR relationship').getByRole('heading')).toHaveText('Your efficiency factor is 1.5 over the last 28 days');
+ await expect(page.getByText('Last 28 days:')).toHaveCount(0);
+
+ await stubApi(page, {
+  ...filledPerformance,
+  period_comparison: {
+   days: 28,
+   efficiency: {current: {value: 1.4, rides: 4}, previous: {value: 1.4, rides: 2}},
+   cadence: {current: {value: 86, rides: 2}, previous: {value: 86, rides: 2}},
+   form: {current: 0, previous: 0},
+  },
+ });
+ await page.goto(baseURL + '/performance');
+ await expect(page.getByRole('heading', {name: 'Your efficiency factor is 1.4, level with the previous 28 days'})).toBeVisible();
+ await expect(page.getByRole('heading', {name: 'You averaged 86 RPM, level with the previous 28 days'})).toBeVisible();
+ await expect(page.getByText('Last 28 days: 1.4 (4 rides). The 28 days before: 1.4 (2 rides).')).toBeVisible();
+ await expect(page.getByText('Last 28 days: 86 RPM (2 rides). The 28 days before: 86 RPM (2 rides).')).toBeVisible();
+ await expect(page.getByText('Form is level with 28 days ago: 0 then, 0 today.')).toBeVisible();
 });
 
 test('names the missing ride data instead of filling in numbers @smoke', async ({page}) => {
