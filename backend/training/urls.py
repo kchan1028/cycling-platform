@@ -21,7 +21,7 @@ from training.views import (
 )
 from training.views.garmin import garmin_callback, garmin_connect, garmin_disconnect, garmin_status, send_workout_to_garmin
 from training.views.wahoo import send_workout_to_wahoo, wahoo_callback, wahoo_connect, wahoo_disconnect, wahoo_status, wahoo_sync
-from training.views.device_export import export_training_plan_fit, export_workouts_fit, workout_device
+from training.views.device_export import export_training_plan_fit, export_workouts_fit, workout_device, workout_history
 from training.views.public_tools import public_fit_workout
 from training.views.challenges import challenges, leaderboard, registration
 from training.views.season_analysis import training_analysis
@@ -100,6 +100,7 @@ urlpatterns=[
     path('workouts/export-fit/',export_workouts_fit),
     path('public/fit-workout/',public_fit_workout),
     path('workouts/<int:workout_id>/device/',workout_device),
+    path('workouts/<int:workout_id>/history/',workout_history),
     path('workouts/<int:workout_id>/garmin/',send_workout_to_garmin),
     path('workouts/<int:workout_id>/wahoo/',send_workout_to_wahoo),
     path('training-plans/<int:group_id>/export-fit/',export_training_plan_fit),

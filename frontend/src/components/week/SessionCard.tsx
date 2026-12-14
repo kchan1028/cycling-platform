@@ -5,6 +5,7 @@ import BikeComputerPanel from '../BikeComputerPanel';
 import WorkoutStepChart from '../workout/WorkoutStepChart';
 import {adjustSession, type SessionAction} from '../../api/trainingWeek';
 import {editOptions, formatMinutes, REPLACE_OPTIONS, sessionLine, shortDate} from './weekFormat';
+import SessionHistory from '../SessionHistory';
 
 type Panel = 'view' | 'why' | 'edit' | 'export' | null;
 
@@ -129,6 +130,7 @@ export default function SessionCard({session, days, onChange}: {session: PlanSes
     <div className="wk-panel">
      {strength ? <Exercises session={session}/> : session.structure && <WorkoutStepChart structure={session.structure}/>}
      <Guidance session={session}/>
+     <SessionHistory workoutId={session.id}/>
     </div>
    )}
    {panel === 'why' && (
