@@ -35,7 +35,7 @@ export interface RideZoneSummary {
  // Power only: the rider's usual share of time per zone over their rides in the `days` before this one.
  past?: PastZoneShares | null;
 }
-// this_ride_pct classifies this ride's time the same way as the past rides (10 W bands), for a like-for-like comparison.
+// this_ride_pct is this ride's share from its saved zone seconds, worked out like the past rides' shares.
 export interface PastZoneShares {days: number; rides: number; zones: {zone: string; pct: number; this_ride_pct: number | null}[]}
 
 export interface RideTimelineData {

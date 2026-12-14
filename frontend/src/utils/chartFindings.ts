@@ -23,7 +23,7 @@ export function powerCurveFinding(seconds: number, latest?: BestEffort, previous
 export function usualZoneDifference(power: RideZoneSummary): string | null {
  const past = power.past;
  if (!past?.rides || !power.recorded_seconds || !power.zones.length) return null;
- // Both shares come from the same 10 W bands, so a zone boundary inside a band treats both rides alike.
+ // Both shares come from saved zone seconds with each ride day's FTP, so both sides are classified alike.
  const differences = past.zones.filter(entry => entry.this_ride_pct !== null)
   .map(entry => ({zone: entry.zone, share: entry.this_ride_pct as number, usual: entry.pct}));
  if (!differences.length) return null;

@@ -43,7 +43,7 @@ from training.services import device_removal
 from training.services.ride_comparison import ride_comparison
 from training.services.ride_highlights import ride_highlights
 from training.services.ride_timeline import build_timeline
-from training.services.ride_zones import past_zone_shares, power_zone_limits, save_power_bins
+from training.services.ride_zones import past_zone_shares, power_zone_limits, ride_ftp, save_power_zones
 from training.services.strava import (
     StravaHistoryError,
     StravaStreamError,
@@ -94,12 +94,12 @@ def timeline_response(ride, data=None):
     except StravaStreamError as exc:
         return Response({'detail': str(exc)}, status=exc.status_code)
     power = timeline['time_in_zones']['power']
-    bins = power.pop('bins')
+    record = power.pop('record')
     if data is None:
         # Only the ride's own Strava data is kept: an uploaded FIT preview may be the wrong file.
-        save_power_bins(ride, bins)
+        save_power_zones(ride, record)
     # The rider's usual share of time in each power zone, from their rides in the 90 days before this one.
-    power['past'] = past_zone_shares(ride, bins)
+    power['past'] = past_zone_shares(ride, record)
     return Response(timeline)
 
 
@@ -179,7 +179,7 @@ class ActivityViewSet(ReadOnlyModelViewSet):
         grant = ride.athlete.strava_refresh_token
         try:
             streams = get_activity_streams(ride.athlete, ride.strava_id, keys='time,watts,cadence,distance,moving')
-            efforts = strava_efforts(streams)
+            efforts = strava_efforts(streams, zone_ftp=ride_ftp(ride.athlete, ride.started_at)[0])
         except StravaStreamError as exc:
             if previous is not None and exc.denied:
                 # Kept, and left out of the queue until the rider reconnects Strava.

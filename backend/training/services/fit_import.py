@@ -140,7 +140,8 @@ def import_activity(athlete, data, filename, force=False):
         # Records a device keeps writing while the timer is stopped are not riding.
         pauses = pause_intervals([((timestamp - started_at).total_seconds(), stopped)
                                   for timestamp, stopped in timer_events])
-        efforts = calculate_efforts(samples, pauses)
+        from training.services.ride_zones import ride_ftp
+        efforts = calculate_efforts(samples, pauses, zone_ftp=ride_ftp(athlete, started_at)[0])
 
     # The athlete row lock serializes concurrent uploads, so the same file sent
     # twice at once can't pass the duplicate check in both requests.

@@ -4,7 +4,7 @@ from collections import defaultdict
 from itertools import pairwise
 from math import floor
 
-from .best_efforts import MAX_SAMPLE_GAP, POWER_BIN_WATTS, _number, pause_check, power_bins
+from .best_efforts import MAX_SAMPLE_GAP, _number, pause_check
 
 POWER_LEVELS = (
     ('Z1 Recovery', 0, '#758092'),
@@ -75,7 +75,6 @@ def time_in_zones(athlete, samples, pauses, *, power_index, heart_rate_index, st
     hr_minimums = [zone['min'] for zone in hr]
     heart_rate_bins = defaultdict(float)
     power_seconds = heart_rate_seconds = 0.0
-    power_pieces = []
     for (start, values), (end, _) in pairwise(samples):
         seconds = end - start
         if not 0 < seconds <= MAX_SAMPLE_GAP or paused(start, end):
@@ -83,7 +82,6 @@ def time_in_zones(athlete, samples, pauses, *, power_index, heart_rate_index, st
         watts, bpm = values[power_index], values[heart_rate_index]
         if watts is not None:
             power_seconds += seconds
-            power_pieces.append((seconds, watts))
             if power:
                 power_totals[bisect_right(power_minimums, watts) - 1] += seconds
         if bpm is not None:
@@ -102,7 +100,9 @@ def time_in_zones(athlete, samples, pauses, *, power_index, heart_rate_index, st
                 'outside_seconds': round(max(0, recorded - sum(totals)), 3), 'basis': basis}
 
     return {
-        'power': {**summary(power, power_totals, power_seconds, power_basis), 'bins': power_bins(power_pieces)},
+        # 'record' is saved on the ride for later comparisons; the view takes it out of the response.
+        'power': {**summary(power, power_totals, power_seconds, power_basis),
+                  'record': {'ftp': ftp, 'seconds': [round(total, 1) for total in power_totals]} if power else None},
         'heart_rate': {**summary(hr, hr_totals, heart_rate_seconds, 'Saved heart-rate zones' if hr else None),
                        'bpm_seconds': {bpm: round(secs, 3) for bpm, secs in heart_rate_bins.items()}},
     }
@@ -112,29 +112,30 @@ def time_in_zones(athlete, samples, pauses, *, power_index, heart_rate_index, st
 PAST_ZONE_DAYS = 90
 
 
-def zone_seconds_from_bins(bins, ftp):
-    """Seconds in each power zone for an FTP, from saved POWER_BIN_WATTS bands placed by their middle."""
-    zones = power_zone_limits(int(ftp))
-    minimums = [zone['min'] for zone in zones]
-    totals = [0.0] * len(zones)
-    for lower, seconds in bins.items():
-        index = bisect_right(minimums, int(lower) + POWER_BIN_WATTS / 2) - 1
-        if index >= 0 and _number(seconds):
-            totals[index] += seconds
-    return totals
+def zone_record(pieces, ftp):
+    """{'ftp', 'seconds'}: seconds in each power zone for that FTP from (seconds, watts) pieces."""
+    minimums = [zone['min'] for zone in power_zone_limits(int(ftp))]
+    totals = [0.0] * len(minimums)
+    for seconds, watts in pieces:
+        totals[max(0, bisect_right(minimums, watts) - 1)] += seconds
+    return {'ftp': ftp, 'seconds': [round(total, 1) for total in totals]}
 
 
-def zone_shares_from_bins(bins, ftp):
-    """Fraction of zoned time in each power zone, or None when the bands hold no zoned time."""
-    totals = zone_seconds_from_bins(bins, ftp)
-    recorded = sum(totals)
-    return [total / recorded for total in totals] if recorded else None
+def _shares(record, ftp):
+    """Share of zoned time per zone from a saved record, or None when it was zoned with another FTP."""
+    if not isinstance(record, dict) or record.get('ftp') != ftp:
+        return None
+    seconds = record.get('seconds')
+    if not isinstance(seconds, list) or len(seconds) != len(POWER_LEVELS) or not all(_number(v) for v in seconds):
+        return None
+    total = sum(seconds)
+    return [value / total for value in seconds] if total else None
 
 
-def past_zone_shares(ride, bins):
+def past_zone_shares(ride, record):
     """The rider's usual share of time in each power zone, averaged over their rides in the PAST_ZONE_DAYS
-    before this one, each ride's zones set by the FTP in force on its day, beside this ride's share
-    worked out the same way from its own bands (`bins`), so both sides classify time alike.
+    before this one, beside this ride's share from `record`. Every ride counts with the zones of the FTP
+    in force on its day; a ride saved under an FTP since replaced for that day is left out until reopened.
     None without a confirmed FTP."""
     from .trends import cycling_rides
     from datetime import timedelta
@@ -146,32 +147,29 @@ def past_zone_shares(ride, bins):
             .filter(started_at__lt=ride.started_at, started_at__gte=ride.started_at - timedelta(days=PAST_ZONE_DAYS))
             .values_list('started_at', 'best_efforts'))
     sums, rides = None, 0
-    own_bins = bins
     for started, efforts in rows.iterator():
-        bins = efforts.get('power_bins') if isinstance(efforts, dict) else None
         ftp, _ = ftp_at(started)
-        shares = zone_shares_from_bins(bins, ftp) if isinstance(bins, dict) and bins and ftp and ftp >= 10 else None
+        shares = _shares(efforts.get('power_zones'), ftp) if isinstance(efforts, dict) and ftp else None
         if shares is None:
             continue
         sums = shares if sums is None else [a + b for a, b in zip(sums, shares)]
         rides += 1
+    own = _shares(record, ftp_at(ride.started_at)[0])
     labels = [label for label, _, _ in POWER_LEVELS]
-    ftp, _ = ftp_at(ride.started_at)
-    own = zone_shares_from_bins(own_bins, ftp) if own_bins and ftp and ftp >= 10 else None
     return {'days': PAST_ZONE_DAYS, 'rides': rides,
             'zones': [{'zone': label, 'pct': round(100 * total / rides, 1),
                        'this_ride_pct': round(100 * own[index], 1) if own else None}
                       for index, (label, total) in enumerate(zip(labels, sums))] if rides else []}
 
 
-def save_power_bins(ride, bins):
-    """Keeps a ride's time at power from its timeline when its saved analysis predates power bands.
-    Only rides already analysed with power are touched, so an unanalysed ride stays in the analysis queue."""
+def save_power_zones(ride, record):
+    """Keeps a ride's zone seconds from its timeline when its saved analysis has power but no current
+    record. Only rides already analysed with power are touched, so an unanalysed ride stays queued."""
     from django.db import transaction
     from training.models import Activity
-    if not bins:
+    if not record:
         return
     with transaction.atomic():
         efforts = Activity.objects.select_for_update().filter(pk=ride.pk).values_list('best_efforts', flat=True).first()
-        if isinstance(efforts, dict) and efforts.get('power') and 'power_bins' not in efforts:
-            Activity.objects.filter(pk=ride.pk).update(best_efforts={**efforts, 'power_bins': bins})
+        if isinstance(efforts, dict) and efforts.get('power') and efforts.get('power_zones') != record:
+            Activity.objects.filter(pk=ride.pk).update(best_efforts={**efforts, 'power_zones': record})
