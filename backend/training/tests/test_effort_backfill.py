@@ -234,3 +234,26 @@ class ZoneRefreshTests(TestCase):
         self.assertIn('1 no data', run())
         ride.refresh_from_db()
         self.assertEqual(ride.best_efforts, {'cadence': {}, ZONES_REFRESHED: True})
+
+    def test_a_newer_save_or_a_reconnection_during_the_fetch_is_left_alone(self, streams, sleep):
+        from training.services.effort_backfill import refresh_zone_records
+        newer = {'power': {}, 'power_zones': {'ftp': 200.0, 'seconds': [60.0, 0, 0, 0, 0, 0]}, ZONES_REFRESHED: True}
+        ride = self.ride(3, 8, {'power': {}})
+
+        def save_meanwhile(*args, **kwargs):
+            Activity.objects.filter(pk=ride.pk).update(best_efforts=newer)
+            return {'time': {'data': [0, 2, 4]}, 'watts': {'data': [300, 300, 300]}}
+        streams.side_effect = save_meanwhile
+        self.assertEqual(refresh_zone_records(ride), 'skipped')
+        ride.refresh_from_db()
+        self.assertEqual(ride.best_efforts, newer)
+
+        other = self.ride(4, 9, {'power': {}})
+
+        def reconnect_meanwhile(*args, **kwargs):
+            Athlete.objects.filter(pk=self.athlete.pk).update(strava_refresh_token='new-grant')
+            raise StravaStreamError('no access', 422, denied=True)
+        streams.side_effect = reconnect_meanwhile
+        self.assertEqual(refresh_zone_records(other), 'skipped')
+        other.refresh_from_db()
+        self.assertNotIn(ZONES_REFRESHED, other.best_efforts)

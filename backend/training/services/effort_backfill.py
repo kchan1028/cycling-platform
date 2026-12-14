@@ -125,9 +125,12 @@ def refresh_zone_records(ride):
     zones = {key: efforts[key] for key in ZONE_KEYS if isinstance(efforts, dict) and efforts.get(key)}
     with transaction.atomic():
         athlete = _locked_athlete(ride, consent_at)
+        if efforts == DENIED and athlete.strava_refresh_token != grant:
+            return 'skipped'  # Strava was reconnected meanwhile; the new grant may share this ride.
         match = athlete.activities.filter(pk=ride.pk, source='strava', strava_id=ride.strava_id)
         current = match.values_list('best_efforts', flat=True).first()
-        if not isinstance(current, dict) or current in (UNAVAILABLE, DENIED):
+        if current != ride.best_efforts:
+            # Saved again while Strava answered (say, the ride page's own analysis): that is newer.
             return 'skipped'
         match.update(best_efforts={**current, **zones, ZONES_REFRESHED: True})
     if outcome in ('unavailable', 'denied'):
