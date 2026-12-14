@@ -235,6 +235,8 @@ class Activity(models.Model):
     avg_cadence=models.FloatField(null=True,blank=True)
     training_load=models.FloatField(default=0)
     source=models.CharField(max_length=32,default='fit')
+    # Bounded metadata from this activity's current import source.
+    import_context = models.JSONField(default=dict, blank=True)
     # A rider chose a workout or explicitly left this ride unmatched.
     workout_match_manual=models.BooleanField(default=False)
     # Strava sport type (Ride, VirtualRide, Run, WeightTraining, ...). Older

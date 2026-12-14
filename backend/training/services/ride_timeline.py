@@ -3,7 +3,7 @@ from math import ceil
 
 from .aerobic_decoupling import aerobic_decoupling
 from .best_efforts import MAX_SAMPLE_GAP, best_windows, pause_check, pause_intervals
-from .fit_import import FitImportError
+from .fit_import import MAX_LAP_STARTS, FitImportError
 from .interval_analysis import (
     IntervalAnalysisError, _Comparison, _sample_number, _timed_steps, read_fit_samples,
     read_strava_samples,
@@ -80,8 +80,8 @@ def build_timeline(ride, workout, data=None, workout_start=0):
             timer_events.append((second, record['moving'] is False))
 
     def add_lap(second):
-        if len(lap_starts) < 500:
-            lap_starts.add(round(second))
+        if len(lap_starts) < MAX_LAP_STARTS:
+            lap_starts.add(second)
 
     if data is None:
         read_strava_samples(ride, add, extra_metrics={

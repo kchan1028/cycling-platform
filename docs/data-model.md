@@ -4,8 +4,14 @@ On `training_activity`, `route_label` is an optional string of up to 80 characte
 
 Repeat comparisons group labels without regard to capitalization. A label belongs to the activity, so deleting the activity also removes its label. The endpoint stores the name the rider enters. GPS belongs to the ride timeline and remains separate from route grouping.
 
-# Heart-rate zone history
+## Activity import context
 
-`training_heartratezonesetting` keeps each rider's heart-rate zones with the moment they took effect: `zones` is Strava's `hr_zones` list as saved on the athlete (or null for none), and `effective_at` is when it took effect. The row with a null `effective_at` holds the zones in use before dated records began and covers every earlier ride; there is at most one per rider (`one_undated_heart_rate_zones`). Migration `0059_heart_rate_zone_history` seeds that row from each account's current zones.
+Migration `0059_activity_import_context` adds the `import_context` JSON field to `training_activity`. Existing rides start with an empty object. FIT imports can store the creator manufacturer and device name, each limited to 80 characters, a FIT product ID, and up to 500 sorted, unique lap starts in elapsed seconds. Reuploading the original file refreshes those values on the existing ride. Wahoo summaries can store a fitness app ID and the provider's manual and edited flags. A Strava summary that replaces a Wahoo summary clears this context.
+
+Ride details expose the stored context to the ride owner with training-data consent. It follows the activity's deletion and provider retention rules. File URLs, hardware serial numbers, sensor streams and GPS points are excluded. Recording-device information does not classify the ride's average power as measured or estimated.
+
+## Heart-rate zone history
+
+`training_heartratezonesetting` keeps each rider's heart-rate zones with the moment they took effect: `zones` is Strava's `hr_zones` list as saved on the athlete (or null for none), and `effective_at` is when it took effect. The row with a null `effective_at` holds the zones in use before dated records began and covers every earlier ride; there is at most one per rider (`one_undated_heart_rate_zones`). Migration `0060_heart_rate_zone_history` seeds that row from each account's current zones.
 
 `Athlete.save` writes the history whenever `training_zones` changes: a rider's first zones replace the empty undated row, and later changes (including clearing them on a Strava disconnect) add a dated row. Ride analysis, the ride chart, interval target bands and the past-ride heart-rate comparison use the zones in force when the ride started. Rows are deleted with the athlete, and when Strava data is removed (disconnect, deauthorization or withdrawn consent), together with the heart-rate zone records on the rider's remaining rides, since the zones came from Strava.

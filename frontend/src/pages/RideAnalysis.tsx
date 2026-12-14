@@ -4,7 +4,7 @@ import {Link, useLocation, useParams} from 'react-router-dom';
 import type {Ride} from '../types/types';
 import {getRide, getRideTimeline, type RideTimelineData} from '../api/rideAnalysis';
 import {formatDistance, useDistanceUnit} from '../utils/distance';
-import {elapsedTime} from '../utils/rideFormat';
+import {elapsedTime, powerSourceLabel} from '../utils/rideFormat';
 import {POWER_CURVE_PATH} from '../utils/comparisonPeriods';
 import RideRouteMap from '../components/RideRouteMap';
 import {type TimelineRange} from '../components/RideTimeline';
@@ -123,11 +123,15 @@ function RideAnalysisPage({rideId, athleteId, back}: {rideId: string; athleteId?
   ['Average speed', speed],
   ['Elevation gain', formatNumber(ride.elevation_m == null ? null : ride.elevation_m * (unit === 'mi' ? 3.28084 : 1), unit === 'mi' ? 'ft' : 'm')],
   ['Normalized power', formatNumber(ride.normalized_power, 'W')],
-  ['Average power', formatNumber(ride.avg_power, 'W')],
+  ['Average power', formatNumber(ride.avg_power, 'W'),
+   ride.avg_power != null && ride.avg_power_source ? powerSourceLabel[ride.avg_power_source] : undefined],
   ['Average heart rate', formatNumber(ride.avg_hr, 'bpm')],
   ['Average cadence', formatNumber(ride.avg_cadence, 'rpm')],
   ['Training load', formatNumber(ride.training_load, 'TSS')],
  ] : [];
+ const imported = ride?.import_context;
+ const recorder = imported?.device_name || imported?.manufacturer?.replaceAll('_', ' ');
+ const savedLaps = imported?.lap_starts ?? [];
 
  return <div className="ride-analysis-page">
   <Link className="ride-page-back" to={back.path}><ArrowLeft size={17} aria-hidden="true"/>
@@ -150,8 +154,19 @@ function RideAnalysisPage({rideId, athleteId, back}: {rideId: string; athleteId?
     </header>
     {ride.description && <p className="ride-analysis-description">{ride.description}</p>}
     <dl className="ride-analysis-stats">
-     {stats.map(([label, value]) => <div key={label}><dt>{label}</dt><dd>{value}</dd></div>)}
+     {stats.map(([label, value, note]) => <div key={label}>
+      <dt>{label}</dt><dd>{value}{note && <small>{note}</small>}</dd>
+     </div>)}
     </dl>
+    {recorder && <p className="ride-import-context">Recorded with <strong>{recorder}</strong></p>}
+    {(imported?.manual || imported?.edited) && <p className="ride-import-context">
+     {imported.manual && imported.edited ? 'Manually entered and edited in Wahoo' :
+      imported.manual ? 'Manually entered in Wahoo' : 'Edited in Wahoo'}
+    </p>}
+    {savedLaps.length > 0 && <details className="ride-import-laps">
+     <summary>Recorded laps ({savedLaps.length})</summary>
+     <ol>{savedLaps.map(second => <li key={second}><time dateTime={`PT${second}S`}>{elapsedTime(second)}</time></li>)}</ol>
+    </details>}
    </section>
 
    {ride.comparison && <RideComparisonPanel comparison={ride.comparison} unit={unit}/>}

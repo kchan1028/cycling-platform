@@ -16,7 +16,7 @@ def seed_current_zones(apps, schema_editor):
 class Migration(migrations.Migration):
 
     dependencies = [
-        ('training', '0058_athlete_coach_route_sharing'),
+        ('training', '0059_activity_import_context'),
     ]
 
     operations = [

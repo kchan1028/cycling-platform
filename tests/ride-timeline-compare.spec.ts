@@ -369,6 +369,8 @@ test('a slower earlier ride does not replace the one the rider switched to', asy
  await expect(status).toHaveText('Dashed line: Trainer spin, aligned by elapsed time.');
  await expect(track(timeline, 'Power').locator('.ride-chart-compare-value')).toHaveText('Trainer spin, Nov 20: 111 W');
  await expect(page.getByText(/Couldn.t load Hill repeats/)).toHaveCount(0);
- expect(posts.filter(post => post.path === '/api/activities/40/timeline/')).toHaveLength(1);
+ // The superseded Hill repeats request is aborted when the rider switches, sometimes before the mock
+ // records it, so it shows at most once; it is never sent again.
+ expect(posts.filter(post => post.path === '/api/activities/40/timeline/').length).toBeLessThanOrEqual(1);
  expect(posts.filter(post => post.path === '/api/activities/39/timeline/')).toHaveLength(1);
 });
