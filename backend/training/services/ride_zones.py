@@ -294,7 +294,8 @@ def past_heart_rate_shares(ride, record):
     sums, rides = None, 0
     for started, efforts in rows.iterator():
         found = shares(efforts.get('heart_rate_zones'), bounds_on(started)) if isinstance(efforts, dict) else None
-        if found is None:
+        # Zones compare by number (Z1, Z2, ...), so only rides with as many zones as this one's day count.
+        if found is None or len(found) != len(zones):
             continue
         sums = found if sums is None else [a + b for a, b in zip(sums, found)]
         rides += 1

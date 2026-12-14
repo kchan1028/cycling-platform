@@ -530,3 +530,10 @@ def purge_strava_data(athlete):
     athlete.strava_history = None
     athlete.save(update_fields=['strava_access_token', 'strava_refresh_token', 'strava_athlete_id',
                                 'strava_token_expires_at', 'training_zones', 'strava_history'])
+    # Heart-rate zones came from Strava: earlier copies in the history go too, and so do the zone
+    # records kept on the remaining (uploaded) rides, whose bounds are those Strava thresholds.
+    athlete.heart_rate_zone_history.all().delete()
+    for ride_id, efforts in athlete.activities.filter(best_efforts__has_key='heart_rate_zones').values_list(
+            'pk', 'best_efforts'):
+        efforts.pop('heart_rate_zones', None)
+        athlete.activities.filter(pk=ride_id).update(best_efforts=efforts)

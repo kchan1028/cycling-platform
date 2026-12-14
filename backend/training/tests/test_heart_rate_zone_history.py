@@ -79,3 +79,26 @@ class HeartRateZoneHistoryTests(TestCase):
         self.assertEqual(shares['rides'], 2)
         self.assertEqual([zone['pct'] for zone in shares['zones']], [50.0, 50.0, 0])
         self.assertEqual([zone['this_ride_pct'] for zone in shares['zones']], [0, 0, 100.0])
+
+    def test_a_past_ride_with_a_different_number_of_zones_is_left_out(self):
+        five = [[90, 109], [110, 129], [130, 149], [150, 169], [170, -1]]
+        self.set_zones(OLD, NOW - timedelta(days=60))
+        self.set_zones(five, NOW - timedelta(days=20))
+        ride = Activity.objects.create(athlete=self.athlete, sport_type='Ride', started_at=NOW, duration_seconds=3600)
+        Activity.objects.create(athlete=self.athlete, sport_type='Ride', started_at=NOW - timedelta(days=40),
+                                duration_seconds=3600,
+                                best_efforts={'heart_rate_zones': {'bounds': bounds(OLD), 'seconds': [600, 0, 0]}})
+        self.assertEqual(past_heart_rate_shares(ride, None)['rides'], 0)
+
+    def test_removing_strava_data_removes_the_zone_history_and_derived_records(self):
+        from training.services.strava import purge_strava_data
+        self.set_zones(OLD, NOW - timedelta(days=60))
+        self.set_zones(NEW, NOW - timedelta(days=20))
+        uploaded = Activity.objects.create(athlete=self.athlete, sport_type='Ride', source='fit', started_at=NOW,
+                                           duration_seconds=60, best_efforts={'power': {}, 'heart_rate_zones': {
+                                               'bounds': bounds(NEW), 'seconds': [1, 0, 0]}})
+        purge_strava_data(self.athlete)
+        self.assertFalse(HeartRateZoneSetting.objects.filter(athlete=self.athlete).exists())
+        self.assertEqual(heart_rate_zones(self.athlete, NOW - timedelta(days=30)), [])
+        uploaded.refresh_from_db()
+        self.assertEqual(uploaded.best_efforts, {'power': {}})
