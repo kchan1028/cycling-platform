@@ -345,3 +345,39 @@ def race_course(request, event_id):
 
 # One byte past the limit, so an oversized file is recognised without reading all of it.
 MAX_GPX_READ = 10 * 1024 * 1024 + 1
+
+
+@api_view(['GET'])
+def race_pacing(request, event_id):
+    """A pacing plan for a race's course from the rider's CP and W′ (fitted to their efforts in the
+    90 days before now) and the weight in force on race day. Says what's missing instead of guessing."""
+    from django.utils import timezone as django_timezone
+    from training.models import RaceCourse
+    from training.services.race_pacing import pace_course
+    from training.services.season_analysis import FIT_PERIOD, fit_power_model, measured_efforts
+    athlete = current_athlete(request)
+    if not athlete:
+        return Response({'detail': 'No athlete profile found.'}, status=400)
+    event = Event.objects.filter(id=event_id, event_type='race', visibility__in=('personal', 'assigned')) \
+        .select_related('athlete').first()
+    rider = event.athlete if event else None
+    allowed = rider is not None and (rider.id == athlete.id or (athlete.role == 'coach' and CoachAthlete.objects.filter(
+        coach=athlete, athlete=rider, status='active').exists()))
+    if not allowed:
+        return Response({'detail': 'Race not found.'}, status=404)
+    course = RaceCourse.objects.filter(event=event).first()
+    if not course:
+        return Response({'status': 'no_course'})
+    now = django_timezone.now()
+    fit = fit_power_model(measured_efforts(rider, now - FIT_PERIOD, now), now - FIT_PERIOD, now)
+    if fit['status'] != 'estimated':
+        return Response({'status': 'no_cp_fit'})
+    race_day = django_timezone.make_aware(django_timezone.datetime.combine(event.event_date, django_timezone.datetime.min.time()))
+    weight = rider.setting_lookup('weight_kg')(race_day)[0] if rider.performance_data_confirmed else None
+    if not weight or weight <= 0:
+        return Response({'status': 'no_weight'})
+    plan = pace_course(course.profile, fit['cp_watts'], fit['w_prime_joules'], weight, course.bike_kg, course.cda, course.crr)
+    return Response({'status': 'paced', **plan, 'inputs': {
+        'cp_w': fit['cp_watts'], 'w_prime_kj': round(fit['w_prime_joules'] / 1000, 1), 'rider_kg': weight,
+        'bike_kg': course.bike_kg, 'cda': course.cda, 'crr': course.crr}})
+
