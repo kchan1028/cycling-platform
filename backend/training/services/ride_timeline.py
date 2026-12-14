@@ -11,7 +11,7 @@ from .interval_analysis import (
 
 from .ride_highlights import ride_highlights
 from .ride_route import RideRoute, route_position
-from .ride_zones import time_in_zones
+from .ride_zones import _heart_rate_zones, power_zone_limits, ride_ftp, time_in_zones
 from .season_analysis import modeled_balance
 
 METRICS = ('power', 'heart_rate', 'cadence', 'speed', 'elevation')
@@ -21,16 +21,39 @@ MAX_ELAPSED = 7 * 24 * 3600
 EFFORT_METRICS = ('power', 'cadence', 'speed')
 
 
-def build_timeline(ride, workout, data=None):
+def _target_bands(step, ftp, hr_zones, can_show):
+    target = step['target']
+    kind = target['type']
+    bands = {}
+    if kind in ('power_ftp', 'power_watts') and (kind == 'power_watts' or ftp):
+        scale = ftp / 100 if kind == 'power_ftp' else 1
+        bands['power'] = {'low': target['low'] * scale, 'high': target['high'] * scale, 'ramp': step['ramp']}
+    elif kind in ('power_zone', 'hr_zone'):
+        zones = power_zone_limits(ftp) if kind == 'power_zone' and ftp else hr_zones if kind == 'hr_zone' else []
+        if 0 < target['zone'] <= len(zones):
+            zone = zones[target['zone'] - 1]
+            bands['power' if kind == 'power_zone' else 'heart_rate'] = {'low': zone['min'], 'high': zone['max']}
+    elif kind == 'hr_bpm':
+        bands['heart_rate'] = {'low': target['low'], 'high': target['high']}
+    if step['cadence']:
+        bands['cadence'] = step['cadence']
+    return {metric: band for metric, band in bands.items() if metric in can_show}
+
+
+def build_timeline(ride, workout, data=None, workout_start=0):
     comparison = None
     interval_note = None
     if workout:
         try:
-            comparison = _Comparison(_timed_steps(workout))
+            comparison = _Comparison(_timed_steps(workout), workout_start)
         except FitImportError as exc:
             interval_note = str(exc)
 
+    if workout_start and comparison is None:
+        raise IntervalAnalysisError('Link a timed workout before adjusting its start.')
+
     samples = []
+    lap_starts = set()
     route = RideRoute()
     timer_events = []  # (second, stopped): Strava's moving flag or the FIT timer.
     session_end = []  # A FIT reading exactly at the session end: closes the last effort only.
@@ -55,8 +78,10 @@ def build_timeline(ride, workout, data=None):
         samples.append((second, values))
         if data is None and 'moving' in record:
             timer_events.append((second, record['moving'] is False))
-        if comparison:
-            comparison.add(second, dict(zip(METRICS, values)))
+
+    def add_lap(second):
+        if len(lap_starts) < 500:
+            lap_starts.add(round(second))
 
     if data is None:
         read_strava_samples(ride, add, extra_metrics={
@@ -66,8 +91,10 @@ def build_timeline(ride, workout, data=None):
     else:
         elapsed = min(read_fit_samples(
             ride, data, add, lambda second, stopped: timer_events.append((second, stopped)),
-            lambda second, record: session_end.append((second, metric_values(record))),
+            lambda second, record: session_end.append((second, metric_values(record))), lap_listener=add_lap,
         ), MAX_ELAPSED)
+    if workout_start >= elapsed:
+        raise IntervalAnalysisError('Choose a workout start before the recording ends.')
     interval_seconds = max(1, ceil(elapsed / MAX_BUCKETS))
     count = min(MAX_BUCKETS, max(1, ceil(elapsed / interval_seconds)))
 
@@ -95,14 +122,19 @@ def build_timeline(ride, workout, data=None):
     if not series and not route_segments:
         raise IntervalAnalysisError('This recording has no GPS or sensor samples to display.')
 
-    intervals = []
-    if comparison:
-        try:
-            intervals = comparison.results()
-        except IntervalAnalysisError as exc:
-            interval_note = str(exc)
     pauses = pause_intervals(timer_events)
     complete_samples = samples + session_end
+    intervals = []
+    if comparison:
+        for second, values in samples:
+            comparison.add(second, dict(zip(METRICS, values)))
+        intervals = comparison.results(require_samples=False)
+        coverage = comparison.coverage(sorted(complete_samples, key=lambda sample: sample[0]), pauses)
+        ftp, _ = ride_ftp(ride.athlete, ride.started_at)
+        hr_zones = _heart_rate_zones(ride.athlete)
+        for interval, recorded in zip(intervals, coverage):
+            interval['recorded_seconds'] = recorded
+            interval['target_bands'] = _target_bands(interval['step'], ftp, hr_zones, series)
     efforts = best_efforts(complete_samples, pauses)
     balance, balance_reason = None, None
     if not series.get('power'):
@@ -116,6 +148,8 @@ def build_timeline(ride, workout, data=None):
         'route': route_segments,
         'intervals': intervals,
         'interval_note': interval_note,
+        'workout_start_seconds': workout_start,
+        'lap_starts': [second for second in sorted(lap_starts) if second < elapsed],
         'workout_name': workout.name if workout else None,
         'best_efforts': efforts,
         'highlights': ride_highlights(ride, efforts),

@@ -183,3 +183,48 @@
   width: 14%;
  }
 }
+
+.ride-workout-alignment {
+ margin: 0 0 16px;
+ padding: 12px;
+ border: 1px solid #29364b;
+ border-radius: 9px;
+}
+
+.ride-workout-alignment p {
+ margin: 0 0 10px;
+}
+
+.ride-workout-alignment-fields {
+ display: flex;
+ flex-wrap: wrap;
+ align-items: end;
+ gap: 8px;
+}
+
+.ride-workout-alignment-fields label {
+ display: grid;
+ gap: 4px;
+ max-width: 100%;
+}
+
+.ride-workout-alignment-fields :is(input, select) {
+ box-sizing: border-box;
+ width: 100%;
+ min-width: 0;
+}
+
+.ride-chart-plan-key {
+ display: flex;
+ align-items: center;
+ gap: 7px;
+ font-size: 13px;
+ margin: 0 0 8px;
+}
+
+.ride-chart-plan-key span {
+ width: 18px;
+ height: 9px;
+ border: 1px dashed #b9d8ff;
+ background: #b9d8ff26;
+}

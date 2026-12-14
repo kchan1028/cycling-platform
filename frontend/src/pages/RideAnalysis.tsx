@@ -9,6 +9,7 @@ import {POWER_CURVE_PATH} from '../utils/comparisonPeriods';
 import RideRouteMap from '../components/RideRouteMap';
 import RideTimeline, {type TimelineRange} from '../components/RideTimeline';
 import {RideIntervalResults} from '../components/RideIntervalAnalysis';
+import WorkoutAlignment from '../components/WorkoutAlignment';
 import RideBestEfforts from '../components/RideBestEfforts';
 import RideComparisonPanel from '../components/RideComparison';
 import RideHighlights from '../components/RideHighlights';
@@ -46,8 +47,9 @@ function RideAnalysisPage({rideId, athleteId, back}: {rideId: string; athleteId?
  const [rideError, setRideError] = useState('');
  const [attempt, setAttempt] = useState(0);
  const [file, setFile] = useState<File | null>(null);
- const [recording, setRecording] = useState<{data: RideTimelineData; source: string}>();
+ const [recording, setRecording] = useState<{data: RideTimelineData; input: 'strava' | File}>();
  const [timelineError, setTimelineError] = useState('');
+ const [alignmentError, setAlignmentError] = useState('');
  const [pending, setPending] = useState(false);
  const [range, setRange] = useState<TimelineRange>({start: 0, end: 0});
  const timelineRequest = useRef<AbortController>();
@@ -63,19 +65,24 @@ function RideAnalysisPage({rideId, athleteId, back}: {rideId: string; athleteId?
   return () => controller.abort();
  }, [rideId, athleteId, attempt]);
 
- const loadTimeline = useCallback(async (source: 'strava' | File) => {
+ const loadTimeline = useCallback(async (source: 'strava' | File, workoutStart?: number) => {
   if (timelineRequest.current) return;
   const controller = new AbortController();
   timelineRequest.current = controller;
   setPending(true);
   setTimelineError('');
+  setAlignmentError('');
   try {
-   const data = await getRideTimeline(rideId, source, controller.signal, athleteId);
+   const data = await getRideTimeline(rideId, source, controller.signal, athleteId, workoutStart);
    if (controller.signal.aborted) return;
-   setRecording({data, source: source === 'strava' ? 'Strava' : 'FIT'});
-   setRange({start: 0, end: data.elapsed_seconds});
+   setRecording({data, input: source});
+   setRange(previous => workoutStart !== undefined && previous.end <= data.elapsed_seconds
+    ? previous : {start: 0, end: data.elapsed_seconds});
   } catch (error) {
-   if (!controller.signal.aborted) setTimelineError(error.message);
+   if (!controller.signal.aborted) {
+    if (workoutStart === undefined) setTimelineError(error.message);
+    else setAlignmentError(error.message);
+   }
   } finally {
    if (timelineRequest.current === controller) timelineRequest.current = undefined;
    if (!controller.signal.aborted) setPending(false);
@@ -155,7 +162,7 @@ function RideAnalysisPage({rideId, athleteId, back}: {rideId: string; athleteId?
     {pending && <p role="status">Loading ride samples…</p>}
     {timelineError && <p className="ride-analysis-error" role="alert">{timelineError}</p>}
     {recording && (Object.keys(recording.data.series).length
-     ? <RideTimeline key={recording.source} data={recording.data} range={range} setRange={setRange}/>
+     ? <RideTimeline key={recording.input === 'strava' ? 'strava' : 'fit'} data={recording.data} range={range} setRange={setRange}/>
      : <p>No sensor samples were recorded for the timeline.</p>)}
     {!recording && !pending && fromStrava && <button type="button" className="outline" onClick={() => void loadTimeline('strava')}>Load Strava timeline</button>}
     {coachView ? !fromStrava && <p>Only rides imported from Strava have a timeline you can open. The athlete can load a FIT file on their own ride page.</p> :
@@ -209,7 +216,17 @@ function RideAnalysisPage({rideId, athleteId, back}: {rideId: string; athleteId?
     <h2 id="ride-timeline-intervals">Planned vs. actual intervals</h2>
     {recording.data.workout_name && <p>{recording.data.workout_name}</p>}
     {recording.data.intervals.length > 0 ? (
-     <RideIntervalResults intervals={recording.data.intervals} resultsSource={recording.source} onFocus={focusTimeline}/>
+     <>
+      {recording.data.workout_start_seconds !== undefined &&
+       <WorkoutAlignment key={`${recording.input === 'strava' ? 'strava' : recording.input.name}-${recording.data.workout_start_seconds}`}
+        currentStart={recording.data.workout_start_seconds} elapsed={recording.data.elapsed_seconds}
+        lapStarts={recording.data.lap_starts ?? []} pending={pending}
+        onApply={start => void loadTimeline(recording.input, start)}/>}
+      {alignmentError && <p className="ride-analysis-error" role="alert">{alignmentError}</p>}
+      <RideIntervalResults intervals={recording.data.intervals}
+       resultsSource={recording.input === 'strava' ? 'Strava' : 'FIT'}
+       onFocus={focusTimeline} elapsed={recording.data.elapsed_seconds}/>
+     </>
     ) : <p>{recording.data.interval_note ?? (coachView ? 'No planned workout is linked to this ride.' :
      'Link a planned workout from the ride details to compare its intervals.')}</p>}
    </section>}

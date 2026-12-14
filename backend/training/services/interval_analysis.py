@@ -2,8 +2,10 @@
 from bisect import bisect_right
 from hashlib import sha256
 from math import isfinite
+from itertools import pairwise
 
 from .activity_matching import same_ride
+from .best_efforts import MAX_SAMPLE_GAP, pause_check
 from .fit_import import TIMER_STOPS, FitImportError, _decode, _sport_type, _summary
 from .workout_structure import normalize_workout
 from .strava import get_activity_streams
@@ -41,11 +43,12 @@ def compare_fit(ride, workout, data):
     return comparison.results()
 
 
-def read_fit_samples(ride, data, listener, timer_listener=None, end_listener=None):
+def read_fit_samples(ride, data, listener, timer_listener=None, end_listener=None, lap_listener=None):
     """Calls listener(second, record) for each record in the cycling session,
     timer_listener(second, stopped) for each timer stop or start, and
     end_listener(second, record) for a record exactly at the session end, which
-    closes the final interval but belongs to no interval itself."""
+    closes the final interval but belongs to no interval itself.
+    lap_listener(second) receives lap starts within the cycling session."""
     if ride.source_file_sha256 and sha256(data).hexdigest() != ride.source_file_sha256:
         raise FitImportError('Choose the original FIT file for this ride.')
     sessions = _summary(data)
@@ -71,10 +74,17 @@ def read_fit_samples(ride, data, listener, timer_listener=None, end_listener=Non
         if timer_listener and event.get('event') == 'timer' and timestamp is not None:
             timer_listener((timestamp - start).total_seconds(), event.get('event_type') in TIMER_STOPS)
 
+    def lap(message):
+        timestamp = message.get('start_time')
+        if lap_listener is not None and timestamp is not None:
+            second = (timestamp - start).total_seconds()
+            if 0 <= second < elapsed_seconds:
+                lap_listener(second)
+
     # Read the validated bytes again so the session boundaries are known before
     # collecting records. Only the counters survive each decoder callback.
     try:
-        _, errors = _decode(data, record_listener=collect, event_listener=timer)
+        _, errors = _decode(data, record_listener=collect, event_listener=timer, lap_listener=lap)
     except Exception as exc:
         raise FitImportError('The FIT sensor records could not be read.') from exc
     if errors:
@@ -83,10 +93,11 @@ def read_fit_samples(ride, data, listener, timer_listener=None, end_listener=Non
 
 
 class _Comparison:
-    def __init__(self, steps):
+    def __init__(self, steps, start=0):
         self.steps = steps
+        self.start = start
         self.ends = []
-        elapsed = 0
+        elapsed = start
         for step in steps:
             elapsed += step['duration']['seconds']
             self.ends.append(elapsed)
@@ -94,7 +105,7 @@ class _Comparison:
         self.totals = [dict.fromkeys(METRICS, 0) for _ in steps]
 
     def add(self, second, record):
-        if not 0 <= second < self.ends[-1]:
+        if not self.start <= second < self.ends[-1]:
             return
         index = bisect_right(self.ends, second)
         for metric in METRICS:
@@ -103,8 +114,27 @@ class _Comparison:
                 self.samples[index][metric] += 1
                 self.totals[index][metric] += value
 
-    def results(self):
-        if not any(any(counts.values()) for counts in self.samples):
+    def coverage(self, samples, pauses):
+        """Count usable recorded time within each window, including split sample spans."""
+        covered = [dict.fromkeys(METRICS, 0.0) for _ in self.steps]
+        paused = pause_check(pauses)
+        for (start, values), (end, _) in pairwise(samples):
+            if not 0 < end - start <= MAX_SAMPLE_GAP or paused(start, end):
+                continue
+            position = max(self.start, start)
+            stop = min(end, self.ends[-1])
+            index = bisect_right(self.ends, position)
+            while position < stop:
+                boundary = min(stop, self.ends[index])
+                for metric, value in zip(METRICS, values):
+                    if value is not None:
+                        covered[index][metric] += boundary - position
+                index += 1
+                position = boundary
+        return [{metric: round(seconds, 3) for metric, seconds in row.items()} for row in covered]
+
+    def results(self, *, require_samples=True):
+        if require_samples and not any(any(counts.values()) for counts in self.samples):
             raise IntervalAnalysisError('There are no power, heart rate, or cadence samples in the planned workout windows.')
         return [
             {

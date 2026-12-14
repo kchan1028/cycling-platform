@@ -9,6 +9,7 @@ from django.http import HttpResponse, HttpResponseRedirect, JsonResponse
 from django.utils import timezone as django_timezone
 from rest_framework.decorators import action, api_view, permission_classes
 from rest_framework.exceptions import NotFound, ValidationError
+from rest_framework.fields import IntegerField
 from rest_framework.permissions import AllowAny
 from rest_framework.response import Response
 from rest_framework.viewsets import ModelViewSet, ReadOnlyModelViewSet
@@ -44,7 +45,7 @@ from training.services import device_removal
 from training.services.ride_comparison import ride_comparison
 from training.services.ride_highlights import ride_highlights
 from training.services.repeat_sessions import repeat_sessions
-from training.services.ride_timeline import build_timeline
+from training.services.ride_timeline import MAX_ELAPSED, build_timeline
 from training.services.ride_zones import power_zone_limits
 from training.services.strava import (
     StravaHistoryError,
@@ -86,11 +87,15 @@ class OwnedViewSet(ModelViewSet):
         serializer.save(athlete=current_athlete(self.request))
 
 
-def timeline_response(ride, data=None):
+def timeline_response(ride, data=None, workout_start=0):
     """The ride's timeline from its Strava streams, or from FIT bytes when given."""
     workout = ride.planned_workouts.filter(athlete_id=ride.athlete_id, is_draft=False).order_by('pk').first()
     try:
-        return Response(build_timeline(ride, workout, data))
+        start = IntegerField(min_value=0, max_value=MAX_ELAPSED).run_validation(workout_start)
+    except ValidationError as exc:
+        raise ValidationError({'workout_start_seconds': exc.detail}) from exc
+    try:
+        return Response(build_timeline(ride, workout, data, start))
     except (FitImportError, IntervalAnalysisError) as exc:
         return Response({'detail': str(exc)}, status=422)
     except StravaStreamError as exc:
@@ -147,7 +152,7 @@ class ActivityViewSet(ReadOnlyModelViewSet):
             data = None
         else:
             data = checked_fit_file(request).read()
-        return timeline_response(ride, data)
+        return timeline_response(ride, data, request.data.get('workout_start_seconds', 0))
 
     @action(detail=True, methods=['post'], url_path='interval-analysis')
     def interval_analysis(self, request, pk=None):

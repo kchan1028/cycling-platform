@@ -30,12 +30,13 @@ class ConsentRequired(FitImportError):
 
 FILE_ID_MESG = 0
 SESSION_MESG = 18
+LAP_MESG = 19
 RECORD_MESG = 20
 EVENT_MESG = 21
 TIMER_STOPS = {'stop', 'stop_all', 'stop_disable', 'stop_disable_all'}
 
 
-def _decode(data, record_listener=None, event_listener=None):
+def _decode(data, record_listener=None, event_listener=None, lap_listener=None):
     """Decodes only what the import needs: the first file ID, the first session
     and the first cycling session (at most three messages). The SDK stores
     every message it reads, so everything is dropped as it arrives and a large
@@ -53,6 +54,8 @@ def _decode(data, record_listener=None, event_listener=None):
                 not sessions or (message.get('sport') == 'cycling'
                                  and not any(s.get('sport') == 'cycling' for s in sessions))):
             sessions.append(message)
+        elif mesg_num == LAP_MESG and lap_listener is not None:
+            lap_listener(message)
         elif mesg_num == RECORD_MESG and record_listener is not None:
             record_listener(message)
         elif mesg_num == EVENT_MESG and event_listener is not None:

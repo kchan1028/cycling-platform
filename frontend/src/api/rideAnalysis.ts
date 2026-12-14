@@ -1,11 +1,15 @@
 import type {CanonicalStep, RepeatSessions, Ride, RideFeedbackNote, RideFueling, RideHighlight} from '../types/types';
 import {apiFetch, API_BASE} from './index';
 
+export type IntervalSensor = 'power' | 'heart_rate' | 'cadence';
+export type TargetBand = {low: number; high: number | null; ramp?: boolean};
 export type RecordedAverage = {average: number; samples: number};
 export type RideInterval = {
  step: CanonicalStep;
  start_seconds: number;
- actual: Record<'power' | 'heart_rate' | 'cadence', RecordedAverage | null>;
+ actual: Record<IntervalSensor, RecordedAverage | null>;
+ recorded_seconds?: Record<IntervalSensor, number>;
+ target_bands?: Partial<Record<IntervalSensor, TargetBand>>;
 };
 
 export async function analyzeRide(rideId: number, workoutId: number, source: 'strava' | File): Promise<RideInterval[]> {
@@ -41,6 +45,8 @@ export interface RideTimelineData {
  series: Partial<Record<TimelineMetric, (TimelineBucket | null)[]>>;
  intervals: RideInterval[];
  interval_note: string | null;
+ workout_start_seconds?: number;
+ lap_starts?: number[];
  workout_name: string | null;
  best_efforts: RideEfforts;
  highlights?: RideHighlight[];
@@ -59,10 +65,11 @@ export function getRide(rideId: string, signal: AbortSignal, athleteId?: string)
  return apiFetch(rideUrl(rideId, athleteId), {signal}).then(response => response.json());
 }
 
-export function getRideTimeline(rideId: string, source: 'strava' | File, signal: AbortSignal, athleteId?: string): Promise<RideTimelineData> {
+export function getRideTimeline(rideId: string, source: 'strava' | File, signal: AbortSignal, athleteId?: string, workoutStart?: number): Promise<RideTimelineData> {
  const body = new FormData();
  if (source === 'strava') body.append('source', source);
  else body.append('file', source);
+ if (workoutStart !== undefined) body.append('workout_start_seconds', String(workoutStart));
  return apiFetch(`${rideUrl(rideId, athleteId)}timeline/`, {method: 'POST', body, signal})
   .then(response => response.json());
 }
