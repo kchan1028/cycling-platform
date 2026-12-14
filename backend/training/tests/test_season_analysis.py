@@ -81,6 +81,44 @@ class TrainingAnalysisTests(TestCase):
                 self.assertEqual(data['load']['days'][-1]['load_sources'], sources)
                 self.assertEqual(data['load']['strength_sessions'], 0)
 
+    @patch('training.views.season_analysis.timezone.now', return_value=NOW)
+    def test_load_sources_prefer_power_then_heart_rate_then_rpe(self, _now):
+        self.rider.training_zones = {'hr_zones': [[0, 99], [100, 119], [120, 139], [140, 159], [160, None]]}
+        self.rider.save(update_fields=['training_zones'])
+        self.ride(NOW - timedelta(days=2), normalized_power=225, avg_hr=144, rpe=7,
+                  training_load=84, avg_power_source=Activity.PowerSource.MEASURED)
+        self.ride(NOW - timedelta(days=1), avg_hr=144, rpe=7, training_load=62)
+        self.ride(NOW - timedelta(hours=1), rpe=7, training_load=62)
+        self.client.force_login(self.rider.user)
+
+        response = self.client.get('/api/performance/analysis/')
+        self.assertEqual(response.status_code, 200)
+        load = response.json()['load']
+        self.assertEqual((load['power_rides'], load['estimated_rides']), (1, 2))
+        self.assertEqual(
+            [(day['recorded'], day['load_sources']) for day in load['days']],
+            [(84, {'measured_power': 84}), (81, {'heart_rate': 81}), (49, {'rpe': 49})],
+        )
+
+    @patch('training.views.season_analysis.timezone.now', return_value=NOW)
+    def test_saved_load_and_zero_load_fallbacks(self, _now):
+        self.ride(NOW - timedelta(hours=1))
+        self.client.force_login(self.rider.user)
+        response = self.client.get('/api/performance/analysis/')
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.json()['load']['days'], [])
+
+        self.ride(NOW - timedelta(days=2), avg_hr=144, rpe=7, training_load=62)
+        self.ride(NOW - timedelta(days=1), training_load=56)
+        response = self.client.get('/api/performance/analysis/')
+        self.assertEqual(response.status_code, 200)
+        load = response.json()['load']
+        self.assertEqual((load['power_rides'], load['estimated_rides']), (0, 2))
+        self.assertEqual(
+            [(day['recorded'], day['load_sources']) for day in load['days']],
+            [(62, {'duration': 62}), (56, {'duration': 56}), (0, {})],
+        )
+
     def test_strength_sessions_count_as_load_recorded_and_planned(self):
         self.rider.a_race_date = date(2026, 5, 5)
         self.ride(NOW - timedelta(hours=15), avg_power=200, training_load=84)                # May 2 local
