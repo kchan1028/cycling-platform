@@ -15,6 +15,7 @@
 // @covers frontend/src/pages/rideAnalysis.css
 // @covers frontend/src/components/AnalysisLineChart.tsx
 // @covers frontend/src/components/RideTimeline.tsx
+// @covers frontend/src/components/WorkoutAlignment.tsx
 // @covers frontend/src/utils/rideFormat.ts
 // @covers frontend/src/pages/PerformanceTrends.tsx
 // @covers frontend/src/pages/performanceTrends.css
@@ -3319,6 +3320,48 @@ test('shows ride highlights above the timeline and counts recorded zones on mobi
  await expect(hr.getByText('Estimated from a maximum heart rate of 180 bpm', {exact: false})).toBeVisible();
  await expect(hr.getByRole('listitem').filter({hasText: 'Z5'})).toContainText('54.2%');
  expect(await page.getByRole('main').evaluate(element => element.scrollWidth - element.clientWidth)).toBe(0);
+});
+
+test('shows planned targets and coverage, then applies a 1:30 workout start @smoke', async ({page}) => {
+ const ride = {id: 1051, source: 'strava', strava_id: 1051, name: 'Sweet spot', started_at: FIXED_NOW.toISOString(),
+  duration_seconds: 1800, distance_km: 22, training_load: 70};
+ const point = {average: 220, low: 180, high: 260};
+ const interval = {
+  step: {kind: 'work', label: 'Tempo', duration: {type: 'time', seconds: 200}, target: {type: 'none'}},
+  start_seconds: 0,
+  actual: {power: {average: 240, samples: 80}, heart_rate: null, cadence: null},
+  recorded_seconds: {power: 100},
+  target_bands: {power: {low: 200, high: 250}},
+ };
+ const timeline = (workoutStart: number) => ({
+  elapsed_seconds: 600, bucket_seconds: 150, series: {power: [point]}, intervals: [interval],
+  best_efforts: {}, workout_name: 'Sweet spot repeats', workout_start_seconds: workoutStart, lap_starts: [90, 210],
+ });
+ await stubApi(page, [ride], []);
+ await page.route('http://localhost:8000/api/activities/1051/', route => route.fulfill({json: ride}));
+ let submitted: string | null = null;
+ await page.route('http://localhost:8000/api/activities/1051/timeline/', route => {
+  expect(route.request().method()).toBe('POST');
+  const body = route.request().postData() ?? '';
+  const start = /name="workout_start_seconds"\r?\n\r?\n(\d+)/.exec(body)?.[1] ?? null;
+  if (start !== null) submitted = start;
+  return route.fulfill({json: timeline(start === null ? 0 : Number(start))});
+ });
+
+ await page.goto(baseURL + '/activities/1051');
+ await expect(page.getByRole('region', {name: 'Ride timeline'}).getByText('Planned targets', {exact: true})).toBeVisible();
+ const intervals = page.getByRole('region', {name: 'Planned vs. actual intervals'});
+ await expect(intervals.getByText('50% coverage', {exact: true})).toBeVisible();
+ await expect(intervals.getByText('80 samples')).toHaveCount(0);
+ await expect(intervals.getByText('Workout starts at 0:00 in this recording.')).toBeVisible();
+ const laps = intervals.getByRole('combobox', {name: 'Start from a recorded lap'});
+ await expect(laps.locator('option')).toHaveText(['Choose a lap', 'Lap 1 · 1:30', 'Lap 2 · 3:30']);
+ await laps.selectOption('90');
+ await expect(intervals.getByRole('textbox', {name: 'Workout start time'})).toHaveValue('1:30');
+ await intervals.getByRole('button', {name: 'Apply start'}).click();
+ await expect.poll(() => submitted).toBe('90');
+ await expect(intervals.getByText('Workout starts at 1:30 in this recording.')).toBeVisible();
+ await expect(intervals.getByRole('textbox', {name: 'Workout start time'})).toHaveValue('1:30');
 });
 
 test('calls a best "since" the first ride after unanalysed ones and explains it only when one is shown', async ({page}) => {

@@ -40,6 +40,70 @@ class RideTimelineTests(TestCase):
         self.assertEqual(result.status_code, 200, result.content)
         self.assertEqual(result.json()['best_efforts']['power']['60']['value'], 200)
 
+    def test_fit_lap_alignment_shifts_targets_and_reports_partial_sensor_coverage(self):
+        self.athlete.performance_data_confirmed = True
+        self.athlete.ftp = 250
+        self.athlete.save(update_fields=['performance_data_confirmed', 'ftp'])
+        steps = [step('work', 20, type='power_ftp', low=80, high=100),
+                 step('recovery', 10, type='hr_bpm', low=110, high=130),
+                 step('work', 20, type='power_watts', low=250, high=280)]
+        steps[0]['cadence'] = {'low': 85, 'high': 95}
+        Workout.objects.create(
+            athlete=self.athlete, completed_activity=self.ride, scheduled_date=START.date(), name='Tempo',
+            workout_type='Endurance', structure={'version': 1, 'steps': steps},
+        )
+        data = recording(
+            (0, {'power': 80}), (72, {'power': 210, 'heart_rate': 115, 'cadence': 90}),
+            (77, {'power': 230}), (81, {'power': 260, 'heart_rate': 140}),
+            (83, {'power': 275}), (92, {'heart_rate': 120}), (96, {'heart_rate': 125}),
+            (100, {'heart_rate': 131}), timer_stops=(79,), timer_starts=(81,),
+            lap_starts=(-8, 72, 72, 100),
+        )
+        response = self.client.post(self.url, {
+            'file': SimpleUploadedFile('laps.fit', data), 'workout_start_seconds': 72,
+        })
+        self.assertEqual(response.status_code, 200, response.content)
+        result = response.json()
+        self.assertEqual(result['lap_starts'], [72])
+        self.assertEqual(result['workout_start_seconds'], 72)
+        first, second, third = result['intervals']
+        self.assertEqual([first['start_seconds'], second['start_seconds'], third['start_seconds']], [72, 92, 102])
+        self.assertEqual(first['actual']['power'], {'average': 244, 'samples': 4})
+        self.assertEqual(first['recorded_seconds'], {'power': 7, 'heart_rate': 7, 'cadence': 5})
+        self.assertEqual(first['target_bands'], {
+            'power': {'low': 200, 'high': 250, 'ramp': False}, 'cadence': {'low': 85, 'high': 95},
+        })
+        self.assertEqual(second['recorded_seconds']['heart_rate'], 8)
+        self.assertEqual(second['target_bands']['heart_rate'], {'low': 110, 'high': 130})
+        self.assertEqual(third['recorded_seconds']['power'], 0)
+        self.assertIsNone(third['actual']['power'])
+
+    @patch('training.services.interval_analysis.get_activity_streams')
+    def test_manually_align_strava_interval_to_sample_spanning_its_start(self, streams):
+        self.ride.strava_id = 13
+        self.ride.save(update_fields=['strava_id'])
+        Workout.objects.create(
+            athlete=self.athlete, completed_activity=self.ride, scheduled_date=START.date(), name='Tempo',
+            workout_type='Endurance', structure={'version': 1, 'steps': [step('work', 4, type='none')]},
+        )
+        streams.return_value = {
+            'time': {'data': [1, 4, 8, 12]},
+            'watts': {'data': [100, 200, None, 150]},
+        }
+        response = self.client.post(self.url, {'source': 'strava', 'workout_start_seconds': 3})
+        self.assertEqual(response.status_code, 200, response.content)
+        interval = response.json()['intervals'][0]
+        self.assertEqual(interval['start_seconds'], 3)
+        self.assertEqual(interval['actual']['power'], {'average': 200, 'samples': 1})
+        self.assertEqual(interval['recorded_seconds']['power'], 4)
+        for invalid in (-1, '3.5', 'abc'):
+            self.assertEqual(self.client.post(self.url, {
+                'source': 'strava', 'workout_start_seconds': invalid,
+            }).status_code, 400)
+        self.assertEqual(self.client.post(self.url, {
+            'source': 'strava', 'workout_start_seconds': 12,
+        }).status_code, 422)
+
     def test_fit_timer_pause_splits_best_efforts(self):
         data = recording(*[(second, {'power': 300}) for second in range(0, 21)], timer_stops=(10,), timer_starts=(12,))
         result = self.client.post(self.url, {'file': SimpleUploadedFile('paused.fit', data)})
