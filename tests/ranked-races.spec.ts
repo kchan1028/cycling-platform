@@ -273,6 +273,10 @@ async function stubApi(page: Page, options: {
    await json([]);
    return;
   }
+  if (method === 'GET' && /^\/api\/events\/\d+\/course\/$/.test(url.pathname)) {
+   await json(null);
+   return;
+  }
   const detail = url.pathname.match(/\/events\/(\d+)\/$/);
   if (detail && method === 'PATCH') {
    record();
@@ -605,6 +609,7 @@ test('editing refuses a start after the last day, and can drop the rank and the 
  const detail = page.getByRole('dialog');
  await expect(detail.locator('.kicker')).toHaveText('Bike Race');
  await expect(detail.getByText('2026-12-08', {exact: true})).toBeVisible();
+ await expect(detail.getByLabel('Course file (GPX)', {exact: true})).toBeVisible();
  await expect(detail.getByText('\u2013')).toHaveCount(0);
 });
 
