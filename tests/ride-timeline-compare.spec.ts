@@ -160,7 +160,18 @@ async function install(page: Page, mode: 'athlete' | 'coach', hold?: (id: number
    if (id === 54 && new URL(request.url()).searchParams.get('same_route') === '1') return json(route, 200, [
     {...pastRides[1], has_strava: false}, {...pastRides[0], has_strava: true},
    ]);
+   if (id === 55 && new URL(request.url()).searchParams.get('same_route') === '1') return json(route, 200, [
+    {...pastRides[1], has_strava: true},
+   ]);
    return json(route, 200, pastRides);
+  }
+  // Activity 55 starts with no route; naming one on the page should reach the timeline's ride finder.
+  if (pathname === '/api/activities/55/comparison-route/') {
+   expect(request.method()).toBe('PUT');
+   const label = String((request.postDataJSON() as {route_label: unknown}).route_label).trim();
+   return json(route, 200, {
+    workout: null, route: label ? {name: label, count: 2, recent: []} : null, route_options: label ? [label] : [],
+   });
   }
   const samples = pathname.match(/^\/api\/(?:coach\/athletes\/11\/rides|activities)\/(\d+)\/timeline\/$/);
   if (samples) {
@@ -172,7 +183,7 @@ async function install(page: Page, mode: 'athlete' | 'coach', hold?: (id: number
    const routeReply = id === 54 ? {status: 200, body: {...openRide, distance: routeDistance}}
     : id === 40 && request.postData()?.includes('filename="old.fit"')
      ? {status: 200, body: {...openRide, distance: earlierDistance}} : undefined;
-   const reply = routeReply ?? (id === 50 || id === 51 || id === 52 || id === 53 || (mode === 'coach' && id === 21) ? {status: 200, body: openRide}
+   const reply = routeReply ?? (id === 50 || id === 51 || id === 52 || id === 53 || id === 55 || (mode === 'coach' && id === 21) ? {status: 200, body: openRide}
     : compared[id] ?? {status: 404, body: {detail: 'No stream.'}});
    try {
     return await json(route, reply.status, reply.body);
@@ -190,6 +201,9 @@ async function install(page: Page, mode: 'athlete' | 'coach', hold?: (id: number
    if (id === 54) return json(route, 200, {
     ...activity(id, 'River route'),
     repeat_sessions: {workout: null, route: {name: 'River loop', count: 3, recent: []}, route_options: ['River loop']},
+   });
+   if (id === 55) return json(route, 200, {
+    ...activity(id, 'Unnamed route'), repeat_sessions: {workout: null, route: null, route_options: []},
    });
    const known = id === 50 || id === 51 || id === 52 || id === 53;
    const ride = id === 51 ? activity(51, 'Empty past') : id === 52 ? activity(52, 'Past failed') : id === 53 ? activity(53, 'Cache probe') : activity(50, 'River loop');
@@ -540,4 +554,30 @@ test('aligns a FIT route repeat by recorded distance and keeps its gaps and shor
  await picker.selectOption('39');
  await expect(timeline.getByText('Distance view needs recorded distance in both rides.')).toBeVisible();
  await expect(timeline.getByRole('slider', {name: 'Elapsed time'})).toBeVisible();
+});
+
+test('naming a route on the ride offers its earlier rides in the timeline, and removing it takes them away', async ({page}) => {
+ await install(page, 'athlete');
+ await page.goto(baseURL + '/activities/55');
+ const timeline = page.getByRole('region', {name: 'Ride timeline'});
+ const picker = timeline.getByRole('combobox', {name: 'Compare with an earlier ride'});
+ await expect(picker.locator('option')).toHaveCount(5);
+ const finder = timeline.getByRole('combobox', {name: 'Find a ride'});
+ await expect(finder).toHaveCount(0);
+
+ const repeats = page.getByRole('region', {name: 'Repeat comparisons'});
+ await repeats.getByLabel('Route name').fill('Canal loop');
+ await repeats.getByRole('button', {name: 'Save route'}).click();
+ await expect(repeats.getByRole('status')).toHaveText('Route saved.');
+ await expect(finder.locator('option', {hasText: 'Same route · Canal loop'})).toHaveCount(1);
+ await finder.selectOption('route');
+ await expect(picker.locator('option')).toHaveCount(2);
+ await picker.selectOption('40');
+ await expect(timeline.getByText('Dashed line: Hill repeats, aligned by elapsed time.')).toBeVisible();
+
+ await repeats.getByRole('button', {name: 'Remove route'}).click();
+ await expect(repeats.getByRole('status')).toHaveText('Route removed from this ride.');
+ await expect(finder).toHaveCount(0);
+ await expect(picker.locator('option')).toHaveCount(5);
+ await expect(picker).toHaveValue('');
 });
