@@ -49,7 +49,10 @@ class SessionFeelTests(TestCase):
                                scheduled_date=athlete_today(self.rider), completed_activity=self.ride)
         self.put({'rpe': 9, 'comment': 'Cooked'})
         self.client.force_login(coach_user)
-        session = lambda: self.client.get('/api/coach/roster/').json()['athletes'][0]['sessions'][0]
+        # The week the session is in: the roster's default week follows the server's TIME_ZONE,
+        # which late on a Sunday in America is a week behind the rider's UTC day.
+        session = lambda: self.client.get('/api/coach/roster/', {'start': athlete_today(self.rider).isoformat()}) \
+            .json()['athletes'][0]['sessions'][0]
         self.assertEqual(session()['feel'], {'rpe': 9, 'comment': 'Cooked'})
         today = athlete_today(self.rider)
         monday = today - timedelta(days=today.weekday())
