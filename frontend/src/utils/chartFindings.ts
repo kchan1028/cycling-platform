@@ -72,18 +72,18 @@ export function highlightsFinding(highlights: RideHighlight[]) {
  return `${what}: ${effortDuration(top.seconds)} ${top.metric}, ${number.format(top.value)} ${unit}`;
 }
 
-const reading = (value: number, unit: string) => `${value.toLocaleString(undefined, {maximumFractionDigits: 1})} ${unit}`;
+const reading = (value: number, unit: string, digits: number) => `${value.toLocaleString(undefined, {maximumFractionDigits: digits})} ${unit}`;
 
 /** Compares the first period's average with the second's (the periods can be any two the rider picks). */
 export function sensorFinding(label: string, unit: string, a: number | null | undefined, b: number | null | undefined,
- first: string, second: string) {
+ first: string, second: string, digits = 1) {
  const name = `Average ${label.toLowerCase()}`;
- if (a == null) return b == null ? `No ${label.toLowerCase()} data in either period` : `${name} ${reading(b, unit)} in ${second}`;
- if (b == null) return `${name} ${reading(a, unit)} in ${first}`;
- // Compared as shown (one decimal), so the heading never calls two different readings the same.
- const change = oneDecimal(oneDecimal(a) - oneDecimal(b));
- if (!change) return `${name} ${reading(a, unit)} in ${first}, the same as ${second}`;
- return `${name} ${reading(a, unit)} in ${first}, ${reading(Math.abs(change), unit)} ${change > 0 ? 'higher' : 'lower'} than ${second}`;
+ if (a == null) return b == null ? `No ${label.toLowerCase()} data in either period` : `${name} ${reading(b, unit, digits)} in ${second}`;
+ if (b == null) return `${name} ${reading(a, unit, digits)} in ${first}`;
+ const rounded = (value: number) => Number(value.toFixed(digits));
+ const change = rounded(rounded(a) - rounded(b));
+ if (!change) return `${name} ${reading(a, unit, digits)} in ${first}, the same as ${second}`;
+ return `${name} ${reading(a, unit, digits)} in ${first}, ${reading(Math.abs(change), unit, digits)} ${change > 0 ? 'higher' : 'lower'} than ${second}`;
 }
 
 const FITNESS_DAYS = 42;

@@ -45,7 +45,7 @@ class TrainingAnalysisTests(TestCase):
     def test_load_uses_rider_days_and_race_morning_excludes_race_and_drafts(self):
         self.rider.a_race_date = date(2026, 5, 6)
         self.rider.training_zones = {'hr_zones': [[0, 109], [110, 129], [130, 149], [150, 169], [170, None]]}
-        self.ride(NOW - timedelta(hours=15), avg_power=200, training_load=84)  # May 2 local.
+        self.ride(NOW - timedelta(hours=15), avg_power=200, training_load=84, source='strava')  # May 2 local.
         self.ride(NOW - timedelta(hours=1), avg_hr=170, training_load=50)
         self.ride(NOW - timedelta(minutes=30), sport_type='Run', training_load=1000)
         fields = {'athlete': self.rider, 'name': 'Threshold', 'workout_type': 'Threshold',
@@ -60,6 +60,26 @@ class TrainingAnalysisTests(TestCase):
         self.assertEqual([p['fatigue'] for p in result['days']], [12.0, 24.6, 35.3, 30.3, 30.3])
         self.assertEqual(result['projected_form'], result['days'][-2]['form'])
         self.assertTrue(result['days'][-1]['projected'])
+        self.assertEqual([point['load_sources'] for point in result['days']],
+                         [{'unknown_power': 84}, {'heart_rate': 100}, {'planned': 100}, {}, {}])
+
+    @patch('training.views.season_analysis.timezone.now', return_value=NOW)
+    def test_ride_type_filters_power_fit_and_daily_load_sources(self, _now):
+        trainer = self.ride(NOW - timedelta(hours=3), sport_type='VirtualRide',
+                            avg_power=250, source='fit', training_load=80, best_efforts=saved_efforts(260, 18000))
+        road = self.ride(NOW - timedelta(hours=2), rpe=7, best_efforts=saved_efforts(220, 16000))
+        self.ride(NOW - timedelta(hours=1), sport_type='WeightTraining')
+        self.client.force_login(self.rider.user)
+        for ride_type, cp, ride, sources in (
+            ('indoor', 260, trainer, {'measured_power': 80}),
+            ('outdoor', 220, road, {'rpe': 49}),
+        ):
+            with self.subTest(ride_type=ride_type):
+                data = self.client.get('/api/performance/analysis/', {'ride_type': ride_type}).json()
+                self.assertEqual(data['power_model']['cp_watts'], cp)
+                self.assertEqual({effort['ride_id'] for effort in data['power_model']['efforts']}, {ride.pk})
+                self.assertEqual(data['load']['days'][-1]['load_sources'], sources)
+                self.assertEqual(data['load']['strength_sessions'], 0)
 
     def test_strength_sessions_count_as_load_recorded_and_planned(self):
         self.rider.a_race_date = date(2026, 5, 5)

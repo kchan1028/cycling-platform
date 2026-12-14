@@ -7,12 +7,13 @@ import {sensorFinding} from '../utils/chartFindings';
 const SENSORS: {key: CyclingSensor; label: string; unit: string; source: string}[] = [
  {key: 'heart_rate', label: 'Heart rate', unit: 'bpm', source: 'Wear a heart-rate strap or watch'},
  {key: 'power', label: 'Power', unit: 'W', source: 'Ride with a power meter or smart trainer'},
+ {key: 'efficiency_factor', label: 'Efficiency Factor', unit: 'W/bpm', source: 'Record normalized power and heart rate on the same ride'},
  {key: 'cadence', label: 'Cadence', unit: 'rpm', source: 'Use a cadence sensor or a smart trainer'},
 ];
 const EMPTY_AVERAGE: SensorAverage = {average: null, rides: 0};
 
 function valueLabel(value: number | null, unit: string) {
- return value === null ? '—' : `${value.toLocaleString(undefined, {maximumFractionDigits: 1})} ${unit}`;
+ return value === null ? '—' : `${value.toLocaleString(undefined, {maximumFractionDigits: unit === 'W/bpm' ? 2 : 1})} ${unit}`;
 }
 
 function datesForBucket(period: ComparisonPeriod, index: number, interval: SensorInterval) {
@@ -44,11 +45,13 @@ export default function CyclingSensorTrends({stats, first, second, sensor, onSen
  ]);
  const maximum = Math.max(0, ...buckets.flat().map(bucket => bucket.average ?? 0));
  const hasData = Boolean(a?.rides || b?.rides);
- const axisMaximum = Math.max(10, Math.ceil(maximum / 10) * 10);
+ const efficiency = sensor === 'efficiency_factor';
+ const axisStep = efficiency ? 0.5 : 10;
+ const axisMaximum = Math.max(axisStep, Math.ceil(maximum / axisStep) * axisStep);
 
  return <section className="sensor-trends" aria-label="Cycling sensor trends">
   <ChartHeading kind="Cycling sensor trends"
-   finding={sensorFinding(metric.label, metric.unit, a?.average, b?.average, first.label, second.label)}/>
+   finding={sensorFinding(metric.label, metric.unit, a?.average, b?.average, first.label, second.label, efficiency ? 2 : 1)}/>
   <div className="sensor-legend">
    <span className="sensor-first">{first.label}</span><span className="sensor-second">{second.label}</span>
   </div>
@@ -96,6 +99,8 @@ export default function CyclingSensorTrends({stats, first, second, sensor, onSen
     </table>
    </details>
   </> : <p>No {metric.label.toLowerCase()} data in either period. {metric.source}, or import rides from Strava or FIT files.</p>}
-  <p className="comparison-note">Each ride with a recorded average counts once. Power can include estimates from the source. Time in zones requires sensor samples.</p>
+  <p className="comparison-note">{efficiency
+   ? 'Each ride with both normalized power and average heart rate counts once. Compare rides of similar intensity and duration.'
+   : 'Each ride with a recorded average counts once. More easy rides can lower average power or heart rate. Use Efficiency Factor to compare similar sessions. Power can include estimates.'}</p>
  </section>;
 }

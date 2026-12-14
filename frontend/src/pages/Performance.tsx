@@ -1,5 +1,8 @@
 import type {Performance as PerformanceData, PeriodComparison, PeriodValue} from '../types/types';
-import React from 'react';
+import React, {useEffect, useState} from 'react';
+import RideTypeSelect from '../components/RideTypeSelect';
+import {getPerformance} from '../api/performance';
+import type {CyclingRideType} from '../api/trends';
 import {Award} from 'lucide-react';
 import {Link} from 'react-router-dom';
 import {POWER_CURVE_PATH} from '../utils/comparisonPeriods';
@@ -9,7 +12,53 @@ import DurabilityTable from '../components/DurabilityTable';
 import DurabilityTrend from '../components/DurabilityTrend';
 import {comparisonFindings, performanceFindings} from '../utils/performanceFindings';
 
-export default function Performance({perfData, onEditProfile}: {
+export default function Performance({perfData, loadError, onRetry, onEditProfile}: {
+ perfData: PerformanceData | null;
+ loadError: boolean;
+ onRetry: () => void;
+ onEditProfile: () => void;
+}) {
+ const [rideType, setRideType] = useState<CyclingRideType>('all');
+ return <>
+  <header>
+   <div>
+    <span className="kicker">Analytics & Physiology</span>
+    <h1>Performance Metrics</h1>
+    <p>Your power profile, durability, threshold, training load and aerobic efficiency, calculated from your own rides.</p>
+   </div>
+  </header>
+  <RideTypeSelect value={rideType} onChange={setRideType}/>
+  {rideType === 'all'
+   ? perfData ? <PerformanceMetrics perfData={perfData} onEditProfile={onEditProfile}/>
+    : <PerformanceStatus error={loadError} onRetry={onRetry}/>
+   : <FilteredPerformance key={rideType} rideType={rideType} onEditProfile={onEditProfile}/>}
+ </>;
+}
+
+function PerformanceStatus({error, onRetry}: {error: boolean; onRetry: () => void}) {
+ return error ? <div>
+  <p role="alert">Could not load performance metrics.</p>
+  <button type="button" className="outline" onClick={onRetry}>Try again</button>
+ </div> : <p role="status">Loading performance metrics…</p>;
+}
+
+function FilteredPerformance({rideType, onEditProfile}: {rideType: CyclingRideType; onEditProfile: () => void}) {
+ const [data, setData] = useState<PerformanceData>();
+ const [error, setError] = useState(false);
+ const [attempt, setAttempt] = useState(0);
+ useEffect(() => {
+  const controller = new AbortController();
+  getPerformance(rideType, controller.signal)
+   .then(result => { if (!controller.signal.aborted) setData(result); })
+   .catch(() => { if (!controller.signal.aborted) setError(true); });
+  return () => controller.abort();
+ }, [rideType, attempt]);
+
+ return data ? <PerformanceMetrics perfData={data} onEditProfile={onEditProfile}/> :
+  <PerformanceStatus error={error} onRetry={() => { setError(false); setAttempt(value => value + 1); }}/>;
+}
+
+function PerformanceMetrics({perfData, onEditProfile}: {
  perfData: PerformanceData;
  onEditProfile: () => void;
 }) {
@@ -22,14 +71,6 @@ export default function Performance({perfData, onEditProfile}: {
  const firstPeak = perfData.peak_performances[0];
  return (
   <>
-   <header>
-    <div>
-     <span className="kicker">Analytics & Physiology</span>
-     <h1>Performance Metrics</h1>
-     <p>Your power profile, durability, threshold, training load and aerobic efficiency, calculated from your own rides.</p>
-    </div>
-   </header>
-
    <section className="stats" style={{margin:'25px 0'}}>
     <Card label="FTP / Threshold" value={profileConfirmed ? `${perfData.athlete.ftp} W` : '—'} sub={!profileConfirmed ? 'Confirm your FTP in Profile' : perfData.athlete.weight_kg ? `Watts @ ${perfData.athlete.weight_kg} kg` : 'No weight saved in Profile'}/>
     <Card label="Power-to-Weight" value={perfData.w_kg === null ? '—' : `${perfData.w_kg} W/kg`} sub={!profileConfirmed ? 'Confirm your FTP and weight in Profile' : perfData.w_kg === null ? 'Add your weight in Profile' : 'FTP relative to body weight'}/>
@@ -141,7 +182,7 @@ export default function Performance({perfData, onEditProfile}: {
    <div style={{display:'grid', gridTemplateColumns:'repeat(auto-fit, minmax(min(100%, 360px), 1fr))', gap:'20px', marginBottom:'20px'}}>
     {/* 4. Training Load */}
     <section style={{background:'#121823', border:'1px solid #202837', borderRadius:'17px', padding:'25px'}}>
-     <span className="kicker">PMC Metrics</span>
+     <span className="kicker">PMC Metrics · All activities</span>
      <h3 style={{margin:'4px 0 16px', fontSize:'22px'}}>{findings.load}</h3>
      <div style={{display:'grid', gridTemplateColumns:'repeat(3, minmax(0, 1fr))', gap:'12px', textAlign:'center'}}>
       <div style={{background:'#171e2c', padding:'14px', borderRadius:'12px', border:'1px solid #252e3e'}}>

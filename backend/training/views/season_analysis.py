@@ -3,6 +3,7 @@ from rest_framework.decorators import api_view
 from rest_framework.response import Response
 
 from training.auth import current_athlete
+from training.services.trends import RIDE_TYPES
 from training.services.season_analysis import estimates, rider_zone, season_load
 from training.views.coach import _coach_or_none, _coached_athlete_or_none
 
@@ -22,11 +23,15 @@ def training_analysis(request, athlete_id=None):
     if not athlete.has_health_consent:
         return Response({'detail': 'Training data consent is required to view this analysis.'}, status=403)
 
+    ride_type = request.query_params.get('ride_type', 'all')
+    if ride_type not in RIDE_TYPES:
+        return Response({'detail': 'Unknown ride type.'}, status=400)
+
     now = timezone.now()
     zone = rider_zone(athlete)
     today = now.astimezone(zone).date()
-    history = estimates(athlete, today, now, zone)
+    history = estimates(athlete, today, now, zone, ride_type)
     return Response({
         'athlete_name': athlete.name, 'today': today.isoformat(), 'power_model': history[-1],
-        'power_history': history, 'load': season_load(athlete, today, now, zone),
+        'power_history': history, 'load': season_load(athlete, today, now, zone, ride_type=ride_type),
     })

@@ -1,4 +1,5 @@
 import {useEffect, useRef} from 'react';
+import type {PointerEvent} from 'react';
 import './analysisLineChart.css';
 
 const LEFT_PAD = 38;
@@ -25,6 +26,7 @@ export default function AnalysisLineChart({lines, length, startLabel, endLabel, 
  onSelect?: (index: number) => void;
 }) {
  const canvas = useRef<HTMLCanvasElement>(null);
+ const activePointer = useRef<number | null>(null);
 
  useEffect(() => {
   const element = canvas.current;
@@ -133,12 +135,28 @@ export default function AnalysisLineChart({lines, length, startLabel, endLabel, 
   return () => observer.disconnect();
  }, [lines, length, startLabel, endLabel, unit, projectionFrom, raceIndex, selected, xPositions, showPoints]);
 
- return <canvas ref={canvas} className="analysis-line-chart" aria-hidden="true"
-  onClick={onSelect && xPositions ? event => {
-   const {left, width} = event.currentTarget.getBoundingClientRect();
-   const picked = (event.clientX - left - LEFT_PAD) / (width - LEFT_PAD - RIGHT_PAD);
-   const nearest = xPositions.reduce((closest, position, index) =>
-    Math.abs(position - picked) < Math.abs(xPositions[closest] - picked) ? index : closest, 0);
-   onSelect(nearest);
-  } : undefined}/>;
+ const selectAtPointer = (event: PointerEvent<HTMLCanvasElement>) => {
+  const {left, width} = event.currentTarget.getBoundingClientRect();
+  const plotWidth = width - LEFT_PAD - RIGHT_PAD;
+  if (!onSelect || length === 0 || plotWidth <= 0) return;
+  const position = Math.min(1, Math.max(0, (event.clientX - left - LEFT_PAD) / plotWidth));
+  const nearest = xPositions?.length ? xPositions.reduce((closest, point, index) =>
+   Math.abs(point - position) < Math.abs(xPositions[closest] - position) ? index : closest, 0)
+   : Math.round(position * (length - 1));
+  onSelect(nearest);
+ };
+
+ return <canvas ref={canvas} className={`analysis-line-chart${onSelect ? ' analysis-line-chart-interactive' : ''}`} aria-hidden="true"
+  onPointerDown={onSelect ? event => {
+   if (!event.isPrimary || event.button !== 0) return;
+   activePointer.current = event.pointerId;
+   event.currentTarget.setPointerCapture(event.pointerId);
+   selectAtPointer(event);
+  } : undefined}
+  onPointerMove={onSelect ? event => {
+   if (activePointer.current === event.pointerId) selectAtPointer(event);
+  } : undefined}
+  onLostPointerCapture={event => {
+   if (activePointer.current === event.pointerId) activePointer.current = null;
+  }}/>;
 }

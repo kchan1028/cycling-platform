@@ -240,6 +240,14 @@ Messages gives each accepted coach-athlete pair a private conversation. A coach 
 
 Let a rider export all their data and create a read-only personal access token, so they can use their own AI assistant or tools without SurgeIQ Lab shipping one. The token is off for minors. Intervals.icu charges for a similar connector.
 
+## Riders can compare cycling efficiency and inspect load sources
+
+Riders can compare aerobic efficiency across similar sessions, see indoor and outdoor performance separately, and inspect what contributed to each day's training load.
+
+- Cycling Sensor Trends shows Efficiency Factor (normalized power divided by average heart rate) as a period and bucket average. Each ride with positive values for both inputs counts once. Missing pairs leave gaps and reduce the ride count. Explain that adding easier rides can lower raw averages, and suggest comparing efficiency across rides of similar intensity and duration.
+- Performance and Training Analysis default to All cycling and offer Indoor and Outdoor. Use the same classification as Trends, including virtual rides and explicitly indoor rides. Selection recalculates the power profile, durability, efficiency, and CP and W′ history from matching rides, even when a selection has too few efforts to fit a model. Performance's overall form still summarizes all activities. Filtered season load uses recorded rides of the selected type. Strength and calendar projections appear in All cycling.
+- A tap, click, drag, or keyboard adjustment of the date slider selects the same chart day. Below the chart, name the load sources for that day in text, including measured power, estimates from heart rate or perceived effort, and other recorded or planned load. Identify projected days and days with no new load. The chart, slider, and source labels fit a 360 px viewport and can be read without hover or colour.
+
 ## Signed-in riders can learn the app and their own numbers
 
 Guides in the app walk a new rider through six setup steps: import rides, set FTP and weight, read Today, plan your week, send workouts to a bike computer, and read a ride. Each step ticks off from the rider's own account (Strava connected, FTP confirmed, workouts planned, a device connected), or once the guide is opened. The same page shows the rider's power zones and sweet spot in watts from their FTP, picks up to three public guides from their situation (unconfirmed FTP, deep fatigue, a goal race, their main goal), and groups the public guides into reading tracks with a read count. Read marks are kept on the rider's account, so they follow the rider to every device.

@@ -117,8 +117,9 @@ export default function AppRoutes({
     />
    } />
 
-   <Route path="/performance" element={perfData &&
-    <PerformancePage perfData={perfData} onEditProfile={() => navigate('/profile')} />
+   <Route path="/performance" element={
+    <PerformancePage perfData={perfData} loadError={performanceError} onRetry={loadPerformance}
+     onEditProfile={() => navigate('/profile')} />
    } />
 
    <Route path="/progression" element={<TrainingProgress progression={perfData?.progression}
