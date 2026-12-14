@@ -1,0 +1,120 @@
+import React, {useCallback, useEffect, useState} from 'react';
+import {
+ getRaceCourse, getRacePacing, removeRaceCourse, saveCourseAssumptions, uploadRaceCourse,
+ type RaceCourse, type RacePacing as Pacing,
+} from '../api/racePacing';
+import {elapsedTime} from '../utils/rideFormat';
+
+const box = {background:'#171e2c', border:'1px solid #252e3e', borderRadius:'12px', padding:'14px'};
+const input = {background:'#0c1017', border:'1px solid #252e3e', color:'#f5f7fb', borderRadius:'8px', padding:'6px 8px', width:'80px'};
+const km = (metres: number) => (metres / 1000).toFixed(1);
+
+const MISSING: Record<string, string> = {
+ no_cp_fit: 'Pacing needs your critical power and W′: they’re fitted to your best efforts in the last 90 days, and there aren’t enough hard efforts yet.',
+ no_weight: 'Pacing needs a confirmed weight for race day: confirm your weight in My profile.',
+};
+
+// A race's course (from a GPX file) and a pacing plan from the rider's own CP and W′: a target
+// power, expected speed and time for each section, and the W′ left at its end. The rider and their
+// coach can upload the course and change the assumptions; every input is shown with the plan.
+export default function RacePacing({eventId}: {eventId: number}) {
+ const [course, setCourse] = useState<RaceCourse | null>();
+ const [pacing, setPacing] = useState<Pacing | null>(null);
+ const [form, setForm] = useState({cda: '', crr: '', bike_kg: ''});
+ const [status, setStatus] = useState('');
+ const [busy, setBusy] = useState(false);
+
+ const refresh = useCallback(async () => {
+  const loaded = await getRaceCourse(eventId);
+  setCourse(loaded);
+  if (loaded) setForm({cda: String(loaded.cda), crr: String(loaded.crr), bike_kg: String(loaded.bike_kg)});
+  setPacing(loaded ? await getRacePacing(eventId) : null);
+ }, [eventId]);
+
+ useEffect(() => { refresh().catch(() => setCourse(null)); }, [refresh]);
+
+ async function act(work: () => Promise<unknown>, done: string) {
+  setBusy(true);
+  setStatus('');
+  try {
+   await work();
+   await refresh();
+   setStatus(done);
+  } catch (error) {
+   setStatus(error.message);
+  } finally {
+   setBusy(false);
+  }
+ }
+
+ if (course === undefined) return null;
+ const values = {cda: Number(form.cda), crr: Number(form.crr), bike_kg: Number(form.bike_kg)};
+ const valid = values.cda >= 0.15 && values.cda <= 0.6 && values.crr >= 0.002 && values.crr <= 0.015
+  && values.bike_kg >= 4 && values.bike_kg <= 30;
+
+ return <section style={{...box, marginTop:'12px'}} aria-labelledby={`race-pacing-${eventId}`}>
+  <h4 id={`race-pacing-${eventId}`} style={{margin:'0 0 8px'}}>Race pacing</h4>
+  <label style={{display:'block', fontSize:'13px', marginBottom:'8px'}}>
+   {course ? 'Replace the course (GPX)' : 'Course file (GPX)'}
+   <input type="file" accept=".gpx" disabled={busy} style={{display:'block', marginTop:'4px'}}
+    onChange={event => {
+     const file = event.target.files?.[0];
+     event.target.value = '';
+     if (file) void act(() => uploadRaceCourse(eventId, file), 'Course saved.');
+    }}/>
+  </label>
+  {course && <>
+   <p style={{margin:'0 0 8px', fontSize:'13px'}}>
+    {course.name || 'Course'}: {km(course.distance_m)} km, {Math.round(course.climbing_m)} m of climbing.{' '}
+    <button type="button" className="outline" disabled={busy}
+     onClick={() => void act(() => removeRaceCourse(eventId), 'Course removed.')}>Remove course</button>
+   </p>
+   <form onSubmit={event => { event.preventDefault(); if (valid) void act(() => saveCourseAssumptions(eventId, values), 'Assumptions saved.'); }}
+    style={{display:'flex', flexWrap:'wrap', gap:'10px', alignItems:'end', marginBottom:'10px', fontSize:'13px'}}>
+    <label>Drag area, CdA (m²)<br/><input style={input} inputMode="decimal" value={form.cda} onChange={e => setForm({...form, cda: e.target.value})}/></label>
+    <label>Rolling resistance, Crr<br/><input style={input} inputMode="decimal" value={form.crr} onChange={e => setForm({...form, crr: e.target.value})}/></label>
+    <label>Bike and kit (kg)<br/><input style={input} inputMode="decimal" value={form.bike_kg} onChange={e => setForm({...form, bike_kg: e.target.value})}/></label>
+    <button type="submit" disabled={busy || !valid}>Save assumptions</button>
+    {!valid && <span role="alert">CdA 0.15–0.6, Crr 0.002–0.015, bike and kit 4–30 kg.</span>}
+   </form>
+  </>}
+  {pacing && pacing.status !== 'paced' && pacing.status !== 'no_course' && <p style={{fontSize:'13px'}}>{MISSING[pacing.status]}</p>}
+  {pacing?.status === 'paced' && <PacingPlan pacing={pacing}/>}
+  <p aria-live="polite" style={{margin:'6px 0 0', fontSize:'13px', color:'#9eacbd'}}>{status}</p>
+ </section>;
+}
+
+function PacingPlan({pacing}: {pacing: Extract<Pacing, {status: 'paced'}>}) {
+ const {inputs} = pacing;
+ return <>
+  <p style={{margin:'0 0 8px'}}>
+   <strong>About {elapsedTime(pacing.time_s)} at an average of {pacing.average_w} W.</strong>{' '}
+   W′ is lowest at {pacing.lowest_w_prime_kj} kJ, above the {pacing.reserve_kj} kJ kept for the finale.
+  </p>
+  <div style={{overflowX:'auto'}}>
+   <table style={{width:'100%', borderCollapse:'collapse', fontSize:'13px'}}>
+    <caption style={{textAlign:'left', color:'#9eacbd', marginBottom:'4px'}}>Target for each section of the course</caption>
+    <thead><tr>
+     {['From–to (km)', 'Gradient', 'Target', 'Speed', 'Time', 'W′ left'].map(label =>
+      <th key={label} scope="col" style={{textAlign: label.startsWith('From') ? 'left' : 'right', padding:'4px'}}>{label}</th>)}
+    </tr></thead>
+    <tbody>
+     {pacing.sections.map(section => <tr key={section.start_m} style={{borderTop:'1px solid #252e3e'}}>
+      <th scope="row" style={{textAlign:'left', padding:'4px', fontWeight:400}}>{km(section.start_m)}–{km(section.end_m)}</th>
+      <td style={{textAlign:'right', padding:'4px'}}>{section.grade_pct}%</td>
+      <td style={{textAlign:'right', padding:'4px'}}><strong>{section.target_w} W</strong></td>
+      <td style={{textAlign:'right', padding:'4px'}}>{section.speed_kmh} km/h</td>
+      <td style={{textAlign:'right', padding:'4px'}}>{elapsedTime(section.time_s)}</td>
+      <td style={{textAlign:'right', padding:'4px'}}>{section.w_prime_kj} kJ</td>
+     </tr>)}
+    </tbody>
+   </table>
+  </div>
+  <p style={{fontSize:'12px', color:'#9eacbd', margin:'8px 0 0'}}>
+   From your critical power of {inputs.cp_w} W and W′ of {inputs.w_prime_kj} kJ (fitted to your best efforts in the last 90 days),
+   {' '}{inputs.rider_kg} kg on race day plus {inputs.bike_kg} kg of bike and kit, CdA {inputs.cda} m² and Crr {inputs.crr}.
+   Two parts are rules of thumb, not fitted to you: climbs get about 3.5% more power per 1% of gradient (descents
+   steeper than 3% get 45%), and the average is held to a share of CP that falls as the race gets longer.
+  </p>
+ </>;
+}
