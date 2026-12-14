@@ -13,6 +13,9 @@ export default function PrivacyPanel({account, onChanged}: {account: Account; on
  const [busy, setBusy] = useState(false);
  const [message, setMessage] = useState('');
  const [error, setError] = useState('');
+ // The setting the server last confirmed, so the panel never depends on the profile refresh succeeding.
+ const [savedSharing, setSavedSharing] = useState<boolean | undefined>();
+ const sharing = savedSharing ?? account?.coach_route_sharing ?? false;
 
  async function run(task: () => Promise<string | void>) {
   setBusy(true); setError(''); setMessage('');
@@ -26,6 +29,7 @@ export default function PrivacyPanel({account, onChanged}: {account: Account; on
  const setConsent = (consent: boolean) => run(async () => {
   if (!consent && !window.confirm('Withdrawing consent disconnects Strava and permanently deletes your imported activities and readiness history. Continue?')) return;
   await post('/account/health-consent/', {consent});
+  if (!consent) setSavedSharing(false);   // withdrawing consent also stops route sharing
   onChanged();
   return consent ? 'Consent recorded.' : 'Consent withdrawn and the related data deleted.';
  });
@@ -34,7 +38,9 @@ export default function PrivacyPanel({account, onChanged}: {account: Account; on
   const response = await apiFetch(API_BASE + '/account/coach-route-sharing/', {
    method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({share}),
   });
-  if (!response.ok) throw new Error((await response.json()).detail || 'Could not change route sharing.');
+  const body = await response.json();
+  if (!response.ok) throw new Error(body.detail || 'Could not change route sharing.');
+  setSavedSharing(body.coach_route_sharing === true);
   onChanged();
   return share ? 'Your coaches can now see your route maps.' : 'Your route maps are private again.';
  });
@@ -66,8 +72,8 @@ export default function PrivacyPanel({account, onChanged}: {account: Account; on
   <p>Training and heart-rate data: <strong>{account?.health_consent ? 'consent given' : 'no consent'}</strong>. It lets us import Strava activities and calculate load and readiness. See the <a href="/privacy/">privacy policy</a> and <a href="/health-data-privacy/">consumer health data policy</a>.</p>
   <button type="button" className="outline" disabled={busy} onClick={() => setConsent(!account?.health_consent)}>{account?.health_consent ? 'Withdraw consent' : 'Give consent'}</button>
   {account?.health_consent && <>
-   <p>Route maps: <strong>{account.coach_route_sharing ? 'shared with your coaches' : 'only you see them'}</strong>. A route shows where you start and finish, which is often home. Coaches always see power, heart rate and intervals.</p>
-   <button type="button" className="outline" disabled={busy} onClick={() => setRouteSharing(!account.coach_route_sharing)}>{account.coach_route_sharing ? 'Stop sharing route maps' : 'Share my route maps with my coach'}</button>
+   <p>Route maps: <strong>{sharing ? 'shared with your coaches' : 'only you see them'}</strong>. A route shows where you start and finish, which is often home. Coaches always see power, heart rate and intervals.</p>
+   <button type="button" className="outline" disabled={busy} onClick={() => setRouteSharing(!sharing)}>{sharing ? 'Stop sharing route maps' : 'Share my route maps with my coach'}</button>
   </>}
   <p>Download a copy of everything stored about you (JSON).</p>
   <button type="button" className="outline" disabled={busy} onClick={download}>Download my data</button>
