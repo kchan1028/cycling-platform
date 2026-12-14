@@ -64,3 +64,25 @@ class DaySettingsTests(TestCase):
         limits = [None, 1, 4, 3, None, 1, None]
         week = plan(ride_days=[1, 3, 5], day_hours=limits)
         self.assertEqual(max(rides(week), key=lambda s: s.duration_minutes).day.weekday(), 3)
+
+    def test_hard_session_skips_a_day_too_short_for_it(self):
+        base = hard_days(plan(focus='build', ride_days=[1, 3, 5, 6]))
+        limits = [0.5 if d in base else None for d in range(7)]
+        week = plan(focus='build', ride_days=[1, 3, 5, 6], day_hours=limits)
+        self.assertTrue(hard_days(week))                     # it moved instead of being cut to an easy ride
+        self.assertFalse(hard_days(week) & base)
+
+    def test_a_test_too_long_for_the_hard_day_is_not_added_beside_it(self):
+        base = hard_days(plan(focus='build', ride_days=[1, 3, 5, 6]))
+        hard = plan(focus='build', ride_days=[1, 3, 5, 6])
+        minutes = max(s.duration_minutes for s in rides(hard) if s.day.weekday() in base and s.session_type in HARD)
+        limits = [minutes / 60 if d in base else None for d in range(7)]   # fits the session, not the longer test
+        week = plan(focus='build', ride_days=[1, 3, 5, 6], day_hours=limits, ftp_test=True)
+        tests = [s for s in rides(week) if s.session_type == 'ftp_test']
+        if not tests:
+            self.assertIn('hours', week.test_note)
+        self.assertLessEqual(len(hard_days(week) - {s.day.weekday() for s in rides(week) if s.session_type == 'long_controlled'}), 1)
+
+    def test_without_a_usual_long_day_the_most_hours_win(self):
+        week = plan([], ride_days=[1, 5], day_hours=[None, 4, None, None, None, 0.5, None])
+        self.assertEqual(max(rides(week), key=lambda s: s.duration_minutes).day.weekday(), 1)

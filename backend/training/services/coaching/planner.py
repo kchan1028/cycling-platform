@@ -7,7 +7,7 @@ from datetime import timedelta
 
 from . import sessions as lib
 from .budget import (
-    BUDGET_TOLERANCE, EASIER_ROLE, MIN_SESSION_MINUTES, allocate, cap_days, day_cap, day_kind, fit_budget,
+    BUDGET_TOLERANCE, EASIER_ROLE, MID_HARD, MIN_SESSION_MINUTES, allocate, cap_days, day_cap, day_kind, fit_budget,
     generated_minutes, hours_to_minutes,
     small_week_keeps_long_ride, structure_seconds,
 )
@@ -191,14 +191,16 @@ def _long_weekday(state, prefs):
     if chosen is not None:
         return chosen
     usual = state.facts['long_weekday']
-    if usual is None or day_cap(prefs, usual) is None:
+    capped = any(day_cap(prefs, d) is not None for d in range(7))
+    if not capped or (usual is not None and day_cap(prefs, usual) is None):
         return usual
     rest = set(prefs.get('rest_days') or [])
     # Only days the long ride can go on: the rider's chosen riding days when they gave some.
     eligible = [d for d in (prefs.get('ride_days') or range(7)) if d not in rest]
     room = lambda d: day_cap(prefs, d) or float('inf')
     best = max(eligible, key=lambda d: (room(d), d == usual, d), default=usual)
-    return best if room(best) > room(usual) else usual
+    # With no usual day, the day with the most hours (the latest on a tie) is the long-ride day.
+    return best if usual is None or room(best) > room(usual) else usual
 
 
 def layout(state, objective, prefs, target=None):
@@ -262,8 +264,12 @@ def layout(state, objective, prefs, target=None):
         roles[d] = 'endurance' if d in chosen else 'recovery'
     # At most one structured hard session midweek, and none without data.
     hard_left = min(1, max_hard - (1 if hard_long else 0)) if f['avg8_hours'] else 0
-    # The rider's hard days are tried first; their easy days never get a hard session.
-    for d in sorted((d for d in chosen if day_kind(prefs, d) != 'easy'), key=lambda d: (day_kind(prefs, d) != 'hard', d)):
+    # The rider's hard days are tried first; their easy days never get a hard session, nor a day with
+    # fewer hours than the session takes (it would only be cut back to an easy ride).
+    hard_minutes = generated_minutes({0: (MID_HARD.get(objective, 'tempo'), {})}, targets_context(state))
+    room = lambda d: (day_cap(prefs, d) or hard_minutes) >= hard_minutes
+    for d in sorted((d for d in chosen if day_kind(prefs, d) != 'easy' and room(d)),
+                    key=lambda d: (day_kind(prefs, d) != 'hard', d)):
         hard_days = [x for x, r in roles.items() if r in ('hard_mid', 'long_hard')]
         if hard_left > 0 and abs(d - long_day) >= 2 and all(abs(d - x) >= 2 for x in hard_days):
             roles[d] = 'hard_mid'
@@ -573,6 +579,9 @@ def _place_ftp_test(roles, allocation, objective, label, fixed_hard=(), hard_cou
         return roles, allocation, f'No FTP test this week: it is a {label.lower()} week. Ask for one in a normal training week.'
     # fits: a day the rider can do the test on (not an easy day, and long enough for it).
     hard = [d for d, r in roles.items() if r == 'hard_mid' and fits(d)]
+    if not hard and 'hard_mid' in roles.values():
+        # The week's hard session stays as it is; a test on another day would be a second hard day.
+        return roles, allocation, 'No FTP test this week: your hard day doesn’t have the hours for it.'
     # An easy ride becomes the test only while the week's hard sessions aren't
     # used up by the rider's own hard workouts and a hard long ride.
     hard_long = sum(1 for r in roles.values() if r == 'long_hard')
