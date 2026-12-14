@@ -298,6 +298,10 @@ async function stubApi(page: Page, options: {
    await route.fulfill({status: 204, body: ''});
    return;
   }
+  if (url.pathname.endsWith('/course/')) {   // no course uploaded for these races
+   await json(null);
+   return;
+  }
   if (url.pathname.endsWith('/events/') && method === 'POST') {
    record();
    const saved = applyEvent(null, body ?? {}, true, nextId++);

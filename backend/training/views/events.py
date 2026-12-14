@@ -21,7 +21,7 @@ from rest_framework.decorators import api_view
 from rest_framework.response import Response
 
 from training.auth import current_athlete
-from training.models import CoachAthlete, Event, EventParticipant
+from training.models import CoachAthlete, Event, EventParticipant, Workout
 from training.serializers.events import EventInputSerializer, EventSerializer, apply_event_input
 from training.services.challenges import athlete_today
 from training.services.events import matched_announcements_for
@@ -288,22 +288,31 @@ def _course_json(course):
             'uploaded_at': course.uploaded_at}
 
 
-@api_view(['GET', 'PUT', 'PATCH', 'DELETE'])
-def race_course(request, event_id):
-    """A race's course for pacing. The rider and their active coach read it and manage it: PUT a GPX
-    file to set or replace it, PATCH the pacing assumptions, DELETE to remove it."""
-    from training.models import RaceCourse
-    from training.services.race_course import CourseError, course_profile, read_gpx
+def _course_race(request, event_id):
+    """(requester, race) when the requester is the race's rider or their active coach, the people
+    who manage its course and pacing; otherwise (refusal response, None)."""
     athlete = current_athlete(request)
     if not athlete:
-        return Response({'detail': 'No athlete profile found.'}, status=400)
+        return Response({'detail': 'No athlete profile found.'}, status=400), None
     event = Event.objects.filter(id=event_id, event_type='race', visibility__in=('personal', 'assigned')) \
         .select_related('athlete').first()
     rider = event.athlete if event else None
     allowed = rider is not None and (rider.id == athlete.id or (athlete.role == 'coach' and CoachAthlete.objects.filter(
         coach=athlete, athlete=rider, status='active').exists()))
     if not allowed:
-        return Response({'detail': 'Race not found.'}, status=404)
+        return Response({'detail': 'Race not found.'}, status=404), None
+    return athlete, event
+
+
+@api_view(['GET', 'PUT', 'PATCH', 'DELETE'])
+def race_course(request, event_id):
+    """A race's course for pacing. The rider and their active coach read it and manage it: PUT a GPX
+    file to set or replace it, PATCH the pacing assumptions, DELETE to remove it."""
+    from training.models import RaceCourse
+    from training.services.race_course import CourseError, course_profile, read_gpx
+    athlete, event = _course_race(request, event_id)
+    if event is None:
+        return athlete   # the refusal
     course = RaceCourse.objects.filter(event=event).first()
     if request.method == 'GET':
         # A literal null when there's no course yet, so the client always gets JSON.
@@ -351,33 +360,94 @@ MAX_GPX_READ = 10 * 1024 * 1024 + 1
 def race_pacing(request, event_id):
     """A pacing plan for a race's course from the rider's CP and W′ (fitted to their efforts in the
     90 days before now) and the weight in force on race day. Says what's missing instead of guessing."""
+    athlete, event = _course_race(request, event_id)
+    if event is None:
+        return athlete   # the refusal
+    status, plan = _race_plan(event)
+    if status != 'paced':
+        return Response({'status': status})
+    # Only the rider adds the plan to their calendar; their coach sees the plan.
+    workout = _pacing_workout(event).values_list('id', flat=True).first()
+    return Response({'status': status, **plan, 'can_add_workout': athlete.id == event.athlete_id,
+                     'workout_id': workout})
+
+
+def _race_plan(event):
+    """('paced', plan with its inputs) or (what's missing, None)."""
     from django.utils import timezone as django_timezone
     from training.models import RaceCourse
     from training.services.race_pacing import pace_course
     from training.services.season_analysis import FIT_PERIOD, fit_power_model, measured_efforts
-    athlete = current_athlete(request)
-    if not athlete:
-        return Response({'detail': 'No athlete profile found.'}, status=400)
-    event = Event.objects.filter(id=event_id, event_type='race', visibility__in=('personal', 'assigned')) \
-        .select_related('athlete').first()
-    rider = event.athlete if event else None
-    allowed = rider is not None and (rider.id == athlete.id or (athlete.role == 'coach' and CoachAthlete.objects.filter(
-        coach=athlete, athlete=rider, status='active').exists()))
-    if not allowed:
-        return Response({'detail': 'Race not found.'}, status=404)
+    rider = event.athlete
     course = RaceCourse.objects.filter(event=event).first()
     if not course:
-        return Response({'status': 'no_course'})
+        return 'no_course', None
     now = django_timezone.now()
     fit = fit_power_model(measured_efforts(rider, now - FIT_PERIOD, now), now - FIT_PERIOD, now)
     if fit['status'] != 'estimated':
-        return Response({'status': 'no_cp_fit'})
+        return 'no_cp_fit', None
     race_day = django_timezone.make_aware(django_timezone.datetime.combine(event.event_date, django_timezone.datetime.min.time()))
     weight = rider.setting_lookup('weight_kg')(race_day)[0] if rider.performance_data_confirmed else None
     if not weight or weight <= 0:
-        return Response({'status': 'no_weight'})
+        return 'no_weight', None
     plan = pace_course(course.profile, fit['cp_watts'], fit['w_prime_joules'], weight, course.bike_kg, course.cda, course.crr)
-    return Response({'status': 'paced', **plan, 'inputs': {
+    return 'paced', {**plan, 'inputs': {
         'cp_w': fit['cp_watts'], 'w_prime_kj': round(fit['w_prime_joules'] / 1000, 1), 'rider_kg': weight,
-        'bike_kg': course.bike_kg, 'cda': course.cda, 'crr': course.crr}})
+        'bike_kg': course.bike_kg, 'cda': course.cda, 'crr': course.crr}}
+
+
+def _pacing_workout(event):
+    """The workout this race's plan was added to the rider's calendar as, if any."""
+    from training.models import Workout
+    return Workout.objects.filter(athlete_id=event.athlete_id, plan__race_pacing_event=event.id)
+
+
+@api_view(['POST'])
+def race_pacing_workout(request, event_id):
+    """Adds the pacing plan to the rider's calendar on race day as a structured workout (one distance
+    step per stretch at a power target), or brings the one added before up to date, so it can go to
+    Garmin or Wahoo or be downloaded like any other workout. Only the rider adds it."""
+    from training.services import garmin
+    from training.services.race_pacing import pacing_structure
+    from training.services.workout_structure import validate_structure
+    athlete, event = _course_race(request, event_id)
+    if event is None:
+        return athlete   # the refusal
+    if athlete.id != event.athlete_id:
+        return Response({'detail': 'Only the rider can add the plan to their calendar.'}, status=403)
+    with transaction.atomic():
+        # The race row is locked and read again before anything is worked out from it: a race moved or
+        # deleted meanwhile is seen here, and two first adds at once (no workout row yet to lock)
+        # can't both create one.
+        event = Event.objects.select_for_update(of=('self',)).select_related('athlete').filter(
+            pk=event.pk, event_type='race', athlete_id=athlete.id, visibility__in=('personal', 'assigned')).first()
+        if event is None:
+            return Response({'detail': 'Race not found.'}, status=404)
+        status, plan = _race_plan(event)
+        if status != 'paced':
+            return Response({'detail': 'There’s no pacing plan for this race yet.', 'status': status}, status=409)
+        fields = {
+            'scheduled_date': event.event_date,
+            'name': f'Race pacing: {event.title}'[:160],
+            'workout_type': 'Race',
+            'duration_minutes': max(1, round(plan['time_s'] / 60)),
+            'target_intensity': round(plan['average_w'] / plan['inputs']['cp_w'], 2),
+            'notes': (f"Pacing plan for {event.title}: about {round(plan['time_s'] / 60)} min at "
+                      f"{plan['average_w']} W average, from CP {plan['inputs']['cp_w']} W and W′ "
+                      f"{plan['inputs']['w_prime_kj']} kJ, keeping {plan['reserve_kj']} kJ of W′ for the finish."),
+            'structure': validate_structure(pacing_structure(plan)),
+        }
+        workout = _pacing_workout(event).select_for_update().first()
+        created = workout is None
+        if created:
+            workout = Workout.objects.create(athlete=event.athlete, plan={'race_pacing_event': event.id}, **fields)
+        else:
+            for name, value in fields.items():
+                setattr(workout, name, value)
+            # Only these fields: a full save could write stale Garmin ids over a concurrent send's.
+            workout.save(update_fields=list(fields))
+            garmin.mark_needs_sync(workout.pk)
+    if not created:
+        garmin.sync_change(workout)
+    return Response({'workout_id': workout.id, 'created': created}, status=201 if created else 200)
 

@@ -1,9 +1,10 @@
 import React, {useCallback, useEffect, useRef, useState} from 'react';
 import {
- getRaceCourse, getRacePacing, removeRaceCourse, saveCourseAssumptions, uploadRaceCourse,
+ addPacingWorkout, getRaceCourse, getRacePacing, removeRaceCourse, saveCourseAssumptions, uploadRaceCourse,
  type RaceCourse, type RacePacing as Pacing,
 } from '../api/racePacing';
 import {elapsedTime} from '../utils/rideFormat';
+import BikeComputerPanel from './BikeComputerPanel';
 
 const box = {background:'#171e2c', border:'1px solid #252e3e', borderRadius:'12px', padding:'14px'};
 const input = {background:'#0c1017', border:'1px solid #252e3e', color:'#f5f7fb', borderRadius:'8px', padding:'6px 8px', width:'80px'};
@@ -32,6 +33,8 @@ export default function RacePacing({eventId}: {eventId: number}) {
  const [form, setForm] = useState({cda: '', crr: '', bike_kg: ''});
  const [status, setStatus] = useState('');
  const [busy, setBusy] = useState(false);
+ // Bumped after each add or update of the calendar workout, so the device panel reloads its status.
+ const [workoutVersion, setWorkoutVersion] = useState(0);
 
  // True when the course loaded; false when it didn't (the old plan is cleared, the error shown).
  const refresh = useCallback(async () => {
@@ -119,6 +122,18 @@ export default function RacePacing({eventId}: {eventId: number}) {
   </>}
   {pacing && pacing.status !== 'paced' && pacing.status !== 'no_course' && <p style={{fontSize:'13px'}}>{MISSING[pacing.status]}</p>}
   {pacing?.status === 'paced' && <PacingPlan pacing={pacing}/>}
+  {pacing?.status === 'paced' && pacing.can_add_workout && <div style={{marginTop:'10px', fontSize:'13px'}}>
+   <p style={{margin:'0 0 6px'}}>
+    {pacing.workout_id
+     ? 'The plan is on your calendar on race day. Update it after changing the course or assumptions.'
+     : 'Add the plan to your calendar on race day: one step per stretch of the course, by distance, with its power target, ready for Garmin, Wahoo or a FIT file.'}
+    {' '}<button type="button" className="outline" disabled={busy}
+     onClick={() => void act(async () => { await addPacingWorkout(eventId); setWorkoutVersion(version => version + 1); },
+      pacing.workout_id ? 'Calendar workout updated.' : 'Added to your calendar.')}>
+     {pacing.workout_id ? 'Update calendar workout' : 'Add to my calendar'}</button>
+   </p>
+   {pacing.workout_id && <BikeComputerPanel key={`${pacing.workout_id}-${workoutVersion}`} workoutId={pacing.workout_id}/>}
+  </div>}
   {pacingError && <p role="alert" style={{fontSize:'13px'}}>{pacingError}</p>}
   {loadError && <p role="alert" style={{fontSize:'13px'}}>{loadError}</p>}
   <p aria-live="polite" style={{margin:'6px 0 0', fontSize:'13px', color:'#9eacbd'}}>{status}</p>
