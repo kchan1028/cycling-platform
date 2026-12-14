@@ -30,7 +30,7 @@ from training.views.trends import (
 )
 from training.views.training_week import (
     adjust_training_session, apply_suggestions, generate_training_week, season_plan_view, set_plan_ftp, propose_plan_ftp, training_week,
-    accept_ftp_suggestion,
+    accept_ftp_suggestion, session_swaps,
 )
 from training.views.workout_templates import (
     SavedWorkoutList,
@@ -123,6 +123,7 @@ urlpatterns=[
     path('training-week/ftp/propose/',propose_plan_ftp),
     path('training-week/ftp/suggestion/',accept_ftp_suggestion),
     path('training-week/sessions/<int:workout_id>/',adjust_training_session),
+    path('training-week/sessions/<int:workout_id>/swaps/',session_swaps),
     path('training-week/suggestions/apply/',apply_suggestions),
     path('fit/upload/',upload_fit),
     path('strava/status/',strava_status),

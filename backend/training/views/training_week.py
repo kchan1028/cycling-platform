@@ -372,6 +372,19 @@ def adjust_training_session(request, workout_id):
     return _response(athlete, start)
 
 
+@api_view(['GET'])
+def session_swaps(request, workout_id):
+    """Shorter, easier and moved versions of an upcoming generated session, each with the week's
+    planned load before and after. Applying one is an ordinary adjust (the action and value given)."""
+    from training.services.coaching.swaps import swap_options
+    athlete = current_athlete(request)
+    workout = (Workout.objects.select_related('training_week', 'athlete')
+               .filter(id=workout_id, athlete=athlete, training_week__isnull=False, is_draft=False).first())
+    if not workout:
+        return Response({'detail': 'Session not found.'}, status=404)
+    return Response({'swaps': swap_options(workout, timezone.localdate())})
+
+
 @api_view(['POST'])
 def apply_suggestions(request):
     """{"start": date, "keys": [...]}: applies the chosen suggested changes."""

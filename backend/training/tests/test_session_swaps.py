@@ -1,0 +1,102 @@
+"""Swapping a planned session for a shorter, easier or moved version that keeps its purpose, with the
+week's load before and after; applying one goes through the ordinary session adjust."""
+from datetime import date
+from unittest.mock import patch
+
+from django.contrib.auth import get_user_model
+from django.utils import timezone
+
+from training.models import Activity, Athlete, Workout
+from training.services.season_analysis import planned_load
+from training.tests.test_weekly_plan import WEEK, WeekApiTests, d
+
+
+class SessionSwapTests(WeekApiTests):
+    def at(self, offset):
+        return patch('training.views.training_week.timezone.localdate', return_value=d(offset))
+
+    def swaps(self, workout, offset=0):
+        with self.at(offset):
+            return self.client.get(f'/api/training-week/sessions/{workout.id}/swaps/')
+
+    def week_load(self):
+        return round(sum(planned_load(w.duration_minutes, w.target_intensity, w.workout_type)
+                         for w in Workout.objects.filter(athlete=self.athlete, is_draft=False,
+                                                         scheduled_date__range=(WEEK, d(6)))))
+
+    def generated(self, hard):
+        return next(w for w in Workout.objects.filter(training_week__isnull=False).order_by('scheduled_date')
+                    if bool((w.plan or {}).get('hard')) == hard and w.plan.get('session_type') not in ('rest', 'strength'))
+
+    def apply(self, workout, swap):
+        return self.client.post(f'/api/training-week/sessions/{workout.id}/',
+                                {'action': swap['action'], 'value': swap['value']}, content_type='application/json')
+
+    def test_a_hard_session_offers_fewer_intervals_and_a_lower_target_that_apply_as_previewed(self):
+        self.generate()
+        hard = self.generated(True)
+        swaps = {s['kind']: s for s in self.swaps(hard).json()['swaps']}
+        self.assertLess(swaps['shorter']['week_load_after'], swaps['shorter']['week_load_before'])
+        if 'easier' in swaps:      # only when the week's targets can go lower (power or heart rate)
+            self.assertLessEqual(swaps['easier']['week_load_after'], swaps['easier']['week_load_before'])
+        self.assertEqual(swaps['shorter']['week_load_before'], self.week_load())
+        session_type = hard.plan['session_type']
+        self.assertEqual(self.apply(hard, swaps['shorter']).status_code, 200)
+        hard.refresh_from_db()
+        self.assertEqual(hard.plan['session_type'], session_type)          # the same session, so the same purpose
+        self.assertEqual(hard.duration_minutes, swaps['shorter']['minutes'])
+        self.assertEqual(self.week_load(), swaps['shorter']['week_load_after'])
+
+    def test_an_easy_ride_gets_shorter_by_a_quarter(self):
+        self.generate()
+        easy = self.generated(False)
+        shorter = next(s for s in self.swaps(easy).json()['swaps'] if s['kind'] == 'shorter')
+        self.assertEqual(shorter['action'], 'duration')
+        self.assertLessEqual(shorter['value'], easy.duration_minutes * 0.75)
+
+    def test_a_move_goes_to_a_free_later_day_that_suits_it_and_keeps_the_load(self):
+        self.generate()
+        hard = self.generated(True)
+        moved = next((s for s in self.swaps(hard).json()['swaps'] if s['kind'] == 'moved'), None)
+        if moved is None:
+            return   # this plan has no suitable free day after the session
+        self.assertEqual(moved['week_load_after'], moved['week_load_before'])
+        target = date.fromisoformat(moved['value'])
+        others = Workout.objects.filter(athlete=self.athlete, scheduled_date=target).exclude(workout_type__in=('Rest', 'Strength'))
+        self.assertFalse(others.exists())
+        prefs_easy = ['easy' if i == target.weekday() else 'either' for i in range(7)]
+        Athlete.objects.filter(pk=self.athlete.pk).update(plan_preferences={'day_kinds': prefs_easy})
+        again = next((s for s in self.swaps(hard).json()['swaps'] if s['kind'] == 'moved'), None)
+        self.assertNotEqual((again or {}).get('value'), moved['value'])    # never onto the rider's easy day
+
+    def test_nothing_to_swap_for_a_ridden_or_past_session_or_someone_elses(self):
+        self.generate()
+        hard = self.generated(True)
+        past = (hard.scheduled_date - WEEK).days + 1
+        self.assertEqual(self.swaps(hard, past).json()['swaps'], [])
+        ride = Activity.objects.create(athlete=self.athlete, name='Done', sport_type='Ride', duration_seconds=3600,
+                                       started_at=timezone.now())
+        Workout.objects.filter(pk=hard.pk).update(completed_activity=ride)
+        self.assertEqual(self.swaps(hard).json()['swaps'], [])
+        other = get_user_model().objects.create_user('swap-other')
+        Athlete.objects.create(user=other, name='Other')
+        self.client.force_login(other)
+        self.assertEqual(self.swaps(hard).status_code, 404)
+
+
+class EasierSwapTests(WeekApiTests):
+    def test_easier_lowers_power_targets_and_the_load(self):
+        from training.services.coaching.swaps import swap_options
+        self.generate()
+        hard = next(w for w in Workout.objects.filter(training_week__isnull=False).order_by('scheduled_date')
+                    if (w.plan or {}).get('hard'))
+        week = hard.training_week
+        week.analysis = {**week.analysis, 'targets': {'mode': 'power', 'ftp': 250}}
+        week.save(update_fields=['analysis'])
+        hard.refresh_from_db()
+        easier = next(s for s in swap_options(hard, WEEK) if s['kind'] == 'easier')
+        self.assertLess(easier['week_load_after'], easier['week_load_before'])
+        week.analysis = {**week.analysis, 'targets': {'mode': 'rpe'}}
+        week.save(update_fields=['analysis'])
+        hard.refresh_from_db()
+        self.assertNotIn('easier', {s['kind'] for s in swap_options(hard, WEEK)})

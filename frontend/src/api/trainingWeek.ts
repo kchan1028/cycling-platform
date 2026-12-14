@@ -25,6 +25,17 @@ export function adjustSession(id: number, action: SessionAction, value?: string 
  return apiFetch(`${API_BASE}/training-week/sessions/${id}/`, json({action, value})).then(r => r.json());
 }
 
+// A ready-made swap for a planned session that keeps its purpose, with the week's planned load before and after.
+export interface SessionSwap {kind: 'shorter' | 'easier' | 'moved'; action: SessionAction; value: string | number; title: string;
+ minutes: number; detail: string; week_load_before: number; week_load_after: number}
+
+export function getSessionSwaps(id: number): Promise<SessionSwap[]> {
+ return apiFetch(`${API_BASE}/training-week/sessions/${id}/swaps/`).then(r => r.json()).then((reply: {swaps?: SessionSwap[]}) => {
+  if (!reply || !Array.isArray(reply.swaps)) throw new Error('The server sent an unexpected reply.');
+  return reply.swaps;
+ });
+}
+
 // Applies the chosen suggested changes; the server recomputes them first and
 // skips any that no longer apply.
 export function applySuggestions(start: string, keys: string[]): Promise<TrainingWeekResponse & {applied: string[]; skipped: string[]}> {
