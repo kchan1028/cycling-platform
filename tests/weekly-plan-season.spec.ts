@@ -1,3 +1,5 @@
+// @covers frontend/src/components/week/TrainingBlockReview.tsx
+// @covers frontend/src/components/week/trainingBlockReview.css
 // @covers frontend/src/pages/WeeklyPlan.tsx
 // @covers frontend/src/components/week/SessionCard.tsx
 // @covers frontend/src/components/workout/WorkoutStepChart.tsx
@@ -123,19 +125,20 @@ function trainingWeek(season: Season, objectiveLabel: string) {
  };
 }
 
-async function openPlan(page: Page, season: Season, objectiveLabel: string) {
+async function openPlan(page: Page, season: Season, objectiveLabel: string, extraRoutes?: () => Promise<void>) {
  // Replace any stub from an earlier navigation, so each case gets only its own fixture.
  await page.unroute('http://localhost:8000/**');
  await page.route('http://localhost:8000/**', async route => {
   const url = route.request().url();
   const body = url.includes('/auth/session/') ? {user: signedInUser, csrf_token: 'test'}
    : url.includes('/training-week/') ? trainingWeek(season, objectiveLabel)
-   : url.includes('/activities/') ? []
+   : url.includes('/activities/') || url.includes('/training-plans/') || url.includes('/workout-templates/') ? []
    : url.includes('/dashboard/') ? dashboard
    : url.includes('/strava/status/') ? {connected: false}
    : {};
   await route.fulfill({status: 200, contentType: 'application/json', body: JSON.stringify(body)});
  });
+ await extraRoutes?.();
  await page.goto(baseURL + '/plan');
  return page.getByRole('region', {name: 'This week at a glance'});
 }
@@ -226,7 +229,7 @@ test('a camp-day ride is guided by feel and says why @smoke', async ({page}) => 
   const body = url.includes('/auth/session/') ? {user: signedInUser, csrf_token: 'test'}
    : url.includes('/training-week/') ? week
    : url.includes('/dashboard/') ? dashboard
-   : url.includes('/activities/') ? []
+   : url.includes('/activities/') || url.includes('/training-plans/') || url.includes('/workout-templates/') ? []
    : url.includes('/strava/status/') ? {connected: false}
    : {};
   await route.fulfill({status: 200, contentType: 'application/json', body: JSON.stringify(body)});
@@ -241,4 +244,64 @@ test('a camp-day ride is guided by feel and says why @smoke', async ({page}) => 
  await expect(card.getByText(/^Altitude camp: power and heart rate both read differently/)).toBeVisible();
  await card.getByRole('button', {name: 'Why this workout?'}).click();
  await expect(card.getByText(/Day 1 of your altitude camp/)).toBeVisible();
+});
+
+test('reviews saved and missing weekly baselines and opens the moved workout on its calendar date @smoke', async ({page}) => {
+ const requests: string[] = [];
+ const review = {
+  start: '2026-10-26', end: '2026-11-02', latest_completed_date: '2026-12-06',
+  blocks: [{label: 'Build', goal_date: '2026-12-13', start: '2026-10-26', end: '2026-11-02'}],
+  weeks: [{
+   start: '2026-10-26', end: '2026-11-01',
+   planned: {seconds: 7200, load: 110, saved_at: '2026-10-26T10:00:00Z'},
+   actual: {seconds: 5400, load: 75, rides: 2, rides_with_load: 1},
+   sessions: [
+    {id: 64, title: 'Threshold repeats', date: '2026-10-28', seconds: 3600, key: true, status: 'completed',
+     moved: true, workout_id: 64, scheduled_date: '2026-11-03',
+     ride: {id: 18, title: 'On the rollers', date: '2026-11-03', seconds: 3900}},
+    {id: 65, title: 'Missed tempo', date: '2026-10-31', seconds: 3600, key: true, status: 'missed',
+     moved: false, workout_id: 65, scheduled_date: '2026-10-31', ride: null},
+   ],
+   extra_rides: [{status: 'unplanned', ride: {id: 19, title: 'Cafe spin', date: '2026-10-30', seconds: 1800}}],
+  }, {
+   start: '2026-11-02', end: '2026-11-08', planned: null,
+   actual: {seconds: 3900, load: 85, rides: 1, rides_with_load: 1}, sessions: [], extra_rides: [],
+  }],
+ };
+ await openPlan(page, null, 'Maintain', async () => {
+  await page.route(/\/api\/training-block-review\//, route => {
+   const query = new URL(route.request().url()).search;
+   requests.push(query);
+   return route.fulfill({json: query ? {...review, start: '2026-11-02', weeks: [review.weeks[1]]} : review});
+  });
+  await page.route('http://localhost:8000/api/workouts/', route => route.fulfill({json: [{
+   id: 64, name: 'Threshold repeats', workout_type: 'Threshold', scheduled_date: '2026-11-03',
+   duration_minutes: 60, target_intensity: 0.9, status: 'completed', notes: '',
+  }]}));
+ });
+ await page.getByText('Training block review', {exact: true}).click();
+ const panel = page.locator('.training-block-review');
+ await expect(panel.getByRole('heading', {name: /Build block/})).toBeVisible();
+ await expect(panel.getByText('1h 30m', {exact: true})).toBeVisible();
+ await expect(panel.getByText('Load available for 1 of 2 recorded rides.')).toBeVisible();
+ await expect(panel.getByText('No saved baseline', {exact: true})).toBeVisible();
+ await panel.getByText(/Sessions · 1 of 2 key rides recorded/).click();
+ await expect(panel.getByText('Moved · Completed', {exact: true})).toBeVisible();
+ await expect(panel.getByText('Missed', {exact: true})).toBeVisible();
+ await expect(panel.getByText('Unplanned', {exact: true})).toBeVisible();
+ const moved = panel.getByRole('listitem').filter({hasText: 'Threshold repeats'});
+ await expect(moved.getByRole('link', {name: /Ride ·/})).toHaveAttribute('href', '/activities/18');
+ await moved.getByRole('link', {name: 'Show Threshold repeats on calendar'}).click();
+ await expect(page).toHaveURL(/\/calendar\?date=2026-11-03#calendar-workout-64$/);
+ await expect(page.locator('#calendar-workout-64')).toBeFocused();
+ await expect(page.locator('#calendar-workout-64')).toContainText('Threshold repeats');
+
+ await page.goBack();
+ await page.getByText('Training block review', {exact: true}).click();
+ await panel.getByLabel('First week').fill('2026-11-02');
+ await panel.getByRole('button', {name: 'Review weeks'}).click();
+ await expect.poll(() => requests.at(-1)).toBe('?start=2026-11-02&end=2026-11-02');
+ await expect(panel.getByRole('heading', {name: /Completed weeks/})).toBeVisible();
+ await page.setViewportSize({width: 360, height: 850});
+ expect(await panel.evaluate(node => node.scrollWidth - node.clientWidth)).toBe(0);
 });

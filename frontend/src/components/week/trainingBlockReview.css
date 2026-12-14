@@ -1,0 +1,128 @@
+.training-block-review {
+ margin-top: 24px;
+}
+
+.training-block-review > summary,
+.block-review-sessions > summary {
+ cursor: pointer;
+}
+
+.block-review-controls,
+.block-review-controls form {
+ display: flex;
+ flex-wrap: wrap;
+ align-items: end;
+ gap: 10px;
+}
+
+.block-review-controls {
+ margin-top: 16px;
+}
+
+.block-review-controls label {
+ display: grid;
+ gap: 5px;
+ min-width: 0;
+ color: #c7d2e2;
+ font-size: 13px;
+}
+
+.block-review-weeks {
+ display: grid;
+ gap: 10px;
+}
+
+.block-review-week {
+ min-width: 0;
+ border: 1px solid #2b3546;
+ border-radius: 12px;
+ padding: 14px;
+ background: #171e2c;
+}
+
+.block-review-week h4,
+.block-review-week h5,
+.block-review-week header p {
+ margin: 0;
+}
+
+.block-review-totals {
+ display: grid;
+ grid-template-columns: repeat(2, minmax(0, 1fr));
+ gap: 14px;
+ margin: 12px 0;
+}
+
+.block-review-metric dl {
+ display: grid;
+ gap: 6px;
+ margin: 5px 0 0;
+}
+
+.block-review-metric dl div {
+ display: grid;
+ grid-template-columns: 1fr auto;
+ align-items: baseline;
+ gap: 2px 6px;
+}
+
+.block-review-metric dt,
+.block-review-week header p,
+.block-review-sessions li span {
+ color: #c7d2e2;
+ font-size: 13px;
+}
+
+.block-review-metric dd {
+ margin: 0;
+ font-variant-numeric: tabular-nums;
+}
+
+.block-review-bar {
+ grid-column: 1 / -1;
+ height: 4px;
+ border-radius: 4px;
+ overflow: hidden;
+ background: #2b3546;
+}
+
+.block-review-bar span {
+ display: block;
+ height: 100%;
+ background: #8ecbff;
+}
+
+.block-review-bar.recorded span {
+ background: #9cff78;
+}
+
+.block-review-sessions {
+ border-top: 1px solid #2b3546;
+ padding-top: 8px;
+}
+
+.block-review-sessions ul {
+ list-style: none;
+ padding: 0;
+ margin: 6px 0 0;
+}
+
+.block-review-sessions li {
+ display: grid;
+ grid-template-columns: minmax(0, 1fr) minmax(0, max-content);
+ gap: 3px 10px;
+ border-top: 1px solid #2b3546;
+ padding: 7px 0;
+}
+
+.block-review-sessions li strong,
+.block-review-sessions li span {
+ display: block;
+}
+
+.block-session-links {
+ grid-column: 1 / -1;
+ display: flex;
+ flex-wrap: wrap;
+ gap: 4px 12px;
+}

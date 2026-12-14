@@ -300,6 +300,8 @@ def _plan_json(session, edited=False):
 
 
 def save_plan(athlete, plan, prefs, reviewed=False, review_note='', standing=None):
+    from .block_review import BASELINE, capture_baseline, follow_regeneration
+
     with transaction.atomic():
         # Athlete row first, before the week: the lock order every path uses
         # (the generate endpoint and Garmin exchanges), so none can deadlock.
@@ -309,6 +311,8 @@ def save_plan(athlete, plan, prefs, reviewed=False, review_note='', standing=Non
         if standing != locked.plan_preferences:
             type(athlete).objects.filter(pk=athlete.pk).update(plan_preferences=standing)
         athlete.plan_preferences = standing
+        previous = athlete.training_weeks.filter(week_start=plan.week_start).values_list('analysis', flat=True).first()
+        baseline = (previous or {}).get(BASELINE)
         week, _ = TrainingWeek.objects.update_or_create(
             athlete=athlete, week_start=plan.week_start,
             defaults={'objective': plan.objective, 'analysis': analysis_json(plan, prefs, review_note),
@@ -329,14 +333,23 @@ def save_plan(athlete, plan, prefs, reviewed=False, review_note='', standing=Non
         if any([wahoo.queue_removal(athlete, w.wahoo_plan_id, w.wahoo_workout_id) for w in replaced]):
             transaction.on_commit(lambda: wahoo.flush_removals(athlete))
         done = {(w.scheduled_date, w.workout_type == 'Strength') for w in week.sessions.all()}
+        created = []
         for session in plan.sessions:
             if (session.day, session.session_type == 'strength') in done:
                 continue
-            Workout.objects.create(
+            created.append(Workout.objects.create(
                 athlete=athlete, training_week=week, scheduled_date=session.day, name=session.title,
                 workout_type=session.workout_type, duration_minutes=session.duration_minutes,
                 target_intensity=_intensity(session.session_type, session.structure), notes=_notes(session),
-                structure=session.structure, plan=_plan_json(session))
+                structure=session.structure, plan=_plan_json(session)))
+        if baseline is not None:
+            week.analysis[BASELINE] = follow_regeneration(baseline, replaced, created)
+        elif week.week_start >= week_start_for(athlete_today(locked)):
+            week.analysis[BASELINE] = capture_baseline(
+                week, [*week.sessions.all(), *manual_workouts(athlete, week.week_start)],
+            )
+        if BASELINE in week.analysis:
+            TrainingWeek.objects.filter(pk=week.pk).update(analysis=week.analysis)
         match_completed(week)
     return week
 
@@ -589,7 +602,7 @@ def week_payload(week, today=None):
         day = week.week_start + timedelta(days=offset)
         days.append({'date': day.isoformat(), 'weekday': DAY[offset],
                      'sessions': [s for s in sessions if s['date'] == day.isoformat()]})
-    analysis = {k: v for k, v in week.analysis.items() if k not in ('facts', 'load_checks', 'own_schedule')}
+    analysis = {k: v for k, v in week.analysis.items() if k not in ('facts', 'load_checks', 'own_schedule', 'block_review_baseline')}
     # The rider's own rides as they are now; if they changed since the week was
     # generated, the plan around them may no longer fit.
     own_now = [w for w in workouts if w.training_week_id is None]
