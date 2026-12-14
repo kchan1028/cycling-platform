@@ -121,8 +121,8 @@ export interface RideHighlight {
  kind: 'best' | 'tied' | 'near';
  scope: 'all_time' | 'recent';
  start_seconds: number | null;
- // Earlier Strava rides not yet analysed. While one could hold a better effort the best is
- // `partial`: proven only since `since`, the first ride of the unbroken analysed run (absent when there is none).
+ // Earlier Strava rides not yet analysed. While one could hold a better effort, a lifetime best is
+ // `partial`: compared with and proven over only the rides since `since`, the first after the latest of them.
  unanalysed_rides?: number;
  partial?: boolean;
  since?: string;

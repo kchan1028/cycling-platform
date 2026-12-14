@@ -33,7 +33,8 @@ export default function RideHighlights({highlights, onFocus}: {
 }) {
  const render = (effort: RideHighlight) => <Highlight key={`${effort.metric}-${effort.seconds}`} effort={effort} onFocus={onFocus}/>;
  const more = highlights.length - 3;
- const unanalysed = highlights[0]?.unanalysed_rides ?? 0;
+ const partial = highlights.find(effort => effort.partial);
+ const unanalysed = partial?.unanalysed_rides ?? 0;
  return <section className="ride-analysis-panel" aria-label="Ride highlights">
   <ChartHeading kind="Ride highlights" finding={highlightsFinding(highlights)}/>
   <ul className="ride-highlights">{highlights.slice(0, 3).map(render)}</ul>
@@ -42,6 +43,6 @@ export default function RideHighlights({highlights, onFocus}: {
    <ul className="ride-highlights">{highlights.slice(3).map(render)}</ul>
   </details>}
   <p className="ride-zones-note">Compared with saved efforts before this ride. A near best is within 3% of the previous best.
-   {unanalysed > 0 && ` ${unanalysed.toLocaleString()} earlier ${unanalysed === 1 ? "ride hasn't" : "rides haven't"} been analysed yet, so a best is shown only over the analysed rides since the latest of them.`}</p>
+   {unanalysed > 0 && ` ${unanalysed.toLocaleString()} earlier ${unanalysed === 1 ? "ride hasn't" : "rides haven't"} been analysed yet, so a "best since" covers only the rides after the latest of them.`}</p>
  </section>;
 }

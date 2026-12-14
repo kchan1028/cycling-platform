@@ -38,10 +38,9 @@ export function zonesFinding(power: RideZoneSummary, heartRate: RideZoneSummary)
 /** The headline effort; highlights arrive best first. */
 const shortDate = new Intl.DateTimeFormat(undefined, {month: 'short', day: 'numeric', year: 'numeric'});
 
-/** "all-time best" or "90-day best", or, while unanalysed rides could hold a better effort,
- * "best since Oct 24, 2026" (or "best of analysed rides" when no analysed ride follows them). */
+/** "all-time best" or "90-day best", or "best since Oct 24, 2026" while older unanalysed rides could hold a better effort. */
 export function bestScope(effort: Pick<RideHighlight, 'scope' | 'partial' | 'since'>) {
- if (effort.partial) return effort.since ? `best since ${shortDate.format(new Date(effort.since))}` : 'best of analysed rides';
+ if (effort.partial && effort.since) return `best since ${shortDate.format(new Date(effort.since))}`;
  return effort.scope === 'recent' ? '90-day best' : 'all-time best';
 }
 

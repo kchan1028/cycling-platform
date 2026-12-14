@@ -39,10 +39,8 @@ test('ride highlights lead with the best effort', () => {
  const since = new Intl.DateTimeFormat(undefined, {month: 'short', day: 'numeric', year: 'numeric'}).format(new Date('2026-10-24T14:32:52Z'));
  assert.equal(highlightsFinding([{...highlight, kind: 'best', scope: 'all_time', partial: true, since: '2026-10-24T14:32:52+00:00', unanalysed_rides: 1400}]),
   `New best since ${since}: 1 h power, 251.5 W`);
- assert.equal(highlightsFinding([{...highlight, kind: 'near', scope: 'recent', partial: true, since: '2026-10-24T14:32:52+00:00', unanalysed_rides: 1400}]),
+ assert.equal(highlightsFinding([{...highlight, kind: 'near', scope: 'all_time', partial: true, since: '2026-10-24T14:32:52+00:00', unanalysed_rides: 1400}]),
   `Close to your best since ${since}: 1 h power, 251.5 W`);
- assert.equal(highlightsFinding([{...highlight, kind: 'best', scope: 'all_time', partial: true, unanalysed_rides: 3}]),
-  'New best of analysed rides: 1 h power, 251.5 W');
  // Unanalysed rides older than 90 days leave a 90-day best whole.
  assert.equal(highlightsFinding([{...highlight, kind: 'best', scope: 'recent', unanalysed_rides: 3}]),
   'New 90-day best: 1 h power, 251.5 W');

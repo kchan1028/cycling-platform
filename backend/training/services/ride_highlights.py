@@ -33,12 +33,22 @@ def ride_highlights(ride, recordings=None):
     if not current:
         return []
 
-    all_time, recent = {}, {}
     cutoff = ride.started_at - RECENT
-    rows = cycling_rides(ride.athlete, 'all').filter(started_at__lt=ride.started_at).filter(
-        Q(best_efforts__isnull=False) | Q(power_bests__isnull=False),
-    ).values_list('started_at', 'best_efforts', 'power_bests')
-    for started, efforts, legacy in rows.iterator():
+    earlier = cycling_rides(ride.athlete, 'all').filter(started_at__lt=ride.started_at)
+    # Strava rides whose second-by-second data hasn't been analysed hold no saved efforts,
+    # and any of them could hold a better one. A best is then proven only over the unbroken
+    # run of analysed rides after the latest of them, and is compared with that run alone.
+    gap = earlier.filter(source='strava', strava_id__isnull=False, best_efforts__isnull=True,
+                         power_bests__isnull=True).aggregate(count=Count('id'), latest=Max('started_at'))
+    gap_end = gap['latest']
+    covered_from = earlier.filter(started_at__gt=gap_end).aggregate(first=Min('started_at'))['first'] if gap_end else None
+    recent_whole = gap_end is None or gap_end < cutoff  # the 90 days hold no unanalysed ride
+
+    all_time, recent = {}, {}
+    rows = earlier.filter(Q(best_efforts__isnull=False) | Q(power_bests__isnull=False))
+    if gap_end:
+        rows = rows.filter(started_at__gt=gap_end)
+    for started, efforts, legacy in rows.values_list('started_at', 'best_efforts', 'power_bests').iterator():
         for key in current:
             metric, seconds = key
             effort = recorded_effort(efforts, legacy, metric, seconds)
@@ -46,26 +56,14 @@ def ride_highlights(ride, recordings=None):
                 continue
             value = effort['value']
             all_time[key] = max(value, all_time.get(key, 0))
-            if started >= cutoff:
+            if recent_whole and started >= cutoff:
                 recent[key] = max(value, recent.get(key, 0))
 
-    # Strava rides whose second-by-second data hasn't been analysed hold no saved efforts,
-    # and any of them could hold a better one. A best is then only proven over the unbroken
-    # run of analysed rides after the latest of them.
-    earlier = cycling_rides(ride.athlete, 'all').filter(started_at__lt=ride.started_at)
-    gap = earlier.filter(source='strava', strava_id__isnull=False, best_efforts__isnull=True,
-                         power_bests__isnull=True).aggregate(count=Count('id'), latest=Max('started_at'))
-    covered_from = None
-    if gap['latest']:
-        covered_from = earlier.filter(started_at__gt=gap['latest']).aggregate(first=Min('started_at'))['first']
-
     def history(scope):
-        partial = gap['latest'] is not None and (scope == 'all_time' or gap['latest'] >= cutoff)
         details = {'unanalysed_rides': gap['count']}
-        if partial:
-            details['partial'] = True
-            if covered_from:
-                details['since'] = covered_from.isoformat()
+        if scope == 'all_time' and gap_end:
+            # The longest proven period starts at the first ride after the gap.
+            details.update(partial=True, since=covered_from.isoformat())
         return details
 
     highlights = []

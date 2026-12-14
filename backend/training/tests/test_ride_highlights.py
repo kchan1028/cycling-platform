@@ -57,45 +57,52 @@ class RideHighlightTests(TestCase):
         self.assertNotIn('highlights', self.client.get(f'/api/activities/{self.ride.pk}/').json())
 
     def test_unanalysed_rides_limit_a_best_to_the_unbroken_analysed_run_after_them(self):
-        self.activity(600, avg_power=230, power_bests={'5s': 480})                    # older bests, before the gap
+        self.activity(600, avg_power=230, power_bests={'5s': 520})                    # before the gap: not compared
         gap = self.activity(400, avg_power=210, source='strava', strava_id=4001)       # never analysed
-        self.activity(300, {'cadence': {'5': effort(100)}}, source='strava', strava_id=4002)  # first ride after the gap
+        self.activity(300, {'cadence': {'5': effort(100)}}, source='strava', strava_id=4002)  # first ride after it
         self.activity(30, {'power': {'5': effort(450)}})
         self.activity(2, source='strava', strava_id=4003, sport_type='Run')            # not a ride
-        self.activity(1, source='manual')                                              # nothing to analyse
 
         def highlights():
             return {(h['metric'], h['seconds']): h for h in self.client.get(f'/api/activities/{self.ride.pk}/').json()['highlights']}
 
         power = highlights()[('power', 5)]
-        self.assertEqual((power['kind'], power['scope'], power['previous_value']), ('best', 'all_time', 480))
-        self.assertEqual(power['unanalysed_rides'], 1)
-        self.assertTrue(power['partial'])
+        # 500 W beats the 450 W since the gap, though not the 520 W before it, so it is a best since the gap.
+        self.assertEqual((power['kind'], power['scope'], power['previous_value']), ('best', 'all_time', 450))
+        self.assertEqual((power['unanalysed_rides'], power['partial']), (1, True))
         # Every metric is proven from the same ride: all rides from it on were analysed.
         self.assertEqual(power['since'], (START - timedelta(days=300)).isoformat())
         self.assertEqual(highlights()[('cadence', 5)]['since'], power['since'])
 
-        # An unanalysed ride inside the last 90 days leaves even a 90-day best unproven. The run
-        # starts again at the next ride, here a manual entry with nothing to analyse.
-        self.activity(10, source='strava', strava_id=4004)
+        # An unanalysed ride inside the last 90 days: the 90-day window isn't whole, and only rides
+        # after it count, so with none after it nothing is proven.
+        later_gap = self.activity(10, source='strava', strava_id=4004)
+        self.assertEqual(self.client.get(f'/api/activities/{self.ride.pk}/').json()['highlights'], [])
+        self.activity(5, {'power': {'5': effort(490)}}, source='strava', strava_id=4005)
         power = highlights()[('power', 5)]
-        self.assertEqual((power['unanalysed_rides'], power['partial']), (2, True))
-        self.assertEqual(power['since'], (START - timedelta(days=1)).isoformat())
-        # With no ride after the latest unanalysed one there is no date to give.
-        Activity.objects.filter(source='manual').delete()
-        self.activity(1, source='strava', strava_id=4005)
-        power = highlights()[('power', 5)]
-        self.assertEqual(power['unanalysed_rides'], 3)
-        self.assertNotIn('since', power)
-        Activity.objects.filter(strava_id=4005).update(best_efforts={})
+        self.assertEqual((power['previous_value'], power['unanalysed_rides']), (490, 2))
+        self.assertEqual(power['since'], (START - timedelta(days=5)).isoformat())
 
-        Activity.objects.filter(strava_id=4004).update(best_efforts={})
+        # Once every earlier ride is analysed, the whole history counts and labels are whole again.
+        later_gap.best_efforts = {}
+        later_gap.save(update_fields=['best_efforts'])
         gap.best_efforts = {'power': {'5': effort(300)}}
         gap.save(update_fields=['best_efforts'])
         power = highlights()[('power', 5)]
+        # 500 W is short of 520 W by more than 3%, so it is a 90-day best over the whole history.
+        self.assertEqual((power['kind'], power['scope'], power['previous_value']), ('best', 'recent', 490))
         self.assertEqual(power['unanalysed_rides'], 0)
         self.assertNotIn('partial', power)
         self.assertNotIn('since', power)
+
+    def test_a_gap_older_than_90_days_leaves_a_90_day_best_whole(self):
+        self.activity(400, {'power': {'5': effort(600)}})
+        self.activity(200, source='strava', strava_id=4101)
+        self.activity(20, {'power': {'5': effort(480)}})
+        power = {(h['metric'], h['seconds']): h for h in
+                 self.client.get(f'/api/activities/{self.ride.pk}/').json()['highlights']}[('power', 5)]
+        # 500 W beats everything since the gap, which also covers the last 90 days.
+        self.assertEqual((power['scope'], power['previous_value'], power['partial']), ('all_time', 480, True))
 
     def test_missing_timeline_offset_does_not_point_at_a_different_effort(self):
         self.activity(2, {'power': {'5': effort(450)}})
