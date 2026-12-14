@@ -96,8 +96,14 @@ export type RecordedInterval = {
 };
 type RecordedBounds = {start: number; end: number; recording: 'strava' | File};
 
-export function loadRecordedIntervals(rideId: string, signal: AbortSignal): Promise<RecordedInterval[]> {
- return apiFetch(`${rideUrl(rideId)}recorded-intervals/`, {signal}).then(response => response.json());
+export async function loadRecordedIntervals(rideId: string, signal: AbortSignal): Promise<RecordedInterval[]> {
+ const response = await apiFetch(`${rideUrl(rideId)}recorded-intervals/`, {signal});
+ const intervals = await response.json();
+ if (!Array.isArray(intervals) || intervals.some(interval =>
+  !interval?.metrics?.power || !interval.metrics.heart_rate || !interval.metrics.cadence)) {
+  throw new Error('The server returned an unreadable interval list.');
+ }
+ return intervals;
 }
 
 export function saveRecordedInterval(rideId: string, id: number | undefined, name: string,

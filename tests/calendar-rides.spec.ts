@@ -3217,7 +3217,9 @@ test('retries intervals that failed to load and keeps the editor open when the s
  await page.route('http://localhost:8000/api/activities/1982/recorded-intervals/', route => {
   if (route.request().method() === 'GET') {
    gets += 1;
-   return gets === 1 ? route.fulfill({status: 500, json: {detail: 'Server unavailable.'}}) : route.fulfill({json: []});
+   if (gets === 1) return route.fulfill({status: 500, json: {detail: 'Server unavailable.'}});
+   if (gets === 2) return route.fulfill({json: [{id: 1982, name: 'Strava only'}]});
+   return route.fulfill({json: []});
   }
   posts.push(route.request().postData() ?? '');
   if (posts.length === 1) {
@@ -3236,6 +3238,9 @@ test('retries intervals that failed to load and keeps the editor open when the s
  const panel = page.getByRole('region', {name: 'Recorded intervals', exact: true});
  await expect(panel.getByRole('alert')).toHaveText('Couldn’t load intervals. Server unavailable.');
  await expect(panel.getByRole('button', {name: 'Add interval'})).toHaveCount(0);
+ await panel.getByRole('button', {name: 'Retry intervals'}).click();
+ await expect(panel.getByRole('alert')).toHaveText('Couldn’t load intervals. The server returned an unreadable interval list.');
+ await expect(page.getByRole('heading', {name: 'Strava only', exact: true})).toBeVisible();
  await panel.getByRole('button', {name: 'Retry intervals'}).click();
  await expect(panel.getByRole('alert')).toHaveCount(0);
  await expect(panel.getByText('Select a range on the trace or add an interval by time.')).toBeVisible();

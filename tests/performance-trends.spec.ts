@@ -111,6 +111,7 @@ async function stubApi(page: Page) {
  await page.route('http://localhost:8000/**', async route => {
   const url = route.request().url();
   const body = url.includes('/auth/session/') ? {user: signedInUser, csrf_token: 'test'}
+   : url.endsWith('/recorded-intervals/') ? []
    : url.includes('/activities/') ? [{id: 1, started_at: '2024-06-15T19:00:00Z', distance_km: 20}]
    : url.includes('/dashboard/') ? dashboard
    : url.includes('/workouts/') || url.includes('/training-plans/') || url.includes('/workout-templates/') ? []

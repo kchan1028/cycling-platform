@@ -105,6 +105,7 @@ async function stubApi(page: Page, activities: unknown[], distanceUnit: 'km' | '
   const url = route.request().url();
   const body = url.includes('/auth/session/') ? {user: signedInUser, csrf_token: 'test'}
    : url.includes('/performance/trends/') ? trends
+   : url.endsWith('/recorded-intervals/') ? []
    : url.includes('/activities/') ? activities
    : url.includes('/workouts/') ? []
    : url.includes('/dashboard/') ? {...dashboard, athlete: {...dashboard.athlete, distance_unit: distanceUnit}}
