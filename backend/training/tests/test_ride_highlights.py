@@ -114,6 +114,15 @@ class RideHighlightTests(TestCase):
                  self.client.get(f'/api/activities/{self.ride.pk}/').json()['highlights']}[('power', 5)]
         self.assertEqual(power['since'], (START - timedelta(days=30)).date().isoformat())
 
+    def test_a_strava_ride_with_only_legacy_power_bests_is_a_gap(self):
+        # Its cadence was never measured, so it could hold a better cadence effort.
+        self.activity(20, {'power': {'5': effort(480)}, 'cadence': {'5': effort(110)}})
+        self.activity(30, source='strava', strava_id=4401, power_bests={'5s': 600})
+        found = {(h['metric'], h['seconds']): h for h in self.client.get(f'/api/activities/{self.ride.pk}/').json()['highlights']}
+        self.assertEqual((found[('cadence', 5)]['previous_value'], found[('cadence', 5)]['unanalysed_rides']), (110, 1))
+        self.assertEqual(found[('power', 5)]['previous_value'], 480)
+        self.assertTrue(found[('power', 5)]['partial'])
+
     def test_a_gap_on_the_rides_own_day_leaves_no_whole_day_to_claim(self):
         self.activity(20, {'power': {'5': effort(480)}})
         Activity.objects.create(athlete=self.athlete, started_at=self.ride.started_at - timedelta(minutes=1),
