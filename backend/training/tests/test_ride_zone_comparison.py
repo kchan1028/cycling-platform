@@ -1,0 +1,107 @@
+"""A ride's time in power zones beside the rider's usual share, each past ride zoned with its own day's FTP."""
+from datetime import timedelta
+from unittest.mock import patch
+
+from django.contrib.auth import get_user_model
+from django.test import TestCase
+from django.utils import timezone
+
+from training.models import Activity, Athlete
+from training.services.best_efforts import calculate_efforts, merge_efforts
+from training.services.ride_zones import past_zone_shares, zone_record
+
+NOW = timezone.now()
+
+
+def zones(ftp, *seconds):
+    return {'ftp': ftp, 'seconds': list(seconds)}
+
+
+class ZoneRecordTests(TestCase):
+    def test_an_analysis_saves_exact_zone_seconds_with_the_ftp_used(self):
+        # FTP 300: Z1 below 165 W, Z2 from 165 W. Steady 160 W stays in Z1, as on the ride chart.
+        samples = [(0, 160, 90, 0), (2, 164, 90, 10), (5, 165, 0, 20), (6, 0, 0, 25)]
+        self.assertEqual(calculate_efforts(samples, zone_ftp=300.0)['power_zones'], zones(300.0, 5.0, 1.0, 0, 0, 0, 0))
+        self.assertNotIn('power_zones', calculate_efforts(samples))   # no FTP for the day: nothing saved
+
+    def test_a_new_analysis_replaces_the_saved_record(self):
+        merged = merge_efforts({'power': {}, 'power_zones': zones(200.0, 1, 0, 0, 0, 0, 0)},
+                               {'power': {}, 'power_zones': zones(300.0, 0, 1, 0, 0, 0, 0)})
+        self.assertEqual(merged['power_zones']['ftp'], 300.0)
+
+    def test_zone_record_matches_the_ride_chart_boundaries(self):
+        self.assertEqual(zone_record([(60, 164.9), (30, 165)], 300.0), zones(300.0, 60.0, 30.0, 0, 0, 0, 0))
+
+
+class PastZoneShareTests(TestCase):
+    def setUp(self):
+        user = get_user_model().objects.create_user('zones-past')
+        self.client.force_login(user)
+        self.athlete = Athlete.objects.create(user=user, name='Rider', ftp=200, performance_data_confirmed=True,
+                                              health_data_consent_at=NOW)
+        with patch('django.utils.timezone.now', return_value=NOW - timedelta(days=20)):
+            self.athlete.ftp = 300
+            self.athlete.save(update_fields=['ftp'])
+        self.ride = self.activity(0, {'power': {'5': {'value': 300, 'offset_seconds': 0}}})
+
+    def activity(self, days_ago, efforts=None, **fields):
+        fields.setdefault('sport_type', 'Ride')
+        return Activity.objects.create(athlete=self.athlete, started_at=NOW - timedelta(days=days_ago),
+                                       duration_seconds=3600, best_efforts=efforts, **fields)
+
+    def test_past_rides_count_only_with_the_ftp_of_their_day(self):
+        self.activity(30, {'power': {}, 'power_zones': zones(200.0, 0, 0, 0, 600, 0, 0)})   # FTP then: 200 W
+        self.activity(10, {'power': {}, 'power_zones': zones(300.0, 0, 600, 0, 0, 0, 0)})   # FTP then: 300 W
+        self.activity(12, {'power': {}, 'power_zones': zones(200.0, 600, 0, 0, 0, 0, 0)})   # zoned with a stale FTP
+        self.activity(120, {'power': {}, 'power_zones': zones(200.0, 600, 0, 0, 0, 0, 0)})  # older than 90 days
+        self.activity(-1, {'power': {}, 'power_zones': zones(300.0, 600, 0, 0, 0, 0, 0)})   # after this ride
+        self.activity(5, {'power': {}})                                                     # no record yet
+        self.activity(6, {'power': {}, 'power_zones': zones(300.0, 600, 0, 0, 0, 0, 0)}, sport_type='Run')
+        past = past_zone_shares(self.ride, zones(300.0, 0, 0, 300, 300, 0, 0))
+        self.assertEqual((past['days'], past['rides']), (90, 2))
+        self.assertEqual([zone['pct'] for zone in past['zones']], [0, 50.0, 0, 50.0, 0, 0])
+        self.assertEqual([zone['this_ride_pct'] for zone in past['zones']], [0, 0, 50.0, 50.0, 0, 0])
+        self.assertEqual(past['zones'][1]['zone'], 'Z2 Endurance')
+
+    def test_no_past_rides_and_no_confirmed_ftp(self):
+        self.assertEqual(past_zone_shares(self.ride, None), {'days': 90, 'rides': 0, 'zones': []})
+        self.athlete.performance_data_confirmed = False
+        self.assertIsNone(past_zone_shares(self.ride, None))
+
+    @patch('training.services.interval_analysis.get_activity_streams')
+    def test_opening_a_ride_saves_its_zones_and_shows_the_usual_share(self, streams):
+        self.activity(10, {'power': {}, 'power_zones': zones(300.0, 0, 600, 0, 0, 0, 0)})
+        unanalysed = self.activity(3, strava_id=43)
+        self.ride.strava_id = 42
+        self.ride.save(update_fields=['strava_id'])
+        streams.return_value = {'time': {'data': [0, 2, 4]}, 'watts': {'data': [160, 160, 160]}}
+        power = self.client.post(f'/api/activities/{self.ride.pk}/timeline/', {'source': 'strava'}).json()['time_in_zones']['power']
+        self.assertNotIn('record', power)
+        self.assertEqual(power['past']['rides'], 1)
+        self.assertEqual(power['past']['zones'][0]['this_ride_pct'], 100.0)   # 160 W is Z1 at 300 W, as charted
+        self.ride.refresh_from_db()
+        self.assertEqual(self.ride.best_efforts['power_zones'], zones(300.0, 4.0, 0, 0, 0, 0, 0))
+        # A ride never analysed keeps no record, so the analysis queue still picks it up.
+        self.client.post(f'/api/activities/{unanalysed.pk}/timeline/', {'source': 'strava'})
+        unanalysed.refresh_from_db()
+        self.assertIsNone(unanalysed.best_efforts)
+
+    def test_a_fit_preview_never_saves_its_zones(self):
+        from training.views import timeline_response
+        record = zones(300.0, 0, 0, 0, 0, 0, 60)
+        with patch('training.views.build_timeline', return_value={'time_in_zones': {'power': {'record': record}}}):
+            timeline_response(self.ride, data=b'fit bytes')
+        self.ride.refresh_from_db()
+        self.assertNotIn('power_zones', self.ride.best_efforts)
+
+    def test_no_power_or_changed_consent_never_overwrites_a_record(self):
+        from training.services.ride_zones import save_power_zones
+        saved = zones(300.0, 0, 600, 0, 0, 0, 0)
+        Activity.objects.filter(pk=self.ride.pk).update(best_efforts={'power': {'5': {}}, 'power_zones': saved})
+        save_power_zones(self.ride, zones(300.0, 0, 0, 0, 0, 0, 0), self.athlete.health_data_consent_at)
+        save_power_zones(self.ride, zones(300.0, 60, 0, 0, 0, 0, 0), NOW - timedelta(days=400))   # consent regranted since
+        self.ride.refresh_from_db()
+        self.assertEqual(self.ride.best_efforts['power_zones'], saved)
+        save_power_zones(self.ride, zones(300.0, 60, 0, 0, 0, 0, 0), self.athlete.health_data_consent_at)
+        self.ride.refresh_from_db()
+        self.assertEqual(self.ride.best_efforts['power_zones'], zones(300.0, 60, 0, 0, 0, 0, 0))

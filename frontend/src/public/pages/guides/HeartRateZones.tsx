@@ -124,6 +124,7 @@ export default function HeartRateZones() {
     Over a long ride it drifts the other way. Riding at a steady power for an hour or more, heart rate tends to creep upward, a pattern known as
     cardiovascular drift. Coyle and González-Alonso link it largely to rising body temperature and dehydration. Heat, poor sleep, caffeine,
     accumulated fatigue, altitude and illness all shift heart rate too, so the same effort can read several beats apart from one day to the next.
+    <Link to="/guides/aerobic-decoupling/"> Aerobic decoupling</Link> puts a number on the drift and explains how to read it.
    </p>
    <p>
     None of this makes heart rate useless. It means heart rate tells you how your body is responding to the work, rather than how much work

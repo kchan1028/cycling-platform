@@ -46,7 +46,7 @@ from training.services.ride_comparison import ride_comparison
 from training.services.ride_highlights import ride_highlights
 from training.services.repeat_sessions import repeat_sessions
 from training.services.ride_timeline import MAX_ELAPSED, build_timeline
-from training.services.ride_zones import power_zone_limits
+from training.services.ride_zones import past_zone_shares, power_zone_limits, ride_ftp, save_power_zones
 from training.services.strava import (
     StravaHistoryError,
     StravaStreamError,
@@ -90,16 +90,25 @@ class OwnedViewSet(ModelViewSet):
 def timeline_response(ride, data=None, workout_start=0):
     """The ride's timeline from its Strava streams, or from FIT bytes when given."""
     workout = ride.planned_workouts.filter(athlete_id=ride.athlete_id, is_draft=False).order_by('pk').first()
+    consent_at = ride.athlete.health_data_consent_at   # the consent the samples are fetched under
     try:
         start = IntegerField(min_value=0, max_value=MAX_ELAPSED).run_validation(workout_start)
     except ValidationError as exc:
         raise ValidationError({'workout_start_seconds': exc.detail}) from exc
     try:
-        return Response(build_timeline(ride, workout, data, start))
+        timeline = build_timeline(ride, workout, data, start)
     except (FitImportError, IntervalAnalysisError) as exc:
         return Response({'detail': str(exc)}, status=422)
     except StravaStreamError as exc:
         return Response({'detail': str(exc)}, status=exc.status_code)
+    power = timeline['time_in_zones']['power']
+    record = power.pop('record')
+    if data is None:
+        # Only the ride's own Strava data is kept: an uploaded FIT preview may be the wrong file.
+        save_power_zones(ride, record, consent_at)
+    # The rider's usual share of time in each power zone, from their rides in the 90 days before this one.
+    power['past'] = past_zone_shares(ride, record)
+    return Response(timeline)
 
 
 def _effort_result(efforts):
@@ -192,7 +201,7 @@ class ActivityViewSet(ReadOnlyModelViewSet):
         grant = ride.athlete.strava_refresh_token
         try:
             streams = get_activity_streams(ride.athlete, ride.strava_id, keys='time,watts,cadence,distance,moving')
-            efforts = strava_efforts(streams)
+            efforts = strava_efforts(streams, zone_ftp=ride_ftp(ride.athlete, ride.started_at)[0])
         except StravaStreamError as exc:
             if previous is not None and exc.denied:
                 # Kept, and left out of the queue until the rider reconnects Strava.

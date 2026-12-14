@@ -58,7 +58,8 @@ def analyse_ride(ride):
             return 'failed'  # An answer without a time stream, such as an error message: retried later.
         # An empty answer is a manual entry with no recording; it is analysed below as no data.
         try:
-            efforts = strava_efforts(streams)
+            from training.services.ride_zones import ride_ftp
+            efforts = strava_efforts(streams, zone_ftp=ride_ftp(ride.athlete, ride.started_at)[0])
             outcome = 'analysed' if efforts.get('power') or efforts.get('cadence') else 'no_data'
         except ValueError:
             efforts, outcome = {}, 'no_data'  # No usable time stream: nothing continuous to measure.

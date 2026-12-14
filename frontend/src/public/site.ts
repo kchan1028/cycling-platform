@@ -49,6 +49,7 @@ const NP_PUBLISHED = '2026-11-30';
 const CP_PUBLISHED = '2026-12-02';
 const WARMUP_PUBLISHED = '2026-12-03';
 const DURABILITY_PUBLISHED = '2026-12-12';
+const DECOUPLING_PUBLISHED = '2026-12-14';
 const CALENDAR_PUBLISHED = '2026-12-13';
 const INDOOR_PUBLISHED = '2026-11-24';
 
@@ -191,6 +192,15 @@ const CALENDAR_FAQ = [
   a: 'The 2027 road season opens with the Cal Aggie Criterium in Sacramento on January 30 and runs to the Oakland Grand Prix on September 19. Most road races fall between February and May; summer and early autumn are mostly criteriums.'},
  {q: 'Where do I register for Northern California road races?',
   a: 'Most take entries on BikeReg. Search California events on BikeReg for the race by name, or follow the link from the organizer’s page. The 2027 Berkeley Omnium registers both days through a single BikeReg page.'},
+];
+
+const DECOUPLING_FAQ = [
+ {q: 'Can I measure aerobic decoupling on an indoor trainer?',
+  a: 'Yes, and it’s often the easiest place to do it, because ERG mode holds power steady for you. Indoors you don’t get cooling airflow, so use a fan and keep the room temperature similar between tests. Otherwise heat drift will raise the number.'},
+ {q: 'What does a negative decoupling number mean?',
+  a: 'Your power per heartbeat was higher in the second half than the first. It usually means the first half included an easy warm-up, where heart rate is high for the low power you’re riding, or that conditions got cooler as the ride went on. It doesn’t mean you got fitter during the ride. Start measuring after the warm-up and keep power steady in both halves.'},
+ {q: 'Is aerobic decoupling the same as durability?',
+  a: 'They’re related but measure different things. Durability is how much of your fresh power you can still produce after a lot of work, such as your best 20 minutes after 2,000 kJ. Aerobic decoupling is how much harder your heart works to hold the same steady power over an hour or two. A rider can do well on one and less well on the other, so they’re worth tracking side by side.'},
 ];
 
 const DURABILITY_FAQ = [
@@ -373,6 +383,10 @@ export const PAGES: PageMeta[] = [
   published: DURABILITY_PUBLISHED, updated: DURABILITY_PUBLISHED, faq: DURABILITY_FAQ,
   title: 'What Is Durability in Cycling? Power After Hours of Work',
   description: 'Durability is how much power you keep after hours of riding. How it’s measured in kJ, what studies of pros show, and how to test your own.'},
+ {path: '/guides/aerobic-decoupling/', kind: 'article', sitemap: true, crumbs: [GUIDES, crumb('Aerobic decoupling', '/guides/aerobic-decoupling/')],
+  published: DECOUPLING_PUBLISHED, updated: DECOUPLING_PUBLISHED, faq: DECOUPLING_FAQ,
+  title: 'What Is Aerobic Decoupling? Heart Rate Drift in Cycling',
+  description: 'Aerobic decoupling is how far your power per heartbeat falls from the first half of a steady ride to the second. How to work it out and read the number.'},
  {path: '/guides/gearing-for-climbs/', kind: 'article', sitemap: true, crumbs: [GUIDES, crumb('Gearing for climbs', '/guides/gearing-for-climbs/')],
   published: GEARING_PUBLISHED, updated: GEARING_PUBLISHED, faq: GEARING_FAQ,
   title: 'Gearing for Climbs: How Low Do Your Gears Need to Go?',
