@@ -638,3 +638,32 @@ test('excludes a sensor range, labels a failed refresh, and restores the reading
  await expect(power.locator('.ride-chart-value')).toHaveText('200 W');
  await expect(timeline.getByRole('button', {name: 'Restore power readings'})).toHaveCount(0);
 });
+
+test('sensor corrections load only when opened and a bad response stays inside the panel', async ({page}) => {
+ await install(page, 'athlete');
+ let requests = 0;
+ await page.route(/\/api\/activities\/50\/sensor-corrections\/$/, async route => {
+  requests++;
+  // The first answer is malformed (missing fields); the retry is a valid empty list.
+  await json(route, 200, requests === 1 ? [{recording_key: 'strava:8050'}] : []);
+ });
+ await page.route('http://localhost:8000/api/activities/50/timeline/', route => json(route, 200, {...openRide,
+  sensor_correction: {recording_token: 'loaded-recording', recording_key: 'strava:8050', revision: 0, exclusions: []},
+ }));
+ await page.goto(baseURL + '/activities/50');
+ const timeline = page.getByRole('region', {name: 'Ride timeline'});
+ const power = track(timeline, 'Power');
+ await expect(power.locator('.ride-chart-value')).toHaveText('200 W');
+ await expect(timeline.getByRole('alert')).toHaveCount(0);
+ expect(requests).toBe(0);
+
+ await timeline.locator('summary').filter({hasText: 'Sensor corrections'}).click();
+ await expect(timeline.getByRole('alert')).toHaveText('Couldn’t read sensor exclusions.');
+ await expect(timeline.getByRole('form', {name: 'Exclude sensor readings'})).toHaveCount(0);
+ await expect(power.locator('.ride-chart-value')).toHaveText('200 W');
+
+ await timeline.getByRole('button', {name: 'Retry corrections'}).click();
+ await expect(timeline.getByRole('form', {name: 'Exclude sensor readings'})).toBeVisible();
+ await expect(timeline.getByRole('alert')).toHaveCount(0);
+ expect(requests).toBe(2);
+});
