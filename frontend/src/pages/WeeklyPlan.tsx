@@ -8,6 +8,7 @@ import FtpFromTest from '../components/week/FtpFromTest';
 import FtpSuggestion from '../components/week/FtpSuggestion';
 import PlanInputs from '../components/week/PlanInputs';
 import SeasonPlan from '../components/week/SeasonPlan';
+import TrainingBlockReview from '../components/week/TrainingBlockReview';
 import SessionCard from '../components/week/SessionCard';
 import WeeklyIntensity from '../components/WeeklyIntensity';
 import {addDays, formatMinutes, PROVENANCE, shiftWeek, shortDate, weekRange} from '../components/week/weekFormat';
@@ -358,6 +359,7 @@ export default function WeeklyPlan() {
     </>
    )}
    <SeasonPlan/>
+   <TrainingBlockReview/>
   </section>
  );
 }

@@ -1,6 +1,7 @@
 import {formatDistance, useDistanceUnit} from '../utils/distance';
 import type {CalendarEvent, DistanceUnit, Ride, Workout, CalendarView} from '../types/types';
-import React, {useState} from 'react';
+import React, {useEffect, useState} from 'react';
+import {useLocation} from 'react-router-dom';
 import {X} from 'lucide-react';
 import {dateKey, calendarDays, navigateDate, parseDateKey} from '../utils/calendarDates';
 import {deviceBadges} from '../components/providers';
@@ -31,13 +32,31 @@ export const rideSummary = (ride: Ride, distanceUnit?: DistanceUnit) => [
 
 export default function TrainingCalendar({date, onDateChange, workouts, events, rides, onOpenRide, onAdd, onOpen, onToggle, onDeleteDraft, onReschedule, onOpenEvent, readOnly}: {date: Date; onDateChange: (date: Date) => void; workouts: Workout[]; events?: CalendarEvent[]; rides?: Ride[]; onOpenRide?: (ride: Ride) => void; onAdd?: (date: string) => void; onOpen?: (workout: Workout) => void; onToggle?: (workout: Workout) => void; onDeleteDraft?: (workout: Workout) => void; onReschedule?: (workout: Workout, newDate: string) => void; onOpenEvent?: (event: CalendarEvent) => void; readOnly?: boolean}) {
  const distanceUnit = useDistanceUnit();
+ const location = useLocation();
  const [view, setView] = useState<CalendarView>('week');
+ useEffect(() => {
+  const key = new URLSearchParams(location.search).get('date');
+  if (!key || !/^\d{4}-\d{2}-\d{2}$/.test(key)) return;
+  const parsed = parseDateKey(key);
+  if (dateKey(parsed) === key) {
+   onDateChange(parsed);
+   setView('week');
+  }
+ }, [location.key, location.search, onDateChange]);
  const draggable = !readOnly && !!onReschedule;
  const [draggedWorkoutId, setDraggedWorkoutId] = useState<number | null>(null);
  const [dragOverKey, setDragOverKey] = useState<string | null>(null);
  const days = calendarDays(date, view);
  const keys = new Set(days.filter(day => view !== 'month' || day.getMonth() === date.getMonth()).map(dateKey));
  const selected = workouts.filter(workout => keys.has(workout.scheduled_date));
+ const target = location.hash.slice(1);
+ const targetVisible = selected.some(workout => target === `calendar-workout-${workout.id}`);
+ useEffect(() => {
+  if (!targetVisible) return;
+  const card = document.getElementById(target);
+  card?.focus({preventScroll: true});
+  card?.scrollIntoView({block: 'nearest'});
+ }, [location.key, target, targetVisible]);
  const minutes = selected.reduce((sum, workout) => sum + workout.duration_minutes, 0);
  const riddenSeconds = (rides || []).filter(ride => keys.has(rideDay(ride))).reduce((sum, ride) => sum + ride.duration_seconds, 0);
  // TSS is a bike-power metric, so it doesn't apply to Rest or Strength days.
@@ -161,7 +180,7 @@ export default function TrainingCalendar({date, onDateChange, workouts, events, 
       )}
       <div className="calendar-workouts">
        {daily.length === 0 && dailyEvents.length === 0 && dailyRides.length === 0 && <p className="calendar-empty">Rest / Open day</p>}
-       {daily.map(workout => <article key={workout.id} className={'calendar-workout' + (draggedWorkoutId === workout.id ? ' calendar-dragging' : '')} style={workout.is_draft ? {borderStyle:'dashed', borderColor:'#ffb84d'} : undefined}
+       {daily.map(workout => <article key={workout.id} id={`calendar-workout-${workout.id}`} tabIndex={-1} className={'calendar-workout' + (draggedWorkoutId === workout.id ? ' calendar-dragging' : '')} style={workout.is_draft ? {borderStyle:'dashed', borderColor:'#ffb84d'} : undefined}
         draggable={draggable}
         onDragStart={draggable ? e => { setDraggedWorkoutId(workout.id); e.dataTransfer.effectAllowed = 'move'; e.dataTransfer.setData('text/plain', String(workout.id)); } : undefined}
         onDragEnd={draggable ? () => { setDraggedWorkoutId(null); setDragOverKey(null); } : undefined}>
