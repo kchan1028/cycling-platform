@@ -26,6 +26,7 @@ from training.serializers import (
     RideWorkoutMatchInput,
     SessionFeelInput,
     WorkoutSerializer,
+    apply_structure_summary,
 )
 from training.serializers.events import EventSerializer
 from training.serializers.workout_templates import SavedWorkoutSerializer
@@ -427,15 +428,15 @@ class WorkoutViewSet(OwnedViewSet):
             notes=workout.notes,
             structure=workout.structure,
         )
-        saved = SavedWorkout.objects.create(
-            athlete=workout.athlete,
-            name=workout.name,
-            workout_type=workout.workout_type,
-            duration_minutes=workout.duration_minutes,
-            target_intensity=workout.target_intensity,
-            notes=workout.notes,
-            structure=structure_of(normalized),
-        )
+        fields = apply_structure_summary({
+            'name': workout.name,
+            'workout_type': workout.workout_type,
+            'duration_minutes': workout.duration_minutes,
+            'target_intensity': workout.target_intensity,
+            'notes': workout.notes,
+            'structure': structure_of(normalized),
+        })
+        saved = SavedWorkout.objects.create(athlete=workout.athlete, **fields)
         return Response(SavedWorkoutSerializer(saved).data, status=201)
 
     def perform_create(self, serializer):

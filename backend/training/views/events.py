@@ -14,6 +14,7 @@ a training Workout. Three flows:
 A race on a rider's calendar also takes a result (`race_result`) once it has
 started, shown beside the power the rider produced in it."""
 from django.db import transaction
+from django.http import JsonResponse
 from django.utils import timezone
 from rest_framework import serializers
 from rest_framework.decorators import api_view
@@ -265,3 +266,82 @@ def event_join(request, event_id):
     else:
         EventParticipant.objects.filter(event=event, athlete=athlete).delete()
     return Response(EventSerializer(event, context={'athlete': athlete}).data)
+
+
+class CourseAssumptionsInput(serializers.Serializer):
+    """The pacing assumptions a rider or coach may change; each within a range real riders use."""
+    cda = serializers.FloatField(min_value=0.15, max_value=0.6, required=False)
+    crr = serializers.FloatField(min_value=0.002, max_value=0.015, required=False)
+    bike_kg = serializers.FloatField(min_value=4, max_value=30, required=False)
+
+    def validate(self, data):
+        # "NaN" passes float() and slips past both range checks, so finiteness is checked here.
+        from math import isfinite
+        if not all(isfinite(value) for value in data.values()):
+            raise serializers.ValidationError('Send finite numbers.')
+        return data
+
+
+def _course_json(course):
+    return {'name': course.name, 'distance_m': course.distance_m, 'climbing_m': course.climbing_m,
+            'profile': course.profile, 'cda': course.cda, 'crr': course.crr, 'bike_kg': course.bike_kg,
+            'uploaded_at': course.uploaded_at}
+
+
+@api_view(['GET', 'PUT', 'PATCH', 'DELETE'])
+def race_course(request, event_id):
+    """A race's course for pacing. The rider and their active coach read it and manage it: PUT a GPX
+    file to set or replace it, PATCH the pacing assumptions, DELETE to remove it."""
+    from training.models import RaceCourse
+    from training.services.race_course import CourseError, course_profile, read_gpx
+    athlete = current_athlete(request)
+    if not athlete:
+        return Response({'detail': 'No athlete profile found.'}, status=400)
+    event = Event.objects.filter(id=event_id, event_type='race', visibility__in=('personal', 'assigned')) \
+        .select_related('athlete').first()
+    rider = event.athlete if event else None
+    allowed = rider is not None and (rider.id == athlete.id or (athlete.role == 'coach' and CoachAthlete.objects.filter(
+        coach=athlete, athlete=rider, status='active').exists()))
+    if not allowed:
+        return Response({'detail': 'Race not found.'}, status=404)
+    course = RaceCourse.objects.filter(event=event).first()
+    if request.method == 'GET':
+        # A literal null when there's no course yet, so the client always gets JSON.
+        return JsonResponse(_course_json(course) if course else None, safe=False)
+    if request.method == 'DELETE':
+        if course:
+            course.delete()
+        return Response(status=204)
+    if request.method == 'PATCH':
+        if not course:
+            return Response({'detail': 'Upload the course first.'}, status=404)
+        if not isinstance(request.data, dict) or set(request.data) - set(CourseAssumptionsInput().fields):
+            return Response({'detail': 'Send cda, crr or bike_kg.'}, status=400)
+        data = CourseAssumptionsInput(data=request.data)
+        data.is_valid(raise_exception=True)
+        with transaction.atomic():
+            # Locked, so a removal at the same moment makes this a 404 rather than a failed save.
+            course = RaceCourse.objects.select_for_update().filter(event=event).first()
+            if not course:
+                return Response({'detail': 'Upload the course first.'}, status=404)
+            for field, value in data.validated_data.items():
+                setattr(course, field, value)
+            course.save(update_fields=[*data.validated_data, 'uploaded_at'])
+        return Response(_course_json(course))
+    upload = request.FILES.get('file')
+    if not upload or not upload.name.lower().endswith('.gpx'):
+        return Response({'detail': 'Attach a .gpx course file as file.'}, status=400)
+    try:
+        name, points = read_gpx(upload.read(MAX_GPX_READ))
+        summary = course_profile(points)
+    except CourseError as exc:
+        return Response({'detail': str(exc)}, status=400)
+    with transaction.atomic():
+        if not Event.objects.select_for_update().filter(pk=event.pk, event_type='race').exists():
+            return Response({'detail': 'Race not found.'}, status=404)
+        course, _ = RaceCourse.objects.update_or_create(event=event, defaults={'name': name, **summary})
+    return Response(_course_json(course))
+
+
+# One byte past the limit, so an oversized file is recognised without reading all of it.
+MAX_GPX_READ = 10 * 1024 * 1024 + 1

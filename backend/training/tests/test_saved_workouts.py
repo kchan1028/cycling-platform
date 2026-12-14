@@ -42,6 +42,7 @@ class SavedWorkoutTests(TestCase):
         created = self.client.post(f'/api/workouts/{original.pk}/save-to-library/')
         self.assertEqual(created.status_code, 201, created.data)
         self.assertEqual(created.data['structure']['steps'][1]['count'], 4)
+        self.assertEqual(created.data['duration_minutes'], 52)
         self.assertEqual(created.data['notes'], original.notes)
         copy = self.client.post('/api/workouts/', {
             **created.data, 'name': 'Hill repeats next week', 'scheduled_date': '2026-12-21',
