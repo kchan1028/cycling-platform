@@ -34,6 +34,16 @@ def heart_rate_zones(athlete, moment=None):
     return parse_heart_rate_zones(settings.get('hr_zones'))
 
 
+def heart_rate_record_current(athlete, started_at, record):
+    """Whether a heart-rate zone record was zoned with the zones now in force for that ride's day.
+    Checked under the athlete lock before saving, so a record worked out just before a Strava disconnect
+    (which removes those zones) or a zone change is never written back."""
+    if not isinstance(record, dict) or not started_at:
+        return False
+    zones = heart_rate_zones(athlete, started_at)
+    return bool(zones) and record.get('bounds') == [[zone['min'], zone['max']] for zone in zones]
+
+
 def parse_heart_rate_zones(zones):
     """Strava's hr_zones list ([[min, max], ...], -1 for an open top) as zone dicts, or [] if unusable."""
     if not isinstance(zones, list) or not 2 <= len(zones) <= 10:
@@ -246,10 +256,14 @@ def save_timeline_records(ride, records, consent_at):
     if not (records or cleared) or consent_at is None:
         return
     with transaction.atomic():
-        current = Athlete.objects.select_for_update().filter(pk=ride.athlete_id).values_list(
-            'health_data_consent_at', flat=True).first()
-        if current != consent_at:
+        locked = Athlete.objects.select_for_update().filter(pk=ride.athlete_id).first()
+        if locked is None or locked.health_data_consent_at != consent_at:
             return
+        if 'heart_rate_zones' in records and not heart_rate_record_current(locked, ride.started_at,
+                                                                            records['heart_rate_zones']):
+            records = {key: record for key, record in records.items() if key != 'heart_rate_zones'}
+            if not records and not cleared:
+                return
         efforts = Activity.objects.select_for_update().filter(pk=ride.pk).values_list('best_efforts', flat=True).first()
         # Never an unanalysed ride (it stays queued) or a provider marker; a heart-rate-only ride is fine.
         from .best_efforts import DENIED, UNAVAILABLE

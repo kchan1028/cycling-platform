@@ -102,3 +102,25 @@ class HeartRateZoneHistoryTests(TestCase):
         self.assertEqual(heart_rate_zones(self.athlete, NOW - timedelta(days=30)), [])
         uploaded.refresh_from_db()
         self.assertEqual(uploaded.best_efforts, {'power': {}})
+
+    def test_a_record_worked_out_before_a_disconnect_is_not_saved_after_it(self):
+        from training.services.ride_zones import save_timeline_records
+        from training.services.strava import purge_strava_data
+        self.set_zones(OLD, NOW - timedelta(days=60))
+        uploaded = Activity.objects.create(athlete=self.athlete, sport_type='Ride', source='fit', started_at=NOW,
+                                           duration_seconds=60, best_efforts={'power': {}})
+        record = {'bounds': bounds(OLD), 'seconds': [60.0, 0, 0]}       # worked out while the zones existed
+        purge_strava_data(self.athlete)                                  # then Strava is disconnected
+        save_timeline_records(uploaded, {'heart_rate_zones': record}, self.athlete.health_data_consent_at)
+        uploaded.refresh_from_db()
+        self.assertEqual(uploaded.best_efforts, {'power': {}})
+
+    def test_a_fit_import_drops_a_record_whose_zones_changed_meanwhile(self):
+        from training.services.ride_zones import heart_rate_record_current
+        self.set_zones(OLD, NOW - timedelta(days=60))
+        record = {'bounds': bounds(OLD), 'seconds': [60.0, 0, 0]}
+        self.assertTrue(heart_rate_record_current(self.athlete, NOW, record))
+        self.set_zones(NEW, NOW - timedelta(days=1))
+        self.athlete.refresh_from_db()
+        self.assertFalse(heart_rate_record_current(self.athlete, NOW, record))
+        self.assertTrue(heart_rate_record_current(self.athlete, NOW - timedelta(days=5), record))

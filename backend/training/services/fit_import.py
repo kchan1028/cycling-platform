@@ -155,6 +155,11 @@ def import_activity(athlete, data, filename, force=False):
         # Consent may have been withdrawn while the file was being decoded.
         if not locked.has_health_consent:
             raise ConsentRequired('Turn on consent for training and heart-rate data in Profile before importing rides.')
+        # The heart-rate zones may have changed (or gone with a Strava disconnect) meanwhile too.
+        if isinstance(efforts, dict) and 'heart_rate_zones' in efforts:
+            from training.services.ride_zones import heart_rate_record_current
+            if not heart_rate_record_current(locked, started_at, efforts['heart_rate_zones']):
+                efforts = {key: value for key, value in efforts.items() if key != 'heart_rate_zones'}
         same_file = athlete.activities.filter(source_file_sha256=digest).first()
         if same_file:
             if same_file.best_efforts is None and efforts is not None:
