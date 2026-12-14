@@ -48,10 +48,11 @@ def carb_share(intensity):
 
 def carbs_burned(ride):
     """{'grams', 'per_hour', 'g_per_kg', 'intensity', 'weight_kg'} estimated from measured power, or None
-    without it (no power, or power Strava estimated). intensity is None without an FTP for the day."""
+    without it (no power, or power not known to be measured). intensity is None without an FTP for the day."""
     from training.services.ride_zones import ride_ftp
     power, seconds = ride.avg_power, ride.duration_seconds or 0
-    if not power or power <= 0 or seconds <= 0 or ride.avg_power_source == ride.PowerSource.ESTIMATED:
+    # Only power known to be measured: Strava's estimate, or power of unknown origin, would make a guess look exact.
+    if not power or power <= 0 or seconds <= 0 or ride.avg_power_source != ride.PowerSource.MEASURED:
         return None
     work_kj = power * seconds / 1000
     kcal = work_kj / GROSS_EFFICIENCY / KJ_PER_KCAL

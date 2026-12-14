@@ -157,8 +157,9 @@ class CarbsBurnedTests(TestCase):
 
     def test_no_estimate_without_measured_power_and_a_plain_share_without_ftp(self):
         from training.models import Activity
-        Activity.objects.filter(pk=self.ride.pk).update(avg_power_source='estimated')
-        self.assertIsNone(self.burned())
+        for source in ('estimated', 'unknown'):
+            Activity.objects.filter(pk=self.ride.pk).update(avg_power_source=source)
+            self.assertIsNone(self.burned(), source)
         Activity.objects.filter(pk=self.ride.pk).update(avg_power_source='measured', avg_power=None)
         self.assertIsNone(self.burned())
         Activity.objects.filter(pk=self.ride.pk).update(avg_power=200)
