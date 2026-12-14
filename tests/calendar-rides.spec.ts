@@ -3203,6 +3203,68 @@ test('only shows and edits a saved interval on the recording it came from', asyn
  await expect(form.getByText('Use mm:ss or h:mm:ss. The recording ends at 10:00.')).toBeVisible();
 });
 
+test('retries intervals that failed to load and keeps the editor open when the server rejects a Strava save', async ({page}) => {
+ const ride = recordedRide(1982, 'Strava only', {strava_id: 8820, duration_seconds: 600});
+ await stubApi(page, [ride], []);
+ await page.route('http://localhost:8000/api/activities/1982/', route => route.fulfill({json: ride}));
+ await page.route('http://localhost:8000/api/activities/1982/timeline/', route => route.fulfill({json: {
+  elapsed_seconds: 600, bucket_seconds: 10,
+  series: {power: Array.from({length: 60}, () => ({average: 200, low: 180, high: 220}))},
+  intervals: [], interval_note: null, workout_name: null,
+ }}));
+ let gets = 0;
+ const posts: string[] = [];
+ await page.route('http://localhost:8000/api/activities/1982/recorded-intervals/', route => {
+  if (route.request().method() === 'GET') {
+   gets += 1;
+   return gets === 1 ? route.fulfill({status: 500, json: {detail: 'Server unavailable.'}}) : route.fulfill({json: []});
+  }
+  posts.push(route.request().postData() ?? '');
+  if (posts.length === 1) {
+   return route.fulfill({status: 422, json: {detail: 'Choose an interval that ends before or at the end of the recording.'}});
+  }
+  return route.fulfill({status: 201, json: {
+   id: 7, name: 'Late surge', start_seconds: 60, end_seconds: 120, source: 'strava', metrics: {
+    power: {average: 250, recorded_seconds: 60},
+    heart_rate: {average: null, recorded_seconds: 0},
+    cadence: {average: null, recorded_seconds: 0},
+   },
+  }});
+ });
+
+ await page.goto(baseURL + '/activities/1982');
+ const panel = page.getByRole('region', {name: 'Recorded intervals', exact: true});
+ await expect(panel.getByRole('alert')).toHaveText('Couldn’t load intervals. Server unavailable.');
+ await expect(panel.getByRole('button', {name: 'Add interval'})).toHaveCount(0);
+ await panel.getByRole('button', {name: 'Retry intervals'}).click();
+ await expect(panel.getByRole('alert')).toHaveCount(0);
+ await expect(panel.getByText('Select a range on the trace or add an interval by time.')).toBeVisible();
+
+ await panel.getByRole('button', {name: 'Add interval'}).click();
+ const form = panel.getByRole('form', {name: 'Add recorded interval'});
+ await form.getByLabel('Interval name').fill('Late surge');
+ await form.getByLabel('Interval start').fill('1:00');
+ await form.getByLabel('Interval end').fill('2:00');
+ await form.getByRole('button', {name: 'Save interval'}).click();
+ await expect(panel.getByRole('alert')).toHaveText('Choose an interval that ends before or at the end of the recording.');
+ // A rejected save must not throw away what the rider typed.
+ await expect(form.getByLabel('Interval name')).toHaveValue('Late surge');
+ await expect(form.getByLabel('Interval end')).toHaveValue('2:00');
+ await expect(form.getByRole('button', {name: 'Save interval'})).toBeEnabled();
+
+ await form.getByRole('button', {name: 'Save interval'}).click();
+ await expect(panel.getByRole('heading', {name: 'Late surge'})).toBeVisible();
+ await expect(panel.getByRole('alert')).toHaveCount(0);
+ await expect(panel.getByRole('status')).toHaveText('Interval saved.');
+ await expect(panel.getByRole('listitem').getByText('250 W', {exact: true})).toBeVisible();
+ expect(posts).toHaveLength(2);
+ // A Strava interval is analysed from Strava's samples, so no file is uploaded.
+ expect(posts[1]).toMatch(/name="source"\r?\n\r?\nstrava/);
+ expect(posts[1]).toMatch(/name="start_seconds"\r?\n\r?\n60\r?\n/);
+ expect(posts[1]).toMatch(/name="end_seconds"\r?\n\r?\n120\r?\n/);
+ expect(posts[1]).not.toContain('filename=');
+});
+
 test('retries a missing ride and a Strava timeline that failed to load', async ({page}) => {
  const ride = recordedRide(970, 'Retry loop', {
   duration_seconds: 120, distance_km: 1, avg_power: null, normalized_power: null, avg_hr: null,
