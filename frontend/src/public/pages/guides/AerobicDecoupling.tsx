@@ -137,12 +137,12 @@ export default function AerobicDecoupling() {
     than your endurance.
    </p>
 
-   <h2 id="why">Heart rate drifts because your heart pumps less blood per beat as a ride goes on</h2>
+   <h2 id="why">Heart rate drifts upward on a long ride even when power doesn’t change</h2>
    <p>
     On a long ride at constant power, heart rate creeps up. Physiologists call this cardiovascular drift. Edward Coyle and José
-    González-Alonso describe it as a gradual fall in stroke volume, the amount of blood the heart pumps with each beat, starting 10 to 20
-    minutes into exercise. To keep delivering the same oxygen to your legs, your heart beats faster. Rising body temperature and fluid
-    loss both add to it.
+    González-Alonso describe it as heart rate rising while stroke volume, the amount of blood the heart pumps with each beat, falls,
+    starting 10 to 20 minutes into exercise. They argue the faster heart rate is itself the main reason each beat pumps less, since the
+    heart has less time to fill. Rising body temperature and fluid loss add to the drift.
    </p>
    <p>
     Decoupling is that drift seen from the rider’s side. Your power meter says the work hasn’t changed; your heart rate says it’s costing
