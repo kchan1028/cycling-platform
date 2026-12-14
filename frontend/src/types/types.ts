@@ -143,6 +143,8 @@ export interface RideFueling {
  target: Fueling | null;
  carbs_g: number | null;   // null: not logged; 0: logged as none
  per_hour: number | null;
+ // Estimated from the ride's measured power (null without it); intensity is null without an FTP for the day.
+ burned?: {grams: number; per_hour: number; intensity: number | null; weight_kg: number | null; g_per_kg: number | null} | null;
 }
 
 export interface RepeatRide {
