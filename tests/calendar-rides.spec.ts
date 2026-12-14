@@ -3322,7 +3322,7 @@ test('shows ride highlights above the timeline and counts recorded zones on mobi
 });
 
 test('calls a best "since" the first ride after unanalysed ones and explains it only when one is shown', async ({page}) => {
- const since = '2026-10-24T14:32:52+00:00';
+ const since = '2026-10-24';
  const best = {metric: 'power', seconds: 1, value: 782, previous_value: 338, kind: 'best', scope: 'all_time',
   start_seconds: null, partial: true, since, unanalysed_rides: 1447};
  const recent = {metric: 'cadence', seconds: 5, value: 109.6, previous_value: 112.8, kind: 'near', scope: 'recent',
@@ -3340,8 +3340,8 @@ test('calls a best "since" the first ride after unanalysed ones and explains it 
  }
  await page.goto(baseURL + '/activities/997');
  const region = page.getByRole('region', {name: 'Ride highlights'});
- const date = await page.evaluate(value => new Intl.DateTimeFormat(undefined, {month: 'short', day: 'numeric', year: 'numeric'})
-  .format(new Date(value)), since);
+ // A calendar day, shown as that day in any time zone.
+ const date = 'Oct 24, 2026';
  await expect(region.getByText(`New best since ${date}`, {exact: true})).toBeVisible();
  await expect(region.getByRole('heading', {name: `New best since ${date}: 1 s power, 782 W`})).toBeVisible();
  await expect(region.getByText('Near 90-day best', {exact: true})).toBeVisible();

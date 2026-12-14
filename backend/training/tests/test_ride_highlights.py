@@ -6,6 +6,7 @@ from django.test import TestCase
 from django.utils import timezone
 
 from training.models import Activity, Athlete
+from training.services.best_efforts import DENIED, UNAVAILABLE
 from training.services.ride_highlights import ride_highlights
 from training.services.ride_zones import time_in_zones
 from training.tests.test_interval_analysis import START
@@ -70,8 +71,8 @@ class RideHighlightTests(TestCase):
         # 500 W beats the 450 W since the gap, though not the 520 W before it, so it is a best since the gap.
         self.assertEqual((power['kind'], power['scope'], power['previous_value']), ('best', 'all_time', 450))
         self.assertEqual((power['unanalysed_rides'], power['partial']), (1, True))
-        # Every metric is proven from the first ride compared: all rides from it on were analysed.
-        self.assertEqual(power['since'], (START - timedelta(days=300)).isoformat())
+        # Every metric is proven from the rider's day after the gap: all rides from it on were analysed.
+        self.assertEqual(power['since'], ((START - timedelta(days=400)).date() + timedelta(days=1)).isoformat())
         self.assertEqual(highlights()[('cadence', 5)]['since'], power['since'])
 
         # An unanalysed ride inside the last 90 days: the 90-day window isn't whole, and only rides
@@ -81,7 +82,7 @@ class RideHighlightTests(TestCase):
         self.activity(5, {'power': {'5': effort(490)}}, source='strava', strava_id=4005)
         power = highlights()[('power', 5)]
         self.assertEqual((power['previous_value'], power['unanalysed_rides']), (490, 2))
-        self.assertEqual(power['since'], (START - timedelta(days=5)).isoformat())
+        self.assertEqual(power['since'], ((START - timedelta(days=10)).date() + timedelta(days=1)).isoformat())
 
         # Once every earlier ride is analysed, the whole history counts and labels are whole again.
         later_gap.best_efforts = {}
@@ -94,6 +95,30 @@ class RideHighlightTests(TestCase):
         self.assertEqual(power['unanalysed_rides'], 0)
         self.assertNotIn('partial', power)
         self.assertNotIn('since', power)
+
+    def test_a_ride_strava_refused_is_a_gap_and_the_day_follows_the_riders_time_zone(self):
+        self.activity(20, {'power': {'5': effort(480)}})
+        refused = self.activity(30, DENIED, source='strava', strava_id=4201)
+        self.activity(40, UNAVAILABLE, source='strava', strava_id=4202)  # deleted on Strava: gone for good
+        power = {(h['metric'], h['seconds']): h for h in
+                 self.client.get(f'/api/activities/{self.ride.pk}/').json()['highlights']}[('power', 5)]
+        self.assertEqual(power['unanalysed_rides'], 1)
+        self.assertEqual(power['since'], ((START - timedelta(days=30)).date() + timedelta(days=1)).isoformat())
+
+        # At 03:00 UTC it is still the previous evening in California, so the label starts a day earlier.
+        refused.started_at = (START - timedelta(days=30)).replace(hour=3)
+        refused.save(update_fields=['started_at'])
+        self.athlete.timezone = 'America/Los_Angeles'
+        self.athlete.save(update_fields=['timezone'])
+        power = {(h['metric'], h['seconds']): h for h in
+                 self.client.get(f'/api/activities/{self.ride.pk}/').json()['highlights']}[('power', 5)]
+        self.assertEqual(power['since'], (START - timedelta(days=30)).date().isoformat())
+
+    def test_a_gap_on_the_rides_own_day_leaves_no_whole_day_to_claim(self):
+        self.activity(20, {'power': {'5': effort(480)}})
+        Activity.objects.create(athlete=self.athlete, started_at=self.ride.started_at - timedelta(minutes=1),
+                                duration_seconds=60, source='strava', strava_id=4301)
+        self.assertEqual(self.client.get(f'/api/activities/{self.ride.pk}/').json()['highlights'], [])
 
     def test_a_gap_older_than_90_days_leaves_a_90_day_best_whole(self):
         self.activity(400, {'power': {'5': effort(600)}})

@@ -3,7 +3,8 @@ from datetime import timedelta
 
 from django.db.models import Count, Max, Q
 
-from .best_efforts import DURATIONS, _number, recorded_effort
+from .best_efforts import DENIED, DURATIONS, _number, recorded_effort
+from .challenges import athlete_zone
 from .trends import cycling_rides
 
 METRICS = ('power', 'cadence')
@@ -38,13 +39,18 @@ def ride_highlights(ride, recordings=None):
     # Strava rides whose second-by-second data hasn't been analysed hold no saved efforts,
     # and any of them could hold a better one. A best is then proven only over the unbroken
     # run of analysed rides after the latest of them, and is compared with that run alone.
-    gap = earlier.filter(source='strava', strava_id__isnull=False, best_efforts__isnull=True,
-                         power_bests__isnull=True).aggregate(count=Count('id'), latest=Max('started_at'))
+    # A ride Strava refused counts too: reconnecting can share it. One Strava deleted is gone for good.
+    gap = earlier.filter(source='strava', strava_id__isnull=False).filter(
+        Q(best_efforts__isnull=True, power_bests__isnull=True) | Q(best_efforts=DENIED),
+    ).aggregate(count=Count('id'), latest=Max('started_at'))
     gap_end = gap['latest']
     recent_whole = gap_end is None or gap_end < cutoff  # the 90 days hold no unanalysed ride
 
     all_time, recent = {}, {}
-    covered_from = None  # the first compared ride, from the same rows as the comparison
+    if gap_end:
+        # A label names a day, so it starts on the rider's day after the latest unanalysed ride.
+        zone = athlete_zone(ride.athlete)
+        since_day = gap_end.astimezone(zone).date() + timedelta(days=1)
     rows = earlier.filter(Q(best_efforts__isnull=False) | Q(power_bests__isnull=False))
     if gap_end:
         rows = rows.filter(started_at__gt=gap_end)
@@ -55,16 +61,18 @@ def ride_highlights(ride, recordings=None):
             if not effort or effort['value'] <= 0:
                 continue
             value = effort['value']
-            covered_from = started if covered_from is None else min(started, covered_from)
             all_time[key] = max(value, all_time.get(key, 0))
             if recent_whole and started >= cutoff:
                 recent[key] = max(value, recent.get(key, 0))
 
+    if gap_end and since_day > ride.started_at.astimezone(zone).date():
+        all_time = {}  # The gap ends the day of this ride: no whole day of analysed rides to claim.
+
     def history(scope):
         details = {'unanalysed_rides': gap['count']}
         if scope == 'all_time' and gap_end:
-            # Every ride after the gap was analysed, so the best holds from the first one compared.
-            details.update(partial=True, since=covered_from.isoformat())
+            # Every ride after the gap was analysed, so the best holds from the label's day on.
+            details.update(partial=True, since=since_day.isoformat())
         return details
 
     highlights = []

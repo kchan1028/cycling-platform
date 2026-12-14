@@ -40,7 +40,10 @@ const shortDate = new Intl.DateTimeFormat(undefined, {month: 'short', day: 'nume
 
 /** "all-time best" or "90-day best", or "best since Oct 24, 2026" while older unanalysed rides could hold a better effort. */
 export function bestScope(effort: Pick<RideHighlight, 'scope' | 'partial' | 'since'>) {
- if (effort.partial && effort.since) return `best since ${shortDate.format(new Date(effort.since))}`;
+ if (effort.partial && effort.since) {
+  const [year, month, day] = effort.since.split('-').map(Number);  // the rider's calendar day, not an instant
+  return `best since ${shortDate.format(new Date(year, month - 1, day))}`;
+ }
  return effort.scope === 'recent' ? '90-day best' : 'all-time best';
 }
 
