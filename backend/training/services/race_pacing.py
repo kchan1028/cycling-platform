@@ -152,3 +152,42 @@ def pace_course(profile, cp, w_prime, rider_kg, bike_kg, cda, crr):
     plan, time, average, lowest = best
     return {'sections': plan, 'time_s': round(time), 'average_w': round(average), 'base_w': round(low),
             'lowest_w_prime_kj': round(lowest / 1000, 1), 'reserve_kj': round(reserve / 1000, 1)}
+
+
+TARGET_BAND = 0.03             # a device's target range: 3% either side of the planned watts...
+MIN_TARGET_BAND_W = 5          # ...and never narrower than 5 W either side
+
+
+def pacing_structure(plan):
+    """The plan as a structured workout a head unit can follow: one distance step per stretch at
+    the same target (neighbouring sections with equal watts become one step), each with a power
+    range around its target. Uses the canonical shape in training.services.workout_structure."""
+    stretches = []
+    for section in plan['sections']:
+        last = stretches[-1] if stretches else None
+        if last and last['target_w'] == section['target_w']:
+            last.update(end_m=section['end_m'], time_s=last['time_s'] + section['time_s'],
+                        climb=last['climb'] + section['grade_pct'] * (section['end_m'] - section['start_m']))
+        else:
+            stretches.append({'start_m': section['start_m'], 'end_m': section['end_m'], 'target_w': section['target_w'],
+                              'time_s': section['time_s'],
+                              'climb': section['grade_pct'] * (section['end_m'] - section['start_m'])})
+    steps = []
+    for stretch in stretches:
+        metres = stretch['end_m'] - stretch['start_m']
+        if metres < 1:
+            continue
+        target = stretch['target_w']
+        band = max(MIN_TARGET_BAND_W, round(target * TARGET_BAND))
+        grade = stretch['climb'] / metres
+        minutes = max(1, round(stretch['time_s'] / 60))
+        steps.append({
+            'kind': 'work',
+            'label': f"km {stretch['start_m'] / 1000:.1f}–{stretch['end_m'] / 1000:.1f}",
+            'instruction': f'{target} W on {grade:+.1f}% for {metres / 1000:.1f} km, about {minutes} min',
+            'duration': {'type': 'distance', 'meters': round(metres)},
+            'target': {'type': 'power_watts', 'low': max(0, target - band), 'high': max(1, target + band)},
+            'cadence': None,
+            'ramp': False,
+        })
+    return {'version': 1, 'steps': steps}

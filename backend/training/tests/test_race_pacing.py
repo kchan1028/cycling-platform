@@ -5,9 +5,9 @@ from unittest.mock import patch
 from django.contrib.auth import get_user_model
 from django.test import TestCase
 
-from training.models import Athlete, Event, RaceCourse
+from training.models import Athlete, CoachAthlete, Event, RaceCourse, Workout
 from training.services.race_pacing import (
-    SEA_LEVEL_AIR, pace_course, sections, speed_for_power,
+    SEA_LEVEL_AIR, pace_course, pacing_structure, sections, speed_for_power,
 )
 
 CP, W_PRIME = 280.0, 20_000.0
@@ -109,3 +109,92 @@ class PacingApiTests(TestCase):
                                           'cda': 0.32, 'crr': 0.005})
         self.assertEqual(data['sections'][0]['start_m'], 0)
         self.assertEqual(data['sections'][-1]['end_m'], 5_000)
+
+
+class PacingWorkoutTests(TestCase):
+    FIT = {'status': 'estimated', 'cp_watts': CP, 'w_prime_joules': W_PRIME}
+
+    def setUp(self):
+        self.user = get_user_model().objects.create_user('racer')
+        self.rider = Athlete.objects.create(user=self.user, name='Rider', ftp=280, weight_kg=72,
+                                            performance_data_confirmed=True)
+        self.race = Event.objects.create(created_by=self.rider, athlete=self.rider, event_type='race', priority='A',
+                                         title='Hill race', event_date=date.today() + timedelta(days=30))
+        RaceCourse.objects.create(event=self.race, distance_m=12_000, climbing_m=150,
+                                  profile=profile((4_000, 0), (4_000, 0.05), (4_000, -0.04)))
+        self.url = f'/api/events/{self.race.pk}/course/pacing/workout/'
+        self.client.force_login(self.user)
+
+    def post(self):
+        with patch('training.services.season_analysis.fit_power_model', return_value=self.FIT):
+            return self.client.post(self.url)
+
+    def test_the_plan_becomes_distance_steps_at_power_targets(self):
+        plan = pace_course(profile((4_000, 0), (4_000, 0.05), (4_000, -0.04)), CP, W_PRIME, 72, 9, 0.32, 0.005)
+        steps = pacing_structure(plan)['steps']
+        self.assertEqual(sum(step['duration']['meters'] for step in steps), 12_000)
+        self.assertEqual(len(steps), len({s['target_w'] for s in plan['sections']}))   # one step per target here
+        climb = max(steps, key=lambda step: step['target']['high'])
+        self.assertEqual(climb['duration']['type'], 'distance')
+        self.assertEqual(climb['target']['type'], 'power_watts')
+        self.assertLess(climb['target']['low'], climb['target']['high'])
+        self.assertIn('+5.0%', climb['instruction'])
+
+    def test_equal_neighbouring_targets_merge_into_one_step(self):
+        plan = {'sections': [
+            {'start_m': 0, 'end_m': 1_000, 'grade_pct': 1.0, 'target_w': 250, 'time_s': 100},
+            {'start_m': 1_000, 'end_m': 3_000, 'grade_pct': 2.5, 'target_w': 250, 'time_s': 240},
+            {'start_m': 3_000, 'end_m': 4_000, 'grade_pct': 6.0, 'target_w': 300, 'time_s': 200}]}
+        steps = pacing_structure(plan)['steps']
+        self.assertEqual([s['duration']['meters'] for s in steps], [3_000, 1_000])
+        self.assertEqual(steps[0]['label'], 'km 0.0–3.0')
+        self.assertEqual(steps[0]['target'], {'type': 'power_watts', 'low': 242, 'high': 258})
+        self.assertIn('+2.0%', steps[0]['instruction'])   # the distance-weighted grade
+
+    def test_adds_the_plan_to_the_calendar_on_race_day_ready_for_devices(self):
+        from training.services import garmin, wahoo
+        from training.services.exporters import EXPORTERS, blocking
+        response = self.post()
+        self.assertEqual(response.status_code, 201)
+        workout = Workout.objects.get(pk=response.json()['workout_id'])
+        self.assertEqual((workout.athlete, workout.scheduled_date), (self.rider, self.race.event_date))
+        self.assertEqual(workout.name, 'Race pacing: Hill race')
+        self.assertEqual(sum(s['duration']['meters'] for s in workout.structure['steps']), 12_000)
+        for check in (EXPORTERS['fit'].check, garmin.check, wahoo.check):
+            self.assertEqual(blocking(check(workout.structure, self.rider)), [])
+        with patch('training.services.season_analysis.fit_power_model', return_value=self.FIT):
+            data = self.client.get(f'/api/events/{self.race.pk}/course/pacing/').json()
+        self.assertEqual((data['workout_id'], data['can_add_workout']), (workout.id, True))
+
+    def test_adding_again_updates_the_same_workout_and_its_garmin_copy(self):
+        first = self.post().json()['workout_id']
+        Workout.objects.filter(pk=first).update(name='renamed', garmin_workout_id='g1')
+        with patch('training.services.garmin.sync_change') as sync:
+            response = self.post()
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.json(), {'workout_id': first, 'created': False})
+        self.assertEqual(Workout.objects.filter(athlete=self.rider).count(), 1)
+        workout = Workout.objects.get(pk=first)
+        self.assertEqual(workout.name, 'Race pacing: Hill race')
+        self.assertTrue(workout.garmin_out_of_date)
+        sync.assert_called_once()
+
+    def test_only_the_rider_adds_it(self):
+        coach_user = get_user_model().objects.create_user('coach')
+        coach = Athlete.objects.create(user=coach_user, name='Coach', role='coach')
+        CoachAthlete.objects.create(coach=coach, athlete=self.rider, status='active')
+        self.client.force_login(coach_user)
+        self.assertEqual(self.post().status_code, 403)
+        with patch('training.services.season_analysis.fit_power_model', return_value=self.FIT):
+            data = self.client.get(f'/api/events/{self.race.pk}/course/pacing/').json()
+        self.assertFalse(data['can_add_workout'])
+        self.client.force_login(get_user_model().objects.create_user('stranger'))
+        Athlete.objects.create(user=get_user_model().objects.get(username='stranger'), name='Stranger')
+        self.assertEqual(self.post().status_code, 404)
+        self.assertFalse(Workout.objects.exists())
+
+    def test_no_plan_no_workout(self):
+        RaceCourse.objects.filter(event=self.race).delete()
+        response = self.post()
+        self.assertEqual((response.status_code, response.json()['status']), (409, 'no_course'))
+        self.assertFalse(Workout.objects.exists())

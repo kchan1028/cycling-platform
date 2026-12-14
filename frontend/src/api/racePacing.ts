@@ -12,6 +12,8 @@ export type RacePacing =
  | {status: 'no_course' | 'no_cp_fit' | 'no_weight'}
  | {status: 'paced'; sections: PacingSection[]; time_s: number; average_w: number; base_w: number;
     lowest_w_prime_kj: number; reserve_kj: number;
+    // The calendar workout the plan was added to (null if not yet), and whether this viewer may add it.
+    workout_id: number | null; can_add_workout: boolean;
     inputs: {cp_w: number; w_prime_kj: number; rider_kg: number; bike_kg: number; cda: number; crr: number}};
 
 const courseUrl = (eventId: number) => `${API_BASE}/events/${eventId}/course/`;
@@ -38,4 +40,9 @@ export function removeRaceCourse(eventId: number): Promise<void> {
 
 export function getRacePacing(eventId: number): Promise<RacePacing> {
  return apiFetch(`${courseUrl(eventId)}pacing/`).then(r => r.json());
+}
+
+// Adds the plan to the rider's calendar on race day as a structured workout, or updates the one added before.
+export function addPacingWorkout(eventId: number): Promise<{workout_id: number; created: boolean}> {
+ return apiFetch(`${courseUrl(eventId)}pacing/workout/`, {method: 'POST'}).then(r => r.json());
 }
