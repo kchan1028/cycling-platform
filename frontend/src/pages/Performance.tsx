@@ -59,6 +59,7 @@ export default function Performance({perfData, onEditProfile}: {
        <span style={{fontSize:'12px', color:'#828d9d', textTransform:'uppercase', fontWeight:700}}>{pt.duration} — {pt.label}</span>
        <strong style={{display:'block', fontSize:'26px', color:'#f5f7fb', margin:'6px 0'}}>{pt.watts} W</strong>
        {pt.w_kg !== null && <span style={{background:'#202837', color:'#9cff78', padding:'3px 8px', borderRadius:'6px', fontSize:'12px', fontWeight:600}}>{pt.w_kg} W/kg</span>}
+       {pt.w_kg !== null && pt.weight_kg != null && <small style={{display:'block', color:'#828d9d', fontSize:'11px', marginTop:'4px'}}>at {pt.weight_kg} kg that day</small>}
        <small style={{display:'block', color:'#828d9d', fontSize:'11px', marginTop:'8px'}}>{pt.ride} · {pt.date}</small>
       </div>
      ))}

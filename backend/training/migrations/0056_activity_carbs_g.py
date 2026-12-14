@@ -4,7 +4,7 @@ from django.db import migrations, models
 class Migration(migrations.Migration):
 
     dependencies = [
-        ('training', '0054_activity_avg_power_source'),
+        ('training', '0055_athlete_setting_history'),
     ]
 
     operations = [
