@@ -22,6 +22,7 @@ from training.models import Workout
 
 from training.services.check_in_flags import illness
 
+from .budget import day_cap, day_kind
 from .persist import AdjustError, DAY, MANUAL_HARD_INTENSITY, adjust, local_day
 
 EASY_TYPES = ('endurance', 'endurance_cadence', 'recovery')
@@ -74,12 +75,16 @@ def _upcoming(workout, today):
             and workout.workout_type not in ('Rest', 'Strength'))
 
 
-def _can_make_up(missed, day, workouts, longest, today, also_hard=()):
+def _can_make_up(missed, day, workouts, longest, today, also_hard=(), prefs=None):
     """Missed hard session `missed` can take easy day `day`: still missed and
     not made up, `day` is an upcoming easy ride that isn't the long ride, and
     no hard session (done or to come, or one of `also_hard`) is the day
-    before, of or after."""
+    before, of or after. Not a weekday the rider marked easy, nor one with
+    fewer hours than the session takes (`prefs`: their standing settings)."""
     if not (is_hard(missed) and _missed(missed, today)) or (missed.plan or {}).get('made_up_on'):
+        return False
+    weekday = day.scheduled_date.weekday()
+    if day_kind(prefs, weekday) == 'easy' or (day_cap(prefs, weekday) or missed.duration_minutes) < missed.duration_minutes:
         return False
     if not _upcoming(day, today) or _type(day) not in EASY_TYPES or day.duration_minutes == longest:
         return False
@@ -135,11 +140,12 @@ def propose(week, today):
         # Making up missed work is wrong while unwell: only easier replacements are suggested.
         return _pause(spell, upcoming)
     suggestions, taken, made_hard = [], set(), set()
+    prefs = week.athlete.plan_preferences
 
     for missed in sorted(generated, key=lambda w: w.scheduled_date):
         # Suggestions shown together account for each other (made_hard, taken).
         day = next((d for d in upcoming if d.id not in taken
-                    and _can_make_up(missed, d, workouts, longest, today, made_hard)), None)
+                    and _can_make_up(missed, d, workouts, longest, today, made_hard, prefs)), None)
         if not day:
             continue
         taken.add(day.id)
@@ -190,7 +196,8 @@ def _still_valid(key, week, today):
         return None
     if kind in ('missed', 'ranlong') and _illness_plan(week, today):
         return None   # during the pause or return, only easier replacements apply (a list shown earlier may still offer these)
-    if kind == 'missed' and value == _type(source) and _can_make_up(source, target, workouts, longest, today):
+    if kind == 'missed' and value == _type(source) and _can_make_up(source, target, workouts, longest, today,
+                                                                     prefs=week.athlete.plan_preferences):
         return target, value
     if kind == 'ranlong' and value == 'endurance' and _should_ease(source, target, today):
         return target, value

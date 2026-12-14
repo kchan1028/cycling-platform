@@ -47,6 +47,18 @@ class WeekSuggestionTests(WeekApiTests):
         self.assertIn('wasn’t recorded', s['reason'])
         self.assertIn(target.plan['session_type'], ('endurance', 'endurance_cadence', 'recovery'))
 
+    def test_a_missed_session_is_not_moved_to_an_easy_day_or_one_too_short(self):
+        self.generate()
+        hard = self.hard_session()
+        offset = (hard.scheduled_date - WEEK).days + 1
+        target = Workout.objects.get(pk=self.read(offset)['suggestions'][0]['workout_id'])
+        weekday = target.scheduled_date.weekday()
+        for setting in ({'day_kinds': ['easy' if d == weekday else 'either' for d in range(7)]},
+                        {'day_hours': [0.5 if d == weekday else None for d in range(7)]}):
+            Athlete.objects.filter(pk=self.athlete.pk).update(plan_preferences=setting)
+            offered = {s['workout_id'] for s in self.read(offset)['suggestions']}
+            self.assertNotIn(target.id, offered, setting)
+
     def test_nothing_changes_until_applied_and_then_it_is_not_suggested_again(self):
         self.generate()
         hard = self.hard_session()
