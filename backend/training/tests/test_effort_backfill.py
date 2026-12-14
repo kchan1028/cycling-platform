@@ -3,11 +3,13 @@ from io import StringIO
 from unittest.mock import patch
 
 from django.contrib.auth import get_user_model
+from django.core.cache import cache
 from django.core.management import call_command
 from django.core.management.base import CommandError
 from django.test import TestCase
 from django.utils import timezone
 
+from training.management.commands.backfill_best_efforts import LOCK_KEY
 from training.models import Activity, Athlete
 from training.services.best_efforts import DENIED, UNAVAILABLE
 from training.services.strava import StravaStreamError
@@ -18,10 +20,11 @@ NOW = timezone.now()
 
 def run(**options):
     out = StringIO()
-    call_command('backfill_best_efforts', email='rider@example.com', interval=0, stdout=out, **options)
+    call_command('backfill_best_efforts', email='rider@example.com', stdout=out, **options)
     return out.getvalue()
 
 
+@patch('training.management.commands.backfill_best_efforts.time.sleep')
 @patch('training.services.effort_backfill.get_activity_streams', return_value=STREAMS)
 class BackfillBestEffortsTests(TestCase):
     def setUp(self):
@@ -33,7 +36,7 @@ class BackfillBestEffortsTests(TestCase):
         return Activity.objects.create(athlete=self.athlete, started_at=NOW - timedelta(days=days_ago),
                                        duration_seconds=3600, source='strava', strava_id=strava_id, **fields)
 
-    def test_analyses_unanalysed_strava_rides_newest_first_and_resumes(self, streams):
+    def test_analyses_unanalysed_strava_rides_newest_first_and_resumes(self, streams, sleep):
         old, new = self.ride(900, 1), self.ride(10, 2)
         self.ride(5, 3, best_efforts={'power': {}})              # already analysed
         legacy = self.ride(600, 4, power_bests={'5s': 300})      # legacy power bests only: no cadence
@@ -52,7 +55,7 @@ class BackfillBestEffortsTests(TestCase):
         self.assertEqual(legacy.power_bests, {'5s': 300})
         self.assertIn('nothing to analyse', run())
 
-    def test_marks_rides_strava_no_longer_serves_or_refuses_and_skips_failures(self, streams):
+    def test_marks_rides_strava_no_longer_serves_or_refuses_and_skips_failures(self, streams, sleep):
         gone, refused, failed, empty = self.ride(1, 11), self.ride(2, 12), self.ride(3, 13), self.ride(4, 14)
         streams.side_effect = [
             StravaStreamError('gone', 422, unavailable=True),
@@ -69,7 +72,7 @@ class BackfillBestEffortsTests(TestCase):
         # Even a single failure says how to move past it.
         self.assertIn(f'with --before {failed.started_at:%Y-%m-%d}', output)
 
-    def test_stops_on_a_rate_limit_and_after_repeated_failures(self, streams):
+    def test_stops_on_a_rate_limit_and_after_repeated_failures(self, streams, sleep):
         first, second = self.ride(1, 21), self.ride(2, 22)
         streams.side_effect = StravaStreamError('Strava is limiting requests.', 429)
         output = run()
@@ -96,7 +99,7 @@ class BackfillBestEffortsTests(TestCase):
         self.assertEqual([call.args[1] for call in streams.call_args_list], [33, 34, 35, 36])
         self.assertIsNone(Activity.objects.get(strava_id=30).best_efforts)
 
-    def test_rides_analysed_elsewhere_meanwhile_do_not_count_as_strava_failures(self, streams):
+    def test_rides_analysed_elsewhere_meanwhile_do_not_count_as_strava_failures(self, streams, sleep):
         rides = [self.ride(day, 80 + day) for day in range(1, 7)]
 
         def analysed_on_the_ride_page(athlete, strava_id, **kwargs):
@@ -108,7 +111,7 @@ class BackfillBestEffortsTests(TestCase):
         self.assertIn('Done: 6 skipped.', output)
         self.assertNotIn('Strava failed', output)
 
-    def test_a_refusal_is_not_saved_when_strava_was_reconnected_meanwhile(self, streams):
+    def test_a_refusal_is_not_saved_when_strava_was_reconnected_meanwhile(self, streams, sleep):
         ride = self.ride(1, 41)
 
         def reconnect(*args, **kwargs):
@@ -119,7 +122,7 @@ class BackfillBestEffortsTests(TestCase):
         ride.refresh_from_db()
         self.assertIsNone(ride.best_efforts)
 
-    def test_consent_withdrawn_during_a_run_stops_it_before_the_next_fetch(self, streams):
+    def test_consent_withdrawn_during_a_run_stops_it_before_the_next_fetch(self, streams, sleep):
         self.ride(1, 61), self.ride(2, 62)
 
         def withdraw(*args, **kwargs):
@@ -131,7 +134,7 @@ class BackfillBestEffortsTests(TestCase):
         self.assertFalse(Activity.objects.filter(athlete=self.athlete, best_efforts__isnull=False).exists())
         self.assertIn('Stopped early: Training data consent is required', output)
 
-    def test_needs_consent_and_a_strava_connection(self, streams):
+    def test_needs_consent_and_a_strava_connection(self, streams, sleep):
         self.ride(1, 51)
         self.athlete.health_data_consent_at = None
         self.athlete.save(update_fields=['health_data_consent_at'])
@@ -146,12 +149,30 @@ class BackfillBestEffortsTests(TestCase):
             call_command('backfill_best_efforts', email='nobody@example.com', stdout=StringIO())
         self.athlete.strava_refresh_token = 'refresh'
         self.athlete.save(update_fields=['strava_refresh_token'])
-        for interval in ('nan', 'inf', '-1'):
-            with self.assertRaisesMessage(CommandError, '--interval a number of seconds'):
+        for interval in ('nan', 'inf', '-1', '0', '8.9'):
+            with self.assertRaisesMessage(CommandError, '--interval a number of seconds, 9 or more'):
                 call_command('backfill_best_efforts', email='rider@example.com', interval=float(interval), stdout=StringIO())
         streams.assert_not_called()
 
-    def test_consent_withdrawn_and_given_again_during_a_fetch_saves_nothing(self, streams):
+    def test_paces_rides_and_runs_one_backfill_at_a_time(self, streams, sleep):
+        self.ride(1, 91), self.ride(2, 92)
+        run()
+        sleep.assert_called_once_with(10)
+        cache.add(LOCK_KEY, True, 60)
+        with self.assertRaisesMessage(CommandError, 'Another backfill is running'):
+            run()
+        cache.delete(LOCK_KEY)
+        self.assertIn('nothing to analyse', run())   # the lock is released after a run
+
+    def test_a_malformed_strava_answer_stays_queued(self, streams, sleep):
+        ride = self.ride(1, 95)
+        for answer in ('upstream error', None):
+            streams.return_value = answer
+            self.assertIn('Done: 1 failed.', run())
+            ride.refresh_from_db()
+            self.assertIsNone(ride.best_efforts)
+
+    def test_consent_withdrawn_and_given_again_during_a_fetch_saves_nothing(self, streams, sleep):
         ride = self.ride(1, 71)
 
         def renew(*args, **kwargs):

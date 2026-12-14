@@ -181,9 +181,10 @@ the older rides are analysed, ride highlights say "best since" a date instead of
 ```bash
 python manage.py backfill_best_efforts --email rider@example.com
 ```
-It waits 10 seconds between rides and stops after 900, to stay under Strava's
-default read limits (100 requests per 15 minutes, 1,000 a day). It stops early
-on a rate limit. Run it again to continue; it resumes where it left off. If
+It waits 10 seconds between rides (`--interval`, at least 9) and stops after
+900, to stay under Strava's default read limits (100 requests per 15 minutes,
+1,000 a day). Only one run goes at a time, since the limits are shared by the
+whole app. It stops early on a rate limit. Run it again to continue; it resumes where it left off. If
 Strava keeps failing on the same rides, it stops and names a date: pass it as
 `--before YYYY-MM-DD` to carry on with older rides (the failed ones stay queued).
 

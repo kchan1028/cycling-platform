@@ -50,7 +50,9 @@ def analyse_ride(ride):
             return 'failed'
         else:
             raise BackfillStopped(str(exc)) from exc
-    if streams is not None:
+    else:
+        if not isinstance(streams, (dict, list)):
+            return 'failed'  # Not streams at all (say an error string): Strava may answer properly later.
         try:
             efforts = strava_efforts(streams)
             outcome = 'analysed' if efforts.get('power') or efforts.get('cadence') else 'no_data'

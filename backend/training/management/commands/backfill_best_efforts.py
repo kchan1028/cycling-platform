@@ -3,6 +3,7 @@ import time
 from collections import Counter
 from datetime import date, datetime, time as day_start, timezone as dt_timezone
 
+from django.core.cache import cache
 from django.core.management.base import BaseCommand, CommandError
 
 from training.models import Athlete
@@ -10,6 +11,11 @@ from training.services.effort_backfill import BackfillStopped, analyse_ride, una
 
 # Strava's default read limits are 100 requests per 15 minutes and 1,000 a day.
 DEFAULT_INTERVAL = 10  # seconds between rides: 90 per 15 minutes
+MIN_INTERVAL = 9       # 100 per 15 minutes, Strava's read limit
+# One run at a time: Strava's limits are per app, so two runs would share them. The lock
+# outlasts a full run (900 rides x 10 s) and expires if a run is killed.
+LOCK_KEY = 'backfill-best-efforts-running'
+LOCK_SECONDS = 4 * 3600
 DEFAULT_LIMIT = 900
 MAX_FAILURES_IN_A_ROW = 5  # Strava failing ride after ride: stop rather than spend the run
 
@@ -34,9 +40,16 @@ class Command(BaseCommand):
             raise CommandError('Turn on training data consent in My profile first.')
         if not athlete.strava_refresh_token:
             raise CommandError('Connect Strava first.')
-        if limit < 1 or not math.isfinite(interval) or interval < 0:
-            raise CommandError('--limit must be at least 1 and --interval a number of seconds, 0 or more.')
+        if limit < 1 or not math.isfinite(interval) or interval < MIN_INTERVAL:
+            raise CommandError(f'--limit must be at least 1 and --interval a number of seconds, {MIN_INTERVAL} or more.')
+        if not cache.add(LOCK_KEY, True, LOCK_SECONDS):
+            raise CommandError('Another backfill is running; Strava limits are shared, so wait for it to finish.')
+        try:
+            self.backfill(athlete, limit, interval, before)
+        finally:
+            cache.delete(LOCK_KEY)
 
+    def backfill(self, athlete, limit, interval, before):
         queue = unanalysed_rides(athlete)
         if before:
             queue = queue.filter(started_at__lt=datetime.combine(before, day_start(), dt_timezone.utc))
