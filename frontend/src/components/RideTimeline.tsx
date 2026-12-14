@@ -1,7 +1,8 @@
 import React, {useEffect, useMemo, useRef, useState} from 'react';
 import type {IntervalSensor, RideTimelineData, TargetBand, TimelineBucket, TimelineMetric} from '../api/rideAnalysis';
-import {useDistanceUnit} from '../utils/distance';
+import {formatDistance, useDistanceUnit} from '../utils/distance';
 import {elapsedTime} from '../utils/rideFormat';
+import {distanceCoverage, DISTANCE_COVERAGE_LABELS} from '../utils/rideDistance';
 
 // The sensor that records each trace, named when a ride is missing it.
 const SENSOR: Partial<Record<TimelineMetric, string>> = {
@@ -21,9 +22,10 @@ export type TimelineComparison = {label: string; data: RideTimelineData};
 const COMPARE_COLOR = '#f5f7fb';
 type PlannedBand = TargetBand & TimelineRange;
 const EMPTY_BANDS: PlannedBand[] = [];
+const EMPTY_SERIES: (TimelineBucket | null)[] = [];
 
 function drawTrace(canvas: HTMLCanvasElement, series: (TimelineBucket | null)[], bucketSeconds: number,
- range: TimelineRange, color: string, minimum: number, maximum: number, bands: PlannedBand[],
+ range: TimelineRange, color: string, minimum: number, maximum: number, bands: PlannedBand[], currentEnd: number,
  compare?: {series: (TimelineBucket | null)[]; bucketSeconds: number; elapsedSeconds: number}) {
  const width = canvas.clientWidth;
  const height = canvas.clientHeight;
@@ -78,7 +80,7 @@ function drawTrace(canvas: HTMLCanvasElement, series: (TimelineBucket | null)[],
  for (let index = startIndex; index < endIndex; index++) {
   const bucket = series[index];
   if (!bucket) continue;
-  const column = x((index + 0.5) * bucketSeconds);
+  const column = x((index * bucketSeconds + Math.min((index + 1) * bucketSeconds, currentEnd)) / 2);
   context.moveTo(column, y(bucket.low));
   context.lineTo(column, y(bucket.high));
  }
@@ -94,7 +96,7 @@ function drawTrace(canvas: HTMLCanvasElement, series: (TimelineBucket | null)[],
    last = false;
    continue;
   }
-  const column = x((index + 0.5) * bucketSeconds);
+  const column = x((index * bucketSeconds + Math.min((index + 1) * bucketSeconds, currentEnd)) / 2);
   const ordinate = y(bucket.average);
   if (last) context.lineTo(column, ordinate);
   else {
@@ -127,7 +129,7 @@ function drawAverageLine(context: CanvasRenderingContext2D, series: (TimelineBuc
   // Each run of readings reaches the outer edges of its first and last buckets, so the line
   // still shows when zoomed into part of a bucket; gaps between runs stay open.
   if (!last) context.moveTo(x(index * bucketSeconds), ordinate);
-  context.lineTo(x((index + 0.5) * bucketSeconds), ordinate);
+  context.lineTo(x((index * bucketSeconds + Math.min((index + 1) * bucketSeconds, elapsedSeconds)) / 2), ordinate);
   // The last bucket ends where the earlier ride did, not at the bucket's full width.
   if (!series[index + 1]) context.lineTo(x(Math.min((index + 1) * bucketSeconds, elapsedSeconds)), ordinate);
   last = true;
@@ -136,10 +138,11 @@ function drawAverageLine(context: CanvasRenderingContext2D, series: (TimelineBuc
  context.setLineDash([]);
 }
 
-function TimelineTrack({metric, series, bucketSeconds, range, cursor, onMove, format, bands, compare, selection, onSelectRange}: {
+function TimelineTrack({metric, series, bucketSeconds, currentEnd, range, cursor, onMove, format, bands, compare, selection, onSelectRange}: {
  metric: typeof METRICS[number];
  series: (TimelineBucket | null)[];
  bucketSeconds: number;
+ currentEnd: number;
  range: TimelineRange;
  cursor: number;
  onMove: (second: number) => void;
@@ -165,15 +168,15 @@ function TimelineTrack({metric, series, bucketSeconds, range, cursor, onMove, fo
  useEffect(() => {
   const target = canvas.current;
   if (!target) return;
-  const draw = () => drawTrace(target, series, bucketSeconds, range, metric.color, minimum, maximum, bands, compare);
+  const draw = () => drawTrace(target, series, bucketSeconds, range, metric.color, minimum, maximum, bands, currentEnd, compare);
   const observer = new ResizeObserver(draw);
   observer.observe(target);
   draw();
   return () => observer.disconnect();
- }, [series, bucketSeconds, range, metric.color, minimum, maximum, bands, compare]);
+ }, [series, bucketSeconds, range, metric.color, minimum, maximum, bands, currentEnd, compare]);
 
  const index = Math.min(series.length - 1, Math.floor(cursor / bucketSeconds));
- const point = series[index];
+ const point = cursor <= currentEnd ? series[index] : null;
  // No reading after the earlier ride ended, even inside its last bucket.
  const comparePoint = compare && cursor <= compare.elapsedSeconds
   ? compare.series[Math.floor(cursor / compare.bucketSeconds)] ?? null : null;
@@ -240,11 +243,12 @@ function TimelineTrack({metric, series, bucketSeconds, range, cursor, onMove, fo
  </div>;
 }
 
-export default function RideTimeline({data, range, setRange, compare, selection, onSelectRange}: {
+export default function RideTimeline({data, range, setRange, compare, selection, onSelectRange, distanceAxis = false}: {
  data: RideTimelineData;
  range: TimelineRange;
  setRange: (range: TimelineRange) => void;
  compare?: TimelineComparison | null;
+ distanceAxis?: boolean;
  selection?: TimelineRange;
  onSelectRange?: (range: TimelineRange) => void;
 }) {
@@ -252,33 +256,44 @@ export default function RideTimeline({data, range, setRange, compare, selection,
  const [selecting, setSelecting] = useState(false);
  const [hidden, setHidden] = useState<TimelineMetric[]>([]);
  const unit = useDistanceUnit();
+ const distance = distanceAxis ? data.distance : null;
+ const earlierDistance = distance ? compare?.data.distance : null;
+ const seriesByMetric = distance?.series ?? data.series;
+ const earlierSeries = earlierDistance?.series ?? compare?.data.series;
+ const bucketWidth = distance?.bucket_metres ?? data.bucket_seconds;
+ const earlierWidth = earlierDistance?.bucket_metres ?? compare?.data.bucket_seconds ?? 1;
+ const earlierEnd = earlierDistance?.end_metres ?? compare?.data.elapsed_seconds ?? 0;
+ const end = distance ? Math.max(distance.end_metres, earlierEnd) : data.elapsed_seconds;
  const targetBands = useMemo(() => {
   const tracks: Partial<Record<TimelineMetric, PlannedBand[]>> = {};
   for (const {step, start_seconds, target_bands} of data.intervals) {
-   if (step.duration.type !== 'time' || !target_bands) continue;
+   if (distance || step.duration.type !== 'time' || !target_bands) continue;
    for (const [metric, band] of Object.entries(target_bands) as [IntervalSensor, TargetBand][]) {
     (tracks[metric] ??= []).push({...band, start: start_seconds, end: start_seconds + step.duration.seconds});
    }
   }
   return tracks;
- }, [data.intervals]);
- const available = METRICS.filter(metric => data.series[metric.key]?.some(Boolean));
+ }, [data.intervals, distance]);
+ const available = METRICS.filter(({key}) => distance
+  ? seriesByMetric[key]?.some(Boolean) || earlierSeries?.[key]?.some(Boolean)
+  : seriesByMetric[key]?.some(Boolean));
  // One stable object per metric, so the canvases redraw only when the comparison changes.
  const compared = useMemo(() => Object.fromEntries(METRICS.flatMap(metric => {
-  // Only the part of the earlier ride that fits in this one's length: later readings are never on
-  // the chart, so they must not stretch its scale.
-  const series = compare?.data.series[metric.key]
-   ?.slice(0, Math.ceil(data.elapsed_seconds / compare.data.bucket_seconds));
-  return compare && series?.some(Boolean)
-   ? [[metric.key, {label: compare.label, series, bucketSeconds: compare.data.bucket_seconds,
-    elapsedSeconds: compare.data.elapsed_seconds}]] : [];
+  const series = earlierSeries?.[metric.key]?.slice(0, Math.ceil(end / earlierWidth));
+  return compare && (series?.some(Boolean) || distance)
+   ? [[metric.key, {label: compare.label, series: series ?? [], bucketSeconds: earlierWidth, elapsedSeconds: earlierEnd}]] : [];
  })) as Partial<Record<TimelineMetric, {label: string; series: (TimelineBucket | null)[]; bucketSeconds: number;
   elapsedSeconds: number}>>,
- [compare, data.elapsed_seconds]);
+ [compare, earlierEnd, earlierSeries, earlierWidth, end, distance]);
  const visible = available.filter(metric => !hidden.includes(metric.key));
  const current = Math.max(range.start, Math.min(range.end, cursor));
  const length = range.end - range.start;
- const fullRange = range.start === 0 && range.end === data.elapsed_seconds;
+ const fullRange = range.start === 0 && range.end === end;
+ const axisLabel = distance ? 'Recorded distance' : 'Elapsed time';
+ const axisValue = distance ? (metres: number) => formatDistance(metres / 1000, unit, 2) : elapsedTime;
+ const coverageLabel = distance && earlierDistance
+  ? DISTANCE_COVERAGE_LABELS[distanceCoverage(current, distance, earlierDistance)] : undefined;
+ const cursorLabel = coverageLabel ? `${axisValue(current)} · ${coverageLabel}` : axisValue(current);
  const tickCount = 5;
 
  function metricValue(key: TimelineMetric, value: number) {
@@ -288,7 +303,7 @@ export default function RideTimeline({data, range, setRange, compare, selection,
  }
 
  function zoom() {
-  const span = Math.max(data.bucket_seconds * 4, length / 2);
+  const span = Math.max(bucketWidth * 4, length / 2);
   const start = Math.max(range.start, Math.min(range.end - span, current - span / 2));
   setRange({start, end: Math.min(range.end, start + span)});
  }
@@ -305,15 +320,15 @@ export default function RideTimeline({data, range, setRange, compare, selection,
    <div className="ride-chart-zoom">
     {onSelectRange && <button type="button" className="outline" aria-pressed={selecting} disabled={!visible.length}
      onClick={() => setSelecting(previous => !previous)}>Select interval</button>}
-    <button type="button" className="outline" disabled={length <= data.bucket_seconds * 4} onClick={zoom}>Zoom in</button>
-    <button type="button" className="outline" disabled={fullRange} onClick={() => setRange({start: 0, end: data.elapsed_seconds})}>Full ride</button>
+    <button type="button" className="outline" disabled={length <= bucketWidth * 4} onClick={zoom}>Zoom in</button>
+    <button type="button" className="outline" disabled={fullRange} onClick={() => setRange({start: 0, end})}>Full ride</button>
    </div>
   </div>
   {selecting && onSelectRange && <p className="ride-chart-plan-key">Drag across a trace to select a start and end.</p>}
   {visible.some(metric => targetBands[metric.key]?.length) &&
    <p className="ride-chart-plan-key"><span aria-hidden="true"/> Planned targets</p>}
-  {visible.map(metric => <TimelineTrack key={metric.key} metric={metric} series={data.series[metric.key]!}
-   bucketSeconds={data.bucket_seconds} range={range} cursor={current} onMove={setCursor} bands={targetBands[metric.key] ?? EMPTY_BANDS}
+  {visible.map(metric => <TimelineTrack key={metric.key} metric={metric} series={seriesByMetric[metric.key] ?? EMPTY_SERIES}
+   bucketSeconds={bucketWidth} currentEnd={distance?.end_metres ?? end} range={range} cursor={current} onMove={setCursor} bands={targetBands[metric.key] ?? EMPTY_BANDS}
    format={value => metricValue(metric.key, value)}
    compare={compared[metric.key]} selection={selection}
    onSelectRange={selecting && onSelectRange ? selected => {
@@ -322,15 +337,16 @@ export default function RideTimeline({data, range, setRange, compare, selection,
    } : undefined}/>)}
   {visible.length ? <div className="ride-chart-axis" aria-hidden="true">
    {Array.from({length: tickCount}, (_, index) => (
-    <span key={index}>{elapsedTime(range.start + length * index / (tickCount - 1))}</span>
+    <span key={index}>{axisValue(range.start + length * index / (tickCount - 1))}</span>
    ))}
-  </div> : <p>Select a metric to show its trace.</p>}
+  </div> : <p>{distance && !available.length ? 'No speed, power, or heart-rate trace has usable distance samples.' :
+   'Select a metric to show its trace.'}</p>}
   <label className="ride-chart-scrubber">
-   <span>Elapsed time <strong>{elapsedTime(current)}</strong></span>
-   <input type="range" aria-label="Elapsed time" min={Math.floor(range.start)} max={Math.ceil(range.end)} value={Math.floor(current)}
-    step={1} aria-valuetext={elapsedTime(current)} onChange={event => setCursor(Number(event.target.value))}/>
+   <span>{axisLabel} <strong>{cursorLabel}</strong></span>
+   <input type="range" aria-label={axisLabel} min={range.start} max={range.end} value={current}
+    step={distance ? "any" : 1} aria-valuetext={cursorLabel} onChange={event => setCursor(Number(event.target.value))}/>
   </label>
-  {METRICS.filter(metric => SENSOR[metric.key] && !available.includes(metric)).map(metric =>
+  {!distance && METRICS.filter(metric => SENSOR[metric.key] && !available.includes(metric)).map(metric =>
    <p key={metric.key} className="ride-chart-missing">No {metric.label.toLowerCase()} in this recording: it needs {SENSOR[metric.key]}.</p>)}
  </div>;
 }

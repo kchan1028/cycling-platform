@@ -103,8 +103,8 @@ function RideAnalysisPage({rideId, athleteId, back}: {rideId: string; athleteId?
  function renderTimeline(selection?: TimelineRange, onSelectRange?: (selected: TimelineRange) => void) {
   if (!recording) return null;
   if (!Object.keys(recording.data.series).length) return <p>No sensor samples were recorded for the timeline.</p>;
-  return <RideTimelineCompare key={recording.input === 'strava' ? 'strava' : 'fit'} rideId={rideId}
-   data={recording.data} range={range} setRange={setRange} coachView={coachView}
+  return <RideTimelineCompare key={`${recording.input === 'strava' ? 'strava' : 'fit'}:${ride?.repeat_sessions?.route?.name ?? ''}`} rideId={rideId}
+   data={recording.data} range={range} setRange={setRange} coachView={coachView} routeName={ride?.repeat_sessions?.route?.name}
    selection={selection} onSelectRange={onSelectRange}/>;
  }
 
@@ -258,7 +258,8 @@ function RideAnalysisPage({rideId, athleteId, back}: {rideId: string; athleteId?
      'Link a planned workout from the ride details to compare its intervals.')}</p>}
    </section>}
 
-   {ride.repeat_sessions && <RepeatRideComparison ride={ride} initial={ride.repeat_sessions} from={back.path}/>}
+   {ride.repeat_sessions && <RepeatRideComparison ride={ride} data={ride.repeat_sessions} from={back.path}
+    onSaved={repeat_sessions => setRide(previous => previous && {...previous, repeat_sessions})}/>}
    <SessionFeel rideId={rideId} rpe={ride.rpe} comment={ride.rider_comment} coachView={coachView}
     onSaved={rpe => setRide(previous => previous && {...previous, rpe})}/>
 

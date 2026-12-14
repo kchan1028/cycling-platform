@@ -9,6 +9,7 @@ from .interval_analysis import (
     read_strava_samples,
 )
 
+from .ride_distance import distance_trace
 from .ride_highlights import ride_highlights
 from .ride_route import RideRoute, route_position
 from .ride_zones import time_in_zones
@@ -34,6 +35,7 @@ def build_timeline(ride, workout, data=None, workout_start=0):
         raise IntervalAnalysisError('Link a timed workout before adjusting its start.')
 
     samples = []
+    distance_samples = []
     lap_ends = {}
     route = RideRoute()
     timer_events = []  # (second, stopped): Strava's moving flag or the FIT timer.
@@ -57,8 +59,15 @@ def build_timeline(ride, workout, data=None, workout_start=0):
         route.add(second, route_position(record, from_fit=data is not None), split_on_missing=data is None)
         values = metric_values(record)
         samples.append((second, values))
+        distance_samples.append((second, _metric_value('distance', record.get('distance')), values))
         if data is None and 'moving' in record:
             timer_events.append((second, record['moving'] is False))
+
+    def add_session_end(second, record):
+        values = metric_values(record)
+        session_end.append((second, values))
+        if second <= MAX_ELAPSED:
+            distance_samples.append((second, _metric_value('distance', record.get('distance')), values))
 
     def add_lap(second, end):
         if len(lap_ends) < MAX_LAP_STARTS or second in lap_ends:
@@ -67,13 +76,13 @@ def build_timeline(ride, workout, data=None, workout_start=0):
 
     if data is None:
         read_strava_samples(ride, add, extra_metrics={
-            'speed': 'velocity_smooth', 'elevation': 'altitude', 'position': 'latlng', 'moving': 'moving',
+            'speed': 'velocity_smooth', 'elevation': 'altitude', 'position': 'latlng', 'moving': 'moving', 'distance': 'distance',
         })
         elapsed = max(1, max((second for second, _ in samples), default=0))
     else:
         elapsed = min(read_fit_samples(
             ride, data, add, lambda second, stopped: timer_events.append((second, stopped)),
-            lambda second, record: session_end.append((second, metric_values(record))), lap_listener=add_lap,
+            add_session_end, lap_listener=add_lap,
         ), MAX_ELAPSED)
     if workout_start >= elapsed:
         raise IntervalAnalysisError('Choose a workout start before the recording ends.')
@@ -130,6 +139,7 @@ def build_timeline(ride, workout, data=None, workout_start=0):
         'elapsed_seconds': elapsed,
         'bucket_seconds': interval_seconds,
         'series': series,
+        'distance': distance_trace(distance_samples, pauses, METRICS, MAX_BUCKETS),
         'route': route_segments,
         'intervals': intervals,
         'interval_note': interval_note,

@@ -173,18 +173,27 @@ class ActivityViewSet(ReadOnlyModelViewSet):
 
     @action(detail=True, methods=['get'], url_path='past-rides')
     def past_rides(self, request, pk=None):
-        """Strava rides from the PAST_RIDE_DAYS before this one, newest first, whose timeline can be
-        laid over this ride's for comparison."""
+        """Recent Strava rides, or earlier rides with this ride's saved route name."""
         ride = self.get_object()
         if ride.sport_type not in RIDE_SPORTS | {'EBikeRide'}:
             raise ValidationError({'detail': 'Choose a cycling activity.'})
-        rides = (self.get_queryset().filter(sport_type__in=RIDE_SPORTS | {'EBikeRide'}, strava_id__isnull=False,
-                                            started_at__lt=ride.started_at,
-                                            started_at__gte=ride.started_at - timedelta(days=PAST_RIDE_DAYS))
-                 .exclude(pk=ride.pk).order_by('-started_at')[:PAST_RIDE_LIMIT])
+        rides = self.get_queryset().filter(sport_type__in=RIDE_SPORTS | {'EBikeRide'}, started_at__lt=ride.started_at)
+        same_route = request.query_params.get('same_route') == '1'
+        if same_route:
+            if not ride.athlete.has_health_consent:
+                return Response({'detail': 'Turn on training data consent in My profile to compare routes.'}, status=403)
+            if not ride.route_label:
+                return Response([])
+            labels = rides.exclude(route_label='').order_by('route_label').values_list('route_label', flat=True).distinct()
+            matches = [label for label in labels if label.casefold() == ride.route_label.casefold()]
+            rides = rides.filter(route_label__in=matches)
+        else:
+            rides = rides.filter(strava_id__isnull=False, started_at__gte=ride.started_at - timedelta(days=PAST_RIDE_DAYS))
         zone = athlete_zone(ride.athlete)
         return Response([{'id': past.id, 'name': past.name, 'date': past.started_at.astimezone(zone).date().isoformat(),
-                          'duration_seconds': past.duration_seconds, 'is_indoor': past.is_indoor} for past in rides])
+                          'duration_seconds': past.duration_seconds, 'is_indoor': past.is_indoor,
+                          **({'has_strava': bool(past.strava_id)} if same_route else {})}
+                         for past in rides.order_by('-started_at', '-pk')[:PAST_RIDE_LIMIT]])
 
     @action(detail=True, methods=['post'], url_path='timeline')
     def timeline(self, request, pk=None):

@@ -31,6 +31,7 @@ class RideTimelineTests(TestCase):
         self.assertIsNone(timeline['series']['power'][1])
         self.assertEqual(timeline['series']['heart_rate'][5]['average'], 141)
         self.assertEqual(timeline['series']['elevation'][10]['average'], -5)
+        self.assertIsNone(timeline['distance'])
         self.assertEqual(timeline['intervals'], [])
         self.assertIsNone(timeline['w_prime_balance_reason'])
 
@@ -40,6 +41,40 @@ class RideTimelineTests(TestCase):
         result = self.client.post(self.url, {'file': SimpleUploadedFile('full.fit', data)})
         self.assertEqual(result.status_code, 200, result.content)
         self.assertEqual(result.json()['best_efforts']['power']['60']['value'], 200)
+
+    def test_fit_distance_respects_pause_and_uses_the_last_reading(self):
+        data = recording(
+            (90, {'distance': 0, 'power': 100}), (93, {'distance': 15, 'power': 250}),
+            (96, {'distance': 30, 'power': 200}), (100, {'distance': 50}),
+            timer_stops=(93,), timer_starts=(96,),
+        )
+        result = self.client.post(self.url, {'file': SimpleUploadedFile('distance.fit', data)})
+        self.assertEqual(result.status_code, 200, result.content)
+        distance = result.json()['distance']
+        self.assertEqual(distance['end_metres'], 50)
+        self.assertEqual(distance['coverage'], [True] * 15 + [False] * 15 + [True] * 20)
+        self.assertEqual(distance['series']['power'][49]['average'], 200)
+
+    @patch('training.services.interval_analysis.get_activity_streams')
+    def test_strava_distance_keeps_recording_and_sensor_gaps(self, streams):
+        self.ride.strava_id = 12
+        self.ride.save(update_fields=['strava_id'])
+        streams.return_value = {
+            'time': {'data': [0, 1, 2, 3, 10, 11]},
+            'distance': {'data': [0, 10, 20, 30, 90, 100]},
+            'watts': {'data': [0, 220, None, 350, 270, 280]},
+            'velocity_smooth': {'data': [6, 0, 8, 7, 5, 9]},
+        }
+        response = self.client.post(self.url, {'source': 'strava'})
+        self.assertEqual(response.status_code, 200, response.content)
+        distance = response.json()['distance']
+        self.assertEqual(distance['end_metres'], 100)
+        self.assertEqual(distance['coverage'], [True] * 30 + [False] * 60 + [True] * 10)
+        self.assertEqual(distance['series']['power'][0]['average'], 0)
+        self.assertIsNone(distance['series']['power'][20])
+        self.assertEqual(distance['series']['speed'][20]['average'], 8)
+        self.assertIsNone(distance['series']['speed'][50])
+        self.assertIn('distance', streams.call_args.kwargs['keys'].split(','))
 
     def test_fit_lap_alignment_shifts_targets_and_reports_partial_sensor_coverage(self):
         self.athlete.performance_data_confirmed = True

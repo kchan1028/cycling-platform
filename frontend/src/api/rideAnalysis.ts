@@ -47,7 +47,15 @@ export interface RideZoneSummary {
 // this_ride_pct is this ride's share from its saved zone seconds, worked out like the past rides' shares.
 export interface PastZoneShares {days: number; rides: number; zones: {zone: string; pct: number; this_ride_pct: number | null}[]}
 
+export interface RideDistanceTrace {
+ end_metres: number;
+ bucket_metres: number;
+ coverage: boolean[];
+ series: Partial<Record<TimelineMetric, (TimelineBucket | null)[]>>;
+}
+
 export interface RideTimelineData {
+ distance?: RideDistanceTrace | null;
  route?: RideRoutePoint[][];
  elapsed_seconds: number;
  bucket_seconds: number;
@@ -165,12 +173,12 @@ export function deleteReply(rideId: string, replyId: number): Promise<void> {
 }
 
 // An earlier Strava ride whose timeline can be laid over this one.
-export interface PastRide {id: number; name: string; date: string; duration_seconds: number; is_indoor: boolean | null}
+export interface PastRide {id: number; name: string; date: string; duration_seconds: number; is_indoor: boolean | null; has_strava?: boolean}
 
 // Only well-formed entries are offered: a malformed reply leaves the picker empty instead of
 // breaking the ride page (a bad date would throw when formatted).
-export function getPastRides(rideId: string, signal: AbortSignal): Promise<PastRide[]> {
- return apiFetch(`${API_BASE}/activities/${rideId}/past-rides/`, {signal}).then(response => response.json())
+export function getPastRides(rideId: string, signal: AbortSignal, sameRoute = false): Promise<PastRide[]> {
+ return apiFetch(`${API_BASE}/activities/${rideId}/past-rides/${sameRoute ? '?same_route=1' : ''}`, {signal}).then(response => response.json())
   .then((rides: unknown) => Array.isArray(rides) ? rides.filter((ride): ride is PastRide =>
    typeof ride?.id === 'number' && typeof ride.name === 'string' && typeof ride.duration_seconds === 'number'
    && typeof ride.date === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(ride.date)) : []);
