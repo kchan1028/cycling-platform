@@ -269,6 +269,8 @@ export interface PowerPoint {
  label: string;
  watts: number;
  w_kg: number | null;
+ // The weight W/kg used: the rider's weight on the effort's day.
+ weight_kg?: number | null;
  ride: string;
  date: string;
 }

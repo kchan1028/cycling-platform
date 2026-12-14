@@ -62,6 +62,8 @@ export default function RideTimeInZones({power, heartRate, coachView = false}: {
     <h3 id="ride-power-zones-title">Power zones</h3>
     {!power.recorded_seconds ? <p>No usable power samples. Ride with a power meter or smart trainer, or import the ride's FIT file, to see power zones.</p> : power.zones.length
      ? <ZoneRows summary={power} unit="W"/>
+     // A confirmed FTP that doesn't reach back to this ride's date: say so rather than ask for one.
+     : power.basis ? <p>{power.basis}</p>
      : coachView ? <p>Power zones require a confirmed FTP in the athlete’s profile.</p>
       : <p><Link to="/profile">Confirm your FTP in My profile</Link> to see power zones.</p>}
    </section>
