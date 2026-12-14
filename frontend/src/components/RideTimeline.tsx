@@ -101,12 +101,13 @@ function drawAverageLine(context: CanvasRenderingContext2D, series: (TimelineBuc
   }
   const column = x((index + 0.5) * bucketSeconds);
   const ordinate = y(bucket.average);
+  const next = series[index + 1];
   if (last) context.lineTo(column, ordinate);
-  else {
-   // A short stroke, so a lone reading still shows, as on the ride's own trace.
-   context.moveTo(column - 2, ordinate);
-   context.lineTo(column + 2, ordinate);
-  }
+  else if (!next) {
+   // A lone reading spans its whole bucket, so it still shows when zoomed into part of it.
+   context.moveTo(x(index * bucketSeconds), ordinate);
+   context.lineTo(x((index + 1) * bucketSeconds), ordinate);
+  } else context.moveTo(column, ordinate);
   last = true;
  }
  context.stroke();

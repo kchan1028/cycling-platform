@@ -31,6 +31,15 @@ export default function RideTimelineCompare({rideId, data, range, setRange, coac
 
  useEffect(() => () => loading.current?.abort(), []);
 
+ // A new recording of this ride (another FIT file) starts without a comparison: the earlier
+ // check of shared sensors was against the old one, and a request still loading is dropped.
+ useEffect(() => {
+  loading.current?.abort();
+  setChosen('');
+  setCompare(null);
+  setStatus('');
+ }, [data]);
+
  async function choose(id: string) {
   loading.current?.abort();
   setChosen(id);
