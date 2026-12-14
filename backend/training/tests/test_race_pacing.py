@@ -73,6 +73,10 @@ class PlanTests(TestCase):
         self.assertTrue(all(isinstance(section['target_w'], int) for section in plan['sections']))
         self.assertGreaterEqual(plan['lowest_w_prime_kj'], plan['reserve_kj'])
 
+    def test_a_long_descent_is_not_held_back_by_the_search_ceiling(self):
+        plan = pace_course(profile((10_000, -0.035)), CP, W_PRIME, 75, 9, 0.32, 0.005)
+        self.assertGreater(plan['sections'][0]['target_w'], 200)
+
     def test_a_lower_drag_area_is_faster(self):
         upright = pace_course(self.course, CP, W_PRIME, 75, 9, 0.36, 0.005)
         tucked = pace_course(self.course, CP, W_PRIME, 75, 9, 0.26, 0.005)

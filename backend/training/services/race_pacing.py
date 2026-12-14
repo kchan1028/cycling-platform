@@ -137,7 +137,10 @@ def pace_course(profile, cp, w_prime, rider_kg, bike_kg, cda, crr):
         ok = lowest >= reserve and average <= cp * sustainable_share(time / 3600)
         return ok, (plan, time, average, lowest)
 
-    low, high = 0.3 * cp, 1.5 * cp
+    # The ceiling allows for the lowest share on the course: on an all-descent course every target
+    # is DESCENT_SHARE of the base, so a base well above CP may still be within the rider's limits.
+    lowest_share = min((share_for_grade(grade) for _, _, grade, _ in parts), default=1.0)
+    low, high = 0.3 * cp, 1.5 * cp / lowest_share
     best = attempt(low)[1]
     for _ in range(40):
         middle = (low + high) / 2
