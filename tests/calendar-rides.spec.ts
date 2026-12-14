@@ -1172,12 +1172,20 @@ test('shows interval labels on a phone and column headers on a wide screen @smok
    step: {kind: 'recovery', duration: {type: 'time', seconds: 90},
           target: {type: 'power_watts', low: 120, high: 120}, cadence: {low: 85, high: 95}},
    actual: {power: {average: 118, samples: 1}, heart_rate: {average: 140, samples: 1}, cadence: null},
+   recorded_seconds: {power: 25, heart_rate: 20, cadence: 0},
+   target_time: {
+    power: {status: 'low_coverage', below_seconds: 10, within_seconds: 12, above_seconds: 3},
+    cadence: {status: 'no_usable_time'},
+   },
   },
   {
    start_seconds: 90,
    step: {kind: 'work', label: 'Second effort', duration: {type: 'time', seconds: 300},
           target: {type: 'power_watts', low: 200, high: 260}, ramp: true},
    actual: {power: null, heart_rate: null, cadence: {average: 90, samples: 2}},
+   recording_end: 'during_step',
+   recorded_seconds: {power: 0, heart_rate: 0, cadence: 2},
+   target_time: {power: {status: 'no_usable_time'}},
   },
   {
    start_seconds: 390,
@@ -1240,6 +1248,15 @@ test('shows interval labels on a phone and column headers on a wide screen @smok
  await expect(recovery.locator('td').nth(1).getByText('118 W', {exact: true})).toBeVisible();
  await expect(recovery.locator('td').nth(2).getByText('140 bpm', {exact: true})).toBeVisible();
  await expect(recovery.locator('td').nth(3).getByText('—', {exact: true})).toBeVisible();
+ const powerCell = recovery.getByRole('cell').nth(1);
+ await expect(powerCell.locator('dt')).toHaveText(['Below', 'In target', 'Above']);
+ await expect(powerCell.locator('dd')).toHaveText(['10 s', '12 s', '3 s']);
+ await expect(powerCell.getByText('25 s recorded')).toBeVisible();
+ await expect(powerCell.getByText('Low coverage')).toBeVisible();
+ await expect(recovery.getByRole('cell').nth(3).getByText('No usable sensor time')).toBeVisible();
+ await expect(effort.getByText('Recording ended early')).toBeVisible();
+ await expect(table.locator('caption')).toContainText('within 5%');
+ await expect(table.locator('caption')).toContainText('Single-value targets allow 5% for power');
  await expect(effort.locator('td').nth(0).getByText('Ramp 200→260 W', {exact: true})).toBeVisible();
  await expect(effort.locator('td').nth(1).getByText('—', {exact: true})).toBeVisible();
  await expect(effort.locator('td').nth(3).getByText('90 rpm', {exact: true})).toBeVisible();
@@ -1282,6 +1299,257 @@ test('shows interval labels on a phone and column headers on a wide screen @smok
  expect(backToTable).not.toBeNull();
  expect(backToTable!.width).toBeGreaterThan(200);
  await expectNoSideScroll(dialog);
+});
+
+test('explains missing target settings, steps after the recording and tiny target times', async ({page}) => {
+ const today = weekDates(FIXED_NOW).today;
+ const ride = {
+  id: 185, name: 'Zone Check Ride', source: 'fit', started_at: atLocal(today, 9, 0), duration_seconds: 1800,
+  distance_km: 20, avg_power: 180, avg_hr: 140, avg_cadence: 88, training_load: 40,
+ };
+ const matched = {...workout(186, 'Zone check', today, 'completed', 'Endurance', 30), completed_activity: ride.id};
+ const intervals = [
+  {
+   start_seconds: 0,
+   step: {kind: 'work', label: 'Zone 3 block', duration: {type: 'time', seconds: 600}, target: {type: 'power_zone', zone: 3}},
+   actual: {power: {average: 210, samples: 600}, heart_rate: {average: 150, samples: 600}, cadence: null},
+   recorded_seconds: {power: 600, heart_rate: 600, cadence: 0},
+   target_time: {power: {status: 'missing_settings'}},
+  },
+  {
+   start_seconds: 600,
+   step: {kind: 'work', label: 'HR hold', duration: {type: 'time', seconds: 120}, target: {type: 'hr_bpm', low: 140, high: 150}},
+   actual: {power: {average: 200, samples: 120}, heart_rate: {average: 145, samples: 120}, cadence: null},
+   recorded_seconds: {power: 120, heart_rate: 120, cadence: 0},
+   target_time: {heart_rate: {status: 'recorded', below_seconds: 0.05, within_seconds: 119.95, above_seconds: 0}},
+  },
+  {
+   start_seconds: 1800,
+   step: {kind: 'cooldown', label: 'Spin down', duration: {type: 'time', seconds: 300}, target: {type: 'power_watts', low: 100, high: 140}},
+   actual: {power: null, heart_rate: null, cadence: null},
+   recording_end: 'before_step',
+   recorded_seconds: {power: 0, heart_rate: 0, cadence: 0},
+   target_time: {power: {status: 'no_usable_time'}},
+  },
+ ];
+ await stubApi(page, [ride], [matched]);
+ await page.route('http://localhost:8000/api/activities/185/interval-analysis/', route =>
+  route.fulfill({json: {workout_id: matched.id, intervals}}));
+
+ await page.setViewportSize({width: 1280, height: 800});
+ await openCalendar(page);
+ await page.getByRole('button', {name: 'Ride details: ' + ride.name, exact: true}).click();
+ const dialog = page.getByRole('dialog', {name: ride.name, exact: true});
+ await dialog.getByLabel('Ride FIT file').setInputFiles({
+  name: 'zones.fit', mimeType: 'application/octet-stream', buffer: Buffer.from('fit'),
+ });
+ await dialog.getByRole('button', {name: 'Analyze FIT file'}).click();
+ await expect(dialog.getByRole('status')).toHaveText('3 intervals analyzed');
+ const table = dialog.getByRole('region', {name: 'Interval comparison'}).getByRole('table');
+ const zoneRow = table.getByRole('row').nth(1);
+ const hrRow = table.getByRole('row').nth(2);
+ const lateRow = table.getByRole('row').nth(3);
+
+ // No FTP: the power cell says so instead of showing a breakdown.
+ await expect(zoneRow.getByRole('cell').nth(1).getByText('Target settings unavailable')).toBeVisible();
+ await expect(zoneRow.locator('dl')).toHaveCount(0);
+ // Metrics without a target show no breakdown.
+ await expect(zoneRow.getByRole('cell').nth(2).locator('.ride-target-time')).toHaveCount(0);
+
+ const hrCell = hrRow.getByRole('cell').nth(2);
+ await expect(hrCell.locator('dd')).toHaveText(['<0.1 s', '2:00', '0 s']);
+ await expect(hrCell.getByText('2:00 recorded', {exact: true})).toBeVisible();
+ await expect(hrCell.getByText('Low coverage')).toHaveCount(0);
+ const bar = hrCell.locator('.ride-target-bar span');
+ await expect(bar).toHaveCount(3);
+ const within = await bar.nth(1).boundingBox();
+ const below = await bar.nth(0).boundingBox();
+ expect(within && below).toBeTruthy();
+ expect(within!.width).toBeGreaterThan(below!.width);
+ await expect(hrRow.getByRole('cell').nth(1).locator('.ride-target-time')).toHaveCount(0);
+
+ await expect(lateRow.getByText('After recording', {exact: true})).toBeVisible();
+ await expect(lateRow.getByText('Recording ended early')).toHaveCount(0);
+ await expect(lateRow.getByRole('cell').nth(1).getByText('No usable sensor time')).toBeVisible();
+
+ const caption = table.locator('caption');
+ await expect(caption).toContainText('Pauses and gaps reduce sensor coverage.');
+ await expect(caption).toContainText('Low coverage means less than half of the step had usable readings.');
+ await expect(caption).not.toContainText('within 5%');
+ // Every target here is a range or a zone, so no single-value allowance is explained.
+ await expect(caption).not.toContainText('Single-value targets');
+});
+
+test('explains the single-value allowance for a cadence target but not for a single-value ramp', async ({page}) => {
+ const today = weekDates(FIXED_NOW).today;
+ const ride = {
+  id: 187, name: 'Cadence Drill Ride', source: 'fit', started_at: atLocal(today, 9, 0), duration_seconds: 1200,
+  distance_km: 10, avg_power: 180, avg_hr: 140, avg_cadence: 95, training_load: 20,
+ };
+ const matched = {...workout(188, 'Cadence drill', today, 'completed', 'Endurance', 20), completed_activity: ride.id};
+ const cadenceStep = {
+  start_seconds: 0,
+  step: {kind: 'work', label: 'Spin-ups', duration: {type: 'time', seconds: 300},
+         target: {type: 'power_watts', low: 150, high: 200}, cadence: {low: 100, high: 100}},
+  actual: {power: {average: 180, samples: 300}, heart_rate: null, cadence: {average: 99, samples: 300}},
+  recorded_seconds: {power: 300, heart_rate: 0, cadence: 300},
+  target_time: {
+   power: {status: 'recorded', below_seconds: 20, within_seconds: 260, above_seconds: 20},
+   cadence: {status: 'recorded', below_seconds: 30, within_seconds: 250, above_seconds: 20},
+  },
+ };
+ const rampStep = {
+  start_seconds: 300,
+  step: {kind: 'work', label: 'Flat ramp', duration: {type: 'time', seconds: 300},
+         target: {type: 'power_watts', low: 220, high: 220}, ramp: true},
+  actual: {power: {average: 221, samples: 300}, heart_rate: null, cadence: null},
+  recorded_seconds: {power: 300, heart_rate: 0, cadence: 0},
+  target_time: {power: {status: 'recorded', below_seconds: 0, within_seconds: 300, above_seconds: 0}},
+ };
+ let intervals: unknown[] = [cadenceStep, rampStep];
+ await stubApi(page, [ride], [matched]);
+ await page.route('http://localhost:8000/api/activities/187/interval-analysis/', route =>
+  route.fulfill({json: {workout_id: matched.id, intervals}}));
+
+ await page.setViewportSize({width: 1280, height: 800});
+ await openCalendar(page);
+ await page.getByRole('button', {name: 'Ride details: ' + ride.name, exact: true}).click();
+ const dialog = page.getByRole('dialog', {name: ride.name, exact: true});
+ const analyze = async (expected: string) => {
+  await dialog.getByLabel('Ride FIT file').setInputFiles({
+   name: 'drill.fit', mimeType: 'application/octet-stream', buffer: Buffer.from('fit'),
+  });
+  await dialog.getByRole('button', {name: 'Analyze FIT file'}).click();
+  await expect(dialog.getByRole('status')).toHaveText(expected);
+ };
+ await analyze('2 intervals analyzed');
+ const table = dialog.getByRole('region', {name: 'Interval comparison'}).getByRole('table');
+ const caption = table.locator('caption');
+ // A single-value cadence target counts toward the allowance even though power is a range.
+ await expect(caption).toContainText('Single-value targets allow 5% for power, 3 bpm for heart rate, and 3 rpm for cadence.');
+ await expect(caption).toContainText('A ramp counts power within 5% of its target at each point.');
+ const cadenceCell = table.getByRole('row').nth(1).getByRole('cell').nth(3);
+ await expect(cadenceCell.locator('dd')).toHaveText(['30 s', '4:10', '20 s']);
+
+ // A single-value ramp alone is explained by the ramp sentence, not the single-value one.
+ intervals = [rampStep];
+ await analyze('1 intervals analyzed');
+ await expect(caption).toContainText('A ramp counts power within 5% of its target at each point.');
+ await expect(caption).not.toContainText('Single-value targets');
+});
+
+test('explains the single-value allowance for a fixed heart-rate target', async ({page}) => {
+ const today = weekDates(FIXED_NOW).today;
+ const ride = {
+  id: 189, name: 'Steady HR Ride', source: 'fit', started_at: atLocal(today, 9, 0), duration_seconds: 1200,
+  distance_km: 10, avg_power: 170, avg_hr: 141, avg_cadence: 90, training_load: 20,
+ };
+ const matched = {...workout(190, 'HR hold', today, 'completed', 'Endurance', 20), completed_activity: ride.id};
+ const hrStep = (target_time: Record<string, unknown>) => ({
+  start_seconds: 0,
+  step: {kind: 'work', label: 'HR hold', duration: {type: 'time', seconds: 600},
+         target: {type: 'hr_bpm', low: 140, high: 140}},
+  actual: {power: {average: 170, samples: 600}, heart_rate: {average: 141, samples: 600}, cadence: null},
+  recorded_seconds: {power: 600, heart_rate: 600, cadence: 0},
+  target_time,
+ });
+ let intervals: unknown[] = [hrStep({heart_rate: {status: 'recorded', below_seconds: 40, within_seconds: 500, above_seconds: 60}})];
+ await stubApi(page, [ride], [matched]);
+ await page.route('http://localhost:8000/api/activities/189/interval-analysis/', route =>
+  route.fulfill({json: {workout_id: matched.id, intervals}}));
+
+ await page.setViewportSize({width: 1280, height: 800});
+ await openCalendar(page);
+ await page.getByRole('button', {name: 'Ride details: ' + ride.name, exact: true}).click();
+ const dialog = page.getByRole('dialog', {name: ride.name, exact: true});
+ const analyze = async () => {
+  await dialog.getByLabel('Ride FIT file').setInputFiles({
+   name: 'hr.fit', mimeType: 'application/octet-stream', buffer: Buffer.from('fit'),
+  });
+  await dialog.getByRole('button', {name: 'Analyze FIT file'}).click();
+  await expect(dialog.getByRole('status')).toHaveText('1 intervals analyzed');
+ };
+ await analyze();
+ const table = dialog.getByRole('region', {name: 'Interval comparison'}).getByRole('table');
+ const caption = table.locator('caption');
+ await expect(caption).toContainText('Single-value targets allow 5% for power, 3 bpm for heart rate, and 3 rpm for cadence.');
+ await expect(caption).not.toContainText('A ramp counts power');
+ const hrCell = table.getByRole('row').nth(1).getByRole('cell').nth(2);
+ await expect(hrCell.locator('dd')).toHaveText(['40 s', '8:20', '1:00']);
+
+ // A recording without usable HR has no allowance to explain.
+ const withoutHR = hrStep({heart_rate: {status: 'no_usable_time'}});
+ intervals = [{
+  ...withoutHR,
+  actual: {...withoutHR.actual, heart_rate: null},
+  recorded_seconds: {...withoutHR.recorded_seconds, heart_rate: 0},
+ }];
+ await analyze();
+ await expect(hrCell.getByText('No usable sensor time')).toBeVisible();
+ await expect(caption).not.toContainText('Single-value targets');
+});
+
+test('skips the single-value allowance when the fixed-target metric has no graded readings', async ({page}) => {
+ const today = weekDates(FIXED_NOW).today;
+ const ride = {
+  id: 193, name: 'Sensorless Drill Ride', source: 'fit', started_at: atLocal(today, 9, 0), duration_seconds: 1200,
+  distance_km: 10, avg_power: 180, avg_hr: 140, avg_cadence: 0, training_load: 20,
+ };
+ const matched = {...workout(194, 'Sensorless drill', today, 'completed', 'Endurance', 20), completed_activity: ride.id};
+ // Fixed cadence, but only the power range was graded: cadence had no usable readings.
+ const cadenceStep = {
+  start_seconds: 0,
+  step: {kind: 'work', label: 'Spin-ups', duration: {type: 'time', seconds: 300},
+         target: {type: 'power_watts', low: 150, high: 200}, cadence: {low: 100, high: 100}},
+  actual: {power: {average: 180, samples: 300}, heart_rate: {average: 140, samples: 300}, cadence: null},
+  recorded_seconds: {power: 300, heart_rate: 300, cadence: 0},
+  target_time: {
+   power: {status: 'recorded', below_seconds: 20, within_seconds: 260, above_seconds: 20},
+   cadence: {status: 'no_usable_time'},
+  },
+ };
+ // Fixed power with no usable power; heart rate was recorded but has no target to grade.
+ const powerStep = {
+  start_seconds: 300,
+  step: {kind: 'work', label: 'Hold 220', duration: {type: 'time', seconds: 300},
+         target: {type: 'power_watts', low: 220, high: 220}},
+  actual: {power: null, heart_rate: {average: 150, samples: 300}, cadence: null},
+  recorded_seconds: {power: 0, heart_rate: 300, cadence: 0},
+  target_time: {power: {status: 'no_usable_time'}},
+ };
+ let intervals: unknown[] = [cadenceStep, powerStep];
+ await stubApi(page, [ride], [matched]);
+ await page.route('http://localhost:8000/api/activities/193/interval-analysis/', route =>
+  route.fulfill({json: {workout_id: matched.id, intervals}}));
+
+ await page.setViewportSize({width: 1280, height: 800});
+ await openCalendar(page);
+ await page.getByRole('button', {name: 'Ride details: ' + ride.name, exact: true}).click();
+ const dialog = page.getByRole('dialog', {name: ride.name, exact: true});
+ const analyze = async (expected: string) => {
+  await dialog.getByLabel('Ride FIT file').setInputFiles({
+   name: 'sensorless.fit', mimeType: 'application/octet-stream', buffer: Buffer.from('fit'),
+  });
+  await dialog.getByRole('button', {name: 'Analyze FIT file'}).click();
+  await expect(dialog.getByRole('status')).toHaveText(expected);
+ };
+ await analyze('2 intervals analyzed');
+ const table = dialog.getByRole('region', {name: 'Interval comparison'}).getByRole('table');
+ const caption = table.locator('caption');
+ await expect(table.getByRole('row').nth(1).getByRole('cell').nth(3).getByText('No usable sensor time')).toBeVisible();
+ await expect(table.getByRole('row').nth(2).getByRole('cell').nth(1).getByText('No usable sensor time')).toBeVisible();
+ await expect(caption).not.toContainText('Single-value targets');
+
+ // Once the fixed power target has graded readings, the allowance is explained.
+ intervals = [cadenceStep, {
+  ...powerStep,
+  actual: {...powerStep.actual, power: {average: 219, samples: 300}},
+  recorded_seconds: {...powerStep.recorded_seconds, power: 300},
+  target_time: {power: {status: 'recorded', below_seconds: 10, within_seconds: 280, above_seconds: 10}},
+ }];
+ await analyze('2 intervals analyzed');
+ await expect(table.getByRole('row').nth(2).getByRole('cell').nth(1).locator('dd')).toHaveText(['10 s', '4:40', '10 s']);
+ await expect(caption).toContainText('Single-value targets allow 5% for power, 3 bpm for heart rate, and 3 rpm for cadence.');
 });
 
 test('opens linked ride analysis directly from Activities @smoke', async ({page}) => {
@@ -3522,11 +3790,15 @@ test('shows planned targets and coverage, then applies a 1:30 workout start @smo
   step: {kind: 'work', label: 'Tempo', duration: {type: 'time', seconds: 200}, target: {type: 'none'}},
   start_seconds: 0,
   actual: {power: {average: 240, samples: 80}, heart_rate: null, cadence: null},
-  recorded_seconds: {power: 100},
+  recorded_seconds: {power: 100, heart_rate: 0, cadence: 0},
   target_bands: {power: {low: 200, high: 250}},
+  target_time: {power: {status: 'recorded', below_seconds: 18, within_seconds: 60, above_seconds: 22}},
  };
  const timeline = (workoutStart: number) => ({
-  elapsed_seconds: 600, bucket_seconds: 150, series: {power: [point]}, intervals: [interval],
+  elapsed_seconds: 600, bucket_seconds: 150, series: {power: [point]},
+  intervals: [{...interval, start_seconds: workoutStart, target_time: workoutStart
+   ? {power: {status: 'recorded', below_seconds: 14, within_seconds: 75, above_seconds: 11}}
+   : interval.target_time}],
   best_efforts: {}, workout_name: 'Sweet spot repeats', workout_start_seconds: workoutStart, lap_starts: [90, 210],
  });
  await stubApi(page, [ride], []);
@@ -3545,6 +3817,8 @@ test('shows planned targets and coverage, then applies a 1:30 workout start @smo
  const intervals = page.getByRole('region', {name: 'Planned vs. actual intervals'});
  await expect(intervals.getByText('50% coverage', {exact: true})).toBeVisible();
  await expect(intervals.getByText('80 samples')).toHaveCount(0);
+ await expect(intervals.getByText('1:40 recorded', {exact: true})).toBeVisible();
+ await expect(intervals.locator('dd')).toHaveText(['18 s', '1:00', '22 s']);
  await expect(intervals.getByText('Workout starts at 0:00 in this recording.')).toBeVisible();
  const laps = intervals.getByRole('combobox', {name: 'Start from a recorded lap'});
  await expect(laps.locator('option')).toHaveText(['Choose a lap', 'Lap 1 · 1:30', 'Lap 2 · 3:30']);
@@ -3554,6 +3828,7 @@ test('shows planned targets and coverage, then applies a 1:30 workout start @smo
  await expect.poll(() => submitted).toBe('90');
  await expect(intervals.getByText('Workout starts at 1:30 in this recording.')).toBeVisible();
  await expect(intervals.getByRole('textbox', {name: 'Workout start time'})).toHaveValue('1:30');
+ await expect(intervals.locator('dd')).toHaveText(['14 s', '1:15', '11 s']);
 });
 
 test('calls a best "since" the first ride after unanalysed ones and explains it only when one is shown', async ({page}) => {

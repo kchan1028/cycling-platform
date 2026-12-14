@@ -4,12 +4,17 @@ import {apiFetch, API_BASE} from './index';
 export type IntervalSensor = 'power' | 'heart_rate' | 'cadence';
 export type TargetBand = {low: number; high: number | null; ramp?: boolean};
 export type RecordedAverage = {average: number; samples: number};
+export type IntervalTargetTime =
+ | {status: 'missing_settings' | 'no_usable_time'}
+ | {status: 'recorded' | 'low_coverage'; below_seconds: number; within_seconds: number; above_seconds: number};
 export type RideInterval = {
  step: CanonicalStep;
  start_seconds: number;
  actual: Record<IntervalSensor, RecordedAverage | null>;
  recorded_seconds?: Record<IntervalSensor, number>;
  target_bands?: Partial<Record<IntervalSensor, TargetBand>>;
+ target_time?: Partial<Record<IntervalSensor, IntervalTargetTime>>;
+ recording_end?: 'before_step' | 'during_step';
 };
 
 export async function analyzeRide(rideId: number, workoutId: number, source: 'strava' | File): Promise<RideInterval[]> {

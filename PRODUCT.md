@@ -174,7 +174,7 @@ TrainingPeaks lets riders save a calendar workout to a searchable library. [Work
 
 ### Riders can see how long they held an interval target
 
-Show time below, within, and above the planned target for each step with a usable power, heart-rate, or cadence target. Give the recorded duration alongside the result so riders can distinguish missed targets from sensor gaps or an early stop. Apply the target in force at each point in a ramp. Keep results unavailable when the recording or the settings needed to interpret the target are missing.
+Show time below, within, and above the planned target for each step with a usable power, heart-rate, or cadence target. Give the recorded duration alongside the result so riders can distinguish missed targets from sensor gaps or an early stop. Allow 5% either side of a power ramp or single power target. For a single heart-rate or cadence target, allow 3 bpm or 3 rpm either side. Flag a step when less than half its planned duration has usable readings. Keep results unavailable when the recording or the settings needed to interpret the target are missing.
 
 ### Riders can save and edit intervals from a ride
 

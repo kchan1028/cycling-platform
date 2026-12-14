@@ -1,3 +1,4 @@
+from datetime import timedelta
 from unittest.mock import patch
 
 from django.contrib.auth import get_user_model
@@ -73,7 +74,17 @@ class RideTimelineTests(TestCase):
         self.assertEqual(first['target_bands'], {
             'power': {'low': 200, 'high': 250, 'ramp': False}, 'cadence': {'low': 85, 'high': 95},
         })
+        self.assertEqual(first['target_time'], {
+            'power': {'status': 'low_coverage', 'below_seconds': 0, 'within_seconds': 5, 'above_seconds': 2},
+            'cadence': {'status': 'low_coverage', 'below_seconds': 0, 'within_seconds': 5, 'above_seconds': 0},
+        })
         self.assertEqual(second['recorded_seconds']['heart_rate'], 8)
+        self.assertEqual(second['target_time']['heart_rate'], {
+            'status': 'recorded', 'below_seconds': 0, 'within_seconds': 8, 'above_seconds': 0,
+        })
+        self.assertEqual(second['recording_end'], 'during_step')
+        self.assertEqual(third['recording_end'], 'before_step')
+        self.assertEqual(third['target_time']['power'], {'status': 'no_usable_time'})
         self.assertEqual(second['target_bands']['heart_rate'], {'low': 110, 'high': 130})
         self.assertEqual(third['recorded_seconds']['power'], 0)
         self.assertIsNone(third['actual']['power'])
@@ -84,7 +95,8 @@ class RideTimelineTests(TestCase):
         self.ride.save(update_fields=['strava_id'])
         Workout.objects.create(
             athlete=self.athlete, completed_activity=self.ride, scheduled_date=START.date(), name='Tempo',
-            workout_type='Endurance', structure={'version': 1, 'steps': [step('work', 4, type='none')]},
+            workout_type='Endurance',
+            structure={'version': 1, 'steps': [step('work', 4, type='power_watts', low=180, high=220)]},
         )
         streams.return_value = {
             'time': {'data': [1, 4, 8, 12]},
@@ -96,6 +108,9 @@ class RideTimelineTests(TestCase):
         self.assertEqual(interval['start_seconds'], 3)
         self.assertEqual(interval['actual']['power'], {'average': 200, 'samples': 1})
         self.assertEqual(interval['recorded_seconds']['power'], 4)
+        self.assertEqual(interval['target_time']['power'], {
+            'status': 'recorded', 'below_seconds': 1, 'within_seconds': 3, 'above_seconds': 0,
+        })
         for invalid in (-1, '3.5', 'abc'):
             self.assertEqual(self.client.post(self.url, {
                 'source': 'strava', 'workout_start_seconds': invalid,
@@ -103,6 +118,55 @@ class RideTimelineTests(TestCase):
         self.assertEqual(self.client.post(self.url, {
             'source': 'strava', 'workout_start_seconds': 12,
         }).status_code, 422)
+
+    def test_ftp_and_heart_rate_zone_boundaries_are_from_the_ride_date(self):
+        self.athlete.performance_data_confirmed = True
+        self.athlete.ftp = 250
+        self.athlete.training_zones = {'hr_zones': [[0, 130], [130, 150], [150, -1]]}
+        self.athlete.save()
+        with patch('django.utils.timezone.now', return_value=START + timedelta(days=1)):
+            self.athlete.ftp = 300
+            self.athlete.training_zones = {'hr_zones': [[0, 100], [100, 120], [120, -1]]}
+            self.athlete.save()
+        Workout.objects.create(
+            athlete=self.athlete, completed_activity=self.ride, scheduled_date=START.date(), name='Zones',
+            workout_type='Endurance', structure={'version': 1, 'steps': [
+                step('work', 4, type='power_ftp', low=80, high=90), step('work', 4, type='hr_zone', zone=2),
+            ]},
+        )
+        data = recording(
+            (0, {'power': 210}), (4, {'heart_rate': 129}), (5, {'heart_rate': 130}),
+            (6, {'heart_rate': 149}), (7, {'heart_rate': 150}), (8, {}),
+        )
+        response = self.client.post(self.url, {'file': SimpleUploadedFile('zones.fit', data)})
+        self.assertEqual(response.status_code, 200, response.content)
+        power, heart_rate = response.json()['intervals']
+        self.assertEqual(power['target_time']['power'], {
+            'status': 'recorded', 'below_seconds': 0, 'within_seconds': 4, 'above_seconds': 0,
+        })
+        self.assertEqual(heart_rate['target_time']['heart_rate'], {
+            'status': 'recorded', 'below_seconds': 1, 'within_seconds': 2, 'above_seconds': 1,
+        })
+
+    def test_ftp_and_max_hr_targets_need_their_settings_even_with_samples(self):
+        steps = [step('work', 5, type='power_ftp', low=80, high=90), step('work', 5, type='hr_max_pct', low=70, high=80)]
+        steps[0]['cadence'] = {'low': 85, 'high': 95}
+        Workout.objects.create(
+            athlete=self.athlete, completed_activity=self.ride, scheduled_date=START.date(), name='Two targets',
+            workout_type='Endurance', structure={'version': 1, 'steps': steps},
+        )
+        self.ride.max_hr = 192
+        self.ride.save(update_fields=['max_hr'])
+        data = recording((0, {'power': 200, 'cadence': 90}), (5, {'heart_rate': 145}), (10, {}))
+        response = self.client.post(self.url, {'file': SimpleUploadedFile('targets.fit', data)})
+        self.assertEqual(response.status_code, 200, response.content)
+        power, heart_rate = response.json()['intervals']
+        self.assertEqual(power['target_time'], {
+            'power': {'status': 'missing_settings'},
+            'cadence': {'status': 'recorded', 'below_seconds': 0, 'within_seconds': 5, 'above_seconds': 0},
+        })
+        self.assertEqual(heart_rate['recorded_seconds']['heart_rate'], 5)
+        self.assertEqual(heart_rate['target_time']['heart_rate'], {'status': 'missing_settings'})
 
     def test_fit_timer_pause_splits_best_efforts(self):
         data = recording(*[(second, {'power': 300}) for second in range(0, 21)], timer_stops=(10,), timer_starts=(12,))

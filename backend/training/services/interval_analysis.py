@@ -5,12 +5,17 @@ from math import isfinite
 from itertools import pairwise
 
 from .activity_matching import same_ride
-from .best_efforts import MAX_SAMPLE_GAP, pause_check
+from .best_efforts import MAX_SAMPLE_GAP, pause_check, pause_intervals
 from .fit_import import TIMER_STOPS, FitImportError, _decode, _sport_type, _summary, lap_start_seconds
+from .ride_zones import heart_rate_zones, power_zone_limits, ride_ftp
 from .workout_structure import normalize_workout
 from .strava import get_activity_streams
 
 MAX_INTERVALS = 500
+MAX_INTERVAL_SAMPLES = 200_000
+MIN_TARGET_COVERAGE = .5
+POWER_TARGET_TOLERANCE = .05
+SENSOR_TARGET_TOLERANCE = 3
 METRICS = ('power', 'heart_rate', 'cadence')
 STRAVA_METRICS = {'power': 'watts', 'heart_rate': 'heartrate', 'cadence': 'cadence'}
 
@@ -37,10 +42,26 @@ def _timed_steps(workout):
     return steps
 
 
+def _append_sample(samples, second, record):
+    if len(samples) >= MAX_INTERVAL_SAMPLES:
+        raise IntervalAnalysisError('This recording has too many samples for interval analysis.')
+    samples.append((second, tuple(_sensor_value(metric, record.get(metric)) for metric in METRICS)))
+
+
 def compare_fit(ride, workout, data):
     comparison = _Comparison(_timed_steps(workout))
-    read_fit_samples(ride, data, comparison.add)
-    return comparison.results()
+    samples, timer_events = [], []
+
+    def add(second, record):
+        comparison.add(second, record)
+        _append_sample(samples, second, record)
+
+    elapsed = read_fit_samples(
+        ride, data, add,
+        timer_listener=lambda second, stopped: timer_events.append((second, stopped)),
+        end_listener=lambda second, record: _append_sample(samples, second, record),
+    )
+    return comparison.with_target_time(ride, samples, pause_intervals(timer_events), elapsed)
 
 
 def read_fit_samples(ride, data, listener, timer_listener=None, end_listener=None, lap_listener=None):
@@ -113,24 +134,50 @@ class _Comparison:
                 self.samples[index][metric] += 1
                 self.totals[index][metric] += value
 
-    def coverage(self, samples, pauses):
-        """Count usable recorded time within each window, including split sample spans."""
+    def with_target_time(self, ride, samples, pauses, elapsed, *, require_samples=True, visible_metrics=METRICS):
+        intervals = self.results(require_samples=require_samples)
+        ftp, _ = ride_ftp(ride.athlete, ride.started_at)
+        hr_zones = heart_rate_zones(ride.athlete, ride.started_at)
+        targets = [_step_targets(step, ftp, hr_zones) for step in self.steps]
         covered = [dict.fromkeys(METRICS, 0.0) for _ in self.steps]
+        buckets = [{metric: [0.0, 0.0, 0.0] for metric, band in row.items() if band is not None}
+                   for row in targets]
         paused = pause_check(pauses)
-        for (start, values), (end, _) in pairwise(samples):
+        for (start, values), (end, _) in pairwise(sorted(samples, key=lambda sample: sample[0])):
             if not 0 < end - start <= MAX_SAMPLE_GAP or paused(start, end):
                 continue
             position = max(self.start, start)
-            stop = min(end, self.ends[-1])
+            stop = min(end, self.ends[-1], elapsed)
             index = bisect_right(self.ends, position)
             while position < stop:
                 boundary = min(stop, self.ends[index])
+                duration = self.steps[index]['duration']['seconds']
+                step_start = self.ends[index] - duration
                 for metric, value in zip(METRICS, values):
-                    if value is not None:
-                        covered[index][metric] += boundary - position
+                    if value is None:
+                        continue
+                    seconds = boundary - position
+                    covered[index][metric] += seconds
+                    band = targets[index].get(metric)
+                    if band is not None:
+                        _add_target_time(buckets[index][metric], band, value,
+                                         position - step_start, boundary - step_start, duration)
                 index += 1
                 position = boundary
-        return [{metric: round(seconds, 3) for metric, seconds in row.items()} for row in covered]
+
+        for interval, targets_for_step, recorded, times in zip(intervals, targets, covered, buckets):
+            duration = interval['step']['duration']['seconds']
+            interval['recorded_seconds'] = {metric: round(seconds, 3) for metric, seconds in recorded.items()}
+            interval['target_bands'] = {metric: {key: value for key, value in band.items() if key != 'exclusive_high'}
+                                        for metric, band in targets_for_step.items()
+                                        if band is not None and metric in visible_metrics}
+            interval['target_time'] = {
+                metric: _target_result(band, recorded[metric], duration, times.get(metric))
+                for metric, band in targets_for_step.items()
+            }
+            if interval['start_seconds'] + duration > elapsed:
+                interval['recording_end'] = 'before_step' if interval['start_seconds'] >= elapsed else 'during_step'
+        return intervals
 
     def results(self, *, require_samples=True):
         if require_samples and not any(any(counts.values()) for counts in self.samples):
@@ -153,10 +200,107 @@ def _sample_number(value):
     return isinstance(value, (int, float)) and not isinstance(value, bool) and isfinite(value)
 
 
+def _sensor_value(metric, value):
+    if not _sample_number(value) or value < 0 or (metric == 'heart_rate' and value == 0):
+        return None
+    return value
+
+
+def _fixed_target(low, high, tolerance):
+    if low == high:
+        return {'low': max(0, low - tolerance), 'high': high + tolerance}
+    return {'low': low, 'high': high}
+
+
+def _step_targets(step, ftp, hr_zones):
+    target = step['target']
+    kind = target['type']
+    bands = {}
+    if kind in ('power_ftp', 'power_watts'):
+        bands['power'] = None
+        if kind == 'power_watts' or ftp:
+            scale = ftp / 100 if kind == 'power_ftp' else 1
+            low, high = target['low'] * scale, target['high'] * scale
+            band = {'low': low, 'high': high} if step['ramp'] else _fixed_target(low, high, low * POWER_TARGET_TOLERANCE)
+            bands['power'] = {**band, 'ramp': step['ramp']}
+    elif kind in ('power_zone', 'hr_zone'):
+        metric = 'power' if kind == 'power_zone' else 'heart_rate'
+        zones = power_zone_limits(ftp) if kind == 'power_zone' and ftp else hr_zones if kind == 'hr_zone' else []
+        bands[metric] = None
+        if 0 < target['zone'] <= len(zones):
+            index = target['zone'] - 1
+            zone = zones[index]
+            high = zone['max']
+            if kind == 'hr_zone' and index + 1 < len(zones):
+                # When HR bands touch or overlap, a reading belongs to the zone
+                # with the higher lower bound, as in the ride's zone summary.
+                high = min(high, zones[index + 1]['min'])
+            bands[metric] = {'low': zone['min'], 'high': high, 'exclusive_high': True}
+    elif kind == 'hr_bpm':
+        bands['heart_rate'] = _fixed_target(target['low'], target['high'], SENSOR_TARGET_TOLERANCE)
+    elif kind == 'hr_max_pct':
+        # A ride's peak HR is not the rider's maximum HR setting.
+        bands['heart_rate'] = None
+    if step['cadence']:
+        cadence = step['cadence']
+        bands['cadence'] = _fixed_target(cadence['low'], cadence['high'], SENSOR_TARGET_TOLERANCE)
+    return bands
+
+
+def _add_target_time(totals, band, value, start, end, duration):
+    low, high = band['low'], band['high']
+    seconds = end - start
+    if band.get('ramp'):
+        if low == high:
+            low *= 1 - POWER_TARGET_TOLERANCE
+            high *= 1 + POWER_TARGET_TOLERANCE
+        else:
+            # The sample is held until the next reading. Split that time at
+            # the crossings of the two moving bounds instead of grading the
+            # whole span against the target at its first timestamp.
+            slope = (high - low) / duration
+            leaves_above = (value / (1 + POWER_TARGET_TOLERANCE) - low) / slope
+            enters_below = (value / (1 - POWER_TARGET_TOLERANCE) - low) / slope
+            above = max(0, min(end, leaves_above) - start)
+            below = max(0, end - max(start, enters_below))
+            totals[0] += below
+            totals[1] += max(0, seconds - below - above)
+            totals[2] += above
+            return
+    if value < low:
+        totals[0] += seconds
+    elif high is not None and (value > high or (value == high and band.get('exclusive_high'))):
+        totals[2] += seconds
+    else:
+        totals[1] += seconds
+
+
+def _target_result(band, recorded, duration, totals):
+    if band is None:
+        return {'status': 'missing_settings'}
+    if recorded == 0:
+        return {'status': 'no_usable_time'}
+    return {
+        'status': 'low_coverage' if recorded < duration * MIN_TARGET_COVERAGE else 'recorded',
+        **dict(zip(('below_seconds', 'within_seconds', 'above_seconds'), (round(seconds, 3) for seconds in totals))),
+    }
+
+
 def compare_strava(ride, workout):
     comparison = _Comparison(_timed_steps(workout))
-    read_strava_samples(ride, comparison.add)
-    return comparison.results()
+    samples, timer_events = [], []
+
+    def add(second, record):
+        if second < 0:
+            return
+        comparison.add(second, record)
+        _append_sample(samples, second, record)
+        if 'moving' in record:
+            timer_events.append((second, record['moving'] is False))
+
+    read_strava_samples(ride, add, extra_metrics={'moving': 'moving'})
+    elapsed = max((second for second, _ in samples), default=0)
+    return comparison.with_target_time(ride, samples, pause_intervals(timer_events), elapsed)
 
 
 def read_strava_samples(ride, listener, extra_metrics=None):
