@@ -16,7 +16,7 @@ import {EVENTS_ENABLED} from '../features';
 import {useDialog} from '../hooks/useDialog';
 import {dateKey, weekDays} from '../utils/calendarDates';
 import {apiFetch, API_BASE} from '../api';
-import {saveLibraryDraft, saveWorkoutToLibrary, type SavedWorkout} from '../api/workouts';
+import {importSavedWorkouts, saveLibraryDraft, saveWorkoutToLibrary, type SavedWorkout, type WorkoutImportResult} from '../api/workouts';
 import {createTrainingPlan, deleteTrainingPlan, getMyTrainingPlans} from '../api/trainingPlans';
 import {createEvent, deleteEvent, getEvents, joinEvent, leaveEvent, updateEvent, type NewEventInput} from '../api/events';
 import './workoutLibrary.css';
@@ -76,6 +76,9 @@ export default function CalendarPage({
  const [presetSearch, setPresetSearch] = useState('');
  const [showLibrary, setShowLibrary] = useState(false);
  const [libraryRevision, setLibraryRevision] = useState(0);
+ const [importingWorkouts, setImportingWorkouts] = useState(false);
+ const [workoutImportResult, setWorkoutImportResult] = useState<WorkoutImportResult | null>(null);
+ const [workoutImportError, setWorkoutImportError] = useState('');
  const [savingDraft, setSavingDraft] = useState<'library' | 'calendar' | null>(null);
  const [draftFeedback, setDraftFeedback] = useState<{message: string; error?: boolean} | null>(null);
  const [savingToLibraryId, setSavingToLibraryId] = useState<number | null>(null);
@@ -353,6 +356,23 @@ export default function CalendarPage({
   }
  };
 
+ const handleWorkoutImport = async (input: HTMLInputElement) => {
+  if (!input.files?.length || importingWorkouts) return;
+  setImportingWorkouts(true);
+  setWorkoutImportResult(null);
+  setWorkoutImportError('');
+  try {
+   const result = await importSavedWorkouts(input.files);
+   setWorkoutImportResult(result);
+   if (result.imported.length) setLibraryRevision(revision => revision + 1);
+  } catch (error) {
+   setWorkoutImportError(error instanceof Error ? error.message : 'Couldn’t import workout files.');
+  } finally {
+   input.value = '';
+   setImportingWorkouts(false);
+  }
+ };
+
  const loadLibraryCopy = (saved: SavedWorkout) => {
   setNewWorkout(previous => ({
    scheduled_date: previous.scheduled_date,
@@ -529,6 +549,24 @@ export default function CalendarPage({
         onClick={() => setShowLibrary(open => !open)}>
         <BookOpen size={16}/> Load from my library
        </button>
+       <div className="workout-library-import">
+        <label htmlFor="workout-import-files">Import workout files</label>
+        <input id="workout-import-files" type="file" accept=".zwo,.erg,.mrc,.fit" multiple
+         disabled={importingWorkouts} onChange={event => void handleWorkoutImport(event.currentTarget)}/>
+       </div>
+       {workoutImportError && <p role="alert">{workoutImportError}</p>}
+       <div role="status" className="workout-library-import-result">
+        {importingWorkouts && <p>Importing workout files…</p>}
+        {workoutImportResult && <>
+         <p>{workoutImportResult.imported.length} imported, {workoutImportResult.skipped.length} skipped.</p>
+         {workoutImportResult.imported.length > 0 && <ul aria-label="Imported workouts">
+          {workoutImportResult.imported.map(workout => <li key={workout.id}>{workout.name}</li>)}
+         </ul>}
+         {workoutImportResult.skipped.length > 0 && <ul aria-label="Skipped files">
+          {workoutImportResult.skipped.map(({file, reason}, index) => <li key={index}>{file} · {reason}</li>)}
+         </ul>}
+        </>}
+       </div>
        <div id="saved-workout-picker" hidden={!showLibrary}>
         {showLibrary && <WorkoutLibraryPicker revision={libraryRevision} onSelect={loadLibraryCopy}/>}
        </div>

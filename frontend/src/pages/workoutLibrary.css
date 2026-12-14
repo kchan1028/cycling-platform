@@ -17,6 +17,24 @@
  justify-self: start;
 }
 
+.workout-library-import {
+ display: grid;
+ gap: 5px;
+ min-width: 0;
+}
+
+.workout-library-import input {
+ max-width: 100%;
+}
+
+.workout-library-import-result:empty {
+ display: none;
+}
+
+.workout-library-import-result li {
+ overflow-wrap: anywhere;
+}
+
 .workout-library-filters {
  display: grid;
  grid-template-columns: minmax(0, 2fr) repeat(2, minmax(0, 1fr));

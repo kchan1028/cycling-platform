@@ -3,8 +3,8 @@
 Only distance and elevation are kept: pacing needs the gradient, not where the course runs.
 """
 from math import asin, cos, isfinite, radians, sin, sqrt
-from xml.etree import ElementTree
-from xml.parsers import expat
+
+from .safe_xml import parse_untrusted_xml
 
 # The profile keeps one elevation every this many metres along the course.
 COURSE_STEP_M = 50
@@ -37,29 +37,9 @@ def read_gpx(data):
     ridden distance."""
     if len(data) > MAX_GPX_BYTES:
         raise CourseError('That file is larger than 10 MB.')
-    # A GPX file never needs a document type or entities; the parser refuses them wherever they
-    # appear (and in any encoding), which rules out entity expansion.
-    scan = expat.ParserCreate()
+    root = parse_untrusted_xml(data, MAX_ELEMENTS, CourseError, 'GPX',
+                               too_many='That course has too many points to pace.')
 
-    def refuse(*args):
-        raise CourseError('That file declares a document type, which GPX files don’t use.')
-    scan.StartDoctypeDeclHandler = refuse
-    scan.EntityDeclHandler = refuse
-    elements = [0]
-
-    def count(*args):
-        elements[0] += 1
-        if elements[0] > MAX_ELEMENTS:
-            raise CourseError('That course has too many points to pace.')
-    scan.StartElementHandler = count
-    try:
-        scan.Parse(data, True)
-        root = ElementTree.fromstring(data)
-    except CourseError:
-        raise
-    except (expat.ExpatError, ElementTree.ParseError, LookupError, ValueError) as exc:
-        # LookupError: an encoding Python doesn't know.
-        raise CourseError('That file isn’t a readable GPX file.') from exc
     def local(element):
         return element.tag.rsplit('}', 1)[-1]
 

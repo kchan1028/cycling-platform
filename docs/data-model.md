@@ -24,7 +24,7 @@ Ride details expose the stored context to the ride owner with training-data cons
 
 Migration `0062_saved_workout` adds `training_savedworkout`. Each row belongs to one athlete and stores the name (160 characters), workout type (80 characters), duration in whole minutes (default 60), target intensity (default 0.65), notes, and optional structured steps. Saving a calendar workout copies those fields into the library. A later edit or deletion on the calendar leaves the saved workout available for reuse.
 
-Only the athlete can list or save their workouts. The account export includes the library, and deleting the athlete deletes their saved workouts.
+Only the athlete can list or save their workouts. A file import creates one row in the uploader’s library per readable file and stores the parsed steps. When the steps provide a duration or FTP intensity, the import uses that summary. Otherwise it uses the library defaults for the missing fields. The account export includes the library, and deleting the athlete deletes their saved workouts.
 
 ## Recorded ride intervals
 
