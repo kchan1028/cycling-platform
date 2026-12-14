@@ -99,15 +99,12 @@ function drawAverageLine(context: CanvasRenderingContext2D, series: (TimelineBuc
    last = false;
    continue;
   }
-  const column = x((index + 0.5) * bucketSeconds);
   const ordinate = y(bucket.average);
-  const next = series[index + 1];
-  if (last) context.lineTo(column, ordinate);
-  else if (!next) {
-   // A lone reading spans its whole bucket, so it still shows when zoomed into part of it.
-   context.moveTo(x(index * bucketSeconds), ordinate);
-   context.lineTo(x((index + 1) * bucketSeconds), ordinate);
-  } else context.moveTo(column, ordinate);
+  // Each run of readings reaches the outer edges of its first and last buckets, so the line
+  // still shows when zoomed into part of a bucket; gaps between runs stay open.
+  if (!last) context.moveTo(x(index * bucketSeconds), ordinate);
+  context.lineTo(x((index + 0.5) * bucketSeconds), ordinate);
+  if (!series[index + 1]) context.lineTo(x((index + 1) * bucketSeconds), ordinate);
   last = true;
  }
  context.stroke();
@@ -181,10 +178,14 @@ export default function RideTimeline({data, range, setRange, compare}: {
  const available = METRICS.filter(metric => data.series[metric.key]?.some(Boolean));
  // One stable object per metric, so the canvases redraw only when the comparison changes.
  const compared = useMemo(() => Object.fromEntries(METRICS.flatMap(metric => {
-  const series = compare?.data.series[metric.key];
+  // Only the part of the earlier ride that fits in this one's length: later readings are never on
+  // the chart, so they must not stretch its scale.
+  const series = compare?.data.series[metric.key]
+   ?.slice(0, Math.ceil(data.elapsed_seconds / compare.data.bucket_seconds));
   return compare && series?.some(Boolean)
    ? [[metric.key, {label: compare.label, series, bucketSeconds: compare.data.bucket_seconds}]] : [];
- })) as Partial<Record<TimelineMetric, {label: string; series: (TimelineBucket | null)[]; bucketSeconds: number}>>, [compare]);
+ })) as Partial<Record<TimelineMetric, {label: string; series: (TimelineBucket | null)[]; bucketSeconds: number}>>,
+ [compare, data.elapsed_seconds]);
  const visible = available.filter(metric => !hidden.includes(metric.key));
  const current = Math.max(range.start, Math.min(range.end, cursor));
  const length = range.end - range.start;

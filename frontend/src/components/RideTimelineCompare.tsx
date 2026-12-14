@@ -53,8 +53,10 @@ export default function RideTimelineCompare({rideId, data, range, setRange, coac
   try {
    const timeline = await getRideTimeline(String(ride.id), 'strava', controller.signal);
    if (controller.signal.aborted) return;
+   // Only readings within this ride's length can be drawn on its chart.
+   const fits = Math.ceil(data.elapsed_seconds / timeline.bucket_seconds);
    const shared = (Object.keys(data.series) as (keyof typeof data.series)[])
-    .filter(key => data.series[key]?.some(Boolean) && timeline.series[key]?.some(Boolean));
+    .filter(key => data.series[key]?.some(Boolean) && timeline.series[key]?.slice(0, fits).some(Boolean));
    if (!shared.length) {
     setStatus(`${ride.name} recorded none of the same sensors as this ride, so there is nothing to lay over it.`);
     return;
