@@ -27,13 +27,38 @@ def unanalysed_rides(athlete):
     ).order_by('-started_at', '-id')
 
 
-def analyse_ride(ride):
-    """Fetch one ride's streams from Strava and save its efforts.
+# Set on an analysed ride once its zone records were refreshed from its streams, so a ride without
+# power or heart rate isn't fetched again on every run.
+ZONES_REFRESHED = 'zones_refreshed'
+# Set instead when Strava refused the refresh; reconnecting Strava clears it, so the ride is queued again.
+ZONES_DENIED = 'zones_refresh_denied'
+# Analysed rides this recent are refreshed for the zone comparisons on the ride page.
+REFRESH_DAYS = 90
+ZONE_KEYS = ('power_zones', 'heart_rate_zones')
 
-    Returns 'analysed', 'no_data', 'unavailable', 'denied', 'failed' (Strava failed on it; a
-    later run retries it) or 'skipped' (analysed elsewhere meanwhile, or Strava reconnected).
-    Raises BackfillStopped when Strava rate-limits or the connection can't be used.
-    """
+
+def rides_lacking_zone_records(athlete, now, before=None):
+    """Analysed Strava rides from the last REFRESH_DAYS with neither zone record, newest first,
+    that haven't been refreshed (or refused) yet, and only those started before `before` when given.
+    A provider marker (unavailable, denied) is left alone."""
+    from datetime import timedelta
+    rows = cycling_rides(athlete, 'all').filter(
+        source='strava', strava_id__isnull=False, best_efforts__isnull=False,
+        started_at__gte=now - timedelta(days=REFRESH_DAYS), started_at__lte=now,
+    ).order_by('-started_at', '-id')
+    if before is not None:
+        rows = rows.filter(started_at__lt=before)
+    return [ride for ride in rows if isinstance(ride.best_efforts, dict)
+            and ride.best_efforts not in (UNAVAILABLE, DENIED)
+            and not ride.best_efforts.get(ZONES_REFRESHED) and not ride.best_efforts.get(ZONES_DENIED)
+            # Only rides analysed before zone records existed: a ride with either record was analysed
+            # since, so a refresh could only replace a record worked out the same way (or under other settings).
+            and not any(key in ride.best_efforts for key in ZONE_KEYS)]
+
+
+def _fetch_efforts(ride):
+    """(consent_at, grant, efforts, outcome) from the ride's Strava streams, or (None, None, None, outcome)
+    when there's nothing to save this time ('failed'). Raises BackfillStopped as analyse_ride documents."""
     # Read fresh: the rider may have withdrawn consent or reconnected Strava since the run began.
     current = Athlete.objects.filter(pk=ride.athlete_id).values_list('health_data_consent_at', 'strava_refresh_token').first()
     if current is None or current[0] is None:
@@ -43,38 +68,82 @@ def analyse_ride(ride):
         streams = get_activity_streams(ride.athlete, ride.strava_id, keys=STREAM_KEYS)
     except StravaStreamError as exc:
         if exc.unavailable:
-            streams, efforts, outcome = None, UNAVAILABLE, 'unavailable'
-        elif exc.denied:
-            streams, efforts, outcome = None, DENIED, 'denied'
-        elif exc.status_code == 502:
-            return 'failed'
-        else:
-            raise BackfillStopped(str(exc)) from exc
-    else:
-        if not isinstance(streams, (dict, list)):
-            return 'failed'  # Not streams at all (say an error string): Strava may answer properly later.
-        names = streams.keys() if isinstance(streams, dict) else [item.get('type') for item in streams if isinstance(item, dict)]
-        if streams and 'time' not in names:
-            return 'failed'  # An answer without a time stream, such as an error message: retried later.
-        # An empty answer is a manual entry with no recording; it is analysed below as no data.
-        try:
-            from training.services.ride_zones import heart_rate_zones, ride_ftp
-            efforts = strava_efforts(streams, zone_ftp=ride_ftp(ride.athlete, ride.started_at)[0],
-                                     hr_zones=heart_rate_zones(ride.athlete))
-            zoned_heart_rate = sum((efforts.get('heart_rate_zones') or {}).get('seconds') or [0]) > 0
-            outcome = 'analysed' if efforts.get('power') or efforts.get('cadence') or zoned_heart_rate else 'no_data'
-        except ValueError:
-            efforts, outcome = {}, 'no_data'  # No usable time stream: nothing continuous to measure.
+            return consent_at, grant, UNAVAILABLE, 'unavailable'
+        if exc.denied:
+            return consent_at, grant, DENIED, 'denied'
+        if exc.status_code == 502:
+            return None, None, None, 'failed'
+        raise BackfillStopped(str(exc)) from exc
+    if not isinstance(streams, (dict, list)):
+        return None, None, None, 'failed'  # Not streams at all (say an error string): Strava may answer properly later.
+    names = streams.keys() if isinstance(streams, dict) else [item.get('type') for item in streams if isinstance(item, dict)]
+    if streams and 'time' not in names:
+        return None, None, None, 'failed'  # An answer without a time stream, such as an error message: retried later.
+    # An empty answer is a manual entry with no recording; it is analysed below as no data.
+    try:
+        from training.services.ride_zones import heart_rate_zones, ride_ftp
+        efforts = strava_efforts(streams, zone_ftp=ride_ftp(ride.athlete, ride.started_at)[0],
+                                 hr_zones=heart_rate_zones(ride.athlete))
+    except ValueError:
+        # No usable time stream: nothing continuous to measure, and nothing to refresh later.
+        return consent_at, grant, {ZONES_REFRESHED: True}, 'no_data'
+    zoned_heart_rate = sum((efforts.get('heart_rate_zones') or {}).get('seconds') or [0]) > 0
+    outcome = 'analysed' if efforts.get('power') or efforts.get('cadence') or zoned_heart_rate else 'no_data'
+    # A fresh analysis already worked out whatever zone records the ride can have.
+    return consent_at, grant, {**efforts, ZONES_REFRESHED: True}, outcome
 
+
+def _locked_athlete(ride, consent_at):
+    # The same athlete lock as the ride page's analysis, so neither overwrites the other.
+    athlete = Athlete.objects.select_for_update().filter(pk=ride.athlete_id).first()
+    if athlete is None or athlete.health_data_consent_at != consent_at:
+        # Withdrawn, or withdrawn and given again, while Strava answered: the data was fetched under the old consent.
+        raise BackfillStopped('Training data consent is required to save best efforts.')
+    return athlete
+
+
+def analyse_ride(ride):
+    """Fetch one ride's streams from Strava and save its efforts.
+
+    Returns 'analysed', 'no_data', 'unavailable', 'denied', 'failed' (Strava failed on it; a
+    later run retries it) or 'skipped' (analysed elsewhere meanwhile, or Strava reconnected).
+    Raises BackfillStopped when Strava rate-limits or the connection can't be used.
+    """
+    consent_at, grant, efforts, outcome = _fetch_efforts(ride)
+    if efforts is None:
+        return outcome
     with transaction.atomic():
-        # The same athlete lock as the ride page's analysis, so neither overwrites the other.
-        athlete = Athlete.objects.select_for_update().filter(pk=ride.athlete_id).first()
-        if athlete is None or athlete.health_data_consent_at != consent_at:
-            # Withdrawn, or withdrawn and given again, while Strava answered: the data was fetched under the old consent.
-            raise BackfillStopped('Training data consent is required to save best efforts.')
+        athlete = _locked_athlete(ride, consent_at)
         if efforts == DENIED and athlete.strava_refresh_token != grant:
             return 'skipped'  # Strava was reconnected meanwhile; the new grant may share this ride.
         saved = athlete.activities.filter(
             pk=ride.pk, source='strava', strava_id=ride.strava_id, best_efforts__isnull=True,
         ).update(best_efforts=efforts)
     return outcome if saved else 'skipped'
+
+
+def refresh_zone_records(ride):
+    """Fetch an analysed ride's streams again and add its power and heart-rate zone records, leaving
+    its saved efforts as they are. Returns 'refreshed', 'no_data' (nothing zoned), 'unavailable',
+    'denied', 'failed' or 'skipped' (its analysis changed meanwhile); raises BackfillStopped like
+    analyse_ride. Every outcome except 'failed' and 'skipped' marks the ride so it isn't fetched again;
+    a denial's marker is cleared when the rider reconnects Strava."""
+    consent_at, grant, efforts, outcome = _fetch_efforts(ride)
+    if efforts is None:
+        return outcome
+    zones = {key: efforts[key] for key in ZONE_KEYS if isinstance(efforts, dict) and efforts.get(key)}
+    with transaction.atomic():
+        athlete = _locked_athlete(ride, consent_at)
+        if efforts == DENIED and athlete.strava_refresh_token != grant:
+            return 'skipped'  # Strava was reconnected meanwhile; the new grant may share this ride.
+        match = athlete.activities.filter(pk=ride.pk, source='strava', strava_id=ride.strava_id)
+        current = match.values_list('best_efforts', flat=True).first()
+        if current != ride.best_efforts:
+            # Saved again while Strava answered (say, the ride page's own analysis): that is newer.
+            return 'skipped'
+        # A refusal is kept apart from a refresh: reconnecting clears it, so the ride is tried again.
+        marker = ZONES_DENIED if efforts == DENIED else ZONES_REFRESHED
+        match.update(best_efforts={**current, **zones, marker: True})
+    if outcome in ('unavailable', 'denied'):
+        return outcome
+    return 'refreshed' if zones else 'no_data'

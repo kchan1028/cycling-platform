@@ -34,6 +34,7 @@ from training.services.best_efforts import (
     DENIED, NO_DURABILITY, UNAVAILABLE, has_efforts, lacks_durability, merge_efforts, strava_efforts,
 )
 from training.services.coaching.types import RIDE_SPORTS
+from training.services.effort_backfill import ZONES_DENIED, ZONES_REFRESHED
 from training.services.fueling import ride_fueling
 from training.services.events import matched_announcements_for
 from training.services.fit_import import ConsentRequired, FitImportError, import_activity
@@ -237,6 +238,8 @@ class ActivityViewSet(ReadOnlyModelViewSet):
             streams = get_activity_streams(ride.athlete, ride.strava_id, keys='time,watts,cadence,distance,moving,heartrate')
             efforts = strava_efforts(streams, zone_ftp=ride_ftp(ride.athlete, ride.started_at)[0],
                                      hr_zones=heart_rate_zones(ride.athlete))
+            # Its zone records are current, so the backfill's zone refresh never fetches it again.
+            efforts[ZONES_REFRESHED] = True
         except StravaStreamError as exc:
             if previous is not None and exc.denied:
                 # Kept, and left out of the queue until the rider reconnects Strava.
@@ -648,8 +651,9 @@ def strava_callback(request):
             # The backfill saves under the same athlete lock, so its results can't be overwritten here.
             Athlete.objects.select_for_update().filter(pk=athlete.pk).first()
             for ride_id, efforts in athlete.activities.filter(
-                    best_efforts__has_key=DURABILITY_DENIED).values_list('pk', 'best_efforts'):
+                    best_efforts__has_any_keys=[DURABILITY_DENIED, ZONES_DENIED]).values_list('pk', 'best_efforts'):
                 efforts.pop(DURABILITY_DENIED, None)
+                efforts.pop(ZONES_DENIED, None)
                 athlete.activities.filter(pk=ride_id).update(best_efforts=efforts)
 
         # Trigger initial sync

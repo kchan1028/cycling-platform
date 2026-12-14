@@ -131,6 +131,10 @@ class BestEffortApiTests(TestCase):
         'athlete_id': 123, 'access_token': 'new', 'refresh_token': 'refresh', 'expires_at': 1900000000})
     @patch('training.views.get_activity_streams', side_effect=StravaStreamError('No access', 422, denied=True))
     def test_a_refused_durability_backfill_leaves_the_queue_until_strava_is_reconnected(self, streams, exchange, sync):
+        from training.services.effort_backfill import ZONES_DENIED
+        refused_refresh = Activity.objects.create(athlete=self.ride.athlete, sport_type='Ride', started_at=self.ride.started_at - timedelta(days=400),
+                                                  duration_seconds=60, source='strava', strava_id=987654,
+                                                  best_efforts={'power': {}, ZONES_DENIED: True})
         Activity.objects.filter(pk=self.ride.pk).update(best_efforts=self.OLD_EFFORTS)
         self.assertEqual(self.client.post(self.url).json(), {'has_efforts': True, 'unavailable': False, 'denied': False})
         self.assertEqual({k: v for k, v in self.saved().items() if k != 'after_kj_denied'}, self.OLD_EFFORTS)
@@ -142,6 +146,8 @@ class BestEffortApiTests(TestCase):
         self.assertEqual(self.client.get('/api/strava/callback/', {'state': state, 'code': 'ok'}).status_code, 302)
         self.assertEqual(self.saved(), self.OLD_EFFORTS)
         self.assertEqual(self.compare()['first']['efforts']['next_ride_ids'], [self.ride.pk])
+        refused_refresh.refresh_from_db()
+        self.assertEqual(refused_refresh.best_efforts, {'power': {}})   # a refused zone refresh is queued again
 
     @patch('training.views.get_activity_streams')
     def test_rides_that_can_never_gain_durability_leave_the_queue_with_their_records(self, streams):
