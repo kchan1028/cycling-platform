@@ -83,7 +83,7 @@ function confirmPerformance(email: string) {
 
 function seedPastRecords(email: string, rideId: number) {
  shell([
-  'import os',
+  'import json, os',
   'from datetime import timedelta',
   'from training.models import Activity, Athlete',
   'athlete = Athlete.objects.get(user__email=os.environ["SEED_EMAIL"])',
@@ -111,6 +111,13 @@ function seedPastRecords(email: string, rideId: number) {
   'add(6, {"power_zones": zones(600, 0, 0, 0, 0, 0), "heart_rate_zones": heart(600, 0, 0), "w_prime_low": low(1)}, "Run")',
   'add(4, None)',
   'add(-1, {"power_zones": zones(600, 0, 0, 0, 0, 0), "heart_rate_zones": heart(600, 0, 0), "w_prime_low": low(1)})',
+  // A key lookup on SQLite would decode this stored JSON text into a record. It must not count:
+  // all of its time is in Z1 / Z3, and its W′ low is 1.
+  'add(8, {"power_zones": json.dumps(zones(600, 0, 0, 0, 0, 0)),',
+  '        "heart_rate_zones": json.dumps(heart(0, 0, 600)), "w_prime_low": json.dumps(low(1))})',
+  // An object without the expected key is not a record either.
+  'add(9, {"power_zones": {"ftp": 300.0}, "heart_rate_zones": {"bounds": [[100, 130], [130, 150], [150, None]]},',
+  '        "w_prime_low": {"cp_watts": 250, "capacity_kj": 20}})',
  ].join('\n'), {SEED_EMAIL: email, RIDE_ID: String(rideId)});
 }
 
@@ -238,6 +245,8 @@ test('a timeline compares past rides by the saved record alone @smoke', async ()
   headers: {Origin: baseURL, Referer: `${baseURL}/`, 'X-CSRFToken': session.body.csrf_token},
  }));
  expect(opened.status, opened.text).toBe(200);
+ // Day 8 stores the same records as JSON text, and day 9 omits seconds and low_pct.
+ // Counting either one would change the ride totals and shares below.
  const power = opened.body.time_in_zones.power.past;
  const heart = opened.body.time_in_zones.heart_rate.past;
  expect(power).toEqual({
