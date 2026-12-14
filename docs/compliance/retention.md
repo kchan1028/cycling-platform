@@ -4,7 +4,7 @@
 |---|---|---|
 | Account, profile (with its dated FTP and weight history), workouts, plans | Account deletion, or 24 months without sign-in (after a 30-day email warning) | `DELETE` via Profile → `account/delete/`; `manage.py purge_inactive_accounts --execute` |
 | Strava tokens, zones, imported activities | Disconnect, Strava deauthorization, activity deleted on Strava, or consent withdrawn | `purge_strava_data` (views, webhook, consent endpoint). Strava doesn't sign webhook events, so a deauthorization or delete event is acted on once Strava confirms it with the rider's grant; if Strava can't be asked, the webhook answers 503 so Strava sends it again. |
-| Activities, readiness history and daily check-ins | Consent withdrawal (above) or account deletion | `account/health-consent/` |
+| Activities (including imported recorder details and lap starts), readiness history and daily check-ins | Consent withdrawal (above) or account deletion | `account/health-consent/` |
 | Coach feedback on rides | The coach deletes it, or the ride, the athlete's account or the coach's account is deleted | Author `DELETE`; database cascade from the ride and both accounts |
 | A coach's private athlete profile (goals, limiters, injury history, notes) | The coach clears it, either side ends the coaching link, or either account is deleted | Coach `PUT` with empty fields; stored on the coach-athlete link, so removing the link or an account deletes it |
 | Sessions | 2 weeks (Django default) | `clearsessions`, run by the purge command |

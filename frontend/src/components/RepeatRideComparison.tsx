@@ -1,10 +1,8 @@
 import React, {useState} from 'react';
 import {Link} from 'react-router-dom';
 import {saveComparisonRoute} from '../api/rideAnalysis';
-import {elapsedTime} from '../utils/rideFormat';
+import {elapsedTime, powerSourceLabel} from '../utils/rideFormat';
 import type {RepeatRide, RepeatSessions} from '../types/types';
-
-const powerSources = {measured: 'Measured', estimated: 'Estimated', unknown: 'Source unknown'};
 
 export default function RepeatRideComparison({ride, initial, from}: {
  ride: RepeatRide; initial: RepeatSessions; from: string;
@@ -57,7 +55,7 @@ export default function RepeatRideComparison({ride, initial, from}: {
       <small>{elapsedTime(row.duration_seconds)} moving</small>
      </th>
      <td>{row.avg_power == null ? '—' : <>
-      {Math.round(row.avg_power)} W<small>{powerSources[row.avg_power_source ?? 'unknown']}</small>
+      {Math.round(row.avg_power)} W<small>{powerSourceLabel[row.avg_power_source ?? 'unknown']}</small>
      </>}</td>
      <td>{row.avg_hr == null ? '—' : `${Math.round(row.avg_hr)} bpm`}</td>
      <td>{row.rpe == null ? '—' : `${row.rpe}/10`}</td>

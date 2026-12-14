@@ -4,6 +4,7 @@
 // @covers frontend/src/api/rideAnalysis.ts
 // @covers frontend/src/components/SessionFeel.tsx
 // @covers frontend/src/types/types.ts
+// @covers frontend/src/utils/rideFormat.ts
 import {expect, test, type Page, type Route} from '@playwright/test';
 import {spawn, type ChildProcess} from 'node:child_process';
 import net from 'node:net';
@@ -351,4 +352,22 @@ test('saving how the ride felt updates this ride’s effort in the comparison @s
  await feel.getByRole('button', {name: 'Save', exact: true}).click();
  await expect(thisRide.getByRole('cell').nth(2)).toHaveText('—');
  expect(api.feelCalls[1].body).toEqual({rpe: null, comment: ''});
+});
+
+test('shows the Edge 540 recorder, unknown power source, and saved 1:30 lap @smoke', async ({page}) => {
+ const current = ride(41, 'Tuesday tempo', TUESDAY, {
+  avg_power_source: 'unknown',
+  import_context: {device_name: 'Edge 540', lap_starts: [0, 90]},
+ });
+ await install(page, {41: current}, [current]);
+ await page.goto(baseURL + '/activities/41');
+ const analysis = page.locator('.ride-analysis-page');
+ await expect(analysis.getByRole('heading', {name: 'Tuesday tempo', level: 1})).toBeVisible();
+ await expect(analysis.locator('.ride-import-context')).toHaveText('Recorded with Edge 540');
+ const averagePower = analysis.locator('.ride-analysis-stats div').filter({hasText: 'Average power'});
+ await expect(averagePower.locator('small')).toHaveText('Source unknown');
+ const laps = analysis.locator('.ride-import-laps');
+ await laps.getByText('Recorded laps (2)').click();
+ await expect(laps.locator('time[datetime="PT90S"]')).toBeVisible();
+ await expect(laps.locator('time[datetime="PT90S"]')).toHaveText('1:30');
 });

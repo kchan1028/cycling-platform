@@ -6,7 +6,7 @@ from itertools import pairwise
 
 from .activity_matching import same_ride
 from .best_efforts import MAX_SAMPLE_GAP, pause_check
-from .fit_import import TIMER_STOPS, FitImportError, _decode, _sport_type, _summary
+from .fit_import import TIMER_STOPS, FitImportError, _decode, _sport_type, _summary, lap_start_seconds
 from .workout_structure import normalize_workout
 from .strava import get_activity_streams
 
@@ -51,7 +51,7 @@ def read_fit_samples(ride, data, listener, timer_listener=None, end_listener=Non
     lap_listener(second) receives lap starts within the cycling session."""
     if ride.source_file_sha256 and sha256(data).hexdigest() != ride.source_file_sha256:
         raise FitImportError('Choose the original FIT file for this ride.')
-    sessions = _summary(data)
+    sessions, _, _ = _summary(data)
     session = next((item for item in sessions if item.get('sport') == 'cycling'), None)
     start = session.get('start_time') if session else None
     if not start or not same_ride(ride, start, _sport_type(session)):
@@ -75,10 +75,9 @@ def read_fit_samples(ride, data, listener, timer_listener=None, end_listener=Non
             timer_listener((timestamp - start).total_seconds(), event.get('event_type') in TIMER_STOPS)
 
     def lap(message):
-        timestamp = message.get('start_time')
-        if lap_listener is not None and timestamp is not None:
-            second = (timestamp - start).total_seconds()
-            if 0 <= second < elapsed_seconds:
+        if lap_listener is not None:
+            second = lap_start_seconds(message.get('start_time'), start, elapsed_seconds)
+            if second is not None:
                 lap_listener(second)
 
     # Read the validated bytes again so the session boundaries are known before

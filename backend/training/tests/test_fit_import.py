@@ -8,16 +8,21 @@ from django.test import Client, TestCase
 from django.utils import timezone as django_timezone
 from garmin_fit_sdk import Encoder, Profile
 
-from training.models import Activity, Athlete
+from training.models import Activity, Athlete, CoachAthlete
 
 START = datetime(2026, 12, 9, 15, 0, tzinfo=timezone.utc)
 
 
-def fit_file(file_type='activity', start=START, **session):
+def fit_file(file_type='activity', start=START, *, laps=(), devices=(), file_fields=None, **session):
     encoder = Encoder()
     encoder.on_mesg(Profile['mesg_num']['FILE_ID'], {'type': file_type, 'manufacturer': 'development', 'product': 0,
-                                                     'serial_number': 1, 'time_created': start})
+                                                     'serial_number': 1, 'time_created': start, **(file_fields or {})})
     if file_type == 'activity':
+        for device in devices:
+            encoder.on_mesg(Profile['mesg_num']['DEVICE_INFO'], {'timestamp': start, **device})
+        for second in laps:
+            encoder.on_mesg(Profile['mesg_num']['LAP'], {'start_time': start + timedelta(seconds=second),
+                                                         'timestamp': start + timedelta(seconds=second + 10)})
         encoder.on_mesg(Profile['mesg_num']['SESSION'], {
             'timestamp': start, 'start_time': start, 'sport': 'cycling', 'sub_sport': 'virtual_activity',
             'total_timer_time': 3600.4, 'total_elapsed_time': 3700, 'total_distance': 30500.0,
@@ -46,6 +51,45 @@ class FitImportTests(TestCase):
         self.assertEqual((ride.avg_power, ride.normalized_power, ride.avg_hr, ride.max_hr), (200, 215, 140, 170))
         self.assertEqual((ride.avg_cadence, ride.elevation_m), (88, 300))
         self.assertGreater(ride.training_load, 0)
+
+    def test_keeps_only_creator_details_and_unique_laps_inside_the_ride(self):
+        original = fit_file(
+            laps=(-2, 0, 72, 72, 180, 3700),
+            devices=(
+                {'device_index': 1, 'manufacturer': 'garmin', 'product_name': 'Accessory', 'serial_number': 987},
+                {'device_index': 0, 'manufacturer': 'wahoo_fitness', 'product_name': '  ELEMNT BOLT  ',
+                 'serial_number': 123},
+            ),
+        )
+        self.assertEqual(self.upload(original).status_code, 201)
+        ride = self.athlete.activities.get()
+        expected = {'manufacturer': 'wahoo_fitness', 'device_name': 'ELEMNT BOLT', 'lap_starts': [0, 72, 180]}
+        self.assertEqual(ride.import_context, expected)
+        self.assertEqual(ride.avg_power_source, Activity.PowerSource.UNKNOWN)
+
+        # Existing rides may need their original file uploaded again to fill these fields.
+        Activity.objects.filter(pk=ride.pk).update(import_context={})
+        self.assertEqual(self.upload(original).json()['reason'], 'same_file')
+        ride.refresh_from_db()
+        self.assertEqual(ride.import_context, expected)
+        self.assertEqual(self.athlete.activities.count(), 1)
+        self.assertEqual(self.client.get(f'/api/activities/{ride.pk}/').json()['import_context'], expected)
+        self.assertNotIn(b'import_context', self.client.get('/api/activities/').content)
+
+        coach_user = get_user_model().objects.create_user('fit-coach')
+        coach = Athlete.objects.create(user=coach_user, name='Coach', role='coach')
+        CoachAthlete.objects.create(coach=coach, athlete=self.athlete, status='active')
+        self.client.force_login(coach_user)
+        response = self.client.get(f'/api/coach/athletes/{self.athlete.pk}/rides/{ride.pk}/')
+        self.assertEqual(response.status_code, 200)
+        self.assertNotIn('import_context', response.json())
+
+    def test_uses_the_standard_file_id_when_device_info_is_missing(self):
+        original = fit_file(file_fields={'manufacturer': 'garmin', 'product': 4061})
+        self.assertEqual(self.upload(original).status_code, 201)
+        self.assertEqual(self.athlete.activities.get().import_context, {
+            'manufacturer': 'garmin', 'device_name': 'Edge 540', 'product_id': 4061,
+        })
 
     def test_same_ride_is_not_imported_twice(self):
         Activity.objects.create(athlete=self.athlete, name='From Strava', started_at=START + timedelta(seconds=40),
@@ -100,13 +144,17 @@ class FitImportTests(TestCase):
         encoder.on_mesg(Profile['mesg_num']['FILE_ID'], {'type': 'activity', 'manufacturer': 'development',
                                                          'product': 0, 'serial_number': 1, 'time_created': START})
         run_start = START + timedelta(hours=1)
+        for lap_start in (START + timedelta(seconds=60), run_start):
+            encoder.on_mesg(Profile['mesg_num']['LAP'], {'start_time': lap_start, 'timestamp': lap_start})
         encoder.on_mesg(Profile['mesg_num']['SESSION'], {'timestamp': START, 'start_time': START, 'sport': 'cycling',
-                        'total_timer_time': 3600, 'total_distance': 30000.0, 'avg_power': 200, 'normalized_power': 210})
+                        'total_timer_time': 3600, 'total_elapsed_time': 3600, 'total_distance': 30000.0,
+                        'avg_power': 200, 'normalized_power': 210})
         encoder.on_mesg(Profile['mesg_num']['SESSION'], {'timestamp': run_start, 'start_time': run_start,
                         'sport': 'running', 'total_timer_time': 1800, 'total_distance': 5000.0})
         self.assertEqual(self.upload(encoder.close()).status_code, 201)
         ride = Activity.objects.get(athlete=self.athlete)
         self.assertEqual((ride.duration_seconds, ride.distance_km, ride.sport_type), (3600, 30.0, 'Ride'))
+        self.assertEqual(ride.import_context['lap_starts'], [60])
 
     def force_upload(self, data, name='ride.fit'):
         return self.client.post('/api/fit/upload/', {'file': SimpleUploadedFile(name, data), 'force': 'true'})

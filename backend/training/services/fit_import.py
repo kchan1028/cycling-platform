@@ -1,12 +1,14 @@
 """FIT *Activity* import: a ride recorded on a bike computer or trainer app,
-uploaded as a .FIT file, becomes one Activity (source 'fit'). Only the session
-summary and best-effort values are kept. GPS tracks and sensor records
-are not saved.
+uploaded as a .FIT file, becomes one Activity (source 'fit'). The session
+summary, best efforts, recorder details and lap starts can be kept.
+GPS tracks and sensor records are not saved.
 
 Decoded with Garmin's FIT SDK (`garmin-fit-sdk`), the same package that writes
 our FIT Workout files.
 """
 import hashlib
+from datetime import datetime
+from math import isfinite
 from pathlib import Path
 
 from django.db import transaction
@@ -33,10 +35,12 @@ SESSION_MESG = 18
 LAP_MESG = 19
 RECORD_MESG = 20
 EVENT_MESG = 21
+DEVICE_INFO_MESG = 23
+MAX_LAP_STARTS = 500
 TIMER_STOPS = {'stop', 'stop_all', 'stop_disable', 'stop_disable_all'}
 
 
-def _decode(data, record_listener=None, event_listener=None, lap_listener=None):
+def _decode(data, record_listener=None, event_listener=None, lap_listener=None, *, import_metadata=False):
     """Decodes only what the import needs: the first file ID, the first session
     and the first cycling session (at most three messages). The SDK stores
     every message it reads, so everything is dropped as it arrives and a large
@@ -54,6 +58,9 @@ def _decode(data, record_listener=None, event_listener=None, lap_listener=None):
                 not sessions or (message.get('sport') == 'cycling'
                                  and not any(s.get('sport') == 'cycling' for s in sessions))):
             sessions.append(message)
+        elif (mesg_num == DEVICE_INFO_MESG and import_metadata and 'creator' not in kept
+              and message.get('device_index') in (0, 'creator')):
+            kept['creator'] = message
         elif mesg_num == LAP_MESG and lap_listener is not None:
             lap_listener(message)
         elif mesg_num == RECORD_MESG and record_listener is not None:
@@ -67,9 +74,9 @@ def _decode(data, record_listener=None, event_listener=None, lap_listener=None):
     return kept, errors
 
 
-def _summary(data, record_listener=None, event_listener=None):
+def _summary(data, **decode_options):
     try:
-        messages, errors = _decode(data, record_listener=record_listener, event_listener=event_listener)
+        messages, errors = _decode(data, **decode_options)
     except Exception:
         raise FitImportError('That file couldn’t be read as a FIT file.')
     if errors:
@@ -83,7 +90,7 @@ def _summary(data, record_listener=None, event_listener=None):
     sessions = messages.get('session_mesgs') or []
     if not sessions:
         raise FitImportError('That ride file has no session summary to import.')
-    return sessions
+    return sessions, (messages.get('file_id_mesgs') or [{}])[0], messages.get('creator', {})
 
 
 def _number(value):
@@ -95,6 +102,51 @@ def _sport_type(session):
     if sport == 'Ride' and session.get('sub_sport') == 'virtual_activity':
         sport = 'VirtualRide'
     return sport
+
+
+def lap_start_seconds(timestamp, start, elapsed):
+    if not isinstance(timestamp, datetime) or not isinstance(start, datetime):
+        return None
+    second = (timestamp - start).total_seconds()
+    rounded = round(second)
+    return rounded if 0 <= second < elapsed and rounded < elapsed else None
+
+
+def _reported_label(value):
+    if not isinstance(value, str):
+        return None
+    printable = ''.join(char for char in value if char.isprintable() or char.isspace())
+    label = ' '.join(printable.split())[:80]
+    return label if label and label.lower() not in ('development', 'unknown') else None
+
+
+def _fit_context(file_id, creator, laps, started_at, elapsed):
+    context = {}
+    manufacturer = _reported_label(creator.get('manufacturer')) or _reported_label(file_id.get('manufacturer'))
+    if manufacturer:
+        context['manufacturer'] = manufacturer
+
+    for message in (creator, file_id):
+        brand = _reported_label(message.get('manufacturer'))
+        if brand and manufacturer and brand != manufacturer:
+            continue
+        device = _reported_label(message.get('product_name'))
+        if device:
+            context.setdefault('device_name', device)
+        product = message.get('product')
+        if type(product) is int and 0 < product < 65535:
+            context.setdefault('product_id', product)
+        if 'device_name' not in context:
+            product_label = _reported_label(message.get('garmin_product') or message.get('favero_product'))
+            if product_label:
+                context['device_name'] = product_label.replace('_', ' ').title()
+
+    if elapsed and isfinite(elapsed) and elapsed > 0:
+        starts = {lap_start_seconds(timestamp, started_at, elapsed) for timestamp in laps}
+        starts.discard(None)
+        if starts:
+            context['lap_starts'] = sorted(starts)[:MAX_LAP_STARTS]
+    return context
 
 
 def import_activity(athlete, data, filename, force=False):
@@ -119,7 +171,15 @@ def import_activity(athlete, data, filename, force=False):
         if event.get('event') == 'timer' and timestamp is not None:
             timer_events.append((timestamp, event.get('event_type') in TIMER_STOPS))
 
-    sessions = _summary(data, record_listener=collect, event_listener=timer)
+    laps = set()
+
+    def lap(message):
+        timestamp = message.get('start_time')
+        if timestamp is not None and len(laps) < MAX_POINTS:
+            laps.add(timestamp)
+
+    sessions, file_id, creator = _summary(data, record_listener=collect, event_listener=timer,
+                                          lap_listener=lap, import_metadata=True)
     # A multisport file has one session per leg. Only the cycling leg is
     # imported (or the first leg if none is cycling), so its power, time and
     # distance always describe the same effort.
@@ -135,6 +195,7 @@ def import_activity(athlete, data, filename, force=False):
 
     efforts = None
     elapsed = _number(first.get('total_elapsed_time'))
+    context = _fit_context(file_id, creator, laps, started_at, elapsed)
     if first.get('sport') == 'cycling' and elapsed and len(records) < MAX_POINTS:
         samples = []
         for timestamp, *metrics in records:
@@ -157,25 +218,31 @@ def import_activity(athlete, data, filename, force=False):
             raise ConsentRequired('Turn on consent for training and heart-rate data in Profile before importing rides.')
         same_file = athlete.activities.filter(source_file_sha256=digest).first()
         if same_file:
+            changes = {}
+            merged_context = {**same_file.import_context, **context}
+            if merged_context != same_file.import_context:
+                changes['import_context'] = merged_context
             if same_file.best_efforts is None and efforts is not None:
-                same_file.best_efforts = efforts
-                same_file.save(update_fields=['best_efforts'])
+                changes['best_efforts'] = efforts
             elif isinstance(same_file.best_efforts, dict) and efforts:
                 # The same verified file again: add (or refresh) its zone seconds, keeping the saved efforts.
                 zones = {key: efforts[key] for key in ('power_zones', 'heart_rate_zones')
                          if efforts.get(key) and same_file.best_efforts.get(key) != efforts[key]}
                 if zones:
-                    same_file.best_efforts = {**same_file.best_efforts, **zones}
-                    same_file.save(update_fields=['best_efforts'])
+                    changes['best_efforts'] = {**same_file.best_efforts, **zones}
+            if changes:
+                for field, value in changes.items():
+                    setattr(same_file, field, value)
+                same_file.save(update_fields=changes)
             return same_file, 'same_file'
         if not force:
             existing = nearby_ride(athlete.activities, started_at, sport)
             if existing:
                 return existing, 'probable'
-        return _create(athlete, first, started_at, duration, distance_m, sport, filename, digest, efforts), 'imported'
+        return _create(athlete, first, started_at, duration, distance_m, sport, filename, digest, efforts, context), 'imported'
 
 
-def _create(athlete, first, started_at, duration, distance_m, sport, filename, digest, efforts):
+def _create(athlete, first, started_at, duration, distance_m, sport, filename, digest, efforts, context):
     avg_power, norm_power = _number(first.get('avg_power')), _number(first.get('normalized_power'))
     name = Path(filename).stem.replace('_', ' ').strip()[:255] or 'Uploaded ride'
 
@@ -193,6 +260,7 @@ def _create(athlete, first, started_at, duration, distance_m, sport, filename, d
         elevation_m=_number(first.get('total_ascent')),
         training_load=calculate_training_load(duration, avg_power, norm_power, ftp=athlete.ftp),
         source='fit',
+        import_context=context,
         sport_type=sport,
         is_indoor=True if first.get('sub_sport') in ('indoor_cycling', 'spin', 'virtual_activity') else None,
         source_file_sha256=digest,

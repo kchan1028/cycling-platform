@@ -152,6 +152,8 @@ class ActivityViewSet(ReadOnlyModelViewSet):
             details['highlights'] = ride_highlights(ride)
             details['comparison'] = ride_comparison(ride)
             details['repeat_sessions'] = repeat_sessions(ride)
+            if ride.import_context:
+                details['import_context'] = ride.import_context
         return Response(details)
 
     @action(detail=True, methods=['put'], url_path='comparison-route')

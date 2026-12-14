@@ -234,3 +234,33 @@
  border: 1px dashed #b9d8ff;
  background: #b9d8ff26;
 }
+
+.ride-analysis-stats dd small {
+ display: block;
+ margin-top: 3px;
+ color: #bac7d9;
+ font-size: .75rem;
+ font-weight: 500;
+}
+
+.ride-import-context {
+ margin: 12px 0 0;
+ color: #bac7d9;
+ overflow-wrap: anywhere;
+}
+
+.ride-import-laps {
+ margin-top: 12px;
+}
+
+.ride-import-laps summary {
+ color: #a7d7ff;
+ cursor: pointer;
+}
+
+.ride-import-laps ol {
+ columns: 5rem auto;
+ margin-bottom: 0;
+ padding-inline-start: 1.8rem;
+ font-variant-numeric: tabular-nums;
+}
