@@ -119,7 +119,7 @@ def build_timeline(ride, workout, data=None):
         'workout_name': workout.name if workout else None,
         'best_efforts': efforts,
         'highlights': ride_highlights(ride, efforts),
-        'time_in_zones': time_in_zones(ride.athlete, complete_samples, pauses,
+        'time_in_zones': time_in_zones(ride.athlete, complete_samples, pauses, started_at=ride.started_at,
                                       power_index=METRICS.index('power'), heart_rate_index=METRICS.index('heart_rate')),
         'w_prime_balance': balance,
         'w_prime_balance_reason': balance_reason,

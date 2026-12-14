@@ -45,6 +45,8 @@ def _point(seconds, label, kind, best, weight_kg, zone):
         'label': kind,
         'watts': round(watts),
         'w_kg': round(watts / weight_kg, 1) if weight_kg else None,
+        # The weight that W/kg used: the one in force on the effort's day.
+        'weight_kg': weight_kg,
         'ride': name,
         'date': started.astimezone(zone).date().isoformat(),
     }
@@ -86,12 +88,19 @@ def power_profile(athlete, now):
                     if watts is not None and (key not in after_best or watts > after_best[key][0]):
                         after_best[key] = (watts, name, started)
 
-    weight = athlete.weight_kg if athlete.performance_data_confirmed and athlete.weight_kg > 0 else None
     zone = athlete_zone(athlete)
+
+    def weight_on(started):
+        # The weight in force when the effort's ride started, so an old best keeps the W/kg it had.
+        if not athlete.performance_data_confirmed:
+            return None
+        weight, _ = athlete.setting_on('weight_kg', started)
+        return weight if weight and weight > 0 else None
+
     return {
-        'curve': [_point(s, label, kind, recent_best[s], weight, zone)
+        'curve': [_point(s, label, kind, recent_best[s], weight_on(recent_best[s][2]), zone)
                   for s, label, kind in CURVE_DURATIONS if s in recent_best],
-        'peaks': [_point(s, label, kind, all_time_best[s], weight, zone)
+        'peaks': [_point(s, label, kind, all_time_best[s], weight_on(all_time_best[s][2]), zone)
                   for s, label, kind in CURVE_DURATIONS if s in all_time_best],
         'durability': _durability(after_best, recent_best, durability_rides, zone),
         'window_days': CURVE_WINDOW_DAYS,
