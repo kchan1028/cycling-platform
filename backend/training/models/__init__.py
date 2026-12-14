@@ -118,14 +118,18 @@ class Athlete(models.Model):
     def setting_on(self, field, moment):
         """(value, effective_at) of FTP or weight in force at a moment (a ride's start). effective_at
         is None for a value in use before dated records began; (None, None) when nothing covers it."""
-        rows = self.settings_history.filter(field=field)
-        dated = rows.filter(effective_at__lte=moment).order_by('-effective_at', '-id').first()
-        if dated:
-            return dated.value, dated.effective_at
-        undated = rows.filter(effective_at__isnull=True).first()
-        if undated:
-            return undated.value, None
-        return (None, None) if rows.exists() else (getattr(self, field), None)
+        return self.setting_lookup(field)(moment)
+
+    def setting_lookup(self, field):
+        """setting_on for many moments: reads the field's history once and returns moment -> (value, effective_at)."""
+        rows = list(self.settings_history.filter(field=field).values_list('value', 'effective_at', 'id'))
+        dated = sorted((row for row in rows if row[1] is not None), key=lambda row: (row[1], row[2]), reverse=True)
+        undated = next(((value, None) for value, effective_at, _ in rows if effective_at is None), None)
+        fallback = undated or ((None, None) if rows else (getattr(self, field), None))
+
+        def lookup(moment):
+            return next(((value, effective_at) for value, effective_at, _ in dated if effective_at <= moment), fallback)
+        return lookup
 
     @property
     def has_health_consent(self):

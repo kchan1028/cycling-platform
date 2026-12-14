@@ -19,6 +19,8 @@ CURVE_DURATIONS = (
     (3600, '1h', 'Hour'),
 )
 CURVE_WINDOW_DAYS = 90
+# Effort lengths the durability trend plots against the work done before them.
+TREND_DURATIONS = (300, 1200)
 
 
 def _power_best(efforts, seconds, metric='power', *, allow_zero=False):
@@ -58,10 +60,11 @@ def power_profile(athlete, now):
     recent_best, all_time_best = {}, {}
     recent_rides = recent_with_power = durability_rides = 0
     after_best = {}  # (kJ, seconds) -> (watts, ride name, start)
+    after_points = []  # (ride id, name, start, kJ, seconds, watts): one per ride, work level and trend duration
     # A ride dated after now (a wrong device clock) is left out of every figure.
     rides = cycling_rides(athlete, 'all').filter(started_at__lte=now).values_list(
-        'name', 'started_at', 'best_efforts', 'power_bests')
-    for name, started, efforts, power_bests in rides.iterator():
+        'id', 'name', 'started_at', 'best_efforts', 'power_bests')
+    for ride_id, name, started, efforts, power_bests in rides.iterator():
         recent = started >= since
         recent_rides += recent
         efforts = efforts if isinstance(efforts, dict) else {}
@@ -87,14 +90,17 @@ def power_profile(athlete, now):
                     key = (kilojoules, seconds)
                     if watts is not None and (key not in after_best or watts > after_best[key][0]):
                         after_best[key] = (watts, name, started)
+                    if watts is not None and seconds in TREND_DURATIONS:
+                        after_points.append((ride_id, name, started, kilojoules, seconds, watts))
 
     zone = athlete_zone(athlete)
+    weight_at = athlete.setting_lookup('weight_kg')
 
     def weight_on(started):
         # The weight in force when the effort's ride started, so an old best keeps the W/kg it had.
         if not athlete.performance_data_confirmed:
             return None
-        weight, _ = athlete.setting_on('weight_kg', started)
+        weight, _ = weight_at(started)
         return weight if weight and weight > 0 else None
 
     return {
@@ -103,10 +109,28 @@ def power_profile(athlete, now):
         'peaks': [_point(s, label, kind, all_time_best[s], weight_on(all_time_best[s][2]), zone)
                   for s, label, kind in CURVE_DURATIONS if s in all_time_best],
         'durability': _durability(after_best, recent_best, durability_rides, zone),
+        'durability_trend': _durability_trend(after_points, weight_on, zone),
         'window_days': CURVE_WINDOW_DAYS,
         'rides_in_window': recent_rides,
         'rides_with_power': recent_with_power,
     }
+
+
+def _durability_trend(points, weight_on, zone):
+    """Each ride's best 5 and 20-minute power after each level of work, with kJ/kg from that ride's weight."""
+    trend = []
+    for ride_id, name, started, kilojoules, seconds, watts in sorted(points, key=lambda point: (point[2], point[3])):
+        weight = weight_on(started)
+        trend.append({
+            'ride_id': ride_id,
+            'ride': name,
+            'date': started.astimezone(zone).date().isoformat(),
+            'seconds': seconds,
+            'kj': kilojoules,
+            'kj_per_kg': round(kilojoules / weight, 1) if weight else None,
+            'watts': round(watts),
+        })
+    return {'rides': len({point['ride_id'] for point in trend}), 'points': trend}
 
 
 def _durability(after_best, fresh_best, rides_analysed, zone):
