@@ -247,3 +247,19 @@ class DurabilityTrendTests(TestCase):
         with CaptureQueriesContext(connection) as queries:
             self.trend()
         self.assertLessEqual(sum('training_athletesetting' in q['sql'] for q in queries.captured_queries), 1)
+
+
+class OnePassFormTests(TestCase):
+    def test_form_on_an_earlier_day_matches_a_separate_calculation(self):
+        from training.services.training import compute_pmc_for_athlete
+        user = get_user_model().objects.create_user('pmc-rider')
+        athlete = Athlete.objects.create(user=user, name='Rider')
+        now = timezone.now()
+        for days, load in ((60, 120), (35, 200), (20, 90), (3, 150)):
+            Activity.objects.create(athlete=athlete, name='Ride', sport_type='Ride', duration_seconds=3600,
+                                    started_at=now - timedelta(days=days), training_load=load)
+        today = now.date()
+        earlier = today - timedelta(days=28)
+        both = compute_pmc_for_athlete(athlete, end_date=today, also_on=(earlier,))
+        self.assertEqual(both['form'], compute_pmc_for_athlete(athlete, end_date=today)['form'])
+        self.assertEqual(both['form_on'][earlier.isoformat()], compute_pmc_for_athlete(athlete, end_date=earlier)['form'])

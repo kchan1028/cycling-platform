@@ -281,3 +281,19 @@ class HeartRateZoneTests(TestCase):
         self.assertEqual(self.client.post(f'/api/activities/{self.ride.pk}/best-efforts/').status_code, 403)
         self.ride.refresh_from_db()
         self.assertIsNone(self.ride.best_efforts)
+
+
+class LeanPastReadTests(TestCase):
+    def test_past_rides_are_read_by_the_saved_record_not_the_whole_analysis(self):
+        from django.db import connection
+        from django.test.utils import CaptureQueriesContext
+        user = get_user_model().objects.create_user('lean-reader')
+        athlete = Athlete.objects.create(user=user, name='Rider', ftp=300, performance_data_confirmed=True)
+        ride = Activity.objects.create(athlete=athlete, sport_type='Ride', started_at=NOW, duration_seconds=3600)
+        Activity.objects.create(athlete=athlete, sport_type='Ride', started_at=NOW - timedelta(days=5), duration_seconds=3600,
+                                best_efforts={'power': {'5': {'value': 900}}, 'power_zones': zones(300.0, 0, 60, 0, 0, 0, 0)})
+        with CaptureQueriesContext(connection) as queries:
+            past = past_zone_shares(ride, None)
+        self.assertEqual(past['rides'], 1)
+        sql = ' '.join(q['sql'] for q in queries.captured_queries if 'training_activity' in q['sql'])
+        self.assertIn('power_zones', sql)
