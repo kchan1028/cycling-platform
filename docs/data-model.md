@@ -3,3 +3,9 @@
 On `training_activity`, `route_label` is an optional string of up to 80 characters with an empty-string default. Migration `0057_activity_route_label` leaves existing rides ungrouped. The existing activity-to-athlete relationship scopes route groups to one rider. The owner can set or clear a label on their cycling activities through the comparison route endpoint while training data consent is active.
 
 Repeat comparisons group labels without regard to capitalization. A label belongs to the activity, so deleting the activity also removes its label. The endpoint stores the name the rider enters. GPS belongs to the ride timeline and remains separate from route grouping.
+
+# Heart-rate zone history
+
+`training_heartratezonesetting` keeps each rider's heart-rate zones with the moment they took effect: `zones` is Strava's `hr_zones` list as saved on the athlete (or null for none), and `effective_at` is when it took effect. The row with a null `effective_at` holds the zones in use before dated records began and covers every earlier ride; there is at most one per rider (`one_undated_heart_rate_zones`). Migration `0059_heart_rate_zone_history` seeds that row from each account's current zones.
+
+`Athlete.save` writes the history whenever `training_zones` changes: a rider's first zones replace the empty undated row, and later changes (including clearing them on a Strava disconnect) add a dated row. Ride analysis, the ride chart, interval target bands and the past-ride heart-rate comparison use the zones in force when the ride started. Rows are deleted with the athlete.

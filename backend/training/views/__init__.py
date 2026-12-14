@@ -236,7 +236,7 @@ class ActivityViewSet(ReadOnlyModelViewSet):
         try:
             streams = get_activity_streams(ride.athlete, ride.strava_id, keys='time,watts,cadence,distance,moving,heartrate')
             efforts = strava_efforts(streams, zone_ftp=ride_ftp(ride.athlete, ride.started_at)[0],
-                                     hr_zones=heart_rate_zones(ride.athlete))
+                                     hr_zones=heart_rate_zones(ride.athlete, ride.started_at))
         except StravaStreamError as exc:
             if previous is not None and exc.denied:
                 # Kept, and left out of the queue until the rider reconnects Strava.

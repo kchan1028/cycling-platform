@@ -25,9 +25,17 @@ def power_zone_limits(ftp):
     ]
 
 
-def heart_rate_zones(athlete):
+def heart_rate_zones(athlete, moment=None):
+    """The rider's heart-rate zones, parsed: those in force at `moment` (a ride's start) when given,
+    from the dated history, else the current ones. [] when none are saved or they can't be used."""
+    if moment is not None:
+        return parse_heart_rate_zones(athlete.heart_rate_zones_lookup()(moment))
     settings = athlete.training_zones if isinstance(athlete.training_zones, dict) else {}
-    zones = settings.get('hr_zones')
+    return parse_heart_rate_zones(settings.get('hr_zones'))
+
+
+def parse_heart_rate_zones(zones):
+    """Strava's hr_zones list ([[min, max], ...], -1 for an open top) as zone dicts, or [] if unusable."""
     if not isinstance(zones, list) or not 2 <= len(zones) <= 10:
         return []
     result = []
@@ -88,7 +96,8 @@ def ride_ftp(athlete, started_at):
 def time_in_zones(athlete, samples, pauses, *, power_index, heart_rate_index, started_at=None):
     ftp, power_basis = ride_ftp(athlete, started_at)
     power = power_zone_limits(int(ftp)) if ftp else []
-    hr = heart_rate_zones(athlete)
+    # The zones in force when the ride started, as power uses that day's FTP.
+    hr = heart_rate_zones(athlete, started_at) if started_at else heart_rate_zones(athlete)
     paused = pause_check(pauses)
     power_totals, hr_totals = [0.0] * len(power), [0.0] * len(hr)
     power_minimums = [zone['min'] for zone in power]
@@ -255,20 +264,26 @@ def save_timeline_records(ride, records, consent_at):
 
 def past_heart_rate_shares(ride, record):
     """The rider's usual share of time in each heart-rate zone over their rides in the PAST_ZONE_DAYS before
-    this one, beside this ride's share from `record`. Only rides zoned with the same bounds count, so a
-    change of heart-rate zones starts a fresh comparison. None without saved heart-rate zones."""
+    this one, beside this ride's share from `record`. Each ride counts when its record was zoned with the
+    heart-rate zones in force on its own day (the dated history), as power uses each day's FTP, so a
+    change of zones doesn't restart the comparison. None without heart-rate zones for this ride's day."""
     from .trends import cycling_rides
     from datetime import timedelta
-    zones = heart_rate_zones(ride.athlete)
-    if not zones or not ride.started_at:
+    if not ride.started_at:
         return None
-    bounds = [[zone['min'], zone['max']] for zone in zones]
+    zones_at = ride.athlete.heart_rate_zones_lookup()
+
+    def bounds_on(moment):
+        return [[zone['min'], zone['max']] for zone in parse_heart_rate_zones(zones_at(moment))]
+    zones = parse_heart_rate_zones(zones_at(ride.started_at))
+    if not zones:
+        return None
     rows = (cycling_rides(ride.athlete, 'all').exclude(pk=ride.pk)
             .filter(started_at__lt=ride.started_at, started_at__gte=ride.started_at - timedelta(days=PAST_ZONE_DAYS))
-            .values_list('best_efforts', flat=True))
+            .values_list('started_at', 'best_efforts'))
 
-    def shares(saved):
-        if not isinstance(saved, dict) or saved.get('bounds') != bounds:
+    def shares(saved, bounds):
+        if not isinstance(saved, dict) or not bounds or saved.get('bounds') != bounds:
             return None
         seconds = saved.get('seconds')
         if not isinstance(seconds, list) or len(seconds) != len(bounds) or not all(_number(v) for v in seconds):
@@ -277,13 +292,13 @@ def past_heart_rate_shares(ride, record):
         return [value / total for value in seconds] if total else None
 
     sums, rides = None, 0
-    for efforts in rows.iterator():
-        found = shares(efforts.get('heart_rate_zones')) if isinstance(efforts, dict) else None
+    for started, efforts in rows.iterator():
+        found = shares(efforts.get('heart_rate_zones'), bounds_on(started)) if isinstance(efforts, dict) else None
         if found is None:
             continue
         sums = found if sums is None else [a + b for a, b in zip(sums, found)]
         rides += 1
-    own = shares(record)
+    own = shares(record, [[zone['min'], zone['max']] for zone in zones])
     return {'days': PAST_ZONE_DAYS, 'rides': rides,
             'zones': [{'zone': zone['zone'], 'pct': round(100 * total / rides, 1),
                        'this_ride_pct': round(100 * own[index], 1) if own else None}

@@ -146,7 +146,7 @@ def import_activity(athlete, data, filename, force=False):
                                   for timestamp, stopped in timer_events])
         from training.services.ride_zones import heart_rate_zones, ride_ftp
         efforts = calculate_efforts(samples, pauses, zone_ftp=ride_ftp(athlete, started_at)[0],
-                                    hr_zones=heart_rate_zones(athlete))
+                                    hr_zones=heart_rate_zones(athlete, started_at))
 
     # The athlete row lock serializes concurrent uploads, so the same file sent
     # twice at once can't pass the duplicate check in both requests.
