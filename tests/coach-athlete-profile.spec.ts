@@ -351,6 +351,12 @@ test('coach messages stay in their conversation and an announcement requires tea
 
 test('an athlete reads older coach messages, retries a failed reply with the same key, and cannot post announcements', async ({page}) => {
  await install(page, EMPTY);
+ await page.route('http://localhost:8000/api/auth/session/', route => route.fulfill({json: {
+  user: {email: 'ann@example.com', username: 'ann', email_verified: true}, csrf_token: 'test',
+ }}));
+ await page.route('http://localhost:8000/api/dashboard/**', route => route.fulfill({json: {
+  ...dashboard, athlete: {...dashboard.athlete, id: 11, name: 'Ann', role: 'athlete'},
+ }}));
  const sends: {body: string; client_id: string}[] = [];
  const coachPost = (id: number, body: string) => ({id, sender: 'Coach Kim', body, created_at: '2026-12-10T18:00:00Z', mine: false});
  await page.route('http://localhost:8000/api/messages/**', async route => {
@@ -388,6 +394,7 @@ test('an athlete reads older coach messages, retries a failed reply with the sam
  await expect(thread.getByRole('listitem').last()).toContainText('You');
  await expect(thread.getByRole('listitem').last()).toContainText('Legs felt good.');
  expect(sends).toHaveLength(2);
+ expect(sends[0].client_id).toMatch(/^[a-f0-9-]{36}$/);
  expect(sends[1].client_id).toBe(sends[0].client_id);
  await expect(composer).toHaveValue('');
 
