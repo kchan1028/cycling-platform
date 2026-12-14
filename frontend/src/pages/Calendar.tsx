@@ -1,6 +1,6 @@
 import type {CalendarEvent, CanonicalStructure, Ride, Workout, WorkoutTemplate, WorkoutTemplateGroup} from '../types/types';
 import React, {useEffect, useState} from 'react';
-import {CalendarPlus, Download, Plus, Sliders, Trash2, XCircle} from 'lucide-react';
+import {BookOpen, CalendarPlus, Download, Plus, Sliders, Trash2, XCircle} from 'lucide-react';
 import TrainingCalendar from '../sections/TrainingCalendar';
 import TrainingPlanBuilder from '../components/TrainingPlanBuilder';
 import EventForm from '../components/EventForm';
@@ -8,14 +8,17 @@ import EventDetailModal from '../components/EventDetailModal';
 import RideDetailModal from '../components/RideDetailModal';
 import BikeComputerPanel from '../components/BikeComputerPanel';
 import PlanOverview from '../components/workout/PlanOverview';
+import WorkoutLibraryPicker from '../components/workout/WorkoutLibraryPicker';
 import StructuredWorkoutEditor, {defaultStructure} from '../components/workout/StructuredWorkoutEditor';
 import {downloadTrainingPlanFitZip, downloadWorkoutsFitZip} from '../api/deviceExport';
 import {EVENTS_ENABLED} from '../features';
 import {useDialog} from '../hooks/useDialog';
 import {dateKey, weekDays} from '../utils/calendarDates';
 import {apiFetch, API_BASE} from '../api';
+import {saveLibraryDraft, saveWorkoutToLibrary, type SavedWorkout} from '../api/workouts';
 import {createTrainingPlan, deleteTrainingPlan, getMyTrainingPlans} from '../api/trainingPlans';
 import {createEvent, deleteEvent, getEvents, joinEvent, leaveEvent, updateEvent, type NewEventInput} from '../api/events';
+import './workoutLibrary.css';
 
 export interface NewWorkoutDraft {
  name: string;
@@ -28,6 +31,12 @@ export interface NewWorkoutDraft {
 }
 
 const NON_RIDE_TYPES = ['Strength', 'Rest'];
+const WORKOUT_CATEGORIES = [
+ ['Endurance', 'Endurance (Z2)'], ['Sweet Spot', 'Sweet Spot'], ['VO2', 'VO2max / High Cadence'],
+ ['Threshold', 'Threshold'], ['Sprint', 'Sprint'], ['Anaerobic', 'Anaerobic'],
+ ['Durability', 'Durability'], ['Repeatability', 'Repeatability'], ['Tempo', 'Tempo'],
+ ['Strength', 'Strength Training'], ['Recovery', 'Recovery'], ['Rest', 'Rest Day'],
+];
 
 // What happened to the copy on Garmin Connect after an edit (see WorkoutViewSet.update).
 const GARMIN_NOTE: Record<string, string> = {
@@ -64,6 +73,12 @@ export default function CalendarPage({
  const [viewRide, setViewRide] = useState<Ride | null>(null);
  const [workoutTemplates, setWorkoutTemplates] = useState<WorkoutTemplate[]>([]);
  const [presetSearch, setPresetSearch] = useState('');
+ const [showLibrary, setShowLibrary] = useState(false);
+ const [libraryRevision, setLibraryRevision] = useState(0);
+ const [savingDraft, setSavingDraft] = useState<'library' | 'calendar' | null>(null);
+ const [draftFeedback, setDraftFeedback] = useState<{message: string; error?: boolean} | null>(null);
+ const [savingToLibraryId, setSavingToLibraryId] = useState<number | null>(null);
+ const [libraryFeedback, setLibraryFeedback] = useState<{id: number; message: string; error?: boolean} | null>(null);
  const presetTerms = presetSearch.toLowerCase().split(/\s+/).filter(Boolean);
  const matchingPresets = workoutTemplates.filter(preset => {
   const searchableText = `${preset.title} ${preset.workout_type}`.toLowerCase();
@@ -84,10 +99,19 @@ export default function CalendarPage({
  const [structureError, setStructureError] = useState('');
  const [structureVersion, setStructureVersion] = useState(0);
 
- useEffect(() => { if (!showAddModal) setPresetSearch(''); }, [showAddModal]);
+ useEffect(() => {
+  if (!showAddModal) {
+   setPresetSearch('');
+   setShowLibrary(false);
+   setDraftFeedback(null);
+  }
+ }, [showAddModal]);
  useEffect(() => { setEditingStructure(null); setStructureError(''); }, [exportModalWorkout?.id]);
  const addEventDialogRef = useDialog(showAddEventModal, () => setShowAddEventModal(false));
- const addWorkoutDialogRef = useDialog(showAddModal, () => setShowAddModal(false));
+ const closeWorkoutBuilder = () => {
+  if (!savingDraft) setShowAddModal(false);
+ };
+ const addWorkoutDialogRef = useDialog(showAddModal, closeWorkoutBuilder);
  const planDialogRef = useDialog(showPlanModal, () => setShowPlanModal(false));
  const createPlanDialogRef = useDialog(showCreatePlanModal, () => setShowCreatePlanModal(false));
  const exportDialogRef = useDialog(!!exportModalWorkout, () => setExportModalWorkout(null));
@@ -277,37 +301,84 @@ export default function CalendarPage({
   }
  };
 
- const handleCreateWorkout = (e) => {
-  e.preventDefault();
-  if (!newWorkout.name.trim()) return;
+ const handleCreateWorkout = async (event: React.FormEvent<HTMLFormElement>) => {
+  event.preventDefault();
+  if (savingDraft) return;
+  const {scheduled_date, ...draft} = newWorkout;
+  const name = draft.name.trim();
+  if (!name) {
+   setDraftFeedback({message: 'Enter a workout title.', error: true});
+   return;
+  }
 
-  apiFetch(API_BASE + '/workouts/', {
-   method: 'POST',
-   headers: { 'Content-Type': 'application/json' },
-   body: JSON.stringify({
-    ...newWorkout,
-    // Duration/intensity of a ride are derived from its steps on the server.
-    structure: isRideWorkout ? (newWorkout.structure || defaultStructure()) : null,
-    duration_minutes: newWorkout.workout_type === 'Rest' ? 0 : newWorkout.duration_minutes,
-    athlete: athleteId
-   })
-  })
-   .then(r => r.json())
-   .then(() => {
-    loadWorkouts();
-    loadDashboard();
-    setShowAddModal(false);
-    setNewWorkout({
-     name: '',
-     scheduled_date: dateKey(new Date()),
-     workout_type: 'Endurance',
-     duration_minutes: 60,
-     target_intensity: 0.68,
-     notes: '',
-     structure: defaultStructure(),
-    });
-   })
-   .catch(error => setDeviceSyncStatus('Unable to save workout: ' + error.message));
+  const payload = {
+   ...draft,
+   name,
+   structure: isRideWorkout ? draft.structure : null,
+   duration_minutes: draft.workout_type === 'Rest' ? 0 : draft.duration_minutes,
+  };
+  const forLibrary = (event.nativeEvent as SubmitEvent).submitter?.getAttribute('value') === 'library';
+  setSavingDraft(forLibrary ? 'library' : 'calendar');
+  setDraftFeedback(null);
+  try {
+   if (forLibrary) {
+    await saveLibraryDraft(payload);
+    setLibraryRevision(version => version + 1);
+    setDraftFeedback({message: 'Saved to your workout library.'});
+    return;
+   }
+
+   await apiFetch(API_BASE + '/workouts/', {
+    method: 'POST',
+    headers: {'Content-Type': 'application/json'},
+    body: JSON.stringify({...payload, scheduled_date}),
+   });
+   loadWorkouts();
+   loadDashboard();
+   setShowAddModal(false);
+   setNewWorkout({
+    name: '',
+    scheduled_date: dateKey(new Date()),
+    workout_type: 'Endurance',
+    duration_minutes: 60,
+    target_intensity: 0.68,
+    notes: '',
+    structure: defaultStructure(),
+   });
+  } catch (error) {
+   setDraftFeedback({message: 'Couldn’t save workout. ' + error.message, error: true});
+  } finally {
+   setSavingDraft(null);
+  }
+ };
+
+ const loadLibraryCopy = (saved: SavedWorkout) => {
+  setNewWorkout(previous => ({
+   scheduled_date: previous.scheduled_date,
+   name: saved.name,
+   workout_type: saved.workout_type,
+   duration_minutes: saved.duration_minutes,
+   target_intensity: saved.target_intensity,
+   notes: saved.notes,
+   structure: saved.structure,
+  }));
+  setDraftFeedback(null);
+  setShowLibrary(false);
+  document.getElementById('sched-title')?.focus();
+ };
+
+ const handleSaveToLibrary = async (workout: Workout) => {
+  if (savingToLibraryId !== null) return;
+  setLibraryFeedback(null);
+  setSavingToLibraryId(workout.id);
+  try {
+   await saveWorkoutToLibrary(workout.id);
+   setLibraryFeedback({id: workout.id, message: 'Saved to your workout library.'});
+  } catch (error) {
+   setLibraryFeedback({id: workout.id, message: 'Couldn’t save to your library. ' + error.message, error: true});
+  } finally {
+   setSavingToLibraryId(null);
+  }
  };
 
  const handleDownloadWeekFit = async () => {
@@ -372,6 +443,13 @@ export default function CalendarPage({
      </button>
      <button onClick={() => setShowPlanModal(true)} style={{background:'#171e2c', border:'1px solid #252e3e', color:'#f5f7fb', padding:'10px 14px', borderRadius:'10px', fontWeight:600, cursor:'pointer', display:'flex', alignItems:'center', gap:'6px'}}>
       <Sliders size={16}/> Apply Training Plan
+     </button>
+     <button type="button" className="outline" onClick={() => {
+      setNewWorkout(previous => ({...previous, scheduled_date: dateKey(calendarDate)}));
+      setShowAddModal(true);
+      setShowLibrary(true);
+     }}>
+      <BookOpen size={16}/> Workout library
      </button>
      {EVENTS_ENABLED && <button onClick={() => setShowAddEventModal(true)} style={{background:'#171e2c', border:'1px solid #252e3e', color:'#f5f7fb', padding:'10px 14px', borderRadius:'10px', fontWeight:600, cursor:'pointer', display:'flex', alignItems:'center', gap:'6px'}}>
       <CalendarPlus size={16}/> Add Event
@@ -440,10 +518,20 @@ export default function CalendarPage({
         <h3 id="add-workout-title" style={{margin:0, fontSize:'20px', color:'#f5f7fb'}}>Schedule Structured Workout</h3>
         <small style={{color:'#828d9d'}}>Build step-by-step interval structures exportable to bike computers.</small>
        </div>
-       <button type="button" aria-label="Close" onClick={() => setShowAddModal(false)} style={{background:'transparent', border:'none', color:'#828d9d', cursor:'pointer'}}>
+       <button type="button" aria-label="Close" onClick={closeWorkoutBuilder} disabled={savingDraft !== null} style={{background:'transparent', border:'none', color:'#828d9d', cursor:'pointer'}}>
         <XCircle size={22}/>
        </button>
       </div>
+
+      <section className="workout-library" aria-label="Personal workout library">
+       <button type="button" className="outline" aria-expanded={showLibrary} aria-controls="saved-workout-picker"
+        onClick={() => setShowLibrary(open => !open)}>
+        <BookOpen size={16}/> Load from my library
+       </button>
+       <div id="saved-workout-picker" hidden={!showLibrary}>
+        {showLibrary && <WorkoutLibraryPicker revision={libraryRevision} onSelect={loadLibraryCopy}/>}
+       </div>
+      </section>
 
       {/* Quick Load Bike Training Plan Template */}
       <div style={{marginBottom:'16px', background:'#171e2c', padding:'12px', borderRadius:'12px', border:'1px solid #252e3e'}}>
@@ -470,7 +558,7 @@ export default function CalendarPage({
            duration_minutes: tmpl.duration_minutes,
            target_intensity: tmpl.target_intensity,
            notes: tmpl.notes,
-           structure: tmpl.structure || prev.structure,
+           structure: tmpl.structure || prev.structure || defaultStructure(),
           }));
          }
         }}
@@ -495,6 +583,7 @@ export default function CalendarPage({
          type="text"
          placeholder="e.g. High Cadence Build & Sprints"
          value={newWorkout.name}
+         maxLength={160}
          onChange={e => setNewWorkout({ ...newWorkout, name: e.target.value })}
          required
          style={{width:'100%', background:'#171e2c', border:'1px solid #252e3e', color:'#f5f7fb', padding:'10px 12px', borderRadius:'10px'}}
@@ -524,27 +613,18 @@ export default function CalendarPage({
            setNewWorkout({ ...newWorkout, workout_type: value });
           }}
           style={{width:'100%', background:'#171e2c', border:'1px solid #252e3e', color:'#f5f7fb', padding:'10px 12px', borderRadius:'10px'}}>
-          <option value="Endurance">Endurance (Z2)</option>
-          <option value="Sweet Spot">Sweet Spot</option>
-          <option value="VO2">VO2max / High Cadence</option>
-          <option value="Threshold">Threshold</option>
-          <option value="Sprint">Sprint</option>
-          <option value="Anaerobic">Anaerobic</option>
-          <option value="Durability">Durability</option>
-          <option value="Repeatability">Repeatability</option>
-          <option value="Tempo">Tempo</option>
-          <option value="Strength">Strength Training</option>
-          <option value="Recovery">Recovery</option>
-          <option value="Rest">Rest Day</option>
+          {!WORKOUT_CATEGORIES.some(([value]) => value === newWorkout.workout_type) &&
+           <option value={newWorkout.workout_type}>{newWorkout.workout_type}</option>}
+          {WORKOUT_CATEGORIES.map(([value, label]) => <option key={value} value={value}>{label}</option>)}
          </select>
         </div>
        </div>
 
-       {isRideWorkout ? (
+       {isRideWorkout && newWorkout.structure ? (
         <div role="group" aria-labelledby="sched-steps-label">
          <div id="sched-steps-label" style={{fontSize:'12px', color:'#828d9d', display:'block', marginBottom:'6px'}}>Workout steps</div>
          <StructuredWorkoutEditor
-          value={newWorkout.structure || defaultStructure()}
+          value={newWorkout.structure}
           onChange={structure => setNewWorkout({...newWorkout, structure})}
          />
         </div>
@@ -556,7 +636,7 @@ export default function CalendarPage({
            id="sched-duration"
            type="number"
            min={0}
-           max={240}
+           max={isRideWorkout ? undefined : Math.max(240, newWorkout.duration_minutes)}
            value={newWorkout.duration_minutes}
            onChange={e => setNewWorkout({ ...newWorkout, duration_minutes: Number(e.target.value) })}
            style={{width:'100%', background:'#171e2c', border:'1px solid #252e3e', color:'#f5f7fb', padding:'10px 12px', borderRadius:'10px'}}
@@ -579,6 +659,13 @@ export default function CalendarPage({
         </div>
        )}
 
+       {isRideWorkout && !newWorkout.structure && (
+        <button type="button" className="outline" style={{alignSelf:'flex-start'}}
+         onClick={() => setNewWorkout(previous => ({...previous, structure: defaultStructure()}))}>
+         Add workout steps
+        </button>
+       )}
+
        <div>
         <label htmlFor="sched-notes" style={{fontSize:'12px', color:'#828d9d', display:'block', marginBottom:'4px'}}>{isStrengthWorkout ? 'Exercises (sets x reps, load)' : 'Coach notes (optional)'}</label>
         <textarea
@@ -591,12 +678,17 @@ export default function CalendarPage({
         />
        </div>
 
-       <div style={{display:'flex', gap:'10px', justifyContent:'flex-end', marginTop:'10px'}}>
-        <button type="button" onClick={() => setShowAddModal(false)} style={{background:'transparent', border:'1px solid #252e3e', color:'#828d9d', padding:'10px 16px', borderRadius:'10px', cursor:'pointer'}}>
+       {draftFeedback && <div role={draftFeedback.error ? 'alert' : 'status'}
+        style={{color: draftFeedback.error ? '#ff9090' : '#9cff78'}}>{draftFeedback.message}</div>}
+       <div style={{display:'flex', flexWrap:'wrap', gap:'10px', justifyContent:'flex-end', marginTop:'10px'}}>
+        <button type="button" onClick={closeWorkoutBuilder} disabled={savingDraft !== null} style={{background:'transparent', border:'1px solid #252e3e', color:'#828d9d', padding:'10px 16px', borderRadius:'10px', cursor:'pointer'}}>
          Cancel
         </button>
-        <button type="submit" style={{background:'#9cff78', color:'#0c1017', border:'none', padding:'10px 20px', borderRadius:'10px', fontWeight:700, cursor:'pointer'}}>
-         Save Structured Workout
+        <button type="submit" disabled={savingDraft !== null} style={{background:'#9cff78', color:'#0c1017', border:'none', padding:'10px 20px', borderRadius:'10px', fontWeight:700, cursor:'pointer'}}>
+         {savingDraft === 'calendar' ? 'Scheduling…' : 'Save Structured Workout'}
+        </button>
+        <button type="submit" value="library" formNoValidate className="outline" disabled={savingDraft !== null}>
+         {savingDraft === 'library' ? 'Saving…' : 'Save to library'}
         </button>
        </div>
       </form>
@@ -743,6 +835,15 @@ export default function CalendarPage({
        <BikeComputerPanel key={`${exportModalWorkout.id}-${structureVersion}`} workoutId={exportModalWorkout.id}
         onEdit={structure => setEditingStructure({workout: exportModalWorkout, structure: structure || defaultStructure()})}/>
       ))}
+
+      <div style={{marginBottom:'16px'}}>
+       <button type="button" className="outline" disabled={savingToLibraryId !== null || !!editingStructure}
+        onClick={() => handleSaveToLibrary(exportModalWorkout)}>
+        <BookOpen size={16}/> {savingToLibraryId === exportModalWorkout.id ? 'Saving…' : 'Save to library'}
+       </button>
+       {libraryFeedback?.id === exportModalWorkout.id && <p role={libraryFeedback.error ? 'alert' : 'status'}
+        style={{color: libraryFeedback.error ? '#ff9090' : '#9cff78'}}>{libraryFeedback.message}</p>}
+      </div>
 
       <div style={{display:'flex', justifyContent:'space-between', alignItems:'center', paddingTop:'12px', borderTop:'1px solid #252e3e'}}>
        <div style={{display:'flex', gap:'8px'}}>

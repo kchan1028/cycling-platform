@@ -368,6 +368,19 @@ class Workout(models.Model):
     # The cycling or strength activity linked to this session.
     completed_activity=models.ForeignKey(Activity,on_delete=models.SET_NULL,null=True,blank=True,related_name='planned_workouts')
 
+class SavedWorkout(models.Model):
+    athlete = models.ForeignKey(Athlete, on_delete=models.CASCADE, related_name='saved_workouts')
+    name = models.CharField(max_length=160)
+    workout_type = models.CharField(max_length=80)
+    duration_minutes = models.PositiveIntegerField(default=60)
+    target_intensity = models.FloatField(default=.65)
+    notes = models.TextField(blank=True)
+    structure = models.JSONField(null=True, blank=True)
+
+    class Meta:
+        ordering = ['name', 'id']
+
+
 class WorkoutTemplate(models.Model):
     # Tags a template as the one the daily recommendation engine should hand
     # out for that scenario (see training.services.training.recommendation),

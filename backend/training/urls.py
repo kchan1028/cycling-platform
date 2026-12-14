@@ -32,6 +32,7 @@ from training.views.training_week import (
     adjust_training_session, apply_suggestions, generate_training_week, season_plan_view, set_plan_ftp, propose_plan_ftp, training_week,
 )
 from training.views.workout_templates import (
+    SavedWorkoutList,
     WorkoutTemplateGroupViewSet,
     WorkoutTemplateViewSet,
     delete_my_template,
@@ -76,6 +77,7 @@ from training.views.events import (
 r=DefaultRouter(); r.register('athletes',AthleteViewSet); r.register('activities',ActivityViewSet); r.register('workouts',WorkoutViewSet)
 r.register('workout-templates',WorkoutTemplateViewSet); r.register('workout-template-groups',WorkoutTemplateGroupViewSet)
 urlpatterns=[
+    path('workout-library/', SavedWorkoutList.as_view(), name='workout-library'),
     path('challenges/', challenges),
     path('challenges/<int:challenge_id>/registration/', registration),
     path('challenges/<int:challenge_id>/leaderboard/', leaderboard),

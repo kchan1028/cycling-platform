@@ -16,7 +16,7 @@ from rest_framework.response import Response
 from rest_framework.viewsets import ModelViewSet, ReadOnlyModelViewSet
 
 from training.auth import current_athlete
-from training.models import Activity, Athlete, CoachAthlete, DailyState, RideFeedback, Workout
+from training.models import Activity, Athlete, CoachAthlete, DailyState, RideFeedback, SavedWorkout, Workout
 from training.serializers import (
     ActivitySerializer,
     AthleteSerializer,
@@ -26,8 +26,10 @@ from training.serializers import (
     RideWorkoutMatchInput,
     SessionFeelInput,
     WorkoutSerializer,
+    apply_structure_summary,
 )
 from training.serializers.events import EventSerializer
+from training.serializers.workout_templates import SavedWorkoutSerializer
 from training.services import garmin as garmin_service
 from training.services.best_efforts import (
     DURABILITY_DENIED,
@@ -416,6 +418,26 @@ class WorkoutViewSet(OwnedViewSet):
     def get_queryset(self):
         # A coach's draft plan stays invisible to the athlete until published.
         return super().get_queryset().filter(is_draft=False)
+
+    @action(detail=True, methods=['post'], url_path='save-to-library')
+    def save_to_library(self, request, pk=None):
+        workout = self.get_object()
+        normalized = normalize(
+            name=workout.name,
+            workout_type=workout.workout_type,
+            notes=workout.notes,
+            structure=workout.structure,
+        )
+        fields = apply_structure_summary({
+            'name': workout.name,
+            'workout_type': workout.workout_type,
+            'duration_minutes': workout.duration_minutes,
+            'target_intensity': workout.target_intensity,
+            'notes': workout.notes,
+            'structure': structure_of(normalized),
+        })
+        saved = SavedWorkout.objects.create(athlete=workout.athlete, **fields)
+        return Response(SavedWorkoutSerializer(saved).data, status=201)
 
     def perform_create(self, serializer):
         athlete = current_athlete(self.request)

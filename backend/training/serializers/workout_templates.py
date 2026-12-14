@@ -1,7 +1,20 @@
 """Serializers for the read-only workout template catalog and template groups."""
 from rest_framework import serializers
 
-from training.models import WorkoutTemplate, WorkoutTemplateGroup, WorkoutTemplateGroupItem
+from training.models import SavedWorkout, WorkoutTemplate, WorkoutTemplateGroup, WorkoutTemplateGroupItem
+from training.serializers import apply_structure_summary, clean_structure
+
+
+class SavedWorkoutSerializer(serializers.ModelSerializer):
+    class Meta:
+        model = SavedWorkout
+        fields = ['id', 'name', 'workout_type', 'duration_minutes', 'target_intensity', 'notes', 'structure']
+
+    def validate_structure(self, value):
+        return clean_structure(value)
+
+    def validate(self, attrs):
+        return apply_structure_summary(attrs)
 
 
 class WorkoutTemplateSerializer(serializers.ModelSerializer):
