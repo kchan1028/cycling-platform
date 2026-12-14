@@ -408,3 +408,40 @@ test('an athlete reads older coach messages, retries a failed reply with the sam
  await page.getByRole('button', {name: 'Back to inbox'}).click();
  await expect(page.getByRole('heading', {name: 'Coach Kim', level: 2})).toBeVisible();
 });
+
+test('declining the browser notification prompt explains how to allow alerts and saves no push subscription', async ({page}) => {
+ await install(page, EMPTY);
+ await page.addInitScript(() => {
+  const state = window as unknown as {registered: string[]};
+  state.registered = [];
+  Object.defineProperty(Notification, 'requestPermission', {configurable: true, value: async () => 'denied'});
+  navigator.serviceWorker.register = async (url: string | URL) => {
+   state.registered.push(String(url));
+   throw new Error('register should not run');
+  };
+ });
+ const pushCalls: string[] = [];
+ await page.route('http://localhost:8000/api/messages/**', async route => {
+  const path = new URL(route.request().url()).pathname;
+  if (path === '/api/messages/') return route.fulfill({json: {
+   threads: [{id: 81, name: 'Coach Kim', athlete_id: 3, viewer_is_coach: false}],
+   can_announce: false, message_daily_email: false,
+   push_public_key: 'BEl62iUYgUivxIkv69yViEuiBIa-Ib9-SkvMeAtA3LFgDzkrxZJjSgSnfckjBJuBkr3qBUYIHBQFLXYp5Nksh8U',
+  }});
+  if (path === '/api/messages/push/') {
+   pushCalls.push(route.request().method());
+   return route.fulfill({status: 204});
+  }
+  return route.fulfill({json: {items: [], before: null}});
+ });
+
+ await page.goto(baseURL + '/messages');
+ await page.locator('summary').getByText('Notifications', {exact: true}).click();
+ const toggle = page.getByRole('button', {name: 'Turn on browser notifications'});
+ await toggle.click();
+ await expect(page.getByRole('alert').filter({hasText: 'Allow notifications in your browser to turn on alerts.'})).toBeVisible();
+ await expect(toggle).toBeEnabled();
+ await expect(page.getByRole('status').filter({hasText: 'Browser notifications'})).toHaveCount(0);
+ expect(await page.evaluate(() => (window as unknown as {registered: string[]}).registered)).toEqual([]);
+ expect(pushCalls).toEqual([]);
+});
