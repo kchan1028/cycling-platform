@@ -16,9 +16,13 @@ const METRICS: {key: TimelineMetric; label: string; color: string}[] = [
 ];
 
 export type TimelineRange = {start: number; end: number};
+// An earlier ride's timeline laid over this one, aligned by elapsed time.
+export type TimelineComparison = {label: string; data: RideTimelineData};
+const COMPARE_COLOR = '#f5f7fb';
 
 function drawTrace(canvas: HTMLCanvasElement, series: (TimelineBucket | null)[], bucketSeconds: number,
- range: TimelineRange, color: string, minimum: number, maximum: number) {
+ range: TimelineRange, color: string, minimum: number, maximum: number,
+ compare?: {series: (TimelineBucket | null)[]; bucketSeconds: number}) {
  const width = canvas.clientWidth;
  const height = canvas.clientHeight;
  const ratio = Math.min(2, window.devicePixelRatio || 1);
@@ -76,9 +80,35 @@ function drawTrace(canvas: HTMLCanvasElement, series: (TimelineBucket | null)[],
   last = true;
  }
  context.stroke();
+ if (compare) drawAverageLine(context, compare.series, compare.bucketSeconds, range, x, y);
 }
 
-function TimelineTrack({metric, series, bucketSeconds, range, cursor, onMove, format}: {
+// The earlier ride's average as a dashed line, so it reads apart from this ride without relying on colour.
+function drawAverageLine(context: CanvasRenderingContext2D, series: (TimelineBucket | null)[], bucketSeconds: number,
+ range: TimelineRange, x: (second: number) => number, y: (value: number) => number) {
+ const startIndex = Math.max(0, Math.floor(range.start / bucketSeconds) - 1);
+ const endIndex = Math.min(series.length, Math.ceil(range.end / bucketSeconds) + 1);
+ context.strokeStyle = COMPARE_COLOR;
+ context.lineWidth = 1.4;
+ context.setLineDash([5, 4]);
+ context.beginPath();
+ let last = false;
+ for (let index = startIndex; index < endIndex; index++) {
+  const bucket = series[index];
+  if (!bucket) {
+   last = false;
+   continue;
+  }
+  const column = x((index + 0.5) * bucketSeconds);
+  if (last) context.lineTo(column, y(bucket.average));
+  else context.moveTo(column, y(bucket.average));
+  last = true;
+ }
+ context.stroke();
+ context.setLineDash([]);
+}
+
+function TimelineTrack({metric, series, bucketSeconds, range, cursor, onMove, format, compare}: {
  metric: typeof METRICS[number];
  series: (TimelineBucket | null)[];
  bucketSeconds: number;
@@ -86,28 +116,32 @@ function TimelineTrack({metric, series, bucketSeconds, range, cursor, onMove, fo
  cursor: number;
  onMove: (second: number) => void;
  format: (value: number) => string;
+ compare?: {label: string; series: (TimelineBucket | null)[]; bucketSeconds: number};
 }) {
  const canvas = useRef<HTMLCanvasElement>(null);
  const {minimum, maximum} = useMemo(() => {
   const values = series.filter((point): point is TimelineBucket => point !== null);
-  const low = Math.min(...values.map(point => point.low));
-  const high = Math.max(...values.map(point => point.high));
+  // The earlier ride's averages share the scale, so its line never runs off the plot.
+  const averages = (compare?.series ?? []).flatMap(point => point ? [point.average] : []);
+  const low = Math.min(...values.map(point => point.low), ...averages);
+  const high = Math.max(...values.map(point => point.high), ...averages);
   const minimum = metric.key === 'power' || metric.key === 'speed' || metric.key === 'cadence' ? 0 : Math.floor(low);
   return {minimum, maximum: Math.max(minimum + 1, Math.ceil(high))};
- }, [metric.key, series]);
+ }, [metric.key, series, compare]);
 
  useEffect(() => {
   const target = canvas.current;
   if (!target) return;
-  const draw = () => drawTrace(target, series, bucketSeconds, range, metric.color, minimum, maximum);
+  const draw = () => drawTrace(target, series, bucketSeconds, range, metric.color, minimum, maximum, compare);
   const observer = new ResizeObserver(draw);
   observer.observe(target);
   draw();
   return () => observer.disconnect();
- }, [series, bucketSeconds, range, metric.color, minimum, maximum]);
+ }, [series, bucketSeconds, range, metric.color, minimum, maximum, compare]);
 
  const index = Math.min(series.length - 1, Math.floor(cursor / bucketSeconds));
  const point = series[index];
+ const comparePoint = compare?.series[Math.floor(cursor / compare.bucketSeconds)] ?? null;
  const cursorPosition = (cursor - range.start) / Math.max(1, range.end - range.start) * 100;
  function move(event: React.PointerEvent<HTMLDivElement>) {
   const box = event.currentTarget.getBoundingClientRect();
@@ -120,6 +154,7 @@ function TimelineTrack({metric, series, bucketSeconds, range, cursor, onMove, fo
    <strong>{metric.label}</strong>
    <span>{format(minimum)} – {format(maximum)}</span>
    <span className="ride-chart-value">{point ? format(point.average) : '—'}</span>
+   {compare && <span className="ride-chart-compare-value">{compare.label}: {comparePoint ? format(comparePoint.average) : '—'}</span>}
   </div>
   <div className="ride-chart-plot" onPointerMove={event => { if (event.pointerType === 'mouse') move(event); }} onPointerDown={move}>
    <canvas ref={canvas} aria-hidden="true"/>
@@ -128,15 +163,22 @@ function TimelineTrack({metric, series, bucketSeconds, range, cursor, onMove, fo
  </div>;
 }
 
-export default function RideTimeline({data, range, setRange}: {
+export default function RideTimeline({data, range, setRange, compare}: {
  data: RideTimelineData;
  range: TimelineRange;
  setRange: (range: TimelineRange) => void;
+ compare?: TimelineComparison | null;
 }) {
  const [cursor, setCursor] = useState(0);
  const [hidden, setHidden] = useState<TimelineMetric[]>([]);
  const unit = useDistanceUnit();
  const available = METRICS.filter(metric => data.series[metric.key]?.some(Boolean));
+ // One stable object per metric, so the canvases redraw only when the comparison changes.
+ const compared = useMemo(() => Object.fromEntries(METRICS.flatMap(metric => {
+  const series = compare?.data.series[metric.key];
+  return compare && series?.some(Boolean)
+   ? [[metric.key, {label: compare.label, series, bucketSeconds: compare.data.bucket_seconds}]] : [];
+ })) as Partial<Record<TimelineMetric, {label: string; series: (TimelineBucket | null)[]; bucketSeconds: number}>>, [compare]);
  const visible = available.filter(metric => !hidden.includes(metric.key));
  const current = Math.max(range.start, Math.min(range.end, cursor));
  const length = range.end - range.start;
@@ -171,7 +213,8 @@ export default function RideTimeline({data, range, setRange}: {
   </div>
   {visible.map(metric => <TimelineTrack key={metric.key} metric={metric} series={data.series[metric.key]!}
    bucketSeconds={data.bucket_seconds} range={range} cursor={current} onMove={setCursor}
-   format={value => metricValue(metric.key, value)}/>)}
+   format={value => metricValue(metric.key, value)}
+   compare={compared[metric.key]}/>)}
   {visible.length ? <div className="ride-chart-axis" aria-hidden="true">
    {Array.from({length: tickCount}, (_, index) => (
     <span key={index}>{elapsedTime(range.start + length * index / (tickCount - 1))}</span>

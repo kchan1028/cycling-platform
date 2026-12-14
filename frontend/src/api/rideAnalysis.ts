@@ -106,3 +106,10 @@ export function replyToCoach(rideId: string, coachId: number, body: string): Pro
 export function deleteReply(rideId: string, replyId: number): Promise<void> {
  return apiFetch(`${API_BASE}/activities/${rideId}/replies/${replyId}/`, {method: 'DELETE'}).then(() => undefined);
 }
+
+// An earlier Strava ride whose timeline can be laid over this one.
+export interface PastRide {id: number; name: string; date: string; duration_seconds: number; is_indoor: boolean | null}
+
+export function getPastRides(rideId: string, signal: AbortSignal): Promise<PastRide[]> {
+ return apiFetch(`${API_BASE}/activities/${rideId}/past-rides/`, {signal}).then(response => response.json());
+}

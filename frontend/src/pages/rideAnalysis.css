@@ -56,6 +56,12 @@
 .ride-chart-track-head strong { color: var(--trace-color); }
 .ride-chart-track-head span { color: #abb8ca; }
 .ride-chart-track-head .ride-chart-value { margin-left: auto; color: #f5f7fb; font-weight: 700; font-variant-numeric: tabular-nums; }
+.ride-chart-track-head { flex-wrap: wrap; }
+.ride-chart-track-head .ride-chart-compare-value { flex-basis: 100%; text-align: right; font-variant-numeric: tabular-nums; }
+.ride-chart-compare { display: flex; flex-wrap: wrap; gap: 4px 12px; align-items: end; margin-bottom: 10px; font-size: 13px; }
+.ride-chart-compare label { display: grid; gap: 4px; min-width: 0; max-width: 100%; }
+.ride-chart-compare select { max-width: 100%; }
+.ride-chart-compare p { margin: 0; color: #abb8ca; }
 .ride-chart-plot {
  position: relative;
  overflow: hidden;
