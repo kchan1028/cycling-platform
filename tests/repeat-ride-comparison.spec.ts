@@ -338,16 +338,17 @@ test('saving how the ride felt updates this ride’s effort in the comparison @s
  const thisRide = table.getByRole('row').filter({has: page.getByRole('rowheader', {name: /This ride/})});
  await expect(thisRide.getByRole('cell').nth(2)).toHaveText('—');
 
- await page.getByLabel('Effort (RPE)').selectOption('8');
- await page.getByRole('button', {name: 'Save', exact: true}).click();
+ const feel = page.getByRole('region', {name: 'How did it feel?'});
+ await feel.getByRole('radio', {name: '8, very hard'}).check();
+ await feel.getByRole('button', {name: 'Save', exact: true}).click();
  await expect(page.getByText('Saved.', {exact: true})).toBeVisible();
  await expect(thisRide.getByRole('cell').nth(2)).toHaveText('8/10');
  await expect(table.getByRole('row').filter({has: page.getByRole('link', {name: 'Monday tempo'})}).getByRole('cell').nth(2)).toHaveText('6/10');
  expect(api.feelCalls).toEqual([{body: {rpe: 8, comment: ''}, csrf: 'test'}]);
 
  api.saveFeel({rpe: null, rider_comment: ''});
- await page.getByLabel('Effort (RPE)').selectOption('');
- await page.getByRole('button', {name: 'Save', exact: true}).click();
+ await feel.getByRole('button', {name: 'Clear rating'}).click();
+ await feel.getByRole('button', {name: 'Save', exact: true}).click();
  await expect(thisRide.getByRole('cell').nth(2)).toHaveText('—');
  expect(api.feelCalls[1].body).toEqual({rpe: null, comment: ''});
 });
