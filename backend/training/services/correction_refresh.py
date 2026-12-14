@@ -1,0 +1,50 @@
+"""Save analytics produced from the same recording and correction revision."""
+from bisect import bisect_left, bisect_right
+
+from django.db import transaction
+
+from training.models import Activity, Athlete
+
+from .best_efforts import MAX_SAMPLE_GAP, pause_check
+from .recorded_intervals import summarize_samples
+from .ride_zones import heart_rate_record_current
+from .sensor_corrections import canonical_recording, correction_revision, recording_key
+
+
+@transaction.atomic
+def save_corrected_analysis(ride, analysis, zone_records):
+    key, revision, samples, pauses, efforts = analysis
+    athlete = Athlete.objects.select_for_update().filter(pk=ride.athlete_id).first()
+    locked = Activity.objects.select_for_update().filter(pk=ride.pk).first()
+    if (athlete is None or locked is None or athlete.health_data_consent_at != ride.athlete.health_data_consent_at
+            or key.startswith('strava:') and key != recording_key(locked)
+            or correction_revision(locked, key) != revision):
+        return False
+    state = locked.sensor_corrections[key]
+    if canonical_recording(locked, key):
+        sensors = sorted({entry['sensor'] for entry in state['exclusions']})
+        if sensors:
+            efforts['corrected_sensors'] = sensors
+        zones = {name: record for name, record in zone_records.items() if record}
+        if 'heart_rate_zones' in zones and not heart_rate_record_current(athlete, ride.started_at, zones['heart_rate_zones']):
+            zones.pop('heart_rate_zones')
+        locked.best_efforts = {**efforts, **zones,
+                               'zones_refreshed': True, 'after_kj_unavailable': 'after_kj' not in efforts}
+    intervals = locked.recorded_intervals.filter(sensor_revision__lt=revision)
+    if key.startswith('strava:'):
+        intervals = intervals.filter(source='strava')
+    else:
+        intervals = intervals.filter(source='fit', fit_sha256=key.removeprefix('fit:'))
+    changes = []
+    seconds = [second for second, _ in samples]
+    paused = pause_check(pauses)
+    for interval in intervals:
+        first = bisect_left(seconds, interval.start_seconds - MAX_SAMPLE_GAP)
+        last = bisect_right(seconds, interval.end_seconds + MAX_SAMPLE_GAP)
+        interval.metrics = summarize_samples(samples[first:last], paused, interval.start_seconds, interval.end_seconds)
+        interval.sensor_revision = revision
+        changes.append(interval)
+    intervals.bulk_update(changes, ['metrics', 'sensor_revision'])
+    state['analysed_revision'] = revision
+    locked.save(update_fields=['sensor_corrections', 'best_efforts'])
+    return True

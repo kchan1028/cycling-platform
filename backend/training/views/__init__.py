@@ -31,6 +31,7 @@ from training.serializers import (
 from training.serializers.events import EventSerializer
 from training.serializers.workout_templates import SavedWorkoutSerializer
 from training.services import garmin as garmin_service
+from training.services.correction_refresh import save_corrected_analysis
 from training.services.best_efforts import (
     DURABILITY_DENIED,
     DENIED, NO_DURABILITY, UNAVAILABLE, has_efforts, lacks_durability, merge_efforts, strava_efforts,
@@ -115,9 +116,13 @@ def timeline_response(ride, data=None, workout_start=0):
     low = w_prime_record(timeline.get('w_prime_balance'))
     # Kept only from the ride's own data: its Strava streams, or the very file it was imported from.
     # Another uploaded file may be the wrong recording.
-    if data is None or (ride.source_file_sha256 and hashlib.sha256(data).hexdigest() == ride.source_file_sha256):
-        save_timeline_records(ride, {'power_zones': record, 'heart_rate_zones': heart_record, 'w_prime_low': low},
-                              consent_at)
+    zone_records = {'power_zones': record, 'heart_rate_zones': heart_record, 'w_prime_low': low}
+    correction_analysis = timeline.pop('_correction_analysis', None)
+    if correction_analysis:
+        if not save_corrected_analysis(ride, correction_analysis, zone_records):
+            return Response({'detail': 'The recording or sensor exclusions changed. Reload the timeline.'}, status=409)
+    elif data is None or (ride.source_file_sha256 and hashlib.sha256(data).hexdigest() == ride.source_file_sha256):
+        save_timeline_records(ride, zone_records, consent_at)
     # The rider's usual share of time in each power zone, from their rides in the 90 days before this one.
     power['past'] = past_zone_shares(ride, record)
     if heart_rate:

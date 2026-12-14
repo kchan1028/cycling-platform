@@ -68,7 +68,8 @@ def recorded_effort(cached, legacy, metric, duration):
     candidate = recorded.get(str(duration)) if isinstance(recorded, dict) else None
     if not isinstance(candidate, dict) or not _number(candidate.get('value')):
         candidate = None
-    if metric == 'power' and isinstance(legacy, dict):
+    corrected = isinstance(cached, dict) and metric in cached.get('corrected_sensors', [])
+    if metric == 'power' and isinstance(legacy, dict) and not corrected:
         seconds = int(duration)
         label = f'{seconds // 60}min' if seconds % 60 == 0 else f'{seconds}s'
         watts = legacy.get(label)

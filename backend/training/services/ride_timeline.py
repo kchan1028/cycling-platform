@@ -2,27 +2,30 @@
 from math import ceil
 
 from .aerobic_decoupling import aerobic_decoupling
-from .best_efforts import MAX_SAMPLE_GAP, best_windows, pause_check, pause_intervals
+from .best_efforts import MAX_SAMPLE_GAP, best_windows, calculate_efforts, pause_check, pause_intervals
 from .fit_import import MAX_LAP_STARTS, FitImportError
 from .interval_analysis import (
     IntervalAnalysisError, _Comparison, _sample_number, _timed_steps, read_fit_samples,
     read_strava_samples,
 )
 
+from .recorded_intervals import summarize_samples
 from .ride_distance import distance_trace
 from .ride_highlights import ride_highlights
 from .ride_route import RideRoute, route_position
 from .ride_zones import time_in_zones
 from .season_analysis import modeled_balance
+from .sensor_corrections import MAX_ELAPSED, canonical_recording, correction_recording_token, correction_revision, recording_key
 
 METRICS = ('power', 'heart_rate', 'cadence', 'speed', 'elevation')
 MAX_BUCKETS = 600
 MAX_SAMPLES = 200_000
-MAX_ELAPSED = 7 * 24 * 3600
 EFFORT_METRICS = ('power', 'cadence', 'speed')
 
 
 def build_timeline(ride, workout, data=None, workout_start=0):
+    key = recording_key(ride, data)
+    revision = correction_revision(ride, key)
     comparison = None
     interval_note = None
     if workout:
@@ -110,7 +113,7 @@ def build_timeline(ride, workout, data=None, workout_start=0):
             ]
 
     route_segments = route.result()
-    if not series and not route_segments:
+    if not series and not route_segments and not (revision and samples):
         raise IntervalAnalysisError('This recording has no GPS or sensor samples to display.')
 
     pauses = pause_intervals(timer_events)
@@ -123,6 +126,19 @@ def build_timeline(ride, workout, data=None, workout_start=0):
             ride, complete_samples, pauses, elapsed, require_samples=False, visible_metrics=series,
         )
     efforts = best_efforts(complete_samples, pauses)
+    corrections = ride.sensor_corrections.get(key, {}).get('exclusions', [])
+    corrected_sensors = {entry['sensor'] for entry in corrections}
+    snapshot = None
+    corrected_averages = None
+    if revision:
+        corrected = calculate_efforts([
+            (second, values[0], values[2], distance, values[1])
+            for second, distance, values in distance_samples
+        ], pauses) if canonical_recording(ride, key) else {}
+        sensor_samples = [(second, values[:3]) for second, values in complete_samples]
+        snapshot = key, revision, sensor_samples, pauses, corrected
+        if corrections:
+            corrected_averages = summarize_samples(sensor_samples, pause_check(pauses), 0, elapsed)
     balance, balance_reason = None, None
     if not series.get('power'):
         balance_reason = 'no_power'
@@ -148,7 +164,10 @@ def build_timeline(ride, workout, data=None, workout_start=0):
         'lap_ranges': lap_ranges,
         'workout_name': workout.name if workout else None,
         'best_efforts': efforts,
-        'highlights': ride_highlights(ride, efforts),
+        'highlights': ride_highlights(ride, efforts, live_only=corrected_sensors),
+        'sensor_correction': {'recording_key': key, 'revision': revision, 'exclusions': corrections,
+                              'recording_token': correction_recording_token(ride, key, elapsed), 'averages': corrected_averages},
+        '_correction_analysis': snapshot,
         'time_in_zones': time_in_zones(ride.athlete, complete_samples, pauses, started_at=ride.started_at,
                                       power_index=METRICS.index('power'), heart_rate_index=METRICS.index('heart_rate')),
         'w_prime_balance': balance,

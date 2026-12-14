@@ -2,13 +2,14 @@ import React, {useCallback, useEffect, useRef, useState} from 'react';
 import {ArrowLeft, ExternalLink} from 'lucide-react';
 import {Link, useLocation, useParams} from 'react-router-dom';
 import type {Ride} from '../types/types';
-import {getRide, getRideTimeline, type RideTimelineData} from '../api/rideAnalysis';
+import {getRide, getRideTimeline, type RideTimelineData, type SensorCorrectionStatus} from '../api/rideAnalysis';
 import {formatDistance, useDistanceUnit} from '../utils/distance';
 import {elapsedTime, powerSourceLabel} from '../utils/rideFormat';
 import {POWER_CURVE_PATH} from '../utils/comparisonPeriods';
 import RideRouteMap from '../components/RideRouteMap';
 import {type TimelineRange} from '../components/RideTimeline';
 import RideTimelineCompare from '../components/RideTimelineCompare';
+import RideSensorCorrections from '../components/RideSensorCorrections';
 import RecordedRideIntervals from '../components/RecordedRideIntervals';
 import {RideIntervalResults} from '../components/RideIntervalAnalysis';
 import WorkoutAlignment from '../components/WorkoutAlignment';
@@ -54,6 +55,8 @@ function RideAnalysisPage({rideId, athleteId, back}: {rideId: string; athleteId?
  const [timelineError, setTimelineError] = useState('');
  const [alignmentError, setAlignmentError] = useState('');
  const [pending, setPending] = useState(false);
+ const [refreshRevision, setRefreshRevision] = useState(0);
+ const [outdatedRecording, setOutdatedRecording] = useState(false);
  const [range, setRange] = useState<TimelineRange>({start: 0, end: 0});
  const timelineRequest = useRef<AbortController>();
  const timelineHeading = useRef<HTMLHeadingElement>(null);
@@ -68,7 +71,7 @@ function RideAnalysisPage({rideId, athleteId, back}: {rideId: string; athleteId?
   return () => controller.abort();
  }, [rideId, athleteId, attempt]);
 
- const loadTimeline = useCallback(async (source: 'strava' | File, workoutStart?: number) => {
+ const loadTimeline = useCallback(async (source: 'strava' | File, workoutStart?: number, refreshing = false) => {
   if (timelineRequest.current) return;
   const controller = new AbortController();
   timelineRequest.current = controller;
@@ -79,11 +82,13 @@ function RideAnalysisPage({rideId, athleteId, back}: {rideId: string; athleteId?
    const data = await getRideTimeline(rideId, source, controller.signal, athleteId, workoutStart);
    if (controller.signal.aborted) return;
    setRecording({data, input: source});
+   setOutdatedRecording(false);
+   if (data.sensor_correction?.revision) setRefreshRevision(previous => previous + 1);
    setRange(previous => workoutStart !== undefined && previous.end <= data.elapsed_seconds
     ? previous : {start: 0, end: data.elapsed_seconds});
   } catch (error) {
    if (!controller.signal.aborted) {
-    if (workoutStart === undefined) setTimelineError(error.message);
+    if (workoutStart === undefined || refreshing) setTimelineError(error.message);
     else setAlignmentError(error.message);
    }
   } finally {
@@ -91,6 +96,14 @@ function RideAnalysisPage({rideId, athleteId, back}: {rideId: string; athleteId?
    if (!controller.signal.aborted) setPending(false);
   }
  }, [rideId, athleteId]);
+
+ async function refreshCorrections(states: SensorCorrectionStatus[]) {
+  setRefreshRevision(previous => previous + 1);
+  if (recording && states.some(state => state.recording_key === recording.data.sensor_correction?.recording_key && state.needs_refresh)) {
+   setOutdatedRecording(true);
+   await loadTimeline(recording.input, recording.data.workout_start_seconds, true);
+  }
+ }
 
  function focusTimeline(start: number, duration: number) {
   if (!recording) return;
@@ -101,18 +114,20 @@ function RideAnalysisPage({rideId, athleteId, back}: {rideId: string; athleteId?
  }
 
  function renderTimeline(selection?: TimelineRange, onSelectRange?: (selected: TimelineRange) => void) {
-  if (!recording) return null;
-  if (!Object.keys(recording.data.series).length) return <p>No sensor samples were recorded for the timeline.</p>;
+  if (!recording || outdatedRecording) return null;
+  if (!Object.keys(recording.data.series).length) return <p>{recording.data.sensor_correction?.exclusions.length
+   ? 'No sensor samples remain after exclusions.' : 'No sensor samples were recorded for the timeline.'}</p>;
   return <RideTimelineCompare key={`${recording.input === 'strava' ? 'strava' : 'fit'}:${ride?.repeat_sessions?.route?.name ?? ''}`} rideId={rideId}
    data={recording.data} range={range} setRange={setRange} coachView={coachView} routeName={ride?.repeat_sessions?.route?.name}
    selection={selection} onSelectRange={onSelectRange}/>;
  }
 
- const balanceReason = recording?.data.w_prime_balance_reason ??
+ const analysis = outdatedRecording ? undefined : recording;
+ const balanceReason = analysis?.data.w_prime_balance_reason ??
   (recording && !recording.data.series.power?.some(Boolean) ? 'no_power' : null);
- const decoupling = recording?.data.aerobic_decoupling;
- const highlights = recording?.data.highlights ?? ride?.highlights ?? [];
- const zones = recording?.data.time_in_zones;
+ const decoupling = analysis?.data.aerobic_decoupling;
+ const highlights = outdatedRecording ? [] : analysis?.data.highlights ?? ride?.highlights ?? [];
+ const zones = analysis?.data.time_in_zones;
  const fromStrava = ride?.source === 'strava' || !!ride?.strava_id;
  useEffect(() => {
   if (fromStrava) void loadTimeline('strava');
@@ -168,6 +183,7 @@ function RideAnalysisPage({rideId, athleteId, back}: {rideId: string; athleteId?
       <dt>{label}</dt><dd>{value}{note && <small>{note}</small>}</dd>
      </div>)}
     </dl>
+    {!!recording?.data.sensor_correction?.revision && <p className="ride-import-context">Ride summary shows the imported values.</p>}
     {recorder && <p className="ride-import-context">Recorded with <strong>{recorder}</strong></p>}
     {(imported?.manual || imported?.edited) && <p className="ride-import-context">
      {imported.manual && imported.edited ? 'Manually entered and edited in Wahoo' :
@@ -186,6 +202,8 @@ function RideAnalysisPage({rideId, athleteId, back}: {rideId: string; athleteId?
    <section className="ride-analysis-panel" aria-labelledby="ride-timeline-title">
     <h2 id="ride-timeline-title" ref={timelineHeading} tabIndex={-1}>Ride timeline</h2>
     {pending && <p role="status">Loading ride samples…</p>}
+    {outdatedRecording && <button type="button" className="outline" disabled={pending}
+     onClick={() => recording && void loadTimeline(recording.input, recording.data.workout_start_seconds, true)}>Refresh analysis</button>}
     {timelineError && <p className="ride-analysis-error" role="alert">{timelineError}</p>}
     {!recording && !pending && fromStrava && <button type="button" className="outline" onClick={() => void loadTimeline('strava')}>Load Strava timeline</button>}
     {coachView ? !fromStrava && <p>Only rides imported from Strava have a timeline you can open. The athlete can load a FIT file on their own ride page.</p> :
@@ -199,7 +217,9 @@ function RideAnalysisPage({rideId, athleteId, back}: {rideId: string; athleteId?
      </form>
     </details>}
     {coachView ? renderTimeline() : <RecordedRideIntervals rideId={rideId} recording={recording}
-     range={range} renderTimeline={renderTimeline} onFocus={focusTimeline}/>}
+     range={range} renderTimeline={renderTimeline} onFocus={focusTimeline} refreshRevision={refreshRevision}/>}
+    {!coachView && <RideSensorCorrections rideId={rideId} data={recording?.data} range={range}
+     pending={pending} outdated={outdatedRecording} onChanged={refreshCorrections}/>}
    </section>
 
    {zones && <RideTimeInZones power={zones.power} heartRate={zones.heart_rate} coachView={coachView}/>}
@@ -213,32 +233,32 @@ function RideAnalysisPage({rideId, athleteId, back}: {rideId: string; athleteId?
     </button>
    </section>}
 
-   {recording?.data.w_prime_balance && <section className="ride-analysis-panel" aria-label="Estimated W′ balance">
-    <ChartHeading kind="Estimated W′ balance" finding={wPrimeFinding(recording.data.w_prime_balance)}/>
-    <p>Lowest balance {recording.data.w_prime_balance.minimum_kj} kJ · Starting capacity {recording.data.w_prime_balance.capacity_kj} kJ</p>
-    {wPrimePastFinding(recording.data.w_prime_balance) && <p>{wPrimePastFinding(recording.data.w_prime_balance)}</p>}
-    <AnalysisLineChart lines={[{color: '#8ecbff', values: recording.data.w_prime_balance.buckets}]}
-     length={recording.data.w_prime_balance.buckets.length} startLabel="Start"
-     endLabel={elapsedTime(recording.data.elapsed_seconds)} unit="kJ"/>
+   {analysis?.data.w_prime_balance && <section className="ride-analysis-panel" aria-label="Estimated W′ balance">
+    <ChartHeading kind="Estimated W′ balance" finding={wPrimeFinding(analysis.data.w_prime_balance)}/>
+    <p>Lowest balance {analysis.data.w_prime_balance.minimum_kj} kJ · Starting capacity {analysis.data.w_prime_balance.capacity_kj} kJ</p>
+    {wPrimePastFinding(analysis.data.w_prime_balance) && <p>{wPrimePastFinding(analysis.data.w_prime_balance)}</p>}
+    <AnalysisLineChart lines={[{color: '#8ecbff', values: analysis.data.w_prime_balance.buckets}]}
+     length={analysis.data.w_prime_balance.buckets.length} startLabel="Start"
+     endLabel={elapsedTime(analysis.data.elapsed_seconds)} unit="kJ"/>
     <p>Uses {coachView ? 'the athlete’s' : 'your'} fitted critical power before this ride. Gaps in the power recording leave gaps in the estimate.</p>
    </section>}
 
-   {!recording?.data.w_prime_balance && balanceReason === 'no_cp_fit' &&
+   {!outdatedRecording && !recording?.data.w_prime_balance && balanceReason === 'no_cp_fit' &&
     <p className="ride-analysis-note">
      W′ balance needs a critical power estimate fitted from hard efforts in the 90 days before this ride.{' '}
      <Link to={athleteId ? `/coaching/${athleteId}/analysis` : '/performance/analysis'}>Training analysis</Link>
     </p>}
-   {!recording?.data.w_prime_balance && balanceReason === 'no_power' &&
+   {!outdatedRecording && !recording?.data.w_prime_balance && balanceReason === 'no_power' &&
     <p className="ride-analysis-note">No W′ balance for this ride: it needs power from a power meter or smart trainer.</p>}
-   {!recording?.data.w_prime_balance && balanceReason === 'never_above_cp' &&
+   {!outdatedRecording && !recording?.data.w_prime_balance && balanceReason === 'never_above_cp' &&
     <p className="ride-analysis-note">Recorded power did not go above critical power, so no W′ was used.</p>}
 
-   {recording && <section className="ride-analysis-panel" aria-labelledby="ride-best-efforts">
+   {analysis && <section className="ride-analysis-panel" aria-labelledby="ride-best-efforts">
     <h2 id="ride-best-efforts">Best efforts</h2>
-    <RideBestEfforts efforts={recording.data.best_efforts ?? {}} onFocus={focusTimeline}/>
+    <RideBestEfforts efforts={analysis.data.best_efforts ?? {}} onFocus={focusTimeline}/>
    </section>}
 
-   {recording && <section className="ride-analysis-panel" aria-labelledby="ride-timeline-intervals">
+   {analysis && recording && <section className="ride-analysis-panel" aria-labelledby="ride-timeline-intervals">
     <h2 id="ride-timeline-intervals">Planned vs. actual intervals</h2>
     {recording.data.workout_name && <p>{recording.data.workout_name}</p>}
     {recording.data.intervals.length > 0 ? (

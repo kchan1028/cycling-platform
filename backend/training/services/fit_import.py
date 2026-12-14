@@ -229,7 +229,7 @@ def import_activity(athlete, data, filename, force=False):
                 changes['import_context'] = merged_context
             if same_file.best_efforts is None and efforts is not None:
                 changes['best_efforts'] = efforts
-            elif isinstance(same_file.best_efforts, dict) and efforts:
+            elif isinstance(same_file.best_efforts, dict) and efforts and not same_file.best_efforts.get('corrected_sensors'):
                 # The same verified file again: add (or refresh) its zone seconds, keeping the saved efforts.
                 zones = {key: efforts[key] for key in ('power_zones', 'heart_rate_zones')
                          if efforts.get(key) and same_file.best_efforts.get(key) != efforts[key]}

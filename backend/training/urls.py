@@ -2,7 +2,7 @@ from django.urls import include, path
 from rest_framework.routers import DefaultRouter
 
 from training.auth import session
-from training.views import account, athlete_profile, check_ins, guides, recorded_intervals
+from training.views import account, athlete_profile, check_ins, guides, recorded_intervals, sensor_corrections
 from training.views import (
     ActivityViewSet,
     AthleteViewSet,
@@ -80,6 +80,8 @@ r=DefaultRouter(); r.register('athletes',AthleteViewSet); r.register('activities
 r.register('workout-templates',WorkoutTemplateViewSet); r.register('workout-template-groups',WorkoutTemplateGroupViewSet)
 urlpatterns=[
     path('workout-library/', SavedWorkoutList.as_view(), name='workout-library'),
+    path('activities/<int:activity_id>/sensor-corrections/', sensor_corrections.collection),
+    path('activities/<int:activity_id>/sensor-corrections/<str:exclusion_id>/', sensor_corrections.detail),
     path('activities/<int:activity_id>/recorded-intervals/', recorded_intervals.collection),
     path('activities/<int:activity_id>/recorded-intervals/<int:interval_id>/', recorded_intervals.detail),
     path('challenges/', challenges),

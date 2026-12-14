@@ -10,7 +10,7 @@ RECENT = timedelta(days=90)
 NEAR_BEST = 0.97
 
 
-def ride_highlights(ride, recordings=None):
+def ride_highlights(ride, recordings=None, live_only=()):
     cached = ride.best_efforts if isinstance(ride.best_efforts, dict) else {}
     current = {}
     for metric in METRICS:
@@ -18,7 +18,7 @@ def ride_highlights(ride, recordings=None):
         legacy = ride.power_bests if metric == 'power' else None
         for duration in DURATIONS:
             key = str(duration)
-            saved = recorded_effort(cached, legacy, metric, duration)
+            saved = None if metric in live_only else recorded_effort(cached, legacy, metric, duration)
             live = measured.get(key)
             if live and (not saved or live['value'] >= saved['value']):
                 best, offset = live['value'], live['start_seconds']

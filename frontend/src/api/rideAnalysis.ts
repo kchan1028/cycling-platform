@@ -1,6 +1,35 @@
 import type {CanonicalStep, RepeatSessions, Ride, RideFeedbackNote, RideFueling, RideHighlight} from '../types/types';
 import {apiFetch, API_BASE} from './index';
 
+export type SensorExclusion = {id: string; sensor: IntervalSensor; start: number; end: number | null};
+export type SensorCorrection = {
+ recording_key: string;
+ recording_token: string;
+ revision: number;
+ exclusions: SensorExclusion[];
+ averages?: Record<IntervalSensor, {average: number | null; recorded_seconds: number}> | null;
+};
+export type SensorCorrectionStatus = Omit<SensorCorrection, 'recording_token' | 'averages'> & {needs_refresh: boolean};
+
+export async function getSensorCorrections(rideId: string, signal: AbortSignal): Promise<SensorCorrectionStatus[]> {
+ const response = await apiFetch(`${API_BASE}/activities/${rideId}/sensor-corrections/`, {signal});
+ const result = await response.json();
+ if (!Array.isArray(result)) throw new Error('Couldn’t read sensor exclusions.');
+ return result;
+}
+
+export async function excludeSensor(rideId: string, correction: Omit<SensorExclusion, 'id'> & Pick<SensorCorrection, 'recording_key' | 'recording_token'>): Promise<SensorCorrectionStatus[]> {
+ const response = await apiFetch(`${API_BASE}/activities/${rideId}/sensor-corrections/`, {
+  method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify(correction),
+ });
+ return response.json();
+}
+
+export async function restoreSensor(rideId: string, id: string): Promise<SensorCorrectionStatus[]> {
+ const response = await apiFetch(`${API_BASE}/activities/${rideId}/sensor-corrections/${id}/`, {method: 'DELETE'});
+ return response.json();
+}
+
 export type IntervalSensor = 'power' | 'heart_rate' | 'cadence';
 export type TargetBand = {low: number; high: number | null; ramp?: boolean};
 export type RecordedAverage = {average: number; samples: number};
@@ -56,6 +85,7 @@ export interface RideDistanceTrace {
 
 export interface RideTimelineData {
  distance?: RideDistanceTrace | null;
+ sensor_correction?: SensorCorrection;
  route?: RideRoutePoint[][];
  elapsed_seconds: number;
  bucket_seconds: number;
@@ -100,6 +130,7 @@ export type RecordedInterval = {
  start_seconds: number;
  end_seconds: number;
  source: 'strava' | 'fit';
+ needs_refresh?: boolean;
  metrics: Record<IntervalSensor, {average: number | null; recorded_seconds: number}>;
 };
 type RecordedBounds = {start: number; end: number; recording: 'strava' | File};
