@@ -592,6 +592,22 @@ class Event(models.Model):
         return self.title
 
 
+class RaceCourse(models.Model):
+    """A race's course for pacing, from a GPX file: the elevation every COURSE_STEP_M metres along it
+    ([[distance_m, elevation_m], ...]), not its coordinates, which pacing doesn't need. The pacing
+    assumptions sit with the course, since they depend on the bike and position the rider races in."""
+    event = models.OneToOneField(Event, on_delete=models.CASCADE, related_name='course')
+    name = models.CharField(max_length=120, blank=True, default='')
+    profile = models.JSONField()
+    distance_m = models.FloatField()
+    climbing_m = models.FloatField()
+    # Drag area (m²), rolling resistance coefficient and bike plus kit weight (kg).
+    cda = models.FloatField(default=0.32)
+    crr = models.FloatField(default=0.005)
+    bike_kg = models.FloatField(default=9.0)
+    uploaded_at = models.DateTimeField(auto_now=True)
+
+
 class EventParticipant(models.Model):
     """An athlete who has joined an announcement event — surfaces it on
     their own calendar (in addition to, or instead of, a plain home_location
