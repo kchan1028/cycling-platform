@@ -268,6 +268,20 @@ export interface Durability {
  rides_analysed: number;
  levels: {kj: number; efforts: {duration: string; seconds: number; watts: number; fresh_watts: number | null; retention_pct: number | null; ride: string; date: string}[]}[];
 }
+// One ride's best 5 or 20-minute power after an amount of work; kj_per_kg uses that day's weight.
+export interface DurabilityTrendPoint {
+ ride_id: number;
+ ride: string;
+ date: string;
+ seconds: number;
+ kj: number;
+ kj_per_kg: number | null;
+ watts: number;
+}
+export interface DurabilityTrend {
+ rides: number;
+ points: DurabilityTrendPoint[];
+}
 export interface Performance {
  athlete: Athlete;
  w_kg: number | null;
@@ -277,6 +291,7 @@ export interface Performance {
  power_curve_window_days: number;
  power_curve_rides: {in_window: number; with_power: number};
  durability: Durability;
+ durability_trend?: DurabilityTrend;
  power_zones: {zone: string; min: number; max: number | null; color: string}[];
  peak_performances: {title: string; value: string; sub: string; detail: string; tag: string}[];
  training_load: {ctl: number; atl: number; tsb: number};
