@@ -133,6 +133,10 @@ test('a coach opens an athlete’s ride from the feedback list, read-only @smoke
  await expect(page.getByText('Load route and timeline from a FIT file')).toHaveCount(0);
  // This athlete hasn't shared route maps, so the timeline has no route and there is no map panel.
  await expect(page.getByRole('heading', {name: 'Route map'})).toHaveCount(0);
+ await expect(page.getByRole('region', {name: 'Interactive ride route'})).toHaveCount(0);
+ await expect(page.getByRole('button', {name: 'Street map'})).toHaveCount(0);
+ await expect(page.getByRole('button', {name: 'Fit route'})).toHaveCount(0);
+ await expect(page.getByText('No GPS route is available for this recording.')).toHaveCount(0);
  await expect(page.getByText('No planned workout is linked to this ride.')).toBeVisible();
  expect(calls).toContain('POST /api/coach/athletes/11/rides/21/timeline/');
  expect(calls.filter(call => call.includes('/api/activities/21'))).toEqual([]);
