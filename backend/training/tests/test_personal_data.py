@@ -107,6 +107,12 @@ class PersonalDataTests(TestCase):
         self.user.save(update_fields=['password'])
         self.assertEqual(self.read_as_tool(fourth).status_code, 401)
 
+    def test_repeated_wrong_passwords_temporarily_block_creation(self):
+        for _ in range(5):
+            self.assertEqual(self.issue('wrong-password').status_code, 400)
+        self.assertEqual(self.issue().status_code, 429)
+        self.assertFalse(PersonalAccessToken.objects.exists())
+
     def test_protected_by_session_csrf(self):
         session_client = Client(enforce_csrf_checks=True)
         session_client.force_login(self.user)

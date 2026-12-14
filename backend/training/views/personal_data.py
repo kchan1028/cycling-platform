@@ -15,10 +15,12 @@ from rest_framework.throttling import UserRateThrottle
 
 from training.auth import current_athlete
 from training.models import Athlete, PersonalAccessToken
+from training.services import account
 from training.services.account_export import download_account_data
 
 TOKEN_PATTERN = re.compile(rb'siq_([1-9][0-9]{0,18})_[A-Za-z0-9_-]{43}')
 TOKEN_LIFETIME = timedelta(days=90)
+PASSWORD_ATTEMPTS = 5
 
 
 def _eligible(athlete):
@@ -91,10 +93,13 @@ def personal_access_token(request):
         if not _eligible(athlete):
             return Response({'detail': 'Personal access tokens require a birth year that confirms you are 18 or older.'},
                             status=403)
+        if account.hit('personal-token', athlete.pk, PASSWORD_ATTEMPTS):
+            return Response({'detail': 'Too many attempts. Wait a few minutes and try again.'}, status=429)
         password = request.data.get('password') if isinstance(request.data, dict) else None
         if not isinstance(password, str) or not athlete.user.check_password(password):
             return Response({'detail': 'Your password is incorrect.'}, status=400)
 
+        account.clear('personal-token', athlete.pk)
         token = f'siq_{athlete.pk}_{secrets.token_urlsafe(32)}'
         expires_at = timezone.now() + TOKEN_LIFETIME
         PersonalAccessToken.objects.update_or_create(athlete=athlete, defaults={

@@ -2,7 +2,7 @@
 import json
 
 from django.core.serializers.json import DjangoJSONEncoder
-from django.db.models import Q
+from django.db.models import DateTimeField, Q
 from django.http import HttpResponse
 from django.utils import timezone
 
@@ -18,7 +18,9 @@ PROFILE_SECRETS = {
 
 def _row(obj, exclude=()):
     return {field.name: field.value_from_object(obj) for field in obj._meta.concrete_fields
-            if field.name not in exclude}
+            if field.name not in exclude and (field.editable or field.primary_key or (
+                isinstance(field, DateTimeField) and (field.auto_now or field.auto_now_add)
+            ))}
 
 
 def _rows(queryset):
