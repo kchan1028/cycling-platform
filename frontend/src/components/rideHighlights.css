@@ -49,7 +49,10 @@
 .ride-zone-value { text-align: right; font-variant-numeric: tabular-nums; }
 .ride-zone-rows span { color: #bdc8d7; font-size: 12px; }
 .ride-zone-track { height: 8px; border-radius: 8px; background: #263449; overflow: hidden; }
+.ride-zone-track { position: relative; }
 .ride-zone-track div { height: 100%; border-radius: inherit; }
+.ride-zone-usual { position: absolute; top: 0; bottom: 0; width: 2px; margin-left: -1px; background: #f5f7fb; }
+.ride-zone-usual-text { color: #9eacbd; }
 .ride-zone-form { display: flex; flex-wrap: wrap; align-items: end; gap: 8px; margin-top: 12px; }
 .ride-zone-form label { display: grid; gap: 4px; font-size: 13px; }
 .ride-zone-form input {

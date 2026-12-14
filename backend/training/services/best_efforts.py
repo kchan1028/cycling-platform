@@ -43,6 +43,8 @@ def merge_efforts(previous, new):
             merged[metric] = winners
     if 'after_kj' in new:
         merged['after_kj'] = new['after_kj']
+    if 'power_zones' in new:
+        merged['power_zones'] = new['power_zones']
     return merged
 
 
@@ -101,7 +103,7 @@ def pause_check(pauses):
     return paused
 
 
-def calculate_efforts(samples, pauses=()):
+def calculate_efforts(samples, pauses=(), zone_ftp=None):
     """Samples contain elapsed seconds, power (W), cadence (rpm), and distance (m).
 
     Rates are held through the next timestamp. Distance is interpolated between
@@ -109,10 +111,13 @@ def calculate_efforts(samples, pauses=()):
     split the affected series. Pauses are (stop, restart) elapsed seconds: any
     interval overlapping one is left out, while the reading at the stop is kept
     as an endpoint. A winner must cover the entire requested duration.
+    With `zone_ftp` (the FTP in force on the ride's day), seconds in each power zone are saved
+    under 'power_zones' with that FTP, so the ride can be compared with later ones.
     """
     paused = pause_check(pauses)
     results = {}
     power_runs = []
+    power_pieces = []  # (seconds, watts) for every valid power interval
     for index, metric in enumerate(METRICS, start=1):
         best = {}
         times, totals = [], []
@@ -135,6 +140,8 @@ def calculate_efforts(samples, pauses=()):
             if not times:
                 times, totals = [start], [0.0]
             amount = right[index] - value if metric == 'distance' else value * (end - start)
+            if metric == 'power':
+                power_pieces.append((end - start, value))
             times.append(end)
             totals.append(totals[-1] + amount)
         finish(times, totals)
@@ -145,6 +152,9 @@ def calculate_efforts(samples, pauses=()):
             }
     if 'power' in results:
         results['after_kj'] = efforts_after_work(power_runs)
+        if zone_ftp:
+            from .ride_zones import zone_record
+            results['power_zones'] = zone_record(power_pieces, zone_ftp)
     return results
 
 
@@ -218,7 +228,7 @@ def best_windows(times, totals, metric, best, durations=DURATIONS):
                     best[duration] = (value, second - duration)
 
 
-def strava_efforts(streams):
+def strava_efforts(streams, zone_ftp=None):
     if isinstance(streams, list):
         streams = {item['type']: item for item in streams if isinstance(item, dict) and isinstance(item.get('type'), str)}
     if not isinstance(streams, dict):
@@ -241,4 +251,4 @@ def strava_efforts(streams):
         if not _number(time) or samples and time <= samples[-1][0]:
             raise ValueError('Strava returned invalid ride timestamps.')
         samples.append((time, power, cadence, distance) if moving is not False else (time, None, None, None))
-    return calculate_efforts(samples)
+    return calculate_efforts(samples, zone_ftp=zone_ftp)
