@@ -1477,9 +1477,15 @@ test('explains the single-value allowance for a fixed heart-rate target', async 
  const hrCell = table.getByRole('row').nth(1).getByRole('cell').nth(2);
  await expect(hrCell.locator('dd')).toHaveText(['40 s', '8:20', '1:00']);
 
- // With no heart-rate time graded, a fixed HR target needs no allowance note.
- intervals = [hrStep({power: {status: 'recorded', below_seconds: 0, within_seconds: 600, above_seconds: 0}})];
+ // A recording without usable HR has no allowance to explain.
+ const withoutHR = hrStep({heart_rate: {status: 'no_usable_time'}});
+ intervals = [{
+  ...withoutHR,
+  actual: {...withoutHR.actual, heart_rate: null},
+  recorded_seconds: {...withoutHR.recorded_seconds, heart_rate: 0},
+ }];
  await analyze();
+ await expect(hrCell.getByText('No usable sensor time')).toBeVisible();
  await expect(caption).not.toContainText('Single-value targets');
 });
 

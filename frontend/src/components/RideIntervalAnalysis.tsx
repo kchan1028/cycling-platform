@@ -60,11 +60,13 @@ export function RideIntervalResults({intervals, resultsSource, onFocus, elapsed}
  const hasCoverage = intervals.some(interval => interval.recorded_seconds);
  const hasTargetTimes = intervals.some(interval => Object.keys(interval.target_time ?? {}).length);
  const hasRamp = hasTargetTimes && intervals.some(interval => interval.step.ramp);
- const hasSingleTarget = hasTargetTimes && intervals.some(({step, target_time}) =>
-  !!(target_time?.cadence && step.cadence && step.cadence.low === step.cadence.high) ||
-  (!step.ramp && 'low' in step.target && step.target.low === step.target.high &&
-   (!!target_time?.power || !!target_time?.heart_rate))
- );
+ const hasSingleTarget = intervals.some(({step, target_time}) => {
+  if (step.cadence && step.cadence.low === step.cadence.high &&
+   target_time?.cadence && 'within_seconds' in target_time.cadence) return true;
+  if (step.ramp || !('low' in step.target) || step.target.low !== step.target.high) return false;
+  const time = step.target.type.startsWith('power_') ? target_time?.power : target_time?.heart_rate;
+  return !!time && 'within_seconds' in time;
+ });
  return (
     <div className="ride-interval-results" role="region" aria-label="Interval comparison">
      <table className="ride-interval-table" role="table">
