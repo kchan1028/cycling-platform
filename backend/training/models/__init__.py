@@ -128,7 +128,11 @@ class Athlete(models.Model):
         old, new = hr_zones(before.get('training_zones')), hr_zones(after['training_zones'])
         history = self.heart_rate_zone_history
         undated = history.filter(effective_at__isnull=True).first()
-        if not history.filter(effective_at__isnull=False).exists() and (undated is None or undated.zones is None):
+        # An empty or unusable list (Strava can send []) counts as no zones yet, so the first usable
+        # zones still stand for every earlier ride.
+        from training.services.ride_zones import parse_heart_rate_zones
+        baseline_unset = undated is None or not parse_heart_rate_zones(undated.zones)
+        if not history.filter(effective_at__isnull=False).exists() and baseline_unset:
             HeartRateZoneSetting.objects.update_or_create(athlete=self, effective_at=None, defaults={'zones': new})
         elif old != new:
             from django.utils import timezone

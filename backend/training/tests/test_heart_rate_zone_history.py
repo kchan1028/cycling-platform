@@ -124,3 +124,9 @@ class HeartRateZoneHistoryTests(TestCase):
         self.athlete.refresh_from_db()
         self.assertFalse(heart_rate_record_current(self.athlete, NOW, record))
         self.assertTrue(heart_rate_record_current(self.athlete, NOW - timedelta(days=5), record))
+
+    def test_an_unusable_first_list_still_leaves_room_for_the_first_real_zones(self):
+        self.set_zones([], NOW - timedelta(days=90))                     # Strava sent an empty list
+        self.set_zones(OLD, NOW - timedelta(days=60))
+        self.assertEqual(self.history(), [(OLD, None)])
+        self.assertEqual(heart_rate_zones(self.athlete, NOW - timedelta(days=300))[0]['min'], 100)
