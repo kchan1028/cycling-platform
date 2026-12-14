@@ -35,6 +35,14 @@ export default function RideFueling({rideId, fueling, coachView}: {
      : saved.per_hour === null ? `${saved.carbs_g} g` : `${saved.carbs_g} g, ${saved.per_hour} g an hour`}</dd>
    </div>
    {comparison && <div><dt>Against the plan</dt><dd>{comparison}</dd></div>}
+   {saved.burned && <div>
+    <dt>Burned (estimate)</dt>
+    <dd>About {saved.burned.grams} g, {saved.burned.per_hour} g an hour{saved.burned.g_per_kg !== null ? ` (${saved.burned.g_per_kg} g per kg of the ${saved.burned.weight_kg} kg you weighed that day)` : ''}.
+     <small className="ride-fueling-note"> Estimated from your power: the work done, at a typical 23.5% efficiency,
+      {saved.burned.intensity !== null
+       ? ` and ${Math.round(saved.burned.intensity * 100)}% of your FTP that day, which sets how much of the energy came from carbohydrate.`
+       : ' with a moderate ride’s share from carbohydrate, as there’s no FTP for that day.'}</small></dd>
+   </div>}
   </dl>
  );
 

@@ -64,12 +64,12 @@ class RideFuelingTests(TestCase):
         return self.client.get(f'/api/activities/{self.ride.pk}/').json()['fueling']
 
     def test_an_unlogged_ride_shows_its_target_and_no_intake(self):
-        self.assertEqual(self.fueling(), {'target': {'per_hour': 75, 'total': 225}, 'carbs_g': None, 'per_hour': None})
+        self.assertEqual(self.fueling(), {'target': {'per_hour': 75, 'total': 225}, 'carbs_g': None, 'per_hour': None, 'burned': None})
 
     def test_logged_grams_give_a_total_and_an_hourly_rate(self):
         response = self.log({'carbs_g': 180})
         self.assertEqual(response.status_code, 200)
-        self.assertEqual(response.json(), {'target': {'per_hour': 75, 'total': 225}, 'carbs_g': 180, 'per_hour': 60})
+        self.assertEqual(response.json(), {'target': {'per_hour': 75, 'total': 225}, 'carbs_g': 180, 'per_hour': 60, 'burned': None})
         self.assertEqual(self.fueling()['carbs_g'], 180)
 
     def test_zero_is_a_record_and_null_clears_it(self):
@@ -95,7 +95,7 @@ class RideFuelingTests(TestCase):
 
     def test_a_long_ride_without_a_plan_still_takes_a_log(self):
         self.ride.planned_workouts.update(completed_activity=None)
-        self.assertEqual(self.log({'carbs_g': 150}).json(), {'target': None, 'carbs_g': 150, 'per_hour': 50})
+        self.assertEqual(self.log({'carbs_g': 150}).json(), {'target': None, 'carbs_g': 150, 'per_hour': 50, 'burned': None})
 
     def test_another_riders_ride_cannot_be_logged(self):
         other = get_user_model().objects.create_user('other-rider')
@@ -118,7 +118,7 @@ class RideFuelingTests(TestCase):
         from training.models import Activity
         Activity.objects.filter(pk=self.ride.pk).update(duration_seconds=45 * 60, carbs_g=30)
         self.ride.planned_workouts.update(completed_activity=None)
-        self.assertEqual(self.fueling(), {'target': None, 'carbs_g': 30, 'per_hour': 40})
+        self.assertEqual(self.fueling(), {'target': None, 'carbs_g': 30, 'per_hour': 40, 'burned': None})
         self.assertEqual(self.log({'carbs_g': 40}).status_code, 400)
         response = self.log({'carbs_g': None})
         self.assertEqual((response.status_code, response.json()), (200, None))
@@ -128,3 +128,40 @@ class RideFuelingTests(TestCase):
         from training.models import Activity
         Activity.objects.filter(pk=self.ride.pk).update(duration_seconds=0)
         self.assertEqual(self.log({'carbs_g': 60}).json()['per_hour'], None)
+
+
+class CarbsBurnedTests(TestCase):
+    """The ride page estimates the carbohydrate a ride burned from its measured power."""
+
+    def setUp(self):
+        from django.utils import timezone
+        from training.models import Activity
+        user = get_user_model().objects.create_user('carbs-burned')
+        self.athlete = Athlete.objects.create(user=user, name='Rider', ftp=250, weight_kg=70, performance_data_confirmed=True)
+        self.client.force_login(user)
+        self.ride = Activity.objects.create(athlete=self.athlete, sport_type='Ride', duration_seconds=3 * 3600,
+                                            started_at=timezone.now(), avg_power=200, avg_power_source='measured')
+
+    def burned(self):
+        return self.client.get(f'/api/activities/{self.ride.pk}/').json()['fueling']['burned']
+
+    def test_estimated_from_work_and_intensity_with_the_days_weight(self):
+        # 200 W for 3 h is 2,160 kJ of work, about 2,197 kcal spent; at 0.8 of FTP about 77.5% comes from carbohydrate.
+        self.assertEqual(self.burned(), {'grams': 425, 'per_hour': 142, 'intensity': 0.8, 'weight_kg': 70.0, 'g_per_kg': 6.1})
+
+    def test_harder_rides_burn_a_bigger_share_from_carbohydrate(self):
+        from training.services.fueling import carb_share
+        self.assertLess(carb_share(0.55), carb_share(0.75))
+        self.assertLess(carb_share(0.75), carb_share(0.95))
+        self.assertEqual((carb_share(0.3), carb_share(1.3)), (0.45, 0.95))
+
+    def test_no_estimate_without_measured_power_and_a_plain_share_without_ftp(self):
+        from training.models import Activity
+        Activity.objects.filter(pk=self.ride.pk).update(avg_power_source='estimated')
+        self.assertIsNone(self.burned())
+        Activity.objects.filter(pk=self.ride.pk).update(avg_power_source='measured', avg_power=None)
+        self.assertIsNone(self.burned())
+        Activity.objects.filter(pk=self.ride.pk).update(avg_power=200)
+        Athlete.objects.filter(pk=self.athlete.pk).update(performance_data_confirmed=False)
+        burned = self.burned()
+        self.assertEqual((burned['intensity'], burned['weight_kg'], burned['grams']), (None, None, 330))
