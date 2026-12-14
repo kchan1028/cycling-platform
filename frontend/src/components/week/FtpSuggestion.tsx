@@ -29,21 +29,22 @@ export default function FtpSuggestion({data, disabled, onBusy, onSaved}: {
  const [error, setError] = useState('');
  // Both belong to the suggestion the rider acted on: a different one arriving later is shown afresh.
  const [kept, setKept] = useState('');
- // Said after the save, since the suggestion itself is gone from the reply.
- const [done, setDone] = useState<{revision: string; message: string} | null>(null);
- if (done && (!suggestion || suggestion.revision === done.revision)) {
-  return <p className="wk-box" role="status" style={{marginTop: 16}}>{done.message}</p>;
- }
+ // What the save did, from the server's reply. Shown only while it still holds: the FTP saved is
+ // still the one in use, or the proposal sent is still the one waiting (and no new suggestion is up).
+ const [done, setDone] = useState<{ftp?: number; proposalId?: string; message: string} | null>(null);
+ const holds = done && !suggestion && (done.ftp !== undefined ? data.ftp === done.ftp : data.ftp_proposal?.id === done.proposalId);
+ if (holds) return <p className="wk-box" role="status" style={{marginTop: 16}}>{done.message}</p>;
  if (!suggestion || kept === suggestion.revision) return null;
  const coached = !!data.has_coach;
  const use = async () => {
   setBusy(true); onBusy(true); setError('');
   try {
    const result = await acceptFtpSuggestion(data.week_start, suggestion.revision);
-   const {revision, watts} = suggestion;
+   const {watts} = suggestion;
+   const sent = result.ftp_proposal?.source === 'suggestion' ? result.ftp_proposal : null;
    // With a generated week, the FTP test card already says a proposal is waiting for the coach.
-   if (!coached) setDone({revision, message: `Saved ${watts} W as your FTP. Rebuild the week to update its targets.`});
-   else if (!data.week) setDone({revision, message: `Sent ${watts} W to your coach. It becomes your FTP once they approve it.`});
+   if (sent && !result.week) setDone({proposalId: sent.id, message: `Sent ${watts} W to your coach. It becomes your FTP once they approve it.`});
+   else if (!sent && result.ftp === watts) setDone({ftp: watts, message: `Saved ${watts} W as your FTP. Rebuild the week to update its targets.`});
    onSaved(result);
   }
   catch (err) { setError(err instanceof Error ? err.message : 'Could not save the FTP.'); }
