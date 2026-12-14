@@ -155,6 +155,17 @@ def time_in_zones(athlete, samples, pauses, *, power_index, heart_rate_index, st
 PAST_ZONE_DAYS = 90
 
 
+def _past_rides(ride):
+    """The rider's cycling rides in the PAST_ZONE_DAYS before this one. Callers read only the saved
+    record they compare (a JSON key), not each ride's whole analysis, and filter to rides where that
+    record is an object with its expected key: a key lookup on SQLite would otherwise decode a stored
+    string of JSON text as if it were a record."""
+    from datetime import timedelta
+    from .trends import cycling_rides
+    return (cycling_rides(ride.athlete, 'all').exclude(pk=ride.pk)
+            .filter(started_at__lt=ride.started_at, started_at__gte=ride.started_at - timedelta(days=PAST_ZONE_DAYS)))
+
+
 def zone_record(pieces, ftp):
     """{'ftp', 'seconds'}: seconds in each power zone for that FTP from (seconds, watts) pieces."""
     minimums = [zone['min'] for zone in power_zone_limits(int(ftp))]
@@ -180,19 +191,16 @@ def past_zone_shares(ride, record):
     before this one, beside this ride's share from `record`. Every ride counts with the zones of the FTP
     in force on its day; a ride saved under an FTP since replaced for that day is left out until reopened.
     None without a confirmed FTP."""
-    from .trends import cycling_rides
-    from datetime import timedelta
     athlete = ride.athlete
     if not athlete.performance_data_confirmed or not ride.started_at:
         return None
     ftp_at = athlete.setting_lookup('ftp')
-    rows = (cycling_rides(athlete, 'all').exclude(pk=ride.pk)
-            .filter(started_at__lt=ride.started_at, started_at__gte=ride.started_at - timedelta(days=PAST_ZONE_DAYS))
-            .values_list('started_at', 'best_efforts'))
+    rows = _past_rides(ride).filter(best_efforts__power_zones__has_key='seconds').values_list(
+        'started_at', 'best_efforts__power_zones')
     sums, rides = None, 0
-    for started, efforts in rows.iterator():
+    for started, saved in rows.iterator():
         ftp, _ = ftp_at(started)
-        shares = _shares(efforts.get('power_zones'), ftp) if isinstance(efforts, dict) and ftp else None
+        shares = _shares(saved, ftp) if ftp else None
         if shares is None:
             continue
         sums = shares if sums is None else [a + b for a, b in zip(sums, shares)]
@@ -217,16 +225,12 @@ def w_prime_past(ride, record):
     """How deep this ride's W′ balance went against the rider's modeled rides in the PAST_ZONE_DAYS
     before it: {'days', 'rides', 'deeper_than', 'shallower_than', 'lowest_pct'}. Only races and rides with a planned
     workout are modeled, once their timeline is opened. None when this ride has no estimate."""
-    from .trends import cycling_rides
-    from datetime import timedelta
     if not record or not ride.started_at:
         return None
-    rows = (cycling_rides(ride.athlete, 'all').exclude(pk=ride.pk)
-            .filter(started_at__lt=ride.started_at, started_at__gte=ride.started_at - timedelta(days=PAST_ZONE_DAYS))
-            .values_list('best_efforts', flat=True))
-    lows = [efforts['w_prime_low']['low_pct'] for efforts in rows.iterator()
-            if isinstance(efforts, dict) and isinstance(efforts.get('w_prime_low'), dict)
-            and _number(efforts['w_prime_low'].get('low_pct'))]
+    rows = _past_rides(ride).filter(best_efforts__w_prime_low__has_key='low_pct').values_list(
+        'best_efforts__w_prime_low', flat=True)
+    lows = [saved['low_pct'] for saved in rows.iterator()
+            if isinstance(saved, dict) and _number(saved.get('low_pct'))]
     return {'days': PAST_ZONE_DAYS, 'rides': len(lows), 'low_pct': record['low_pct'],
             'deeper_than': sum(low > record['low_pct'] for low in lows),
             # Earlier rides that went deeper still; the rest tie this ride's low point.
@@ -281,8 +285,6 @@ def past_heart_rate_shares(ride, record):
     this one, beside this ride's share from `record`. Each ride counts when its record was zoned with the
     heart-rate zones in force on its own day (the dated history), as power uses each day's FTP, so a
     change of zones doesn't restart the comparison. None without heart-rate zones for this ride's day."""
-    from .trends import cycling_rides
-    from datetime import timedelta
     if not ride.started_at:
         return None
     zones_at = ride.athlete.heart_rate_zones_lookup()
@@ -292,9 +294,8 @@ def past_heart_rate_shares(ride, record):
     zones = parse_heart_rate_zones(zones_at(ride.started_at))
     if not zones:
         return None
-    rows = (cycling_rides(ride.athlete, 'all').exclude(pk=ride.pk)
-            .filter(started_at__lt=ride.started_at, started_at__gte=ride.started_at - timedelta(days=PAST_ZONE_DAYS))
-            .values_list('started_at', 'best_efforts'))
+    rows = _past_rides(ride).filter(best_efforts__heart_rate_zones__has_key='seconds').values_list(
+        'started_at', 'best_efforts__heart_rate_zones')
 
     def shares(saved, bounds):
         if not isinstance(saved, dict) or not bounds or saved.get('bounds') != bounds:
@@ -306,8 +307,8 @@ def past_heart_rate_shares(ride, record):
         return [value / total for value in seconds] if total else None
 
     sums, rides = None, 0
-    for started, efforts in rows.iterator():
-        found = shares(efforts.get('heart_rate_zones'), bounds_on(started)) if isinstance(efforts, dict) else None
+    for started, saved in rows.iterator():
+        found = shares(saved, bounds_on(started))
         # Zones compare by number (Z1, Z2, ...), so only rides with as many zones as this one's day count.
         if found is None or len(found) != len(zones):
             continue

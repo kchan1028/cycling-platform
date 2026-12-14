@@ -162,13 +162,12 @@ def _durability(after_best, fresh_best, rides_analysed, zone):
 COMPARISON_DAYS = 28
 
 
-def period_comparison(athlete, now, today, form_today):
+def period_comparison(athlete, now, form_today, form_before):
     """Efficiency factor, cadence and form for the last COMPARISON_DAYS against the stretch before.
 
     Efficiency uses only rides with both normalized power and heart rate, so its two averages
     describe the same rides. Form compares today with the same day COMPARISON_DAYS earlier.
     """
-    from training.services.training import compute_pmc_for_athlete
     span = timedelta(days=COMPARISON_DAYS)
     rides = list(cycling_rides(athlete, 'all').filter(started_at__gt=now - 2 * span, started_at__lte=now)
                  .values_list('started_at', 'normalized_power', 'avg_hr', 'avg_cadence'))
@@ -187,5 +186,5 @@ def period_comparison(athlete, now, today, form_today):
         'efficiency': {'current': efficiency_now, 'previous': efficiency_before},
         'cadence': {'current': cadence_now, 'previous': cadence_before},
         'form': {'current': form_today,
-                 'previous': compute_pmc_for_athlete(athlete, end_date=today - span)['form']},
+                 'previous': form_before},
     }

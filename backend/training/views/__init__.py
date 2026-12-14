@@ -41,7 +41,7 @@ from training.services.fit_import import ConsentRequired, FitImportError, import
 from training.services.gamification import training_progress
 from training.services.interval_analysis import IntervalAnalysisError, compare_fit, compare_strava
 from training.services.challenges import athlete_zone
-from training.services.performance import period_comparison, power_profile
+from training.services.performance import COMPARISON_DAYS, period_comparison, power_profile
 from training.services.trends import cycling_rides
 from training.services import device_removal
 from training.services.ride_comparison import ride_comparison
@@ -742,7 +742,9 @@ def performance_metrics(request):
     athlete = current_athlete(request)
 
     today_date = django_timezone.now().date()
-    pmc = compute_pmc_for_athlete(athlete, end_date=today_date)
+    # Form now and COMPARISON_DAYS ago, from one pass over the rider's history.
+    compared_day = today_date - timedelta(days=COMPARISON_DAYS)
+    pmc = compute_pmc_for_athlete(athlete, end_date=today_date, also_on=(compared_day,))
 
     confirmed = athlete.performance_data_confirmed
     w_kg = round(athlete.ftp / athlete.weight_kg, 2) if confirmed and athlete.weight_kg > 0 else None
@@ -808,7 +810,7 @@ def performance_metrics(request):
         },
         'hr_vs_power': hr_vs_power,
         'cadence': {'avg_rpm': mean_cadence, 'rides': len(avg_cadence_vals)},
-        'period_comparison': period_comparison(athlete, now, today_date, pmc['form']),
+        'period_comparison': period_comparison(athlete, now, pmc['form'], pmc['form_on'][compared_day.isoformat()]),
     })
 
 WEBHOOK_SYNC_COOLDOWN_SECONDS=60

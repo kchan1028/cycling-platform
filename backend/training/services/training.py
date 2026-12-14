@@ -19,7 +19,10 @@ FALLBACK_WORKOUTS = {
 }
 
 
-def compute_pmc_for_athlete(athlete, end_date=None):
+def compute_pmc_for_athlete(athlete, end_date=None, also_on=()):
+    """Fitness, fatigue and form on end_date. `also_on` dates (on or before end_date) get their form
+    recorded under 'form_on' (ISO date -> form) during the same pass, so a comparison needs no second one;
+    without `also_on` the result has no 'form_on'."""
     if end_date is None:
         end_date = timezone.now().date()
 
@@ -31,6 +34,7 @@ def compute_pmc_for_athlete(athlete, end_date=None):
             'chronic_load': 0.0,
             'form': 0.0,
             'readiness': 80,
+            **({'form_on': {day.isoformat(): 0.0 for day in also_on}} if also_on else {}),
         }
 
     # Map dates to total TSS for that day
@@ -42,12 +46,16 @@ def compute_pmc_for_athlete(athlete, end_date=None):
 
     ctl = 0.0
     atl = 0.0
+    wanted = set(also_on)
+    form_on = {day.isoformat(): 0.0 for day in wanted if day < start_date}
 
     curr = start_date
     while curr <= end_date:
         tss = daily_tss.get(curr, 0.0)
         ctl = ctl + (tss - ctl) / 42.0
         atl = atl + (tss - atl) / 7.0
+        if curr in wanted:
+            form_on[curr.isoformat()] = round(ctl - atl, 1)
         curr += timedelta(days=1)
 
     form = ctl - atl
@@ -59,6 +67,8 @@ def compute_pmc_for_athlete(athlete, end_date=None):
         'chronic_load': round(ctl, 1),
         'form': round(form, 1),
         'readiness': readiness,
+        # Only when asked for, so other callers see the same result as before.
+        **({'form_on': form_on} if also_on else {}),
     }
 
 
