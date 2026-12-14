@@ -1300,6 +1300,83 @@ test('shows interval labels on a phone and column headers on a wide screen @smok
  await expectNoSideScroll(dialog);
 });
 
+test('explains missing target settings, steps after the recording and tiny target times', async ({page}) => {
+ const today = weekDates(FIXED_NOW).today;
+ const ride = {
+  id: 185, name: 'Zone Check Ride', source: 'fit', started_at: atLocal(today, 9, 0), duration_seconds: 1800,
+  distance_km: 20, avg_power: 180, avg_hr: 140, avg_cadence: 88, training_load: 40,
+ };
+ const matched = {...workout(186, 'Zone check', today, 'completed', 'Endurance', 30), completed_activity: ride.id};
+ const intervals = [
+  {
+   start_seconds: 0,
+   step: {kind: 'work', label: 'Zone 3 block', duration: {type: 'time', seconds: 600}, target: {type: 'power_zone', zone: 3}},
+   actual: {power: {average: 210, samples: 600}, heart_rate: {average: 150, samples: 600}, cadence: null},
+   recorded_seconds: {power: 600, heart_rate: 600, cadence: 0},
+   target_time: {power: {status: 'missing_settings'}},
+  },
+  {
+   start_seconds: 600,
+   step: {kind: 'work', label: 'HR hold', duration: {type: 'time', seconds: 120}, target: {type: 'hr_bpm', low: 140, high: 150}},
+   actual: {power: {average: 200, samples: 120}, heart_rate: {average: 145, samples: 120}, cadence: null},
+   recorded_seconds: {power: 120, heart_rate: 120, cadence: 0},
+   target_time: {heart_rate: {status: 'recorded', below_seconds: 0.05, within_seconds: 119.95, above_seconds: 0}},
+  },
+  {
+   start_seconds: 1800,
+   step: {kind: 'cooldown', label: 'Spin down', duration: {type: 'time', seconds: 300}, target: {type: 'power_watts', low: 100, high: 140}},
+   actual: {power: null, heart_rate: null, cadence: null},
+   recording_end: 'before_step',
+   recorded_seconds: {power: 0, heart_rate: 0, cadence: 0},
+   target_time: {power: {status: 'no_usable_time'}},
+  },
+ ];
+ await stubApi(page, [ride], [matched]);
+ await page.route('http://localhost:8000/api/activities/185/interval-analysis/', route =>
+  route.fulfill({json: {workout_id: matched.id, intervals}}));
+
+ await page.setViewportSize({width: 1280, height: 800});
+ await openCalendar(page);
+ await page.getByRole('button', {name: 'Ride details: ' + ride.name, exact: true}).click();
+ const dialog = page.getByRole('dialog', {name: ride.name, exact: true});
+ await dialog.getByLabel('Ride FIT file').setInputFiles({
+  name: 'zones.fit', mimeType: 'application/octet-stream', buffer: Buffer.from('fit'),
+ });
+ await dialog.getByRole('button', {name: 'Analyze FIT file'}).click();
+ await expect(dialog.getByRole('status')).toHaveText('3 intervals analyzed');
+ const table = dialog.getByRole('region', {name: 'Interval comparison'}).getByRole('table');
+ const zoneRow = table.getByRole('row').nth(1);
+ const hrRow = table.getByRole('row').nth(2);
+ const lateRow = table.getByRole('row').nth(3);
+
+ // No FTP: the power cell says so instead of showing a breakdown.
+ await expect(zoneRow.getByRole('cell').nth(1).getByText('Target settings unavailable')).toBeVisible();
+ await expect(zoneRow.locator('dl')).toHaveCount(0);
+ // Metrics without a target show no breakdown.
+ await expect(zoneRow.getByRole('cell').nth(2).locator('.ride-target-time')).toHaveCount(0);
+
+ const hrCell = hrRow.getByRole('cell').nth(2);
+ await expect(hrCell.locator('dd')).toHaveText(['<0.1 s', '2:00', '0 s']);
+ await expect(hrCell.getByText('2:00 recorded', {exact: true})).toBeVisible();
+ await expect(hrCell.getByText('Low coverage')).toHaveCount(0);
+ const bar = hrCell.locator('.ride-target-bar span');
+ await expect(bar).toHaveCount(3);
+ const within = await bar.nth(1).boundingBox();
+ const below = await bar.nth(0).boundingBox();
+ expect(within && below).toBeTruthy();
+ expect(within!.width).toBeGreaterThan(below!.width);
+ await expect(hrRow.getByRole('cell').nth(1).locator('.ride-target-time')).toHaveCount(0);
+
+ await expect(lateRow.getByText('After recording', {exact: true})).toBeVisible();
+ await expect(lateRow.getByText('Recording ended early')).toHaveCount(0);
+ await expect(lateRow.getByRole('cell').nth(1).getByText('No usable sensor time')).toBeVisible();
+
+ const caption = table.locator('caption');
+ await expect(caption).toContainText('Pauses and gaps reduce sensor coverage.');
+ await expect(caption).toContainText('Low coverage means less than half of the step had usable readings.');
+ await expect(caption).not.toContainText('within 5%');
+});
+
 test('opens linked ride analysis directly from Activities @smoke', async ({page}) => {
  const {today, other} = weekDates(FIXED_NOW);
  const ride = {id: 191, name: 'Before Work Ride', source: 'strava', started_at: atLocal(today, 7, 0), duration_seconds: 3600};
