@@ -13,6 +13,7 @@ import RideBestEfforts from '../components/RideBestEfforts';
 import RideComparisonPanel from '../components/RideComparison';
 import RideHighlights from '../components/RideHighlights';
 import RideTimeInZones from '../components/RideTimeInZones';
+import RideFueling from '../components/RideFueling';
 import SessionFeel from '../components/SessionFeel';
 import RideConversation from '../components/RideConversation';
 import '../components/rideDetails.css';
@@ -213,6 +214,8 @@ function RideAnalysisPage({rideId, athleteId, back}: {rideId: string; athleteId?
    </section>}
 
    <SessionFeel rideId={rideId} rpe={ride.rpe} comment={ride.rider_comment} coachView={coachView}/>
+
+   <RideFueling key={rideId} rideId={rideId} fueling={ride.fueling} coachView={coachView}/>
 
    <RideConversation rideId={rideId} notes={ride.coach_feedback ?? []} coachView={coachView} replyCoachIds={ride.reply_coach_ids}/>
   </>}

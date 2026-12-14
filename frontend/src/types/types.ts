@@ -139,6 +139,11 @@ export interface RideComparisonMetric {
 // How a ride ranks among the rider's indoor or outdoor rides from the year before it.
 export interface RideComparison {kind: 'indoor' | 'outdoor'; window_days: number; metrics: RideComparisonMetric[]}
 
+export interface RideFueling {
+ target: Fueling | null;
+ carbs_g: number | null;   // null: not logged; 0: logged as none
+ per_hour: number | null;
+}
 export interface Ride {
  id: number;
  name: string;
@@ -163,6 +168,8 @@ export interface Ride {
  // How hard the rider said the session felt (1-10) and their comment for the coach.
  rpe?: number | null;
  rider_comment?: string;
+ // Carbohydrate logged on the ride beside its planned target; null for a ride too short to fuel.
+ fueling?: RideFueling | null;
  highlights?: RideHighlight[];
  comparison?: RideComparison | null;
 }
