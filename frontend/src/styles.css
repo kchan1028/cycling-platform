@@ -248,6 +248,10 @@ button.calendar-ride:hover{background:#192a22}
 .wk-choice:has(input:checked){border-color:#9cff78}
 .wk-choice input{margin-top:3px;accent-color:#9cff78}
 .wk-daypick{display:flex;gap:6px;flex-wrap:wrap}
+.wk-days-table{width:100%;max-width:420px;border-collapse:collapse;font-size:13px}
+.wk-days-table th,.wk-days-table td{padding:3px 6px 3px 0;text-align:left}
+.wk-days-table input{width:72px}
+.wk-days-table select,.wk-days-table input{min-height:32px}
 .wk-daypick button{background:transparent;color:#c7cedb;border:1px solid #2b3546;border-radius:8px;padding:8px 10px;min-width:48px;font-size:13px;font-weight:600;cursor:pointer}
 .wk-daypick button[aria-pressed=true]{border-color:#ff9090;color:#ff9090;text-decoration:line-through}
 .wk-warn{color:#ffb84d !important}

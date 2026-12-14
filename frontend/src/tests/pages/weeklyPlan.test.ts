@@ -1,6 +1,6 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
-import {editOptions, formatMinutes, ftpChange, ftpFromTest, planPreferences, raceNote, startingPoint, sessionLine, shiftWeek, weekRange, weeksToRace} from '../../components/week/weekFormat';
+import {dayHours, editOptions, formatMinutes, ftpChange, ftpFromTest, planPreferences, savedDays, raceNote, startingPoint, sessionLine, shiftWeek, weekRange, weeksToRace} from '../../components/week/weekFormat';
 import type {PlanSession} from '../../types/types';
 
 const session = (over: Partial<PlanSession>): PlanSession => ({
@@ -75,4 +75,24 @@ test('beginner answers: all three whole numbers within range', () => {
  assert.deepEqual(startingPoint({longest: '75', rides: '2', minutes: '50'}), {longest_minutes: 75, rides_per_week: 2, ride_minutes: 50});
  for (const bad of [{longest: '', rides: '2', minutes: '50'}, {longest: '75', rides: '8', minutes: '50'},
   {longest: '75', rides: '2', minutes: '45.5'}, {longest: '10', rides: '2', minutes: '50'}, {longest: '75', rides: '4', minutes: '20'}]) assert.equal(startingPoint(bad), null);
+});
+
+test('each weekday\'s hours: empty is no limit, 0.5 to 12 otherwise', () => {
+ assert.deepEqual(dayHours(['', '1', '2.5', ' ', '12', '0.5', '']), [null, 1, 2.5, null, 12, 0.5, null]);
+ for (const bad of ['0.25', '13', 'x', '-1']) assert.equal(dayHours([bad, '', '', '', '', '', '']), 'invalid', bad);
+});
+
+test('saved weekday settings fill seven days, falling back for missing or odd saves', () => {
+ const kinds = (saved?: string[]) => savedDays(saved, 'either', v => ['either', 'hard', 'easy'].includes(v));
+ assert.deepEqual(kinds(), Array(7).fill('either'));
+ assert.deepEqual(kinds(['hard', 'easy', 'x', 'either', 'either', 'either', 'either']),
+  ['hard', 'easy', 'either', 'either', 'either', 'either', 'either']);
+ assert.deepEqual(kinds(['hard']), Array(7).fill('either'));
+});
+
+test('the day settings are sent only when the form gives them', () => {
+ const form = {focus: 'auto' as const, hours: '', restDays: [], longDay: '', strength: 0};
+ assert.equal('day_hours' in planPreferences({}, form), false);
+ const sent = planPreferences({}, {...form, dayHours: [1, null, null, null, null, 4, null], dayKinds: ['hard', 'either', 'either', 'easy', 'either', 'either', 'either']});
+ assert.deepEqual([sent.day_hours?.[5], sent.day_kinds?.[3]], [4, 'easy']);
 });
