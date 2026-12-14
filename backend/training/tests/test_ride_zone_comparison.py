@@ -95,13 +95,66 @@ class PastZoneShareTests(TestCase):
         self.assertNotIn('power_zones', self.ride.best_efforts)
 
     def test_no_power_or_changed_consent_never_overwrites_a_record(self):
-        from training.services.ride_zones import save_power_zones
+        from training.services.ride_zones import save_timeline_records
         saved = zones(300.0, 0, 600, 0, 0, 0, 0)
         Activity.objects.filter(pk=self.ride.pk).update(best_efforts={'power': {'5': {}}, 'power_zones': saved})
-        save_power_zones(self.ride, zones(300.0, 0, 0, 0, 0, 0, 0), self.athlete.health_data_consent_at)
-        save_power_zones(self.ride, zones(300.0, 60, 0, 0, 0, 0, 0), NOW - timedelta(days=400))   # consent regranted since
+        save_timeline_records(self.ride, {'power_zones': zones(300.0, 0, 0, 0, 0, 0, 0)}, self.athlete.health_data_consent_at)
+        save_timeline_records(self.ride, {'power_zones': zones(300.0, 60, 0, 0, 0, 0, 0)}, NOW - timedelta(days=400))   # consent regranted since
         self.ride.refresh_from_db()
         self.assertEqual(self.ride.best_efforts['power_zones'], saved)
-        save_power_zones(self.ride, zones(300.0, 60, 0, 0, 0, 0, 0), self.athlete.health_data_consent_at)
+        save_timeline_records(self.ride, {'power_zones': zones(300.0, 60, 0, 0, 0, 0, 0)}, self.athlete.health_data_consent_at)
         self.ride.refresh_from_db()
         self.assertEqual(self.ride.best_efforts['power_zones'], zones(300.0, 60, 0, 0, 0, 0, 0))
+
+    def test_the_ride_s_own_fit_file_saves_its_records(self):
+        import hashlib
+        from training.views import timeline_response
+        data = b'the imported file'
+        Activity.objects.filter(pk=self.ride.pk).update(source_file_sha256=hashlib.sha256(data).hexdigest())
+        self.ride.refresh_from_db()
+        record = zones(300.0, 0, 0, 0, 0, 0, 60)
+        with patch('training.views.build_timeline', return_value={'time_in_zones': {'power': {'record': record}}}):
+            timeline_response(self.ride, data=data)
+        self.ride.refresh_from_db()
+        self.assertEqual(self.ride.best_efforts['power_zones'], record)
+
+
+class WPrimeComparisonTests(TestCase):
+    """A ride's lowest W′ balance against the rider's modeled rides in the 90 days before it."""
+
+    def setUp(self):
+        user = get_user_model().objects.create_user('wprime-past')
+        self.client.force_login(user)
+        self.athlete = Athlete.objects.create(user=user, name='Rider', ftp=300, performance_data_confirmed=True,
+                                              health_data_consent_at=NOW)
+        self.ride = Activity.objects.create(athlete=self.athlete, sport_type='Ride', started_at=NOW, duration_seconds=3600,
+                                            best_efforts={'power': {'5': {'value': 900, 'offset_seconds': 0}}})
+
+    def past(self, days_ago, low_pct):
+        Activity.objects.create(athlete=self.athlete, sport_type='Ride', started_at=NOW - timedelta(days=days_ago),
+                                duration_seconds=3600,
+                                best_efforts={'power': {}, 'w_prime_low': {'low_pct': low_pct, 'cp_watts': 280, 'capacity_kj': 20}})
+
+    def test_counts_the_modeled_rides_this_one_went_deeper_than(self):
+        from training.services.ride_zones import w_prime_past, w_prime_record
+        for days, low in ((5, 40.0), (20, 15.0), (60, 60.0), (200, 5.0)):
+            self.past(days, low)
+        record = w_prime_record({'minimum_kj': 5, 'capacity_kj': 20, 'cp_watts': 280})
+        self.assertEqual(record, {'low_pct': 25.0, 'cp_watts': 280, 'capacity_kj': 20})
+        self.assertEqual(w_prime_past(self.ride, record), {'days': 90, 'rides': 3, 'deeper_than': 2, 'lowest_pct': 15.0})
+
+    def test_no_estimate_no_comparison(self):
+        from training.services.ride_zones import w_prime_past, w_prime_record
+        self.assertIsNone(w_prime_record(None))
+        self.assertIsNone(w_prime_past(self.ride, None))
+
+    def test_the_timeline_saves_the_low_point_and_compares_it(self):
+        from training.views import timeline_response
+        self.past(10, 50.0)
+        balance = {'minimum_kj': 2.0, 'capacity_kj': 20.0, 'cp_watts': 280, 'buckets': [20.0, 2.0]}
+        with patch('training.views.build_timeline', return_value={
+                'time_in_zones': {'power': {'record': None}}, 'w_prime_balance': dict(balance)}):
+            data = timeline_response(self.ride).data
+        self.assertEqual(data['w_prime_balance']['past'], {'days': 90, 'rides': 1, 'deeper_than': 1, 'lowest_pct': 50.0})
+        self.ride.refresh_from_db()
+        self.assertEqual(self.ride.best_efforts['w_prime_low'], {'low_pct': 10.0, 'cp_watts': 280, 'capacity_kj': 20.0})
