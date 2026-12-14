@@ -152,7 +152,7 @@ Plot each ride’s best eligible 5- or 20-minute effort against the work done be
 
 ### Historical metrics use the settings that applied on ride day
 
-Record effective dates for FTP and weight so riders can see which values historical zones and W/kg used. Keep source-reported power provenance and lap markers where providers supply them. FIT uploads retain the reported recorder and lap starts. Wahoo summaries retain the app ID and manual or edited flags when provided. Keep power source or historical settings unknown when they can’t be established.
+Record effective dates for FTP, weight and heart-rate zones so riders can see which values historical zones and W/kg used. Keep source-reported power provenance and lap markers where providers supply them. FIT uploads retain the reported recorder and lap starts. Wahoo summaries retain the app ID and manual or edited flags when provided. Keep power source or historical settings unknown when they can’t be established.
 
 ### Riders can compare planned and actual fueling
 
