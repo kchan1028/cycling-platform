@@ -521,6 +521,9 @@ def purge_strava_data(athlete):
     zones and Strava-sourced activities (Strava API Agreement: data obtained
     through the API is deleted when the athlete revokes access)."""
     Athlete.objects.select_for_update().get(pk=athlete.pk)
+    # A Strava recording can also have been analyzed on a linked FIT import.
+    from training.models import RecordedInterval
+    RecordedInterval.objects.filter(activity__athlete=athlete, source='strava').delete()
     athlete.activities.filter(source='strava').delete()
     athlete.activities.exclude(source='strava').update(strava_id=None)
     athlete.strava_access_token = None

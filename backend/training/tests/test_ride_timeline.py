@@ -66,6 +66,7 @@ class RideTimelineTests(TestCase):
         self.assertEqual(response.status_code, 200, response.content)
         result = response.json()
         self.assertEqual(result['lap_starts'], [72])
+        self.assertEqual(result['lap_ranges'], [{'start': 72, 'end': 82}])
         self.assertEqual(result['workout_start_seconds'], 72)
         first, second, third = result['intervals']
         self.assertEqual([first['start_seconds'], second['start_seconds'], third['start_seconds']], [72, 92, 102])

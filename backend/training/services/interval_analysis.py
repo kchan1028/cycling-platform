@@ -69,7 +69,7 @@ def read_fit_samples(ride, data, listener, timer_listener=None, end_listener=Non
     timer_listener(second, stopped) for each timer stop or start, and
     end_listener(second, record) for a record exactly at the session end, which
     closes the final interval but belongs to no interval itself.
-    lap_listener(second) receives lap starts within the cycling session."""
+    lap_listener(start, end) receives lap starts and optional ends within the cycling session."""
     if ride.source_file_sha256 and sha256(data).hexdigest() != ride.source_file_sha256:
         raise FitImportError('Choose the original FIT file for this ride.')
     sessions, _, _ = _summary(data)
@@ -99,7 +99,15 @@ def read_fit_samples(ride, data, listener, timer_listener=None, end_listener=Non
         if lap_listener is not None:
             second = lap_start_seconds(message.get('start_time'), start, elapsed_seconds)
             if second is not None:
-                lap_listener(second)
+                duration = message.get('total_elapsed_time')
+                timestamp = message.get('timestamp')
+                if _sample_number(duration) and duration > 0:
+                    end = round((message['start_time'] - start).total_seconds() + duration)
+                elif timestamp is not None:
+                    end = round((timestamp - start).total_seconds())
+                else:
+                    end = None
+                lap_listener(second, end if end is not None and end > second else None)
 
     # Read the validated bytes again so the session boundaries are known before
     # collecting records. Only the counters survive each decoder callback.

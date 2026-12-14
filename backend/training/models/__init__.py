@@ -265,6 +265,23 @@ class Activity(models.Model):
     source_file_sha256=models.CharField(max_length=64,blank=True,default='',db_index=True)
 
 
+class RecordedInterval(models.Model):
+    activity = models.ForeignKey(Activity, on_delete=models.CASCADE, related_name='recorded_intervals')
+    name = models.CharField(max_length=100)
+    start_seconds = models.PositiveIntegerField()
+    end_seconds = models.PositiveIntegerField()
+    source = models.CharField(max_length=6, choices=[('strava', 'Strava'), ('fit', 'FIT')])
+    fit_sha256 = models.CharField(max_length=64, blank=True)
+    metrics = models.JSONField(default=dict)
+
+    class Meta:
+        ordering = ['start_seconds', 'id']
+        constraints = [
+            models.CheckConstraint(condition=models.Q(end_seconds__gt=models.F('start_seconds')),
+                                   name='recorded_interval_end_after_start'),
+        ]
+
+
 class RideFeedback(models.Model):
     """A message in the conversation between a coach and their athlete about one
     ride: the coach's notes, and the athlete's replies (from_rider). Each coach has

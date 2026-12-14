@@ -136,7 +136,7 @@ function drawAverageLine(context: CanvasRenderingContext2D, series: (TimelineBuc
  context.setLineDash([]);
 }
 
-function TimelineTrack({metric, series, bucketSeconds, range, cursor, onMove, format, bands, compare}: {
+function TimelineTrack({metric, series, bucketSeconds, range, cursor, onMove, format, bands, compare, selection, onSelectRange}: {
  metric: typeof METRICS[number];
  series: (TimelineBucket | null)[];
  bucketSeconds: number;
@@ -145,9 +145,13 @@ function TimelineTrack({metric, series, bucketSeconds, range, cursor, onMove, fo
  onMove: (second: number) => void;
  format: (value: number) => string;
  bands: PlannedBand[];
+ selection?: TimelineRange;
+ onSelectRange?: (range: TimelineRange) => void;
  compare?: {label: string; series: (TimelineBucket | null)[]; bucketSeconds: number; elapsedSeconds: number};
 }) {
  const canvas = useRef<HTMLCanvasElement>(null);
+ const anchor = useRef<{pointerId: number; second: number}>();
+ const [dragRange, setDragRange] = useState<TimelineRange>();
  const {minimum, maximum} = useMemo(() => {
   const values = series.filter((point): point is TimelineBucket => point !== null);
   // Planned target bands and the earlier ride's averages share the scale, so neither runs off the plot.
@@ -173,11 +177,49 @@ function TimelineTrack({metric, series, bucketSeconds, range, cursor, onMove, fo
  // No reading after the earlier ride ended, even inside its last bucket.
  const comparePoint = compare && cursor <= compare.elapsedSeconds
   ? compare.series[Math.floor(cursor / compare.bucketSeconds)] ?? null : null;
- const cursorPosition = (cursor - range.start) / Math.max(1, range.end - range.start) * 100;
- function move(event: React.PointerEvent<HTMLDivElement>) {
+ const span = Math.max(1, range.end - range.start);
+ const position = (second: number) => (second - range.start) / span * 100;
+ const selected = dragRange ?? selection;
+ const selectedStart = selected ? Math.max(range.start, selected.start) : 0;
+ const selectedEnd = selected ? Math.min(range.end, selected.end) : 0;
+
+ function timeAtPointer(event: React.PointerEvent<HTMLDivElement>) {
   const box = event.currentTarget.getBoundingClientRect();
   const fraction = Math.max(0, Math.min(1, (event.clientX - box.left) / box.width));
-  onMove(Math.round(range.start + fraction * (range.end - range.start)));
+  return Math.round(range.start + fraction * (range.end - range.start));
+ }
+
+ function beginSelection(event: React.PointerEvent<HTMLDivElement>) {
+  if (event.button !== 0 || anchor.current) return;
+  const second = timeAtPointer(event);
+  if (!onSelectRange) {
+   onMove(second);
+   return;
+  }
+  event.preventDefault();
+  event.currentTarget.setPointerCapture(event.pointerId);
+  anchor.current = {pointerId: event.pointerId, second};
+  setDragRange({start: second, end: second});
+ }
+
+ function updateSelection(event: React.PointerEvent<HTMLDivElement>) {
+  if (anchor.current?.pointerId === event.pointerId) {
+   const second = timeAtPointer(event);
+   setDragRange({start: Math.min(anchor.current.second, second), end: Math.max(anchor.current.second, second)});
+  } else if (!onSelectRange && event.pointerType === 'mouse') {
+   onMove(timeAtPointer(event));
+  }
+ }
+
+ function endSelection(event: React.PointerEvent<HTMLDivElement>) {
+  if (anchor.current?.pointerId !== event.pointerId) return;
+  const first = anchor.current.second;
+  const last = timeAtPointer(event);
+  anchor.current = undefined;
+  setDragRange(undefined);
+  if (event.type === 'pointerup' && first !== last) {
+   onSelectRange?.({start: Math.min(first, last), end: Math.max(first, last)});
+  }
  }
 
  return <div className="ride-chart-track" style={{'--trace-color': metric.color} as React.CSSProperties}>
@@ -187,20 +229,27 @@ function TimelineTrack({metric, series, bucketSeconds, range, cursor, onMove, fo
    <span className="ride-chart-value">{point ? format(point.average) : '—'}</span>
    {compare && <span className="ride-chart-compare-value">{compare.label}: {comparePoint ? format(comparePoint.average) : '—'}</span>}
   </div>
-  <div className="ride-chart-plot" onPointerMove={event => { if (event.pointerType === 'mouse') move(event); }} onPointerDown={move}>
+  <div className={`ride-chart-plot${onSelectRange ? ' ride-chart-selecting' : ''}`}
+   onPointerDown={beginSelection} onPointerMove={updateSelection} onPointerUp={endSelection} onPointerCancel={endSelection}
+   onLostPointerCapture={endSelection}>
    <canvas ref={canvas} aria-hidden="true"/>
-   <span className="ride-chart-cursor" aria-hidden="true" style={{left: `${cursorPosition}%`}}/>
+   {selectedEnd > selectedStart && <span className="ride-chart-selection" aria-hidden="true"
+    style={{left: `${position(selectedStart)}%`, right: `${100 - position(selectedEnd)}%`}}/>}
+   <span className="ride-chart-cursor" aria-hidden="true" style={{left: `${position(cursor)}%`}}/>
   </div>
  </div>;
 }
 
-export default function RideTimeline({data, range, setRange, compare}: {
+export default function RideTimeline({data, range, setRange, compare, selection, onSelectRange}: {
  data: RideTimelineData;
  range: TimelineRange;
  setRange: (range: TimelineRange) => void;
  compare?: TimelineComparison | null;
+ selection?: TimelineRange;
+ onSelectRange?: (range: TimelineRange) => void;
 }) {
  const [cursor, setCursor] = useState(0);
+ const [selecting, setSelecting] = useState(false);
  const [hidden, setHidden] = useState<TimelineMetric[]>([]);
  const unit = useDistanceUnit();
  const targetBands = useMemo(() => {
@@ -254,16 +303,23 @@ export default function RideTimeline({data, range, setRange, compare}: {
     </button>)}
    </div>
    <div className="ride-chart-zoom">
+    {onSelectRange && <button type="button" className="outline" aria-pressed={selecting} disabled={!visible.length}
+     onClick={() => setSelecting(previous => !previous)}>Select interval</button>}
     <button type="button" className="outline" disabled={length <= data.bucket_seconds * 4} onClick={zoom}>Zoom in</button>
     <button type="button" className="outline" disabled={fullRange} onClick={() => setRange({start: 0, end: data.elapsed_seconds})}>Full ride</button>
    </div>
   </div>
+  {selecting && onSelectRange && <p className="ride-chart-plan-key">Drag across a trace to select a start and end.</p>}
   {visible.some(metric => targetBands[metric.key]?.length) &&
    <p className="ride-chart-plan-key"><span aria-hidden="true"/> Planned targets</p>}
   {visible.map(metric => <TimelineTrack key={metric.key} metric={metric} series={data.series[metric.key]!}
    bucketSeconds={data.bucket_seconds} range={range} cursor={current} onMove={setCursor} bands={targetBands[metric.key] ?? EMPTY_BANDS}
    format={value => metricValue(metric.key, value)}
-   compare={compared[metric.key]}/>)}
+   compare={compared[metric.key]} selection={selection}
+   onSelectRange={selecting && onSelectRange ? selected => {
+    setSelecting(false);
+    onSelectRange(selected);
+   } : undefined}/>)}
   {visible.length ? <div className="ride-chart-axis" aria-hidden="true">
    {Array.from({length: tickCount}, (_, index) => (
     <span key={index}>{elapsedTime(range.start + length * index / (tickCount - 1))}</span>

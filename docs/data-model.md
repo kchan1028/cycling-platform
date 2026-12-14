@@ -25,3 +25,9 @@ Ride details expose the stored context to the ride owner with training-data cons
 Migration `0062_saved_workout` adds `training_savedworkout`. Each row belongs to one athlete and stores the name (160 characters), workout type (80 characters), duration in whole minutes (default 60), target intensity (default 0.65), notes, and optional structured steps. Saving a calendar workout copies those fields into the library. A later edit or deletion on the calendar leaves the saved workout available for reuse.
 
 Only the athlete can list or save their workouts. The account export includes the library, and deleting the athlete deletes their saved workouts.
+
+## Recorded ride intervals
+
+Migration `0063_recorded_interval` adds `training_recordedinterval`. Each row belongs to one activity and stores a name of up to 100 characters, whole-second elapsed start and end, the recording source, and average power, heart rate, and cadence with usable recorded seconds for each. The end must be later than the start. FIT entries keep the file’s SHA-256 digest so a boundary edit uses the same recording. Raw samples are read from Strava or the original FIT file when calculating a summary.
+
+Only the rider can view or change the saved intervals. The account export includes them. Deleting an activity or withdrawing training data consent removes its intervals. Disconnecting Strava also removes Strava-derived intervals on FIT activities that remain in the account.

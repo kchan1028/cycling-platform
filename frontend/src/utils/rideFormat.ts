@@ -16,6 +16,12 @@ export function elapsedTime(seconds: number) {
  return hours ? `${hours}:${String(minutes).padStart(2, '0')}:${remainder}` : `${minutes}:${remainder}`;
 }
 
+export function parseElapsedTime(input: string) {
+ const match = /^(?:(\d+):)?(\d+):([0-5]\d)$/.exec(input.trim());
+ if (!match || (match[1] && Number(match[2]) >= 60)) return NaN;
+ return Number(match[1] ?? 0) * 3600 + Number(match[2]) * 60 + Number(match[3]);
+}
+
 export function effortDuration(seconds: number) {
  if (seconds >= 3600) return `${seconds / 3600} h`;
  if (seconds >= 60) return `${seconds / 60} min`;

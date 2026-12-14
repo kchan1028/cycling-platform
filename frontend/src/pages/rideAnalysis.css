@@ -264,3 +264,122 @@
  padding-inline-start: 1.8rem;
  font-variant-numeric: tabular-nums;
 }
+
+.ride-chart-selecting {
+ cursor: crosshair;
+ touch-action: none;
+}
+
+.ride-chart-selection {
+ position: absolute;
+ inset-block: 0;
+ background: #8ecbff27;
+ border-inline: 1px solid #8ecbff;
+ pointer-events: none;
+}
+
+.ride-recorded-intervals {
+ margin-top: 20px;
+ padding-top: 16px;
+ border-top: 1px solid #313b4c;
+}
+
+.ride-recorded-header,
+.ride-recorded-actions {
+ display: flex;
+ flex-wrap: wrap;
+ gap: 8px;
+ align-items: center;
+}
+
+.ride-recorded-header {
+ justify-content: space-between;
+}
+
+.ride-recorded-header > div {
+ min-width: 0;
+ overflow-wrap: anywhere;
+}
+
+.ride-recorded-header h3,
+.ride-recorded-header h4,
+.ride-recorded-header p {
+ margin: 0;
+}
+
+.ride-recorded-header select {
+ margin-inline-start: 8px;
+}
+
+.ride-recorded-editor {
+ display: grid;
+ grid-template-columns: repeat(2, minmax(0, 1fr));
+ gap: 10px;
+ margin-top: 12px;
+ padding: 12px;
+ border: 1px solid #364359;
+ border-radius: 10px;
+}
+
+.ride-recorded-editor label {
+ display: grid;
+ gap: 4px;
+}
+
+.ride-recorded-editor label:first-child,
+.ride-recorded-editor > small,
+.ride-recorded-editor > .ride-recorded-actions {
+ grid-column: 1 / -1;
+}
+
+.ride-recorded-editor input {
+ width: 100%;
+}
+
+.ride-recorded-list {
+ display: grid;
+ gap: 10px;
+ list-style: none;
+ margin: 12px 0 0;
+ padding: 0;
+}
+
+.ride-recorded-list li {
+ border: 1px solid #313b4c;
+ border-radius: 10px;
+ padding: 12px;
+ background: #171e2c;
+}
+
+.ride-recorded-metrics {
+ display: grid;
+ grid-template-columns: repeat(3, minmax(0, 1fr));
+ gap: 8px;
+ margin: 10px 0 0;
+}
+
+.ride-recorded-metrics dt,
+.ride-recorded-metrics small,
+.ride-recorded-header p,
+.ride-recorded-editor small {
+ color: #a9b6c8;
+ font-size: 13px;
+}
+
+.ride-recorded-metrics dd {
+ margin: 0;
+}
+
+.ride-recorded-confirm button + button {
+ margin-inline-start: 8px;
+}
+
+@media (max-width: 600px) {
+ .ride-recorded-header select {
+  margin: 8px 0 0;
+ }
+
+ .ride-recorded-actions button {
+  padding: 8px 10px;
+ }
+}
