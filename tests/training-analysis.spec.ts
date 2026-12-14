@@ -233,7 +233,7 @@ test('shows a poor fit, estimated load, and a race that has no projection yet', 
  await expect(load.getByText(/Projected form/)).toHaveCount(0);
  await expect(load.getByText('12.5', {exact: true})).toBeVisible();
  await expect(load.getByText('-5.5', {exact: true})).toBeVisible();
- await expect(load.getByText('2 rides use load estimated from heart rate or duration.')).toBeVisible();
+ await expect(load.getByText('2 rides use load estimated from heart rate, perceived effort, or duration.')).toBeVisible();
  await expect(load.getByText('Fitness tracks training load over a longer period (42 days). Fatigue reacts faster (7 days). Form is fitness minus fatigue.')).toBeVisible();
  await expect(load.getByText(/strength session/)).toHaveCount(0);
  await expect(load.getByText('Schedule workouts before your goal race to see a projection.')).toBeVisible();
