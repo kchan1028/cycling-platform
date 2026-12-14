@@ -322,7 +322,7 @@ export default function WeeklyPlan() {
     </section>
    )}
    {/* Keyed by the week too, so "Keep my FTP" and a save message don't carry over to another week. */}
-   <FtpSuggestion key={data.week_start} data={data} disabled={busy || asking || loading} onBusy={setBusy} onSaved={applyWeek}/>
+   <FtpSuggestion key={`ftp-suggestion-${data.week_start}`} data={data} disabled={busy || asking || loading} onBusy={setBusy} onSaved={applyWeek}/>
    {week && (
     <>
      {/* One change at a time: no FTP save while the week is being rebuilt (or its form is open), and the
