@@ -20,6 +20,7 @@ export default function DurabilityTrend({trend, windowDays}: {trend: Trend; wind
  const points = trendPoints(trend.points, seconds, workAxis);
  const withoutWeight = trend.points.filter(point => point.seconds === seconds && point.kj_per_kg === null).length;
  const unit = workAxis === 'kj' ? 'kJ' : 'kJ/kg';
+ const plottedRides = new Set(points.map(point => point.ride_id)).size;
 
  const heading = <h4 style={{margin:'4px 0 12px', fontSize:'18px'}}>{durabilityTrendFinding(trend.points, seconds, label)}</h4>;
  if (trend.rides === 0) {
@@ -44,7 +45,9 @@ export default function DurabilityTrend({trend, windowDays}: {trend: Trend; wind
    {hasWeight && (['kj', 'kj_per_kg'] as const).map(option => <button key={option} type="button" aria-pressed={workAxis === option}
     className="secondary" onClick={() => setAxis(option)}>{option === 'kj' ? 'kJ' : 'kJ/kg'}</button>)}
   </div>
-  {points.length === 0 ? <MissingData>No {label} efforts after 1,000 kJ in the last {windowDays} days.</MissingData> :
+  {points.length === 0 ? <MissingData>{withoutWeight > 0
+   ? `No weight is recorded for the dates of the ${withoutWeight} ${label} ${withoutWeight === 1 ? 'effort' : 'efforts'}. Choose kJ to see ${withoutWeight === 1 ? 'it' : 'them'}.`
+   : `No ${label} efforts after 1,000 kJ in the last ${windowDays} days.`}</MissingData> :
   <svg viewBox={`0 0 ${WIDTH} ${HEIGHT}`} width="100%" role="img"
    aria-label={`${label} power against work done before it, ${points.length} efforts from the last ${windowDays} days`}
    style={{display:'block', maxWidth:'100%', height:'auto'}}>
@@ -63,7 +66,7 @@ export default function DurabilityTrend({trend, windowDays}: {trend: Trend; wind
    </Link>)}
   </svg>}
   {workAxis === 'kj' && points.length > 0 && <p style={{fontSize:'12px', color:'#828d9d', margin:'6px 0 0'}}>White bars mark the average at each amount of work.</p>}
-  {workAxis === 'kj_per_kg' && withoutWeight > 0 && <p style={{fontSize:'12px', color:'#828d9d', margin:'6px 0 0'}}>
+  {workAxis === 'kj_per_kg' && withoutWeight > 0 && points.length > 0 && <p style={{fontSize:'12px', color:'#828d9d', margin:'6px 0 0'}}>
    {withoutWeight} {withoutWeight === 1 ? 'effort is' : 'efforts are'} left out: no weight is recorded for that ride’s date.</p>}
   {points.length > 0 && <details style={{fontSize:'12px', color:'#9eacbd', marginTop:'8px'}}>
    <summary>Rides behind these points</summary>
@@ -73,7 +76,7 @@ export default function DurabilityTrend({trend, windowDays}: {trend: Trend; wind
     </li>)}
    </ul>
   </details>}
-  <p style={{fontSize:'12px', color:'#828d9d', margin:'8px 0 0'}}>From {trend.rides} {trend.rides === 1 ? 'ride' : 'rides'} in the last {windowDays} days with power after 1,000 kJ.</p>
+  {plottedRides > 0 && <p style={{fontSize:'12px', color:'#828d9d', margin:'8px 0 0'}}>From {plottedRides} {plottedRides === 1 ? 'ride' : 'rides'} in the last {windowDays} days with {label} of power after 1,000 kJ.</p>}
  </>;
 }
 

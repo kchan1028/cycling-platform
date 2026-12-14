@@ -19,15 +19,28 @@ export function meanByLevel(points: DurabilityTrendPoint[], seconds: number) {
   .map(([kj, watts]) => ({kj, watts: Math.round(watts.reduce((sum, value) => sum + value, 0) / watts.length), rides: watts.length}));
 }
 
-// The heading: how the effort holds up as work builds, or what is missing.
+// The heading: how the effort holds up as work builds, from the same rides at both amounts of work,
+// or what is missing. Averages of different rides at each level would mix in who rode longer.
 export function durabilityTrendFinding(points: DurabilityTrendPoint[], seconds: number, label: string) {
+ const byRide = new Map<number, Map<number, number>>();
+ for (const point of points) {
+  if (point.seconds !== seconds) continue;
+  byRide.set(point.ride_id, (byRide.get(point.ride_id) ?? new Map()).set(point.kj, point.watts));
+ }
  const levels = meanByLevel(points, seconds);
  if (!levels.length) return `No ${label} efforts after 1,000 kJ of work yet`;
- const first = levels[0];
- const last = levels[levels.length - 1];
  const kj = (value: number) => value.toLocaleString('en-US');
- if (levels.length === 1) return `Your ${label} power averages ${first.watts} W after ${kj(first.kj)} kJ`;
- const change = last.watts - first.watts;
- if (change === 0) return `Your ${label} power holds at ${first.watts} W from ${kj(first.kj)} to ${kj(last.kj)} kJ`;
- return `Your ${label} power averages ${Math.abs(change)} W ${change < 0 ? 'less' : 'more'} after ${kj(last.kj)} kJ than after ${kj(first.kj)} kJ`;
+ const low = levels[0].kj;
+ for (const {kj: high} of [...levels].reverse()) {
+  if (high === low) break;
+  const changes = [...byRide.values()].filter(ride => ride.has(low) && ride.has(high))
+   .map(ride => ride.get(high)! - ride.get(low)!);
+  if (!changes.length) continue;
+  const change = Math.round(changes.reduce((sum, value) => sum + value, 0) / changes.length);
+  const rides = changes.length === 1 ? 'the same ride' : `the same ${changes.length} rides`;
+  if (change === 0) return `Your ${label} power held steady from ${kj(low)} to ${kj(high)} kJ on ${rides}`;
+  return `Your ${label} power was ${Math.abs(change)} W ${change < 0 ? 'lower' : 'higher'} after ${kj(high)} kJ than after ${kj(low)} kJ on ${rides}`;
+ }
+ const first = levels[0];
+ return `Your ${label} power averages ${first.watts} W after ${kj(first.kj)} kJ`;
 }
