@@ -1489,6 +1489,69 @@ test('explains the single-value allowance for a fixed heart-rate target', async 
  await expect(caption).not.toContainText('Single-value targets');
 });
 
+test('skips the single-value allowance when the fixed-target metric has no graded readings', async ({page}) => {
+ const today = weekDates(FIXED_NOW).today;
+ const ride = {
+  id: 193, name: 'Sensorless Drill Ride', source: 'fit', started_at: atLocal(today, 9, 0), duration_seconds: 1200,
+  distance_km: 10, avg_power: 180, avg_hr: 140, avg_cadence: 0, training_load: 20,
+ };
+ const matched = {...workout(194, 'Sensorless drill', today, 'completed', 'Endurance', 20), completed_activity: ride.id};
+ // Fixed cadence, but only the power range was graded: cadence had no usable readings.
+ const cadenceStep = {
+  start_seconds: 0,
+  step: {kind: 'work', label: 'Spin-ups', duration: {type: 'time', seconds: 300},
+         target: {type: 'power_watts', low: 150, high: 200}, cadence: {low: 100, high: 100}},
+  actual: {power: {average: 180, samples: 300}, heart_rate: {average: 140, samples: 300}, cadence: null},
+  recorded_seconds: {power: 300, heart_rate: 300, cadence: 0},
+  target_time: {
+   power: {status: 'recorded', below_seconds: 20, within_seconds: 260, above_seconds: 20},
+   cadence: {status: 'no_usable_time'},
+  },
+ };
+ // Fixed power with no usable power; heart rate was recorded but has no target to grade.
+ const powerStep = {
+  start_seconds: 300,
+  step: {kind: 'work', label: 'Hold 220', duration: {type: 'time', seconds: 300},
+         target: {type: 'power_watts', low: 220, high: 220}},
+  actual: {power: null, heart_rate: {average: 150, samples: 300}, cadence: null},
+  recorded_seconds: {power: 0, heart_rate: 300, cadence: 0},
+  target_time: {power: {status: 'no_usable_time'}},
+ };
+ let intervals: unknown[] = [cadenceStep, powerStep];
+ await stubApi(page, [ride], [matched]);
+ await page.route('http://localhost:8000/api/activities/193/interval-analysis/', route =>
+  route.fulfill({json: {workout_id: matched.id, intervals}}));
+
+ await page.setViewportSize({width: 1280, height: 800});
+ await openCalendar(page);
+ await page.getByRole('button', {name: 'Ride details: ' + ride.name, exact: true}).click();
+ const dialog = page.getByRole('dialog', {name: ride.name, exact: true});
+ const analyze = async (expected: string) => {
+  await dialog.getByLabel('Ride FIT file').setInputFiles({
+   name: 'sensorless.fit', mimeType: 'application/octet-stream', buffer: Buffer.from('fit'),
+  });
+  await dialog.getByRole('button', {name: 'Analyze FIT file'}).click();
+  await expect(dialog.getByRole('status')).toHaveText(expected);
+ };
+ await analyze('2 intervals analyzed');
+ const table = dialog.getByRole('region', {name: 'Interval comparison'}).getByRole('table');
+ const caption = table.locator('caption');
+ await expect(table.getByRole('row').nth(1).getByRole('cell').nth(3).getByText('No usable sensor time')).toBeVisible();
+ await expect(table.getByRole('row').nth(2).getByRole('cell').nth(1).getByText('No usable sensor time')).toBeVisible();
+ await expect(caption).not.toContainText('Single-value targets');
+
+ // Once the fixed power target has graded readings, the allowance is explained.
+ intervals = [cadenceStep, {
+  ...powerStep,
+  actual: {...powerStep.actual, power: {average: 219, samples: 300}},
+  recorded_seconds: {...powerStep.recorded_seconds, power: 300},
+  target_time: {power: {status: 'recorded', below_seconds: 10, within_seconds: 280, above_seconds: 10}},
+ }];
+ await analyze('2 intervals analyzed');
+ await expect(table.getByRole('row').nth(2).getByRole('cell').nth(1).locator('dd')).toHaveText(['10 s', '4:40', '10 s']);
+ await expect(caption).toContainText('Single-value targets allow 5% for power, 3 bpm for heart rate, and 3 rpm for cadence.');
+});
+
 test('opens linked ride analysis directly from Activities @smoke', async ({page}) => {
  const {today, other} = weekDates(FIXED_NOW);
  const ride = {id: 191, name: 'Before Work Ride', source: 'strava', started_at: atLocal(today, 7, 0), duration_seconds: 3600};
