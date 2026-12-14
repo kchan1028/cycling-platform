@@ -4,6 +4,8 @@ import {elapsedTime} from '../utils/rideFormat';
 import RideTimeline, {type TimelineComparison, type TimelineRange} from './RideTimeline';
 
 const dateFormat = new Intl.DateTimeFormat(undefined, {month: 'short', day: 'numeric'});
+// Earlier rides' timelines kept while this page is open, so going back to one doesn't ask Strava again.
+const CACHED_TIMELINES = 5;
 
 // The ride's timeline with an optional earlier ride laid over it. The rider picks one of their Strava
 // rides from the 90 days before; its timeline loads from Strava like this one's. Coaches see no picker.
@@ -19,6 +21,7 @@ export default function RideTimelineCompare({rideId, data, range, setRange, coac
  const [compare, setCompare] = useState<TimelineComparison | null>(null);
  const [status, setStatus] = useState('');
  const loading = useRef<AbortController>();
+ const cache = useRef(new Map<number, RideTimelineData>());   // oldest first, newest last
 
  useEffect(() => {
   if (coachView) return;
@@ -49,10 +52,17 @@ export default function RideTimelineCompare({rideId, data, range, setRange, coac
   if (!ride) return;
   const controller = new AbortController();
   loading.current = controller;
-  setStatus(`Loading ${ride.name}…`);
   try {
-   const timeline = await getRideTimeline(String(ride.id), 'strava', controller.signal);
-   if (controller.signal.aborted) return;
+   let timeline = cache.current.get(ride.id);
+   if (timeline) {
+    cache.current.delete(ride.id);   // re-added below as the most recent
+   } else {
+    setStatus(`Loading ${ride.name}…`);
+    timeline = await getRideTimeline(String(ride.id), 'strava', controller.signal);
+    if (controller.signal.aborted) return;
+   }
+   cache.current.set(ride.id, timeline);
+   if (cache.current.size > CACHED_TIMELINES) cache.current.delete(cache.current.keys().next().value!);
    // Only readings within this ride's length can be drawn on its chart.
    const fits = Math.ceil(data.elapsed_seconds / timeline.bucket_seconds);
    const shared = (Object.keys(data.series) as (keyof typeof data.series)[])

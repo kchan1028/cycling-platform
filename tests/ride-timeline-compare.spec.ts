@@ -90,6 +90,18 @@ const pastRides = [
  {id: 42, name: 'Broken file', date: '2026-12-02', duration_seconds: 120, is_indoor: false},
 ];
 
+// Six rides that share power, one that shares nothing, and one Strava refuses. Activity 53 only.
+const cacheProbeRides = [
+ {id: 60, name: 'Cache one', date: '2026-11-01', duration_seconds: 90, is_indoor: false},
+ {id: 61, name: 'Cache two', date: '2026-11-02', duration_seconds: 90, is_indoor: false},
+ {id: 62, name: 'Cache three', date: '2026-11-03', duration_seconds: 90, is_indoor: false},
+ {id: 63, name: 'Cache four', date: '2026-11-04', duration_seconds: 90, is_indoor: false},
+ {id: 64, name: 'Cache five', date: '2026-11-05', duration_seconds: 90, is_indoor: false},
+ {id: 65, name: 'Cache six', date: '2026-11-06', duration_seconds: 90, is_indoor: false},
+ {id: 66, name: 'Indoor spin', date: '2026-11-07', duration_seconds: 90, is_indoor: true},
+ {id: 67, name: 'Missing file', date: '2026-11-08', duration_seconds: 90, is_indoor: false},
+];
+
 const compared: Record<number, {status: number; body: unknown}> = {
  39: {status: 200, body: timeline({power: [{average: 111, low: 100, high: 120}]})},
  40: {status: 200, body: timeline({
@@ -99,6 +111,14 @@ const compared: Record<number, {status: number; body: unknown}> = {
  }, 30, 90)},
  41: {status: 200, body: timeline({speed: [{average: 12, low: 10, high: 14}]})},
  42: {status: 400, body: {detail: 'Strava is unavailable.'}},
+ 60: {status: 200, body: timeline({power: [{average: 160, low: 150, high: 170}]})},
+ 61: {status: 200, body: timeline({power: [{average: 161, low: 150, high: 170}]})},
+ 62: {status: 200, body: timeline({power: [{average: 162, low: 150, high: 170}]})},
+ 63: {status: 200, body: timeline({power: [{average: 163, low: 150, high: 170}]})},
+ 64: {status: 200, body: timeline({power: [{average: 164, low: 150, high: 170}]})},
+ 65: {status: 200, body: timeline({power: [{average: 165, low: 150, high: 170}]})},
+ 66: {status: 200, body: timeline({speed: [{average: 12, low: 10, high: 14}]})},
+ 67: {status: 400, body: {detail: 'Strava is unavailable.'}},
 };
 
 // The earlier ride's response can be held so a test can switch away before it arrives.
@@ -124,6 +144,7 @@ async function install(page: Page, mode: 'athlete' | 'coach', hold?: (id: number
    const id = Number(past[1]);
    if (id === 52) return json(route, 500, {detail: 'past rides down'});
    if (id === 51) return json(route, 200, []);
+   if (id === 53) return json(route, 200, cacheProbeRides);
    return json(route, 200, pastRides);
   }
   const samples = pathname.match(/^\/api\/(?:coach\/athletes\/11\/rides|activities)\/(\d+)\/timeline\/$/);
@@ -133,7 +154,7 @@ async function install(page: Page, mode: 'athlete' | 'coach', hold?: (id: number
    const id = Number(samples[1]);
    const pending = hold?.(id);
    if (pending) await pending;
-   const reply = id === 50 || id === 51 || id === 52 || (mode === 'coach' && id === 21) ? {status: 200, body: openRide}
+   const reply = id === 50 || id === 51 || id === 52 || id === 53 || (mode === 'coach' && id === 21) ? {status: 200, body: openRide}
     : compared[id] ?? {status: 404, body: {detail: 'No stream.'}};
    try {
     return await json(route, reply.status, reply.body);
@@ -148,8 +169,8 @@ async function install(page: Page, mode: 'athlete' | 'coach', hold?: (id: number
   const one = pathname.match(/^\/api\/activities\/(\d+)\/$/);
   if (one) {
    const id = Number(one[1]);
-   const known = id === 50 || id === 51 || id === 52;
-   const ride = id === 51 ? activity(51, 'Empty past') : id === 52 ? activity(52, 'Past failed') : activity(50, 'River loop');
+   const known = id === 50 || id === 51 || id === 52 || id === 53;
+   const ride = id === 51 ? activity(51, 'Empty past') : id === 52 ? activity(52, 'Past failed') : id === 53 ? activity(53, 'Cache probe') : activity(50, 'River loop');
    return json(route, known ? 200 : 404, known ? ride : {detail: 'Not found.'});
   }
   const body = pathname.includes('/dashboard/')
@@ -267,6 +288,12 @@ test('lays an earlier ride over the timeline by elapsed time, then clears it @sm
  await expect.poll(() => comparisonPixels(power)).toBe(0);
  await expect.poll(() => comparisonPixels(heart)).toBe(0);
 
+ // Choosing the same ride again draws it from the page's cache: Strava isn't asked a second time.
+ await earlier.selectOption('40');
+ await expect(status).toHaveText('Dashed line: Hill repeats, aligned by elapsed time.');
+ await expect(power.locator('.ride-chart-compare-value')).toHaveText(/^Hill repeats, Dec 1: /);
+ await earlier.selectOption('');
+
  const hill = posts.find(post => post.path === '/api/activities/40/timeline/');
  expect(hill?.body).toContain('name="source"');
  expect(hill?.body).toContain('strava');
@@ -373,4 +400,83 @@ test('a slower earlier ride does not replace the one the rider switched to', asy
  // records it, so it shows at most once; it is never sent again.
  expect(posts.filter(post => post.path === '/api/activities/40/timeline/').length).toBeLessThanOrEqual(1);
  expect(posts.filter(post => post.path === '/api/activities/39/timeline/')).toHaveLength(1);
+});
+
+function timelinePosts(posts: {path: string}[], id: string) {
+ return posts.filter(post => post.path === `/api/activities/${id}/timeline/`);
+}
+
+test('keeps five earlier-ride timelines and fetches again only after one is dropped @smoke', async ({page}) => {
+ const {posts} = await install(page, 'athlete');
+ await page.goto(baseURL + '/activities/53');
+ const timeline = page.getByRole('region', {name: 'Ride timeline'});
+ const picker = timeline.locator('.ride-chart-compare');
+ const earlier = picker.getByRole('combobox', {name: 'Compare with an earlier ride'});
+ const status = picker.locator('p');
+ const power = track(timeline, 'Power');
+ await expect(earlier).toBeVisible();
+ await expect(earlier.locator('option')).toHaveCount(9);
+
+ const five = [
+  {id: '60', name: 'Cache one', label: 'Cache one, Nov 1: 160 W'},
+  {id: '61', name: 'Cache two', label: 'Cache two, Nov 2: 161 W'},
+  {id: '62', name: 'Cache three', label: 'Cache three, Nov 3: 162 W'},
+  {id: '63', name: 'Cache four', label: 'Cache four, Nov 4: 163 W'},
+  {id: '64', name: 'Cache five', label: 'Cache five, Nov 5: 164 W'},
+ ];
+ for (const ride of five) {
+  await earlier.selectOption(ride.id);
+  await expect(status).toHaveText(`Dashed line: ${ride.name}, aligned by elapsed time.`);
+  await expect(power.locator('.ride-chart-compare-value')).toHaveText(ride.label);
+  expect(timelinePosts(posts, ride.id)).toHaveLength(1);
+ }
+
+ // Using the oldest again makes it the newest, so the sixth ride drops Cache two, not Cache one.
+ await earlier.selectOption('60');
+ await expect(status).toHaveText('Dashed line: Cache one, aligned by elapsed time.');
+ await expect(power.locator('.ride-chart-compare-value')).toHaveText('Cache one, Nov 1: 160 W');
+ expect(timelinePosts(posts, '60')).toHaveLength(1);
+
+ await earlier.selectOption('65');
+ await expect(status).toHaveText('Dashed line: Cache six, aligned by elapsed time.');
+ await expect(power.locator('.ride-chart-compare-value')).toHaveText('Cache six, Nov 6: 165 W');
+ expect(timelinePosts(posts, '65')).toHaveLength(1);
+
+ for (const ride of [five[0], five[2], five[3], five[4]]) {
+  await earlier.selectOption(ride.id);
+  await expect(status).toHaveText(`Dashed line: ${ride.name}, aligned by elapsed time.`);
+  await expect(power.locator('.ride-chart-compare-value')).toHaveText(ride.label);
+  expect(timelinePosts(posts, ride.id)).toHaveLength(1);
+ }
+
+ await earlier.selectOption('61');
+ await expect(status).toHaveText('Dashed line: Cache two, aligned by elapsed time.');
+ await expect(power.locator('.ride-chart-compare-value')).toHaveText('Cache two, Nov 2: 161 W');
+ expect(timelinePosts(posts, '61')).toHaveLength(2);
+ expect(timelinePosts(posts, '65')).toHaveLength(1);
+
+ // A timeline with nothing to lay over is still kept, so the second pick does not ask Strava.
+ await earlier.selectOption('66');
+ await expect(status).toHaveText('Indoor spin recorded none of the same sensors as this ride, so there is nothing to lay over it.');
+ await expect(timeline.locator('.ride-chart-compare-value')).toHaveCount(0);
+ expect(timelinePosts(posts, '66')).toHaveLength(1);
+ await earlier.selectOption('62');
+ await expect(status).toHaveText('Dashed line: Cache three, aligned by elapsed time.');
+ expect(timelinePosts(posts, '62')).toHaveLength(1);
+ await earlier.selectOption('66');
+ await expect(status).toHaveText('Indoor spin recorded none of the same sensors as this ride, so there is nothing to lay over it.');
+ expect(timelinePosts(posts, '66')).toHaveLength(1);
+
+ // A failed load is not kept: choosing it again asks Strava a second time.
+ await earlier.selectOption('67');
+ await expect(status).toHaveText('Couldn’t load Missing file: Strava is unavailable.');
+ await expect(timeline.locator('.ride-chart-compare-value')).toHaveCount(0);
+ expect(timelinePosts(posts, '67')).toHaveLength(1);
+ await earlier.selectOption('62');
+ await expect(status).toHaveText('Dashed line: Cache three, aligned by elapsed time.');
+ await expect(power.locator('.ride-chart-compare-value')).toHaveText('Cache three, Nov 3: 162 W');
+ expect(timelinePosts(posts, '62')).toHaveLength(1);
+ await earlier.selectOption('67');
+ await expect(status).toHaveText('Couldn’t load Missing file: Strava is unavailable.');
+ expect(timelinePosts(posts, '67')).toHaveLength(2);
 });
