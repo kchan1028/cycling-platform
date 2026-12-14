@@ -104,6 +104,30 @@ export function wPrimeFinding(balance: {minimum_kj: number; capacity_kj: number}
   : `W′ balance held at ${balance.capacity_kj} kJ: no drop recorded`;
 }
 
+// How deep this ride's W′ balance went against the rider's modeled rides before it, or null without any.
+export function wPrimePastFinding(balance: {minimum_kj: number; capacity_kj: number;
+ past?: {days: number; rides: number; low_pct?: number; deeper_than: number; shallower_than?: number; lowest_pct: number | null} | null}): string | null {
+ const past = balance.past;
+ if (!past) return null;
+ // The percentage the backend ranked with, so a tie is never shown beside different numbers.
+ const low = past.low_pct ?? Math.round(1000 * balance.minimum_kj / balance.capacity_kj) / 10;
+ if (!past.rides) return `No modeled ride in the ${past.days} days before this one to compare with. Races and rides with a planned workout are modeled once opened.`;
+ const span = `in the previous ${past.days} days`;
+ const rides = `${past.rides} modeled ${past.rides === 1 ? 'ride' : 'rides'} ${span}`;
+ if (past.deeper_than === past.rides) return `Lowest at ${low}% of W′: deeper than all ${rides}.`;
+ // Ties count as neither deeper nor shallower: "as deep as" when no earlier ride went deeper still.
+ if (past.deeper_than === 0 && past.shallower_than !== undefined && past.shallower_than < past.rides) {
+  return past.shallower_than === 0
+   ? `Lowest at ${low}% of W′: level with your deepest modeled ${past.rides === 1 ? 'ride' : 'rides'} ${span}.`
+   : `Lowest at ${low}% of W′: level with ${past.rides - past.shallower_than} of your ${rides}, with ${past.shallower_than} going deeper (deepest ${past.lowest_pct}%).`;
+ }
+ if (past.deeper_than === 0) {
+  const others = past.rides === 1 ? `your one modeled ride ${span}` : `any of your ${rides}`;
+  return `Lowest at ${low}% of W′: not as deep as ${others} (deepest ${past.lowest_pct}%).`;
+ }
+ return `Lowest at ${low}% of W′: deeper than ${past.deeper_than} of your ${rides} (deepest ${past.lowest_pct}%).`;
+}
+
 const signedNumber = (value: number) => `${value > 0 ? '+' : ''}${value}`;
 
 /** The three numbers as the backend sends them. Form isn't always today's fitness minus today's
