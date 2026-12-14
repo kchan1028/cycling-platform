@@ -157,7 +157,9 @@ PAST_ZONE_DAYS = 90
 
 def _past_rides(ride):
     """The rider's cycling rides in the PAST_ZONE_DAYS before this one. Callers read only the saved
-    record they compare (a JSON key), not each ride's whole analysis."""
+    record they compare (a JSON key), not each ride's whole analysis, and filter to rides where that
+    record is an object with its expected key: a key lookup on SQLite would otherwise decode a stored
+    string of JSON text as if it were a record."""
     from datetime import timedelta
     from .trends import cycling_rides
     return (cycling_rides(ride.athlete, 'all').exclude(pk=ride.pk)
@@ -193,7 +195,8 @@ def past_zone_shares(ride, record):
     if not athlete.performance_data_confirmed or not ride.started_at:
         return None
     ftp_at = athlete.setting_lookup('ftp')
-    rows = _past_rides(ride).values_list('started_at', 'best_efforts__power_zones')
+    rows = _past_rides(ride).filter(best_efforts__power_zones__has_key='seconds').values_list(
+        'started_at', 'best_efforts__power_zones')
     sums, rides = None, 0
     for started, saved in rows.iterator():
         ftp, _ = ftp_at(started)
@@ -224,7 +227,8 @@ def w_prime_past(ride, record):
     workout are modeled, once their timeline is opened. None when this ride has no estimate."""
     if not record or not ride.started_at:
         return None
-    rows = _past_rides(ride).values_list('best_efforts__w_prime_low', flat=True)
+    rows = _past_rides(ride).filter(best_efforts__w_prime_low__has_key='low_pct').values_list(
+        'best_efforts__w_prime_low', flat=True)
     lows = [saved['low_pct'] for saved in rows.iterator()
             if isinstance(saved, dict) and _number(saved.get('low_pct'))]
     return {'days': PAST_ZONE_DAYS, 'rides': len(lows), 'low_pct': record['low_pct'],
@@ -290,7 +294,8 @@ def past_heart_rate_shares(ride, record):
     zones = parse_heart_rate_zones(zones_at(ride.started_at))
     if not zones:
         return None
-    rows = _past_rides(ride).values_list('started_at', 'best_efforts__heart_rate_zones')
+    rows = _past_rides(ride).filter(best_efforts__heart_rate_zones__has_key='seconds').values_list(
+        'started_at', 'best_efforts__heart_rate_zones')
 
     def shares(saved, bounds):
         if not isinstance(saved, dict) or not bounds or saved.get('bounds') != bounds:
