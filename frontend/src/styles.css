@@ -13,7 +13,7 @@
 :where(input:not([type]), input:is([type="text"], [type="search"], [type="email"], [type="password"], [type="url"], [type="tel"], [type="number"], [type="date"], [type="time"], [type="datetime-local"], [type="month"], [type="week"], [type="file"]), select, textarea) {
  min-inline-size: 0;
  max-inline-size: 100%;
- border: 1px solid #52617a;
+ border: 1px solid #61718a;
  border-radius: 9px;
  padding: 10px 12px;
  background-color: #171e2c;
@@ -36,7 +36,7 @@
 :where(input[type="file"])::file-selector-button {
  margin-inline-end: 10px;
  padding: 7px 10px;
- border: 1px solid #52617a;
+ border: 1px solid #61718a;
  border-radius: 6px;
  background-color: #252f42;
  color: #f5f7fb;
