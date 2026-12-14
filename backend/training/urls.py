@@ -67,6 +67,7 @@ from training.views.events import (
     event_detail,
     event_join,
     events,
+    race_course,
     race_result,
 )
 
@@ -161,6 +162,7 @@ urlpatterns=[
     path('events/<int:event_id>/',event_detail),
     path('events/<int:event_id>/join/',event_join),
     path('events/<int:event_id>/result/',race_result),
+    path('events/<int:event_id>/course/',race_course),
     path('coach/athletes/<int:athlete_id>/events/',assign_event),
     path('admin/announcements/',announcements),
     path('admin/announcements/<int:event_id>/',announcement_detail),
