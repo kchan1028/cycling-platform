@@ -222,11 +222,11 @@ CLEARED_WHEN_MISSING = ('w_prime_low',)
 
 
 def save_timeline_records(ride, records, consent_at):
-    """Keeps records worked out from a ride's own samples (power-zone seconds, lowest W′ balance) for
-    comparisons with later rides. Only rides already analysed with power are touched, so an unanalysed
-    ride stays queued. Empty records are skipped, a power-zone record without zoned time too, and
-    nothing is saved when health-data consent changed since `consent_at` (the consent the samples were
-    fetched under)."""
+    """Keeps records worked out from a ride's own samples (power and heart-rate zone seconds, lowest W′
+    balance) for comparisons with later rides. Only rides already analysed are touched (not a provider's
+    unavailable or denied marker), so an unanalysed ride stays queued. Empty records are skipped, a zone
+    record without zoned time too, and nothing is saved when health-data consent changed since
+    `consent_at` (the consent the samples were fetched under)."""
     from django.db import transaction
     from training.models import Activity, Athlete
     # A zone record without zoned time says nothing new, so it never replaces a saved one.
@@ -242,7 +242,9 @@ def save_timeline_records(ride, records, consent_at):
         if current != consent_at:
             return
         efforts = Activity.objects.select_for_update().filter(pk=ride.pk).values_list('best_efforts', flat=True).first()
-        if not isinstance(efforts, dict) or not efforts.get('power'):
+        # Never an unanalysed ride (it stays queued) or a provider marker; a heart-rate-only ride is fine.
+        from .best_efforts import DENIED, UNAVAILABLE
+        if not isinstance(efforts, dict) or efforts in (UNAVAILABLE, DENIED):
             return
         changed = {key: record for key, record in records.items() if efforts.get(key) != record}
         removed = [key for key in cleared if key in efforts]

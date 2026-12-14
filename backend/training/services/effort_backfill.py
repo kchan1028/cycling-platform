@@ -61,7 +61,8 @@ def analyse_ride(ride):
             from training.services.ride_zones import heart_rate_zones, ride_ftp
             efforts = strava_efforts(streams, zone_ftp=ride_ftp(ride.athlete, ride.started_at)[0],
                                      hr_zones=heart_rate_zones(ride.athlete))
-            outcome = 'analysed' if efforts.get('power') or efforts.get('cadence') else 'no_data'
+            zoned_heart_rate = sum((efforts.get('heart_rate_zones') or {}).get('seconds') or [0]) > 0
+            outcome = 'analysed' if efforts.get('power') or efforts.get('cadence') or zoned_heart_rate else 'no_data'
         except ValueError:
             efforts, outcome = {}, 'no_data'  # No usable time stream: nothing continuous to measure.
 

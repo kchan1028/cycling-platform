@@ -259,7 +259,9 @@ class ActivityViewSet(ReadOnlyModelViewSet):
         if previous is not None and not denied:
             # Add the new analysis to the saved records, or, when the ride's samples are gone or
             # have no power, mark it so it isn't queued again. Saved records are never dropped.
-            efforts = merge_efforts(previous, efforts) if efforts.get('power') else {**previous, NO_DURABILITY: True}
+            # A heart-rate zone record is kept either way: it doesn't depend on power.
+            heart = {'heart_rate_zones': efforts['heart_rate_zones']} if efforts.get('heart_rate_zones') else {}
+            efforts = merge_efforts(previous, efforts) if efforts.get('power') else {**previous, NO_DURABILITY: True, **heart}
 
         with transaction.atomic():
             athlete = Athlete.objects.select_for_update().filter(pk=ride.athlete_id).first()

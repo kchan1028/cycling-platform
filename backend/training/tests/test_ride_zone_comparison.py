@@ -235,3 +235,31 @@ class HeartRateZoneTests(TestCase):
         self.assertEqual((heart['past']['rides'], heart['past']['zones'][1]['this_ride_pct']), (1, 100.0))
         self.ride.refresh_from_db()
         self.assertEqual(self.ride.best_efforts['heart_rate_zones'], {'bounds': self.bounds(), 'seconds': [0, 4.0, 0]})
+
+    def test_a_heart_rate_only_ride_keeps_its_record_from_the_timeline(self):
+        from training.services.ride_zones import save_timeline_records
+        Activity.objects.filter(pk=self.ride.pk).update(best_efforts={})   # analysed: no power or cadence
+        record = {'bounds': self.bounds(), 'seconds': [0, 60.0, 0]}
+        save_timeline_records(self.ride, {'heart_rate_zones': record}, self.athlete.health_data_consent_at)
+        self.ride.refresh_from_db()
+        self.assertEqual(self.ride.best_efforts, {'heart_rate_zones': record})
+
+    @patch('training.views.get_activity_streams')
+    def test_reanalysing_an_older_ride_without_power_keeps_the_heart_rate_record(self, streams):
+        old = {'power': {'5': {'value': 300, 'offset_seconds': 0}}}   # saved before durability
+        Activity.objects.filter(pk=self.ride.pk).update(best_efforts=old, strava_id=42, source='strava')
+        streams.return_value = {'time': {'data': [0, 2, 4]}, 'heartrate': {'data': [140, 140, 140]}}
+        self.client.post(f'/api/activities/{self.ride.pk}/best-efforts/')
+        self.ride.refresh_from_db()
+        self.assertEqual(self.ride.best_efforts['power'], old['power'])
+        self.assertEqual(self.ride.best_efforts['heart_rate_zones']['seconds'], [0, 4.0, 0])
+
+    @patch('training.services.effort_backfill.get_activity_streams')
+    def test_the_backfill_counts_a_heart_rate_only_ride_as_analysed(self, streams):
+        from training.services.effort_backfill import analyse_ride
+        Activity.objects.filter(pk=self.ride.pk).update(best_efforts=None, strava_id=42, source='strava')
+        self.ride.refresh_from_db()
+        streams.return_value = {'time': {'data': [0, 2, 4]}, 'heartrate': {'data': [140, 140, 140]}}
+        self.assertEqual(analyse_ride(self.ride), 'analysed')
+        self.ride.refresh_from_db()
+        self.assertEqual(self.ride.best_efforts['heart_rate_zones']['seconds'], [0, 4.0, 0])
