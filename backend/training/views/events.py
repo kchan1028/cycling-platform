@@ -430,6 +430,9 @@ def race_pacing_workout(request, event_id):
         'structure': validate_structure(pacing_structure(plan)),
     }
     with transaction.atomic():
+        # The race row is locked first: with no workout yet there is no row to lock, and two first
+        # adds at once would otherwise both create one.
+        Event.objects.select_for_update().filter(pk=event.pk).first()
         workout = _pacing_workout(event).select_for_update().first()
         created = workout is None
         if created:

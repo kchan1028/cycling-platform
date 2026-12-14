@@ -33,6 +33,8 @@ export default function RacePacing({eventId}: {eventId: number}) {
  const [form, setForm] = useState({cda: '', crr: '', bike_kg: ''});
  const [status, setStatus] = useState('');
  const [busy, setBusy] = useState(false);
+ // Bumped after each add or update of the calendar workout, so the device panel reloads its status.
+ const [workoutVersion, setWorkoutVersion] = useState(0);
 
  // True when the course loaded; false when it didn't (the old plan is cleared, the error shown).
  const refresh = useCallback(async () => {
@@ -126,11 +128,11 @@ export default function RacePacing({eventId}: {eventId: number}) {
      ? 'The plan is on your calendar on race day. Update it after changing the course or assumptions.'
      : 'Add the plan to your calendar on race day: one step per stretch of the course, by distance, with its power target, ready for Garmin, Wahoo or a FIT file.'}
     {' '}<button type="button" className="outline" disabled={busy}
-     onClick={() => void act(() => addPacingWorkout(eventId), pacing.workout_id ? 'Calendar workout updated.' : 'Added to your calendar.')}>
+     onClick={() => void act(async () => { await addPacingWorkout(eventId); setWorkoutVersion(version => version + 1); },
+      pacing.workout_id ? 'Calendar workout updated.' : 'Added to your calendar.')}>
      {pacing.workout_id ? 'Update calendar workout' : 'Add to my calendar'}</button>
    </p>
-   {/* Keyed on the plan as well, so the device panel reloads after the workout is updated. */}
-   {pacing.workout_id && <BikeComputerPanel key={`${pacing.workout_id}-${pacing.base_w}-${pacing.time_s}`} workoutId={pacing.workout_id}/>}
+   {pacing.workout_id && <BikeComputerPanel key={`${pacing.workout_id}-${workoutVersion}`} workoutId={pacing.workout_id}/>}
   </div>}
   {pacingError && <p role="alert" style={{fontSize:'13px'}}>{pacingError}</p>}
   {loadError && <p role="alert" style={{fontSize:'13px'}}>{loadError}</p>}
