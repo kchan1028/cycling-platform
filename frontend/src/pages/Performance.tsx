@@ -6,6 +6,7 @@ import {POWER_CURVE_PATH} from '../utils/comparisonPeriods';
 import EstimatedCategory from '../components/EstimatedCategory';
 import MissingData from '../components/MissingData';
 import DurabilityTable from '../components/DurabilityTable';
+import DurabilityTrend from '../components/DurabilityTrend';
 import {performanceFindings} from '../utils/performanceFindings';
 
 export default function Performance({perfData, onEditProfile}: {
@@ -194,9 +195,18 @@ export default function Performance({perfData, onEditProfile}: {
      </div>}
     </section>
    </div>
+
+   {/* 8. Power after work: each ride's effort against the work done before it */}
+   <section aria-label="Power after work" style={{background:'#121823', border:'1px solid #202837', borderRadius:'17px', padding:'20px'}}>
+    <span className="kicker">Power after work</span>
+    <DurabilityTrend trend={perfData.durability_trend ?? NO_TREND} windowDays={perfData.power_curve_window_days}/>
+   </section>
   </>
  );
 }
+
+// Shown when the API predates the trend (an older backend), as no qualifying rides.
+const NO_TREND = {rides: 0, points: []};
 
 function signed(value: number) {
  return `${value > 0 ? '+' : ''}${value}`;
