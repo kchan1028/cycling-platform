@@ -401,7 +401,10 @@ export interface TrainingWeek {
 export type PlanFocus = 'auto' | 'easy' | 'maintain' | 'build';
 // A rider's riding when there are no recent rides to plan from.
 export interface StartingPoint {longest_minutes: number; rides_per_week: number; ride_minutes: number}
-export interface PlanPreferences {rest_days: number[]; ride_days: number[]; strength_per_week: number; focus?: PlanFocus; hours?: number | null; long_day?: number | null; starting_point?: StartingPoint | null; ftp_test?: boolean}
+export interface PlanPreferences {rest_days: number[]; ride_days: number[]; strength_per_week: number; focus?: PlanFocus; hours?: number | null; long_day?: number | null; starting_point?: StartingPoint | null; ftp_test?: boolean;
+ // Per weekday, Monday first: the most hours that day (null: no limit), and whether it's a hard, easy or either day.
+ day_hours?: (number | null)[]; day_kinds?: DayKind[]}
+export type DayKind = 'either' | 'hard' | 'easy';
 export interface WeekSuggestion {key: string; workout_id: number; action: string; value: string; title: string; change: string; reason: string}
 // This week's training load (TSS) and fitness change; null without training data consent.
 export interface WeekLoad {planned: number; done: number; ramp: number | null; steep: boolean; fitness_start: number | null; fitness_end: number | null; projected: boolean}

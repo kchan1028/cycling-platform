@@ -1,4 +1,4 @@
-import type {StartingPoint, PlanFocus, PlanPreferences, PlanSession, Provenance} from '../../types/types';
+import type {DayKind, StartingPoint, PlanFocus, PlanPreferences, PlanSession, Provenance} from '../../types/types';
 
 // Display helpers for the weekly plan. Coaching decisions live in the backend
 // (training.services.coaching); these only format what it returns.
@@ -95,10 +95,28 @@ export function raceNote(weeks: number | null, focus: PlanFocus = 'auto') {
 // week's blocked days off them and adds the long-ride day.
 export function planPreferences(previous: Partial<PlanPreferences>, form: {
  focus: PlanFocus; hours: string; restDays: number[]; longDay: string; strength: number; ftpTest?: boolean;
+ dayHours?: (number | null)[]; dayKinds?: DayKind[];
 }): PlanPreferences {
  const hours = form.hours.trim() === '' ? null : Number(form.hours);
  return {focus: form.focus, hours, rest_days: [...form.restDays].sort((a, b) => a - b), ride_days: (previous.ride_days || []).filter(d => Number.isInteger(d) && d >= 0 && d <= 6),
-  long_day: form.longDay === '' ? null : Number(form.longDay), strength_per_week: form.strength, ftp_test: Boolean(form.ftpTest)};
+  long_day: form.longDay === '' ? null : Number(form.longDay), strength_per_week: form.strength, ftp_test: Boolean(form.ftpTest),
+  ...(form.dayHours ? {day_hours: form.dayHours} : {}), ...(form.dayKinds ? {day_kinds: form.dayKinds} : {})};
+}
+
+export const DAY_KINDS: DayKind[] = ['either', 'hard', 'easy'];
+export const MIN_DAY_HOURS = 0.5;
+export const MAX_DAY_HOURS = 12;
+
+// Each weekday's hours as typed: empty is no limit, otherwise 0.5 to 12 hours. 'invalid' if any isn't.
+export function dayHours(texts: string[]): (number | null)[] | 'invalid' {
+ const values = texts.map(text => text.trim() === '' ? null : Number(text));
+ return values.every(value => value === null || (Number.isFinite(value) && value >= MIN_DAY_HOURS && value <= MAX_DAY_HOURS))
+  ? values : 'invalid';
+}
+
+// A saved per-weekday setting as seven form values (older or missing saves give the defaults).
+export function savedDays<T>(saved: T[] | undefined, fallback: T, valid: (value: T) => boolean): T[] {
+ return Array.from({length: 7}, (_, day) => saved && saved.length === 7 && valid(saved[day]) ? saved[day] : fallback);
 }
 
 // A 20-minute all-out test: FTP is about 95% of its average power.
