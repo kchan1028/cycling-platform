@@ -13,7 +13,14 @@ export default function RideFueling({rideId, fueling, coachView}: {
  const [draft, setDraft] = useState(fueling?.carbs_g?.toString() ?? '');
  const [saving, setSaving] = useState(false);
  const [status, setStatus] = useState('');
- if (!saved || (coachView && saved.carbs_g === null && !saved.target)) return null;
+ if (!saved) {
+  // A cleared entry on a ride that no longer takes a log: confirm it and drop the form.
+  return status ? <section className="ride-analysis-panel session-feel" aria-labelledby="ride-page-fueling">
+   <h2 id="ride-page-fueling">Fueling</h2>
+   <p aria-live="polite">{status}</p>
+  </section> : null;
+ }
+ if (coachView && saved.carbs_g === null && !saved.target) return null;
 
  const comparison = fuelingVersusPlan(saved);
  const summary = (
@@ -51,8 +58,9 @@ export default function RideFueling({rideId, fueling, coachView}: {
   try {
    const result = await saveRideCarbs(rideId, grams);
    setSaved(result);
-   setDraft(result.carbs_g?.toString() ?? '');
-   setStatus(result.carbs_g === null ? 'Cleared.' : 'Saved.');
+   setDraft(result?.carbs_g?.toString() ?? '');
+   setStatus(!result ? 'Cleared. Rides under an hour without a planned target don’t take a fueling log.'
+    : result.carbs_g === null ? 'Cleared.' : 'Saved.');
   } catch (error) {
    setStatus(error.message);
   } finally {

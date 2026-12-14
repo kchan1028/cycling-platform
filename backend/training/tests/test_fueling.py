@@ -121,8 +121,7 @@ class RideFuelingTests(TestCase):
         self.assertEqual(self.fueling(), {'target': None, 'carbs_g': 30, 'per_hour': 40})
         self.assertEqual(self.log({'carbs_g': 40}).status_code, 400)
         response = self.log({'carbs_g': None})
-        self.assertEqual((response.status_code, response.json()),
-                         (200, {'target': None, 'carbs_g': None, 'per_hour': None}))
+        self.assertEqual((response.status_code, response.json()), (200, None))
         self.assertIsNone(self.fueling())
 
     def test_a_ride_without_a_duration_gives_no_hourly_rate(self):

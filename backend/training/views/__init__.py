@@ -5,7 +5,7 @@ from datetime import datetime, timezone
 from django.conf import settings
 from django.core.cache import cache
 from django.db import transaction
-from django.http import HttpResponse, HttpResponseRedirect
+from django.http import HttpResponse, HttpResponseRedirect, JsonResponse
 from django.utils import timezone as django_timezone
 from rest_framework.decorators import action, api_view, permission_classes
 from rest_framework.exceptions import NotFound, ValidationError
@@ -261,7 +261,8 @@ class ActivityViewSet(ReadOnlyModelViewSet):
                             status=400)
         ride.carbs_g = carbs_g
         ride.save(update_fields=['carbs_g'])
-        return Response(ride_fueling(ride) or {'target': None, 'carbs_g': None, 'per_hour': None})
+        # Null once a cleared ride no longer takes a log, as when the ride is read.
+        return JsonResponse(ride_fueling(ride), safe=False)
 
     @action(detail=True, methods=['post'], url_path='replies')
     def replies(self, request, pk=None):

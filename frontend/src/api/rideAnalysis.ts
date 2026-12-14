@@ -77,7 +77,8 @@ export function saveSessionFeel(rideId: string, rpe: number | null, comment: str
 }
 
 // Grams of carbohydrate the rider took on a ride; null clears the record, 0 means none.
-export function saveRideCarbs(rideId: string, carbsG: number | null): Promise<RideFueling> {
+// Resolves to null when a cleared ride no longer takes a log (under an hour, no planned target).
+export function saveRideCarbs(rideId: string, carbsG: number | null): Promise<RideFueling | null> {
  return apiFetch(`${API_BASE}/activities/${rideId}/carbs/`, {
   method: 'PUT',
   headers: {'Content-Type': 'application/json'},
