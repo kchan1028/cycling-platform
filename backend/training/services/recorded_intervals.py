@@ -31,9 +31,13 @@ def summarize_interval(ride, start, end, fit_data=None):
     if end > elapsed:
         raise IntervalAnalysisError('Choose an interval that ends before or at the end of the recording.')
 
-    paused = pause_check(pause_intervals(events))
+    return summarize_samples(sorted(samples, key=lambda sample: sample[0]), pause_check(pause_intervals(events)), start, end)
+
+
+def summarize_samples(samples, paused, start, end):
+    """Summarize sensor columns in METRICS order from a decoded recording."""
     recorded, totals = dict.fromkeys(METRICS, 0.0), dict.fromkeys(METRICS, 0.0)
-    for (left, values), (right, _) in pairwise(sorted(samples, key=lambda sample: sample[0])):
+    for (left, values), (right, _) in pairwise(samples):
         if not 0 < right - left <= MAX_SAMPLE_GAP or paused(left, right):
             continue
         seconds = min(end, right) - max(start, left)

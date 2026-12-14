@@ -436,3 +436,26 @@
 .route-coverage .gap {
  background: repeating-linear-gradient(135deg, var(--coverage-gap) 0 3px, #283344 3px 6px);
 }
+
+.ride-sensor-corrections {
+ margin-top: 16px;
+ border-top: 1px solid #2a3649;
+ padding-top: 12px;
+}
+
+.ride-sensor-corrections > summary { cursor: pointer; font-weight: 650; }
+
+.ride-sensor-exclusions {
+ display: grid;
+ gap: 8px;
+ padding: 0;
+ list-style: none;
+}
+
+.ride-sensor-exclusions li {
+ display: flex;
+ flex-wrap: wrap;
+ align-items: center;
+ justify-content: space-between;
+ gap: 8px;
+}

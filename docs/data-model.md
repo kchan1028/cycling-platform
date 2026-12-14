@@ -37,3 +37,9 @@ Only the rider can view or change the saved intervals. The account export includ
 `training_trainingweek.analysis.block_review_baseline` stores the first plan saved for a current or future week. It holds the save time, season block and goal race dates when available, and each planned cycling session’s ID, name, date, duration, target load, and key-session flag. The baseline includes published calendar sessions used by the planner. When a rebuild replaces a workout with an identical prescription, `session_links` maps the original ID to the replacement for later review.
 
 Older weeks without a baseline retain their recorded rides. Reviews show the missing plan in those weeks. Only the rider and an active coach can read reviews with training data consent. The baseline follows the training week’s account export and deletion rules.
+
+## Ride sensor corrections
+
+Migration `0064_sensor_corrections` adds `training_activity.sensor_corrections` and `training_recordedinterval.sensor_revision`. The activity field is a JSON object keyed by a Strava activity ID or a FIT fingerprint. Each entry records sensor exclusions, the current revision, and the revision last analysed. Ranged exclusions have a start and an end in elapsed seconds. A missing end means the whole sensor recording is excluded. A reading held across the start of a range is excluded with that range. The interval field records which revision its saved sensor values used.
+
+Only a consenting rider can add or restore exclusions on their rides. The original recording and imported ride totals stay intact. Loading the matching recording refreshes saved interval values and the best efforts and zone records for the ride’s primary recording. Corrected Strava rides waiting on a refresh remain in the effort-analysis queue. Exclusions are included in account export and deleted with the ride. Disconnecting Strava removes Strava exclusions from linked FIT rides.

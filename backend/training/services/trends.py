@@ -125,6 +125,9 @@ def summarize_efforts(rides, zone, allow_analysis):
             cached = {}
         elif cached == UNAVAILABLE:
             cached = {}
+        elif cached is not None and cached.get('sensor_refresh_pending'):
+            if allow_analysis and ride['source'] == 'strava' and ride['strava_id']:
+                pending.append(ride['id'])
         elif cached is not None:
             analyzed += 1
             if allow_analysis and lacks_durability(cached) and ride['source'] == 'strava' and ride['strava_id']:

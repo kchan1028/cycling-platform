@@ -16,10 +16,11 @@ function roundedRange({start, end}: TimelineRange, elapsed: number): TimelineRan
  return {start: first, end: Math.min(Math.floor(elapsed), Math.max(first + 1, Math.ceil(end)))};
 }
 
-export default function RecordedRideIntervals({rideId, recording, range, renderTimeline, onFocus}: {
+export default function RecordedRideIntervals({rideId, recording, range, renderTimeline, onFocus, refreshRevision = 0}: {
  rideId: string;
  recording?: {data: RideTimelineData; input: 'strava' | File};
  range: TimelineRange;
+ refreshRevision?: number;
  renderTimeline: (selection?: TimelineRange, onSelectRange?: (range: TimelineRange) => void) => ReactNode;
  onFocus: (start: number, duration: number) => void;
 }) {
@@ -41,7 +42,7 @@ export default function RecordedRideIntervals({rideId, recording, range, renderT
    if (!controller.signal.aborted) setLoadError(error.message);
   });
   return () => controller.abort();
- }, [rideId, attempt]);
+ }, [rideId, attempt, refreshRevision]);
 
  const elapsed = recording?.data.elapsed_seconds ?? 0;
  const lastsASecond = elapsed >= 1;
@@ -196,6 +197,7 @@ export default function RecordedRideIntervals({rideId, recording, range, renderT
       <button type="button" disabled={busy} onClick={() => void remove(interval.id)}>Remove interval</button>
       <button type="button" className="outline" disabled={busy} onClick={() => setConfirmRemove(undefined)}>Keep interval</button>
      </div>}
+     {interval.needs_refresh ? <p>Load the original recording to refresh this interval’s sensor values.</p> :
      <dl className="ride-recorded-metrics">
       {SENSOR_LABELS.map(([metric, label, unit]) => {
        const value = interval.metrics[metric];
@@ -206,7 +208,7 @@ export default function RecordedRideIntervals({rideId, recording, range, renderT
          ? '<1 s recorded' : `${elapsedTime(value.recorded_seconds)} recorded`}</small></dd>
        </div>;
       })}
-     </dl>
+     </dl>}
     </li>)}
    </ul>}
   </section>

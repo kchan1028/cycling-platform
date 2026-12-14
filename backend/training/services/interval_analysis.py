@@ -1,6 +1,5 @@
 """Compare a planned workout with ride sensor samples by elapsed-time window."""
 from bisect import bisect_right
-from hashlib import sha256
 from math import isfinite
 from itertools import pairwise
 
@@ -8,6 +7,7 @@ from .activity_matching import same_ride
 from .best_efforts import MAX_SAMPLE_GAP, pause_check, pause_intervals
 from .fit_import import TIMER_STOPS, FitImportError, _decode, _sport_type, _summary, lap_start_seconds
 from .ride_zones import heart_rate_zones, power_zone_limits, ride_ftp
+from .sensor_corrections import masked_listener, recording_key
 from .workout_structure import normalize_workout
 from .strava import get_activity_streams
 
@@ -70,7 +70,8 @@ def read_fit_samples(ride, data, listener, timer_listener=None, end_listener=Non
     end_listener(second, record) for a record exactly at the session end, which
     closes the final interval but belongs to no interval itself.
     lap_listener(start, end) receives lap starts and optional ends within the cycling session."""
-    if ride.source_file_sha256 and sha256(data).hexdigest() != ride.source_file_sha256:
+    key = recording_key(ride, data)
+    if ride.source_file_sha256 and key != f"fit:{ride.source_file_sha256}":
         raise FitImportError('Choose the original FIT file for this ride.')
     sessions, _, _ = _summary(data)
     session = next((item for item in sessions if item.get('sport') == 'cycling'), None)
@@ -81,13 +82,16 @@ def read_fit_samples(ride, data, listener, timer_listener=None, end_listener=Non
     if not isinstance(elapsed_seconds, (int, float)) or not isfinite(elapsed_seconds) or elapsed_seconds <= 0:
         raise FitImportError('This FIT file does not report the elapsed time of the cycling session.')
 
+    masked, flush = masked_listener(ride, key, listener)
+
     def collect(record):
         timestamp = record.get('timestamp')
         if timestamp is not None:
             second = (timestamp - start).total_seconds()
             if 0 <= second < elapsed_seconds:
-                listener(second, record)
+                masked(second, record)
             elif second == elapsed_seconds and end_listener:
+                flush(second)
                 end_listener(second, record)
 
     def timer(event):
@@ -117,6 +121,7 @@ def read_fit_samples(ride, data, listener, timer_listener=None, end_listener=Non
         raise FitImportError('The FIT sensor records could not be read.') from exc
     if errors:
         raise FitImportError('The FIT sensor records are damaged or incomplete.')
+    flush()
     return elapsed_seconds
 
 
@@ -338,6 +343,8 @@ def read_strava_samples(ride, listener, extra_metrics=None):
         values = stream_data(name)
         if isinstance(values, list) and len(values) == len(times):
             aligned[metric] = values
+    masked, flush = masked_listener(ride, recording_key(ride), listener)
     for index, second in enumerate(times):
         if _sample_number(second):
-            listener(second, {metric: values[index] for metric, values in aligned.items()})
+            masked(second, {metric: values[index] for metric, values in aligned.items()})
+    flush()

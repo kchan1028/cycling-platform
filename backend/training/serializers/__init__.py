@@ -76,7 +76,7 @@ class ActivitySerializer(serializers.ModelSerializer):
 
     class Meta:
         model=Activity
-        exclude=['best_efforts', 'route_label', 'import_context']
+        exclude=['best_efforts', 'route_label', 'import_context', 'sensor_corrections']
         read_only_fields=['athlete', 'workout_match_manual', 'wahoo_activity_id', 'is_indoor', 'is_race', 'rpe', 'rider_comment', 'carbs_g']
 
 

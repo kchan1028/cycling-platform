@@ -524,6 +524,10 @@ def purge_strava_data(athlete):
     # A Strava recording can also have been analyzed on a linked FIT import.
     from training.models import RecordedInterval
     RecordedInterval.objects.filter(activity__athlete=athlete, source='strava').delete()
+    for ride in athlete.activities.exclude(source='strava').exclude(sensor_corrections={}):
+        corrections = {key: state for key, state in ride.sensor_corrections.items() if not key.startswith('strava:')}
+        if corrections != ride.sensor_corrections:
+            athlete.activities.filter(pk=ride.pk).update(sensor_corrections=corrections)
     athlete.activities.filter(source='strava').delete()
     athlete.activities.exclude(source='strava').update(strava_id=None)
     athlete.strava_access_token = None

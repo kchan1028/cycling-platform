@@ -10,7 +10,7 @@ RECENT = timedelta(days=90)
 NEAR_BEST = 0.97
 
 
-def ride_highlights(ride, recordings=None):
+def ride_highlights(ride, recordings=None, live_only=()):
     cached = ride.best_efforts if isinstance(ride.best_efforts, dict) else {}
     current = {}
     for metric in METRICS:
@@ -18,7 +18,7 @@ def ride_highlights(ride, recordings=None):
         legacy = ride.power_bests if metric == 'power' else None
         for duration in DURATIONS:
             key = str(duration)
-            saved = recorded_effort(cached, legacy, metric, duration)
+            saved = None if metric in live_only else recorded_effort(cached, legacy, metric, duration)
             live = measured.get(key)
             if live and (not saved or live['value'] >= saved['value']):
                 best, offset = live['value'], live['start_seconds']
@@ -41,7 +41,8 @@ def ride_highlights(ride, recordings=None):
     # Strava refused (reconnecting can share them). A ride Strava deleted is gone for good.
     # A best is then proven only over the rides after the latest gap, and compared with them alone.
     gaps = [started for started, source, strava_id, efforts, _ in earlier
-            if source == 'strava' and strava_id and (efforts is None or efforts == DENIED)]
+            if source == 'strava' and strava_id
+            and (efforts is None or efforts == DENIED or (efforts or {}).get('sensor_refresh_pending'))]
     gap_end = max(gaps, default=None)
     recent_whole = gap_end is None or gap_end < cutoff  # the 90 days hold no gap
 

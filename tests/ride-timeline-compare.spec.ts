@@ -1,6 +1,7 @@
 // @covers frontend/src/components/RideTimelineCompare.tsx
 // @covers frontend/src/components/RideTimeline.tsx
 // @covers frontend/src/components/RouteCoverage.tsx
+// @covers frontend/src/components/RideSensorCorrections.tsx
 // @covers frontend/src/utils/rideDistance.ts
 // @covers frontend/src/pages/RideAnalysis.tsx
 // @covers frontend/src/pages/rideAnalysis.css
@@ -580,4 +581,90 @@ test('naming a route on the ride offers its earlier rides in the timeline, and r
  await expect(finder).toHaveCount(0);
  await expect(picker.locator('option')).toHaveCount(5);
  await expect(picker).toHaveValue('');
+});
+
+test('excludes a sensor range, labels a failed refresh, and restores the readings @smoke', async ({page}) => {
+ await install(page, 'athlete');
+ const key = 'strava:8050';
+ const edit = {id: 'spike', sensor: 'power', start: 0, end: 15};
+ let revision = 0;
+ let exclusions: typeof edit[] = [];
+ let failRefresh = false;
+ function states(needsRefresh: boolean) {
+  return revision ? [{recording_key: key, revision, needs_refresh: needsRefresh, exclusions}] : [];
+ }
+ await page.route(/\/api\/activities\/50\/sensor-corrections\/(?:spike\/)?$/, async route => {
+  const request = route.request();
+  if (request.method() === 'POST') {
+   expect(request.postDataJSON()).toEqual({
+    recording_token: 'loaded-recording', recording_key: key, sensor: 'power', start: 0, end: 15,
+   });
+   exclusions = [edit];
+   revision++;
+   failRefresh = true;
+  } else if (request.method() === 'DELETE') {
+   exclusions = [];
+   revision++;
+  }
+  await json(route, 200, states(request.method() !== 'GET'));
+ });
+ await page.route('http://localhost:8000/api/activities/50/timeline/', async route => {
+  if (failRefresh) {
+   failRefresh = false;
+   return json(route, 422, {detail: 'Strava could not share this ride.'});
+  }
+  return json(route, 200, {...openRide,
+   sensor_correction: {recording_token: 'loaded-recording', recording_key: key, revision, exclusions},
+   series: exclusions.length ? {...openRide.series, power: [null, value(150)]} : openRide.series,
+  });
+ });
+ await page.goto(baseURL + '/activities/50');
+ const timeline = page.getByRole('region', {name: 'Ride timeline'});
+ const power = track(timeline, 'Power');
+ const heart = track(timeline, 'Heart rate');
+ await expect(power.locator('.ride-chart-value')).toHaveText('200 W');
+ await timeline.locator('summary').filter({hasText: 'Sensor corrections'}).click();
+ const form = timeline.getByRole('form', {name: 'Exclude sensor readings'});
+ await form.getByLabel('Exclude until').fill('0:15');
+ await form.getByRole('button', {name: 'Exclude readings'}).click();
+ await expect(timeline.getByText('Load the original recording to refresh the analysis.')).toBeVisible();
+ await expect(power).toHaveCount(0);
+
+ await timeline.getByRole('button', {name: 'Refresh analysis'}).click();
+ await expect(power.locator('.ride-chart-value')).toHaveText('—');
+ await expect(heart.locator('.ride-chart-value')).toHaveText('150 bpm');
+ await expect(timeline.getByText('Load the original recording to refresh the analysis.')).toHaveCount(0);
+ await timeline.getByRole('button', {name: 'Restore power readings'}).click();
+ await expect(power.locator('.ride-chart-value')).toHaveText('200 W');
+ await expect(timeline.getByRole('button', {name: 'Restore power readings'})).toHaveCount(0);
+});
+
+test('sensor corrections load only when opened and a bad response stays inside the panel', async ({page}) => {
+ await install(page, 'athlete');
+ await page.route('http://localhost:8000/api/activities/50/recorded-intervals/', route => json(route, 200, []));
+ let requests = 0;
+ await page.route(/\/api\/activities\/50\/sensor-corrections\/$/, async route => {
+  requests++;
+  // The first answer is malformed (missing fields); the retry is a valid empty list.
+  await json(route, 200, requests === 1 ? [{recording_key: 'strava:8050'}] : []);
+ });
+ await page.route('http://localhost:8000/api/activities/50/timeline/', route => json(route, 200, {...openRide,
+  sensor_correction: {recording_token: 'loaded-recording', recording_key: 'strava:8050', revision: 0, exclusions: []},
+ }));
+ await page.goto(baseURL + '/activities/50');
+ const timeline = page.getByRole('region', {name: 'Ride timeline'});
+ const power = track(timeline, 'Power');
+ await expect(power.locator('.ride-chart-value')).toHaveText('200 W');
+ await expect(timeline.getByRole('alert')).toHaveCount(0);
+ expect(requests).toBe(0);
+
+ await timeline.locator('summary').filter({hasText: 'Sensor corrections'}).click();
+ await expect(timeline.getByRole('alert')).toHaveText('Couldn’t read sensor exclusions.');
+ await expect(timeline.getByRole('form', {name: 'Exclude sensor readings'})).toHaveCount(0);
+ await expect(power.locator('.ride-chart-value')).toHaveText('200 W');
+
+ await timeline.getByRole('button', {name: 'Retry corrections'}).click();
+ await expect(timeline.getByRole('form', {name: 'Exclude sensor readings'})).toBeVisible();
+ await expect(timeline.getByRole('alert')).toHaveCount(0);
+ expect(requests).toBe(2);
 });

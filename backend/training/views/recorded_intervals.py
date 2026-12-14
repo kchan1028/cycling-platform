@@ -14,6 +14,7 @@ from training.services.fit_import import FitImportError
 from training.services.interval_analysis import IntervalAnalysisError
 from training.services.recorded_intervals import summarize_interval
 from training.services.ride_timeline import MAX_ELAPSED
+from training.services.sensor_corrections import correction_revision, recording_key
 from training.services.strava import StravaStreamError
 from training.views import checked_fit_file
 
@@ -33,9 +34,15 @@ class RecordedIntervalInput(serializers.Serializer):
 
 
 class RecordedIntervalSerializer(serializers.ModelSerializer):
+    needs_refresh = serializers.SerializerMethodField()
+
+    def get_needs_refresh(self, interval):
+        key = recording_key(interval.activity) if interval.source == 'strava' else f'fit:{interval.fit_sha256}'
+        return interval.sensor_revision != correction_revision(interval.activity, key)
+
     class Meta:
         model = RecordedInterval
-        fields = ['id', 'name', 'start_seconds', 'end_seconds', 'source', 'metrics']
+        fields = ['id', 'name', 'start_seconds', 'end_seconds', 'source', 'metrics', 'needs_refresh']
 
 
 def own_ride(request, activity_id):
@@ -74,7 +81,15 @@ def analyze(request, ride, fields, source, original_hash=''):
     else:
         raise ValidationError('Choose a Strava recording for this ride or load its original FIT file.')
     metrics = summarize_interval(ride, fields['start_seconds'], fields['end_seconds'], data)
-    return {'source': source, 'fit_sha256': digest, 'metrics': metrics}
+    key = recording_key(ride) if source == 'strava' else f'fit:{digest}'
+    return {'source': source, 'fit_sha256': digest, 'metrics': metrics,
+            'sensor_revision': correction_revision(ride, key)}
+
+
+def check_revision(locked, analysis):
+    key = recording_key(locked) if analysis['source'] == 'strava' else f"fit:{analysis['fit_sha256']}"
+    if correction_revision(locked, key) != analysis['sensor_revision']:
+        raise ValidationError('Sensor exclusions changed. Try again with the updated timeline.')
 
 
 @api_view(['GET', 'POST'])
@@ -94,6 +109,7 @@ def collection(request, activity_id):
         return Response({'detail': str(exc)}, status=exc.status_code)
     with transaction.atomic():
         locked = lock_ride(ride, source)
+        check_revision(locked, analysis)
         interval = locked.recorded_intervals.create(**fields, **analysis)
     return Response(RecordedIntervalSerializer(interval).data, status=201)
 
@@ -120,6 +136,8 @@ def detail(request, activity_id, interval_id):
         if request.method == 'DELETE':
             interval.delete()
             return Response(status=204)
+        if 'sensor_revision' in fields:
+            check_revision(locked, fields)
         for field, value in fields.items():
             setattr(interval, field, value)
         interval.save(update_fields=fields)

@@ -271,7 +271,7 @@ def save_timeline_records(ride, records, consent_at):
         efforts = Activity.objects.select_for_update().filter(pk=ride.pk).values_list('best_efforts', flat=True).first()
         # Never an unanalysed ride (it stays queued) or a provider marker; a heart-rate-only ride is fine.
         from .best_efforts import DENIED, UNAVAILABLE
-        if not isinstance(efforts, dict) or efforts in (UNAVAILABLE, DENIED):
+        if not isinstance(efforts, dict) or efforts in (UNAVAILABLE, DENIED) or efforts.get('corrected_sensors'):
             return
         changed = {key: record for key, record in records.items() if efforts.get(key) != record}
         removed = [key for key in cleared if key in efforts]

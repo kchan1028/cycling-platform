@@ -253,6 +253,7 @@ class Activity(models.Model):
     # Best mean power for the durations Strava reported, e.g. {"5min": 276, "20min": 222}.
     power_bests=models.JSONField(null=True,blank=True)
     best_efforts = models.JSONField(null=True, blank=True)
+    sensor_corrections = models.JSONField(default=dict, blank=True)
     description=models.TextField(blank=True,default='')
     # How hard the rider says the session felt (RPE 1-10) and what they want the
     # coach to know about it. Load comes from RPE when there's no power or heart rate.
@@ -273,6 +274,7 @@ class RecordedInterval(models.Model):
     source = models.CharField(max_length=6, choices=[('strava', 'Strava'), ('fit', 'FIT')])
     fit_sha256 = models.CharField(max_length=64, blank=True)
     metrics = models.JSONField(default=dict)
+    sensor_revision = models.PositiveIntegerField(default=0)
 
     class Meta:
         ordering = ['start_seconds', 'id']

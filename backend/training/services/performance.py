@@ -71,7 +71,8 @@ def power_profile(athlete, now):
         has_power = False
         for seconds, _, _ in CURVE_DURATIONS:
             # Strava's own best stays when samples with gaps give a lower value, as in Trends.
-            found = [w for w in (_power_best(efforts, seconds), _legacy_best(power_bests, seconds)) if w is not None]
+            found = [w for w in (_power_best(efforts, seconds),
+                                 _legacy_best(power_bests, seconds) if 'power' not in efforts.get('corrected_sensors', []) else None) if w is not None]
             if not found:
                 continue
             watts = max(found)

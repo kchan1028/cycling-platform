@@ -196,7 +196,7 @@ Intervals.icu offers time and distance axes for activity overlays. [Activity Com
 
 ### Riders can correct sensor errors in their analysis
 
-Exclude a power spike, a bad heart-rate trace, or an unreliable cadence recording from analysis while keeping the original ride. Let riders review and undo exclusions. Recompute affected calculations when the recording is available, and label results that still need to be refreshed. Keep missing samples out of derived averages.
+Exclude suspect power, heart-rate, or cadence readings from a time range or the entire recording. The original ride and imported summary stay intact. Riders can restore individual exclusions. Loading the original Strava or FIT recording refreshes the timeline, intervals, efforts, and zones. The ride page flags results waiting for that recording.
 
 Intervals.icu documents spike detection and correction for power and heart-rate data. [Activity analysis](https://www.intervals.icu/)
 
