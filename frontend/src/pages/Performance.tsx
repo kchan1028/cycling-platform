@@ -1,4 +1,4 @@
-import type {Performance as PerformanceData} from '../types/types';
+import type {Performance as PerformanceData, PeriodComparison, PeriodValue} from '../types/types';
 import React from 'react';
 import {Award} from 'lucide-react';
 import {Link} from 'react-router-dom';
@@ -6,7 +6,7 @@ import {POWER_CURVE_PATH} from '../utils/comparisonPeriods';
 import EstimatedCategory from '../components/EstimatedCategory';
 import MissingData from '../components/MissingData';
 import DurabilityTable from '../components/DurabilityTable';
-import {performanceFindings} from '../utils/performanceFindings';
+import {comparisonFindings, performanceFindings} from '../utils/performanceFindings';
 
 export default function Performance({perfData, onEditProfile}: {
  perfData: PerformanceData;
@@ -16,6 +16,8 @@ export default function Performance({perfData, onEditProfile}: {
  const best20 = perfData.power_curve.find(point => point.seconds === 1200);
  const curveRides = perfData.power_curve_rides;
  const findings = performanceFindings(perfData);
+ const comparison = perfData.period_comparison;
+ const recent = comparisonFindings(comparison);
  const firstPeak = perfData.peak_performances[0];
  return (
   <>
@@ -154,6 +156,7 @@ export default function Performance({perfData, onEditProfile}: {
        <strong style={{fontSize:'24px', color:'#9cff78'}}>{signed(perfData.training_load.tsb)}</strong>
       </div>
      </div>
+     {comparison && <p style={PERIOD_STYLE}>{recent.form}: {signed(comparison.form.previous)} then, {signed(comparison.form.current)} today.</p>}
     </section>
 
     {/* 5. HR vs Power */}
@@ -171,6 +174,7 @@ export default function Performance({perfData, onEditProfile}: {
        <strong style={{fontSize:'16px', color:'#f5f7fb'}}>{perfData.hr_vs_power.avg_np} W @ {perfData.hr_vs_power.avg_hr} bpm</strong>
       </div>
      </div>}
+     {comparison && <PeriodLine period={comparison.efficiency} days={comparison.days} unit=""/>}
     </section>
    </div>
 
@@ -186,16 +190,26 @@ export default function Performance({perfData, onEditProfile}: {
     {/* 7. Cadence */}
     <section style={{background:'#121823', border:'1px solid #202837', borderRadius:'17px', padding:'20px'}}>
      <span className="kicker">Cadence</span>
-     <h4 style={{margin:'4px 0 12px', fontSize:'18px'}}>{perfData.cadence.avg_rpm === null ? 'No cadence recorded yet' : `You averaged ${perfData.cadence.avg_rpm} RPM`}</h4>
+     <h4 style={{margin:'4px 0 12px', fontSize:'18px'}}>{findings.cadence}</h4>
      {perfData.cadence.avg_rpm === null ? <MissingData>No rides with cadence recorded. A cadence sensor or smart trainer records it.</MissingData> :
      <div style={{background:'#171e2c', padding:'14px', borderRadius:'12px', border:'1px solid #252e3e'}}>
-      <span style={{color:'#828d9d', fontSize:'12px', display:'block'}}>Avg cadence, {perfData.cadence.rides} rides</span>
+      <span style={{color:'#828d9d', fontSize:'12px', display:'block'}}>Avg cadence, all {perfData.cadence.rides} rides</span>
       <strong style={{fontSize:'18px', color:'#f5f7fb'}}>{perfData.cadence.avg_rpm} RPM</strong>
      </div>}
+     {comparison && <PeriodLine period={comparison.cadence} days={comparison.days} unit=" RPM"/>}
     </section>
    </div>
   </>
  );
+}
+
+const PERIOD_STYLE = {fontSize:'13px', color:'#9eacbd', margin:'12px 0 0'};
+
+// The last `days` beside the `days` before, with the rides behind each average.
+function PeriodLine({period, days, unit}: {period: PeriodComparison['efficiency']; days: number; unit: string}) {
+ const part = (value: PeriodValue) => value.value === null ? 'no rides with the data'
+  : `${value.value}${unit} (${value.rides} ${value.rides === 1 ? 'ride' : 'rides'})`;
+ return <p style={PERIOD_STYLE}>Last {days} days: {part(period.current)}. The {days} days before: {part(period.previous)}.</p>;
 }
 
 function signed(value: number) {

@@ -132,3 +132,36 @@ def _durability(after_best, fresh_best, rides_analysed, zone):
         if efforts:
             levels.append({'kj': kilojoules, 'efforts': efforts})
     return {'rides_analysed': rides_analysed, 'levels': levels}
+
+
+# The Performance tiles compare the latest stretch of this many days with the one before.
+COMPARISON_DAYS = 28
+
+
+def period_comparison(athlete, now, today, form_today):
+    """Efficiency factor, cadence and form for the last COMPARISON_DAYS against the stretch before.
+
+    Efficiency uses only rides with both normalized power and heart rate, so its two averages
+    describe the same rides. Form compares today with the same day COMPARISON_DAYS earlier.
+    """
+    from training.services.training import compute_pmc_for_athlete
+    span = timedelta(days=COMPARISON_DAYS)
+    rides = list(cycling_rides(athlete, 'all').filter(started_at__gt=now - 2 * span, started_at__lte=now)
+                 .values_list('started_at', 'normalized_power', 'avg_hr', 'avg_cadence'))
+
+    def period(recent):
+        chosen = [ride for ride in rides if (ride[0] > now - span) == recent]
+        paired = [(power, heart) for _, power, heart, _ in chosen if power and heart]
+        cadences = [cadence for *_, cadence in chosen if cadence]
+        efficiency = round(sum(p for p, _ in paired) / sum(h for _, h in paired), 2) if paired else None
+        return ({'value': efficiency, 'rides': len(paired)},
+                {'value': round(sum(cadences) / len(cadences), 1) if cadences else None, 'rides': len(cadences)})
+
+    (efficiency_now, cadence_now), (efficiency_before, cadence_before) = period(True), period(False)
+    return {
+        'days': COMPARISON_DAYS,
+        'efficiency': {'current': efficiency_now, 'previous': efficiency_before},
+        'cadence': {'current': cadence_now, 'previous': cadence_before},
+        'form': {'current': form_today,
+                 'previous': compute_pmc_for_athlete(athlete, end_date=today - span)['form']},
+    }

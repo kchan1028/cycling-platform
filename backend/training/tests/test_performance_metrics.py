@@ -150,3 +150,45 @@ class PerformanceMetricsTests(TestCase):
         self.ride(1, 'Long ride', best_efforts=efforts(s300=300, after_kj={'1000': {300: 0}}))
         effort = self.metrics()['durability']['levels'][0]['efforts'][0]
         self.assertEqual((effort['watts'], effort['retention_pct']), (0, 0))
+
+
+class PeriodComparisonTests(TestCase):
+    """Efficiency, cadence and form tiles compare the last 28 days with the 28 before."""
+
+    def setUp(self):
+        user = get_user_model().objects.create_user('period-rider')
+        self.athlete = Athlete.objects.create(user=user, name='Rider', ftp=300, weight_kg=75,
+                                              health_data_consent_at=timezone.now(), performance_data_confirmed=True)
+        self.client.force_login(user)
+        self.now = timezone.now()
+
+    def ride(self, days_ago, **fields):
+        return Activity.objects.create(athlete=self.athlete, name='Ride', sport_type='Ride',
+                                       started_at=self.now - timedelta(days=days_ago), duration_seconds=3600, **fields)
+
+    def comparison(self):
+        return self.client.get('/api/performance/').json()['period_comparison']
+
+    def test_efficiency_and_cadence_compare_the_last_28_days_with_the_28_before(self):
+        self.ride(3, normalized_power=220, avg_hr=140, avg_cadence=90)
+        self.ride(10, normalized_power=240, avg_hr=150, avg_cadence=88)
+        self.ride(12, avg_cadence=80)                                    # no power: cadence only
+        self.ride(35, normalized_power=200, avg_hr=140, avg_cadence=84)
+        self.ride(70, normalized_power=300, avg_hr=150, avg_cadence=100)  # older than both periods
+        data = self.comparison()
+        self.assertEqual(data['days'], 28)
+        self.assertEqual(data['efficiency'], {'current': {'value': 1.59, 'rides': 2},   # 460 W over 290 bpm
+                                              'previous': {'value': 1.43, 'rides': 1}})
+        self.assertEqual(data['cadence'], {'current': {'value': 86.0, 'rides': 3}, 'previous': {'value': 84.0, 'rides': 1}})
+
+    def test_form_compares_today_with_28_days_ago(self):
+        self.ride(40, training_load=150)
+        self.ride(2, training_load=200)
+        form = self.comparison()['form']
+        self.assertEqual(form['current'], self.client.get('/api/performance/').json()['training_load']['tsb'])
+        self.assertNotEqual(form['current'], form['previous'])
+
+    def test_empty_periods_are_null_not_zero(self):
+        data = self.comparison()
+        self.assertEqual(data['efficiency']['previous'], {'value': None, 'rides': 0})
+        self.assertEqual(data['cadence']['current'], {'value': None, 'rides': 0})

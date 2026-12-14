@@ -268,6 +268,15 @@ export interface Durability {
  rides_analysed: number;
  levels: {kj: number; efforts: {duration: string; seconds: number; watts: number; fresh_watts: number | null; retention_pct: number | null; ride: string; date: string}[]}[];
 }
+// One period's average and the rides behind it; value is null when no ride in the period has the data.
+export interface PeriodValue {value: number | null; rides: number}
+// The last `days` against the `days` before (form: today against `days` ago).
+export interface PeriodComparison {
+ days: number;
+ efficiency: {current: PeriodValue; previous: PeriodValue};
+ cadence: {current: PeriodValue; previous: PeriodValue};
+ form: {current: number; previous: number};
+}
 export interface Performance {
  athlete: Athlete;
  w_kg: number | null;
@@ -282,6 +291,8 @@ export interface Performance {
  training_load: {ctl: number; atl: number; tsb: number};
  hr_vs_power: {efficiency_factor: number | null; avg_hr: number | null; avg_np: number | null; rides: number};
  cadence: {avg_rpm: number | null; rides: number};
+ // Absent from an older backend.
+ period_comparison?: PeriodComparison;
 }
 
 // ---- Weekly plan (backend: training.services.coaching) ----
