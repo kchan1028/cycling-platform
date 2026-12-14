@@ -1,4 +1,4 @@
-import React, {useState} from 'react';
+import React, {useEffect, useState} from 'react';
 import {apiFetch, API_BASE} from '../api';
 
 type Account = {email: string; email_verified?: boolean; health_consent?: boolean; coach_route_sharing?: boolean} | null;
@@ -15,6 +15,8 @@ export default function PrivacyPanel({account, onChanged}: {account: Account; on
  const [error, setError] = useState('');
  // The setting the server last confirmed, so the panel never depends on the profile refresh succeeding.
  const [savedSharing, setSavedSharing] = useState<boolean | undefined>();
+ // A fresh account from the server (a refresh, another device's change) replaces it.
+ useEffect(() => setSavedSharing(undefined), [account]);
  const sharing = savedSharing ?? account?.coach_route_sharing ?? false;
 
  async function run(task: () => Promise<string | void>) {
