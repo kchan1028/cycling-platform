@@ -20,18 +20,40 @@ const MISSING: Record<string, string> = {
 export default function RacePacing({eventId}: {eventId: number}) {
  const [course, setCourse] = useState<RaceCourse | null>();
  const [pacing, setPacing] = useState<Pacing | null>(null);
+ // Kept apart from an empty course: a failed request never hides a loaded course or offers to replace it.
+ const [loadError, setLoadError] = useState('');
+ const [pacingError, setPacingError] = useState('');
+ // The course API answers only the rider and their active coach, the same people who may change it,
+ // so a refused request (404) hides the panel; whoever can read the course may edit it.
+ const [hidden, setHidden] = useState(false);
  const [form, setForm] = useState({cda: '', crr: '', bike_kg: ''});
  const [status, setStatus] = useState('');
  const [busy, setBusy] = useState(false);
 
  const refresh = useCallback(async () => {
-  const loaded = await getRaceCourse(eventId);
+  let loaded: RaceCourse | null;
+  try {
+   loaded = await getRaceCourse(eventId);
+  } catch (error) {
+   if (error.status === 404) setHidden(true);
+   else setLoadError(`Couldn’t load the course: ${error.message}`);
+   return;
+  }
+  setLoadError('');
   setCourse(loaded);
   if (loaded) setForm({cda: String(loaded.cda), crr: String(loaded.crr), bike_kg: String(loaded.bike_kg)});
-  setPacing(loaded ? await getRacePacing(eventId) : null);
+  // The old plan goes as soon as its inputs may have changed, so it never sits beside a new course.
+  setPacing(null);
+  setPacingError('');
+  if (!loaded) return;
+  try {
+   setPacing(await getRacePacing(eventId));
+  } catch (error) {
+   setPacingError(`Couldn’t work out the pacing plan: ${error.message}`);
+  }
  }, [eventId]);
 
- useEffect(() => { refresh().catch(() => setCourse(null)); }, [refresh]);
+ useEffect(() => { void refresh(); }, [refresh]);
 
  async function act(work: () => Promise<unknown>, done: string) {
   setBusy(true);
@@ -47,7 +69,11 @@ export default function RacePacing({eventId}: {eventId: number}) {
   }
  }
 
- if (course === undefined) return null;
+ if (hidden) return null;
+ if (course === undefined) {
+  return loadError ? <section style={{...box, marginTop:'12px'}}><h4 style={{margin:'0 0 8px'}}>Race pacing</h4>
+   <p role="alert" style={{fontSize:'13px'}}>{loadError}</p></section> : null;
+ }
  const values = {cda: Number(form.cda), crr: Number(form.crr), bike_kg: Number(form.bike_kg)};
  const valid = values.cda >= 0.15 && values.cda <= 0.6 && values.crr >= 0.002 && values.crr <= 0.015
   && values.bike_kg >= 4 && values.bike_kg <= 30;
@@ -80,6 +106,7 @@ export default function RacePacing({eventId}: {eventId: number}) {
   </>}
   {pacing && pacing.status !== 'paced' && pacing.status !== 'no_course' && <p style={{fontSize:'13px'}}>{MISSING[pacing.status]}</p>}
   {pacing?.status === 'paced' && <PacingPlan pacing={pacing}/>}
+  {pacingError && <p role="alert" style={{fontSize:'13px'}}>{pacingError}</p>}
   <p aria-live="polite" style={{margin:'6px 0 0', fontSize:'13px', color:'#9eacbd'}}>{status}</p>
  </section>;
 }
