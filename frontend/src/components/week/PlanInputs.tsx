@@ -1,6 +1,6 @@
-import type {PlanFocus, PlanPreferences, TrainingWeekResponse} from '../../types/types';
+import type {DayKind, PlanFocus, PlanPreferences, TrainingWeekResponse} from '../../types/types';
 import React, {useState} from 'react';
-import {ftpChange, ftpFromTest, planPreferences, raceNote, startingPoint, weeksToRace} from './weekFormat';
+import {DAY_KINDS, MAX_DAY_HOURS, MIN_DAY_HOURS, dayHours, ftpChange, ftpFromTest, planPreferences, raceNote, savedDays, startingPoint, weeksToRace} from './weekFormat';
 
 const weekdays = (days: unknown) => Array.isArray(days) ? days.filter((d): d is number => Number.isInteger(d) && d >= 0 && d <= 6) : [];
 const DAYS = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
@@ -29,6 +29,12 @@ export default function PlanInputs({data, busy, onSubmit, onCancel}: {
  // Saved days as weekday numbers only (older saves could hold true/false).
  const [restDays, setRestDays] = useState<number[]>(weekdays(previous.rest_days));
  const [longDay, setLongDay] = useState(previous.long_day != null ? String(previous.long_day) : '');
+ // Each weekday's hours (empty: no limit) and kind, kept on the profile like the days you can't ride.
+ const [hoursByDay, setHoursByDay] = useState<string[]>(
+  savedDays(previous.day_hours, null, v => v === null || typeof v === 'number').map(v => v === null ? '' : String(v)));
+ const [kinds, setKinds] = useState<DayKind[]>(savedDays(previous.day_kinds, 'either', v => DAY_KINDS.includes(v)));
+ const byDay = dayHours(hoursByDay);
+ const dayHoursInvalid = byDay === 'invalid';
  const saved = previous.strength_per_week || 0;
  const [strength, setStrength] = useState(saved);
  // One week only: a rebuild of this week keeps it, a new week starts without it.
@@ -76,10 +82,11 @@ export default function PlanInputs({data, busy, onSubmit, onCancel}: {
  const toggleDay = (day: number) => setRestDays(days => days.includes(day) ? days.filter(d => d !== day) : [...days, day]);
  const submit = (event: React.FormEvent) => {
   event.preventDefault();
-  if (longBlocked || ftpInvalid || startMissing) return;
+  if (longBlocked || ftpInvalid || startMissing || dayHoursInvalid) return;
   // Only an edited race date is sent, so an untouched field can't overwrite
   // a date changed elsewhere (the profile) since the form opened.
-  const preferences = planPreferences(previous, {focus, hours, restDays, longDay, strength, ftpTest});
+  const preferences = planPreferences(previous, {focus, hours, restDays, longDay, strength, ftpTest,
+   dayHours: byDay as (number | null)[], dayKinds: kinds});
   onSubmit(asked ? {...preferences, starting_point: start} : preferences,
    !goal && raceDate !== loadedRace ? raceDate : undefined, ftpSend as number | null | undefined);
  };
@@ -136,6 +143,32 @@ export default function PlanInputs({data, busy, onSubmit, onCancel}: {
     {earlierAllBlocked && <p className="wk-warn" role="status">You can’t ride on any of the days you picked before ({earlierDays.map(d => DAYS[d]).join(', ')}), so the plan picks riding days from the ones left.</p>}
    </fieldset>
 
+   <fieldset>
+    <legend>Your days</legend>
+    <p className="wk-hint">The most hours you have each day, and which days suit hard sessions. Remembered for next week.
+     Hard days get the week’s hard session first; easy days never get one. Leave hours empty for no limit.</p>
+    <table className="wk-days-table">
+     <thead><tr><th scope="col">Day</th><th scope="col">Hours</th><th scope="col">Kind of day</th></tr></thead>
+     <tbody>
+      {DAYS.map((name, day) => {
+       const value = hoursByDay[day];
+       const bad = value.trim() !== '' && dayHours([value]) === 'invalid';
+       return <tr key={name}>
+        <th scope="row">{name}</th>
+        <td><input type="number" inputMode="decimal" min={MIN_DAY_HOURS} max={MAX_DAY_HOURS} step={0.25} value={value}
+         aria-label={`Hours on ${name}`} aria-invalid={bad} disabled={restDays.includes(day)} placeholder="Any"
+         onChange={e => setHoursByDay(all => all.map((v, i) => i === day ? e.target.value : v))}/></td>
+        <td><select aria-label={`Kind of day on ${name}`} value={kinds[day]} disabled={restDays.includes(day)}
+         onChange={e => setKinds(all => all.map((v, i) => i === day ? e.target.value as DayKind : v))}>
+         <option value="either">Either</option><option value="hard">Hard</option><option value="easy">Easy</option>
+        </select></td>
+       </tr>;
+      })}
+     </tbody>
+    </table>
+    {dayHoursInvalid && <small role="alert" className="wk-warn">Hours for a day go from {MIN_DAY_HOURS} to {MAX_DAY_HOURS}, or leave it empty.</small>}
+   </fieldset>
+
    <label className="wk-field">Long-ride day
     <select value={longDay} onChange={e => setLongDay(e.target.value)} aria-invalid={longBlocked}>
      <option value="">My usual day</option>
@@ -185,7 +218,7 @@ export default function PlanInputs({data, busy, onSubmit, onCancel}: {
    </fieldset>
 
    <div className="wk-toolbar">
-    <button type="submit" disabled={busy || longBlocked || ftpInvalid || startMissing}>{busy ? 'Building…' : data.week ? 'Rebuild week' : 'Generate week'}</button>
+    <button type="submit" disabled={busy || longBlocked || ftpInvalid || startMissing || dayHoursInvalid}>{busy ? 'Building…' : data.week ? 'Rebuild week' : 'Generate week'}</button>
     <button type="button" className="outline" onClick={onCancel} disabled={busy}>Cancel</button>
    </div>
   </form>
