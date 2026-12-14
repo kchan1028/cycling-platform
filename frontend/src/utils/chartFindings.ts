@@ -19,6 +19,20 @@ export function powerCurveFinding(seconds: number, latest?: BestEffort, previous
 }
 
 /** Where most of the recorded time went: power zones first, else heart rate. */
+// The zone where this ride's share of power time differs most from the rider's usual share, in points.
+export function usualZoneDifference(power: RideZoneSummary): string | null {
+ const past = power.past;
+ if (!past?.rides || !power.recorded_seconds || !power.zones.length) return null;
+ // Both shares come from saved zone seconds with each ride day's FTP, so both sides are classified alike.
+ const differences = past.zones.filter(entry => entry.this_ride_pct !== null)
+  .map(entry => ({zone: entry.zone, share: entry.this_ride_pct as number, usual: entry.pct}));
+ if (!differences.length) return null;
+ const biggest = differences.reduce((most, entry) =>
+  Math.abs(entry.share - entry.usual) > Math.abs(most.share - most.usual) ? entry : most);
+ if (Math.abs(biggest.share - biggest.usual) < 5) return 'This ride’s power zones were close to your usual mix';
+ return `Biggest difference from your usual mix: ${biggest.zone}, ${biggest.share}% of this ride against ${biggest.usual}% usually`;
+}
+
 export function zonesFinding(power: RideZoneSummary, heartRate: RideZoneSummary) {
  for (const [summary, sensor] of [[power, 'power'], [heartRate, 'heart rate']] as const) {
   // Time outside the configured zones competes too, so a small zone is never called the largest share.

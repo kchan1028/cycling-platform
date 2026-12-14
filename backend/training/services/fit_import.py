@@ -140,7 +140,8 @@ def import_activity(athlete, data, filename, force=False):
         # Records a device keeps writing while the timer is stopped are not riding.
         pauses = pause_intervals([((timestamp - started_at).total_seconds(), stopped)
                                   for timestamp, stopped in timer_events])
-        efforts = calculate_efforts(samples, pauses)
+        from training.services.ride_zones import ride_ftp
+        efforts = calculate_efforts(samples, pauses, zone_ftp=ride_ftp(athlete, started_at)[0])
 
     # The athlete row lock serializes concurrent uploads, so the same file sent
     # twice at once can't pass the duplicate check in both requests.
@@ -153,6 +154,11 @@ def import_activity(athlete, data, filename, force=False):
         if same_file:
             if same_file.best_efforts is None and efforts is not None:
                 same_file.best_efforts = efforts
+                same_file.save(update_fields=['best_efforts'])
+            elif (isinstance(same_file.best_efforts, dict) and efforts and efforts.get('power_zones')
+                  and same_file.best_efforts.get('power_zones') != efforts['power_zones']):
+                # The same verified file again: add (or refresh) its zone seconds, keeping the saved efforts.
+                same_file.best_efforts = {**same_file.best_efforts, 'power_zones': efforts['power_zones']}
                 same_file.save(update_fields=['best_efforts'])
             return same_file, 'same_file'
         if not force:

@@ -3,7 +3,7 @@ import {Link} from 'react-router-dom';
 import type {RideZoneSummary} from '../api/rideAnalysis';
 import {elapsedTime} from '../utils/rideFormat';
 import ChartHeading from './ChartHeading';
-import {zonesFinding} from '../utils/chartFindings';
+import {usualZoneDifference, zonesFinding} from '../utils/chartFindings';
 import './rideHighlights.css';
 
 const HR_COLORS = ['#758092', '#8ecbff', '#9cff78', '#ffb84d', '#ff7070'];
@@ -12,6 +12,9 @@ const duration = (seconds: number) => seconds > 0 && seconds < 1 ? '<1 s' : elap
 
 function ZoneRows({summary, unit}: {summary: RideZoneSummary; unit: 'W' | 'bpm'}) {
  const {zones, recorded_seconds: total, outside_seconds: outside, basis} = summary;
+ // The usual share applies to the classified zones; a marker on each bar and the same number in text.
+ const usual = summary.past?.rides ? summary.past.zones : null;
+ const classified = zones.reduce((sum, zone) => sum + zone.seconds, 0);
  const rows = outside
   ? [...zones, {zone: 'Outside zones', seconds: outside, min: undefined, max: null, color: '#758092'}]
   : zones;
@@ -24,11 +27,18 @@ function ZoneRows({summary, unit}: {summary: RideZoneSummary; unit: 'W' | 'bpm'}
      {min !== undefined && <span>{max === null ? `${min}+ ${unit}` : `${min}–${max - 1} ${unit}`}</span>}
     </div>
     <div className="ride-zone-track" aria-hidden="true"><div style={{width: `${Math.min(100, 100 * seconds / total)}%`,
-     backgroundColor: color ?? HR_COLORS[index % HR_COLORS.length]}}/></div>
-    <div className="ride-zone-value"><strong>{duration(seconds)}</strong><span>{percent.format(seconds / total)}</span></div>
+     backgroundColor: color ?? HR_COLORS[index % HR_COLORS.length]}}/>
+     {usualShare(usual, zone) !== null && <i className="ride-zone-usual" style={{left: `${Math.min(100, usualShare(usual, zone)! * classified / total)}%`}}/>}
+    </div>
+    <div className="ride-zone-value"><strong>{duration(seconds)}</strong><span>{percent.format(seconds / total)}</span>
+     {usualShare(usual, zone) !== null && <span className="ride-zone-usual-text">usually {usualShare(usual, zone)}%</span>}</div>
    </li>)}
   </ul>
  </>;
+}
+
+function usualShare(usual: {zone: string; pct: number}[] | null, zone: string) {
+ return usual?.find(entry => entry.zone === zone)?.pct ?? null;
 }
 
 function estimatedHeartRateZones(summary: RideZoneSummary, max: number): RideZoneSummary {
@@ -42,6 +52,17 @@ function estimatedHeartRateZones(summary: RideZoneSummary, max: number): RideZon
  const classified = zones.reduce((total, zone) => total + zone.seconds, 0);
  return {...summary, zones, outside_seconds: Math.max(0, Math.round(1000 * (summary.recorded_seconds - classified)) / 1000),
   basis: `Estimated from a maximum heart rate of ${max} bpm`};
+}
+
+function PastNote({power}: {power: RideZoneSummary}) {
+ const past = power.past!;
+ if (!past.rides) {
+  return <p className="ride-zones-note">No rides in the {past.days} days before this one have saved power zones to compare. A ride’s zones are saved when it is analysed or opened.</p>;
+ }
+ return <>
+  {usualZoneDifference(power) && <p className="ride-zones-note"><strong>{usualZoneDifference(power)}.</strong></p>}
+  <p className="ride-zones-note">“Usually” is your average share of zoned time over {past.rides} {past.rides === 1 ? 'ride' : 'rides'} in the {past.days} days before this one, each zoned with the FTP of its day. The white mark on each bar shows it.</p>
+ </>;
 }
 
 export default function RideTimeInZones({power, heartRate, coachView = false}: {
@@ -61,7 +82,10 @@ export default function RideTimeInZones({power, heartRate, coachView = false}: {
    <section className="ride-zone-card" aria-labelledby="ride-power-zones-title">
     <h3 id="ride-power-zones-title">Power zones</h3>
     {!power.recorded_seconds ? <p>No usable power samples. Ride with a power meter or smart trainer, or import the ride's FIT file, to see power zones.</p> : power.zones.length
-     ? <ZoneRows summary={power} unit="W"/>
+     ? <>
+      <ZoneRows summary={power} unit="W"/>
+      {power.past && <PastNote power={power}/>}
+     </>
      // A confirmed FTP that doesn't reach back to this ride's date: say so rather than ask for one.
      : power.basis ? <p>{power.basis}</p>
      : coachView ? <p>Power zones require a confirmed FTP in the athlete’s profile.</p>
