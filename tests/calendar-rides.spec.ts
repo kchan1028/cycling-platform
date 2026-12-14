@@ -1376,6 +1376,66 @@ test('explains missing target settings, steps after the recording and tiny targe
  await expect(caption).toContainText('Pauses and gaps reduce sensor coverage.');
  await expect(caption).toContainText('Low coverage means less than half of the step had usable readings.');
  await expect(caption).not.toContainText('within 5%');
+ // Every target here is a range or a zone, so no single-value allowance is explained.
+ await expect(caption).not.toContainText('Single-value targets');
+});
+
+test('explains the single-value allowance for a cadence target but not for a single-value ramp', async ({page}) => {
+ const today = weekDates(FIXED_NOW).today;
+ const ride = {
+  id: 187, name: 'Cadence Drill Ride', source: 'fit', started_at: atLocal(today, 9, 0), duration_seconds: 1200,
+  distance_km: 10, avg_power: 180, avg_hr: 140, avg_cadence: 95, training_load: 20,
+ };
+ const matched = {...workout(188, 'Cadence drill', today, 'completed', 'Endurance', 20), completed_activity: ride.id};
+ const cadenceStep = {
+  start_seconds: 0,
+  step: {kind: 'work', label: 'Spin-ups', duration: {type: 'time', seconds: 300},
+         target: {type: 'power_watts', low: 150, high: 200}, cadence: {low: 100, high: 100}},
+  actual: {power: {average: 180, samples: 300}, heart_rate: null, cadence: {average: 99, samples: 300}},
+  recorded_seconds: {power: 300, heart_rate: 0, cadence: 300},
+  target_time: {
+   power: {status: 'recorded', below_seconds: 20, within_seconds: 260, above_seconds: 20},
+   cadence: {status: 'recorded', below_seconds: 30, within_seconds: 250, above_seconds: 20},
+  },
+ };
+ const rampStep = {
+  start_seconds: 300,
+  step: {kind: 'work', label: 'Flat ramp', duration: {type: 'time', seconds: 300},
+         target: {type: 'power_watts', low: 220, high: 220}, ramp: true},
+  actual: {power: {average: 221, samples: 300}, heart_rate: null, cadence: null},
+  recorded_seconds: {power: 300, heart_rate: 0, cadence: 0},
+  target_time: {power: {status: 'recorded', below_seconds: 0, within_seconds: 300, above_seconds: 0}},
+ };
+ let intervals: unknown[] = [cadenceStep, rampStep];
+ await stubApi(page, [ride], [matched]);
+ await page.route('http://localhost:8000/api/activities/187/interval-analysis/', route =>
+  route.fulfill({json: {workout_id: matched.id, intervals}}));
+
+ await page.setViewportSize({width: 1280, height: 800});
+ await openCalendar(page);
+ await page.getByRole('button', {name: 'Ride details: ' + ride.name, exact: true}).click();
+ const dialog = page.getByRole('dialog', {name: ride.name, exact: true});
+ const analyze = async (expected: string) => {
+  await dialog.getByLabel('Ride FIT file').setInputFiles({
+   name: 'drill.fit', mimeType: 'application/octet-stream', buffer: Buffer.from('fit'),
+  });
+  await dialog.getByRole('button', {name: 'Analyze FIT file'}).click();
+  await expect(dialog.getByRole('status')).toHaveText(expected);
+ };
+ await analyze('2 intervals analyzed');
+ const table = dialog.getByRole('region', {name: 'Interval comparison'}).getByRole('table');
+ const caption = table.locator('caption');
+ // A single-value cadence target counts toward the allowance even though power is a range.
+ await expect(caption).toContainText('Single-value targets allow 5% for power, 3 bpm for heart rate, and 3 rpm for cadence.');
+ await expect(caption).toContainText('A ramp counts power within 5% of its target at each point.');
+ const cadenceCell = table.getByRole('row').nth(1).getByRole('cell').nth(3);
+ await expect(cadenceCell.locator('dd')).toHaveText(['30 s', '4:10', '20 s']);
+
+ // A single-value ramp alone is explained by the ramp sentence, not the single-value one.
+ intervals = [rampStep];
+ await analyze('1 intervals analyzed');
+ await expect(caption).toContainText('A ramp counts power within 5% of its target at each point.');
+ await expect(caption).not.toContainText('Single-value targets');
 });
 
 test('opens linked ride analysis directly from Activities @smoke', async ({page}) => {
