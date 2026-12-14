@@ -12,9 +12,10 @@ const duration = (seconds: number) => seconds > 0 && seconds < 1 ? '<1 s' : elap
 
 function ZoneRows({summary, unit}: {summary: RideZoneSummary; unit: 'W' | 'bpm'}) {
  const {zones, recorded_seconds: total, outside_seconds: outside, basis} = summary;
- // The usual share applies to the classified zones; a marker on each bar and the same number in text.
- const usual = summary.past?.rides ? summary.past.zones : null;
  const classified = zones.reduce((sum, zone) => sum + zone.seconds, 0);
+ // The usual share is of zoned time, so it sits beside this ride's share of zoned time (not of all
+ // recorded time): a marker on each bar and both numbers in text. Nothing zoned, nothing to compare.
+ const usual = summary.past?.rides && classified > 0 ? summary.past.zones : null;
  const rows = outside
   ? [...zones, {zone: 'Outside zones', seconds: outside, min: undefined, max: null, color: '#758092'}]
   : zones;
@@ -31,7 +32,8 @@ function ZoneRows({summary, unit}: {summary: RideZoneSummary; unit: 'W' | 'bpm'}
      {usualShare(usual, zone) !== null && <i className="ride-zone-usual" style={{left: `${Math.min(100, usualShare(usual, zone)! * classified / total)}%`}}/>}
     </div>
     <div className="ride-zone-value"><strong>{duration(seconds)}</strong><span>{percent.format(seconds / total)}</span>
-     {usualShare(usual, zone) !== null && <span className="ride-zone-usual-text">usually {usualShare(usual, zone)}%</span>}</div>
+     {usualShare(usual, zone) !== null && <span className="ride-zone-usual-text">
+      {percent.format(seconds / classified)} of zoned time · usually {usualShare(usual, zone)}%</span>}</div>
    </li>)}
   </ul>
  </>;
@@ -50,18 +52,22 @@ function estimatedHeartRateZones(summary: RideZoneSummary, max: number): RideZon
   if (zone) zone.seconds += seconds;
  }
  const classified = zones.reduce((total, zone) => total + zone.seconds, 0);
- return {...summary, zones, outside_seconds: Math.max(0, Math.round(1000 * (summary.recorded_seconds - classified)) / 1000),
+ // Zones estimated here from a typed maximum aren't the saved ones past rides were zoned with: no comparison.
+ return {...summary, past: null, zones, outside_seconds: Math.max(0, Math.round(1000 * (summary.recorded_seconds - classified)) / 1000),
   basis: `Estimated from a maximum heart rate of ${max} bpm`};
 }
 
-function PastNote({power}: {power: RideZoneSummary}) {
- const past = power.past!;
+function PastNote({summary, kind}: {summary: RideZoneSummary; kind: 'power' | 'heart-rate'}) {
+ const past = summary.past!;
+ if (!summary.zones.some(zone => zone.seconds > 0)) return null;   // nothing zoned on this ride
+ const basis = kind === 'power' ? 'each zoned with the FTP of its day' : 'zoned with your current heart-rate zones';
  if (!past.rides) {
-  return <p className="ride-zones-note">No rides in the {past.days} days before this one have saved power zones to compare. A ride’s zones are saved when it is analysed or opened.</p>;
+  return <p className="ride-zones-note">No rides in the {past.days} days before this one have saved {kind} zones to compare. A ride’s zones are saved when it is analysed or opened.</p>;
  }
+ const difference = usualZoneDifference(summary, kind);
  return <>
-  {usualZoneDifference(power) && <p className="ride-zones-note"><strong>{usualZoneDifference(power)}.</strong></p>}
-  <p className="ride-zones-note">“Usually” is your average share of zoned time over {past.rides} {past.rides === 1 ? 'ride' : 'rides'} in the {past.days} days before this one, each zoned with the FTP of its day. The white mark on each bar shows it.</p>
+  {difference && <p className="ride-zones-note"><strong>{difference}.</strong></p>}
+  <p className="ride-zones-note">“Usually” is your average share of zoned time over {past.rides} {past.rides === 1 ? 'ride' : 'rides'} in the {past.days} days before this one, {basis}. The white mark on each bar shows it.</p>
  </>;
 }
 
@@ -84,7 +90,7 @@ export default function RideTimeInZones({power, heartRate, coachView = false}: {
     {!power.recorded_seconds ? <p>No usable power samples. Ride with a power meter or smart trainer, or import the ride's FIT file, to see power zones.</p> : power.zones.length
      ? <>
       <ZoneRows summary={power} unit="W"/>
-      {power.past && <PastNote power={power}/>}
+      {power.past && <PastNote summary={power} kind="power"/>}
      </>
      // A confirmed FTP that doesn't reach back to this ride's date: say so rather than ask for one.
      : power.basis ? <p>{power.basis}</p>
@@ -95,6 +101,7 @@ export default function RideTimeInZones({power, heartRate, coachView = false}: {
     <h3 id="ride-hr-zones-title">Heart-rate zones</h3>
     {!heartRate.recorded_seconds ? <p>No usable heart-rate samples. Wear a heart-rate strap or watch, or import the ride's FIT file, to see heart-rate zones.</p> : <>
      {hr.zones.length > 0 && <ZoneRows summary={hr} unit="bpm"/>}
+     {hr.zones.length > 0 && hr.past && <PastNote summary={hr} kind="heart-rate"/>}
      {!heartRate.zones.length && Object.keys(heartRate.bpm_seconds ?? {}).length > 0 && <form className="ride-zone-form"
       onSubmit={event => {
        event.preventDefault();

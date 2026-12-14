@@ -43,8 +43,9 @@ def merge_efforts(previous, new):
             merged[metric] = winners
     if 'after_kj' in new:
         merged['after_kj'] = new['after_kj']
-    if 'power_zones' in new:
-        merged['power_zones'] = new['power_zones']
+    for key in ('power_zones', 'heart_rate_zones'):
+        if key in new:
+            merged[key] = new[key]
     return merged
 
 
@@ -103,7 +104,7 @@ def pause_check(pauses):
     return paused
 
 
-def calculate_efforts(samples, pauses=(), zone_ftp=None):
+def calculate_efforts(samples, pauses=(), zone_ftp=None, hr_zones=None):
     """Samples contain elapsed seconds, power (W), cadence (rpm), and distance (m).
 
     Rates are held through the next timestamp. Distance is interpolated between
@@ -112,7 +113,9 @@ def calculate_efforts(samples, pauses=(), zone_ftp=None):
     interval overlapping one is left out, while the reading at the stop is kept
     as an endpoint. A winner must cover the entire requested duration.
     With `zone_ftp` (the FTP in force on the ride's day), seconds in each power zone are saved
-    under 'power_zones' with that FTP, so the ride can be compared with later ones.
+    under 'power_zones' with that FTP, so the ride can be compared with later ones. With `hr_zones`
+    (the rider's saved heart-rate zones) and a fifth sample column of heart rate (bpm), seconds in each
+    heart-rate zone are saved under 'heart_rate_zones' the same way.
     """
     paused = pause_check(pauses)
     results = {}
@@ -150,6 +153,16 @@ def calculate_efforts(samples, pauses=(), zone_ftp=None):
                 str(duration): {'value': round(value, 2), 'offset_seconds': round(offset, 2)}
                 for duration, (value, offset) in best.items()
             }
+    if hr_zones:
+        pieces = [(right[0] - left[0], left[4]) for left, right in zip(samples, samples[1:])
+                  if len(left) > 4 and _number(left[4]) and left[4] > 0
+                  and 0 < right[0] - left[0] <= MAX_SAMPLE_GAP and not paused(left[0], right[0])]
+        if pieces:
+            from .ride_zones import heart_rate_zone_record
+            record = heart_rate_zone_record(pieces, hr_zones)
+            # Only a record with zoned time: an all-outside one would replace a useful saved record.
+            if sum(record['seconds']) > 0:
+                results['heart_rate_zones'] = record
     if 'power' in results:
         results['after_kj'] = efforts_after_work(power_runs)
         if zone_ftp:
@@ -228,7 +241,7 @@ def best_windows(times, totals, metric, best, durations=DURATIONS):
                     best[duration] = (value, second - duration)
 
 
-def strava_efforts(streams, zone_ftp=None):
+def strava_efforts(streams, zone_ftp=None, hr_zones=None):
     if isinstance(streams, list):
         streams = {item['type']: item for item in streams if isinstance(item, dict) and isinstance(item.get('type'), str)}
     if not isinstance(streams, dict):
@@ -241,14 +254,15 @@ def strava_efforts(streams, zone_ftp=None):
     times = read('time')
     if not isinstance(times, list) or len(times) > MAX_POINTS:
         raise ValueError('Strava did not provide a usable time stream for this ride.')
-    keys = ('watts', 'cadence', 'distance', 'moving')
+    keys = ('watts', 'cadence', 'distance', 'moving', 'heartrate')
     columns = []
     for key in keys:
         values = read(key)
         columns.append(values if isinstance(values, list) and len(values) == len(times) else [None] * len(times))
     samples = []
-    for time, power, cadence, distance, moving in zip(times, *columns):
+    for time, power, cadence, distance, moving, heart_rate in zip(times, *columns):
         if not _number(time) or samples and time <= samples[-1][0]:
             raise ValueError('Strava returned invalid ride timestamps.')
-        samples.append((time, power, cadence, distance) if moving is not False else (time, None, None, None))
-    return calculate_efforts(samples, zone_ftp=zone_ftp)
+        samples.append((time, power, cadence, distance, heart_rate) if moving is not False
+                       else (time, None, None, None, None))
+    return calculate_efforts(samples, zone_ftp=zone_ftp, hr_zones=hr_zones)

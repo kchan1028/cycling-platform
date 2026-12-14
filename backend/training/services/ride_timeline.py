@@ -11,7 +11,7 @@ from .interval_analysis import (
 
 from .ride_highlights import ride_highlights
 from .ride_route import RideRoute, route_position
-from .ride_zones import _heart_rate_zones, power_zone_limits, ride_ftp, time_in_zones
+from .ride_zones import heart_rate_zones, power_zone_limits, ride_ftp, time_in_zones
 from .season_analysis import modeled_balance
 
 METRICS = ('power', 'heart_rate', 'cadence', 'speed', 'elevation')
@@ -131,7 +131,7 @@ def build_timeline(ride, workout, data=None, workout_start=0):
         intervals = comparison.results(require_samples=False)
         coverage = comparison.coverage(sorted(complete_samples, key=lambda sample: sample[0]), pauses)
         ftp, _ = ride_ftp(ride.athlete, ride.started_at)
-        hr_zones = _heart_rate_zones(ride.athlete)
+        hr_zones = heart_rate_zones(ride.athlete)
         for interval, recorded in zip(intervals, coverage):
             interval['recorded_seconds'] = recorded
             interval['target_bands'] = _target_bands(interval['step'], ftp, hr_zones, series)

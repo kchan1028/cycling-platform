@@ -48,7 +48,8 @@ from training.services.ride_highlights import ride_highlights
 from training.services.repeat_sessions import repeat_sessions
 from training.services.ride_timeline import MAX_ELAPSED, build_timeline
 from training.services.ride_zones import (
-    past_zone_shares, power_zone_limits, ride_ftp, save_timeline_records, w_prime_past, w_prime_record,
+    heart_rate_zones, past_heart_rate_shares, past_zone_shares, power_zone_limits, ride_ftp, save_timeline_records,
+    w_prime_past, w_prime_record,
 )
 from training.services.strava import (
     StravaHistoryError,
@@ -106,13 +107,18 @@ def timeline_response(ride, data=None, workout_start=0):
         return Response({'detail': str(exc)}, status=exc.status_code)
     power = timeline['time_in_zones']['power']
     record = power.pop('record')
+    heart_rate = timeline['time_in_zones'].get('heart_rate')
+    heart_record = heart_rate.pop('record', None) if heart_rate else None
     low = w_prime_record(timeline.get('w_prime_balance'))
     # Kept only from the ride's own data: its Strava streams, or the very file it was imported from.
     # Another uploaded file may be the wrong recording.
     if data is None or (ride.source_file_sha256 and hashlib.sha256(data).hexdigest() == ride.source_file_sha256):
-        save_timeline_records(ride, {'power_zones': record, 'w_prime_low': low}, consent_at)
+        save_timeline_records(ride, {'power_zones': record, 'heart_rate_zones': heart_record, 'w_prime_low': low},
+                              consent_at)
     # The rider's usual share of time in each power zone, from their rides in the 90 days before this one.
     power['past'] = past_zone_shares(ride, record)
+    if heart_rate:
+        heart_rate['past'] = past_heart_rate_shares(ride, heart_record)
     if timeline.get('w_prime_balance'):
         timeline['w_prime_balance']['past'] = w_prime_past(ride, low)
     return Response(timeline)
@@ -226,9 +232,11 @@ class ActivityViewSet(ReadOnlyModelViewSet):
             return Response(_effort_result(previous))
 
         grant = ride.athlete.strava_refresh_token
+        consent_at = ride.athlete.health_data_consent_at   # the consent the streams are fetched under
         try:
-            streams = get_activity_streams(ride.athlete, ride.strava_id, keys='time,watts,cadence,distance,moving')
-            efforts = strava_efforts(streams, zone_ftp=ride_ftp(ride.athlete, ride.started_at)[0])
+            streams = get_activity_streams(ride.athlete, ride.strava_id, keys='time,watts,cadence,distance,moving,heartrate')
+            efforts = strava_efforts(streams, zone_ftp=ride_ftp(ride.athlete, ride.started_at)[0],
+                                     hr_zones=heart_rate_zones(ride.athlete))
         except StravaStreamError as exc:
             if previous is not None and exc.denied:
                 # Kept, and left out of the queue until the rider reconnects Strava.
@@ -252,13 +260,17 @@ class ActivityViewSet(ReadOnlyModelViewSet):
         if previous is not None and not denied:
             # Add the new analysis to the saved records, or, when the ride's samples are gone or
             # have no power, mark it so it isn't queued again. Saved records are never dropped.
-            efforts = merge_efforts(previous, efforts) if efforts.get('power') else {**previous, NO_DURABILITY: True}
+            # A heart-rate zone record is kept either way: it doesn't depend on power.
+            heart = {'heart_rate_zones': efforts['heart_rate_zones']} if efforts.get('heart_rate_zones') else {}
+            efforts = merge_efforts(previous, efforts) if efforts.get('power') else {**previous, NO_DURABILITY: True, **heart}
 
         with transaction.atomic():
             athlete = Athlete.objects.select_for_update().filter(pk=ride.athlete_id).first()
             if athlete is None:
                 raise NotFound('This ride has been removed.')
-            if not athlete.has_health_consent:
+            if not athlete.has_health_consent or athlete.health_data_consent_at != consent_at:
+                # Withdrawn, or withdrawn and given again, while Strava answered: the data was fetched
+                # under the old consent, so none of it is kept.
                 return Response({'detail': 'Training data consent is required to save best efforts.'}, status=403)
             if denied and athlete.strava_refresh_token != grant:
                 # Strava was reconnected during the request; the new grant may share this ride.
