@@ -1,4 +1,5 @@
 // @covers backend/training/services/performance.py
+// @covers backend/training/services/training.py
 // @covers backend/training/views/__init__.py
 import {expect, request, test, type APIRequestContext, type APIResponse} from '@playwright/test';
 import {spawn, spawnSync, type ChildProcess} from 'node:child_process';
@@ -77,6 +78,25 @@ function seedRides(email: string, rides: Record<string, unknown>[]) {
   cwd: backendDir, env: {...serverEnv, SEED_EMAIL: email, SEED_FIELDS: JSON.stringify(rides)}, encoding: 'utf8',
  });
  if (result.status !== 0) throw new Error(`Could not seed rides\n${result.stdout}\n${result.stderr}`);
+}
+
+function seedDayLoads(email: string, loads: {name: string; days_ago: number; training_load: number}[]) {
+ const code = [
+  'import json, os',
+  'from datetime import datetime, time, timedelta',
+  'from django.utils import timezone',
+  'from training.models import Activity, Athlete',
+  'athlete = Athlete.objects.get(user__email=os.environ["SEED_EMAIL"])',
+  'today = timezone.now().date()',
+  'for fields in json.loads(os.environ["SEED_FIELDS"]):',
+  '    day = today - timedelta(days=fields.pop("days_ago"))',
+  '    fields["started_at"] = timezone.make_aware(datetime.combine(day, time(12, 0)))',
+  '    Activity.objects.create(athlete=athlete, duration_seconds=3600, sport_type="Ride", **fields)',
+ ].join('\n');
+ const result = spawnSync(djangoPython(), ['manage.py', 'shell', '-c', code], {
+  cwd: backendDir, env: {...serverEnv, SEED_EMAIL: email, SEED_FIELDS: JSON.stringify(loads)}, encoding: 'utf8',
+ });
+ if (result.status !== 0) throw new Error(`Could not seed day loads\n${result.stdout}\n${result.stderr}`);
 }
 
 async function read(response: APIResponse): Promise<Read> {
@@ -249,5 +269,31 @@ test('form on the comparison is today against the same day 28 days ago', async (
  const compared = await performance(both);
  expect(compared.period_comparison.form.current).toBe(compared.training_load.tsb);
  expect(compared.period_comparison.form.previous).not.toBe(0);
+ expect(compared.period_comparison.form.previous).not.toBe(compared.period_comparison.form.current);
+});
+
+test('form 28 days ago is that day from the same fitness pass @smoke', async () => {
+ test.setTimeout(120_000);
+ // 42 TSS on an untrained day is fitness 1 and fatigue 6, so form is -5.
+ // Twenty-eight quiet days later that form has decayed to 0.4.
+ const onTheDay = await register('Fay');
+ seedDayLoads(onTheDay.email, [{name: 'Comparison day', days_ago: 28, training_load: 42}]);
+ const opened = await performance(onTheDay);
+ expect(opened.period_comparison.days).toBe(28);
+ expect(opened.period_comparison.form.previous).toBe(-5);
+ expect(opened.period_comparison.form.current).toBe(0.4);
+ expect(opened.training_load.tsb).toBe(0.4);
+
+ // 84 TSS forty days ago is form -10 that day and -0.4 after twelve quiet days.
+ // 42 TSS two days ago moves today to -2.7 and leaves the earlier day alone.
+ const aroundIt = await register('Gil');
+ seedDayLoads(aroundIt.email, [
+  {name: 'Before the window', days_ago: 40, training_load: 84},
+  {name: 'After the comparison day', days_ago: 2, training_load: 42},
+ ]);
+ const compared = await performance(aroundIt);
+ expect(compared.period_comparison.form.previous).toBe(-0.4);
+ expect(compared.period_comparison.form.current).toBe(-2.7);
+ expect(compared.training_load.tsb).toBe(-2.7);
  expect(compared.period_comparison.form.previous).not.toBe(compared.period_comparison.form.current);
 });
