@@ -1,4 +1,4 @@
-import type {CanonicalStep, Ride, RideFeedbackNote, RideFueling, RideHighlight} from '../types/types';
+import type {CanonicalStep, RepeatSessions, Ride, RideFeedbackNote, RideFueling, RideHighlight} from '../types/types';
 import {apiFetch, API_BASE} from './index';
 
 export type RecordedAverage = {average: number; samples: number};
@@ -69,6 +69,14 @@ export function getRideTimeline(rideId: string, source: 'strava' | File, signal:
  else body.append('file', source);
  return apiFetch(`${rideUrl(rideId, athleteId)}timeline/`, {method: 'POST', body, signal})
   .then(response => response.json());
+}
+
+export function saveComparisonRoute(rideId: number, label: string): Promise<RepeatSessions> {
+ return apiFetch(`${rideUrl(String(rideId))}comparison-route/`, {
+  method: 'PUT',
+  headers: {'Content-Type': 'application/json'},
+  body: JSON.stringify({route_label: label}),
+ }).then(response => response.json());
 }
 
 // The rider's own rating of a session; both empty clears it.
