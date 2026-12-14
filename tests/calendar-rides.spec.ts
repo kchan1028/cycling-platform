@@ -3158,6 +3158,50 @@ test('saves a trace selection and a FIT lap, edits them, and removes a saved int
  expect(await panel.evaluate(element => element.scrollWidth - element.clientWidth)).toBe(0);
 });
 
+test('only shows and edits a saved interval on the recording it came from', async ({page}) => {
+ const ride = recordedRide(1981, 'Mixed sources', {strava_id: 8810, duration_seconds: 600});
+ await stubApi(page, [ride], []);
+ await page.route('http://localhost:8000/api/activities/1981/', route => route.fulfill({json: ride}));
+ await page.route('http://localhost:8000/api/activities/1981/timeline/', route => route.fulfill({json: {
+  elapsed_seconds: 600, bucket_seconds: 10,
+  series: {power: Array.from({length: 60}, () => ({average: 200, low: 180, high: 220}))},
+  intervals: [], interval_note: null, workout_name: null,
+ }}));
+ const metrics = {
+  power: {average: 200, recorded_seconds: 60},
+  heart_rate: {average: null, recorded_seconds: 0},
+  cadence: {average: null, recorded_seconds: 0},
+ };
+ await page.route('http://localhost:8000/api/activities/1981/recorded-intervals/', route => route.fulfill({json: [
+  {id: 1, name: 'Strava surge', start_seconds: 120, end_seconds: 180, source: 'strava', metrics},
+  {id: 2, name: 'FIT climb', start_seconds: 300, end_seconds: 360, source: 'fit', metrics},
+ ]}));
+
+ await page.goto(baseURL + '/activities/1981');
+ const timeline = page.getByRole('region', {name: 'Ride timeline'});
+ const scrubber = timeline.getByRole('slider', {name: /^Elapsed time/});
+ await expect(scrubber).toHaveAttribute('max', '600');
+ const panel = page.getByRole('region', {name: 'Recorded intervals', exact: true});
+ const strava = panel.getByRole('listitem').filter({hasText: 'Strava surge'});
+ const fit = panel.getByRole('listitem').filter({hasText: 'FIT climb'});
+ // A FIT interval's times would point at the wrong samples on the Strava trace.
+ await expect(fit.getByRole('button', {name: 'Show on timeline'})).toHaveCount(0);
+ await strava.getByRole('button', {name: 'Show on timeline'}).click();
+ await expect(page.getByRole('heading', {name: 'Ride timeline'})).toBeFocused();
+ await expect(scrubber).toHaveAttribute('min', '120');
+ await expect(scrubber).toHaveAttribute('max', '180');
+
+ await panel.getByRole('button', {name: 'Edit FIT climb'}).click();
+ const form = panel.getByRole('form', {name: 'Edit recorded interval'});
+ await expect(form.getByLabel('Interval start')).toBeDisabled();
+ await expect(form.getByLabel('Interval end')).toBeDisabled();
+ await expect(form.getByText('Load the original FIT recording to change the start or end.')).toBeVisible();
+ await form.getByRole('button', {name: 'Cancel'}).click();
+ await panel.getByRole('button', {name: 'Edit Strava surge'}).click();
+ await expect(form.getByLabel('Interval end')).toBeEnabled();
+ await expect(form.getByText('Use mm:ss or h:mm:ss. The recording ends at 10:00.')).toBeVisible();
+});
+
 test('retries a missing ride and a Strava timeline that failed to load', async ({page}) => {
  const ride = recordedRide(970, 'Retry loop', {
   duration_seconds: 120, distance_km: 1, avg_power: null, normalized_power: null, avg_hr: null,
