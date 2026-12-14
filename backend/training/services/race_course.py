@@ -2,8 +2,9 @@
 
 Only distance and elevation are kept: pacing needs the gradient, not where the course runs.
 """
-from math import asin, cos, radians, sin, sqrt
+from math import asin, cos, isfinite, radians, sin, sqrt
 from xml.etree import ElementTree
+from xml.parsers import expat
 
 # The profile keeps one elevation every this many metres along the course.
 COURSE_STEP_M = 50
@@ -28,16 +29,23 @@ def _metres(a, b):
 
 
 def read_gpx(data):
-    """(name, [(lat, lon, elevation_m), ...]) from GPX bytes: track points, else route points."""
+    """(name, [(lat, lon, elevation_m, segment), ...]) from GPX bytes: track points, else route points.
+    `segment` numbers each track segment (or route) in order, so a gap between them isn't counted as
+    ridden distance."""
     if len(data) > MAX_GPX_BYTES:
         raise CourseError('That file is larger than 10 MB.')
-    head = data[:4096].upper()
-    if b'<!DOCTYPE' in head or b'<!ENTITY' in head:
-        # A GPX file never needs a document type; refusing it rules out entity tricks.
+    # A GPX file never needs a document type or entities; the parser refuses them wherever they
+    # appear (and in any encoding), which rules out entity expansion.
+    scan = expat.ParserCreate()
+
+    def refuse(*args):
         raise CourseError('That file declares a document type, which GPX files don’t use.')
+    scan.StartDoctypeDeclHandler = refuse
+    scan.EntityDeclHandler = refuse
     try:
+        scan.Parse(data, True)
         root = ElementTree.fromstring(data)
-    except ElementTree.ParseError as exc:
+    except (expat.ExpatError, ElementTree.ParseError) as exc:
         raise CourseError('That file isn’t a readable GPX file.') from exc
     def local(element):
         return element.tag.rsplit('}', 1)[-1]
@@ -46,24 +54,32 @@ def read_gpx(data):
         raise CourseError('That file isn’t a GPX file.')
 
     name, points = '', []
-    for kind in ('trkpt', 'rtept'):
-        for element in root.iter():
-            if local(element) == 'name' and not name and element.text:
-                name = element.text.strip()[:120]
-            if local(element) != kind:
-                continue
-            if len(points) >= MAX_POINTS:
-                raise CourseError('That course has too many points to pace.')
-            try:
-                lat, lon = float(element.get('lat')), float(element.get('lon'))
-            except (TypeError, ValueError):
-                continue
-            elevation = next((child.text for child in element if local(child) == 'ele'), None)
-            try:
-                points.append((lat, lon, float(elevation)))
-            except (TypeError, ValueError):
-                raise CourseError('Every point needs an elevation: export the course with elevation included.')
+    for kind, container in (('trkpt', 'trkseg'), ('rtept', 'rte')):
+        for segment, group in enumerate(element for element in root.iter() if local(element) == container):
+            for element in group:
+                if local(element) != kind:
+                    continue
+                if len(points) >= MAX_POINTS:
+                    raise CourseError('That course has too many points to pace.')
+                try:
+                    lat, lon = float(element.get('lat')), float(element.get('lon'))
+                except (TypeError, ValueError):
+                    continue
+                if not (isfinite(lat) and isfinite(lon) and -90 <= lat <= 90 and -180 <= lon <= 180):
+                    continue
+                text = next((child.text for child in element if local(child) == 'ele'), None)
+                try:
+                    elevation = float(text)
+                except (TypeError, ValueError):
+                    elevation = None
+                if elevation is None or not isfinite(elevation) or not -500 <= elevation <= 9000:
+                    raise CourseError('Every point needs an elevation: export the course with elevation included.')
+                points.append((lat, lon, elevation, segment))
         if points:
+            break
+    for element in root.iter():
+        if local(element) == 'name' and element.text:
+            name = element.text.strip()[:120]
             break
     if len(points) < 2:
         raise CourseError('That file has no track or route to pace.')
@@ -74,7 +90,9 @@ def course_profile(points):
     """{'profile': [[distance_m, elevation_m], ...] every COURSE_STEP_M, 'distance_m', 'climbing_m'}."""
     distances, total = [0.0], 0.0
     for previous, point in zip(points, points[1:]):
-        total += _metres(previous[:2], point[:2])
+        # The gap between two track segments (a GPS dropout, a separate track) isn't ridden distance.
+        if point[3] == previous[3]:
+            total += _metres(previous[:2], point[:2])
         distances.append(total)
     if total < COURSE_STEP_M:
         raise CourseError('That course is too short to pace.')

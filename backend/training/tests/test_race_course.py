@@ -29,6 +29,7 @@ class CourseProfileTests(TestCase):
     def test_a_track_becomes_a_profile_every_50_m(self):
         name, points = read_gpx(GPX)
         self.assertEqual((name, len(points)), ('Hill race', 3))
+        self.assertEqual({point[3] for point in points}, {0})
         course = course_profile(points)
         self.assertAlmostEqual(course['distance_m'], 2224, delta=5)
         profile = course['profile']
@@ -45,9 +46,28 @@ class CourseProfileTests(TestCase):
                 (b'not xml', 'readable'),
                 (GPX.replace(b'<ele>150</ele>', b''), 'elevation'),
                 (b'<gpx xmlns="http://www.topografix.com/GPX/1/1"></gpx>', 'no track'),
+                (b'<?xml version="1.0"?>' + b'<!-- ' + b'x' * 5000 + b' --><!DOCTYPE gpx><gpx/>', 'document type'),
+                (GPX.replace(b'<ele>150</ele>', b'<ele>NaN</ele>'), 'elevation'),
         ):
             with self.subTest(message=message), self.assertRaisesMessage(CourseError, message):
                 read_gpx(data)
+
+
+class CourseSegmentTests(TestCase):
+    def test_a_gap_between_segments_is_not_ridden_distance(self):
+        split = GPX.replace(b'<trkpt lat="45.01" lon="7.00"><ele>150</ele></trkpt>',
+                            b'<trkpt lat="45.01" lon="7.00"><ele>150</ele></trkpt></trkseg><trkseg>'
+                            b'<trkpt lat="45.50" lon="7.00"><ele>150</ele></trkpt>')
+        name, points = read_gpx(split)
+        self.assertEqual([point[3] for point in points], [0, 0, 1, 1])
+        # Ridden: 1.1 km in the first segment and 53 km in the second. Counting the 54 km jump
+        # between them would make it about 109 km.
+        course = course_profile(points)
+        self.assertLess(course['distance_m'], 60_000)
+
+    def test_bad_coordinates_are_skipped(self):
+        _, points = read_gpx(GPX.replace(b'lat="45.01"', b'lat="NaN"'))
+        self.assertEqual(len(points), 2)
 
 
 class RaceCourseApiTests(TestCase):
@@ -72,6 +92,7 @@ class RaceCourseApiTests(TestCase):
         self.assertEqual((tuned.json()['cda'], tuned.json()['bike_kg']), (0.25, 7.5))
         self.assertEqual(self.client.patch(self.url, {'cda': 2}, content_type='application/json').status_code, 400)
         self.assertEqual(self.client.patch(self.url, {'speed': 40}, content_type='application/json').status_code, 400)
+        self.assertEqual(self.client.patch(self.url, '{"cda": "NaN"}', content_type='application/json').status_code, 400)
         self.assertEqual(self.client.delete(self.url).status_code, 204)
         self.assertFalse(RaceCourse.objects.exists())
 
