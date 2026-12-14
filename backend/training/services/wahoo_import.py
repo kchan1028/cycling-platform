@@ -51,9 +51,14 @@ def _summary(record):
         return None
     name = summary.get('name') or record.get('name')
     label = name.strip()[:255] if isinstance(name, str) else ''
+    context = {field: summary[field] for field in ('manual', 'edited') if type(summary.get(field)) is bool}
+    app = summary.get('fitness_app_id')
+    if type(app) is int and 0 < app < 2**31:
+        context['fitness_app_id'] = app
     return {
         'wahoo_activity_id': workout_id,
         'source': 'wahoo',
+        'import_context': context,
         'name': label or 'Wahoo ride',
         'sport_type': sport,
         'started_at': started,
@@ -101,8 +106,16 @@ def _save_recent(athlete, records):
         ride = _summary(record)
         if ride is None:
             continue
-        if Activity.objects.filter(wahoo_activity_id=ride['wahoo_activity_id']).exists() or nearby_ride(
-                locked.activities.exclude(source='wahoo'), ride['started_at'], ride['sport_type']):
+        existing = Activity.objects.filter(wahoo_activity_id=ride['wahoo_activity_id']).first()
+        if existing:
+            if existing.athlete_id == locked.pk and existing.source == 'wahoo' and ride['import_context']:
+                context = {**existing.import_context, **ride['import_context']}
+                if context != existing.import_context:
+                    existing.import_context = context
+                    existing.save(update_fields=['import_context'])
+            duplicates += 1
+            continue
+        if nearby_ride(locked.activities.exclude(source='wahoo'), ride['started_at'], ride['sport_type']):
             duplicates += 1
             continue
         if ride['training_load'] is None:

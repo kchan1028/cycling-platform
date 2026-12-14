@@ -53,6 +53,23 @@ class WahooImportTests(TestCase):
                          (3600, 23, 0, 173))
         self.assertEqual((ride.avg_hr, ride.avg_cadence, ride.training_load), (154, 92, 42.5))
 
+    def test_refreshes_wahoo_source_details_without_replacing_the_ride_or_guessing_power_origin(self):
+        initial = record()
+        summary = initial['workout_summary']
+        summary.update({'fitness_app_id': 1002, 'manual': False, 'edited': True, 'laps': [0, 90]})
+        later = record()
+        later['workout_summary'].update({'manual': True, 'fitness_app_id': False, 'edited': 'false', 'power_avg': '180'})
+        with patch('training.services.wahoo.requests.request', side_effect=[
+            reply(200, {'workouts': [initial]}), reply(200, {'workouts': [later]}),
+        ]):
+            self.assertEqual(self.client.post(self.url).json(), {'imported': 1, 'duplicates': 0})
+            ride = self.athlete.activities.get()
+            self.assertEqual(self.client.post(self.url).json(), {'imported': 0, 'duplicates': 1})
+        ride.refresh_from_db()
+        self.assertEqual(ride.avg_power, 0)
+        self.assertEqual(ride.avg_power_source, Activity.PowerSource.UNKNOWN)
+        self.assertEqual(ride.import_context, {'fitness_app_id': 1002, 'manual': True, 'edited': True})
+
     def test_pagination_and_existing_strava_and_fit_rides(self):
         self.athlete.activities.create(source='strava', started_at=START, duration_seconds=3500)
         self.athlete.activities.create(source='fit', started_at=START + timedelta(days=1), duration_seconds=3500)
@@ -67,7 +84,8 @@ class WahooImportTests(TestCase):
 
     def test_later_strava_sync_reuses_the_ride_and_preserves_its_match(self):
         ride = self.athlete.activities.create(source='wahoo', started_at=START, duration_seconds=3600,
-                                             wahoo_activity_id=101, elevation_m=250)
+                                             wahoo_activity_id=101, elevation_m=250,
+                                             import_context={'fitness_app_id': 1002, 'edited': True})
         workout = Workout.objects.create(athlete=self.athlete, scheduled_date=START.date(),
                                          name='Endurance', workout_type='Endurance', completed_activity=ride)
         result = _save_synced_activities(self.athlete, [
@@ -80,6 +98,7 @@ class WahooImportTests(TestCase):
         self.assertEqual((imported.pk, imported.source, imported.strava_id), (ride.pk, 'strava', 300))
         self.assertIsNone(imported.wahoo_activity_id)
         self.assertIsNone(imported.elevation_m)
+        self.assertEqual(imported.import_context, {})
         workout.refresh_from_db()
         self.assertEqual(workout.completed_activity_id, ride.pk)
 

@@ -1,5 +1,7 @@
 import type {Ride} from '../types/types';
 
+export const powerSourceLabel = {measured: 'Measured', estimated: 'Estimated', unknown: 'Source unknown'};
+
 const CYCLING_TYPES = new Set(['Ride', 'VirtualRide', 'GravelRide', 'MountainBikeRide', 'EMountainBikeRide', 'EBikeRide', 'Velomobile', 'Handcycle']);
 
 export function isCyclingRide(ride: Ride) {

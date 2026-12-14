@@ -170,6 +170,15 @@ export interface RepeatSessions {
 
 export interface Ride extends RepeatRide {
  source: string;
+ import_context?: {
+  device_name?: string;
+  manufacturer?: string;
+  product_id?: number;
+  lap_starts?: number[];
+  manual?: boolean;
+  edited?: boolean;
+  fitness_app_id?: number;
+ };
  distance_km: number;
  normalized_power: number | null;
  avg_cadence: number | null;

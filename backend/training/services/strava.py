@@ -485,6 +485,7 @@ def _save_synced_activities(athlete, activities_data):
             fields.setdefault('elevation_m', None)
             fields['strava_id'] = strava_id
             fields['best_efforts'] = None
+            fields['import_context'] = {}
             Activity.objects.filter(pk=wahoo_copy.pk).update(**fields)
             updated_count += 1
         elif existing:
