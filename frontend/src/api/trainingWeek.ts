@@ -41,10 +41,10 @@ export function proposePlanFtp(start: string): Promise<TrainingWeekResponse> {
  return apiFetch(API_BASE + '/training-week/ftp/propose/', json({start})).then(r => r.json());
 }
 
-// Takes the FTP the rider's rides point to (sent to their coach when they have one). `watts` is the
+// Takes the FTP the rider's rides point to (sent to their coach when they have one). `revision` is the
 // suggestion the rider saw; the server refuses it if the suggestion has changed since.
-export function acceptFtpSuggestion(start: string, watts: number): Promise<TrainingWeekResponse> {
- return apiFetch(API_BASE + '/training-week/ftp/suggestion/', json({start, watts})).then(r => r.json());
+export function acceptFtpSuggestion(start: string, revision: string): Promise<TrainingWeekResponse> {
+ return apiFetch(API_BASE + '/training-week/ftp/suggestion/', json({start, revision})).then(r => r.json());
 }
 
 // Every week from this one to the goal race: block, target, planned time and load, races, camps and tests.

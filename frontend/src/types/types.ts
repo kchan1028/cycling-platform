@@ -408,7 +408,8 @@ export interface WeekLoad {planned: number; done: number; ramp: number | null; s
 // One best effort behind an FTP suggestion, and the ride it came from.
 export interface FtpEffort {seconds: number; watts: number; ride_id: number; ride: string; date: string; indoor: boolean | null}
 // The FTP the rider's critical power, fitted to their best efforts in the last 90 days, points to.
-export interface FtpSuggestion {watts: number; current_ftp: number | null; efforts: FtpEffort[]}
+// revision identifies exactly what was shown; accepting sends it back.
+export interface FtpSuggestion {watts: number; current_ftp: number | null; efforts: FtpEffort[]; revision: string}
 // An FTP change sent to the athlete's coach: from a ridden test (with its details), typed in, or a
 // suggestion from their rides (with its efforts). watts null asks to go back to the Strava or profile FTP.
 export interface FtpProposal {id: string; watts: number | null; source: 'test' | 'entered' | 'suggestion'; twenty_minute?: number; date?: string;

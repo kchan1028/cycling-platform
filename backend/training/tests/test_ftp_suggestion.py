@@ -32,8 +32,9 @@ class FtpSuggestionTests(TestCase):
     def week(self):
         return self.client.get(f'/api/training-week/?start={WEEK.isoformat()}').json()
 
-    def accept(self, watts):
-        return self.client.post('/api/training-week/ftp/suggestion/', {'start': WEEK.isoformat(), 'watts': watts},
+    def accept(self, revision=None):
+        revision = revision or ftp_suggestion(self.athlete, timezone.now())['revision']
+        return self.client.post('/api/training-week/ftp/suggestion/', {'start': WEEK.isoformat(), 'revision': revision},
                                 content_type='application/json')
 
     def test_suggests_the_fitted_cp_with_the_rides_behind_it(self):
@@ -57,13 +58,17 @@ class FtpSuggestionTests(TestCase):
         self.assertIsNone(ftp_suggestion(self.athlete, timezone.now()))
 
     def test_accepting_sets_the_rider_ftp_and_the_suggestion_goes(self):
-        week = self.accept(280).json()
+        week = self.accept().json()
         self.athlete.refresh_from_db()
         self.assertEqual((self.athlete.plan_ftp, week['ftp'], week['ftp_suggestion']), (280, 280, None))
 
     def test_a_suggestion_that_changed_is_not_accepted_unseen(self):
-        self.assertEqual(self.accept(275).status_code, 409)
-        self.assertEqual(self.accept('280').status_code, 409)     # whole watts, as sent by the page
+        shown = ftp_suggestion(self.athlete, timezone.now())['revision']
+        self.assertEqual(self.accept('not-it').status_code, 409)
+        # A changed ride changes the evidence though the FTP stays 280 W: what the rider saw is refused.
+        Activity.objects.filter(pk=self.outdoor.pk).update(name='Hill repeats, renamed')
+        self.assertEqual(ftp_suggestion(self.athlete, timezone.now())['watts'], 280)
+        self.assertEqual(self.accept(shown).status_code, 409)
         self.athlete.refresh_from_db()
         self.assertIsNone(self.athlete.plan_ftp)
 
@@ -71,7 +76,7 @@ class FtpSuggestionTests(TestCase):
         coach_user = get_user_model().objects.create_user('suggest-coach')
         coach = Athlete.objects.create(user=coach_user, name='Coach', role='coach')
         CoachAthlete.objects.create(coach=coach, athlete=self.athlete, status='active')
-        week = self.accept(280).json()
+        week = self.accept().json()
         self.assertEqual((week['ftp_proposal']['watts'], week['ftp_proposal']['source']), (280, 'suggestion'))
         self.assertIsNone(week['ftp_suggestion'])     # waiting for the coach instead
         self.athlete.refresh_from_db()

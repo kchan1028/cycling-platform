@@ -27,19 +27,23 @@ export default function FtpSuggestion({data, disabled, onBusy, onSaved}: {
  const suggestion = data.ftp_suggestion;
  const [busy, setBusy] = useState(false);
  const [error, setError] = useState('');
- const [kept, setKept] = useState(false);
+ // Both belong to the suggestion the rider acted on: a different one arriving later is shown afresh.
+ const [kept, setKept] = useState('');
  // Said after the save, since the suggestion itself is gone from the reply.
- const [done, setDone] = useState('');
- if (done) return <p className="wk-box" role="status" style={{marginTop: 16}}>{done}</p>;
- if (!suggestion || kept) return null;
+ const [done, setDone] = useState<{revision: string; message: string} | null>(null);
+ if (done && (!suggestion || suggestion.revision === done.revision)) {
+  return <p className="wk-box" role="status" style={{marginTop: 16}}>{done.message}</p>;
+ }
+ if (!suggestion || kept === suggestion.revision) return null;
  const coached = !!data.has_coach;
  const use = async () => {
   setBusy(true); onBusy(true); setError('');
   try {
-   const result = await acceptFtpSuggestion(data.week_start, suggestion.watts);
+   const result = await acceptFtpSuggestion(data.week_start, suggestion.revision);
+   const {revision, watts} = suggestion;
    // With a generated week, the FTP test card already says a proposal is waiting for the coach.
-   if (!coached) setDone(`Saved ${suggestion.watts} W as your FTP. Rebuild the week to update its targets.`);
-   else if (!data.week) setDone(`Sent ${suggestion.watts} W to your coach. It becomes your FTP once they approve it.`);
+   if (!coached) setDone({revision, message: `Saved ${watts} W as your FTP. Rebuild the week to update its targets.`});
+   else if (!data.week) setDone({revision, message: `Sent ${watts} W to your coach. It becomes your FTP once they approve it.`});
    onSaved(result);
   }
   catch (err) { setError(err instanceof Error ? err.message : 'Could not save the FTP.'); }
@@ -57,7 +61,7 @@ export default function FtpSuggestion({data, disabled, onBusy, onSaved}: {
    <div style={{display:'flex', gap:'8px', flexWrap:'wrap'}}>
     <button type="button" disabled={busy || disabled} onClick={use}>
      {busy ? (coached ? 'Sending…' : 'Saving…') : coached ? `Send ${suggestion.watts} W to my coach` : `Use ${suggestion.watts} W as my FTP`}</button>
-    <button type="button" className="outline" disabled={busy} onClick={() => setKept(true)}>Keep my FTP</button>
+    <button type="button" className="outline" disabled={busy} onClick={() => setKept(suggestion.revision)}>Keep my FTP</button>
    </div>
   </section>
  );

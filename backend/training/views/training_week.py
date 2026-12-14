@@ -260,8 +260,8 @@ def propose_plan_ftp(request):
 @api_view(['POST'])
 def accept_ftp_suggestion(request):
     """Takes the FTP the rider's own rides point to: saved as their This Week FTP, or sent to their
-    coach to approve. Worked out again here, never taken from the request; `watts` must match it,
-    so a suggestion that changed since the page loaded isn't accepted unseen."""
+    coach to approve. Worked out again here, never taken from the request; `revision` must match it,
+    so a suggestion whose FTP, current FTP or efforts changed since the page loaded isn't accepted unseen."""
     athlete = current_athlete(request)
     data = request.data if isinstance(request.data, dict) else {}
     start = _start(data.get('start'))
@@ -270,7 +270,7 @@ def accept_ftp_suggestion(request):
     with transaction.atomic():
         athlete = Athlete.objects.select_for_update().get(pk=athlete.pk)
         suggestion = None if pending_ftp_proposal(athlete) else ftp_suggestion(athlete, timezone.now())
-        if not suggestion or suggestion['watts'] != data.get('watts'):
+        if not suggestion or suggestion['revision'] != data.get('revision'):
             return Response({'detail': 'Your rides now point to a different FTP. Reload the page to see it.'},
                             status=409)
         if athlete.coaches.filter(status='active').exists():

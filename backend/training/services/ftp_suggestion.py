@@ -2,6 +2,9 @@
 in the last 90 days has moved away from the FTP the plan uses, suggest it, with the efforts (and the
 rides they came from, indoor and outdoor alike) behind it. Nothing changes until the rider accepts
 it, and a coached rider's acceptance goes to their coach for approval like any other FTP change."""
+import hashlib
+import json
+
 from training.models import Activity
 from training.services.coaching.persist import zones_for
 from training.services.season_analysis import FIT_PERIOD, fit_power_model, measured_efforts, rider_zone
@@ -12,7 +15,7 @@ MIN_CHANGE_W = 5
 
 
 def ftp_suggestion(athlete, now):
-    """{'watts', 'current_ftp', 'efforts': [...]} when the rider's fitted CP differs
+    """{'watts', 'current_ftp', 'efforts': [...], 'revision'} when the rider's fitted CP differs
     enough from the FTP in use, else None. CP is taken as FTP: both are the power a rider can hold
     for a long time, and CP is fitted to the rider's own efforts rather than one test."""
     if not athlete.has_health_consent:
@@ -33,4 +36,8 @@ def ftp_suggestion(athlete, now):
         if ride:
             efforts.append({'seconds': effort['seconds'], 'watts': round(effort['watts']), 'ride_id': ride.id,
                             'ride': ride.name, 'date': ride.started_at.astimezone(zone).date().isoformat(), 'indoor': ride.is_indoor})
-    return {'watts': watts, 'current_ftp': current, 'efforts': efforts}
+    suggestion = {'watts': watts, 'current_ftp': current, 'efforts': efforts}
+    # Changes with anything the rider sees (the FTP, the one in use, every effort and ride), so
+    # accepting can require the exact suggestion the rider was shown.
+    suggestion['revision'] = hashlib.sha256(json.dumps(suggestion, sort_keys=True).encode()).hexdigest()[:16]
+    return suggestion
