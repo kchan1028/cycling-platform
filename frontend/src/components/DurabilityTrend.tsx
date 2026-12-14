@@ -39,6 +39,8 @@ export default function DurabilityTrend({trend, windowDays}: {trend: Trend; wind
  const y = (value: number) => HEIGHT - PAD.bottom - ((value - low) / Math.max(high - low, 1)) * (HEIGHT - PAD.top - PAD.bottom);
  const xTicks = workAxis === 'kj' ? [1000, 2000, 3000] : niceTicks(maxWork);
  const yTicks = [low, Math.round((low + high) / 2), high];
+ // Points with the same work and watts sit side by side, so each ride's link can be clicked.
+ const spread = sideBySide(points.map(point => `${point.work}|${point.watts}`));
  const date = (iso: string) => new Date(`${iso}T12:00:00`).toLocaleDateString(undefined, {month: 'short', day: 'numeric'});
 
  return <>
@@ -64,9 +66,9 @@ export default function DurabilityTrend({trend, windowDays}: {trend: Trend; wind
    <text x={(WIDTH + PAD.left) / 2} y={HEIGHT - 4} textAnchor="middle" fontSize="12" fill="#828d9d">Work done before the effort ({unit})</text>
    {workAxis === 'kj' && meanByLevel(points, seconds).map(level => <line key={level.kj}
     x1={x(level.kj) - 22} x2={x(level.kj) + 22} y1={y(level.watts)} y2={y(level.watts)} stroke="#f5f7fb" strokeWidth="2"/>)}
-   {points.map(point => <Link key={`${point.ride_id}-${point.kj}`} to={`/activities/${point.ride_id}`}
+   {points.map((point, index) => <Link key={`${point.ride_id}-${point.kj}`} to={`/activities/${point.ride_id}`}
     aria-label={`${point.ride}, ${date(point.date)}: ${point.watts} W after ${point.work.toLocaleString()} ${unit}`}>
-    <circle cx={x(point.work)} cy={y(point.watts)} r="6" fill="#9cff78" fillOpacity="0.55" stroke="#9cff78"/>
+    <circle cx={x(point.work) + spread[index]} cy={y(point.watts)} r="6" fill="#9cff78" fillOpacity="0.55" stroke="#9cff78"/>
    </Link>)}
   </svg>}
   {workAxis === 'kj' && points.length > 0 && <p style={{fontSize:'12px', color:'#828d9d', margin:'6px 0 0'}}>White bars mark the average at each amount of work.</p>}
@@ -82,6 +84,17 @@ export default function DurabilityTrend({trend, windowDays}: {trend: Trend; wind
   </details>}
   {plottedRides > 0 && <p style={{fontSize:'12px', color:'#828d9d', margin:'8px 0 0'}}>From {plottedRides} {plottedRides === 1 ? 'ride' : 'rides'} in the last {windowDays} days with {label} of power after 1,000 kJ.</p>}
  </>;
+}
+
+function sideBySide(keys: string[]) {
+ const totals = new Map<string, number>();
+ keys.forEach(key => totals.set(key, (totals.get(key) ?? 0) + 1));
+ const seen = new Map<string, number>();
+ return keys.map(key => {
+  const place = seen.get(key) ?? 0;
+  seen.set(key, place + 1);
+  return (place - ((totals.get(key) ?? 1) - 1) / 2) * 13;   // just over one circle's width apart
+ });
 }
 
 function niceTicks(max: number) {
