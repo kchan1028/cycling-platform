@@ -1,6 +1,8 @@
 // @covers frontend/src/components/AthleteProfilePanel.tsx
 // @covers frontend/src/pages/CoachAthleteCalendar.tsx
 // @covers frontend/src/api/coach.ts
+// @covers frontend/src/components/week/TrainingBlockReview.tsx
+// @covers frontend/src/api/trainingWeek.ts
 import {expect, test, type Page} from '@playwright/test';
 import {spawn, type ChildProcess} from 'node:child_process';
 import net from 'node:net';
@@ -247,4 +249,37 @@ test('returning to an athlete before the other one loads shows their fresh profi
  await expect(panel).toHaveCount(0);                 // no stale profile while Ann reloads
  releaseAnn();
  await expect(panel.getByText('New goal', {exact: true})).toBeVisible();
+});
+
+test('a coach reviews the athlete’s completed weeks and every link stays on that athlete', async ({page}) => {
+ const requests: string[] = [];
+ await install(page, EMPTY);
+ await page.route(/\/api\/(coach\/athletes\/\d+\/)?training-block-review\//, route => {
+  requests.push(new URL(route.request().url()).pathname);
+  return route.fulfill({json: {
+   start: '2026-11-23', end: '2026-11-30', latest_completed_date: '2026-12-06', blocks: [],
+   weeks: [{
+    start: '2026-11-23', end: '2026-11-29',
+    planned: {seconds: 3600, load: 60, saved_at: '2026-11-23T10:00:00Z'},
+    actual: {seconds: 3600, load: 62, rides: 2, rides_with_load: 2},
+    sessions: [{id: 64, title: 'Sweet spot', date: '2026-11-25', seconds: 3600, key: true, status: 'completed',
+     moved: false, workout_id: 64, scheduled_date: '2026-11-25',
+     ride: {id: 18, title: 'Sweet spot ride', date: '2026-11-25', seconds: 3600}}],
+    extra_rides: [{status: 'unplanned', ride: {id: 19, title: 'Cafe spin', date: '2026-11-28', seconds: 1800}}],
+   }],
+  }});
+ });
+ await page.goto(baseURL + '/coaching/11');
+ await page.getByText('Training block review', {exact: true}).click();
+ const panel = page.locator('.training-block-review');
+ await expect(panel.getByRole('heading', {name: /Completed weeks/})).toBeVisible();
+ expect(requests).toEqual(['/api/coach/athletes/11/training-block-review/']);
+
+ await panel.getByText(/Sessions · 1 of 1 key rides recorded/).click();
+ const session = panel.getByRole('listitem').filter({hasText: 'Sweet spot'}).first();
+ await expect(session.getByRole('link', {name: 'Show Sweet spot on calendar'}))
+  .toHaveAttribute('href', '/coaching/11?date=2026-11-25#calendar-workout-64');
+ await expect(session.getByRole('link', {name: /Ride ·/})).toHaveAttribute('href', '/coaching/11/rides/18');
+ await expect(panel.getByRole('listitem').filter({hasText: 'Cafe spin'}).getByRole('link', {name: 'Open ride'}))
+  .toHaveAttribute('href', '/coaching/11/rides/19');
 });
