@@ -47,3 +47,9 @@ Older weeks without a baseline retain their recorded rides. Reviews show the mis
 Migration `0064_sensor_corrections` adds `training_activity.sensor_corrections` and `training_recordedinterval.sensor_revision`. The activity field is a JSON object keyed by a Strava activity ID or a FIT fingerprint. Each entry records sensor exclusions, the current revision, and the revision last analysed. Ranged exclusions have a start and an end in elapsed seconds. A missing end means the whole sensor recording is excluded. A reading held across the start of a range is excluded with that range. The interval field records which revision its saved sensor values used.
 
 Only a consenting rider can add or restore exclusions on their rides. The original recording and imported ride totals stay intact. Loading the matching recording refreshes saved interval values and the best efforts and zone records for the ride’s primary recording. Corrected Strava rides waiting on a refresh remain in the effort-analysis queue. Exclusions are included in account export and deleted with the ride. Disconnecting Strava removes Strava exclusions from linked FIT rides.
+
+## Personal access tokens
+
+`training_personalaccesstoken` stores at most one token per athlete. It holds the keyed digest and expiry. Profile shows the plaintext token once, when the rider creates or replaces it. The digest is tied to the account password, and replacing the token invalidates its previous value. Revoking it or deleting the account removes the row.
+
+Only a session-authenticated rider with a birth year that establishes they are at least 18 can create a token. The same age check applies on every request that uses it. A token can only read the owner’s archive through `GET /api/account/personal-data/` with a bearer authorization header. The archive uses the same data as the signed-in download and excludes credentials and unpublished coach drafts.

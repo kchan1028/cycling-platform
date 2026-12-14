@@ -1,0 +1,73 @@
+"""Build the rider's account archive for browser and personal-token downloads."""
+import json
+
+from django.core.serializers.json import DjangoJSONEncoder
+from django.db.models import Q
+from django.http import HttpResponse
+from django.utils import timezone
+
+from training.models import ChallengeRegistration, RaceCourse, RecordedInterval, RideFeedback
+
+# Connection credentials are never part of an account archive.
+PROFILE_SECRETS = {
+    'strava_access_token', 'strava_refresh_token',
+    'garmin_access_token', 'garmin_refresh_token',
+    'wahoo_access_token', 'wahoo_refresh_token',
+}
+
+
+def _row(obj, exclude=()):
+    return {field.name: field.value_from_object(obj) for field in obj._meta.concrete_fields
+            if field.name not in exclude}
+
+
+def _rows(queryset):
+    return [_row(obj) for obj in queryset]
+
+
+def download_account_data(athlete):
+    user = athlete.user
+    events = athlete.events.all()
+    plans = athlete.created_template_groups.prefetch_related('items')
+    payload = {
+        'exported_at': timezone.now(),
+        'account': {'email': user.email, 'date_joined': user.date_joined, 'last_login': user.last_login},
+        'profile': _row(athlete, PROFILE_SECRETS),
+        'strava_connected': bool(athlete.strava_access_token),
+        'garmin_connected': bool(athlete.garmin_access_token),
+        'wahoo_connected': bool(athlete.wahoo_access_token),
+        'activities': _rows(athlete.activities.all()),
+        'recorded_intervals': _rows(RecordedInterval.objects.filter(activity__athlete=athlete)),
+        'workouts': _rows(athlete.workouts.filter(is_draft=False)),
+        'saved_workouts': _rows(athlete.saved_workouts.all()),
+        'training_weeks': _rows(athlete.training_weeks.all()),
+        'daily_states': _rows(athlete.daily_states.all()),
+        'check_ins': _rows(athlete.check_ins.all()),
+        'settings_history': _rows(athlete.settings_history.all()),
+        'heart_rate_zone_history': _rows(athlete.heart_rate_zone_history.all()),
+        'training_plans': [{**_row(plan), 'items': _rows(plan.items.all())} for plan in plans],
+        'coaches': [{'coach': link.coach.name, 'status': link.status, 'created_at': link.created_at}
+                    for link in athlete.coaches.select_related('coach')],
+        'athletes_coached': [{'athlete': link.athlete.name, 'status': link.status, 'created_at': link.created_at}
+                             for link in athlete.coached_athletes.select_related('athlete')],
+        'events': _rows(events),
+        'events_created': _rows(athlete.created_events.filter(Q(athlete=athlete) | Q(visibility='announcement'))),
+        'events_joined': [{**_row(join), 'event_details': _row(join.event)}
+                          for join in athlete.joined_events.select_related('event')],
+        'race_courses': _rows(RaceCourse.objects.filter(event__in=events)),
+        'challenge_registrations': [{**_row(join), 'challenge_details': _row(join.challenge)}
+                                    for join in ChallengeRegistration.objects.filter(athlete=athlete).select_related('challenge')],
+        'challenges_created': _rows(athlete.created_challenges.all()),
+        'ride_feedback_received': [
+            {'ride': note.activity_id, 'coach': note.coach.name, 'body': note.body, 'from_rider': note.from_rider,
+             'created_at': note.created_at, 'updated_at': note.updated_at}
+            for note in RideFeedback.objects.filter(activity__athlete=athlete).select_related('coach')
+        ],
+        'ride_feedback_given': [
+            {'ride': note.activity_id, 'body': note.body, 'created_at': note.created_at, 'updated_at': note.updated_at}
+            for note in athlete.ride_feedback_given.filter(from_rider=False)
+        ],
+    }
+    response = HttpResponse(json.dumps(payload, cls=DjangoJSONEncoder, indent=2), content_type='application/json')
+    response['Content-Disposition'] = 'attachment; filename="surgeiq-lab-data.json"'
+    return response

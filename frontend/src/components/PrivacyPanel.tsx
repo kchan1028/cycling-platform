@@ -1,5 +1,6 @@
 import React, {useEffect, useState} from 'react';
 import {apiFetch, API_BASE} from '../api';
+import PersonalAccessPanel from './PersonalAccessPanel';
 
 type Account = {email: string; email_verified?: boolean; health_consent?: boolean; coach_route_sharing?: boolean} | null;
 
@@ -79,6 +80,7 @@ export default function PrivacyPanel({account, onChanged}: {account: Account; on
   </>}
   <p>Download a copy of everything stored about you (JSON).</p>
   <button type="button" className="outline" disabled={busy} onClick={download}>Download my data</button>
+  {account && <PersonalAccessPanel key={account.email}/>}
   <form onSubmit={remove}>
    <p>Delete your account, activities, plans and coach links permanently. Strava access is revoked too.</p>
    <fieldset disabled={busy} className="profile-fields">
