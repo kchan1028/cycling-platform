@@ -12,6 +12,7 @@ from django.utils import timezone
 from training.management.commands.backfill_best_efforts import LOCK_KEY
 from training.models import Activity, Athlete
 from training.services.best_efforts import DENIED, UNAVAILABLE
+from training.services.effort_backfill import ZONES_REFRESHED
 from training.services.strava import StravaStreamError
 
 STREAMS = {'time': {'data': [0, 5, 10, 15, 20]}, 'watts': {'data': [100, 200, 300, 400, 500]}}
@@ -46,9 +47,10 @@ class BackfillBestEffortsTests(TestCase):
         self.assertEqual([call.args[1] for call in streams.call_args_list], [2])
         new.refresh_from_db()
         self.assertGreater(new.best_efforts['power']['5']['value'], 0)
-        self.assertIn('Done: 1 analysed. 2 left in all.', output)
+        self.assertIn('Done: 1 analysed. 2 left to analyse and 1 recent rides left to refresh.', output)
         run()
-        self.assertEqual([call.args[1] for call in streams.call_args_list], [2, 4, 1])
+        # Then the recent ride analysed before zone records (3) is refreshed once; fresh analyses aren't.
+        self.assertEqual([call.args[1] for call in streams.call_args_list], [2, 4, 1, 3])
         for ride in (old, legacy):
             ride.refresh_from_db()
             self.assertIn('power', ride.best_efforts)
@@ -67,8 +69,8 @@ class BackfillBestEffortsTests(TestCase):
         for ride in (gone, refused, failed, empty):
             ride.refresh_from_db()
         self.assertEqual((gone.best_efforts, refused.best_efforts, failed.best_efforts, empty.best_efforts),
-                         (UNAVAILABLE, DENIED, None, {}))
-        self.assertIn('Done: 1 no data, 1 unavailable, 1 denied, 1 failed. 1 left in all.', output)
+                         (UNAVAILABLE, DENIED, None, {ZONES_REFRESHED: True}))
+        self.assertIn('Done: 1 no data, 1 unavailable, 1 denied, 1 failed. 1 left to analyse and 0 recent rides left to refresh.', output)
         # Even a single failure says how to move past it.
         self.assertIn(f'with --before {failed.started_at:%Y-%m-%d}', output)
 
@@ -189,3 +191,46 @@ class BackfillBestEffortsTests(TestCase):
         self.assertIn('Stopped early: Training data consent', run())
         ride.refresh_from_db()
         self.assertIsNone(ride.best_efforts)
+
+
+@patch('training.management.commands.backfill_best_efforts.time.sleep')
+@patch('training.services.effort_backfill.get_activity_streams')
+class ZoneRefreshTests(TestCase):
+    """Recent analysed rides without zone records are fetched once more for them; saved efforts stay."""
+
+    def setUp(self):
+        user = get_user_model().objects.create_user('refresh-rider', email='rider@example.com')
+        self.athlete = Athlete.objects.create(user=user, name='Rider', health_data_consent_at=NOW, ftp=200,
+                                              performance_data_confirmed=True, strava_refresh_token='refresh',
+                                              training_zones={'hr_zones': [[100, 139], [140, -1]]})
+
+    def ride(self, days_ago, strava_id, efforts):
+        return Activity.objects.create(athlete=self.athlete, started_at=NOW - timedelta(days=days_ago), duration_seconds=3600,
+                                       source='strava', strava_id=strava_id, best_efforts=efforts)
+
+    def test_adds_zone_records_to_recent_analysed_rides_and_keeps_their_efforts(self, streams, sleep):
+        streams.return_value = {'time': {'data': [0, 2, 4]}, 'watts': {'data': [150, 150, 150]},
+                                'heartrate': {'data': [145, 145, 145]}}
+        saved = {'power': {'5': {'value': 999, 'offset_seconds': 0}}, 'after_kj': {}}
+        recent = self.ride(10, 1, saved)
+        self.ride(120, 2, {'power': {}})                       # older than 90 days
+        self.ride(5, 3, UNAVAILABLE)                           # Strava no longer has it
+        done = self.ride(6, 4, {'power': {}, ZONES_REFRESHED: True})
+        output = run()
+        self.assertEqual([call.args[1] for call in streams.call_args_list], [1])
+        recent.refresh_from_db()
+        self.assertEqual(recent.best_efforts['power'], saved['power'])          # efforts untouched
+        self.assertEqual(recent.best_efforts['power_zones'], {'ftp': 200.0, 'seconds': [0, 0, 4.0, 0, 0, 0]})   # 150 W is 75% of 200 W: tempo
+        self.assertEqual(recent.best_efforts['heart_rate_zones']['seconds'], [0, 4.0])
+        self.assertTrue(recent.best_efforts[ZONES_REFRESHED])
+        self.assertIn('1 refreshed', output)
+        self.assertIn('0 recent rides left to refresh', output)
+        self.assertIn('nothing to analyse', run())                             # not fetched again
+        self.assertEqual(streams.call_count, 1)
+
+    def test_a_ride_with_nothing_to_zone_is_still_marked(self, streams, sleep):
+        streams.return_value = {'time': {'data': [0, 2, 4]}, 'cadence': {'data': [90, 90, 90]}}
+        ride = self.ride(3, 7, {'cadence': {}})
+        self.assertIn('1 no data', run())
+        ride.refresh_from_db()
+        self.assertEqual(ride.best_efforts, {'cadence': {}, ZONES_REFRESHED: True})

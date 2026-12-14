@@ -8,7 +8,11 @@ from django.core.cache import cache
 from django.core.management.base import BaseCommand, CommandError
 
 from training.models import Athlete
-from training.services.effort_backfill import BackfillStopped, analyse_ride, unanalysed_rides
+from django.utils import timezone
+
+from training.services.effort_backfill import (
+    REFRESH_DAYS, BackfillStopped, analyse_ride, refresh_zone_records, rides_lacking_zone_records, unanalysed_rides,
+)
 
 # Strava's default read limits are 100 requests per 15 minutes and 1,000 a day.
 DEFAULT_INTERVAL = 10  # seconds between rides: 90 per 15 minutes
@@ -23,7 +27,8 @@ MAX_FAILURES_IN_A_ROW = 5  # Strava failing ride after ride: stop rather than sp
 
 
 class Command(BaseCommand):
-    help = ("Analyses a rider's older Strava rides that have no saved best efforts, newest first, "
+    help = ("Analyses a rider's older Strava rides that have no saved best efforts, newest first, then "
+            f"refreshes the zone records of analysed rides from the last {REFRESH_DAYS} days that lack them, "
             "pacing requests under Strava's rate limits. Safe to stop and run again; it resumes.")
 
     def add_arguments(self, parser):
@@ -58,16 +63,21 @@ class Command(BaseCommand):
         if before:
             queue = queue.filter(started_at__lt=datetime.combine(before, day_start(), dt_timezone.utc))
         waiting = queue.count()
-        self.stdout.write(f'{waiting} rides to analyse; this run does up to {min(limit, waiting)}.')
+        # Then analysed recent rides without zone records, so the ride page can compare zones with them.
+        refresh = [] if before else rides_lacking_zone_records(athlete, timezone.now())
+        self.stdout.write(f'{waiting} rides to analyse and {len(refresh)} recent rides to refresh zones for; '
+                          f'this run does up to {min(limit, waiting + len(refresh))}.')
+        work = [(ride, analyse_ride) for ride in queue[:limit]]
+        work += [(ride, refresh_zone_records) for ride in refresh[:limit - len(work)]]
         counts = Counter()
         stopped = None
         failures = 0
         oldest_failed = None
-        for index, ride in enumerate(list(queue[:limit])):
+        for index, (ride, step) in enumerate(work):
             if index and interval:
                 time.sleep(interval)
             try:
-                outcome = analyse_ride(ride)
+                outcome = step(ride)
             except BackfillStopped as exc:
                 stopped = str(exc)
                 break
@@ -83,8 +93,11 @@ class Command(BaseCommand):
                 self.stdout.write(f'{done} done, back to {ride.started_at:%Y-%m-%d}.')
 
         summary = ', '.join(f'{counts[key]} {key.replace("_", " ")}' for key in
-                            ('analysed', 'no_data', 'unavailable', 'denied', 'failed', 'skipped') if counts[key])
-        self.stdout.write(f'Done: {summary or "nothing to analyse"}. {unanalysed_rides(athlete).count()} left in all.')
+                            ('analysed', 'refreshed', 'no_data', 'unavailable', 'denied', 'failed', 'skipped') if counts[key])
+        left = unanalysed_rides(athlete).count()
+        refresh_left = len(rides_lacking_zone_records(athlete, timezone.now()))
+        self.stdout.write(f'Done: {summary or "nothing to analyse"}. {left} left to analyse and '
+                          f'{refresh_left} recent rides left to refresh.')
         if stopped:
             self.stdout.write(f'Stopped early: {stopped} Run the command again later to continue.')
         if oldest_failed:
