@@ -415,24 +415,28 @@ def race_pacing_workout(request, event_id):
         return athlete   # the refusal
     if athlete.id != event.athlete_id:
         return Response({'detail': 'Only the rider can add the plan to their calendar.'}, status=403)
-    status, plan = _race_plan(event)
-    if status != 'paced':
-        return Response({'detail': 'There’s no pacing plan for this race yet.', 'status': status}, status=409)
-    fields = {
-        'scheduled_date': event.event_date,
-        'name': f'Race pacing: {event.title}'[:160],
-        'workout_type': 'Race',
-        'duration_minutes': max(1, round(plan['time_s'] / 60)),
-        'target_intensity': round(plan['average_w'] / plan['inputs']['cp_w'], 2),
-        'notes': (f"Pacing plan for {event.title}: about {round(plan['time_s'] / 60)} min at "
-                  f"{plan['average_w']} W average, from CP {plan['inputs']['cp_w']} W and W′ "
-                  f"{plan['inputs']['w_prime_kj']} kJ, keeping {plan['reserve_kj']} kJ of W′ for the finish."),
-        'structure': validate_structure(pacing_structure(plan)),
-    }
     with transaction.atomic():
-        # The race row is locked first: with no workout yet there is no row to lock, and two first
-        # adds at once would otherwise both create one.
-        Event.objects.select_for_update().filter(pk=event.pk).first()
+        # The race row is locked and read again before anything is worked out from it: a race moved or
+        # deleted meanwhile is seen here, and two first adds at once (no workout row yet to lock)
+        # can't both create one.
+        event = Event.objects.select_for_update().select_related('athlete').filter(
+            pk=event.pk, event_type='race', athlete_id=athlete.id, visibility__in=('personal', 'assigned')).first()
+        if event is None:
+            return Response({'detail': 'Race not found.'}, status=404)
+        status, plan = _race_plan(event)
+        if status != 'paced':
+            return Response({'detail': 'There’s no pacing plan for this race yet.', 'status': status}, status=409)
+        fields = {
+            'scheduled_date': event.event_date,
+            'name': f'Race pacing: {event.title}'[:160],
+            'workout_type': 'Race',
+            'duration_minutes': max(1, round(plan['time_s'] / 60)),
+            'target_intensity': round(plan['average_w'] / plan['inputs']['cp_w'], 2),
+            'notes': (f"Pacing plan for {event.title}: about {round(plan['time_s'] / 60)} min at "
+                      f"{plan['average_w']} W average, from CP {plan['inputs']['cp_w']} W and W′ "
+                      f"{plan['inputs']['w_prime_kj']} kJ, keeping {plan['reserve_kj']} kJ of W′ for the finish."),
+            'structure': validate_structure(pacing_structure(plan)),
+        }
         workout = _pacing_workout(event).select_for_update().first()
         created = workout is None
         if created:

@@ -198,3 +198,10 @@ class PacingWorkoutTests(TestCase):
         response = self.post()
         self.assertEqual((response.status_code, response.json()['status']), (409, 'no_course'))
         self.assertFalse(Workout.objects.exists())
+
+    def test_a_moved_race_moves_its_workout(self):
+        first = self.post().json()['workout_id']
+        Event.objects.filter(pk=self.race.pk).update(event_date=self.race.event_date + timedelta(days=7))
+        with patch('training.services.garmin.sync_change'):
+            self.post()
+        self.assertEqual(Workout.objects.get(pk=first).scheduled_date, self.race.event_date + timedelta(days=7))
