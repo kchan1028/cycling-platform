@@ -144,16 +144,34 @@ export interface RideFueling {
  carbs_g: number | null;   // null: not logged; 0: logged as none
  per_hour: number | null;
 }
-export interface Ride {
+
+export interface RepeatRide {
+ duration_seconds: number;
  id: number;
  name: string;
- source: string;
  started_at: string;
- duration_seconds: number;
- distance_km: number;
  avg_power: number | null;
- normalized_power: number | null;
+ avg_power_source?: 'measured' | 'estimated' | 'unknown';
  avg_hr: number | null;
+ rpe?: number | null;
+}
+
+export interface RepeatGroup {
+ name: string;
+ count: number;
+ recent: RepeatRide[];
+}
+
+export interface RepeatSessions {
+ workout: RepeatGroup | null;
+ route: RepeatGroup | null;
+ route_options: string[];
+}
+
+export interface Ride extends RepeatRide {
+ source: string;
+ distance_km: number;
+ normalized_power: number | null;
  avg_cadence: number | null;
  training_load: number;
  sport_type?: string;
@@ -165,13 +183,13 @@ export interface Ride {
  coach_feedback?: RideFeedbackNote[];
  // Coaches the athlete has now: only their threads take a reply.
  reply_coach_ids?: number[];
- // How hard the rider said the session felt (1-10) and their comment for the coach.
- rpe?: number | null;
+ // The rider’s comment for their coach.
  rider_comment?: string;
  // Carbohydrate logged on the ride beside its planned target; null for a ride too short to fuel.
  fueling?: RideFueling | null;
  highlights?: RideHighlight[];
  comparison?: RideComparison | null;
+ repeat_sessions?: RepeatSessions;
 }
 // One message in a ride's coach-athlete conversation: a coach's note, or the
 // athlete's reply (from_rider). coach_id names the coach's thread.
