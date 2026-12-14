@@ -236,3 +236,40 @@ def fit_budget(roles, allocation, budget, hours_limit, target, state, objective,
                 roles, allocation = trial, trial_allocation
                 planned_total = generated_minutes(allocation, ctx)
     return roles, allocation, planned_total
+
+
+# ------------------------------------------------- the rider's weekday settings
+
+def day_kind(prefs, weekday):
+    """'hard' (the rider's hard day), 'easy' (no hard session) or 'either', from their standing settings."""
+    kinds = (prefs or {}).get('day_kinds') or []
+    return kinds[weekday] if 0 <= weekday < len(kinds) else 'either'
+
+
+def day_cap(prefs, weekday):
+    """The most minutes the rider has on that weekday, or None for no limit."""
+    hours = (prefs or {}).get('day_hours') or []
+    limit = hours[weekday] if 0 <= weekday < len(hours) else None
+    return hours_to_minutes(limit) if limit else None
+
+
+def cap_days(roles, allocation, prefs, ctx):
+    """(roles, allocation) with no session longer than the hours the rider has that day: a ride is
+    shortened to fit (whole quarter hours), a fixed-length hard session that can't fit becomes an
+    easy ride that does, and a day with less than a session's minimum gets none."""
+    roles, allocation = dict(roles), dict(allocation)
+    for d, (kind, params) in allocation.items():
+        cap = day_cap(prefs, d)
+        if cap is None or kind == 'rest' or generated_minutes({d: (kind, params)}, ctx) <= cap:
+            continue
+        allowed = cap // 15 * 15
+        if allowed < MIN_SESSION_MINUTES:
+            roles[d], allocation[d] = 'rest', ('rest', {})
+        elif 'duration_min' in params:
+            params = {**params, 'duration_min': allowed}
+            if kind == 'endurance_cadence':
+                params['reps'] = max(2, min(6, (allowed - 15) // 5))
+            allocation[d] = (kind, params)
+        else:
+            roles[d], allocation[d] = 'endurance', ('endurance', {'duration_min': allowed})
+    return roles, allocation

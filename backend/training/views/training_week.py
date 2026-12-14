@@ -79,7 +79,31 @@ def clean_preferences(data):
     prefs['ftp_test'] = ftp_test
     if 'starting_point' in data:
         prefs['starting_point'] = _starting_point(data['starting_point'])
+    # Per-weekday settings, kept only when given (a form without them leaves the saved ones alone).
+    if 'day_hours' in data:
+        prefs['day_hours'] = _day_hours(data['day_hours'])
+    if 'day_kinds' in data:
+        prefs['day_kinds'] = _day_kinds(data['day_kinds'])
     return prefs
+
+
+DAY_KINDS = ('either', 'hard', 'easy')
+
+
+def _day_hours(value):
+    """Seven entries, Monday first: the most hours the rider has that day (0.5-12), or None for no limit."""
+    if not isinstance(value, list) or len(value) != 7 or not all(
+            hours is None or (isinstance(hours, (int, float)) and not isinstance(hours, bool) and 0.5 <= hours <= 12)
+            for hours in value):
+        raise ValueError('day_hours must list seven days (Monday first), each empty or 0.5 to 12 hours.')
+    return value
+
+
+def _day_kinds(value):
+    """Seven entries, Monday first: 'hard' (hard sessions go here first), 'easy' (never a hard session) or 'either'."""
+    if not isinstance(value, list) or len(value) != 7 or not all(kind in DAY_KINDS for kind in value):
+        raise ValueError('day_kinds must list seven days (Monday first), each hard, easy or either.')
+    return value
 
 
 # The beginner questions: (key, lowest, highest).

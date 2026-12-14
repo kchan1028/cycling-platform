@@ -41,7 +41,8 @@ class Athlete(models.Model):
     # Guide slugs and public guide paths the rider has opened (Learn), so read marks follow them across devices.
     guides_read=models.JSONField(default=list,blank=True)
     # Standing This Week choices that carry from week to week: ride_days,
-    # rest_days, long_day, strength_per_week (planner preference keys).
+    # rest_days, long_day, strength_per_week, starting_point, and per weekday
+    # (Monday first) day_hours (hours or null) and day_kinds (hard, easy or either).
     plan_preferences=models.JSONField(default=dict,blank=True)
     strava_athlete_id=models.BigIntegerField(null=True,blank=True,unique=True)
     strava_access_token=EncryptedTextField(null=True,blank=True)

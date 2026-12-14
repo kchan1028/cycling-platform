@@ -7,7 +7,8 @@ from datetime import timedelta
 
 from . import sessions as lib
 from .budget import (
-    BUDGET_TOLERANCE, EASIER_ROLE, MIN_SESSION_MINUTES, allocate, fit_budget, hours_to_minutes,
+    BUDGET_TOLERANCE, EASIER_ROLE, MIN_SESSION_MINUTES, allocate, cap_days, day_cap, day_kind, fit_budget,
+    generated_minutes, hours_to_minutes,
     small_week_keeps_long_ride, structure_seconds,
 )
 from .state import fmt_hours, pct_change
@@ -184,9 +185,18 @@ def _tired_monday(state):
 
 
 def _long_weekday(state, prefs):
-    """The rider's chosen long-ride day, else the day they usually ride long."""
+    """The rider's chosen long-ride day, else the day they usually ride long, unless the hours they
+    have that weekday are fewer than on another day they can ride: then the day with the most."""
     chosen = prefs.get('long_day')
-    return chosen if chosen is not None else state.facts['long_weekday']
+    if chosen is not None:
+        return chosen
+    usual = state.facts['long_weekday']
+    if usual is None or day_cap(prefs, usual) is None:
+        return usual
+    rest = set(prefs.get('rest_days') or [])
+    room = lambda d: day_cap(prefs, d) or float('inf')
+    best = max((d for d in range(7) if d not in rest), key=lambda d: (room(d), d == usual, d), default=usual)
+    return best if room(best) > room(usual) else usual
 
 
 def layout(state, objective, prefs, target=None):
@@ -203,6 +213,8 @@ def layout(state, objective, prefs, target=None):
         long_pref = long_pref if long_pref is not None else 5
         # Sunday comes last so a long day other than the weekend can't leave it out.
         order = [long_pref, 6 if long_pref == 5 else 5, 1, 3, 2, 4, 0, 6]
+        # The rider's hard days come right after the long ride, so they are riding days.
+        order = [long_pref] + [d for d in range(7) if day_kind(prefs, d) == 'hard'] + order[1:]
         recent = max(f['last7_ride_days'], round(f['avg4_ride_days']))
         count = 3 if objective == 'recovery' else max(3, min(5, recent + 2))
         if target:
@@ -229,7 +241,7 @@ def layout(state, objective, prefs, target=None):
             return roles
         long_day = max(later)
     max_hard = 0 if f.get('illness') else OBJECTIVES[objective][1]
-    hard_long = max_hard >= 1 and f['hard_long_weekday'] == long_day
+    hard_long = max_hard >= 1 and f['hard_long_weekday'] == long_day and day_kind(prefs, long_day) != 'easy'
     roles[long_day] = 'long_hard' if hard_long else 'long'
     if long_day + 1 in ride_days:
         roles[long_day + 1] = 'after_long'
@@ -248,7 +260,8 @@ def layout(state, objective, prefs, target=None):
         roles[d] = 'endurance' if d in chosen else 'recovery'
     # At most one structured hard session midweek, and none without data.
     hard_left = min(1, max_hard - (1 if hard_long else 0)) if f['avg8_hours'] else 0
-    for d in chosen:
+    # The rider's hard days are tried first; their easy days never get a hard session.
+    for d in sorted((d for d in chosen if day_kind(prefs, d) != 'easy'), key=lambda d: (day_kind(prefs, d) != 'hard', d)):
         hard_days = [x for x, r in roles.items() if r in ('hard_mid', 'long_hard')]
         if hard_left > 0 and abs(d - long_day) >= 2 and all(abs(d - x) >= 2 for x in hard_days):
             roles[d] = 'hard_mid'
@@ -549,14 +562,15 @@ def make_session(day, role, session_type, params, ctx, state, prefs, plan_total,
 NO_TEST_OBJECTIVES = ('recovery', 'race_preparation')
 
 
-def _place_ftp_test(roles, allocation, objective, label, fixed_hard=(), hard_count=0):
+def _place_ftp_test(roles, allocation, objective, label, fixed_hard=(), hard_count=0, fits=lambda d: True):
     """(roles, allocation, note): the asked-for FTP test on the week's hard
     day, else the easy ride furthest from the long ride and not beside another
     hard day (the rider's own or a hard long ride). note says why the week has
     none (a recovery or race week, or no ride day to use)."""
     if objective in NO_TEST_OBJECTIVES:
         return roles, allocation, f'No FTP test this week: it is a {label.lower()} week. Ask for one in a normal training week.'
-    hard = [d for d, r in roles.items() if r == 'hard_mid']
+    # fits: a day the rider can do the test on (not an easy day, and long enough for it).
+    hard = [d for d, r in roles.items() if r == 'hard_mid' and fits(d)]
     # An easy ride becomes the test only while the week's hard sessions aren't
     # used up by the rider's own hard workouts and a hard long ride.
     hard_long = sum(1 for r in roles.values() if r == 'long_hard')
@@ -564,7 +578,7 @@ def _place_ftp_test(roles, allocation, objective, label, fixed_hard=(), hard_cou
         return roles, allocation, 'No FTP test this week: your own hard workouts already fill its hard days.'
     long_day = next((d for d, r in roles.items() if r in ('long', 'long_hard')), None)
     beside_hard = set(fixed_hard) | {d for d, r in roles.items() if r == 'long_hard'}
-    easy = sorted((d for d, r in roles.items() if r in ('endurance', 'cadence')
+    easy = sorted((d for d, r in roles.items() if r in ('endurance', 'cadence') and fits(d)
                    and all(abs(d - x) > 1 for x in beside_hard)),
                   key=lambda d: (-abs(d - long_day) if long_day is not None else 0, d))
     day = (hard or easy or [None])[0]
@@ -668,7 +682,9 @@ def build_plan(state, prefs=None, fixed=None, fixed_hard=None, fixed_titles=None
         roles, allocation = small_week_keeps_long_ride(roles, allocation, target, state, objective, ctx)
     test_note = None
     if prefs.get('ftp_test'):
-        roles, allocation, test_note = _place_ftp_test(roles, allocation, objective, label, fixed_hard, hard_count)
+        test_minutes = generated_minutes({0: ('ftp_test', {})}, ctx)
+        fits = lambda d: day_kind(prefs, d) != 'easy' and (day_cap(prefs, d) or test_minutes) >= test_minutes
+        roles, allocation, test_note = _place_ftp_test(roles, allocation, objective, label, fixed_hard, hard_count, fits)
     # Generated minutes allowed: with the rider's own rides, what they left of
     # the target plus a little tolerance; never past the hours the rider gave
     # (less their own rides). Without either, nothing is trimmed.
@@ -681,6 +697,9 @@ def build_plan(state, prefs=None, fixed=None, fixed_hard=None, fixed_titles=None
         budget = min(budget, max(0, cap - sum(fixed.values())))
     roles, allocation, planned_total = fit_budget(roles, allocation, budget, cap is not None or returning, target, state,
                                                   objective, ctx)
+    # No session longer than the hours the rider has on its day.
+    roles, allocation = cap_days(roles, allocation, prefs, ctx)
+    planned_total = generated_minutes(allocation, ctx)
     days = {d: state.as_of + timedelta(days=d) for d in range(7)}
     # A day the rider already rides themselves gets no generated session at all
     # (not even a rest day next to their own workout).
