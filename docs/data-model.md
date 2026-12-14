@@ -50,7 +50,7 @@ Only a consenting rider can add or restore exclusions on their rides. The origin
 
 ## Coaching messages
 
-Migration `0065_coach_messaging` adds the following tables.
+Migration `0065_coach_messaging` adds the following tables. Migration `0066_merge_coach_messaging_and_personal_access` joins the messaging and personal access token migrations.
 
 | Table | What it stores |
 | --- | --- |
@@ -63,3 +63,9 @@ Migration `0065_coach_messaging` adds the following tables.
 A rider and their active coach can read their conversation. Removing the coaching relationship deletes its conversation and removes the athlete’s access to team announcements from that relationship. Deleting an account removes its messages, subscriptions, and pending alerts. Account export includes the messages and announcements the user can read. Push delivery credentials are excluded from export.
 
 The athlete’s `message_daily_email` field defaults to off. `message_email_checked_at` records the last daily check. Coach messages from athletes appear in the existing coach digest. Both emails omit message text and go only to verified addresses.
+
+## Personal access tokens
+
+`training_personalaccesstoken` stores at most one token per athlete. It holds the keyed digest and expiry. Profile shows the plaintext token once, when the rider creates or replaces it. The digest is tied to the account password, and replacing the token invalidates its previous value. Revoking it or deleting the account removes the row.
+
+Only a session-authenticated rider with a birth year that establishes they are at least 18 can create a token. The same age check applies on every request that uses it. A token can only read the owner’s archive through `GET /api/account/personal-data/` with a bearer authorization header. The archive uses the same data as the signed-in download and excludes credentials and unpublished coach drafts.

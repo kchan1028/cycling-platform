@@ -24,6 +24,7 @@ from training.views.wahoo import send_workout_to_wahoo, wahoo_callback, wahoo_co
 from training.views.device_export import export_training_plan_fit, export_workouts_fit, workout_device, workout_history
 from training.views.block_review import training_block_review
 from training.views.calendar_import import import_calendar
+from training.views.personal_data import personal_access_token, personal_data
 from training.views.public_tools import public_fit_workout
 from training.views.challenges import challenges, leaderboard, registration
 from training.views.season_analysis import training_analysis
@@ -97,6 +98,8 @@ urlpatterns=[
     path('auth/verify-email/', account.verify_email),
     path('auth/verify-email/resend/', account.resend_verification),
     path('account/export/', account.export_data),
+    path('account/personal-access-token/', personal_access_token),
+    path('account/personal-data/', personal_data),
     path('account/delete/', account.delete_account),
     path('account/health-consent/', account.health_consent),
     path('account/coach-route-sharing/', account.coach_route_sharing),

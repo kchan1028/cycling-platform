@@ -1,6 +1,5 @@
 """Data-subject rights and account security: export, deletion, health-data
 consent, password reset and email verification."""
-import json
 from zoneinfo import available_timezones
 
 from django.conf import settings
@@ -8,30 +7,22 @@ from django.db import transaction
 from django.contrib.auth import get_user_model, logout
 from django.contrib.auth.forms import SetPasswordForm
 from django.contrib.auth.tokens import default_token_generator
-from django.core.serializers.json import DjangoJSONEncoder
-from django.forms.models import model_to_dict
-from django.http import HttpResponse
 from django.utils import timezone
 from django.utils.encoding import force_str
 from django.utils.http import urlsafe_base64_decode
+from django.views.decorators.cache import never_cache
 from rest_framework.decorators import api_view, permission_classes, throttle_classes
 from rest_framework.permissions import AllowAny
 from rest_framework.response import Response
 from rest_framework.throttling import AnonRateThrottle, UserRateThrottle
 
 from training.auth import current_athlete, normalize_email
-from training.models import Athlete, CoachNote, RecordedInterval, RideFeedback
+from training.models import Athlete, PersonalAccessToken
 from training.services import account
+from training.services.account_export import download_account_data
 from training.services.challenges import athlete_today
 from training.services import garmin, wahoo
-from training.services.messaging import announcements_for, links_for
 from training.services.strava import deauthorize, purge_strava_data
-
-# Never exported: secrets (every provider's OAuth tokens), and internal
-# bookkeeping with no meaning to the rider.
-EXPORT_EXCLUDE = {f'{provider}_{kind}_token' for provider in ('strava', 'garmin', 'wahoo')
-                  for kind in ('access', 'refresh')}
-
 
 class AccountEmailThrottle(AnonRateThrottle):
     scope = 'account_email'
@@ -43,43 +34,10 @@ class ResendVerificationThrottle(UserRateThrottle):
     rate = '5/hour'
 
 
-def _rows(queryset):
-    return [model_to_dict(obj) for obj in queryset]
-
-
+@never_cache
 @api_view(['GET'])
 def export_data(request):
-    """Everything stored about the signed-in rider, as a JSON download (GDPR Art. 15/20)."""
-    athlete = current_athlete(request)
-    user = request.user
-    payload = {
-        'exported_at': timezone.now(),
-        'account': {'email': user.email, 'date_joined': user.date_joined, 'last_login': user.last_login},
-        'profile': {k: v for k, v in model_to_dict(athlete).items() if k not in EXPORT_EXCLUDE},
-        'strava_connected': bool(athlete.strava_access_token),
-        'garmin_connected': bool(athlete.garmin_access_token),
-        'wahoo_connected': bool(athlete.wahoo_access_token),
-        'activities': _rows(athlete.activities.all()),
-        'recorded_intervals': _rows(RecordedInterval.objects.filter(activity__athlete=athlete)),
-        'workouts': _rows(athlete.workouts.all()),
-        'saved_workouts': _rows(athlete.saved_workouts.all()),
-        'training_weeks': _rows(athlete.training_weeks.all()),
-        'daily_states': _rows(athlete.daily_states.all()),
-        'check_ins': _rows(athlete.check_ins.all()),
-        'training_plans': _rows(athlete.created_template_groups.all()),
-        'coaches': [{'coach': link.coach.name, 'status': link.status} for link in athlete.coaches.select_related('coach')],
-        'athletes_coached': [{'athlete': link.athlete.name, 'status': link.status} for link in athlete.coached_athletes.select_related('athlete')],
-        'events_joined': _rows(athlete.joined_events.all()),
-        'ride_feedback_received': [{'ride': note.activity_id, 'coach': note.coach.name, 'body': note.body, 'created_at': note.created_at}
-                                   for note in RideFeedback.objects.filter(activity__athlete=athlete).select_related('coach')],
-        'coach_messages': _rows(CoachNote.objects.filter(link__in=links_for(athlete))),
-        'team_announcements': list(announcements_for(athlete).values('id', 'coach_id', 'body', 'created_at')),
-        'ride_feedback_given': [{'ride': note.activity_id, 'body': note.body, 'created_at': note.created_at}
-                                for note in athlete.ride_feedback_given.all()],
-    }
-    response = HttpResponse(json.dumps(payload, cls=DjangoJSONEncoder, indent=2), content_type='application/json')
-    response['Content-Disposition'] = 'attachment; filename="surgeiq-lab-data.json"'
-    return response
+    return download_account_data(current_athlete(request))
 
 
 @api_view(['GET'])
@@ -194,7 +152,9 @@ def password_reset_confirm(request):
     form = SetPasswordForm(user, {'new_password1': password, 'new_password2': password})
     if not form.is_valid():
         return Response({'detail': ' '.join(m for errs in form.errors.values() for m in errs)}, status=400)
-    form.save()  # Changing the password also signs out every existing session.
+    with transaction.atomic():
+        form.save()  # Changing the password also signs out every existing session.
+        PersonalAccessToken.objects.filter(athlete__user=user).delete()
     account.clear('login', normalize_email(user.email))
     return Response({'detail': 'Password changed. Log in with your new password.'})
 

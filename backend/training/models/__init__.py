@@ -180,6 +180,12 @@ class Athlete(models.Model):
         from django.utils import timezone
         return self.birth_year is not None and timezone.now().year - self.birth_year < 18
 
+class PersonalAccessToken(models.Model):
+    athlete = models.OneToOneField(Athlete, on_delete=models.CASCADE, related_name='personal_access_token')
+    digest = models.CharField(max_length=64, editable=False)
+    expires_at = models.DateTimeField()
+
+
 class AthleteSetting(models.Model):
     """One FTP or weight value and the moment it took effect. effective_at is null for the value in
     use before dated records began (an account's starting or first confirmed values): when it was
