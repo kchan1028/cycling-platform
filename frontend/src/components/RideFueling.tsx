@@ -20,7 +20,8 @@ export default function RideFueling({rideId, fueling, coachView}: {
    <p aria-live="polite">{status}</p>
   </section> : null;
  }
- if (coachView && saved.carbs_g === null && !saved.target) return null;
+ // A coach sees the panel when there's anything to read: a target, a logged intake or a burn estimate.
+ if (coachView && saved.carbs_g === null && !saved.target && !saved.burned) return null;
 
  const comparison = fuelingVersusPlan(saved);
  const summary = (
