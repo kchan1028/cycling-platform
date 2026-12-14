@@ -419,7 +419,7 @@ def race_pacing_workout(request, event_id):
         # The race row is locked and read again before anything is worked out from it: a race moved or
         # deleted meanwhile is seen here, and two first adds at once (no workout row yet to lock)
         # can't both create one.
-        event = Event.objects.select_for_update().select_related('athlete').filter(
+        event = Event.objects.select_for_update(of=('self',)).select_related('athlete').filter(
             pk=event.pk, event_type='race', athlete_id=athlete.id, visibility__in=('personal', 'assigned')).first()
         if event is None:
             return Response({'detail': 'Race not found.'}, status=404)
