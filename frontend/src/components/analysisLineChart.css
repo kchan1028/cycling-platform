@@ -1,1 +1,2 @@
 .analysis-line-chart { display: block; width: 100%; height: 200px; }
+.analysis-line-chart-interactive { cursor: crosshair; touch-action: pan-y; }

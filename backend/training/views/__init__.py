@@ -45,7 +45,7 @@ from training.services.gamification import training_progress
 from training.services.interval_analysis import IntervalAnalysisError, compare_fit, compare_strava
 from training.services.challenges import athlete_zone
 from training.services.performance import COMPARISON_DAYS, period_comparison, power_profile
-from training.services.trends import cycling_rides
+from training.services.trends import RIDE_TYPES, cycling_rides
 from training.services import device_removal
 from training.services.ride_comparison import ride_comparison
 from training.services.ride_highlights import ride_highlights
@@ -782,6 +782,9 @@ def strava_disconnect(request):
 @api_view(['GET'])
 def performance_metrics(request):
     athlete = current_athlete(request)
+    ride_type = request.query_params.get('ride_type', 'all')
+    if ride_type not in RIDE_TYPES:
+        return Response({'detail': 'Unknown ride type.'}, status=400)
 
     today_date = django_timezone.now().date()
     # Form now and COMPARISON_DAYS ago, from one pass over the rider's history.
@@ -795,9 +798,9 @@ def performance_metrics(request):
     power_zones = power_zone_limits(ftp) if confirmed else []
 
     now = django_timezone.now()
-    profile = power_profile(athlete, now)
+    profile = power_profile(athlete, now, ride_type)
     zone = athlete_zone(athlete)
-    activities = cycling_rides(athlete, 'all').filter(started_at__lte=now)
+    activities = cycling_rides(athlete, ride_type).filter(started_at__lte=now)
 
     # Efficiency factor (NP / HR) only from rides with both normalized power and heart rate,
     # so the two averages describe the same rides.
@@ -852,7 +855,7 @@ def performance_metrics(request):
         },
         'hr_vs_power': hr_vs_power,
         'cadence': {'avg_rpm': mean_cadence, 'rides': len(avg_cadence_vals)},
-        'period_comparison': period_comparison(athlete, now, pmc['form'], pmc['form_on'][compared_day.isoformat()]),
+        'period_comparison': period_comparison(athlete, now, pmc['form'], pmc['form_on'][compared_day.isoformat()], ride_type),
     })
 
 WEBHOOK_SYNC_COOLDOWN_SECONDS=60

@@ -1,6 +1,9 @@
 // @covers frontend/src/pages/TrainingAnalysis.tsx
 // @covers frontend/src/pages/trainingAnalysis.css
 // @covers frontend/src/components/AnalysisLineChart.tsx
+// @covers frontend/src/components/analysisLineChart.css
+// @covers frontend/src/components/RideTypeSelect.tsx
+// @covers frontend/src/components/rideTypeSelect.css
 // @covers frontend/src/pages/CoachAthleteCalendar.tsx
 // @covers frontend/src/routes/AppRoutes.tsx
 import {expect, test, type Page, type Route} from '@playwright/test';
@@ -233,13 +236,15 @@ test('shows a poor fit, estimated load, and a race that has no projection yet', 
  await expect(load.getByText(/Projected form/)).toHaveCount(0);
  await expect(load.getByText('12.5', {exact: true})).toBeVisible();
  await expect(load.getByText('-5.5', {exact: true})).toBeVisible();
- await expect(load.getByText('2 rides use load estimated from heart rate or duration.')).toBeVisible();
+ await expect(load.getByText('2 rides use load estimated from heart rate, perceived effort, or duration.')).toBeVisible();
  await expect(load.getByText('Fitness tracks training load over a longer period (42 days). Fatigue reacts faster (7 days). Form is fitness minus fatigue.')).toBeVisible();
  await expect(load.getByText(/strength session/)).toHaveCount(0);
  await expect(load.getByText('Schedule workouts before your goal race to see a projection.')).toBeVisible();
  await expect(load.getByText(/published workouts/)).toHaveCount(0);
  await expect(load.getByRole('slider')).toHaveCount(0);
  await expect(load.locator('canvas')).toHaveAttribute('aria-hidden', 'true');
+ await expect(load.locator('canvas')).not.toHaveClass(/analysis-line-chart-interactive/);
+ await expect(load.getByRole('status', {name: 'Selected day load sources'})).toContainText('Load sources unavailable');
 
  const model = page.getByRole('region', {name: 'Critical power and W′'});
  await expect(model).toContainText('Recent efforts do not form a reliable power curve. Analyzed rides with hard efforts of different lengths can improve the fit.');
@@ -285,4 +290,169 @@ test('a season that includes strength names how many sessions counted @smoke', a
  await page.reload();
  await expect(load.getByText('3.5', {exact: true})).toBeVisible();
  await expect(load.getByText(/strength session/)).toHaveCount(0);
+});
+
+const SEASON_DAYS = [
+ {date: '2026-12-09', fitness: 30, fatigue: 20, form: 10, projected: false, load_sources: {measured_power: 70, rpe: 12.5}},
+ {date: '2026-12-10', fitness: 31, fatigue: 22, form: 9, projected: false, load_sources: {}},
+ {date: '2026-12-11', fitness: 32, fatigue: 40, form: -8, projected: false, load_sources: {
+  heart_rate: 55, estimated_power: 20.5, unknown_power: 10, duration: 5, strength: 42,
+ }},
+ {date: '2026-12-12', fitness: 33, fatigue: 28, form: 5, projected: false},
+ {date: '2026-12-13', fitness: 34, fatigue: 24, form: 10, projected: true, load_sources: {planned: 80}},
+];
+
+function seasonAnalysis(rideType: string | null) {
+ if (rideType === 'indoor') {
+  return {
+   athlete_name: 'Ann Rider', today: '2026-12-11',
+   power_model: {
+    date: '2026-12-11', cp_watts: 260, w_prime_joules: 18000, status: 'estimated',
+    efforts: [{seconds: 180, watts: 400, ride_id: 4}],
+   },
+   power_history: [],
+   load: {
+    race_date: null, projected_form: null, power_rides: 1, estimated_rides: 0, strength_sessions: 0,
+    days: [{date: '2026-12-11', fitness: 18, fatigue: 12, form: 6, projected: false, load_sources: {measured_power: 80}}],
+   },
+  };
+ }
+ if (rideType === 'outdoor') {
+  return {
+   athlete_name: 'Ann Rider', today: '2026-12-11',
+   power_model: {
+    date: '2026-12-11', cp_watts: 220, w_prime_joules: 16000, status: 'estimated',
+    efforts: [{seconds: 300, watts: 280, ride_id: 8}],
+   },
+   power_history: [],
+   load: {
+    race_date: null, projected_form: null, power_rides: 0, estimated_rides: 1, strength_sessions: 0,
+    days: [{date: '2026-12-11', fitness: 9, fatigue: 14, form: -5, projected: false, load_sources: {rpe: 49}}],
+   },
+  };
+ }
+ return {
+  athlete_name: 'Hidden Name', today: '2026-12-11',
+  power_model: {date: '2026-12-11', cp_watts: null, w_prime_joules: null, status: 'insufficient_efforts', efforts: []},
+  power_history: [],
+  load: {
+   race_date: null, projected_form: null, power_rides: 2, estimated_rides: 1, strength_sessions: 1,
+   days: SEASON_DAYS,
+  },
+ };
+}
+
+test('filters season load by ride type and names that day’s sources from the chart @smoke', async ({page}) => {
+ const queries: string[] = [];
+ let releaseIndoor = () => {};
+ let indoorGate = Promise.resolve();
+ await install(page, 'athlete', 'Rider Lee', async route => {
+  const url = new URL(route.request().url());
+  queries.push(`${url.pathname}${url.search}`);
+  const rideType = url.searchParams.get('ride_type');
+  if (rideType === 'indoor') await indoorGate;
+  await route.fulfill({json: seasonAnalysis(rideType)});
+ });
+ await page.goto(baseURL + '/performance/analysis');
+
+ const load = page.getByRole('region', {name: 'Fitness, fatigue and form'});
+ const power = page.getByRole('region', {name: 'Critical power and W′'});
+ const sources = load.getByRole('status', {name: 'Selected day load sources'});
+ const slider = load.getByRole('slider', {name: 'Explore by date'});
+ const canvas = load.locator('canvas');
+ const rideType = page.getByLabel('Ride type');
+ await expect(rideType.locator('option')).toHaveText(['All cycling', 'Indoor', 'Outdoor']);
+ await expect(rideType).toHaveValue('all');
+ await expect(page.getByText('Season load shows recorded rides of the selected type.')).toHaveCount(0);
+ expect(queries).toEqual(['/api/performance/analysis/']);
+ await expect(slider).toHaveAttribute('aria-valuetext', 'December 11, 2026');
+ await expect(sources.getByRole('listitem')).toHaveText([
+  'Heart rate estimate · 55',
+  'Estimated power · 20.5',
+  'Power with unknown source · 10',
+  'Duration estimate · 5',
+  'Strength training · 42',
+ ]);
+ await expect(load.getByText('1 ride uses load estimated from heart rate, perceived effort, or duration.')).toBeVisible();
+ await expect(load.getByText('Includes 1 strength session this season, counted as time at a moderate effort (about 42 an hour).')).toBeVisible();
+ await expect(canvas).toHaveClass(/analysis-line-chart-interactive/);
+ await expect(canvas).toHaveCSS('cursor', 'crosshair');
+
+ await canvas.scrollIntoViewIfNeeded();
+ const box = (await canvas.boundingBox())!;
+ const xAt = (index: number) => 38 + (index / 4) * (box.width - 38 - 12);
+ await canvas.click({position: {x: xAt(0), y: box.height / 2}});
+ await expect(slider).toHaveAttribute('aria-valuetext', 'December 9, 2026');
+ await expect(sources.getByRole('listitem')).toHaveText([
+  'Measured power · 70',
+  'Perceived effort (RPE) estimate · 12.5',
+ ]);
+ await canvas.click({button: 'right', position: {x: xAt(4), y: box.height / 2}});
+ await expect(slider).toHaveAttribute('aria-valuetext', 'December 9, 2026');
+
+ await slider.focus();
+ await slider.press('ArrowRight');
+ await expect(slider).toHaveAttribute('aria-valuetext', 'December 10, 2026');
+ await expect(sources.getByText('No new load')).toBeVisible();
+ await expect(sources.getByRole('listitem')).toHaveCount(0);
+ await slider.press('ArrowRight');
+ await slider.press('ArrowRight');
+ await expect(slider).toHaveAttribute('aria-valuetext', 'December 12, 2026');
+ await expect(sources.getByText('Load sources unavailable')).toBeVisible();
+
+ await page.mouse.move(box.x + xAt(0), box.y + box.height / 2);
+ await page.mouse.down();
+ await expect(slider).toHaveAttribute('aria-valuetext', 'December 9, 2026');
+ await page.mouse.move(box.x + xAt(4), box.y + box.height / 2);
+ await expect(slider).toHaveAttribute('aria-valuetext', 'December 13, 2026');
+ await page.mouse.up();
+ await expect(load.getByText('December 13, 2026 (projected)')).toBeVisible();
+ await expect(sources.getByRole('listitem')).toHaveText(['Planned workouts · 80']);
+
+ let release = () => {};
+ indoorGate = new Promise<void>(resolve => { release = resolve; });
+ releaseIndoor = release;
+ await rideType.selectOption('indoor');
+ await expect(page.getByRole('status').filter({hasText: 'Loading training analysis…'})).toBeVisible();
+ releaseIndoor();
+ await expect(power.getByRole('definition').first()).toHaveText('260 W');
+ await expect(page.getByText('Season load shows recorded rides of the selected type. Select All cycling to see strength sessions and planned load.')).toBeVisible();
+ await expect(sources.getByRole('listitem')).toHaveText(['Measured power · 80']);
+ await expect(load.getByRole('slider')).toHaveCount(0);
+ await expect(load.locator('canvas')).not.toHaveClass(/analysis-line-chart-interactive/);
+ await expect(load.getByText(/strength session/)).toHaveCount(0);
+ await expect(load.getByText(/ride uses|rides use/)).toHaveCount(0);
+ expect(queries.at(-1)).toBe('/api/performance/analysis/?ride_type=indoor');
+
+ await rideType.selectOption('outdoor');
+ await expect(power.getByRole('definition').first()).toHaveText('220 W');
+ await expect(sources.getByRole('listitem')).toHaveText(['Perceived effort (RPE) estimate · 49']);
+ expect(queries.at(-1)).toBe('/api/performance/analysis/?ride_type=outdoor');
+
+ await rideType.selectOption('all');
+ await expect(slider).toHaveAttribute('aria-valuetext', 'December 11, 2026');
+ await expect(page.getByText('Season load shows recorded rides of the selected type.')).toHaveCount(0);
+ expect(queries.at(-1)).toBe('/api/performance/analysis/');
+
+ await page.setViewportSize({width: 360, height: 800});
+ await expect(slider).toBeVisible();
+ const fitted = await Promise.all([canvas, slider, sources, rideType].map(async locator => locator.boundingBox()));
+ for (const fittedBox of fitted) {
+  expect(fittedBox!.x).toBeGreaterThanOrEqual(0);
+  expect(fittedBox!.x + fittedBox!.width).toBeLessThanOrEqual(360);
+ }
+
+ await page.setViewportSize({width: 1280, height: 720});
+ await page.unrouteAll({behavior: 'ignoreErrors'});
+ const coachQueries: string[] = [];
+ await install(page, 'coach', 'Coach Kim', async route => {
+  const url = new URL(route.request().url());
+  coachQueries.push(`${url.pathname}${url.search}`);
+  await route.fulfill({json: seasonAnalysis(url.searchParams.get('ride_type'))});
+ });
+ await page.goto(baseURL + '/coaching/11/analysis');
+ await expect(page.getByRole('heading', {name: 'Training Analysis'})).toBeVisible();
+ await page.getByLabel('Ride type').selectOption('outdoor');
+ await expect(page.getByRole('region', {name: 'Critical power and W′'}).getByText('220 W', {exact: true})).toBeVisible();
+ expect(coachQueries.at(-1)).toBe('/api/coach/athletes/11/analysis/?ride_type=outdoor');
 });

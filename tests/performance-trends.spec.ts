@@ -16,6 +16,9 @@
 // @covers frontend/src/utils/distance.ts
 // @covers frontend/src/hooks/usePerformanceTrends.ts
 // @covers frontend/src/api/trends.ts
+// @covers frontend/src/api/performance.ts
+// @covers frontend/src/utils/chartFindings.ts
+// @covers frontend/src/components/RideTypeSelect.tsx
 // @covers frontend/src/routes/AppRoutes.tsx
 import {expect, test, type Page} from '@playwright/test';
 import {spawn, type ChildProcess} from 'node:child_process';
@@ -622,7 +625,7 @@ test('says when neither period has sensor samples, and keeps averages hidden unt
  await expect(sensors.getByRole('heading', {name: 'Heart rate', exact: true})).toBeVisible();
  await expect(sensors.getByText('No heart rate data in either period.')).toBeVisible();
  await expect(sensors.locator('.sensor-chart')).toHaveCount(0);
- await expect(sensors.getByText('Each ride with a recorded average counts once. Power can include estimates from the source. Time in zones requires sensor samples.')).toBeVisible();
+ await expect(sensors.getByText('Each ride with a recorded average counts once. More easy rides can lower average power or heart rate. Use Efficiency Factor to compare similar sessions. Power can include estimates.')).toBeVisible();
 
  await sensors.getByRole('button', {name: 'Power', exact: true}).click();
  await expect(sensors.getByText('No power data in either period.')).toBeVisible();
@@ -1231,4 +1234,213 @@ test('shows a 90-day gain only when the recent effort is higher, and chooses a d
  await expect(indoorChart.getByText('199.2 W', {exact: true})).toBeVisible();
  await expect(indoorChart.locator('.power-curve-delta')).toHaveCount(0);
  await expect(indoorChart.getByRole('region', {name: 'Previous 90 days'}).getByText('—', {exact: true})).toBeVisible();
+});
+
+test('compares Efficiency Factor to two decimals and leaves unpaired rides blank @smoke', async ({page}) => {
+ await page.setViewportSize({width: 360, height: 820});
+ await stubApi(page);
+ const point = (average: number | null, rides: number) => ({average, rides});
+ await page.route(COMPARE, route => {
+  const week = new URL(route.request().url()).searchParams.get('first_start') === '2026-12-07';
+  if (week) {
+   return route.fulfill({json: {
+    sensor_interval: 'week',
+    first: stats({sensors: {efficiency_factor: {average: null, rides: 0, buckets: []}}}),
+    second: stats({sensors: {efficiency_factor: {average: null, rides: 0, buckets: []}}}),
+   }});
+  }
+  return route.fulfill({json: {
+   sensor_interval: 'week',
+   first: stats({sensors: {efficiency_factor: {average: 1.754, rides: 2, buckets: [point(1.754, 2), point(null, 0)]}}}),
+   second: stats({sensors: {efficiency_factor: {average: 1.5, rides: 1, buckets: [point(1.5, 1), point(null, 0)]}}}),
+  }});
+ });
+
+ await openTrends(page);
+ const sensors = page.getByRole('region', {name: 'Cycling sensor trends'});
+ const efficiency = sensors.getByRole('button', {name: 'Efficiency Factor', exact: true});
+ await expect(efficiency.getByText('1.75 W/bpm')).toBeVisible();
+ await expect(efficiency.getByText('1.5 W/bpm')).toBeVisible();
+ await expect(efficiency.getByText('2 of 4 rides')).toBeVisible();
+ const buttons = await sensors.getByRole('group', {name: 'Sensor metric'}).getByRole('button').evaluateAll(nodes =>
+  nodes.map(node => {
+   const box = node.getBoundingClientRect();
+   return {x: box.x, y: box.y, right: box.right};
+  }));
+ expect(buttons).toHaveLength(4);
+ for (let index = 1; index < buttons.length; index += 1) {
+  expect(buttons[index]!.y).toBeGreaterThan(buttons[index - 1]!.y + 20);
+ }
+ for (const button of buttons) {
+  expect(button.x).toBeGreaterThanOrEqual(0);
+  expect(button.right).toBeLessThanOrEqual(360);
+ }
+
+ await efficiency.click();
+ await expect(efficiency).toHaveAttribute('aria-pressed', 'true');
+ await expect(sensors.getByRole('heading', {level: 2})).toHaveText(
+  'Average efficiency factor 1.75 W/bpm in Last 30 days, 0.25 W/bpm higher than Previous 30 days');
+ await expect(sensors.locator('.sensor-axis span')).toHaveText(['2 W/bpm', '0']);
+ const firstBar = sensors.locator('.sensor-bin').first().locator('.sensor-bin-bars > div').first().locator('span');
+ expect(await firstBar.evaluate(node => Number.parseFloat((node as HTMLElement).style.height))).toBeCloseTo(1.754 / 2 * 100, 3);
+ await expect(sensors.locator('.sensor-bin').nth(1).locator('.sensor-bin-bars > div').first().locator('span')).toHaveCount(0);
+ await expect(sensors.getByText('Each ride with both normalized power and average heart rate counts once. Compare rides of similar intensity and duration.')).toBeVisible();
+ await sensors.getByText('Show week values').click();
+ const row = (name: string) => sensors.getByRole('table').getByRole('row').filter({has: page.getByRole('rowheader', {name, exact: true})});
+ await expect(row('1').getByRole('cell').nth(0)).toContainText('Nov 10 – Nov 16');
+ await expect(row('1').getByRole('cell').nth(0)).toContainText('1.75 W/bpm');
+ await expect(row('1').getByRole('cell').nth(0)).toContainText('2 rides');
+ await expect(row('1').getByRole('cell').nth(1)).toContainText('1.5 W/bpm');
+ await expect(row('1').getByRole('cell').nth(1)).toContainText('1 ride');
+ await expect(row('2').getByRole('cell').nth(0)).toContainText('—');
+ await expect(row('2').getByRole('cell').nth(0)).not.toContainText('ride');
+
+ await page.getByRole('button', {name: 'This week vs. last'}).click();
+ await expect(efficiency).toHaveAttribute('aria-pressed', 'true');
+ await expect(sensors.getByRole('heading', {name: 'No efficiency factor data in either period', exact: true})).toBeVisible();
+ await expect(sensors.getByText('No efficiency factor data in either period. Record normalized power and heart rate on the same ride, or import rides from Strava or FIT files.')).toBeVisible();
+ await expect(sensors.locator('.sensor-chart')).toHaveCount(0);
+ await sensors.getByRole('button', {name: 'Power', exact: true}).click();
+ await expect(sensors.getByText('Each ride with both normalized power and average heart rate counts once. Compare rides of similar intensity and duration.')).toHaveCount(0);
+ await expect(sensors.getByText('Each ride with a recorded average counts once. More easy rides can lower average power or heart rate. Use Efficiency Factor to compare similar sessions. Power can include estimates.')).toBeVisible();
+
+ await page.setViewportSize({width: 900, height: 820});
+ const wide = await sensors.getByRole('group', {name: 'Sensor metric'}).getByRole('button').evaluateAll(nodes =>
+  nodes.map(node => {
+   const box = node.getBoundingClientRect();
+   return {x: box.x, y: box.y};
+  }));
+ expect(wide).toHaveLength(4);
+ expect(Math.abs(wide[0]!.y - wide[1]!.y)).toBeLessThanOrEqual(1);
+ expect(wide[1]!.x).toBeGreaterThan(wide[0]!.x + 40);
+ expect(wide[2]!.y).toBeGreaterThan(wide[0]!.y + 20);
+ expect(Math.abs(wide[2]!.y - wide[3]!.y)).toBeLessThanOrEqual(1);
+});
+
+function performanceMetrics(partial: Record<string, unknown>) {
+ return {
+  athlete: dashboard.athlete,
+  w_kg: null,
+  power_curve_window_days: 90,
+  power_curve_rides: {in_window: 4, with_power: 2},
+  power_curve: [],
+  power_zones: [],
+  peak_performances: [],
+  training_load: {ctl: 68, atl: 78, tsb: -10},
+  hr_vs_power: {efficiency_factor: 1.4, avg_hr: 150, avg_np: 210, rides: 3},
+  cadence: {avg_rpm: null, rides: 0},
+  durability: {rides_analysed: 0, levels: []},
+  period_comparison: {
+   days: 28,
+   efficiency: {current: {value: 1.4, rides: 2}, previous: {value: 1.4, rides: 2}},
+   cadence: {current: {value: null, rides: 0}, previous: {value: null, rides: 0}},
+   form: {current: -10, previous: -4},
+  },
+  ...partial,
+ };
+}
+
+test('filters performance by indoor and outdoor rides and retries a failed load @smoke', async ({page}) => {
+ await stubApi(page);
+ const calls: string[] = [];
+ let failAll = true;
+ let holdIndoor = false;
+ let releaseIndoor = () => {};
+ let indoorGate = Promise.resolve();
+ let failIndoor = false;
+ const curve = (watts: number, ride: string) => ([
+  {duration: '5 min', seconds: 300, label: 'VO2max', watts, w_kg: null, ride, date: 'Dec 1'},
+  {duration: '20 min', seconds: 1200, label: 'Threshold', watts: watts - 40, w_kg: null, ride, date: 'Dec 1'},
+ ]);
+ const durability = (retention: number) => ({
+  rides_analysed: 1,
+  levels: [{kj: 1000, efforts: [{duration: '5 min', seconds: 300, watts: 300, fresh_watts: 340, retention_pct: retention, ride: 'Trainer', date: 'Dec 1'}]}],
+ });
+ const all = performanceMetrics({power_curve: curve(300, 'Road')});
+ const indoor = performanceMetrics({
+  power_curve_rides: {in_window: 1, with_power: 1},
+  power_curve: curve(351, 'Trainer'),
+  hr_vs_power: {efficiency_factor: 1.6, avg_hr: 150, avg_np: 240, rides: 1},
+  durability: durability(89),
+  period_comparison: {
+   days: 28,
+   efficiency: {current: {value: 1.6, rides: 1}, previous: {value: 1.4, rides: 2}},
+   cadence: {current: {value: null, rides: 0}, previous: {value: null, rides: 0}},
+   form: {current: -10, previous: -4},
+  },
+ });
+ const outdoor = performanceMetrics({
+  power_curve_rides: {in_window: 1, with_power: 1},
+  power_curve: curve(276, 'Road'),
+  hr_vs_power: {efficiency_factor: 1.25, avg_hr: 160, avg_np: 200, rides: 1},
+  durability: durability(70),
+  period_comparison: {
+   days: 28,
+   efficiency: {current: {value: 1.25, rides: 1}, previous: {value: 1.4, rides: 2}},
+   cadence: {current: {value: null, rides: 0}, previous: {value: null, rides: 0}},
+   form: {current: -10, previous: -4},
+  },
+ });
+ await page.route((url: URL) => url.pathname === '/api/performance/', async route => {
+  const rideType = new URL(route.request().url()).searchParams.get('ride_type') ?? 'all';
+  calls.push(rideType);
+  if (rideType === 'all' && failAll) return route.fulfill({status: 503, json: {detail: 'Try later'}});
+  if (rideType === 'indoor' && holdIndoor) await indoorGate;
+  if (rideType === 'indoor' && failIndoor) return route.fulfill({status: 503, json: {detail: 'Try later'}});
+  const body = rideType === 'indoor' ? indoor : rideType === 'outdoor' ? outdoor : all;
+  return route.fulfill({json: body});
+ });
+
+ await page.goto(baseURL + '/performance');
+ await expect(page.getByRole('heading', {name: 'Performance Metrics'})).toBeVisible();
+ await expect(page.getByRole('alert')).toHaveText('Could not load performance metrics.');
+ failAll = false;
+ await page.getByRole('button', {name: 'Try again'}).click();
+ const rideType = page.getByLabel('Ride type');
+ await expect(rideType.locator('option')).toHaveText(['All cycling', 'Indoor', 'Outdoor']);
+ await expect(rideType).toHaveValue('all');
+ await expect(page.getByRole('heading', {name: 'Your 20 min best is 260 W'})).toBeVisible();
+ await expect(page.getByRole('heading', {name: 'Your efficiency factor is 1.4, level with the previous 28 days'})).toBeVisible();
+ await expect(page.getByText('PMC Metrics · All activities')).toBeVisible();
+ await expect(page.getByText('Fitness 68 · Fatigue 78')).toBeVisible();
+ await expect(page.getByText('Form is down 6 on 28 days ago')).toBeVisible();
+ expect(calls).toEqual(['all', 'all']);
+
+ let release = () => {};
+ indoorGate = new Promise<void>(resolve => { release = resolve; });
+ holdIndoor = true;
+ await rideType.selectOption('indoor');
+ await expect(page.getByRole('status')).toHaveText('Loading performance metrics…');
+ await expect(page.getByText('Your 20 min best is 260 W')).toHaveCount(0);
+ holdIndoor = false;
+ release();
+ await expect(page.getByRole('heading', {name: 'Your 20 min best is 311 W'})).toBeVisible();
+ await expect(page.getByText('1 of 1 rides in the last 90 days have saved power efforts.')).toBeVisible();
+ await expect(page.getByRole('heading', {name: 'Your efficiency factor is 1.6, up 0.2 on the previous 28 days'})).toBeVisible();
+ await expect(page.getByText('Last 28 days: 1.6 (1 ride). The 28 days before: 1.4 (2 rides).')).toBeVisible();
+ await expect(page.getByRole('heading', {name: '89% of your 5 min best after 1,000 kJ'})).toBeVisible();
+ await expect(page.getByText('PMC Metrics · All activities')).toBeVisible();
+ await expect(page.getByText('Form is down 6 on 28 days ago')).toBeVisible();
+ expect(calls.at(-1)).toBe('indoor');
+
+ await rideType.selectOption('outdoor');
+ await expect(page.getByRole('heading', {name: 'Your 20 min best is 236 W'})).toBeVisible();
+ await expect(page.getByRole('heading', {name: 'Your efficiency factor is 1.25, down 0.15 on the previous 28 days'})).toBeVisible();
+ await expect(page.getByRole('heading', {name: '70% of your 5 min best after 1,000 kJ'})).toBeVisible();
+ expect(calls.at(-1)).toBe('outdoor');
+
+ const beforeAll = calls.length;
+ await rideType.selectOption('all');
+ await expect(page.getByRole('heading', {name: 'Your 20 min best is 260 W'})).toBeVisible();
+ await expect(page.getByText('2 of 4 rides in the last 90 days have saved power efforts.')).toBeVisible();
+ expect(calls).toHaveLength(beforeAll);
+
+ failIndoor = true;
+ await rideType.selectOption('indoor');
+ await expect(page.getByRole('alert')).toHaveText('Could not load performance metrics.');
+ await expect(page.getByText('Your 20 min best is 260 W')).toHaveCount(0);
+ failIndoor = false;
+ await page.getByRole('button', {name: 'Try again'}).click();
+ await expect(page.getByRole('heading', {name: 'Your 20 min best is 311 W'})).toBeVisible();
+ expect(calls.filter(type => type === 'indoor')).toHaveLength(3);
 });

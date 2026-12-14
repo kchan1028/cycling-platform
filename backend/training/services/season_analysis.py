@@ -6,6 +6,8 @@ from math import exp, isfinite, sqrt
 from statistics import mean
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
+from training.models import Activity
+
 from .activity_load import unique_activity_loads
 from .best_efforts import MAX_SAMPLE_GAP, pause_check
 from .trends import cycling_rides
@@ -89,13 +91,13 @@ def fit_power_model(rides, start, end):
     return {**result, 'status': 'estimated', 'cp_watts': round(cp, 1), 'w_prime_joules': round(w_prime)}
 
 
-def measured_efforts(athlete, start, end):
-    return cycling_rides(athlete, 'all').filter(
+def measured_efforts(athlete, start, end, ride_type='all'):
+    return cycling_rides(athlete, ride_type).filter(
         started_at__gte=start, started_at__lt=end, best_efforts__isnull=False,
     ).order_by('started_at', 'pk').values_list('pk', 'started_at', 'best_efforts')
 
 
-def estimates(athlete, today, now, zone):
+def estimates(athlete, today, now, zone, ride_type='all'):
     # Month-end points can use only the 90 days before their own date.
     last_month = today.replace(day=1) - DAY
     month_ends = []
@@ -104,7 +106,7 @@ def estimates(athlete, today, now, zone):
         last_month = last_month.replace(day=1) - DAY
     ends = [(day, datetime.combine(day + DAY, time.min, zone)) for day in reversed(month_ends)]
     ends.append((today, now))
-    rides = list(measured_efforts(athlete, ends[0][1] - FIT_PERIOD, now))
+    rides = list(measured_efforts(athlete, ends[0][1] - FIT_PERIOD, now, ride_type))
     return [{'date': day.isoformat(), **fit_power_model(rides, end - FIT_PERIOD, end)} for day, end in ends]
 
 
@@ -125,16 +127,20 @@ def rpe_load(minutes, rpe):
 
 
 def ride_load(seconds, power, normalized, heart_rate, saved, hr_threshold, rpe=None):
-    """(load, estimated): from power, else heart rate, else (with neither recorded) the rider's RPE,
-    else the saved load."""
+    """Return load and whether it was calculated without power."""
+    load, source = _ride_load_source(seconds, power, normalized, heart_rate, saved, hr_threshold, rpe)
+    return load, source != 'power'
+
+
+def _ride_load_source(seconds, power, normalized, heart_rate, saved, hr_threshold, rpe):
     if not positive(power) and not positive(normalized) and positive(heart_rate) and hr_threshold:
-        return seconds / 3600 * min(heart_rate / hr_threshold, 1.5) ** 2 * 100, True
+        return seconds / 3600 * min(heart_rate / hr_threshold, 1.5) ** 2 * 100, 'heart_rate'
     if not positive(power) and not positive(normalized) and not positive(heart_rate) and positive(rpe) and positive(seconds):
-        return rpe_load(seconds / 60, rpe), True
-    return (saved if positive(saved) else 0), not (positive(power) or positive(normalized))
+        return rpe_load(seconds / 60, rpe), 'rpe'
+    return (saved if positive(saved) else 0), 'power' if positive(power) or positive(normalized) else 'duration'
 
 
-def season_load(athlete, today, now, zone, until=None, start=None, pending_today=False):
+def season_load(athlete, today, now, zone, until=None, start=None, pending_today=False, *, ride_type='all'):
     """Daily fitness and fatigue from recorded load, then planned sessions
     projected to the goal race, or to `until` instead when given. `start`: the first
     day returned (default 1 January). `pending_today`: today's sessions not yet
@@ -144,28 +150,40 @@ def season_load(athlete, today, now, zone, until=None, start=None, pending_today
     warmup = start - timedelta(days=365)
     threshold = heart_rate_threshold(athlete)
     actual, planned = defaultdict(float), defaultdict(float)
+    sources = defaultdict(lambda: defaultdict(float))
     power_rides = estimated_rides = 0
-    rows = cycling_rides(athlete, 'all').filter(
+    rows = cycling_rides(athlete, ride_type).filter(
         started_at__gte=datetime.combine(warmup, time.min, zone), started_at__lte=now,
-    ).values_list('started_at', 'duration_seconds', 'avg_power', 'normalized_power', 'avg_hr', 'training_load', 'rpe')
+    ).values_list('started_at', 'duration_seconds', 'avg_power', 'normalized_power', 'avg_hr', 'training_load', 'rpe', 'avg_power_source', 'source')
     ride_loads = (
-        (started, *ride_load(seconds, power, normalized, hr, saved, threshold, rpe))
-        for started, seconds, power, normalized, hr, saved, rpe in rows.iterator()
+        (started, *_ride_load_source(seconds, power, normalized, hr, saved, threshold, rpe), power_source, provider)
+        for started, seconds, power, normalized, hr, saved, rpe, power_source, provider in rows.iterator()
     )
-    for started, load, estimated in unique_activity_loads(ride_loads):
+    for started, load, source, power_source, provider in unique_activity_loads(ride_loads):
         if load <= 0:
             continue
         day = started.astimezone(zone).date()
         actual[day] += load
         if day >= start:
-            power_rides += int(not estimated)
-            estimated_rides += int(estimated)
+            power_rides += int(source == 'power')
+            estimated_rides += int(source != 'power')
+            if source == 'power':
+                if power_source == Activity.PowerSource.ESTIMATED:
+                    source = 'estimated_power'
+                elif power_source == Activity.PowerSource.MEASURED or provider == 'fit':
+                    source = 'measured_power'
+                else:
+                    source = 'unknown_power'
+            sources[day][source] += load
     strength_sessions = 0
-    for day, load in strength_days(athlete, datetime.combine(warmup, time.min, zone), now, zone):
-        actual[day] += load
-        strength_sessions += int(day >= start)
+    if ride_type == 'all':
+        for day, load in strength_days(athlete, datetime.combine(warmup, time.min, zone), now, zone):
+            actual[day] += load
+            if day >= start:
+                sources[day]['strength'] += load
+                strength_sessions += 1
 
-    race = goal_race_date(athlete, today)
+    race = goal_race_date(athlete, today) if ride_type == 'all' else None
     end = max(today, race) if race and race <= today + timedelta(days=365) else today
     if until:
         end = max(today, until)   # a fixed window (a week): later sessions don't change it
@@ -197,9 +215,14 @@ def season_load(athlete, today, now, zone, until=None, start=None, pending_today
                 fitness += (load - fitness) / 42
                 fatigue += (load - fatigue) / 7
             if day >= start:
+                day_sources = dict(sources.get(day, {}))
+                planned_input = pending if recorded else planned[day] if day != end else 0
+                if planned_input:
+                    day_sources['planned'] = planned_input
                 points.append({'date': day.isoformat(), 'fitness': round(fitness, 1), 'fatigue': round(fatigue, 1),
                                'form': round(fitness - fatigue, 1), 'projected': not recorded or pending > 0,
-                               'load': round(load, 1), 'recorded': round(actual[day], 1) if recorded else 0})
+                               'load': round(load, 1), 'recorded': round(actual[day], 1) if recorded else 0,
+                               'load_sources': {source: round(value, 1) for source, value in day_sources.items()}})
             day += DAY
 
     return {'days': points, 'race_date': race_date, 'projected_form': points[-1]['form'] if can_project else None,

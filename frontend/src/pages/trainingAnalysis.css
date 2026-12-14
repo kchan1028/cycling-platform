@@ -55,3 +55,12 @@
 .training-analysis-panel table { width: 100%; border-collapse: collapse; margin-top: 8px; }
 .training-analysis-panel th, .training-analysis-panel td { text-align: left; padding: 8px 4px; border-bottom: 1px solid #293446; }
 .training-analysis-panel summary { cursor: pointer; color: #8ecbff; }
+.training-analysis-provenance {
+ margin-top: 12px;
+ padding: 10px;
+ border-radius: 9px;
+ background: #171e2c;
+ font-size: 14px;
+}
+.training-analysis-provenance ul { margin: 6px 0 0; padding-inline-start: 20px; }
+.training-analysis-provenance p { margin: 6px 0 0; }

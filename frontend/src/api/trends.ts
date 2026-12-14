@@ -10,7 +10,7 @@ export type PeriodSelection = {year: number; month: number};
 
 export type CyclingRideType = 'all' | 'indoor' | 'outdoor';
 
-export type CyclingSensor = 'heart_rate' | 'power' | 'cadence';
+export type CyclingSensor = 'heart_rate' | 'power' | 'cadence' | 'efficiency_factor';
 export type SensorInterval = 'day' | 'week' | 'month';
 export type PowerSource = 'measured' | 'estimated' | 'unknown';
 
@@ -43,7 +43,7 @@ export interface PeriodEfforts {
 }
 
 export interface CyclingPeriodStats {
- sensors?: Record<CyclingSensor, SensorTrend>;
+ sensors?: Partial<Record<CyclingSensor, SensorTrend>>;
  power_by_source?: Record<PowerSource, SensorAverage>;
  efforts?: PeriodEfforts;
  days: number;

@@ -54,7 +54,7 @@ def _point(seconds, label, kind, best, weight_kg, zone):
     }
 
 
-def power_profile(athlete, now):
+def power_profile(athlete, now, ride_type='all'):
     """Best power over the last 90 days (the curve) and over all saved rides (the peaks)."""
     since = now - timedelta(days=CURVE_WINDOW_DAYS)
     recent_best, all_time_best = {}, {}
@@ -62,7 +62,7 @@ def power_profile(athlete, now):
     after_best = {}  # (kJ, seconds) -> (watts, ride name, start)
     after_points = []  # (ride id, name, start, kJ, seconds, watts): one per ride, work level and trend duration
     # A ride dated after now (a wrong device clock) is left out of every figure.
-    rides = cycling_rides(athlete, 'all').filter(started_at__lte=now).values_list(
+    rides = cycling_rides(athlete, ride_type).filter(started_at__lte=now).values_list(
         'id', 'name', 'started_at', 'best_efforts', 'power_bests')
     for ride_id, name, started, efforts, power_bests in rides.iterator():
         recent = started >= since
@@ -163,14 +163,14 @@ def _durability(after_best, fresh_best, rides_analysed, zone):
 COMPARISON_DAYS = 28
 
 
-def period_comparison(athlete, now, form_today, form_before):
+def period_comparison(athlete, now, form_today, form_before, ride_type='all'):
     """Efficiency factor, cadence and form for the last COMPARISON_DAYS against the stretch before.
 
     Efficiency uses only rides with both normalized power and heart rate, so its two averages
     describe the same rides. Form compares today with the same day COMPARISON_DAYS earlier.
     """
     span = timedelta(days=COMPARISON_DAYS)
-    rides = list(cycling_rides(athlete, 'all').filter(started_at__gt=now - 2 * span, started_at__lte=now)
+    rides = list(cycling_rides(athlete, ride_type).filter(started_at__gt=now - 2 * span, started_at__lte=now)
                  .values_list('started_at', 'normalized_power', 'avg_hr', 'avg_cadence'))
 
     def period(recent):
