@@ -61,7 +61,7 @@ class BackfillBestEffortsTests(TestCase):
             StravaStreamError('gone', 422, unavailable=True),
             StravaStreamError('no access', 422, denied=True),
             StravaStreamError('network', 502),
-            {'watts': {'data': [100, 200]}},   # no time stream: nothing continuous to measure
+            {'time': {'data': [5, 3]}, 'watts': {'data': [100, 200]}},   # timestamps unusable: nothing to measure
         ]
         output = run()
         for ride in (gone, refused, failed, empty):
@@ -152,25 +152,32 @@ class BackfillBestEffortsTests(TestCase):
         for interval in ('nan', 'inf', '-1', '0', '8.9'):
             with self.assertRaisesMessage(CommandError, '--interval a number of seconds, 9 or more'):
                 call_command('backfill_best_efforts', email='rider@example.com', interval=float(interval), stdout=StringIO())
+        for limit in (0, 901):
+            with self.assertRaisesMessage(CommandError, '--limit must be 1 to 900'):
+                run(limit=limit)
         streams.assert_not_called()
 
     def test_paces_rides_and_runs_one_backfill_at_a_time(self, streams, sleep):
         self.ride(1, 91), self.ride(2, 92)
         run()
         sleep.assert_called_once_with(10)
-        cache.add(LOCK_KEY, True, 60)
+        cache.add(LOCK_KEY, 'other-run', 60)
         with self.assertRaisesMessage(CommandError, 'Another backfill is running'):
             run()
+        self.assertEqual(cache.get(LOCK_KEY), 'other-run')   # the refused run leaves the other run's lock
         cache.delete(LOCK_KEY)
         self.assertIn('nothing to analyse', run())   # the lock is released after a run
 
     def test_a_malformed_strava_answer_stays_queued(self, streams, sleep):
         ride = self.ride(1, 95)
-        for answer in ('upstream error', None):
+        for answer in ('upstream error', None, {'message': 'upstream unavailable'}, [{'type': 'watts', 'data': []}]):
             streams.return_value = answer
             self.assertIn('Done: 1 failed.', run())
             ride.refresh_from_db()
             self.assertIsNone(ride.best_efforts)
+        # An empty answer is a manual entry with nothing recorded: done, with no data.
+        streams.return_value = []
+        self.assertIn('Done: 1 no data.', run())
 
     def test_consent_withdrawn_and_given_again_during_a_fetch_saves_nothing(self, streams, sleep):
         ride = self.ride(1, 71)

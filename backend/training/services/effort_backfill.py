@@ -53,6 +53,10 @@ def analyse_ride(ride):
     else:
         if not isinstance(streams, (dict, list)):
             return 'failed'  # Not streams at all (say an error string): Strava may answer properly later.
+        names = streams.keys() if isinstance(streams, dict) else [item.get('type') for item in streams if isinstance(item, dict)]
+        if streams and 'time' not in names:
+            return 'failed'  # An answer without a time stream, such as an error message: retried later.
+        # An empty answer is a manual entry with no recording; it is analysed below as no data.
         try:
             efforts = strava_efforts(streams)
             outcome = 'analysed' if efforts.get('power') or efforts.get('cadence') else 'no_data'
