@@ -20,10 +20,11 @@ from rest_framework.response import Response
 from rest_framework.throttling import AnonRateThrottle, UserRateThrottle
 
 from training.auth import current_athlete, normalize_email
-from training.models import Athlete, RecordedInterval, RideFeedback
+from training.models import Athlete, CoachNote, RecordedInterval, RideFeedback
 from training.services import account
 from training.services.challenges import athlete_today
 from training.services import garmin, wahoo
+from training.services.messaging import announcements_for, links_for
 from training.services.strava import deauthorize, purge_strava_data
 
 # Never exported: secrets (every provider's OAuth tokens), and internal
@@ -71,6 +72,8 @@ def export_data(request):
         'events_joined': _rows(athlete.joined_events.all()),
         'ride_feedback_received': [{'ride': note.activity_id, 'coach': note.coach.name, 'body': note.body, 'created_at': note.created_at}
                                    for note in RideFeedback.objects.filter(activity__athlete=athlete).select_related('coach')],
+        'coach_messages': _rows(CoachNote.objects.filter(link__in=links_for(athlete))),
+        'team_announcements': list(announcements_for(athlete).values('id', 'coach_id', 'body', 'created_at')),
         'ride_feedback_given': [{'ride': note.activity_id, 'body': note.body, 'created_at': note.created_at}
                                 for note in athlete.ride_feedback_given.all()],
     }

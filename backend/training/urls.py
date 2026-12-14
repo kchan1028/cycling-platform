@@ -2,7 +2,7 @@ from django.urls import include, path
 from rest_framework.routers import DefaultRouter
 
 from training.auth import session
-from training.views import account, athlete_profile, check_ins, guides, recorded_intervals, sensor_corrections
+from training.views import account, athlete_profile, check_ins, guides, messaging, recorded_intervals, sensor_corrections
 from training.views import (
     ActivityViewSet,
     AthleteViewSet,
@@ -148,6 +148,11 @@ urlpatterns=[
     path('wahoo/connect/',wahoo_connect),
     path('wahoo/callback/',wahoo_callback),
     path('wahoo/disconnect/',wahoo_disconnect),
+    path('messages/', messaging.inbox),
+    path('messages/threads/<int:link_id>/', messaging.thread),
+    path('messages/announcements/', messaging.announcements),
+    path('messages/email/', messaging.email_preference),
+    path('messages/push/', messaging.push_subscription),
     path('coach/athletes/',coached_athletes),
     path('coach/roster/',coach_roster),
     path('coach/athletes/<int:athlete_id>/ftp-proposal/',decide_ftp_proposal),

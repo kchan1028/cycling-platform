@@ -3,6 +3,10 @@
 // @covers frontend/src/api/coach.ts
 // @covers frontend/src/components/week/TrainingBlockReview.tsx
 // @covers frontend/src/api/trainingWeek.ts
+// @covers frontend/src/pages/Messages.tsx
+// @covers frontend/src/pages/messages.css
+// @covers frontend/src/components/MessageNotificationSettings.tsx
+// @covers frontend/src/api/messaging.ts
 import {expect, test, type Page} from '@playwright/test';
 import {spawn, type ChildProcess} from 'node:child_process';
 import net from 'node:net';
@@ -282,4 +286,65 @@ test('a coach reviews the athlete’s completed weeks and every link stays on th
  await expect(session.getByRole('link', {name: /Ride ·/})).toHaveAttribute('href', '/coaching/11/rides/18');
  await expect(panel.getByRole('listitem').filter({hasText: 'Cafe spin'}).getByRole('link', {name: 'Open ride'}))
   .toHaveAttribute('href', '/coaching/11/rides/19');
+});
+
+test('coach messages stay in their conversation and an announcement requires team confirmation on mobile @smoke', async ({page}) => {
+ await install(page, EMPTY);
+ await page.setViewportSize({width: 360, height: 800});
+ const calls: {path: string; body: {body: string; client_id: string}}[] = [];
+ const inbox = {
+  threads: [
+   {id: 71, name: 'Ann', athlete_id: 11, viewer_is_coach: true},
+   {id: 72, name: 'Cameron', athlete_id: 12, viewer_is_coach: true},
+  ],
+  can_announce: true, message_daily_email: false, push_public_key: '',
+ };
+ const posts = new Map<string, {id: number; sender: string; body: string; created_at: string; mine: boolean}[]>();
+ await page.route('http://localhost:8000/api/messages/**', async route => {
+  const request = route.request();
+  const path = new URL(request.url()).pathname;
+  if (path === '/api/messages/') return route.fulfill({json: inbox});
+  if (path === '/api/messages/email/') {
+   expect(request.postDataJSON()).toEqual({enabled: true});
+   inbox.message_daily_email = true;
+   return route.fulfill({json: {message_daily_email: true}});
+  }
+  const messages = posts.get(path) ?? [];
+  if (request.method() === 'POST') {
+   const body = request.postDataJSON();
+   calls.push({path, body});
+   const sent = {id: calls.length, sender: 'Coach Kim', body: body.body, created_at: '2026-12-11T20:10:00Z', mine: true};
+   posts.set(path, [...messages, sent]);
+   return route.fulfill({status: 201, json: sent});
+  }
+  return route.fulfill({json: {items: messages, before: null}});
+ });
+
+ await page.goto(baseURL + '/messages');
+ const list = page.getByRole('navigation', {name: 'Coaching messages'});
+ await list.getByRole('link', {name: 'Ann', exact: true}).click();
+ await page.getByLabel('Message', {exact: true}).fill('Keep tomorrow easy.');
+ await page.getByRole('button', {name: 'Send message'}).click();
+ await expect(page.getByText('Keep tomorrow easy.', {exact: true})).toBeVisible();
+ await expect.poll(() => calls[0]?.path).toBe('/api/messages/threads/71/');
+ expect(calls[0].body.client_id).toMatch(/^[a-f0-9-]{36}$/);
+ await list.getByRole('link', {name: 'Cameron'}).click();
+ await expect(page.getByText('No messages yet.')).toBeVisible();
+ await expect(page.getByText('Keep tomorrow easy.', {exact: true})).toHaveCount(0);
+
+ await list.getByRole('link', {name: 'Team announcements'}).click();
+ await page.getByLabel('Team announcement', {exact: true}).fill('Meet at the park Saturday.');
+ await page.getByRole('button', {name: 'Review announcement'}).click();
+ expect(calls).toHaveLength(1);
+ await expect(page.getByText('Send this announcement to all your active athletes?')).toBeVisible();
+ await page.getByRole('button', {name: 'Send to team'}).click();
+ await expect(page.getByText('Meet at the park Saturday.', {exact: true})).toBeVisible();
+ expect(calls[1].path).toBe('/api/messages/announcements/');
+
+ await page.locator('summary').getByText('Notifications', {exact: true}).click();
+ const email = page.getByRole('checkbox', {name: 'Daily email for updates from my coaches'});
+ await email.click();
+ await expect(email).toBeChecked();
+ await expect(page.getByText('Email preference saved.')).toBeVisible();
+ expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(360);
 });

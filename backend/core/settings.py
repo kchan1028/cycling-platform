@@ -68,6 +68,9 @@ EMAIL_HOST_USER=os.environ.get('EMAIL_HOST_USER', '')
 EMAIL_HOST_PASSWORD=os.environ.get('EMAIL_HOST_PASSWORD', '')
 EMAIL_USE_TLS=os.environ.get('EMAIL_USE_TLS', 'true').lower()=='true'
 DEFAULT_FROM_EMAIL=os.environ.get('DEFAULT_FROM_EMAIL', 'SurgeIQ Lab <no-reply@localhost>')
+MESSAGE_PUSH_PUBLIC_KEY=os.environ.get('MESSAGE_PUSH_PUBLIC_KEY', '')
+MESSAGE_PUSH_PRIVATE_KEY=os.environ.get('MESSAGE_PUSH_PRIVATE_KEY', '')
+MESSAGE_PUSH_SUBJECT=os.environ.get('MESSAGE_PUSH_SUBJECT', '')
 
 # Encrypts Strava OAuth tokens at rest. Defaults to a key derived from
 # SECRET_KEY; set separately so SECRET_KEY can rotate without losing tokens.

@@ -43,3 +43,19 @@ Older weeks without a baseline retain their recorded rides. Reviews show the mis
 Migration `0064_sensor_corrections` adds `training_activity.sensor_corrections` and `training_recordedinterval.sensor_revision`. The activity field is a JSON object keyed by a Strava activity ID or a FIT fingerprint. Each entry records sensor exclusions, the current revision, and the revision last analysed. Ranged exclusions have a start and an end in elapsed seconds. A missing end means the whole sensor recording is excluded. A reading held across the start of a range is excluded with that range. The interval field records which revision its saved sensor values used.
 
 Only a consenting rider can add or restore exclusions on their rides. The original recording and imported ride totals stay intact. Loading the matching recording refreshes saved interval values and the best efforts and zone records for the ride’s primary recording. Corrected Strava rides waiting on a refresh remain in the effort-analysis queue. Exclusions are included in account export and deleted with the ride. Disconnecting Strava removes Strava exclusions from linked FIT rides.
+
+## Coaching messages
+
+Migration `0065_coach_messaging` adds the following tables.
+
+| Table | What it stores |
+| --- | --- |
+| `training_coachnote` | One message in a `CoachAthlete` relationship. A client ID is unique for each sender in a thread, so retries cannot send it twice. |
+| `training_teamannouncement` | A coach’s announcement. A client ID is unique per coach. |
+| `training_teamannouncement_recipients` | The accepted relationships that were on the roster when the announcement was posted. New athletes do not receive earlier announcements. |
+| `training_messagepushsubscription` | A browser’s encrypted delivery URL and authentication secret, public encryption key, and unique endpoint fingerprint. Saved under the account that enabled it. |
+| `training_messagepushdelivery` | Pending browser alerts linked to a relationship and a subscription. Delivery attempts are retried for up to one day. Successful and expired alerts are removed from the queue. |
+
+A rider and their active coach can read their conversation. Removing the coaching relationship deletes its conversation and removes the athlete’s access to team announcements from that relationship. Deleting an account removes its messages, subscriptions, and pending alerts. Account export includes the messages and announcements the user can read. Push delivery credentials are excluded from export.
+
+The athlete’s `message_daily_email` field defaults to off. `message_email_checked_at` records the last daily check. Coach messages from athletes appear in the existing coach digest. Both emails omit message text and go only to verified addresses.
