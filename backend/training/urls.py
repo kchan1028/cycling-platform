@@ -22,6 +22,7 @@ from training.views import (
 from training.views.garmin import garmin_callback, garmin_connect, garmin_disconnect, garmin_status, send_workout_to_garmin
 from training.views.wahoo import send_workout_to_wahoo, wahoo_callback, wahoo_connect, wahoo_disconnect, wahoo_status, wahoo_sync
 from training.views.device_export import export_training_plan_fit, export_workouts_fit, workout_device, workout_history
+from training.views.block_review import training_block_review
 from training.views.public_tools import public_fit_workout
 from training.views.challenges import challenges, leaderboard, registration
 from training.views.season_analysis import training_analysis
@@ -118,6 +119,7 @@ urlpatterns=[
     path('performance/monthly-recap/', monthly_recap_view),
     path('training-week/',training_week),
     path('season-plan/',season_plan_view),
+    path('training-block-review/', training_block_review),
     path('training-week/generate/',generate_training_week),
     path('training-week/ftp/',set_plan_ftp),
     path('training-week/ftp/propose/',propose_plan_ftp),
@@ -158,6 +160,7 @@ urlpatterns=[
     path('coach/athletes/<int:athlete_id>/',remove_coached_athlete),
     path('coach/athletes/<int:athlete_id>/workouts/',coached_athlete_workouts),
     path('coach/athletes/<int:athlete_id>/season-plan/',coached_season_plan),
+    path('coach/athletes/<int:athlete_id>/training-block-review/', training_block_review),
     path('coach/athletes/<int:athlete_id>/profile/',athlete_profile.athlete_profile),
     path('coach/athletes/<int:athlete_id>/workouts/<int:workout_id>/',delete_coach_draft_workout),
     path('coach/athletes/<int:athlete_id>/assign-plan/',assign_training_plan),

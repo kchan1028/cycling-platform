@@ -51,3 +51,40 @@ export function acceptFtpSuggestion(start: string, revision: string): Promise<Tr
 export function getSeasonPlan(): Promise<SeasonPlan> {
  return apiFetch(API_BASE + '/season-plan/').then(r => r.json());
 }
+
+export type BlockReviewRange = {start: string; end: string};
+export type BlockReviewRide = {id: number; title: string; date: string; seconds: number};
+export type BlockReviewSession = {
+ id: number;
+ title: string;
+ date: string;
+ seconds: number;
+ key: boolean;
+ status: 'completed' | 'marked_complete' | 'removed' | 'scheduled' | 'missed';
+ moved: boolean;
+ workout_id: number | null;
+ scheduled_date: string | null;
+ ride: BlockReviewRide | null;
+};
+export type BlockReviewWeek = BlockReviewRange & {
+ planned: {seconds: number; load: number; saved_at: string} | null;
+ actual: {seconds: number; load: number | null; rides: number; rides_with_load: number};
+ sessions: BlockReviewSession[];
+ extra_rides: {ride: BlockReviewRide; status: 'unplanned' | 'added' | 'linked'}[];
+};
+export type BlockReviewData = BlockReviewRange & {
+ latest_completed_date: string;
+ blocks: (BlockReviewRange & {label: string; goal_date: string})[];
+ weeks: BlockReviewWeek[];
+};
+
+export async function getTrainingBlockReview(athleteId?: number, range?: BlockReviewRange, signal?: AbortSignal): Promise<BlockReviewData> {
+ const endpoint = athleteId === undefined ? '/training-block-review/' : `/coach/athletes/${athleteId}/training-block-review/`;
+ const query = range?.start && range.end ? '?' + new URLSearchParams(range).toString() : '';
+ const response = await apiFetch(API_BASE + endpoint + query, {signal});
+ const data = await response.json();
+ if (!Array.isArray(data?.weeks) || !Array.isArray(data?.blocks)) {
+  throw new Error('Couldn’t read the training block review.');
+ }
+ return data;
+}

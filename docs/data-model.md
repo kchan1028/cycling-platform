@@ -31,3 +31,9 @@ Only the athlete can list or save their workouts. The account export includes th
 Migration `0063_recorded_interval` adds `training_recordedinterval`. Each row belongs to one activity and stores a name of up to 100 characters, whole-second elapsed start and end, the recording source, and average power, heart rate, and cadence with usable recorded seconds for each. The end must be later than the start. FIT entries keep the file’s SHA-256 digest so a boundary edit uses the same recording. Raw samples are read from Strava or the original FIT file when calculating a summary.
 
 Only the rider can view or change the saved intervals. The account export includes them. Deleting an activity or withdrawing training data consent removes its intervals. Disconnecting Strava also removes Strava-derived intervals on FIT activities that remain in the account.
+
+## Weekly plan baselines
+
+`training_trainingweek.analysis.block_review_baseline` stores the first plan saved for a current or future week. It holds the save time, season block and goal race dates when available, and each planned cycling session’s ID, name, date, duration, target load, and key-session flag. The baseline includes published calendar sessions used by the planner. When a rebuild replaces a workout with an identical prescription, `session_links` maps the original ID to the replacement for later review.
+
+Older weeks without a baseline retain their recorded rides. Reviews show the missing plan in those weeks. Only the rider and an active coach can read reviews with training data consent. The baseline follows the training week’s account export and deletion rules.

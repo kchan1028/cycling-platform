@@ -34,6 +34,7 @@ export default function RideAnalysis() {
  const back = athleteId ? (from === '/coaching' ? {path: '/coaching', label: 'Coaching'} :
    {path: `/coaching/${athleteId}`, label: 'Athlete calendar'}) :
   from === '/today' ? {path: '/today', label: 'Today'} :
+  from === '/plan' ? {path: '/plan', label: 'This Week'} :
   from === '/calendar' ? {path: '/calendar', label: 'Calendar'} :
   from === POWER_CURVE_PATH ? {path: POWER_CURVE_PATH, label: '90-day power curve'} :
   // The recap passes its own address, month included, so Back returns to the same month.

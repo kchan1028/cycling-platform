@@ -184,7 +184,7 @@ Intervals.icu surfaces recorded efforts on the ride timeline. [Activity analysis
 
 ### Riders and coaches can review how a training block went
 
-Review a completed block week by week. Compare cycling time, load, and key sessions with the saved plan, and link sessions back to the calendar or ride. Give moved, missed, and unplanned sessions distinct labels. Use the plan saved at the time and show when a past week has no saved baseline.
+Review a completed block week by week. Compare cycling time, load, and key sessions with the saved plan, and link sessions back to the calendar or ride. Give moved, missed, and unplanned sessions distinct labels. Use the first plan saved for each week. Show when a past week has no saved baseline.
 
 TrainingPeaks shows planned-versus-completed duration, distance, or load on workout cards. [Workout Card Overview](https://help.trainingpeaks.com/hc/en-us/articles/204861204-Workout-Card-Overview)
 
