@@ -162,6 +162,20 @@ async function install(page: Page, mode: 'athlete' | 'coach', hold?: (id: number
  return {calls, posts};
 }
 
+// Near-white pixels on a track's canvas: only the earlier ride's dashed line is drawn in that colour.
+async function comparisonPixels(trackLocator: Locator) {
+ return trackLocator.locator('canvas').evaluate((canvas: HTMLCanvasElement) => {
+  const context = canvas.getContext('2d');
+  if (!context || !canvas.width || !canvas.height) return 0;
+  const {data} = context.getImageData(0, 0, canvas.width, canvas.height);
+  let count = 0;
+  for (let index = 0; index < data.length; index += 4) {
+   if (data[index] > 230 && data[index + 1] > 230 && data[index + 2] > 230 && data[index + 3] > 200) count++;
+  }
+  return count;
+ });
+}
+
 function track(timeline: Locator, label: string) {
  // The inner locator must start at the page. A locator rooted at the timeline
  // region looks for that region inside each track and matches nothing.
@@ -226,6 +240,11 @@ test('lays an earlier ride over the timeline by elapsed time, then clears it @sm
  await expect(heart.locator('span').first()).toHaveText('95 bpm – 160 bpm');
  await expect(heart.locator('.ride-chart-compare-value')).toHaveText('Hill repeats, Dec 1: 95 bpm');
  await expect(track(timeline, 'Cadence').locator('.ride-chart-compare-value')).toHaveCount(0);
+ // The dashed trace itself is drawn on the tracks both rides recorded, and only there.
+ await nextPaint(page);
+ await expect.poll(() => comparisonPixels(power)).toBeGreaterThan(0);
+ await expect.poll(() => comparisonPixels(heart)).toBeGreaterThan(0);
+ expect(await comparisonPixels(track(timeline, 'Cadence'))).toBe(0);
  await expect(timeline.getByRole('button', {name: 'Speed', exact: true})).toHaveCount(0);
 
  await scrub(timeline, 30);
@@ -244,6 +263,9 @@ test('lays an earlier ride over the timeline by elapsed time, then clears it @sm
  await expect(timeline.locator('.ride-chart-compare-value')).toHaveCount(0);
  await expect(power.locator('span').first()).toHaveText('0 W – 220 W');
  await expect(heart.locator('span').first()).toHaveText('140 bpm – 160 bpm');
+ await nextPaint(page);
+ await expect.poll(() => comparisonPixels(power)).toBe(0);
+ await expect.poll(() => comparisonPixels(heart)).toBe(0);
 
  const hill = posts.find(post => post.path === '/api/activities/40/timeline/');
  expect(hill?.body).toContain('name="source"');
@@ -323,10 +345,17 @@ test('a slower earlier ride does not replace the one the rider switched to', asy
  const status = picker.locator('p');
  await expect(earlier).toBeVisible();
 
+ let settled: Promise<void> = Promise.resolve();
  gate = new Promise(resolve => { release = () => { resolve(); gate = null; }; });
  try {
   await earlier.selectOption('40');
   await expect(status).toHaveText('Loading Hill repeats…');
+  // The held Hill repeats request settles (aborted or answered) at some point after this;
+  // listen now so the checks below run only once it has.
+  settled = Promise.race([
+   page.waitForEvent('requestfinished', request => request.url().includes('/activities/40/timeline/')),
+   page.waitForEvent('requestfailed', request => request.url().includes('/activities/40/timeline/')),
+  ]).then(() => undefined);
   await earlier.selectOption('39');
   await expect(status).toHaveText('Dashed line: Trainer spin, aligned by elapsed time.');
   await expect(track(timeline, 'Power').locator('.ride-chart-compare-value')).toHaveText('Trainer spin, Nov 20: 111 W');
@@ -334,6 +363,9 @@ test('a slower earlier ride does not replace the one the rider switched to', asy
  } finally {
   release();
  }
+ // The stale response has been handled before the page is checked.
+ await settled;
+ await nextPaint(page);
  await expect(status).toHaveText('Dashed line: Trainer spin, aligned by elapsed time.');
  await expect(track(timeline, 'Power').locator('.ride-chart-compare-value')).toHaveText('Trainer spin, Nov 20: 111 W');
  await expect(page.getByText(/Couldn.t load Hill repeats/)).toHaveCount(0);
