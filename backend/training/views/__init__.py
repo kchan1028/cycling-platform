@@ -1,7 +1,7 @@
 import hashlib
 import secrets
 import time
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 
 from django.conf import settings
 from django.core.cache import cache
@@ -122,6 +122,11 @@ def _effort_result(efforts):
     return {'has_efforts': has_efforts(efforts), 'unavailable': efforts == UNAVAILABLE, 'denied': efforts == DENIED}
 
 
+# Earlier rides offered for a timeline comparison: this many days back, at most this many.
+PAST_RIDE_DAYS = 90
+PAST_RIDE_LIMIT = 30
+
+
 class ActivityViewSet(ReadOnlyModelViewSet):
     """Rides arrive only through Strava, Wahoo or a FIT upload, which check
     training data consent; the actions below change only what they name.
@@ -154,6 +159,21 @@ class ActivityViewSet(ReadOnlyModelViewSet):
         ride.route_label = route.validated_data['route_label']
         ride.save(update_fields=['route_label'])
         return Response(repeat_sessions(ride))
+
+    @action(detail=True, methods=['get'], url_path='past-rides')
+    def past_rides(self, request, pk=None):
+        """Strava rides from the PAST_RIDE_DAYS before this one, newest first, whose timeline can be
+        laid over this ride's for comparison."""
+        ride = self.get_object()
+        if ride.sport_type not in RIDE_SPORTS | {'EBikeRide'}:
+            raise ValidationError({'detail': 'Choose a cycling activity.'})
+        rides = (self.get_queryset().filter(sport_type__in=RIDE_SPORTS | {'EBikeRide'}, strava_id__isnull=False,
+                                            started_at__lt=ride.started_at,
+                                            started_at__gte=ride.started_at - timedelta(days=PAST_RIDE_DAYS))
+                 .exclude(pk=ride.pk).order_by('-started_at')[:PAST_RIDE_LIMIT])
+        zone = athlete_zone(ride.athlete)
+        return Response([{'id': past.id, 'name': past.name, 'date': past.started_at.astimezone(zone).date().isoformat(),
+                          'duration_seconds': past.duration_seconds, 'is_indoor': past.is_indoor} for past in rides])
 
     @action(detail=True, methods=['post'], url_path='timeline')
     def timeline(self, request, pk=None):

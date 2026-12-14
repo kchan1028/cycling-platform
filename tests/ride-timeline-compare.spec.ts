@@ -1,0 +1,374 @@
+// @covers frontend/src/components/RideTimelineCompare.tsx
+// @covers frontend/src/components/RideTimeline.tsx
+// @covers frontend/src/pages/RideAnalysis.tsx
+// @covers frontend/src/pages/rideAnalysis.css
+// @covers frontend/src/api/rideAnalysis.ts
+import {expect, test, type Locator, type Page, type Route} from '@playwright/test';
+import {spawn, type ChildProcess} from 'node:child_process';
+import net from 'node:net';
+import path from 'node:path';
+
+const TIMEZONE = 'America/Los_Angeles';
+process.env.TZ = TIMEZONE;
+test.use({locale: 'en-US', timezoneId: TIMEZONE});
+
+const frontendDir = path.resolve(process.cwd(), 'frontend');
+const dashboard = {
+ athlete: {id: 7, name: 'Demo Athlete', ftp: 250, weekly_hours: 8, primary_goal: 'Criterium', role: 'athlete', timezone: TIMEZONE, distance_unit: 'km'},
+ state: {readiness: 76, acute_load: 78, chronic_load: 68, form: -10},
+ recommendation: {workout: {name: 'Aerobic Endurance', workout_type: 'Endurance', duration_minutes: 75, target_intensity: 0.68, notes: ''}, reasons: []},
+ upcoming: [], announcements: [],
+};
+
+type Bucket = {average: number; low: number; high: number} | null;
+
+let devServer: ChildProcess | undefined;
+let baseURL = '';
+
+function freePort(): Promise<number> {
+ return new Promise((resolve, reject) => {
+  const server = net.createServer();
+  server.once('error', reject);
+  server.listen(0, '127.0.0.1', () => {
+   const address = server.address();
+   if (!address || typeof address === 'string') { server.close(); reject(new Error('No port')); return; }
+   const {port} = address;
+   server.close(error => error ? reject(error) : resolve(port));
+  });
+ });
+}
+
+async function startVite(): Promise<void> {
+ const port = await freePort();
+ const url = `http://127.0.0.1:${port}`;
+ let log = '';
+ const child = spawn(process.execPath, [path.join(frontendDir, 'node_modules/vite/bin/vite.js'),
+  '--host', '127.0.0.1', '--port', String(port), '--strictPort'],
+ {cwd: frontendDir, stdio: ['ignore', 'pipe', 'pipe'], env: {...process.env, BROWSER: 'none'}});
+ child.stdout?.on('data', chunk => { log += chunk; });
+ child.stderr?.on('data', chunk => { log += chunk; });
+ const deadline = Date.now() + 20_000;
+ while (Date.now() < deadline) {
+  if (child.exitCode != null) throw new Error(`Vite exited early\n${log}`);
+  try {
+   if ((await fetch(url)).ok) { devServer = child; baseURL = url; return; }
+  } catch {
+   // Not accepting connections yet.
+  }
+  await new Promise(resolve => setTimeout(resolve, 200));
+ }
+ child.kill('SIGTERM');
+ throw new Error(`Vite did not start\n${log}`);
+}
+
+async function json(route: Route, status: number, body: unknown) {
+ await route.fulfill({status, contentType: 'application/json', body: JSON.stringify(body)});
+}
+
+function activity(id: number, name: string) {
+ return {
+  id, name, source: 'strava', sport_type: 'Ride', strava_id: 8000 + id, started_at: '2026-12-09T20:00:00.000Z',
+  duration_seconds: 90, distance_km: 5, elevation_m: 20, normalized_power: 210, avg_power: 190, avg_hr: 145,
+  avg_cadence: 88, training_load: 20, description: '', rpe: null, rider_comment: '', coach_feedback: [],
+ };
+}
+
+function timeline(series: Record<string, Bucket[]>, bucketSeconds = 1, elapsed = bucketSeconds * Math.max(1, ...Object.values(series).map(points => points.length))) {
+ return {elapsed_seconds: elapsed, bucket_seconds: bucketSeconds, series, intervals: [], interval_note: null, workout_name: null, best_efforts: {}};
+}
+
+const openRide = timeline({
+ power: [{average: 200, low: 180, high: 220}],
+ heart_rate: [{average: 150, low: 140, high: 160}],
+ cadence: [{average: 90, low: 85, high: 95}],
+}, 1, 90);
+
+const pastRides = [
+ {id: 39, name: 'Trainer spin', date: '2026-11-20', duration_seconds: 3600, is_indoor: true},
+ {id: 40, name: 'Hill repeats', date: '2026-12-01', duration_seconds: 5400, is_indoor: false},
+ {id: 41, name: 'Speed only', date: '2026-12-08', duration_seconds: 90, is_indoor: null},
+ {id: 42, name: 'Broken file', date: '2026-12-02', duration_seconds: 120, is_indoor: false},
+];
+
+const compared: Record<number, {status: number; body: unknown}> = {
+ 39: {status: 200, body: timeline({power: [{average: 111, low: 100, high: 120}]})},
+ 40: {status: 200, body: timeline({
+  power: [{average: 410.2, low: 400, high: 420}, null, {average: 250.4, low: 240, high: 260}],
+  heart_rate: [{average: 95.2, low: 90, high: 100}, {average: 110, low: 100, high: 120}, {average: 130, low: 120, high: 140}],
+  speed: [{average: 9, low: 8, high: 10}, null, {average: 8, low: 7, high: 9}],
+ }, 30, 90)},
+ 41: {status: 200, body: timeline({speed: [{average: 12, low: 10, high: 14}]})},
+ 42: {status: 400, body: {detail: 'Strava is unavailable.'}},
+};
+
+// The earlier ride's response can be held so a test can switch away before it arrives.
+async function install(page: Page, mode: 'athlete' | 'coach', hold?: (id: number) => Promise<void> | null) {
+ const calls: string[] = [];
+ const posts: {path: string; body: string}[] = [];
+ await page.route('http://localhost:8000/**', async route => {
+  const request = route.request();
+  const pathname = new URL(request.url()).pathname;
+  calls.push(`${request.method()} ${pathname}`);
+  if (pathname.endsWith('/auth/session/')) {
+   const user = mode === 'coach'
+    ? {email: 'coach@example.com', username: 'coach', email_verified: true}
+    : {email: 'rider@example.com', username: 'rider', email_verified: true};
+   return json(route, 200, {user, csrf_token: 'test'});
+  }
+  const past = pathname.match(/^\/api\/activities\/(\d+)\/past-rides\/$/);
+  if (past) {
+   expect(request.method()).toBe('GET');
+   if (mode === 'coach') {
+    return json(route, 200, [{id: 1, name: 'Should not show', date: '2026-12-01', duration_seconds: 60, is_indoor: false}]);
+   }
+   const id = Number(past[1]);
+   if (id === 52) return json(route, 500, {detail: 'past rides down'});
+   if (id === 51) return json(route, 200, []);
+   return json(route, 200, pastRides);
+  }
+  const samples = pathname.match(/^\/api\/(?:coach\/athletes\/11\/rides|activities)\/(\d+)\/timeline\/$/);
+  if (samples) {
+   expect(request.method()).toBe('POST');
+   posts.push({path: pathname, body: request.postData() ?? ''});
+   const id = Number(samples[1]);
+   const pending = hold?.(id);
+   if (pending) await pending;
+   const reply = id === 50 || id === 51 || id === 52 || (mode === 'coach' && id === 21) ? {status: 200, body: openRide}
+    : compared[id] ?? {status: 404, body: {detail: 'No stream.'}};
+   try {
+    return await json(route, reply.status, reply.body);
+   } catch (error) {
+    const message = error instanceof Error ? error.message : String(error);
+    if (!/abort|closed|disposed/i.test(message)) throw error;
+   }
+   return;
+  }
+  const coachRide = pathname.match(/^\/api\/coach\/athletes\/11\/rides\/(\d+)\/$/);
+  if (coachRide) return json(route, 200, {...activity(Number(coachRide[1]), 'Tempo'), coach_feedback: []});
+  const one = pathname.match(/^\/api\/activities\/(\d+)\/$/);
+  if (one) {
+   const id = Number(one[1]);
+   const known = id === 50 || id === 51 || id === 52;
+   const ride = id === 51 ? activity(51, 'Empty past') : id === 52 ? activity(52, 'Past failed') : activity(50, 'River loop');
+   return json(route, known ? 200 : 404, known ? ride : {detail: 'Not found.'});
+  }
+  const body = pathname.includes('/dashboard/')
+   ? (mode === 'coach' ? {...dashboard, athlete: {...dashboard.athlete, id: 3, name: 'Coach Kim', role: 'coach'}} : dashboard)
+   : pathname.includes('/strava/status/') ? {connected: false}
+   : pathname === '/api/activities/' || pathname.includes('/workouts') || pathname.includes('/training-plans/') ? []
+   : {};
+  return json(route, 200, body);
+ });
+ return {calls, posts};
+}
+
+// Near-white pixels on a track's canvas: only the earlier ride's dashed line is drawn in that colour.
+async function comparisonPixels(trackLocator: Locator) {
+ return trackLocator.locator('canvas').evaluate((canvas: HTMLCanvasElement) => {
+  const context = canvas.getContext('2d');
+  if (!context || !canvas.width || !canvas.height) return 0;
+  const {data} = context.getImageData(0, 0, canvas.width, canvas.height);
+  let count = 0;
+  for (let index = 0; index < data.length; index += 4) {
+   if (data[index] > 230 && data[index + 1] > 230 && data[index + 2] > 230 && data[index + 3] > 200) count++;
+  }
+  return count;
+ });
+}
+
+function track(timeline: Locator, label: string) {
+ // The inner locator must start at the page. A locator rooted at the timeline
+ // region looks for that region inside each track and matches nothing.
+ return timeline.locator('.ride-chart-track').filter({
+  has: timeline.page().locator('strong', {hasText: new RegExp(`^${label}$`)}),
+ });
+}
+
+async function nextPaint(page: Page) {
+ await page.evaluate(() => new Promise(resolve => {
+  requestAnimationFrame(() => requestAnimationFrame(() => resolve(undefined)));
+ }));
+}
+
+async function scrub(timeline: Locator, seconds: number) {
+ const slider = timeline.getByRole('slider', {name: 'Elapsed time'});
+ await slider.fill(String(seconds));
+ const remainder = String(seconds % 60).padStart(2, '0');
+ await expect(slider).toHaveAttribute('aria-valuetext', `${Math.floor(seconds / 60)}:${remainder}`);
+}
+
+test.beforeAll(async () => { await startVite(); });
+test.afterAll(() => { devServer?.kill('SIGTERM'); });
+
+test('lays an earlier ride over the timeline by elapsed time, then clears it @smoke', async ({page}) => {
+ let release = () => {};
+ let gate: Promise<void> | null = null;
+ const {calls, posts} = await install(page, 'athlete', id => id === 40 ? gate : null);
+ await page.goto(baseURL + '/activities/50');
+ const timeline = page.getByRole('region', {name: 'Ride timeline'});
+ const picker = timeline.locator('.ride-chart-compare');
+ const earlier = picker.getByRole('combobox', {name: 'Compare with an earlier ride'});
+ const status = picker.locator('p');
+ await expect(earlier).toBeVisible();
+ await expect(earlier.locator('option')).toHaveText([
+  'None',
+  'Trainer spin · Nov 20 · 1:00:00 · indoor',
+  'Hill repeats · Dec 1 · 1:30:00',
+  'Speed only · Dec 8 · 1:30',
+  'Broken file · Dec 2 · 2:00',
+ ]);
+ await expect(status).toHaveAttribute('aria-live', 'polite');
+ await expect(timeline.getByRole('button', {name: 'Power', exact: true})).toHaveAttribute('aria-pressed', 'true');
+
+ gate = new Promise(resolve => { release = () => { resolve(); gate = null; }; });
+ try {
+  await earlier.selectOption('40');
+  await expect(status).toHaveText('Loading Hill repeats…');
+  await expect(timeline.locator('.ride-chart-compare-value')).toHaveCount(0);
+  await expect(track(timeline, 'Power').locator('.ride-chart-value')).toHaveText('200 W');
+ } finally {
+  release();
+ }
+
+ const power = track(timeline, 'Power');
+ const heart = track(timeline, 'Heart rate');
+ await expect(status).toHaveText('Dashed line: Hill repeats, aligned by elapsed time.');
+ await expect(earlier).toHaveValue('40');
+ await expect(power.locator('.ride-chart-value')).toHaveText('200 W');
+ await expect(power.locator('span').first()).toHaveText('0 W – 411 W');
+ await expect(power.locator('.ride-chart-compare-value')).toHaveText('Hill repeats, Dec 1: 410 W');
+ await expect(heart.locator('span').first()).toHaveText('95 bpm – 160 bpm');
+ await expect(heart.locator('.ride-chart-compare-value')).toHaveText('Hill repeats, Dec 1: 95 bpm');
+ await expect(track(timeline, 'Cadence').locator('.ride-chart-compare-value')).toHaveCount(0);
+ // The dashed trace itself is drawn on the tracks both rides recorded, and only there.
+ await nextPaint(page);
+ await expect.poll(() => comparisonPixels(power)).toBeGreaterThan(0);
+ await expect.poll(() => comparisonPixels(heart)).toBeGreaterThan(0);
+ expect(await comparisonPixels(track(timeline, 'Cadence'))).toBe(0);
+ await expect(timeline.getByRole('button', {name: 'Speed', exact: true})).toHaveCount(0);
+
+ await scrub(timeline, 30);
+ await expect(power.locator('.ride-chart-compare-value')).toHaveText('Hill repeats, Dec 1: —');
+ await expect(heart.locator('.ride-chart-compare-value')).toHaveText('Hill repeats, Dec 1: 110 bpm');
+ await expect(power.locator('.ride-chart-value')).toHaveText('200 W');
+ await scrub(timeline, 60);
+ await expect(power.locator('.ride-chart-compare-value')).toHaveText('Hill repeats, Dec 1: 250 W');
+ await expect(heart.locator('.ride-chart-compare-value')).toHaveText('Hill repeats, Dec 1: 130 bpm');
+ await scrub(timeline, 90);
+ await expect(power.locator('.ride-chart-compare-value')).toHaveText('Hill repeats, Dec 1: —');
+
+ await earlier.selectOption('');
+ await expect(earlier).toHaveValue('');
+ await expect(status).toHaveText('');
+ await expect(timeline.locator('.ride-chart-compare-value')).toHaveCount(0);
+ await expect(power.locator('span').first()).toHaveText('0 W – 220 W');
+ await expect(heart.locator('span').first()).toHaveText('140 bpm – 160 bpm');
+ await nextPaint(page);
+ await expect.poll(() => comparisonPixels(power)).toBe(0);
+ await expect.poll(() => comparisonPixels(heart)).toBe(0);
+
+ const hill = posts.find(post => post.path === '/api/activities/40/timeline/');
+ expect(hill?.body).toContain('name="source"');
+ expect(hill?.body).toContain('strava');
+ expect(calls.filter(call => call === 'GET /api/activities/50/past-rides/')).toEqual(['GET /api/activities/50/past-rides/']);
+ expect(calls.filter(call => call === 'POST /api/activities/40/timeline/')).toHaveLength(1);
+});
+
+test('says when an earlier ride shares no sensor or its timeline will not load', async ({page}) => {
+ const {posts} = await install(page, 'athlete');
+ await page.goto(baseURL + '/activities/50');
+ const timeline = page.getByRole('region', {name: 'Ride timeline'});
+ const picker = timeline.locator('.ride-chart-compare');
+ const earlier = picker.getByRole('combobox', {name: 'Compare with an earlier ride'});
+ const status = picker.locator('p');
+ await expect(earlier).toBeVisible();
+
+ await earlier.selectOption('41');
+ await expect(status).toHaveText('Speed only recorded none of the same sensors as this ride, so there is nothing to lay over it.');
+ await expect(timeline.locator('.ride-chart-compare-value')).toHaveCount(0);
+ await expect(track(timeline, 'Power').locator('span').first()).toHaveText('0 W – 220 W');
+ await expect(timeline.getByRole('button', {name: 'Speed', exact: true})).toHaveCount(0);
+ expect(posts.some(post => post.path === '/api/activities/41/timeline/')).toBe(true);
+
+ await earlier.selectOption('42');
+ await expect(status).toHaveText('Couldn’t load Broken file: Strava is unavailable.');
+ await expect(timeline.locator('.ride-chart-compare-value')).toHaveCount(0);
+ await expect(track(timeline, 'Power').locator('.ride-chart-value')).toHaveText('200 W');
+ expect(posts.filter(post => post.path === '/api/activities/42/timeline/')).toHaveLength(1);
+});
+
+test('hides the comparison picker when there is no earlier ride or the list fails', async ({page}) => {
+ await install(page, 'athlete');
+ const empty = page.waitForResponse(response => response.url().includes('/activities/51/past-rides/'));
+ await page.goto(baseURL + '/activities/51');
+ expect((await empty).ok()).toBe(true);
+ const timeline = page.getByRole('region', {name: 'Ride timeline'});
+ await expect(timeline.getByRole('slider', {name: 'Elapsed time'})).toBeVisible();
+ await nextPaint(page);
+ await expect(timeline.locator('.ride-chart-compare')).toHaveCount(0);
+ await expect(timeline.getByText('200 W', {exact: true})).toBeVisible();
+
+ const failed = page.waitForResponse(response => response.url().includes('/activities/52/past-rides/'));
+ await page.goto(baseURL + '/activities/52');
+ expect((await failed).status()).toBe(500);
+ await expect(page.getByRole('heading', {name: 'Past failed', level: 1})).toBeVisible();
+ await nextPaint(page);
+ await expect(page.getByRole('region', {name: 'Ride timeline'}).locator('select')).toHaveCount(0);
+ await expect(page.getByText('past rides down')).toHaveCount(0);
+ await expect(page.getByRole('region', {name: 'Ride timeline'}).getByText('200 W', {exact: true})).toBeVisible();
+});
+
+test('a coach sees the timeline without a picker and does not ask for earlier rides @smoke', async ({page}) => {
+ const {calls} = await install(page, 'coach');
+ await page.goto(baseURL + '/coaching/11/rides/21');
+ const timeline = page.getByRole('region', {name: 'Ride timeline'});
+ await expect(timeline.getByRole('slider', {name: 'Elapsed time'})).toBeVisible();
+ await expect(timeline.getByText('200 W', {exact: true})).toBeVisible();
+ const asked = await page.waitForRequest(request => request.url().includes('/past-rides/'), {timeout: 750})
+  .then(() => true, () => false);
+ expect(asked).toBe(false);
+ expect(calls.filter(call => call.includes('past-rides'))).toEqual([]);
+ expect(calls.filter(call => call.includes('/api/activities/21'))).toEqual([]);
+ await expect(timeline.locator('.ride-chart-compare')).toHaveCount(0);
+ await expect(page.getByText('Should not show')).toHaveCount(0);
+ expect(calls).toContain('POST /api/coach/athletes/11/rides/21/timeline/');
+});
+
+test('a slower earlier ride does not replace the one the rider switched to', async ({page}) => {
+ let release = () => {};
+ let gate: Promise<void> | null = null;
+ const {posts} = await install(page, 'athlete', id => id === 40 ? gate : null);
+ await page.goto(baseURL + '/activities/50');
+ const timeline = page.getByRole('region', {name: 'Ride timeline'});
+ const picker = timeline.locator('.ride-chart-compare');
+ const earlier = picker.getByRole('combobox', {name: 'Compare with an earlier ride'});
+ const status = picker.locator('p');
+ await expect(earlier).toBeVisible();
+
+ let settled: Promise<void> = Promise.resolve();
+ gate = new Promise(resolve => { release = () => { resolve(); gate = null; }; });
+ try {
+  await earlier.selectOption('40');
+  await expect(status).toHaveText('Loading Hill repeats…');
+  // The held Hill repeats request settles (aborted or answered) at some point after this;
+  // listen now so the checks below run only once it has.
+  settled = Promise.race([
+   page.waitForEvent('requestfinished', request => request.url().includes('/activities/40/timeline/')),
+   page.waitForEvent('requestfailed', request => request.url().includes('/activities/40/timeline/')),
+  ]).then(() => undefined);
+  await earlier.selectOption('39');
+  await expect(status).toHaveText('Dashed line: Trainer spin, aligned by elapsed time.');
+  await expect(track(timeline, 'Power').locator('.ride-chart-compare-value')).toHaveText('Trainer spin, Nov 20: 111 W');
+  await expect(track(timeline, 'Heart rate').locator('.ride-chart-compare-value')).toHaveCount(0);
+ } finally {
+  release();
+ }
+ // The stale response has been handled before the page is checked.
+ await settled;
+ await nextPaint(page);
+ await expect(status).toHaveText('Dashed line: Trainer spin, aligned by elapsed time.');
+ await expect(track(timeline, 'Power').locator('.ride-chart-compare-value')).toHaveText('Trainer spin, Nov 20: 111 W');
+ await expect(page.getByText(/Couldn.t load Hill repeats/)).toHaveCount(0);
+ expect(posts.filter(post => post.path === '/api/activities/40/timeline/')).toHaveLength(1);
+ expect(posts.filter(post => post.path === '/api/activities/39/timeline/')).toHaveLength(1);
+});

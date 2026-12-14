@@ -7,7 +7,8 @@ import {formatDistance, useDistanceUnit} from '../utils/distance';
 import {elapsedTime} from '../utils/rideFormat';
 import {POWER_CURVE_PATH} from '../utils/comparisonPeriods';
 import RideRouteMap from '../components/RideRouteMap';
-import RideTimeline, {type TimelineRange} from '../components/RideTimeline';
+import {type TimelineRange} from '../components/RideTimeline';
+import RideTimelineCompare from '../components/RideTimelineCompare';
 import {RideIntervalResults} from '../components/RideIntervalAnalysis';
 import WorkoutAlignment from '../components/WorkoutAlignment';
 import RideBestEfforts from '../components/RideBestEfforts';
@@ -162,7 +163,7 @@ function RideAnalysisPage({rideId, athleteId, back}: {rideId: string; athleteId?
     {pending && <p role="status">Loading ride samples…</p>}
     {timelineError && <p className="ride-analysis-error" role="alert">{timelineError}</p>}
     {recording && (Object.keys(recording.data.series).length
-     ? <RideTimeline key={recording.input === 'strava' ? 'strava' : 'fit'} data={recording.data} range={range} setRange={setRange}/>
+     ? <RideTimelineCompare key={recording.input === 'strava' ? 'strava' : 'fit'} rideId={rideId} data={recording.data} range={range} setRange={setRange} coachView={coachView}/>
      : <p>No sensor samples were recorded for the timeline.</p>)}
     {!recording && !pending && fromStrava && <button type="button" className="outline" onClick={() => void loadTimeline('strava')}>Load Strava timeline</button>}
     {coachView ? !fromStrava && <p>Only rides imported from Strava have a timeline you can open. The athlete can load a FIT file on their own ride page.</p> :
