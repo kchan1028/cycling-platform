@@ -38,6 +38,7 @@ from training.views.workout_templates import (
     WorkoutTemplateGroupViewSet,
     WorkoutTemplateViewSet,
     delete_my_template,
+    import_saved_workouts,
     my_templates,
 )
 from training.views.coach_plans import apply_plan_assignment, preview_plan_assignment
@@ -79,6 +80,7 @@ from training.views.events import (
 r=DefaultRouter(); r.register('athletes',AthleteViewSet); r.register('activities',ActivityViewSet); r.register('workouts',WorkoutViewSet)
 r.register('workout-templates',WorkoutTemplateViewSet); r.register('workout-template-groups',WorkoutTemplateGroupViewSet)
 urlpatterns=[
+    path('saved-workouts/import/', import_saved_workouts, name='saved-workout-import'),
     path('workout-library/', SavedWorkoutList.as_view(), name='workout-library'),
     path('activities/<int:activity_id>/recorded-intervals/', recorded_intervals.collection),
     path('activities/<int:activity_id>/recorded-intervals/<int:interval_id>/', recorded_intervals.detail),

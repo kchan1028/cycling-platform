@@ -32,3 +32,14 @@ export function saveLibraryDraft(draft: Omit<SavedWorkout, 'id'>): Promise<Saved
 export function saveWorkoutToLibrary(workoutId: number): Promise<SavedWorkout> {
  return apiFetch(`${API_BASE}/workouts/${workoutId}/save-to-library/`, {method: 'POST'}).then(response => response.json());
 }
+
+export type WorkoutImportResult = {
+ imported: SavedWorkout[];
+ skipped: {file: string; reason: string}[];
+};
+
+export function importSavedWorkouts(files: FileList): Promise<WorkoutImportResult> {
+ const body = new FormData();
+ for (const file of Array.from(files)) body.append('files', file);
+ return apiFetch(API_BASE + '/saved-workouts/import/', {method: 'POST', body}).then(response => response.json());
+}

@@ -48,7 +48,7 @@ The proposed order starts with the rider’s week and device handoff, then bring
 | 42 | Done | Hours for each weekday and hard, easy or either days, used by weekly generation and swaps. | [Day settings](PRODUCT.md#riders-set-the-hours-and-the-kind-of-day-for-each-weekday) |
 | 43 | Done | Swap a planned session for a shorter, easier or moved version with the same purpose, showing the change in weekly load. | [Session swaps](PRODUCT.md#riders-can-swap-a-session-and-keep-its-purpose) |
 | 44 | Done | Estimated carbohydrate burned on the ride page, beside the target and the logged intake. | [Carbs burned](PRODUCT.md#the-ride-page-compares-carbohydrate-burned-with-carbohydrate-taken) |
-| 45 | Not started | Import a coach's workout files (ZWO, ERG, MRC, FIT) into templates, and a calendar export. | [Coach migration](PRODUCT.md#coaches-can-bring-their-library-and-calendar-from-another-platform) |
+| 45 | In progress | Done: workout file import (ZWO, ERG, MRC, FIT). Left: calendar import. | [Coach migration](PRODUCT.md#coaches-can-bring-their-library-and-calendar-from-another-platform) |
 | 46 | Not started | Coach-athlete messages outside rides and team announcements, by web push and the daily email. | [Messages](PRODUCT.md#coaches-and-athletes-can-message-outside-a-ride) |
 | 47 | Not started | Full data export and a read-only personal access token (off for minors). | [Data export](PRODUCT.md#riders-can-export-their-data-and-use-it-with-their-own-tools) |
 | 48 | Done | Save workouts from the calendar or builder to a private library. Search by name, filter by type and duration, and schedule an editable copy. | [Personal workout library](PRODUCT.md#riders-can-save-and-reuse-their-own-workouts) |

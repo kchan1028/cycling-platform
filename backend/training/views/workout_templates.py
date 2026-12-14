@@ -4,8 +4,9 @@ import uuid
 
 from django.db.models import Q
 from django.utils.text import slugify
-from rest_framework.decorators import api_view
+from rest_framework.decorators import api_view, parser_classes
 from rest_framework.generics import ListCreateAPIView
+from rest_framework.parsers import MultiPartParser
 from rest_framework.response import Response
 from rest_framework.viewsets import ReadOnlyModelViewSet
 
@@ -17,7 +18,7 @@ from training.serializers.workout_templates import (
     WorkoutTemplateGroupSerializer,
     WorkoutTemplateSerializer,
 )
-
+from training.services.workout_import import MAX_FILE_BYTES, WorkoutImportError, read_workout_file
 
 class SavedWorkoutList(ListCreateAPIView):
     serializer_class = SavedWorkoutSerializer
@@ -27,6 +28,29 @@ class SavedWorkoutList(ListCreateAPIView):
 
     def perform_create(self, serializer):
         serializer.save(athlete=current_athlete(self.request))
+
+
+@api_view(['POST'])
+@parser_classes([MultiPartParser])
+def import_saved_workouts(request):
+    files = request.FILES.getlist('files')
+    if not files:
+        return Response({'detail': 'Choose at least one workout file.'}, status=400)
+
+    athlete = current_athlete(request)
+    imported, skipped = [], []
+    for upload in files:
+        try:
+            fields = read_workout_file(upload.name, upload.read(MAX_FILE_BYTES + 1))
+        except WorkoutImportError as exc:
+            skipped.append({'file': upload.name, 'reason': str(exc)})
+            continue
+        # Keep the library defaults where the structure cannot supply a summary.
+        saved = SavedWorkout.objects.create(athlete=athlete, **{
+            key: value for key, value in fields.items() if value is not None
+        })
+        imported.append(saved)
+    return Response({'imported': SavedWorkoutSerializer(imported, many=True).data, 'skipped': skipped})
 
 
 class WorkoutTemplateViewSet(ReadOnlyModelViewSet):
