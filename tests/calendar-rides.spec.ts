@@ -3184,6 +3184,7 @@ test('only shows and edits a saved interval on the recording it came from', asyn
  const panel = page.getByRole('region', {name: 'Recorded intervals', exact: true});
  const strava = panel.getByRole('listitem').filter({hasText: 'Strava surge'});
  const fit = panel.getByRole('listitem').filter({hasText: 'FIT climb'});
+ await expect(fit).toBeVisible();
  // A FIT interval's times would point at the wrong samples on the Strava trace.
  await expect(fit.getByRole('button', {name: 'Show on timeline'})).toHaveCount(0);
  await strava.getByRole('button', {name: 'Show on timeline'}).click();

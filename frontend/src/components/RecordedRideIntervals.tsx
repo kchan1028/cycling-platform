@@ -66,7 +66,7 @@ export default function RecordedRideIntervals({rideId, recording, range, renderT
   setEditor(next);
  }
 
- function useRange(next: TimelineRange, name = '') {
+ function applyRange(next: TimelineRange, name = '') {
   const picked = roundedRange(next, elapsed);
   const times = {start: elapsedTime(picked.start), end: elapsedTime(picked.end)};
   if (editor && canChangeBounds) {
@@ -113,7 +113,7 @@ export default function RecordedRideIntervals({rideId, recording, range, renderT
  }
 
  return <>
-  {renderTimeline(selection, canSelect ? useRange : undefined)}
+  {renderTimeline(selection, canSelect ? applyRange : undefined)}
   <section className="ride-recorded-intervals" aria-labelledby="ride-recorded-title">
    <div className="ride-recorded-header">
     <h3 id="ride-recorded-title">Recorded intervals</h3>
@@ -125,7 +125,7 @@ export default function RecordedRideIntervals({rideId, recording, range, renderT
      {laps.length > 0 && <select aria-label="Start from a recorded lap" value="" onChange={event => {
       if (!event.target.value) return;
       const index = Number(event.target.value);
-      useRange(laps[index], `Lap ${index + 1}`);
+      applyRange(laps[index], `Lap ${index + 1}`);
      }}>
       <option value="">Choose a recorded lap</option>
       {laps.map((lap, index) => <option key={lap.start} value={index}>
