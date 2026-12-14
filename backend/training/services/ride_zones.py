@@ -25,7 +25,7 @@ def power_zone_limits(ftp):
     ]
 
 
-def _heart_rate_zones(athlete):
+def heart_rate_zones(athlete):
     settings = athlete.training_zones if isinstance(athlete.training_zones, dict) else {}
     zones = settings.get('hr_zones')
     if not isinstance(zones, list) or not 2 <= len(zones) <= 10:
@@ -49,6 +49,26 @@ def _heart_rate_zones(athlete):
     return result
 
 
+def heart_rate_zone_index(zones, minimums, bpm):
+    """The zone a whole-bpm reading falls in, or None outside every zone."""
+    index = bisect_right(minimums, bpm) - 1
+    if index >= 0 and (zones[index]['max'] is None or bpm < zones[index]['max']):
+        return index
+    return None
+
+
+def heart_rate_zone_record(pieces, zones):
+    """{'bounds', 'seconds'}: seconds in each heart-rate zone from (seconds, bpm) pieces, classified as on
+    the ride chart. The bounds say which zones were used, so only rides zoned alike are compared."""
+    minimums = [zone['min'] for zone in zones]
+    totals = [0.0] * len(zones)
+    for seconds, bpm in pieces:
+        index = heart_rate_zone_index(zones, minimums, floor(bpm))
+        if index is not None:
+            totals[index] += seconds
+    return {'bounds': [[zone['min'], zone['max']] for zone in zones], 'seconds': [round(total, 1) for total in totals]}
+
+
 def ride_ftp(athlete, started_at):
     """(ftp, basis) for power zones on a ride: the FTP in force when it started, and which value that
     was. (None, basis) when no FTP is recorded for then; (None, None) without a confirmed FTP."""
@@ -68,13 +88,14 @@ def ride_ftp(athlete, started_at):
 def time_in_zones(athlete, samples, pauses, *, power_index, heart_rate_index, started_at=None):
     ftp, power_basis = ride_ftp(athlete, started_at)
     power = power_zone_limits(int(ftp)) if ftp else []
-    hr = _heart_rate_zones(athlete)
+    hr = heart_rate_zones(athlete)
     paused = pause_check(pauses)
     power_totals, hr_totals = [0.0] * len(power), [0.0] * len(hr)
     power_minimums = [zone['min'] for zone in power]
     hr_minimums = [zone['min'] for zone in hr]
     heart_rate_bins = defaultdict(float)
     power_seconds = heart_rate_seconds = 0.0
+    heart_rate_pieces = []
     for (start, values), (end, _) in pairwise(samples):
         seconds = end - start
         if not 0 < seconds <= MAX_SAMPLE_GAP or paused(start, end):
@@ -86,10 +107,11 @@ def time_in_zones(athlete, samples, pauses, *, power_index, heart_rate_index, st
                 power_totals[bisect_right(power_minimums, watts) - 1] += seconds
         if bpm is not None:
             heart_rate_seconds += seconds
+            heart_rate_pieces.append((seconds, bpm))
             bpm = floor(bpm)
             if hr:
-                index = bisect_right(hr_minimums, bpm) - 1
-                if index >= 0 and (hr[index]['max'] is None or bpm < hr[index]['max']):
+                index = heart_rate_zone_index(hr, hr_minimums, bpm)
+                if index is not None:
                     hr_totals[index] += seconds
             elif 0 < bpm <= 300:
                 heart_rate_bins[bpm] += seconds
@@ -104,6 +126,8 @@ def time_in_zones(athlete, samples, pauses, *, power_index, heart_rate_index, st
         'power': {**summary(power, power_totals, power_seconds, power_basis),
                   'record': {'ftp': ftp, 'seconds': [round(total, 1) for total in power_totals]} if power else None},
         'heart_rate': {**summary(hr, hr_totals, heart_rate_seconds, 'Saved heart-rate zones' if hr else None),
+                       # Saved on the ride for later comparisons; the view takes it out of the response.
+                       'record': heart_rate_zone_record(heart_rate_pieces, hr) if hr else None,
                        'bpm_seconds': {bpm: round(secs, 3) for bpm, secs in heart_rate_bins.items()}},
     }
 
@@ -205,9 +229,9 @@ def save_timeline_records(ride, records, consent_at):
     fetched under)."""
     from django.db import transaction
     from training.models import Activity, Athlete
-    zones = records.get('power_zones')
-    if zones and not sum(zones['seconds']):
-        records = {**records, 'power_zones': None}
+    # A zone record without zoned time says nothing new, so it never replaces a saved one.
+    records = {key: None if key.endswith('_zones') and record and not sum(record['seconds']) else record
+               for key, record in records.items()}
     cleared = [key for key in CLEARED_WHEN_MISSING if key in records and not records[key]]
     records = {key: record for key, record in records.items() if record}
     if not (records or cleared) or consent_at is None:
@@ -225,3 +249,40 @@ def save_timeline_records(ride, records, consent_at):
         if changed or removed:
             kept = {key: value for key, value in efforts.items() if key not in removed}
             Activity.objects.filter(pk=ride.pk).update(best_efforts={**kept, **changed})
+
+
+def past_heart_rate_shares(ride, record):
+    """The rider's usual share of time in each heart-rate zone over their rides in the PAST_ZONE_DAYS before
+    this one, beside this ride's share from `record`. Only rides zoned with the same bounds count, so a
+    change of heart-rate zones starts a fresh comparison. None without saved heart-rate zones."""
+    from .trends import cycling_rides
+    from datetime import timedelta
+    zones = heart_rate_zones(ride.athlete)
+    if not zones or not ride.started_at:
+        return None
+    bounds = [[zone['min'], zone['max']] for zone in zones]
+    rows = (cycling_rides(ride.athlete, 'all').exclude(pk=ride.pk)
+            .filter(started_at__lt=ride.started_at, started_at__gte=ride.started_at - timedelta(days=PAST_ZONE_DAYS))
+            .values_list('best_efforts', flat=True))
+
+    def shares(saved):
+        if not isinstance(saved, dict) or saved.get('bounds') != bounds:
+            return None
+        seconds = saved.get('seconds')
+        if not isinstance(seconds, list) or len(seconds) != len(bounds) or not all(_number(v) for v in seconds):
+            return None
+        total = sum(seconds)
+        return [value / total for value in seconds] if total else None
+
+    sums, rides = None, 0
+    for efforts in rows.iterator():
+        found = shares(efforts.get('heart_rate_zones')) if isinstance(efforts, dict) else None
+        if found is None:
+            continue
+        sums = found if sums is None else [a + b for a, b in zip(sums, found)]
+        rides += 1
+    own = shares(record)
+    return {'days': PAST_ZONE_DAYS, 'rides': rides,
+            'zones': [{'zone': zone['zone'], 'pct': round(100 * total / rides, 1),
+                       'this_ride_pct': round(100 * own[index], 1) if own else None}
+                      for index, (zone, total) in enumerate(zip(zones, sums))] if rides else []}

@@ -109,7 +109,8 @@ def import_activity(athlete, data, filename, force=False):
     def collect(record):
         timestamp = record.get('timestamp')
         if timestamp is not None and len(records) < MAX_POINTS:
-            records.append((timestamp, record.get('power'), record.get('cadence'), record.get('distance')))
+            records.append((timestamp, record.get('power'), record.get('cadence'), record.get('distance'),
+                            record.get('heart_rate')))
 
     timer_events = []
 
@@ -143,8 +144,9 @@ def import_activity(athlete, data, filename, force=False):
         # Records a device keeps writing while the timer is stopped are not riding.
         pauses = pause_intervals([((timestamp - started_at).total_seconds(), stopped)
                                   for timestamp, stopped in timer_events])
-        from training.services.ride_zones import ride_ftp
-        efforts = calculate_efforts(samples, pauses, zone_ftp=ride_ftp(athlete, started_at)[0])
+        from training.services.ride_zones import heart_rate_zones, ride_ftp
+        efforts = calculate_efforts(samples, pauses, zone_ftp=ride_ftp(athlete, started_at)[0],
+                                    hr_zones=heart_rate_zones(athlete))
 
     # The athlete row lock serializes concurrent uploads, so the same file sent
     # twice at once can't pass the duplicate check in both requests.
@@ -158,11 +160,13 @@ def import_activity(athlete, data, filename, force=False):
             if same_file.best_efforts is None and efforts is not None:
                 same_file.best_efforts = efforts
                 same_file.save(update_fields=['best_efforts'])
-            elif (isinstance(same_file.best_efforts, dict) and efforts and efforts.get('power_zones')
-                  and same_file.best_efforts.get('power_zones') != efforts['power_zones']):
+            elif isinstance(same_file.best_efforts, dict) and efforts:
                 # The same verified file again: add (or refresh) its zone seconds, keeping the saved efforts.
-                same_file.best_efforts = {**same_file.best_efforts, 'power_zones': efforts['power_zones']}
-                same_file.save(update_fields=['best_efforts'])
+                zones = {key: efforts[key] for key in ('power_zones', 'heart_rate_zones')
+                         if efforts.get(key) and same_file.best_efforts.get(key) != efforts[key]}
+                if zones:
+                    same_file.best_efforts = {**same_file.best_efforts, **zones}
+                    same_file.save(update_fields=['best_efforts'])
             return same_file, 'same_file'
         if not force:
             existing = nearby_ride(athlete.activities, started_at, sport)
