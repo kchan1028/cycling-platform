@@ -45,7 +45,10 @@ def read_gpx(data):
     try:
         scan.Parse(data, True)
         root = ElementTree.fromstring(data)
-    except (expat.ExpatError, ElementTree.ParseError) as exc:
+    except CourseError:
+        raise
+    except (expat.ExpatError, ElementTree.ParseError, LookupError, ValueError) as exc:
+        # LookupError: an encoding Python doesn't know.
         raise CourseError('That file isn’t a readable GPX file.') from exc
     def local(element):
         return element.tag.rsplit('}', 1)[-1]
@@ -89,11 +92,17 @@ def read_gpx(data):
 def course_profile(points):
     """{'profile': [[distance_m, elevation_m], ...] every COURSE_STEP_M, 'distance_m', 'climbing_m'}."""
     distances, total = [0.0], 0.0
+    # Elevation carried across a gap between track segments: each later segment is shifted to start
+    # where the one before ended, so the gap adds neither distance nor a false climb.
+    shift, levels = 0.0, [points[0][2]]
     for previous, point in zip(points, points[1:]):
-        # The gap between two track segments (a GPS dropout, a separate track) isn't ridden distance.
         if point[3] == previous[3]:
             total += _metres(previous[:2], point[:2])
+        else:
+            shift += previous[2] - point[2]
         distances.append(total)
+        levels.append(point[2] + shift)
+    points = [(lat, lon, level, segment) for (lat, lon, _, segment), level in zip(points, levels)]
     if total < COURSE_STEP_M:
         raise CourseError('That course is too short to pace.')
     if total > MAX_COURSE_M:
@@ -108,13 +117,16 @@ def course_profile(points):
         start, end = distances[index], distances[index + 1]
         share = (at - start) / (end - start) if end > start else 0
         samples.append(points[index][2] + share * (points[index + 1][2] - points[index][2]))
-    if steps * COURSE_STEP_M < total:
+    if total - steps * COURSE_STEP_M >= 1:
         samples.append(points[-1][2])
+    else:
+        samples[-1] = points[-1][2]   # the finish is within a metre of the last sample: it replaces it
     smoothed = []
     for i in range(len(samples)):
         window = samples[max(0, i - SMOOTHING_SAMPLES):i + SMOOTHING_SAMPLES + 1]
         smoothed.append(sum(window) / len(window))
     positions = [min(i * COURSE_STEP_M, total) for i in range(len(smoothed))]
+    positions[-1] = total
     profile = [[round(at, 1), round(elevation, 1)] for at, elevation in zip(positions, smoothed)]
     climbing = sum(max(0.0, b[1] - a[1]) for a, b in zip(profile, profile[1:]))
     return {'profile': profile, 'distance_m': round(total, 1), 'climbing_m': round(climbing, 1)}

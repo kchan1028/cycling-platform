@@ -65,6 +65,24 @@ class CourseSegmentTests(TestCase):
         course = course_profile(points)
         self.assertLess(course['distance_m'], 60_000)
 
+    def test_a_height_jump_between_segments_is_not_a_climb(self):
+        flat = (b'<gpx xmlns="http://www.topografix.com/GPX/1/1"><trk><trkseg>'
+                b'<trkpt lat="45.00" lon="7.00"><ele>100</ele></trkpt><trkpt lat="45.01" lon="7.00"><ele>100</ele></trkpt>'
+                b'</trkseg><trkseg>'
+                b'<trkpt lat="45.01" lon="7.00"><ele>300</ele></trkpt><trkpt lat="45.02" lon="7.00"><ele>300</ele></trkpt>'
+                b'</trkseg></trk></gpx>')
+        course = course_profile(read_gpx(flat)[1])
+        self.assertLess(course['climbing_m'], 1)
+
+    def test_the_finish_never_shares_a_distance_with_the_last_sample(self):
+        points = [(45.0, 7.0, 100.0, 0), (45.0 + 1000.02 / 111_195, 7.0, 110.0, 0)]
+        distances = [at for at, _ in course_profile(points)['profile']]
+        self.assertEqual(len(distances), len(set(distances)))
+
+    def test_an_unknown_encoding_is_an_unreadable_file(self):
+        with self.assertRaisesMessage(CourseError, 'readable'):
+            read_gpx(b'<?xml version="1.0" encoding="no-such-encoding"?><gpx/>')
+
     def test_bad_coordinates_are_skipped(self):
         _, points = read_gpx(GPX.replace(b'lat="45.01"', b'lat="NaN"'))
         self.assertEqual(len(points), 2)
