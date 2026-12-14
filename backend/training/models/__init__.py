@@ -74,8 +74,9 @@ class Athlete(models.Model):
     # Off by default: a track shows where the athlete lives, and athletes can be minors.
     coach_route_sharing_at=models.DateTimeField(null=True,blank=True)
     email_verified_at=models.DateTimeField(null=True,blank=True)
-    # An FTP from a ridden test that the athlete sent to their coach to approve:
-    # {'watts', 'twenty_minute', 'date', 'ride', 'sent_at'}. Approving sets plan_ftp.
+    # An FTP change the athlete sent to their coach to approve: {'id', 'watts', 'source', 'sent_at',
+    # 'link_ids'}, plus 'twenty_minute', 'date' and 'ride' from a ridden test, or 'efforts' (the best
+    # efforts and rides behind it) from a suggestion. Approving sets plan_ftp.
     ftp_proposal=models.JSONField(null=True,blank=True)
     # Set when the inactive-account deletion warning is emailed; see purge_inactive_accounts.
     retention_notice_sent_at=models.DateTimeField(null=True,blank=True)

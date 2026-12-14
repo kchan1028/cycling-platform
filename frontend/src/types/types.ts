@@ -405,10 +405,15 @@ export interface PlanPreferences {rest_days: number[]; ride_days: number[]; stre
 export interface WeekSuggestion {key: string; workout_id: number; action: string; value: string; title: string; change: string; reason: string}
 // This week's training load (TSS) and fitness change; null without training data consent.
 export interface WeekLoad {planned: number; done: number; ramp: number | null; steep: boolean; fitness_start: number | null; fitness_end: number | null; projected: boolean}
-// An FTP change sent to the athlete's coach: from a ridden test (with its details) or typed in.
-// watts null asks to go back to the Strava or profile FTP.
-export interface FtpProposal {id: string; watts: number | null; source: 'test' | 'entered'; twenty_minute?: number; date?: string;
- ride?: string; sent_at: string}
+// One best effort behind an FTP suggestion, and the ride it came from.
+export interface FtpEffort {seconds: number; watts: number; ride_id: number; ride: string; date: string; indoor: boolean | null}
+// The FTP the rider's critical power, fitted to their best efforts in the last 90 days, points to.
+// revision identifies exactly what was shown; accepting sends it back.
+export interface FtpSuggestion {watts: number; current_ftp: number | null; efforts: FtpEffort[]; revision: string}
+// An FTP change sent to the athlete's coach: from a ridden test (with its details), typed in, or a
+// suggestion from their rides (with its efforts). watts null asks to go back to the Strava or profile FTP.
+export interface FtpProposal {id: string; watts: number | null; source: 'test' | 'entered' | 'suggestion'; twenty_minute?: number; date?: string;
+ ride?: string; efforts?: FtpEffort[]; sent_at: string}
 
 export interface TrainingWeekResponse {load?: WeekLoad | null; week_start: string; week: TrainingWeek | null; scheduled: PlanSession[]; suggestions: WeekSuggestion[]; has_activities: boolean; preferences: Partial<PlanPreferences>; race_date?: string | null; ftp?: number | null; strava_ftp?: number | null; profile_ftp?: number | null; needs_starting_point?: boolean;
  // A ridden FTP test this week and the FTP it points to (left out when already in use).
@@ -416,6 +421,8 @@ export interface TrainingWeekResponse {load?: WeekLoad | null; week_start: strin
  // A coached athlete sends a test's FTP to their coach; it waits here until the coach answers.
  has_coach?: boolean;
  ftp_proposal?: FtpProposal | null;
+ // Shown when the rider's 90-day CP fit differs enough from the FTP in use (never beside a pending proposal).
+ ftp_suggestion?: FtpSuggestion | null;
  // The next A race on the calendar; when set, it replaces the Profile race date as the season goal.
  goal_race?: {title: string; date: string; plan_date: string} | null}
 

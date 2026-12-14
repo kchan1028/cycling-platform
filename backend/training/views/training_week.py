@@ -13,6 +13,7 @@ from training.services.coaching import adjustments
 from training.services.coaching.planner import FOCUS
 from training.services.race_calendar import goal_race
 from training.services.coaching.season_plan import season_plan
+from training.services.ftp_suggestion import ftp_suggestion
 from training.services.season_analysis import rider_zone, week_load
 from training.models import Athlete, Workout
 from training.services.coaching.persist import (
@@ -139,6 +140,7 @@ def _response(athlete, start):
     goal = goal_race(athlete, start)
     zone = rider_zone(athlete)
     now = timezone.now()
+    pending = pending_ftp_proposal(athlete)
     return Response({'week_start': start.isoformat(), 'week': week_payload(week) if week else None,
                      # Planned and done training load, and how fast fitness rises this week
                      # (training analysis, so only with training data consent, like Trends).
@@ -153,7 +155,10 @@ def _response(athlete, start):
                      # A coached athlete sends a test's FTP to their coach, who approves it.
                      'has_coach': athlete.coaches.filter(status='active').exists(),
                      # Pending only while a coach it went to still coaches them; otherwise the athlete decides again.
-                     'ftp_proposal': pending_ftp_proposal(athlete),
+                     'ftp_proposal': pending,
+                     # The FTP the rider's 90-day CP fit points to, with the efforts behind it, when it
+                     # differs enough from the FTP in use; not while an FTP change waits for the coach.
+                     'ftp_suggestion': None if pending else ftp_suggestion(athlete, now),
                      # No riding in the 8 weeks before this week: the form asks where the rider is starting from.
                      'needs_starting_point': needs_starting_point(athlete, start),
                      'strava_ftp': (athlete.training_zones or {}).get('ftp'),
@@ -220,12 +225,15 @@ def _link_ids(athlete):
     return list(athlete.coaches.filter(status='active').values_list('pk', flat=True))
 
 
-def send_ftp_to_coach(athlete, watts, test=None):
+def send_ftp_to_coach(athlete, watts, test=None, suggestion=None):
     """While the athlete has a coach, an FTP change waits for them: it's stored as
     a proposal (with an id, and the coaching links it went through) instead of
-    changing the plan. watts None asks to go back to the Strava or profile FTP."""
-    athlete.ftp_proposal = {'id': uuid.uuid4().hex, 'watts': watts, 'source': 'test' if test else 'entered',
+    changing the plan. watts None asks to go back to the Strava or profile FTP.
+    A suggestion carries the efforts behind it, so the coach sees the same rides."""
+    source = 'test' if test else 'suggestion' if suggestion else 'entered'
+    athlete.ftp_proposal = {'id': uuid.uuid4().hex, 'watts': watts, 'source': source,
                             **({k: test[k] for k in ('twenty_minute', 'date', 'ride')} if test else {}),
+                            **({'efforts': suggestion['efforts']} if suggestion else {}),
                             'sent_at': timezone.now().isoformat(), 'link_ids': _link_ids(athlete)}
     athlete.save(update_fields=['ftp_proposal'])
 
@@ -246,6 +254,30 @@ def propose_plan_ftp(request):
         if not test:
             return Response({'detail': 'There is no ridden FTP test this week to send.'}, status=400)
         send_ftp_to_coach(athlete, test['watts'], test)
+        return _response(athlete, start)
+
+
+@api_view(['POST'])
+def accept_ftp_suggestion(request):
+    """Takes the FTP the rider's own rides point to: saved as their This Week FTP, or sent to their
+    coach to approve. Worked out again here, never taken from the request; `revision` must match it,
+    so a suggestion whose FTP, current FTP or efforts changed since the page loaded isn't accepted unseen."""
+    athlete = current_athlete(request)
+    data = request.data if isinstance(request.data, dict) else {}
+    start = _start(data.get('start'))
+    if not start:
+        return Response({'detail': 'start must be a date (YYYY-MM-DD).'}, status=400)
+    with transaction.atomic():
+        athlete = Athlete.objects.select_for_update().get(pk=athlete.pk)
+        suggestion = None if pending_ftp_proposal(athlete) else ftp_suggestion(athlete, timezone.now())
+        if not suggestion or suggestion['revision'] != data.get('revision'):
+            return Response({'detail': 'Your rides now point to a different FTP. Reload the page to see it.'},
+                            status=409)
+        if athlete.coaches.filter(status='active').exists():
+            send_ftp_to_coach(athlete, suggestion['watts'], suggestion=suggestion)
+        else:
+            athlete.plan_ftp = suggestion['watts']
+            athlete.save(update_fields=['plan_ftp'])
         return _response(athlete, start)
 
 
