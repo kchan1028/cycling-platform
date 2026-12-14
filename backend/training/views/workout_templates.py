@@ -5,16 +5,28 @@ import uuid
 from django.db.models import Q
 from django.utils.text import slugify
 from rest_framework.decorators import api_view
+from rest_framework.generics import ListCreateAPIView
 from rest_framework.response import Response
 from rest_framework.viewsets import ReadOnlyModelViewSet
 
 from training.auth import current_athlete
-from training.models import WorkoutTemplate, WorkoutTemplateGroup, WorkoutTemplateGroupItem
+from training.models import SavedWorkout, WorkoutTemplate, WorkoutTemplateGroup, WorkoutTemplateGroupItem
 from training.serializers.coach import WorkoutTemplateGroupInput
 from training.serializers.workout_templates import (
+    SavedWorkoutSerializer,
     WorkoutTemplateGroupSerializer,
     WorkoutTemplateSerializer,
 )
+
+
+class SavedWorkoutList(ListCreateAPIView):
+    serializer_class = SavedWorkoutSerializer
+
+    def get_queryset(self):
+        return SavedWorkout.objects.filter(athlete__user=self.request.user)
+
+    def perform_create(self, serializer):
+        serializer.save(athlete=current_athlete(self.request))
 
 
 class WorkoutTemplateViewSet(ReadOnlyModelViewSet):

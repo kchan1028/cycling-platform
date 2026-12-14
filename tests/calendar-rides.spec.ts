@@ -1,3 +1,5 @@
+// @covers frontend/src/components/workout/WorkoutLibraryPicker.tsx
+// @covers frontend/src/pages/workoutLibrary.css
 // @covers frontend/src/components/RideHighlights.tsx
 // @covers frontend/src/components/RideTimeInZones.tsx
 // @covers frontend/src/components/rideHighlights.css
@@ -490,6 +492,196 @@ test('searches workout presets by name and type before loading one @smoke', asyn
  await expect(presets).toBeEnabled();
  await expect(presets.getByRole('option', {name: 'Long Endurance (Endurance - 90m @ 65%)'})).toHaveCount(1);
  await expect(presets.getByRole('option', {name: 'Hill Repeats (VO2 - 45m @ 112%)'})).toHaveCount(1);
+});
+
+test('saves and filters personal workouts and schedules an edited copy @smoke', async ({page}) => {
+ const original = {...workout(31, 'Hill Repeats', FIXED_NOW, 'completed', 'VO2', 45), notes: 'Ride seated.'};
+ const structure = {version: 1, steps: [
+  {kind: 'work', label: 'Hill', duration: {type: 'time', seconds: 2700}, target: {type: 'none'}},
+ ]};
+ // Even if the library response carries extra calendar fields, load only the reusable fields.
+ const saved = {...original, id: 101, structure};
+ const library = [
+  {...saved, id: 102, name: 'Long Hills', duration_minutes: 105},
+  {...saved, id: 103, name: 'Recovery Hills', workout_type: 'Recovery'},
+ ];
+ const scheduled = [original];
+ await stubApi(page, [], scheduled);
+ await page.route('http://localhost:8000/api/workouts/31/device/', route => route.fulfill({
+  json: {status: 'ready', workout: structure, ftp: 250, platforms: [], trainer_files: [], unavailable: [], issues: []},
+ }));
+ await page.route('http://localhost:8000/api/workouts/31/save-to-library/', async route => {
+  expect(route.request().method()).toBe('POST');
+  library.push(saved);
+  await route.fulfill({status: 201, json: saved});
+ });
+ await page.route('http://localhost:8000/api/workout-library/', async route => {
+  if (route.request().method() === 'POST') {
+   const draft = route.request().postDataJSON();
+   expect(draft).toMatchObject({name: 'Draft hills', notes: original.notes, structure});
+   expect(draft).not.toHaveProperty('scheduled_date');
+   const entry = {...draft, id: 104};
+   library.push(entry);
+   await route.fulfill({status: 201, json: entry});
+   return;
+  }
+  await route.fulfill({json: library});
+ });
+ await page.route('http://localhost:8000/api/workouts/', async route => {
+  if (route.request().method() === 'POST') {
+   const draft = route.request().postDataJSON();
+   expect(draft).toMatchObject({name: 'Hill Repeats copy', notes: 'Stand on the last rep.', structure, scheduled_date: dateKey(FIXED_NOW)});
+   expect(draft).not.toHaveProperty('status');
+   const entry = {...draft, id: 32, status: 'planned'};
+   scheduled.push(entry);
+   await route.fulfill({status: 201, json: entry});
+   return;
+  }
+  await route.fulfill({json: scheduled});
+ });
+
+ await openCalendar(page);
+ await page.getByRole('button', {name: /VO2 Hill Repeats/}).click();
+ const details = page.getByRole('dialog', {name: 'Hill Repeats'});
+ await details.getByRole('button', {name: 'Save to library'}).click();
+ await expect(details.getByText('Saved to your workout library.')).toBeVisible();
+ await details.getByRole('button', {name: 'Close', exact: true}).first().click();
+
+ await page.getByRole('button', {name: 'Workout library', exact: true}).click();
+ const builder = page.getByRole('dialog', {name: 'Schedule Structured Workout'});
+ const results = builder.getByRole('list', {name: 'Saved workouts'});
+ await expect(results.getByRole('listitem')).toHaveCount(3);
+ await builder.getByRole('searchbox', {name: 'Search by name'}).fill('hill');
+ await builder.getByLabel('Workout type', {exact: true}).selectOption('VO2');
+ await builder.getByLabel('Duration', {exact: true}).selectOption('Up to 45 min');
+ await expect(results.getByRole('listitem')).toHaveCount(1);
+ await results.getByRole('button', {name: /Hill Repeats/}).click();
+ await expect(builder.getByLabel('Coach notes (optional)')).toHaveValue('Ride seated.');
+
+ await builder.getByLabel('Workout Title').fill('Draft hills');
+ await builder.getByRole('button', {name: 'Save to library'}).click();
+ await expect(builder.getByText('Saved to your workout library.')).toBeVisible();
+ expect(scheduled).toHaveLength(1);
+
+ await builder.getByLabel('Workout Title').fill('Hill Repeats copy');
+ await builder.getByLabel('Coach notes (optional)').fill('Stand on the last rep.');
+ await builder.getByRole('button', {name: 'Save Structured Workout'}).click();
+ await expect(builder).toBeHidden();
+ await expect(page.getByRole('button', {name: 'Mark completed: Hill Repeats copy'})).toBeVisible();
+ expect(library.find(workout => workout.id === saved.id)).toEqual(saved);
+});
+
+test('retries a library that failed to load, then explains an empty library and an unmatched filter', async ({page}) => {
+ const library: unknown[] = [];
+ let loads = 0;
+ await stubApi(page, [], []);
+ await page.route('http://localhost:8000/api/workout-library/', async route => {
+  loads += 1;
+  if (loads === 1) {
+   await route.fulfill({status: 500, json: {detail: 'Server unavailable.'}});
+   return;
+  }
+  await route.fulfill({json: library});
+ });
+
+ await openCalendar(page);
+ await page.getByRole('button', {name: 'Workout library', exact: true}).click();
+ const builder = page.getByRole('dialog', {name: 'Schedule Structured Workout'});
+ await expect(builder.getByRole('alert')).toHaveText('Couldn’t load your workouts. Server unavailable.');
+ await builder.getByRole('button', {name: 'Retry'}).click();
+ await expect(builder.getByText('Save a workout from your calendar or the builder to find it here.')).toBeVisible();
+ expect(loads).toBe(2);
+
+ // Closing and reopening the picker reloads it, so a workout saved meanwhile shows up.
+ library.push({id: 201, name: 'Tempo Blocks', workout_type: 'Tempo', duration_minutes: 60, target_intensity: 0.8, notes: '', structure: null});
+ const toggle = builder.getByRole('button', {name: 'Load from my library'});
+ await expect(toggle).toHaveAttribute('aria-expanded', 'true');
+ await toggle.click();
+ await expect(toggle).toHaveAttribute('aria-expanded', 'false');
+ await toggle.click();
+ const results = builder.getByRole('list', {name: 'Saved workouts'});
+ await expect(results.getByRole('listitem')).toHaveCount(1);
+ await expect(results.getByRole('button', {name: /Tempo Blocks/})).toContainText('Tempo · 60 min');
+
+ await builder.getByRole('searchbox', {name: 'Search by name'}).fill('tempo sprint');
+ await expect(results).toHaveCount(0);
+ await expect(builder.getByText('No saved workouts match your filters.')).toBeVisible();
+ await builder.getByRole('searchbox', {name: 'Search by name'}).fill('');
+ await builder.getByLabel('Duration', {exact: true}).selectOption('Over 90 min');
+ await expect(builder.getByText('No saved workouts match your filters.')).toBeVisible();
+ await builder.getByLabel('Duration', {exact: true}).selectOption('46–90 min');
+ await expect(results.getByRole('listitem')).toHaveCount(1);
+});
+
+test('loads a saved workout with an unlisted type and no steps, and offers to add steps @smoke', async ({page}) => {
+ await stubApi(page, [], []);
+ await page.route('http://localhost:8000/api/workout-library/', route => route.fulfill({json: [
+  {id: 301, name: 'Gravel Day', workout_type: 'Gravel', duration_minutes: 300, target_intensity: 0.6, notes: 'Bring two bottles.', structure: null},
+ ]}));
+
+ await openCalendar(page);
+ await page.getByRole('button', {name: 'Workout library', exact: true}).click();
+ const builder = page.getByRole('dialog', {name: 'Schedule Structured Workout'});
+ await builder.getByRole('list', {name: 'Saved workouts'}).getByRole('button', {name: /Gravel Day/}).click();
+
+ await expect(builder.getByRole('list', {name: 'Saved workouts'})).toBeHidden();
+ await expect(builder.getByLabel('Workout Title')).toHaveValue('Gravel Day');
+ await expect(builder.getByLabel('Workout Title')).toBeFocused();
+ await expect(builder.getByLabel('Workout Category')).toHaveValue('Gravel');
+ await expect(builder.getByLabel('Coach notes (optional)')).toHaveValue('Bring two bottles.');
+ await expect(builder.getByRole('group', {name: 'Workout steps'})).toHaveCount(0);
+
+ await builder.getByRole('button', {name: 'Add workout steps'}).click();
+ await expect(builder.getByRole('group', {name: 'Workout steps'})).toBeVisible();
+ await expect(builder.getByRole('button', {name: 'Add workout steps'})).toHaveCount(0);
+});
+
+test('asks for a title before saving a draft to the library and reports a failed save', async ({page}) => {
+ const posts: unknown[] = [];
+ await stubApi(page, [], []);
+ await page.route('http://localhost:8000/api/workout-library/', async route => {
+  if (route.request().method() === 'POST') {
+   posts.push(route.request().postDataJSON());
+   await route.fulfill({status: 400, json: {name: ['Ensure this field has no more than 160 characters.']}});
+   return;
+  }
+  await route.fulfill({json: []});
+ });
+
+ await openCalendar(page);
+ await page.getByRole('button', {name: 'Schedule Workout'}).click();
+ const builder = page.getByRole('dialog', {name: 'Schedule Structured Workout'});
+ await builder.getByLabel('Workout Title').fill('   ');
+ await builder.getByRole('button', {name: 'Save to library'}).click();
+ await expect(builder.getByRole('alert')).toHaveText('Enter a workout title.');
+ expect(posts).toHaveLength(0);
+
+ await builder.getByLabel('Workout Title').fill('  Over-unders  ');
+ await builder.getByRole('button', {name: 'Save to library'}).click();
+ await expect(builder.getByRole('alert')).toHaveText('Couldn’t save workout. name: Ensure this field has no more than 160 characters.');
+ expect(posts).toHaveLength(1);
+ expect(posts[0]).toMatchObject({name: 'Over-unders'});
+ // A failed library save leaves the builder open with the draft intact.
+ await expect(builder).toBeVisible();
+ await expect(builder.getByLabel('Workout Title')).toHaveValue('  Over-unders  ');
+ await expect(builder.getByRole('button', {name: 'Save to library'})).toBeEnabled();
+});
+
+test('reports a failed save to the library from a scheduled workout', async ({page}) => {
+ await stubApi(page, [], [workout(41, 'Sweet Spot 2x20', FIXED_NOW, 'planned', 'Sweet Spot', 70)]);
+ await page.route('http://localhost:8000/api/workouts/41/device/', route => route.fulfill({
+  json: {status: 'ready', workout: {version: 1, steps: [
+   {kind: 'work', label: 'Sweet spot', duration: {type: 'time', seconds: 4200}, target: {type: 'none'}},
+  ]}, ftp: 250, platforms: [], trainer_files: [], unavailable: [], issues: []},
+ }));
+ await page.route('http://localhost:8000/api/workouts/41/save-to-library/', route => route.fulfill({status: 404, json: {detail: 'Not found.'}}));
+
+ await openCalendar(page);
+ await page.getByRole('button', {name: /Sweet Spot Sweet Spot 2x20/}).click();
+ const details = page.getByRole('dialog', {name: 'Sweet Spot 2x20'});
+ await details.getByRole('button', {name: 'Save to library'}).click();
+ await expect(details.getByRole('alert').filter({hasText: 'library'})).toHaveText('Couldn’t save to your library. Not found.');
+ await expect(details.getByRole('button', {name: 'Save to library'})).toBeEnabled();
 });
 
 test('compares ride duration with the linked workout @smoke', async ({page}) => {

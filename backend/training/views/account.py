@@ -60,6 +60,7 @@ def export_data(request):
         'wahoo_connected': bool(athlete.wahoo_access_token),
         'activities': _rows(athlete.activities.all()),
         'workouts': _rows(athlete.workouts.all()),
+        'saved_workouts': _rows(athlete.saved_workouts.all()),
         'training_weeks': _rows(athlete.training_weeks.all()),
         'daily_states': _rows(athlete.daily_states.all()),
         'check_ins': _rows(athlete.check_ins.all()),

@@ -19,3 +19,9 @@ Ride details expose the stored context to the ride owner with training-data cons
 ## Race courses
 
 `training_racecourse` holds one course per race event (`event` is one-to-one, deleted with the event) for pacing. It is uploaded as a GPX file by the rider or their active coach. Only the elevation profile is kept: `profile` is `[[distance_m, elevation_m], ...]` every 50 m, smoothed over two samples each side, with `distance_m` and `climbing_m`. No coordinates are stored. `cda`, `crr` and `bike_kg` are the pacing assumptions (drag area, rolling resistance, bike and kit weight), defaulting to 0.32 m², 0.005 and 9 kg. Migration `0061_race_course` adds the table.
+
+## Saved workouts
+
+Migration `0062_saved_workout` adds `training_savedworkout`. Each row belongs to one athlete and stores the name (160 characters), workout type (80 characters), duration in whole minutes (default 60), target intensity (default 0.65), notes, and optional structured steps. Saving a calendar workout copies those fields into the library. A later edit or deletion on the calendar leaves the saved workout available for reuse.
+
+Only the athlete can list or save their workouts. The account export includes the library, and deleting the athlete deletes their saved workouts.
