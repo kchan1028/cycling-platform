@@ -9,12 +9,14 @@ const CACHED_TIMELINES = 5;
 
 // The ride's timeline with an optional earlier ride laid over it. The rider picks one of their Strava
 // rides from the 90 days before; its timeline loads from Strava like this one's. Coaches see no picker.
-export default function RideTimelineCompare({rideId, data, range, setRange, coachView}: {
+export default function RideTimelineCompare({rideId, data, range, setRange, coachView, selection, onSelectRange}: {
  rideId: string;
  data: RideTimelineData;
  range: TimelineRange;
  setRange: (range: TimelineRange) => void;
  coachView: boolean;
+ selection?: TimelineRange;
+ onSelectRange?: (range: TimelineRange) => void;
 }) {
  const [rides, setRides] = useState<PastRide[]>();
  const [chosen, setChosen] = useState('');
@@ -91,6 +93,6 @@ export default function RideTimelineCompare({rideId, data, range, setRange, coac
    </label>
    <p aria-live="polite">{status}</p>
   </div>}
-  <RideTimeline data={data} range={range} setRange={setRange} compare={compare}/>
+  <RideTimeline data={data} range={range} setRange={setRange} compare={compare} selection={selection} onSelectRange={onSelectRange}/>
  </>;
 }

@@ -9,6 +9,7 @@ import {POWER_CURVE_PATH} from '../utils/comparisonPeriods';
 import RideRouteMap from '../components/RideRouteMap';
 import {type TimelineRange} from '../components/RideTimeline';
 import RideTimelineCompare from '../components/RideTimelineCompare';
+import RecordedRideIntervals from '../components/RecordedRideIntervals';
 import {RideIntervalResults} from '../components/RideIntervalAnalysis';
 import WorkoutAlignment from '../components/WorkoutAlignment';
 import RideBestEfforts from '../components/RideBestEfforts';
@@ -98,6 +99,14 @@ function RideAnalysisPage({rideId, athleteId, back}: {rideId: string; athleteId?
   timelineHeading.current?.focus();
  }
 
+ function renderTimeline(selection?: TimelineRange, onSelectRange?: (selected: TimelineRange) => void) {
+  if (!recording) return null;
+  if (!Object.keys(recording.data.series).length) return <p>No sensor samples were recorded for the timeline.</p>;
+  return <RideTimelineCompare key={recording.input === 'strava' ? 'strava' : 'fit'} rideId={rideId}
+   data={recording.data} range={range} setRange={setRange} coachView={coachView}
+   selection={selection} onSelectRange={onSelectRange}/>;
+ }
+
  const balanceReason = recording?.data.w_prime_balance_reason ??
   (recording && !recording.data.series.power?.some(Boolean) ? 'no_power' : null);
  const decoupling = recording?.data.aerobic_decoupling;
@@ -177,9 +186,6 @@ function RideAnalysisPage({rideId, athleteId, back}: {rideId: string; athleteId?
     <h2 id="ride-timeline-title" ref={timelineHeading} tabIndex={-1}>Ride timeline</h2>
     {pending && <p role="status">Loading ride samples…</p>}
     {timelineError && <p className="ride-analysis-error" role="alert">{timelineError}</p>}
-    {recording && (Object.keys(recording.data.series).length
-     ? <RideTimelineCompare key={recording.input === 'strava' ? 'strava' : 'fit'} rideId={rideId} data={recording.data} range={range} setRange={setRange} coachView={coachView}/>
-     : <p>No sensor samples were recorded for the timeline.</p>)}
     {!recording && !pending && fromStrava && <button type="button" className="outline" onClick={() => void loadTimeline('strava')}>Load Strava timeline</button>}
     {coachView ? !fromStrava && <p>Only rides imported from Strava have a timeline you can open. The athlete can load a FIT file on their own ride page.</p> :
     <details className="ride-timeline-fit" open={!fromStrava && !recording}>
@@ -191,6 +197,8 @@ function RideAnalysisPage({rideId, athleteId, back}: {rideId: string; athleteId?
       <button type="submit" className="outline" disabled={!file || pending}>Load FIT timeline</button>
      </form>
     </details>}
+    {coachView ? renderTimeline() : <RecordedRideIntervals rideId={rideId} recording={recording}
+     range={range} renderTimeline={renderTimeline} onFocus={focusTimeline}/>}
    </section>
 
    {zones && <RideTimeInZones power={zones.power} heartRate={zones.heart_rate} coachView={coachView}/>}

@@ -34,7 +34,7 @@ def build_timeline(ride, workout, data=None, workout_start=0):
         raise IntervalAnalysisError('Link a timed workout before adjusting its start.')
 
     samples = []
-    lap_starts = set()
+    lap_ends = {}
     route = RideRoute()
     timer_events = []  # (second, stopped): Strava's moving flag or the FIT timer.
     session_end = []  # A FIT reading exactly at the session end: closes the last effort only.
@@ -60,9 +60,10 @@ def build_timeline(ride, workout, data=None, workout_start=0):
         if data is None and 'moving' in record:
             timer_events.append((second, record['moving'] is False))
 
-    def add_lap(second):
-        if len(lap_starts) < MAX_LAP_STARTS:
-            lap_starts.add(second)
+    def add_lap(second, end):
+        if len(lap_ends) < MAX_LAP_STARTS or second in lap_ends:
+            if second not in lap_ends or lap_ends[second] is None:
+                lap_ends[second] = end
 
     if data is None:
         read_strava_samples(ride, add, extra_metrics={
@@ -118,6 +119,13 @@ def build_timeline(ride, workout, data=None, workout_start=0):
         balance_reason = 'no_power'
     elif ride.is_race or workout:
         balance, balance_reason = modeled_balance(ride, complete_samples, pauses, interval_seconds, count)
+    lap_starts = sorted(second for second in lap_ends if second < elapsed)
+    lap_ranges = []
+    for index, start in enumerate(lap_starts):
+        next_start = lap_starts[index + 1] if index + 1 < len(lap_starts) else int(elapsed)
+        end = min(lap_ends[start] or next_start, next_start)
+        if end > start:
+            lap_ranges.append({'start': start, 'end': end})
     return {
         'elapsed_seconds': elapsed,
         'bucket_seconds': interval_seconds,
@@ -126,7 +134,8 @@ def build_timeline(ride, workout, data=None, workout_start=0):
         'intervals': intervals,
         'interval_note': interval_note,
         'workout_start_seconds': workout_start,
-        'lap_starts': [second for second in sorted(lap_starts) if second < elapsed],
+        'lap_starts': lap_starts,
+        'lap_ranges': lap_ranges,
         'workout_name': workout.name if workout else None,
         'best_efforts': efforts,
         'highlights': ride_highlights(ride, efforts),

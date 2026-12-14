@@ -20,7 +20,7 @@ from rest_framework.response import Response
 from rest_framework.throttling import AnonRateThrottle, UserRateThrottle
 
 from training.auth import current_athlete, normalize_email
-from training.models import Athlete, RideFeedback
+from training.models import Athlete, RecordedInterval, RideFeedback
 from training.services import account
 from training.services.challenges import athlete_today
 from training.services import garmin, wahoo
@@ -59,6 +59,7 @@ def export_data(request):
         'garmin_connected': bool(athlete.garmin_access_token),
         'wahoo_connected': bool(athlete.wahoo_access_token),
         'activities': _rows(athlete.activities.all()),
+        'recorded_intervals': _rows(RecordedInterval.objects.filter(activity__athlete=athlete)),
         'workouts': _rows(athlete.workouts.all()),
         'saved_workouts': _rows(athlete.saved_workouts.all()),
         'training_weeks': _rows(athlete.training_weeks.all()),

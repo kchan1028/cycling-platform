@@ -56,6 +56,7 @@ export interface RideTimelineData {
  interval_note: string | null;
  workout_start_seconds?: number;
  lap_starts?: number[];
+ lap_ranges?: {start: number; end: number}[];
  workout_name: string | null;
  best_efforts: RideEfforts;
  highlights?: RideHighlight[];
@@ -83,6 +84,38 @@ export function getRideTimeline(rideId: string, source: 'strava' | File, signal:
  if (workoutStart !== undefined) body.append('workout_start_seconds', String(workoutStart));
  return apiFetch(`${rideUrl(rideId, athleteId)}timeline/`, {method: 'POST', body, signal})
   .then(response => response.json());
+}
+
+export type RecordedInterval = {
+ id: number;
+ name: string;
+ start_seconds: number;
+ end_seconds: number;
+ source: 'strava' | 'fit';
+ metrics: Record<IntervalSensor, {average: number | null; recorded_seconds: number}>;
+};
+type RecordedBounds = {start: number; end: number; recording: 'strava' | File};
+
+export function loadRecordedIntervals(rideId: string, signal: AbortSignal): Promise<RecordedInterval[]> {
+ return apiFetch(`${rideUrl(rideId)}recorded-intervals/`, {signal}).then(response => response.json());
+}
+
+export function saveRecordedInterval(rideId: string, id: number | undefined, name: string,
+ bounds?: RecordedBounds): Promise<RecordedInterval> {
+ const body = new FormData();
+ body.append('name', name);
+ if (bounds) {
+  body.append('start_seconds', String(bounds.start));
+  body.append('end_seconds', String(bounds.end));
+  body.append('source', bounds.recording === 'strava' ? 'strava' : 'fit');
+  if (bounds.recording !== 'strava') body.append('file', bounds.recording);
+ }
+ const target = `${rideUrl(rideId)}recorded-intervals/${id === undefined ? '' : `${id}/`}`;
+ return apiFetch(target, {method: id === undefined ? 'POST' : 'PATCH', body}).then(response => response.json());
+}
+
+export async function removeRecordedInterval(rideId: string, id: number) {
+ await apiFetch(`${rideUrl(rideId)}recorded-intervals/${id}/`, {method: 'DELETE'});
 }
 
 export function saveComparisonRoute(rideId: number, label: string): Promise<RepeatSessions> {

@@ -1,18 +1,12 @@
 import React, {useState} from 'react';
-import {elapsedTime} from '../utils/rideFormat';
-
-function startSeconds(input: string) {
- const match = /^(?:(\d+):)?(\d+):([0-5]\d)$/.exec(input.trim());
- if (!match || (match[1] && Number(match[2]) >= 60)) return NaN;
- return Number(match[1] ?? 0) * 3600 + Number(match[2]) * 60 + Number(match[3]);
-}
+import {elapsedTime, parseElapsedTime} from '../utils/rideFormat';
 
 export default function WorkoutAlignment({currentStart, elapsed, lapStarts, pending, onApply}: {
  currentStart: number; elapsed: number; lapStarts: number[]; pending: boolean; onApply: (start: number) => void;
 }) {
  const [draft, setDraft] = useState<string>();
  const value = draft ?? elapsedTime(currentStart);
- const start = startSeconds(value);
+ const start = parseElapsedTime(value);
  const valid = Number.isInteger(start) && start < elapsed;
 
  return <form className="ride-workout-alignment" onSubmit={event => {

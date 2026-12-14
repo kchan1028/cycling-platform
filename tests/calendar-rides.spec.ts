@@ -1,3 +1,5 @@
+// @covers frontend/src/components/RecordedRideIntervals.tsx
+// @covers frontend/src/components/RideTimelineCompare.tsx
 // @covers frontend/src/components/workout/WorkoutLibraryPicker.tsx
 // @covers frontend/src/pages/workoutLibrary.css
 // @covers frontend/src/components/RideHighlights.tsx
@@ -168,6 +170,7 @@ async function stubApi(page: Page, activities: unknown[], workouts: unknown[]) {
  await page.route('http://localhost:8000/**', async route => {
   const url = route.request().url();
   const body = url.includes('/auth/session/') ? {user: signedInUser, csrf_token: 'test'}
+   : url.endsWith('/recorded-intervals/') ? []
    : url.includes('/activities/') ? activities
    : url.includes('/workouts/') ? workouts
    : url.includes('/dashboard/') ? dashboard
@@ -3048,6 +3051,111 @@ test('loads a FIT timeline, zooms to the shortest window, and hides every trace'
  await expect(timeline.getByText('Select a metric to show its trace.')).toBeVisible();
  await expect(page.getByText('Link a planned workout from the ride details to compare its intervals.')).toBeVisible();
  await expect(page.getByRole('link', {name: 'View on Strava'})).toHaveCount(0);
+});
+
+test('saves a trace selection and a FIT lap, edits them, and removes a saved interval @smoke', async ({page}) => {
+ const ride = recordedRide(1980, 'Intervals without a plan', {source: 'fit', strava_id: null, duration_seconds: 300});
+ await stubApi(page, [ride], []);
+ await page.route('http://localhost:8000/api/activities/1980/', route => route.fulfill({json: ride}));
+ await page.route('http://localhost:8000/api/activities/1980/timeline/', route => route.fulfill({json: {
+  elapsed_seconds: 300, bucket_seconds: 10,
+  series: {power: Array.from({length: 30}, () => ({average: 200, low: 180, high: 220}))},
+  intervals: [], workout_name: null, lap_ranges: [{start: 40, end: 90}],
+ }}));
+ const metrics = {
+  power: {average: 200, recorded_seconds: 30},
+  heart_rate: {average: 141, recorded_seconds: 25},
+  cadence: {average: null, recorded_seconds: 0},
+ };
+ type Saved = {id: number; name: string; start_seconds: number; end_seconds: number; source: string; metrics: typeof metrics};
+ let saved: Saved[] = [];
+ const requests: Array<{method: string; name?: string; start?: string; end?: string; source?: string}> = [];
+ await page.route(/\/api\/activities\/1980\/recorded-intervals\/(?:\d+\/)?$/, async route => {
+  const request = route.request();
+  const method = request.method();
+  if (method === 'GET') return route.fulfill({json: saved});
+  const id = Number(/recorded-intervals\/(\d+)\/$/.exec(request.url())?.[1]);
+  if (method === 'DELETE') {
+   saved = saved.filter(interval => interval.id !== id);
+   return route.fulfill({status: 204});
+  }
+  const body = request.postData() ?? '';
+  const part = (name: string) => new RegExp(`name="${name}"\r?\n\r?\n([^\r\n]*)`).exec(body)?.[1];
+  const details = {method, name: part('name'), start: part('start_seconds'), end: part('end_seconds'), source: part('source')};
+  requests.push(details);
+  if (details.source) expect(body).toContain('filename="intervals.fit"');
+  const existing = saved.find(interval => interval.id === id);
+  const entry = {
+   id: existing?.id ?? saved.length + 1, name: details.name!,
+   start_seconds: details.start === undefined ? existing!.start_seconds : Number(details.start),
+   end_seconds: details.end === undefined ? existing!.end_seconds : Number(details.end),
+   source: details.source ?? existing!.source, metrics,
+  };
+  saved = [...saved.filter(interval => interval.id !== entry.id), entry];
+  return route.fulfill({status: existing ? 200 : 201, json: entry});
+ });
+
+ await page.goto(baseURL + '/activities/1980');
+ const panel = page.getByRole('region', {name: 'Recorded intervals', exact: true});
+ await expect(panel.getByText('Load a ride timeline to add an interval.')).toBeVisible();
+ await page.getByLabel('Original FIT recording').setInputFiles({
+  name: 'intervals.fit', mimeType: 'application/octet-stream', buffer: Buffer.from('fit'),
+ });
+ await page.getByRole('button', {name: 'Load FIT timeline'}).click();
+ await page.getByRole('button', {name: 'Select interval', exact: true}).click();
+ const plot = page.locator('.ride-chart-plot').first();
+ await plot.scrollIntoViewIfNeeded();
+ const box = await plot.boundingBox();
+ expect(box).not.toBeNull();
+ const y = box!.y + box!.height / 2;
+ // Drag backwards to confirm that the editor orders the boundaries.
+ await page.mouse.move(box!.x + 0.4 * box!.width, y);
+ await page.mouse.down();
+ await page.mouse.move(box!.x + 0.2 * box!.width, y, {steps: 5});
+ await page.mouse.up();
+
+ const form = panel.getByRole('form', {name: 'Add recorded interval'});
+ await expect(form.getByLabel('Interval start')).toHaveValue('1:00');
+ await expect(form.getByLabel('Interval end')).toHaveValue('2:00');
+ await form.getByLabel('Interval name').fill('Selected effort');
+ await form.getByRole('button', {name: 'Save interval'}).click();
+ await expect(panel.getByRole('heading', {name: 'Selected effort'})).toBeVisible();
+ expect(requests[0]).toMatchObject({method: 'POST', start: '60', end: '120', source: 'fit'});
+ const selection = panel.getByRole('listitem').filter({hasText: 'Selected effort'});
+ await expect(selection.getByText('200 W', {exact: true})).toBeVisible();
+ await expect(selection.getByText('0:25 recorded', {exact: true})).toBeVisible();
+
+ await panel.getByRole('combobox', {name: 'Start from a recorded lap'}).selectOption('0');
+ await expect(form.getByLabel('Interval name')).toHaveValue('Lap 1');
+ await expect(form.getByLabel('Interval start')).toHaveValue('0:40');
+ await expect(form.getByLabel('Interval end')).toHaveValue('1:30');
+ await form.getByRole('button', {name: 'Save interval'}).click();
+ await expect(panel.getByRole('heading', {name: 'Lap 1', exact: true})).toBeVisible();
+ await panel.getByRole('button', {name: 'Edit Lap 1', exact: true}).click();
+ await panel.getByLabel('Interval end').fill('0:30');
+ await expect(panel.getByRole('button', {name: 'Save interval'})).toBeDisabled();
+ await panel.getByLabel('Interval end').fill('1:20');
+ await panel.getByRole('button', {name: 'Save interval'}).click();
+ await expect(panel.getByRole('form', {name: 'Edit recorded interval'})).toHaveCount(0);
+ expect(requests[2]).toMatchObject({method: 'PATCH', start: '40', end: '80', source: 'fit'});
+
+ await page.reload();
+ await expect(panel.getByRole('heading', {name: 'Lap 1', exact: true})).toBeVisible();
+ await panel.getByRole('button', {name: 'Edit Lap 1'}).click();
+ await expect(panel.getByLabel('Interval end')).toBeDisabled();
+ await panel.getByLabel('Interval name').fill('First hill');
+ await panel.getByRole('button', {name: 'Save interval'}).click();
+ await expect(panel.getByRole('heading', {name: 'First hill'})).toBeVisible();
+ expect(requests[3]).toEqual({method: 'PATCH', name: 'First hill', start: undefined, end: undefined, source: undefined});
+ await panel.getByRole('button', {name: 'Remove First hill'}).click();
+ await panel.getByRole('button', {name: 'Keep interval'}).click();
+ await expect(panel.getByRole('heading', {name: 'First hill'})).toBeVisible();
+ await panel.getByRole('button', {name: 'Remove First hill'}).click();
+ await panel.getByRole('button', {name: 'Remove interval', exact: true}).click();
+ await expect(panel.getByRole('heading', {name: 'First hill'})).toHaveCount(0);
+ await page.setViewportSize({width: 320, height: 900});
+ await expect(panel.getByRole('heading', {name: 'Selected effort'})).toBeVisible();
+ expect(await panel.evaluate(element => element.scrollWidth - element.clientWidth)).toBe(0);
 });
 
 test('retries a missing ride and a Strava timeline that failed to load', async ({page}) => {
