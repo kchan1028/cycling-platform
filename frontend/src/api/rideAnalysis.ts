@@ -56,7 +56,9 @@ export interface RideTimelineData {
  highlights?: RideHighlight[];
  time_in_zones?: {power: RideZoneSummary; heart_rate: RideZoneSummary};
  aerobic_decoupling?: {percent: number; start_seconds: number; duration_seconds: number; first_hr: number; second_hr: number} | null;
- w_prime_balance?: {capacity_kj: number; cp_watts: number; minimum_kj: number; buckets: (number | null)[]} | null;
+ w_prime_balance?: {capacity_kj: number; cp_watts: number; minimum_kj: number; buckets: (number | null)[];
+  // The rider's modeled rides in the `days` before this one: how many this ride went deeper than.
+  past?: {days: number; rides: number; low_pct?: number; deeper_than: number; shallower_than?: number; lowest_pct: number | null} | null} | null;
  w_prime_balance_reason?: 'no_cp_fit' | 'no_power' | 'never_above_cp' | null;
 }
 
