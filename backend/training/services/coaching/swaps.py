@@ -2,6 +2,8 @@
 (lower in the same zone) and the same session on another day that suits it. Each shows the week's
 planned load before and after. Nothing changes here: the rider applies a swap through `adjust`,
 with the action and value given."""
+import hashlib
+import json
 from datetime import timedelta
 
 from training.services.season_analysis import planned_load
@@ -41,8 +43,13 @@ def swap_options(workout, today):
         structure, title, workout_type, _, _ = lib.build(session_type, new_params, ctx)
         minutes = round(lib_seconds(structure) / 60) if structure else 0
         after = before - current + planned_load(minutes, _intensity(session_type, structure), workout_type)
-        return {'kind': kind, 'action': action, 'value': value, 'title': title, 'minutes': minutes, 'detail': detail,
+        swap = {'kind': kind, 'action': action, 'value': value, 'title': title, 'minutes': minutes, 'detail': detail,
                 'week_load_before': round(before), 'week_load_after': round(after)}
+        # What the swap was worked out from: the session as it is now and the week's load. Applied only while
+        # both still match, so a retried "one interval fewer" can't take a second one off.
+        basis = [workout.scheduled_date.isoformat(), workout.duration_minutes, params, swap]
+        swap['revision'] = hashlib.sha256(json.dumps(basis, sort_keys=True, default=str).encode()).hexdigest()[:16]
+        return swap
 
     options = []
     if session_type in DURATION_TYPES and session_type != 'endurance_cadence':
@@ -96,8 +103,7 @@ def _move_day(workout, week, today):
     return None
 
 
-def chosen_swap(workout, today, kind, value):
-    """The swap of that kind and value as it stands now, or None when it no longer applies (the session or
-    its week changed since the rider saw it, say a ride was put on the day a move would use)."""
-    return next((swap for swap in swap_options(workout, today)
-                 if swap['kind'] == kind and str(swap['value']) == str(value)), None)
+def chosen_swap(workout, today, revision):
+    """The swap with that revision as it stands now, or None when it no longer applies (the session or its
+    week changed since the rider saw it: the swap was already applied, or a ride was put on a move's day)."""
+    return next((swap for swap in swap_options(workout, today) if swap['revision'] == revision), None)

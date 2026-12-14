@@ -90,7 +90,7 @@ class SessionSwapTests(WeekApiTests):
     def apply_swap(self, workout, swap):
         with self.at(0):
             return self.client.post(f'/api/training-week/sessions/{workout.id}/swaps/',
-                                    {'kind': swap['kind'], 'value': swap['value']}, content_type='application/json')
+                                    {'revision': swap['revision']}, content_type='application/json')
 
     def test_a_swap_that_no_longer_fits_is_refused(self):
         hard = self.free_monday_session()
@@ -104,6 +104,14 @@ class SessionSwapTests(WeekApiTests):
         self.assertEqual(hard.scheduled_date, WEEK)
         shorter = next(s for s in self.swaps(hard).json()['swaps'] if s['kind'] == 'shorter')
         self.assertEqual(self.apply_swap(hard, shorter).status_code, 200)
+
+    def test_a_retried_swap_is_not_applied_twice(self):
+        hard = self.free_monday_session()
+        shorter = next(s for s in self.swaps(hard).json()['swaps'] if s['kind'] == 'shorter')
+        self.assertEqual(self.apply_swap(hard, shorter).status_code, 200)
+        reps = Workout.objects.get(pk=hard.pk).plan['params'].get('reps')
+        self.assertEqual(self.apply_swap(hard, shorter).status_code, 409)   # the same request again
+        self.assertEqual(Workout.objects.get(pk=hard.pk).plan['params'].get('reps'), reps)
 
     def test_a_move_keeps_clear_of_a_hard_session_next_week(self):
         hard = self.free_monday_session()

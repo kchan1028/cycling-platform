@@ -377,6 +377,7 @@ def session_swaps(request, workout_id):
     """GET: shorter, easier and moved versions of an upcoming generated session, each with the week's
     planned load before and after. POST {kind, value}: applies that swap if it still stands as shown,
     worked out again now; otherwise 409, so a stale preview is never applied."""
+    from training.services import garmin as garmin_service
     from training.services.coaching.swaps import chosen_swap, swap_options
     athlete = current_athlete(request)
     workout = (Workout.objects.select_related('training_week', 'athlete')
@@ -387,14 +388,20 @@ def session_swaps(request, workout_id):
     if request.method == 'GET':
         return Response({'swaps': swap_options(workout, today)})
     data = request.data if isinstance(request.data, dict) else {}
-    swap = chosen_swap(workout, today, data.get('kind'), data.get('value'))
-    if not swap:
-        return Response({'detail': 'That swap no longer fits this week. Here are the ones that do now.',
-                         'swaps': swap_options(workout, today)}, status=409)
-    try:
-        adjust(workout, swap['action'], swap['value'])
-    except AdjustError as exc:
-        return Response({'detail': str(exc)}, status=400)
+    with transaction.atomic():
+        # The athlete row first, as adjust() locks it: no other edit to the rider's week can land between
+        # checking the swap and applying it.
+        Athlete.objects.select_for_update().get(pk=athlete.pk)
+        workout = Workout.objects.select_related('training_week', 'athlete').get(pk=workout.pk)
+        swap = chosen_swap(workout, today, data.get('revision'))
+        if not swap:
+            return Response({'detail': 'That swap no longer fits this week. Here are the ones that do now.',
+                             'swaps': swap_options(workout, today)}, status=409)
+        try:
+            workout = adjust(workout, swap['action'], swap['value'], sync=False)
+        except AdjustError as exc:
+            return Response({'detail': str(exc)}, status=400)
+    garmin_service.sync_change(workout)
     return _response(athlete, workout.training_week.week_start)
 
 

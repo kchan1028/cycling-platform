@@ -120,7 +120,8 @@ function Swaps({session, onChange}: {session: PlanSession; onChange: (r: Trainin
   finally { setBusy(false); }
  };
  if (!swaps) return error ? <p role="alert" className="wk-warn">{error}</p> : <p className="wk-hint">Loading swaps…</p>;
- if (!swaps.length) return <p className="wk-hint">No swap keeps this session’s purpose this week.</p>;
+ if (!swaps.length) return <>{error && <p role="alert" className="wk-warn">{error}</p>}
+  <p className="wk-hint">No swap keeps this session’s purpose this week.</p></>;
  return <>{error && <p role="alert" className="wk-warn">{error}</p>}<ul className="wk-swaps">
   {swaps.map(swap => <li key={swap.kind}>
    <strong>{SWAP_LABEL[swap.kind]}</strong>: {swap.detail} ({formatMinutes(swap.minutes)}).
