@@ -30,8 +30,9 @@ def unanalysed_rides(athlete):
 def analyse_ride(ride):
     """Fetch one ride's streams from Strava and save its efforts.
 
-    Returns 'analysed', 'no_data', 'unavailable', 'denied' or 'skipped' (left for a later
-    run). Raises BackfillStopped when Strava rate-limits or the connection can't be used.
+    Returns 'analysed', 'no_data', 'unavailable', 'denied', 'failed' (Strava failed on it; a
+    later run retries it) or 'skipped' (analysed elsewhere meanwhile, or Strava reconnected).
+    Raises BackfillStopped when Strava rate-limits or the connection can't be used.
     """
     # Read fresh: the rider may have withdrawn consent or reconnected Strava since the run began.
     current = Athlete.objects.filter(pk=ride.athlete_id).values_list('health_data_consent_at', 'strava_refresh_token').first()
@@ -39,19 +40,22 @@ def analyse_ride(ride):
         raise BackfillStopped('Training data consent is required to save best efforts.')
     consent_at, grant = current
     try:
-        efforts = strava_efforts(get_activity_streams(ride.athlete, ride.strava_id, keys=STREAM_KEYS))
-        outcome = 'analysed' if efforts.get('power') or efforts.get('cadence') else 'no_data'
+        streams = get_activity_streams(ride.athlete, ride.strava_id, keys=STREAM_KEYS)
     except StravaStreamError as exc:
         if exc.unavailable:
-            efforts, outcome = UNAVAILABLE, 'unavailable'
+            streams, efforts, outcome = None, UNAVAILABLE, 'unavailable'
         elif exc.denied:
-            efforts, outcome = DENIED, 'denied'
+            streams, efforts, outcome = None, DENIED, 'denied'
         elif exc.status_code == 502:
-            return 'skipped'  # Strava failed on this ride; a later run retries it.
+            return 'failed'
         else:
             raise BackfillStopped(str(exc)) from exc
-    except ValueError:
-        efforts, outcome = {}, 'no_data'  # No usable time stream: nothing continuous to measure.
+    if streams is not None:
+        try:
+            efforts = strava_efforts(streams)
+            outcome = 'analysed' if efforts.get('power') or efforts.get('cadence') else 'no_data'
+        except ValueError:
+            efforts, outcome = {}, 'no_data'  # No usable time stream: nothing continuous to measure.
 
     with transaction.atomic():
         # The same athlete lock as the ride page's analysis, so neither overwrites the other.

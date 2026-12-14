@@ -45,7 +45,7 @@ class Command(BaseCommand):
         counts = Counter()
         stopped = None
         failures = 0
-        oldest_skipped = None
+        oldest_failed = None
         for index, ride in enumerate(list(queue[:limit])):
             if index and interval:
                 time.sleep(interval)
@@ -55,9 +55,9 @@ class Command(BaseCommand):
                 stopped = str(exc)
                 break
             counts[outcome] += 1
-            if outcome == 'skipped':
-                oldest_skipped = ride.started_at
-            failures = failures + 1 if outcome == 'skipped' else 0
+            if outcome == 'failed':
+                oldest_failed = ride.started_at
+            failures = failures + 1 if outcome == 'failed' else 0
             if failures >= MAX_FAILURES_IN_A_ROW:
                 stopped = f'Strava failed on {failures} rides in a row.'
                 break
@@ -66,10 +66,10 @@ class Command(BaseCommand):
                 self.stdout.write(f'{done} done, back to {ride.started_at:%Y-%m-%d}.')
 
         summary = ', '.join(f'{counts[key]} {key.replace("_", " ")}' for key in
-                            ('analysed', 'no_data', 'unavailable', 'denied', 'skipped') if counts[key])
+                            ('analysed', 'no_data', 'unavailable', 'denied', 'failed', 'skipped') if counts[key])
         self.stdout.write(f'Done: {summary or "nothing to analyse"}. {unanalysed_rides(athlete).count()} left in all.')
         if stopped:
             self.stdout.write(f'Stopped early: {stopped} Run the command again later to continue.')
-        if oldest_skipped:
-            self.stdout.write(f'Skipped rides stay queued. If Strava keeps failing on them, go on past them '
-                              f'with --before {oldest_skipped:%Y-%m-%d}.')
+        if oldest_failed:
+            self.stdout.write(f'Failed rides stay queued. If Strava keeps failing on them, go on past them '
+                              f'with --before {oldest_failed:%Y-%m-%d}.')

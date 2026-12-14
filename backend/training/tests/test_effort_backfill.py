@@ -58,14 +58,14 @@ class BackfillBestEffortsTests(TestCase):
             StravaStreamError('gone', 422, unavailable=True),
             StravaStreamError('no access', 422, denied=True),
             StravaStreamError('network', 502),
-            ValueError('no time stream'),
+            {'watts': {'data': [100, 200]}},   # no time stream: nothing continuous to measure
         ]
         output = run()
         for ride in (gone, refused, failed, empty):
             ride.refresh_from_db()
         self.assertEqual((gone.best_efforts, refused.best_efforts, failed.best_efforts, empty.best_efforts),
                          (UNAVAILABLE, DENIED, None, {}))
-        self.assertIn('Done: 1 no data, 1 unavailable, 1 denied, 1 skipped. 1 left in all.', output)
+        self.assertIn('Done: 1 no data, 1 unavailable, 1 denied, 1 failed. 1 left in all.', output)
         # Even a single failure says how to move past it.
         self.assertIn(f'with --before {failed.started_at:%Y-%m-%d}', output)
 
@@ -95,6 +95,18 @@ class BackfillBestEffortsTests(TestCase):
         run(before=fifth.started_at.date())
         self.assertEqual([call.args[1] for call in streams.call_args_list], [33, 34, 35, 36])
         self.assertIsNone(Activity.objects.get(strava_id=30).best_efforts)
+
+    def test_rides_analysed_elsewhere_meanwhile_do_not_count_as_strava_failures(self, streams):
+        rides = [self.ride(day, 80 + day) for day in range(1, 7)]
+
+        def analysed_on_the_ride_page(athlete, strava_id, **kwargs):
+            Activity.objects.filter(strava_id=strava_id).update(best_efforts={'power': {}})
+            return STREAMS
+        streams.side_effect = analysed_on_the_ride_page
+        output = run()
+        self.assertEqual(streams.call_count, len(rides))
+        self.assertIn('Done: 6 skipped.', output)
+        self.assertNotIn('Strava failed', output)
 
     def test_a_refusal_is_not_saved_when_strava_was_reconnected_meanwhile(self, streams):
         ride = self.ride(1, 41)
