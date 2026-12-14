@@ -2,6 +2,7 @@ import type {CalendarEvent, CanonicalStructure, Ride, Workout, WorkoutTemplate, 
 import React, {useEffect, useState} from 'react';
 import {BookOpen, CalendarPlus, Download, Plus, Sliders, Trash2, XCircle} from 'lucide-react';
 import TrainingCalendar from '../sections/TrainingCalendar';
+import CalendarImport from '../components/workout/CalendarImport';
 import TrainingPlanBuilder from '../components/TrainingPlanBuilder';
 import EventForm from '../components/EventForm';
 import EventDetailModal from '../components/EventDetailModal';
@@ -14,7 +15,7 @@ import StructuredWorkoutEditor, {defaultStructure} from '../components/workout/S
 import {downloadTrainingPlanFitZip, downloadWorkoutsFitZip} from '../api/deviceExport';
 import {EVENTS_ENABLED} from '../features';
 import {useDialog} from '../hooks/useDialog';
-import {dateKey, weekDays} from '../utils/calendarDates';
+import {dateKey, parseDateKey, weekDays} from '../utils/calendarDates';
 import {apiFetch, API_BASE} from '../api';
 import {importSavedWorkouts, saveLibraryDraft, saveWorkoutToLibrary, type SavedWorkout, type WorkoutImportResult} from '../api/workouts';
 import {createTrainingPlan, deleteTrainingPlan, getMyTrainingPlans} from '../api/trainingPlans';
@@ -93,6 +94,7 @@ export default function CalendarPage({
  const [showCreatePlanModal, setShowCreatePlanModal] = useState(false);
  const [savingPlan, setSavingPlan] = useState(false);
  const [events, setEvents] = useState<CalendarEvent[]>([]);
+ const [showCalendarImport, setShowCalendarImport] = useState(false);
  const [showAddEventModal, setShowAddEventModal] = useState(false);
  const [viewEvent, setViewEvent] = useState<CalendarEvent | null>(null);
  const [savingEvent, setSavingEvent] = useState(false);
@@ -472,6 +474,8 @@ export default function CalendarPage({
      }}>
       <BookOpen size={16}/> Workout library
      </button>
+     <button type="button" className="outline" aria-expanded={showCalendarImport} aria-controls="calendar-import"
+      onClick={() => setShowCalendarImport(open => !open)}>Import calendar</button>
      {EVENTS_ENABLED && <button onClick={() => setShowAddEventModal(true)} style={{background:'#171e2c', border:'1px solid #252e3e', color:'#f5f7fb', padding:'10px 14px', borderRadius:'10px', fontWeight:600, cursor:'pointer', display:'flex', alignItems:'center', gap:'6px'}}>
       <CalendarPlus size={16}/> Add Event
      </button>}
@@ -486,6 +490,12 @@ export default function CalendarPage({
      {deviceSyncStatus}
     </div>
    )}
+
+   {showCalendarImport && <CalendarImport onImported={firstDate => {
+    setCalendarDate(parseDateKey(firstDate));
+    loadWorkouts();
+    loadDashboard();
+   }}/>}
 
    <TrainingCalendar date={calendarDate} onDateChange={setCalendarDate} workouts={workouts} events={events}
     onAdd={date => {setNewWorkout(prev => ({...prev, scheduled_date: date})); setShowAddModal(true);}}

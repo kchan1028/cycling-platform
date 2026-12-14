@@ -26,6 +26,10 @@ Migration `0062_saved_workout` adds `training_savedworkout`. Each row belongs to
 
 Only the athlete can list or save their workouts. A file import creates one row in the uploader’s library per readable file and stores the parsed steps. When the steps provide a duration or FTP intensity, the import uses that summary. Otherwise it uses the library defaults for the missing fields. The account export includes the library, and deleting the athlete deletes their saved workouts.
 
+## Calendar imports
+
+A calendar CSV adds planned workouts to `training_workout` under the uploader’s athlete account. The import keeps each workout’s scheduled date, name, type, duration, and notes. It uses 0.65 when the CSV supplies no target intensity. An identical workout on the uploader’s calendar is skipped. The CSV itself is discarded after the request.
+
 ## Recorded ride intervals
 
 Migration `0063_recorded_interval` adds `training_recordedinterval`. Each row belongs to one activity and stores a name of up to 100 characters, whole-second elapsed start and end, the recording source, and average power, heart rate, and cadence with usable recorded seconds for each. The end must be later than the start. FIT entries keep the file’s SHA-256 digest so a boundary edit uses the same recording. Raw samples are read from Strava or the original FIT file when calculating a summary.

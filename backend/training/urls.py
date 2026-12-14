@@ -23,6 +23,7 @@ from training.views.garmin import garmin_callback, garmin_connect, garmin_discon
 from training.views.wahoo import send_workout_to_wahoo, wahoo_callback, wahoo_connect, wahoo_disconnect, wahoo_status, wahoo_sync
 from training.views.device_export import export_training_plan_fit, export_workouts_fit, workout_device, workout_history
 from training.views.block_review import training_block_review
+from training.views.calendar_import import import_calendar
 from training.views.public_tools import public_fit_workout
 from training.views.challenges import challenges, leaderboard, registration
 from training.views.season_analysis import training_analysis
@@ -80,6 +81,7 @@ from training.views.events import (
 r=DefaultRouter(); r.register('athletes',AthleteViewSet); r.register('activities',ActivityViewSet); r.register('workouts',WorkoutViewSet)
 r.register('workout-templates',WorkoutTemplateViewSet); r.register('workout-template-groups',WorkoutTemplateGroupViewSet)
 urlpatterns=[
+    path('calendar/import/', import_calendar, name='calendar-import'),
     path('saved-workouts/import/', import_saved_workouts, name='saved-workout-import'),
     path('workout-library/', SavedWorkoutList.as_view(), name='workout-library'),
     path('activities/<int:activity_id>/recorded-intervals/', recorded_intervals.collection),

@@ -43,3 +43,15 @@ export function importSavedWorkouts(files: FileList): Promise<WorkoutImportResul
  for (const file of Array.from(files)) body.append('files', file);
  return apiFetch(API_BASE + '/saved-workouts/import/', {method: 'POST', body}).then(response => response.json());
 }
+
+export type CalendarImportResult = {
+ imported_count: number;
+ first_date: string | null;
+ skipped: {row: number; reason: string}[];
+};
+
+export function importCalendar(file: File): Promise<CalendarImportResult> {
+ const body = new FormData();
+ body.append('file', file);
+ return apiFetch(API_BASE + '/calendar/import/', {method: 'POST', body}).then(response => response.json());
+}

@@ -97,3 +97,14 @@
   grid-column: 1 / -1;
  }
 }
+
+#calendar-import h2 {
+ margin: 0;
+}
+
+.calendar-import-skipped {
+ max-height: 12rem;
+ overflow: auto;
+ margin: 0;
+ overflow-wrap: anywhere;
+}
