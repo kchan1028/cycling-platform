@@ -55,7 +55,7 @@ def coached_ride_timeline(request, athlete_id, activity_id):
         return error
     if not ride.strava_id:
         return Response({'detail': 'Only rides imported from Strava have a timeline a coach can open.'}, status=400)
-    response = timeline_response(ride)
+    response = timeline_response(ride, workout_start=request.data.get('workout_start_seconds', 0))
     if not _still_allowed(ride.coach, ride):
         return Response({'detail': 'You no longer have access to this athlete’s rides.'}, status=403)
     # The GPS track shows where the athlete lives and rides, and athletes can be minors, so a

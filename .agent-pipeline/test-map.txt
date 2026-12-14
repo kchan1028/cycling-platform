@@ -149,6 +149,7 @@ frontend/src/components/TeamReport.tsx=tests/team-report.spec.ts
 frontend/src/components/WeeklyIntensity.tsx=tests/weekly-intensity.spec.ts
 frontend/src/components/WeeklyRideSummary.tsx=tests/calendar-rides.spec.ts
 frontend/src/components/WeeklyRideSummary.tsx=tests/distance-units.spec.ts
+frontend/src/components/WorkoutAlignment.tsx=tests/calendar-rides.spec.ts
 frontend/src/components/cyclingBestEfforts.css=tests/performance-trends.spec.ts
 frontend/src/components/layout/AppShell.tsx=tests/app-shell-alignment.spec.ts
 frontend/src/components/layout/AppShell.tsx=tests/in-app-guides.spec.ts

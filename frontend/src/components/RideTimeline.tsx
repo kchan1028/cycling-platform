@@ -1,5 +1,5 @@
 import React, {useEffect, useMemo, useRef, useState} from 'react';
-import type {RideTimelineData, TimelineBucket, TimelineMetric} from '../api/rideAnalysis';
+import type {IntervalSensor, RideTimelineData, TargetBand, TimelineBucket, TimelineMetric} from '../api/rideAnalysis';
 import {useDistanceUnit} from '../utils/distance';
 import {elapsedTime} from '../utils/rideFormat';
 
@@ -16,9 +16,11 @@ const METRICS: {key: TimelineMetric; label: string; color: string}[] = [
 ];
 
 export type TimelineRange = {start: number; end: number};
+type PlannedBand = TargetBand & TimelineRange;
+const EMPTY_BANDS: PlannedBand[] = [];
 
 function drawTrace(canvas: HTMLCanvasElement, series: (TimelineBucket | null)[], bucketSeconds: number,
- range: TimelineRange, color: string, minimum: number, maximum: number) {
+ range: TimelineRange, color: string, minimum: number, maximum: number, bands: PlannedBand[]) {
  const width = canvas.clientWidth;
  const height = canvas.clientHeight;
  const ratio = Math.min(2, window.devicePixelRatio || 1);
@@ -41,6 +43,28 @@ function drawTrace(canvas: HTMLCanvasElement, series: (TimelineBucket | null)[],
  context.moveTo(0, height / 2);
  context.lineTo(width, height / 2);
  context.stroke();
+
+ context.save();
+ context.fillStyle = '#b9d8ff26';
+ context.strokeStyle = '#b9d8ff';
+ context.setLineDash([4, 3]);
+ for (const band of bands) {
+  if (band.start >= range.end || band.end <= range.start) continue;
+  const left = x(band.start);
+  const right = x(band.end);
+  const top = y(band.high ?? maximum);
+  const bottom = y(band.low);
+  context.beginPath();
+  if (band.ramp || band.low === band.high) {
+   context.moveTo(left, bottom);
+   context.lineTo(right, top);
+  } else {
+   context.rect(left, top, right - left, bottom - top);
+   context.fill();
+  }
+  context.stroke();
+ }
+ context.restore();
 
  const startIndex = Math.max(0, Math.floor(range.start / bucketSeconds) - 1);
  const endIndex = Math.min(series.length, Math.ceil(range.end / bucketSeconds) + 1);
@@ -78,7 +102,7 @@ function drawTrace(canvas: HTMLCanvasElement, series: (TimelineBucket | null)[],
  context.stroke();
 }
 
-function TimelineTrack({metric, series, bucketSeconds, range, cursor, onMove, format}: {
+function TimelineTrack({metric, series, bucketSeconds, range, cursor, onMove, format, bands}: {
  metric: typeof METRICS[number];
  series: (TimelineBucket | null)[];
  bucketSeconds: number;
@@ -86,25 +110,26 @@ function TimelineTrack({metric, series, bucketSeconds, range, cursor, onMove, fo
  cursor: number;
  onMove: (second: number) => void;
  format: (value: number) => string;
+ bands: PlannedBand[];
 }) {
  const canvas = useRef<HTMLCanvasElement>(null);
  const {minimum, maximum} = useMemo(() => {
   const values = series.filter((point): point is TimelineBucket => point !== null);
-  const low = Math.min(...values.map(point => point.low));
-  const high = Math.max(...values.map(point => point.high));
+  const low = Math.min(...values.map(point => point.low), ...bands.map(band => band.low));
+  const high = Math.max(...values.map(point => point.high), ...bands.map(band => band.high ?? band.low));
   const minimum = metric.key === 'power' || metric.key === 'speed' || metric.key === 'cadence' ? 0 : Math.floor(low);
   return {minimum, maximum: Math.max(minimum + 1, Math.ceil(high))};
- }, [metric.key, series]);
+ }, [metric.key, series, bands]);
 
  useEffect(() => {
   const target = canvas.current;
   if (!target) return;
-  const draw = () => drawTrace(target, series, bucketSeconds, range, metric.color, minimum, maximum);
+  const draw = () => drawTrace(target, series, bucketSeconds, range, metric.color, minimum, maximum, bands);
   const observer = new ResizeObserver(draw);
   observer.observe(target);
   draw();
   return () => observer.disconnect();
- }, [series, bucketSeconds, range, metric.color, minimum, maximum]);
+ }, [series, bucketSeconds, range, metric.color, minimum, maximum, bands]);
 
  const index = Math.min(series.length - 1, Math.floor(cursor / bucketSeconds));
  const point = series[index];
@@ -136,6 +161,16 @@ export default function RideTimeline({data, range, setRange}: {
  const [cursor, setCursor] = useState(0);
  const [hidden, setHidden] = useState<TimelineMetric[]>([]);
  const unit = useDistanceUnit();
+ const targetBands = useMemo(() => {
+  const tracks: Partial<Record<TimelineMetric, PlannedBand[]>> = {};
+  for (const {step, start_seconds, target_bands} of data.intervals) {
+   if (step.duration.type !== 'time' || !target_bands) continue;
+   for (const [metric, band] of Object.entries(target_bands) as [IntervalSensor, TargetBand][]) {
+    (tracks[metric] ??= []).push({...band, start: start_seconds, end: start_seconds + step.duration.seconds});
+   }
+  }
+  return tracks;
+ }, [data.intervals]);
  const available = METRICS.filter(metric => data.series[metric.key]?.some(Boolean));
  const visible = available.filter(metric => !hidden.includes(metric.key));
  const current = Math.max(range.start, Math.min(range.end, cursor));
@@ -169,8 +204,10 @@ export default function RideTimeline({data, range, setRange}: {
     <button type="button" className="outline" disabled={fullRange} onClick={() => setRange({start: 0, end: data.elapsed_seconds})}>Full ride</button>
    </div>
   </div>
+  {visible.some(metric => targetBands[metric.key]?.length) &&
+   <p className="ride-chart-plan-key"><span aria-hidden="true"/> Planned targets</p>}
   {visible.map(metric => <TimelineTrack key={metric.key} metric={metric} series={data.series[metric.key]!}
-   bucketSeconds={data.bucket_seconds} range={range} cursor={current} onMove={setCursor}
+   bucketSeconds={data.bucket_seconds} range={range} cursor={current} onMove={setCursor} bands={targetBands[metric.key] ?? EMPTY_BANDS}
    format={value => metricValue(metric.key, value)}/>)}
   {visible.length ? <div className="ride-chart-axis" aria-hidden="true">
    {Array.from({length: tickCount}, (_, index) => (

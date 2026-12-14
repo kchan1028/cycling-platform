@@ -12,7 +12,7 @@ from training.models import Activity, Athlete, Workout
 from training.tests.test_fit_import import START
 
 
-def recording(*records, start=START, timer_stops=(), timer_starts=()):
+def recording(*records, start=START, timer_stops=(), timer_starts=(), lap_starts=()):
     encoder = Encoder()
     messages = Profile['mesg_num']
     encoder.on_mesg(messages['FILE_ID'], {'type': 'activity', 'manufacturer': 'development',
@@ -22,6 +22,11 @@ def recording(*records, start=START, timer_stops=(), timer_starts=()):
     for second, event_type in sorted([(s, 'stop_all') for s in timer_stops] + [(s, 'start') for s in timer_starts]):
         encoder.on_mesg(messages['EVENT'], {'timestamp': start + timedelta(seconds=second),
                                            'event': 'timer', 'event_type': event_type})
+    for second in lap_starts:
+        encoder.on_mesg(messages['LAP'], {
+            'timestamp': start + timedelta(seconds=second + 10),
+            'start_time': start + timedelta(seconds=second),
+        })
     encoder.on_mesg(messages['SESSION'], {
         'timestamp': start + timedelta(seconds=100), 'start_time': start, 'sport': 'cycling',
         'total_timer_time': 75, 'total_elapsed_time': 100,
