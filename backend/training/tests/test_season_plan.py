@@ -11,7 +11,9 @@ from training.services.coaching.persist import week_start_for
 from training.services.coaching.season_plan import season_plan
 from training.tests.test_weekly_plan import steady
 
-TODAY = week_start_for(timezone.localdate()) + timedelta(days=2)   # a Wednesday this week
+# The views take "today" in the rider's time zone, UTC for these riders (none is set), not the
+# server's TIME_ZONE: the two can be in different weeks late on a Sunday in America.
+TODAY = week_start_for(timezone.now().date()) + timedelta(days=2)   # a Wednesday this week
 FIRST = week_start_for(TODAY)
 
 
