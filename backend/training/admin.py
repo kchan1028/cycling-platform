@@ -11,6 +11,9 @@ class AthleteAdmin(admin.ModelAdmin):
     list_display = ('name', 'login', 'role', 'home_location')
     list_filter = ('role',)
     search_fields = ('name', 'user__email', 'user__username', 'home_location')
+    # Only the athlete gives or withdraws these, so staff see them but can't set them, and
+    # saving a form opened earlier can't restore a choice the athlete has since withdrawn.
+    readonly_fields = ('health_data_consent_at', 'health_data_consent_version', 'coach_route_sharing_at')
 
     @admin.display(description='Login', ordering='user__email')
     def login(self, athlete):

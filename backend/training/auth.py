@@ -47,6 +47,7 @@ def privacy_status(user):
     return {
         'email_verified': bool(athlete and athlete.email_verified_at),
         'health_consent': bool(athlete and athlete.has_health_consent),
+        'coach_route_sharing': bool(athlete and athlete.coach_route_sharing_at),
         'is_minor': bool(athlete and athlete.is_minor),
     }
 

@@ -17,7 +17,7 @@ export default function Profile({onSaved, onActivities}: {onSaved: (athlete: Ath
  const [weightUnit, setWeightUnit] = useState<WeightUnit>('kg');
  const [weightKg, setWeightKg] = useState<number | null>(null);
  const [weightInput, setWeightInput] = useState('');
- const [account, setAccount] = useState<{email: string; username: string; email_verified?: boolean; health_consent?: boolean} | null>(null);
+ const [account, setAccount] = useState<{email: string; username: string; email_verified?: boolean; health_consent?: boolean; coach_route_sharing?: boolean} | null>(null);
  const [accountMessage, setAccountMessage] = useState('');
  const [accountError, setAccountError] = useState('');
  const [connection, setConnection] = useState<{connected: boolean; strava_athlete_id: number | null} | null>(null);

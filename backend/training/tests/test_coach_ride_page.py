@@ -87,6 +87,34 @@ class CoachRidePageTests(TestCase):
         self.assertNotIn('route', response.json())
         self.assertEqual(response.json()['series']['power'][0]['average'], 200)
 
+    @patch('training.services.interval_analysis.get_activity_streams')
+    def test_the_coach_gets_the_route_once_the_athlete_shares_it(self, streams):
+        streams.return_value = {'time': {'data': [0, 1, 2]}, 'watts': {'data': [200, 210, 220]},
+                                'latlng': {'data': [[37.87, -122.27], [37.871, -122.271], [37.872, -122.272]]}}
+        Athlete.objects.filter(pk=self.ath.pk).update(coach_route_sharing_at=timezone.now())
+        response = self.client.post(self.url(timeline=True))
+        self.assertEqual(response.status_code, 200, response.content)
+        self.assertTrue(response.json()['route'])
+
+    @patch('training.services.interval_analysis.get_activity_streams')
+    def test_sharing_turned_off_during_the_fetch_keeps_the_route_back(self, streams):
+        Athlete.objects.filter(pk=self.ath.pk).update(coach_route_sharing_at=timezone.now())
+        def stop_sharing(*args, **kwargs):
+            Athlete.objects.filter(pk=self.ath.pk).update(coach_route_sharing_at=None)
+            return {'time': {'data': [0, 1, 2]}, 'latlng': {'data': [[37.87, -122.27], [37.871, -122.271], [37.872, -122.272]]}}
+        streams.side_effect = stop_sharing
+        self.assertNotIn('route', self.client.post(self.url(timeline=True)).json())
+
+    @patch('training.services.interval_analysis.get_activity_streams')
+    def test_a_coach_removed_during_the_fetch_gets_no_route(self, streams):
+        Athlete.objects.filter(pk=self.ath.pk).update(coach_route_sharing_at=timezone.now())
+        def remove_coach(*args, **kwargs):
+            CoachAthlete.objects.filter(coach=self.coach, athlete=self.ath).update(status='removed')
+            return {'time': {'data': [0, 1, 2]}, 'latlng': {'data': [[37.87, -122.27], [37.871, -122.271], [37.872, -122.272]]}}
+        streams.side_effect = remove_coach
+        response = self.client.post(self.url(timeline=True))
+        self.assertNotIn('route', response.json())
+
     def test_a_ride_without_strava_has_no_coach_timeline(self):
         fit_ride = self.make_ride(self.ath, strava_id=None, source='fit')
         self.assertEqual(self.client.post(self.url(ride=fit_ride, timeline=True)).status_code, 400)

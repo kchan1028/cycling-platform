@@ -3,7 +3,7 @@
   "project": "SurgeIQ Lab (cycling-ai-platform)",
   "approved_at": "2026-10-12",
   "approved_by": "user",
-  "application_profile_summary": "Pre-launch B2C cycling training app (Django/DRF + React, Postgres on Supabase). Stores account data, year of birth, profile (FTP, weight), workouts and Strava-imported activity summaries incl. heart rate and power; no GPS. Coaches see accepted athletes. Users in US/CA/EU/UK, ages 13+. AdSense planned on public pages. No AI processing. No revenue, no data sales.",
+  "application_profile_summary": "Pre-launch B2C cycling training app (Django/DRF + React, Postgres on Supabase). Stores account data, year of birth, profile (FTP, weight), workouts and Strava-imported activity summaries incl. heart rate and power. GPS route tracks are fetched from Strava to show the athlete their own ride map and are not stored; an athlete can opt in (off by default) to show route maps to their accepted coaches. Coaches see accepted athletes. Users in US/CA/EU/UK, ages 13+. AdSense planned on public pages. No AI processing. No revenue, no data sales.",
   "items": [
     {
       "id": "us-ftc-act-s5",
@@ -75,7 +75,7 @@
       "effective_date": "2026-07-01",
       "compliance_deadline": null,
       "applicability": "Requires legal review",
-      "applicability_basis": "No threshold for processing sensitive data; whether heart-rate training data is consumer health data is unresolved. No GPS stored.",
+      "applicability_basis": "No threshold for processing sensitive data; whether heart-rate training data is consumer health data is unresolved. No GPS stored; route tracks are fetched live from Strava, and shown to coaches only on the athlete's opt-in.",
       "summary": "Opt-in consent for sensitive data, notices, rights, assessments; minors duties.",
       "confidence": "Medium",
       "checked_at": "2026-10-12"

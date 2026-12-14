@@ -70,6 +70,9 @@ class Athlete(models.Model):
     # (GDPR Art. 9, WA MHMDA); null means not given or withdrawn.
     health_data_consent_at=models.DateTimeField(null=True,blank=True)
     health_data_consent_version=models.CharField(max_length=16,blank=True,default='')
+    # The athlete's opt-in to show their rides' GPS route maps to their coaches; null means off.
+    # Off by default: a track shows where the athlete lives, and athletes can be minors.
+    coach_route_sharing_at=models.DateTimeField(null=True,blank=True)
     email_verified_at=models.DateTimeField(null=True,blank=True)
     # An FTP from a ridden test that the athlete sent to their coach to approve:
     # {'watts', 'twenty_minute', 'date', 'ride', 'sent_at'}. Approving sets plan_ftp.
