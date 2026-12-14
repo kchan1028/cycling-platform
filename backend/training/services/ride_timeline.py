@@ -131,7 +131,7 @@ def build_timeline(ride, workout, data=None, workout_start=0):
         intervals = comparison.results(require_samples=False)
         coverage = comparison.coverage(sorted(complete_samples, key=lambda sample: sample[0]), pauses)
         ftp, _ = ride_ftp(ride.athlete, ride.started_at)
-        hr_zones = heart_rate_zones(ride.athlete)
+        hr_zones = heart_rate_zones(ride.athlete, ride.started_at)
         for interval, recorded in zip(intervals, coverage):
             interval['recorded_seconds'] = recorded
             interval['target_bands'] = _target_bands(interval['step'], ftp, hr_zones, series)

@@ -90,7 +90,7 @@ class Athlete(models.Model):
         """Records each confirmed FTP or weight change with the moment it took effect
         (AthleteSetting), so historical zones and W/kg use the value in force when a ride started."""
         fields = kwargs.get('update_fields')
-        watched = (*AthleteSetting.FIELDS, 'performance_data_confirmed')
+        watched = (*AthleteSetting.FIELDS, 'performance_data_confirmed', 'training_zones')
         creating = self._state.adding
         if not creating and fields is not None and not set(watched) & set(fields):
             return super().save(*args, **kwargs)
@@ -103,6 +103,7 @@ class Athlete(models.Model):
             # The values as saved: a partial save (update_fields) leaves other fields as another
             # request may have set them, so history follows the row, not this instance.
             after = Athlete.objects.filter(pk=self.pk).values(*watched).first()
+            self._record_heart_rate_zones(before, after)
             dated = not creating and self.settings_history.filter(effective_at__isnull=False).exists()
             if not dated and not (after['performance_data_confirmed'] and before.get('performance_data_confirmed')):
                 # Until the rider has confirmed a value and then changed it, the values are
@@ -117,6 +118,38 @@ class Athlete(models.Model):
             for field in AthleteSetting.FIELDS:
                 if field in before and before[field] != after[field]:
                     AthleteSetting.objects.create(athlete=self, field=field, value=after[field], effective_at=now)
+
+    def _record_heart_rate_zones(self, before, after):
+        """Keeps the heart-rate zones with the moment they changed (HeartRateZoneSetting). The first
+        zones the rider gets stand for every earlier ride, as a first FTP does; later changes, including
+        clearing them on disconnect, take effect from now."""
+        def hr_zones(training_zones):
+            return training_zones.get('hr_zones') if isinstance(training_zones, dict) else None
+        old, new = hr_zones(before.get('training_zones')), hr_zones(after['training_zones'])
+        history = self.heart_rate_zone_history
+        undated = history.filter(effective_at__isnull=True).first()
+        # An empty or unusable list (Strava can send []) counts as no zones yet, so the first usable
+        # zones still stand for every earlier ride.
+        from training.services.ride_zones import parse_heart_rate_zones
+        baseline_unset = undated is None or not parse_heart_rate_zones(undated.zones)
+        if not history.filter(effective_at__isnull=False).exists() and baseline_unset:
+            HeartRateZoneSetting.objects.update_or_create(athlete=self, effective_at=None, defaults={'zones': new})
+        elif old != new:
+            from django.utils import timezone
+            HeartRateZoneSetting.objects.create(athlete=self, zones=new, effective_at=timezone.now())
+
+    def heart_rate_zones_lookup(self):
+        """moment -> the saved heart-rate zones (as Strava sends them) in force then, or None. Reads the
+        history once; an account without history falls back to its current zones."""
+        rows = list(self.heart_rate_zone_history.values_list('zones', 'effective_at', 'id'))
+        dated = sorted((row for row in rows if row[1] is not None), key=lambda row: (row[1], row[2]), reverse=True)
+        undated = next((zones for zones, effective_at, _ in rows if effective_at is None), None)
+        current = self.training_zones.get('hr_zones') if isinstance(self.training_zones, dict) else None
+        fallback = undated if rows else current
+
+        def lookup(moment):
+            return next((zones for zones, effective_at, _ in dated if effective_at <= moment), fallback)
+        return lookup
 
     def setting_on(self, field, moment):
         """(value, effective_at) of FTP or weight in force at a moment (a ride's start). effective_at
@@ -161,6 +194,24 @@ class AthleteSetting(models.Model):
             # One undated starting value per field.
             models.UniqueConstraint(fields=['athlete', 'field'],
                                     condition=models.Q(effective_at__isnull=True), name='one_undated_setting'),
+        ]
+
+
+class HeartRateZoneSetting(models.Model):
+    """The rider's heart-rate zones (Strava's hr_zones list, or null for none) and the moment they took
+    effect. effective_at is null for the zones in use before dated records began: when they were set
+    isn't known, so they cover every earlier ride."""
+    athlete = models.ForeignKey(Athlete, on_delete=models.CASCADE, related_name='heart_rate_zone_history')
+    zones = models.JSONField(null=True, blank=True)
+    effective_at = models.DateTimeField(null=True, blank=True)
+    recorded_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ['athlete', 'effective_at', 'id']
+        indexes = [models.Index(fields=['athlete', 'effective_at'])]
+        constraints = [
+            models.UniqueConstraint(fields=['athlete'], condition=models.Q(effective_at__isnull=True),
+                                    name='one_undated_heart_rate_zones'),
         ]
 
 

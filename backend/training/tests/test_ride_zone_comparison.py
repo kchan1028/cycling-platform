@@ -221,7 +221,8 @@ class HeartRateZoneTests(TestCase):
 
     def test_no_saved_zones_no_comparison(self):
         from training.services.ride_zones import past_heart_rate_shares
-        self.athlete.training_zones = {}
+        from training.models import HeartRateZoneSetting
+        HeartRateZoneSetting.objects.filter(athlete=self.athlete).update(zones=None)   # none in force that day
         self.assertIsNone(past_heart_rate_shares(self.ride, None))
 
     @patch('training.services.interval_analysis.get_activity_streams')

@@ -207,7 +207,7 @@ def import_activity(athlete, data, filename, force=False):
                                   for timestamp, stopped in timer_events])
         from training.services.ride_zones import heart_rate_zones, ride_ftp
         efforts = calculate_efforts(samples, pauses, zone_ftp=ride_ftp(athlete, started_at)[0],
-                                    hr_zones=heart_rate_zones(athlete))
+                                    hr_zones=heart_rate_zones(athlete, started_at))
 
     # The athlete row lock serializes concurrent uploads, so the same file sent
     # twice at once can't pass the duplicate check in both requests.
@@ -216,6 +216,11 @@ def import_activity(athlete, data, filename, force=False):
         # Consent may have been withdrawn while the file was being decoded.
         if not locked.has_health_consent:
             raise ConsentRequired('Turn on consent for training and heart-rate data in Profile before importing rides.')
+        # The heart-rate zones may have changed (or gone with a Strava disconnect) meanwhile too.
+        if isinstance(efforts, dict) and 'heart_rate_zones' in efforts:
+            from training.services.ride_zones import heart_rate_record_current
+            if not heart_rate_record_current(locked, started_at, efforts['heart_rate_zones']):
+                efforts = {key: value for key, value in efforts.items() if key != 'heart_rate_zones'}
         same_file = athlete.activities.filter(source_file_sha256=digest).first()
         if same_file:
             changes = {}

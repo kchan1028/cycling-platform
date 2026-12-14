@@ -60,7 +60,7 @@ function estimatedHeartRateZones(summary: RideZoneSummary, max: number): RideZon
 function PastNote({summary, kind}: {summary: RideZoneSummary; kind: 'power' | 'heart-rate'}) {
  const past = summary.past!;
  if (!summary.zones.some(zone => zone.seconds > 0)) return null;   // nothing zoned on this ride
- const basis = kind === 'power' ? 'each zoned with the FTP of its day' : 'zoned with your current heart-rate zones';
+ const basis = kind === 'power' ? 'each zoned with the FTP of its day' : 'each zoned with the heart-rate zones in force on its day';
  if (!past.rides) {
   return <p className="ride-zones-note">No rides in the {past.days} days before this one have saved {kind} zones to compare. A ride’s zones are saved when it is analysed or opened.</p>;
  }

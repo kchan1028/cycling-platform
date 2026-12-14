@@ -83,7 +83,7 @@ def _fetch_efforts(ride):
     try:
         from training.services.ride_zones import heart_rate_zones, ride_ftp
         efforts = strava_efforts(streams, zone_ftp=ride_ftp(ride.athlete, ride.started_at)[0],
-                                 hr_zones=heart_rate_zones(ride.athlete))
+                                 hr_zones=heart_rate_zones(ride.athlete, ride.started_at))
     except ValueError:
         # No usable time stream: nothing continuous to measure, and nothing to refresh later.
         return consent_at, grant, {ZONES_REFRESHED: True}, 'no_data'

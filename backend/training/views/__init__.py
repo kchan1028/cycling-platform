@@ -239,7 +239,7 @@ class ActivityViewSet(ReadOnlyModelViewSet):
         try:
             streams = get_activity_streams(ride.athlete, ride.strava_id, keys='time,watts,cadence,distance,moving,heartrate')
             efforts = strava_efforts(streams, zone_ftp=ride_ftp(ride.athlete, ride.started_at)[0],
-                                     hr_zones=heart_rate_zones(ride.athlete))
+                                     hr_zones=heart_rate_zones(ride.athlete, ride.started_at))
             # Its zone records are current, so the backfill's zone refresh never fetches it again.
             efforts[ZONES_REFRESHED] = True
         except StravaStreamError as exc:
