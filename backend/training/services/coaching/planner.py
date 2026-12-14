@@ -194,8 +194,10 @@ def _long_weekday(state, prefs):
     if usual is None or day_cap(prefs, usual) is None:
         return usual
     rest = set(prefs.get('rest_days') or [])
+    # Only days the long ride can go on: the rider's chosen riding days when they gave some.
+    eligible = [d for d in (prefs.get('ride_days') or range(7)) if d not in rest]
     room = lambda d: day_cap(prefs, d) or float('inf')
-    best = max((d for d in range(7) if d not in rest), key=lambda d: (room(d), d == usual, d), default=usual)
+    best = max(eligible, key=lambda d: (room(d), d == usual, d), default=usual)
     return best if room(best) > room(usual) else usual
 
 

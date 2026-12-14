@@ -58,3 +58,9 @@ class DaySettingsTests(TestCase):
                     {'day_kinds': ['tough'] + EITHER[1:]}, {'day_kinds': 'hard'}):
             with self.assertRaises(ValueError):
                 clean_preferences(bad)
+
+    def test_the_long_ride_stays_on_a_chosen_riding_day(self):
+        # Long on Saturday usually; Tuesday, Thursday and Saturday chosen; Wednesday has more hours but isn't one.
+        limits = [None, 1, 4, 3, None, 1, None]
+        week = plan(ride_days=[1, 3, 5], day_hours=limits)
+        self.assertEqual(max(rides(week), key=lambda s: s.duration_minutes).day.weekday(), 3)
