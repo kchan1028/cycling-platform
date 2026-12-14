@@ -14,7 +14,8 @@ from .strava import get_activity_streams
 MAX_INTERVALS = 500
 MAX_INTERVAL_SAMPLES = 200_000
 MIN_TARGET_COVERAGE = .5
-RAMP_POWER_TOLERANCE = .05
+POWER_TARGET_TOLERANCE = .05
+SENSOR_TARGET_TOLERANCE = 3
 METRICS = ('power', 'heart_rate', 'cadence')
 STRAVA_METRICS = {'power': 'watts', 'heart_rate': 'heartrate', 'cadence': 'cadence'}
 
@@ -205,6 +206,12 @@ def _sensor_value(metric, value):
     return value
 
 
+def _fixed_target(low, high, tolerance):
+    if low == high:
+        return {'low': max(0, low - tolerance), 'high': high + tolerance}
+    return {'low': low, 'high': high}
+
+
 def _step_targets(step, ftp, hr_zones):
     target = step['target']
     kind = target['type']
@@ -213,7 +220,9 @@ def _step_targets(step, ftp, hr_zones):
         bands['power'] = None
         if kind == 'power_watts' or ftp:
             scale = ftp / 100 if kind == 'power_ftp' else 1
-            bands['power'] = {'low': target['low'] * scale, 'high': target['high'] * scale, 'ramp': step['ramp']}
+            low, high = target['low'] * scale, target['high'] * scale
+            band = {'low': low, 'high': high} if step['ramp'] else _fixed_target(low, high, low * POWER_TARGET_TOLERANCE)
+            bands['power'] = {**band, 'ramp': step['ramp']}
     elif kind in ('power_zone', 'hr_zone'):
         metric = 'power' if kind == 'power_zone' else 'heart_rate'
         zones = power_zone_limits(ftp) if kind == 'power_zone' and ftp else hr_zones if kind == 'hr_zone' else []
@@ -228,12 +237,13 @@ def _step_targets(step, ftp, hr_zones):
                 high = min(high, zones[index + 1]['min'])
             bands[metric] = {'low': zone['min'], 'high': high, 'exclusive_high': True}
     elif kind == 'hr_bpm':
-        bands['heart_rate'] = {'low': target['low'], 'high': target['high']}
+        bands['heart_rate'] = _fixed_target(target['low'], target['high'], SENSOR_TARGET_TOLERANCE)
     elif kind == 'hr_max_pct':
         # A ride's peak HR is not the rider's maximum HR setting.
         bands['heart_rate'] = None
     if step['cadence']:
-        bands['cadence'] = step['cadence']
+        cadence = step['cadence']
+        bands['cadence'] = _fixed_target(cadence['low'], cadence['high'], SENSOR_TARGET_TOLERANCE)
     return bands
 
 
@@ -242,15 +252,15 @@ def _add_target_time(totals, band, value, start, end, duration):
     seconds = end - start
     if band.get('ramp'):
         if low == high:
-            low *= 1 - RAMP_POWER_TOLERANCE
-            high *= 1 + RAMP_POWER_TOLERANCE
+            low *= 1 - POWER_TARGET_TOLERANCE
+            high *= 1 + POWER_TARGET_TOLERANCE
         else:
             # The sample is held until the next reading. Split that time at
             # the crossings of the two moving bounds instead of grading the
             # whole span against the target at its first timestamp.
             slope = (high - low) / duration
-            leaves_above = (value / (1 + RAMP_POWER_TOLERANCE) - low) / slope
-            enters_below = (value / (1 - RAMP_POWER_TOLERANCE) - low) / slope
+            leaves_above = (value / (1 + POWER_TARGET_TOLERANCE) - low) / slope
+            enters_below = (value / (1 - POWER_TARGET_TOLERANCE) - low) / slope
             above = max(0, min(end, leaves_above) - start)
             below = max(0, end - max(start, enters_below))
             totals[0] += below

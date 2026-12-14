@@ -60,6 +60,11 @@ export function RideIntervalResults({intervals, resultsSource, onFocus, elapsed}
  const hasCoverage = intervals.some(interval => interval.recorded_seconds);
  const hasTargetTimes = intervals.some(interval => Object.keys(interval.target_time ?? {}).length);
  const hasRamp = hasTargetTimes && intervals.some(interval => interval.step.ramp);
+ const hasSingleTarget = hasTargetTimes && intervals.some(({step, target_time}) =>
+  !!(target_time?.cadence && step.cadence && step.cadence.low === step.cadence.high) ||
+  (!step.ramp && 'low' in step.target && step.target.low === step.target.high &&
+   (!!target_time?.power || !!target_time?.heart_rate))
+ );
  return (
     <div className="ride-interval-results" role="region" aria-label="Interval comparison">
      <table className="ride-interval-table" role="table">
@@ -68,6 +73,7 @@ export function RideIntervalResults({intervals, resultsSource, onFocus, elapsed}
        {hasCoverage && ' Pauses and gaps reduce sensor coverage.'}
        {hasTargetTimes && ' Low coverage means less than half of the step had usable readings.'}
        {hasRamp && ' A ramp counts power within 5% of its target at each point.'}
+       {hasSingleTarget && ' Single-value targets allow 5% for power, 3 bpm for heart rate, and 3 rpm for cadence.'}
       </caption>
       <thead role="rowgroup">
        <tr role="row">

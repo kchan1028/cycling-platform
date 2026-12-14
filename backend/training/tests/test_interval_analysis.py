@@ -168,6 +168,25 @@ class IntervalAnalysisTests(TestCase):
             'status': 'low_coverage', 'below_seconds': 0, 'within_seconds': 5, 'above_seconds': 4,
         })
 
+    def test_fixed_single_value_targets_allow_small_variations(self):
+        power = step('work', 3, type='power_watts', low=120, high=120)
+        power['cadence'] = {'low': 90, 'high': 90}
+        heart_rate = step('work', 3, type='hr_bpm', low=140, high=140)
+        self.first.structure = {'version': 1, 'steps': [power, heart_rate]}
+        self.first.save(update_fields=['structure'])
+        self.assertEqual(self.match(self.first.pk).status_code, 200)
+        data = recording(
+            (0, {'power': 115, 'cadence': 87}), (1, {'power': 113, 'cadence': 86}),
+            (2, {'power': 127, 'cadence': 94}), (3, {'heart_rate': 137}),
+            (4, {'heart_rate': 136}), (5, {'heart_rate': 144}), (6, {}),
+        )
+        response = self.analyze(data)
+        self.assertEqual(response.status_code, 200, response.content)
+        first, second = response.json()['intervals']
+        expected = {'status': 'recorded', 'below_seconds': 1, 'within_seconds': 1, 'above_seconds': 1}
+        self.assertEqual(first['target_time'], {'power': expected, 'cadence': expected})
+        self.assertEqual(second['target_time'], {'heart_rate': expected})
+
     def test_fit_ramp_splits_time_against_the_moving_band(self):
         ramp = step('work', 10, type='power_watts', low=100, high=200)
         ramp['ramp'] = True

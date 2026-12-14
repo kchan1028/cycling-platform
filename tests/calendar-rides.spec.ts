@@ -1256,6 +1256,7 @@ test('shows interval labels on a phone and column headers on a wide screen @smok
  await expect(recovery.getByRole('cell').nth(3).getByText('No usable sensor time')).toBeVisible();
  await expect(effort.getByText('Recording ended early')).toBeVisible();
  await expect(table.locator('caption')).toContainText('within 5%');
+ await expect(table.locator('caption')).toContainText('Single-value targets allow 5% for power');
  await expect(effort.locator('td').nth(0).getByText('Ramp 200→260 W', {exact: true})).toBeVisible();
  await expect(effort.locator('td').nth(1).getByText('—', {exact: true})).toBeVisible();
  await expect(effort.locator('td').nth(3).getByText('90 rpm', {exact: true})).toBeVisible();
