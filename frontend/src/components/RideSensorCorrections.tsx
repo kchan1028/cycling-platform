@@ -11,6 +11,7 @@ export default function RideSensorCorrections({rideId, data, range, pending, out
  rideId: string; data?: RideTimelineData; range: TimelineRange; pending: boolean; outdated: boolean;
  onChanged: (states: SensorCorrectionStatus[]) => Promise<void>;
 }) {
+ const [open, setOpen] = useState(false);
  const [states, setStates] = useState<SensorCorrectionStatus[]>();
  const [busy, setBusy] = useState(false);
  const [error, setError] = useState('');
@@ -24,6 +25,7 @@ export default function RideSensorCorrections({rideId, data, range, pending, out
  const elapsed = Math.floor(data?.elapsed_seconds ?? 0);
 
  useEffect(() => {
+  if (!open) return;
   const controller = new AbortController();
   setError('');
   getSensorCorrections(rideId, controller.signal).then(result => {
@@ -32,7 +34,7 @@ export default function RideSensorCorrections({rideId, data, range, pending, out
    if (!controller.signal.aborted) setError(error.message);
   });
   return () => controller.abort();
- }, [rideId, attempt]);
+ }, [rideId, attempt, open]);
 
  const averages = outdated ? undefined : current?.averages;
  const needsRefresh = (state: SensorCorrectionStatus) => state.needs_refresh && (
@@ -65,7 +67,7 @@ export default function RideSensorCorrections({rideId, data, range, pending, out
   }), 'Sensor exclusion saved.');
  }
 
- return <details className="ride-sensor-corrections">
+ return <details className="ride-sensor-corrections" onToggle={event => setOpen(event.currentTarget.open)}>
   <summary>Sensor corrections{states?.some(state => state.exclusions.length) && ` (${states.reduce((count, state) => count + state.exclusions.length, 0)})`}</summary>
   <p>Exclude suspect readings from the analysis. The original recording and imported ride summary stay intact.</p>
   {error && <p role="alert">{error}</p>}

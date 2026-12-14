@@ -11,23 +11,31 @@ export type SensorCorrection = {
 };
 export type SensorCorrectionStatus = Omit<SensorCorrection, 'recording_token' | 'averages'> & {needs_refresh: boolean};
 
+async function readSensorCorrections(response: Response): Promise<SensorCorrectionStatus[]> {
+ const result = await response.json();
+ if (!Array.isArray(result) || result.some(state => !state ||
+   typeof state.recording_key !== 'string' || !Number.isInteger(state.revision) ||
+   typeof state.needs_refresh !== 'boolean' || !Array.isArray(state.exclusions))) {
+  throw new Error('Couldn’t read sensor exclusions.');
+ }
+ return result;
+}
+
 export async function getSensorCorrections(rideId: string, signal: AbortSignal): Promise<SensorCorrectionStatus[]> {
  const response = await apiFetch(`${API_BASE}/activities/${rideId}/sensor-corrections/`, {signal});
- const result = await response.json();
- if (!Array.isArray(result)) throw new Error('Couldn’t read sensor exclusions.');
- return result;
+ return readSensorCorrections(response);
 }
 
 export async function excludeSensor(rideId: string, correction: Omit<SensorExclusion, 'id'> & Pick<SensorCorrection, 'recording_key' | 'recording_token'>): Promise<SensorCorrectionStatus[]> {
  const response = await apiFetch(`${API_BASE}/activities/${rideId}/sensor-corrections/`, {
   method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify(correction),
  });
- return response.json();
+ return readSensorCorrections(response);
 }
 
 export async function restoreSensor(rideId: string, id: string): Promise<SensorCorrectionStatus[]> {
  const response = await apiFetch(`${API_BASE}/activities/${rideId}/sensor-corrections/${id}/`, {method: 'DELETE'});
- return response.json();
+ return readSensorCorrections(response);
 }
 
 export type IntervalSensor = 'power' | 'heart_rate' | 'cadence';
