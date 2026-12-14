@@ -263,3 +263,20 @@ class HeartRateZoneTests(TestCase):
         self.assertEqual(analyse_ride(self.ride), 'analysed')
         self.ride.refresh_from_db()
         self.assertEqual(self.ride.best_efforts['heart_rate_zones']['seconds'], [0, 4.0, 0])
+
+    def test_heart_rate_outside_every_zone_gives_no_record(self):
+        from training.services.ride_zones import heart_rate_zones
+        samples = [(0, None, None, None, 90), (2, None, None, None, 95), (4, None, None, None, None)]
+        self.assertNotIn('heart_rate_zones', calculate_efforts(samples, hr_zones=heart_rate_zones(self.athlete)))
+
+    @patch('training.views.get_activity_streams')
+    def test_consent_given_again_during_the_fetch_saves_nothing(self, streams):
+        Activity.objects.filter(pk=self.ride.pk).update(best_efforts=None, strava_id=42, source='strava')
+
+        def regrant(*args, **kwargs):
+            Athlete.objects.filter(pk=self.athlete.pk).update(health_data_consent_at=NOW + timedelta(minutes=1))
+            return {'time': {'data': [0, 2, 4]}, 'heartrate': {'data': [140, 140, 140]}}
+        streams.side_effect = regrant
+        self.assertEqual(self.client.post(f'/api/activities/{self.ride.pk}/best-efforts/').status_code, 403)
+        self.ride.refresh_from_db()
+        self.assertIsNone(self.ride.best_efforts)

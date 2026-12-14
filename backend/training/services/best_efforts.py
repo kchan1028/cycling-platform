@@ -159,7 +159,10 @@ def calculate_efforts(samples, pauses=(), zone_ftp=None, hr_zones=None):
                   and 0 < right[0] - left[0] <= MAX_SAMPLE_GAP and not paused(left[0], right[0])]
         if pieces:
             from .ride_zones import heart_rate_zone_record
-            results['heart_rate_zones'] = heart_rate_zone_record(pieces, hr_zones)
+            record = heart_rate_zone_record(pieces, hr_zones)
+            # Only a record with zoned time: an all-outside one would replace a useful saved record.
+            if sum(record['seconds']) > 0:
+                results['heart_rate_zones'] = record
     if 'power' in results:
         results['after_kj'] = efforts_after_work(power_runs)
         if zone_ftp:

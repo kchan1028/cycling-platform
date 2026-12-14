@@ -232,6 +232,7 @@ class ActivityViewSet(ReadOnlyModelViewSet):
             return Response(_effort_result(previous))
 
         grant = ride.athlete.strava_refresh_token
+        consent_at = ride.athlete.health_data_consent_at   # the consent the streams are fetched under
         try:
             streams = get_activity_streams(ride.athlete, ride.strava_id, keys='time,watts,cadence,distance,moving,heartrate')
             efforts = strava_efforts(streams, zone_ftp=ride_ftp(ride.athlete, ride.started_at)[0],
@@ -267,7 +268,9 @@ class ActivityViewSet(ReadOnlyModelViewSet):
             athlete = Athlete.objects.select_for_update().filter(pk=ride.athlete_id).first()
             if athlete is None:
                 raise NotFound('This ride has been removed.')
-            if not athlete.has_health_consent:
+            if not athlete.has_health_consent or athlete.health_data_consent_at != consent_at:
+                # Withdrawn, or withdrawn and given again, while Strava answered: the data was fetched
+                # under the old consent, so none of it is kept.
                 return Response({'detail': 'Training data consent is required to save best efforts.'}, status=403)
             if denied and athlete.strava_refresh_token != grant:
                 # Strava was reconnected during the request; the new grant may share this ride.
