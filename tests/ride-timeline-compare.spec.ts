@@ -267,6 +267,12 @@ test('lays an earlier ride over the timeline by elapsed time, then clears it @sm
  await expect.poll(() => comparisonPixels(power)).toBe(0);
  await expect.poll(() => comparisonPixels(heart)).toBe(0);
 
+ // Choosing the same ride again draws it from the page's cache: Strava isn't asked a second time.
+ await earlier.selectOption('40');
+ await expect(status).toHaveText('Dashed line: Hill repeats, aligned by elapsed time.');
+ await expect(power.locator('.ride-chart-compare-value')).toHaveText(/^Hill repeats, Dec 1: /);
+ await earlier.selectOption('');
+
  const hill = posts.find(post => post.path === '/api/activities/40/timeline/');
  expect(hill?.body).toContain('name="source"');
  expect(hill?.body).toContain('strava');
