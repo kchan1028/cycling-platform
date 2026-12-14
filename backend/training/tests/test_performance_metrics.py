@@ -192,3 +192,58 @@ class PeriodComparisonTests(TestCase):
         data = self.comparison()
         self.assertEqual(data['efficiency']['previous'], {'value': None, 'rides': 0})
         self.assertEqual(data['cadence']['current'], {'value': None, 'rides': 0})
+
+
+class DurabilityTrendTests(TestCase):
+    """Each ride's 5 and 20-minute power after more work, linked to its ride, with kJ/kg from that day's weight."""
+
+    def setUp(self):
+        from unittest.mock import patch
+        user = get_user_model().objects.create_user('trend-rider')
+        self.athlete = Athlete.objects.create(user=user, name='Rider', ftp=300, weight_kg=80,
+                                              health_data_consent_at=timezone.now(), performance_data_confirmed=True)
+        self.client.force_login(user)
+        self.now = timezone.now()
+        with patch('django.utils.timezone.now', return_value=self.now - timedelta(days=5)):
+            self.athlete.weight_kg = 75   # the rider lost weight five days ago
+            self.athlete.save(update_fields=['weight_kg'])
+
+    def ride(self, days_ago, name, **fields):
+        return Activity.objects.create(athlete=self.athlete, name=name, sport_type='Ride',
+                                       started_at=self.now - timedelta(days=days_ago), duration_seconds=3600, **fields)
+
+    def trend(self):
+        return self.client.get('/api/performance/').json()['durability_trend']
+
+    def test_each_rides_efforts_after_work_are_points_linked_to_the_ride(self):
+        early = self.ride(10, 'Gran fondo', best_efforts=efforts(s300=380, after_kj={
+            '1000': {300: 360, 1200: 300, 3600: 260}, '2000': {300: 330}}))
+        late = self.ride(2, 'Long race', best_efforts=efforts(s300=390, after_kj={'1000': {300: 370}}))
+        self.ride(3, 'Short ride', best_efforts=efforts(s300=400, after_kj={}))   # analysed, never reached 1,000 kJ
+        self.ride(4, 'Old analysis', best_efforts=efforts(s300=350))              # analysed before durability
+        self.ride(120, 'Last season', best_efforts=efforts(after_kj={'1000': {300: 340}}))   # outside 90 days
+
+        trend = self.trend()
+        self.assertEqual(trend['rides'], 2)
+        points = [(p['ride_id'], p['seconds'], p['kj'], p['watts'], p['kj_per_kg']) for p in trend['points']]
+        self.assertEqual(points, [
+            (early.id, 300, 1000, 360, 12.5), (early.id, 1200, 1000, 300, 12.5), (early.id, 300, 2000, 330, 25.0),
+            (late.id, 300, 1000, 370, 13.3),
+        ])   # 60-minute efforts are left to the table; kJ/kg uses 80 kg before the change and 75 kg after
+
+    def test_no_kj_per_kg_without_a_confirmed_weight(self):
+        Athlete.objects.filter(pk=self.athlete.pk).update(performance_data_confirmed=False)
+        self.ride(2, 'Long race', best_efforts=efforts(s300=390, after_kj={'1000': {300: 370}}))
+        self.assertIsNone(self.trend()['points'][0]['kj_per_kg'])
+
+    def test_no_trend_without_durability_data(self):
+        self.assertEqual(self.trend(), {'rides': 0, 'points': []})
+
+    def test_the_weight_history_is_read_once_for_all_rides(self):
+        from django.db import connection
+        from django.test.utils import CaptureQueriesContext
+        for days in range(1, 9):
+            self.ride(days, f'Ride {days}', best_efforts=efforts(s300=380, after_kj={'1000': {300: 360}}))
+        with CaptureQueriesContext(connection) as queries:
+            self.trend()
+        self.assertLessEqual(sum('training_athletesetting' in q['sql'] for q in queries.captured_queries), 1)
