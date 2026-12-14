@@ -13,6 +13,9 @@ COURSE_STEP_M = 50
 SMOOTHING_SAMPLES = 2
 MAX_GPX_BYTES = 10 * 1024 * 1024
 MAX_POINTS = 200_000
+# Elements in the whole file, counted while streaming, before any tree is built: a small file of
+# millions of tiny elements would otherwise exhaust memory.
+MAX_ELEMENTS = 1_000_000
 MAX_COURSE_M = 400_000
 EARTH_RADIUS_M = 6_371_000
 
@@ -42,6 +45,13 @@ def read_gpx(data):
         raise CourseError('That file declares a document type, which GPX files don’t use.')
     scan.StartDoctypeDeclHandler = refuse
     scan.EntityDeclHandler = refuse
+    elements = [0]
+
+    def count(*args):
+        elements[0] += 1
+        if elements[0] > MAX_ELEMENTS:
+            raise CourseError('That course has too many points to pace.')
+    scan.StartElementHandler = count
     try:
         scan.Parse(data, True)
         root = ElementTree.fromstring(data)
@@ -117,10 +127,12 @@ def course_profile(points):
         start, end = distances[index], distances[index + 1]
         share = (at - start) / (end - start) if end > start else 0
         samples.append(points[index][2] + share * (points[index + 1][2] - points[index][2]))
-    if total - steps * COURSE_STEP_M >= 1:
+    if total - steps * COURSE_STEP_M >= COURSE_STEP_M / 2:
         samples.append(points[-1][2])
     else:
-        samples[-1] = points[-1][2]   # the finish is within a metre of the last sample: it replaces it
+        # The finish is under half a step past the last sample: it replaces that sample, so no step
+        # is short enough for smoothing to turn into a false ramp.
+        samples[-1] = points[-1][2]
     smoothed = []
     for i in range(len(samples)):
         window = samples[max(0, i - SMOOTHING_SAMPLES):i + SMOOTHING_SAMPLES + 1]

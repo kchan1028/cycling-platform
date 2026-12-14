@@ -3,6 +3,8 @@ from datetime import date, timedelta
 
 from django.contrib.auth import get_user_model
 from django.core.files.uploadedfile import SimpleUploadedFile
+from unittest.mock import patch
+
 from django.test import TestCase
 from django.test.client import BOUNDARY, MULTIPART_CONTENT, encode_multipart
 
@@ -78,6 +80,18 @@ class CourseSegmentTests(TestCase):
         points = [(45.0, 7.0, 100.0, 0), (45.0 + 1000.02 / 111_195, 7.0, 110.0, 0)]
         distances = [at for at, _ in course_profile(points)['profile']]
         self.assertEqual(len(distances), len(set(distances)))
+
+    def test_a_steady_climb_keeps_its_grade_to_the_finish(self):
+        # 1,001 m at 10%: the last step must not become a steep ramp.
+        points = [(45.0, 7.0, 0.0, 0), (45.0 + 1001 / 111_195, 7.0, 100.1, 0)]
+        profile = course_profile(points)['profile']
+        grades = [(b[1] - a[1]) / (b[0] - a[0]) for a, b in zip(profile, profile[1:])]
+        self.assertLess(max(grades), 0.15)
+
+    def test_millions_of_elements_are_refused_before_building_a_tree(self):
+        from training.services import race_course
+        with patch.object(race_course, 'MAX_ELEMENTS', 5), self.assertRaisesMessage(CourseError, 'too many points'):
+            read_gpx(GPX)
 
     def test_an_unknown_encoding_is_an_unreadable_file(self):
         with self.assertRaisesMessage(CourseError, 'readable'):
