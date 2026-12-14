@@ -121,8 +121,10 @@ export interface RideHighlight {
  kind: 'best' | 'tied' | 'near';
  scope: 'all_time' | 'recent';
  start_seconds: number | null;
- // Earlier rides with power not yet analysed; while any are, an all-time best is only a best since `since`.
+ // Earlier Strava rides not yet analysed. While one could hold a better effort the best is
+ // `partial`: proven only since `since`, the first ride of the unbroken analysed run (absent when there is none).
  unanalysed_rides?: number;
+ partial?: boolean;
  since?: string;
 }
 

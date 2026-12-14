@@ -42,6 +42,6 @@ export default function RideHighlights({highlights, onFocus}: {
    <ul className="ride-highlights">{highlights.slice(3).map(render)}</ul>
   </details>}
   <p className="ride-zones-note">Compared with saved efforts before this ride. A near best is within 3% of the previous best.
-   {unanalysed > 0 && ` ${unanalysed.toLocaleString()} earlier ${unanalysed === 1 ? 'ride' : 'rides'} with power ${unanalysed === 1 ? "hasn't" : "haven't"} been analysed yet, so these bests may not hold against your full history.`}</p>
+   {unanalysed > 0 && ` ${unanalysed.toLocaleString()} earlier ${unanalysed === 1 ? "ride hasn't" : "rides haven't"} been analysed yet, so a best is shown only over the analysed rides since the latest of them.`}</p>
  </section>;
 }

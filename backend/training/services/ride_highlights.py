@@ -1,7 +1,7 @@
 """Compare measured power and cadence with the rider's history before a ride."""
 from datetime import timedelta
 
-from django.db.models import Q
+from django.db.models import Count, Max, Min, Q
 
 from .best_efforts import DURATIONS, _number, recorded_effort
 from .trends import cycling_rides
@@ -38,7 +38,6 @@ def ride_highlights(ride, recordings=None):
     rows = cycling_rides(ride.athlete, 'all').filter(started_at__lt=ride.started_at).filter(
         Q(best_efforts__isnull=False) | Q(power_bests__isnull=False),
     ).values_list('started_at', 'best_efforts', 'power_bests')
-    analysed_from = None
     for started, efforts, legacy in rows.iterator():
         for key in current:
             metric, seconds = key
@@ -46,19 +45,28 @@ def ride_highlights(ride, recordings=None):
             if not effort or effort['value'] <= 0:
                 continue
             value = effort['value']
-            analysed_from = started if analysed_from is None else min(started, analysed_from)
             all_time[key] = max(value, all_time.get(key, 0))
             if started >= cutoff:
                 recent[key] = max(value, recent.get(key, 0))
 
-    # Rides with power whose second-by-second data hasn't been analysed hold no saved
-    # efforts, so a best over the analysed rides is only a best since the first of them.
-    unanalysed = cycling_rides(ride.athlete, 'all').filter(
-        started_at__lt=ride.started_at, avg_power__gt=0, best_efforts__isnull=True, power_bests__isnull=True,
-    ).count()
-    history = {'unanalysed_rides': unanalysed}
-    if unanalysed and analysed_from is not None:
-        history['since'] = analysed_from.isoformat()
+    # Strava rides whose second-by-second data hasn't been analysed hold no saved efforts,
+    # and any of them could hold a better one. A best is then only proven over the unbroken
+    # run of analysed rides after the latest of them.
+    earlier = cycling_rides(ride.athlete, 'all').filter(started_at__lt=ride.started_at)
+    gap = earlier.filter(source='strava', strava_id__isnull=False, best_efforts__isnull=True,
+                         power_bests__isnull=True).aggregate(count=Count('id'), latest=Max('started_at'))
+    covered_from = None
+    if gap['latest']:
+        covered_from = earlier.filter(started_at__gt=gap['latest']).aggregate(first=Min('started_at'))['first']
+
+    def history(scope):
+        partial = gap['latest'] is not None and (scope == 'all_time' or gap['latest'] >= cutoff)
+        details = {'unanalysed_rides': gap['count']}
+        if partial:
+            details['partial'] = True
+            if covered_from:
+                details['since'] = covered_from.isoformat()
+        return details
 
     highlights = []
     for key, (value, offset) in current.items():
@@ -78,7 +86,7 @@ def ride_highlights(ride, recordings=None):
         metric, seconds = key
         highlights.append({'metric': metric, 'seconds': int(seconds), 'value': value, 'previous_value': previous,
                            'kind': kind, 'scope': scope, 'start_seconds': offset if _number(offset) else None,
-                           **history})
+                           **history(scope)})
 
     return sorted(highlights, key=lambda item: (
         item['kind'] != 'best', item['scope'] != 'all_time', item['metric'] != 'power', item['seconds'],

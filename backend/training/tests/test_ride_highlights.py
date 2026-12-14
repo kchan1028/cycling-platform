@@ -56,23 +56,46 @@ class RideHighlightTests(TestCase):
         self.athlete.save(update_fields=['health_data_consent_at'])
         self.assertNotIn('highlights', self.client.get(f'/api/activities/{self.ride.pk}/').json())
 
-    def test_unanalysed_older_rides_make_an_all_time_best_a_best_since_the_first_analysed_ride(self):
+    def test_unanalysed_rides_limit_a_best_to_the_unbroken_analysed_run_after_them(self):
+        self.activity(600, avg_power=230, power_bests={'5s': 480})                    # older bests, before the gap
+        gap = self.activity(400, avg_power=210, source='strava', strava_id=4001)       # never analysed
+        self.activity(300, {'cadence': {'5': effort(100)}}, source='strava', strava_id=4002)  # first ride after the gap
         self.activity(30, {'power': {'5': effort(450)}})
-        self.activity(400, avg_power=210)                          # power, never analysed
-        self.activity(500, avg_power=None)                         # no power: nothing to analyse
-        self.activity(600, avg_power=230, power_bests={'5s': 480})  # older import with saved bests
-        self.activity(2, avg_power=190, sport_type='Run')          # not a ride
-        response = self.client.get(f'/api/activities/{self.ride.pk}/')
-        top = response.json()['highlights'][0]
-        self.assertEqual((top['metric'], top['seconds'], top['kind'], top['scope']), ('power', 5, 'best', 'all_time'))
-        self.assertEqual(top['unanalysed_rides'], 1)
-        self.assertEqual(top['since'], (START - timedelta(days=600)).isoformat())
+        self.activity(2, source='strava', strava_id=4003, sport_type='Run')            # not a ride
+        self.activity(1, source='manual')                                              # nothing to analyse
 
-        # Once every earlier ride with power is analysed, the best is all-time again.
-        Activity.objects.filter(athlete=self.athlete, avg_power=210).update(best_efforts={'power': {'5': effort(300)}})
-        top = self.client.get(f'/api/activities/{self.ride.pk}/').json()['highlights'][0]
-        self.assertEqual(top['unanalysed_rides'], 0)
-        self.assertNotIn('since', top)
+        def highlights():
+            return {(h['metric'], h['seconds']): h for h in self.client.get(f'/api/activities/{self.ride.pk}/').json()['highlights']}
+
+        power = highlights()[('power', 5)]
+        self.assertEqual((power['kind'], power['scope'], power['previous_value']), ('best', 'all_time', 480))
+        self.assertEqual(power['unanalysed_rides'], 1)
+        self.assertTrue(power['partial'])
+        # Every metric is proven from the same ride: all rides from it on were analysed.
+        self.assertEqual(power['since'], (START - timedelta(days=300)).isoformat())
+        self.assertEqual(highlights()[('cadence', 5)]['since'], power['since'])
+
+        # An unanalysed ride inside the last 90 days leaves even a 90-day best unproven. The run
+        # starts again at the next ride, here a manual entry with nothing to analyse.
+        self.activity(10, source='strava', strava_id=4004)
+        power = highlights()[('power', 5)]
+        self.assertEqual((power['unanalysed_rides'], power['partial']), (2, True))
+        self.assertEqual(power['since'], (START - timedelta(days=1)).isoformat())
+        # With no ride after the latest unanalysed one there is no date to give.
+        Activity.objects.filter(source='manual').delete()
+        self.activity(1, source='strava', strava_id=4005)
+        power = highlights()[('power', 5)]
+        self.assertEqual(power['unanalysed_rides'], 3)
+        self.assertNotIn('since', power)
+        Activity.objects.filter(strava_id=4005).update(best_efforts={})
+
+        Activity.objects.filter(strava_id=4004).update(best_efforts={})
+        gap.best_efforts = {'power': {'5': effort(300)}}
+        gap.save(update_fields=['best_efforts'])
+        power = highlights()[('power', 5)]
+        self.assertEqual(power['unanalysed_rides'], 0)
+        self.assertNotIn('partial', power)
+        self.assertNotIn('since', power)
 
     def test_missing_timeline_offset_does_not_point_at_a_different_effort(self):
         self.activity(2, {'power': {'5': effort(450)}})
