@@ -54,9 +54,10 @@ def _band(grade):
 
 
 def _join(a, b):
+    # Elevation kept as a running sum and count, so joining is constant time on long courses.
     rise = a['rise'] + b['rise']
     return {'start': a['start'], 'end': b['end'], 'rise': rise, 'grade': rise / (b['end'] - a['start']),
-            'elevations': a['elevations'] + b['elevations']}
+            'elevation_sum': a['elevation_sum'] + b['elevation_sum'], 'samples': a['samples'] + b['samples']}
 
 
 def sections(profile):
@@ -66,7 +67,8 @@ def sections(profile):
     for (d0, e0), (d1, e1) in zip(profile, profile[1:]):
         if d1 <= d0:
             continue
-        piece = {'start': d0, 'end': d1, 'rise': e1 - e0, 'grade': (e1 - e0) / (d1 - d0), 'elevations': [e0, e1]}
+        piece = {'start': d0, 'end': d1, 'rise': e1 - e0, 'grade': (e1 - e0) / (d1 - d0),
+                 'elevation_sum': e0 + e1, 'samples': 2}
         if runs and _band(runs[-1]['grade']) == _band(piece['grade']):
             runs[-1] = _join(runs[-1], piece)
         else:
@@ -79,8 +81,7 @@ def sections(profile):
             merged.append(run)
     if len(merged) > 1 and merged[0]['end'] - merged[0]['start'] < MIN_SECTION_M:
         merged[:2] = [_join(merged[0], merged[1])]
-    return [(run['start'], run['end'], run['grade'], sum(run['elevations']) / len(run['elevations']))
-            for run in merged]
+    return [(run['start'], run['end'], run['grade'], run['elevation_sum'] / run['samples']) for run in merged]
 
 
 def share_for_grade(grade):
@@ -106,7 +107,9 @@ def simulate(parts, base, cp, w_prime, mass_kg, cda, crr):
         if power > cp:
             balance -= (power - cp) * seconds
         else:
-            balance += (cp - power) * seconds * (w_prime - balance) / w_prime
+            # The exact solution for a steady power below CP: what's missing decays exponentially,
+            # so recovery never passes full W′ however long the section.
+            balance = w_prime - (w_prime - balance) * exp(-(cp - power) * seconds / w_prime)
         lowest = min(lowest, balance)
         time += seconds
         work += power * seconds

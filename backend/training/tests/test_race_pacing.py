@@ -51,6 +51,18 @@ class PlanTests(TestCase):
         self.assertGreaterEqual(plan['lowest_w_prime_kj'], plan['reserve_kj'] - 0.1)
         self.assertLessEqual(plan['average_w'], CP)
 
+    def test_a_long_easy_section_never_recovers_past_full_w_prime(self):
+        from training.services.race_pacing import simulate
+        parts = [(0, 3_000, 0.08, 100), (3_000, 60_000, 0.0, 100)]   # a hard climb, then a long flat
+        plan, _, _, _ = simulate(parts, 300, 280, 20_000, 84, 0.32, 0.005)
+        self.assertLessEqual(plan[-1]['w_prime_kj'], 20.0)
+
+    def test_a_dense_profile_is_sectioned_quickly(self):
+        import time
+        start = time.monotonic()
+        sections(profile((400_000, 0.0)))    # 8,000 samples in one steady band
+        self.assertLess(time.monotonic() - start, 2)
+
     def test_a_lower_drag_area_is_faster(self):
         upright = pace_course(self.course, CP, W_PRIME, 75, 9, 0.36, 0.005)
         tucked = pace_course(self.course, CP, W_PRIME, 75, 9, 0.26, 0.005)
