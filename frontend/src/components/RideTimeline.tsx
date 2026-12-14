@@ -100,8 +100,13 @@ function drawAverageLine(context: CanvasRenderingContext2D, series: (TimelineBuc
    continue;
   }
   const column = x((index + 0.5) * bucketSeconds);
-  if (last) context.lineTo(column, y(bucket.average));
-  else context.moveTo(column, y(bucket.average));
+  const ordinate = y(bucket.average);
+  if (last) context.lineTo(column, ordinate);
+  else {
+   // A short stroke, so a lone reading still shows, as on the ride's own trace.
+   context.moveTo(column - 2, ordinate);
+   context.lineTo(column + 2, ordinate);
+  }
   last = true;
  }
  context.stroke();

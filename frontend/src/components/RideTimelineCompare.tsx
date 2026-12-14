@@ -44,6 +44,12 @@ export default function RideTimelineCompare({rideId, data, range, setRange, coac
   try {
    const timeline = await getRideTimeline(String(ride.id), 'strava', controller.signal);
    if (controller.signal.aborted) return;
+   const shared = (Object.keys(data.series) as (keyof typeof data.series)[])
+    .filter(key => data.series[key]?.some(Boolean) && timeline.series[key]?.some(Boolean));
+   if (!shared.length) {
+    setStatus(`${ride.name} recorded none of the same sensors as this ride, so there is nothing to lay over it.`);
+    return;
+   }
    setCompare({label: `${ride.name}, ${dateFormat.format(new Date(`${ride.date}T12:00:00`))}`, data: timeline});
    setStatus(`Dashed line: ${ride.name}, aligned by elapsed time.`);
   } catch (error) {
