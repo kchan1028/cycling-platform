@@ -76,6 +76,21 @@ class PerformanceMetricsTests(TestCase):
         self.assertEqual(hr_vs_power['rides'], 1)
         self.assertEqual(hr_vs_power['efficiency_factor'], round(200 / 140, 2))
 
+    def test_ride_type_filters_power_durability_and_efficiency_together(self):
+        self.ride(1, 'Trainer', is_indoor=True, normalized_power=240, avg_hr=150,
+                  best_efforts=efforts(s300=350, after_kj={'1000': {300: 300}}))
+        self.ride(2, 'Road', normalized_power=200, avg_hr=160,
+                  best_efforts=efforts(s300=300, after_kj={'1000': {300: 260}}))
+        for ride_type, name, watts, ef in (('indoor', 'Trainer', 350, 1.6), ('outdoor', 'Road', 300, 1.25)):
+            with self.subTest(ride_type=ride_type):
+                data = self.client.get('/api/performance/', {'ride_type': ride_type}).json()
+                self.assertEqual(data['power_curve_rides'], {'in_window': 1, 'with_power': 1})
+                self.assertEqual(data['power_curve'][0]['watts'], watts)
+                self.assertEqual({point['ride'] for point in data['durability_trend']['points']}, {name})
+                self.assertEqual(data['hr_vs_power']['efficiency_factor'], ef)
+                self.assertEqual(data['period_comparison']['efficiency']['current'], {'value': ef, 'rides': 1})
+        self.assertEqual(self.client.get('/api/performance/', {'ride_type': 'invalid'}).status_code, 400)
+
     def test_ride_records_ignore_other_sports(self):
         self.ride(1, 'Gran fondo', distance_km=160, normalized_power=0)
         Activity.objects.create(athlete=self.athlete, name='Ultra run', sport_type='Run', started_at=self.now,

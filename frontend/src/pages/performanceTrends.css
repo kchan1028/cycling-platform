@@ -119,7 +119,7 @@
  border-radius: 2px;
  background: var(--period-color);
 }
-.sensor-options { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
+.sensor-options { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
 .sensor-options button {
  display: grid;
  grid-template-columns: 1fr 1fr;

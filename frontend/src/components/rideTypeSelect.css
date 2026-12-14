@@ -1,0 +1,19 @@
+.ride-type-select {
+ display: flex;
+ align-items: center;
+ flex-wrap: wrap;
+ gap: 8px 12px;
+ width: fit-content;
+ max-width: 100%;
+}
+
+.ride-type-select select {
+ min-height: 40px;
+ padding: 6px 10px;
+ border: 1px solid #303d50;
+ border-radius: 8px;
+ background: #171e2c;
+ color: #f5f7fb;
+ color-scheme: dark;
+ font: inherit;
+}

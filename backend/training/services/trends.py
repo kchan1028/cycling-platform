@@ -159,8 +159,8 @@ def _positive_sensor_value(value):
     return value is not None and isfinite(value) and value > 0
 
 
-def _average(values):
-    return {'average': round(sum(values) / len(values), 1) if values else None, 'rides': len(values)}
+def _average(values, digits=1):
+    return {'average': round(sum(values) / len(values), digits) if values else None, 'rides': len(values)}
 
 
 def summarize_power_sources(rides):
@@ -173,6 +173,7 @@ def summarize_power_sources(rides):
 
 
 SENSOR_FIELDS = {'heart_rate': 'avg_hr', 'power': 'avg_power', 'cadence': 'avg_cadence'}
+RIDE_TYPES = ('all', 'indoor', 'outdoor')
 
 
 def summarize_sensors(rides, period, zone, interval):
@@ -183,8 +184,9 @@ def summarize_sensors(rides, period, zone, interval):
             return (day.year - first_day.year) * 12 + day.month - first_day.month
         return (day - first_day).days // (7 if interval == 'week' else 1)
 
-    buckets = [{sensor: [] for sensor in SENSOR_FIELDS} for _ in range(bucket_index(last_day) + 1)]
-    totals = {sensor: [] for sensor in SENSOR_FIELDS}
+    sensors = (*SENSOR_FIELDS, 'efficiency_factor')
+    buckets = [{sensor: [] for sensor in sensors} for _ in range(bucket_index(last_day) + 1)]
+    totals = {sensor: [] for sensor in sensors}
     for ride in rides:
         bucket = buckets[bucket_index(ride['started_at'].astimezone(zone).date())]
         for sensor, field in SENSOR_FIELDS.items():
@@ -192,11 +194,16 @@ def summarize_sensors(rides, period, zone, interval):
             if _positive_sensor_value(value) or (sensor == 'power' and value == 0):
                 bucket[sensor].append(value)
                 totals[sensor].append(value)
+        np, hr = ride['normalized_power'], ride['avg_hr']
+        if _positive_sensor_value(np) and _positive_sensor_value(hr):
+            bucket['efficiency_factor'].append(np / hr)
+            totals['efficiency_factor'].append(np / hr)
 
-    return {
-        sensor: {**_average(values), 'buckets': [_average(bucket[sensor]) for bucket in buckets]}
-        for sensor, values in totals.items()
-    }
+    result = {}
+    for sensor, values in totals.items():
+        digits = 2 if sensor == 'efficiency_factor' else 1
+        result[sensor] = {**_average(values, digits), 'buckets': [_average(bucket[sensor], digits) for bucket in buckets]}
+    return result
 
 
 def cycling_rides(athlete, ride_type):

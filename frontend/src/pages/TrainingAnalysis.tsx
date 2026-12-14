@@ -1,6 +1,8 @@
 import {useEffect, useState} from 'react';
 import {Link, useParams} from 'react-router-dom';
 import {API_BASE, apiFetch} from '../api';
+import RideTypeSelect from '../components/RideTypeSelect';
+import type {CyclingRideType} from '../api/trends';
 import AnalysisLineChart from '../components/AnalysisLineChart';
 import ChartHeading from '../components/ChartHeading';
 import {loadFinding} from '../utils/chartFindings';
@@ -21,6 +23,7 @@ interface LoadDay {
  fatigue: number;
  form: number;
  projected: boolean;
+ load_sources?: Partial<Record<LoadSource, number>>;
 }
 
 interface SeasonLoad {
@@ -49,6 +52,28 @@ const METRICS = [
  {name: 'Form', field: 'form', color: '#9cff78', dash: [2, 3]},
 ] as const;
 
+const LOAD_SOURCES = {
+ measured_power: 'Measured power',
+ heart_rate: 'Heart rate estimate',
+ rpe: 'Perceived effort (RPE) estimate',
+ estimated_power: 'Estimated power',
+ unknown_power: 'Power with unknown source',
+ duration: 'Duration estimate',
+ strength: 'Strength training',
+ planned: 'Planned workouts',
+} as const;
+type LoadSource = keyof typeof LOAD_SOURCES;
+
+function LoadProvenance({day}: {day: LoadDay}) {
+ const contributions = Object.entries(day.load_sources ?? {}) as [LoadSource, number][];
+ return <div className="training-analysis-provenance" aria-label="Selected day load sources" role="status">
+  <strong>Load added that day</strong>
+  {contributions.length > 0 ? <ul>
+   {contributions.map(([source, load]) => <li key={source}>{LOAD_SOURCES[source]} · {load}</li>)}
+  </ul> : <p>{day.load_sources ? 'No new load' : 'Load sources unavailable'}</p>}
+ </div>;
+}
+
 function LoadChart({load, today}: {load: SeasonLoad; today: string}) {
  const [picked, setPicked] = useState<number>();
  const days = load.days;
@@ -75,15 +100,16 @@ function LoadChart({load, today}: {load: SeasonLoad; today: string}) {
    <AnalysisLineChart lines={METRICS.map(metric => ({color: metric.color, dash: [...metric.dash], values: days.map(point => point[metric.field])}))}
     length={days.length} startLabel={dateLabel(days[0].date)} endLabel={dateLabel(days[days.length - 1].date)} unit="Load"
     projectionFrom={load.projected_form !== null ? todayIndex : undefined}
-    raceIndex={raceIndex >= 0 ? raceIndex : undefined} selected={selected}/>
+    raceIndex={raceIndex >= 0 ? raceIndex : undefined} selected={selected} onSelect={days.length > 1 ? setPicked : undefined}/>
    {days.length > 1 && <label className="training-analysis-slider">
     Explore by date
     <input type="range" min="0" max={days.length - 1} value={selected} aria-valuetext={dateFull(day.date)}
      onChange={event => setPicked(Number(event.target.value))}/>
    </label>}
+   <LoadProvenance day={day}/>
    <p>Fitness tracks training load over a longer period (42 days). Fatigue reacts faster (7 days). Form is fitness minus fatigue.</p>
    {!!load.strength_sessions && <p>Includes {load.strength_sessions} strength {load.strength_sessions === 1 ? 'session' : 'sessions'} this season, counted as time at a moderate effort (about 42 an hour).</p>}
-   {!!load.estimated_rides && <p>{load.estimated_rides} {load.estimated_rides === 1 ? 'ride uses' : 'rides use'} load estimated from heart rate or duration.</p>}
+   {!!load.estimated_rides && <p>{load.estimated_rides} {load.estimated_rides === 1 ? 'ride uses' : 'rides use'} load estimated from heart rate, perceived effort, or duration.</p>}
    {load.projected_form !== null && <p>The shaded area uses published workouts. Unscheduled days count as rest. Race-day form is shown before the race.</p>}
    {load.race_date && raceIndex < 0 && <p>Schedule workouts before your goal race to see a projection.</p>}
   </>}
@@ -130,6 +156,7 @@ export default function TrainingAnalysis() {
 
 function TrainingAnalysisPage({athleteId}: {athleteId?: string}) {
  const [analysis, setAnalysis] = useState<Analysis>();
+ const [rideType, setRideType] = useState<CyclingRideType>('all');
  const [error, setError] = useState('');
  const [attempt, setAttempt] = useState(0);
 
@@ -138,16 +165,23 @@ function TrainingAnalysisPage({athleteId}: {athleteId?: string}) {
   setError('');
   const controller = new AbortController();
   const path = athleteId ? `/coach/athletes/${encodeURIComponent(athleteId)}/analysis/` : '/performance/analysis/';
-  apiFetch(API_BASE + path, {signal: controller.signal})
+  const query = rideType === 'all' ? '' : `?ride_type=${rideType}`;
+  apiFetch(API_BASE + path + query, {signal: controller.signal})
    .then(response => response.json())
    .then(data => { if (!controller.signal.aborted) setAnalysis(data); })
    .catch(failure => { if (!controller.signal.aborted) setError(failure.message); });
   return () => controller.abort();
- }, [athleteId, attempt]);
+ }, [athleteId, attempt, rideType]);
 
  return <div className="training-analysis">
   <Link to={athleteId ? `/coaching/${athleteId}` : '/performance/trends'}>{athleteId ? 'Athlete calendar' : 'Performance Trends'}</Link>
   <h1>Training Analysis</h1>
+  <RideTypeSelect value={rideType} onChange={value => {
+   setAnalysis(undefined);
+   setError('');
+   setRideType(value);
+  }}/>
+  {rideType !== 'all' && <p>Season load shows recorded rides of the selected type. Select All cycling to see strength sessions and planned load.</p>}
   {athleteId && analysis && <p>{analysis.athlete_name}</p>}
   {!analysis && !error && <p role="status">Loading training analysis…</p>}
   {error && <div className="training-analysis-panel">
