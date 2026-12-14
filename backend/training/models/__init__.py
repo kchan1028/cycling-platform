@@ -195,6 +195,9 @@ class Activity(models.Model):
     # coach to know about it. Load comes from RPE when there's no power or heart rate.
     rpe=models.PositiveSmallIntegerField(null=True,blank=True)
     rider_comment=models.CharField(max_length=500,blank=True,default='')
+    # Carbohydrate the rider says they took on the ride, in grams. Null means not
+    # logged; 0 means they logged taking none.
+    carbs_g=models.PositiveSmallIntegerField(null=True,blank=True)
     # SHA-256 of an uploaded .FIT file, so the same file is never imported twice.
     source_file_sha256=models.CharField(max_length=64,blank=True,default='',db_index=True)
 
