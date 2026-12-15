@@ -92,13 +92,23 @@ export default function BikesPanel() {
  // Each load and change takes the next number; only the latest one's reply is shown, so the first load
  // finishing late can't hide a bike added meanwhile.
  const latest = useRef(0);
+ const latestGear = useRef(0);
 
- useEffect(() => {
+ const loadBikes = (keepError = false) => {
   const mine = ++latest.current;
   getBikes().then(list => { if (latest.current === mine) setBikes(list); })
-   .catch(err => { if (latest.current === mine) setError(err.message); });
-  getStravaGear().then(setGear).catch(() => {});
-  return () => { latest.current++; };
+   .catch(err => { if (latest.current === mine && !keepError) setError(err.message); });
+ };
+ // The gear list follows the latest change only: an older refresh finishing last can't restore a link.
+ const loadGear = () => {
+  const mine = ++latestGear.current;
+  getStravaGear().then(list => { if (latestGear.current === mine) setGear(list); }).catch(() => {});
+ };
+
+ useEffect(() => {
+  loadBikes();
+  loadGear();
+  return () => { latest.current++; latestGear.current++; };
  }, []);
 
  // True when the change was saved, so a form clears only then.
@@ -108,9 +118,14 @@ export default function BikesPanel() {
   try {
    const list = await change();
    if (latest.current === mine) setBikes(list);
-   getStravaGear().then(setGear).catch(() => {});
+   loadGear();
    return true;
-  } catch (err) { setError(err.message); return false; }
+  } catch (err) {
+   setError(err.message);
+   // A refused change may have cut off a load under way: read the list again so it isn't left hidden.
+   if (latest.current === mine) loadBikes(true);
+   return false;
+  }
   finally { setBusy(false); }
  };
 
