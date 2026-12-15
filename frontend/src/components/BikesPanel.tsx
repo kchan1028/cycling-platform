@@ -94,7 +94,8 @@ export default function BikesPanel() {
  const [gear, setGear] = useState<StravaGear[]>([]);
  const [name, setName] = useState('');
  const [busy, setBusy] = useState(false);
- const [error, setError] = useState('');
+ const [error, setError] = useState('');   // a change that failed
+ const [loadError, setLoadError] = useState('');
  // Each load and change takes the next number; only the latest one's reply is shown, so the first load
  // finishing late can't hide a bike added meanwhile.
  const latest = useRef(0);
@@ -102,8 +103,8 @@ export default function BikesPanel() {
 
  const loadBikes = (keepError = false) => {
   const mine = ++latest.current;
-  getBikes().then(list => { if (latest.current === mine) setBikes(list); })
-   .catch(err => { if (latest.current === mine && !keepError) setError(err.message); });
+  getBikes().then(list => { if (latest.current === mine) { setBikes(list); setLoadError(''); } })
+   .catch(err => { if (latest.current === mine && !keepError) setLoadError(`Couldn’t load your bikes: ${err.message}`); });
  };
  // The gear list follows the latest change only: an older refresh finishing last can't restore a link.
  const loadGear = () => {
@@ -143,7 +144,9 @@ export default function BikesPanel() {
    <h2 id="bikes-heading">Bikes and parts</h2>
    <p>Rides count for the bike you choose on the ride, else the bike linked to their Strava gear, else your default bike.</p>
    {warnings.length > 0 && <ul className="bike-warnings" role="status">{warnings.map(w => <li key={w}>{w}</li>)}</ul>}
-   {bikes === null && !error && <p>Loading…</p>}
+   {bikes === null && !loadError && <p>Loading…</p>}
+   {/* A failed read isn't urgent (the rest of Profile still works): shown quietly, unlike a failed change. */}
+   {loadError && <p role="status">{loadError}</p>}
    {bikes?.map(bike => <BikeCard key={bike.id} bike={bike} gear={gear} busy={busy} act={act}/>)}
    <form className="bike-add" onSubmit={async event => {
     event.preventDefault();
