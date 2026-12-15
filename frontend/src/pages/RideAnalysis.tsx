@@ -59,6 +59,7 @@ function RideAnalysisPage({rideId, athleteId, back}: {rideId: string; athleteId?
  const [recording, setRecording] = useState<{data: RideTimelineData; input: RecordingInput}>();
  const [bikes, setBikes] = useState<Bike[]>([]);
  const [bikeError, setBikeError] = useState('');
+ const [bikeSaving, setBikeSaving] = useState(false);
  const [keepState, setKeepState] = useState<{busy: boolean; msg: string; ok: boolean}>({busy: false, msg: '', ok: true});
  const [timelineError, setTimelineError] = useState('');
  const [alignmentError, setAlignmentError] = useState('');
@@ -239,11 +240,13 @@ function RideAnalysisPage({rideId, athleteId, back}: {rideId: string; athleteId?
     {recordingLabel && <p className="ride-import-context">Analysis from <strong>{recordingLabel}</strong></p>}
     {!coachView && bikes.length > 0 && <p className="ride-import-context">
      <label>Bike{' '}
-      <select value={ride.bike ?? ''} onChange={event => {
+      <select value={ride.bike ?? ''} disabled={bikeSaving} onChange={event => {
+       // One save at a time, so an earlier choice can't finish last and replace a later one.
        const chosen = event.target.value === '' ? null : Number(event.target.value);
        setBikeError('');
+       setBikeSaving(true);
        setRideBike(rideId, chosen).then(({bike}) => setRide(previous => previous && {...previous, bike}))
-        .catch(error => setBikeError(error.message));
+        .catch(error => setBikeError(error.message)).finally(() => setBikeSaving(false));
       }}>
        <option value="">By Strava gear, else your default bike</option>
        {bikes.filter(bike => !bike.retired || bike.id === ride.bike).map(bike => <option key={bike.id} value={bike.id}>{bike.name}</option>)}

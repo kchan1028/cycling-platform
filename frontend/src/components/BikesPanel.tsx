@@ -1,4 +1,4 @@
-import React, {useEffect, useState} from 'react';
+import React, {useEffect, useRef, useState} from 'react';
 import {
  addBike, addPart, getBikes, getStravaGear, removeBike, removePart, replacePart, updateBike, PART_KINDS,
  type Bike, type BikePart, type NewPart, type PartKind, type StravaGear,
@@ -16,15 +16,15 @@ function wear(part: BikePart) {
 const todayKey = () => new Date().toLocaleDateString('en-CA');
 const EMPTY_PART = {kind: 'chain' as PartKind, name: '', installed_on: '', limit_km: '', limit_hours: ''};
 
-function PartForm({onAdd, busy}: {onAdd: (part: NewPart) => void; busy: boolean}) {
+function PartForm({onAdd, busy}: {onAdd: (part: NewPart) => Promise<boolean>; busy: boolean}) {
  const [form, setForm] = useState({...EMPTY_PART, installed_on: todayKey()});
  const number = (value: string) => value === '' ? null : Number(value);
  return (
-  <form className="bike-part-form" onSubmit={event => {
+  <form className="bike-part-form" onSubmit={async event => {
    event.preventDefault();
-   onAdd({kind: form.kind, name: form.name.trim(), installed_on: form.installed_on,
-    limit_km: number(form.limit_km), limit_hours: number(form.limit_hours)});
-   setForm({...EMPTY_PART, installed_on: todayKey()});
+   // Cleared only once saved, so a refused part keeps what the rider typed.
+   if (await onAdd({kind: form.kind, name: form.name.trim(), installed_on: form.installed_on,
+    limit_km: number(form.limit_km), limit_hours: number(form.limit_hours)})) setForm({...EMPTY_PART, installed_on: todayKey()});
   }}>
    <fieldset disabled={busy}>
     <label>Part<select value={form.kind} onChange={e => setForm(f => ({...f, kind: e.target.value as PartKind}))}>
@@ -40,7 +40,7 @@ function PartForm({onAdd, busy}: {onAdd: (part: NewPart) => void; busy: boolean}
  );
 }
 
-function BikeCard({bike, gear, busy, act}: {bike: Bike; gear: StravaGear[]; busy: boolean; act: (change: () => Promise<Bike[]>) => void}) {
+function BikeCard({bike, gear, busy, act}: {bike: Bike; gear: StravaGear[]; busy: boolean; act: (change: () => Promise<Bike[]>) => Promise<boolean>}) {
  const linkable = gear.filter(g => g.linked_bike === null || g.linked_bike === bike.id);
  return (
   <article className="bike-card" aria-label={bike.name}>
@@ -89,20 +89,28 @@ export default function BikesPanel() {
  const [name, setName] = useState('');
  const [busy, setBusy] = useState(false);
  const [error, setError] = useState('');
+ // Each load and change takes the next number; only the latest one's reply is shown, so the first load
+ // finishing late can't hide a bike added meanwhile.
+ const latest = useRef(0);
 
  useEffect(() => {
-  let current = true;
-  getBikes().then(list => { if (current) setBikes(list); }).catch(err => { if (current) setError(err.message); });
-  getStravaGear().then(list => { if (current) setGear(list); }).catch(() => {});
-  return () => { current = false; };
+  const mine = ++latest.current;
+  getBikes().then(list => { if (latest.current === mine) setBikes(list); })
+   .catch(err => { if (latest.current === mine) setError(err.message); });
+  getStravaGear().then(setGear).catch(() => {});
+  return () => { latest.current++; };
  }, []);
 
+ // True when the change was saved, so a form clears only then.
  const act = async (change: () => Promise<Bike[]>) => {
+  const mine = ++latest.current;
   setBusy(true); setError('');
   try {
-   setBikes(await change());
+   const list = await change();
+   if (latest.current === mine) setBikes(list);
    getStravaGear().then(setGear).catch(() => {});
-  } catch (err) { setError(err.message); }
+   return true;
+  } catch (err) { setError(err.message); return false; }
   finally { setBusy(false); }
  };
 
@@ -116,7 +124,10 @@ export default function BikesPanel() {
    {warnings.length > 0 && <ul className="bike-warnings" role="status">{warnings.map(w => <li key={w}>{w}</li>)}</ul>}
    {bikes === null && !error && <p>Loading…</p>}
    {bikes?.map(bike => <BikeCard key={bike.id} bike={bike} gear={gear} busy={busy} act={act}/>)}
-   <form className="bike-add" onSubmit={event => { event.preventDefault(); act(() => addBike({name: name.trim()})); setName(''); }}>
+   <form className="bike-add" onSubmit={async event => {
+    event.preventDefault();
+    if (await act(() => addBike({name: name.trim()}))) setName('');
+   }}>
     <label>New bike<input required maxLength={80} value={name} disabled={busy} onChange={e => setName(e.target.value)} placeholder="Road bike"/></label>
     <button type="submit" disabled={busy || !name.trim()}>Add bike</button>
    </form>
