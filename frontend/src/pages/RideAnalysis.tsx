@@ -2,6 +2,7 @@ import React, {useCallback, useEffect, useRef, useState} from 'react';
 import {ArrowLeft, ExternalLink} from 'lucide-react';
 import {Link, useLocation, useParams} from 'react-router-dom';
 import type {Ride} from '../types/types';
+import {getBikes, setRideBike, type Bike} from '../api/bikes';
 import {
  downloadRideRecording, getRide, getRideTimeline, keepRideRecording, removeRideRecording,
  type RecordingInput, type RideTimelineData, type SensorCorrectionStatus,
@@ -56,6 +57,9 @@ function RideAnalysisPage({rideId, athleteId, back}: {rideId: string; athleteId?
  const [attempt, setAttempt] = useState(0);
  const [file, setFile] = useState<File | null>(null);
  const [recording, setRecording] = useState<{data: RideTimelineData; input: RecordingInput}>();
+ const [bikes, setBikes] = useState<Bike[]>([]);
+ const [bikeError, setBikeError] = useState('');
+ const [bikeSaving, setBikeSaving] = useState(false);
  const [keepState, setKeepState] = useState<{busy: boolean; msg: string; ok: boolean}>({busy: false, msg: '', ok: true});
  const [timelineError, setTimelineError] = useState('');
  const [alignmentError, setAlignmentError] = useState('');
@@ -66,6 +70,13 @@ function RideAnalysisPage({rideId, athleteId, back}: {rideId: string; athleteId?
  const [range, setRange] = useState<TimelineRange>({start: 0, end: 0});
  const timelineRequest = useRef<AbortController>();
  const timelineHeading = useRef<HTMLHeadingElement>(null);
+
+ useEffect(() => {
+  if (coachView) return;
+  let current = true;
+  getBikes().then(list => { if (current) setBikes(list); }).catch(() => {});   // optional: no picker without bikes
+  return () => { current = false; };
+ }, [coachView]);
 
  useEffect(() => {
   const controller = new AbortController();
@@ -227,6 +238,20 @@ function RideAnalysisPage({rideId, athleteId, back}: {rideId: string; athleteId?
     {!!recording?.data.sensor_correction?.revision && <p className="ride-import-context">Ride summary shows the imported values.</p>}
     {recorder && <p className="ride-import-context">Recorded with <strong>{recorder}</strong></p>}
     {recordingLabel && <p className="ride-import-context">Analysis from <strong>{recordingLabel}</strong></p>}
+    {!coachView && bikes.length > 0 && <p className="ride-import-context">
+     <label>Bike{' '}
+      <select value={ride.bike ?? ''} disabled={bikeSaving} onChange={event => {
+       // One save at a time, so an earlier choice can't finish last and replace a later one.
+       const chosen = event.target.value === '' ? null : Number(event.target.value);
+       setBikeError('');
+       setBikeSaving(true);
+       setRideBike(rideId, chosen).then(({bike}) => setRide(previous => previous && {...previous, bike}))
+        .catch(error => setBikeError(error.message)).finally(() => setBikeSaving(false));
+      }}>
+       <option value="">By Strava gear, else your default bike</option>
+       {bikes.filter(bike => !bike.retired || bike.id === ride.bike).map(bike => <option key={bike.id} value={bike.id}>{bike.name}</option>)}
+      </select></label>
+     {bikeError && <span role="alert" className="ride-analysis-error"> {bikeError}</span>}</p>}
     {(imported?.manual || imported?.edited) && <p className="ride-import-context">
      {imported.manual && imported.edited ? 'Manually entered and edited in Wahoo' :
       imported.manual ? 'Manually entered in Wahoo' : 'Edited in Wahoo'}

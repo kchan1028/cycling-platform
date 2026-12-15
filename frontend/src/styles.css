@@ -332,3 +332,14 @@ button.calendar-ride:hover{background:#192a22}
 .progress-badges span small{color:#9eacbd;margin-left:4px;font-size:10px}
 
 .calendar-workout:target{outline:2px solid #8ecbff;outline-offset:2px}
+
+.bikes-panel .bike-card{border:1px solid #2b3546;border-radius:10px;padding:10px 12px;margin:10px 0}
+.bikes-panel .bike-card h3{margin:0;font-size:16px;display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+.bikes-panel .bike-tag{font-size:11px;font-weight:700;padding:1px 8px;border-radius:999px;border:1px solid #313b4c;color:#a2adbd}
+.bikes-panel .bike-actions{display:flex;gap:8px;flex-wrap:wrap;align-items:end;margin:8px 0}
+.bikes-panel .bike-parts{list-style:none;padding:0;margin:8px 0;display:grid;gap:6px;font-size:14px}
+.bikes-panel .bike-part{display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap}
+.bikes-panel .bike-part.is-near em{color:#ffb84d}.bikes-panel .bike-part.is-over em{color:#ff9090}
+.bikes-panel .bike-warnings{color:#ffb84d;margin:8px 0;padding-left:18px}
+.bikes-panel .bike-part-form fieldset,.bikes-panel .bike-add{display:flex;gap:8px;flex-wrap:wrap;align-items:end;border:0;padding:0;margin:8px 0 0}
+.bikes-panel .bike-part-form input[type=number]{width:90px}
