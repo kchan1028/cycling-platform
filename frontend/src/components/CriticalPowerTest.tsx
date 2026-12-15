@@ -7,6 +7,7 @@ const day = (iso: string) => new Date(`${iso}T12:00:00`).toLocaleDateString(unde
 const WHY: Record<Exclude<CpTestResult['status'], 'fitted'>, string> = {
  not_ridden: 'Not ridden yet. Match the test ride to it in Activities once it’s done.',
  no_power: 'No measured power for the efforts: ride it with a power meter or smart trainer.',
+ expired: 'Ridden more than 90 days ago, so it’s no longer used. Schedule a new test.',
  too_short: 'There’s no 12-minute effort in the ride, so the test can’t be fitted.',
  not_separate: 'The best 3 minutes fall inside the best 12 minutes, so it reads as one effort. Ride the two efforts separately, with the easy spin between.',
  not_all_out: 'The two efforts don’t fit a critical power: the 3-minute effort needs to be clearly harder than the 12-minute one.',
@@ -55,7 +56,7 @@ export default function CriticalPowerTest({athleteId}: {athleteId?: string}) {
       <strong>{day(test.date)}</strong>{': '}
       {test.status === 'fitted' ? <>
        CP {test.cp_watts} W, W′ {kj(test.w_prime_joules!)} (3 min at {test.three_minute_watts} W, 12 min at {test.twelve_minute_watts} W).
-       {!coachView && current?.workout_id !== test.workout_id && proposal?.workout_id !== test.workout_id &&
+       {!coachView && current?.revision !== test.revision && proposal?.revision !== test.revision &&
         <>{' '}<button type="button" disabled={busy} onClick={() => void act(() => acceptCpTest(test))}>Use this test</button></>}
       </> : WHY[test.status]}
      </li>

@@ -96,8 +96,8 @@ def power_model(athlete, start, end):
     taken in that window (status 'tested'), else the fit from the window's best measured efforts."""
     tested = athlete.tested_power_model
     if tested:
-        taken = date.fromisoformat(tested['tested_on'])
-        if start.date() <= taken <= end.date():
+        taken = datetime.fromisoformat(tested['tested_at'])   # the test ride's start: compared as a moment, not a date
+        if start <= taken <= end:
             return {'status': 'tested', 'cp_watts': tested['cp_watts'], 'w_prime_joules': tested['w_prime_joules'],
                     'tested_on': tested['tested_on']}
     return fit_power_model(measured_efforts(athlete, start, end), start, end)

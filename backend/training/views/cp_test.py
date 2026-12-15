@@ -32,7 +32,7 @@ class DecisionInput(serializers.Serializer):
 
 def _state(athlete, coach=None):
     proposal = cp_test.pending_proposal(athlete, coach)
-    return {'tests': [cp_test.result(workout) for workout in cp_test.tests(athlete)[:RECENT_TESTS]],
+    return {'tests': [cp_test.result(workout) for workout in cp_test.listed(athlete, RECENT_TESTS)],
             'current': cp_test.current_model(athlete, athlete_today(athlete)), 'proposal': proposal,
             'minutes': cp_test.MINUTES}
 
@@ -121,8 +121,7 @@ def decide_cp_proposal(request, athlete_id):
             return Response({'detail': 'The test ride changed since the athlete sent it, so it was withdrawn.'}, status=409)
         fields = ['power_model_proposal']
         if form.validated_data['approve']:
-            athlete.tested_power_model = {key: proposal[key] for key in ('cp_watts', 'w_prime_joules', 'ride_id',
-                                                                          'workout_id', 'tested_on')}
+            athlete.tested_power_model = cp_test.model_from(now)
             fields.append('tested_power_model')
         athlete.power_model_proposal = None
         athlete.save(update_fields=fields)

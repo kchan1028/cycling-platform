@@ -49,6 +49,14 @@ def tests(athlete):
     return athlete.workouts.filter(is_draft=False, plan__cp_test=1).select_related('completed_activity').order_by('-scheduled_date', '-id')
 
 
+def listed(athlete, recent=5):
+    """The ridden tests (newest first, up to `recent`) and then the ones still to ride, so scheduling several
+    can't push a ridden test's result out of view."""
+    ridden = list(tests(athlete).filter(completed_activity__isnull=False)[:recent])
+    waiting = list(tests(athlete).filter(completed_activity__isnull=True).order_by('scheduled_date', 'id')[:recent])
+    return ridden + waiting
+
+
 def result(workout):
     """{status, ...} for a scheduled test. Statuses: 'not_ridden', 'no_power' (no measured power, or efforts missing),
     'too_short' (no 12-minute effort), 'not_separate' (the best 3 minutes lie inside the best 12, or where they lie
@@ -61,6 +69,8 @@ def result(workout):
         return {**base, 'status': 'not_ridden'}
     if ride.avg_power_source == 'estimated':
         return {**base, 'status': 'no_power'}
+    if ride.started_at < timezone.now() - FIT_PERIOD:
+        return {**base, 'status': 'expired'}   # older than the 90 days a test is used for
     short = recorded_effort(ride.best_efforts, ride.power_bests, 'power', SHORT)
     long = recorded_effort(ride.best_efforts, ride.power_bests, 'power', LONG)
     if not short:
@@ -75,18 +85,19 @@ def result(workout):
     w_prime = (p_short - cp) * SHORT
     if p_short <= p_long or cp <= 0 or not W_PRIME_RANGE[0] <= w_prime <= W_PRIME_RANGE[1]:
         return {**base, 'status': 'not_all_out', 'three_minute_watts': round(p_short), 'twelve_minute_watts': round(p_long)}
-    fitted = {**base, 'status': 'fitted', 'cp_watts': round(cp), 'w_prime_joules': round(w_prime),
+    fitted = {**base, 'status': 'fitted', 'tested_at': ride.started_at.isoformat(), 'cp_watts': round(cp), 'w_prime_joules': round(w_prime),
               'three_minute_watts': round(p_short), 'twelve_minute_watts': round(p_long)}
     fitted['revision'] = hashlib.sha256(json.dumps(fitted, sort_keys=True).encode()).hexdigest()[:16]
     return fitted
 
 
 def model_from(fitted):
-    return {key: fitted[key] for key in ('cp_watts', 'w_prime_joules', 'ride_id', 'workout_id')} | {'tested_on': fitted['date']}
+    return {key: fitted[key] for key in ('cp_watts', 'w_prime_joules', 'ride_id', 'workout_id', 'tested_at', 'revision')} | {
+        'tested_on': fitted['date']}
 
 
 def proposal_from(fitted, link_ids):
-    return {**model_from(fitted), 'revision': fitted['revision'], 'id': uuid.uuid4().hex,
+    return {**model_from(fitted), 'id': uuid.uuid4().hex,
             'sent_at': timezone.now().isoformat(), 'link_ids': link_ids}
 
 
@@ -95,9 +106,9 @@ def current_model(athlete, today):
     tested = athlete.tested_power_model
     if not tested:
         return None
-    from datetime import date
-    age = today - date.fromisoformat(tested['tested_on'])
-    return tested if 0 <= age.days <= FIT_PERIOD.days else None
+    from datetime import datetime
+    started = datetime.fromisoformat(tested['tested_at'])
+    return tested if timezone.now() - FIT_PERIOD <= started <= timezone.now() else None
 
 
 def pending_proposal(athlete, coach=None):

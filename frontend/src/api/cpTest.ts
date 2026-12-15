@@ -3,11 +3,11 @@ import {apiFetch, API_BASE} from './index';
 // One scheduled critical power test and its fit from the 3- and 12-minute efforts (when it can be fitted).
 export interface CpTestResult {
  workout_id: number; date: string; ride_id: number | null;
- status: 'not_ridden' | 'no_power' | 'too_short' | 'not_separate' | 'not_all_out' | 'fitted';
+ status: 'not_ridden' | 'no_power' | 'expired' | 'too_short' | 'not_separate' | 'not_all_out' | 'fitted';
  cp_watts?: number; w_prime_joules?: number; three_minute_watts?: number; twelve_minute_watts?: number;
  revision?: string;   // sent back when accepting, so a changed result isn't accepted unseen
 }
-export interface PowerModelValue {cp_watts: number; w_prime_joules: number; ride_id: number; workout_id: number; tested_on: string}
+export interface PowerModelValue {cp_watts: number; w_prime_joules: number; ride_id: number; workout_id: number; tested_on: string; tested_at: string; revision: string}
 export interface CpTestState {
  tests: CpTestResult[];
  current: PowerModelValue | null;                                  // the accepted test in use

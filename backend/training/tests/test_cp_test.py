@@ -58,11 +58,14 @@ class CriticalPowerTestTests(TestCase):
 
     def test_scheduling_and_accepting_without_a_coach(self):
         self.assertEqual(self.client.post('/api/cp-test/', {'date': '2026-12-01'}, content_type='application/json').status_code, 400)
-        response = self.client.post('/api/cp-test/', {'date': '2026-12-20'}, content_type='application/json')
+        for day in range(20, 26):
+            response = self.client.post('/api/cp-test/', {'date': f'2026-12-{day}'}, content_type='application/json')
         self.assertEqual(response.status_code, 201)
         self.assertEqual(response.json()['tests'][0]['status'], 'not_ridden')
         workout = self.ridden()
         fitted = cp_test.result(workout)
+        # Six tests still to ride don't hide the ridden one.
+        self.assertEqual(self.client.get('/api/cp-test/').json()['tests'][0]['workout_id'], workout.id)
         stale = self.client.post('/api/cp-test/accept/', {'workout_id': workout.id, 'revision': 'old'}, content_type='application/json')
         self.assertEqual(stale.status_code, 409)
         accepted = self.client.post('/api/cp-test/accept/', {'workout_id': workout.id, 'revision': fitted['revision']},
@@ -71,12 +74,17 @@ class CriticalPowerTestTests(TestCase):
         self.assertEqual(accepted.json()['current']['cp_watts'], 267)
         # The accepted test is the rider's CP and W′ while it's in the window.
         self.athlete.refresh_from_db()
+        # Compared as a moment: a ride later that day doesn't use a test ridden that evening, and vice versa.
+        before = datetime(2026, 12, 15, 8, tzinfo=dt_timezone.utc)
+        self.assertNotEqual(power_model(self.athlete, before - FIT_PERIOD, before)['status'], 'tested')
         end = datetime(2026, 12, 20, tzinfo=dt_timezone.utc)
         self.assertEqual(power_model(self.athlete, end - FIT_PERIOD, end)['status'], 'tested')
         later = end + timedelta(days=200)
         self.assertNotEqual(power_model(self.athlete, later - FIT_PERIOD, later)['status'], 'tested')
-        with patch('training.views.cp_test.athlete_today', return_value=TODAY + timedelta(days=200)):
-            self.assertIsNone(self.client.get('/api/cp-test/').json()['current'])   # expired: not shown as in use
+        with patch('training.services.cp_test.FIT_PERIOD', timedelta(0)):   # the test now lies outside the window
+            state = self.client.get('/api/cp-test/').json()
+            self.assertIsNone(state['current'])                         # expired: not shown as in use
+            self.assertEqual(state['tests'][0]['status'], 'expired')    # and can't be accepted again
 
     def test_a_coached_rider_sends_the_result_for_approval(self):
         coach_user = get_user_model().objects.create_user('cp-coach')
