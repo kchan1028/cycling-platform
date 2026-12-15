@@ -233,7 +233,7 @@ function Footer() {
      {columns.map(column => (
       <nav key={column.title} aria-label={column.title}>
        <h2>{column.title}</h2>
-       <ul>{column.links.map(([to, label]) => <li key={to}>{to.startsWith('http') ? <a href={to} rel="noopener">{label}</a> : to === '/today' ? <a href={to}>{label}</a> : <Link to={to}>{label}</Link>}</li>)}</ul>
+       <ul>{column.links.map(([to, label]) => <li key={to}>{to.startsWith('http') ? <a href={to} rel="noopener">{label}</a> : <Link to={to}>{label}</Link>}</li>)}</ul>
       </nav>
      ))}
     </div>
