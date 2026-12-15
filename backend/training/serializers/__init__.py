@@ -132,7 +132,7 @@ class WorkoutSerializer(serializers.ModelSerializer):
         # training_week/plan/completed_activity are owned by the weekly planner
         # (training.services.coaching) and its adjust endpoint.
         # garmin_* ids are set only by the Garmin send/sync service (training.services.garmin).
-        read_only_fields=['athlete', 'completion_confirmed', 'is_draft', 'training_week', 'plan', 'completed_activity',
+        read_only_fields=['athlete', 'completion_confirmed', 'interval_result', 'is_draft', 'training_week', 'plan', 'completed_activity',
                           'garmin_workout_id', 'garmin_schedule_id', 'garmin_out_of_date',
                           'wahoo_plan_id', 'wahoo_workout_id', 'wahoo_scheduled_date', 'wahoo_sent_snapshot',
                           # Set only when a coach publishes; the roster compares the session with the
