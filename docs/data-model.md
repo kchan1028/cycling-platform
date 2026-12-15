@@ -104,7 +104,7 @@ Each rider can store up to 100 MB of compressed files. Ride analysis reads the k
 
 ## Bikes and component wear
 
-Migration `0069_bikes` makes three changes:
+Migration `0070_bikes` makes three changes:
 
 - It adds `training_bike`, a rider's bike, with fields:
   - `name`;
