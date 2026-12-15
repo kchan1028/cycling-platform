@@ -939,3 +939,29 @@ test('loading a FIT file drops a suggestion opened on the previous recording', a
  await expect(intervals.getByText('No suggestions to review. Suggestions need sustained changes in measured power.')).toBeVisible();
  expect(saves).toBe(0);
 });
+
+test('a suggestion from the saved FIT recording can be saved without uploading the file again', async ({page}) => {
+ await install(page, 'athlete');
+ await page.route('http://localhost:8000/api/activities/50/', route => json(route, 200, {
+  ...activity(50, 'Saved ride'), saved_recording: {filename: 'ride.fit', sha256: 'kept-fit', size_bytes: 1000},
+ }));
+ await page.route('http://localhost:8000/api/activities/50/timeline/', route => json(route, 200, {
+  ...openRide, suggested_intervals: [{start: 20, end: 50, kind: 'work', average_w: 270}],
+ }));
+ await page.route('http://localhost:8000/api/activities/50/recorded-intervals/', route => {
+  const request = route.request();
+  if (request.method() === 'GET') return json(route, 200, []);
+  expect(request.postData()).toMatch(/name="source"\r\n\r\nfit\r\n/);
+  expect(request.postData()).not.toContain('filename=');
+  const missing = {average: null, recorded_seconds: 0};
+  return json(route, 201, {id: 3, name: 'Work', start_seconds: 20, end_seconds: 50, source: 'fit',
+   metrics: {power: {average: 270, recorded_seconds: 30}, heart_rate: missing, cadence: missing}});
+ });
+ await page.goto(baseURL + '/activities/50');
+ await expect(page.getByText('Your saved FIT file (ride.fit)', {exact: true})).toBeVisible();
+ await page.getByText('Suggested intervals (1)', {exact: true}).click();
+ await page.getByRole('button', {name: 'Review interval'}).click();
+ await page.getByRole('button', {name: 'Save interval'}).click();
+ await expect(page.getByRole('heading', {name: 'Work', exact: true})).toBeVisible();
+ await expect(page.getByText('No suggestions to review.', {exact: false})).toBeVisible();
+});

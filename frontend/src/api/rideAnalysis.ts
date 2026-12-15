@@ -1,5 +1,34 @@
 import type {CanonicalStep, RepeatSessions, Ride, RideFeedbackNote, RideFueling, RideHighlight} from '../types/types';
 import {apiFetch, API_BASE} from './index';
+import {download} from './deviceExport';
+
+// Where a ride's samples come from: Strava's streams, the FIT file the rider kept with the ride ('saved'),
+// or a FIT file they chose just now.
+export type RecordingInput = 'strava' | 'saved' | File;
+
+// Adds the recording to a request: Strava by name, a chosen file as the file. A kept file needs nothing,
+// as the server reads it when no file is sent.
+function appendRecording(body: FormData, source: RecordingInput) {
+ if (source === 'strava') body.append('source', source);
+ else if (source !== 'saved') body.append('file', source);
+}
+
+export type SavedRecording = {filename: string; sha256: string; size_bytes: number; created_at: string};
+
+// Keeps the FIT file privately with the ride, so analysis reopens from it later. It must be a recording of this ride.
+export function keepRideRecording(rideId: string, file: File): Promise<{saved_recording: SavedRecording}> {
+ const body = new FormData();
+ body.append('file', file);
+ return apiFetch(`${API_BASE}/activities/${encodeURIComponent(rideId)}/recording/`, {method: 'PUT', body}).then(r => r.json());
+}
+
+export function removeRideRecording(rideId: string): Promise<{saved_recording: null}> {
+ return apiFetch(`${API_BASE}/activities/${encodeURIComponent(rideId)}/recording/`, {method: 'DELETE'}).then(r => r.json());
+}
+
+export function downloadRideRecording(rideId: string, filename: string) {
+ return download(`${API_BASE}/activities/${encodeURIComponent(rideId)}/recording/`, filename);
+}
 
 export type SensorExclusion = {id: string; sensor: IntervalSensor; start: number; end: number | null};
 export type SensorCorrection = {
@@ -54,10 +83,9 @@ export type RideInterval = {
  recording_end?: 'before_step' | 'during_step';
 };
 
-export async function analyzeRide(rideId: number, workoutId: number, source: 'strava' | File): Promise<RideInterval[]> {
+export async function analyzeRide(rideId: number, workoutId: number, source: RecordingInput): Promise<RideInterval[]> {
  const body = new FormData();
- if (source === 'strava') body.append('source', source);
- else body.append('file', source);
+ appendRecording(body, source);
  const response = await apiFetch(`${API_BASE}/activities/${rideId}/interval-analysis/`, {method: 'POST', body});
  const result: {workout_id: number; intervals: RideInterval[]} = await response.json();
  if (result.workout_id !== workoutId) throw new Error('The workout match changed. Reopen the ride and try again.');
@@ -138,10 +166,9 @@ export function getRide(rideId: string, signal: AbortSignal, athleteId?: string)
  return apiFetch(rideUrl(rideId, athleteId), {signal}).then(response => response.json());
 }
 
-export function getRideTimeline(rideId: string, source: 'strava' | File, signal: AbortSignal, athleteId?: string, workoutStart?: number): Promise<RideTimelineData> {
+export function getRideTimeline(rideId: string, source: RecordingInput, signal: AbortSignal, athleteId?: string, workoutStart?: number): Promise<RideTimelineData> {
  const body = new FormData();
- if (source === 'strava') body.append('source', source);
- else body.append('file', source);
+ appendRecording(body, source);
  if (workoutStart !== undefined) body.append('workout_start_seconds', String(workoutStart));
  return apiFetch(`${rideUrl(rideId, athleteId)}timeline/`, {method: 'POST', body, signal})
   .then(response => response.json());
@@ -156,7 +183,7 @@ export type RecordedInterval = {
  needs_refresh?: boolean;
  metrics: Record<IntervalSensor, {average: number | null; recorded_seconds: number}>;
 };
-type RecordedBounds = {start: number; end: number; recording: 'strava' | File};
+type RecordedBounds = {start: number; end: number; recording: RecordingInput};
 
 export async function loadRecordedIntervals(rideId: string, signal: AbortSignal): Promise<RecordedInterval[]> {
  const response = await apiFetch(`${rideUrl(rideId)}recorded-intervals/`, {signal});
@@ -176,7 +203,7 @@ export function saveRecordedInterval(rideId: string, id: number | undefined, nam
   body.append('start_seconds', String(bounds.start));
   body.append('end_seconds', String(bounds.end));
   body.append('source', bounds.recording === 'strava' ? 'strava' : 'fit');
-  if (bounds.recording !== 'strava') body.append('file', bounds.recording);
+  if (bounds.recording instanceof File) body.append('file', bounds.recording);
  }
  const target = `${rideUrl(rideId)}recorded-intervals/${id === undefined ? '' : `${id}/`}`;
  return apiFetch(target, {method: id === undefined ? 'POST' : 'PATCH', body}).then(response => response.json());

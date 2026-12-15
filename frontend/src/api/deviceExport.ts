@@ -7,7 +7,7 @@ export function getWorkoutDevice(workoutId: number): Promise<WorkoutDeviceInfo> 
 }
 
 // Downloads a file to this computer. It never sends anything to Garmin/Wahoo.
-async function download(url: string, fallbackName: string) {
+export async function download(url: string, fallbackName: string) {
  const response = await apiFetch(url);
  const disposition = response.headers.get('Content-Disposition') || '';
  const name = /filename="([^"]+)"/.exec(disposition)?.[1] || fallbackName;

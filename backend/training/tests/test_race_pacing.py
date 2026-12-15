@@ -187,6 +187,8 @@ class PacingWorkoutTests(TestCase):
         self.assertEqual(snapshot['route'], course_route)
         self.assertEqual(len(snapshot['sections']), 3)
         self.assertNotIn('race_pacing_snapshot', self.client.get(f'/api/workouts/{workout_id}/').json())
+        upcoming = self.client.get('/api/dashboard/').json()['upcoming']
+        self.assertNotIn('race_pacing_snapshot', next(item for item in upcoming if item['id'] == workout_id))
 
         Event.objects.filter(pk=self.race.pk).update(event_date=date.today() - timedelta(days=1))
         RaceCourse.objects.filter(event=self.race).update(route=[], cda=0.6)

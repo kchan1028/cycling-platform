@@ -471,3 +471,7 @@
  justify-content: space-between;
  gap: 8px;
 }
+
+.ride-saved-recording { margin: 8px 0; color: #a2adbd; font-size: 14px; }
+.ride-saved-recording .link-button { background: none; border: 0; padding: 0; color: #8ecbff; text-decoration: underline; cursor: pointer; font: inherit; }
+.ride-saved-recording .link-button:disabled { color: #5c6675; cursor: default; }

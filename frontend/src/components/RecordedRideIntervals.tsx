@@ -1,5 +1,5 @@
 import {useEffect, useState, type ReactNode} from 'react';
-import {loadRecordedIntervals, removeRecordedInterval, saveRecordedInterval, type RecordedInterval, type RideTimelineData} from '../api/rideAnalysis';
+import {loadRecordedIntervals, removeRecordedInterval, saveRecordedInterval, type RecordedInterval, type RecordingInput, type RideTimelineData} from '../api/rideAnalysis';
 import {elapsedTime, parseElapsedTime} from '../utils/rideFormat';
 import type {TimelineRange} from './RideTimeline';
 
@@ -18,7 +18,7 @@ function roundedRange({start, end}: TimelineRange, elapsed: number): TimelineRan
 
 export default function RecordedRideIntervals({rideId, recording, range, renderTimeline, onFocus, refreshRevision = 0}: {
  rideId: string;
- recording?: {data: RideTimelineData; input: 'strava' | File};
+ recording?: {data: RideTimelineData; input: RecordingInput};
  range: TimelineRange;
  refreshRevision?: number;
  renderTimeline: (selection?: TimelineRange, onSelectRange?: (range: TimelineRange) => void) => ReactNode;
