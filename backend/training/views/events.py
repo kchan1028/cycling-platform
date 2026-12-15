@@ -285,7 +285,7 @@ class CourseAssumptionsInput(serializers.Serializer):
 def _course_json(course):
     return {'name': course.name, 'distance_m': course.distance_m, 'climbing_m': course.climbing_m,
             'profile': course.profile, 'cda': course.cda, 'crr': course.crr, 'bike_kg': course.bike_kg,
-            'uploaded_at': course.uploaded_at}
+            'uploaded_at': course.uploaded_at, 'has_review_route': bool(course.route)}
 
 
 def _course_race(request, event_id):
@@ -309,7 +309,7 @@ def race_course(request, event_id):
     """A race's course for pacing. The rider and their active coach read it and manage it: PUT a GPX
     file to set or replace it, PATCH the pacing assumptions, DELETE to remove it."""
     from training.models import RaceCourse
-    from training.services.race_course import CourseError, course_profile, read_gpx
+    from training.services.race_course import CourseError, course_profile, course_route, read_gpx
     athlete, event = _course_race(request, event_id)
     if event is None:
         return athlete   # the refusal
@@ -342,7 +342,7 @@ def race_course(request, event_id):
         return Response({'detail': 'Attach a .gpx course file as file.'}, status=400)
     try:
         name, points = read_gpx(upload.read(MAX_GPX_READ))
-        summary = course_profile(points)
+        summary = {**course_profile(points), 'route': course_route(points)}
     except CourseError as exc:
         return Response({'detail': str(exc)}, status=400)
     with transaction.atomic():
@@ -372,14 +372,14 @@ def race_pacing(request, event_id):
                      'workout_id': workout})
 
 
-def _race_plan(event):
+def _race_plan(event, course=None):
     """('paced', plan with its inputs) or (what's missing, None)."""
     from django.utils import timezone as django_timezone
     from training.models import RaceCourse
     from training.services.race_pacing import pace_course
     from training.services.season_analysis import FIT_PERIOD, fit_power_model, measured_efforts
     rider = event.athlete
-    course = RaceCourse.objects.filter(event=event).first()
+    course = course or RaceCourse.objects.defer('route').filter(event=event).first()
     if not course:
         return 'no_course', None
     now = django_timezone.now()
@@ -423,7 +423,9 @@ def race_pacing_workout(request, event_id):
             pk=event.pk, event_type='race', athlete_id=athlete.id, visibility__in=('personal', 'assigned')).first()
         if event is None:
             return Response({'detail': 'Race not found.'}, status=404)
-        status, plan = _race_plan(event)
+        from training.models import RaceCourse
+        course = RaceCourse.objects.select_for_update().filter(event=event).first()
+        status, plan = _race_plan(event, course) if course else ('no_course', None)
         if status != 'paced':
             return Response({'detail': 'There’s no pacing plan for this race yet.', 'status': status}, status=409)
         fields = {
@@ -439,6 +441,12 @@ def race_pacing_workout(request, event_id):
         }
         workout = _pacing_workout(event).select_for_update().first()
         created = workout is None
+        # Once the race ends or a ride is linked, keep the original targets even if
+        # the rider later regenerates the workout from a new power model or a new course.
+        if athlete_today(event.athlete) <= (event.end_date or event.event_date) and (
+            created or workout.completed_activity_id is None
+        ):
+            fields['race_pacing_snapshot'] = {'sections': plan['sections'], 'route': course.route}
         if created:
             workout = Workout.objects.create(athlete=event.athlete, plan={'race_pacing_event': event.id}, **fields)
         else:

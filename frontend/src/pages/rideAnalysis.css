@@ -370,11 +370,23 @@
  margin: 0;
 }
 
+.ride-suggestions {
+ margin-top: 12px;
+}
+
+.ride-pacing-metrics {
+ grid-template-columns: repeat(4, minmax(0, 1fr));
+}
+
 .ride-recorded-confirm button + button {
  margin-inline-start: 8px;
 }
 
 @media (max-width: 600px) {
+ .ride-pacing-metrics {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+ }
+
  .ride-recorded-header select {
   margin: 8px 0 0;
  }

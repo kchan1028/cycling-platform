@@ -67,4 +67,5 @@ def coached_ride_timeline(request, athlete_id, activity_id):
         activities__pk=ride.pk, activities__strava_id=ride.strava_id).exists()
     if response.status_code == 200 and not shares_route:
         response.data.pop('route', None)
+        response.data.pop('race_pacing_review', None)
     return response

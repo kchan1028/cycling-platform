@@ -9,6 +9,7 @@ from .interval_analysis import (
     read_strava_samples,
 )
 
+from .race_pacing_review import review_pacing
 from .recorded_intervals import summarize_samples
 from .ride_distance import distance_trace
 from .ride_highlights import ride_highlights
@@ -17,6 +18,7 @@ from .ride_zones import time_in_zones
 from .workout_start import find_workout_start
 from .season_analysis import modeled_balance
 from .sensor_corrections import MAX_ELAPSED, canonical_recording, correction_recording_token, correction_revision, recording_key
+from .suggested_intervals import suggest_intervals
 
 METRICS = ('power', 'heart_rate', 'cadence', 'speed', 'elevation')
 MAX_BUCKETS = 600
@@ -30,6 +32,8 @@ def build_timeline(ride, workout, data=None, workout_start=None):
     key = recording_key(ride, data)
     revision = correction_revision(ride, key)
     steps = None
+    pacing_workout = workout and (workout.plan or {}).get('race_pacing_event')
+    pacing_snapshot = workout.race_pacing_snapshot if pacing_workout else None
     interval_note = None
     if workout:
         try:
@@ -44,6 +48,7 @@ def build_timeline(ride, workout, data=None, workout_start=None):
     distance_samples = []
     lap_ends = {}
     route = RideRoute()
+    pacing_samples = []
     timer_events = []  # (second, stopped): Strava's moving flag or the FIT timer.
     session_end = []  # A FIT reading exactly at the session end: closes the last effort only.
 
@@ -62,8 +67,11 @@ def build_timeline(ride, workout, data=None, workout_start=None):
             return
         if len(samples) >= MAX_SAMPLES:
             raise IntervalAnalysisError('This recording has too many samples to display on one timeline.')
-        route.add(second, route_position(record, from_fit=data is not None), split_on_missing=data is None)
+        point = route_position(record, from_fit=data is not None)
+        route.add(second, point, split_on_missing=data is None)
         values = metric_values(record)
+        if pacing_snapshot:
+            pacing_samples.append((second, point, values[0]))
         samples.append((second, values))
         distance_samples.append((second, _metric_value('distance', record.get('distance')), values))
         if data is None and 'moving' in record:
@@ -74,6 +82,8 @@ def build_timeline(ride, workout, data=None, workout_start=None):
         session_end.append((second, values))
         if second <= MAX_ELAPSED:
             distance_samples.append((second, _metric_value('distance', record.get('distance')), values))
+            if pacing_snapshot:
+                pacing_samples.append((second, route_position(record, from_fit=True), values[0]))
 
     def add_lap(second, end):
         if len(lap_ends) < MAX_LAP_STARTS or second in lap_ends:
@@ -164,7 +174,16 @@ def build_timeline(ride, workout, data=None, workout_start=None):
         end = min(lap_ends[start] or next_start, next_start)
         if end > start:
             lap_ranges.append({'start': start, 'end': end})
+    measured_power = data is not None or (ride.source == 'strava' and ride.avg_power_source == 'measured')
+    suggestions = (suggest_intervals(complete_samples, pauses)
+                   if measured_power and 'power' in series else [])
+    pacing_review = None
+    if pacing_workout:
+        pacing_review = (review_pacing(pacing_snapshot, pacing_samples, pauses, measured_power=measured_power)
+                         if pacing_snapshot else {'status': 'no_saved_plan'})
     return {
+        'race_pacing_review': pacing_review,
+        'suggested_intervals': suggestions,
         'elapsed_seconds': elapsed,
         'bucket_seconds': interval_seconds,
         'series': series,
