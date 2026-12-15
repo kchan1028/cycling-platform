@@ -5,6 +5,7 @@ import {Link} from 'react-router-dom';
 import {isCyclingRide} from '../utils/rideFormat';
 import RideDetailModal from '../components/RideDetailModal';
 import DeviceConnection from '../components/DeviceConnection';
+import DuplicateReview from '../components/DuplicateReview';
 import type {StravaHistoryControls} from '../hooks/useStrava';
 import ActivityDateField, {isActivityDate} from '../components/ActivityDateField';
 import {distanceInKilometers, formatDistance, useDistanceUnit} from '../utils/distance';
@@ -145,6 +146,9 @@ export default function Activities({activities, workouts, onRideMatch, onActivit
    {strava.msg && <p role="status" style={{color:'#9cff78', fontSize:'14px', margin:'16px 0 0'}}>{strava.msg}</p>}
 
    <DeviceConnection provider="wahoo" showRideImport onActivitiesChange={onActivitiesChange}/>
+
+   {/* Rides change with a sync or upload, so new pairs show; a decision reloads the rides and totals. */}
+   <DuplicateReview refresh={activities} onChanged={onActivitiesChange}/>
 
    <section className="activity-log" aria-labelledby="activity-log-heading">
     <h1 id="activity-log-heading">Activities ({filteredActivities.length})</h1>

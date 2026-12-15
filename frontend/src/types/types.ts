@@ -173,6 +173,7 @@ export interface RepeatSessions {
 
 export interface Ride extends RepeatRide {
  source: string;
+ duplicate_of?: number | null;   // the record this ride counts as, when the rider confirmed a duplicate
  import_context?: {
   device_name?: string;
   manufacturer?: string;
