@@ -361,7 +361,7 @@ def coached_athlete_workouts(request, athlete_id):
         return Response({'detail': 'You do not coach this athlete.'}, status=404)
     athlete = link.athlete
 
-    workouts = athlete.workouts.filter(visible_to(coach)).order_by('scheduled_date')
+    workouts = athlete.workouts.filter(visible_to(coach)).select_related('completed_activity', 'athlete').order_by('scheduled_date')
     return Response({
         'profile': link.profile(),   # this coach's private profile, shown beside the week
         'athlete': {**AthleteSerializer(athlete).data, 'label': athlete_labels(coach).get(athlete.id, athlete.name)},

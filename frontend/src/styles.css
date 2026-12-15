@@ -151,6 +151,12 @@ button.calendar-ride:hover{background:#192a22}
 .calendar-workout{background:#1a2636;border:1px solid #2d4059;border-radius:8px;margin:8px 0;overflow:hidden}
 .calendar-workout[draggable=true]{cursor:grab}
 .calendar-workout.calendar-dragging{opacity:.45}
+.calendar-workout.compliance-on_plan{border-left:4px solid #4fd17a}.calendar-workout.compliance-partly{border-left:4px solid #ffb84d}
+.calendar-workout.compliance-off_plan{border-left:4px solid #ff7070}.calendar-workout.compliance-missed{border-left:4px solid #8a94a6}
+.calendar-workout.compliance-done{border-left:4px solid #8ecbff}
+.calendar-compliance{margin:6px 10px 0;font-size:11px;line-height:1.35;color:#c7cedb}
+.calendar-compliance.is-on_plan{color:#9cff78}.calendar-compliance.is-partly{color:#ffb84d}.calendar-compliance.is-off_plan{color:#ff9090}
+.wk-tag.compliance-on_plan{color:#9cff78;border-color:#2e4a22}.wk-tag.compliance-partly{color:#ffb84d;border-color:#5a4220}.wk-tag.compliance-off_plan{color:#ff9090;border-color:#4a2626}
 .calendar-workout-open{display:flex;flex-direction:column;align-items:start;text-align:left;width:100%;background:transparent;color:#eef3fa;padding:10px;cursor:pointer;overflow-wrap:anywhere}
 .calendar-workout-open small{color:#8ecbff;font-size:10px;text-transform:uppercase}
 .calendar-workout-open strong{font-size:13px}

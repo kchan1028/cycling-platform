@@ -4,6 +4,7 @@ import {Link} from 'react-router-dom';
 import BikeComputerPanel from '../BikeComputerPanel';
 import WorkoutStepChart from '../workout/WorkoutStepChart';
 import {conflictText} from '../../utils/dateAvailability';
+import {complianceText, COMPLIANCE_LABEL} from '../../utils/workoutCompliance';
 import {adjustSession, applySessionSwap, getSessionSwaps, type SessionAction, type SessionSwap} from '../../api/trainingWeek';
 import {editOptions, formatMinutes, REPLACE_OPTIONS, sessionLine, shortDate} from './weekFormat';
 import SessionHistory from '../SessionHistory';
@@ -148,7 +149,11 @@ export default function SessionCard({session, days, onChange}: {session: PlanSes
     {session.status === 'missed' && <span className="wk-tag is-missed">Not recorded</span>}
     {session.edited && <span className="wk-tag">Edited</span>}
     {session.source === 'manual' && <span className="wk-tag" title="Scheduled by you in Calendar">Your workout</span>}
+    {session.compliance && session.compliance.state !== 'missed' && session.compliance.state !== 'done' &&
+     <span className={`wk-tag compliance-${session.compliance.state}`}>{COMPLIANCE_LABEL[session.compliance.state]}</span>}
    </h3>
+   {session.compliance && session.compliance.state !== 'missed' && session.compliance.state !== 'done' &&
+    <p className="wk-line">{complianceText(session.compliance)}</p>}
    <p className="wk-line">{sessionLine(session)}</p>
    {session.conflict && (
     <p className="wk-line wk-warn" role="status">
