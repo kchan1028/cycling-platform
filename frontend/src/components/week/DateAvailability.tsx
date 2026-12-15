@@ -44,17 +44,17 @@ const EMPTY = {start: '', end: '', limited: false, hours: '1', note: ''};
 export default function DateAvailability({onChanged, refresh}: {onChanged?: () => void; refresh?: unknown}) {
  const [data, setData] = useState<Availability | null>(null);
  const [form, setForm] = useState(EMPTY);
- const [error, setError] = useState('');
+ const [error, setError] = useState('');   // a save that failed
+ const [loadError, setLoadError] = useState('');
  const [busy, setBusy] = useState(false);
  // Every load and save takes the next number; only the latest one's reply is shown, so an older read
  // finishing late can't replace what a save returned.
  const latest = useRef(0);
 
- // keepError: after a failed save, so the reason it failed stays on screen.
- const load = (keepError = false) => {
+ const load = () => {
   const mine = ++latest.current;
-  getAvailability().then(r => { if (latest.current === mine) { setData(r); if (!keepError) setError(''); } })
-   .catch(err => { if (latest.current === mine) setError(err.message); });
+  getAvailability().then(r => { if (latest.current === mine) { setData(r); setLoadError(''); } })
+   .catch(err => { if (latest.current === mine) setLoadError(`Couldn’t load your dates: ${err.message}`); });
   return mine;
  };
 
@@ -73,7 +73,7 @@ export default function DateAvailability({onChanged, refresh}: {onChanged?: () =
    onChanged?.();
   } catch (err) {
    // The save may have cut off a read that was under way: read the list again so it isn't left empty or stale.
-   if (latest.current === mine) load(true);
+   if (latest.current === mine) load();
    setError(err.message);
   }
   finally { setBusy(false); }
@@ -91,7 +91,9 @@ export default function DateAvailability({onChanged, refresh}: {onChanged?: () =
    <h2>Dates you can’t ride</h2>
    <p className="wk-hint">Travel, work or time off. These dates come before your usual days when a week is generated or a session is swapped.</p>
    {data ? <AvailabilityList availability={data} busy={busy} onRemove={id => save(() => removeDateException(id))}/>
-    : !error && <p className="wk-hint">Loading…</p>}
+    : !loadError && <p className="wk-hint">Loading…</p>}
+   {/* A failed read isn't urgent (the rest of the week still works): shown quietly, unlike a failed save. */}
+   {loadError && <p role="status" className="wk-hint">{loadError}</p>}
    {/* Locked while saving, so a reply can't wipe edits made after the form was sent. */}
    <form className="wk-availability-form" onSubmit={add}>
     <fieldset className="wk-availability-fields" disabled={busy}>
