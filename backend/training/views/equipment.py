@@ -176,6 +176,8 @@ def ride_bike(request, activity_id):
         # Locked like every bike change, so the bike can't be removed between choosing and saving it.
         athlete = Athlete.objects.select_for_update().get(pk=current_athlete(request).pk)
         ride = get_object_or_404(Activity, pk=activity_id, athlete=athlete)
+        if ride.duplicate_of_id:
+            raise ValidationError('This ride counts as another record of it. Choose the bike on that ride.')
         bike = get_object_or_404(athlete.bikes, pk=chosen) if chosen is not None else None
         Activity.objects.filter(pk=ride.pk).update(bike=bike)
     return Response({'bike': bike.id if bike else None})

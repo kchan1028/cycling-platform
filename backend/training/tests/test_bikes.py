@@ -53,6 +53,8 @@ class BikeTests(TestCase):
         copy = self.ride(0)
         Activity.objects.filter(pk=copy.pk).update(duplicate_of=first)
         self.assertEqual(self.bikes()['Road']['rides'], 3)
+        self.assertEqual(self.client.put(f'/api/activities/{copy.id}/bike/', {'bike': gravel_id},
+                                         content_type='application/json').status_code, 400)
         # Making Gravel the default moves the default.
         self.client.patch(f'/api/bikes/{gravel_id}/', {'is_default': True}, content_type='application/json')
         bikes = self.bikes()
