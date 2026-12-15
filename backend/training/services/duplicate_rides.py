@@ -54,6 +54,10 @@ def review(athlete):
     rides = list(athlete.activities.only(*FIELDS).order_by('started_at', 'id'))
     by_id = {ride.id: ride for ride in rides}
     separate = _separate_pairs(athlete)
+    # A separation holds for the rides the records now count as: the records that represent them.
+    representative = {ride.id: ride.duplicate_of_id or ride.id for ride in rides}
+    separate_rides = {tuple(sorted((representative[a], representative[b])))
+                      for a, b in separate if a in representative and b in representative}
     counted = [ride for ride in rides if ride.duplicate_of_id is None]
     pairs = []
     # Sorted by start, so once a later record starts after this one ends (and past the start window),
@@ -63,7 +67,7 @@ def review(athlete):
         for b in counted[i + 1:]:
             if b.started_at > horizon:
                 break
-            if tuple(sorted((a.id, b.id))) not in separate and probable(a, b):
+            if tuple(sorted((a.id, b.id))) not in separate_rides and probable(a, b):
                 pairs.append((a, b))
     pairs.sort(key=lambda pair: (pair[1].started_at, pair[1].id), reverse=True)
     confirmed = sorted((ride for ride in rides if ride.duplicate_of_id in by_id), key=lambda r: r.started_at, reverse=True)
@@ -97,6 +101,10 @@ def confirm(athlete, duplicate_id, kept_id):
     if duplicate_id == kept_id:
         raise DuplicateError('Choose two different rides.')
     duplicate, kept = _rides(athlete, duplicate_id, kept_id)
+    if duplicate.duplicate_of_id == kept.id:
+        return   # already so (a repeated request)
+    if duplicate.duplicate_of_id is not None:
+        raise DuplicateError('That ride is already counted as a duplicate of another ride. Undo that first.')
     if kept.duplicate_of_id is not None:
         raise DuplicateError('The ride you chose to keep is already counted as a duplicate. Undo that first.')
     if not probable(duplicate, kept):
