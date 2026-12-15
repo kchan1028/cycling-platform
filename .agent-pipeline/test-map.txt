@@ -46,6 +46,7 @@ backend/training/services/fit_import.py=tests/activity-ride-flags.spec.ts
 backend/training/services/ftp_suggestion.py=tests/ftp-suggestion-api.spec.ts
 backend/training/services/fueling.py=tests/carb-targets.spec.ts
 backend/training/services/gamification.py=tests/duplicate-import-load.spec.ts
+backend/training/services/message_email.py=tests/message-unread-api.spec.ts
 backend/training/services/messaging.py=tests/message-unread-api.spec.ts
 backend/training/services/monthly_recap.py=tests/strength-load.spec.ts
 backend/training/services/performance.py=tests/performance-period-comparison.spec.ts
