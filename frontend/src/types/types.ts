@@ -175,6 +175,7 @@ export interface RepeatSessions {
 
 export interface Ride extends RepeatRide {
  source: string;
+ share?: {can_share: boolean; reason: string};   // the rider's own ride page: whether it can have a public link
  bike?: number | null;   // the bike the rider chose for this ride; null: by Strava gear, else the default bike
  duplicate_of?: number | null;   // the record this ride counts as, when the rider confirmed a duplicate
  // The original FIT file the rider kept with the ride (their own ride page only), or null.

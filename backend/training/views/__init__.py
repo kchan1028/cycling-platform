@@ -208,6 +208,9 @@ class ActivityViewSet(ReadOnlyModelViewSet):
             if ride.import_context:
                 details['import_context'] = ride.import_context
             details['saved_recording'] = saved_recordings.summary(ride)
+            # Whether the ride can be shared publicly, and why not (Strava data can't be shown to others).
+            from training.services.share_links import why_not
+            details['share'] = {'can_share': not why_not(ride), 'reason': why_not(ride)}
         return Response(details)
 
     @action(detail=True, methods=['get', 'put', 'delete'], url_path='recording')

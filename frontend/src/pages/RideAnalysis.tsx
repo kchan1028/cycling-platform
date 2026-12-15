@@ -3,6 +3,7 @@ import {ArrowLeft, ExternalLink} from 'lucide-react';
 import {Link, useLocation, useParams} from 'react-router-dom';
 import type {Ride} from '../types/types';
 import {getBikes, setRideBike, type Bike} from '../api/bikes';
+import ShareLinkButton from '../components/ShareLinkButton';
 import {
  downloadRideRecording, getRide, getRideTimeline, keepRideRecording, removeRideRecording,
  type RecordingInput, type RideTimelineData, type SensorCorrectionStatus,
@@ -238,6 +239,8 @@ function RideAnalysisPage({rideId, athleteId, back}: {rideId: string; athleteId?
     {!!recording?.data.sensor_correction?.revision && <p className="ride-import-context">Ride summary shows the imported values.</p>}
     {recorder && <p className="ride-import-context">Recorded with <strong>{recorder}</strong></p>}
     {recordingLabel && <p className="ride-import-context">Analysis from <strong>{recordingLabel}</strong></p>}
+    {!coachView && ride.share && <ShareLinkButton activityId={ride.id} reason={ride.share.reason}
+     routeAvailable={Boolean(ride.saved_recording)}/>}
     {!coachView && bikes.length > 0 && <p className="ride-import-context">
      <label>Bike{' '}
       <select value={ride.bike ?? ''} disabled={bikeSaving} onChange={event => {

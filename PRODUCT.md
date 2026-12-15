@@ -304,7 +304,7 @@ Offer a planned critical power test (for example 3 and 12 minutes all-out with r
 
 ### Riders can share a ride or monthly recap
 
-Let riders create a public link for one ride summary or a monthly recap. A shared ride shows the name, date, duration, distance, elevation, power and new bests, but no route map or GPS unless the rider includes it. Never show health check-ins, notes, coach messages or other rides. Let the rider see their links and revoke any of them, after which the page is gone. Withdrawing training data consent or deleting the account removes every link.
+Let riders create a public link for one ride summary or a monthly recap. Only data from FIT uploads and Wahoo can be shared: Strava's API terms don't allow showing a user's Strava data to other people, so a Strava ride says why it can't be shared and a shared recap counts only FIT and Wahoo rides (owner decision, December 2026). A shared ride shows the name, date, duration, distance, elevation, power and new bests, but no route map or GPS unless the rider includes it. Never show health check-ins, notes, coach messages or other rides. Let the rider see their links and revoke any of them, after which the page is gone. Withdrawing training data consent or deleting the account removes every link.
 
 ### Weekly plans adapt to how planned workouts went
 

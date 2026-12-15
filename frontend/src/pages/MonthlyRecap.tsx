@@ -1,4 +1,5 @@
 import React, {useEffect, useState} from 'react';
+import ShareLinkButton from '../components/ShareLinkButton';
 import {Link, useSearchParams} from 'react-router-dom';
 import {ChevronLeft, ChevronRight, Share2} from 'lucide-react';
 import {getMonthlyRecap, type MonthlyRecap} from '../api/trends';
@@ -140,6 +141,8 @@ export default function MonthlyRecapPage() {
     <p className="recap-text">{recapText(recap, unit)}</p>
     <button type="button" onClick={() => void share()}><Share2 size={16} aria-hidden="true"/> Share recap</button>
     {shared && <p role="status">{shared}</p>}
+    <ShareLinkButton month={recap.month}/>
+    <p className="share-link-note">A public recap counts only rides uploaded as FIT files or from Wahoo: Strava’s terms don’t allow showing Strava data to other people.</p>
    </section>
   </>}
  </section>;

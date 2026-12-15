@@ -369,3 +369,16 @@ button[aria-busy="true"]::before {
 .calendar-feed-link label{display:flex;flex-direction:column;gap:4px;flex:1 1 320px;font-size:13px}
 .calendar-feed-actions{display:flex;gap:8px;flex-wrap:wrap}
 .calendar-feed-error{color:#ff9090}
+
+.share-link{display:flex;gap:8px;align-items:end;flex-wrap:wrap;margin:8px 0}
+.share-link label{display:flex;flex-direction:column;gap:4px;flex:1 1 300px;font-size:13px}
+.share-link .share-link-route{flex:0 0 auto;flex-direction:row;align-items:center}
+.share-link-note{color:#a2adbd;font-size:13px;margin:6px 0}
+.share-link-error{color:#ff9090}
+.shared-links ul{list-style:none;padding:0;margin:8px 0;display:grid;gap:6px}
+.shared-links li{display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap;align-items:center}
+.shared-page{max-width:720px;margin:40px auto;padding:0 20px;color:#e6ebf2}
+.shared-stats,.shared-efforts{display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:12px;margin:16px 0}
+.shared-stats dt,.shared-efforts dt{color:#a2adbd;font-size:13px}
+.shared-stats dd,.shared-efforts dd{margin:2px 0 0;font-size:22px;font-weight:700}
+.shared-note,.shared-footer{color:#a2adbd;font-size:13px}

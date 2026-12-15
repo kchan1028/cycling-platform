@@ -154,3 +154,16 @@ Migration `0073_calendar_feed` adds `training_calendarfeed`. Each row is a priva
 The token is shown once, when the link is made or replaced. Replacing or turning off the link deletes the row, and the old link stops working. A coach's link works only while the coaching relationship is active.
 
 The public feed (`/api/calendar/<token>.ics`) needs no sign-in. It covers 30 days back to 120 days ahead and lists each workout that isn't a draft, with its name, date, duration, type, targets in words, carbohydrate target and a link to Calendar. It includes no ride, health or note data. Rows are deleted with either athlete.
+
+## Shared links
+
+The share-links migration adds `training_sharelink`, a public link to one ride or one monthly recap. Each row has:
+
+- the athlete;
+- a unique random `slug` (16 bytes, URL-safe);
+- `kind`: ride or recap;
+- the `activity` for a ride (deleted with it), or `month` (its first day) for a recap;
+- `route`, set only when the rider included the route, read once from the ride's kept FIT file;
+- `created_at`.
+
+The public read (`/api/shared/<slug>/`, no sign-in) shows only FIT and Wahoo data. Strava's API terms don't allow showing Strava data to other people, so Strava rides can't be shared and recaps leave them out. It never shows notes, health check-ins, coach messages or other rides. Revoking a link deletes the row. Withdrawing training data consent deletes all of the athlete's links, and so does deleting the athlete.
