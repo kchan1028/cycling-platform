@@ -1,5 +1,13 @@
 # Agent instructions
 
+## Codebase map (read before exploring)
+
+- Before exploring or changing code, read [docs/codebase/INDEX.md](docs/codebase/INDEX.md), then only the pages and files it points to. Use the `codebase-map` skill.
+- Check freshness first: `~/.agents/skills/codebase-map/scripts/map-status.sh`. If it reports stale files in your area, update those entries (`codebase-map` update mode) before trusting them.
+- If the map lacks the answer, search the code, then add what you found to the map in the same change.
+- When a change adds, moves, renames or deletes something the map names, fix the map in the same change and run `~/.agents/skills/codebase-map/scripts/lint.sh`.
+- The code wins over the map. Never put secrets or real personal data in it.
+
 ## Shipping changes
 
 When a change is finished, use the `agent-pipeline` skill. Do not open PRs or merge by hand.

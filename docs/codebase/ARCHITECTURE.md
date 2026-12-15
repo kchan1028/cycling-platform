@@ -1,0 +1,38 @@
+# Architecture (code view)
+
+- **Two deployables.** `frontend/` builds a static site (client bundle, SSR
+  bundle, pre-rendered public HTML, an app.html SPA fallback) deployed to S3
+  with the aws-static-deploy settings in `frontend/` (`npm run deploy`). `backend/` is one Django project
+  (`backend/core/`) with one app (`backend/training/`).
+- **Backend layers.** `training/urls.py` → `training/views/*.py` (DRF function
+  views and viewsets; resolve the caller with `auth.py:current_athlete`, check
+  ownership or coach link) → `training/services/` (pure-ish domain functions
+  taking models and dates) → `training/models/`. Validation for a few areas is in
+  `training/serializers/`.
+- **Frontend layers.** `pages/` (one per route) → `hooks/` (stateful data) →
+  `api/` (thin wrappers over `api/index.ts:apiFetch`) → backend. `utils/` holds
+  stateless helpers that are unit tested; `components/` is shared UI.
+
+## Request lifecycle
+
+1. Browser calls `API_BASE` (`VITE_API_BASE_URL`, default `http://localhost:8000/api`)
+   with `credentials: 'include'`; mutating calls send `X-CSRFToken` from
+   `GET /api/auth/session/` (`frontend/src/api/index.ts`).
+2. Django session auth; DRF default permission is `IsAuthenticated`
+   (`backend/core/settings.py:REST_FRAMEWORK`). Login is by email
+   (`training/auth.py:EmailBackend`). Public exceptions: `auth/session/`,
+   password reset, `strava/webhook/`, `public/fit-workout/`, OAuth callbacks.
+3. View resolves the athlete, checks consent/ownership, calls services.
+4. A 403 makes the frontend re-check the session and fire `session-expired`.
+
+## Background work, schedules, webhooks
+
+- **Strava webhook** `views/__init__.py:strava_webhook`, rate-limited through the
+  database cache (`cache.add` cooldown keys; cache table from `createcachetable`).
+- **Management commands** in `backend/training/management/commands/`:
+  `backfill_best_efforts` (Strava-rate-limited, resumable), `send_coach_email`,
+  `send_message_push` (dry run unless `--execute`), `purge_inactive_accounts`
+  (retention), `plan_week`, `import_strava_activities`, and seeds
+  (`seed_demo_coach`, `seed_demo_admin`, `seed_test_users`).
+- **Device sync follow-up.** Garmin removals queue in `PendingGarminDeletion`
+  and retry; Wahoo in `PendingWahooDeletion` (`services/device_removal.py`).

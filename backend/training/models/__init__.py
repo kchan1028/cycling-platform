@@ -387,6 +387,10 @@ class Workout(models.Model):
     target_intensity=models.FloatField(default=.65)
     status=models.CharField(max_length=32,default='planned')
     completion_confirmed=models.BooleanField(default=False)
+    # Time in target from the latest interval analysis of the completed ride, kept so the calendars can judge
+    # it without fetching the recording: {ride_id, metric, within_seconds, targeted_seconds, intervals, source,
+    # start_seconds, saved_at}. Used only while ride_id is still the workout's completed ride.
+    interval_result = models.JSONField(null=True, blank=True)
     notes=models.TextField(blank=True)
     is_draft=models.BooleanField(default=False)
     # Canonical structured workout (see training.services.workout_structure).

@@ -66,7 +66,7 @@ Migration `0065_coach_messaging` adds the following tables. Migration `0066_merg
 
 A rider and their active coach can read their conversation. Removing the coaching relationship deletes its conversation and removes the athlete’s access to team announcements from that relationship. Deleting an account removes its messages, subscriptions, and pending alerts. Account export includes the messages and announcements the user can read. Push delivery credentials are excluded from export.
 
-Migration `0071_message_read` adds `training_messageread`. Each row is one person’s read cursor. `viewer` is the account. `link` is the coaching relationship for a private thread, or null for that person’s team-announcement cursor. `last_read_id` is the newest message or announcement id marked read. A person has one cursor per thread (`one_thread_read_per_viewer`) and one announcement cursor (`one_announcement_read_per_viewer`). Fetching a page does not move a cursor. The client acknowledges the newest ID when its message or announcement enters the viewport. The server moves the cursor to that id only when it is a message or announcement that person can see, and the cursor never moves backward. Unread counts are messages or announcements from the other person with a higher id. The inbox’s relationship rules decide which counts a person can see and which cursors they can advance. Deleting the relationship deletes its thread cursors. Deleting the account deletes that person’s cursors. The account export does not include them.
+Migration `0072_message_read` adds `training_messageread`. Each row is one person’s read cursor. `viewer` is the account. `link` is the coaching relationship for a private thread, or null for that person’s team-announcement cursor. `last_read_id` is the newest message or announcement id marked read. A person has one cursor per thread (`one_thread_read_per_viewer`) and one announcement cursor (`one_announcement_read_per_viewer`). Fetching a page does not move a cursor. The client acknowledges the newest ID when its message or announcement enters the viewport. The server moves the cursor to that id only when it is a message or announcement that person can see, and the cursor never moves backward. Unread counts are messages or announcements from the other person with a higher id. The inbox’s relationship rules decide which counts a person can see and which cursors they can advance. Deleting the relationship deletes its thread cursors. Deleting the account deletes that person’s cursors. The account export does not include them.
 
 The athlete’s `message_daily_email` field defaults to off. `message_email_checked_at` records the last daily check. Coach messages from athletes appear in the existing coach digest. Both emails omit message text and go only to verified addresses.
 
@@ -126,3 +126,18 @@ Migration `0070_bikes` makes three changes:
 A ride counts for the bike the rider chose, else the bike linked to its Strava gear, else the default bike. Rides confirmed as duplicates count once. A part counts the rides on its bike from the day it was fitted to the day it was replaced (or today), using the rider's time zone. It is marked near at 90% of either limit, and over at 100%. Recording a replacement closes the part and starts a new one of the same kind and limits, and the old part's history stays.
 
 Each rider can keep up to 20 bikes, and each bike up to 40 parts. Disconnecting Strava clears the gear links on bikes and remaining rides, but keeps the bikes. The account export includes bikes and parts. Deleting the athlete deletes them.
+
+## Saved interval results
+
+Migration `0071_workout_interval_result` adds `training_workout.interval_result`, a nullable JSON object holding the time in target from the latest interval analysis of the workout's completed ride:
+
+- `ride_id`;
+- `metric`: power, or heart rate when the plan has no power targets;
+- `within_seconds` and `targeted_seconds`;
+- `intervals`: the number of intervals counted;
+- `source`: Strava or FIT;
+- `start_seconds`: the workout start the rider saw;
+- `fingerprint`: a hash of the workout steps, the recording and its sensor exclusions, and the ride-day FTP and heart-rate zones; a result whose fingerprint no longer matches is ignored until the ride page is opened again;
+- `started_at`: when the analysis began; a result never replaces one that began later.
+
+The ride page writes it whenever it builds the timeline from the ride's own recording, meaning its Strava streams or the exact file it was imported from. The write applies only while that ride is still the workout's completed ride. Compliance uses it only while `ride_id` matches the completed ride, so a rematch ignores an old result. The field is read-only through the API. It goes with the workout and is included in the account export with the workout row.

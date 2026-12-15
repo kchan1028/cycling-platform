@@ -1,0 +1,45 @@
+# Frontend (`frontend/src/`)
+
+- **Bootstrap.** `main.tsx` (`BrowserRouter`) → `routes/RootRoutes.tsx`.
+  `entry-server.tsx` renders public pages with `StaticRouter` for
+  `frontend/scripts/prerender.mjs`.
+- **Feature flags.** `features.ts`: `EVENTS_ENABLED`, `CHALLENGES_ENABLED`,
+  `AI_COACH_ENABLED` (all off), `accountsEnabled()` (localhost only).
+- **Auth.** `auth/auth.tsx` (`AuthGate`, session, CSRF), `auth/AccountLinks.tsx`.
+- **App shell.** `App.tsx` → `components/layout/AppShell.tsx`, `Sidebar.tsx`;
+  routes in `routes/AppRoutes.tsx` (coach-only and admin-only routes are gated by
+  `athlete.role`).
+- **Shared types.** `types/types.ts`.
+
+## Screens (`pages/`)
+
+| Route | Page | Main pieces |
+|---|---|---|
+| `/today` | `Today.tsx` | `components/DailyCheckIn.tsx`, `SessionFeel.tsx` |
+| `/plan` | `WeeklyPlan.tsx` | `components/week/` (plan inputs, season plan, FTP, availability, block review) |
+| `/calendar` | `Calendar.tsx` | `sections/TrainingCalendar.tsx`, `components/workout/` |
+| `/activities`, `/activities/:rideId` | `Activities.tsx`, `RideAnalysis.tsx` | `components/Ride*.tsx`, `DuplicateReview.tsx` |
+| `/performance`, `/progression`, `/performance/trends`, `/performance/analysis`, `/performance/recap` | `Performance.tsx`, `PerformanceTrends.tsx`, `TrainingAnalysis.tsx`, `MonthlyRecap.tsx` | `sections/TrainingProgress.tsx`, `CyclingBestEfforts.tsx` |
+| `/profile` | `Profile.tsx` | `BikesPanel.tsx`, `DeviceConnection.tsx`, `PrivacyPanel.tsx`, `PersonalAccessPanel.tsx` |
+| `/messages` | `Messages.tsx` | `RideConversation.tsx`, `MessageNotificationSettings.tsx` |
+| `/coaching`, `/coaching/templates`, `/coaching/:athleteId`, `/coaching/:athleteId/rides/:rideId` | `Coaching.tsx`, `CoachingTemplates.tsx`, `CoachAthleteCalendar.tsx` | `CoachRoster.tsx`, `BulkAssignPlan.tsx`, `TeamReport.tsx`, `CoachRideFeedback.tsx` |
+| `/lab`, `/learn`, `/learn/:slug` | `Lab.tsx`, `Learn.tsx`, `LearnGuide.tsx` | `pages/learn/guideContent.ts` |
+
+## Data access
+
+`api/index.ts:apiFetch` (CSRF header, 403 → `session-expired`,
+`ApiRequestError` with status). One file per area in `api/`; stateful wrappers in
+`hooks/` (`useWorkouts.ts`, `useWorkoutScheduler.ts`, `useStrava.ts`,
+`usePerformance*.ts`, `useDashboard.ts`).
+
+## Public site (`public/`)
+
+`public/site.ts` is the single registry of public URLs, titles, descriptions,
+breadcrumbs and dates; it drives `<head>` (`public/seo.ts`), JSON-LD, the
+sitemap and prerendering. Routes in `public/routes.tsx`; pages in
+`public/pages/` (`guides/`, `tools/`, hubs, trust pages); calculators are plain
+`.ts` modules beside them (`criticalPower.ts`, `normalizedPower.ts`, …) with
+charts in `*Charts.tsx`. Build env: `SITE_URL`/`VITE_SITE_URL`,
+`VITE_CONTACT_EMAIL`, `VITE_ADSENSE_*` (README says a frontend .env file;
+the only example file is the root `.env.example`). Static assets (favicons,
+OG image, the push service worker `message-notifications.js`) are in `frontend/public/`.
