@@ -7,6 +7,7 @@ from django.conf import settings
 from django.core.cache import cache
 from django.db import transaction
 from django.http import HttpResponse, HttpResponseRedirect, JsonResponse
+from django.utils.http import content_disposition_header
 from django.utils import timezone as django_timezone
 from rest_framework.decorators import action, api_view, permission_classes
 from rest_framework.exceptions import NotFound, ValidationError
@@ -30,7 +31,7 @@ from training.serializers import (
 )
 from training.serializers.events import EventSerializer
 from training.serializers.workout_templates import SavedWorkoutSerializer
-from training.services import duplicate_rides, garmin as garmin_service
+from training.services import duplicate_rides, garmin as garmin_service, saved_recordings
 from training.services.correction_refresh import save_corrected_analysis
 from training.services.best_efforts import (
     DURABILITY_DENIED,
@@ -199,7 +200,31 @@ class ActivityViewSet(ReadOnlyModelViewSet):
             details['repeat_sessions'] = repeat_sessions(ride)
             if ride.import_context:
                 details['import_context'] = ride.import_context
+            details['saved_recording'] = saved_recordings.summary(ride)
         return Response(details)
+
+    @action(detail=True, methods=['get', 'put', 'delete'], url_path='recording')
+    def recording(self, request, pk=None):
+        """The ride's original FIT file kept privately. GET downloads it; PUT (multipart `file`) keeps that file,
+        which must be a recording of this ride; DELETE removes it. Analysis reopens from it on later visits."""
+        ride = self.get_object()
+        if request.method == 'GET':
+            data = saved_recordings.data_for(ride)
+            if data is None:
+                return Response({'detail': 'No FIT file is kept for this ride.'}, status=404)
+            name = saved_recordings.summary(ride)['filename']
+            response = HttpResponse(data, content_type='application/vnd.ant.fit')
+            response['Content-Disposition'] = content_disposition_header(True, name)
+            return response
+        if request.method == 'DELETE':
+            saved_recordings.remove(ride)
+            return Response({'saved_recording': None})
+        upload = checked_fit_file(request)
+        try:
+            saved_recordings.keep(ride, upload.read(), upload.name)
+        except saved_recordings.RecordingError as exc:
+            return Response({'detail': str(exc)}, status=400)
+        return Response({'saved_recording': saved_recordings.summary(ride)})
 
     @action(detail=True, methods=['put'], url_path='comparison-route')
     def comparison_route(self, request, pk=None):
@@ -250,7 +275,7 @@ class ActivityViewSet(ReadOnlyModelViewSet):
                 raise ValidationError({'detail': 'Choose an imported Strava ride.'})
             data = None
         else:
-            data = checked_fit_file(request).read()
+            data = fit_data(request, ride)
         return timeline_response(ride, data, request.data.get('workout_start_seconds', 0))
 
     @action(detail=True, methods=['post'], url_path='interval-analysis')
@@ -267,8 +292,7 @@ class ActivityViewSet(ReadOnlyModelViewSet):
                     raise ValidationError({'detail': 'Choose an imported Strava ride.'})
                 intervals = compare_strava(ride, workout)
             else:
-                fit_file = checked_fit_file(request)
-                intervals = compare_fit(ride, workout, fit_file.read())
+                intervals = compare_fit(ride, workout, fit_data(request, ride))
         except (FitImportError, IntervalAnalysisError) as exc:
             return Response({'detail': str(exc)}, status=422)
         except StravaStreamError as exc:
@@ -612,6 +636,15 @@ FIT_UPLOAD_MAX_BYTES=10*1024*1024
 HEALTH_CONSENT_REQUIRED={'detail': 'Turn on consent for training and heart-rate data in Profile before connecting Strava.'}
 
 
+def fit_data(request, ride):
+    """The FIT recording to analyse: the file sent with the request, else the one the rider kept for this ride."""
+    if not request.FILES.get('file'):
+        kept = saved_recordings.data_for(ride)
+        if kept is not None:
+            return kept
+    return checked_fit_file(request).read()
+
+
 def checked_fit_file(request):
     fit_file = request.FILES.get('file')
     if not fit_file:
@@ -631,15 +664,24 @@ def upload_fit(request):
         return Response({'detail':'Turn on consent for training and heart-rate data in Profile before importing rides.'},status=403)
     try:
         force=str(request.data.get('force','')).lower() in ('1','true')
-        activity,outcome=import_activity(athlete,f.read(),f.name,force=force)
+        data=f.read()
+        activity,outcome=import_activity(athlete,data,f.name,force=force)
     except ConsentRequired as e:
         return Response({'detail':str(e)},status=403)
     except FitImportError as e:
         return Response({'detail':str(e)},status=422)
+    # keep_file: the rider asked to keep the original file with the ride (not with a probable duplicate it matched).
+    kept = {}
+    if str(request.data.get('keep_file','')).lower() in ('1','true') and outcome in ('imported','same_file'):
+        try:
+            saved_recordings.keep(activity,data,f.name)
+            kept = {'saved_recording':saved_recordings.summary(activity)}
+        except saved_recordings.RecordingError as e:
+            kept = {'keep_error':str(e)}   # the ride is imported; only the copy wasn't kept
     if outcome=='imported':
-        return Response({'status':'imported','activity':ActivitySerializer(activity).data},status=201)
+        return Response({'status':'imported','activity':ActivitySerializer(activity).data,**kept},status=201)
     # reason: 'same_file' can't be overridden; 'probable' can be, with force.
-    return Response({'status':'duplicate','reason':outcome,'activity':ActivitySerializer(activity).data},status=200)
+    return Response({'status':'duplicate','reason':outcome,'activity':ActivitySerializer(activity).data,**kept},status=200)
 
 def _strava_history_record(athlete):
     record = athlete.strava_history
