@@ -318,6 +318,22 @@ Show each athlete's recent workout compliance in the coach's team table and the 
 
 When a part passes its service limit in distance or hours, or comes within 10% of it, show a reminder on Today naming the bike and part, with a link to record a replacement in Profile. Riders who have turned on message email or browser alerts can also get the reminder there, once for each limit reached. Recording a replacement or raising the limit clears it.
 
+### Riders can import their ride history from FIT files
+
+Let riders upload a zip of FIT files, such as a Garmin Connect or Wahoo account export, to bring in rides they don't have on Strava. Import the files in the background with the same checks as a single FIT upload. Show progress and a report of what was imported and what was skipped and why, such as an unreadable file, a file that isn't a ride, the same file twice, or a ride already on file. Send records that overlap an existing ride to the duplicate review instead of skipping them silently. Let the rider choose to keep the original files with their rides. Respect training data consent and the per-rider limits.
+
+### Climbs are found as soon as a ride arrives, and coaches can see them
+
+Look for climbs when a ride is imported or first opened, as well as in the scheduled analysis, so new rides show their climbs without waiting. Let an athlete's active coach see the athlete's climbs and efforts, with the same rules as other coach views of rides.
+
+### Riders are reminded of today's workout
+
+Offer an opt-in reminder of the day's planned session in the morning, by browser notification or email. The reminder gives the session's name, duration, targets in words and carbohydrate target, with a link to the workout. Offer an optional reminder the evening before long or key sessions. Send nothing on rest days or when the session is already done, use the rider's time zone, and let the rider turn each reminder off.
+
+### Riders can see their power profile
+
+Compare the rider's best 5-second, 1-minute, 5-minute and 20-minute power with each other to show where they are relatively strong and where they're limited. Examples are a sprinter, a time-trial or climbing profile, or an all-rounder. Show how the profile has changed over the season and which efforts it rests on, and say when there are too few measured efforts to judge. Let an active coach see it and use it to fill in the athlete's limiters in their private profile.
+
 ## Signed-in riders can learn the app and their own numbers
 
 Guides in the app walk a new rider through six setup steps: import rides, set FTP and weight, read Today, plan your week, send workouts to a bike computer, and read a ride. Each step ticks off from the rider's own account (Strava connected, FTP confirmed, workouts planned, a device connected), or once the guide is opened. The same page shows the rider's power zones and sweet spot in watts from their FTP, picks up to three public guides from their situation (unconfirmed FTP, deep fatigue, a goal race, their main goal), and groups the public guides into reading tracks with a read count. Read marks are kept on the rider's account, so they follow the rider to every device.
