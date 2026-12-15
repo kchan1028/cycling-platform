@@ -15,6 +15,7 @@ from .ride_distance import distance_trace
 from .ride_highlights import ride_highlights
 from .ride_route import RideRoute, route_position
 from .ride_zones import time_in_zones
+from .workout_start import find_workout_start
 from .season_analysis import modeled_balance
 from .sensor_corrections import MAX_ELAPSED, canonical_recording, correction_recording_token, correction_revision, recording_key
 from .suggested_intervals import suggest_intervals
@@ -25,20 +26,22 @@ MAX_SAMPLES = 200_000
 EFFORT_METRICS = ('power', 'cadence', 'speed')
 
 
-def build_timeline(ride, workout, data=None, workout_start=0):
+def build_timeline(ride, workout, data=None, workout_start=None):
+    """workout_start: the second the rider says the workout began; None lets a Strava ride find it from the
+    power (see workout_start.find_workout_start), and a FIT ride start at its beginning."""
     key = recording_key(ride, data)
     revision = correction_revision(ride, key)
+    steps = None
     pacing_workout = workout and (workout.plan or {}).get('race_pacing_event')
     pacing_snapshot = workout.race_pacing_snapshot if pacing_workout else None
-    comparison = None
     interval_note = None
     if workout:
         try:
-            comparison = _Comparison(_timed_steps(workout), workout_start)
+            steps = _timed_steps(workout)
         except FitImportError as exc:
             interval_note = str(exc)
 
-    if workout_start and comparison is None:
+    if workout_start and steps is None:
         raise IntervalAnalysisError('Link a timed workout before adjusting its start.')
 
     samples = []
@@ -97,8 +100,18 @@ def build_timeline(ride, workout, data=None, workout_start=0):
             ride, data, add, lambda second, stopped: timer_events.append((second, stopped)),
             add_session_end, lap_listener=add_lap,
         ), MAX_ELAPSED)
+    found = None
+    if workout_start is not None:
+        start_source = 'manual'
+    elif steps and data is None:
+        found = find_workout_start(ride, steps, [(second, values[0]) for second, values in samples], elapsed)
+        start_source = 'found' if found else 'not_found'
+        workout_start = found['start_seconds'] if found else 0
+    else:
+        start_source, workout_start = 'ride_start', 0
     if workout_start >= elapsed:
         raise IntervalAnalysisError('Choose a workout start before the recording ends.')
+    comparison = _Comparison(steps, workout_start) if steps else None
     interval_seconds = max(1, ceil(elapsed / MAX_BUCKETS))
     count = min(MAX_BUCKETS, max(1, ceil(elapsed / interval_seconds)))
 
@@ -179,6 +192,10 @@ def build_timeline(ride, workout, data=None, workout_start=0):
         'intervals': intervals,
         'interval_note': interval_note,
         'workout_start_seconds': workout_start,
+        # 'manual' (the rider's), 'found' (matched to the power, with its confidence), 'not_found' (matching was
+        # tried, nothing clear: the ride start) or 'ride_start' (no matching: a FIT ride or no timed workout).
+        'workout_start_source': start_source,
+        'workout_start_found': found,
         'lap_starts': lap_starts,
         'lap_ranges': lap_ranges,
         'workout_name': workout.name if workout else None,
