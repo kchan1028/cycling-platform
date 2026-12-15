@@ -22,13 +22,13 @@ def compliance(workout, today=None):
     """{'state', 'reason'} for a planned workout, or None when there's nothing to judge yet (a rest day, or a
     workout today or later that isn't done). States: 'on_plan', 'partly', 'off_plan', 'missed' (its day passed
     with no ride) and 'done' (marked done with no recorded ride to compare)."""
-    if (workout.workout_type or '').lower() == 'rest' or workout.is_draft:
-        return None
+    today = today or athlete_today(workout.athlete)
+    if (workout.workout_type or '').lower() == 'rest' or workout.is_draft or workout.scheduled_date > today:
+        return None   # a future workout stays unmarked, even one already matched or ticked off
     ride = workout.completed_activity
     if ride is None:
         if workout.status == 'completed':
             return {'state': 'done', 'reason': 'Marked done, with no recorded ride to compare.'}
-        today = today or athlete_today(workout.athlete)
         if workout.scheduled_date < today:
             return {'state': 'missed', 'reason': 'No ride was recorded for this workout.'}
         return None

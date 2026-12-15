@@ -46,6 +46,9 @@ class WorkoutComplianceTests(TestCase):
         self.assertIsNone(compliance(self.workout(kind='Rest'), TODAY))
         self.assertIsNone(compliance(self.workout(day=TODAY), TODAY))            # today, not done yet
         self.assertIsNone(compliance(self.workout(day=TODAY + timedelta(days=2)), TODAY))
+        self.assertIsNone(compliance(self.workout(day=TODAY + timedelta(days=2), status='completed'), TODAY))
+        self.assertIsNone(compliance(self.workout(day=TODAY + timedelta(days=2), ride=self.ride(60, 49)), TODAY))
+        self.assertEqual(compliance(self.workout(day=TODAY, ride=self.ride(60, 49)), TODAY)['state'], 'on_plan')
         # Strength is judged on time only: its recorded load isn't comparable with the planned one.
         strength = compliance(self.workout(minutes=45, kind='Strength', ride=self.ride(44, 300)), TODAY)
         self.assertEqual(strength['state'], 'on_plan')
