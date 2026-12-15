@@ -47,7 +47,9 @@ export default function DuplicateReview({refresh, onChanged}: {refresh?: unknown
    onChanged?.();
   } catch (err) {
    setError(err.message);
-   getDuplicateReview().then(r => { if (latest.current === mine) setReview(r); }).catch(() => {});
+   // The decision may have been saved even though its reply was lost: show the list as it is now, and
+   // reload the rides and totals, which it may have changed.
+   getDuplicateReview().then(r => { if (latest.current === mine) { setReview(r); onChanged?.(); } }).catch(() => {});
   }
   finally { setBusy(false); }
  };
