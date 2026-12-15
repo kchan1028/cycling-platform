@@ -158,6 +158,8 @@ function RideAnalysisPage({rideId, athleteId, back}: {rideId: string; athleteId?
   try {
    await removeRideRecording(rideId);
    setRide(previous => previous && {...previous, saved_recording: null});
+   // The analysis can't stay on a file that's gone; a Strava ride reopens from Strava.
+   setRecording(current => current?.input === 'saved' ? undefined : current);
    setKeepState({busy: false, ok: true, msg: 'Saved FIT file removed.'});
   } catch (error) { setKeepState({busy: false, ok: false, msg: error.message}); }
  }
