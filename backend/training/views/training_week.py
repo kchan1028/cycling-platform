@@ -18,7 +18,7 @@ from training.services.ftp_suggestion import ftp_suggestion
 from training.services.season_analysis import rider_zone, week_load
 from training.models import Athlete, Workout
 from training.services.coaching.persist import (
-    AdjustError, adjust, athlete_state, ftp_from_test, generate, manual_workouts, profile_ftp, refresh_targets, session_json,
+    AdjustError, adjust, athlete_state, ftp_from_test, generate, manual_workouts, profile_ftp, refresh_targets, session_json, targets_behind_ftp,
     week_payload, week_preferences, week_start_for, zones_for,
 )
 
@@ -201,6 +201,12 @@ def training_week(request):
     start = _start(request.query_params.get('start'))
     if not start:
         return Response({'detail': 'start must be a date (YYYY-MM-DD).'}, status=400)
+    if targets_behind_ftp(athlete):
+        # Planned before the FTP in use changed (say, before a confirmed Profile FTP came ahead of
+        # Strava's): sessions still to ride catch up before the rider sees them.
+        with transaction.atomic():
+            athlete = Athlete.objects.select_for_update().get(pk=athlete.pk)
+            refresh_targets(athlete)
     return _response(athlete, start)
 
 

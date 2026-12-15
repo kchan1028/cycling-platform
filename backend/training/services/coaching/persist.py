@@ -492,6 +492,14 @@ def refresh_targets(athlete):
     return rebuilt
 
 
+def targets_behind_ftp(athlete):
+    """True when a week from this one on was planned with a different FTP than the one in use now,
+    e.g. a week built before a confirmed Profile FTP came ahead of Strava's."""
+    ftp = zones_for(athlete).ftp
+    weeks = athlete.training_weeks.filter(week_start__gte=week_start_for(athlete_today(athlete)))
+    return any((week.analysis.get('targets') or {}).get('ftp') != ftp for week in weeks.only('analysis'))
+
+
 def _camp_on(athlete, day):
     """{'kind', 'day'} for a heat or altitude camp on that day, else None."""
     return race_calendar.camp_days_between(athlete, day, day).get(day)
