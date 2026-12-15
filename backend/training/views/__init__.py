@@ -208,17 +208,19 @@ class ActivityViewSet(ReadOnlyModelViewSet):
         """The ride's original FIT file kept privately. GET downloads it; PUT (multipart `file`) keeps that file,
         which must be a recording of this ride; DELETE removes it. Analysis reopens from it on later visits."""
         ride = self.get_object()
-        if request.method == 'GET':
-            data = saved_recordings.data_for(ride)
-            if data is None:
+        if request.method in ('GET', 'HEAD'):
+            kept = saved_recordings.load(ride)
+            if kept is None:
                 return Response({'detail': 'No FIT file is kept for this ride.'}, status=404)
-            name = saved_recordings.summary(ride)['filename']
+            data, name = kept
             response = HttpResponse(data, content_type='application/vnd.ant.fit')
             response['Content-Disposition'] = content_disposition_header(True, name)
             return response
         if request.method == 'DELETE':
             saved_recordings.remove(ride)
             return Response({'saved_recording': None})
+        if request.method != 'PUT':
+            return Response({'detail': 'Method not allowed.'}, status=405)
         upload = checked_fit_file(request)
         try:
             saved_recordings.keep(ride, upload.read(), upload.name)

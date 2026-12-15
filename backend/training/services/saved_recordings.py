@@ -64,10 +64,16 @@ def keep(ride, data, filename):
             'stored_bytes': len(stored), 'data': stored})
 
 
+def load(ride):
+    """(file as uploaded, filename) of the ride's kept FIT file, read together, or None."""
+    saved = SavedRecording.objects.filter(activity=ride).only('data', 'filename').first()
+    return (gzip.decompress(bytes(saved.data)), saved.filename) if saved else None
+
+
 def data_for(ride):
     """The ride's kept FIT file as uploaded, or None."""
-    saved = SavedRecording.objects.filter(activity=ride).only('data').first()
-    return gzip.decompress(bytes(saved.data)) if saved else None
+    kept = load(ride)
+    return kept[0] if kept else None
 
 
 def summary(ride):

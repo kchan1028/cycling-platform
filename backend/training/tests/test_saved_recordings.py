@@ -44,6 +44,9 @@ class SavedRecordingTests(TestCase):
         self.assertEqual(download.status_code, 200)
         self.assertEqual(download.content, self.data)
         self.assertIn('attachment', download['Content-Disposition'])
+        # HEAD reads like GET and never stores anything.
+        self.assertEqual(self.client.head(self.url()).status_code, 200)
+        self.assertEqual(SavedRecording.objects.count(), 1)
         self.assertEqual(self.client.delete(self.url()).json(), {'saved_recording': None})
         self.assertEqual(self.client.get(self.url()).status_code, 404)
         self.assertIsNone(self.client.get(f'/api/activities/{self.ride.pk}/').json()['saved_recording'])
