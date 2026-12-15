@@ -1,3 +1,4 @@
+import AsyncButton from './AsyncButton';
 import React, {useEffect, useState} from 'react';
 import {acceptCoachInvitation, CoachLink, getMyCoaches, removeCoachLink} from '../api/coach';
 
@@ -25,15 +26,15 @@ export default function MyCoachesPanel() {
     <div key={link.id} style={{margin:'0 0 12px'}}>
      <p style={{margin:'0 0 6px'}}><strong>{label(link)}</strong> wants to coach you. Accepting lets them see your profile and training calendar and add workouts to it.</p>
      <div style={{display:'flex', gap:'8px'}}>
-      <button type="button" onClick={() => act(() => acceptCoachInvitation(link.id))}>Accept</button>
-      <button type="button" className="outline" onClick={() => act(() => removeCoachLink(link.id))}>Decline</button>
+      <AsyncButton onClick={() => act(() => acceptCoachInvitation(link.id))}>Accept</AsyncButton>
+      <AsyncButton className="outline" onClick={() => act(() => removeCoachLink(link.id))}>Decline</AsyncButton>
      </div>
     </div>
    ))}
    {data.coaches.map(link => (
     <div key={link.id} style={{display:'flex', justifyContent:'space-between', alignItems:'center', gap:'8px', margin:'0 0 8px'}}>
      <strong>{label(link)}</strong>
-     <button type="button" className="outline" onClick={() => act(() => removeCoachLink(link.id))}>Remove</button>
+     <AsyncButton className="outline" onClick={() => act(() => removeCoachLink(link.id))}>Remove</AsyncButton>
     </div>
    ))}
    {data.invitations.length === 0 && data.coaches.length === 0 && <p>No coach has access to your training. A coach can invite you using the email address you sign in with.</p>}

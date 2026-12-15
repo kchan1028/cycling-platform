@@ -1,3 +1,4 @@
+import AsyncButton from './AsyncButton';
 import type {CalendarEvent} from '../types/types';
 import type {NewEventInput} from '../api/events';
 import React, {useState} from 'react';
@@ -21,7 +22,7 @@ export default function EventDetailModal({event, canEdit, canDelete = canEdit, o
  canDelete?: boolean;
  onClose: () => void;
  onSave: (input: Partial<NewEventInput>) => void;
- onDelete: () => void;
+ onDelete: () => Promise<void>;
  saving: boolean;
  onJoin?: () => void;
  onLeave?: () => void;
@@ -105,11 +106,11 @@ export default function EventDetailModal({event, canEdit, canDelete = canEdit, o
 
     {canDelete && !editing && (
      <div style={{display:'flex', justifyContent:'space-between', alignItems:'center', marginTop:'20px', paddingTop:'16px', borderTop:'1px solid #252e3e'}}>
-      <button
+      <AsyncButton
        onClick={onDelete}
        style={{background:'transparent', border:'1px solid #252e3e', color:'#ff7070', padding:'8px 14px', borderRadius:'10px', fontSize:'13px', cursor:'pointer', display:'flex', alignItems:'center', gap:'6px'}}>
        <Trash2 size={14}/> Delete
-      </button>
+      </AsyncButton>
       {canEdit && <button
        onClick={() => setEditing(true)}
        style={{background:'#171e2c', border:'1px solid #252e3e', color:'#8ecbff', padding:'8px 14px', borderRadius:'10px', fontSize:'13px', cursor:'pointer', display:'flex', alignItems:'center', gap:'6px'}}>

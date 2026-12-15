@@ -1,3 +1,4 @@
+import AsyncButton from '../components/AsyncButton';
 import type {CalendarEvent, CanonicalStructure, Ride, Workout, WorkoutTemplate, WorkoutTemplateGroup} from '../types/types';
 import React, {useEffect, useState} from 'react';
 import {BookOpen, CalendarPlus, Download, Plus, Sliders, Trash2, XCircle} from 'lucide-react';
@@ -197,7 +198,7 @@ export default function CalendarPage({
   }
  };
 
- const handleApplyTrainingPlan = (planKey) => {
+ const handleApplyTrainingPlan = async (planKey) => {
   const mondayDays = weekDays(calendarDate);
 
   const selectedGroup = templateGroups.find(g => g.key === planKey) || templateGroups[0];
@@ -226,11 +227,13 @@ export default function CalendarPage({
    });
   });
 
-  Promise.all(promises).then(() => {
-   loadWorkouts();
-   loadDashboard();
-   setShowPlanModal(false);
-  });
+  // A failed workout must not unlock Apply while other writes are still in flight.
+  const results = await Promise.allSettled(promises);
+  loadWorkouts();
+  loadDashboard();
+  setShowPlanModal(false);
+  const failed = results.find(result => result.status === 'rejected');
+  if (failed) setDeviceSyncStatus('Unable to apply the full plan: ' + failed.reason.message);
  };
 
  const handleCreateTrainingPlan = async (name, description, items) => {
@@ -467,9 +470,9 @@ export default function CalendarPage({
      <p>Plan workouts and download them as structured FIT workouts for your bike computer.</p>
     </div>
     <div style={{display:'flex', gap:'10px', alignItems:'center', flexWrap:'wrap'}}>
-     <button onClick={handleDownloadWeekFit} title="Downloads a .zip of FIT workout files for this week, named by date. Nothing is sent to Garmin or Wahoo." style={{background:'#1d2636', border:'1px solid #252e3e', color:'#8ecbff', padding:'10px 14px', borderRadius:'10px', fontWeight:600, cursor:'pointer', display:'flex', alignItems:'center', gap:'6px'}}>
+     <AsyncButton onClick={handleDownloadWeekFit} title="Downloads a .zip of FIT workout files for this week, named by date. Nothing is sent to Garmin or Wahoo." style={{background:'#1d2636', border:'1px solid #252e3e', color:'#8ecbff', padding:'10px 14px', borderRadius:'10px', fontWeight:600, cursor:'pointer', display:'flex', alignItems:'center', gap:'6px'}}>
       <Download size={16}/> Download Week (.FIT)
-     </button>
+     </AsyncButton>
      <button onClick={() => setShowPlanModal(true)} style={{background:'#171e2c', border:'1px solid #252e3e', color:'#f5f7fb', padding:'10px 14px', borderRadius:'10px', fontWeight:600, cursor:'pointer', display:'flex', alignItems:'center', gap:'6px'}}>
       <Sliders size={16}/> Apply Training Plan
      </button>
@@ -788,20 +791,20 @@ export default function CalendarPage({
           </div>
           <div style={{display:'flex', gap:'8px', alignItems:'center', flexShrink:0}}>
            {group.created_by ? (
-            <button
+            <AsyncButton
              onClick={() => handleDeleteTrainingPlan(group)}
              title="Delete this plan"
              aria-label={`Delete plan ${group.name}`}
              style={{background:'transparent', border:'1px solid #252e3e', color:'#ff7070', padding:'8px', borderRadius:'8px', cursor:'pointer', display:'flex'}}>
              <Trash2 size={14}/>
-            </button>
+            </AsyncButton>
            ) : null}
-           <button onClick={() => handleDownloadPlanFit(group)} aria-label={`Download ${group.name} as FIT files`} title="Download this plan as a .zip of FIT workout files (named by plan day)" style={{background:'transparent', border:'1px solid #252e3e', color:'#8ecbff', padding:'8px', borderRadius:'8px', cursor:'pointer', display:'flex'}}>
+           <AsyncButton onClick={() => handleDownloadPlanFit(group)} aria-label={`Download ${group.name} as FIT files`} title="Download this plan as a .zip of FIT workout files (named by plan day)" style={{background:'transparent', border:'1px solid #252e3e', color:'#8ecbff', padding:'8px', borderRadius:'8px', cursor:'pointer', display:'flex'}}>
             <Download size={14}/>
-           </button>
-           <button onClick={() => handleApplyTrainingPlan(group.key)} style={{background:accent, color:'#0c1017', border:'none', padding:'8px 14px', borderRadius:'10px', fontWeight:700, cursor:'pointer', whiteSpace:'nowrap'}}>
+           </AsyncButton>
+           <AsyncButton onClick={() => handleApplyTrainingPlan(group.key)} style={{background:accent, color:'#0c1017', border:'none', padding:'8px 14px', borderRadius:'10px', fontWeight:700, cursor:'pointer', whiteSpace:'nowrap'}}>
             Apply Plan
-           </button>
+           </AsyncButton>
           </div>
          </div>
         );
@@ -886,7 +889,7 @@ export default function CalendarPage({
         {structureError && <p role="alert" style={{color:'#ff9090', fontSize:'12px', margin:'8px 0 0'}}>{structureError}</p>}
         <div style={{display:'flex', gap:'8px', justifyContent:'flex-end', marginTop:'10px'}}>
          <button type="button" onClick={() => { setEditingStructure(null); setStructureError(''); }} style={{background:'transparent', border:'1px solid #252e3e', color:'#828d9d', padding:'8px 14px', borderRadius:'10px', cursor:'pointer', fontSize:'12px'}}>Cancel</button>
-         <button type="button" onClick={handleSaveStructure} style={{background:'#9cff78', color:'#0c1017', border:'none', padding:'8px 14px', borderRadius:'10px', fontWeight:700, cursor:'pointer', fontSize:'12px'}}>Save steps</button>
+         <AsyncButton onClick={handleSaveStructure} style={{background:'#9cff78', color:'#0c1017', border:'none', padding:'8px 14px', borderRadius:'10px', fontWeight:700, cursor:'pointer', fontSize:'12px'}}>Save steps</AsyncButton>
         </div>
        </div>
       ) : (
