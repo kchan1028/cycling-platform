@@ -46,7 +46,7 @@ export function useStrava({loadDashboard, loadPerformance}: {
  }, []);
 
  const handleConnectStrava = () => {
-  connectStrava()
+  return connectStrava()
    .then(d => {
     if (d.auth_url) {
      window.location.href = d.auth_url;

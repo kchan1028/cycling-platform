@@ -1,3 +1,4 @@
+import AsyncButton from '../components/AsyncButton';
 import type {Athlete, WorkoutTemplateGroup} from '../types/types';
 import React, {useEffect, useState} from 'react';
 import CoachRoster from '../components/CoachRoster';
@@ -18,6 +19,7 @@ export default function Coaching() {
  const [athletes, setAthletes] = useState<Athlete[]>([]);
  const [invitations, setInvitations] = useState<{id: number; athlete_id: number; name: string}[]>([]);
  const [groups, setGroups] = useState<WorkoutTemplateGroup[]>([]);
+ const [inviting, setInviting] = useState(false);
  const [email, setEmail] = useState('');
  const [loading, setLoading] = useState(true);
  const [error, setError] = useState('');
@@ -35,6 +37,8 @@ export default function Coaching() {
 
  const handleAddAthlete = async (event: React.FormEvent) => {
   event.preventDefault();
+  if (inviting) return;
+  setInviting(true);
   setError('');
   setMessage('');
   try {
@@ -43,6 +47,7 @@ export default function Coaching() {
    setMessage(`Invitation sent to ${invited.name}. They’ll join your roster once they accept it from their profile.`);
    setEmail('');
   } catch (err) { setError(err.message); }
+  finally { setInviting(false); }
  };
 
  const handleRemoveAthlete = async (athleteId: number) => {
@@ -83,12 +88,13 @@ export default function Coaching() {
       placeholder="Athlete's email address"
       autoCapitalize="none"
       spellCheck={false}
+      disabled={inviting}
       value={email}
       onChange={e => setEmail(e.target.value)}
       required
       style={{flex:'1 1 220px', background:'#171e2c', border:'1px solid #252e3e', color:'#f5f7fb', padding:'10px 12px', borderRadius:'10px', outline:'none'}}
      />
-     <button type="submit" style={{background:'#9cff78', color:'#0c1017', border:'none', padding:'10px 18px', borderRadius:'10px', fontWeight:700, cursor:'pointer', display:'flex', alignItems:'center', gap:'6px'}}>
+     <button type="submit" disabled={inviting} aria-busy={inviting} style={{background:'#9cff78', color:'#0c1017', border:'none', padding:'10px 18px', borderRadius:'10px', fontWeight:700, cursor:'pointer', display:'flex', alignItems:'center', gap:'6px'}}>
       <UserPlus size={16}/> Send invitation
      </button>
     </form>
@@ -101,7 +107,7 @@ export default function Coaching() {
       {invitations.map(invite => (
        <li key={invite.id} style={{display:'flex', justifyContent:'space-between', alignItems:'center', gap:'10px', background:'#171e2c', border:'1px solid #252e3e', borderRadius:'10px', padding:'10px 14px'}}>
         <span style={{color:'#c7cedb'}}>{invite.name}</span>
-        <button type="button" onClick={() => handleRemoveAthlete(invite.athlete_id)} style={{background:'transparent', border:'1px solid #252e3e', color:'#828d9d', padding:'6px 10px', borderRadius:'8px', cursor:'pointer', fontSize:'12px'}}>Cancel invitation</button>
+        <AsyncButton onClick={() => handleRemoveAthlete(invite.athlete_id)} style={{background:'transparent', border:'1px solid #252e3e', color:'#828d9d', padding:'6px 10px', borderRadius:'8px', cursor:'pointer', fontSize:'12px'}}>Cancel invitation</AsyncButton>
        </li>
       ))}
      </ul>
@@ -149,12 +155,12 @@ export default function Coaching() {
            setMessage(`Added ${created.length} draft workouts to ${athleteName}'s calendar, starting ${startDate}. They're hidden from ${athleteName} until you review and publish from their Calendar page.`);
           }}
          />
-         <button
+         <AsyncButton
           onClick={() => handleRemoveAthlete(athlete.id)}
           title="Remove from roster"
           style={{background:'transparent', border:'1px solid #252e3e', color:'#ff7070', padding:'8px', borderRadius:'8px', cursor:'pointer', display:'flex'}}>
           <X size={16}/>
-         </button>
+         </AsyncButton>
         </div>
        </div>
       ))}

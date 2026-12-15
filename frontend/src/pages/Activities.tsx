@@ -1,3 +1,4 @@
+import AsyncButton from '../components/AsyncButton';
 import type {Ride, Workout} from '../types/types';
 import React, {useEffect, useState} from 'react';
 import {Activity, Heart, RefreshCw, Zap} from 'lucide-react';
@@ -26,7 +27,7 @@ export default function Activities({activities, workouts, onRideMatch, onActivit
  onActivitiesChange: () => void;
  strava: StravaStatus;
  stravaHistory: StravaHistoryControls;
- onConnectStrava: () => void;
+ onConnectStrava: () => Promise<void>;
  onSyncStrava: () => void;
  onDisconnectStrava: () => void;
 }) {
@@ -132,14 +133,14 @@ export default function Activities({activities, workouts, onRideMatch, onActivit
         </button>
        )}
        {stravaHistory.needsConnection && (
-        <button type="button" className="outline" onClick={onConnectStrava}>Reconnect Strava</button>
+        <AsyncButton className="outline" onClick={onConnectStrava}>Reconnect Strava</AsyncButton>
        )}
        <button onClick={onDisconnectStrava} disabled={strava.syncing} style={{background:'transparent', color:'#ff6b6b', border:'1px solid #3b2228', padding:'8px 14px', borderRadius:'10px', fontSize:'13px', cursor:'pointer'}}>Disconnect</button>
       </>
      ) : (
-      <button onClick={onConnectStrava} style={{background:'#fc4c02', color:'#fff', border:'none', padding:'10px 16px', borderRadius:'10px', fontWeight:600, cursor:'pointer', display:'flex', alignItems:'center', gap:'6px'}}>
+      <AsyncButton onClick={onConnectStrava} style={{background:'#fc4c02', color:'#fff', border:'none', padding:'10px 16px', borderRadius:'10px', fontWeight:600, cursor:'pointer', display:'flex', alignItems:'center', gap:'6px'}}>
        <Zap size={17}/> Connect Strava
-      </button>
+      </AsyncButton>
      )}
    </div>
 

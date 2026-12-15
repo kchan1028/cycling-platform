@@ -59,7 +59,7 @@ export default function AppRoutes({
  setWorkouts: React.Dispatch<React.SetStateAction<Workout[]>>;
  strava: StravaStatus;
  stravaHistory: StravaHistoryControls;
- onConnectStrava: () => void;
+ onConnectStrava: () => Promise<void>;
  onSyncStrava: () => void;
  onDisconnectStrava: () => void;
  scheduler: WorkoutScheduler;

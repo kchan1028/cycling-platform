@@ -1,3 +1,4 @@
+import AsyncButton from '../components/AsyncButton';
 import type {Athlete, WorkoutTemplateGroup} from '../types/types';
 import React, {useEffect, useState} from 'react';
 import {Link} from 'react-router-dom';
@@ -86,11 +87,11 @@ export default function CoachingTemplates() {
          <PlanOverview items={group.items}/>
         </div>
         <div style={{display:'flex', gap:'8px', alignItems:'center', flexWrap:'wrap'}}>
-         <button type="button" title="Download this plan as a .zip of FIT workout files" aria-label={`Download ${group.name} as FIT files`}
+         <AsyncButton title="Download this plan as a .zip of FIT workout files" aria-label={`Download ${group.name} as FIT files`}
           onClick={() => downloadTrainingPlanFitZip(group.id).catch(err => setError(err.message))}
           style={{background:'transparent', border:'1px solid #252e3e', color:'#8ecbff', padding:'8px', borderRadius:'8px', cursor:'pointer', display:'flex'}}>
           <Download size={14}/>
-         </button>
+         </AsyncButton>
          <AssignPlanControl
           mode="athlete"
           groupKey={group.key}
@@ -102,12 +103,12 @@ export default function CoachingTemplates() {
           }}
          />
          {group.created_by ? (
-          <button
+          <AsyncButton
            onClick={() => handleDeleteTemplate(group.id)}
            title="Delete this template"
            style={{background:'transparent', border:'1px solid #252e3e', color:'#ff7070', padding:'7px', borderRadius:'8px', cursor:'pointer', display:'flex'}}>
            <Trash2 size={14}/>
-          </button>
+          </AsyncButton>
          ) : null}
         </div>
        </div>
