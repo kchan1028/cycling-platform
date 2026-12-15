@@ -1,5 +1,7 @@
 """The rider's bikes and parts: add and edit them, record a replacement, link a bike to Strava gear, and choose the
 bike for a ride. Each change answers with every bike and its wear, so the page shows the counts as they are now."""
+from math import isfinite
+
 from django.db import IntegrityError, transaction
 from django.shortcuts import get_object_or_404
 from rest_framework import serializers
@@ -10,6 +12,7 @@ from rest_framework.response import Response
 from training.auth import current_athlete
 from training.models import Activity, Athlete, Bike, BikePart
 from training.services.challenges import athlete_today
+from training.services.coaching.types import RIDE_SPORTS
 from training.services.equipment import bike_json, strava_gear
 
 MAX_BIKES = 20
@@ -30,6 +33,20 @@ class PartInput(serializers.Serializer):
     limit_km = serializers.FloatField(min_value=1, max_value=200_000, required=False, allow_null=True)
     limit_hours = serializers.FloatField(min_value=1, max_value=20_000, required=False, allow_null=True)
 
+    def validate(self, data):
+        for field in ('limit_km', 'limit_hours'):
+            if data.get(field) is not None and not isfinite(data[field]):
+                raise serializers.ValidationError({field: 'Enter a number.'})
+        return data
+
+
+class ReplaceInput(serializers.Serializer):
+    on = serializers.DateField(required=False)   # today when not given
+
+
+class RideBikeInput(serializers.Serializer):
+    bike = serializers.IntegerField(allow_null=True)   # required: null is the explicit "by gear, else default"
+
 
 def _bikes(athlete):
     today = athlete_today(athlete)
@@ -38,7 +55,14 @@ def _bikes(athlete):
 
 
 def _save_bike(athlete, bike, data):
-    """Saves the bike's fields; making it the default takes the default from any other bike."""
+    """Saves the bike's fields; making it the default takes the default from any other bike. A retired bike
+    can't be the default (retiring the default leaves rides without gear to no bike until another is chosen)."""
+    data = dict(data)
+    retired = data.get('retired', bike.retired)
+    if retired and data.get('is_default'):
+        raise ValidationError('A retired bike can’t be the default. Bring it back first.')
+    if retired:
+        data['is_default'] = False
     if data.get('is_default'):
         athlete.bikes.exclude(pk=bike.pk).filter(is_default=True).update(is_default=False)
     for field, value in data.items():
@@ -125,7 +149,9 @@ def replace_part(request, bike_id, part_id):
     the same kind, name and limits starts counting from that day."""
     athlete = current_athlete(request)
     today = athlete_today(athlete)
-    on = serializers.DateField().run_validation(request.data.get('on') or today.isoformat())
+    form = ReplaceInput(data=request.data)
+    form.is_valid(raise_exception=True)
+    on = form.validated_data.get('on', today)
     with transaction.atomic():
         athlete = Athlete.objects.select_for_update().get(pk=athlete.pk)
         part = get_object_or_404(BikePart, pk=part_id, bike_id=bike_id, bike__athlete=athlete)
@@ -151,11 +177,17 @@ def gear(request):
 @api_view(['PUT'])
 def ride_bike(request, activity_id):
     """{bike}: the bike this ride was on (null: by its Strava gear, else the default bike)."""
-    athlete = current_athlete(request)
-    chosen = request.data.get('bike') if isinstance(request.data, dict) else None
-    if chosen is not None and (not isinstance(chosen, int) or isinstance(chosen, bool)):
-        raise ValidationError('Send {bike}: a bike id, or null.')
-    ride = get_object_or_404(Activity, pk=activity_id, athlete=athlete)
-    bike = get_object_or_404(athlete.bikes, pk=chosen) if chosen is not None else None
-    Activity.objects.filter(pk=ride.pk).update(bike=bike)
+    form = RideBikeInput(data=request.data)
+    form.is_valid(raise_exception=True)
+    chosen = form.validated_data['bike']
+    with transaction.atomic():
+        # Locked like every bike change, so the bike can't be removed between choosing and saving it.
+        athlete = Athlete.objects.select_for_update().get(pk=current_athlete(request).pk)
+        ride = get_object_or_404(Activity, pk=activity_id, athlete=athlete)
+        if ride.sport_type not in RIDE_SPORTS | {'EBikeRide'}:
+            raise ValidationError('Only a cycling activity has a bike.')
+        if ride.duplicate_of_id:
+            raise ValidationError('This ride counts as another record of it. Choose the bike on that ride.')
+        bike = get_object_or_404(athlete.bikes, pk=chosen) if chosen is not None else None
+        Activity.objects.filter(pk=ride.pk).update(bike=bike)
     return Response({'bike': bike.id if bike else None})

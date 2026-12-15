@@ -272,7 +272,7 @@ Intervals.icu documents power-based interval detection and the option to use rec
 
 ### Riders can compare race pacing with the ride
 
-Keep the targets from the pacing plan the rider used on race day. On the linked race ride, compare planned and recorded time and power for each course section, and link each section to its place on the ride timeline. Use recorded positions to establish course coverage and flag detours or missing GPS or power samples. Keep the existing race results and comparison with past efforts available alongside this review.
+Keep the targets from the pacing workout saved to the calendar by race day. On the linked race ride, compare planned and recorded time and power for each course section, and link each section to its place on the ride timeline. Use recorded positions to establish course coverage and flag detours or missing GPS or power samples. Coaches need permission to see the rider’s routes. Keep the existing race results and comparison with past efforts available alongside this review.
 
 ### Riders and coaches can find unread coaching updates
 

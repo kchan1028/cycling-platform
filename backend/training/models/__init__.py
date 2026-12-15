@@ -398,6 +398,8 @@ class Workout(models.Model):
     # data-based reason it was chosen and HR/RPE guidance.
     training_week=models.ForeignKey(TrainingWeek,on_delete=models.CASCADE,null=True,blank=True,related_name='sessions')
     plan=models.JSONField(null=True,blank=True)
+    # Private course geometry and targets saved for comparison with the completed ride.
+    race_pacing_snapshot = models.JSONField(null=True, blank=True)
     # Ids of the copy last sent to Garmin Connect, so a resend replaces it.
     garmin_workout_id=models.CharField(max_length=64,blank=True,default='')
     garmin_schedule_id=models.CharField(max_length=64,blank=True,default='')
@@ -658,11 +660,12 @@ class Event(models.Model):
 
 class RaceCourse(models.Model):
     """A race's course for pacing, from a GPX file: the elevation every COURSE_STEP_M metres along it
-    ([[distance_m, elevation_m], ...]), not its coordinates, which pacing doesn't need. The pacing
+    ([[distance_m, elevation_m], ...]) and a separate route for matching recorded GPS. The pacing
     assumptions sit with the course, since they depend on the bike and position the rider races in."""
     event = models.OneToOneField(Event, on_delete=models.CASCADE, related_name='course')
     name = models.CharField(max_length=120, blank=True, default='')
     profile = models.JSONField()
+    route = models.JSONField(default=list, blank=True)
     distance_m = models.FloatField()
     climbing_m = models.FloatField()
     # Drag area (m²), rolling resistance coefficient and bike plus kit weight (kg).

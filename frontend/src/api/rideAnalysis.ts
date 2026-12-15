@@ -119,7 +119,22 @@ export interface RideDistanceTrace {
  series: Partial<Record<TimelineMetric, (TimelineBucket | null)[]>>;
 }
 
+export type SuggestedRideInterval = {start: number; end: number; kind: 'work' | 'recovery'; average_w: number};
+
+type RacePacingReviewSection = {
+ start_m: number; end_m: number; grade_pct: number; target_w: number; time_s: number;
+ time_recorded_s: number | null; power_recorded_w: number | null; power_recorded_s: number;
+ route_coverage_pct: number; timeline_start_s: number | null; timeline_end_s: number | null;
+};
+
+export type RacePacingReviewData =
+ | {status: 'no_saved_plan'}
+ | {status: 'matched' | 'no_course_route' | 'no_gps' | 'no_match'; off_course: boolean;
+    sections: RacePacingReviewSection[]};
+
 export interface RideTimelineData {
+ suggested_intervals?: SuggestedRideInterval[];
+ race_pacing_review?: RacePacingReviewData | null;
  distance?: RideDistanceTrace | null;
  sensor_correction?: SensorCorrection;
  route?: RideRoutePoint[][];
@@ -129,6 +144,10 @@ export interface RideTimelineData {
  intervals: RideInterval[];
  interval_note: string | null;
  workout_start_seconds?: number;
+ // How the start was chosen: the rider's ('manual'), matched to the recorded power ('found', with how well it
+ // matched, 0-1), 'not_found' (tried, nothing clear: the ride start) or 'ride_start' (no matching tried).
+ workout_start_source?: 'manual' | 'found' | 'not_found' | 'ride_start';
+ workout_start_found?: {start_seconds: number; confidence: number} | null;
  lap_starts?: number[];
  lap_ranges?: {start: number; end: number}[];
  workout_name: string | null;

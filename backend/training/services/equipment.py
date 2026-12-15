@@ -1,7 +1,7 @@
 """Bike and part wear from the rider's rides. A ride counts for the bike the rider chose for it; with none chosen,
 for the bike linked to its Strava gear; otherwise for the default bike. A ride confirmed as a duplicate counts
 once (through cycling_rides). A part counts the rides on its bike from the day it was fitted to the day it was
-replaced (or today), in the rider's time zone."""
+replaced (or to today), in the rider's time zone; a ride on the replacement day counts for the new part."""
 from datetime import datetime, time, timedelta
 
 from django.db.models import Count, Q, Sum
@@ -25,14 +25,16 @@ def rides_for(bike):
 
 
 def _usage(rides):
+    """(km, hours), unrounded: limits are checked on these, and they're rounded only for display."""
     totals = rides.aggregate(km=Sum('distance_km'), seconds=Sum('duration_seconds'))
-    return round(totals['km'] or 0, 1), round((totals['seconds'] or 0) / 3600, 1)
+    return totals['km'] or 0, (totals['seconds'] or 0) / 3600
 
 
-def _between(rides, athlete, first, last):
+def _between(rides, athlete, first, before):
+    """Rides from the start of `first` up to (not including) the start of `before`, in the rider's zone."""
     zone = athlete_zone(athlete)
     return rides.filter(started_at__gte=datetime.combine(first, time.min, zone),
-                        started_at__lt=datetime.combine(last + timedelta(days=1), time.min, zone))
+                        started_at__lt=datetime.combine(before, time.min, zone))
 
 
 def _status(used_km, used_hours, part):
@@ -44,10 +46,12 @@ def _status(used_km, used_hours, part):
 
 
 def part_json(part, rides, today):
-    used_km, used_hours = _usage(_between(rides, part.bike.athlete, part.installed_on, part.removed_on or today))
+    used_km, used_hours = _usage(_between(rides, part.bike.athlete, part.installed_on,
+                                          part.removed_on or today + timedelta(days=1)))
     return {'id': part.id, 'kind': part.kind, 'name': part.name, 'installed_on': part.installed_on.isoformat(),
             'removed_on': part.removed_on.isoformat() if part.removed_on else None,
-            'limit_km': part.limit_km, 'limit_hours': part.limit_hours, 'used_km': used_km, 'used_hours': used_hours,
+            'limit_km': part.limit_km, 'limit_hours': part.limit_hours,
+            'used_km': round(used_km, 1), 'used_hours': round(used_hours, 1),
             'status': 'replaced' if part.removed_on else _status(used_km, used_hours, part)}
 
 
@@ -55,7 +59,7 @@ def bike_json(bike, today=None):
     """The bike with its total distance and hours, its fitted parts (with wear and status) and replaced ones."""
     today = today or athlete_today(bike.athlete)
     rides = rides_for(bike)
-    km, hours = _usage(rides)
+    km, hours = (round(value, 1) for value in _usage(rides))
     parts = [part_json(part, rides, today) for part in bike.parts.order_by('kind', '-installed_on', '-id')]
     return {'id': bike.id, 'name': bike.name, 'strava_gear_id': bike.strava_gear_id, 'is_default': bike.is_default,
             'retired': bike.retired, 'km': km, 'hours': hours, 'rides': rides.count(),

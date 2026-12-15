@@ -7,6 +7,7 @@ from training.services.category import estimate_category
 from training.services.fueling import carb_target, ride_fueling
 from training.services.gamification import TRACKS
 from training.services.workout_structure import StructureError, summary, validate_structure
+from training.services.workout_compliance import compliance
 
 
 class AthleteSerializer(serializers.ModelSerializer):
@@ -108,9 +109,14 @@ class WorkoutSerializer(serializers.ModelSerializer):
     device_status = serializers.SerializerMethodField()
     # Carbohydrate to take on the ride, {'per_hour', 'total'} grams, or null.
     fueling = serializers.SerializerMethodField()
+    # How closely the ride followed the plan, {'state', 'reason'}, or null when there's nothing to judge yet.
+    compliance = serializers.SerializerMethodField()
 
     def get_fueling(self, workout):
         return carb_target(workout.workout_type, workout.duration_minutes, workout.target_intensity)
+
+    def get_compliance(self, workout):
+        return compliance(workout, self.context.get('today'))
 
     def get_device_status(self, workout):
         from training.services import wahoo
@@ -120,7 +126,7 @@ class WorkoutSerializer(serializers.ModelSerializer):
 
     class Meta:
         model=Workout
-        fields='__all__'
+        exclude = ['race_pacing_snapshot']
         # is_draft is only ever set by the coach-assignment/publish flow (training.views.coach),
         # never directly by the athlete's own create/update requests.
         # training_week/plan/completed_activity are owned by the weekly planner

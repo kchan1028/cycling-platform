@@ -96,12 +96,13 @@ class OwnedViewSet(ModelViewSet):
         serializer.save(athlete=current_athlete(self.request))
 
 
-def timeline_response(ride, data=None, workout_start=0):
+def timeline_response(ride, data=None, workout_start=None):
     """The ride's timeline from its Strava streams, or from FIT bytes when given."""
     workout = ride.planned_workouts.filter(athlete_id=ride.athlete_id, is_draft=False).order_by('pk').first()
     consent_at = ride.athlete.health_data_consent_at   # the consent the samples are fetched under
     try:
-        start = IntegerField(min_value=0, max_value=MAX_ELAPSED).run_validation(workout_start)
+        # None (not sent): a Strava ride's workout start is found from its power.
+        start = None if workout_start in (None, '') else IntegerField(min_value=0, max_value=MAX_ELAPSED).run_validation(workout_start)
     except ValidationError as exc:
         raise ValidationError({'workout_start_seconds': exc.detail}) from exc
     try:
@@ -278,7 +279,7 @@ class ActivityViewSet(ReadOnlyModelViewSet):
             data = None
         else:
             data = fit_data(request, ride)
-        return timeline_response(ride, data, request.data.get('workout_start_seconds', 0))
+        return timeline_response(ride, data, request.data.get('workout_start_seconds'))
 
     @action(detail=True, methods=['post'], url_path='interval-analysis')
     def interval_analysis(self, request, pk=None):
@@ -496,7 +497,8 @@ class ActivityViewSet(ReadOnlyModelViewSet):
 
 
 class WorkoutViewSet(OwnedViewSet):
-    queryset=Workout.objects.all().order_by('scheduled_date')
+    # The ride and athlete come with each workout: its compliance colour reads both.
+    queryset=Workout.objects.select_related('completed_activity', 'athlete').order_by('scheduled_date')
     serializer_class=WorkoutSerializer
 
     def get_queryset(self):
@@ -630,7 +632,9 @@ def dashboard(request):
                 notes=w['notes']
             )
 
-    upcoming=list(Workout.objects.filter(athlete=athlete,is_draft=False).order_by('scheduled_date')[:7].values())
+    upcoming_fields = [field.attname for field in Workout._meta.concrete_fields if field.name != 'race_pacing_snapshot']
+    upcoming = list(Workout.objects.filter(athlete=athlete, is_draft=False).order_by('scheduled_date')[:7]
+                    .values(*upcoming_fields))
     announcements=EventSerializer(matched_announcements_for(athlete), many=True, context={'athlete': athlete}).data
     return Response({'athlete':AthleteSerializer(athlete).data,'state':DailyStateSerializer(state).data,'recommendation':rec,'upcoming':upcoming,'announcements':announcements})
 

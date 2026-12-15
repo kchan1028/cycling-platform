@@ -42,6 +42,40 @@ class RideTimelineTests(TestCase):
         self.assertEqual(result.status_code, 200, result.content)
         self.assertEqual(result.json()['best_efforts']['power']['60']['value'], 200)
 
+    def test_fit_suggestions_keep_pauses_and_missing_power_outside_work_intervals(self):
+        data = recording(*[
+            (second, {'power': 105 if second < 25 or second >= 75 else 275})
+            for second in range(101) if second != 52
+        ], timer_stops=(47,), timer_starts=(54,))
+        result = self.client.post(self.url, {'file': SimpleUploadedFile('intervals.fit', data)})
+        self.assertEqual(result.status_code, 200, result.content)
+        self.assertEqual(result.json()['suggested_intervals'], [
+            {'start': 0, 'end': 25, 'kind': 'recovery', 'average_w': 105},
+            {'start': 25, 'end': 45, 'kind': 'work', 'average_w': 275},
+            {'start': 54, 'end': 74, 'kind': 'work', 'average_w': 275},
+            {'start': 74, 'end': 99, 'kind': 'recovery', 'average_w': 112},
+        ])
+
+    @patch('training.services.interval_analysis.get_activity_streams')
+    def test_strava_suggestions_require_confirmed_measured_power_and_respect_sensor_exclusions(self, streams):
+        self.ride.source = 'strava'
+        self.ride.strava_id = 12
+        self.ride.avg_power_source = Activity.PowerSource.ESTIMATED
+        self.ride.save(update_fields=['source', 'strava_id', 'avg_power_source'])
+        streams.return_value = {'time': {'data': list(range(91))},
+                                'watts': {'data': [100] * 25 + [280] * 40 + [100] * 26}}
+        self.assertEqual(self.client.post(self.url, {'source': 'strava'}).json()['suggested_intervals'], [])
+        self.ride.avg_power_source = Activity.PowerSource.MEASURED
+        self.ride.save(update_fields=['avg_power_source'])
+        analyzed = self.client.post(self.url, {'source': 'strava'}).json()
+        self.assertIn({'start': 25, 'end': 65, 'kind': 'work', 'average_w': 280}, analyzed['suggested_intervals'])
+        key = analyzed['sensor_correction']['recording_key']
+        self.ride.sensor_corrections = {key: {'revision': 1, 'exclusions': [
+            {'id': 1, 'sensor': 'power', 'start': 40, 'end': 55},
+        ]}}
+        self.ride.save(update_fields=['sensor_corrections'])
+        self.assertEqual(self.client.post(self.url, {'source': 'strava'}).json()['suggested_intervals'], [])
+
     def test_fit_distance_respects_pause_and_uses_the_last_reading(self):
         data = recording(
             (90, {'distance': 0, 'power': 100}), (93, {'distance': 15, 'power': 250}),

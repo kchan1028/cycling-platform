@@ -1,7 +1,4 @@
-"""A race course's elevation profile from a GPX file, for pacing.
-
-Only distance and elevation are kept: pacing needs the gradient, not where the course runs.
-"""
+"""Build an elevation profile and a bounded course route from a GPX file."""
 from math import asin, cos, isfinite, radians, sin, sqrt
 
 from .safe_xml import parse_untrusted_xml
@@ -122,3 +119,32 @@ def course_profile(points):
     profile = [[round(at, 1), round(elevation, 1)] for at, elevation in zip(positions, smoothed)]
     climbing = sum(max(0.0, b[1] - a[1]) for a, b in zip(profile, profile[1:]))
     return {'profile': profile, 'distance_m': round(total, 1), 'climbing_m': round(climbing, 1)}
+
+
+def course_route(points):
+    """A bounded series of [course metres, latitude, longitude] for each GPX segment."""
+    route, current = [], []
+    distance = 0.0
+    previous = None
+    for index, point in enumerate(points):
+        lat, lon, _, segment = point
+        if previous is None or segment != previous[3]:
+            current = [[distance, lat, lon]]
+        else:
+            start = distance
+            distance += _metres(previous[:2], point[:2])
+            next_sample = current[-1][0] + COURSE_STEP_M
+            while next_sample < distance:
+                share = (next_sample - start) / (distance - start)
+                longitude_delta = (lon - previous[1] + 180) % 360 - 180
+                current.append([next_sample, previous[0] + (lat - previous[0]) * share,
+                                (previous[1] + longitude_delta * share + 180) % 360 - 180])
+                next_sample += COURSE_STEP_M
+        if index == len(points) - 1 or points[index + 1][3] != segment:
+            if distance > current[-1][0]:
+                current.append([distance, lat, lon])
+                route.append(current)
+        previous = point
+    # Course distances already have a maximum of 400 km. This also bounds files
+    # with unusually many disconnected GPX segments.
+    return route if sum(map(len, route)) <= 20_000 else []

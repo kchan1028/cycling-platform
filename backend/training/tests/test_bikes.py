@@ -23,8 +23,9 @@ class BikeTests(TestCase):
             self.addCleanup(patcher.stop)
 
     def ride(self, day, km=50, hours=2, gear='', **fields):
+        fields.setdefault('sport_type', 'Ride')
         return Activity.objects.create(athlete=self.athlete, started_at=START + timedelta(days=day), distance_km=km,
-                                       duration_seconds=hours * 3600, strava_gear_id=gear, sport_type='Ride', **fields)
+                                       duration_seconds=hours * 3600, strava_gear_id=gear, **fields)
 
     def add_bike(self, **data):
         response = self.client.post('/api/bikes/', data, content_type='application/json')
@@ -53,6 +54,17 @@ class BikeTests(TestCase):
         copy = self.ride(0)
         Activity.objects.filter(pk=copy.pk).update(duplicate_of=first)
         self.assertEqual(self.bikes()['Road']['rides'], 3)
+        self.assertEqual(self.client.put(f'/api/activities/{copy.id}/bike/', {'bike': gravel_id},
+                                         content_type='application/json').status_code, 400)
+        run = self.ride(5, sport_type='Run')
+        self.assertEqual(self.client.put(f'/api/activities/{run.id}/bike/', {'bike': road_id},
+                                         content_type='application/json').status_code, 400)
+        # Retiring the default bike takes the default away; a retired bike can't become the default.
+        retired = self.client.patch(f'/api/bikes/{road_id}/', {'retired': True}, content_type='application/json').json()
+        self.assertFalse(next(b for b in retired['bikes'] if b['id'] == road_id)['is_default'])
+        self.assertEqual(self.client.patch(f'/api/bikes/{road_id}/', {'is_default': True},
+                                           content_type='application/json').status_code, 400)
+        self.client.patch(f'/api/bikes/{road_id}/', {'retired': False}, content_type='application/json')
         # Making Gravel the default moves the default.
         self.client.patch(f'/api/bikes/{gravel_id}/', {'is_default': True}, content_type='application/json')
         bikes = self.bikes()
@@ -72,11 +84,22 @@ class BikeTests(TestCase):
         road = replaced.json()['bikes'][0]
         [new] = road['parts']
         [old] = road['replaced']
-        self.assertEqual((old['used_km'], old['status'], old['removed_on']), (600, 'replaced', '2026-11-08'))
+        # The replacement day's ride counts for the new chain only.
+        self.assertEqual((old['used_km'], old['status'], old['removed_on']), (500, 'replaced', '2026-11-08'))
         self.assertEqual((new['used_km'], new['status'], new['limit_km']), (300, 'ok', 850))
         self.assertEqual(self.client.post(f"{url}{old['id']}/replace/", {}, content_type='application/json').status_code, 400)
         self.assertEqual(self.client.post(url, {'kind': 'chain', 'installed_on': '2027-01-01'},
                                           content_type='application/json').status_code, 400)
+        self.assertEqual(self.client.post(url, {'kind': 'chain', 'installed_on': '2026-11-03', 'limit_km': 'NaN'},
+                                          content_type='application/json').status_code, 400)
+        self.assertEqual(self.client.post(f"{url}{new['id']}/replace/", {'on': False}, content_type='application/json').status_code, 400)
+        self.assertEqual(self.client.post(f"{url}{new['id']}/replace/", [], content_type='application/json').status_code, 400)
+        # An hour's limit isn't reached by 59 minutes, though that rounds to 1.0 hour.
+        self.ride(30, km=1, hours=0)
+        Activity.objects.filter(started_at=START + timedelta(days=30)).update(duration_seconds=59 * 60)
+        hour = self.client.post(url, {'kind': 'other', 'installed_on': '2026-12-01', 'limit_hours': 1},
+                                content_type='application/json').json()['bikes'][0]['parts']
+        self.assertEqual(next(p for p in hour if p['kind'] == 'other')['status'], 'near')
 
     def test_input_and_ownership_are_checked(self):
         bike = self.add_bike(name='Road')['Road']
@@ -88,6 +111,7 @@ class BikeTests(TestCase):
         theirs = Athlete.objects.create(user=other, name='Other')
         their_bike = Bike.objects.create(athlete=theirs, name='Theirs')
         ride = self.ride(0)
+        self.assertEqual(self.client.put(f'/api/activities/{ride.id}/bike/', {}, content_type='application/json').status_code, 400)
         self.assertEqual(self.client.put(f'/api/activities/{ride.id}/bike/', {'bike': their_bike.id},
                                          content_type='application/json').status_code, 404)
         self.assertEqual(self.client.patch(f'/api/bikes/{their_bike.id}/', {'name': 'Mine'},
