@@ -16,10 +16,12 @@ export default class BusyButton extends Component<Props, {}, DOMRect | null> {
   const button = this.button.current;
   if (!button) return;
   if (previous['aria-busy'] && !this.props['aria-busy']) {
+   button.removeAttribute('data-size-locked');
    button.removeAttribute('data-spinner-only');
    button.style.removeProperty('--idle-width');
    button.style.removeProperty('--idle-height');
   } else if (size && size.width && size.height) {
+   button.setAttribute('data-size-locked', '');
    button.style.setProperty('--idle-width', size.width + 'px');
    button.style.setProperty('--idle-height', size.height + 'px');
    // Short controls like "Save" may not fit both a spinner and "Saving…".
@@ -30,9 +32,9 @@ export default class BusyButton extends Component<Props, {}, DOMRect | null> {
  render() {
   const {children, ...props} = this.props;
   return <button {...props} ref={this.button}>
-   {props['aria-busy'] ? Children.map(children, child =>
-    typeof child === 'string' && child.trim() ? <span className="busy-label">{child}</span> : child
-   ) : children}
+   {Children.map(children, child =>
+    props['aria-busy'] && typeof child === 'string' && child.trim() ? <span className="busy-label">{child}</span> : child
+   )}
   </button>;
  }
 }
