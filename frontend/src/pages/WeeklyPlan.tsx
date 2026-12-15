@@ -1,3 +1,4 @@
+import AsyncButton from '../components/AsyncButton';
 import type {PlanPreferences, SourcedValue, TrainingWeek, TrainingWeekResponse, WeekLoad, WeekSuggestion} from '../types/types';
 import React, {useEffect, useState} from 'react';
 import {Link} from 'react-router-dom';
@@ -226,7 +227,7 @@ function GarminExport({week}: {week: TrainingWeek}) {
   <section className="wk-box">
    <h2>Garmin export</h2>
    <p><strong>Download workout</strong> — each ride’s “Export to Garmin” gives a FIT workout file with its warm-up, intervals, targets, recoveries and cool-down. On a Garmin Edge, connect by USB and copy it to the <code>Garmin/NewFiles</code> folder.</p>
-   <button type="button" className="outline" onClick={download}><Download size={16}/> All rides this week (.zip)</button>
+   <AsyncButton className="outline" onClick={download}><Download size={16}/> All rides this week (.zip)</AsyncButton>
    {message && <p role="status">{message}</p>}
    <p><strong>Send to Garmin or Wahoo</strong> — connect them from your dashboard, then use each ride’s export panel. Downloads never send anything to an account.</p>
    <p>Strength sessions aren’t bike-computer workouts, so they aren’t exported.</p>

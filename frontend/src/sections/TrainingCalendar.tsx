@@ -1,3 +1,4 @@
+import AsyncButton from '../components/AsyncButton';
 import {formatDistance, useDistanceUnit} from '../utils/distance';
 import type {CalendarEvent, DistanceUnit, Ride, Workout, CalendarView} from '../types/types';
 import React, {useEffect, useState} from 'react';
@@ -33,7 +34,7 @@ export const rideSummary = (ride: Ride, distanceUnit?: DistanceUnit) => [
  ride.avg_power != null ? `${Math.round(ride.avg_power)} W` : '',
 ].filter(Boolean).join(' · ');
 
-export default function TrainingCalendar({date, onDateChange, workouts, events, rides, onOpenRide, onAdd, onOpen, onToggle, onDeleteDraft, onReschedule, onOpenEvent, readOnly, availability = []}: {date: Date; onDateChange: (date: Date) => void; workouts: Workout[]; events?: CalendarEvent[]; rides?: Ride[]; onOpenRide?: (ride: Ride) => void; onAdd?: (date: string) => void; onOpen?: (workout: Workout) => void; onToggle?: (workout: Workout) => void; onDeleteDraft?: (workout: Workout) => void; onReschedule?: (workout: Workout, newDate: string) => void; onOpenEvent?: (event: CalendarEvent) => void; readOnly?: boolean; availability?: DateException[]}) {
+export default function TrainingCalendar({date, onDateChange, workouts, events, rides, onOpenRide, onAdd, onOpen, onToggle, onDeleteDraft, onReschedule, onOpenEvent, readOnly, availability = []}: {date: Date; onDateChange: (date: Date) => void; workouts: Workout[]; events?: CalendarEvent[]; rides?: Ride[]; onOpenRide?: (ride: Ride) => void; onAdd?: (date: string) => void; onOpen?: (workout: Workout) => void; onToggle?: (workout: Workout) => Promise<void>; onDeleteDraft?: (workout: Workout) => Promise<void>; onReschedule?: (workout: Workout, newDate: string) => void; onOpenEvent?: (event: CalendarEvent) => void; readOnly?: boolean; availability?: DateException[]}) {
  const distanceUnit = useDistanceUnit();
  const location = useLocation();
  const [view, setView] = useState<CalendarView>('week');
@@ -196,12 +197,12 @@ export default function TrainingCalendar({date, onDateChange, workouts, events, 
          <div style={{display:'flex', justifyContent:'space-between', alignItems:'center', padding:'6px 10px 0'}}>
           <span style={{fontSize:'9px', textTransform:'uppercase', fontWeight:700, color:'#ffb84d', letterSpacing:'.04em'}}>Draft · not visible to athlete</span>
           {onDeleteDraft && (
-           <button
+           <AsyncButton
             aria-label={'Remove draft: ' + workout.name}
             onClick={() => onDeleteDraft(workout)}
             style={{background:'transparent', border:'none', color:'#ff7070', cursor:'pointer', padding:'2px', display:'flex'}}>
             <X size={12}/>
-           </button>
+           </AsyncButton>
           )}
          </div>
         )}
@@ -220,7 +221,7 @@ export default function TrainingCalendar({date, onDateChange, workouts, events, 
         {readOnly ? (
          <span className="calendar-status" style={{cursor:'default'}}>{workout.status === 'completed' ? '✓ Completed' : '○ Planned'}</span>
         ) : (
-         <button className="calendar-status" aria-label={(workout.status === 'completed' ? 'Mark planned: ' : 'Mark completed: ') + workout.name} onClick={() => onToggle(workout)}>{workout.status === 'completed' ? '✓ Completed' : '○ Planned'}</button>
+         <AsyncButton className="calendar-status" aria-label={(workout.status === 'completed' ? 'Mark planned: ' : 'Mark completed: ') + workout.name} onClick={() => onToggle(workout)}>{workout.status === 'completed' ? '✓ Completed' : '○ Planned'}</AsyncButton>
         )}
        </article>)}
       </div>

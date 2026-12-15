@@ -1,3 +1,4 @@
+import AsyncButton from '../components/AsyncButton';
 import {formatDistance} from '../utils/distance';
 import type {Athlete, CalendarEvent, Dashboard, Ride, Workout} from '../types/types';
 import React, {useRef, useState} from 'react';
@@ -34,7 +35,7 @@ export default function Today({
  activitiesStatus: 'loading' | 'ready' | 'error';
  strava: StravaStatus;
  announcements: CalendarEvent[];
- onConnectStrava: () => void;
+ onConnectStrava: () => Promise<void>;
  onSyncStrava: () => void;
  onDisconnectStrava: () => void;
  setWorkouts: React.Dispatch<React.SetStateAction<Workout[]>>;
@@ -265,9 +266,9 @@ export default function Today({
         <button onClick={onDisconnectStrava} disabled={strava.syncing} style={{background:'transparent', color:'#ff6b6b', border:'1px solid #3b2228', padding:'8px 14px', borderRadius:'10px', fontSize:'13px', cursor:'pointer'}}>Disconnect</button>
        </>
       ) : (
-       <button onClick={onConnectStrava} style={{background:'#fc4c02', color:'#fff', border:'none', padding:'10px 16px', borderRadius:'10px', fontWeight:600, cursor:'pointer', display:'flex', alignItems:'center', gap:'6px'}}>
+       <AsyncButton onClick={onConnectStrava} style={{background:'#fc4c02', color:'#fff', border:'none', padding:'10px 16px', borderRadius:'10px', fontWeight:600, cursor:'pointer', display:'flex', alignItems:'center', gap:'6px'}}>
         <Zap size={17}/> Connect Strava
-       </button>
+       </AsyncButton>
       )}
       <button className="outline" onClick={() => fitInput.current?.click()} disabled={fitUpload.busy}>
        <Upload size={17}/> {fitUpload.busy ? 'Importing…' : 'Upload FIT file'}

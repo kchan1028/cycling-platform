@@ -32,6 +32,14 @@
 `hooks/` (`useWorkouts.ts`, `useWorkoutScheduler.ts`, `useStrava.ts`,
 `usePerformance*.ts`, `useDashboard.ts`).
 
+Use `components/AsyncButton.tsx` for actions that return a promise. It disables
+only the button that started the action until the promise settles. Guard form
+submissions in the submit handler too, since Enter can submit a form.
+
+`api/requestActivity.ts:trackRequest` drives `components/RequestIndicator.tsx`
+after 400 ms. Background requests such as message polling and read receipts
+skip the indicator. See `tests/slow-request-indicator.spec.ts`.
+
 ## Public site (`public/`)
 
 `public/site.ts` is the single registry of public URLs, titles, descriptions,
