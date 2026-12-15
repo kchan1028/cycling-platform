@@ -12,6 +12,7 @@ from rest_framework.response import Response
 from training.auth import current_athlete
 from training.models import Activity, Athlete, Bike, BikePart
 from training.services.challenges import athlete_today
+from training.services.coaching.types import RIDE_SPORTS
 from training.services.equipment import bike_json, strava_gear
 
 MAX_BIKES = 20
@@ -54,7 +55,14 @@ def _bikes(athlete):
 
 
 def _save_bike(athlete, bike, data):
-    """Saves the bike's fields; making it the default takes the default from any other bike."""
+    """Saves the bike's fields; making it the default takes the default from any other bike. A retired bike
+    can't be the default (retiring the default leaves rides without gear to no bike until another is chosen)."""
+    data = dict(data)
+    retired = data.get('retired', bike.retired)
+    if retired and data.get('is_default'):
+        raise ValidationError('A retired bike can’t be the default. Bring it back first.')
+    if retired:
+        data['is_default'] = False
     if data.get('is_default'):
         athlete.bikes.exclude(pk=bike.pk).filter(is_default=True).update(is_default=False)
     for field, value in data.items():
@@ -176,6 +184,8 @@ def ride_bike(request, activity_id):
         # Locked like every bike change, so the bike can't be removed between choosing and saving it.
         athlete = Athlete.objects.select_for_update().get(pk=current_athlete(request).pk)
         ride = get_object_or_404(Activity, pk=activity_id, athlete=athlete)
+        if ride.sport_type not in RIDE_SPORTS | {'EBikeRide'}:
+            raise ValidationError('Only a cycling activity has a bike.')
         if ride.duplicate_of_id:
             raise ValidationError('This ride counts as another record of it. Choose the bike on that ride.')
         bike = get_object_or_404(athlete.bikes, pk=chosen) if chosen is not None else None

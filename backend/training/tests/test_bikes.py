@@ -23,8 +23,9 @@ class BikeTests(TestCase):
             self.addCleanup(patcher.stop)
 
     def ride(self, day, km=50, hours=2, gear='', **fields):
+        fields.setdefault('sport_type', 'Ride')
         return Activity.objects.create(athlete=self.athlete, started_at=START + timedelta(days=day), distance_km=km,
-                                       duration_seconds=hours * 3600, strava_gear_id=gear, sport_type='Ride', **fields)
+                                       duration_seconds=hours * 3600, strava_gear_id=gear, **fields)
 
     def add_bike(self, **data):
         response = self.client.post('/api/bikes/', data, content_type='application/json')
@@ -55,6 +56,15 @@ class BikeTests(TestCase):
         self.assertEqual(self.bikes()['Road']['rides'], 3)
         self.assertEqual(self.client.put(f'/api/activities/{copy.id}/bike/', {'bike': gravel_id},
                                          content_type='application/json').status_code, 400)
+        run = self.ride(5, sport_type='Run')
+        self.assertEqual(self.client.put(f'/api/activities/{run.id}/bike/', {'bike': road_id},
+                                         content_type='application/json').status_code, 400)
+        # Retiring the default bike takes the default away; a retired bike can't become the default.
+        retired = self.client.patch(f'/api/bikes/{road_id}/', {'retired': True}, content_type='application/json').json()
+        self.assertFalse(next(b for b in retired['bikes'] if b['id'] == road_id)['is_default'])
+        self.assertEqual(self.client.patch(f'/api/bikes/{road_id}/', {'is_default': True},
+                                           content_type='application/json').status_code, 400)
+        self.client.patch(f'/api/bikes/{road_id}/', {'retired': False}, content_type='application/json')
         # Making Gravel the default moves the default.
         self.client.patch(f'/api/bikes/{gravel_id}/', {'is_default': True}, content_type='application/json')
         bikes = self.bikes()
