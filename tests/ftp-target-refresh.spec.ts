@@ -469,16 +469,15 @@ test('setting an FTP rebuilds a later week, keeps an edit and a move, and leaves
  test.setTimeout(90_000);
  const rider = await register('athlete', 'Eve');
  const start = openWeek(rider.email, true);
+ // The edits happen in next week, so every day is still to ride whatever weekday the test runs on.
  const next = addDays(start, 7);
  const generated = await send(rider.ctx, '/api/training-week/generate/', {start});
  expect(generated.status, generated.text).toBe(200);
  const later = await send(rider.ctx, '/api/training-week/generate/', {start: next});
  expect(later.status, later.text).toBe(200);
  expect(later.body.week.analysis.targets).toMatchObject({mode: 'hr', ftp: ESTIMATED});
- const laterAhead = rides(later.body).filter(ride => ride.status === 'planned' && targetTypes(ride).has('hr_bpm'));
- expect(laterAhead.length).toBeGreaterThan(0);
 
- const planned = rides(generated.body).filter(ride => ride.status === 'planned' && targetTypes(ride).has('hr_bpm'));
+ const planned = rides(later.body).filter(ride => ride.status === 'planned' && targetTypes(ride).has('hr_bpm'));
  expect(planned.length).toBeGreaterThan(1);
  const durationRide = planned.find(ride => DURATION_TYPES.includes(ride.session_type));
  const campRide = planned.find(ride => ride.id !== durationRide?.id && ride.session_type !== 'ftp_test');
@@ -492,10 +491,8 @@ test('setting an FTP rebuilds a later week, keeps an edit and a move, and leaves
   title: 'Heat block', event_type: 'heat_camp', event_date: camped.date,
  });
  expect(camp.status, camp.text).toBe(201);
- // Moving onto an earlier day of this week would make it a past session, which an FTP change leaves alone.
- const today = athleteToday(rider.email);
- const destination = Array.from({length: 7}, (_, index) => addDays(start, index))
-  .find(day => day >= today && day !== sized.date && day !== camped.date);
+ const destination = Array.from({length: 7}, (_, index) => addDays(next, index))
+  .find(day => day !== sized.date && day !== camped.date);
  expect(destination).toBeTruthy();
 
  const resized = await send(rider.ctx, `/api/training-week/sessions/${sized.id}/`, {action: 'duration', value: 95});
@@ -505,11 +502,21 @@ test('setting an FTP rebuilds a later week, keeps an edit and a move, and leaves
  expect(moved.status, moved.text).toBe(200);
  const afterMove = rides(moved.body).find(ride => ride.id === sized.id)!;
  expect(afterMove.date).toBe(destination);
+ const laterAhead = rides(moved.body).filter(ride => ride.status === 'planned' && ride.id !== camped.id
+  && targetTypes(ride).has('hr_bpm'));
+ expect(laterAhead.length).toBeGreaterThan(0);
 
  const saved = await send(rider.ctx, '/api/training-week/ftp/', {start, ftp: OWN});
  expect(saved.status, saved.text).toBe(200);
  expect(saved.body.week.analysis.targets).toMatchObject({mode: 'power', ftp: OWN});
- const week = rides(saved.body);
+
+ const nextWeek = await read(await rider.ctx.get(`/api/training-week/?start=${next}`));
+ expect(nextWeek.status, nextWeek.text).toBe(200);
+ expect(nextWeek.body.week.analysis.targets).toMatchObject({mode: 'power', ftp: OWN});
+ expect(nextWeek.body.week.analysis.target_mode).toBe('power');
+ const week = rides(nextWeek.body);
+ for (const ride of laterAhead) expectPowerTargets(week.find(row => row.id === ride.id)!, OWN);
+
  const updated = week.find(ride => ride.id === sized.id)!;
  expect(updated.date).toBe(destination);
  expect(updated.duration_minutes).toBe(afterMove.duration_minutes);
@@ -530,17 +537,24 @@ test('setting an FTP rebuilds a later week, keeps an edit and a move, and leaves
  expect(campLines.some(line => line.includes(wattLine(onCamp.session_type, ESTIMATED)))).toBe(false);
  expect(campLines.some(line => line.includes('if it agrees with HR'))).toBe(false);
 
- const draft = week.find(ride => ride.title === 'Coach draft')!;
- expect(draft).toBeTruthy();
- expect(targetTypes(draft).has('hr_bpm'), draft.title).toBe(true);
- expect(draft.guidance.power).toBe(camped.guidance.power);
- expect([...targetTypes(draft)].sort()).toEqual([...targetTypes(camped)].sort());
-
- const nextWeek = await read(await rider.ctx.get(`/api/training-week/?start=${next}`));
- expect(nextWeek.status, nextWeek.text).toBe(200);
- expect(nextWeek.body.week.analysis.targets).toMatchObject({mode: 'power', ftp: OWN});
- expect(nextWeek.body.week.analysis.target_mode).toBe('power');
- for (const ride of laterAhead) expectPowerTargets(rides(nextWeek.body).find(row => row.id === ride.id)!, OWN);
+ // An unpublished coach draft stays hidden from the athlete, and an FTP change leaves its targets alone.
+ expect(week.find(ride => ride.title === 'Coach draft')).toBeUndefined();
+ const draftOut = shell(rider.email, [
+  'import json',
+  'from training.models import Workout',
+  'draft = Workout.objects.get(athlete=athlete, name="Coach draft", is_draft=True)',
+  'def kinds(steps):',
+  ' for s in steps:',
+  '  yield from kinds(s["steps"]) if s["kind"] == "repeat" else [s["target"]["type"]]',
+  'print("DRAFT " + json.dumps({"types": sorted(set(kinds(draft.structure["steps"]))),',
+  ' "power": (draft.plan or {}).get("guidance", {}).get("power")}))',
+ ]);
+ const draftMatch = draftOut.match(/DRAFT (.+)/);
+ if (!draftMatch) throw new Error(`No draft in shell output\n${draftOut}`);
+ const draft = JSON.parse(draftMatch[1]);
+ expect(draft.types).toEqual([...targetTypes(camped)].sort());
+ expect(draft.types).toContain('hr_bpm');
+ expect(draft.power).toBe(camped.guidance.power);
 });
 
 test('accepting the suggested FTP with a coach leaves targets until the coach approves', async () => {

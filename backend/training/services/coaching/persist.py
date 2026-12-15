@@ -632,7 +632,7 @@ def week_payload(week, today=None):
     """The week as the rider will ride it: generated sessions and the
     workouts they scheduled themselves, together in days, totals and checks."""
     today = today or timezone.localdate()
-    workouts = sorted(list(week.sessions.select_related('completed_activity')) +
+    workouts = sorted(list(week.sessions.filter(is_draft=False).select_related('completed_activity')) +
                       list(manual_workouts(week.athlete, week.week_start)),
                       key=lambda w: (w.scheduled_date, w.training_week_id is None, w.id))
     prefs = week.athlete.plan_preferences
