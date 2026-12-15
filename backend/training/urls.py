@@ -33,7 +33,7 @@ from training.views.trends import (
 )
 from training.views.training_week import (
     adjust_training_session, apply_suggestions, generate_training_week, season_plan_view, set_plan_ftp, propose_plan_ftp, training_week,
-    accept_ftp_suggestion, session_swaps,
+    accept_ftp_suggestion, session_swaps, date_availability, date_availability_detail,
 )
 from training.views.workout_templates import (
     SavedWorkoutList,
@@ -56,6 +56,7 @@ from training.views.coach import (
     coach_templates,
     coached_athlete_workouts,
     coached_season_plan,
+    coached_availability,
     coach_invitations,
     coached_athletes,
     my_coach_link,
@@ -136,6 +137,8 @@ urlpatterns=[
     path('training-week/sessions/<int:workout_id>/',adjust_training_session),
     path('training-week/sessions/<int:workout_id>/swaps/',session_swaps),
     path('training-week/suggestions/apply/',apply_suggestions),
+    path('training-week/availability/',date_availability),
+    path('training-week/availability/<str:exception_id>/',date_availability_detail),
     path('fit/upload/',upload_fit),
     path('strava/status/',strava_status),
     path('strava/connect/',strava_connect),
@@ -175,6 +178,7 @@ urlpatterns=[
     path('coach/athletes/<int:athlete_id>/',remove_coached_athlete),
     path('coach/athletes/<int:athlete_id>/workouts/',coached_athlete_workouts),
     path('coach/athletes/<int:athlete_id>/season-plan/',coached_season_plan),
+    path('coach/athletes/<int:athlete_id>/availability/',coached_availability),
     path('coach/athletes/<int:athlete_id>/training-block-review/', training_block_review),
     path('coach/athletes/<int:athlete_id>/profile/',athlete_profile.athlete_profile),
     path('coach/athletes/<int:athlete_id>/workouts/<int:workout_id>/',delete_coach_draft_workout),

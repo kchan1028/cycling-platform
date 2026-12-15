@@ -22,7 +22,7 @@ from training.serializers.events import EventSerializer
 from training.serializers.workout_templates import WorkoutTemplateGroupSerializer
 from training.services import account
 from training.services.coaching.persist import week_start_for, zones_for
-from training.views.training_week import pending_ftp_proposal
+from training.views.training_week import availability_json, pending_ftp_proposal
 from training.services.coaching.season_plan import season_plan
 from training.services.coaching.types import RIDE_SPORTS
 from training.services.season_analysis import rider_zone
@@ -608,6 +608,19 @@ def ride_feedback_detail(request, athlete_id, activity_id, feedback_id):
         note.body = body
         note.save(update_fields=['body', 'updated_at'])
     return Response(feedback_json(note))
+
+
+@api_view(['GET'])
+def coached_availability(request, athlete_id):
+    """The athlete's date exceptions (dates they can't ride or have less time on) and the upcoming
+    workouts those dates block or shorten, for their active coach to plan around."""
+    coach = _coach_or_none(request)
+    if not coach:
+        return Response({'detail': 'Coach access required.'}, status=403)
+    athlete = _coached_athlete_or_none(coach, athlete_id)
+    if not athlete:
+        return Response({'detail': 'You do not coach this athlete.'}, status=404)
+    return Response(availability_json(athlete))
 
 
 @api_view(['GET', 'PATCH'])
