@@ -1,0 +1,52 @@
+# Backend modules (`backend/training/`)
+
+## Models
+
+`models/__init__.py` holds most tables; `models/equipment.py` (`Bike`,
+`BikePart`) and `models/messaging.py` (`CoachNote`, `TeamAnnouncement`,
+push subscriptions) hold the rest. Column notes: `docs/data-model.md`.
+
+| Model | Owns |
+|---|---|
+| `Athlete` | Profile, role (`athlete`/`coach`/`admin`), FTP, zones, consents, encrypted provider tokens |
+| `AthleteSetting`, `HeartRateZoneSetting` | Dated history of FTP/weight and HR zones (rides use the value in effect) |
+| `Activity` | A ride or session; provider IDs, metrics, best efforts, `bike`, `duplicate_of` |
+| `SavedRecording`, `RecordedInterval`, `RideFeedback` | Kept FIT file, rider-marked intervals, coach comments |
+| `TrainingWeek`, `Workout` | Planned weeks and sessions; `Workout.is_draft`, `assigned_by`, `completed_activity` |
+| `WorkoutTemplate`, `WorkoutTemplateGroup(Item)`, `SavedWorkout` | Workout library and plan templates |
+| `DailyState`, `DailyCheckIn` | Fitness/fatigue state and daily check-ins |
+| `CoachAthlete` | Coach link (invitation state); messages hang off it |
+| `Event`, `RaceCourse`, `EventParticipant`, `Challenge*` | Calendar events, race courses, challenges |
+
+## Views (`views/`)
+
+| File | Endpoints (under `/api/`) |
+|---|---|
+| `__init__.py` | athletes/activities/workouts viewsets, `dashboard/`, `performance/`, `fit/upload/`, `strava/*`, `export-workout/` |
+| `account.py` | password reset, email verification, export, delete, consents, time zones |
+| `training_week.py` | `training-week/*` (generate, FTP, sessions, swaps, suggestions, availability), `season-plan/` |
+| `coach.py`, `coach_plans.py`, `coach_rides.py` | `coach/*`, `my-coaches/` |
+| `device_export.py`, `garmin.py`, `wahoo.py` | FIT/zip export, device status, send to Garmin/Wahoo, OAuth |
+| `trends.py`, `season_analysis.py`, `block_review.py` | `performance/trends/*`, weekly intensity, monthly recap, analysis, block review |
+| `equipment.py` | `bikes/*`, `activities/<id>/bike/` |
+| `events.py`, `challenges.py` | events, race course/pacing/result, announcements, challenges |
+| `messaging.py`, `check_ins.py`, `guides.py` | messages, check-ins, guide read marks |
+| `workout_templates.py`, `calendar_import.py` | template library, saved workouts, CSV calendar import |
+| `sensor_corrections.py`, `recorded_intervals.py`, `personal_data.py`, `public_tools.py`, `athlete_profile.py` | per-ride edits, personal access token data, public FIT tool, coach view of a profile |
+
+## Services (`services/`)
+
+| Group | Files |
+|---|---|
+| Weekly planner (`coaching/`) | `planner.py` (objective → layout → sessions → load checks), `sessions.py` (session → canonical structure), `budget.py`, `state.py`, `metrics.py`, `adjustments.py`, `swaps.py`, `availability.py`, `season.py`, `season_plan.py`, `block_review.py`, `persist.py` (DB side), `types.py` |
+| Canonical workouts | `workout_structure.py` (the single normalization layer), `workout_import.py`, `calendar_import.py`, `exporters/fit.py`, `exporters/trainer.py` |
+| Providers | `strava.py`, `garmin.py`, `wahoo.py`, `wahoo_import.py`, `fit_import.py`, `activity_matching.py`, `duplicate_rides.py`, `device_capabilities.py`, `device_removal.py` |
+| Ride analysis | `best_efforts.py`, `effort_backfill.py`, `ride_timeline.py`, `ride_zones.py`, `ride_route.py`, `ride_distance.py`, `ride_highlights.py`, `ride_comparison.py`, `repeat_sessions.py`, `interval_analysis.py`, `suggested_intervals.py`, `recorded_intervals.py`, `sensor_corrections.py`, `correction_refresh.py`, `aerobic_decoupling.py`, `workout_start.py`, `workout_compliance.py`, `saved_recordings.py` |
+| Performance | `performance.py`, `trends.py`, `season_analysis.py`, `weekly_intensity.py`, `monthly_recap.py`, `ftp_suggestion.py`, `category.py`, `training.py`, `activity_load.py`, `session_history.py` |
+| Races | `race_calendar.py`, `race_course.py`, `race_pacing.py`, `race_pacing_review.py`, `race_review.py`, `events.py`, `challenges.py` |
+| Coaching comms | `messaging.py`, `message_email.py`, `message_push.py`, `coach_email.py`, `team_report.py`, `check_in_flags.py` |
+| Other | `account.py`, `account_export.py`, `equipment.py`, `fueling.py`, `gamification.py`, `safe_xml.py` |
+
+`backend/training/guide_catalog.json` lists in-app guides (shared with the
+frontend guide catalog test). `backend/training/templates/training/coach_digest.html`
+is the coach email.
