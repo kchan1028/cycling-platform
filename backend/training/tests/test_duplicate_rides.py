@@ -5,7 +5,8 @@ from datetime import date, datetime, timedelta, timezone as dt_timezone
 from django.contrib.auth import get_user_model
 from django.test import TestCase
 
-from training.models import Activity, Athlete, Workout
+from training.models import Activity, Athlete, TrainingWeek, Workout
+from training.services.coaching.persist import match_completed
 from training.services.training import compute_pmc_for_athlete
 from training.services.trends import cycling_rides
 
@@ -128,3 +129,32 @@ class DuplicateRideTests(TestCase):
         self.strava.refresh_from_db()
         self.assertIsNone(third.duplicate_of_id)
         self.assertIsNone(self.strava.duplicate_of_id)
+
+    def test_a_separation_holds_across_merged_groups(self):
+        third = self.ride(0, source='wahoo')
+        self.client.put(f'{URL}{self.fit.id}/separate-from/', {'other': third.id}, content_type='application/json')
+        self.assertEqual(self.confirm(self.fit, self.strava).status_code, 200)
+        # Folding third's group into fit's would make two records the rider called different rides one ride.
+        self.assertEqual(self.confirm(self.strava, third).status_code, 400)
+        self.assertEqual(self.confirm(third, self.strava).status_code, 400)
+
+    def test_two_duplicates_of_one_ride_cant_be_marked_separate(self):
+        third = self.ride(0, source='wahoo')
+        self.confirm(self.fit, self.strava)
+        self.confirm(third, self.strava)
+        self.assertEqual(self.client.put(f'{URL}{self.fit.id}/separate-from/', {'other': third.id},
+                                         content_type='application/json').status_code, 400)
+
+    def test_one_ride_completes_one_workout_even_through_its_duplicate(self):
+        week = TrainingWeek.objects.create(athlete=self.athlete, week_start=date(2026, 11, 30), objective='maintain', analysis={}, generator_version='test')
+        matched = Workout.objects.create(athlete=self.athlete, training_week=week, name='Endurance', workout_type='Endurance',
+                                         scheduled_date=date(2026, 12, 1), duration_minutes=60,
+                                         completed_activity=self.strava, status='completed')
+        self.confirm(self.strava, self.fit)
+        second = Workout.objects.create(athlete=self.athlete, training_week=week, name='Second ride', workout_type='Endurance',
+                                        scheduled_date=date(2026, 12, 1), duration_minutes=60)
+        match_completed(week)
+        second.refresh_from_db()
+        matched.refresh_from_db()
+        self.assertIsNone(second.completed_activity_id)       # the kept record is that same ride
+        self.assertEqual(matched.completed_activity_id, self.strava.id)

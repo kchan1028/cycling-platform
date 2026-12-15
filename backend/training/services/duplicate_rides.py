@@ -75,6 +75,12 @@ def review(athlete):
     }
 
 
+def _group(ride):
+    """The ids counted as one ride with this record: the record that represents it and its duplicates."""
+    representative = ride.duplicate_of_id or ride.id
+    return {representative, *Activity.objects.filter(duplicate_of_id=representative).values_list('id', flat=True)}
+
+
 def _rides(athlete, *ids):
     """The athlete's records with those ids, locked, or DuplicateError."""
     found = {ride.id: ride for ride in Activity.objects.select_for_update().filter(athlete=athlete, id__in=ids)}
@@ -95,6 +101,12 @@ def confirm(athlete, duplicate_id, kept_id):
         raise DuplicateError('The ride you chose to keep is already counted as a duplicate. Undo that first.')
     if not probable(duplicate, kept):
         raise DuplicateError('These rides don’t overlap, so they can’t be the same ride.')
+    # The two groups become one ride: refused if the rider said any record in one is a different ride
+    # from any record in the other (the pair being confirmed itself is forgiven, as confirming replaces it).
+    joined, kept_group = _group(duplicate), _group(kept)
+    separate = _separate_pairs(athlete) - {tuple(sorted((duplicate.id, kept.id)))}
+    if any(tuple(sorted((a, b))) in separate for a in joined for b in kept_group if a != b):
+        raise DuplicateError('You marked some of these records as different rides. Undo that first.')
     duplicate.duplicates.update(duplicate_of=kept)
     duplicate.duplicate_of = kept
     duplicate.save(update_fields=['duplicate_of'])
@@ -120,7 +132,7 @@ def mark_separate(athlete, ride_id, other_id, separate=True):
         raise DuplicateError('Choose two different rides.')
     ride, other = _rides(athlete, ride_id, other_id)
     if separate:
-        if ride.duplicate_of_id == other.id or other.duplicate_of_id == ride.id:
+        if (ride.duplicate_of_id or ride.id) == (other.duplicate_of_id or other.id):
             raise DuplicateError('These rides are counted as one. Undo that first.')
         ride.distinct_from.add(other)
     else:

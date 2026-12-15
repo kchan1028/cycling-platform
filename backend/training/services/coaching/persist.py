@@ -533,7 +533,12 @@ def match_completed(week):
         athlete_id=week.athlete_id, started_at__date__gte=start, started_at__date__lt=end,
         workout_match_manual=False, duplicate_of__isnull=True,   # a confirmed duplicate keeps its match but isn't matched anew
     ))
-    linked = set(Workout.objects.filter(completed_activity__in=activities).values_list('completed_activity_id', flat=True))
+    # Rides already matched, and the record that represents a matched duplicate: one ride completes one workout.
+    linked = set()
+    for ride_id, kept_id in Workout.objects.filter(
+            completed_activity__athlete_id=week.athlete_id, completed_activity__started_at__date__gte=start,
+            completed_activity__started_at__date__lt=end).values_list('completed_activity_id', 'completed_activity__duplicate_of_id'):
+        linked |= {ride_id, kept_id} - {None}
     for workout in week.sessions.filter(completed_activity__isnull=True).exclude(workout_type='Rest').order_by('scheduled_date', 'id'):
         sports = STRENGTH_SPORTS if workout.workout_type == 'Strength' else RIDE_SPORTS
         candidates = [a for a in activities if a.id not in linked and a.sport_type in sports
