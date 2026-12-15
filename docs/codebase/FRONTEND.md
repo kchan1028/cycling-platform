@@ -19,7 +19,7 @@
 | `/plan` | `WeeklyPlan.tsx` | `components/week/` (plan inputs, season plan, FTP, availability, block review) |
 | `/calendar` | `Calendar.tsx` | `sections/TrainingCalendar.tsx`, `components/workout/` |
 | `/activities`, `/activities/:rideId` | `Activities.tsx`, `RideAnalysis.tsx` | `components/Ride*.tsx`, `DuplicateReview.tsx` |
-| `/performance`, `/progression`, `/performance/trends`, `/performance/analysis`, `/performance/recap` | `Performance.tsx`, `PerformanceTrends.tsx`, `TrainingAnalysis.tsx`, `MonthlyRecap.tsx` | `sections/TrainingProgress.tsx`, `CyclingBestEfforts.tsx` |
+| `/performance`, `/progression`, `/performance/trends`, `/performance/analysis`, `/performance/recap`, `/performance/climbs` | `Performance.tsx`, `PerformanceTrends.tsx`, `TrainingAnalysis.tsx`, `MonthlyRecap.tsx`, `Climbs.tsx` | `sections/TrainingProgress.tsx`, `CyclingBestEfforts.tsx` |
 | `/profile` | `Profile.tsx` | `BikesPanel.tsx`, `DeviceConnection.tsx`, `PrivacyPanel.tsx`, `PersonalAccessPanel.tsx` |
 | `/messages` | `Messages.tsx` | `RideConversation.tsx`, `MessageNotificationSettings.tsx` |
 | `/coaching`, `/coaching/templates`, `/coaching/:athleteId`, `/coaching/:athleteId/rides/:rideId` | `Coaching.tsx`, `CoachingTemplates.tsx`, `CoachAthleteCalendar.tsx` | `CoachRoster.tsx`, `BulkAssignPlan.tsx`, `TeamReport.tsx`, `CoachRideFeedback.tsx` |
