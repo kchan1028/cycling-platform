@@ -1,0 +1,215 @@
+from datetime import timedelta
+from io import StringIO
+from unittest.mock import patch
+
+from django.contrib.auth import get_user_model
+from django.core.management import call_command
+from django.test import TestCase
+from django.utils import timezone
+
+from training.models import Activity, Athlete, AthleteSetting, Climb, ClimbEffort
+from training.services.climbs import find_climbs, save_ride_climbs, strava_samples
+from training.services.effort_backfill import rides_lacking_climbs
+from training.services.strava import StravaStreamError
+
+NOW = timezone.now()
+SPEED = 5   # metres a second
+METRES_PER_DEGREE = 111_000
+
+
+def ride_samples(profile, *, length, watts=250, start=(45.0, 6.0), gap_at=None, missing_at=None):
+    """One sample a second riding north at SPEED, with altitude profile(distance)."""
+    samples = []
+    for second in range(int(length / SPEED) + 1):
+        distance = second * SPEED
+        time = second + (60 if gap_at is not None and distance >= gap_at else 0)
+        altitude = None if missing_at is not None and abs(distance - missing_at) < 20 else profile(distance)
+        samples.append((time, distance, altitude, start[0] + distance / METRES_PER_DEGREE, start[1], watts))
+    return samples
+
+
+def climb_profile(flat_before=1000, climb=1500, grade=0.05, dip=None):
+    """Flat, then a climb at grade, then flat. dip=(at, depth) drops depth metres over 100 m and climbs back."""
+    def altitude(distance):
+        rise = min(max(distance - flat_before, 0), climb) * grade
+        if dip and flat_before + dip[0] <= distance < flat_before + dip[0] + 200:
+            into = distance - flat_before - dip[0]
+            rise = (flat_before + dip[0] - flat_before) * grade - dip[1] * (into / 100 if into < 100 else (200 - into) / 100)
+        return 100 + rise
+    return altitude
+
+
+class FindClimbsTests(TestCase):
+    def test_finds_a_climb_through_a_small_dip(self):
+        climbs = find_climbs(ride_samples(climb_profile(dip=(700, 6)), length=3500))
+        self.assertEqual(len(climbs), 1)
+        climb = climbs[0]
+        self.assertAlmostEqual(climb['distance_m'], 1500, delta=150)
+        self.assertGreater(climb['gain_m'], 65)
+        self.assertGreaterEqual(climb['avg_grade'], 4)
+        self.assertEqual(climb['avg_power'], 250)
+        self.assertEqual(climb['seconds'], climb['end_seconds'] - climb['start_seconds'])
+        self.assertAlmostEqual(climb['start_seconds'], 200, delta=20)
+
+    def test_rejects_short_and_gentle_rises(self):
+        self.assertEqual(find_climbs(ride_samples(climb_profile(climb=400, grade=0.1), length=2500)), [])
+        self.assertEqual(find_climbs(ride_samples(climb_profile(climb=2000, grade=0.02), length=4000)), [])
+
+    def test_a_deep_dip_ends_the_climb(self):
+        # 700 m at 5% (35 m), a 20 m drop, then the rest: the first part alone is a climb, the rest is too short.
+        climbs = find_climbs(ride_samples(climb_profile(climb=900, dip=(700, 20)), length=2500))
+        self.assertEqual(len(climbs), 1)
+        self.assertLess(climbs[0]['distance_m'], 800)
+
+    def test_gaps_split_the_recording(self):
+        whole = ride_samples(climb_profile(climb=800), length=2500)
+        self.assertEqual(len(find_climbs(whole)), 1)
+        self.assertEqual(find_climbs(ride_samples(climb_profile(climb=800), length=2500, gap_at=1400)), [])
+        self.assertEqual(find_climbs(ride_samples(climb_profile(climb=800), length=2500, missing_at=1400)), [])
+        no_position = [(t, d, a, None, None, w) if 1380 < d < 1420 else (t, d, a, lat, lng, w)
+                       for t, d, a, lat, lng, w in whole]
+        self.assertEqual(find_climbs(no_position), [])
+
+    def test_power_only_when_measured(self):
+        climb, = find_climbs(ride_samples(climb_profile(), length=3000, watts=None))
+        self.assertIsNone(climb['avg_power'])
+
+
+class ClimbStorageTests(TestCase):
+    def setUp(self):
+        self.user = get_user_model().objects.create_user('climber', email='climber@example.com')
+        self.athlete = Athlete.objects.create(user=self.user, name='Climber', health_data_consent_at=NOW,
+                                              performance_data_confirmed=True, strava_refresh_token='refresh')
+        AthleteSetting.objects.filter(athlete=self.athlete).delete()
+        Athlete.objects.filter(pk=self.athlete.pk).update(weight_kg=62.5)
+        self.athlete.refresh_from_db()
+        self.client.force_login(self.user)
+
+    def ride(self, days_ago, **fields):
+        fields.setdefault('source', 'fit')
+        return Activity.objects.create(athlete=self.athlete, started_at=NOW - timedelta(days=days_ago),
+                                       duration_seconds=3600, name=f'Ride {days_ago}', **fields)
+
+    def save(self, ride, **sample_options):
+        return save_ride_climbs(ride, ride_samples(climb_profile(), length=3000, **sample_options),
+                                self.athlete.health_data_consent_at)
+
+    def test_matches_efforts_on_the_same_climb_across_rides(self):
+        first, second, elsewhere = self.ride(10), self.ride(3), self.ride(1)
+        self.assertEqual(self.save(first), 1)
+        self.assertEqual(self.save(second, watts=300, start=(45.0002, 6.0002)), 1)   # about 25 m away
+        self.assertEqual(self.save(elsewhere, start=(45.01, 6.0)), 1)                # a kilometre north
+        self.assertEqual(Climb.objects.count(), 2)
+        effort = second.climb_efforts.get()
+        self.assertEqual(effort.climb, first.climb_efforts.get().climb)
+        self.assertEqual((effort.avg_power, effort.watts_per_kg), (300, 4.8))
+        self.assertGreater(effort.vam, 0)
+        second.refresh_from_db()
+        self.assertTrue(second.climbs_checked)
+        # Scanning again replaces the ride's efforts.
+        self.assertEqual(self.save(second), 1)
+        self.assertEqual(ClimbEffort.objects.count(), 3)
+
+    def test_indoor_rides_are_marked_without_efforts(self):
+        for ride in (self.ride(1, is_indoor=True), self.ride(2, sport_type='VirtualRide'), self.ride(3, sport_type='Run')):
+            self.assertEqual(self.save(ride), 0)
+            ride.refresh_from_db()
+            self.assertTrue(ride.climbs_checked)
+        self.assertFalse(ClimbEffort.objects.exists())
+
+    def test_refuses_to_save_after_consent_changed(self):
+        ride = self.ride(1)
+        Athlete.objects.filter(pk=self.athlete.pk).update(health_data_consent_at=NOW + timedelta(seconds=1))
+        self.assertIsNone(self.save(ride))
+        ride.refresh_from_db()
+        self.assertFalse(ride.climbs_checked)
+        self.assertFalse(ClimbEffort.objects.exists())
+
+    def test_deleting_the_only_ride_removes_the_climb(self):
+        ride = self.ride(1)
+        self.save(ride)
+        ride.delete()
+        self.assertFalse(Climb.objects.exists())
+
+    def test_strava_streams_become_samples(self):
+        ride = self.ride(1, source='strava', strava_id=5)
+        samples = strava_samples(ride, [
+            {'type': 'time', 'data': [0, 1]}, {'type': 'distance', 'data': [0, 5]},
+            {'type': 'altitude', 'data': [100, 100.5]}, {'type': 'latlng', 'data': [[45, 6], [45.00005, 6]]},
+            {'type': 'watts', 'data': [200]},   # misaligned: left out
+        ])
+        self.assertEqual(samples, [(0, 0, 100, 45, 6, None), (1, 5, 100.5, 45.00005, 6, None)])
+
+    def test_api_lists_best_latest_and_change_without_duplicates(self):
+        old, recent = self.ride(20), self.ride(2)
+        self.save(old, watts=300)
+        self.save(recent, watts=200)
+        copy = self.ride(2)
+        self.save(copy)
+        Activity.objects.filter(pk=copy.pk).update(duplicate_of=recent)
+        indoor = self.ride(1)
+        self.save(indoor)
+        Activity.objects.filter(pk=indoor.pk).update(is_indoor=True)   # changed after scanning: not counted
+        # Make the old effort the fastest.
+        ClimbEffort.objects.filter(activity=old).update(seconds=250)
+        ClimbEffort.objects.filter(activity=recent).update(seconds=300)
+
+        climb, = self.client.get('/api/climbs/').json()['climbs']
+        self.assertEqual(climb['efforts'], 2)
+        self.assertEqual((climb['best']['ride_id'], climb['latest']['ride_id']), (old.pk, recent.pk))
+        self.assertEqual(climb['change'], {'seconds': 50, 'avg_power': -100})
+        self.assertEqual(set(climb['latest']), {'id', 'ride_id', 'ride_name', 'date', 'seconds', 'avg_power',
+                                                'watts_per_kg', 'vam', 'start_seconds', 'end_seconds'})
+
+        detail = self.client.get(f'/api/climbs/{climb["id"]}/').json()
+        self.assertEqual([effort['ride_id'] for effort in detail['efforts']], [recent.pk, old.pk])
+
+        ride = self.client.get(f'/api/activities/{recent.pk}/').json()
+        effort, = ride['climb_efforts']
+        self.assertEqual((effort['climb_id'], effort['seconds']), (climb['id'], 300))
+        self.assertEqual(self.client.get(f'/api/activities/{copy.pk}/').json()['climb_efforts'], [])
+
+    def test_api_is_the_riders_own_and_needs_consent(self):
+        ride = self.ride(1)
+        self.save(ride)
+        climb = Climb.objects.get()
+        other = get_user_model().objects.create_user('other')
+        Athlete.objects.create(user=other, name='Other', health_data_consent_at=NOW)
+        self.client.force_login(other)
+        self.assertEqual(self.client.get('/api/climbs/').json(), {'climbs': []})
+        self.assertEqual(self.client.get(f'/api/climbs/{climb.pk}/').status_code, 404)
+        self.client.force_login(self.user)
+        Athlete.objects.filter(pk=self.athlete.pk).update(health_data_consent_at=None)
+        self.assertEqual(self.client.get('/api/climbs/').status_code, 403)
+
+    @patch('training.management.commands.backfill_best_efforts.time.sleep')
+    @patch('training.services.effort_backfill.get_activity_streams')
+    def test_backfill_scans_outdoor_strava_rides_for_climbs(self, streams, sleep):
+        samples = ride_samples(climb_profile(), length=3000)
+        streams.return_value = {
+            'time': {'data': [s[0] for s in samples]}, 'distance': {'data': [s[1] for s in samples]},
+            'altitude': {'data': [s[2] for s in samples]}, 'latlng': {'data': [[s[3], s[4]] for s in samples]},
+            'watts': {'data': [s[5] for s in samples]},
+        }
+        analysed = {'power': {}, 'zones_refreshed': True}
+        outdoor = self.ride(1, source='strava', strava_id=1, best_efforts=analysed)
+        gone = self.ride(2, source='strava', strava_id=2, best_efforts=analysed)
+        self.ride(3, source='strava', strava_id=3, best_efforts=analysed, is_indoor=True)
+        self.ride(4, source='strava', strava_id=4, best_efforts=analysed, climbs_checked=True)
+        self.ride(5, source='strava', strava_id=5, best_efforts=analysed, duplicate_of=outdoor)
+        self.assertEqual(list(rides_lacking_climbs(self.athlete)), [outdoor, gone])
+        streams.side_effect = [streams.return_value, StravaStreamError('gone', 422, unavailable=True)]
+        out = StringIO()
+        call_command('backfill_best_efforts', email='climber@example.com', stdout=out)
+        self.assertEqual([call.args[1] for call in streams.call_args_list], [1, 2])
+        self.assertEqual(outdoor.climb_efforts.count(), 1)
+        self.assertIn('Climbs: 1 scanned, 1 unavailable. 0 rides left to scan for climbs.', out.getvalue())
+
+    @patch('training.services.effort_backfill.get_activity_streams', side_effect=StravaStreamError('slow down', 429))
+    def test_backfill_stops_on_a_rate_limit(self, streams):
+        ride = self.ride(1, source='strava', strava_id=1, best_efforts={'power': {}, 'zones_refreshed': True})
+        out = StringIO()
+        call_command('backfill_best_efforts', email='climber@example.com', stdout=out)
+        self.assertIn('Stopped early', out.getvalue())
+        ride.refresh_from_db()
+        self.assertFalse(ride.climbs_checked)

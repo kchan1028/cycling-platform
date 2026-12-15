@@ -34,6 +34,7 @@ class BackfillBestEffortsTests(TestCase):
                                               strava_refresh_token='refresh')
 
     def ride(self, days_ago, strava_id, **fields):
+        fields.setdefault('climbs_checked', True)   # the climb scan has its own tests (test_climbs)
         return Activity.objects.create(athlete=self.athlete, started_at=NOW - timedelta(days=days_ago),
                                        duration_seconds=3600, source='strava', strava_id=strava_id, **fields)
 
@@ -206,7 +207,7 @@ class ZoneRefreshTests(TestCase):
 
     def ride(self, days_ago, strava_id, efforts):
         return Activity.objects.create(athlete=self.athlete, started_at=NOW - timedelta(days=days_ago), duration_seconds=3600,
-                                       source='strava', strava_id=strava_id, best_efforts=efforts)
+                                       source='strava', strava_id=strava_id, best_efforts=efforts, climbs_checked=True)
 
     def test_adds_zone_records_to_recent_analysed_rides_and_keeps_their_efforts(self, streams, sleep):
         streams.return_value = {'time': {'data': [0, 2, 4]}, 'watts': {'data': [150, 150, 150]},

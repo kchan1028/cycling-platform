@@ -3,8 +3,8 @@
 ## Models
 
 `models/__init__.py` holds most tables; `models/equipment.py` (`Bike`,
-`BikePart`) and `models/messaging.py` (`CoachNote`, `TeamAnnouncement`,
-push subscriptions) hold the rest. Column notes: `docs/data-model.md`.
+`BikePart`), `models/messaging.py` (`CoachNote`, `TeamAnnouncement`,
+push subscriptions) and `models/climbs.py` (`Climb`, `ClimbEffort`) hold the rest. Column notes: `docs/data-model.md`.
 
 | Model | Owns |
 |---|---|
@@ -30,6 +30,7 @@ push subscriptions) hold the rest. Column notes: `docs/data-model.md`.
 | `device_export.py`, `garmin.py`, `wahoo.py` | FIT/zip export, device status, send to Garmin/Wahoo, OAuth |
 | `trends.py`, `season_analysis.py`, `block_review.py` | `performance/trends/*`, weekly intensity, monthly recap, analysis, block review |
 | `equipment.py` | `bikes/*`, `activities/<id>/bike/` |
+| `climbs.py` | `climbs/`, `climbs/<id>/`, and `climb_efforts` on ride details |
 | `events.py`, `challenges.py` | events, race course/pacing/result, announcements, challenges |
 | `messaging.py`, `check_ins.py`, `guides.py` | messages, inbox unread counts and read acknowledgements, check-ins, guide read marks |
 | `workout_templates.py`, `calendar_import.py` | template library, saved workouts, CSV calendar import |
@@ -42,7 +43,7 @@ push subscriptions) hold the rest. Column notes: `docs/data-model.md`.
 | Weekly planner (`coaching/`) | `planner.py` (objective → layout → sessions → load checks), `sessions.py` (session → canonical structure), `budget.py`, `state.py`, `metrics.py`, `adjustments.py`, `swaps.py`, `availability.py`, `season.py`, `season_plan.py`, `block_review.py`, `persist.py` (DB side), `types.py` |
 | Canonical workouts | `workout_structure.py` (the single normalization layer), `workout_import.py`, `calendar_import.py`, `exporters/fit.py`, `exporters/trainer.py` |
 | Providers | `strava.py`, `garmin.py`, `wahoo.py`, `wahoo_import.py`, `fit_import.py`, `activity_matching.py`, `duplicate_rides.py`, `device_capabilities.py`, `device_removal.py` |
-| Ride analysis | `best_efforts.py`, `effort_backfill.py`, `ride_timeline.py`, `ride_zones.py`, `ride_route.py`, `ride_distance.py`, `ride_highlights.py`, `ride_comparison.py`, `repeat_sessions.py`, `interval_analysis.py`, `suggested_intervals.py`, `recorded_intervals.py`, `sensor_corrections.py`, `correction_refresh.py`, `aerobic_decoupling.py`, `workout_start.py`, `workout_compliance.py`, `interval_results.py` (saves time-in-target onto the completed workout), `saved_recordings.py` |
+| Ride analysis | `best_efforts.py`, `effort_backfill.py`, `ride_timeline.py`, `ride_zones.py`, `ride_route.py`, `ride_distance.py`, `ride_highlights.py`, `ride_comparison.py`, `repeat_sessions.py`, `interval_analysis.py`, `suggested_intervals.py`, `recorded_intervals.py`, `sensor_corrections.py`, `correction_refresh.py`, `aerobic_decoupling.py`, `workout_start.py`, `workout_compliance.py`, `interval_results.py` (saves time-in-target onto the completed workout), `saved_recordings.py`, `climbs.py` (climb detection, matching, saving; scanned by `effort_backfill.scan_climbs`) |
 | Performance | `performance.py`, `trends.py`, `season_analysis.py`, `weekly_intensity.py`, `monthly_recap.py`, `ftp_suggestion.py`, `category.py`, `training.py`, `activity_load.py`, `session_history.py` |
 | Races | `race_calendar.py`, `race_course.py`, `race_pacing.py`, `race_pacing_review.py`, `race_review.py`, `events.py`, `challenges.py` |
 | Coaching comms | `messaging.py`, `message_email.py`, `message_push.py`, `coach_email.py`, `team_report.py`, `check_in_flags.py` |

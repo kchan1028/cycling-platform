@@ -72,6 +72,7 @@ from training.services.strava import (
 )
 from training.services.training import compute_pmc_for_athlete, recommendation
 from training.services.workout_structure import NO_DEVICE_WORKOUT_TYPES, normalize, structure_of
+from training.views.climbs import ride_climb_efforts
 from training.views.device_export import export_response, own_workout
 from training.views.garmin import state_matches
 
@@ -208,6 +209,7 @@ class ActivityViewSet(ReadOnlyModelViewSet):
             if ride.import_context:
                 details['import_context'] = ride.import_context
             details['saved_recording'] = saved_recordings.summary(ride)
+            details['climb_efforts'] = ride_climb_efforts(ride)
         return Response(details)
 
     @action(detail=True, methods=['get', 'put', 'delete'], url_path='recording')

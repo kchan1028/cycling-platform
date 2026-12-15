@@ -195,6 +195,11 @@ existed, keeps their saved efforts, and fetches each ride once. A run with
 `--before` refreshes only rides from before that day. A ride Strava refuses is tried
 again after the rider reconnects Strava.
 
+Last, it scans outdoor rides for climbs (the Climbs page under Performance Trends):
+each ride once, from its kept FIT file when there is one (no Strava request) or
+its Strava distance, elevation and GPS streams. New rides are scanned on the next
+run. Rides Strava refuses to share stay queued.
+
 ### Migrating existing SQLite data (optional)
 `backend/db.sqlite3` currently holds only demo/dev data. Don't load it into
 production unless you mean to. To copy it into a Postgres database anyway:
