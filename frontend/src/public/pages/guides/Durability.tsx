@@ -99,7 +99,8 @@ export default function Durability() {
    </p>
    <p>
     The result is usually expressed as a percentage of the fresh value. If your fresh 20-minute best is {FRESH_20_MIN} W and your best 20
-    minutes after 2,000 kJ is {AFTER_2000_KJ_20_MIN} W, you kept {kept}% of it, a drop of {100 - kept}%.
+    minutes after 2,000 kJ is {AFTER_2000_KJ_20_MIN} W, you kept {kept}% of it, a drop of {100 - kept}%. Your fresh bests are the points on
+    your <Link to="/guides/power-curve/">power curve</Link>.
    </p>
 
    <h2 id="studies">Even professionals lose power as work builds up, and the better ones lose less</h2>
