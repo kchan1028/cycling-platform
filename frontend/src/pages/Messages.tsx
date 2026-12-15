@@ -33,11 +33,11 @@ function Conversation({destination, title, canPost, announcement}: {
   const controller = new AbortController();
   let first = true;
   let pending = false;
-  async function load() {
+  async function load(background = false) {
    if (pending) return;
    pending = true;
    try {
-    const page = await getMessages(destination, controller.signal);
+    const page = await getMessages(destination, controller.signal, {background});
     if (controller.signal.aborted) return;
     setItems(previous => mergeMessages(previous ?? [], page.items));
     if (first) setBefore(page.before);
@@ -53,7 +53,7 @@ function Conversation({destination, title, canPost, announcement}: {
    }
   }
   void load();
-  const interval = window.setInterval(() => { if (!document.hidden) void load(); }, 20_000);
+  const interval = window.setInterval(() => { if (!document.hidden) void load(true); }, 20_000);
   return () => {
    mounted.current = false;
    controller.abort();
@@ -73,7 +73,7 @@ function Conversation({destination, title, canPost, announcement}: {
   setOlderPending(true);
   setError('');
   try {
-   const page = await getMessages(destination, new AbortController().signal, before);
+   const page = await getMessages(destination, new AbortController().signal, {before});
    if (!mounted.current) return;
    setItems(previous => mergeMessages(previous ?? [], page.items));
    setBefore(page.before);

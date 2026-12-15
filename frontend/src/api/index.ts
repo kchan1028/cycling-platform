@@ -1,3 +1,5 @@
+import {trackRequest} from './requestActivity';
+
 export const API_BASE = import.meta.env.VITE_API_BASE_URL || 'http://localhost:8000/api';
 let csrfToken = '';
 
@@ -11,7 +13,12 @@ export function setCsrfToken(token: string) {
  csrfToken = token;
 }
 
-export async function apiFetch(url, options: RequestInit = {}) {
+export function apiFetch(url: string, {background, ...options}: RequestInit & {background?: boolean} = {}) {
+ const request = fetchWithSession(url, options);
+ return background ? request : trackRequest(request);
+}
+
+async function fetchWithSession(url: string, options: RequestInit) {
  const response = await fetch(url, {
   ...options,
   credentials: 'include',
