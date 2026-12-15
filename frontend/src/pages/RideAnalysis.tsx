@@ -2,7 +2,10 @@ import React, {useCallback, useEffect, useRef, useState} from 'react';
 import {ArrowLeft, ExternalLink} from 'lucide-react';
 import {Link, useLocation, useParams} from 'react-router-dom';
 import type {Ride} from '../types/types';
-import {getRide, getRideTimeline, type RideTimelineData, type SensorCorrectionStatus} from '../api/rideAnalysis';
+import {
+ downloadRideRecording, getRide, getRideTimeline, keepRideRecording, removeRideRecording,
+ type RecordingInput, type RideTimelineData, type SensorCorrectionStatus,
+} from '../api/rideAnalysis';
 import {formatDistance, useDistanceUnit} from '../utils/distance';
 import {elapsedTime, powerSourceLabel} from '../utils/rideFormat';
 import {POWER_CURVE_PATH} from '../utils/comparisonPeriods';
@@ -51,7 +54,8 @@ function RideAnalysisPage({rideId, athleteId, back}: {rideId: string; athleteId?
  const [rideError, setRideError] = useState('');
  const [attempt, setAttempt] = useState(0);
  const [file, setFile] = useState<File | null>(null);
- const [recording, setRecording] = useState<{data: RideTimelineData; input: 'strava' | File}>();
+ const [recording, setRecording] = useState<{data: RideTimelineData; input: RecordingInput}>();
+ const [keepState, setKeepState] = useState<{busy: boolean; msg: string; ok: boolean}>({busy: false, msg: '', ok: true});
  const [timelineError, setTimelineError] = useState('');
  const [alignmentError, setAlignmentError] = useState('');
  const [pending, setPending] = useState(false);
@@ -71,7 +75,7 @@ function RideAnalysisPage({rideId, athleteId, back}: {rideId: string; athleteId?
   return () => controller.abort();
  }, [rideId, athleteId, attempt]);
 
- const loadTimeline = useCallback(async (source: 'strava' | File, workoutStart?: number, refreshing = false) => {
+ const loadTimeline = useCallback(async (source: RecordingInput, workoutStart?: number, refreshing = false) => {
   if (timelineRequest.current) return;
   const controller = new AbortController();
   timelineRequest.current = controller;
@@ -129,13 +133,37 @@ function RideAnalysisPage({rideId, athleteId, back}: {rideId: string; athleteId?
  const highlights = outdatedRecording ? [] : analysis?.data.highlights ?? ride?.highlights ?? [];
  const zones = analysis?.data.time_in_zones;
  const fromStrava = ride?.source === 'strava' || !!ride?.strava_id;
+ const kept = coachView ? null : ride?.saved_recording ?? null;
+ // The FIT file the rider kept opens first (their own recording); otherwise Strava's streams.
+ const opening: RecordingInput | null = kept ? 'saved' : fromStrava ? 'strava' : null;
  useEffect(() => {
-  if (fromStrava) void loadTimeline('strava');
+  if (opening) void loadTimeline(opening);
   return () => {
    timelineRequest.current?.abort();
    timelineRequest.current = undefined;
   };
- }, [fromStrava, loadTimeline]);
+ }, [opening, loadTimeline]);
+
+ async function keepFile(chosen: File) {
+  setKeepState({busy: true, msg: '', ok: true});
+  try {
+   const {saved_recording} = await keepRideRecording(rideId, chosen);
+   setRide(previous => previous && {...previous, saved_recording});
+   setKeepState({busy: false, ok: true, msg: 'Saved with the ride. It opens here next time.'});
+  } catch (error) { setKeepState({busy: false, ok: false, msg: error.message}); }
+ }
+
+ async function removeFile() {
+  setKeepState({busy: true, msg: '', ok: true});
+  try {
+   await removeRideRecording(rideId);
+   setRide(previous => previous && {...previous, saved_recording: null});
+   setKeepState({busy: false, ok: true, msg: 'Saved FIT file removed.'});
+  } catch (error) { setKeepState({busy: false, ok: false, msg: error.message}); }
+ }
+
+ const recordingLabel = !recording ? null : recording.input === 'strava' ? 'Strava streams'
+  : recording.input === 'saved' ? `Your saved FIT file${kept ? ` (${kept.filename})` : ''}` : `FIT file ${recording.input.name}`;
 
  const formatNumber = (value: number | null | undefined, unitLabel: string) =>
   value == null ? '—' : `${Math.round(value).toLocaleString()} ${unitLabel}`;
@@ -185,6 +213,7 @@ function RideAnalysisPage({rideId, athleteId, back}: {rideId: string; athleteId?
     </dl>
     {!!recording?.data.sensor_correction?.revision && <p className="ride-import-context">Ride summary shows the imported values.</p>}
     {recorder && <p className="ride-import-context">Recorded with <strong>{recorder}</strong></p>}
+    {recordingLabel && <p className="ride-import-context">Analysis from <strong>{recordingLabel}</strong></p>}
     {(imported?.manual || imported?.edited) && <p className="ride-import-context">
      {imported.manual && imported.edited ? 'Manually entered and edited in Wahoo' :
       imported.manual ? 'Manually entered in Wahoo' : 'Edited in Wahoo'}
@@ -205,7 +234,21 @@ function RideAnalysisPage({rideId, athleteId, back}: {rideId: string; athleteId?
     {outdatedRecording && <button type="button" className="outline" disabled={pending}
      onClick={() => recording && void loadTimeline(recording.input, recording.data.workout_start_seconds, true)}>Refresh analysis</button>}
     {timelineError && <p className="ride-analysis-error" role="alert">{timelineError}</p>}
-    {!recording && !pending && fromStrava && <button type="button" className="outline" onClick={() => void loadTimeline('strava')}>Load Strava timeline</button>}
+    {!pending && fromStrava && recording?.input !== 'strava' && <button type="button" className="outline" onClick={() => void loadTimeline('strava')}>
+     {recording ? 'Use Strava instead' : 'Load Strava timeline'}</button>}
+    {!pending && kept && recording?.input !== 'saved' && <button type="button" className="outline" onClick={() => void loadTimeline('saved')}>
+     Use saved FIT file</button>}
+    {!coachView && (kept ? (
+     <p className="ride-saved-recording">Saved FIT file: <strong>{kept.filename}</strong> ({Math.max(1, Math.round(kept.size_bytes / 1024))} KB).{' '}
+      <button type="button" className="link-button" disabled={keepState.busy}
+       onClick={() => void downloadRideRecording(rideId, kept.filename).catch(error => setKeepState({busy: false, ok: false, msg: error.message}))}>Download</button>{' · '}
+      <button type="button" className="link-button" disabled={keepState.busy} onClick={() => void removeFile()}>Remove</button></p>
+    ) : recording?.input instanceof File && (
+     <p className="ride-saved-recording">
+      <button type="button" className="outline" disabled={keepState.busy} onClick={() => void keepFile(recording.input as File)}>
+       Keep this FIT file with the ride</button> It’s stored privately, so analysis reopens from it without uploading it again.</p>
+    ))}
+    {keepState.msg && <p role={keepState.ok ? 'status' : 'alert'} className={keepState.ok ? 'ride-saved-recording' : 'ride-analysis-error'}>{keepState.msg}</p>}
     {coachView ? !fromStrava && <p>Only rides imported from Strava have a timeline you can open. The athlete can load a FIT file on their own ride page.</p> :
     <details className="ride-timeline-fit" open={!fromStrava && !recording}>
      <summary>Load route and timeline from a FIT file</summary>
@@ -264,7 +307,7 @@ function RideAnalysisPage({rideId, athleteId, back}: {rideId: string; athleteId?
     {recording.data.intervals.length > 0 ? (
      <>
       {recording.data.workout_start_seconds !== undefined &&
-       <WorkoutAlignment key={`${recording.input === 'strava' ? 'strava' : recording.input.name}-${recording.data.workout_start_seconds}`}
+       <WorkoutAlignment key={`${recording.input instanceof File ? recording.input.name : recording.input}-${recording.data.workout_start_seconds}`}
         currentStart={recording.data.workout_start_seconds} elapsed={recording.data.elapsed_seconds}
         lapStarts={recording.data.lap_starts ?? []} pending={pending}
         onApply={start => void loadTimeline(recording.input, start)}/>}
