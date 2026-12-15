@@ -290,6 +290,22 @@ Let riders add bikes and the parts on them (for example chain, tyres or cassette
 
 For a Strava ride linked to a planned workout, find where the workout began by matching the planned structure against the recorded power, and propose that start. Show how confident the match is, keep the rider's own choice when they adjust it, and fall back to the ride start when no match is clear. Use the found start in interval results and time in target, as a manually set start is used today.
 
+### Riders and coaches can see planned workouts in their own calendar app
+
+Offer a private calendar feed link that Google Calendar, Apple Calendar and Outlook can subscribe to. The feed lists the rider's upcoming planned workouts with the name, date, duration, targets in words and carbohydrate target, and follows later changes and removals. Leave out coach drafts, completed ride data and anything health-related beyond the plan. Let the rider turn the feed off or replace its link, which stops the old one. A coach can subscribe to an active athlete's feed, and the feed stops when the coaching relationship ends.
+
+### Riders can track their efforts on climbs
+
+Find climbs on outdoor rides from distance and elevation. For each climb effort keep the time, average power, W/kg and vertical ascent rate (VAM). Match efforts on the same climb across rides by where the climb starts and ends, show the rider's best and most recent efforts and how they've changed, and link each effort to its place on the ride timeline. Skip indoor rides and stretches with missing distance or elevation, and count a ride confirmed as a duplicate once.
+
+### Riders can take a critical power test
+
+Offer a planned critical power test (for example 3 and 12 minutes all-out with recovery between) that a rider or coach can schedule. When the test ride is analysed, fit critical power and W′ from its efforts alone, show the fit and the efforts behind it, and offer it as the rider's current values. With an active coach, send it for approval in the same way as FTP changes. Say why when a test can't be fitted, such as efforts that were too short or missing power.
+
+### Riders can share a ride or monthly recap
+
+Let riders create a public link for one ride summary or a monthly recap. A shared ride shows the name, date, duration, distance, elevation, power and new bests, but no route map or GPS unless the rider includes it. Never show health check-ins, notes, coach messages or other rides. Let the rider see their links and revoke any of them, after which the page is gone. Withdrawing training data consent or deleting the account removes every link.
+
 ## Signed-in riders can learn the app and their own numbers
 
 Guides in the app walk a new rider through six setup steps: import rides, set FTP and weight, read Today, plan your week, send workouts to a bike computer, and read a ride. Each step ticks off from the rider's own account (Strava connected, FTP confirmed, workouts planned, a device connected), or once the guide is opened. The same page shows the rider's power zones and sweet spot in watts from their FTP, picks up to three public guides from their situation (unconfirmed FTP, deep fatigue, a goal race, their main goal), and groups the public guides into reading tracks with a read count. Read marks are kept on the rider's account, so they follow the rider to every device.
