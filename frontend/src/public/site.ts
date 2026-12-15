@@ -50,6 +50,7 @@ const CP_PUBLISHED = '2026-12-02';
 const WARMUP_PUBLISHED = '2026-12-03';
 const DURABILITY_PUBLISHED = '2026-12-12';
 const DECOUPLING_PUBLISHED = '2026-12-14';
+const POWER_CURVE_PUBLISHED = '2026-12-15';
 const CALENDAR_PUBLISHED = '2026-12-13';
 const INDOOR_PUBLISHED = '2026-11-24';
 
@@ -192,6 +193,15 @@ const CALENDAR_FAQ = [
   a: 'The 2027 road season opens with the Cal Aggie Criterium in Sacramento on January 30 and runs to the Oakland Grand Prix on September 19. Most road races fall between February and May; summer and early autumn are mostly criteriums.'},
  {q: 'Where do I register for Northern California road races?',
   a: 'Most take entries on BikeReg. Search California events on BikeReg for the race by name, or follow the link from the organizer’s page. The 2027 Berkeley Omnium registers both days through a single BikeReg page.'},
+];
+
+const POWER_CURVE_FAQ = [
+ {q: 'Is a power curve the same as critical power?',
+  a: 'No. The power curve is your measured bests at every duration. Critical power is a number fitted to part of that curve, roughly the efforts from 3 to 20 minutes, that estimates the power you can sustain for a long time without tiring quickly.'},
+ {q: 'How long a period should a power curve cover?',
+  a: 'About 90 days is a common choice: long enough to include all-out efforts at several durations, short enough to show your fitness now. An all-time curve keeps old records that may not reflect your fitness today.'},
+ {q: 'Why is my power curve lower indoors?',
+  a: 'Many riders produce less power on a trainer than outdoors, because of heat in still air, a bike that doesn’t move under you, and differences between a trainer’s power reading and a power meter’s. Compare indoor periods with indoor periods, or expect the winter curve to sit a little lower.'},
 ];
 
 const DECOUPLING_FAQ = [
@@ -379,6 +389,10 @@ export const PAGES: PageMeta[] = [
   published: WARMUP_PUBLISHED, updated: WARMUP_PUBLISHED, faq: WARMUP_FAQ,
   title: 'How Long Should a Cycling Warm-Up Be? What to Include',
   description: 'Most cycling warm-ups need 10 to 20 minutes: an easy build, a few short hard efforts, then a few easy minutes. How to fit it to the session or race.'},
+ {path: '/guides/power-curve/', kind: 'article', sitemap: true, crumbs: [GUIDES, crumb('Power curve', '/guides/power-curve/')],
+  published: POWER_CURVE_PUBLISHED, updated: POWER_CURVE_PUBLISHED, faq: POWER_CURVE_FAQ,
+  title: 'What Is a Power Curve? How to Read Yours in Cycling',
+  description: 'A power curve plots your best average power for every duration in a period. How to read its shape, compare two periods and spot gaps that aren’t real.'},
  {path: '/guides/cycling-durability/', kind: 'article', sitemap: true, crumbs: [GUIDES, crumb('Durability', '/guides/cycling-durability/')],
   published: DURABILITY_PUBLISHED, updated: DURABILITY_PUBLISHED, faq: DURABILITY_FAQ,
   title: 'What Is Durability in Cycling? Power After Hours of Work',

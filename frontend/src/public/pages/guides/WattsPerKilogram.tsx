@@ -66,7 +66,7 @@ export default function WattsPerKilogram() {
    <p>
     A W/kg figure is a ratio, so it changes with both halves. A rider with a {RIDER_A.watts} W FTP who weighs {RIDER_A.kg} kg is
     at {wkg(RIDER_A.watts, RIDER_A.kg)} W/kg at threshold. Their best 5-minute power, or a 5-second sprint, gives a much higher number.
-    All of them are “their W/kg”.
+    All of them are “their W/kg”, and a <Link to="/guides/power-curve/">power curve</Link> shows them all at once.
    </p>
    <ul>
     <li>Power: when riders quote one number, they usually mean FTP divided by weight. Shorter efforts give higher numbers and matter for short

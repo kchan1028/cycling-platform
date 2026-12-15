@@ -153,7 +153,8 @@ export default function CriticalPower() {
     all-out from the start, which is hard to do well outside a lab.
    </p>
    <p>
-    Analysis apps often estimate CP and W′ from your best efforts in recent rides instead. That only works if those rides include real
+    Analysis apps often estimate CP and W′ from your best efforts in recent rides instead, the points on your
+    {' '}<Link to="/guides/power-curve/">power curve</Link>. That only works if those rides include real
     maximal efforts of the right lengths; if they don’t, the numbers will be off. Maximal efforts are very hard, so check with a doctor first
     if you have any health concerns. The <Link to="/guides/ftp-test/">FTP test guide</Link> covers testing your threshold.
    </p>
