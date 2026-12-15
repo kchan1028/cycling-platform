@@ -219,7 +219,7 @@ export default function PlanInputs({data, busy, onSubmit, onCancel}: {
    </fieldset>
 
    <div className="wk-toolbar">
-    <button type="submit" disabled={busy || longBlocked || ftpInvalid || startMissing || dayHoursInvalid}>{busy ? 'Building…' : data.week ? 'Rebuild week' : 'Generate week'}</button>
+    <button type="submit" aria-busy={busy} disabled={busy || longBlocked || ftpInvalid || startMissing || dayHoursInvalid}>{busy ? 'Building…' : data.week ? 'Rebuild week' : 'Generate week'}</button>
     <button type="button" className="outline" onClick={onCancel} disabled={busy}>Cancel</button>
    </div>
   </form>

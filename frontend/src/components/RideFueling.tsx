@@ -92,7 +92,7 @@ export default function RideFueling({rideId, fueling, coachView}: {
      </label>
      {!valid && <p id="ride-fueling-error" className="ride-fueling-error">Enter whole grams from 0 to 2000.</p>}
      <div className="session-feel-actions">
-      <button type="submit" disabled={!changed || !valid}>{saving ? 'Saving…' : 'Save'}</button>
+      <button type="submit" aria-busy={saving} disabled={!changed || !valid}>{saving ? 'Saving…' : 'Save'}</button>
       {saved.carbs_g !== null && <button type="button" className="session-feel-clear"
        onClick={() => setDraft('')}>Clear entry</button>}
       <p aria-live="polite">{status}</p>

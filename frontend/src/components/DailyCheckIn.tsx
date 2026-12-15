@@ -148,7 +148,7 @@ export default function DailyCheckIn() {
       <input id={`${uid}-note`} type="text" maxLength={500} value={draft.note} onChange={set('note')}/>
      </label>
      <div className="check-in-actions">
-      <button type="submit" disabled={saving}>{saving ? 'Saving…' : 'Save check-in'}</button>
+      <button type="submit" aria-busy={saving} disabled={saving}>{saving ? 'Saving…' : 'Save check-in'}</button>
       <span aria-live="polite">{message}</span>
      </div>
      {history.length > 0 && (

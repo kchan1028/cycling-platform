@@ -124,7 +124,7 @@ export default function AssignPlanControl(props: AssignPlanControlProps) {
        </button>
        <button
         onClick={handleConfirmAssign}
-        disabled={busy}
+        aria-busy={busy} disabled={busy}
         style={{background:'#9cff78', color:'#0c1017', border:'none', padding:'10px 20px', borderRadius:'10px', fontWeight:700, cursor:'pointer'}}>
         {busy ? 'Assigning…' : 'Assign Plan'}
        </button>
