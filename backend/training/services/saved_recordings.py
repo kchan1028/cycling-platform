@@ -34,7 +34,8 @@ def _matches(ride, data, digest):
     if _sport_family(_sport_type(session)) != _sport_family(ride.sport_type):
         return False   # a run or swim recorded at the same time isn't this ride
     started = session.get('start_time')
-    seconds = session.get('total_timer_time') or session.get('total_elapsed_time') or 0
+    # Elapsed time, pauses included, so a ride with a long stop still covers the time it spans.
+    seconds = session.get('total_elapsed_time') or session.get('total_timer_time') or 0
     if started is None or not isinstance(seconds, (int, float)):
         return False
     if abs(started - ride.started_at) <= DUPLICATE_WINDOW:
