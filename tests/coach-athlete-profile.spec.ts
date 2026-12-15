@@ -559,3 +559,40 @@ test('a newly polled message stays unread while the reader is scrolled up', asyn
  await expect.poll(() => reads).toEqual([30, 31]);
  await expect(page.getByRole('link', {name: /Ann.*unread/})).toHaveCount(0);
 });
+
+test('a message already on screen stays unread until the person comes back to the tab', async ({page}) => {
+ await install(page, EMPTY);
+ const reads: number[] = [];
+ await page.addInitScript(() => {
+  let state = 'hidden';
+  Object.defineProperty(document, 'visibilityState', {configurable: true, get: () => state});
+  (window as unknown as {showTab: () => void}).showTab = () => {
+   state = 'visible';
+   document.dispatchEvent(new Event('visibilitychange'));
+  };
+ });
+ await page.route('http://localhost:8000/api/messages/**', async route => {
+  const path = new URL(route.request().url()).pathname;
+  if (path.endsWith('/read/')) {
+   reads.push(route.request().postDataJSON().last_read_id);
+   return route.fulfill({status: 204});
+  }
+  if (path === '/api/messages/') return route.fulfill({json: {
+   threads: [{id: 72, name: 'Ann', athlete_id: 11, viewer_is_coach: true, unread: 2}],
+   announcements_unread: 0, can_announce: false, message_daily_email: false, push_public_key: '',
+  }});
+  return route.fulfill({json: {
+   items: [{id: 8, sender: 'Ann', body: 'See you there.', created_at: '2026-12-11T20:00:00Z', mine: false}], before: null,
+  }});
+ });
+
+ await page.goto(baseURL + '/messages?thread=72');
+ await expect(page.getByText('See you there.')).toBeVisible();
+ await expect(page.getByRole('link', {name: /Ann/})).toContainText('2 unread');
+ await page.waitForTimeout(300);
+ expect(reads).toEqual([]);
+
+ await page.evaluate(() => (window as unknown as {showTab: () => void}).showTab());
+ await expect.poll(() => reads).toEqual([8]);
+ await expect(page.getByRole('link', {name: /Ann/})).not.toContainText('unread');
+});
