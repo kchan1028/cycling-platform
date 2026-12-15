@@ -106,9 +106,20 @@ class ClimbStorageTests(TestCase):
         self.assertGreater(effort.vam, 0)
         second.refresh_from_db()
         self.assertTrue(second.climbs_checked)
-        # Scanning again replaces the ride's efforts.
+        # Scanning again replaces the ride's efforts and keeps its climbs, even one only this ride reaches.
+        climbs = set(Climb.objects.values_list('id', flat=True))
         self.assertEqual(self.save(second), 1)
+        self.assertEqual(self.save(elsewhere, start=(45.01, 6.0), watts=None), 1)
+        self.assertEqual(set(Climb.objects.values_list('id', flat=True)), climbs)
         self.assertEqual(ClimbEffort.objects.count(), 3)
+        self.assertIsNone(elsewhere.climb_efforts.get().avg_power)
+
+    def test_refuses_to_save_when_the_ride_was_corrected_meanwhile(self):
+        ride = self.ride(1)
+        Activity.objects.filter(pk=ride.pk).update(sensor_corrections={'fit:x': {'revision': 1, 'exclusions': []}})
+        self.assertIsNone(self.save(ride))
+        ride.refresh_from_db()
+        self.assertFalse(ride.climbs_checked)
 
     def test_indoor_rides_are_marked_without_efforts(self):
         for ride in (self.ride(1, is_indoor=True), self.ride(2, sport_type='VirtualRide'), self.ride(3, sport_type='Run')):

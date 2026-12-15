@@ -148,26 +148,39 @@ def is_outdoor_ride(ride):
 
 def save_ride_climbs(ride, samples, consent_at):
     """Replace the ride's climb efforts with those found in samples and mark it checked. Indoor rides, other
-    sports and rides confirmed as duplicates are marked with no efforts. Returns the number of efforts saved,
-    or None when training data consent changed from consent_at (the samples were read under other consent)
-    or the ride is gone."""
+    sports and rides confirmed as duplicates are marked with no efforts. `ride` must be loaded before the
+    samples were read: its sensor corrections are what the samples applied. Returns the number of efforts
+    saved, or None when training data consent changed from consent_at (the samples were read under other
+    consent), the ride's corrections changed meanwhile (it stays queued) or the ride is gone."""
     found = find_climbs(samples) if is_outdoor_ride(ride) else []
     with transaction.atomic():
         # The same athlete lock as the other ride analyses, so climbs are matched one ride at a time.
         athlete = Athlete.objects.select_for_update().filter(pk=ride.athlete_id).first()
         if athlete is None or consent_at is None or athlete.health_data_consent_at != consent_at:
             return None
-        if not Activity.objects.filter(pk=ride.pk, athlete=athlete).update(climbs_checked=True):
-            return None
-        ClimbEffort.objects.filter(activity_id=ride.pk).delete()
+        rows = Activity.objects.select_for_update().filter(pk=ride.pk, athlete=athlete)
+        if rows.values_list('sensor_corrections', flat=True).first() != ride.sensor_corrections:
+            return None   # gone, or corrected while the samples were read
+        rows.update(climbs_checked=True)
         weight = athlete.setting_lookup('weight_kg')(ride.started_at)[0] if athlete.performance_data_confirmed else None
+        # Efforts found again are updated in place, so a climb ridden only on this ride keeps its id.
+        previous = {(effort.climb_id, effort.start_seconds): effort for effort in ClimbEffort.objects.filter(activity_id=ride.pk)}
+        kept = []
         for climb in found:
+            matched = match_or_create(athlete, climb)
             power = climb['avg_power']
-            ClimbEffort.objects.create(
-                climb=match_or_create(athlete, climb), activity_id=ride.pk,
-                start_seconds=climb['start_seconds'], end_seconds=climb['end_seconds'], seconds=climb['seconds'],
-                avg_power=power, watts_per_kg=round(power / weight, 2) if power is not None and weight and weight > 0 else None,
-                vam=round(climb['gain_m'] / climb['seconds'] * 3600))
+            values = {
+                'end_seconds': climb['end_seconds'], 'seconds': climb['seconds'], 'avg_power': power,
+                'watts_per_kg': round(power / weight, 2) if power is not None and weight and weight > 0 else None,
+                'vam': round(climb['gain_m'] / climb['seconds'] * 3600),
+            }
+            effort = previous.pop((matched.id, climb['start_seconds']), None)
+            if effort is None:
+                effort = ClimbEffort.objects.create(climb=matched, activity_id=ride.pk, start_seconds=climb['start_seconds'], **values)
+            else:
+                ClimbEffort.objects.filter(pk=effort.pk).update(**values)
+            kept.append(effort.pk)
+        ClimbEffort.objects.filter(activity_id=ride.pk).exclude(pk__in=kept).delete()
     return len(found)
 
 
