@@ -1,0 +1,426 @@
+// @covers backend/training/services/coaching/persist.py
+// @covers backend/training/services/coaching/sessions.py
+// @covers backend/training/views/training_week.py
+// @covers backend/training/views/coach.py
+import {expect, request, test, type APIRequestContext, type APIResponse} from '@playwright/test';
+import {spawn, spawnSync, type ChildProcess} from 'node:child_process';
+import {createHash} from 'node:crypto';
+import {existsSync, mkdirSync, readFileSync, renameSync, rmSync} from 'node:fs';
+import net from 'node:net';
+import path from 'node:path';
+
+const backendDir = path.resolve(process.cwd(), 'backend');
+const PASSWORD = 'Cycle-ftp-targets-9';
+const ESTIMATED = 200;
+const OWN = 240;
+const HR_ZONES = '[[0, 132], [133, 164], [165, 181], [182, 197], [198, None]]';
+// Session type -> [low, high] percent of FTP. A 0 low is "below high".
+const RANGE: Record<string, [number, number]> = {
+ recovery: [0, 55],
+ endurance: [60, 70],
+ endurance_cadence: [60, 70],
+ long_controlled: [55, 80],
+ tempo: [76, 85],
+ sweet_spot: [88, 93],
+ threshold: [95, 100],
+ vo2: [106, 115],
+};
+const HR_WATTS = /Power (<\d+|\d+\u2013\d+) W \([^)]*% FTP\) if it agrees with HR\./;
+
+type Account = {ctx: APIRequestContext; email: string; name: string};
+type Read = {status: number; text: string; body: any};
+type Step = {kind: string; instruction?: string; target?: {type: string}; steps?: Step[]};
+type Session = {
+ id: number; title: string; status: string; session_type: string;
+ guidance: {power?: string; primary?: string}; structure: {steps: Step[]} | null;
+};
+
+let server: ChildProcess | undefined;
+let baseURL = '';
+let dbFile = '';
+let serverEnv: NodeJS.ProcessEnv = {};
+const contexts: APIRequestContext[] = [];
+
+function freePort(): Promise<number> {
+ return new Promise((resolve, reject) => {
+  const listener = net.createServer();
+  listener.once('error', reject);
+  listener.listen(0, '127.0.0.1', () => {
+   const address = listener.address();
+   if (!address || typeof address === 'string') {
+    listener.close();
+    reject(new Error('Could not reserve a port'));
+    return;
+   }
+   const {port} = address;
+   listener.close(error => error ? reject(error) : resolve(port));
+  });
+ });
+}
+
+function djangoPython(): string {
+ const requirements = readFileSync(path.join(backendDir, 'requirements.txt'));
+ const venv = path.join(process.cwd(), 'node_modules', '.cache', `e2e-venv-${createHash('sha256').update(requirements).digest('hex').slice(0, 12)}`);
+ const python = path.join(venv, 'bin', 'python');
+ if (existsSync(python)) return python;
+ const building = `${venv}-${process.pid}`;
+ rmSync(building, {recursive: true, force: true});
+ mkdirSync(path.dirname(venv), {recursive: true});
+ const created = spawnSync('python3', ['-m', 'venv', building], {encoding: 'utf8'});
+ if (created.status !== 0) throw new Error(created.stderr || 'Could not create a Python environment for the API.');
+ const pip = spawnSync(path.join(building, 'bin', 'python'), ['-m', 'pip', 'install', '-r', path.join(backendDir, 'requirements.txt')], {encoding: 'utf8'});
+ if (pip.status !== 0) throw new Error(pip.stderr || pip.stdout || 'Could not install the API dependencies.');
+ try {
+  renameSync(building, venv);
+ } catch {
+  rmSync(building, {recursive: true, force: true});
+ }
+ return python;
+}
+
+function runManage(args: string[], env: NodeJS.ProcessEnv) {
+ const result = spawnSync(djangoPython(), ['manage.py', ...args], {cwd: backendDir, env, encoding: 'utf8'});
+ if (result.status !== 0) throw new Error(`manage.py ${args.join(' ')} failed\n${result.stdout}\n${result.stderr}`);
+ return result.stdout;
+}
+
+function shell(email: string, lines: string[], extra: NodeJS.ProcessEnv = {}) {
+ return runManage(['shell', '-c', [
+  'import os',
+  'from django.contrib.auth import get_user_model',
+  'user = get_user_model().objects.get(email=os.environ["RIDER_EMAIL"])',
+  'athlete = user.athlete',
+  ...lines,
+ ].join('\n')], {...serverEnv, RIDER_EMAIL: email, ...extra});
+}
+
+function span(low: number, high: number, unit: string): string {
+ return (low ? `${low}\u2013${high}` : `<${high}`) + unit;
+}
+
+function powerGuidance(sessionType: string, ftp: number): string {
+ const [low, high] = RANGE[sessionType];
+ const wattsLow = Math.round(low * ftp / 100);
+ const wattsHigh = Math.round(high * ftp / 100);
+ return `${span(low, high, '% FTP')} (${span(wattsLow, wattsHigh, ' W')})`;
+}
+
+function walk(steps: Step[] | undefined, visit: (step: Step) => void) {
+ for (const step of steps || []) {
+  if (step.kind === 'repeat') walk(step.steps, visit);
+  else visit(step);
+ }
+}
+
+function targetTypes(session: Session): Set<string> {
+ const types = new Set<string>();
+ walk(session.structure?.steps, step => { if (step.target?.type) types.add(step.target.type); });
+ return types;
+}
+
+function instructions(session: Session): string[] {
+ const lines: string[] = [];
+ walk(session.structure?.steps, step => { if (step.instruction) lines.push(step.instruction); });
+ return lines;
+}
+
+function rides(body: any): Session[] {
+ const days = body.week?.days || [];
+ return days.flatMap((day: {sessions: Session[]}) => day.sessions)
+  .filter((session: Session) => session.session_type && !['rest', 'strength'].includes(session.session_type));
+}
+
+function expectEstimatedWatts(planned: Session[], ftp: number) {
+ const paced = planned.filter(ride => ride.session_type !== 'ftp_test');
+ expect(paced.length).toBeGreaterThan(0);
+ for (const ride of paced) {
+  expect(ride.guidance.power, ride.session_type).toBe(powerGuidance(ride.session_type, ftp));
+  expect(ride.guidance.primary, ride.session_type).toBe(
+   ride.session_type === 'vo2' ? 'RPE (no device target)' : 'Heart rate');
+ }
+ expect(paced.flatMap(instructions).some(line => HR_WATTS.test(line))).toBe(true);
+}
+
+function expectPowerTargets(ride: Session, ftp: number) {
+ expect(targetTypes(ride).has('hr_bpm'), ride.title).toBe(false);
+ expect(targetTypes(ride).has('power_ftp'), ride.title).toBe(true);
+ if (ride.session_type === 'ftp_test') {
+  expect(ride.guidance.power).toContain('No target in the test');
+  return;
+ }
+ expect(ride.guidance.power, ride.session_type).toBe(powerGuidance(ride.session_type, ftp));
+ expect(ride.guidance.primary).toBe('Power (% FTP)');
+}
+
+async function read(response: APIResponse): Promise<Read> {
+ const text = await response.text();
+ let body: any = null;
+ if (text) {
+  try { body = JSON.parse(text); } catch { body = text; }
+ }
+ return {status: response.status(), text, body};
+}
+
+async function send(ctx: APIRequestContext, pathname: string, data?: unknown): Promise<Read> {
+ const session = await read(await ctx.get('/api/auth/session/'));
+ expect(session.status, session.text).toBe(200);
+ const headers = {Origin: baseURL, Referer: `${baseURL}/`, 'X-CSRFToken': session.body.csrf_token};
+ return read(await ctx.post(pathname, {data, headers}));
+}
+
+async function register(role: 'coach' | 'athlete', name: string): Promise<Account> {
+ const email = `${role}.${name}.${Date.now()}.${contexts.length}@example.com`.toLowerCase();
+ const ctx = await request.newContext({baseURL});
+ contexts.push(ctx);
+ const created = await send(ctx, '/api/auth/session/', {
+  action: 'register', email, password: PASSWORD, name, role, health_consent: true, birth_year: 1990,
+ });
+ expect(created.status, created.text).toBe(200);
+ expect(created.body.user.email).toBe(email);
+ return {ctx, email, name};
+}
+
+async function link(coach: Account, athlete: Account) {
+ const invited = await send(coach.ctx, '/api/coach/athletes/', {email: athlete.email});
+ expect(invited.status, invited.text).toBe(201);
+ const mine = await read(await athlete.ctx.get('/api/my-coaches/'));
+ expect(mine.status, mine.text).toBe(200);
+ const invitation = mine.body.invitations.find((row: {coach_name: string}) => row.coach_name === coach.name);
+ expect(invitation, mine.text).toBeTruthy();
+ const accepted = await send(athlete.ctx, `/api/my-coaches/${invitation.id}/`, {});
+ expect(accepted.status, accepted.text).toBe(200);
+}
+
+function openWeek(email: string, withHeartRate: boolean, extra: string[] = []): string {
+ const hr = withHeartRate ? `, "hr_zones": ${HR_ZONES}` : '';
+ const out = shell(email, [
+  'from django.conf import settings',
+  'from datetime import timedelta',
+  'from django.utils import timezone',
+  'from training.models import Activity',
+  'from training.services.challenges import athlete_today',
+  'from training.services.coaching.persist import week_start_for',
+  'athlete.timezone = settings.TIME_ZONE',
+  `athlete.training_zones = {"source": "strava", "ftp": ${ESTIMATED}, "ftp_is_estimated": True${hr}}`,
+  'athlete.save()',
+  ...extra,
+  'Activity.objects.create(athlete=athlete, name="Seed ride", sport_type="Ride",',
+  ' started_at=timezone.now() - timedelta(days=10), duration_seconds=3600, distance_km=30)',
+  'print("WEEK " + week_start_for(athlete_today(athlete)).isoformat())',
+ ]);
+ const match = out.match(/WEEK (\d{4}-\d{2}-\d{2})/);
+ if (!match) throw new Error(`No week start in shell output\n${out}`);
+ return match[1];
+}
+
+function markWorkout(email: string, id: number, fields: {status?: string; name?: string}) {
+ const lines = [
+  'from training.models import Workout',
+  'workout = Workout.objects.get(pk=int(os.environ["WORKOUT_ID"]), athlete__user__email=os.environ["RIDER_EMAIL"])',
+ ];
+ const updates: string[] = [];
+ if (fields.status) {
+  lines.push(`workout.status = ${JSON.stringify(fields.status)}`);
+  updates.push('"status"');
+ }
+ if (fields.name) {
+  lines.push(`workout.name = ${JSON.stringify(fields.name)}`);
+  updates.push('"name"');
+ }
+ lines.push(`workout.save(update_fields=[${updates.join(', ')}])`);
+ shell(email, lines, {WORKOUT_ID: String(id)});
+}
+
+test.beforeAll(async () => {
+ test.setTimeout(180_000);
+ const port = await freePort();
+ baseURL = `http://127.0.0.1:${port}`;
+ dbFile = path.join('/tmp', `ftp-target-refresh-${process.pid}.sqlite3`);
+ const python = djangoPython();
+ serverEnv = {
+  ...process.env,
+  DJANGO_DEBUG: 'true',
+  DJANGO_SSL_REDIRECT: 'false',
+  DJANGO_ALLOWED_HOSTS: '127.0.0.1,localhost',
+  DATABASE_SSL_REQUIRE: 'false',
+  DATABASE_URL: `sqlite:///${dbFile}`,
+  FRONTEND_URL: baseURL,
+  EMAIL_BACKEND: 'django.core.mail.backends.locmem.EmailBackend',
+ };
+ runManage(['migrate', '--verbosity', '0'], serverEnv);
+ runManage(['createcachetable'], serverEnv);
+ let log = '';
+ const child = spawn(python, ['manage.py', 'runserver', `127.0.0.1:${port}`, '--noreload'], {
+  cwd: backendDir, env: serverEnv, stdio: ['ignore', 'pipe', 'pipe'],
+ });
+ child.stdout?.on('data', chunk => { log += chunk; });
+ child.stderr?.on('data', chunk => { log += chunk; });
+ const deadline = Date.now() + 30_000;
+ while (Date.now() < deadline) {
+  if (child.exitCode != null) throw new Error(`API server exited\n${log}`);
+  try {
+   const response = await fetch(`${baseURL}/api/auth/session/`);
+   if (response.ok) { server = child; return; }
+  } catch {
+   // Not accepting connections yet.
+  }
+  await new Promise(resolve => setTimeout(resolve, 200));
+ }
+ child.kill('SIGTERM');
+ throw new Error(`API server did not start\n${log}`);
+});
+
+test.afterAll(() => {
+ server?.kill('SIGTERM');
+ if (dbFile) {
+  for (const suffix of ['', '-journal', '-wal', '-shm']) rmSync(dbFile + suffix, {force: true});
+ }
+});
+
+test.afterEach(async () => {
+ await Promise.all(contexts.splice(0).map(ctx => ctx.dispose()));
+});
+
+test('setting an FTP rebuilds sessions still to ride and shows watts beside heart-rate targets @smoke', async () => {
+ test.setTimeout(60_000);
+ const rider = await register('athlete', 'Ada');
+ const start = openWeek(rider.email, true);
+ const generated = await send(rider.ctx, '/api/training-week/generate/', {start});
+ expect(generated.status, generated.text).toBe(200);
+ expect(generated.body.week.analysis.targets).toMatchObject({mode: 'hr', ftp: ESTIMATED});
+ expect(generated.body.week.analysis.target_mode).toBe('hr');
+ const planned = rides(generated.body);
+ expectEstimatedWatts(planned, ESTIMATED);
+
+ const ahead = planned.filter(ride => ride.status === 'planned' && targetTypes(ride).has('hr_bpm'));
+ const past = planned.filter(ride => ride.status === 'missed');
+ expect(ahead.length).toBeGreaterThan(0);
+ const kept = ahead.length > 1 ? ahead[0] : null;
+ const flipping = kept ? ahead.slice(1) : ahead;
+ if (kept) markWorkout(rider.email, kept.id, {status: 'completed'});
+ markWorkout(rider.email, flipping[0].id, {name: 'My own title'});
+
+ const saved = await send(rider.ctx, '/api/training-week/ftp/', {start, ftp: OWN});
+ expect(saved.status, saved.text).toBe(200);
+ expect(saved.body.ftp).toBe(OWN);
+ expect(saved.body.week.analysis.targets).toMatchObject({mode: 'power', ftp: OWN});
+ expect(saved.body.week.analysis.target_mode).toBe('power');
+ const after = new Map(rides(saved.body).map(ride => [ride.id, ride]));
+ if (kept) {
+  const ridden = after.get(kept.id)!;
+  expect(targetTypes(ridden).has('hr_bpm'), ridden.title).toBe(true);
+  expect(ridden.guidance.power).toBe(powerGuidance(ridden.session_type, ESTIMATED));
+ }
+ for (const ride of past) {
+  const same = after.get(ride.id)!;
+  expect(same.guidance.power).toBe(ride.guidance.power);
+  expect([...targetTypes(same)].sort()).toEqual([...targetTypes(ride)].sort());
+ }
+ for (const ride of flipping) expectPowerTargets(after.get(ride.id)!, OWN);
+ expect(after.get(flipping[0].id)!.title).toBe('My own title');
+});
+
+test('feel-led sessions still show the watt range, without the heart-rate caveat', async () => {
+ test.setTimeout(60_000);
+ const rider = await register('athlete', 'Bea');
+ const start = openWeek(rider.email, false);
+ const generated = await send(rider.ctx, '/api/training-week/generate/', {start});
+ expect(generated.status, generated.text).toBe(200);
+ expect(generated.body.week.analysis.targets).toMatchObject({mode: 'rpe', ftp: ESTIMATED});
+ const planned = rides(generated.body).filter(ride => ride.session_type !== 'ftp_test');
+ expect(planned.length).toBeGreaterThan(0);
+ const lines = planned.flatMap(instructions);
+ for (const ride of planned) {
+  expect(ride.guidance.primary, ride.session_type).toBe('RPE (no device target)');
+  expect(ride.guidance.power, ride.session_type).toBe(powerGuidance(ride.session_type, ESTIMATED));
+  expect(targetTypes(ride).has('hr_bpm')).toBe(false);
+  expect(targetTypes(ride).has('power_ftp')).toBe(false);
+ }
+ expect(lines.some(line => /Power (<\d+|\d+\u2013\d+) W \([^)]*% FTP\)\./.test(line))).toBe(true);
+ expect(lines.some(line => line.includes('if it agrees with HR'))).toBe(false);
+});
+
+test('a coach approval rebuilds unridden targets, and a decline leaves them @smoke', async () => {
+ test.setTimeout(90_000);
+ const coach = await register('coach', 'Kim');
+ const rider = await register('athlete', 'Cam');
+ await link(coach, rider);
+ const start = openWeek(rider.email, true);
+ const generated = await send(rider.ctx, '/api/training-week/generate/', {start});
+ expect(generated.status, generated.text).toBe(200);
+ const ahead = rides(generated.body).filter(ride => ride.status === 'planned' && targetTypes(ride).has('hr_bpm'));
+ expect(ahead.length).toBeGreaterThan(0);
+ expectEstimatedWatts([ahead[0]], ESTIMATED);
+ if (ahead[1]) markWorkout(rider.email, ahead[1].id, {status: 'completed'});
+
+ const proposed = await send(rider.ctx, '/api/training-week/ftp/', {start, ftp: 230});
+ expect(proposed.status, proposed.text).toBe(200);
+ expect(proposed.body.ftp).toBeNull();
+ expect(proposed.body.ftp_proposal.watts).toBe(230);
+ const waiting = rides(proposed.body).find(ride => ride.id === ahead[0].id)!;
+ expect(waiting.guidance.power).toBe(ahead[0].guidance.power);
+ expect([...targetTypes(waiting)].sort()).toEqual([...targetTypes(ahead[0])].sort());
+
+ const roster = await read(await coach.ctx.get('/api/coach/roster/'));
+ expect(roster.status, roster.text).toBe(200);
+ const row = roster.body.athletes.find((athlete: {athlete: {name: string}}) => athlete.athlete.name === 'Cam');
+ const athleteId = row.athlete.id;
+ const declined = await send(coach.ctx, `/api/coach/athletes/${athleteId}/ftp-proposal/`, {
+  approve: false, proposal_id: proposed.body.ftp_proposal.id,
+ });
+ expect(declined.status, declined.text).toBe(200);
+ expect(declined.body).toMatchObject({approved: false, ftp: ESTIMATED});
+ const afterDecline = await read(await rider.ctx.get(`/api/training-week/?start=${start}`));
+ expect(afterDecline.status, afterDecline.text).toBe(200);
+ expect(afterDecline.body.ftp).toBeNull();
+ expect(afterDecline.body.week.analysis.targets.mode).toBe('hr');
+ const still = rides(afterDecline.body).find(ride => ride.id === ahead[0].id)!;
+ expect(still.guidance.power).toBe(ahead[0].guidance.power);
+
+ const resent = await send(rider.ctx, '/api/training-week/ftp/', {start, ftp: OWN});
+ expect(resent.status, resent.text).toBe(200);
+ expect(resent.body.ftp_proposal.watts).toBe(OWN);
+ const approved = await send(coach.ctx, `/api/coach/athletes/${athleteId}/ftp-proposal/`, {
+  approve: true, proposal_id: resent.body.ftp_proposal.id,
+ });
+ expect(approved.status, approved.text).toBe(200);
+ expect(approved.body).toMatchObject({approved: true, ftp: OWN});
+ const done = await read(await rider.ctx.get(`/api/training-week/?start=${start}`));
+ expect(done.status, done.text).toBe(200);
+ expect(done.body.ftp).toBe(OWN);
+ expect(done.body.week.analysis.targets).toMatchObject({mode: 'power', ftp: OWN});
+ expectPowerTargets(rides(done.body).find(ride => ride.id === ahead[0].id)!, OWN);
+ if (ahead[1]) {
+  const ridden = rides(done.body).find(ride => ride.id === ahead[1].id)!;
+  expect(targetTypes(ridden).has('hr_bpm'), ridden.title).toBe(true);
+  expect(ridden.guidance.power).toBe(powerGuidance(ridden.session_type, ESTIMATED));
+ }
+});
+
+test('accepting the suggested FTP rebuilds sessions still to ride onto that FTP', async () => {
+ test.setTimeout(60_000);
+ const rider = await register('athlete', 'Dee');
+ const start = openWeek(rider.email, true, [
+  'Activity.objects.create(athlete=athlete, name="Trainer VO2", sport_type="Ride", duration_seconds=3600,',
+  ' started_at=timezone.now() - timedelta(days=10), is_indoor=True,',
+  ' best_efforts={"power": {"180": {"value": 391}, "300": {"value": 347}}})',
+  'Activity.objects.create(athlete=athlete, name="Hill repeats", sport_type="Ride", duration_seconds=3600,',
+  ' started_at=timezone.now() - timedelta(days=5), is_indoor=False,',
+  ' best_efforts={"power": {"600": {"value": 313}, "1200": {"value": 297}}})',
+ ]);
+ const generated = await send(rider.ctx, '/api/training-week/generate/', {start});
+ expect(generated.status, generated.text).toBe(200);
+ expect(generated.body.week.analysis.targets.mode).toBe('hr');
+ expect(generated.body.ftp_suggestion.watts).toBe(280);
+ const ahead = rides(generated.body).filter(ride => ride.status === 'planned' && targetTypes(ride).has('hr_bpm'));
+ expect(ahead.length).toBeGreaterThan(0);
+
+ const saved = await send(rider.ctx, '/api/training-week/ftp/suggestion/', {
+  start, revision: generated.body.ftp_suggestion.revision,
+ });
+ expect(saved.status, saved.text).toBe(200);
+ expect(saved.body.ftp).toBe(280);
+ expect(saved.body.ftp_suggestion).toBeNull();
+ expect(saved.body.week.analysis.targets).toMatchObject({mode: 'power', ftp: 280});
+ for (const ride of ahead) expectPowerTargets(rides(saved.body).find(row => row.id === ride.id)!, 280);
+});
