@@ -1,4 +1,4 @@
-import {useEffect, useRef, useState, type FormEvent} from 'react';
+import {useCallback, useEffect, useRef, useState, type FormEvent} from 'react';
 import {Link, useSearchParams} from 'react-router-dom';
 import {getInbox, getMessages, sendMessage, type Inbox, type Message, type MessageDestination} from '../api/messaging';
 import MessageNotificationSettings from '../components/MessageNotificationSettings';
@@ -11,8 +11,9 @@ function mergeMessages(existing: Message[], incoming: Message[]) {
   .sort((left, right) => left.id - right.id);
 }
 
-function Conversation({destination, title, canPost, announcement}: {
+function Conversation({destination, title, canPost, announcement, onOpened}: {
  destination: MessageDestination; title: string; canPost: boolean; announcement: boolean;
+ onOpened: (destination: MessageDestination) => void;
 }) {
  const [items, setItems] = useState<Message[]>();
  const [before, setBefore] = useState<number | null>(null);
@@ -40,7 +41,10 @@ function Conversation({destination, title, canPost, announcement}: {
     const page = await getMessages(destination, controller.signal);
     if (controller.signal.aborted) return;
     setItems(previous => mergeMessages(previous ?? [], page.items));
-    if (first) setBefore(page.before);
+    if (first) {
+     setBefore(page.before);
+     onOpened(destination);
+    }
     first = false;
     setLoadError('');
    } catch (error) {
@@ -59,7 +63,7 @@ function Conversation({destination, title, canPost, announcement}: {
    controller.abort();
    window.clearInterval(interval);
   };
- }, [destination, attempt]);
+ }, [destination, attempt, onOpened]);
 
  useEffect(() => {
   if (items && shouldScroll.current && scrollbox.current) {
@@ -164,10 +168,22 @@ export default function Messages() {
   return () => controller.abort();
  }, [attempt]);
 
+ const clearUnread = useCallback((destination: MessageDestination) => {
+  setInbox(previous => {
+   if (!previous) return previous;
+   if (destination === 'announcements') {
+    return previous.announcements_unread ? {...previous, announcements_unread: 0} : previous;
+   }
+   return {...previous, threads: previous.threads.map(item =>
+    item.id === destination && item.unread ? {...item, unread: 0} : item)};
+  });
+ }, []);
  const announcements = search.get('view') === 'announcements';
  const threadId = search.get('thread');
- const chosen = inbox?.threads.find(item => String(item.id) === threadId)
-  ?? (!threadId && inbox?.threads.length === 1 ? inbox.threads[0] : undefined);
+ const threads = [...(inbox?.threads ?? [])].sort((left, right) =>
+  Number(!left.unread) - Number(!right.unread) || left.id - right.id);
+ const chosen = threads.find(item => String(item.id) === threadId)
+  ?? (!threadId && threads.length === 1 ? threads[0] : undefined);
 
  return <div className="messages-page">
   <header className="messages-heading">
@@ -180,13 +196,19 @@ export default function Messages() {
   {!inbox && !error && <p role="status">Loading inbox…</p>}
   {inbox && <div className="messages-layout">
    <nav aria-label="Coaching messages" className="message-destinations">
-    <Link to="?view=announcements" aria-current={announcements ? 'page' : undefined}>Team announcements</Link>
-    {inbox.threads.map(item => <Link key={item.id} to={`?thread=${item.id}`}
-     aria-current={!announcements && chosen?.id === item.id ? 'page' : undefined}>{item.name}</Link>)}
+    <Link to="?view=announcements" aria-current={announcements ? 'page' : undefined}>
+     <span className="message-destination-name">Team announcements</span>
+     {!!inbox.announcements_unread && <span className="message-unread">{inbox.announcements_unread} unread</span>}
+    </Link>
+    {threads.map(item => <Link key={item.id} to={`?thread=${item.id}`}
+     aria-current={!announcements && chosen?.id === item.id ? 'page' : undefined}>
+     <span className="message-destination-name">{item.name}</span>
+     {!!item.unread && <span className="message-unread">{item.unread} unread</span>}
+    </Link>)}
    </nav>
    {announcements ? <Conversation key="announcements" destination="announcements" title="Team announcements"
-    canPost={inbox.can_announce} announcement/> :
-    chosen ? <Conversation key={chosen.id} destination={chosen.id} title={chosen.name} canPost announcement={false}/> :
+    canPost={inbox.can_announce} announcement onOpened={clearUnread}/> :
+    chosen ? <Conversation key={chosen.id} destination={chosen.id} title={chosen.name} canPost announcement={false} onOpened={clearUnread}/> :
     <div className="message-conversation"><p>{inbox.threads.length
      ? threadId ? 'This conversation is no longer available.' : 'Choose a conversation.'
      : 'Messages are available when you have an active coaching relationship.'}</p>

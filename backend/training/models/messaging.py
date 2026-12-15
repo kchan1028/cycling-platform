@@ -42,3 +42,18 @@ class MessagePushDelivery(models.Model):
     next_attempt_at = models.DateTimeField(db_index=True)
     created_at = models.DateTimeField(auto_now_add=True)
     attempts = models.PositiveSmallIntegerField(default=0)
+
+
+class MessageRead(models.Model):
+    """How far one person has read a thread, or team announcements when link is empty."""
+    viewer = models.ForeignKey('Athlete', on_delete=models.CASCADE, related_name='message_reads')
+    link = models.ForeignKey('CoachAthlete', on_delete=models.CASCADE, related_name='message_reads',
+                             null=True, blank=True)
+    last_read_id = models.PositiveBigIntegerField()
+
+    class Meta:
+        constraints = [
+            models.UniqueConstraint(fields=['viewer', 'link'], name='one_thread_read_per_viewer'),
+            models.UniqueConstraint(fields=['viewer'], condition=models.Q(link__isnull=True),
+                                    name='one_announcement_read_per_viewer'),
+        ]

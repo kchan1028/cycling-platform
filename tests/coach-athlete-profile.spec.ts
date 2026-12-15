@@ -349,6 +349,36 @@ test('coach messages stay in their conversation and an announcement requires tea
  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(360);
 });
 
+test('unread coaching updates are counted, listed first, and cleared when that conversation opens', async ({page}) => {
+ await install(page, EMPTY);
+ await page.route('http://localhost:8000/api/messages/**', async route => {
+  const path = new URL(route.request().url()).pathname;
+  if (path === '/api/messages/') return route.fulfill({json: {
+   threads: [
+    {id: 72, name: 'Cameron', athlete_id: 12, viewer_is_coach: true, unread: 0},
+    {id: 71, name: 'Ann', athlete_id: 11, viewer_is_coach: true, unread: 2},
+   ],
+   announcements_unread: 4,
+   can_announce: true, message_daily_email: false, push_public_key: '',
+  }});
+  return route.fulfill({json: {items: [], before: null}});
+ });
+
+ await page.goto(baseURL + '/messages');
+ const links = page.getByRole('navigation', {name: 'Coaching messages'}).getByRole('link');
+ await expect(links).toHaveText([/Team announcements/, /Ann/, /Cameron/]);
+ await expect(links.nth(0)).toContainText('4 unread');
+ await expect(links.nth(1)).toContainText('2 unread');
+ await expect(links.nth(2)).not.toContainText('unread');
+ await links.nth(1).click();
+ await expect(page.getByRole('heading', {name: 'Ann', level: 2})).toBeVisible();
+ await expect(links.nth(1)).not.toContainText('unread');
+ await expect(links.nth(0)).toContainText('4 unread');
+ await links.nth(0).click();
+ await expect(page.getByRole('heading', {name: 'Team announcements', level: 2})).toBeVisible();
+ await expect(links.nth(0)).not.toContainText('unread');
+});
+
 test('an athlete reads older coach messages, retries a failed reply with the same key, and cannot post announcements', async ({page}) => {
  await install(page, EMPTY);
  await page.route('http://localhost:8000/api/auth/session/', route => route.fulfill({json: {

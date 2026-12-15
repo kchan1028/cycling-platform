@@ -5,6 +5,7 @@ export interface MessageThread {
  name: string;
  athlete_id: number;
  viewer_is_coach: boolean;
+ unread?: number;
 }
 
 export interface Message {
@@ -17,6 +18,7 @@ export interface Message {
 
 export interface Inbox {
  threads: MessageThread[];
+ announcements_unread?: number;
  can_announce: boolean;
  message_daily_email: boolean;
  push_public_key: string;

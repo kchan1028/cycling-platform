@@ -12,7 +12,7 @@ from rest_framework.response import Response
 
 from training.auth import current_athlete
 from training.models import Athlete, MessagePushSubscription
-from training.services.messaging import announcements_for, links_for
+from training.services.messaging import announcements_for, announcements_unread, links_for, mark_read, thread_unread_counts
 from training.services.message_push import fingerprint, public_key, queue_push, valid_endpoint
 from training.views.coach import athlete_labels
 
@@ -47,11 +47,11 @@ class SubscriptionInput(serializers.Serializer):
         return endpoint
 
 
-def _thread_json(link, viewer, labels=None):
+def _thread_json(link, viewer, labels=None, unread=0):
     own = link.coach_id == viewer.pk
     other = link.athlete if own else link.coach
     return {'id': link.pk, 'name': (labels or {}).get(other.pk, other.name) if own else other.name,
-            'athlete_id': other.pk, 'viewer_is_coach': own}
+            'athlete_id': other.pk, 'viewer_is_coach': own, 'unread': unread}
 
 
 def _note_json(note, link, viewer):
@@ -77,12 +77,19 @@ def _page(queryset, request):
     return rows[:PAGE_SIZE], rows[PAGE_SIZE - 1].pk if len(rows) > PAGE_SIZE else None
 
 
+def _opened_latest(request, page):
+    return request.query_params.get('before') is None and bool(page)
+
+
 @api_view(['GET'])
 def inbox(request):
     viewer = current_athlete(request)
-    rows = links_for(viewer).select_related('coach', 'athlete').order_by('pk')
+    rows = list(links_for(viewer).select_related('coach', 'athlete'))
+    counts = thread_unread_counts(viewer, rows)
+    rows.sort(key=lambda link: (counts[link.pk] == 0, link.pk))
     labels = athlete_labels(viewer) if viewer.role == 'coach' else {}
-    return Response({'threads': [_thread_json(link, viewer, labels) for link in rows],
+    return Response({'threads': [_thread_json(link, viewer, labels, counts[link.pk]) for link in rows],
+                     'announcements_unread': announcements_unread(viewer),
                      'can_announce': any(link.coach_id == viewer.pk for link in rows),
                      'message_daily_email': viewer.message_daily_email, 'push_public_key': public_key()})
 
@@ -94,6 +101,8 @@ def thread(request, link_id):
     if request.method == 'GET':
         link = get_object_or_404(rows.select_related('coach', 'athlete'), pk=link_id)
         page, before = _page(link.messages.all(), request)
+        if _opened_latest(request, page):
+            mark_read(viewer, link, page[0].pk)
         return Response({'items': [_note_json(note, link, viewer) for note in page], 'before': before})
 
     form = MessageInput(data=request.data)
@@ -113,6 +122,8 @@ def announcements(request):
     viewer = current_athlete(request)
     if request.method == 'GET':
         page, before = _page(announcements_for(viewer).select_related('coach'), request)
+        if _opened_latest(request, page):
+            mark_read(viewer, None, page[0].pk)
         return Response({'items': [_announcement_json(item, viewer) for item in page], 'before': before})
     if viewer.role != 'coach':
         raise PermissionDenied('Only coaches can post team announcements.')
