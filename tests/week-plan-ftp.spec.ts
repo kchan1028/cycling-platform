@@ -33,6 +33,7 @@ type WeekBody = {
  ftp: number | null;
  profile_ftp: number | null;
  strava_ftp: number | null;
+ ftp_in_use?: {watts: number; source: 'this_week' | 'profile' | 'strava'} | null;
 };
 
 // A suggested change the rider can apply while the rebuild form is open.
@@ -144,6 +145,7 @@ function weekBody(over: Partial<WeekBody> = {}): WeekBody {
   ftp: null,
   profile_ftp: null,
   strava_ftp: 250,
+  ftp_in_use: {watts: 250, source: 'strava'},
   ...over,
  };
 }
@@ -213,7 +215,7 @@ test('a 20-minute test fills FTP and the rebuild sends that number @smoke', asyn
  const ftp = ftpField(page);
  await expect(ftp).toHaveValue('');
  await expect(ftp).toHaveAttribute('placeholder', 'Strava: 250 W');
- await expect(page.getByText('Sets your power targets for planning, instead of Strava’s or your Profile FTP. Leave it empty to use those.')).toBeVisible();
+ await expect(page.getByText('Your plan uses your Strava FTP: 250 W. Enter one here to plan with it instead; leave it empty to use your Strava FTP (250 W). Confirming an FTP in Profile later replaces this one.')).toBeVisible();
  await expect(page.getByText('Your FTP is about 95% of a 20-minute all-out average. Entering one fills in your FTP above.')).toBeVisible();
 
  await testField(page).fill('300');
@@ -233,11 +235,11 @@ test('a 20-minute test fills FTP and the rebuild sends that number @smoke', asyn
 });
 
 test('the saved week FTP is its own field: an edit is sent, a clear sends null @smoke', async ({page}) => {
- const posted = await openPlan(page, weekBody({ftp: 280, strava_ftp: 200, profile_ftp: 250}));
+ const posted = await openPlan(page, weekBody({ftp: 280, strava_ftp: 200, profile_ftp: 250, ftp_in_use: {watts: 280, source: 'this_week'}}));
  await page.getByRole('button', {name: 'Rebuild', exact: true}).click();
  const ftp = ftpField(page);
  await expect(ftp).toHaveValue('280');
- await expect(ftp).toHaveAttribute('placeholder', 'Strava: 200 W');
+ await expect(ftp).toHaveAttribute('placeholder', 'Profile: 250 W');
  await page.getByRole('button', {name: 'Rebuild week'}).click();
  await expect(page.getByRole('heading', {name: 'Rebuild this week'})).toBeHidden();
  expect(posted[0]).not.toHaveProperty('ftp');
@@ -250,14 +252,14 @@ test('the saved week FTP is its own field: an edit is sent, a clear sends null @
 
  await page.getByRole('button', {name: 'Rebuild', exact: true}).click();
  await ftpField(page).fill('');
- await expect(page.getByText('Leave it empty to use those.')).toBeVisible();
+ await expect(page.getByText('leave it empty to use your Profile FTP (250 W)', {exact: false})).toBeVisible();
  await page.getByRole('button', {name: 'Rebuild week'}).click();
  await expect(page.getByRole('heading', {name: 'Rebuild this week'})).toBeHidden();
  expect(posted[2]).toMatchObject({ftp: null});
 
  await page.getByRole('button', {name: 'Rebuild', exact: true}).click();
  await expect(ftpField(page)).toHaveValue('');
- await expect(ftpField(page)).toHaveAttribute('placeholder', 'Strava: 200 W');
+ await expect(ftpField(page)).toHaveAttribute('placeholder', 'Profile: 250 W');
 });
 
 test('an FTP outside 1 to 2000 watts blocks the rebuild', async ({page}) => {
@@ -393,4 +395,31 @@ test('a typed FTP is still sent after a refresh that already shows that number',
  await page.getByRole('button', {name: 'Rebuild week'}).click();
  await expect(page.getByRole('heading', {name: 'Rebuild this week'})).toBeHidden();
  expect(posted[0]).toMatchObject({ftp: 300});
+});
+
+test('the form names whose FTP the plan uses, and what an empty field falls back to @smoke', async ({page}) => {
+ await openPlan(page, weekBody({
+  ftp: null, strava_ftp: 200, profile_ftp: 250, ftp_in_use: {watts: 250, source: 'profile'},
+ }));
+ await page.getByRole('button', {name: 'Rebuild', exact: true}).click();
+ await expect(ftpField(page)).toHaveValue('');
+ await expect(ftpField(page)).toHaveAttribute('placeholder', 'Profile: 250 W');
+ await expect(page.getByText('Your plan uses your Profile FTP: 250 W. Enter one here to plan with it instead; leave it empty to use your Profile FTP (250 W). Changing your Profile FTP later replaces this one.')).toBeVisible();
+
+ await openPlan(page, weekBody({
+  ftp: 280, strava_ftp: null, profile_ftp: null, ftp_in_use: {watts: 280, source: 'this_week'},
+ }));
+ await page.getByRole('button', {name: 'Rebuild', exact: true}).click();
+ await expect(ftpField(page)).toHaveValue('280');
+ await expect(ftpField(page)).toHaveAttribute('placeholder', 'Not set');
+ await expect(page.getByText('Your plan uses the FTP entered here: 280 W. Enter one here to plan with it instead; leave it empty to plan without power targets, or set your FTP in Profile.')).toBeVisible();
+
+ await openPlan(page, weekBody({
+  week: null, ftp: null, strava_ftp: null, profile_ftp: null, ftp_in_use: null,
+ }));
+ await expect(page.getByText('No plan for this week yet.')).toBeVisible();
+ await page.getByRole('button', {name: 'Generate this week'}).click();
+ await expect(ftpField(page)).toHaveValue('');
+ await expect(ftpField(page)).toHaveAttribute('placeholder', 'Not set');
+ await expect(page.getByText('No FTP yet: add it in Profile. Enter one here to plan with it instead; leave it empty to plan without power targets, or set your FTP in Profile.')).toBeVisible();
 });

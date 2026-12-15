@@ -69,7 +69,7 @@ def _ease_around(roles, fixed_hard, max_hard, hard_count=None):
 
 def targets_context(state):
     return {'mode': state.target_mode, 'hr_zones': state.zones.hr_zones, 'ftp': state.zones.ftp,
-            'ftp_status': state.ftp_status}
+            'ftp_status': state.ftp_status, 'ftp_source': state.zones.ftp_source}
 
 
 # ------------------------------------------------------------- objective

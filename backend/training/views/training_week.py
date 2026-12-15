@@ -18,8 +18,8 @@ from training.services.ftp_suggestion import ftp_suggestion
 from training.services.season_analysis import rider_zone, week_load
 from training.models import Athlete, Workout
 from training.services.coaching.persist import (
-    AdjustError, adjust, athlete_state, ftp_from_test, generate, manual_workouts, profile_ftp, refresh_targets, session_json,
-    week_payload, week_preferences, week_start_for,
+    AdjustError, adjust, athlete_state, ftp_from_test, generate, manual_workouts, profile_ftp, refresh_targets, session_json, targets_behind_ftp,
+    week_payload, week_preferences, week_start_for, zones_for,
 )
 
 
@@ -175,6 +175,8 @@ def _response(athlete, start):
                      'has_activities': athlete.activities.exists(), 'preferences': week_preferences(athlete, week),
                      'race_date': athlete.a_race_date.isoformat() if athlete.a_race_date else None,
                      'ftp': athlete.plan_ftp, 'profile_ftp': profile_ftp(athlete),
+                     # The FTP the plan uses and whose it is ('this_week', 'profile' or 'strava').
+                     'ftp_in_use': _ftp_in_use(athlete),
                      # A ridden FTP test in this week, and the FTP it points to.
                      'ftp_from_test': ftp_from_test(athlete, week),
                      # A coached athlete sends a test's FTP to their coach, who approves it.
@@ -199,6 +201,12 @@ def training_week(request):
     start = _start(request.query_params.get('start'))
     if not start:
         return Response({'detail': 'start must be a date (YYYY-MM-DD).'}, status=400)
+    if targets_behind_ftp(athlete):
+        # Planned before the FTP in use changed (say, before a confirmed Profile FTP came ahead of
+        # Strava's): sessions still to ride catch up before the rider sees them.
+        with transaction.atomic():
+            athlete = Athlete.objects.select_for_update().get(pk=athlete.pk)
+            refresh_targets(athlete)
     return _response(athlete, start)
 
 
@@ -250,6 +258,11 @@ def pending_ftp_proposal(athlete, coach=None):
 
 def _link_ids(athlete):
     return list(athlete.coaches.filter(status='active').values_list('pk', flat=True))
+
+
+def _ftp_in_use(athlete):
+    zones = zones_for(athlete)
+    return {'watts': zones.ftp, 'source': zones.ftp_source} if zones.ftp else None
 
 
 def send_ftp_to_coach(athlete, watts, test=None, suggestion=None):

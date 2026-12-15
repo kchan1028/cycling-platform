@@ -142,3 +142,17 @@ export function startingPoint(form: {longest: string; rides: string; minutes: st
  return longest === null || rides === null || minutes === null ? null
   : {longest_minutes: longest, rides_per_week: rides, ride_minutes: minutes};
 }
+
+const FTP_SOURCE_NAME = {this_week: 'the FTP entered here', profile: 'your Profile FTP', strava: 'your Strava FTP'} as const;
+
+// 'Your plan uses your Profile FTP: 250 W.' — which FTP the power targets come from.
+export function ftpInUseNote(inUse?: {watts: number; source: keyof typeof FTP_SOURCE_NAME} | null): string {
+ return inUse ? `Your plan uses ${FTP_SOURCE_NAME[inUse.source]}: ${inUse.watts} W.` : 'No FTP yet: add it in Profile.';
+}
+
+// What an empty FTP field falls back to, and that a later Profile FTP replaces the one entered here.
+export function ftpFallbackNote(profileFtp?: number | null, stravaFtp?: number | null): string {
+ if (profileFtp) return `leave it empty to use your Profile FTP (${profileFtp} W). Changing your Profile FTP later replaces this one.`;
+ if (stravaFtp) return `leave it empty to use your Strava FTP (${stravaFtp} W). Confirming an FTP in Profile later replaces this one.`;
+ return 'leave it empty to plan without power targets, or set your FTP in Profile.';
+}

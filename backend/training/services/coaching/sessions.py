@@ -119,6 +119,10 @@ def _span(low, high, unit):
     return (f'<{high}' if not low else f'{low}–{high}') + unit
 
 
+# Whose FTP the watts come from, as the session says it.
+FTP_SOURCE = {'profile': 'your Profile FTP', 'this_week': 'your This Week FTP', 'strava': 'your Strava FTP'}
+
+
 def power_text(key, ftp):
     """'76–85% FTP (171–191 W)': the power range for an intensity, in watts from the rider's FTP."""
     low, high = POWER[key]
@@ -248,9 +252,11 @@ def guidance(session_type, ctx):
         return {'primary': 'RPE (no device target)', 'power': f'No target in the test: ride your best even 20 minutes. FTP is about {FTP_TEST_FACTOR:.0%} of its average power.',
                 'hr': 'Not used to pace a test', 'rpe': TEST_RPE, 'talk': 'No talking'}
     key = KEY_OF[session_type]
-    power = power_text(key, ctx['ftp']) if ctx.get('ftp') else 'No FTP in Strava'
+    source = FTP_SOURCE.get(ctx.get('ftp_source'), 'your FTP')
+    power = (f'{power_text(key, ctx["ftp"])} from {source} of {ctx["ftp"]} W' if ctx.get('ftp')
+             else 'No FTP set: add it in Profile')
     if ctx.get('ftp') and ctx.get('ftp_status') == 'possibly_stale':
-        power += ' — reference only: your Strava FTP may be out of date'
+        power += f' — reference only: {source} may be out of date'
     hr = hr_range(key, ctx.get('hr_zones'))
     return {
         'primary': {'power': 'Power (% FTP)', 'hr': 'Heart rate', 'rpe': 'RPE (no device target)'}[

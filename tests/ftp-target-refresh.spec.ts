@@ -30,7 +30,7 @@ const DURATION_TYPES = ['recovery', 'endurance', 'endurance_cadence', 'long_cont
 const HEAT_CAMP = 'Heat camp: heart rate runs higher in the heat for the same effort, so ride by feel (RPE) and drink regularly.';
 const RAISED = 260;
 const STALE_FTP = 300;
-const STALE_NOTE = ' — reference only: your Strava FTP may be out of date';
+const STALE_NOTE = ' — reference only: your This Week FTP may be out of date';
 
 type Account = {ctx: APIRequestContext; email: string; name: string};
 type Read = {status: number; text: string; body: any};
@@ -104,11 +104,12 @@ function span(low: number, high: number, unit: string): string {
  return (low ? `${low}\u2013${high}` : `<${high}`) + unit;
 }
 
-function powerGuidance(sessionType: string, ftp: number): string {
+// Strava's estimated FTP, or one the rider entered on This Week (directly, from a suggestion or a coach's approval).
+function powerGuidance(sessionType: string, ftp: number, source = ftp === ESTIMATED ? 'Strava' : 'This Week'): string {
  const [low, high] = RANGE[sessionType];
  const wattsLow = Math.round(low * ftp / 100);
  const wattsHigh = Math.round(high * ftp / 100);
- return `${span(low, high, '% FTP')} (${span(wattsLow, wattsHigh, ' W')})`;
+ return `${span(low, high, '% FTP')} (${span(wattsLow, wattsHigh, ' W')}) from your ${source} FTP of ${ftp} W`;
 }
 
 function walk(steps: Step[] | undefined, visit: (step: Step) => void) {

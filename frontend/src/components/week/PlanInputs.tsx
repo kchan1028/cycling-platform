@@ -1,7 +1,7 @@
 import BusyButton from '../BusyButton';
 import type {DayKind, PlanFocus, PlanPreferences, TrainingWeekResponse} from '../../types/types';
 import React, {useState} from 'react';
-import {DAY_KINDS, MAX_DAY_HOURS, MIN_DAY_HOURS, dayHours, ftpChange, ftpFromTest, planPreferences, raceNote, savedDays, startingPoint, weeksToRace} from './weekFormat';
+import {DAY_KINDS, MAX_DAY_HOURS, MIN_DAY_HOURS, dayHours, ftpChange, ftpFallbackNote, ftpFromTest, ftpInUseNote, planPreferences, raceNote, savedDays, startingPoint, weeksToRace} from './weekFormat';
 
 const weekdays = (days: unknown) => Array.isArray(days) ? days.filter((d): d is number => Number.isInteger(d) && d >= 0 && d <= 6) : [];
 const DAYS = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
@@ -193,11 +193,11 @@ export default function PlanInputs({data, busy, onSubmit, onCancel}: {
 
    <label className="wk-field">Your FTP in watts (optional)
     <input type="number" inputMode="numeric" min={1} max={2000} step={1} value={ftp} onChange={e => { setFtp(e.target.value); setFtpBeforeTest(null); }}
-     placeholder={data.strava_ftp ? `Strava: ${data.strava_ftp} W` : data.profile_ftp ? `Profile: ${data.profile_ftp} W` : 'Not set'}
+     placeholder={data.profile_ftp ? `Profile: ${data.profile_ftp} W` : data.strava_ftp ? `Strava: ${data.strava_ftp} W` : 'Not set'}
      aria-invalid={ftpInvalid}/>
     {ftpInvalid
      ? <small role="alert" className="wk-warn">Enter whole watts from 1 to 2000, or leave it empty.</small>
-     : <small>Sets your power targets for planning, instead of Strava’s or your Profile FTP. Leave it empty to use those.</small>}
+     : <small>{ftpInUseNote(data.ftp_in_use)} Enter one here to plan with it instead; {ftpFallbackNote(data.profile_ftp, data.strava_ftp)}</small>}
    </label>
 
    <label className="wk-field">Did a 20-minute test? Average power in watts

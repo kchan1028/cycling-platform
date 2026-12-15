@@ -68,14 +68,15 @@ def activities_for(athlete, since, until):
 
 
 def profile_ftp(athlete):
-    """The profile FTP, when the plan falls back to it: no FTP from Strava
-    and the rider confirmed it. Else None."""
-    return athlete.ftp if not (athlete.training_zones or {}).get('ftp') and athlete.performance_data_confirmed else None
+    """The profile FTP once the rider has confirmed it, else None. It beats Strava's FTP:
+    the rider set it themselves."""
+    return athlete.ftp if athlete.performance_data_confirmed else None
 
 
 def rider_ftp(athlete):
-    """The FTP the rider gave that the plan uses: the one entered on This
-    Week, else the confirmed profile FTP when Strava has no FTP. Else None."""
+    """The FTP the rider gave that the plan uses: the one entered on This Week,
+    else the confirmed profile FTP. Else None. Changing the profile FTP clears the
+    This Week one, so whichever the rider set last wins."""
     return athlete.plan_ftp or profile_ftp(athlete)
 
 
@@ -101,11 +102,13 @@ def ftp_from_test(athlete, week):
 
 def zones_for(athlete):
     data = athlete.training_zones or {}
-    if athlete.plan_ftp or not data.get('ftp'):
+    if rider_ftp(athlete) or not data.get('ftp'):
         # The rider's own FTP; Strava still supplies any heart-rate zones.
-        return Zones(ftp=rider_ftp(athlete), hr_zones=data.get('hr_zones'), hr_zone_source=data.get('hr_zone_source', ''))
+        ftp = rider_ftp(athlete)
+        return Zones(ftp=ftp, ftp_source='this_week' if athlete.plan_ftp else 'profile' if ftp else '',
+                     hr_zones=data.get('hr_zones'), hr_zone_source=data.get('hr_zone_source', ''))
     since = data.get('ftp_unchanged_since')
-    return Zones(ftp=data.get('ftp'), ftp_is_estimated=data.get('ftp_is_estimated'),
+    return Zones(ftp=data.get('ftp'), ftp_is_estimated=data.get('ftp_is_estimated'), ftp_source='strava',
                  ftp_unchanged_since=date.fromisoformat(since) if since else None,
                  hr_zones=data.get('hr_zones'), hr_zone_source=data.get('hr_zone_source', ''))
 
@@ -487,6 +490,16 @@ def refresh_targets(athlete):
                                     sync=False, keep_title=True))
     transaction.on_commit(lambda: [garmin.sync_change(w) for w in rebuilt])
     return rebuilt
+
+
+def targets_behind_ftp(athlete):
+    """True when a week from this one on was planned with a different FTP, or the same watts from
+    someone else's FTP, than the one in use now: e.g. a week built before a confirmed Profile FTP
+    came ahead of Strava's. The source matters because each session names it."""
+    zones = zones_for(athlete)
+    weeks = athlete.training_weeks.filter(week_start__gte=week_start_for(athlete_today(athlete)))
+    return any(((week.analysis.get('targets') or {}).get('ftp'), (week.analysis.get('targets') or {}).get('ftp_source'))
+               != (zones.ftp, zones.ftp_source) for week in weeks.only('analysis'))
 
 
 def _camp_on(athlete, day):

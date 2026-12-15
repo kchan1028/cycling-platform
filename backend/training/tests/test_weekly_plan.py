@@ -166,7 +166,7 @@ class PlanGenerationTests(TestCase):
         self.assertEqual(plan.state.ftp_status, 'missing')
         self.assertEqual(plan.state.target_mode, 'hr')
         self.assertTrue(any('No FTP' in gap for gap in plan.state.data_gaps))
-        self.assertEqual(by_day(plan)[1].guidance['power'], 'No FTP in Strava')
+        self.assertEqual(by_day(plan)[1].guidance['power'], 'No FTP set: add it in Profile')
 
     def test_missing_heart_rate(self):
         no_hr = [ride(a.day, a.moving_seconds // 60, name=a.name, avg_watts=a.avg_watts, power_bests=a.power_bests)
