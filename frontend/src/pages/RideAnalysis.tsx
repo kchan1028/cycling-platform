@@ -136,13 +136,18 @@ function RideAnalysisPage({rideId, athleteId, back}: {rideId: string; athleteId?
  const kept = coachView ? null : ride?.saved_recording ?? null;
  // The FIT file the rider kept opens first (their own recording); otherwise Strava's streams.
  const opening: RecordingInput | null = kept ? 'saved' : fromStrava ? 'strava' : null;
+ // Opened once, when the ride first loads: keeping or removing a file later doesn't replace what the
+ // rider is looking at (removing the file in use is handled where it's removed).
+ const opened = useRef(false);
  useEffect(() => {
+  if (!ride || opened.current) return;
+  opened.current = true;
   if (opening) void loadTimeline(opening);
-  return () => {
-   timelineRequest.current?.abort();
-   timelineRequest.current = undefined;
-  };
- }, [opening, loadTimeline]);
+ }, [ride, opening, loadTimeline]);
+ useEffect(() => () => {
+  timelineRequest.current?.abort();
+  timelineRequest.current = undefined;
+ }, []);
 
  async function keepFile(chosen: File) {
   setKeepState({busy: true, msg: '', ok: true});
@@ -159,7 +164,10 @@ function RideAnalysisPage({rideId, athleteId, back}: {rideId: string; athleteId?
    await removeRideRecording(rideId);
    setRide(previous => previous && {...previous, saved_recording: null});
    // The analysis can't stay on a file that's gone; a Strava ride reopens from Strava.
-   setRecording(current => current?.input === 'saved' ? undefined : current);
+   if (recording?.input === 'saved') {
+    setRecording(undefined);
+    if (fromStrava) void loadTimeline('strava');
+   }
    setKeepState({busy: false, ok: true, msg: 'Saved FIT file removed.'});
   } catch (error) { setKeepState({busy: false, ok: false, msg: error.message}); }
  }
