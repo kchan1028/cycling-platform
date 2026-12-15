@@ -1,7 +1,7 @@
 """Recorded training load (rides and strength sessions), calendar projections and
 rider-specific power estimates."""
 from collections import defaultdict
-from datetime import datetime, time, timedelta, timezone as utc_timezone
+from datetime import date, datetime, time, timedelta, timezone as utc_timezone
 from math import exp, isfinite, sqrt
 from statistics import mean
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
@@ -89,6 +89,18 @@ def fit_power_model(rides, start, end):
         return {**result, 'status': 'poor_fit'}
 
     return {**result, 'status': 'estimated', 'cp_watts': round(cp, 1), 'w_prime_joules': round(w_prime)}
+
+
+def power_model(athlete, start, end):
+    """The rider's CP and W′ for the window from `start` to `end`: their accepted critical power test when it was
+    taken in that window (status 'tested'), else the fit from the window's best measured efforts."""
+    tested = athlete.tested_power_model
+    if tested:
+        taken = date.fromisoformat(tested['tested_on'])
+        if start.date() <= taken <= end.date():
+            return {'status': 'tested', 'cp_watts': tested['cp_watts'], 'w_prime_joules': tested['w_prime_joules'],
+                    'tested_on': tested['tested_on']}
+    return fit_power_model(measured_efforts(athlete, start, end), start, end)
 
 
 def measured_efforts(athlete, start, end, ride_type='all'):
@@ -239,8 +251,8 @@ def modeled_balance(ride, samples, pauses, bucket_seconds, count):
 
     end = ride.started_at
     start = end - FIT_PERIOD
-    estimate = fit_power_model(measured_efforts(ride.athlete, start, end), start, end)
-    if estimate['status'] != 'estimated':
+    estimate = power_model(ride.athlete, start, end)
+    if estimate['status'] not in ('estimated', 'tested'):
         return None, 'no_cp_fit'
     cp, capacity = estimate['cp_watts'], estimate['w_prime_joules']
     if not any(power > cp for _, _, power in spans):

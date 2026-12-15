@@ -141,3 +141,12 @@ Migration `0071_workout_interval_result` adds `training_workout.interval_result`
 - `started_at`: when the analysis began; a result never replaces one that began later.
 
 The ride page writes it whenever it builds the timeline from the ride's own recording, meaning its Strava streams or the exact file it was imported from. The write applies only while that ride is still the workout's completed ride. Compliance uses it only while `ride_id` matches the completed ride, so a rematch ignores an old result. The field is read-only through the API. It goes with the workout and is included in the account export with the workout row.
+
+## Critical power tests
+
+The CP test migration adds two nullable JSON fields to `training_athlete`:
+
+- `tested_power_model` holds the accepted test's `cp_watts`, `w_prime_joules`, `ride_id`, `workout_id` and `tested_on`;
+- `power_model_proposal` holds a test result waiting for the coach: the same fields, plus `id`, `sent_at` and the coaching `link_ids` it was sent through.
+
+A scheduled test is an ordinary calendar workout marked `plan = {"cp_test": 1}`. Its result is fitted again on each request from the matched ride's best 3-minute and 12-minute power, and never stored. The accepted test is used for W′ balance and race pacing when it was taken within the 90 days before the date in question. Otherwise the fit from that window's efforts is used. The fields go with the athlete. The profile API neither shows nor writes them.

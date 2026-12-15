@@ -377,14 +377,14 @@ def _race_plan(event, course=None):
     from django.utils import timezone as django_timezone
     from training.models import RaceCourse
     from training.services.race_pacing import pace_course
-    from training.services.season_analysis import FIT_PERIOD, fit_power_model, measured_efforts
+    from training.services.season_analysis import FIT_PERIOD, power_model
     rider = event.athlete
     course = course or RaceCourse.objects.defer('route').filter(event=event).first()
     if not course:
         return 'no_course', None
     now = django_timezone.now()
-    fit = fit_power_model(measured_efforts(rider, now - FIT_PERIOD, now), now - FIT_PERIOD, now)
-    if fit['status'] != 'estimated':
+    fit = power_model(rider, now - FIT_PERIOD, now)   # an accepted critical power test, else the 90-day fit
+    if fit['status'] not in ('estimated', 'tested'):
         return 'no_cp_fit', None
     race_day = django_timezone.make_aware(django_timezone.datetime.combine(event.event_date, django_timezone.datetime.min.time()))
     weight = rider.setting_lookup('weight_kg')(race_day)[0] if rider.performance_data_confirmed else None

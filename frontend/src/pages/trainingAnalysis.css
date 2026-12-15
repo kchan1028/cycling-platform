@@ -64,3 +64,9 @@
 }
 .training-analysis-provenance ul { margin: 6px 0 0; padding-inline-start: 20px; }
 .training-analysis-provenance p { margin: 6px 0 0; }
+
+.cp-test-list{list-style:none;padding:0;margin:8px 0;display:grid;gap:6px;font-size:14px}
+.cp-test-schedule{display:flex;gap:8px;align-items:end;flex-wrap:wrap;margin-top:8px}
+.cp-test-schedule label{display:flex;flex-direction:column;gap:4px;font-size:13px}
+.cp-test-proposal{border:1px solid #5a4220;border-radius:8px;padding:8px 12px;margin:8px 0}
+.cp-test-error{color:#ff9090}
