@@ -19,6 +19,7 @@ import {dateKey, parseDateKey, weekDays} from '../utils/calendarDates';
 import {apiFetch, API_BASE} from '../api';
 import {importSavedWorkouts, saveLibraryDraft, saveWorkoutToLibrary, type SavedWorkout, type WorkoutImportResult} from '../api/workouts';
 import {createTrainingPlan, deleteTrainingPlan, getMyTrainingPlans} from '../api/trainingPlans';
+import {getAvailability, type DateException} from '../api/availability';
 import {createEvent, deleteEvent, getEvents, joinEvent, leaveEvent, updateEvent, type NewEventInput} from '../api/events';
 import './workoutLibrary.css';
 
@@ -94,6 +95,8 @@ export default function CalendarPage({
  const [showCreatePlanModal, setShowCreatePlanModal] = useState(false);
  const [savingPlan, setSavingPlan] = useState(false);
  const [events, setEvents] = useState<CalendarEvent[]>([]);
+ // Dates the rider can't ride or has less time on (set in This Week), marked on their days.
+ const [availability, setAvailability] = useState<DateException[]>([]);
  const [showCalendarImport, setShowCalendarImport] = useState(false);
  const [showAddEventModal, setShowAddEventModal] = useState(false);
  const [viewEvent, setViewEvent] = useState<CalendarEvent | null>(null);
@@ -136,6 +139,8 @@ export default function CalendarPage({
   if (EVENTS_ENABLED) getEvents()
    .then(setEvents)
    .catch(() => setEvents([]));
+
+  getAvailability().then(a => setAvailability(a.exceptions)).catch(() => setAvailability([]));
  }, []);
 
  const handleToggleWorkoutStatus = async (workout) => {
@@ -500,7 +505,7 @@ export default function CalendarPage({
    <TrainingCalendar date={calendarDate} onDateChange={setCalendarDate} workouts={workouts} events={events}
     onAdd={date => {setNewWorkout(prev => ({...prev, scheduled_date: date})); setShowAddModal(true);}}
     onOpen={setExportModalWorkout} onToggle={handleToggleWorkoutStatus} onReschedule={handleRescheduleWorkout}
-    onOpenEvent={setViewEvent} rides={rides} onOpenRide={setViewRide} />
+    onOpenEvent={setViewEvent} rides={rides} onOpenRide={setViewRide} availability={availability}/>
 
    {viewRide && (
     <RideDetailModal ride={viewRide} workouts={workouts} onClose={() => setViewRide(null)}

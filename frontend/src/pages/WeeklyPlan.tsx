@@ -4,7 +4,7 @@ import {Link} from 'react-router-dom';
 import {ChevronLeft, ChevronRight, Download, RefreshCw} from 'lucide-react';
 import {applySuggestions, generateTrainingWeek, getTrainingWeek} from '../api/trainingWeek';
 import {downloadWorkoutsFitZip} from '../api/deviceExport';
-import {availabilityLabel} from '../api/availability';
+import {availabilityLabel} from '../utils/dateAvailability';
 import DateAvailability from '../components/week/DateAvailability';
 import FtpFromTest from '../components/week/FtpFromTest';
 import FtpSuggestion from '../components/week/FtpSuggestion';

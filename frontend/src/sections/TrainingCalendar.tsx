@@ -5,6 +5,8 @@ import {useLocation} from 'react-router-dom';
 import {X} from 'lucide-react';
 import {dateKey, calendarDays, navigateDate, parseDateKey} from '../utils/calendarDates';
 import {deviceBadges} from '../components/providers';
+import type {DateException} from '../api/availability';
+import {availabilityLabel, exceptionOn} from '../utils/dateAvailability';
 import {eventDayLabel, eventOnDay, PRIORITY_LABEL} from '../utils/eventDates';
 
 const EVENT_TYPE_ICON: Record<string, string> = {race: '🏁', run: '🏃', club: '🚴', other: '📌'};
@@ -30,7 +32,7 @@ export const rideSummary = (ride: Ride, distanceUnit?: DistanceUnit) => [
  ride.avg_power != null ? `${Math.round(ride.avg_power)} W` : '',
 ].filter(Boolean).join(' · ');
 
-export default function TrainingCalendar({date, onDateChange, workouts, events, rides, onOpenRide, onAdd, onOpen, onToggle, onDeleteDraft, onReschedule, onOpenEvent, readOnly}: {date: Date; onDateChange: (date: Date) => void; workouts: Workout[]; events?: CalendarEvent[]; rides?: Ride[]; onOpenRide?: (ride: Ride) => void; onAdd?: (date: string) => void; onOpen?: (workout: Workout) => void; onToggle?: (workout: Workout) => void; onDeleteDraft?: (workout: Workout) => void; onReschedule?: (workout: Workout, newDate: string) => void; onOpenEvent?: (event: CalendarEvent) => void; readOnly?: boolean}) {
+export default function TrainingCalendar({date, onDateChange, workouts, events, rides, onOpenRide, onAdd, onOpen, onToggle, onDeleteDraft, onReschedule, onOpenEvent, readOnly, availability = []}: {date: Date; onDateChange: (date: Date) => void; workouts: Workout[]; events?: CalendarEvent[]; rides?: Ride[]; onOpenRide?: (ride: Ride) => void; onAdd?: (date: string) => void; onOpen?: (workout: Workout) => void; onToggle?: (workout: Workout) => void; onDeleteDraft?: (workout: Workout) => void; onReschedule?: (workout: Workout, newDate: string) => void; onOpenEvent?: (event: CalendarEvent) => void; readOnly?: boolean; availability?: DateException[]}) {
  const distanceUnit = useDistanceUnit();
  const location = useLocation();
  const [view, setView] = useState<CalendarView>('week');
@@ -131,6 +133,7 @@ export default function TrainingCalendar({date, onDateChange, workouts, events, 
      const dailyEvents = (events || []).filter(evt => eventOnDay(evt, key));
      const dailyRides = (rides || []).filter(ride => rideDay(ride) === key).sort((a, b) => a.started_at.localeCompare(b.started_at));
      const today = key === dateKey(new Date());
+     const exception = exceptionOn(availability, key);
      return <section key={key} className={'calendar-cell' + (today ? ' calendar-today' : '') + (view === 'month' && day.getMonth() !== date.getMonth() ? ' calendar-outside' : '') + (dragOverKey === key ? ' calendar-drop-target' : '')} aria-label={format(day, {dateStyle: 'full'})}
       onDragOver={draggable ? e => { e.preventDefault(); e.dataTransfer.dropEffect = 'move'; setDragOverKey(key); } : undefined}
       onDragLeave={draggable ? e => { if (!e.currentTarget.contains(e.relatedTarget as Node)) setDragOverKey(current => current === key ? null : current); } : undefined}
@@ -145,6 +148,9 @@ export default function TrainingCalendar({date, onDateChange, workouts, events, 
       <button className="calendar-date" aria-label={'View ' + format(day, {dateStyle: 'full'})} aria-current={today ? 'date' : undefined} onClick={() => {onDateChange(day); setView('day');}}>
        {format(day, {weekday: 'short', month: 'short', day: 'numeric'})}{today && <small>Today</small>}
       </button>
+      {exception && (
+       <p className={'calendar-availability' + (exception.hours === null ? ' is-blocked' : '')}>{availabilityLabel(exception)}</p>
+      )}
       {dailyEvents.length > 0 && (
        <div className="calendar-events">
         {dailyEvents.map(evt => (

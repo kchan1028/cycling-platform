@@ -1,8 +1,6 @@
 import React, {useEffect, useState} from 'react';
-import {
- addDateException, availabilityLabel, conflictText, getAvailability, removeDateException,
- type Availability, type NewDateException,
-} from '../../api/availability';
+import {addDateException, getAvailability, removeDateException, type Availability, type NewDateException} from '../../api/availability';
+import {availabilityLabel, conflictText} from '../../utils/dateAvailability';
 import {formatMinutes, shortDate} from './weekFormat';
 
 const range = (start: string, end: string) => (start === end ? shortDate(start) : `${shortDate(start)} – ${shortDate(end)}`);

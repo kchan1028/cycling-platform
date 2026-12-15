@@ -3,7 +3,7 @@ import React, {useEffect, useState} from 'react';
 import {Link} from 'react-router-dom';
 import BikeComputerPanel from '../BikeComputerPanel';
 import WorkoutStepChart from '../workout/WorkoutStepChart';
-import {conflictText} from '../../api/availability';
+import {conflictText} from '../../utils/dateAvailability';
 import {adjustSession, applySessionSwap, getSessionSwaps, type SessionAction, type SessionSwap} from '../../api/trainingWeek';
 import {editOptions, formatMinutes, REPLACE_OPTIONS, sessionLine, shortDate} from './weekFormat';
 import SessionHistory from '../SessionHistory';
