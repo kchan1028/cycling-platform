@@ -1,3 +1,4 @@
+import BusyButton from './BusyButton';
 import React, {useState} from 'react';
 import {elapsedTime, parseElapsedTime} from '../utils/rideFormat';
 
@@ -28,7 +29,7 @@ export default function WorkoutAlignment({currentStart, elapsed, lapStarts, pend
     <input type="text" required value={value} placeholder="mm:ss" aria-describedby="workout-start-format"
      disabled={pending} onChange={event => setDraft(event.target.value)}/>
    </label>
-   <button type="submit" aria-busy={pending} disabled={!valid || start === currentStart || pending}>{pending ? 'Applying…' : 'Apply start'}</button>
+   <BusyButton type="submit" aria-busy={pending} disabled={!valid || start === currentStart || pending}>{pending ? 'Applying…' : 'Apply start'}</BusyButton>
    {currentStart > 0 && <button type="button" className="outline" disabled={pending} onClick={() => {
     setDraft(undefined);
     onApply(0);

@@ -1,3 +1,4 @@
+import BusyButton from './BusyButton';
 import React, {useEffect, useId, useState} from 'react';
 import {ApiRequestError} from '../api';
 import {getCheckIns, saveCheckIn, type CheckIn, type CheckInStatus} from '../api/checkIns';
@@ -148,7 +149,7 @@ export default function DailyCheckIn() {
       <input id={`${uid}-note`} type="text" maxLength={500} value={draft.note} onChange={set('note')}/>
      </label>
      <div className="check-in-actions">
-      <button type="submit" aria-busy={saving} disabled={saving}>{saving ? 'Saving…' : 'Save check-in'}</button>
+      <BusyButton type="submit" aria-busy={saving} disabled={saving}>{saving ? 'Saving…' : 'Save check-in'}</BusyButton>
       <span aria-live="polite">{message}</span>
      </div>
      {history.length > 0 && (

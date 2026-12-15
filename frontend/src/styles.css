@@ -295,6 +295,23 @@ button.calendar-ride:hover{background:#192a22}
 .shell > main{margin-block:0;min-width:0}
 .skip-link{position:absolute;left:-9999px;top:12px;z-index:100;background:#9cff78;color:#0c1017;padding:10px 14px;border-radius:8px;font-weight:700;text-decoration:none}.skip-link:focus{left:12px}main:focus{outline:none}.menu-toggle{display:none}@media(max-width:900px){.menu-toggle{display:inline-flex;align-items:center;gap:8px;position:fixed;top:12px;right:12px;z-index:70;background:#121823;color:#f5f7fb;border:1px solid #202634;border-radius:8px;padding:8px 12px;font:inherit;font-weight:600;cursor:pointer}main{padding-top:64px}}
 button:disabled[aria-busy="true"] {opacity: .6; cursor: wait !important}
+/* Only constrain the busy state, so idle buttons still respond to layout changes. */
+button[aria-busy="true"][data-size-locked] {
+ width: var(--idle-width) !important;
+ height: var(--idle-height) !important;
+ flex: none !important;
+ justify-content: center;
+ padding: 0 !important;
+ gap: .35em !important;
+ white-space: nowrap;
+}
+button[data-spinner-only] > .busy-label {
+ position: absolute;
+ width: 1px;
+ height: 1px;
+ overflow: hidden;
+ clip-path: inset(50%);
+}
 /* Replace the action icon while busy. Keep the button's text and accessible name. */
 button[aria-busy="true"] > svg {display: none}
 button[aria-busy="true"]::before {

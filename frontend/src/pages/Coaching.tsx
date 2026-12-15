@@ -1,3 +1,4 @@
+import BusyButton from '../components/BusyButton';
 import AsyncButton from '../components/AsyncButton';
 import type {Athlete, WorkoutTemplateGroup} from '../types/types';
 import React, {useEffect, useState} from 'react';
@@ -94,9 +95,9 @@ export default function Coaching() {
       required
       style={{flex:'1 1 220px', background:'#171e2c', border:'1px solid #252e3e', color:'#f5f7fb', padding:'10px 12px', borderRadius:'10px', outline:'none'}}
      />
-     <button type="submit" disabled={inviting} aria-busy={inviting} style={{background:'#9cff78', color:'#0c1017', border:'none', padding:'10px 18px', borderRadius:'10px', fontWeight:700, cursor:'pointer', display:'flex', alignItems:'center', gap:'6px'}}>
+     <BusyButton type="submit" disabled={inviting} aria-busy={inviting} style={{background:'#9cff78', color:'#0c1017', border:'none', padding:'10px 18px', borderRadius:'10px', fontWeight:700, cursor:'pointer', display:'flex', alignItems:'center', gap:'6px'}}>
       <UserPlus size={16}/> Send invitation
-     </button>
+     </BusyButton>
     </form>
    </section>
 

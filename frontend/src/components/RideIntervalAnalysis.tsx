@@ -1,3 +1,4 @@
+import BusyButton from './BusyButton';
 import React, {useState} from 'react';
 import {analyzeRide, type IntervalSensor, type IntervalTargetTime, type RecordedAverage, type RideInterval} from '../api/rideAnalysis';
 import {elapsedTime} from '../utils/rideFormat';
@@ -149,9 +150,9 @@ export default function RideIntervalAnalysis({rideId, workoutId, canAnalyzeStrav
     Intervals start at the beginning of the recording, and pauses can shift later intervals.
    </p>
    {canAnalyzeStrava && (
-    <button type="button" aria-busy={pending === 'strava'} disabled={pending !== null} onClick={() => void analyze('strava')} style={{marginBottom:'10px'}}>
+    <BusyButton type="button" aria-busy={pending === 'strava'} disabled={pending !== null} onClick={() => void analyze('strava')} style={{marginBottom:'10px'}}>
      {pending === 'strava' ? 'Loading Strava samples…' : 'Analyze from Strava'}
-    </button>
+    </BusyButton>
    )}
    <details className="ride-detail-disclosure ride-analysis-fit" open={!canAnalyzeStrava}>
     <summary tabIndex={0}>Analyze a FIT recording</summary>
@@ -167,7 +168,7 @@ export default function RideIntervalAnalysis({rideId, workoutId, canAnalyzeStrav
        setIntervals([]);
        setError('');
       }}/>
-     <div><button type="submit" aria-busy={pending === 'fit'} disabled={!file || pending !== null}>{pending === 'fit' ? 'Analyzing…' : 'Analyze FIT file'}</button></div>
+     <div><BusyButton type="submit" aria-busy={pending === 'fit'} disabled={!file || pending !== null}>{pending === 'fit' ? 'Analyzing…' : 'Analyze FIT file'}</BusyButton></div>
     </form>
    </details>
    {error && <p role="alert" style={{color:'#ff9090'}}>{error}</p>}

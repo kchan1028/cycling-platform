@@ -1,3 +1,4 @@
+import BusyButton from '../BusyButton';
 import type {DayKind, PlanFocus, PlanPreferences, TrainingWeekResponse} from '../../types/types';
 import React, {useState} from 'react';
 import {DAY_KINDS, MAX_DAY_HOURS, MIN_DAY_HOURS, dayHours, ftpChange, ftpFromTest, planPreferences, raceNote, savedDays, startingPoint, weeksToRace} from './weekFormat';
@@ -219,7 +220,7 @@ export default function PlanInputs({data, busy, onSubmit, onCancel}: {
    </fieldset>
 
    <div className="wk-toolbar">
-    <button type="submit" aria-busy={busy} disabled={busy || longBlocked || ftpInvalid || startMissing || dayHoursInvalid}>{busy ? 'Building…' : data.week ? 'Rebuild week' : 'Generate week'}</button>
+    <BusyButton type="submit" aria-busy={busy} disabled={busy || longBlocked || ftpInvalid || startMissing || dayHoursInvalid}>{busy ? 'Building…' : data.week ? 'Rebuild week' : 'Generate week'}</BusyButton>
     <button type="button" className="outline" onClick={onCancel} disabled={busy}>Cancel</button>
    </div>
   </form>

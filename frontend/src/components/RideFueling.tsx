@@ -1,3 +1,4 @@
+import BusyButton from './BusyButton';
 import React, {useState} from 'react';
 import {saveRideCarbs} from '../api/rideAnalysis';
 import type {RideFueling as Fueling} from '../types/types';
@@ -92,7 +93,7 @@ export default function RideFueling({rideId, fueling, coachView}: {
      </label>
      {!valid && <p id="ride-fueling-error" className="ride-fueling-error">Enter whole grams from 0 to 2000.</p>}
      <div className="session-feel-actions">
-      <button type="submit" aria-busy={saving} disabled={!changed || !valid}>{saving ? 'Saving…' : 'Save'}</button>
+      <BusyButton type="submit" aria-busy={saving} disabled={!changed || !valid}>{saving ? 'Saving…' : 'Save'}</BusyButton>
       {saved.carbs_g !== null && <button type="button" className="session-feel-clear"
        onClick={() => setDraft('')}>Clear entry</button>}
       <p aria-live="polite">{status}</p>

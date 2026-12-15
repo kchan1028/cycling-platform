@@ -1,3 +1,4 @@
+import BusyButton from './BusyButton';
 import React, {useId, useState} from 'react';
 import {getAthleteProfile, saveAthleteProfile, type AthleteProfile} from '../api/coach';
 
@@ -79,7 +80,7 @@ export default function AthleteProfilePanel({athleteId, athleteName, initial, on
      <dd style={{margin:0, whiteSpace:'pre-wrap', overflowWrap:'anywhere'}}>{newer[field.key] || '—'}</dd></div>)}
    </dl>}
    <div style={{display:'flex', gap:'8px', flexWrap:'wrap'}}>
-    <button type="submit" aria-busy={saving} disabled={saving}>{saving ? 'Saving…' : 'Save profile'}</button>
+    <BusyButton type="submit" aria-busy={saving} disabled={saving}>{saving ? 'Saving…' : 'Save profile'}</BusyButton>
     <button type="button" className="outline" disabled={saving} onClick={() => { setEditing(false); setError(''); setNewer(null); setConflicts([]); }}>Cancel</button>
    </div>
   </form>}

@@ -1,3 +1,4 @@
+import BusyButton from './BusyButton';
 import {useState, type ButtonHTMLAttributes} from 'react';
 
 type Props = Omit<ButtonHTMLAttributes<HTMLButtonElement>, 'onClick' | 'type'> & {
@@ -18,5 +19,5 @@ export default function AsyncButton({onClick, disabled, ...props}: Props) {
   }
  }
 
- return <button {...props} type="button" onClick={run} disabled={disabled || busy} aria-busy={busy}/>;
+ return <BusyButton {...props} type="button" onClick={run} disabled={disabled || busy} aria-busy={busy}/>;
 }
