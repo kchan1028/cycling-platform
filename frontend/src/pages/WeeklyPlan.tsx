@@ -132,7 +132,7 @@ function Suggestions({start, suggestions, onChange}: {start: string; suggestions
     ))}
    </ul>
    <BusyButton type="button" onClick={apply} aria-busy={busy} disabled={busy || !chosen.length} style={{marginTop:'12px'}}>
-    {busy ? 'Applying…' : `Apply ${chosen.length === suggestions.length ? 'all' : 'selected'}`}
+    {`Apply ${chosen.length === suggestions.length ? 'all' : 'selected'}`}
    </BusyButton>
    {message && <p role="status">{message}</p>}
   </section>

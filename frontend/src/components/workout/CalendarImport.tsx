@@ -42,7 +42,7 @@ export default function CalendarImport({onImported}: {onImported: (firstDate: st
     <input id="calendar-import-file" type="file" accept=".csv" aria-describedby="calendar-import-help"
      required disabled={busy} onChange={event => setFile(event.target.files?.[0] ?? null)}/>
     <div><BusyButton type="submit" className="outline" aria-busy={busy} disabled={busy || !file}>
-     {busy ? 'Importing…' : 'Import workouts'}
+     Import workouts
     </BusyButton></div>
    </form>
    {error && <p role="alert">{error}</p>}

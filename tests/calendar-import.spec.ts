@@ -223,7 +223,7 @@ test('imports a calendar CSV onto its dates and lists the rows it skipped @smoke
  await input.setInputFiles({name: 'plan.csv', mimeType: 'text/csv', buffer: Buffer.from(CSV)});
  await expect(submit).toBeEnabled();
  await submit.click();
- await expect(panel.getByRole('button', {name: 'Importing…'})).toBeDisabled();
+ await expect(panel.getByRole('button', {name: 'Import workouts', exact: true})).toBeDisabled();
  await expect(input).toBeDisabled();
  await expect(panel.getByRole('alert')).toHaveCount(0);
  release();

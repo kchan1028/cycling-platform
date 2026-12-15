@@ -305,12 +305,13 @@ button[aria-busy="true"][data-size-locked] {
  gap: .35em !important;
  white-space: nowrap;
 }
-button[data-spinner-only] > .busy-label {
- position: absolute;
- width: 1px;
- height: 1px;
- overflow: hidden;
- clip-path: inset(50%);
+button[aria-busy="true"][data-compact-spinner] {
+ gap: 2px !important;
+ white-space: normal;
+}
+button[aria-busy="true"][data-compact-spinner]::before {
+ width: 10px;
+ height: 10px;
 }
 /* Replace the action icon while busy. Keep the button's text and accessible name. */
 button[aria-busy="true"] > svg {display: none}

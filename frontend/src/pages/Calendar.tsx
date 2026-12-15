@@ -745,10 +745,10 @@ export default function CalendarPage({
          Cancel
         </button>
         <BusyButton type="submit" aria-busy={savingDraft === 'calendar'} disabled={savingDraft !== null} style={{background:'#9cff78', color:'#0c1017', border:'none', padding:'10px 20px', borderRadius:'10px', fontWeight:700, cursor:'pointer'}}>
-         {savingDraft === 'calendar' ? 'Scheduling…' : 'Save Structured Workout'}
+         Save Structured Workout
         </BusyButton>
         <BusyButton type="submit" value="library" formNoValidate className="outline" aria-busy={savingDraft === 'library'} disabled={savingDraft !== null}>
-         {savingDraft === 'library' ? 'Saving…' : 'Save to library'}
+         Save to library
         </BusyButton>
        </div>
       </form>
@@ -901,7 +901,7 @@ export default function CalendarPage({
       <div style={{marginBottom:'16px'}}>
        <BusyButton type="button" className="outline" aria-busy={savingToLibraryId === exportModalWorkout.id} disabled={savingToLibraryId !== null || !!editingStructure}
         onClick={() => handleSaveToLibrary(exportModalWorkout)}>
-        <BookOpen size={16}/> {savingToLibraryId === exportModalWorkout.id ? 'Saving…' : 'Save to library'}
+        <BookOpen size={16}/> Save to library
        </BusyButton>
        {libraryFeedback?.id === exportModalWorkout.id && <p role={libraryFeedback.error ? 'alert' : 'status'}
         style={{color: libraryFeedback.error ? '#ff9090' : '#9cff78'}}>{libraryFeedback.message}</p>}

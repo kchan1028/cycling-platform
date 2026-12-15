@@ -36,9 +36,10 @@ Use `components/AsyncButton.tsx` for actions that return a promise. It disables
 only the button that started the action until the promise settles. Guard form
 submissions in the submit handler too, since Enter can submit a form.
 For buttons that manage their own loading state, use `components/BusyButton.tsx`
-with a boolean `aria-busy`. It keeps the button the same size while the spinner
-runs. If the label won’t fit, screen readers can still read it.
-See `tests/async-action-lock.spec.ts` and `tests/inline-button-spinner.spec.ts`.
+with a boolean `aria-busy`. Keep the action label unchanged during the request.
+The spinner shrinks on narrow buttons so the label stays visible and the button
+keeps its size. See `tests/async-action-lock.spec.ts`,
+`tests/inline-button-spinner.spec.ts` and `tests/busy-button-size.spec.ts`.
 
 `api/requestActivity.ts:trackRequest` drives `components/RequestIndicator.tsx`
 after 400 ms. Background requests such as message polling and read receipts

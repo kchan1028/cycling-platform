@@ -193,7 +193,7 @@ export default function Profile({onSaved, onActivities}: {onSaved: (athlete: Ath
       {profile.role === 'coach' && <label className="profile-confirm"><input name="coach_daily_email" type="checkbox" defaultChecked={profile.coach_daily_email !== false} onChange={() => setEmailTouched(true)} />Email me in the morning when an athlete needs attention (only on days with something to act on).</label>}
       <label className="profile-confirm"><input name="performance_data_confirmed" type="checkbox" defaultChecked={profile.performance_data_confirmed} />I confirm my FTP and weight reflect my current performance.</label>
      </fieldset>
-     <div className="profile-actions"><BusyButton type="submit" aria-busy={busy} disabled={busy}>{busy ? 'Saving…' : 'Save changes'}</BusyButton><span role="status">{message}</span></div>
+     <div className="profile-actions"><BusyButton type="submit" aria-busy={busy} disabled={busy}>Save changes</BusyButton><span role="status">{message}</span></div>
     </form>
     <div className="profile-summary">
      <EstimatedCategory profile={profile} />

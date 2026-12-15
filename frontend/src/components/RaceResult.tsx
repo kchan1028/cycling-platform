@@ -72,7 +72,7 @@ export default function RaceResult({eventId}: {eventId: number}) {
        style={{...input, width:'100%', boxSizing:'border-box'}}/>
      </label>
      <BusyButton type="submit" aria-busy={saving} disabled={saving} style={{background:'#9cff78', color:'#0c1017', border:'none', borderRadius:'8px', padding:'7px 14px', fontWeight:700, cursor:'pointer'}}>
-      {saving ? 'Saving…' : 'Save result'}
+      Save result
      </BusyButton>
      </fieldset>
     </form>

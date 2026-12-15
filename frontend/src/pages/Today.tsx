@@ -186,7 +186,7 @@ export default function Today({
           onClick={() => handleToggleJoin(event, !event.joined)}
           aria-busy={joiningEventId === event.id} disabled={joiningEventId === event.id}
           style={{background: event.joined ? 'transparent' : '#9cff78', color: event.joined ? '#828d9d' : '#0c1017', border: event.joined ? '1px solid #252e3e' : 'none', padding:'8px 16px', borderRadius:'10px', fontWeight:700, fontSize:'13px', cursor:'pointer', whiteSpace:'nowrap'}}>
-          {joiningEventId === event.id ? 'Please wait…' : event.joined ? '✓ Joined' : 'Join'}
+          {event.joined ? '✓ Joined' : 'Join'}
          </BusyButton>
         </div>
        ))}
@@ -244,7 +244,7 @@ export default function Today({
         onClick={handleConfirmAddWorkout}
         aria-busy={startingWorkout} disabled={startingWorkout}
         style={{background:'#9cff78', color:'#0c1017', border:'none', padding:'10px 20px', borderRadius:'10px', fontWeight:700, cursor:'pointer', display:'flex', alignItems:'center', gap:'6px'}}>
-        {startingWorkout ? 'Adding…' : 'Add to Calendar'} <ChevronRight size={16}/>
+        Add to Calendar <ChevronRight size={16}/>
        </BusyButton>
       </div>
      </div>
@@ -262,7 +262,7 @@ export default function Today({
       {strava.connected ? (
        <>
         <button className="outline" onClick={onSyncStrava} disabled={strava.syncing} style={{cursor:'pointer', display:'flex', alignItems:'center', gap:'6px'}}>
-         <RefreshCw size={17} className={strava.syncing ? 'spin' : ''}/> {strava.syncing ? 'Syncing…' : 'Sync Strava Activities'}
+         <RefreshCw size={17} className={strava.syncing ? 'spin' : ''}/> Sync Strava Activities
         </button>
         <button onClick={onDisconnectStrava} disabled={strava.syncing} style={{background:'transparent', color:'#ff6b6b', border:'1px solid #3b2228', padding:'8px 14px', borderRadius:'10px', fontSize:'13px', cursor:'pointer'}}>Disconnect</button>
        </>
@@ -272,7 +272,7 @@ export default function Today({
        </AsyncButton>
       )}
       <BusyButton className="outline" onClick={() => fitInput.current?.click()} aria-busy={fitUpload.busy} disabled={fitUpload.busy}>
-       <Upload size={17}/> {fitUpload.busy ? 'Importing…' : 'Upload FIT file'}
+       <Upload size={17}/> Upload FIT file
       </BusyButton>
       <input ref={fitInput} type="file" accept=".fit,.FIT" hidden onChange={handleFitFile} aria-label="Ride FIT file"/>
      </div>

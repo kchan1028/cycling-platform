@@ -138,7 +138,7 @@ export default function BikeComputerPanel({workoutId, onEdit}: {workoutId: numbe
     <div key={platform.key} style={{marginTop:'12px'}}>
      {platform.kind === 'sync' ? syncButton(platform) : (
       <BusyButton disabled={!platform.ready || !!busy} aria-busy={busy === platform.key} onClick={() => download(platform.key, platform.label)} style={buttonStyle(platform.ready)}>
-       <Download size={16}/> {busy === platform.key ? 'Generating…' : platform.label}
+       <Download size={16}/> {platform.label}
       </BusyButton>
      )}
      {info.status === 'ready' && <Issues issues={platform.issues} severity="blocking"/>}
@@ -153,7 +153,7 @@ export default function BikeComputerPanel({workoutId, onEdit}: {workoutId: numbe
      <div style={{display:'flex', gap:'8px', marginTop:'8px', flexWrap:'wrap'}}>
       {info.trainer_files.map(file => (
        <BusyButton key={file.key} disabled={!file.ready || !!busy} aria-busy={busy === file.key} onClick={() => download(file.key, file.label)} style={buttonStyle(file.ready)}>
-        <Download size={16}/> {busy === file.key ? 'Generating…' : file.label}
+        <Download size={16}/> {file.label}
        </BusyButton>
       ))}
      </div>

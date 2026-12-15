@@ -160,7 +160,7 @@ function Conversation({destination, title, canPost, announcement, onOpened}: {
   {!items && !loadError && <p role="status">Loading messages…</p>}
   {items && <div className="message-scroll" ref={scrollbox}>
    {before && <BusyButton type="button" className="outline" aria-busy={olderPending} disabled={olderPending} onClick={() => void loadOlder()}>
-    {olderPending ? 'Loading older messages…' : 'Load older messages'}
+    Load older messages
    </BusyButton>}
    {!items.length && <p>{announcement ? 'No team announcements yet.' : 'No messages yet.'}</p>}
    <ol className="message-list" aria-label={announcement ? 'Team announcements' : 'Messages'}>
@@ -181,7 +181,7 @@ function Conversation({destination, title, canPost, announcement, onOpened}: {
    <div className="message-actions">
     {confirm && <button type="button" className="outline" disabled={busy} onClick={() => setConfirm(false)}>Edit announcement</button>}
     <BusyButton type="submit" aria-busy={busy} disabled={!body.trim() || busy}>
-     {busy ? 'Sending…' : confirm ? 'Send to team' : announcement ? 'Review announcement' : 'Send message'}
+     {confirm ? 'Send to team' : announcement ? 'Review announcement' : 'Send message'}
     </BusyButton>
    </div>
   </form>}

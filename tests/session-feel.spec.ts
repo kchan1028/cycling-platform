@@ -281,7 +281,7 @@ test('a save locks the scale until it finishes, and a failure keeps the draft', 
   const card = page.getByRole('region', {name: 'How did it feel?'});
   await card.getByRole('radio', {name: '9, very hard'}).check();
   await card.getByRole('button', {name: 'Save'}).click();
-  await expect(card.getByRole('button', {name: 'Saving…'})).toBeDisabled();
+  await expect(card.getByRole('button', {name: 'Save', exact: true})).toBeDisabled();
   await expect(card.getByRole('radio', {name: '10, maximal'})).toBeDisabled();
   await expect.poll(() => release !== undefined).toBe(true);
   release?.();

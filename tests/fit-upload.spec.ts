@@ -192,8 +192,8 @@ test('an uploaded .FIT ride is posted once, shown on Today, and can be chosen ag
  await expect(page.getByRole('heading', {name: /Synced Activities/})).toHaveCount(0);
 
  await chooseFit(page);
- await expect(page.getByRole('button', {name: 'Importing…'})).toBeDisabled();
- await expect(page.getByRole('button', {name: 'Upload FIT file'})).toHaveCount(0);
+ await expect(page.getByRole('button', {name: 'Upload FIT file'})).toBeDisabled();
+ await expect(page.getByRole('button', {name: 'Importing…'})).toHaveCount(0);
  await expect(trainingConnections(page).getByRole('status')).toHaveText('Importing morning-loop.fit…');
  await expect(input).toHaveValue('');
  release();
@@ -332,7 +332,7 @@ test('a later file replaces a probable match, and import anyway forces only that
  expect(api.activityFetches()).toBe(1);
 
  await chooseFit(page, eveningFile);
- await expect(page.getByRole('button', {name: 'Importing…'})).toBeDisabled();
+ await expect(page.getByRole('button', {name: 'Upload FIT file'})).toBeDisabled();
  await expect(trainingConnections(page).getByRole('status')).toHaveText('Importing evening-loop.fit…');
  await expect(page.getByRole('button', {name: IMPORT_ANYWAY})).toHaveCount(0);
  await expect.poll(() => api.uploads.length).toBe(2);

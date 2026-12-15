@@ -175,7 +175,7 @@ export default function TrainingPlanBuilder({onSave, saving, namePlaceholder = '
      type="submit"
      aria-busy={saving} disabled={saving}
      style={{background:'#9cff78', color:'#0c1017', border:'none', padding:'10px 20px', borderRadius:'10px', fontWeight:700, cursor:'pointer'}}>
-     {saving ? 'Saving…' : submitLabel}
+     {submitLabel}
     </BusyButton>
    </div>
   </form>

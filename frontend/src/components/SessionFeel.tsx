@@ -87,7 +87,7 @@ export default function SessionFeel({rideId, rpe, comment, coachView, onSaved}: 
       <span className="session-feel-count" aria-hidden="true">{draftComment.length}/500</span>
      </label>
      <div className="session-feel-actions">
-      <BusyButton type="submit" aria-busy={saving} disabled={!changed}>{saving ? 'Saving…' : 'Save'}</BusyButton>
+      <BusyButton type="submit" aria-busy={saving} disabled={!changed}>Save</BusyButton>
       <p aria-live="polite">{status}</p>
      </div>
     </fieldset>

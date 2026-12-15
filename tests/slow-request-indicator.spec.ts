@@ -255,7 +255,7 @@ test('downloading a FIT file shows Loading… without blocking the builder, then
  await expect.poll(() => posts).toBe(1);
  await page.clock.fastForward(399);
  await expect(loadingChip(page)).toHaveCount(0);
- await expect(page.getByRole('button', {name: 'Generating…'})).toBeDisabled();
+ await expect(page.getByRole('button', {name: 'Download FIT workout', exact: true})).toBeDisabled();
  await page.clock.fastForward(1);
  await expect(loadingChip(page)).toBeVisible();
 

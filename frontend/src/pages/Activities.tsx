@@ -123,7 +123,7 @@ export default function Activities({activities, workouts, onRideMatch, onActivit
      {strava.connected ? (
       <>
        <button className="outline" onClick={onSyncStrava} disabled={strava.syncing} style={{cursor:'pointer', display:'flex', alignItems:'center', gap:'6px'}}>
-        <RefreshCw size={17} className={strava.syncing ? 'spin' : ''}/> {strava.syncing && !stravaHistory.running ? 'Syncing…' : 'Sync Strava'}
+        <RefreshCw size={17} className={strava.syncing ? 'spin' : ''}/> Sync Strava
        </button>
        {stravaHistory.running ? (
         <button type="button" className="outline" onClick={stravaHistory.pause}>Pause history import</button>
