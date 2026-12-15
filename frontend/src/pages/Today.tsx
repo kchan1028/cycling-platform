@@ -50,14 +50,17 @@ export default function Today({
  const [joiningEventId, setJoiningEventId] = useState<number | null>(null);
  const fitInput = useRef<HTMLInputElement>(null);
  const [fitUpload, setFitUpload] = useState<{busy: boolean; msg: string; ok: boolean; duplicateOf?: File}>({busy: false, msg: '', ok: true});
+ // Keep the original file privately with the ride, so its timeline reopens without uploading it again.
+ const [keepFit, setKeepFit] = useState(false);
 
  const importFit = async (file: File, force = false) => {
   setFitUpload({busy: true, msg: `Importing ${file.name}…`, ok: true});
   try {
-   const result = await uploadFitActivity(file, force);
+   const result = await uploadFitActivity(file, force, keepFit);
+   const keptNote = result.keep_error ? ` The file wasn’t kept: ${result.keep_error}` : result.saved_recording ? ' The original file is saved with it.' : '';
    const day = new Date(result.activity.started_at).toLocaleDateString(undefined, {weekday: 'short', day: 'numeric', month: 'short'});
    if (result.status === 'imported') {
-    setFitUpload({busy: false, ok: true, msg: `Imported "${result.activity.name}" (${day}). It's on your calendar and in Activities.`});
+    setFitUpload({busy: false, ok: true, msg: `Imported "${result.activity.name}" (${day}). It's on your calendar and in Activities.${keptNote}`});
     loadDashboard();
    } else if (result.reason === 'probable') {
     // Only a guess: the rider can import it anyway if it's a different ride.
@@ -65,7 +68,7 @@ export default function Today({
      msg: `This looks like "${result.activity.name}" (${day}), which is already in your activities, so nothing was added.`});
    } else {
     setFitUpload({busy: false, ok: true,
-     msg: `You've already imported this file ("${result.activity.name}", ${day}), so nothing was added.`});
+     msg: `You've already imported this file ("${result.activity.name}", ${day}), so nothing was added.${keptNote}`});
    }
   } catch (err) {
    setFitUpload({busy: false, ok: false, msg: err.message});
@@ -271,6 +274,10 @@ export default function Today({
       </button>
       <input ref={fitInput} type="file" accept=".fit,.FIT" hidden onChange={handleFitFile} aria-label="Ride FIT file"/>
      </div>
+     <label style={{display:'flex', gap:'8px', alignItems:'center', fontSize:'13px', color:'#a2adbd', marginTop:'8px'}}>
+      <input type="checkbox" checked={keepFit} disabled={fitUpload.busy} onChange={event => setKeepFit(event.target.checked)}/>
+      Keep the original file privately with the ride (reopen its timeline later; download or remove it from the ride page)
+     </label>
      {fitUpload.msg && <p role={fitUpload.ok ? 'status' : 'alert'} style={{color: fitUpload.ok ? '#9cff78' : '#ff9090', fontSize:'13px', margin:'8px 0 0'}}>{fitUpload.msg}</p>}
      {fitUpload.duplicateOf && !fitUpload.busy && (
       <button className="outline" onClick={() => importFit(fitUpload.duplicateOf!, true)} style={{marginTop:'8px'}}>

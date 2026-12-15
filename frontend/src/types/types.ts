@@ -174,6 +174,8 @@ export interface RepeatSessions {
 export interface Ride extends RepeatRide {
  source: string;
  duplicate_of?: number | null;   // the record this ride counts as, when the rider confirmed a duplicate
+ // The original FIT file the rider kept with the ride (their own ride page only), or null.
+ saved_recording?: {filename: string; sha256: string; size_bytes: number; created_at: string} | null;
  import_context?: {
   device_name?: string;
   manufacturer?: string;
