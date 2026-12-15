@@ -7,6 +7,7 @@ import AssignPlanControl from '../components/AssignPlanControl';
 import AthleteProfilePanel from '../components/AthleteProfilePanel';
 import CoachRideFeedback from '../components/CoachRideFeedback';
 import SeasonPlan from '../components/week/SeasonPlan';
+import CalendarFeedPanel from '../components/CalendarFeedPanel';
 import {AvailabilityList} from '../components/week/DateAvailability';
 import {getCoachedAvailability, type Availability} from '../api/availability';
 import TrainingBlockReview from '../components/week/TrainingBlockReview';
@@ -177,6 +178,7 @@ function AthleteCalendar({athleteId, viewerAthleteId}: {athleteId?: string; view
      <AvailabilityList availability={availability}/>
     </section>
    )}
+   {athlete?.id === Number(athleteId) && <CalendarFeedPanel key={`feed-${athlete.id}`} athleteId={athlete.id}/>}
    {athlete?.id === Number(athleteId) && <SeasonPlan key={`season-${athlete.id}`} athleteId={athlete.id}/>}
    {athlete?.id === Number(athleteId) && <TrainingBlockReview key={`block-review-${athlete.id}`} athleteId={athlete.id}/>}
    {athlete?.id === Number(athleteId) && (

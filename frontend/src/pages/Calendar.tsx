@@ -3,6 +3,7 @@ import type {CalendarEvent, CanonicalStructure, Ride, Workout, WorkoutTemplate, 
 import React, {useEffect, useState} from 'react';
 import {BookOpen, CalendarPlus, Download, Plus, Sliders, Trash2, XCircle} from 'lucide-react';
 import TrainingCalendar from '../sections/TrainingCalendar';
+import CalendarFeedPanel from '../components/CalendarFeedPanel';
 import CalendarImport from '../components/workout/CalendarImport';
 import TrainingPlanBuilder from '../components/TrainingPlanBuilder';
 import EventForm from '../components/EventForm';
@@ -505,6 +506,7 @@ export default function CalendarPage({
     loadDashboard();
    }}/>}
 
+   <CalendarFeedPanel/>
    <TrainingCalendar date={calendarDate} onDateChange={setCalendarDate} workouts={workouts} events={events}
     onAdd={date => {setNewWorkout(prev => ({...prev, scheduled_date: date})); setShowAddModal(true);}}
     onOpen={setExportModalWorkout} onToggle={handleToggleWorkoutStatus} onReschedule={handleRescheduleWorkout}
@@ -741,10 +743,10 @@ export default function CalendarPage({
         <button type="button" onClick={closeWorkoutBuilder} disabled={savingDraft !== null} style={{background:'transparent', border:'1px solid #252e3e', color:'#828d9d', padding:'10px 16px', borderRadius:'10px', cursor:'pointer'}}>
          Cancel
         </button>
-        <button type="submit" disabled={savingDraft !== null} style={{background:'#9cff78', color:'#0c1017', border:'none', padding:'10px 20px', borderRadius:'10px', fontWeight:700, cursor:'pointer'}}>
+        <button type="submit" aria-busy={savingDraft === 'calendar'} disabled={savingDraft !== null} style={{background:'#9cff78', color:'#0c1017', border:'none', padding:'10px 20px', borderRadius:'10px', fontWeight:700, cursor:'pointer'}}>
          {savingDraft === 'calendar' ? 'Scheduling…' : 'Save Structured Workout'}
         </button>
-        <button type="submit" value="library" formNoValidate className="outline" disabled={savingDraft !== null}>
+        <button type="submit" value="library" formNoValidate className="outline" aria-busy={savingDraft === 'library'} disabled={savingDraft !== null}>
          {savingDraft === 'library' ? 'Saving…' : 'Save to library'}
         </button>
        </div>
@@ -896,7 +898,7 @@ export default function CalendarPage({
       ))}
 
       <div style={{marginBottom:'16px'}}>
-       <button type="button" className="outline" disabled={savingToLibraryId !== null || !!editingStructure}
+       <button type="button" className="outline" aria-busy={savingToLibraryId === exportModalWorkout.id} disabled={savingToLibraryId !== null || !!editingStructure}
         onClick={() => handleSaveToLibrary(exportModalWorkout)}>
         <BookOpen size={16}/> {savingToLibraryId === exportModalWorkout.id ? 'Saving…' : 'Save to library'}
        </button>

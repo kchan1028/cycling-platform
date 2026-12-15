@@ -18,8 +18,8 @@ from training.services.ftp_suggestion import ftp_suggestion
 from training.services.season_analysis import rider_zone, week_load
 from training.models import Athlete, Workout
 from training.services.coaching.persist import (
-    AdjustError, adjust, athlete_state, ftp_from_test, generate, manual_workouts, profile_ftp, session_json, week_payload,
-    week_preferences, week_start_for,
+    AdjustError, adjust, athlete_state, ftp_from_test, generate, manual_workouts, profile_ftp, refresh_targets, session_json,
+    week_payload, week_preferences, week_start_for,
 )
 
 
@@ -212,7 +212,8 @@ def season_plan_view(request):
 
 @api_view(['POST'])
 def set_plan_ftp(request):
-    """Saves the rider's This Week FTP (as from an FTP test) without rebuilding the week."""
+    """Saves the rider's This Week FTP (as from an FTP test). The week isn't regenerated, but its
+    sessions still to ride get targets from the new FTP."""
     athlete = current_athlete(request)
     start = _start(request.data.get('start'))
     if not start:
@@ -230,6 +231,7 @@ def set_plan_ftp(request):
         else:
             athlete.plan_ftp = ftp
             athlete.save(update_fields=['plan_ftp'])
+            refresh_targets(athlete)
         return _response(athlete, start)
 
 
@@ -303,6 +305,7 @@ def accept_ftp_suggestion(request):
         else:
             athlete.plan_ftp = suggestion['watts']
             athlete.save(update_fields=['plan_ftp'])
+            refresh_targets(athlete)
         return _response(athlete, start)
 
 

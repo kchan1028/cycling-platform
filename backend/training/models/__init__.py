@@ -191,6 +191,21 @@ class PersonalAccessToken(models.Model):
     expires_at = models.DateTimeField()
 
 
+class CalendarFeed(models.Model):
+    """A private calendar subscription to one athlete's planned workouts, for the athlete or one of their coaches.
+    Only a keyed digest of the link's token is kept, so the link is shown once, when it's made or replaced."""
+    viewer = models.ForeignKey(Athlete, on_delete=models.CASCADE, related_name='calendar_feeds')
+    athlete = models.ForeignKey(Athlete, on_delete=models.CASCADE, related_name='calendar_subscribers')
+    # A coach's feed belongs to the coaching relationship it was made under: ending the coaching deletes the link,
+    # and the feed with it, so coaching again later needs a new feed link.
+    link = models.ForeignKey('CoachAthlete', on_delete=models.CASCADE, null=True, blank=True, related_name='calendar_feeds')
+    digest = models.CharField(max_length=64, unique=True, editable=False)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        constraints = [models.UniqueConstraint(fields=['viewer', 'athlete'], name='one_calendar_feed_per_viewer')]
+
+
 class AthleteSetting(models.Model):
     """One FTP or weight value and the moment it took effect. effective_at is null for the value in
     use before dated records began (an account's starting or first confirmed values): when it was

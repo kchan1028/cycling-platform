@@ -21,7 +21,7 @@ from training.serializers.coach import WorkoutTemplateGroupInput
 from training.serializers.events import EventSerializer
 from training.serializers.workout_templates import WorkoutTemplateGroupSerializer
 from training.services import account
-from training.services.coaching.persist import week_start_for, zones_for
+from training.services.coaching.persist import refresh_targets, week_start_for, zones_for
 from training.views.training_week import availability_json, pending_ftp_proposal
 from training.services.coaching.season_plan import season_plan
 from training.services.coaching.types import RIDE_SPORTS
@@ -213,6 +213,8 @@ def decide_ftp_proposal(request, athlete_id):
             fields.append('plan_ftp')
         athlete.ftp_proposal = None
         athlete.save(update_fields=fields)
+        if approve:
+            refresh_targets(athlete)
     return Response({'approved': approve, 'ftp': zones_for(athlete).ftp})
 
 def plan_workout_fields(group, week_start):

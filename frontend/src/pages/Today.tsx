@@ -183,7 +183,7 @@ export default function Today({
          </div>
          <button
           onClick={() => handleToggleJoin(event, !event.joined)}
-          disabled={joiningEventId === event.id}
+          aria-busy={joiningEventId === event.id} disabled={joiningEventId === event.id}
           style={{background: event.joined ? 'transparent' : '#9cff78', color: event.joined ? '#828d9d' : '#0c1017', border: event.joined ? '1px solid #252e3e' : 'none', padding:'8px 16px', borderRadius:'10px', fontWeight:700, fontSize:'13px', cursor:'pointer', whiteSpace:'nowrap'}}>
           {joiningEventId === event.id ? 'Please wait…' : event.joined ? '✓ Joined' : 'Join'}
          </button>
@@ -241,7 +241,7 @@ export default function Today({
        </button>
        <button
         onClick={handleConfirmAddWorkout}
-        disabled={startingWorkout}
+        aria-busy={startingWorkout} disabled={startingWorkout}
         style={{background:'#9cff78', color:'#0c1017', border:'none', padding:'10px 20px', borderRadius:'10px', fontWeight:700, cursor:'pointer', display:'flex', alignItems:'center', gap:'6px'}}>
         {startingWorkout ? 'Adding…' : 'Add to Calendar'} <ChevronRight size={16}/>
        </button>
@@ -270,7 +270,7 @@ export default function Today({
         <Zap size={17}/> Connect Strava
        </AsyncButton>
       )}
-      <button className="outline" onClick={() => fitInput.current?.click()} disabled={fitUpload.busy}>
+      <button className="outline" onClick={() => fitInput.current?.click()} aria-busy={fitUpload.busy} disabled={fitUpload.busy}>
        <Upload size={17}/> {fitUpload.busy ? 'Importing…' : 'Upload FIT file'}
       </button>
       <input ref={fitInput} type="file" accept=".fit,.FIT" hidden onChange={handleFitFile} aria-label="Ride FIT file"/>

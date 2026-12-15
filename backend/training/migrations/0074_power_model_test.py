@@ -6,7 +6,7 @@ from django.db import migrations, models
 class Migration(migrations.Migration):
 
     dependencies = [
-        ('training', '0072_message_read'),
+        ('training', '0073_calendar_feed'),
     ]
 
     operations = [

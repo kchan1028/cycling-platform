@@ -295,6 +295,22 @@ button.calendar-ride:hover{background:#192a22}
 .shell > main{margin-block:0;min-width:0}
 .skip-link{position:absolute;left:-9999px;top:12px;z-index:100;background:#9cff78;color:#0c1017;padding:10px 14px;border-radius:8px;font-weight:700;text-decoration:none}.skip-link:focus{left:12px}main:focus{outline:none}.menu-toggle{display:none}@media(max-width:900px){.menu-toggle{display:inline-flex;align-items:center;gap:8px;position:fixed;top:12px;right:12px;z-index:70;background:#121823;color:#f5f7fb;border:1px solid #202634;border-radius:8px;padding:8px 12px;font:inherit;font-weight:600;cursor:pointer}main{padding-top:64px}}
 button:disabled[aria-busy="true"] {opacity: .6; cursor: wait !important}
+/* Replace the action icon while busy. Keep the button's text and accessible name. */
+button[aria-busy="true"] > svg {display: none}
+button[aria-busy="true"]::before {
+ content: '';
+ display: inline-block;
+ flex: none;
+ width: 1em;
+ height: 1em;
+ box-sizing: border-box;
+ border: 2px solid currentColor;
+ border-right-color: transparent;
+ border-radius: 50%;
+}
+@media (prefers-reduced-motion: no-preference) {
+ button[aria-busy="true"]::before {animation: spin .8s linear infinite}
+}
 
 /* Acknowledge the press immediately, then ease back on release. */
 :where(button, a[href], input[type="submit"], input[type="button"], [role="button"]) {
@@ -345,3 +361,11 @@ button:disabled[aria-busy="true"] {opacity: .6; cursor: wait !important}
 .bikes-panel .bike-warnings{color:#ffb84d;margin:8px 0;padding-left:18px}
 .bikes-panel .bike-part-form fieldset,.bikes-panel .bike-add{display:flex;gap:8px;flex-wrap:wrap;align-items:end;border:0;padding:0;margin:8px 0 0}
 .bikes-panel .bike-part-form input[type=number]{width:90px}
+
+.calendar-feed{margin:0 0 16px;border:1px solid #2b3546;border-radius:10px;padding:10px 14px}
+.calendar-feed summary{cursor:pointer;font-weight:600;color:#c7cedb}
+.calendar-feed p{color:#a2adbd;font-size:14px}
+.calendar-feed-link{display:flex;gap:8px;align-items:end;flex-wrap:wrap;margin:8px 0}
+.calendar-feed-link label{display:flex;flex-direction:column;gap:4px;flex:1 1 320px;font-size:13px}
+.calendar-feed-actions{display:flex;gap:8px;flex-wrap:wrap}
+.calendar-feed-error{color:#ff9090}
