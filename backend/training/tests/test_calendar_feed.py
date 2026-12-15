@@ -86,7 +86,9 @@ class CalendarFeedTests(TestCase):
         link = CoachAthlete.objects.create(coach=coach, athlete=self.athlete, status='active')
         url = self.client.post(coach_url).json()['url']
         self.client.logout()
-        self.assertEqual(self.client.get(url).status_code, 200)
+        coach_feed = self.client.get(url)
+        self.assertEqual(coach_feed.status_code, 200)
+        self.assertIn(f'/coaching/{self.athlete.id}', coach_feed.content.decode().replace('\r\n ', ''))
         # Ending the coaching deletes the relationship and the feed with it; coaching again doesn't bring it back.
         link.delete()
         self.assertEqual(self.client.get(url).status_code, 404)

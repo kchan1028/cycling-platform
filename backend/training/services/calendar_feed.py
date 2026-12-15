@@ -116,7 +116,7 @@ def _fold(line):
     return '\r\n '.join(out)
 
 
-def _description(workout):
+def _description(workout, page):
     lines = [f"{workout.duration_minutes} min · {workout.workout_type}"]
     guidance = ((workout.plan or {}).get('guidance') or {}).get('summary')
     targets = guidance or steps_text(workout.structure)
@@ -125,7 +125,7 @@ def _description(workout):
     fuel = carb_target(workout.workout_type, workout.duration_minutes, workout.target_intensity)
     if fuel:
         lines.append(f"Carbohydrate: {fuel['per_hour']} g an hour, about {fuel['total']} g in all")
-    lines.append(f"{settings.FRONTEND_URL.rstrip('/')}/calendar")
+    lines.append(f"{settings.FRONTEND_URL.rstrip('/')}{page}")
     return '\n'.join(lines)
 
 
@@ -136,6 +136,8 @@ def render(feed, now=None):
     stamp = (now or datetime.now(dt_timezone.utc)).strftime('%Y%m%dT%H%M%SZ')
     workouts = athlete.workouts.filter(is_draft=False, scheduled_date__range=(
         today - timedelta(days=PAST_DAYS), today + timedelta(days=FUTURE_DAYS))).order_by('scheduled_date', 'id')
+    # Where each event links: the rider's own Calendar, or for a coach the athlete's calendar.
+    page = '/calendar' if feed.viewer_id == athlete.id else f'/coaching/{athlete.id}'
     lines = ['BEGIN:VCALENDAR', 'VERSION:2.0', 'PRODID:-//SurgeIQ Lab//Training plan//EN', 'CALSCALE:GREGORIAN',
              'METHOD:PUBLISH', f'X-WR-CALNAME:{_escape("Training plan: " + athlete.name)}',
              'REFRESH-INTERVAL;VALUE=DURATION:PT6H', 'X-PUBLISHED-TTL:PT6H']
@@ -143,7 +145,7 @@ def render(feed, now=None):
         day = workout.scheduled_date
         lines += ['BEGIN:VEVENT', f'UID:workout-{workout.id}@surgeiq-lab', f'DTSTAMP:{stamp}',
                   f'DTSTART;VALUE=DATE:{day:%Y%m%d}', f'DTEND;VALUE=DATE:{day + timedelta(days=1):%Y%m%d}',
-                  f'SUMMARY:{_escape(workout.name)}', f'DESCRIPTION:{_escape(_description(workout))}',
+                  f'SUMMARY:{_escape(workout.name)}', f'DESCRIPTION:{_escape(_description(workout, page))}',
                   'TRANSP:TRANSPARENT', 'END:VEVENT']
     lines.append('END:VCALENDAR')
     return '\r\n'.join(_fold(line) for line in lines) + '\r\n'
