@@ -396,3 +396,30 @@ test('a typed FTP is still sent after a refresh that already shows that number',
  await expect(page.getByRole('heading', {name: 'Rebuild this week'})).toBeHidden();
  expect(posted[0]).toMatchObject({ftp: 300});
 });
+
+test('the form names whose FTP the plan uses, and what an empty field falls back to @smoke', async ({page}) => {
+ await openPlan(page, weekBody({
+  ftp: null, strava_ftp: 200, profile_ftp: 250, ftp_in_use: {watts: 250, source: 'profile'},
+ }));
+ await page.getByRole('button', {name: 'Rebuild', exact: true}).click();
+ await expect(ftpField(page)).toHaveValue('');
+ await expect(ftpField(page)).toHaveAttribute('placeholder', 'Profile: 250 W');
+ await expect(page.getByText('Your plan uses your Profile FTP: 250 W. Enter one here to plan with it instead; leave it empty to use your Profile FTP (250 W). Changing your Profile FTP later replaces this one.')).toBeVisible();
+
+ await openPlan(page, weekBody({
+  ftp: 280, strava_ftp: null, profile_ftp: null, ftp_in_use: {watts: 280, source: 'this_week'},
+ }));
+ await page.getByRole('button', {name: 'Rebuild', exact: true}).click();
+ await expect(ftpField(page)).toHaveValue('280');
+ await expect(ftpField(page)).toHaveAttribute('placeholder', 'Not set');
+ await expect(page.getByText('Your plan uses the FTP entered here: 280 W. Enter one here to plan with it instead; leave it empty to plan without power targets, or set your FTP in Profile.')).toBeVisible();
+
+ await openPlan(page, weekBody({
+  week: null, ftp: null, strava_ftp: null, profile_ftp: null, ftp_in_use: null,
+ }));
+ await expect(page.getByText('No plan for this week yet.')).toBeVisible();
+ await page.getByRole('button', {name: 'Generate this week'}).click();
+ await expect(ftpField(page)).toHaveValue('');
+ await expect(ftpField(page)).toHaveAttribute('placeholder', 'Not set');
+ await expect(page.getByText('No FTP yet: add it in Profile. Enter one here to plan with it instead; leave it empty to plan without power targets, or set your FTP in Profile.')).toBeVisible();
+});

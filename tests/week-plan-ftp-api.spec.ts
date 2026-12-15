@@ -1,5 +1,8 @@
 // @covers backend/training/views/training_week.py
 // @covers backend/training/services/coaching/persist.py
+// @covers backend/training/services/coaching/sessions.py
+// @covers backend/training/services/coaching/planner.py
+// @covers backend/training/serializers/__init__.py
 // @covers backend/training/models/__init__.py
 // @covers backend/training/migrations/0042_athlete_plan_ftp.py
 import {expect, request, test, type APIRequestContext, type APIResponse} from '@playwright/test';
@@ -81,6 +84,13 @@ async function send(ctx: APIRequestContext, pathname: string, data?: unknown): P
  return read(await ctx.post(pathname, {data, headers}));
 }
 
+async function patch(ctx: APIRequestContext, pathname: string, data: unknown): Promise<Read> {
+ const session = await read(await ctx.get('/api/auth/session/'));
+ expect(session.status, session.text).toBe(200);
+ const headers = {Origin: baseURL, Referer: `${baseURL}/`, 'X-CSRFToken': session.body.csrf_token};
+ return read(await ctx.patch(pathname, {data, headers}));
+}
+
 async function register(name: string): Promise<Account> {
  const email = `rider.${name}.${Date.now()}.${contexts.length}@example.com`.toLowerCase();
  const ctx = await request.newContext({baseURL});
@@ -132,6 +142,41 @@ async function profileFtp(account: Account): Promise<{ftp: number; performance_d
 
 function plannedFtp(body: any): number | null {
  return body.week.analysis.zones.ftp;
+}
+
+// Power lines for rides still paced from an FTP. A test ride has no watt target.
+function plannedPowers(body: any): string[] {
+ return (body.week?.days || [])
+  .flatMap((day: {sessions: {session_type?: string; guidance?: {power?: string}}[]}) => day.sessions)
+  .filter((session: {session_type?: string}) => session.session_type && !['rest', 'strength', 'ftp_test'].includes(session.session_type))
+  .map((session: {guidance?: {power?: string}}) => session.guidance?.power ?? '');
+}
+
+function expectPowers(body: any, phrase: string) {
+ const powers = plannedPowers(body);
+ expect(powers.length).toBeGreaterThan(0);
+ for (const power of powers) expect(power, power).toContain(phrase);
+}
+
+// Monday of the rider's current week, so opening This Week will refresh that plan.
+function currentWeek(email: string): string {
+ const out = runManage(djangoPython(), ['shell', '-c', [
+  'import os',
+  'from django.contrib.auth import get_user_model',
+  'from training.services.challenges import athlete_today',
+  'from training.services.coaching.persist import week_start_for',
+  'user = get_user_model().objects.get(email=os.environ["RIDER_EMAIL"])',
+  'print("WEEK " + week_start_for(athlete_today(user.athlete)).isoformat())',
+ ].join('\n')], {...serverEnv, RIDER_EMAIL: email});
+ const match = out.match(/WEEK (\d{4}-\d{2}-\d{2})/);
+ if (!match) throw new Error(`No week start in shell output\n${out}`);
+ return match[1];
+}
+
+async function weekStarting(account: Account, start: string): Promise<any> {
+ const response = await read(await account.ctx.get(`/api/training-week/?start=${start}`));
+ expect(response.status, response.text).toBe(200);
+ return response.body;
 }
 
 test.beforeAll(async () => {
@@ -339,5 +384,119 @@ test('heart-rate zones without a Strava FTP fall back to a confirmed profile FTP
  expect(unconfirmed.body.ftp).toBeNull();
  expect(unconfirmed.body.profile_ftp).toBeNull();
  expect(plannedFtp(unconfirmed.body)).toBeNull();
+ expect(unconfirmed.body.ftp_in_use).toBeNull();
  expect(unconfirmed.body.week.analysis.zones.hr_zones).toEqual(hr);
+ const powers = plannedPowers(unconfirmed.body);
+ expect(powers.length).toBeGreaterThan(0);
+ for (const power of powers) expect(power).toBe('No FTP set: add it in Profile');
+});
+
+test('opening This Week catches a plan up to a confirmed Profile FTP, ahead of Strava @smoke', async () => {
+ test.setTimeout(60_000);
+ const rider = await register('Eve');
+ setAthlete(rider.email, [
+  'athlete.ftp = 240',
+  'athlete.performance_data_confirmed = False',
+  'athlete.training_zones = {"source": "strava", "ftp": 275, "ftp_is_estimated": False}',
+ ]);
+ seedRide(rider.email);
+ const start = currentWeek(rider.email);
+ const generated = await send(rider.ctx, '/api/training-week/generate/', {start});
+ expect(generated.status, generated.text).toBe(200);
+ expect(generated.body.ftp).toBeNull();
+ expect(generated.body.profile_ftp).toBeNull();
+ expect(generated.body.strava_ftp).toBe(275);
+ expect(generated.body.ftp_in_use).toEqual({watts: 275, source: 'strava'});
+ expect(plannedFtp(generated.body)).toBe(275);
+ expect(generated.body.week.analysis.targets).toMatchObject({ftp: 275, ftp_source: 'strava'});
+ expectPowers(generated.body, 'from your Strava FTP of 275 W');
+
+ // Saved without the profile endpoint, so nothing rebuilds until This Week is opened.
+ setAthlete(rider.email, ['athlete.performance_data_confirmed = True']);
+ const opened = await weekStarting(rider, start);
+ expect(opened.ftp).toBeNull();
+ expect(opened.profile_ftp).toBe(240);
+ expect(opened.strava_ftp).toBe(275);
+ expect(opened.ftp_in_use).toEqual({watts: 240, source: 'profile'});
+ expect(opened.week.analysis.targets).toMatchObject({ftp: 240, ftp_source: 'profile'});
+ expectPowers(opened, 'from your Profile FTP of 240 W');
+});
+
+test('opening This Week renames the FTP source when the watts already match', async () => {
+ test.setTimeout(60_000);
+ const rider = await register('Fay');
+ setAthlete(rider.email, [
+  'athlete.ftp = 250',
+  'athlete.performance_data_confirmed = False',
+  'athlete.training_zones = {"source": "strava", "ftp": 250, "ftp_is_estimated": True}',
+ ]);
+ seedRide(rider.email);
+ const start = currentWeek(rider.email);
+ const generated = await send(rider.ctx, '/api/training-week/generate/', {start});
+ expect(generated.status, generated.text).toBe(200);
+ expect(generated.body.ftp_in_use).toEqual({watts: 250, source: 'strava'});
+ expect(generated.body.week.analysis.targets).toMatchObject({ftp: 250, ftp_source: 'strava'});
+ expectPowers(generated.body, 'from your Strava FTP of 250 W');
+
+ setAthlete(rider.email, ['athlete.performance_data_confirmed = True']);
+ const opened = await weekStarting(rider, start);
+ expect(opened.ftp_in_use).toEqual({watts: 250, source: 'profile'});
+ expect(opened.week.analysis.targets).toMatchObject({ftp: 250, ftp_source: 'profile'});
+ expectPowers(opened, 'from your Profile FTP of 250 W');
+});
+
+test('a Profile save replaces the This Week FTP only when the usable Profile FTP changes', async () => {
+ test.setTimeout(60_000);
+ const rider = await register('Gia');
+ setAthlete(rider.email, [
+  'athlete.training_zones = {"source": "strava", "ftp": 275, "ftp_is_estimated": False}',
+ ]);
+ seedRide(rider.email);
+ const start = currentWeek(rider.email);
+ const generated = await send(rider.ctx, '/api/training-week/generate/', {start, ftp: 225});
+ expect(generated.status, generated.text).toBe(200);
+ expect(generated.body.ftp).toBe(225);
+ expect(generated.body.ftp_in_use).toEqual({watts: 225, source: 'this_week'});
+ expectPowers(generated.body, 'from your This Week FTP of 225 W');
+
+ const listed = await read(await rider.ctx.get('/api/athletes/'));
+ expect(listed.status, listed.text).toBe(200);
+ const id = listed.body[0].id;
+ const renamed = await patch(rider.ctx, `/api/athletes/${id}/`, {name: 'Gia'});
+ expect(renamed.status, renamed.text).toBe(200);
+ const kept = await weekStarting(rider, start);
+ expect(kept.ftp).toBe(225);
+ expect(kept.ftp_in_use).toEqual({watts: 225, source: 'this_week'});
+
+ // Unconfirmed: the This Week FTP stays, even when the profile number changes.
+ const unconfirmed = await patch(rider.ctx, `/api/athletes/${id}/`, {ftp: 225});
+ expect(unconfirmed.status, unconfirmed.text).toBe(200);
+ expect(unconfirmed.body.ftp).toBe(225);
+ expect(unconfirmed.body.performance_data_confirmed).toBe(false);
+ const stillThisWeek = await weekStarting(rider, start);
+ expect(stillThisWeek.ftp).toBe(225);
+ expect(stillThisWeek.profile_ftp).toBeNull();
+ expect(stillThisWeek.ftp_in_use).toEqual({watts: 225, source: 'this_week'});
+ expectPowers(stillThisWeek, 'from your This Week FTP of 225 W');
+
+ // Confirming the same watts still replaces it: the plan now names the Profile FTP.
+ const confirmed = await patch(rider.ctx, `/api/athletes/${id}/`, {performance_data_confirmed: true});
+ expect(confirmed.status, confirmed.text).toBe(200);
+ expect(confirmed.body.performance_data_confirmed).toBe(true);
+ const fromProfile = await weekStarting(rider, start);
+ expect(fromProfile.ftp).toBeNull();
+ expect(fromProfile.profile_ftp).toBe(225);
+ expect(fromProfile.ftp_in_use).toEqual({watts: 225, source: 'profile'});
+ expect(fromProfile.week.analysis.targets).toMatchObject({ftp: 225, ftp_source: 'profile'});
+ expectPowers(fromProfile, 'from your Profile FTP of 225 W');
+
+ const declined = await patch(rider.ctx, `/api/athletes/${id}/`, {performance_data_confirmed: false});
+ expect(declined.status, declined.text).toBe(200);
+ const backToStrava = await weekStarting(rider, start);
+ expect(backToStrava.ftp).toBeNull();
+ expect(backToStrava.profile_ftp).toBeNull();
+ expect(backToStrava.strava_ftp).toBe(275);
+ expect(backToStrava.ftp_in_use).toEqual({watts: 275, source: 'strava'});
+ expect(backToStrava.week.analysis.targets).toMatchObject({ftp: 275, ftp_source: 'strava'});
+ expectPowers(backToStrava, 'from your Strava FTP of 275 W');
 });
