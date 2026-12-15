@@ -9,6 +9,8 @@ from .ride_zones import ride_ftp
 COARSE = 10            # seconds per bucket for the first pass over every offset
 MIN_CONFIDENCE = 0.6   # correlation below this proposes nothing: the ride start stays
 MIN_COVERAGE = 0.5     # of the workout's targeted time that must have recorded power at an offset
+CANDIDATES = 5         # best coarse offsets refined second by second
+TIE = 0.02             # another start this close to the best is just as likely: none is proposed
 STAND_IN_FTP = 100     # when the rider has no FTP: zones and %FTP targets keep their relative levels
 
 
@@ -63,18 +65,29 @@ def find_workout_start(ride, steps, power_samples, elapsed):
     for second, watts in power_samples:
         if watts is not None and 0 <= second <= elapsed:
             recorded[int(second)] = watts
-    # A first pass in 10-second buckets over every offset, then each second around the best one.
+    # A first pass in 10-second buckets over every offset, then each second around the few best ones (a
+    # bucket with one sample looks full in the first pass, so its winner is checked against real coverage).
     target, coarse = _bucketed(levels, COARSE), _bucketed(recorded, COARSE)
-    scored = [(r, offset) for offset in range(0, len(coarse) - len(target) + 1)
-              if (r := _correlation(target, coarse, offset)) is not None]
-    if not scored:
+    scored = sorted(((r, offset) for offset in range(0, len(coarse) - len(target) + 1)
+                     if (r := _correlation(target, coarse, offset)) is not None), reverse=True)
+    picked = []
+    for _, offset in scored:
+        if all(abs(offset - other) > 1 for other in picked):
+            picked.append(offset)
+        if len(picked) == CANDIDATES:
+            break
+    refined = []
+    for offset in picked:
+        fine = [(r, start) for start in range(max(0, offset * COARSE - COARSE),
+                                              min(len(recorded) - len(levels), offset * COARSE + COARSE) + 1)
+                if (r := _correlation(levels, recorded, start)) is not None]
+        if fine:
+            refined.append(max(fine, key=lambda item: (item[0], -item[1])))
+    if not refined:
         return None
-    _, best = max(scored)
-    fine = [(r, offset) for offset in range(max(0, best * COARSE - COARSE), min(len(recorded) - len(levels), best * COARSE + COARSE) + 1)
-            if (r := _correlation(levels, recorded, offset)) is not None]
-    if not fine:
-        return None
-    confidence, start = max(fine, key=lambda item: (item[0], -item[1]))
-    if confidence < MIN_CONFIDENCE:
+    refined.sort(key=lambda item: (-item[0], item[1]))
+    confidence, start = refined[0]
+    # A different start that matches about as well (a workout ridden twice, say) leaves the start unclear.
+    if confidence < MIN_CONFIDENCE or any(r >= confidence - TIE and abs(other - start) > COARSE for r, other in refined[1:]):
         return None
     return {'start_seconds': start, 'confidence': round(confidence, 2)}

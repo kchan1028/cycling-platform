@@ -130,8 +130,8 @@ export interface RideTimelineData {
  interval_note: string | null;
  workout_start_seconds?: number;
  // How the start was chosen: the rider's ('manual'), matched to the recorded power ('found', with how well it
- // matched, 0-1) or the ride start when nothing matched clearly.
- workout_start_source?: 'manual' | 'found' | 'ride_start';
+ // matched, 0-1), 'not_found' (tried, nothing clear: the ride start) or 'ride_start' (no matching tried).
+ workout_start_source?: 'manual' | 'found' | 'not_found' | 'ride_start';
  workout_start_found?: {start_seconds: number; confidence: number} | null;
  lap_starts?: number[];
  lap_ranges?: {start: number; end: number}[];

@@ -324,7 +324,7 @@ function RideAnalysisPage({rideId, athleteId, back}: {rideId: string; athleteId?
       {recording.data.workout_start_source === 'found' && recording.data.workout_start_found && <p className="ride-import-context">
        Workout start found from your power at {elapsedTime(recording.data.workout_start_found.start_seconds)}
        {' '}({Math.round(recording.data.workout_start_found.confidence * 100)}% match). Adjust it above if it’s off.</p>}
-      {recording.data.workout_start_source === 'ride_start' && recording.input === 'strava' && <p className="ride-import-context">
+      {recording.data.workout_start_source === 'not_found' && <p className="ride-import-context">
        No clear workout start in the power, so the intervals start with the ride. Adjust it above if needed.</p>}
       {alignmentError && <p className="ride-analysis-error" role="alert">{alignmentError}</p>}
       <RideIntervalResults intervals={recording.data.intervals}

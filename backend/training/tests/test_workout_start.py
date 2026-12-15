@@ -67,6 +67,22 @@ class WorkoutStartTests(TestCase):
         self.assertIsNone(self.find([(second, None) for second in range(3000)]))   # no power
         self.assertIsNone(self.find(ridden(0, INTERVALS, tail=0)[:1000]))           # shorter than the workout
 
+    def test_a_workout_ridden_twice_over_is_unclear(self):
+        short = [step('work', 60, type='power_watts', low=95, high=105), step('work', 60, type='power_watts', low=295, high=305),
+                 step('work', 60, type='power_watts', low=95, high=105)]
+        Workout.objects.filter(pk=self.workout.pk).update(structure={'version': 1, 'steps': short})
+        self.workout.refresh_from_db()
+        once = [100.0] * 60 + [300.0] * 60 + [100.0] * 60
+        self.assertIsNone(self.find(list(enumerate(once + once))))
+        self.assertEqual(self.find(list(enumerate([150.0] * 60 + once + [150.0] * 60)))['start_seconds'], 60)
+
+    def test_sparse_power_cant_win_over_a_well_recorded_match(self):
+        samples = ridden(1200, INTERVALS, seed=3)
+        # One reading per 10 seconds early in the ride: buckets look full, real coverage is a tenth.
+        sparse = [(second, watts if second >= 1100 or second % 10 == 0 else None) for second, watts in samples]
+        found = self.find(sparse)
+        self.assertLessEqual(abs(found['start_seconds'] - 1200), 5)
+
     @patch('training.services.interval_analysis.get_activity_streams')
     def test_the_strava_timeline_uses_the_found_start_unless_the_rider_gives_one(self, streams):
         samples = ridden(612, INTERVALS)
@@ -80,3 +96,7 @@ class WorkoutStartTests(TestCase):
         manual = self.client.post(url, {'source': 'strava', 'workout_start_seconds': 0}).json()
         self.assertEqual((manual['workout_start_source'], manual['workout_start_seconds'], manual['workout_start_found']),
                          ('manual', 0, None))
+        streams.return_value = {'time': {'data': list(range(3000))}, 'watts': {'data': [150 + s % 7 for s in range(3000)]}}
+        self.assertEqual(self.client.post(url, {'source': 'strava'}).json()['workout_start_source'], 'not_found')
+        self.workout.delete()
+        self.assertEqual(self.client.post(url, {'source': 'strava'}).json()['workout_start_source'], 'ride_start')

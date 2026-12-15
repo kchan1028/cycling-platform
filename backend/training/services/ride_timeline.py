@@ -95,7 +95,7 @@ def build_timeline(ride, workout, data=None, workout_start=None):
         start_source = 'manual'
     elif steps and data is None:
         found = find_workout_start(ride, steps, [(second, values[0]) for second, values in samples], elapsed)
-        start_source = 'found' if found else 'ride_start'
+        start_source = 'found' if found else 'not_found'
         workout_start = found['start_seconds'] if found else 0
     else:
         start_source, workout_start = 'ride_start', 0
@@ -173,7 +173,8 @@ def build_timeline(ride, workout, data=None, workout_start=None):
         'intervals': intervals,
         'interval_note': interval_note,
         'workout_start_seconds': workout_start,
-        # 'manual' (the rider's), 'found' (matched to the power, with its confidence) or 'ride_start'.
+        # 'manual' (the rider's), 'found' (matched to the power, with its confidence), 'not_found' (matching was
+        # tried, nothing clear: the ride start) or 'ride_start' (no matching: a FIT ride or no timed workout).
         'workout_start_source': start_source,
         'workout_start_found': found,
         'lap_starts': lap_starts,
