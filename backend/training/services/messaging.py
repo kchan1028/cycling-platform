@@ -1,5 +1,4 @@
 """The accepted relationships and audiences that can access each message."""
-from django.db import IntegrityError, transaction
 from django.db.models import Count, F, OuterRef, Q, Subquery, Value
 from django.db.models.functions import Coalesce
 
@@ -48,11 +47,6 @@ def mark_read(viewer, link, latest_id):
     """Advance one person's cursor. Opening the latest page is what marks those messages read."""
     if not latest_id:
         return
-    with transaction.atomic():
-        try:
-            row, created = MessageRead.objects.get_or_create(viewer=viewer, link=link, defaults={'last_read_id': latest_id})
-        except IntegrityError:
-            row = MessageRead.objects.get(viewer=viewer, link=link)
-            created = False
-        if not created and row.last_read_id < latest_id:
-            MessageRead.objects.filter(pk=row.pk, last_read_id__lt=latest_id).update(last_read_id=latest_id)
+    row, created = MessageRead.objects.get_or_create(viewer=viewer, link=link, defaults={'last_read_id': latest_id})
+    if not created and row.last_read_id < latest_id:
+        MessageRead.objects.filter(pk=row.pk, last_read_id__lt=latest_id).update(last_read_id=latest_id)

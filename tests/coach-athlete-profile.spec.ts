@@ -517,3 +517,45 @@ test('declining the browser notification prompt explains how to allow alerts and
  expect(await page.evaluate(() => (window as unknown as {registered: string[]}).registered)).toEqual([]);
  expect(pushCalls).toEqual([]);
 });
+
+test('a newly polled message stays unread while the reader is scrolled up', async ({page}) => {
+ await install(page, EMPTY);
+ await page.clock.install();
+ const received = (id: number) => ({
+  id, sender: 'Ann', body: `Message ${id}`, created_at: '2026-12-11T20:00:00Z', mine: false,
+ });
+ let latest = 30;
+ const reads: number[] = [];
+ await page.route('http://localhost:8000/api/messages/**', async route => {
+  const path = new URL(route.request().url()).pathname;
+  if (path.endsWith('/read/')) {
+   reads.push(route.request().postDataJSON().last_read_id);
+   return route.fulfill({status: 204});
+  }
+  if (path === '/api/messages/') return route.fulfill({json: {
+   threads: [{id: 72, name: 'Ann', athlete_id: 11, viewer_is_coach: true, unread: latest - (reads.at(-1) ?? 0)}],
+   announcements_unread: 0, can_announce: false, message_daily_email: false, push_public_key: '',
+  }});
+  return route.fulfill({json: {items: Array.from({length: latest}, (_, index) => received(index + 1)), before: null}});
+ });
+
+ await page.goto(baseURL + '/messages?thread=72');
+ const firstLatest = page.getByText('Message 30', {exact: true});
+ await expect(firstLatest).toBeInViewport();
+ await expect.poll(() => reads).toEqual([30]);
+
+ const messages = page.locator('.message-scroll');
+ await messages.evaluate(box => { box.scrollTop = 0; });
+ await expect(firstLatest).not.toBeInViewport();
+ latest = 31;
+ await page.clock.fastForward(21_000);
+ const newMessage = page.getByText('Message 31', {exact: true});
+ await expect(newMessage).toBeAttached();
+ await expect(newMessage).not.toBeInViewport();
+ await expect(page.getByRole('link', {name: /Ann.*unread/})).toBeVisible();
+ expect(reads).toEqual([30]);
+
+ await messages.evaluate(box => { box.scrollTop = box.scrollHeight; });
+ await expect.poll(() => reads).toEqual([30, 31]);
+ await expect(page.getByRole('link', {name: /Ann.*unread/})).toHaveCount(0);
+});

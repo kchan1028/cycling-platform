@@ -26,6 +26,9 @@ function Conversation({destination, title, canPost, announcement, onOpened}: {
  const [confirm, setConfirm] = useState(false);
  const retry = useRef<{body: string; key: string}>();
  const scrollbox = useRef<HTMLDivElement>(null);
+ const latestMessage = useRef<HTMLLIElement>(null);
+ const lastAcknowledged = useRef(0);
+ const pendingAcknowledgements = useRef(new Set<number>());
  const shouldScroll = useRef(true);
  const mounted = useRef(false);
 
@@ -34,27 +37,18 @@ function Conversation({destination, title, canPost, announcement, onOpened}: {
   const controller = new AbortController();
   let first = true;
   let pending = false;
-  const frame = {id: 0};
   async function load() {
    if (pending) return;
    pending = true;
-   const visible = document.visibilityState === 'visible';
    try {
     const page = await getMessages(destination, controller.signal);
     if (controller.signal.aborted) return;
+    const box = scrollbox.current;
+    if (box && box.scrollHeight - box.scrollTop - box.clientHeight <= 16) shouldScroll.current = true;
     setItems(previous => mergeMessages(previous ?? [], page.items));
     if (first) setBefore(page.before);
     first = false;
     setLoadError('');
-    const shown = page.items.reduce((max, item) => Math.max(max, item.id), 0);
-    if (visible && shown) {
-     frame.id = window.requestAnimationFrame(() => {
-      if (!mounted.current || document.visibilityState !== 'visible') return;
-      acknowledgeMessages(destination, shown).then(() => onOpened(destination)).catch(() => {
-       // A failed acknowledgement leaves the count in place.
-      });
-     });
-    }
    } catch (error) {
     if (!controller.signal.aborted) {
      setItems(undefined);
@@ -70,12 +64,11 @@ function Conversation({destination, title, canPost, announcement, onOpened}: {
   document.addEventListener('visibilitychange', onVisible);
   return () => {
    mounted.current = false;
-   window.cancelAnimationFrame(frame.id);
    controller.abort();
    window.clearInterval(interval);
    document.removeEventListener('visibilitychange', onVisible);
   };
- }, [destination, attempt, onOpened]);
+ }, [destination, attempt]);
 
  useEffect(() => {
   if (items && shouldScroll.current && scrollbox.current) {
@@ -83,6 +76,36 @@ function Conversation({destination, title, canPost, announcement, onOpened}: {
    shouldScroll.current = false;
   }
  }, [items]);
+
+ useEffect(() => {
+  const target = latestMessage.current;
+  const id = items?.[items.length - 1]?.id;
+  if (!target || !id || id <= lastAcknowledged.current) return;
+  let visible = false;
+  const pending = pendingAcknowledgements.current;
+  function acknowledgeIfVisible() {
+   if (!visible || document.visibilityState !== 'visible' || !id ||
+    id <= lastAcknowledged.current || pending.has(id)) return;
+   pending.add(id);
+   void acknowledgeMessages(destination, id).then(() => {
+    if (id <= lastAcknowledged.current) return;
+    lastAcknowledged.current = id;
+    onOpened(destination);
+   }).catch(() => {
+    // Refreshing the conversation will retry a failed acknowledgement.
+   }).finally(() => pending.delete(id));
+  }
+  const observer = new IntersectionObserver(([entry]) => {
+   visible = entry.isIntersecting;
+   acknowledgeIfVisible();
+  });
+  observer.observe(target);
+  document.addEventListener('visibilitychange', acknowledgeIfVisible);
+  return () => {
+   observer.disconnect();
+   document.removeEventListener('visibilitychange', acknowledgeIfVisible);
+  };
+ }, [destination, items, onOpened]);
 
  async function loadOlder() {
   if (!before || olderPending) return;
@@ -140,7 +163,8 @@ function Conversation({destination, title, canPost, announcement, onOpened}: {
    </button>}
    {!items.length && <p>{announcement ? 'No team announcements yet.' : 'No messages yet.'}</p>}
    <ol className="message-list" aria-label={announcement ? 'Team announcements' : 'Messages'}>
-    {items.map(item => <li className={item.mine ? 'mine' : undefined} key={item.id}>
+    {items.map((item, index) => <li className={item.mine ? 'mine' : undefined} key={item.id}
+     ref={index === items.length - 1 ? latestMessage : undefined}>
      <div className="message-meta"><strong>{item.mine ? 'You' : item.sender}</strong>
       <time dateTime={item.created_at}>{dateFormat.format(new Date(item.created_at))}</time></div>
      <p>{item.body}</p>
@@ -188,7 +212,10 @@ export default function Messages() {
  const acknowledgedThrough = useRef(new Map<MessageDestination, number>());
  const loaded = useRef(false);
  const pageMounted = useRef(true);
- useEffect(() => () => { pageMounted.current = false; }, []);
+ useEffect(() => {
+  pageMounted.current = true;
+  return () => { pageMounted.current = false; };
+ }, []);
 
  useEffect(() => {
   const controller = new AbortController();
