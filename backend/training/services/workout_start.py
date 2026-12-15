@@ -1,0 +1,80 @@
+"""Where a planned workout began in a ride: the offset at which the workout's power targets line up best with
+the recorded power. Used on Strava rides, whose recordings have no laps to start from. Only the shape of the
+power is compared (correlation), so the rider's FTP doesn't have to be right for the start to be found."""
+from math import sqrt
+
+from .interval_analysis import _step_targets
+from .ride_zones import ride_ftp
+
+COARSE = 10            # seconds per bucket for the first pass over every offset
+MIN_CONFIDENCE = 0.6   # correlation below this proposes nothing: the ride start stays
+MIN_COVERAGE = 0.5     # of the workout's targeted time that must have recorded power at an offset
+STAND_IN_FTP = 100     # when the rider has no FTP: zones and %FTP targets keep their relative levels
+
+
+def _levels(steps, ftp):
+    """Per second of the workout: its power target level, or None for a step without a power target."""
+    levels = []
+    for step in steps:
+        band = _step_targets(step, ftp, []).get('power')
+        level = None
+        if band:
+            low, high = band['low'], band.get('high')
+            level = (low + high) / 2 if high is not None else low * 1.1
+        levels.extend([level] * int(step['duration']['seconds']))
+    return levels
+
+
+def _bucketed(values, size):
+    """Averages over buckets of `size`, ignoring missing values (None when a bucket has none)."""
+    out = []
+    for i in range(0, len(values), size):
+        chunk = [v for v in values[i:i + size] if v is not None]
+        out.append(sum(chunk) / len(chunk) if chunk else None)
+    return out
+
+
+def _correlation(target, recorded, offset):
+    pairs = [(t, recorded[offset + i]) for i, t in enumerate(target)
+             if t is not None and offset + i < len(recorded) and recorded[offset + i] is not None]
+    targeted = sum(1 for t in target if t is not None)
+    if len(pairs) < 3 or len(pairs) < MIN_COVERAGE * targeted:
+        return None
+    n = len(pairs)
+    mean_t = sum(t for t, _ in pairs) / n
+    mean_r = sum(r for _, r in pairs) / n
+    cov = sum((t - mean_t) * (r - mean_r) for t, r in pairs)
+    var_t = sum((t - mean_t) ** 2 for t, _ in pairs)
+    var_r = sum((r - mean_r) ** 2 for _, r in pairs)
+    if var_t <= 0 or var_r <= 0:
+        return None
+    return cov / sqrt(var_t * var_r)
+
+
+def find_workout_start(ride, steps, power_samples, elapsed):
+    """{'start_seconds', 'confidence'} where the workout lines up best with the recorded power, or None when
+    no start matches clearly (a workout with one steady target, too little power, or a weak match).
+    power_samples: (second, watts or None) pairs from the recording."""
+    ftp = ride_ftp(ride.athlete, ride.started_at)[0] or STAND_IN_FTP
+    levels = _levels(steps, ftp)
+    if not levels or len(levels) > elapsed:
+        return None
+    recorded = [None] * (int(elapsed) + 1)
+    for second, watts in power_samples:
+        if watts is not None and 0 <= second <= elapsed:
+            recorded[int(second)] = watts
+    # A first pass in 10-second buckets over every offset, then each second around the best one.
+    target, coarse = _bucketed(levels, COARSE), _bucketed(recorded, COARSE)
+    scored = [(r, offset) for offset in range(0, len(coarse) - len(target) + 1)
+              if (r := _correlation(target, coarse, offset)) is not None]
+    if not scored:
+        return None
+    _, best = max(scored)
+    fine = [(r, offset) for offset in range(max(0, best * COARSE - COARSE), min(len(recorded) - len(levels), best * COARSE + COARSE) + 1)
+            if (r := _correlation(levels, recorded, offset)) is not None]
+    if not fine:
+        return None
+    confidence, start = max(fine, key=lambda item: (item[0], -item[1]))
+    if confidence < MIN_CONFIDENCE:
+        return None
+    return {'start_seconds': start, 'confidence': round(confidence, 2)}
