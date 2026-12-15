@@ -124,3 +124,17 @@ Migration `0070_bikes` makes three changes:
 A ride counts for the bike the rider chose, else the bike linked to its Strava gear, else the default bike. Rides confirmed as duplicates count once. A part counts the rides on its bike from the day it was fitted to the day it was replaced (or today), using the rider's time zone. It is marked near at 90% of either limit, and over at 100%. Recording a replacement closes the part and starts a new one of the same kind and limits, and the old part's history stays.
 
 Each rider can keep up to 20 bikes, and each bike up to 40 parts. Disconnecting Strava clears the gear links on bikes and remaining rides, but keeps the bikes. The account export includes bikes and parts. Deleting the athlete deletes them.
+
+## Saved interval results
+
+Migration `0071_workout_interval_result` adds `training_workout.interval_result`, a nullable JSON object holding the time in target from the latest interval analysis of the workout's completed ride:
+
+- `ride_id`;
+- `metric`: power, or heart rate when the plan has no power targets;
+- `within_seconds` and `targeted_seconds`;
+- `intervals`: the number of intervals counted;
+- `source`: Strava or FIT;
+- `start_seconds`: the workout start the rider saw;
+- `saved_at`.
+
+The ride page writes it whenever it builds the timeline from the ride's own recording, meaning its Strava streams or the exact file it was imported from. The write applies only while that ride is still the workout's completed ride. Compliance uses it only while `ride_id` matches the completed ride, so a rematch ignores an old result. The field is read-only through the API. It goes with the workout and is included in the account export with the workout row.

@@ -1,10 +1,14 @@
 """How closely a completed workout followed its plan, for the calendars' colours: the recorded ride's time and
 training load against the planned ones, with the reason in words. One rule for every viewer (rider and coach)."""
 from .challenges import athlete_today
+from .interval_results import current as interval_result
 from .season_analysis import planned_load
 
 ON_PLAN = (0.8, 1.2)    # within 20% of the plan
 PARTLY = (0.5, 1.5)     # within half of it either way
+# Share of the targeted interval time held within the target: on plan from 70%, partly from 40%.
+IN_TARGET_ON_PLAN, IN_TARGET_PARTLY = 0.7, 0.4
+MIN_TARGETED_SECONDS = 60   # less targeted time than this says too little to judge
 RANK = {'on_plan': 0, 'partly': 1, 'off_plan': 2}
 
 
@@ -42,6 +46,13 @@ def compliance(workout, today=None):
     if load > 0 and (ride.training_load or 0) > 0 and (workout.workout_type or '').lower() != 'strength':
         ratio = ride.training_load / load
         checks.append((_grade(ratio), f'training load {round(ride.training_load)} of {round(load)} planned ({_percent(ratio)})'))
+    held = interval_result(workout)
+    if held and held['targeted_seconds'] >= MIN_TARGETED_SECONDS:
+        share = held['within_seconds'] / held['targeted_seconds']
+        grade = 'on_plan' if share >= IN_TARGET_ON_PLAN else 'partly' if share >= IN_TARGET_PARTLY else 'off_plan'
+        what = 'power' if held['metric'] == 'power' else 'heart rate'
+        checks.append((grade, f"{_percent(share)} of interval time in the {what} target "
+                              f"({round(held['targeted_seconds'] / 60)} min across {held['intervals']} intervals)"))
     if not checks:
         return {'state': 'done', 'reason': 'Ridden; the plan has no time or load to compare.'}
     state = max((grade for grade, _ in checks), key=RANK.get)

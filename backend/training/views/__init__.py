@@ -31,7 +31,7 @@ from training.serializers import (
 )
 from training.serializers.events import EventSerializer
 from training.serializers.workout_templates import SavedWorkoutSerializer
-from training.services import duplicate_rides, garmin as garmin_service, saved_recordings
+from training.services import duplicate_rides, garmin as garmin_service, interval_results, saved_recordings
 from training.services.correction_refresh import save_corrected_analysis
 from training.services.best_efforts import (
     DURABILITY_DENIED,
@@ -125,6 +125,11 @@ def timeline_response(ride, data=None, workout_start=None):
             return Response({'detail': 'The recording or sensor exclusions changed. Reload the timeline.'}, status=409)
     elif data is None or (ride.source_file_sha256 and hashlib.sha256(data).hexdigest() == ride.source_file_sha256):
         save_timeline_records(ride, zone_records, consent_at)
+    own_recording = data is None or bool(ride.source_file_sha256 and hashlib.sha256(data).hexdigest() == ride.source_file_sha256)
+    if workout is not None and own_recording:
+        # The time in target the page shows, kept for the calendars' compliance (only from the ride's own recording).
+        interval_results.save(workout, ride, timeline['intervals'], 'strava' if data is None else 'fit',
+                              timeline['workout_start_seconds'])
     # The rider's usual share of time in each power zone, from their rides in the 90 days before this one.
     power['past'] = past_zone_shares(ride, record)
     if heart_rate:
