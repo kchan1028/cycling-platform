@@ -13,8 +13,8 @@ from training.services.season_analysis import FIT_PERIOD, power_model
 TODAY = date(2026, 12, 15)
 
 
-def efforts(short, long):
-    return {'power': {'180': {'value': short, 'offset_seconds': 900}, '720': {'value': long, 'offset_seconds': 2280}}}
+def efforts(short, long, short_at=900, long_at=2280):
+    return {'power': {'180': {'value': short, 'offset_seconds': short_at}, '720': {'value': long, 'offset_seconds': long_at}}}
 
 
 class CriticalPowerTestTests(TestCase):
@@ -26,10 +26,10 @@ class CriticalPowerTestTests(TestCase):
         patcher.start()
         self.addCleanup(patcher.stop)
 
-    def ridden(self, short=400, long=300, seconds=3600, **ride):
+    def ridden(self, short=400, long=300, seconds=3600, short_at=900, long_at=2280, started=None, **ride):
         workout = cp_test.schedule(self.athlete, TODAY)
-        activity = Activity.objects.create(athlete=self.athlete, started_at=datetime(2026, 12, 15, 9, tzinfo=dt_timezone.utc),
-                                           duration_seconds=seconds, best_efforts=efforts(short, long),
+        activity = Activity.objects.create(athlete=self.athlete, started_at=started or datetime(2026, 12, 15, 9, tzinfo=dt_timezone.utc),
+                                           duration_seconds=seconds, best_efforts=efforts(short, long, short_at, long_at),
                                            avg_power_source='measured', **ride)
         workout.completed_activity = activity
         workout.save(update_fields=['completed_activity'])
@@ -40,11 +40,17 @@ class CriticalPowerTestTests(TestCase):
         # work = W′ + CP × t: 400 W for 180 s and 300 W for 720 s give CP 267 W and W′ 24 kJ.
         self.assertEqual((fitted['status'], fitted['cp_watts'], fitted['w_prime_joules']), ('fitted', 267, 24000))
         self.assertEqual((fitted['three_minute_watts'], fitted['twelve_minute_watts']), (400, 300))
+        # Dated by the ride, not the schedule.
+        late = cp_test.result(self.ridden(started=datetime(2026, 12, 18, 9, tzinfo=dt_timezone.utc)))
+        self.assertEqual(late['date'], '2026-12-18')
 
     def test_tests_that_cant_be_fitted_say_why(self):
         self.assertEqual(cp_test.result(cp_test.schedule(self.athlete, TODAY))['status'], 'not_ridden')
         self.assertEqual(cp_test.result(self.ridden(short=300, long=310))['status'], 'not_all_out')
         self.assertEqual(cp_test.result(self.ridden(seconds=600))['status'], 'too_short')
+        # The best 3 minutes inside the best 12 is one effort, not two; and where they lie must be known.
+        self.assertEqual(cp_test.result(self.ridden(short_at=1000, long_at=900))['status'], 'not_separate')
+        self.assertEqual(cp_test.result(self.ridden(short_at=None))['status'], 'not_separate')
         estimated = self.ridden()
         Activity.objects.filter(pk=estimated.completed_activity_id).update(avg_power_source='estimated')
         estimated.refresh_from_db()
@@ -69,6 +75,8 @@ class CriticalPowerTestTests(TestCase):
         self.assertEqual(power_model(self.athlete, end - FIT_PERIOD, end)['status'], 'tested')
         later = end + timedelta(days=200)
         self.assertNotEqual(power_model(self.athlete, later - FIT_PERIOD, later)['status'], 'tested')
+        with patch('training.views.cp_test.athlete_today', return_value=TODAY + timedelta(days=200)):
+            self.assertIsNone(self.client.get('/api/cp-test/').json()['current'])   # expired: not shown as in use
 
     def test_a_coached_rider_sends_the_result_for_approval(self):
         coach_user = get_user_model().objects.create_user('cp-coach')
@@ -83,6 +91,15 @@ class CriticalPowerTestTests(TestCase):
         self.assertEqual(proposal['cp_watts'], 267)
         self.client.force_login(coach_user)
         url = f'/api/coach/athletes/{self.athlete.id}/cp-proposal/'
+        # A ride changed after sending withdraws the result instead of approving it unseen.
+        Activity.objects.filter(pk=workout.completed_activity_id).update(best_efforts=efforts(420, 300))
+        self.assertEqual(self.client.post(url, {'approve': True, 'proposal_id': proposal['id']},
+                                          content_type='application/json').status_code, 409)
+        Activity.objects.filter(pk=workout.completed_activity_id).update(best_efforts=efforts(400, 300))
+        self.client.force_login(self.user)
+        proposal = self.client.post('/api/cp-test/accept/', {'workout_id': workout.id, 'revision': fitted['revision']},
+                                    content_type='application/json').json()['proposal']
+        self.client.force_login(coach_user)
         self.assertEqual(self.client.post(url, {'approve': True, 'proposal_id': 'other'}, content_type='application/json').status_code, 409)
         approved = self.client.post(url, {'approve': True, 'proposal_id': proposal['id']}, content_type='application/json')
         self.assertEqual(approved.status_code, 200, approved.content)

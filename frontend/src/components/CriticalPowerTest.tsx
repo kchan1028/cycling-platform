@@ -8,6 +8,7 @@ const WHY: Record<Exclude<CpTestResult['status'], 'fitted'>, string> = {
  not_ridden: 'Not ridden yet. Match the test ride to it in Activities once it’s done.',
  no_power: 'No measured power for the efforts: ride it with a power meter or smart trainer.',
  too_short: 'There’s no 12-minute effort in the ride, so the test can’t be fitted.',
+ not_separate: 'The best 3 minutes fall inside the best 12 minutes, so it reads as one effort. Ride the two efforts separately, with the easy spin between.',
  not_all_out: 'The two efforts don’t fit a critical power: the 3-minute effort needs to be clearly harder than the 12-minute one.',
 };
 

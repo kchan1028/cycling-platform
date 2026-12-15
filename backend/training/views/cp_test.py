@@ -33,7 +33,8 @@ class DecisionInput(serializers.Serializer):
 def _state(athlete, coach=None):
     proposal = cp_test.pending_proposal(athlete, coach)
     return {'tests': [cp_test.result(workout) for workout in cp_test.tests(athlete)[:RECENT_TESTS]],
-            'current': athlete.tested_power_model, 'proposal': proposal, 'minutes': cp_test.MINUTES}
+            'current': cp_test.current_model(athlete, athlete_today(athlete)), 'proposal': proposal,
+            'minutes': cp_test.MINUTES}
 
 
 def _schedule(request, athlete, assigned_by=None):
@@ -111,6 +112,13 @@ def decide_cp_proposal(request, athlete_id):
             return Response({'detail': 'There is no test result waiting for your approval.'}, status=404)
         if proposal['id'] != form.validated_data['proposal_id']:
             return Response({'detail': 'The athlete sent a different result since; reload to see it.'}, status=409)
+        # The test is fitted again: a ride corrected, unmatched or replaced since it was sent isn't approved unseen.
+        workout = cp_test.tests(athlete).filter(pk=proposal['workout_id']).first()
+        now = cp_test.result(workout) if workout else {'status': 'gone'}
+        if form.validated_data['approve'] and (now['status'] != 'fitted' or now.get('revision') != proposal.get('revision')):
+            athlete.power_model_proposal = None
+            athlete.save(update_fields=['power_model_proposal'])
+            return Response({'detail': 'The test ride changed since the athlete sent it, so it was withdrawn.'}, status=409)
         fields = ['power_model_proposal']
         if form.validated_data['approve']:
             athlete.tested_power_model = {key: proposal[key] for key in ('cp_watts', 'w_prime_joules', 'ride_id',
