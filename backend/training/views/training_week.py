@@ -9,7 +9,8 @@ from rest_framework.decorators import api_view
 from rest_framework.response import Response
 
 from training.auth import current_athlete
-from training.services.coaching import adjustments
+from training.services.challenges import athlete_today
+from training.services.coaching import adjustments, availability
 from training.services.coaching.planner import FOCUS
 from training.services.race_calendar import goal_race
 from training.services.coaching.season_plan import season_plan
@@ -420,3 +421,47 @@ def apply_suggestions(request):
     response = _response(athlete, start)
     response.data.update(applied=applied, skipped=skipped)
     return response
+
+
+def availability_json(athlete):
+    """The rider's date exceptions and the upcoming workouts they block or shorten."""
+    return {'exceptions': availability.exceptions(athlete.plan_preferences),
+            'conflicts': availability.conflicts(athlete, athlete_today(athlete))}
+
+
+@api_view(['GET', 'POST'])
+def date_availability(request):
+    """GET: the rider's date exceptions and the workouts that need review. POST {start, end, hours, note}:
+    adds one (hours null: no riding on those dates; 0.5-12: the most hours they have each day)."""
+    athlete = current_athlete(request)
+    if request.method == 'GET':
+        return Response(availability_json(athlete))
+    try:
+        exception = availability.clean_exception(request.data, athlete_today(athlete))
+    except ValueError as exc:
+        return Response({'detail': str(exc)}, status=400)
+    with transaction.atomic():
+        # Locked like every other edit to the preferences, so none is lost.
+        athlete = Athlete.objects.select_for_update().get(pk=athlete.pk)
+        try:
+            listed = availability.added(athlete.plan_preferences, exception, athlete_today(athlete))
+        except ValueError as exc:
+            return Response({'detail': str(exc)}, status=400)
+        athlete.plan_preferences = {**athlete.plan_preferences, availability.KEY: listed}
+        athlete.save(update_fields=['plan_preferences'])
+    return Response(availability_json(athlete), status=201)
+
+
+@api_view(['DELETE'])
+def date_availability_detail(request, exception_id):
+    """Removes one date exception; the standing weekday settings apply to those dates again."""
+    athlete = current_athlete(request)
+    with transaction.atomic():
+        athlete = Athlete.objects.select_for_update().get(pk=athlete.pk)
+        listed = availability.exceptions(athlete.plan_preferences)
+        kept = [e for e in listed if e['id'] != exception_id]
+        if len(kept) == len(listed):
+            return Response({'detail': 'Date exception not found.'}, status=404)
+        athlete.plan_preferences = {**athlete.plan_preferences, availability.KEY: kept}
+        athlete.save(update_fields=['plan_preferences'])
+    return Response(availability_json(athlete))

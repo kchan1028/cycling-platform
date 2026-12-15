@@ -1,5 +1,6 @@
-"""Ready-made swaps for a planned session that keep its purpose: a shorter version, an easier one
-(lower in the same zone) and the same session on another day that suits it. Each shows the week's
+"""Ready-made swaps for a planned session that keep its purpose: a shorter version, one cut to the
+hours the rider has that date, an easier one (lower in the same zone) and the same session on another
+day that suits it. Each shows the week's
 planned load before and after. Nothing changes here: the rider applies a swap through `adjust`,
 with the action and value given."""
 import hashlib
@@ -9,7 +10,8 @@ from datetime import timedelta
 from training.services.season_analysis import planned_load
 
 from . import sessions as lib
-from .budget import day_cap, day_kind
+from .availability import time_left
+from .budget import day_kind
 from .persist import DURATION_TYPES, MANUAL_HARD_INTENSITY, REPS_TYPES, _intensity, lib_seconds
 
 SHORTER_SHARE = 0.75   # a shorter easy ride keeps three quarters of its time
@@ -52,9 +54,15 @@ def swap_options(workout, today):
         return swap
 
     options = []
+    # The time the rider has that date after any other workout on it.
+    cap = time_left(workout.athlete.plan_preferences, workout.scheduled_date, week, skip={workout.pk})
+    fit = _fit_minutes(session_type, workout.duration_minutes, cap)
+    if fit:
+        options.append(option('fit', 'duration', fit, {**params, 'duration_min': fit},
+                              f'{fit} min to fit the time you have that day, same zone'))
     if session_type in DURATION_TYPES and session_type != 'endurance_cadence':
         minutes = max(MIN_MINUTES, int(workout.duration_minutes * SHORTER_SHARE) // 5 * 5)
-        if minutes < workout.duration_minutes:
+        if minutes < workout.duration_minutes and minutes != fit:
             options.append(option('shorter', 'duration', minutes, {**params, 'duration_min': minutes},
                                   f'{minutes} min instead of {workout.duration_minutes}, same zone'))
     elif session_type in REPS_TYPES:
@@ -69,6 +77,9 @@ def swap_options(workout, today):
     # Only when it changes the targets: a session ridden by feel (no power or heart-rate targets) is the same.
     if session_type != 'ftp_test' and intensity > -3 and lib.build(session_type, easier, ctx)[0] != current_structure:
         options.append(option('easier', 'intensity', -1, easier, 'The same session at the lower end of its zone'))
+    if cap is not None:
+        # Every same-day swap fits the time the rider has that date (none does when they can't ride).
+        options = [swap for swap in options if swap['minutes'] <= cap]
     # The day either side of the week too: a hard session on the next Monday rules out this Sunday.
     day = _move_day(workout, _week(workout, margin=1), today)
     if day:
@@ -78,9 +89,18 @@ def swap_options(workout, today):
     return options
 
 
+def _fit_minutes(session_type, duration, cap):
+    """Minutes (whole fives) within `cap`, the minutes the rider has left on the session's date, when the session
+    is longer and its length can change; None when it already fits, there's no time that day, or too little."""
+    if session_type not in DURATION_TYPES or session_type == 'endurance_cadence' or not cap or cap >= duration:
+        return None
+    minutes = cap // 5 * 5
+    return minutes if minutes >= MIN_MINUTES else None
+
+
 def _move_day(workout, week, today):
     """The nearest later day this week with no ride on it that suits the session: within the hours the
-    rider has that weekday, and for a hard session not an easy day nor beside another hard one."""
+    rider has that date, and for a hard session not an easy day nor beside another hard one."""
     prefs = workout.athlete.plan_preferences
     hard = (workout.plan or {}).get('session_type') in lib.HARD_TYPES
     rides = [w for w in week if w.pk != workout.pk and w.workout_type not in ('Rest', 'Strength')]   # week: with a day either side
@@ -94,7 +114,7 @@ def _move_day(workout, week, today):
         day = start + timedelta(days=offset)
         if day <= workout.scheduled_date or day < today or day in ridden_days:
             continue
-        cap = day_cap(prefs, day.weekday())
+        cap = time_left(prefs, day, week, skip={workout.pk})
         if cap is not None and cap < workout.duration_minutes:
             continue
         if hard and (day_kind(prefs, day.weekday()) == 'easy' or any(abs((day - h).days) <= 1 for h in hard_days)):

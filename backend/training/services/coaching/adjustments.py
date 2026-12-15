@@ -22,7 +22,8 @@ from training.models import Workout
 
 from training.services.check_in_flags import illness
 
-from .budget import day_cap, day_kind
+from .availability import time_left
+from .budget import day_kind
 from .persist import AdjustError, DAY, MANUAL_HARD_INTENSITY, adjust, local_day
 
 EASY_TYPES = ('endurance', 'endurance_cadence', 'recovery')
@@ -79,12 +80,13 @@ def _can_make_up(missed, day, workouts, longest, today, also_hard=(), prefs=None
     """Missed hard session `missed` can take easy day `day`: still missed and
     not made up, `day` is an upcoming easy ride that isn't the long ride, and
     no hard session (done or to come, or one of `also_hard`) is the day
-    before, of or after. Not a weekday the rider marked easy, nor one with
-    fewer hours than the session takes (`prefs`: their standing settings)."""
+    before, of or after. Not a weekday the rider marked easy, nor a date with
+    fewer hours than the session takes (`prefs`: their standing settings and date exceptions)."""
     if not (is_hard(missed) and _missed(missed, today)) or (missed.plan or {}).get('made_up_on'):
         return False
-    weekday = day.scheduled_date.weekday()
-    if day_kind(prefs, weekday) == 'easy' or (day_cap(prefs, weekday) or missed.duration_minutes) < missed.duration_minutes:
+    # The session replaces `day`'s ride, so the time that ride took is free; any other workout that date isn't.
+    cap = time_left(prefs, day.scheduled_date, workouts, skip={day.pk, missed.pk})
+    if day_kind(prefs, day.scheduled_date.weekday()) == 'easy' or (cap is not None and cap < missed.duration_minutes):
         return False
     if not _upcoming(day, today) or _type(day) not in EASY_TYPES or day.duration_minutes == longest:
         return False

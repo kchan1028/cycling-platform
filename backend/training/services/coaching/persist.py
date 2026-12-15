@@ -17,7 +17,7 @@ from training.services.fueling import carb_target
 from training.services.workout_structure import NO_DEVICE_WORKOUT_TYPES, summary as structure_summary
 
 from . import GENERATOR_VERSION
-from . import planner, season, sessions as lib
+from . import availability, planner, season, sessions as lib
 from .state import build_state
 from .types import RIDE_SPORTS, STRENGTH_SPORTS, ActivityRecord, PlannedSession, Zones
 
@@ -139,7 +139,8 @@ def athlete_state(athlete, week_start):
 # generated starts with these unset.
 ONE_WEEK = {'focus': 'auto', 'hours': None, 'ftp_test': False}
 # Choices that carry from week to week, kept on the athlete profile.
-STANDING = ('ride_days', 'rest_days', 'long_day', 'strength_per_week', 'starting_point', 'day_hours', 'day_kinds')
+STANDING = ('ride_days', 'rest_days', 'long_day', 'strength_per_week', 'starting_point', 'day_hours', 'day_kinds',
+            availability.KEY)
 
 
 def week_preferences(athlete, week):
@@ -235,6 +236,8 @@ def _generate(athlete, week_start, prefs, review, save):
         plan_prefs['coach_target'] = coach_target   # the coach's target for this week (season plan)
     if existing and existing.sessions.filter(plan__session_type='ftp_test', completed_activity__isnull=False).exists():
         plan_prefs['ftp_test'] = False   # the week's test is ridden: a rebuild doesn't add another
+    # Dates the rider can't ride or has less time on win over their weekday settings.
+    plan_prefs = availability.for_week(plan_prefs, week_start)
     own_rides = [{'day': w.scheduled_date.weekday(), 'minutes': w.duration_minutes, 'title': w.name,
                   'hard': (w.target_intensity or 0) >= MANUAL_HARD_INTENSITY}
                  for w in manual if w.workout_type not in ('Rest', 'Strength')]
@@ -265,7 +268,10 @@ def analysis_json(plan, prefs, review_note=''):
     facts = {k: v for k, v in state.facts.items() if isinstance(v, (int, float, str, type(None)))}
     return to_json({
         'objective_label': plan.objective_label, 'objective_reason': plan.objective_reason,
-        'target_minutes': plan.target_minutes, 'preferences': prefs, 'review_note': review_note,
+        'target_minutes': plan.target_minutes, 'review_note': review_note,
+        'preferences': {k: v for k, v in prefs.items() if k != availability.KEY},
+        # The dates and hours the week was planned around (never the notes), so a later change is noticed.
+        'availability': availability.week_basis(prefs, plan.week_start),
         'ftp_status': state.ftp_status, 'target_mode': state.target_mode, 'zones': state.zones,
         'assessments': state.assessments, 'snapshot': state.snapshot, 'observations': state.observations,
         'data_gaps': state.data_gaps, 'load_checks': plan.load_checks, 'targets': planner.targets_context(state),
@@ -588,7 +594,12 @@ def week_payload(week, today=None):
     workouts = sorted(list(week.sessions.select_related('completed_activity')) +
                       list(manual_workouts(week.athlete, week.week_start)),
                       key=lambda w: (w.scheduled_date, w.training_week_id is None, w.id))
-    sessions = [session_json(w, today) for w in workouts]
+    prefs = week.athlete.plan_preferences
+    # A workout on a date the rider since blocked, or whose workouts now take longer than the hours they
+    # have that date, is flagged for review.
+    totals = availability.day_minutes(workouts)
+    sessions = [{**session_json(w, today), 'conflict': availability.conflict(prefs, w, totals.get(w.scheduled_date, 0))
+                 if w.scheduled_date >= today else None} for w in workouts]
     rides = [s for s in sessions if s['workout_type'] not in ('Rest', 'Strength')]
     strength = [s for s in sessions if s['workout_type'] == 'Strength']
     long = max(rides, key=lambda s: s['duration_minutes'], default=None)
@@ -600,14 +611,17 @@ def week_payload(week, today=None):
     days = []
     for offset in range(7):
         day = week.week_start + timedelta(days=offset)
-        days.append({'date': day.isoformat(), 'weekday': DAY[offset],
+        days.append({'date': day.isoformat(), 'weekday': DAY[offset], 'availability': availability.on_day(prefs, day),
                      'sessions': [s for s in sessions if s['date'] == day.isoformat()]})
-    analysis = {k: v for k, v in week.analysis.items() if k not in ('facts', 'load_checks', 'own_schedule', 'block_review_baseline')}
+    analysis = {k: v for k, v in week.analysis.items()
+                if k not in ('facts', 'load_checks', 'own_schedule', 'block_review_baseline', 'availability')}
     # The rider's own rides as they are now; if they changed since the week was
     # generated, the plan around them may no longer fit.
     own_now = [w for w in workouts if w.training_week_id is None]
     analysis['kept_scheduled'] = _kept(own_now)
     analysis['schedule_changed'] = _own_schedule(own_now) != week.analysis.get('own_schedule', [])
+    # Date exceptions for the week added, changed or removed since it was generated.
+    analysis['availability_changed'] = availability.week_basis(prefs, week.week_start) != week.analysis.get('availability', [])
     return {
         'id': week.id, 'week_start': week.week_start.isoformat(),
         'week_end': (week.week_start + timedelta(days=6)).isoformat(),
