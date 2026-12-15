@@ -360,3 +360,66 @@ test('the daily email links each thread and the announcement list without the me
  expect(body).not.toContain('Private');
  expect(body).not.toContain(`thread=${quietThread}`);
 });
+
+test('loading a conversation does not mark it read, and an open invitation has no announcement count', async () => {
+ test.setTimeout(60_000);
+ const coach = await register('coach', 'Jo');
+ const rider = await register('athlete', 'Bo');
+ const invited = await register('athlete', 'Cy');
+ await link(coach, rider);
+ const pending = await call(coach.ctx, 'POST', '/api/coach/athletes/', {email: invited.email});
+ expect(pending.status, pending.text).toBe(201);
+ const thread = (await threadWith(coach, 'Bo')).id;
+ const note = await send(coach, thread, 'Bring lights.');
+ const announcement = await announce(coach, 'Saturday start is 8am.');
+
+ const messages = await read(await rider.ctx.get(`/api/messages/threads/${thread}/`));
+ expect(messages.status, messages.text).toBe(200);
+ const listed = await read(await rider.ctx.get('/api/messages/announcements/'));
+ expect(listed.status, listed.text).toBe(200);
+ expect((await threadWith(rider, 'Jo')).unread).toBe(1);
+ expect((await inbox(rider)).announcements_unread).toBe(1);
+
+ const invitedInbox = await inbox(invited);
+ expect(invitedInbox.threads).toEqual([]);
+ expect(invitedInbox.announcements_unread).toBe(0);
+ const invitedList = await read(await invited.ctx.get('/api/messages/announcements/'));
+ expect(invitedList.status, invitedList.text).toBe(200);
+ expect(invitedList.body.items).toEqual([]);
+ expect((await markAnnouncements(invited, {last_read_id: announcement})).status).toBe(400);
+ expect((await markThread(invited, thread, {last_read_id: note})).status).toBe(404);
+ expect((await threadWith(rider, 'Jo')).unread).toBe(1);
+});
+
+test('one coaching update is named in the singular and links only that conversation', async () => {
+ test.setTimeout(60_000);
+ const coach = await register('coach', 'Ada');
+ const rider = await register('athlete', 'Bo');
+ await link(coach, rider);
+ const thread = (await threadWith(coach, 'Bo')).id;
+ const note = await send(coach, thread, 'Private plan for Monday.');
+ expect((await call(rider.ctx, 'POST', '/api/messages/email/', {enabled: true})).status).toBe(200);
+ const sent = runManage(serverPython, ['shell', '-c', [
+  'import json, os',
+  'from datetime import timedelta',
+  'from django.core import mail',
+  'from django.utils import timezone',
+  'from training.models import Athlete, CoachNote',
+  'from training.services import message_email',
+  'now = timezone.now()',
+  'rider = Athlete.objects.get(user__email=os.environ["RIDER_EMAIL"])',
+  'rider.email_verified_at = now',
+  'rider.save(update_fields=["email_verified_at"])',
+  'when = now - timedelta(days=1)',
+  `CoachNote.objects.filter(pk=${note}).update(created_at=when)`,
+  'assert message_email.send(rider, now)',
+  'print("MAIL " + json.dumps(mail.outbox[-1].body))',
+ ].join('\n')], {...serverEnv, FRONTEND_URL: 'https://lab.example', RIDER_EMAIL: rider.email});
+ const bodyLine = sent.split('\n').find(line => line.startsWith('MAIL '));
+ expect(bodyLine).toBeTruthy();
+ const body = JSON.parse(bodyLine!.slice(5)) as string;
+ expect(body).toContain('one coaching update');
+ expect(body).toContain(`- 1 message: https://lab.example/messages?thread=${thread}`);
+ expect(body).not.toContain('announcement');
+ expect(body).not.toContain('Private');
+});

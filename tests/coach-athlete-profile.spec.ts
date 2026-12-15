@@ -596,3 +596,46 @@ test('a message already on screen stays unread until the person comes back to th
  await expect.poll(() => reads).toEqual([8]);
  await expect(page.getByRole('link', {name: /Ann/})).not.toContainText('unread');
 });
+
+test('an inbox refresh already in flight keeps a cleared count at zero, and the next one can show a newer count @smoke', async ({page}) => {
+ await install(page, EMPTY);
+ let inboxGets = 0;
+ let threadUnread = 2;
+ let releaseInbox = () => {};
+ const inboxHeld = new Promise<void>(resolve => { releaseInbox = resolve; });
+ let releaseRead = () => {};
+ const readHeld = new Promise<void>(resolve => { releaseRead = resolve; });
+ await page.route('http://localhost:8000/api/messages/**', async route => {
+  const path = new URL(route.request().url()).pathname;
+  if (path.endsWith('/read/')) {
+   await readHeld;
+   return route.fulfill({status: 204});
+  }
+  if (path === '/api/messages/') {
+   inboxGets += 1;
+   if (inboxGets === 2) await inboxHeld;
+   return route.fulfill({json: {
+    threads: [{id: 72, name: 'Ann', athlete_id: 11, viewer_is_coach: true, unread: threadUnread}],
+    announcements_unread: 0, can_announce: false, message_daily_email: false, push_public_key: '',
+   }});
+  }
+  return route.fulfill({json: {
+   items: [{id: 8, sender: 'Ann', body: 'See you there.', created_at: '2026-12-11T20:00:00Z', mine: false}], before: null,
+  }});
+ });
+
+ await page.goto(baseURL + '/messages');
+ const ann = page.getByRole('link', {name: /Ann/});
+ await expect(page.getByText('See you there.')).toBeVisible();
+ await expect(ann).toContainText('2 unread');
+ await page.clock.fastForward(21_000);
+ await expect.poll(() => inboxGets).toBe(2);
+ threadUnread = 1;
+ releaseRead();
+ await expect(ann).not.toContainText('unread');
+ releaseInbox();
+ await expect(ann).not.toContainText('unread');
+ await page.clock.fastForward(21_000);
+ await expect.poll(() => inboxGets).toBeGreaterThanOrEqual(3);
+ await expect(ann).toContainText('1 unread');
+});
