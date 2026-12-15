@@ -712,6 +712,25 @@ test('riders see the duration and can save or dismiss a suggested interval direc
  await expect(page.getByText('No interval suggestions.', {exact: false})).toBeVisible();
 });
 
+test('a suggestion of a minute or more shows clock time, and a shorter one shows seconds @smoke', async ({page}) => {
+ await install(page, 'athlete');
+ await page.route('http://localhost:8000/api/activities/50/recorded-intervals/', route => json(route, 200, []));
+ await page.route('http://localhost:8000/api/activities/50/timeline/', route => json(route, 200, {...openRide,
+  suggested_intervals: [
+   {start: 0, end: 90, kind: 'work', average_w: 200},
+   {start: 0, end: 59, kind: 'recovery', average_w: 120},
+  ],
+ }));
+ await page.goto(baseURL + '/activities/50');
+ await page.getByText('Suggested intervals (2)', {exact: true}).click();
+ const work = page.getByRole('listitem').filter({hasText: '200 W average'});
+ const recovery = page.getByRole('listitem').filter({hasText: '120 W average'});
+ await expect(work).toContainText('1:30 · 200 W average');
+ await expect(work).not.toContainText('90 s');
+ await expect(recovery).toContainText('59 s · 120 W average');
+ await expect(recovery).not.toContainText('0:59');
+});
+
 test('race sections show planned and recorded values and jump to the timeline on mobile @smoke', async ({page}) => {
  await page.setViewportSize({width: 360, height: 800});
  await install(page, 'athlete');
