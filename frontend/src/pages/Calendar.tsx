@@ -2,6 +2,7 @@ import type {CalendarEvent, CanonicalStructure, Ride, Workout, WorkoutTemplate, 
 import React, {useEffect, useState} from 'react';
 import {BookOpen, CalendarPlus, Download, Plus, Sliders, Trash2, XCircle} from 'lucide-react';
 import TrainingCalendar from '../sections/TrainingCalendar';
+import CalendarFeedPanel from '../components/CalendarFeedPanel';
 import CalendarImport from '../components/workout/CalendarImport';
 import TrainingPlanBuilder from '../components/TrainingPlanBuilder';
 import EventForm from '../components/EventForm';
@@ -502,6 +503,7 @@ export default function CalendarPage({
     loadDashboard();
    }}/>}
 
+   <CalendarFeedPanel/>
    <TrainingCalendar date={calendarDate} onDateChange={setCalendarDate} workouts={workouts} events={events}
     onAdd={date => {setNewWorkout(prev => ({...prev, scheduled_date: date})); setShowAddModal(true);}}
     onOpen={setExportModalWorkout} onToggle={handleToggleWorkoutStatus} onReschedule={handleRescheduleWorkout}
