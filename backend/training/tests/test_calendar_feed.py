@@ -93,6 +93,9 @@ class CalendarFeedTests(TestCase):
         self.assertEqual(steps_text(None), '')
         self.assertEqual(steps_text({'steps': [{'kind': 'work', 'duration': {'type': 'distance', 'meters': 2500},
                                                 'target': {'type': 'power_zone', 'zone': 3}}]}), '2.5 km at power zone 3')
+        sprint = {'kind': 'work', 'duration': {'type': 'time', 'seconds': 30}, 'target': {'type': 'power_ftp', 'low': 150, 'high': 150}}
+        ninety = {'kind': 'work', 'duration': {'type': 'time', 'seconds': 90}, 'target': {'type': 'none'}}
+        self.assertEqual(steps_text({'steps': [sprint, ninety]}), '30 s at 150% FTP; 1 min 30 s by feel')
         folded = _fold('DESCRIPTION:' + 'é' * 80)
         self.assertTrue(all(len(part.encode()) <= 75 for part in folded.split('\r\n')))
         self.assertEqual(folded.replace('\r\n ', ''), 'DESCRIPTION:' + 'é' * 80)

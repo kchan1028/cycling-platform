@@ -8,7 +8,7 @@ from django.conf import settings
 from django.db import transaction
 from django.utils.crypto import salted_hmac
 
-from training.models import CalendarFeed, CoachAthlete
+from training.models import Athlete, CalendarFeed, CoachAthlete
 
 from .challenges import athlete_today
 from .fueling import carb_target
@@ -25,8 +25,9 @@ def digest(token):
 def issue(viewer, athlete):
     """A new link token for `viewer` to subscribe to `athlete`'s plan; any earlier link for them stops working."""
     token = TOKEN_PREFIX + secrets.token_urlsafe(32)
-    CalendarFeed.objects.filter(viewer=viewer, athlete=athlete).delete()
-    CalendarFeed.objects.create(viewer=viewer, athlete=athlete, digest=digest(token))
+    # The viewer's row is locked, so two requests at once replace the link one after the other.
+    Athlete.objects.select_for_update().filter(pk=viewer.pk).first()
+    CalendarFeed.objects.update_or_create(viewer=viewer, athlete=athlete, defaults={'digest': digest(token)})
     return token
 
 
@@ -51,8 +52,16 @@ def feed_for(token):
 # ------------------------------------------------------------------ the feed's text
 
 def _minutes(seconds):
-    minutes = round(seconds / 60)
-    return f'{minutes} min' if minutes < 90 else f'{minutes // 60} h {minutes % 60:02d}' if minutes % 60 else f'{minutes // 60} h'
+    """'30 s', '1 min 30 s', '12 min', '1 h 30': whole seconds kept, so short intervals read as written."""
+    seconds = int(seconds)
+    if seconds < 60:
+        return f'{seconds} s'
+    minutes, rest = divmod(seconds, 60)
+    if rest:
+        return f'{minutes} min {rest} s'
+    if minutes < 90:
+        return f'{minutes} min'
+    return f'{minutes // 60} h {minutes % 60:02d}' if minutes % 60 else f'{minutes // 60} h'
 
 
 def _target(target):
@@ -70,7 +79,8 @@ def _step(step):
     duration = step['duration']
     length = (_minutes(duration['seconds']) if duration['type'] == 'time'
               else f"{duration['meters'] / 1000:g} km" if duration['type'] == 'distance' else 'open')
-    return f"{length} at {_target(step['target'])}"
+    target = _target(step['target'])
+    return f"{length} {target}" if target == 'by feel' else f"{length} at {target}"
 
 
 def steps_text(structure):
