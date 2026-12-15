@@ -272,6 +272,11 @@ class Activity(models.Model):
     carbs_g=models.PositiveSmallIntegerField(null=True,blank=True)
     # SHA-256 of an uploaded .FIT file, so the same file is never imported twice.
     source_file_sha256=models.CharField(max_length=64,blank=True,default='',db_index=True)
+    # The rider confirmed this record is the same ride as `duplicate_of`: it stays (with its match, notes and
+    # intervals) but is counted once, through that record. Cleared to undo, or when that record is deleted.
+    duplicate_of = models.ForeignKey('self', null=True, blank=True, on_delete=models.SET_NULL, related_name='duplicates')
+    # Records the rider said are different rides, so they aren't offered as a probable duplicate again.
+    distinct_from = models.ManyToManyField('self', symmetrical=True, blank=True)
 
 
 class RecordedInterval(models.Model):

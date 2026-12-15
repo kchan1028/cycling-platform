@@ -37,7 +37,7 @@ def planned_load(minutes, intensity, workout_type):
 
 def strength_days(athlete, first, until, zone):
     """(day, load) for each recorded strength session from `first` up to `until`."""
-    rows = athlete.activities.filter(sport_type__in=STRENGTH_SPORTS, started_at__gte=first, started_at__lt=until)
+    rows = athlete.activities.filter(sport_type__in=STRENGTH_SPORTS, started_at__gte=first, started_at__lt=until, duplicate_of__isnull=True)
     for started, seconds, rpe, hr, power, normalized in rows.values_list(
             'started_at', 'duration_seconds', 'rpe', 'avg_hr', 'avg_power', 'normalized_power').iterator():
         if positive(seconds):

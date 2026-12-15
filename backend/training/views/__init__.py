@@ -30,7 +30,7 @@ from training.serializers import (
 )
 from training.serializers.events import EventSerializer
 from training.serializers.workout_templates import SavedWorkoutSerializer
-from training.services import garmin as garmin_service
+from training.services import duplicate_rides, garmin as garmin_service
 from training.services.correction_refresh import save_corrected_analysis
 from training.services.best_efforts import (
     DURABILITY_DENIED,
@@ -148,9 +148,47 @@ class ActivityViewSet(ReadOnlyModelViewSet):
     queryset=Activity.objects.prefetch_related('feedback__coach', 'planned_workouts').order_by('-started_at')
 
     def get_queryset(self):
-        return self.queryset.filter(athlete__user=self.request.user)
+        rides = self.queryset.filter(athlete__user=self.request.user)
+        # The list shows each ride once: a record the rider confirmed as a duplicate is reached through the
+        # duplicate review (and still opens by its id), so totals worked out from the list count it once.
+        return rides.filter(duplicate_of__isnull=True) if self.action == 'list' else rides
 
     serializer_class=ActivitySerializer
+
+    def _duplicate_decision(self, decide):
+        try:
+            decide()
+        except duplicate_rides.DuplicateError as exc:
+            return Response({'detail': str(exc)}, status=400)
+        return Response(duplicate_rides.review(current_athlete(self.request)))
+
+    @action(detail=False, methods=['get'], url_path='duplicates')
+    def duplicates(self, request):
+        """Probable duplicates to review, side by side, and the decisions already made (each can be undone)."""
+        return Response(duplicate_rides.review(current_athlete(request)))
+
+    @action(detail=True, methods=['put', 'delete'], url_path='duplicate-of')
+    def duplicate_of(self, request, pk=None):
+        """PUT {kept}: this record is the same ride as `kept`, which represents it; it's counted once, through
+        `kept`, and keeps its own match, notes and intervals. DELETE: undo, so it counts as its own ride."""
+        athlete, ride = current_athlete(request), self.get_object()
+        if request.method == 'DELETE':
+            return self._duplicate_decision(lambda: duplicate_rides.undo_duplicate(athlete, ride.id))
+        kept = request.data.get('kept') if isinstance(request.data, dict) else None
+        if not isinstance(kept, int) or isinstance(kept, bool):
+            return Response({'detail': 'Send {kept}: the id of the ride that represents it.'}, status=400)
+        return self._duplicate_decision(lambda: duplicate_rides.confirm(athlete, ride.id, kept))
+
+    @action(detail=True, methods=['put', 'delete'], url_path='separate-from')
+    def separate_from(self, request, pk=None):
+        """PUT {other}: these are different rides, so they're not offered as a duplicate again.
+        DELETE {other}: undo that."""
+        athlete, ride = current_athlete(request), self.get_object()
+        other = request.data.get('other') if isinstance(request.data, dict) else None
+        if not isinstance(other, int) or isinstance(other, bool):
+            return Response({'detail': 'Send {other}: the id of the other ride.'}, status=400)
+        return self._duplicate_decision(
+            lambda: duplicate_rides.mark_separate(athlete, ride.id, other, separate=request.method == 'PUT'))
 
     def retrieve(self, request, *args, **kwargs):
         ride = self.get_object()

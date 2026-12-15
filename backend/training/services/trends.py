@@ -28,7 +28,7 @@ def compute_period_stats(athlete, start_date, end_date):
     """Aggregate an athlete's ride activities within [start_date, end_date] into
     the key stats used to compare training periods on the Performance Trends page.
     """
-    activities = list(athlete.activities.filter(started_at__date__gte=start_date, started_at__date__lte=end_date))
+    activities = list(athlete.activities.filter(started_at__date__gte=start_date, started_at__date__lte=end_date, duplicate_of__isnull=True))
     count = len(activities)
 
     total_distance_km = sum(a.distance_km for a in activities)
@@ -207,7 +207,8 @@ def summarize_sensors(rides, period, zone, interval):
 
 
 def cycling_rides(athlete, ride_type):
-    rides = athlete.activities.filter(sport_type__in=RIDE_SPORTS | {'EBikeRide'})
+    # A record the rider confirmed as a duplicate counts once, through the record they kept.
+    rides = athlete.activities.filter(sport_type__in=RIDE_SPORTS | {'EBikeRide'}, duplicate_of__isnull=True)
     if ride_type == 'indoor':
         return rides.filter(INDOOR_RIDES)
     if ride_type == 'outdoor':
