@@ -115,15 +115,27 @@ def _cooldown(ctx, minutes):
     return _step('cooldown', 'Cool-down', minutes, intensity('easy', ctx), 'Spin easy.')
 
 
+def _span(low, high, unit):
+    return (f'<{high}' if not low else f'{low}–{high}') + unit
+
+
+def power_text(key, ftp):
+    """'76–85% FTP (171–191 W)': the power range for an intensity, in watts from the rider's FTP."""
+    low, high = POWER[key]
+    return f'{_span(low, high, "% FTP")} ({_span(round(low * ftp / 100), round(high * ftp / 100), " W")})'
+
+
 def _instruction(key, ctx, extra=''):
     parts = [extra] if extra else []
     parts.append(f'RPE {RPE[key]}.')
     if ctx['mode'] != 'hr' and hr_range(key, ctx.get('hr_zones')):
         low, high = hr_range(key, ctx['hr_zones'])
         parts.append(f'HR {"<" + str(high) if not low else f"{low}–{high}"} bpm.')
-    if ctx['mode'] == 'hr' and key in POWER and ctx.get('ftp'):
+    if ctx['mode'] != 'power' and key in POWER and ctx.get('ftp'):
+        # Heart rate or feel leads, but the rider still sees the watts their FTP gives.
         low, high = POWER[key]
-        parts.append(f'Power about {"<" + str(high) if not low else f"{low}–{high}"}% FTP if it agrees with HR.')
+        watts = _span(round(low * ctx['ftp'] / 100), round(high * ctx['ftp'] / 100), ' W')
+        parts.append(f'Power {watts} ({_span(low, high, "% FTP")})' + (' if it agrees with HR.' if ctx['mode'] == 'hr' else '.'))
     return ' '.join(parts)
 
 
@@ -236,8 +248,7 @@ def guidance(session_type, ctx):
         return {'primary': 'RPE (no device target)', 'power': f'No target in the test: ride your best even 20 minutes. FTP is about {FTP_TEST_FACTOR:.0%} of its average power.',
                 'hr': 'Not used to pace a test', 'rpe': TEST_RPE, 'talk': 'No talking'}
     key = KEY_OF[session_type]
-    low, high = POWER[key]
-    power = (f'{"<" + str(high) if not low else f"{low}–{high}"}% FTP' if ctx.get('ftp') else 'No FTP in Strava')
+    power = power_text(key, ctx['ftp']) if ctx.get('ftp') else 'No FTP in Strava'
     if ctx.get('ftp') and ctx.get('ftp_status') == 'possibly_stale':
         power += ' — reference only: your Strava FTP may be out of date'
     hr = hr_range(key, ctx.get('hr_zones'))

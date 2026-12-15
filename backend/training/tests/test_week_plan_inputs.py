@@ -1,15 +1,16 @@
 """The rider's inputs for this week: focus, hours available, long-ride day
 and target race date shape the generated week, within the safety rules."""
 from datetime import timedelta
+from unittest.mock import patch
 
 from django.contrib.auth import get_user_model
 from django.test import TestCase
 from django.utils import timezone
 
 from training.models import Activity, Athlete
-from training.services.coaching import budget, planner
+from training.services.coaching import budget, planner, sessions
 from training.services.coaching.state import build_state
-from training.tests.test_weekly_plan import STALE, WEEK, d, ride, steady
+from training.tests.test_weekly_plan import HR, STALE, WEEK, d, ride, steady
 from training.views.training_week import clean_preferences
 
 
@@ -499,3 +500,56 @@ class RiderFtpTests(SignedInRiderTests):
         self.athlete.refresh_from_db()
         self.assertIsNone(self.athlete.plan_ftp)
         self.assertFalse(self.athlete.training_weeks.exists())
+
+
+class FtpChangeRebuildsTargetsTests(SignedInRiderTests):
+    """A week planned on heart rate (Strava's FTP was only an estimate) gets power targets for the
+    sessions still to ride once the rider sets their own FTP; ridden sessions keep what they had."""
+    def setUp(self):
+        super().setUp()
+        self.athlete.training_zones = {'source': 'strava', 'ftp': 275, 'ftp_is_estimated': True, 'hr_zones': HR}
+        self.athlete.save()
+        response = self.client.post('/api/training-week/generate/', {'start': WEEK.isoformat()},
+                                    content_type='application/json')
+        self.assertEqual(response.status_code, 200, response.content)
+        self.week = self.athlete.training_weeks.get(week_start=WEEK)
+        self.assertEqual(self.week.analysis['targets']['mode'], 'hr')
+
+    def rides(self):
+        return [w for w in self.week.sessions.order_by('scheduled_date')
+                if (w.plan or {}).get('session_type') not in ('rest', 'strength')]
+
+    def target_types(self, workout):
+        def walk(steps):
+            for s in steps:
+                yield from walk(s['steps']) if s['kind'] == 'repeat' else [s['target']['type']]
+        return set(walk(workout.structure['steps']))
+
+    def test_setting_an_ftp_turns_heart_rate_targets_into_power(self):
+        ridden, *ahead = self.rides()
+        self.assertTrue(ahead)
+        ridden.status = 'completed'
+        ridden.save(update_fields=['status'])
+        ahead[0].name = 'My own title'
+        ahead[0].save(update_fields=['name'])
+        with patch('training.services.coaching.persist.athlete_today', return_value=WEEK):
+            response = self.client.post('/api/training-week/ftp/', {'start': WEEK.isoformat(), 'ftp': 240},
+                                        content_type='application/json')
+        self.assertEqual(response.status_code, 200, response.content)
+        self.week.refresh_from_db()
+        self.assertEqual((self.week.analysis['targets']['mode'], self.week.analysis['targets']['ftp']), ('power', 240))
+        ridden.refresh_from_db()
+        self.assertIn('hr_bpm', self.target_types(ridden))
+        for workout in ahead:
+            workout.refresh_from_db()
+            self.assertNotIn('hr_bpm', self.target_types(workout), workout.name)
+            self.assertIn(' W)', workout.plan['guidance']['power'])
+        self.assertEqual(ahead[0].name, 'My own title')
+
+    def test_power_stays_secondary_but_in_watts_while_heart_rate_leads(self):
+        tempo = sessions.build('tempo', sessions.defaults('tempo'), {'mode': 'hr', 'hr_zones': HR, 'ftp': 225})[0]
+        work = next(s for s in tempo['steps'] if s['kind'] == 'repeat')['steps'][0]
+        self.assertEqual(work['target']['type'], 'hr_bpm')
+        self.assertIn('Power 171–191 W (76–85% FTP)', work['instruction'])
+        self.assertEqual(sessions.guidance('tempo', {'mode': 'hr', 'hr_zones': HR, 'ftp': 225})['power'],
+                         '76–85% FTP (171–191 W)')
