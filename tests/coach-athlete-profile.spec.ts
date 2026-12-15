@@ -357,7 +357,7 @@ test('unread coaching updates are counted, listed first, and cleared when that c
   const request = route.request();
   const path = new URL(request.url()).pathname;
   if (path.endsWith('/read/')) {
-   reads.push(path);
+   reads.push(`${path}:${request.postDataJSON().last_read_id}`);
    return route.fulfill({status: 204});
   }
   if (path === '/api/messages/') return route.fulfill({json: {
@@ -367,6 +367,12 @@ test('unread coaching updates are counted, listed first, and cleared when that c
    ],
    announcements_unread: 4,
    can_announce: true, message_daily_email: false, push_public_key: '',
+  }});
+  if (path === '/api/messages/threads/72/') return route.fulfill({json: {
+   items: [{id: 8, sender: 'Ann', body: 'See you there.', created_at: '2026-12-11T20:00:00Z', mine: false}], before: null,
+  }});
+  if (path === '/api/messages/announcements/') return route.fulfill({json: {
+   items: [{id: 9, sender: 'Coach Kim', body: 'Saturday ride.', created_at: '2026-12-11T18:00:00Z', mine: true}], before: null,
   }});
   return route.fulfill({json: {items: [], before: null}});
  });
@@ -380,13 +386,38 @@ test('unread coaching updates are counted, listed first, and cleared when that c
  await links.nth(1).click();
  await expect(page.getByRole('heading', {name: 'Ann', level: 2})).toBeVisible();
  await expect(page.getByRole('link', {name: /Ann/})).not.toContainText('unread');
- await expect.poll(() => reads).toContain('/api/messages/threads/72/read/');
+ await expect.poll(() => reads).toContain('/api/messages/threads/72/read/:8');
  await expect(links.nth(0)).toContainText('4 unread');
  await links.nth(0).click();
  await expect(page.getByRole('heading', {name: 'Team announcements', level: 2})).toBeVisible();
  await expect(links.nth(0)).not.toContainText('unread');
  await expect(page.getByRole('link', {name: /Ann/})).not.toContainText('unread');
- await expect.poll(() => reads).toContain('/api/messages/announcements/read/');
+ await expect.poll(() => reads).toContain('/api/messages/announcements/read/:9');
+});
+
+test('a failed acknowledgement leaves the unread count', async ({page}) => {
+ await install(page, EMPTY);
+ let reads = 0;
+ await page.route('http://localhost:8000/api/messages/**', async route => {
+  const path = new URL(route.request().url()).pathname;
+  if (path.endsWith('/read/')) {
+   reads += 1;
+   return route.fulfill({status: 503, json: {detail: 'Messages are briefly unavailable.'}});
+  }
+  if (path === '/api/messages/') return route.fulfill({json: {
+   threads: [{id: 72, name: 'Ann', athlete_id: 11, viewer_is_coach: true, unread: 2}],
+   announcements_unread: 0, can_announce: false, message_daily_email: false, push_public_key: '',
+  }});
+  return route.fulfill({json: {
+   items: [{id: 8, sender: 'Ann', body: 'See you there.', created_at: '2026-12-11T20:00:00Z', mine: false}], before: null,
+  }});
+ });
+
+ await page.goto(baseURL + '/messages');
+ await page.getByRole('link', {name: /Ann/}).click();
+ await expect(page.getByText('See you there.')).toBeVisible();
+ await expect.poll(() => reads).toBeGreaterThan(0);
+ await expect(page.getByRole('link', {name: /Ann/})).toContainText('2 unread');
 });
 
 test('an athlete reads older coach messages, retries a failed reply with the same key, and cannot post announcements', async ({page}) => {

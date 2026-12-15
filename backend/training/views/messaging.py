@@ -135,23 +135,33 @@ def announcements(request):
     return Response(_announcement_json(item, viewer), status=201)
 
 
+def _displayed_id(request):
+    """The newest id the page showed. A later row must not be marked read with it."""
+    value = request.data.get('last_read_id') if isinstance(request.data, dict) else None
+    if isinstance(value, bool) or not isinstance(value, int) or value < 1:
+        raise ValidationError('Send the newest message id on screen.')
+    return value
+
+
 @api_view(['POST'])
 def thread_read(request, link_id):
-    """Move the cursor after the conversation is on screen. The client does not choose the id."""
+    """Move the cursor to the newest id on screen, when that message is in this conversation."""
     viewer = current_athlete(request)
     link = get_object_or_404(links_for(viewer), pk=link_id)
-    latest = link.messages.order_by('-pk').values_list('pk', flat=True).first()
-    if latest:
-        mark_read(viewer, link, latest)
+    latest_id = _displayed_id(request)
+    if not link.messages.filter(pk=latest_id).exists():
+        raise ValidationError('That message is not in this conversation.')
+    mark_read(viewer, link, latest_id)
     return Response(status=204)
 
 
 @api_view(['POST'])
 def announcements_read(request):
     viewer = current_athlete(request)
-    latest = announcements_for(viewer).order_by('-pk').values_list('pk', flat=True).first()
-    if latest:
-        mark_read(viewer, None, latest)
+    latest_id = _displayed_id(request)
+    if not announcements_for(viewer).filter(pk=latest_id).exists():
+        raise ValidationError('That announcement is not available.')
+    mark_read(viewer, None, latest_id)
     return Response(status=204)
 
 

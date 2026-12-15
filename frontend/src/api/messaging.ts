@@ -51,8 +51,8 @@ export async function getMessages(destination: MessageDestination, signal: Abort
  return page;
 }
 
-export async function acknowledgeMessages(destination: MessageDestination) {
- await apiFetch(address(destination) + 'read/', post({}));
+export async function acknowledgeMessages(destination: MessageDestination, lastReadId: number) {
+ await apiFetch(address(destination) + 'read/', post({last_read_id: lastReadId}));
 }
 
 export async function sendMessage(destination: MessageDestination, body: string, client_id: string): Promise<Message> {

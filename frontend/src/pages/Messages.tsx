@@ -46,10 +46,13 @@ function Conversation({destination, title, canPost, announcement, onOpened}: {
     if (first) setBefore(page.before);
     first = false;
     setLoadError('');
-    if (visible) {
-     onOpened(destination);
+    const shown = page.items.reduce((max, item) => Math.max(max, item.id), 0);
+    if (visible && shown) {
      frame.id = window.requestAnimationFrame(() => {
-      if (mounted.current && document.visibilityState === 'visible') void acknowledgeMessages(destination);
+      if (!mounted.current || document.visibilityState !== 'visible') return;
+      acknowledgeMessages(destination, shown).then(() => onOpened(destination)).catch(() => {
+       // A failed acknowledgement leaves the count in place.
+      });
      });
     }
    } catch (error) {
@@ -184,6 +187,8 @@ export default function Messages() {
  const inboxGen = useRef(0);
  const acknowledgedThrough = useRef(new Map<MessageDestination, number>());
  const loaded = useRef(false);
+ const pageMounted = useRef(true);
+ useEffect(() => () => { pageMounted.current = false; }, []);
 
  useEffect(() => {
   const controller = new AbortController();
@@ -218,6 +223,7 @@ export default function Messages() {
  }, [attempt]);
 
  const clearUnread = useCallback((destination: MessageDestination) => {
+  if (!pageMounted.current) return;
   acknowledgedThrough.current.set(destination, inboxGen.current);
   setInbox(previous => {
    if (!previous) return previous;
