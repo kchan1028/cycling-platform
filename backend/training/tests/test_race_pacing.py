@@ -179,6 +179,23 @@ class PacingWorkoutTests(TestCase):
         self.assertTrue(workout.garmin_out_of_date)
         sync.assert_called_once()
 
+    def test_race_day_targets_survive_later_edits_and_stay_out_of_workout_payloads(self):
+        course_route = [[[0, 45, 7], [50, 45.00045, 7]]]
+        RaceCourse.objects.filter(event=self.race).update(route=course_route)
+        workout_id = self.post().json()['workout_id']
+        snapshot = Workout.objects.get(pk=workout_id).race_pacing_snapshot
+        self.assertEqual(snapshot['route'], course_route)
+        self.assertEqual(len(snapshot['sections']), 3)
+        self.assertNotIn('race_pacing_snapshot', self.client.get(f'/api/workouts/{workout_id}/').json())
+        upcoming = self.client.get('/api/dashboard/').json()['upcoming']
+        self.assertNotIn('race_pacing_snapshot', next(item for item in upcoming if item['id'] == workout_id))
+
+        Event.objects.filter(pk=self.race.pk).update(event_date=date.today() - timedelta(days=1))
+        RaceCourse.objects.filter(event=self.race).update(route=[], cda=0.6)
+        with patch('training.services.garmin.sync_change'):
+            self.assertEqual(self.post().status_code, 200)
+        self.assertEqual(Workout.objects.get(pk=workout_id).race_pacing_snapshot, snapshot)
+
     def test_only_the_rider_adds_it(self):
         coach_user = get_user_model().objects.create_user('coach')
         coach = Athlete.objects.create(user=coach_user, name='Coach', role='coach')

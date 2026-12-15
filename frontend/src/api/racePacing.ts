@@ -3,7 +3,7 @@ import {apiFetch, API_BASE} from './index';
 // A race's course for pacing: its elevation profile and the assumptions the plan uses.
 export interface RaceCourse {
  name: string; distance_m: number; climbing_m: number; profile: [number, number][];
- cda: number; crr: number; bike_kg: number; uploaded_at: string;
+ cda: number; crr: number; bike_kg: number; uploaded_at: string; has_review_route?: boolean;
 }
 export interface PacingSection {
  start_m: number; end_m: number; grade_pct: number; target_w: number; speed_kmh: number; time_s: number; w_prime_kj: number;

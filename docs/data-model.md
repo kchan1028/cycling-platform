@@ -18,7 +18,11 @@ Ride details expose the stored context to the ride owner with training-data cons
 
 ## Race courses
 
-`training_racecourse` holds one course per race event (`event` is one-to-one, deleted with the event) for pacing. It is uploaded as a GPX file by the rider or their active coach. Only the elevation profile is kept: `profile` is `[[distance_m, elevation_m], ...]` every 50 m, smoothed over two samples each side, with `distance_m` and `climbing_m`. No coordinates are stored. `cda`, `crr` and `bike_kg` are the pacing assumptions (drag area, rolling resistance, bike and kit weight), defaulting to 0.32 m², 0.005 and 9 kg. Migration `0061_race_course` adds the table. When the rider adds the pacing plan to their calendar, it becomes a `training_workout` row on the race day whose `plan` is `{"race_pacing_event": <event id>}`; adding it again updates that row instead of creating another.
+`training_racecourse` holds one GPX course per race event. A rider or active coach can upload the course. The `profile` stores distance and smoothed elevation about every 50 m, alongside total distance and climbing. The pacing assumptions are `cda`, `crr` and `bike_kg`, with defaults of 0.32 m², 0.005 and 9 kg. Deleting the race event deletes its course.
+
+Migration `0069_race_pacing_snapshot` adds course positions and a workout snapshot. `training_racecourse.route` stores separate GPX segments as lists of course distance, latitude and longitude. The course endpoint exposes whether those positions are available. When a rider adds or updates a pacing plan on race day or earlier, the calendar workout keeps the planned time, target power and course positions in `race_pacing_snapshot`. A completed match also locks that snapshot against later updates. Earlier courses and workouts may need a new GPX upload and save before their race.
+
+The ride timeline compares recorded GPS and measured power against the snapshot. It returns section statistics and the elapsed time range without returning the saved course coordinates. Coaches need ride access and the rider’s route-sharing permission. The account archive includes course and workout snapshots for the rider.
 
 ## Saved workouts
 
