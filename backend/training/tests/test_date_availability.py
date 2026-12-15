@@ -45,6 +45,13 @@ class AvailabilityRulesTests(TestCase):
         self.assertLessEqual(days[3].duration_minutes, 60)
         self.assertTrue(set(days) <= {1, 3, 6})
 
+    def test_a_shortened_date_gets_no_strength_session(self):
+        prefs = {'ride_days': [1, 3, 5, 6], 'strength_per_week': 2}
+        short = availability.for_week({**prefs, availability.KEY: [exc(d(0), d(6), hours=1)]}, WEEK)
+        self.assertEqual(short['short_days'], list(range(7)))
+        self.assertEqual([s for s in plan(**short).sessions if s.session_type == 'strength'], [])
+        self.assertTrue([s for s in plan(**prefs).sessions if s.session_type == 'strength'])
+
     def test_blocking_every_chosen_riding_day_leaves_the_week_without_rides(self):
         prefs = availability.for_week({'ride_days': [5, 6], availability.KEY: [exc(d(5), d(6))]}, WEEK)
         self.assertEqual(prefs['rest_days'], list(range(7)))
@@ -157,6 +164,8 @@ class AvailabilityApiTests(WeekApiTests):
         self.assertEqual(days[d(4).isoformat()]['availability']['hours'], 1)
         self.assertIsNone(days[d(1).isoformat()]['availability'])
         self.assertFalse(week['analysis']['availability_changed'])
+        # A freshly generated week fits its own dates: nothing in it needs review.
+        self.assertEqual(self.client.get(URL).json()['conflicts'], [])
         # The week keeps only the dates and hours it was planned around, never a note.
         self.assertEqual(self.athlete.training_weeks.get().analysis['availability'], [[d(2).isoformat(), None], [d(4).isoformat(), 1]])
         self.assertNotIn('Secret dentist', str(week))

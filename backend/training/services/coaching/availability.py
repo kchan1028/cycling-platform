@@ -75,7 +75,8 @@ def date_cap(prefs, day):
 
 def for_week(prefs, week_start):
     """The preferences for generating the week from `week_start`: a date with no riding is a day the rider
-    can't ride (and not the long-ride day), and a date with fewer hours caps that weekday. When the
+    can't ride (and not the long-ride day), and a date with fewer hours caps that weekday and gets no
+    strength session (`short_days`), so the day's workouts together fit. When the
     exceptions take every riding day the rider chose, the week has no rides rather than other days."""
     found = {d: on_day(prefs, week_start + timedelta(days=d)) for d in range(7)}
     if not any(found.values()):
@@ -89,7 +90,8 @@ def for_week(prefs, week_start):
     rest = set(prefs.get('rest_days') or []) | blocked
     if chosen and set(chosen) <= blocked:
         rest = set(range(7))
-    week = {**prefs, 'rest_days': sorted(rest), 'ride_days': [d for d in chosen if d not in blocked], 'day_hours': hours}
+    week = {**prefs, 'rest_days': sorted(rest), 'ride_days': [d for d in chosen if d not in blocked], 'day_hours': hours,
+            'short_days': sorted(d for d, e in found.items() if e and e['hours'] is not None)}
     if prefs.get('long_day') in blocked:
         week['long_day'] = None
     return week
