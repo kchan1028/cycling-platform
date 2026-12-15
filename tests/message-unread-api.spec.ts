@@ -4,6 +4,7 @@
 // @covers backend/training/models/__init__.py
 // @covers backend/training/urls.py
 // @covers backend/training/migrations/0072_message_read.py
+// @covers backend/training/services/message_email.py
 import {expect, request, test, type APIRequestContext, type APIResponse} from '@playwright/test';
 import {spawn, spawnSync, type ChildProcess} from 'node:child_process';
 import {createHash, randomUUID} from 'node:crypto';
@@ -21,6 +22,8 @@ type Read = {status: number; text: string; body: any};
 type Thread = {id: number; name: string; unread: number; viewer_is_coach: boolean};
 
 let server: ChildProcess | undefined;
+let serverPython = '';
+let serverEnv: NodeJS.ProcessEnv = {};
 let baseURL = '';
 let dbDir = '';
 const contexts: APIRequestContext[] = [];
@@ -65,6 +68,7 @@ function djangoPython(): string {
 function runManage(python: string, args: string[], env: NodeJS.ProcessEnv) {
  const result = spawnSync(python, ['manage.py', ...args], {cwd: backendDir, env, encoding: 'utf8'});
  if (result.status !== 0) throw new Error(`manage.py ${args.join(' ')} failed\n${result.stdout}\n${result.stderr}`);
+ return result.stdout;
 }
 
 async function read(response: APIResponse): Promise<Read> {
@@ -149,6 +153,7 @@ test.beforeAll(async () => {
  dbDir = mkdtempSync(path.join(os.tmpdir(), 'message-unread-'));
  const runHost = `${path.basename(dbDir).toLowerCase().replace(/[^a-z0-9-]/g, '')}.localhost`;
  const python = djangoPython();
+ serverPython = python;
  const baseEnv = {
   ...process.env,
   DJANGO_DEBUG: 'true',
@@ -158,6 +163,7 @@ test.beforeAll(async () => {
   DATABASE_URL: `sqlite:///${path.join(dbDir, 'db.sqlite3')}`,
   EMAIL_BACKEND: 'django.core.mail.backends.locmem.EmailBackend',
  };
+ serverEnv = baseEnv;
  runManage(python, ['migrate', '--verbosity', '0'], baseEnv);
  runManage(python, ['createcachetable'], baseEnv);
  let log = '';
@@ -307,4 +313,50 @@ test('a read cursor only accepts a message the reader can see in that conversati
  expect((await inbox(cy)).announcements_unread).toBe(0);
  expect((await markAnnouncements(ann, {last_read_id: ownAnnouncement})).status).toBe(204);
  expect((await inbox(ann)).announcements_unread).toBe(0);
+});
+
+test('the daily email links each thread and the announcement list without the message text @smoke', async () => {
+ test.setTimeout(60_000);
+ const coach = await register('coach', 'Noor');
+ const rider = await register('athlete', 'Bo');
+ const quiet = await register('athlete', 'Cy');
+ await link(coach, rider);
+ await link(coach, quiet);
+ const thread = (await threadWith(coach, 'Bo')).id;
+ const quietThread = (await threadWith(coach, 'Cy')).id;
+ const note = await send(coach, thread, 'Private coach note about tomorrow.');
+ const extra = await send(coach, thread, 'Second private note.');
+ const announcement = await announce(coach, 'Private team note for Saturday.');
+ await send(rider, thread, 'Private athlete reply.');
+ await send(coach, quietThread, 'Only for the rider who left email off.');
+ const enabled = await call(rider.ctx, 'POST', '/api/messages/email/', {enabled: true});
+ expect(enabled.status, enabled.text).toBe(200);
+
+ const sent = runManage(serverPython, ['shell', '-c', [
+  'import json, os',
+  'from datetime import timedelta',
+  'from django.core import mail',
+  'from django.utils import timezone',
+  'from training.models import Athlete, CoachNote, TeamAnnouncement',
+  'from training.services import message_email',
+  'now = timezone.now()',
+  'rider = Athlete.objects.get(user__email=os.environ["RIDER_EMAIL"])',
+  'rider.email_verified_at = now',
+  'rider.save(update_fields=["email_verified_at"])',
+  'when = now - timedelta(days=1)',
+  `CoachNote.objects.filter(pk__in=[${note}, ${extra}]).update(created_at=when)`,
+  `TeamAnnouncement.objects.filter(pk=${announcement}).update(created_at=when)`,
+  'assert message_email.send(rider, now)',
+  'assert len(mail.outbox) == 1 and mail.outbox[0].to == [rider.user.email]',
+  'print("MAIL " + json.dumps(mail.outbox[0].body))',
+ ].join('\n')], {...serverEnv, FRONTEND_URL: 'https://lab.example', RIDER_EMAIL: rider.email});
+ const bodyLine = sent.split('\n').find(line => line.startsWith('MAIL '));
+ expect(bodyLine).toBeTruthy();
+ const body = JSON.parse(bodyLine!.slice(5)) as string;
+ expect(body).toContain('3 coaching updates');
+ expect(body).toContain(`- 2 messages: https://lab.example/messages?thread=${thread}`);
+ expect(body).toContain('- 1 team announcement: https://lab.example/messages?view=announcements');
+ expect(body).toContain('https://lab.example/messages');
+ expect(body).not.toContain('Private');
+ expect(body).not.toContain(`thread=${quietThread}`);
 });
