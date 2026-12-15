@@ -15,6 +15,7 @@ from training.services import device_removal, garmin, race_calendar, wahoo
 from training.services.challenges import athlete_today
 from training.services.check_in_flags import RETURN_DAYS, illness
 from training.services.fueling import carb_target
+from training.services.workout_compliance import compliance
 from training.services.workout_structure import NO_DEVICE_WORKOUT_TYPES, summary as structure_summary
 
 from . import GENERATOR_VERSION
@@ -587,6 +588,7 @@ def session_json(workout, today):
         'exportable': bool(workout.structure) and workout.workout_type not in NO_DEVICE_WORKOUT_TYPES,
         'exercises': params.get('exercises'), 'status': status, 'completed': completed,
         'fueling': carb_target(workout.workout_type, workout.duration_minutes, workout.target_intensity),
+        'compliance': compliance(workout, today),
     }
 
 

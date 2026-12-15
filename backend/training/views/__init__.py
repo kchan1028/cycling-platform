@@ -496,7 +496,8 @@ class ActivityViewSet(ReadOnlyModelViewSet):
 
 
 class WorkoutViewSet(OwnedViewSet):
-    queryset=Workout.objects.all().order_by('scheduled_date')
+    # The ride and athlete come with each workout: its compliance colour reads both.
+    queryset=Workout.objects.select_related('completed_activity', 'athlete').order_by('scheduled_date')
     serializer_class=WorkoutSerializer
 
     def get_queryset(self):

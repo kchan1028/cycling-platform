@@ -7,6 +7,7 @@ from training.services.category import estimate_category
 from training.services.fueling import carb_target, ride_fueling
 from training.services.gamification import TRACKS
 from training.services.workout_structure import StructureError, summary, validate_structure
+from training.services.workout_compliance import compliance
 
 
 class AthleteSerializer(serializers.ModelSerializer):
@@ -108,9 +109,14 @@ class WorkoutSerializer(serializers.ModelSerializer):
     device_status = serializers.SerializerMethodField()
     # Carbohydrate to take on the ride, {'per_hour', 'total'} grams, or null.
     fueling = serializers.SerializerMethodField()
+    # How closely the ride followed the plan, {'state', 'reason'}, or null when there's nothing to judge yet.
+    compliance = serializers.SerializerMethodField()
 
     def get_fueling(self, workout):
         return carb_target(workout.workout_type, workout.duration_minutes, workout.target_intensity)
+
+    def get_compliance(self, workout):
+        return compliance(workout, self.context.get('today'))
 
     def get_device_status(self, workout):
         from training.services import wahoo
