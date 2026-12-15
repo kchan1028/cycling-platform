@@ -43,5 +43,6 @@ SurgeIQ Lab has the core tools to generate a cycling week, import rides, send st
 | [Climbs on arrival and for coaches](PRODUCT.md#climbs-are-found-as-soon-as-a-ride-arrives-and-coaches-can-see-them) | Climbs are found by the scheduled analysis, and only the rider sees them. | Finding climbs on import or first view, and a coach view. |
 | [Workout reminders](PRODUCT.md#riders-are-reminded-of-todays-workout) | Browser notifications and daily emails exist for coach messages. | Opt-in reminders of the day's planned workout. |
 | [Power profile](PRODUCT.md#riders-can-see-their-power-profile) | Performance shows the power curve and best efforts. Coaches keep free-text limiters for each athlete. | A strengths-and-limiters profile from the rider's own bests. |
+| [Goal tracking](PRODUCT.md#riders-and-coaches-can-track-progress-toward-a-goal) | The profile has a free-text primary goal, and coaches keep free-text goals for each athlete. | Measurable goals with a target date and progress toward them. |
 
 The Wahoo connection supports workout send and recent ride import. Live import needs the workout-history grant. End-to-end workout delivery on an ELEMNT still needs confirmation.

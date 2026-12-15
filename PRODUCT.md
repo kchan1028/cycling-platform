@@ -334,6 +334,10 @@ Offer an opt-in reminder of the day's planned session in the morning, by browser
 
 Compare the rider's best 5-second, 1-minute, 5-minute and 20-minute power with each other to show where they are relatively strong and where they're limited. Examples are a sprinter, a time-trial or climbing profile, or an all-rounder. Show how the profile has changed over the season and which efforts it rests on, and say when there are too few measured efforts to judge. Let an active coach see it and use it to fill in the athlete's limiters in their private profile.
 
+### Riders and coaches can track progress toward a goal
+
+Let a rider or their coach set a measurable goal with a target date, such as an FTP, W/kg or critical power to reach. Chart the rider's own values over time from their saved FTP, weight and best-effort history, show the trend toward the target and whether they're on track at the current rate, and say when there's too little data to judge. Show the goal and its progress beside the athlete's profile for their coach, and keep it to the rider and their active coach.
+
 ## Signed-in riders can learn the app and their own numbers
 
 Guides in the app walk a new rider through six setup steps: import rides, set FTP and weight, read Today, plan your week, send workouts to a bike computer, and read a ride. Each step ticks off from the rider's own account (Strava connected, FTP confirmed, workouts planned, a device connected), or once the guide is opened. The same page shows the rider's power zones and sweet spot in watts from their FTP, picks up to three public guides from their situation (unconfirmed FTP, deep fatigue, a goal race, their main goal), and groups the public guides into reading tracks with a read count. Read marks are kept on the rider's account, so they follow the rider to every device.
