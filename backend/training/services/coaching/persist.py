@@ -458,6 +458,37 @@ def adjust(workout, action, value=None, sync=True):
     return workout
 
 
+def refresh_targets(athlete):
+    """After the plan's FTP changes, rebuild the targets of this week's and later weeks' sessions
+    still to ride, so power replaces heart rate once the FTP is trusted (and watts follow the new FTP).
+    Edits, moves and titles are kept; ridden, past, rest and strength sessions are left alone.
+    Call inside the caller's transaction, with the athlete row locked; devices sync after it commits."""
+    today = athlete_today(athlete)
+    rebuilt = []
+    for week in athlete.training_weeks.filter(week_start__gte=week_start_for(today)):
+        state = athlete_state(athlete, week.week_start)
+        targets = planner.targets_context(state)
+        if to_json(targets) == week.analysis.get('targets'):
+            continue
+        week.analysis = {**week.analysis, 'targets': to_json(targets), 'ftp_status': state.ftp_status,
+                         'target_mode': state.target_mode}
+        week.save(update_fields=['analysis'])
+        sessions = (week.sessions.select_for_update().filter(scheduled_date__gte=today, completed_activity__isnull=True,
+                                                             is_draft=False).exclude(status='completed'))
+        for workout in sessions:
+            plan = dict(workout.plan or {})
+            session_type = plan.get('session_type')
+            if session_type in (None, 'rest', 'strength'):
+                continue
+            camp = _camp_on(athlete, workout.scheduled_date)
+            rebuilt.append(_rebuild(workout, week, plan, session_type, dict(plan.get('params') or {}),
+                                    plan.get('original') or {'title': workout.name, 'why': plan.get('why', '')},
+                                    planner.CAMP_NOTE[camp['kind']] if camp else None, plan.get('edited', False),
+                                    sync=False, keep_title=True))
+    transaction.on_commit(lambda: [garmin.sync_change(w) for w in rebuilt])
+    return rebuilt
+
+
 def _camp_on(athlete, day):
     """{'kind', 'day'} for a heat or altitude camp on that day, else None."""
     return race_calendar.camp_days_between(athlete, day, day).get(day)
