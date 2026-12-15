@@ -11,7 +11,8 @@ from training.models import Athlete
 from django.utils import timezone
 
 from training.services.effort_backfill import (
-    REFRESH_DAYS, BackfillStopped, analyse_ride, refresh_zone_records, rides_lacking_zone_records, unanalysed_rides,
+    REFRESH_DAYS, BackfillStopped, analyse_ride, refresh_zone_records, rides_lacking_climbs, rides_lacking_zone_records,
+    scan_climbs, unanalysed_rides,
 )
 
 # Strava's default read limits are 100 requests per 15 minutes and 1,000 a day.
@@ -29,7 +30,7 @@ MAX_FAILURES_IN_A_ROW = 5  # Strava failing ride after ride: stop rather than sp
 class Command(BaseCommand):
     help = ("Analyses a rider's older Strava rides that have no saved best efforts, newest first, then "
             f"refreshes the zone records of analysed rides from the last {REFRESH_DAYS} days that lack them, "
-            "pacing requests under Strava's rate limits. Safe to stop and run again; it resumes.")
+            "then scans outdoor rides for climbs, pacing requests under Strava's rate limits. Safe to stop and run again; it resumes.")
 
     def add_arguments(self, parser):
         parser.add_argument('--email', required=True, help="The athlete's login email.")
@@ -66,15 +67,28 @@ class Command(BaseCommand):
         # Then analysed recent rides without zone records, so the ride page can compare zones with them.
         cutoff = datetime.combine(before, day_start(), dt_timezone.utc) if before else None
         refresh = rides_lacking_zone_records(athlete, timezone.now(), cutoff)
-        self.stdout.write(f'{waiting} rides to analyse and {len(refresh)} recent rides to refresh zones for; '
-                          f'this run does up to {min(limit, waiting + len(refresh))}.')
+        # Then outdoor rides not yet scanned for climbs.
+        climbs = rides_lacking_climbs(athlete, cutoff)
+        climbs_waiting = climbs.count()
+        self.stdout.write(f'{waiting} rides to analyse, {len(refresh)} recent rides to refresh zones for and '
+                          f'{climbs_waiting} rides to scan for climbs; '
+                          f'this run does up to {min(limit, waiting + len(refresh) + climbs_waiting)}.')
         work = [(ride, analyse_ride) for ride in queue[:limit]]
         work += [(ride, refresh_zone_records) for ride in refresh[:limit - len(work)]]
+        # Listed after the first two phases ran, so rides they analyse are scanned in the same run.
+        climb_slots = limit - len(work)
         counts = Counter()
+        climb_counts = Counter()
         stopped = None
         failures = 0
         oldest_failed = None
-        for index, (ride, step) in enumerate(work):
+        def steps():
+            yield from work
+            if climb_slots > 0:
+                for ride in rides_lacking_climbs(athlete, cutoff)[:climb_slots]:
+                    yield ride, scan_climbs
+
+        for index, (ride, step) in enumerate(steps()):
             if index and interval:
                 time.sleep(interval)
             try:
@@ -82,14 +96,14 @@ class Command(BaseCommand):
             except BackfillStopped as exc:
                 stopped = str(exc)
                 break
-            counts[outcome] += 1
+            (climb_counts if step is scan_climbs else counts)[outcome] += 1
             if outcome == 'failed':
                 oldest_failed = ride.started_at
             failures = failures + 1 if outcome == 'failed' else 0
             if failures >= MAX_FAILURES_IN_A_ROW:
                 stopped = f'Strava failed on {failures} rides in a row.'
                 break
-            done = sum(counts.values())
+            done = sum(counts.values()) + sum(climb_counts.values())
             if done % 25 == 0:
                 self.stdout.write(f'{done} done, back to {ride.started_at:%Y-%m-%d}.')
 
@@ -97,8 +111,12 @@ class Command(BaseCommand):
                             ('analysed', 'refreshed', 'no_data', 'unavailable', 'denied', 'failed', 'skipped') if counts[key])
         left = unanalysed_rides(athlete).count()
         refresh_left = len(rides_lacking_zone_records(athlete, timezone.now()))
+        climb_summary = ', '.join(f'{climb_counts[key]} {key}' for key in
+                                  ('scanned', 'unavailable', 'denied', 'failed', 'skipped') if climb_counts[key])
         self.stdout.write(f'Done: {summary or "nothing to analyse"}. {left} left to analyse and '
                           f'{refresh_left} recent rides left to refresh.')
+        self.stdout.write(f'Climbs: {climb_summary or "no rides scanned"}. '
+                          f'{rides_lacking_climbs(athlete).count()} rides left to scan for climbs.')
         if stopped:
             self.stdout.write(f'Stopped early: {stopped} Run the command again later to continue.')
         if oldest_failed:

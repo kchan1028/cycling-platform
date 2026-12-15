@@ -1,3 +1,4 @@
+import BusyButton from './BusyButton';
 import React, {useState} from 'react';
 import {Trash2} from 'lucide-react';
 import type {NewTemplateItem} from '../api/coach';
@@ -170,12 +171,12 @@ export default function TrainingPlanBuilder({onSave, saving, namePlaceholder = '
      style={{background:'transparent', border:'1px solid #252e3e', color:'#8ecbff', padding:'8px 14px', borderRadius:'8px', cursor:'pointer', fontSize:'13px'}}>
      + Add a workout
     </button>
-    <button
+    <BusyButton
      type="submit"
      aria-busy={saving} disabled={saving}
      style={{background:'#9cff78', color:'#0c1017', border:'none', padding:'10px 20px', borderRadius:'10px', fontWeight:700, cursor:'pointer'}}>
      {saving ? 'Saving…' : submitLabel}
-    </button>
+    </BusyButton>
    </div>
   </form>
  );

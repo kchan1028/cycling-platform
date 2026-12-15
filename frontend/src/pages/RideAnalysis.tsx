@@ -22,6 +22,7 @@ import WorkoutAlignment from '../components/WorkoutAlignment';
 import RideBestEfforts from '../components/RideBestEfforts';
 import RideComparisonPanel from '../components/RideComparison';
 import RideHighlights from '../components/RideHighlights';
+import RideClimbEfforts from '../components/RideClimbEfforts';
 import RideTimeInZones from '../components/RideTimeInZones';
 import RepeatRideComparison from '../components/RepeatRideComparison';
 import RideFueling from '../components/RideFueling';
@@ -267,6 +268,8 @@ function RideAnalysisPage({rideId, athleteId, back}: {rideId: string; athleteId?
 
    {ride.comparison && <RideComparisonPanel comparison={ride.comparison} unit={unit}/>}
    {highlights.length > 0 && <RideHighlights highlights={highlights} onFocus={recording ? focusTimeline : undefined}/>}
+   {!coachView && ride.climb_efforts && ride.climb_efforts.length > 0 &&
+    <RideClimbEfforts efforts={ride.climb_efforts} onFocus={recording ? focusTimeline : undefined}/>}
    {/* A coach gets the GPS track only when the athlete has opted in to share route maps. */}
    {recording && (!coachView || recording.data.route) && <RideRouteMap segments={recording.data.route ?? []}/>}
    <section className="ride-analysis-panel" aria-labelledby="ride-timeline-title">

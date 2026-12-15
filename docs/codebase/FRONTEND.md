@@ -19,7 +19,7 @@
 | `/plan` | `WeeklyPlan.tsx` | `components/week/` (plan inputs, season plan, FTP, availability, block review) |
 | `/calendar` | `Calendar.tsx` | `sections/TrainingCalendar.tsx`, `components/workout/` |
 | `/activities`, `/activities/:rideId` | `Activities.tsx`, `RideAnalysis.tsx` | `components/Ride*.tsx`, `DuplicateReview.tsx` |
-| `/performance`, `/progression`, `/performance/trends`, `/performance/analysis`, `/performance/recap` | `Performance.tsx`, `PerformanceTrends.tsx`, `TrainingAnalysis.tsx`, `MonthlyRecap.tsx` | `sections/TrainingProgress.tsx`, `CyclingBestEfforts.tsx` |
+| `/performance`, `/progression`, `/performance/trends`, `/performance/analysis`, `/performance/recap`, `/performance/climbs` | `Performance.tsx`, `PerformanceTrends.tsx`, `TrainingAnalysis.tsx`, `MonthlyRecap.tsx`, `Climbs.tsx` | `sections/TrainingProgress.tsx`, `CyclingBestEfforts.tsx` |
 | `/profile` | `Profile.tsx` | `BikesPanel.tsx`, `DeviceConnection.tsx`, `PrivacyPanel.tsx`, `PersonalAccessPanel.tsx` |
 | `/messages` | `Messages.tsx` | `RideConversation.tsx`, `MessageNotificationSettings.tsx` |
 | `/coaching`, `/coaching/templates`, `/coaching/:athleteId`, `/coaching/:athleteId/rides/:rideId` | `Coaching.tsx`, `CoachingTemplates.tsx`, `CoachAthleteCalendar.tsx` | `CoachRoster.tsx`, `BulkAssignPlan.tsx`, `TeamReport.tsx`, `CoachRideFeedback.tsx` |
@@ -35,9 +35,10 @@
 Use `components/AsyncButton.tsx` for actions that return a promise. It disables
 only the button that started the action until the promise settles. Guard form
 submissions in the submit handler too, since Enter can submit a form.
-For buttons that manage their own loading state, set `aria-busy` on the active
-button. `styles.css` shows a spinner in place of its icon while keeping the label.
-See `tests/async-action-lock.spec.ts` for the button and form checks.
+For buttons that manage their own loading state, use `components/BusyButton.tsx`
+with a boolean `aria-busy`. It keeps the button the same size while the spinner
+runs. If the label won’t fit, screen readers can still read it.
+See `tests/async-action-lock.spec.ts` and `tests/inline-button-spinner.spec.ts`.
 
 `api/requestActivity.ts:trackRequest` drives `components/RequestIndicator.tsx`
 after 400 ms. Background requests such as message polling and read receipts

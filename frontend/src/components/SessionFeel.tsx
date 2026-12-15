@@ -1,3 +1,4 @@
+import BusyButton from './BusyButton';
 import React, {useRef, useState} from 'react';
 import {saveSessionFeel} from '../api/rideAnalysis';
 import './sessionFeel.css';
@@ -86,7 +87,7 @@ export default function SessionFeel({rideId, rpe, comment, coachView, onSaved}: 
       <span className="session-feel-count" aria-hidden="true">{draftComment.length}/500</span>
      </label>
      <div className="session-feel-actions">
-      <button type="submit" aria-busy={saving} disabled={!changed}>{saving ? 'Saving…' : 'Save'}</button>
+      <BusyButton type="submit" aria-busy={saving} disabled={!changed}>{saving ? 'Saving…' : 'Save'}</BusyButton>
       <p aria-live="polite">{status}</p>
      </div>
     </fieldset>

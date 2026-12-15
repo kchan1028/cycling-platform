@@ -72,6 +72,7 @@ from training.services.strava import (
 )
 from training.services.training import compute_pmc_for_athlete, recommendation
 from training.services.workout_structure import NO_DEVICE_WORKOUT_TYPES, normalize, structure_of
+from training.views.climbs import ride_climb_efforts
 from training.views.device_export import export_response, own_workout
 from training.views.garmin import state_matches
 
@@ -208,6 +209,7 @@ class ActivityViewSet(ReadOnlyModelViewSet):
             if ride.import_context:
                 details['import_context'] = ride.import_context
             details['saved_recording'] = saved_recordings.summary(ride)
+            details['climb_efforts'] = ride_climb_efforts(ride)
             # Whether the ride can be shared publicly, and why not (Strava data can't be shown to others).
             from training.services.share_links import why_not
             details['share'] = {'can_share': not why_not(ride), 'reason': why_not(ride)}
@@ -786,6 +788,7 @@ def strava_callback(request):
                                     'strava_token_expires_at'])
         # The new grant may share rides Strava refused before, so queue them again.
         athlete.activities.filter(best_efforts=DENIED).update(best_efforts=None)
+        athlete.activities.filter(climbs_denied=True).update(climbs_denied=False)
         with transaction.atomic():
             # The backfill saves under the same athlete lock, so its results can't be overwritten here.
             Athlete.objects.select_for_update().filter(pk=athlete.pk).first()

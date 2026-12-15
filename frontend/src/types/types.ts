@@ -1,3 +1,4 @@
+import type {RideClimbEffort} from '../api/climbs';
 import type {WorkoutCompliance} from '../utils/workoutCompliance';
 import type {AvailabilityConflict, DateException} from '../api/availability';
 export interface CategoryEstimate {
@@ -209,6 +210,7 @@ export interface Ride extends RepeatRide {
  highlights?: RideHighlight[];
  comparison?: RideComparison | null;
  repeat_sessions?: RepeatSessions;
+ climb_efforts?: RideClimbEffort[];
 }
 // One message in a ride's coach-athlete conversation: a coach's note, or the
 // athlete's reply (from_rider). coach_id names the coach's thread.

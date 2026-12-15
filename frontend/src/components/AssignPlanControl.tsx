@@ -1,3 +1,4 @@
+import BusyButton from './BusyButton';
 import type {Athlete, WorkoutTemplateGroup, Workout} from '../types/types';
 import React, {useState} from 'react';
 import {X} from 'lucide-react';
@@ -122,12 +123,12 @@ export default function AssignPlanControl(props: AssignPlanControlProps) {
        <button onClick={() => setPendingAssignment(null)} style={{background:'transparent', border:'1px solid #252e3e', color:'#828d9d', padding:'10px 16px', borderRadius:'10px', cursor:'pointer'}}>
         Cancel
        </button>
-       <button
+       <BusyButton
         onClick={handleConfirmAssign}
         aria-busy={busy} disabled={busy}
         style={{background:'#9cff78', color:'#0c1017', border:'none', padding:'10px 20px', borderRadius:'10px', fontWeight:700, cursor:'pointer'}}>
         {busy ? 'Assigning…' : 'Assign Plan'}
-       </button>
+       </BusyButton>
       </div>
      </div>
     </div>

@@ -315,6 +315,10 @@ class Activity(models.Model):
     duplicate_of = models.ForeignKey('self', null=True, blank=True, on_delete=models.SET_NULL, related_name='duplicates')
     # Records the rider said are different rides, so they aren't offered as a probable duplicate again.
     distinct_from = models.ManyToManyField('self', symmetrical=True, blank=True)
+    # The ride's distance, elevation and position streams were scanned for climbs (services/climbs.py).
+    climbs_checked = models.BooleanField(default=False)
+    # Strava refused the climb scan; reconnecting Strava clears it, so the ride is scanned again.
+    climbs_denied = models.BooleanField(default=False)
 
 
 class SavedRecording(models.Model):
@@ -727,3 +731,4 @@ class EventParticipant(models.Model):
 
 from .messaging import CoachNote, MessagePushDelivery, MessagePushSubscription, MessageRead, TeamAnnouncement  # noqa: E402
 from .equipment import Bike, BikePart  # noqa: E402
+from .climbs import Climb, ClimbEffort  # noqa: E402
