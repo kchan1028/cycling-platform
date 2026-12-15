@@ -31,6 +31,10 @@ class WorkoutComplianceTests(TestCase):
         partly = compliance(self.workout(ride=self.ride(40, 47)), TODAY)
         self.assertEqual(partly, {'state': 'partly',
                                   'reason': '40 of 60 planned minutes (67%); training load 47 of 49 planned (96%).'})
+        # Graded on the exact time: 47 min 31 s of 60 is under 80%, though it reads as 48 minutes.
+        edge = Activity.objects.create(athlete=self.athlete, started_at=datetime(2026, 12, 1, 9, tzinfo=dt_timezone.utc),
+                                       duration_seconds=47 * 60 + 31, training_load=49)
+        self.assertEqual(compliance(self.workout(ride=edge), TODAY)['state'], 'partly')
         # The right time at twice the load is off plan, and the reason says so.
         hard = compliance(self.workout(ride=self.ride(60, 110)), TODAY)
         self.assertEqual(hard['state'], 'off_plan')

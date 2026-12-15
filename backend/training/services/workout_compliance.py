@@ -36,7 +36,7 @@ def compliance(workout, today=None):
     ridden_minutes = round((ride.duration_seconds or 0) / 60)
     checks = []
     if planned_minutes > 0:
-        ratio = ridden_minutes / planned_minutes
+        ratio = (ride.duration_seconds or 0) / (planned_minutes * 60)   # exact; rounded only for the words
         checks.append((_grade(ratio), f'{ridden_minutes} of {planned_minutes} planned minutes ({_percent(ratio)})'))
     load = planned_load(planned_minutes, workout.target_intensity, workout.workout_type or '')
     if load > 0 and (ride.training_load or 0) > 0 and (workout.workout_type or '').lower() != 'strength':
