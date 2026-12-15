@@ -16,6 +16,7 @@ const PASSWORD = 'Cycle-intervals-9';
 type Account = {ctx: APIRequestContext; email: string};
 type Read = {status: number; text: string; body: any};
 type Segment = [seconds: number, watts: number];
+type Point = [second: number, watts: number];
 type Suggestion = {start: number; end: number; kind: 'work' | 'recovery'; average_w: number};
 
 let server: ChildProcess | undefined;
@@ -94,31 +95,47 @@ async function register(name: string): Promise<Account> {
  return {ctx, email};
 }
 
-// Seeds a ride for the rider and builds a FIT recording with one power reading
-// per second from the segments, using the backend's own test encoder.
-function rideWithRecording(email: string, segments: Segment[]): {ride: number; fit: Buffer} {
+// One power reading per second, plus a closing sample so the last second counts.
+function segmentPoints(segments: Segment[]): {points: Point[]; elapsed: number} {
  const watts = segments.flatMap(([seconds, power]) => Array<number>(seconds).fill(power));
  watts.push(watts[watts.length - 1]);
+ return {points: watts.map((power, second) => [second, power]), elapsed: watts.length - 1};
+}
+
+// Seeds a ride for the rider and builds a FIT recording with the backend's own
+// test encoder. Timer stops split the recording the same way a paused head unit does.
+function rideWithRecording(email: string, points: Point[], elapsed: number, timerStops: number[] = [], timerStarts: number[] = []): {ride: number; fit: Buffer} {
  const stdout = runManage(djangoPython(), ['shell', '-c', [
   'import base64, json, os',
   'from django.contrib.auth import get_user_model',
   'from training.models import Activity',
   'from training.tests.test_interval_analysis import START, recording',
-  'watts = json.loads(os.environ["RIDE_WATTS"])',
+  'points = json.loads(os.environ["RIDE_POINTS"])',
+  'stops = json.loads(os.environ["TIMER_STOPS"])',
+  'starts = json.loads(os.environ["TIMER_STARTS"])',
+  'elapsed = int(os.environ["RIDE_ELAPSED"])',
   'user = get_user_model().objects.get(email=os.environ["RIDER_EMAIL"])',
   'ride = Activity.objects.create(athlete=user.athlete, name="Interval ride", source="fit",',
-  ' started_at=START, duration_seconds=len(watts) - 1)',
-  'data = recording(*[(second, {"power": power}) for second, power in enumerate(watts)], elapsed=len(watts) - 1)',
+  ' started_at=START, duration_seconds=elapsed)',
+  'data = recording(*[(second, {"power": power}) for second, power in points],',
+  ' timer_stops=tuple(stops), timer_starts=tuple(starts), elapsed=elapsed)',
   'print("SEEDED " + json.dumps({"ride": ride.pk, "fit": base64.b64encode(data).decode()}))',
- ].join('\n')], {...serverEnv, RIDER_EMAIL: email, RIDE_WATTS: JSON.stringify(watts)});
+ ].join('\n')], {
+  ...serverEnv,
+  RIDER_EMAIL: email,
+  RIDE_POINTS: JSON.stringify(points),
+  RIDE_ELAPSED: String(elapsed),
+  TIMER_STOPS: JSON.stringify(timerStops),
+  TIMER_STARTS: JSON.stringify(timerStarts),
+ });
  const line = stdout.split('\n').find(row => row.startsWith('SEEDED '));
  if (!line) throw new Error(`seed did not report a ride\n${stdout}`);
  const seeded = JSON.parse(line.slice('SEEDED '.length));
  return {ride: seeded.ride, fit: Buffer.from(seeded.fit, 'base64')};
 }
 
-async function suggestions(rider: Account, segments: Segment[]): Promise<Suggestion[]> {
- const {ride, fit} = rideWithRecording(rider.email, segments);
+async function postedSuggestions(rider: Account, points: Point[], elapsed: number, timerStops: number[] = [], timerStarts: number[] = []): Promise<Suggestion[]> {
+ const {ride, fit} = rideWithRecording(rider.email, points, elapsed, timerStops, timerStarts);
  const response = await read(await rider.ctx.post(`/api/activities/${ride}/timeline/`, {
   headers: await headers(rider.ctx),
   multipart: {file: {name: 'ride.fit', mimeType: 'application/octet-stream', buffer: fit}},
@@ -126,6 +143,11 @@ async function suggestions(rider: Account, segments: Segment[]): Promise<Suggest
  expect(response.status, response.text).toBe(200);
  expect(Array.isArray(response.body.suggested_intervals)).toBe(true);
  return response.body.suggested_intervals;
+}
+
+async function suggestions(rider: Account, segments: Segment[]): Promise<Suggestion[]> {
+ const {points, elapsed} = segmentPoints(segments);
+ return postedSuggestions(rider, points, elapsed);
 }
 
 const spans = (items: Suggestion[]) => items.map(({start, end, kind}) => [start, end, kind]);
@@ -221,4 +243,36 @@ test('a brief coast does not split a sustained effort', async () => {
   [120, 125], [140, 255], [10, 0], [140, 255], [60, 125], [240, 250], [120, 125],
  ]);
  expect(spans(found)).toEqual([[120, 410, 'work'], [410, 470, 'recovery'], [470, 710, 'work']]);
+});
+
+test('coasting between three matched repeats is the recovery, at zero watts', async () => {
+ test.setTimeout(60_000);
+ const rider = await register('CoastRepeats');
+ const found = await suggestions(rider, [[30, 320], [30, 0], [30, 320], [30, 0], [30, 320]]);
+ expect(spans(found)).toEqual([
+  [0, 30, 'work'], [30, 60, 'recovery'], [60, 90, 'work'], [90, 120, 'recovery'], [120, 150, 'work'],
+ ]);
+ expect(found.filter(item => item.kind === 'recovery').map(item => item.average_w)).toEqual([0, 0]);
+});
+
+test('an easy stretch longer than five minutes is not a recovery between sustained efforts', async () => {
+ test.setTimeout(60_000);
+ const rider = await register('LongEasy');
+ const found = await suggestions(rider, [[120, 120], [150, 280], [305, 120], [150, 280], [120, 120]]);
+ expect(spans(found)).toEqual([[120, 270, 'work'], [575, 725, 'work']]);
+});
+
+test('a timer pause keeps each sustained side and leaves the stopped time out', async () => {
+ test.setTimeout(60_000);
+ const rider = await register('Paused');
+ const points: Point[] = [];
+ for (let second = 0; second <= 420; second += 1) {
+  if (second >= 168 && second < 180) continue;
+  points.push([second, second < 40 || second >= 315 ? 105 : 275]);
+ }
+ const found = await postedSuggestions(rider, points, 420, [165], [180]);
+ expect(found).toEqual([
+  {start: 40, end: 165, kind: 'work', average_w: 275},
+  {start: 180, end: 315, kind: 'work', average_w: 275},
+ ]);
 });
