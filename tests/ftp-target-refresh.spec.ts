@@ -28,6 +28,9 @@ const RANGE: Record<string, [number, number]> = {
 const HR_WATTS = /Power (<\d+|\d+\u2013\d+) W \([^)]*% FTP\) if it agrees with HR\./;
 const DURATION_TYPES = ['recovery', 'endurance', 'endurance_cadence', 'long_controlled'];
 const HEAT_CAMP = 'Heat camp: heart rate runs higher in the heat for the same effort, so ride by feel (RPE) and drink regularly.';
+const RAISED = 260;
+const STALE_FTP = 300;
+const STALE_NOTE = ' — reference only: your Strava FTP may be out of date';
 
 type Account = {ctx: APIRequestContext; email: string; name: string};
 type Read = {status: number; text: string; body: any};
@@ -127,10 +130,17 @@ function instructions(session: Session): string[] {
  return lines;
 }
 
+function allSessions(body: any): Session[] {
+ return (body.week?.days || []).flatMap((day: {sessions: Session[]}) => day.sessions);
+}
+
 function rides(body: any): Session[] {
- const days = body.week?.days || [];
- return days.flatMap((day: {sessions: Session[]}) => day.sessions)
-  .filter((session: Session) => session.session_type && !['rest', 'strength'].includes(session.session_type));
+ return allSessions(body)
+  .filter(session => session.session_type && !['rest', 'strength'].includes(session.session_type));
+}
+
+function offBike(body: any): Session[] {
+ return allSessions(body).filter(session => session.session_type === 'rest' || session.session_type === 'strength');
 }
 
 function expectEstimatedWatts(planned: Session[], ftp: number) {
@@ -258,6 +268,43 @@ function wattLine(sessionType: string, ftp: number): string {
  const watts = (low ? `${wattsLow}\u2013${wattsHigh}` : `<${wattsHigh}`) + ' W';
  const pct = (low ? `${low}\u2013${high}` : `<${high}`) + '% FTP';
  return `Power ${watts} (${pct}).`;
+}
+
+function hrWattLine(sessionType: string, ftp: number): string {
+ return `${wattLine(sessionType, ftp).slice(0, -1)} if it agrees with HR.`;
+}
+
+function expectUnchanged(before: Session, after: Session) {
+ expect(after.title).toBe(before.title);
+ expect(after.date).toBe(before.date);
+ expect(after.duration_minutes).toBe(before.duration_minutes);
+ expect(after.session_type).toBe(before.session_type);
+ expect(after.guidance).toEqual(before.guidance);
+ expect(after.structure).toEqual(before.structure);
+}
+
+function linkRide(email: string, id: number) {
+ shell(email, [
+  'from django.utils import timezone',
+  'from training.models import Activity, Workout',
+  'workout = Workout.objects.get(pk=int(os.environ["WORKOUT_ID"]), athlete__user__email=os.environ["RIDER_EMAIL"])',
+  'ride = Activity.objects.create(athlete=workout.athlete, name="Matched ride", sport_type="Ride",',
+  ' started_at=timezone.now(), duration_seconds=max(workout.duration_minutes, 1) * 60, distance_km=20)',
+  'workout.completed_activity = ride',
+  'workout.save(update_fields=["completed_activity"])',
+  'print("LINKED " + workout.status)',
+ ], {WORKOUT_ID: String(id)});
+}
+
+function workoutStatus(email: string, id: number): string {
+ const out = shell(email, [
+  'from training.models import Workout',
+  'workout = Workout.objects.get(pk=int(os.environ["WORKOUT_ID"]), athlete__user__email=os.environ["RIDER_EMAIL"])',
+  'print("STATUS " + workout.status + " " + str(workout.completed_activity_id is not None))',
+ ], {WORKOUT_ID: String(id)});
+ const match = out.match(/STATUS (\S+) (True|False)/);
+ if (!match) throw new Error(`No workout status in shell output\n${out}`);
+ return `${match[1]} ${match[2]}`;
 }
 
 function seedDraft(email: string, id: number) {
@@ -588,5 +635,112 @@ test('accepting the suggested FTP with a coach leaves targets until the coach ap
   const same = rides(saved.body).find(row => row.id === ride.id)!;
   expect(same.guidance.power).toBe(ride.guidance.power);
   expect([...targetTypes(same)].sort()).toEqual([...targetTypes(ride)].sort());
+ }
+});
+
+test('raising the plan FTP updates watt targets and leaves rest, strength and a matched ride @smoke', async () => {
+ test.setTimeout(60_000);
+ const rider = await register('athlete', 'Gus');
+ const start = openWeek(rider.email, true);
+ const generated = await send(rider.ctx, '/api/training-week/generate/', {start, preferences: {strength_per_week: 1}});
+ expect(generated.status, generated.text).toBe(200);
+ const rests = offBike(generated.body).filter(session => session.session_type === 'rest');
+ const strength = offBike(generated.body).filter(session => session.session_type === 'strength');
+ expect(rests.length).toBeGreaterThan(0);
+ expect(strength.length).toBeGreaterThan(0);
+
+ const first = await send(rider.ctx, '/api/training-week/ftp/', {start, ftp: OWN});
+ expect(first.status, first.text).toBe(200);
+ expect(first.body.week.analysis.targets).toMatchObject({mode: 'power', ftp: OWN});
+ const planned = rides(first.body).filter(ride => ride.status === 'planned' && targetTypes(ride).has('power_ftp'));
+ const matched = planned.find(ride => ride.session_type !== 'ftp_test');
+ const stillAhead = planned.filter(ride => ride.id !== matched?.id);
+ expect(matched, 'a session still to ride').toBeTruthy();
+ expect(stillAhead.length).toBeGreaterThan(0);
+ linkRide(rider.email, matched!.id);
+
+ const raised = await send(rider.ctx, '/api/training-week/ftp/', {start, ftp: RAISED});
+ expect(raised.status, raised.text).toBe(200);
+ expect(raised.body.ftp).toBe(RAISED);
+ expect(raised.body.week.analysis.targets).toMatchObject({mode: 'power', ftp: RAISED});
+ expect(raised.body.week.analysis.target_mode).toBe('power');
+ const week = rides(raised.body);
+ for (const ride of stillAhead) expectPowerTargets(week.find(row => row.id === ride.id)!, RAISED);
+
+ const ridden = week.find(ride => ride.id === matched!.id)!;
+ expect(ridden.status).toBe('completed');
+ expect(ridden.title).toBe(matched!.title);
+ expectPowerTargets(ridden, OWN);
+ expect(ridden.guidance.power).not.toBe(powerGuidance(ridden.session_type, RAISED));
+ expect(workoutStatus(rider.email, matched!.id)).toBe('planned True');
+
+ const kept = offBike(raised.body);
+ for (const session of [...rests, ...strength]) expectUnchanged(session, kept.find(row => row.id === session.id)!);
+});
+
+test('an FTP that looks out of date keeps heart-rate targets and shows the new watts', async () => {
+ test.setTimeout(60_000);
+ const rider = await register('athlete', 'Hal');
+ const start = openWeek(rider.email, true, [
+  'Activity.objects.create(athlete=athlete, name="Power check", sport_type="Ride",',
+  ' started_at=timezone.now() - timedelta(days=10), duration_seconds=3600, distance_km=30,',
+  ' power_bests={"5min": 210, "20min": 190})',
+ ]);
+ const generated = await send(rider.ctx, '/api/training-week/generate/', {start});
+ expect(generated.status, generated.text).toBe(200);
+ expect(generated.body.week.analysis.targets).toMatchObject({mode: 'hr', ftp: ESTIMATED});
+ const ahead = rides(generated.body).filter(ride => ride.status === 'planned' && ride.session_type !== 'ftp_test');
+ expect(ahead.length).toBeGreaterThan(0);
+
+ const saved = await send(rider.ctx, '/api/training-week/ftp/', {start, ftp: STALE_FTP});
+ expect(saved.status, saved.text).toBe(200);
+ expect(saved.body.ftp).toBe(STALE_FTP);
+ expect(saved.body.week.analysis.ftp_status).toBe('possibly_stale');
+ expect(saved.body.week.analysis.target_mode).toBe('hr');
+ expect(saved.body.week.analysis.targets).toMatchObject({mode: 'hr', ftp: STALE_FTP, ftp_status: 'possibly_stale'});
+ const paced = rides(saved.body).filter(ride => ahead.some(row => row.id === ride.id));
+ expect(paced.length).toBe(ahead.length);
+ for (const ride of paced) {
+  expect(ride.guidance.power, ride.session_type).toBe(powerGuidance(ride.session_type, STALE_FTP) + STALE_NOTE);
+  expect(ride.guidance.primary, ride.session_type).toBe(
+   ride.session_type === 'vo2' ? 'RPE (no device target)' : 'Heart rate');
+  expect(targetTypes(ride).has('hr_bpm'), ride.title).toBe(true);
+  expect(targetTypes(ride).has('power_ftp'), ride.title).toBe(false);
+  expect(ride.guidance.power).not.toContain(powerGuidance(ride.session_type, ESTIMATED));
+ }
+ expect(paced.some(ride => instructions(ride).some(line => line.includes(hrWattLine(ride.session_type, STALE_FTP))))).toBe(true);
+ expect(paced.some(ride => instructions(ride).some(line => line.includes(wattLine(ride.session_type, ESTIMATED))))).toBe(false);
+});
+
+test('a past week keeps the targets it was planned with', async () => {
+ test.setTimeout(60_000);
+ const rider = await register('athlete', 'Ivy');
+ const start = openWeek(rider.email, true, [
+  'Activity.objects.create(athlete=athlete, name="Older ride", sport_type="Ride",',
+  ' started_at=timezone.now() - timedelta(days=30), duration_seconds=3600, distance_km=30)',
+ ]);
+ const previous = addDays(start, -7);
+ const generated = await send(rider.ctx, '/api/training-week/generate/', {start});
+ expect(generated.status, generated.text).toBe(200);
+ const earlier = await send(rider.ctx, '/api/training-week/generate/', {start: previous});
+ expect(earlier.status, earlier.text).toBe(200);
+ expect(earlier.body.week.analysis.targets).toMatchObject({mode: 'hr', ftp: ESTIMATED});
+ const before = rides(earlier.body);
+ expect(before.length).toBeGreaterThan(0);
+
+ const saved = await send(rider.ctx, '/api/training-week/ftp/', {start, ftp: OWN});
+ expect(saved.status, saved.text).toBe(200);
+ expect(saved.body.week.analysis.targets).toMatchObject({mode: 'power', ftp: OWN});
+
+ const past = await read(await rider.ctx.get(`/api/training-week/?start=${previous}`));
+ expect(past.status, past.text).toBe(200);
+ expect(past.body.week.analysis.targets).toMatchObject({mode: 'hr', ftp: ESTIMATED});
+ expect(past.body.week.analysis.target_mode).toBe('hr');
+ const after = rides(past.body);
+ for (const ride of before) {
+  const same = after.find(row => row.id === ride.id)!;
+  expect(same.guidance.power).toBe(ride.guidance.power);
+  expect([...targetTypes(same)].sort()).toEqual([...targetTypes(ride)].sort());
+  expect(same.title).toBe(ride.title);
  }
 });
