@@ -4,11 +4,13 @@ A climb is a continuous rise of at least MIN_DISTANCE_M, MIN_GAIN_M and MIN_GRAD
 distance and smoothed altitude. Efforts on different rides count for the same climb when the climbs start
 and end within MATCH_RADIUS_M of each other and their lengths agree within MATCH_LENGTH_SHARE.
 """
+from bisect import bisect_left, bisect_right
 from math import asin, cos, isfinite, radians, sin, sqrt
 
 from django.db import transaction
 
 from training.models import Activity, Athlete, Climb, ClimbEffort
+from training.models.climbs import sync_climb
 
 from .ride_route import route_position
 from .sensor_corrections import masked_listener, recording_key
@@ -23,6 +25,7 @@ MAX_GAP_SECONDS = 30      # a longer gap between samples splits the recording
 SMOOTHING_M = 100         # altitude is averaged over this much distance, centred on each sample
 START_TOLERANCE_M = 1     # a climb starts where it last left its lowest altitude
 MIN_POWER_SHARE = 0.8     # average power only when power was recorded for this share of the climb
+TRIM_M = 100            # a too-gentle rise is shortened this much at a time
 MATCH_RADIUS_M = 100
 MATCH_LENGTH_SHARE = 0.1
 EARTH_RADIUS_M = 6_371_000
@@ -65,15 +68,39 @@ def _smoothed(distances, altitudes):
     return smoothed
 
 
-def _climb(segment, altitudes, start, end):
+def _steepest_part(distances, altitudes, start, end):
+    """(start, end) of the stretch that qualifies as a climb, or None. A rise too gentle overall loses
+    TRIM_M at a time from its gentler end, so a steep climb after (or before) a long gentle drag is kept."""
+    while True:
+        distance = distances[end] - distances[start]
+        gain = altitudes[end] - altitudes[start]
+        if distance < MIN_DISTANCE_M or gain < MIN_GAIN_M:
+            return None
+        if gain / distance * 100 >= MIN_GRADE:
+            return start, end
+        head = bisect_left(distances, distances[start] + TRIM_M, start, end)
+        tail = bisect_right(distances, distances[end] - TRIM_M, start, end) - 1
+        head_grade = (altitudes[head] - altitudes[start]) / max(distances[head] - distances[start], 1)
+        tail_grade = (altitudes[end] - altitudes[tail]) / max(distances[end] - distances[tail], 1)
+        if head_grade <= tail_grade:
+            start = head
+        else:
+            end = tail
+
+
+def _climb(segment, distances, altitudes, start, end):
     """The climb from sample start to end, or None if it is too short, too small or too gentle."""
     base = altitudes[start]
     # Start where the road last left its lowest altitude, not at the beginning of a flat run-up.
     start = max(index for index in range(start, end + 1) if altitudes[index] <= base + START_TOLERANCE_M)
-    distance = segment[end][1] - segment[start][1]
+    part = _steepest_part(distances, altitudes, start, end)
+    if part is None:
+        return None
+    start, end = part
+    distance = distances[end] - distances[start]
     gain = altitudes[end] - altitudes[start]
     seconds = segment[end][0] - segment[start][0]
-    if distance < MIN_DISTANCE_M or gain < MIN_GAIN_M or seconds <= 0 or gain / distance * 100 < MIN_GRADE:
+    if seconds <= 0:
         return None
     work = powered = 0.0
     for index in range(start + 1, end + 1):
@@ -104,11 +131,11 @@ def find_climbs(samples):
                 peak = index
             elif (altitudes[peak] - altitudes[index] > MAX_DIP_M
                   or distances[index] - distances[peak] > MAX_FLAT_M):
-                climbs.append(_climb(segment, altitudes, start, peak))
+                climbs.append(_climb(segment, distances, altitudes, start, peak))
                 start = peak = index
             if altitudes[index] < altitudes[start]:
                 start = peak = index   # still going down: the climb hasn't begun
-        climbs.append(_climb(segment, altitudes, start, peak))
+        climbs.append(_climb(segment, distances, altitudes, start, peak))
     return [climb for climb in climbs if climb]
 
 
@@ -170,6 +197,8 @@ def save_ride_climbs(ride, samples, consent_at):
             matched = match_or_create(athlete, climb)
             power = climb['avg_power']
             values = {
+                'start_lat': climb['start'][0], 'start_lng': climb['start'][1], 'end_lat': climb['end'][0],
+                'end_lng': climb['end'][1], 'distance_m': climb['distance_m'], 'gain_m': climb['gain_m'],
                 'end_seconds': climb['end_seconds'], 'seconds': climb['seconds'], 'avg_power': power,
                 'watts_per_kg': round(power / weight, 2) if power is not None and weight and weight > 0 else None,
                 'vam': round(climb['gain_m'] / climb['seconds'] * 3600),
@@ -181,6 +210,8 @@ def save_ride_climbs(ride, samples, consent_at):
                 ClimbEffort.objects.filter(pk=effort.pk).update(**values)
             kept.append(effort.pk)
         ClimbEffort.objects.filter(activity_id=ride.pk).exclude(pk__in=kept).delete()
+        for climb_id in {effort.climb_id for effort in ClimbEffort.objects.filter(pk__in=kept)}:
+            sync_climb(climb_id)   # an updated effort may be the one the climb takes its geometry from
     return len(found)
 
 

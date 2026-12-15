@@ -61,6 +61,14 @@ class FindClimbsTests(TestCase):
         self.assertEqual(len(climbs), 1)
         self.assertLess(climbs[0]['distance_m'], 800)
 
+    def test_finds_a_steep_climb_after_a_long_gentle_drag(self):
+        def profile(distance):   # 5 km at 1%, then 1 km at 6%
+            return 100 + min(distance, 5000) * 0.01 + max(min(distance, 6000) - 5000, 0) * 0.06
+        climb, = find_climbs(ride_samples(profile, length=6500))
+        self.assertGreaterEqual(climb['avg_grade'], 3)
+        self.assertGreater(climb['gain_m'], 55)
+        self.assertLess(climb['distance_m'], 3000)
+
     def test_gaps_split_the_recording(self):
         whole = ride_samples(climb_profile(climb=800), length=2500)
         self.assertEqual(len(find_climbs(whole)), 1)
@@ -141,6 +149,17 @@ class ClimbStorageTests(TestCase):
         self.save(ride)
         ride.delete()
         self.assertFalse(Climb.objects.exists())
+
+    def test_deleting_the_first_ride_leaves_none_of_its_positions(self):
+        first, second = self.ride(10), self.ride(3)
+        self.save(first)
+        self.save(second, start=(45.0002, 6.0002))
+        first.delete()
+        climb = Climb.objects.get()
+        effort = second.climb_efforts.get()
+        self.assertEqual((climb.start_lat, climb.start_lng, climb.end_lat, climb.end_lng),
+                         (effort.start_lat, effort.start_lng, effort.end_lat, effort.end_lng))
+        self.assertAlmostEqual(climb.start_lng, 6.0002)
 
     def test_strava_streams_become_samples(self):
         ride = self.ride(1, source='strava', strava_id=5)
