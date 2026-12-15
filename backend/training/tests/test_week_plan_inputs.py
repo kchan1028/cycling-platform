@@ -601,3 +601,8 @@ class ProfileFtpTests(SignedInRiderTests):
         self.athlete.save()
         zones = zones_for(self.athlete)
         self.assertEqual((zones.ftp, zones.ftp_source), (275, 'strava'))
+
+    def test_an_unconfirmed_profile_ftp_leaves_the_this_week_ftp(self):
+        self.client.patch(f'/api/athletes/{self.athlete.id}/', {'ftp': 260}, content_type='application/json')
+        self.athlete.refresh_from_db()
+        self.assertEqual((self.athlete.ftp, self.athlete.plan_ftp), (260, 225))

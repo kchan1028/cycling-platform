@@ -215,7 +215,7 @@ test('a 20-minute test fills FTP and the rebuild sends that number @smoke', asyn
  const ftp = ftpField(page);
  await expect(ftp).toHaveValue('');
  await expect(ftp).toHaveAttribute('placeholder', 'Strava: 250 W');
- await expect(page.getByText('Your plan uses your Strava FTP: 250 W. Enter one here to plan with it instead; leave it empty to use your Profile FTP. Changing your Profile FTP later replaces this one.')).toBeVisible();
+ await expect(page.getByText('Your plan uses your Strava FTP: 250 W. Enter one here to plan with it instead; leave it empty to use your Strava FTP (250 W). Confirming an FTP in Profile later replaces this one.')).toBeVisible();
  await expect(page.getByText('Your FTP is about 95% of a 20-minute all-out average. Entering one fills in your FTP above.')).toBeVisible();
 
  await testField(page).fill('300');
@@ -252,7 +252,7 @@ test('the saved week FTP is its own field: an edit is sent, a clear sends null @
 
  await page.getByRole('button', {name: 'Rebuild', exact: true}).click();
  await ftpField(page).fill('');
- await expect(page.getByText('leave it empty to use your Profile FTP', {exact: false})).toBeVisible();
+ await expect(page.getByText('leave it empty to use your Profile FTP (250 W)', {exact: false})).toBeVisible();
  await page.getByRole('button', {name: 'Rebuild week'}).click();
  await expect(page.getByRole('heading', {name: 'Rebuild this week'})).toBeHidden();
  expect(posted[2]).toMatchObject({ftp: null});

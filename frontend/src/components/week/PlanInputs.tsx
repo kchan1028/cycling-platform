@@ -1,6 +1,6 @@
 import type {DayKind, PlanFocus, PlanPreferences, TrainingWeekResponse} from '../../types/types';
 import React, {useState} from 'react';
-import {DAY_KINDS, MAX_DAY_HOURS, MIN_DAY_HOURS, dayHours, ftpChange, ftpFromTest, ftpInUseNote, planPreferences, raceNote, savedDays, startingPoint, weeksToRace} from './weekFormat';
+import {DAY_KINDS, MAX_DAY_HOURS, MIN_DAY_HOURS, dayHours, ftpChange, ftpFallbackNote, ftpFromTest, ftpInUseNote, planPreferences, raceNote, savedDays, startingPoint, weeksToRace} from './weekFormat';
 
 const weekdays = (days: unknown) => Array.isArray(days) ? days.filter((d): d is number => Number.isInteger(d) && d >= 0 && d <= 6) : [];
 const DAYS = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
@@ -196,7 +196,7 @@ export default function PlanInputs({data, busy, onSubmit, onCancel}: {
      aria-invalid={ftpInvalid}/>
     {ftpInvalid
      ? <small role="alert" className="wk-warn">Enter whole watts from 1 to 2000, or leave it empty.</small>
-     : <small>{ftpInUseNote(data.ftp_in_use)} Enter one here to plan with it instead; leave it empty to use your Profile FTP. Changing your Profile FTP later replaces this one.</small>}
+     : <small>{ftpInUseNote(data.ftp_in_use)} Enter one here to plan with it instead; {ftpFallbackNote(data.profile_ftp, data.strava_ftp)}</small>}
    </label>
 
    <label className="wk-field">Did a 20-minute test? Average power in watts
