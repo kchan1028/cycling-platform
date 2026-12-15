@@ -2,8 +2,9 @@ import {useEffect, useState, type ReactNode} from 'react';
 import {loadRecordedIntervals, removeRecordedInterval, saveRecordedInterval, type RecordedInterval, type RecordingInput, type RideTimelineData} from '../api/rideAnalysis';
 import {elapsedTime, parseElapsedTime} from '../utils/rideFormat';
 import type {TimelineRange} from './RideTimeline';
+import BusyButton from './BusyButton';
 
-type Editor = {suggestionKey?: string; suggestionSource?: string; original?: RecordedInterval; name: string; start: string; end: string};
+type Editor = {original?: RecordedInterval; name: string; start: string; end: string};
 
 const SENSOR_LABELS = [
  ['power', 'Power', 'W'],
@@ -26,9 +27,10 @@ export default function RecordedRideIntervals({rideId, recording, range, renderT
 }) {
  const [items, setItems] = useState<RecordedInterval[]>();
  const [attempt, setAttempt] = useState(0);
- const [draft, setEditor] = useState<Editor>();
+ const [editor, setEditor] = useState<Editor>();
  const [confirmRemove, setConfirmRemove] = useState<number>();
- const [busy, setBusy] = useState(false);
+ const [pending, setPending] = useState<string>();
+ const busy = pending !== undefined;
  const [loadError, setLoadError] = useState('');
  const [actionError, setActionError] = useState('');
  const [message, setMessage] = useState('');
@@ -49,7 +51,6 @@ export default function RecordedRideIntervals({rideId, recording, range, renderT
  const lastsASecond = elapsed >= 1;
  const currentSource = recording?.input === 'strava' ? 'strava' : recording ? 'fit' : undefined;
  const recordingKey = recording?.data.sensor_correction?.recording_key ?? currentSource;
- const editor = draft?.suggestionKey && draft.suggestionSource !== recordingKey ? undefined : draft;
  const canChangeBounds = lastsASecond && (!editor?.original || currentSource === editor.original.source);
  const start = editor ? parseElapsedTime(editor.start) : 0;
  const end = editor ? parseElapsedTime(editor.end) : 0;
@@ -69,7 +70,6 @@ export default function RecordedRideIntervals({rideId, recording, range, renderT
 
  function dismiss(key: string) {
   setDismissed(previous => new Set([...previous, key]));
-  if (editor?.suggestionKey === key) setEditor(undefined);
  }
 
  function begin(next: Editor) {
@@ -89,29 +89,35 @@ export default function RecordedRideIntervals({rideId, recording, range, renderT
   }
  }
 
- async function save(event: React.FormEvent<HTMLFormElement>) {
+ function save(event: React.FormEvent<HTMLFormElement>) {
   event.preventDefault();
   if (!editor || busy || !editor.name.trim() || (changed && (!recording || !canChangeBounds || !validBounds))) return;
-  setBusy(true);
+  void persist(editor.name.trim(), editor.original?.id,
+   changed && recording ? {start, end, recording: recording.input} : undefined);
+ }
+
+ async function persist(name: string, id: number | undefined,
+  bounds: Parameters<typeof saveRecordedInterval>[3], suggestionKey?: string) {
+  if (busy) return;
+  setPending(suggestionKey ?? 'editor');
   setActionError('');
+  setMessage('');
   try {
-   const saved = await saveRecordedInterval(rideId, editor.original?.id, editor.name.trim(),
-    changed && recording ? {start, end, recording: recording.input} : undefined);
+   const saved = await saveRecordedInterval(rideId, id, name, bounds);
    setItems(previous => [...(previous ?? []).filter(interval => interval.id !== saved.id), saved]
     .sort((left, right) => left.start_seconds - right.start_seconds || left.id - right.id));
-   if (editor.suggestionKey) dismiss(editor.suggestionKey);
-   setEditor(undefined);
+   if (!suggestionKey) setEditor(undefined);
    setMessage('Interval saved.');
   } catch (error) {
    setActionError(error.message);
   } finally {
-   setBusy(false);
+   setPending(undefined);
   }
  }
 
  async function remove(id: number) {
   if (busy) return;
-  setBusy(true);
+  setPending('remove');
   setActionError('');
   try {
    await removeRecordedInterval(rideId, id);
@@ -122,7 +128,7 @@ export default function RecordedRideIntervals({rideId, recording, range, renderT
   } catch (error) {
    setActionError(error.message);
   } finally {
-   setBusy(false);
+   setPending(undefined);
   }
  }
 
@@ -159,24 +165,29 @@ export default function RecordedRideIntervals({rideId, recording, range, renderT
    {recording && <details className="ride-suggestions">
     <summary>Suggested intervals{suggestions.length ? ` (${suggestions.length})` : ''}</summary>
     {suggestions.length ? <ul className="ride-recorded-list">
-     {suggestions.map(interval => <li key={interval.key}>
-      <div className="ride-recorded-header">
-       <div>
-        <h4>{interval.kind === 'work' ? 'Work' : 'Recovery'}</h4>
-        <p>{elapsedTime(interval.start)}–{elapsedTime(interval.end)} · {interval.average_w} W average</p>
+     {suggestions.map(interval => {
+      const duration = interval.end - interval.start;
+      const name = interval.kind === 'work' ? 'Work' : 'Recovery';
+      return <li key={interval.key}>
+       <div className="ride-recorded-header">
+        <div>
+         <h4>{name}</h4>
+         <p>{duration < 60 ? `${duration} s` : elapsedTime(duration)} · {interval.average_w} W average</p>
+        </div>
+        <div className="ride-recorded-actions">
+         <button type="button" className="outline" onClick={() => onFocus(interval.start, duration)}>Show on timeline</button>
+         <BusyButton type="button" className="outline" disabled={!canSelect} aria-busy={pending === interval.key}
+          onClick={() => void persist(name, undefined, {
+           start: interval.start, end: interval.end, recording: recording.input,
+          }, interval.key)}>Save interval</BusyButton>
+         <button type="button" className="outline" disabled={busy} onClick={() => dismiss(interval.key)}>Dismiss</button>
+        </div>
        </div>
-       <div className="ride-recorded-actions">
-        <button type="button" className="outline" disabled={!canSelect} onClick={() => begin({
-         suggestionKey: interval.key, suggestionSource: recordingKey, name: interval.kind === 'work' ? 'Work' : 'Recovery',
-         start: elapsedTime(interval.start), end: elapsedTime(interval.end),
-        })}>Review interval</button>
-        <button type="button" className="outline" disabled={busy} onClick={() => dismiss(interval.key)}>Dismiss</button>
-       </div>
-      </div>
-     </li>)}
-    </ul> : <p>No suggestions to review. Suggestions need sustained changes in measured power.</p>}
+      </li>;
+     })}
+    </ul> : <p>No interval suggestions. Suggestions need sustained changes in measured power.</p>}
    </details>}
-   {editor && <form key={editor.original?.id ?? editor.suggestionKey ?? 'new'} className="ride-recorded-editor"
+   {editor && <form key={editor.original?.id ?? 'new'} className="ride-recorded-editor"
     aria-label={editor.original ? 'Edit recorded interval' : 'Add recorded interval'} onSubmit={save}>
     <label>
      Interval name

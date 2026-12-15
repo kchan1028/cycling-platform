@@ -72,8 +72,8 @@ function drawTrace(canvas: HTMLCanvasElement, series: (TimelineBucket | null)[],
  }
  context.restore();
 
- const startIndex = Math.max(0, Math.floor(range.start / bucketSeconds) - 1);
- const endIndex = Math.min(series.length, Math.ceil(range.end / bucketSeconds) + 1);
+ const startIndex = Math.max(0, Math.floor(range.start / bucketSeconds));
+ const endIndex = Math.min(series.length, Math.ceil(range.end / bucketSeconds));
  context.strokeStyle = color;
  context.globalAlpha = 0.22;
  context.beginPath();
@@ -87,36 +87,18 @@ function drawTrace(canvas: HTMLCanvasElement, series: (TimelineBucket | null)[],
  context.stroke();
 
  context.globalAlpha = 1;
- context.lineWidth = 1.6;
- context.beginPath();
- let last = false;
- for (let index = startIndex; index < endIndex; index++) {
-  const bucket = series[index];
-  if (!bucket) {
-   last = false;
-   continue;
-  }
-  const column = x((index * bucketSeconds + Math.min((index + 1) * bucketSeconds, currentEnd)) / 2);
-  const ordinate = y(bucket.average);
-  if (last) context.lineTo(column, ordinate);
-  else {
-   context.moveTo(column - 1, ordinate);
-   context.lineTo(column + 1, ordinate);
-  }
-  last = true;
- }
- context.stroke();
- if (compare) drawAverageLine(context, compare.series, compare.bucketSeconds, compare.elapsedSeconds, range, x, y);
+ drawAverageLine(context, series, bucketSeconds, currentEnd, range, x, y, color);
+ if (compare) drawAverageLine(context, compare.series, compare.bucketSeconds, compare.elapsedSeconds, range, x, y, COMPARE_COLOR, true);
 }
 
-// The earlier ride's average as a dashed line, so it reads apart from this ride without relying on colour.
 function drawAverageLine(context: CanvasRenderingContext2D, series: (TimelineBucket | null)[], bucketSeconds: number,
- elapsedSeconds: number, range: TimelineRange, x: (second: number) => number, y: (value: number) => number) {
- const startIndex = Math.max(0, Math.floor(range.start / bucketSeconds) - 1);
- const endIndex = Math.min(series.length, Math.ceil(range.end / bucketSeconds) + 1);
- context.strokeStyle = COMPARE_COLOR;
- context.lineWidth = 1.4;
- context.setLineDash([5, 4]);
+ elapsedSeconds: number, range: TimelineRange, x: (second: number) => number, y: (value: number) => number,
+ color: string, dashed = false) {
+ const startIndex = Math.max(0, Math.floor(range.start / bucketSeconds));
+ const endIndex = Math.min(series.length, Math.ceil(range.end / bucketSeconds));
+ context.strokeStyle = color;
+ context.lineWidth = dashed ? 1.4 : 1.6;
+ context.setLineDash(dashed ? [5, 4] : []);
  context.beginPath();
  let last = false;
  for (let index = startIndex; index < endIndex; index++) {
@@ -131,7 +113,7 @@ function drawAverageLine(context: CanvasRenderingContext2D, series: (TimelineBuc
   if (!last) context.moveTo(x(index * bucketSeconds), ordinate);
   context.lineTo(x((index * bucketSeconds + Math.min((index + 1) * bucketSeconds, elapsedSeconds)) / 2), ordinate);
   // The last bucket ends where the earlier ride did, not at the bucket's full width.
-  if (!series[index + 1]) context.lineTo(x(Math.min((index + 1) * bucketSeconds, elapsedSeconds)), ordinate);
+  if (index + 1 === endIndex || !series[index + 1]) context.lineTo(x(Math.min((index + 1) * bucketSeconds, elapsedSeconds)), ordinate);
   last = true;
  }
  context.stroke();
@@ -156,15 +138,31 @@ function TimelineTrack({metric, series, bucketSeconds, currentEnd, range, cursor
  const anchor = useRef<{pointerId: number; second: number}>();
  const [dragRange, setDragRange] = useState<TimelineRange>();
  const {minimum, maximum} = useMemo(() => {
-  const values = series.filter((point): point is TimelineBucket => point !== null);
-  // Planned target bands and the earlier ride's averages share the scale, so neither runs off the plot.
-  const averages = (compare?.series ?? []).flatMap(point => point ? [point.average] : []);
-  const low = Math.min(...values.map(point => point.low), ...bands.map(band => band.low), ...averages);
-  const high = Math.max(...values.map(point => point.high), ...bands.map(band => band.high ?? band.low), ...averages);
-  const minimum = metric.key === 'power' || metric.key === 'speed' || metric.key === 'cadence' ? 0 : Math.floor(low);
-  return {minimum, maximum: Math.max(minimum + 1, Math.ceil(high))};
- }, [metric.key, series, bands, compare]);
+  const first = Math.floor(range.start / bucketSeconds);
+  const last = Math.ceil(Math.min(range.end, currentEnd) / bucketSeconds);
+  const values = series.slice(first, Math.max(first, last)).filter((point): point is TimelineBucket => point !== null);
+  const targets = bands.filter(band => band.start < range.end && band.end > range.start);
+  // Compare and target values use the same scale as the visible ride data.
+  const averages = compare ? compare.series.slice(Math.floor(range.start / compare.bucketSeconds),
+   Math.ceil(Math.min(range.end, compare.elapsedSeconds) / compare.bucketSeconds)).flatMap(point =>
+    point ? [point.average] : []) : [];
+  const low = Math.min(...values.map(point => point.low), ...targets.map(band => band.low), ...averages);
+  const high = Math.max(...values.map(point => point.high), ...targets.map(band => band.high ?? band.low), ...averages);
+  if (!Number.isFinite(low) || !Number.isFinite(high)) return {minimum: 0, maximum: 1};
 
+  const nonnegative = metric.key === 'power' || metric.key === 'speed' || metric.key === 'cadence';
+  const focused = range.start > 0 || range.end < currentEnd;
+  if (!focused) {
+   const minimum = nonnegative ? 0 : Math.floor(low);
+   return {minimum, maximum: Math.max(minimum + 1, Math.ceil(high))};
+  }
+
+  const precision = metric.key === 'speed' ? 10 : 1;
+  const padding = Math.max(1 / precision, (high - low) * 0.08);
+  const minimum = Math.floor((low - padding) * precision) / precision;
+  const maximum = Math.ceil((high + padding) * precision) / precision;
+  return {minimum: nonnegative ? Math.max(0, minimum) : minimum, maximum};
+ }, [metric.key, series, bucketSeconds, currentEnd, range, bands, compare]);
  useEffect(() => {
   const target = canvas.current;
   if (!target) return;
