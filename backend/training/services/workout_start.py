@@ -11,6 +11,7 @@ MIN_CONFIDENCE = 0.6   # correlation below this proposes nothing: the ride start
 MIN_COVERAGE = 0.5     # of the workout's targeted time that must have recorded power at an offset
 CANDIDATES = 5         # best coarse offsets refined second by second
 TIE = 0.02             # another start this close to the best is just as likely: none is proposed
+FLAT = 0.005           # offsets matching this close to the best are equally good, a plateau, not a peak
 STAND_IN_FTP = 100     # when the rider has no FTP: zones and %FTP targets keep their relative levels
 
 
@@ -91,6 +92,17 @@ def find_workout_start(ride, steps, power_samples, elapsed):
         return None
     refined.sort(key=lambda item: (-item[0], item[1]))
     confidence, start = refined[0]
+    # A flat run of equally good offsets (power missing across a step change, say) leaves the start unclear.
+    by_offset = {offset: r for r, offset in scored}
+    best_coarse = max(by_offset.values())
+    centre, width = start // COARSE, 0
+    for direction in (-1, 1):
+        step = 1
+        while by_offset.get(centre + direction * step, -2) >= best_coarse - FLAT:
+            step += 1
+        width += step - 1
+    if width * COARSE > max(3 * COARSE, spread // 10):
+        return None
     # A different start that matches about as well (a workout ridden twice, say) leaves the start unclear.
     if confidence < MIN_CONFIDENCE or any(r >= confidence - TIE and abs(other - start) > spread for r, other in refined[1:]):
         return None

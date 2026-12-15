@@ -86,6 +86,14 @@ class WorkoutStartTests(TestCase):
             self.assertEqual(self.find(list(enumerate([100.0] * lead_in + body + [100.0] * 60)))['start_seconds'], lead_in)
         self.assertEqual(self.find(list(enumerate(body)))['start_seconds'], 0)   # seconds 0 to 3599, nothing either side
 
+    def test_a_flat_run_of_equal_matches_is_unclear(self):
+        two = [step('work', 600, type='power_watts', low=95, high=105), step('work', 600, type='power_watts', low=295, high=305)]
+        Workout.objects.filter(pk=self.workout.pk).update(structure={'version': 1, 'steps': two})
+        self.workout.refresh_from_db()
+        # Five minutes without power between the two levels: every start in those five minutes fits perfectly.
+        samples = list(enumerate([100.0] * 600 + [None] * 300 + [300.0] * 600))
+        self.assertIsNone(self.find(samples))
+
     def test_sparse_power_cant_win_over_a_well_recorded_match(self):
         samples = ridden(1200, INTERVALS, seed=3)
         # One reading per 10 seconds early in the ride: buckets look full, real coverage is a tenth.
