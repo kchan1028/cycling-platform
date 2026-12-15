@@ -23,6 +23,8 @@ class ShareInput(serializers.Serializer):
             raise serializers.ValidationError('Send activity_id for a shared ride.')
         if data['kind'] == 'recap' and 'month' not in data:
             raise serializers.ValidationError('Send month (YYYY-MM) for a shared recap.')
+        if data.get('month') and int(data['month'][:4]) < 2000:
+            raise serializers.ValidationError('Choose a month from 2000 on.')
         return data
 
 
@@ -64,5 +66,5 @@ def shared(request, slug):
         return Response({'detail': 'This link was removed or never existed.'}, status=404)
     response = Response(payload)
     response['X-Robots-Tag'] = 'noindex'
-    response['Cache-Control'] = 'private, max-age=300'
+    response['Cache-Control'] = 'no-store'   # a revoked link stops working at once, even for someone who opened it
     return response

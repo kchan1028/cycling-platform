@@ -41,7 +41,14 @@ class ShareLinkTests(TestCase):
         self.assertEqual(response.status_code, 201, response.content)
         shared = self.read(response.json()['created']).json()
         self.assertEqual((shared['name'], shared['avg_power'], shared['route']), ('Hill repeats', 210, None))
-        self.assertEqual(shared['best_efforts'], [{'seconds': 60, 'watts': 410}, {'seconds': 300, 'watts': 330}])
+        self.assertEqual(shared['best_efforts'], [{'seconds': 60, 'watts': 410, 'new_best': True},
+                                                  {'seconds': 300, 'watts': 330, 'new_best': True}])
+        # A later FIT ride with a lower 1-minute power isn't a new best; a Strava ride never counts in the comparison.
+        later = self.ride('fit', 'Easy', day=5, best_efforts={'power': {'60': {'value': 380, 'offset_seconds': 5}}})
+        self.ride('strava', 'Faster on Strava', day=4, strava_id=9, best_efforts={'power': {'60': {'value': 900, 'offset_seconds': 5}}})
+        efforts = self.read(self.share(kind='ride', activity_id=later.id).json()['created']).json()['best_efforts']
+        self.assertEqual(efforts, [{'seconds': 60, 'watts': 380, 'new_best': False}])
+        self.assertEqual(self.share(kind='recap', month='0000-01').status_code, 400)
         self.assertEqual(set(shared), {'kind', 'rider', 'name', 'date', 'duration_seconds', 'distance_km', 'elevation_m',
                                        'avg_power', 'best_efforts', 'route'})
         # The route needs the ride's kept FIT file.

@@ -6,7 +6,7 @@ export interface ShareLinkItem {
 }
 
 // What a public link shows: one ride (FIT or Wahoo data only) or a month of those rides.
-export interface SharedEffort {seconds: number; watts: number}
+export interface SharedEffort {seconds: number; watts: number; new_best?: boolean}
 export type SharedPayload =
  | {kind: 'ride'; rider: string; name: string; date: string; duration_seconds: number; distance_km: number | null;
     elevation_m: number | null; avg_power: number | null; best_efforts: SharedEffort[]; route: [number, number][][] | null}

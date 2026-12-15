@@ -76,6 +76,15 @@ def _efforts(rows):
     return [{'seconds': seconds, 'watts': round(best[seconds])} for seconds in EFFORTS if seconds in best]
 
 
+def _new_bests(ride, efforts):
+    """Each effort marked as a new best when it beats every earlier FIT or Wahoo ride: Strava rides are left out of
+    the comparison too, as their data can't be shown, even as a comparison."""
+    earlier = cycling_rides(ride.athlete, 'all').filter(source__in=SHAREABLE_SOURCES, started_at__lt=ride.started_at) \
+        .values_list('best_efforts', 'power_bests')
+    before = {effort['seconds']: effort['watts'] for effort in _efforts(earlier)}
+    return [{**effort, 'new_best': effort['watts'] > before.get(effort['seconds'], 0)} for effort in efforts]
+
+
 def _ride(link):
     ride = link.activity
     zone = athlete_zone(link.athlete)
@@ -83,7 +92,7 @@ def _ride(link):
             'date': ride.started_at.astimezone(zone).date().isoformat(), 'duration_seconds': ride.duration_seconds,
             'distance_km': ride.distance_km, 'elevation_m': ride.elevation_m,
             'avg_power': ride.avg_power if ride.avg_power_source == 'measured' else None,
-            'best_efforts': _efforts([(ride.best_efforts, ride.power_bests)]), 'route': link.route}
+            'best_efforts': _new_bests(ride, _efforts([(ride.best_efforts, ride.power_bests)])), 'route': link.route}
 
 
 def _recap(link):

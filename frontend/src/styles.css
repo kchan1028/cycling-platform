@@ -382,3 +382,4 @@ button[aria-busy="true"]::before {
 .shared-stats dt,.shared-efforts dt{color:#a2adbd;font-size:13px}
 .shared-stats dd,.shared-efforts dd{margin:2px 0 0;font-size:22px;font-weight:700}
 .shared-note,.shared-footer{color:#a2adbd;font-size:13px}
+.shared-best{color:#9cff78;font-size:12px;font-weight:700}

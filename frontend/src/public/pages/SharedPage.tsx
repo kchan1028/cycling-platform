@@ -2,6 +2,7 @@ import React, {useEffect, useState} from 'react';
 import {Link, useParams} from 'react-router-dom';
 import {getShared, type SharedEffort, type SharedPayload} from '../../api/shareLinks';
 import {applyAppHead} from '../seo';
+import RideRouteMap from '../../components/RideRouteMap';
 
 const duration = (seconds: number) => {
  const minutes = Math.round(seconds / 60);
@@ -14,7 +15,8 @@ const monthName = (month: string) => new Date(`${month}-15T12:00:00`).toLocaleDa
 function Efforts({efforts}: {efforts: SharedEffort[]}) {
  if (!efforts.length) return null;
  return <><h2>Best efforts</h2><dl className="shared-efforts">
-  {efforts.map(effort => <div key={effort.seconds}><dt>{effortLabel(effort.seconds)}</dt><dd>{effort.watts} W</dd></div>)}
+  {efforts.map(effort => <div key={effort.seconds}><dt>{effortLabel(effort.seconds)}</dt>
+   <dd>{effort.watts} W{effort.new_best && <small className="shared-best"> New best</small>}</dd></div>)}
  </dl></>;
 }
 
@@ -46,7 +48,8 @@ export default function SharedPage() {
      {data.avg_power != null && <div><dt>Average power</dt><dd>{Math.round(data.avg_power)} W</dd></div>}
     </dl>
     <Efforts efforts={data.best_efforts}/>
-    {data.route && <p className="shared-note">Route shared by the rider ({data.route.reduce((n, segment) => n + segment.length, 0)} points).</p>}
+    {data.route && data.route.length > 0 && <RideRouteMap segments={data.route}/>}
+    {data.best_efforts.some(effort => effort.new_best) && <p className="shared-note">New bests are compared with the rider’s earlier rides uploaded as FIT files or from Wahoo.</p>}
    </article>}
    {data?.kind === 'recap' && <article>
     <p className="kicker">{data.rider} · monthly recap</p>
