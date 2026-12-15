@@ -27,7 +27,5 @@
 - **Duplicate rides.** The same ride can arrive from Strava, FIT and Wahoo;
   matching is in `services/activity_matching.py` and `duplicate_rides.py`
   (`Activity.duplicate_of`). Load totals must skip duplicates.
-- **Doc drift.** `README.md` ("Frontend TypeScript") still says `HashRouter`;
-  the app uses `BrowserRouter` (`frontend/src/main.tsx`).
 - [ASK USER] How production runs scheduled commands (coach email, push,
   retention purge).
