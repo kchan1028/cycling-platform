@@ -6,7 +6,7 @@ from django.db.models import DateTimeField, Q
 from django.http import HttpResponse
 from django.utils import timezone
 
-from training.models import ChallengeRegistration, CoachNote, RaceCourse, RecordedInterval, RideFeedback, SavedRecording
+from training.models import BikePart, ChallengeRegistration, CoachNote, RaceCourse, RecordedInterval, RideFeedback, SavedRecording
 from training.services.messaging import announcements_for, links_for
 
 # Connection credentials are never part of an account archive.
@@ -42,6 +42,8 @@ def download_account_data(athlete):
         'activities': _rows(athlete.activities.all()),
         'recorded_intervals': _rows(RecordedInterval.objects.filter(activity__athlete=athlete)),
         # The kept FIT files' details; each file itself downloads from its ride.
+        'bikes': _rows(athlete.bikes.all()),
+        'bike_parts': _rows(BikePart.objects.filter(bike__athlete=athlete)),
         'saved_recordings': _rows(SavedRecording.objects.filter(activity__athlete=athlete).defer('data')),
         'workouts': _rows(athlete.workouts.filter(is_draft=False)),
         'saved_workouts': _rows(athlete.saved_workouts.all()),

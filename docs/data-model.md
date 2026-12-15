@@ -101,3 +101,26 @@ Migration `0068_saved_recording` adds `training_savedrecording`, with at most on
 The rider keeps a file only when they ask, either when importing it or by attaching it to an existing ride. An attached file must be that ride's own import (same SHA-256), or a recording that starts within two minutes of the ride or overlaps half of it.
 
 Each rider can store up to 100 MB of compressed files. Ride analysis reads the kept copy when no file is sent. Only the rider can download or remove it. Keeping a file needs training data consent. Withdrawing consent or deleting the account deletes the rides, and with them their files. The account export lists each file's details but not its contents, which the rider downloads from the ride.
+
+## Bikes and component wear
+
+Migration `0070_bikes` makes three changes:
+
+- It adds `training_bike`, a rider's bike, with fields:
+  - `name`;
+  - `strava_gear_id`, the Strava gear the bike is linked to, or blank;
+  - `is_default`, at most one per rider;
+  - `retired`.
+  A Strava gear id can be linked to only one bike per rider.
+- It adds `training_bikepart`, a part on a bike, with fields:
+  - `kind`: chain, cassette, chainring, front tyre, rear tyre, brake pads, or other;
+  - `name`;
+  - `installed_on`, and `removed_on` once replaced;
+  - optional `limit_km` and `limit_hours`.
+- It adds two fields to `training_activity`:
+  - `strava_gear_id`, set by the Strava sync;
+  - `bike`, the bike the rider chose (`SET_NULL`).
+
+A ride counts for the bike the rider chose, else the bike linked to its Strava gear, else the default bike. Rides confirmed as duplicates count once. A part counts the rides on its bike from the day it was fitted to the day it was replaced (or today), using the rider's time zone. It is marked near at 90% of either limit, and over at 100%. Recording a replacement closes the part and starts a new one of the same kind and limits, and the old part's history stays.
+
+Each rider can keep up to 20 bikes, and each bike up to 40 parts. Disconnecting Strava clears the gear links on bikes and remaining rides, but keeps the bikes. The account export includes bikes and parts. Deleting the athlete deletes them.

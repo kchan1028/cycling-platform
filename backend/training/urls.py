@@ -2,7 +2,7 @@ from django.urls import include, path
 from rest_framework.routers import DefaultRouter
 
 from training.auth import session
-from training.views import account, athlete_profile, check_ins, guides, messaging, recorded_intervals, sensor_corrections
+from training.views import account, athlete_profile, check_ins, equipment, guides, messaging, recorded_intervals, sensor_corrections
 from training.views import (
     ActivityViewSet,
     AthleteViewSet,
@@ -156,6 +156,13 @@ urlpatterns=[
     path('wahoo/connect/',wahoo_connect),
     path('wahoo/callback/',wahoo_callback),
     path('wahoo/disconnect/',wahoo_disconnect),
+    path('bikes/', equipment.bikes),
+    path('bikes/strava-gear/', equipment.gear),
+    path('bikes/<int:bike_id>/', equipment.bike_detail),
+    path('bikes/<int:bike_id>/parts/', equipment.parts),
+    path('bikes/<int:bike_id>/parts/<int:part_id>/', equipment.part_detail),
+    path('bikes/<int:bike_id>/parts/<int:part_id>/replace/', equipment.replace_part),
+    path('activities/<int:activity_id>/bike/', equipment.ride_bike),
     path('messages/', messaging.inbox),
     path('messages/threads/<int:link_id>/', messaging.thread),
     path('messages/announcements/', messaging.announcements),
