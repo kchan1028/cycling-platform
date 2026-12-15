@@ -5,7 +5,7 @@ from rest_framework import serializers
 
 from training.models import Activity, Athlete, Challenge, DailyState, Workout
 from training.services.category import estimate_category
-from training.services.coaching.persist import refresh_targets
+from training.services.coaching.persist import profile_ftp, refresh_targets
 from training.services.fueling import carb_target, ride_fueling
 from training.services.gamification import TRACKS
 from training.services.workout_structure import StructureError, summary, validate_structure
@@ -23,24 +23,22 @@ class AthleteSerializer(serializers.ModelSerializer):
         # request changed, say, the time zone doesn't put the old value back.
         touches_ftp = 'ftp' in validated_data or 'performance_data_confirmed' in validated_data
         with transaction.atomic():
-            ftp_changed = confirmed = False
             if touches_ftp:
                 # Compared under the lock, so a save racing another can't act on a stale FTP.
                 instance = Athlete.objects.select_for_update().get(pk=instance.pk)
-                ftp_changed = 'ftp' in validated_data and validated_data['ftp'] != instance.ftp
-                confirmed = bool(validated_data.get('performance_data_confirmed')) and not instance.performance_data_confirmed
+            before = profile_ftp(instance)     # the profile FTP planning may use (confirmed), else None
             for field, value in validated_data.items():
                 setattr(instance, field, value)
             fields = list(validated_data)
-            if ftp_changed and instance.plan_ftp and instance.performance_data_confirmed:
-                # The FTP set last wins: a new confirmed profile FTP replaces the one typed on This Week
-                # (an unconfirmed one isn't used for planning, so the This Week FTP stays).
+            after = profile_ftp(instance)
+            if after is not None and after != before and instance.plan_ftp:
+                # The FTP set last wins: a profile FTP newly set or confirmed replaces the This Week one.
                 instance.plan_ftp = None
                 fields.append('plan_ftp')
             if fields:                         # nothing sent: nothing to write
                 instance.save(update_fields=fields)
-            if ftp_changed or confirmed:
-                refresh_targets(instance)      # sessions still to ride follow the profile FTP
+            if after != before:
+                refresh_targets(instance)      # sessions still to ride follow the FTP now in use
         return instance
 
     def validate_timezone(self, value):

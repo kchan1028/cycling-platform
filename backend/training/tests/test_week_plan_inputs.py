@@ -606,3 +606,25 @@ class ProfileFtpTests(SignedInRiderTests):
         self.client.patch(f'/api/athletes/{self.athlete.id}/', {'ftp': 260}, content_type='application/json')
         self.athlete.refresh_from_db()
         self.assertEqual((self.athlete.ftp, self.athlete.plan_ftp), (260, 225))
+
+    def test_confirming_a_saved_profile_ftp_replaces_the_this_week_ftp(self):
+        self.client.patch(f'/api/athletes/{self.athlete.id}/', {'ftp': 260}, content_type='application/json')
+        with patch('training.services.coaching.persist.athlete_today', return_value=WEEK):
+            self.client.patch(f'/api/athletes/{self.athlete.id}/', {'performance_data_confirmed': True},
+                              content_type='application/json')
+        self.athlete.refresh_from_db()
+        self.assertIsNone(self.athlete.plan_ftp)
+        self.assertIn('from your Profile FTP of 260 W', self.guidance()[1])
+
+    def test_unconfirming_the_profile_ftp_rebuilds_onto_strava(self):
+        self.athlete.plan_ftp, self.athlete.performance_data_confirmed = None, True
+        self.athlete.save()
+        with patch('training.services.coaching.persist.athlete_today', return_value=WEEK):
+            self.client.patch(f'/api/athletes/{self.athlete.id}/', {'performance_data_confirmed': True, 'ftp': 240},
+                              content_type='application/json')
+            self.assertIn('from your Profile FTP of 240 W', self.guidance()[1])
+            self.client.patch(f'/api/athletes/{self.athlete.id}/', {'performance_data_confirmed': False},
+                              content_type='application/json')
+        week, power = self.guidance()
+        self.assertEqual(week.analysis['targets']['ftp'], 275)
+        self.assertIn('from your Strava FTP of 275 W', power)
