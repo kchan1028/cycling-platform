@@ -16,7 +16,7 @@ from training.services.recorded_intervals import summarize_interval
 from training.services.ride_timeline import MAX_ELAPSED
 from training.services.sensor_corrections import correction_revision, recording_key
 from training.services.strava import StravaStreamError
-from training.views import checked_fit_file
+from training.views import fit_data
 
 
 class RecordedIntervalInput(serializers.Serializer):
@@ -72,7 +72,7 @@ def analyze(request, ride, fields, source, original_hash=''):
         raise ValidationError('Load the original recording to change the interval boundaries.')
     digest = ''
     if source == 'fit':
-        data = checked_fit_file(request).read()
+        data = fit_data(request, ride)
         digest = sha256(data).hexdigest()
         if original_hash and original_hash != digest:
             raise ValidationError('Use the same FIT recording that was used to save this interval.')
