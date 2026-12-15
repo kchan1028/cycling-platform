@@ -10,8 +10,8 @@ from django.db.models import Sum
 
 from training.models import Activity, Athlete, SavedRecording
 
-from .activity_matching import DUPLICATE_WINDOW
-from .fit_import import FitImportError, _summary
+from .activity_matching import DUPLICATE_WINDOW, _sport_family
+from .fit_import import FitImportError, _sport_type, _summary
 
 MAX_STORED_BYTES = 100 * 1024 * 1024   # compressed, per rider
 MIN_OVERLAP = 0.5                      # of the shorter of file and ride, for a file attached to a ride
@@ -31,8 +31,11 @@ def _matches(ride, data, digest):
     except FitImportError as exc:
         raise RecordingError(str(exc)) from exc
     session = next((s for s in sessions if s.get('sport') == 'cycling'), sessions[0])
+    if _sport_family(_sport_type(session)) != _sport_family(ride.sport_type):
+        return False   # a run or swim recorded at the same time isn't this ride
     started = session.get('start_time')
-    seconds = session.get('total_timer_time') or session.get('total_elapsed_time') or 0
+    # Elapsed time, pauses included, so a ride with a long stop still covers the time it spans.
+    seconds = session.get('total_elapsed_time') or session.get('total_timer_time') or 0
     if started is None or not isinstance(seconds, (int, float)):
         return False
     if abs(started - ride.started_at) <= DUPLICATE_WINDOW:

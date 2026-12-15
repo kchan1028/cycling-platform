@@ -56,6 +56,9 @@ class SavedRecordingTests(TestCase):
         response = self.attach(self.data, ride=other)
         self.assertEqual(response.status_code, 400)
         self.assertIn('isn’t a recording of this ride', response.json()['detail'])
+        # Another sport recorded at the same time isn't this ride.
+        run = Activity.objects.create(athlete=self.athlete, started_at=START, duration_seconds=100, sport_type='Run')
+        self.assertEqual(self.attach(self.data, ride=run).status_code, 400)
         # A ride imported from a FIT file takes only that very file.
         uploaded = Activity.objects.create(athlete=self.athlete, started_at=START, duration_seconds=100,
                                            source='fit', source_file_sha256='0' * 64)
