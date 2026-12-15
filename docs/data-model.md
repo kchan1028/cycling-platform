@@ -147,6 +147,7 @@ The ride page writes it whenever it builds the timeline from the ride's own reco
 Migration `0073_calendar_feed` adds `training_calendarfeed`. Each row is a private calendar subscription to one athlete's planned workouts, held either by the athlete or by one of their coaches. A viewer has at most one row per athlete. The row stores:
 
 - the viewer and the athlete;
+- for a coach's feed, the coaching relationship (`link`), so ending the coaching deletes the feed;
 - a keyed digest of the link's token, which is unique;
 - when the link was made.
 
