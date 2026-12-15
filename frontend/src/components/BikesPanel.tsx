@@ -42,6 +42,8 @@ function PartForm({onAdd, busy}: {onAdd: (part: NewPart) => Promise<boolean>; bu
 
 function BikeCard({bike, gear, busy, act}: {bike: Bike; gear: StravaGear[]; busy: boolean; act: (change: () => Promise<Bike[]>) => Promise<boolean>}) {
  const linkable = gear.filter(g => g.linked_bike === null || g.linked_bike === bike.id);
+ // Removing a bike deletes its parts and their history, so it asks first.
+ const [confirming, setConfirming] = useState(false);
  return (
   <article className="bike-card" aria-label={bike.name}>
    <header>
@@ -57,7 +59,11 @@ function BikeCard({bike, gear, busy, act}: {bike: Bike; gear: StravaGear[]; busy
     {!bike.is_default && <button type="button" className="outline" disabled={busy} onClick={() => act(() => updateBike(bike.id, {is_default: true}))}>Make default</button>}
     <button type="button" className="outline" disabled={busy} onClick={() => act(() => updateBike(bike.id, {retired: !bike.retired}))}>
      {bike.retired ? 'Bring back' : 'Retire'}</button>
-    <button type="button" className="outline" disabled={busy} onClick={() => act(() => removeBike(bike.id))}>Remove</button>
+    {confirming
+     ? <span role="group" aria-label={`Remove ${bike.name}?`}>Remove {bike.name} and its parts’ history?{' '}
+       <button type="button" disabled={busy} onClick={() => act(() => removeBike(bike.id)).then(() => setConfirming(false))}>Remove bike</button>{' '}
+       <button type="button" className="outline" disabled={busy} onClick={() => setConfirming(false)}>Keep it</button></span>
+     : <button type="button" className="outline" disabled={busy} onClick={() => setConfirming(true)}>Remove</button>}
    </div>
    {bike.parts.length > 0 && <ul className="bike-parts">
     {bike.parts.map(part => (
