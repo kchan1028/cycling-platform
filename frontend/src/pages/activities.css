@@ -240,3 +240,19 @@
 }
 
 #ride-distance-error { color: #ffafb4; font-size: 13px; }
+
+.dup-review { background: #121823; border: 1px solid #5a4220; border-radius: 12px; padding: 16px 20px; margin: 20px 0; }
+.dup-review h2 { margin: 0 0 6px; font-size: 18px; }
+.dup-hint { margin: 0 0 12px; color: #a2adbd; font-size: 14px; }
+.dup-list { list-style: none; padding: 0; margin: 0; display: grid; gap: 12px; }
+.dup-pair { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; align-items: stretch; }
+.dup-side { border: 1px solid #2b3546; border-radius: 10px; padding: 10px 12px; display: flex; flex-direction: column; justify-content: space-between; gap: 8px; }
+.dup-separate { grid-column: 1 / -1; justify-self: start; }
+.dup-record { margin: 0; }
+.dup-record dt { font-weight: 700; color: #f5f7fb; }
+.dup-record dd { margin: 2px 0 0; color: #a2adbd; font-size: 13px; }
+.dup-decided { margin-top: 12px; }
+.dup-decided summary { cursor: pointer; color: #c7cedb; }
+.dup-decided li { display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap; font-size: 14px; }
+.dup-error { color: #ff9090; }
+@media (max-width: 640px) { .dup-pair { grid-template-columns: 1fr; } }
