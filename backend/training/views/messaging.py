@@ -77,11 +77,6 @@ def _page(queryset, request):
     return rows[:PAGE_SIZE], rows[PAGE_SIZE - 1].pk if len(rows) > PAGE_SIZE else None
 
 
-def _on_screen(request, page):
-    """The latest page marks read only when the client has that conversation on screen."""
-    return request.query_params.get('mark') == '1' and request.query_params.get('before') is None and bool(page)
-
-
 @api_view(['GET'])
 def inbox(request):
     viewer = current_athlete(request)
@@ -102,8 +97,6 @@ def thread(request, link_id):
     if request.method == 'GET':
         link = get_object_or_404(rows.select_related('coach', 'athlete'), pk=link_id)
         page, before = _page(link.messages.all(), request)
-        if _on_screen(request, page):
-            mark_read(viewer, link, page[0].pk)
         return Response({'items': [_note_json(note, link, viewer) for note in page], 'before': before})
 
     form = MessageInput(data=request.data)
@@ -123,8 +116,6 @@ def announcements(request):
     viewer = current_athlete(request)
     if request.method == 'GET':
         page, before = _page(announcements_for(viewer).select_related('coach'), request)
-        if _on_screen(request, page):
-            mark_read(viewer, None, page[0].pk)
         return Response({'items': [_announcement_json(item, viewer) for item in page], 'before': before})
     if viewer.role != 'coach':
         raise PermissionDenied('Only coaches can post team announcements.')
@@ -142,6 +133,26 @@ def announcements(request):
         item.recipients.add(*links)
         queue_push([(link.pk, link.athlete_id) for link in links])
     return Response(_announcement_json(item, viewer), status=201)
+
+
+@api_view(['POST'])
+def thread_read(request, link_id):
+    """Move the cursor after the conversation is on screen. The client does not choose the id."""
+    viewer = current_athlete(request)
+    link = get_object_or_404(links_for(viewer), pk=link_id)
+    latest = link.messages.order_by('-pk').values_list('pk', flat=True).first()
+    if latest:
+        mark_read(viewer, link, latest)
+    return Response(status=204)
+
+
+@api_view(['POST'])
+def announcements_read(request):
+    viewer = current_athlete(request)
+    latest = announcements_for(viewer).order_by('-pk').values_list('pk', flat=True).first()
+    if latest:
+        mark_read(viewer, None, latest)
+    return Response(status=204)
 
 
 @api_view(['POST'])

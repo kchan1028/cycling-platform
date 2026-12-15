@@ -1,6 +1,6 @@
 import {useCallback, useEffect, useRef, useState, type FormEvent} from 'react';
 import {Link, useSearchParams} from 'react-router-dom';
-import {getInbox, getMessages, sendMessage, type Inbox, type Message, type MessageDestination} from '../api/messaging';
+import {acknowledgeMessages, getInbox, getMessages, sendMessage, type Inbox, type Message, type MessageDestination} from '../api/messaging';
 import MessageNotificationSettings from '../components/MessageNotificationSettings';
 import './messages.css';
 
@@ -34,18 +34,24 @@ function Conversation({destination, title, canPost, announcement, onOpened}: {
   const controller = new AbortController();
   let first = true;
   let pending = false;
+  const frame = {id: 0};
   async function load() {
    if (pending) return;
    pending = true;
    const visible = document.visibilityState === 'visible';
    try {
-    const page = await getMessages(destination, controller.signal, undefined, visible);
+    const page = await getMessages(destination, controller.signal);
     if (controller.signal.aborted) return;
     setItems(previous => mergeMessages(previous ?? [], page.items));
     if (first) setBefore(page.before);
-    if (visible) onOpened(destination);
     first = false;
     setLoadError('');
+    if (visible) {
+     onOpened(destination);
+     frame.id = window.requestAnimationFrame(() => {
+      if (mounted.current && document.visibilityState === 'visible') void acknowledgeMessages(destination);
+     });
+    }
    } catch (error) {
     if (!controller.signal.aborted) {
      setItems(undefined);
@@ -61,6 +67,7 @@ function Conversation({destination, title, canPost, announcement, onOpened}: {
   document.addEventListener('visibilitychange', onVisible);
   return () => {
    mounted.current = false;
+   window.cancelAnimationFrame(frame.id);
    controller.abort();
    window.clearInterval(interval);
    document.removeEventListener('visibilitychange', onVisible);
@@ -153,12 +160,29 @@ function Conversation({destination, title, canPost, announcement, onOpened}: {
  </section>;
 }
 
+function applyRead(inbox: Inbox, generation: number, cutoffs: Map<MessageDestination, number>): Inbox {
+ const announcements = cutoffs.get('announcements');
+ let announcementsUnread = inbox.announcements_unread;
+ if (announcements !== undefined) {
+  if (generation <= announcements) announcementsUnread = 0;
+  else cutoffs.delete('announcements');
+ }
+ return {...inbox, announcements_unread: announcementsUnread, threads: inbox.threads.map(thread => {
+  const cutoff = cutoffs.get(thread.id);
+  if (cutoff === undefined) return thread;
+  if (generation <= cutoff) return {...thread, unread: 0};
+  cutoffs.delete(thread.id);
+  return thread;
+ })};
+}
+
 export default function Messages() {
  const [search, setSearch] = useSearchParams();
  const [inbox, setInbox] = useState<Inbox>();
  const [error, setError] = useState('');
  const [attempt, setAttempt] = useState(0);
- const [seen, setSeen] = useState<MessageDestination | null>(null);
+ const inboxGen = useRef(0);
+ const acknowledgedThrough = useRef(new Map<MessageDestination, number>());
  const loaded = useRef(false);
 
  useEffect(() => {
@@ -167,11 +191,12 @@ export default function Messages() {
   async function load() {
    if (pending) return;
    pending = true;
+   const generation = ++inboxGen.current;
    try {
     const value = await getInbox(controller.signal);
     if (controller.signal.aborted) return;
     loaded.current = true;
-    setInbox(value);
+    setInbox(applyRead(value, generation, acknowledgedThrough.current));
     setError('');
    } catch (loadError) {
     if (!controller.signal.aborted && !loaded.current) {
@@ -192,17 +217,21 @@ export default function Messages() {
   };
  }, [attempt]);
 
- const clearUnread = useCallback((destination: MessageDestination) => setSeen(destination), []);
+ const clearUnread = useCallback((destination: MessageDestination) => {
+  acknowledgedThrough.current.set(destination, inboxGen.current);
+  setInbox(previous => {
+   if (!previous) return previous;
+   if (destination === 'announcements') return {...previous, announcements_unread: 0};
+   return {...previous, threads: previous.threads.map(thread => thread.id === destination ? {...thread, unread: 0} : thread)};
+  });
+ }, []);
  const announcements = search.get('view') === 'announcements';
  const threadId = search.get('thread');
- const ranked = [...(inbox?.threads ?? [])].sort((left, right) =>
+ const threads = [...(inbox?.threads ?? [])].sort((left, right) =>
   Number(!left.unread) - Number(!right.unread) || left.id - right.id);
- const chosen = ranked.find(item => String(item.id) === threadId)
-  ?? (!threadId && ranked.length === 1 ? ranked[0] : undefined);
- const openHere = !announcements && chosen?.id === seen;
- const threads = ranked.map(item => openHere && item.id === seen ? {...item, unread: 0} : item).sort((left, right) =>
-  Number(!left.unread) - Number(!right.unread) || left.id - right.id);
- const announcementsUnread = seen === 'announcements' && announcements ? 0 : inbox?.announcements_unread;
+ const chosen = threads.find(item => String(item.id) === threadId)
+  ?? (!threadId && threads.length === 1 ? threads[0] : undefined);
+ const announcementsUnread = inbox?.announcements_unread;
 
  return <div className="messages-page">
   <header className="messages-heading">

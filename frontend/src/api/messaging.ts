@@ -44,15 +44,15 @@ export async function getInbox(signal: AbortSignal): Promise<Inbox> {
  return inbox;
 }
 
-export async function getMessages(destination: MessageDestination, signal: AbortSignal, before?: number, mark = false): Promise<MessagePage> {
- const params = new URLSearchParams();
- if (before !== undefined) params.set('before', String(before));
- if (mark) params.set('mark', '1');
- const query = params.toString();
- const response = await apiFetch(address(destination) + (query ? `?${query}` : ''), {signal});
+export async function getMessages(destination: MessageDestination, signal: AbortSignal, before?: number): Promise<MessagePage> {
+ const response = await apiFetch(address(destination) + (before === undefined ? '' : `?before=${before}`), {signal});
  const page = await response.json();
  if (!Array.isArray(page?.items)) throw new Error('Couldn’t read messages.');
  return page;
+}
+
+export async function acknowledgeMessages(destination: MessageDestination) {
+ await apiFetch(address(destination) + 'read/', post({}));
 }
 
 export async function sendMessage(destination: MessageDestination, body: string, client_id: string): Promise<Message> {

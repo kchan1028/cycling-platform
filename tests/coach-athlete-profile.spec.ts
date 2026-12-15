@@ -309,6 +309,7 @@ test('coach messages stay in their conversation and an announcement requires tea
    inbox.message_daily_email = true;
    return route.fulfill({json: {message_daily_email: true}});
   }
+  if (path.endsWith('/read/')) return route.fulfill({status: 204});
   const messages = posts.get(path) ?? [];
   if (request.method() === 'POST') {
    const body = request.postDataJSON();
@@ -351,8 +352,14 @@ test('coach messages stay in their conversation and an announcement requires tea
 
 test('unread coaching updates are counted, listed first, and cleared when that conversation opens', async ({page}) => {
  await install(page, EMPTY);
+ const reads: string[] = [];
  await page.route('http://localhost:8000/api/messages/**', async route => {
-  const path = new URL(route.request().url()).pathname;
+  const request = route.request();
+  const path = new URL(request.url()).pathname;
+  if (path.endsWith('/read/')) {
+   reads.push(path);
+   return route.fulfill({status: 204});
+  }
   if (path === '/api/messages/') return route.fulfill({json: {
    threads: [
     {id: 71, name: 'Cameron', athlete_id: 12, viewer_is_coach: true, unread: 0},
@@ -373,10 +380,13 @@ test('unread coaching updates are counted, listed first, and cleared when that c
  await links.nth(1).click();
  await expect(page.getByRole('heading', {name: 'Ann', level: 2})).toBeVisible();
  await expect(page.getByRole('link', {name: /Ann/})).not.toContainText('unread');
+ await expect.poll(() => reads).toContain('/api/messages/threads/72/read/');
  await expect(links.nth(0)).toContainText('4 unread');
  await links.nth(0).click();
  await expect(page.getByRole('heading', {name: 'Team announcements', level: 2})).toBeVisible();
  await expect(links.nth(0)).not.toContainText('unread');
+ await expect(page.getByRole('link', {name: /Ann/})).not.toContainText('unread');
+ await expect.poll(() => reads).toContain('/api/messages/announcements/read/');
 });
 
 test('an athlete reads older coach messages, retries a failed reply with the same key, and cannot post announcements', async ({page}) => {
@@ -397,6 +407,7 @@ test('an athlete reads older coach messages, retries a failed reply with the sam
    can_announce: false, message_daily_email: false, push_public_key: '',
   }});
   if (url.pathname === '/api/messages/announcements/') return route.fulfill({json: {items: [coachPost(5, 'Club ride moved to 8am.')], before: null}});
+  if (url.pathname.endsWith('/read/')) return route.fulfill({status: 204});
   expect(url.pathname).toBe('/api/messages/threads/81/');
   if (request.method() === 'POST') {
    sends.push(request.postDataJSON());
