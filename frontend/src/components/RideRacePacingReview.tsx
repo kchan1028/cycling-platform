@@ -35,7 +35,7 @@ export default function RideRacePacingReview({review, onFocus}: {
          ? ` · ${elapsedTime(section.power_recorded_s)} of measured power` : ' · No measured power'}</p>
        </div>
        {onFocus && start !== null && end !== null && end > start && <button type="button" className="outline"
-        onClick={() => onFocus(start, end)}>Show on timeline</button>}
+        onClick={() => onFocus(start, end - start)}>Show on timeline</button>}
       </div>
       <dl className="ride-recorded-metrics ride-pacing-metrics">
        <div><dt>Planned time</dt><dd>{elapsedTime(section.time_s)}</dd></div>

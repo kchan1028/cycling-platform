@@ -722,4 +722,7 @@ test('race sections show planned and recorded values and jump to the timeline on
  expect(panelFits).toBe(true);
  await review.getByRole('button', {name: 'Show on timeline'}).click();
  await expect(page.getByRole('heading', {name: 'Ride timeline'})).toBeFocused();
+ const cursor = page.getByRole('region', {name: 'Ride timeline'}).getByRole('slider');
+ await expect(cursor).toHaveAttribute('min', '5');
+ await expect(cursor).toHaveAttribute('max', '52');
 });
