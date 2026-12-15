@@ -250,12 +250,12 @@ function RideAnalysisPage({rideId, athleteId, back}: {rideId: string; athleteId?
      Use saved FIT file</button>}
     {!coachView && (kept ? (
      <p className="ride-saved-recording">Saved FIT file: <strong>{kept.filename}</strong> ({Math.max(1, Math.round(kept.size_bytes / 1024))} KB).{' '}
-      <button type="button" className="link-button" disabled={keepState.busy}
+      <button type="button" className="link-button" disabled={keepState.busy || pending}
        onClick={() => void downloadRideRecording(rideId, kept.filename).catch(error => setKeepState({busy: false, ok: false, msg: error.message}))}>Download</button>{' · '}
-      <button type="button" className="link-button" disabled={keepState.busy} onClick={() => void removeFile()}>Remove</button></p>
+      <button type="button" className="link-button" disabled={keepState.busy || pending} onClick={() => void removeFile()}>Remove</button></p>
     ) : recording?.input instanceof File && (
      <p className="ride-saved-recording">
-      <button type="button" className="outline" disabled={keepState.busy} onClick={() => void keepFile(recording.input as File)}>
+      <button type="button" className="outline" disabled={keepState.busy || pending} onClick={() => void keepFile(recording.input as File)}>
        Keep this FIT file with the ride</button> It’s stored privately, so analysis reopens from it without uploading it again.</p>
     ))}
     {keepState.msg && <p role={keepState.ok ? 'status' : 'alert'} className={keepState.ok ? 'ride-saved-recording' : 'ride-analysis-error'}>{keepState.msg}</p>}
