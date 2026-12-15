@@ -49,12 +49,13 @@ def tests(athlete):
     return athlete.workouts.filter(is_draft=False, plan__cp_test=1).select_related('completed_activity').order_by('-scheduled_date', '-id')
 
 
-def listed(athlete, recent=5):
-    """The ridden tests (newest first, up to `recent`) and then the ones still to ride, so scheduling several
-    can't push a ridden test's result out of view."""
+def listed(athlete, today, recent=5):
+    """The ridden tests (newest first, up to `recent`) and then the ones coming up (soonest first), so scheduling
+    several can't push a ridden test's result out of view, and missed ones don't crowd out new ones."""
     ridden = list(tests(athlete).filter(completed_activity__isnull=False)[:recent])
-    waiting = list(tests(athlete).filter(completed_activity__isnull=True).order_by('scheduled_date', 'id')[:recent])
-    return ridden + waiting
+    upcoming = list(tests(athlete).filter(completed_activity__isnull=True, scheduled_date__gte=today)
+                    .order_by('scheduled_date', 'id')[:recent])
+    return ridden + upcoming
 
 
 def result(workout):

@@ -32,7 +32,7 @@ class DecisionInput(serializers.Serializer):
 
 def _state(athlete, coach=None):
     proposal = cp_test.pending_proposal(athlete, coach)
-    return {'tests': [cp_test.result(workout) for workout in cp_test.listed(athlete, RECENT_TESTS)],
+    return {'tests': [cp_test.result(workout) for workout in cp_test.listed(athlete, athlete_today(athlete), RECENT_TESTS)],
             'current': cp_test.current_model(athlete, athlete_today(athlete)), 'proposal': proposal,
             'minutes': cp_test.MINUTES}
 

@@ -31,7 +31,12 @@ export default function CriticalPowerTest({athleteId}: {athleteId?: string}) {
  const act = async (change: () => Promise<CpTestState>) => {
   setBusy(true); setError('');
   try { setState(await change()); return true; }
-  catch (err) { setError(err.message); return false; }
+  catch (err) {
+   setError(err.message);
+   // A refused change (a withdrawn result, say) may have changed what's waiting: show it as it is now.
+   getCpTests(athleteId).then(setState).catch(() => {});
+   return false;
+  }
   finally { setBusy(false); }
  };
 
@@ -67,7 +72,7 @@ export default function CriticalPowerTest({athleteId}: {athleteId?: string}) {
     if (await act(() => scheduleCpTest(date, athleteId))) setDate('');
    }}>
     <label>{coachView ? 'Schedule a test for' : 'Schedule a test on'}
-     <input type="date" required value={date} min={new Date().toLocaleDateString('en-CA')} disabled={busy}
+     <input type="date" required value={date} disabled={busy}
       onChange={event => setDate(event.target.value)}/></label>
     <button type="submit" className="outline" disabled={busy || !date}>Add to calendar</button>
    </form>

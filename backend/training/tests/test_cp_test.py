@@ -5,12 +5,16 @@ from unittest.mock import patch
 
 from django.contrib.auth import get_user_model
 from django.test import TestCase
+from django.utils import timezone
 
 from training.models import Activity, Athlete, CoachAthlete
 from training.services import cp_test
 from training.services.season_analysis import FIT_PERIOD, power_model
 
-TODAY = date(2026, 12, 15)
+# Relative to now, so the tests don't expire with the 90-day window.
+NOW = timezone.now().replace(microsecond=0)
+TODAY = NOW.date()
+RIDDEN = NOW - timedelta(days=1)
 
 
 def efforts(short, long, short_at=900, long_at=2280):
@@ -28,7 +32,7 @@ class CriticalPowerTestTests(TestCase):
 
     def ridden(self, short=400, long=300, seconds=3600, short_at=900, long_at=2280, started=None, **ride):
         workout = cp_test.schedule(self.athlete, TODAY)
-        activity = Activity.objects.create(athlete=self.athlete, started_at=started or datetime(2026, 12, 15, 9, tzinfo=dt_timezone.utc),
+        activity = Activity.objects.create(athlete=self.athlete, started_at=started or RIDDEN,
                                            duration_seconds=seconds, best_efforts=efforts(short, long, short_at, long_at),
                                            avg_power_source='measured', **ride)
         workout.completed_activity = activity
@@ -41,8 +45,8 @@ class CriticalPowerTestTests(TestCase):
         self.assertEqual((fitted['status'], fitted['cp_watts'], fitted['w_prime_joules']), ('fitted', 267, 24000))
         self.assertEqual((fitted['three_minute_watts'], fitted['twelve_minute_watts']), (400, 300))
         # Dated by the ride, not the schedule.
-        late = cp_test.result(self.ridden(started=datetime(2026, 12, 18, 9, tzinfo=dt_timezone.utc)))
-        self.assertEqual(late['date'], '2026-12-18')
+        late = cp_test.result(self.ridden(started=NOW - timedelta(days=5)))
+        self.assertEqual(late['date'], (NOW - timedelta(days=5)).date().isoformat())
 
     def test_tests_that_cant_be_fitted_say_why(self):
         self.assertEqual(cp_test.result(cp_test.schedule(self.athlete, TODAY))['status'], 'not_ridden')
@@ -57,9 +61,11 @@ class CriticalPowerTestTests(TestCase):
         self.assertEqual(cp_test.result(estimated)['status'], 'no_power')
 
     def test_scheduling_and_accepting_without_a_coach(self):
-        self.assertEqual(self.client.post('/api/cp-test/', {'date': '2026-12-01'}, content_type='application/json').status_code, 400)
-        for day in range(20, 26):
-            response = self.client.post('/api/cp-test/', {'date': f'2026-12-{day}'}, content_type='application/json')
+        self.assertEqual(self.client.post('/api/cp-test/', {'date': (TODAY - timedelta(days=3)).isoformat()},
+                                          content_type='application/json').status_code, 400)
+        for offset in range(5, 11):
+            response = self.client.post('/api/cp-test/', {'date': (TODAY + timedelta(days=offset)).isoformat()},
+                                        content_type='application/json')
         self.assertEqual(response.status_code, 201)
         self.assertEqual(response.json()['tests'][0]['status'], 'not_ridden')
         workout = self.ridden()
@@ -75,9 +81,9 @@ class CriticalPowerTestTests(TestCase):
         # The accepted test is the rider's CP and W′ while it's in the window.
         self.athlete.refresh_from_db()
         # Compared as a moment: a ride later that day doesn't use a test ridden that evening, and vice versa.
-        before = datetime(2026, 12, 15, 8, tzinfo=dt_timezone.utc)
+        before = RIDDEN - timedelta(hours=1)
         self.assertNotEqual(power_model(self.athlete, before - FIT_PERIOD, before)['status'], 'tested')
-        end = datetime(2026, 12, 20, tzinfo=dt_timezone.utc)
+        end = NOW
         self.assertEqual(power_model(self.athlete, end - FIT_PERIOD, end)['status'], 'tested')
         later = end + timedelta(days=200)
         self.assertNotEqual(power_model(self.athlete, later - FIT_PERIOD, later)['status'], 'tested')
@@ -113,7 +119,7 @@ class CriticalPowerTestTests(TestCase):
         self.assertEqual(approved.status_code, 200, approved.content)
         self.assertEqual((approved.json()['current']['w_prime_joules'], approved.json()['proposal']), (24000, None))
         # The coach can schedule a test for the athlete too.
-        scheduled = self.client.post(f'/api/coach/athletes/{self.athlete.id}/cp-test/', {'date': '2026-12-22'},
+        scheduled = self.client.post(f'/api/coach/athletes/{self.athlete.id}/cp-test/', {'date': (TODAY + timedelta(days=7)).isoformat()},
                                      content_type='application/json')
         self.assertEqual(scheduled.status_code, 201)
         self.assertEqual(len(scheduled.json()['tests']), 2)
