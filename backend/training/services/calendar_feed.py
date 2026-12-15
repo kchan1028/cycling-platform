@@ -6,6 +6,7 @@ from datetime import datetime, timedelta, timezone as dt_timezone
 
 from django.conf import settings
 from django.db import transaction
+from django.utils import timezone
 from django.utils.crypto import salted_hmac
 
 from training.models import Athlete, CalendarFeed, CoachAthlete
@@ -22,12 +23,14 @@ def digest(token):
 
 
 @transaction.atomic
-def issue(viewer, athlete):
-    """A new link token for `viewer` to subscribe to `athlete`'s plan; any earlier link for them stops working."""
+def issue(viewer, athlete, link=None):
+    """A new link token for `viewer` to subscribe to `athlete`'s plan (a coach's under their coaching `link`); any
+    earlier link for them stops working."""
     token = TOKEN_PREFIX + secrets.token_urlsafe(32)
     # The viewer's row is locked, so two requests at once replace the link one after the other.
     Athlete.objects.select_for_update().filter(pk=viewer.pk).first()
-    CalendarFeed.objects.update_or_create(viewer=viewer, athlete=athlete, defaults={'digest': digest(token)})
+    CalendarFeed.objects.update_or_create(viewer=viewer, athlete=athlete, defaults={
+        'digest': digest(token), 'link': link, 'created_at': timezone.now()})
     return token
 
 
@@ -44,8 +47,8 @@ def feed_for(token):
     if not feed or not (feed.athlete.user and feed.athlete.user.is_active) or not (feed.viewer.user and feed.viewer.user.is_active):
         return None
     if feed.viewer_id != feed.athlete_id and not CoachAthlete.objects.filter(
-            coach=feed.viewer, athlete=feed.athlete, status='active').exists():
-        return None
+            pk=feed.link_id, coach=feed.viewer, athlete=feed.athlete, status='active').exists():
+        return None   # only under the coaching relationship it was made for
     return feed
 
 

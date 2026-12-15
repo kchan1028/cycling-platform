@@ -7,14 +7,14 @@ from rest_framework.decorators import api_view
 from rest_framework.response import Response
 
 from training.auth import current_athlete
-from training.models import CalendarFeed
+from training.models import CalendarFeed, CoachAthlete
 from training.services import calendar_feed
-from training.views.coach import _coach_or_none, _coached_athlete_or_none
+from training.views.coach import _coach_or_none
 
 
-def _manage(request, viewer, athlete):
+def _manage(request, viewer, athlete, link=None):
     if request.method == 'POST':
-        token = calendar_feed.issue(viewer, athlete)
+        token = calendar_feed.issue(viewer, athlete, link)
         url = request.build_absolute_uri(reverse('calendar-feed', args=[token]))
         # The link is shown only now: the server keeps just its digest.
         return Response({'active': True, 'url': url, 'webcal_url': 'webcal://' + url.split('://', 1)[1]}, status=201)
@@ -38,10 +38,10 @@ def coached_calendar_feed(request, athlete_id):
     coach = _coach_or_none(request)
     if not coach:
         return Response({'detail': 'Coach access required.'}, status=403)
-    athlete = _coached_athlete_or_none(coach, athlete_id)
-    if not athlete:
+    link = CoachAthlete.objects.filter(coach=coach, athlete_id=athlete_id, status='active').select_related('athlete').first()
+    if not link:
         return Response({'detail': 'You do not coach this athlete.'}, status=404)
-    return _manage(request, coach, athlete)
+    return _manage(request, coach, link.athlete, link)
 
 
 @require_GET

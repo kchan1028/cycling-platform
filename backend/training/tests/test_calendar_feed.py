@@ -67,7 +67,9 @@ class CalendarFeedTests(TestCase):
 
     def test_replacing_or_turning_off_stops_the_old_link(self):
         first = self.subscribe()
+        made = self.client.get(URL).json()['created_at']
         second = self.subscribe()
+        self.assertGreater(self.client.get(URL).json()['created_at'], made)   # the replacement's own date
         self.assertEqual(self.fetch(first).status_code, 404)
         self.assertEqual(self.fetch(second).status_code, 200)
         self.client.delete(URL)
@@ -85,8 +87,10 @@ class CalendarFeedTests(TestCase):
         url = self.client.post(coach_url).json()['url']
         self.client.logout()
         self.assertEqual(self.client.get(url).status_code, 200)
-        link.status = 'ended'
-        link.save()
+        # Ending the coaching deletes the relationship and the feed with it; coaching again doesn't bring it back.
+        link.delete()
+        self.assertEqual(self.client.get(url).status_code, 404)
+        CoachAthlete.objects.create(coach=coach, athlete=self.athlete, status='active')
         self.assertEqual(self.client.get(url).status_code, 404)
 
     def test_text_helpers(self):
