@@ -1,0 +1,104 @@
+import React, {useEffect, useState} from 'react';
+import {
+ addDateException, availabilityLabel, conflictText, getAvailability, removeDateException,
+ type Availability, type NewDateException,
+} from '../../api/availability';
+import {formatMinutes, shortDate} from './weekFormat';
+
+const range = (start: string, end: string) => (start === end ? shortDate(start) : `${shortDate(start)} – ${shortDate(end)}`);
+
+// The rider's date exceptions and the planned workouts they clash with. Without onRemove it's read only (a coach's view).
+export function AvailabilityList({availability, onRemove, busy}: {availability: Availability; onRemove?: (id: string) => void; busy?: boolean}) {
+ const {exceptions, conflicts} = availability;
+ return (<>
+  {conflicts.length > 0 && (
+   <div className="wk-availability-review" role="status">
+    <strong>Needs review</strong>
+    <ul>
+     {conflicts.map(c => (
+      <li key={c.workout_id}>
+       {c.title}, {shortDate(c.date)} ({formatMinutes(c.minutes)}): {conflictText(c)}
+       {' '}{c.generated ? 'Swap or move it from the session, or rebuild the week.' : 'Change it in Calendar.'}
+      </li>
+     ))}
+    </ul>
+   </div>
+  )}
+  {exceptions.length === 0
+   ? <p className="wk-hint">No dates set.</p>
+   : <ul className="wk-availability-list">
+     {exceptions.map(e => (
+      <li key={e.id}>
+       <span><strong>{range(e.start, e.end)}</strong> · {availabilityLabel(e)}</span>
+       {onRemove && <button type="button" className="outline" disabled={busy} aria-label={`Remove ${range(e.start, e.end)}`}
+        onClick={() => onRemove(e.id)}>Remove</button>}
+      </li>
+     ))}
+    </ul>}
+ </>);
+}
+
+const EMPTY = {start: '', end: '', limited: false, hours: '1', note: ''};
+
+// Dates the rider can't ride or has less time on. They win over the weekday settings when a week is
+// generated and in swaps; onChanged lets the page reload what they affect.
+export default function DateAvailability({onChanged}: {onChanged?: () => void}) {
+ const [data, setData] = useState<Availability | null>(null);
+ const [form, setForm] = useState(EMPTY);
+ const [error, setError] = useState('');
+ const [busy, setBusy] = useState(false);
+
+ useEffect(() => {
+  let current = true;
+  getAvailability().then(r => { if (current) setData(r); }).catch(err => { if (current) setError(err.message); });
+  return () => { current = false; };
+ }, []);
+
+ const save = async (action: () => Promise<Availability>, after?: () => void) => {
+  setBusy(true); setError('');
+  try {
+   setData(await action());
+   after?.();
+   onChanged?.();
+  } catch (err) { setError(err.message); }
+  finally { setBusy(false); }
+ };
+
+ const add = (event: React.FormEvent) => {
+  event.preventDefault();
+  const exception: NewDateException = {start: form.start, end: form.end || form.start,
+   hours: form.limited ? Number(form.hours) : null, note: form.note.trim()};
+  save(() => addDateException(exception), () => setForm(EMPTY));
+ };
+
+ return (
+  <section className="wk-box wk-availability" aria-label="Dates you can’t ride">
+   <h2>Dates you can’t ride</h2>
+   <p className="wk-hint">Travel, work or time off. These dates come before your usual days when a week is generated or a session is swapped.</p>
+   {data ? <AvailabilityList availability={data} busy={busy} onRemove={id => save(() => removeDateException(id))}/>
+    : !error && <p className="wk-hint">Loading…</p>}
+   <form className="wk-availability-form" onSubmit={add}>
+    <label className="wk-field">From
+     <input type="date" required value={form.start} onChange={e => setForm(f => ({...f, start: e.target.value}))}/>
+    </label>
+    <label className="wk-field">To
+     <input type="date" min={form.start || undefined} value={form.end} onChange={e => setForm(f => ({...f, end: e.target.value}))}/>
+    </label>
+    <fieldset>
+     <legend className="sr-only">Time on those dates</legend>
+     <label className="wk-choice"><input type="radio" name="availability-kind" checked={!form.limited}
+      onChange={() => setForm(f => ({...f, limited: false}))}/> No riding</label>
+     <label className="wk-choice"><input type="radio" name="availability-kind" checked={form.limited}
+      onChange={() => setForm(f => ({...f, limited: true}))}/> Up to
+      <input type="number" aria-label="Hours each day" min={0.5} max={12} step={0.5} value={form.hours} disabled={!form.limited}
+       required={form.limited} onChange={e => setForm(f => ({...f, hours: e.target.value}))}/> h a day</label>
+    </fieldset>
+    <label className="wk-field">Note (optional)
+     <input type="text" maxLength={120} value={form.note} placeholder="Work trip" onChange={e => setForm(f => ({...f, note: e.target.value}))}/>
+    </label>
+    <button type="submit" disabled={busy || !form.start}>{busy ? 'Saving…' : 'Add dates'}</button>
+   </form>
+   {error && <p role="alert" className="wk-warn">{error}</p>}
+  </section>
+ );
+}
