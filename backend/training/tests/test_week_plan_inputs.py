@@ -643,3 +643,17 @@ class ProfileFtpTests(SignedInRiderTests):
         self.assertEqual(week.analysis['targets']['ftp'], self.athlete.ftp)
         self.assertIn(f'from your Profile FTP of {self.athlete.ftp} W', power)
         self.assertEqual(body['ftp_in_use'], {'watts': self.athlete.ftp, 'source': 'profile'})
+
+    def test_a_week_with_the_same_watts_from_another_source_catches_up_when_opened(self):
+        # Strava and the confirmed Profile FTP agree on watts; only whose FTP it is changes.
+        self.athlete.plan_ftp, self.athlete.training_zones = None, {'source': 'strava', 'ftp': self.athlete.ftp, 'hr_zones': HR}
+        self.athlete.save()
+        self.client.post('/api/training-week/generate/', {'start': WEEK.isoformat()}, content_type='application/json')
+        self.assertIn(f'from your Strava FTP of {self.athlete.ftp} W', self.guidance()[1])
+        self.athlete.performance_data_confirmed = True
+        self.athlete.save(update_fields=['performance_data_confirmed'])
+        with patch('training.services.coaching.persist.athlete_today', return_value=WEEK):
+            self.client.get(f'/api/training-week/?start={WEEK.isoformat()}')
+        week, power = self.guidance()
+        self.assertEqual(week.analysis['targets']['ftp_source'], 'profile')
+        self.assertIn(f'from your Profile FTP of {self.athlete.ftp} W', power)
