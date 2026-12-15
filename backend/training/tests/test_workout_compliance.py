@@ -110,6 +110,16 @@ class SavedIntervalResultTests(TestCase):
         self.timeline([200] * 300 + [100] * 300)
         other = Activity.objects.create(athlete=self.athlete, started_at=datetime(2026, 12, 1, 18, tzinfo=dt_timezone.utc),
                                         duration_seconds=600, training_load=10)
+        # Changed steps make the saved result stale until the ride page analyses the ride again.
+        Workout.objects.filter(pk=self.workout.pk).update(structure={'version': 1, 'steps': [step('work', 600, type='power_watts', low=140, high=160)]})
+        self.workout.refresh_from_db()
+        self.assertNotIn('target', compliance(self.workout, TODAY)['reason'])
+        self.timeline([150] * 600)
+        self.assertIn('target', compliance(self.workout, TODAY)['reason'])
+        # A sensor exclusion changes the recording's revision: stale again.
+        Activity.objects.filter(pk=self.ride.pk).update(sensor_corrections={'strava:41': {'revision': 3, 'exclusions': []}})
+        self.workout.refresh_from_db()
+        self.assertNotIn('target', compliance(self.workout, TODAY)['reason'])
         Workout.objects.filter(pk=self.workout.pk).update(completed_activity=other)
         self.workout.refresh_from_db()
         self.assertNotIn('target', compliance(self.workout, TODAY)['reason'])

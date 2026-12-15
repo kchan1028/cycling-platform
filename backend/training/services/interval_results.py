@@ -1,9 +1,15 @@
 """Time in target from a ride's interval analysis, kept on the planned workout it completed, so the calendars can
 show how closely the intervals were held without fetching the recording again. Saved whenever the ride page
 builds the analysis from the ride's own recording, with the workout start the rider sees."""
+import hashlib
+import json
+
 from django.utils import timezone
 
 from training.models import Workout
+
+from .ride_zones import heart_rate_zones, ride_ftp
+from .sensor_corrections import correction_revision, recording_key
 
 METRICS = ('power', 'heart_rate')   # power when the plan targets it; heart rate otherwise
 
@@ -21,18 +27,33 @@ def summarize(intervals):
     return None
 
 
+def _recording(ride, source):
+    return recording_key(ride) if source == 'strava' else f'fit:{ride.source_file_sha256}'
+
+
+def fingerprint(workout, ride, source):
+    """What the analysis depended on: the workout's steps, the recording and its sensor exclusions, and the FTP and
+    heart-rate zones its targets were read with. A change to any of them makes a saved result stale."""
+    key = _recording(ride, source)
+    basis = [workout.structure, key, correction_revision(ride, key), ride_ftp(ride.athlete, ride.started_at)[0],
+             heart_rate_zones(ride.athlete, ride.started_at)]
+    return hashlib.sha256(json.dumps(basis, sort_keys=True, default=str).encode()).hexdigest()[:16]
+
+
 def save(workout, ride, intervals, source, start_seconds):
     """Keeps the analysis on the workout, only while this ride is still the one that completed it (None clears
     an older result when the analysis has no time against a target)."""
     summary = summarize(intervals)
     result = summary and {**summary, 'ride_id': ride.id, 'source': source, 'start_seconds': start_seconds,
-                          'saved_at': timezone.now().isoformat()}
+                          'fingerprint': fingerprint(workout, ride, source), 'saved_at': timezone.now().isoformat()}
     Workout.objects.filter(pk=workout.pk, completed_activity=ride).update(interval_result=result)
 
 
 def current(workout):
-    """The saved result when it belongs to the workout's completed ride, else None."""
+    """The saved result while it still describes the workout's completed ride as it is now (same ride, steps,
+    recording, sensor exclusions, FTP and zones), else None: the ride page saves a fresh one when opened."""
     result = workout.interval_result
-    if not result or not workout.completed_activity_id or result.get('ride_id') != workout.completed_activity_id:
+    ride = workout.completed_activity
+    if not result or ride is None or result.get('ride_id') != ride.id:
         return None
-    return result
+    return result if result.get('fingerprint') == fingerprint(workout, ride, result.get('source')) else None
