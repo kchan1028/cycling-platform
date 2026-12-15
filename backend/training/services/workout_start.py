@@ -28,11 +28,12 @@ def _levels(steps, ftp):
 
 
 def _bucketed(values, size):
-    """Averages over buckets of `size`, ignoring missing values (None when a bucket has none)."""
+    """Averages over buckets of `size`, ignoring missing values: None for a bucket less than half recorded, so a
+    few scattered readings can't stand in for a whole bucket."""
     out = []
     for i in range(0, len(values), size):
         chunk = [v for v in values[i:i + size] if v is not None]
-        out.append(sum(chunk) / len(chunk) if chunk else None)
+        out.append(sum(chunk) / len(chunk) if len(chunk) * 2 >= min(size, len(values) - i) else None)
     return out
 
 
@@ -59,8 +60,11 @@ def find_workout_start(ride, steps, power_samples, elapsed):
     power_samples: (second, watts or None) pairs from the recording."""
     ftp = ride_ftp(ride.athlete, ride.started_at)[0] or STAND_IN_FTP
     levels = _levels(steps, ftp)
-    if not levels or len(levels) > elapsed:
+    if not levels or len(levels) > elapsed + 1:   # seconds 0 to elapsed hold elapsed + 1 readings
         return None
+    # Offsets closer than the shortest targeted step are the same match seen from nearby, not another match.
+    lengths = [int(step['duration']['seconds']) for step in steps if _step_targets(step, ftp, []).get('power')]
+    spread = max(2 * COARSE, min(lengths, default=0))
     recorded = [None] * (int(elapsed) + 1)
     for second, watts in power_samples:
         if watts is not None and 0 <= second <= elapsed:
@@ -72,7 +76,7 @@ def find_workout_start(ride, steps, power_samples, elapsed):
                      if (r := _correlation(target, coarse, offset)) is not None), reverse=True)
     picked = []
     for _, offset in scored:
-        if all(abs(offset - other) > 1 for other in picked):
+        if all(abs(offset - other) * COARSE > spread for other in picked):
             picked.append(offset)
         if len(picked) == CANDIDATES:
             break
@@ -88,6 +92,6 @@ def find_workout_start(ride, steps, power_samples, elapsed):
     refined.sort(key=lambda item: (-item[0], item[1]))
     confidence, start = refined[0]
     # A different start that matches about as well (a workout ridden twice, say) leaves the start unclear.
-    if confidence < MIN_CONFIDENCE or any(r >= confidence - TIE and abs(other - start) > COARSE for r, other in refined[1:]):
+    if confidence < MIN_CONFIDENCE or any(r >= confidence - TIE and abs(other - start) > spread for r, other in refined[1:]):
         return None
     return {'start_seconds': start, 'confidence': round(confidence, 2)}

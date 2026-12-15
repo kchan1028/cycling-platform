@@ -76,6 +76,16 @@ class WorkoutStartTests(TestCase):
         self.assertIsNone(self.find(list(enumerate(once + once))))
         self.assertEqual(self.find(list(enumerate([150.0] * 60 + once + [150.0] * 60)))['start_seconds'], 60)
 
+    def test_long_steps_and_an_exact_length_recording_still_match(self):
+        long = [step('work', 1200, type='power_watts', low=145, high=155), step('work', 1200, type='power_watts', low=295, high=305),
+                step('work', 1200, type='power_watts', low=145, high=155)]
+        Workout.objects.filter(pk=self.workout.pk).update(structure={'version': 1, 'steps': long})
+        self.workout.refresh_from_db()
+        body = [150.0] * 1200 + [300.0] * 1200 + [150.0] * 1200
+        for lead_in in (60, 61):
+            self.assertEqual(self.find(list(enumerate([100.0] * lead_in + body + [100.0] * 60)))['start_seconds'], lead_in)
+        self.assertEqual(self.find(list(enumerate(body)))['start_seconds'], 0)   # seconds 0 to 3599, nothing either side
+
     def test_sparse_power_cant_win_over_a_well_recorded_match(self):
         samples = ridden(1200, INTERVALS, seed=3)
         # One reading per 10 seconds early in the ride: buckets look full, real coverage is a tenth.
