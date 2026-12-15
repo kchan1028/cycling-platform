@@ -87,7 +87,7 @@ export default function DeviceConnection({provider, onActivitiesChange, showRide
    )}
    {status.connected && canImportRides && (
     <div style={{display:'flex', flexWrap:'wrap', gap:'8px', marginBottom:'8px'}}>
-     <button type="button" onClick={importRides} disabled={busy || importing}>
+     <button type="button" onClick={importRides} aria-busy={importing} disabled={busy || importing}>
       {importing ? 'Importing Wahoo rides…' : 'Import Wahoo rides'}
      </button>
      <button type="button" className="outline" onClick={connect} disabled={busy || importing}>Reconnect Wahoo</button>

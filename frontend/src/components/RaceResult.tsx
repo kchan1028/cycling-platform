@@ -70,7 +70,7 @@ export default function RaceResult({eventId}: {eventId: number}) {
       <input type="text" maxLength={300} value={note} placeholder="DNF, the move that decided it…" onChange={e => setNote(e.target.value)}
        style={{...input, width:'100%', boxSizing:'border-box'}}/>
      </label>
-     <button type="submit" disabled={saving} style={{background:'#9cff78', color:'#0c1017', border:'none', borderRadius:'8px', padding:'7px 14px', fontWeight:700, cursor:'pointer'}}>
+     <button type="submit" aria-busy={saving} disabled={saving} style={{background:'#9cff78', color:'#0c1017', border:'none', borderRadius:'8px', padding:'7px 14px', fontWeight:700, cursor:'pointer'}}>
       {saving ? 'Saving…' : 'Save result'}
      </button>
      </fieldset>

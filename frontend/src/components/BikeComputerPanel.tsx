@@ -136,7 +136,7 @@ export default function BikeComputerPanel({workoutId, onEdit}: {workoutId: numbe
    {info.platforms.map(platform => (
     <div key={platform.key} style={{marginTop:'12px'}}>
      {platform.kind === 'sync' ? syncButton(platform) : (
-      <button disabled={!platform.ready || !!busy} onClick={() => download(platform.key, platform.label)} style={buttonStyle(platform.ready)}>
+      <button disabled={!platform.ready || !!busy} aria-busy={busy === platform.key} onClick={() => download(platform.key, platform.label)} style={buttonStyle(platform.ready)}>
        <Download size={16}/> {busy === platform.key ? 'Generating…' : platform.label}
       </button>
      )}
@@ -151,7 +151,7 @@ export default function BikeComputerPanel({workoutId, onEdit}: {workoutId: numbe
      <span style={{fontSize:'11px', color:'#828d9d', textTransform:'uppercase', fontWeight:700}}>Smart trainer apps (Zwift, ERG mode)</span>
      <div style={{display:'flex', gap:'8px', marginTop:'8px', flexWrap:'wrap'}}>
       {info.trainer_files.map(file => (
-       <button key={file.key} disabled={!file.ready || !!busy} onClick={() => download(file.key, file.label)} style={buttonStyle(file.ready)}>
+       <button key={file.key} disabled={!file.ready || !!busy} aria-busy={busy === file.key} onClick={() => download(file.key, file.label)} style={buttonStyle(file.ready)}>
         <Download size={16}/> {busy === file.key ? 'Generating…' : file.label}
        </button>
       ))}
