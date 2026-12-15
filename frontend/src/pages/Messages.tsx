@@ -37,14 +37,13 @@ function Conversation({destination, title, canPost, announcement, onOpened}: {
   async function load() {
    if (pending) return;
    pending = true;
+   const visible = document.visibilityState === 'visible';
    try {
-    const page = await getMessages(destination, controller.signal);
+    const page = await getMessages(destination, controller.signal, undefined, visible);
     if (controller.signal.aborted) return;
     setItems(previous => mergeMessages(previous ?? [], page.items));
-    if (first) {
-     setBefore(page.before);
-     onOpened(destination);
-    }
+    if (first) setBefore(page.before);
+    if (visible) onOpened(destination);
     first = false;
     setLoadError('');
    } catch (error) {
@@ -57,11 +56,14 @@ function Conversation({destination, title, canPost, announcement, onOpened}: {
    }
   }
   void load();
-  const interval = window.setInterval(() => { if (!document.hidden) void load(); }, 20_000);
+  const interval = window.setInterval(() => { if (document.visibilityState === 'visible') void load(); }, 20_000);
+  function onVisible() { if (document.visibilityState === 'visible') void load(); }
+  document.addEventListener('visibilitychange', onVisible);
   return () => {
    mounted.current = false;
    controller.abort();
    window.clearInterval(interval);
+   document.removeEventListener('visibilitychange', onVisible);
   };
  }, [destination, attempt, onOpened]);
 
@@ -156,34 +158,51 @@ export default function Messages() {
  const [inbox, setInbox] = useState<Inbox>();
  const [error, setError] = useState('');
  const [attempt, setAttempt] = useState(0);
+ const [seen, setSeen] = useState<MessageDestination | null>(null);
+ const loaded = useRef(false);
 
  useEffect(() => {
   const controller = new AbortController();
-  setError('');
-  getInbox(controller.signal).then(value => {
-   if (!controller.signal.aborted) setInbox(value);
-  }).catch(error => {
-   if (!controller.signal.aborted) setError(error.message);
-  });
-  return () => controller.abort();
+  let pending = false;
+  async function load() {
+   if (pending) return;
+   pending = true;
+   try {
+    const value = await getInbox(controller.signal);
+    if (controller.signal.aborted) return;
+    loaded.current = true;
+    setInbox(value);
+    setError('');
+   } catch (loadError) {
+    if (!controller.signal.aborted && !loaded.current) {
+     setError(loadError instanceof Error ? loadError.message : 'Couldn’t load messages.');
+    }
+   } finally {
+    pending = false;
+   }
+  }
+  void load();
+  const interval = window.setInterval(() => { if (document.visibilityState === 'visible') void load(); }, 20_000);
+  function onVisible() { if (document.visibilityState === 'visible') void load(); }
+  document.addEventListener('visibilitychange', onVisible);
+  return () => {
+   controller.abort();
+   window.clearInterval(interval);
+   document.removeEventListener('visibilitychange', onVisible);
+  };
  }, [attempt]);
 
- const clearUnread = useCallback((destination: MessageDestination) => {
-  setInbox(previous => {
-   if (!previous) return previous;
-   if (destination === 'announcements') {
-    return previous.announcements_unread ? {...previous, announcements_unread: 0} : previous;
-   }
-   return {...previous, threads: previous.threads.map(item =>
-    item.id === destination && item.unread ? {...item, unread: 0} : item)};
-  });
- }, []);
+ const clearUnread = useCallback((destination: MessageDestination) => setSeen(destination), []);
  const announcements = search.get('view') === 'announcements';
  const threadId = search.get('thread');
- const threads = [...(inbox?.threads ?? [])].sort((left, right) =>
+ const ranked = [...(inbox?.threads ?? [])].sort((left, right) =>
   Number(!left.unread) - Number(!right.unread) || left.id - right.id);
- const chosen = threads.find(item => String(item.id) === threadId)
-  ?? (!threadId && threads.length === 1 ? threads[0] : undefined);
+ const chosen = ranked.find(item => String(item.id) === threadId)
+  ?? (!threadId && ranked.length === 1 ? ranked[0] : undefined);
+ const openHere = !announcements && chosen?.id === seen;
+ const threads = ranked.map(item => openHere && item.id === seen ? {...item, unread: 0} : item).sort((left, right) =>
+  Number(!left.unread) - Number(!right.unread) || left.id - right.id);
+ const announcementsUnread = seen === 'announcements' && announcements ? 0 : inbox?.announcements_unread;
 
  return <div className="messages-page">
   <header className="messages-heading">
@@ -198,7 +217,7 @@ export default function Messages() {
    <nav aria-label="Coaching messages" className="message-destinations">
     <Link to="?view=announcements" aria-current={announcements ? 'page' : undefined}>
      <span className="message-destination-name">Team announcements</span>
-     {!!inbox.announcements_unread && <span className="message-unread">{inbox.announcements_unread} unread</span>}
+     {!!announcementsUnread && <span className="message-unread">{announcementsUnread} unread</span>}
     </Link>
     {threads.map(item => <Link key={item.id} to={`?thread=${item.id}`}
      aria-current={!announcements && chosen?.id === item.id ? 'page' : undefined}>

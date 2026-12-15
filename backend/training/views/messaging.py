@@ -77,8 +77,9 @@ def _page(queryset, request):
     return rows[:PAGE_SIZE], rows[PAGE_SIZE - 1].pk if len(rows) > PAGE_SIZE else None
 
 
-def _opened_latest(request, page):
-    return request.query_params.get('before') is None and bool(page)
+def _on_screen(request, page):
+    """The latest page marks read only when the client has that conversation on screen."""
+    return request.query_params.get('mark') == '1' and request.query_params.get('before') is None and bool(page)
 
 
 @api_view(['GET'])
@@ -101,7 +102,7 @@ def thread(request, link_id):
     if request.method == 'GET':
         link = get_object_or_404(rows.select_related('coach', 'athlete'), pk=link_id)
         page, before = _page(link.messages.all(), request)
-        if _opened_latest(request, page):
+        if _on_screen(request, page):
             mark_read(viewer, link, page[0].pk)
         return Response({'items': [_note_json(note, link, viewer) for note in page], 'before': before})
 
@@ -122,7 +123,7 @@ def announcements(request):
     viewer = current_athlete(request)
     if request.method == 'GET':
         page, before = _page(announcements_for(viewer).select_related('coach'), request)
-        if _opened_latest(request, page):
+        if _on_screen(request, page):
             mark_read(viewer, None, page[0].pk)
         return Response({'items': [_announcement_json(item, viewer) for item in page], 'before': before})
     if viewer.role != 'coach':

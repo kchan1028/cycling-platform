@@ -355,8 +355,8 @@ test('unread coaching updates are counted, listed first, and cleared when that c
   const path = new URL(route.request().url()).pathname;
   if (path === '/api/messages/') return route.fulfill({json: {
    threads: [
-    {id: 72, name: 'Cameron', athlete_id: 12, viewer_is_coach: true, unread: 0},
-    {id: 71, name: 'Ann', athlete_id: 11, viewer_is_coach: true, unread: 2},
+    {id: 71, name: 'Cameron', athlete_id: 12, viewer_is_coach: true, unread: 0},
+    {id: 72, name: 'Ann', athlete_id: 11, viewer_is_coach: true, unread: 2},
    ],
    announcements_unread: 4,
    can_announce: true, message_daily_email: false, push_public_key: '',
@@ -372,7 +372,7 @@ test('unread coaching updates are counted, listed first, and cleared when that c
  await expect(links.nth(2)).not.toContainText('unread');
  await links.nth(1).click();
  await expect(page.getByRole('heading', {name: 'Ann', level: 2})).toBeVisible();
- await expect(links.nth(1)).not.toContainText('unread');
+ await expect(page.getByRole('link', {name: /Ann/})).not.toContainText('unread');
  await expect(links.nth(0)).toContainText('4 unread');
  await links.nth(0).click();
  await expect(page.getByRole('heading', {name: 'Team announcements', level: 2})).toBeVisible();
