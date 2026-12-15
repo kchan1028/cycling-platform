@@ -28,8 +28,8 @@ SurgeIQ Lab has the core tools to generate a cycling week, import rides, send st
 | [Date-specific availability](PRODUCT.md#riders-can-set-availability-for-specific-dates) | Riders can set standing hours and intensity preferences for each weekday. | Add exceptions for individual dates or date ranges. |
 | [Duplicate ride review](PRODUCT.md#riders-can-resolve-duplicate-ride-imports) | Import checks prevent some duplicates, and several analysis views deduplicate recorded load. | Give riders a consistent way to review and resolve duplicate imports. |
 | [Saved FIT recordings](PRODUCT.md#riders-can-reopen-a-saved-fit-recording) | FIT imports keep the ride summary and file fingerprint. Some ride analysis needs another upload of the original file. | Offer private storage and retrieval for the original recording. |
-| [Suggested intervals](PRODUCT.md#riders-can-review-suggested-intervals) | Riders can save a selected time range or a recorded FIT lap. | Suggest editable ranges for rides with usable power data. |
-| [Race pacing review](PRODUCT.md#riders-can-compare-race-pacing-with-the-ride) | Riders can plan pacing by course section and review race results and efforts against their past bests. | Review execution against the saved race-day pacing targets. |
+| [Suggested intervals](PRODUCT.md#riders-can-review-suggested-intervals) | Review suggested work and recovery ranges from measured ride power. Edit or dismiss each range or save it as a recorded interval. |  |
+| [Race pacing review](PRODUCT.md#riders-can-compare-race-pacing-with-the-ride) | Compare saved targets against recorded time and power by GPS-matched course section. See coverage and jump to the timeline. |  |
 | [Unread coaching updates](PRODUCT.md#riders-and-coaches-can-find-unread-coaching-updates) | Messages supports private threads, team announcements, and notification preferences. | Track what each person has read and surface new updates. |
 
 The Wahoo connection supports workout send and recent ride import. Live import needs the workout-history grant. End-to-end workout delivery on an ELEMNT still needs confirmation.

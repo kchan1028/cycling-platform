@@ -1,3 +1,5 @@
+// @covers frontend/src/components/RecordedRideIntervals.tsx
+// @covers frontend/src/components/RideRacePacingReview.tsx
 // @covers frontend/src/components/RideTimelineCompare.tsx
 // @covers frontend/src/components/RideTimeline.tsx
 // @covers frontend/src/components/RouteCoverage.tsx
@@ -667,4 +669,57 @@ test('sensor corrections load only when opened and a bad response stays inside t
  await expect(timeline.getByRole('form', {name: 'Exclude sensor readings'})).toBeVisible();
  await expect(timeline.getByRole('alert')).toHaveCount(0);
  expect(requests).toBe(2);
+});
+
+test('riders can edit and save a suggested interval or dismiss it', async ({page}) => {
+ await install(page, 'athlete');
+ const metric = {average: null, recorded_seconds: 0};
+ await page.route('http://localhost:8000/api/activities/50/recorded-intervals/', async route => {
+  if (route.request().method() === 'GET') return json(route, 200, []);
+  const body = route.request().postData() ?? '';
+  expect(body).toContain('name="start_seconds"');
+  expect(body).toContain('Hill effort');
+  return json(route, 201, {id: 1, name: 'Hill effort', start_seconds: 15, end_seconds: 50,
+   source: 'strava', metrics: {power: {average: 258, recorded_seconds: 35}, heart_rate: metric, cadence: metric}});
+ });
+ await page.route('http://localhost:8000/api/activities/50/timeline/', route => json(route, 200, {...openRide,
+  suggested_intervals: [
+   {start: 15, end: 45, kind: 'work', average_w: 260},
+   {start: 45, end: 75, kind: 'recovery', average_w: 110},
+  ],
+ }));
+ await page.goto(baseURL + '/activities/50');
+ await page.getByText('Suggested intervals (2)', {exact: true}).click();
+ await page.getByRole('listitem').filter({hasText: '260 W average'}).getByRole('button', {name: 'Review interval'}).click();
+ const editor = page.getByRole('form', {name: 'Add recorded interval'});
+ await expect(editor.getByLabel('Interval start')).toHaveValue('0:15');
+ await editor.getByLabel('Interval name').fill('Hill effort');
+ await editor.getByLabel('Interval end').fill('0:50');
+ await editor.getByRole('button', {name: 'Save interval'}).click();
+ await expect(page.getByRole('heading', {name: 'Hill effort'})).toBeVisible();
+ await expect(page.getByText('Suggested intervals (1)', {exact: true})).toBeVisible();
+ await page.getByRole('button', {name: 'Dismiss', exact: true}).click();
+ await expect(page.getByText('No suggestions to review.', {exact: false})).toBeVisible();
+});
+
+test('race sections show planned and recorded values and jump to the timeline on mobile', async ({page}) => {
+ await page.setViewportSize({width: 360, height: 800});
+ await install(page, 'athlete');
+ await page.route('http://localhost:8000/api/activities/50/timeline/', route => json(route, 200, {...openRide,
+  race_pacing_review: {status: 'matched', off_course: true, sections: [
+   {start_m: 0, end_m: 1000, grade_pct: 4.7, time_s: 50, target_w: 240,
+    time_recorded_s: 47, power_recorded_w: 250, power_recorded_s: 43,
+    timeline_start_s: 5, timeline_end_s: 52, route_coverage_pct: 95},
+  ]},
+ }));
+ await page.goto(baseURL + '/activities/50');
+ const review = page.getByRole('region', {name: 'Race pacing review'});
+ await expect(review.getByText('95% course coverage', {exact: false})).toBeVisible();
+ await expect(review.getByText('240 W', {exact: true})).toBeVisible();
+ await expect(review.getByText('250 W', {exact: true})).toBeVisible();
+ await expect(review.getByText('Some GPS points fell off', {exact: false})).toBeVisible();
+ const panelFits = await review.evaluate(panel => panel.scrollWidth <= panel.clientWidth);
+ expect(panelFits).toBe(true);
+ await review.getByRole('button', {name: 'Show on timeline'}).click();
+ await expect(page.getByRole('heading', {name: 'Ride timeline'})).toBeFocused();
 });

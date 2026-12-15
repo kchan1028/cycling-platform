@@ -91,7 +91,22 @@ export interface RideDistanceTrace {
  series: Partial<Record<TimelineMetric, (TimelineBucket | null)[]>>;
 }
 
+export type SuggestedRideInterval = {start: number; end: number; kind: 'work' | 'recovery'; average_w: number};
+
+type RacePacingReviewSection = {
+ start_m: number; end_m: number; grade_pct: number; target_w: number; time_s: number;
+ time_recorded_s: number | null; power_recorded_w: number | null; power_recorded_s: number;
+ route_coverage_pct: number; timeline_start_s: number | null; timeline_end_s: number | null;
+};
+
+export type RacePacingReviewData =
+ | {status: 'no_saved_plan'}
+ | {status: 'matched' | 'no_course_route' | 'no_gps' | 'no_match'; off_course: boolean;
+    sections: RacePacingReviewSection[]};
+
 export interface RideTimelineData {
+ suggested_intervals?: SuggestedRideInterval[];
+ race_pacing_review?: RacePacingReviewData | null;
  distance?: RideDistanceTrace | null;
  sensor_correction?: SensorCorrection;
  route?: RideRoutePoint[][];

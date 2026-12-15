@@ -11,6 +11,7 @@ import {type TimelineRange} from '../components/RideTimeline';
 import RideTimelineCompare from '../components/RideTimelineCompare';
 import RideSensorCorrections from '../components/RideSensorCorrections';
 import RecordedRideIntervals from '../components/RecordedRideIntervals';
+import RideRacePacingReview from '../components/RideRacePacingReview';
 import {RideIntervalResults} from '../components/RideIntervalAnalysis';
 import WorkoutAlignment from '../components/WorkoutAlignment';
 import RideBestEfforts from '../components/RideBestEfforts';
@@ -216,7 +217,7 @@ function RideAnalysisPage({rideId, athleteId, back}: {rideId: string; athleteId?
       <button type="submit" className="outline" disabled={!file || pending}>Load FIT timeline</button>
      </form>
     </details>}
-    {coachView ? renderTimeline() : <RecordedRideIntervals rideId={rideId} recording={recording}
+    {coachView ? renderTimeline() : <RecordedRideIntervals rideId={rideId} recording={analysis}
      range={range} renderTimeline={renderTimeline} onFocus={focusTimeline} refreshRevision={refreshRevision}/>}
     {!coachView && <RideSensorCorrections rideId={rideId} data={recording?.data} range={range}
      pending={pending} outdated={outdatedRecording} onChanged={refreshCorrections}/>}
@@ -258,7 +259,10 @@ function RideAnalysisPage({rideId, athleteId, back}: {rideId: string; athleteId?
     <RideBestEfforts efforts={analysis.data.best_efforts ?? {}} onFocus={focusTimeline}/>
    </section>}
 
-   {analysis && recording && <section className="ride-analysis-panel" aria-labelledby="ride-timeline-intervals">
+   {analysis?.data.race_pacing_review && <RideRacePacingReview review={analysis.data.race_pacing_review}
+    onFocus={Object.keys(analysis.data.series).length ? focusTimeline : undefined}/>}
+
+   {analysis && recording && (!analysis.data.race_pacing_review || recording.data.intervals.length > 0) && <section className="ride-analysis-panel" aria-labelledby="ride-timeline-intervals">
     <h2 id="ride-timeline-intervals">Planned vs. actual intervals</h2>
     {recording.data.workout_name && <p>{recording.data.workout_name}</p>}
     {recording.data.intervals.length > 0 ? (
