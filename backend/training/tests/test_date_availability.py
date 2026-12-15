@@ -59,6 +59,20 @@ class AvailabilityRulesTests(TestCase):
         self.assertIsNone(availability.conflict(prefs, workout('Rest', 0)))
         self.assertIsNone(availability.conflict(prefs, SimpleNamespace(**{**vars(workout('Endurance', 90)), 'status': 'completed'})))
 
+    def test_the_days_workouts_count_together_against_its_hours(self):
+        prefs = {availability.KEY: [exc(d(1), hours=1, id='hour')]}
+        first, second = (SimpleNamespace(pk=pk, workout_type='Endurance', duration_minutes=45, scheduled_date=d(1),
+                                         completed_activity_id=None, status='planned') for pk in (1, 2))
+        totals = availability.day_minutes([first, second])
+        self.assertEqual(totals, {d(1): 90})
+        why = availability.conflict(prefs, first, totals[d(1)])
+        self.assertEqual((why['reason'], why['limit_minutes'], why['day_minutes']), ('too_long', 60, 90))
+        self.assertIsNone(availability.conflict(prefs, first))   # on its own it would fit
+        # What's left for one of them is the hour less the other.
+        self.assertEqual(availability.time_left(prefs, d(1), [first, second], skip={first.pk}), 15)
+        self.assertEqual(availability.time_left(prefs, d(1), [first, second], skip={first.pk, second.pk}), 60)
+        self.assertIsNone(availability.time_left({}, d(1), [first, second]))
+
     def test_no_exception_in_the_week_leaves_the_preferences_alone(self):
         prefs = {'ride_days': [1], availability.KEY: [exc(d(10))]}
         self.assertIs(availability.for_week(prefs, WEEK), prefs)
@@ -171,9 +185,11 @@ class AvailabilityApiTests(WeekApiTests):
 
     def test_a_ride_longer_than_a_shortened_date_gets_a_fit_swap(self):
         self.generate()
-        ride = max((w for w in Workout.objects.filter(athlete=self.athlete, training_week__isnull=False, scheduled_date__gte=d(1))
-                    if (w.plan or {}).get('session_type') in ('endurance', 'long_endurance', 'recovery')),
-                   key=lambda w: w.duration_minutes)
+        planned = Workout.objects.filter(athlete=self.athlete, training_week__isnull=False, scheduled_date__gte=d(1)) \
+            .exclude(workout_type='Rest')
+        alone = lambda w: planned.filter(scheduled_date=w.scheduled_date).count() == 1   # no strength that day too
+        ride = max((w for w in planned if (w.plan or {}).get('session_type') in ('endurance', 'long_endurance', 'recovery')
+                    and alone(w)), key=lambda w: w.duration_minutes)
         self.assertGreater(ride.duration_minutes, 45)
         self.assertNotIn('fit', [s['kind'] for s in self.swaps(ride)])
         self.add(ride.scheduled_date, hours=0.75)

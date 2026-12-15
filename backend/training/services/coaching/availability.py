@@ -95,6 +95,24 @@ def for_week(prefs, week_start):
     return week
 
 
+def day_minutes(workouts):
+    """{date: minutes} of the workouts on each date, done or not (a rest day takes none)."""
+    totals = {}
+    for workout in workouts:
+        if workout.workout_type != 'Rest':
+            totals[workout.scheduled_date] = totals.get(workout.scheduled_date, 0) + (workout.duration_minutes or 0)
+    return totals
+
+
+def time_left(prefs, day, workouts, skip=()):
+    """The minutes the rider has on `day` after the other workouts on it (all but those with an id in
+    `skip`): 0 when they can't ride or it's full, None for no limit."""
+    cap = date_cap(prefs, day)
+    if cap is None:
+        return None
+    return max(0, cap - day_minutes(w for w in workouts if w.scheduled_date == day and w.pk not in skip).get(day, 0))
+
+
 def week_basis(prefs, week_start):
     """[[date, hours]] for each date of the week with an exception (hours None: no riding): what a week was
     planned around. No ids or notes, so it changes only when the week's availability does."""
@@ -102,9 +120,10 @@ def week_basis(prefs, week_start):
     return [[day.isoformat(), found['hours']] for day in days if (found := on_day(prefs, day))]
 
 
-def conflict(prefs, workout):
+def conflict(prefs, workout, day_total=None):
     """Why a planned workout no longer fits its date, or None: the rider can't ride that day, or the
-    workout is longer than the hours they have. Rest days never conflict; done workouts are left alone."""
+    workouts that date (`day_total` minutes, all of them; this one alone when not given) take longer
+    than the hours they have. Rest days never conflict; done workouts are left alone."""
     if workout.workout_type == 'Rest' or workout.completed_activity_id or workout.status == 'completed':
         return None
     found = on_day(prefs, workout.scheduled_date)
@@ -113,13 +132,14 @@ def conflict(prefs, workout):
     if found['hours'] is None:
         return {'exception_id': found['id'], 'reason': 'blocked'}
     limit = hours_to_minutes(found['hours'])
-    if (workout.duration_minutes or 0) > limit:
-        return {'exception_id': found['id'], 'reason': 'too_long', 'limit_minutes': limit}
+    total = (workout.duration_minutes or 0) if day_total is None else day_total
+    if total > limit:
+        return {'exception_id': found['id'], 'reason': 'too_long', 'limit_minutes': limit, 'day_minutes': total}
     return None
 
 
 def conflicts(athlete, today):
-    """[{workout_id, date, title, minutes, generated, exception_id, reason, limit_minutes?}]: the rider's
+    """[{workout_id, date, title, minutes, generated, exception_id, reason, limit_minutes?, day_minutes?}]: the rider's
     upcoming workouts on dates their exceptions block or shorten, earliest first."""
     prefs = athlete.plan_preferences
     found = exceptions(prefs)
@@ -128,10 +148,11 @@ def conflicts(athlete, today):
     last = date.fromisoformat(max(e['end'] for e in found))
     if last < today:
         return []
-    workouts = athlete.workouts.filter(is_draft=False, scheduled_date__range=(today, last)).order_by('scheduled_date', 'id')
+    workouts = list(athlete.workouts.filter(is_draft=False, scheduled_date__range=(today, last)).order_by('scheduled_date', 'id'))
+    totals = day_minutes(workouts)
     out = []
     for workout in workouts:
-        why = conflict(prefs, workout)
+        why = conflict(prefs, workout, totals.get(workout.scheduled_date, 0))
         if why:
             out.append({'workout_id': workout.id, 'date': workout.scheduled_date.isoformat(), 'title': workout.name,
                         'minutes': workout.duration_minutes, 'generated': workout.training_week_id is not None, **why})

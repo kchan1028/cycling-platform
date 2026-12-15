@@ -595,9 +595,11 @@ def week_payload(week, today=None):
                       list(manual_workouts(week.athlete, week.week_start)),
                       key=lambda w: (w.scheduled_date, w.training_week_id is None, w.id))
     prefs = week.athlete.plan_preferences
-    # A workout on a date the rider since blocked or shortened is flagged for review.
-    sessions = [{**session_json(w, today), 'conflict': availability.conflict(prefs, w) if w.scheduled_date >= today else None}
-                for w in workouts]
+    # A workout on a date the rider since blocked, or whose workouts now take longer than the hours they
+    # have that date, is flagged for review.
+    totals = availability.day_minutes(workouts)
+    sessions = [{**session_json(w, today), 'conflict': availability.conflict(prefs, w, totals.get(w.scheduled_date, 0))
+                 if w.scheduled_date >= today else None} for w in workouts]
     rides = [s for s in sessions if s['workout_type'] not in ('Rest', 'Strength')]
     strength = [s for s in sessions if s['workout_type'] == 'Strength']
     long = max(rides, key=lambda s: s['duration_minutes'], default=None)
