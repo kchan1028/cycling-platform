@@ -1027,7 +1027,7 @@ test('disables interval analysis while the comparison runs, then lists each wind
  const analyze = dialog.getByRole('button', {name: 'Analyze FIT file'});
  const pending = analyze.click();
  try {
-  await expect(dialog.getByRole('button', {name: 'Analyzing…'})).toBeDisabled();
+  await expect(dialog.getByRole('button', {name: 'Analyze FIT file'})).toBeDisabled();
   await expect(dialog.getByLabel('Ride FIT file')).toBeDisabled();
  } finally {
   release();
@@ -1113,7 +1113,8 @@ test('disables Strava and FIT analysis while Strava samples load', async ({page}
  await dialog.getByText('Analyze a FIT recording', {exact: true}).click();
  const pending = dialog.getByRole('button', {name: 'Analyze from Strava'}).click();
  try {
-  await expect(dialog.getByRole('button', {name: 'Loading Strava samples…'})).toBeDisabled();
+  await expect(dialog.getByRole('button', {name: 'Analyze from Strava'})).toBeDisabled();
+  await expect(dialog.getByRole('button', {name: 'Analyze from Strava'})).toHaveAttribute('aria-busy', 'true');
   await expect(dialog.getByLabel('Ride FIT file')).toBeDisabled();
   await expect(dialog.getByRole('button', {name: 'Analyze FIT file'})).toBeDisabled();
   await expect(dialog.getByRole('button', {name: 'Analyzing…'})).toHaveCount(0);
@@ -1808,7 +1809,7 @@ test('reports an empty Wahoo import, then imports more than one ride', async ({p
  await expect(page.getByRole('button', {name: 'Wahoo', exact: true})).toHaveCount(0);
  try {
   await page.getByRole('button', {name: 'Import Wahoo rides'}).click();
-  await expect(page.getByRole('button', {name: 'Importing Wahoo rides…'})).toBeDisabled();
+  await expect(page.getByRole('button', {name: 'Import Wahoo rides'})).toBeDisabled();
   await expect(page.getByRole('button', {name: 'Disconnect Wahoo'})).toBeDisabled();
   await expect(page.getByRole('button', {name: 'Reconnect Wahoo'})).toBeDisabled();
  } finally {
@@ -2832,7 +2833,7 @@ test('keeps disconnect and history import unavailable while a Strava sync is run
  await page.goto(baseURL + '/activities');
  await page.getByRole('button', {name: 'Sync Strava', exact: true}).click();
  await expect(page.getByRole('status')).toHaveText('Syncing activities from Strava…');
- await expect(page.getByRole('button', {name: 'Syncing…'})).toBeDisabled();
+ await expect(page.getByRole('button', {name: 'Sync Strava', exact: true})).toBeDisabled();
  await expect(page.getByRole('button', {name: 'Import full Strava history'})).toBeDisabled();
  await expect(page.getByRole('button', {name: 'Disconnect', exact: true})).toBeDisabled();
  release();
@@ -2844,7 +2845,7 @@ test('keeps disconnect and history import unavailable while a Strava sync is run
  await page.goto(baseURL + '/today');
  await page.getByRole('button', {name: 'Sync Strava Activities'}).click();
  await expect(page.getByText('Syncing activities from Strava…')).toBeVisible();
- await expect(page.getByRole('button', {name: 'Syncing…'})).toBeDisabled();
+ await expect(page.getByRole('button', {name: 'Sync Strava Activities'})).toBeDisabled();
  await expect(page.getByRole('button', {name: 'Disconnect', exact: true})).toBeDisabled();
  release();
  await expect(page.getByText('Synced 2 activities (1 new).')).toBeVisible();

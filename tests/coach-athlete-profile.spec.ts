@@ -187,7 +187,7 @@ test('the fields stay read-only while a save is on its way', async ({page}) => {
  await panel.getByRole('button', {name: 'Add profile'}).click();
  await panel.getByLabel('Goals').fill('Podium');
  await panel.getByRole('button', {name: 'Save profile'}).click();
- await expect(panel.getByRole('button', {name: 'Saving…'})).toBeDisabled();
+ await expect(panel.getByRole('button', {name: 'Save profile', exact: true})).toBeDisabled();
  await expect(panel.getByLabel('Goals')).not.toBeEditable();
  release();
  await expect(panel.getByText('Podium', {exact: true})).toBeVisible();

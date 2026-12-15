@@ -121,7 +121,10 @@ function buttonBox(button: Locator): Promise<ButtonBox> {
    width: box.width,
    height: box.height,
    locked: node.hasAttribute('data-size-locked'),
-   spinnerOnly: node.hasAttribute('data-spinner-only'),
+   spinnerOnly: node.hasAttribute('data-spinner-only') || Array.from(node.querySelectorAll('.busy-label')).some(label => {
+    const rect = label.getBoundingClientRect();
+    return rect.width <= 1 || rect.height <= 1 || getComputedStyle(label).clipPath !== 'none';
+   }),
    idleWidth: node.style.getPropertyValue('--idle-width'),
    idleHeight: node.style.getPropertyValue('--idle-height'),
    paddingTop: style.paddingTop,
@@ -231,12 +234,12 @@ test('a busy upload keeps its idle box, and Enter on check-in does the same @smo
  await upload.click();
  await (await chooser).setFiles(fitFile);
 
- const busyUpload = page.getByRole('button', {name: 'Importing…'});
+ const busyUpload = page.getByRole('button', {name: 'Upload FIT file'});
  await expect(busyUpload).toBeDisabled();
  await expect(busyUpload).toHaveAttribute('aria-busy', 'true');
  const lockedUpload = await buttonBox(busyUpload);
  expectLocked(lockedUpload, idleUpload, false);
- await expect(busyUpload.locator('.busy-label')).toHaveText('Importing…');
+ await expect(busyUpload.locator('.busy-label')).toHaveText('Upload FIT file');
  await expect(busyUpload.locator('.busy-label')).toBeVisible();
  const neighbor = await buttonBox(checkIn);
  expectIdle(neighbor);
@@ -252,12 +255,12 @@ test('a busy upload keeps its idle box, and Enter on check-in does the same @smo
  const checkInGate = deferred();
  hold.checkIn = checkInGate.promise;
  await page.getByRole('textbox', {name: 'Note (optional)'}).press('Enter');
- const busyCheckIn = page.getByRole('button', {name: 'Saving…'});
+ const busyCheckIn = page.getByRole('button', {name: 'Save check-in'});
  await expect(busyCheckIn).toBeDisabled();
  await expect(busyCheckIn).toHaveAttribute('aria-busy', 'true');
  const lockedCheckIn = await buttonBox(busyCheckIn);
  expectLocked(lockedCheckIn, idleCheckIn, false);
- await expect(busyCheckIn.locator('.busy-label')).toHaveText('Saving…');
+ await expect(busyCheckIn.locator('.busy-label')).toHaveText('Save check-in');
  await expect(busyCheckIn.locator('.busy-label')).toBeVisible();
  const uploadWhileSaving = await buttonBox(page.getByRole('button', {name: 'Upload FIT file'}));
  expectIdle(uploadWhileSaving);
@@ -270,7 +273,7 @@ test('a busy upload keeps its idle box, and Enter on check-in does the same @smo
  sameBox(doneCheckIn, idleCheckIn);
 });
 
-test('a longer busy label stays in the idle box and can still be read @smoke', async ({page}) => {
+test('the original message label stays visible in the idle box while loading @smoke', async ({page}) => {
  const gate = deferred();
  await stubMessages(page, gate.promise);
  await page.goto(baseURL + '/messages');
@@ -282,26 +285,27 @@ test('a longer busy label stays in the idle box and can still be read @smoke', a
  expectIdle(idle);
 
  await older.click();
- const busy = page.getByRole('button', {name: 'Loading older messages…'});
+ const busy = page.getByRole('button', {name: 'Load older messages'});
  await expect(busy).toBeDisabled();
  await expect(busy).toHaveAttribute('aria-busy', 'true');
- await expect(busy).toHaveAccessibleName('Loading older messages…');
+ await expect(busy).toHaveAccessibleName('Load older messages');
  const locked = await buttonBox(busy);
- expectLocked(locked, idle, true);
+ expectLocked(locked, idle, false);
  const label = busy.locator('.busy-label');
- await expect(label).toHaveText('Loading older messages…');
+ await expect(label).toHaveText('Load older messages');
  const clip = await label.evaluate(node => {
   const style = getComputedStyle(node);
   const box = node.getBoundingClientRect();
   return {position: style.position, width: style.width, height: style.height, overflow: style.overflow, clip: style.clipPath, boxWidth: box.width, boxHeight: box.height};
  });
- expect(clip.position).toBe('absolute');
- expect(clip.width).toBe('1px');
- expect(clip.height).toBe('1px');
- expect(clip.overflow).toBe('hidden');
- expect(clip.clip).toContain('inset');
- expect(clip.boxWidth).toBeLessThanOrEqual(1);
- expect(clip.boxHeight).toBeLessThanOrEqual(1);
+ expect(clip.position).toBe('static');
+ expect(parseFloat(clip.width)).toBeGreaterThan(1);
+ expect(parseFloat(clip.height)).toBeGreaterThan(1);
+ expect(clip.overflow).toBe('visible');
+ expect(clip.clip).toBe('none');
+ expect(clip.boxWidth).toBeLessThanOrEqual(locked.width);
+ expect(clip.boxHeight).toBeLessThanOrEqual(locked.height);
+ expect(await busy.evaluate(node => node.scrollWidth <= node.clientWidth && node.scrollHeight <= node.clientHeight)).toBe(true);
 
  gate.release();
  await expect(page.getByText('Earlier note.')).toBeVisible();
@@ -334,7 +338,7 @@ test('a busy button with no measurable idle box keeps its padding @smoke', async
  expect(squashed.height).toBe(0);
 
  await page.getByLabel('Ride FIT file').setInputFiles(fitFile);
- const busy = page.getByRole('button', {name: 'Importing…'});
+ const busy = page.getByRole('button', {name: 'Upload FIT file'});
  await expect(busy).toHaveAttribute('aria-busy', 'true');
  await busy.evaluate(node => {
   for (const name of ['position', 'width', 'height', 'min-width', 'min-height', 'padding', 'border', 'overflow', 'flex']) {
@@ -349,7 +353,7 @@ test('a busy button with no measurable idle box keeps its padding @smoke', async
  expect(unlocked.paddingTop).toBe('12px');
  expect(unlocked.paddingLeft).toBe('16px');
  expect(unlocked.width).toBeGreaterThan(40);
- await expect(busy.locator('.busy-label')).toHaveText('Importing…');
+ await expect(busy.locator('.busy-label')).toHaveText('Upload FIT file');
  await expect(busy.locator('.busy-label')).toBeVisible();
 
  gate.release();
@@ -357,4 +361,92 @@ test('a busy button with no measurable idle box keeps its padding @smoke', async
  const done = await buttonBox(page.getByRole('button', {name: 'Upload FIT file'}));
  expectIdle(done);
  sameBox(done, idle);
+});
+
+test('a tight busy button shrinks the spinner and keeps the action name visible @smoke', async ({page}) => {
+ const gate = deferred();
+ await stubToday(page, {checkIn: gate.promise});
+ await openToday(page);
+ const checkIn = page.getByRole('button', {name: 'Save check-in'});
+ const tightened = await checkIn.evaluate(node => {
+  const probe = document.createElement('span');
+  probe.textContent = 'Save check-in';
+  probe.style.whiteSpace = 'nowrap';
+  node.appendChild(probe);
+  const textWidth = probe.getBoundingClientRect().width;
+  probe.remove();
+  const fontSize = parseFloat(getComputedStyle(node).fontSize) || 16;
+  // Room for a 10px spinner and a 2px gap, and not for the default 1em spinner.
+  const width = Math.ceil(textWidth + 13);
+  node.style.setProperty('box-sizing', 'border-box', 'important');
+  node.style.setProperty('width', width + 'px', 'important');
+  node.style.setProperty('max-width', width + 'px', 'important');
+  node.style.setProperty('min-width', '0', 'important');
+  node.style.setProperty('flex', 'none', 'important');
+  node.style.setProperty('padding', '0', 'important');
+  node.style.setProperty('border-width', '0', 'important');
+  const box = node.getBoundingClientRect();
+  return {textWidth, width, fontSize, boxWidth: box.width, boxHeight: box.height};
+ });
+ expect(tightened.boxWidth).toBeGreaterThan(20);
+ expect(tightened.boxHeight).toBeGreaterThan(8);
+ expect(tightened.width).toBeLessThan(tightened.textWidth + tightened.fontSize);
+
+ await checkIn.click();
+ const busy = page.getByRole('button', {name: 'Save check-in'});
+ await expect(busy).toBeDisabled();
+ await expect(busy).toHaveAttribute('aria-busy', 'true');
+ await expect(busy).toHaveAttribute('data-size-locked', '');
+ await expect(busy).toHaveAttribute('data-compact-spinner', '');
+ await expect(busy).not.toHaveAttribute('data-spinner-only');
+ await expect(busy).toHaveAccessibleName('Save check-in');
+ const label = busy.locator('.busy-label');
+ await expect(label).toHaveText('Save check-in');
+ await expect(label).toBeVisible();
+
+ const metrics = await busy.evaluate(node => {
+  const labelNode = node.querySelector('.busy-label');
+  if (!(labelNode instanceof HTMLElement)) return null;
+  const labelStyle = getComputedStyle(labelNode);
+  const labelBox = labelNode.getBoundingClientRect();
+  const buttonBox = node.getBoundingClientRect();
+  const buttonStyle = getComputedStyle(node);
+  const spinner = getComputedStyle(node, '::before');
+  return {
+   labelPosition: labelStyle.position,
+   labelClip: labelStyle.clipPath,
+   labelWidth: labelBox.width,
+   labelHeight: labelBox.height,
+   labelInside: labelBox.left >= buttonBox.left - 1 && labelBox.right <= buttonBox.right + 1 && labelBox.top >= buttonBox.top - 1 && labelBox.bottom <= buttonBox.bottom + 1,
+   whiteSpace: buttonStyle.whiteSpace,
+   gap: parseFloat(buttonStyle.columnGap || buttonStyle.gap),
+   spinnerWidth: parseFloat(spinner.width),
+   spinnerHeight: parseFloat(spinner.height),
+   spinnerDisplay: spinner.display,
+   scrollFits: node.scrollWidth <= node.clientWidth + 1 && node.scrollHeight <= node.clientHeight + 1,
+   boxWidth: buttonBox.width,
+   boxHeight: buttonBox.height,
+  };
+ });
+ expect(metrics).not.toBeNull();
+ expect(metrics!.labelPosition).toBe('static');
+ expect(metrics!.labelClip).toBe('none');
+ expect(metrics!.labelWidth).toBeGreaterThan(1);
+ expect(metrics!.labelHeight).toBeGreaterThan(1);
+ expect(metrics!.labelInside).toBe(true);
+ expect(metrics!.whiteSpace).toBe('normal');
+ expect(metrics!.gap).toBe(2);
+ expect(metrics!.spinnerDisplay).not.toBe('none');
+ expect(metrics!.spinnerWidth).toBe(10);
+ expect(metrics!.spinnerHeight).toBe(10);
+ expect(metrics!.scrollFits).toBe(true);
+ expect(Math.abs(metrics!.boxWidth - tightened.boxWidth)).toBeLessThanOrEqual(1);
+ expect(Math.abs(metrics!.boxHeight - tightened.boxHeight)).toBeLessThanOrEqual(1);
+
+ gate.release();
+ await expect(page.getByRole('button', {name: 'Save check-in'})).toBeEnabled();
+ await expect(page.getByRole('button', {name: 'Save check-in'})).toHaveAttribute('aria-busy', 'false');
+ await expect(page.getByRole('button', {name: 'Save check-in'})).not.toHaveAttribute('data-compact-spinner');
+ await expect(page.getByRole('button', {name: 'Save check-in'})).not.toHaveAttribute('data-size-locked');
+ await expect(page.getByText('Check-in saved.')).toBeVisible();
 });

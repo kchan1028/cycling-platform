@@ -99,7 +99,7 @@ export default function WorkoutBuilder() {
       <input id="bftp" type="number" min={50} max={700} placeholder="Shows targets in watts" value={ftpText} onChange={e => setFtpText(e.target.value)}/>
      </div>
      <div style={{display: 'flex', gap: 10, flexWrap: 'wrap'}}>
-      <BusyButton type="button" className="btn btn-primary" onClick={download} aria-busy={busy} disabled={busy || structure.steps.length === 0}>{busy ? 'Generating…' : 'Download FIT workout'}</BusyButton>
+      <BusyButton type="button" className="btn btn-primary" onClick={download} aria-busy={busy} disabled={busy || structure.steps.length === 0}>Download FIT workout</BusyButton>
       <AccountCta className="btn btn-ghost" event="tool_to_signup">Save it to a training plan</AccountCta>
      </div>
      {status && <p role={status.tone === 'error' ? 'alert' : 'status'} style={{margin: 0, color: status.tone === 'error' ? '#ffb84d' : '#c7cedb'}} className="small">{status.text}</p>}

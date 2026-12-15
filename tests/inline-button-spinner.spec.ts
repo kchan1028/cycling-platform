@@ -180,10 +180,10 @@ test('a busy upload keeps its label and replaces the icon with a spinner @smoke'
  await upload.click();
  await (await chooser).setFiles(fitFile);
 
- const busy = page.getByRole('button', {name: 'Importing…'});
+ const busy = page.getByRole('button', {name: 'Upload FIT file'});
  await expect(busy).toBeDisabled();
  await expect(busy).toHaveAttribute('aria-busy', 'true');
- await expect(busy).toHaveText('Importing…');
+ await expect(busy).toHaveText('Upload FIT file');
  await expect(busy).toHaveCSS('cursor', 'wait');
  const spinning = await spinner(busy);
  spinnerIsDrawn(spinning);
@@ -201,17 +201,17 @@ test('a busy upload keeps its label and replaces the icon with a spinner @smoke'
  expect(done.iconDisplay).not.toBe('none');
 });
 
-test('a busy text button keeps Saving… and shows the spinner on that button only @smoke', async ({page}) => {
+test('a busy text button keeps Save check-in and shows the spinner on that button only @smoke', async ({page}) => {
  const gate = deferred();
  await stubToday(page, {checkIn: gate.promise});
  await openToday(page);
  const upload = page.getByRole('button', {name: 'Upload FIT file'});
  await page.getByRole('button', {name: 'Save check-in'}).click();
 
- const busy = page.getByRole('button', {name: 'Saving…'});
+ const busy = page.getByRole('button', {name: 'Save check-in'});
  await expect(busy).toBeDisabled();
  await expect(busy).toHaveAttribute('aria-busy', 'true');
- await expect(busy).toHaveText('Saving…');
+ await expect(busy).toHaveText('Save check-in');
  await expect(busy.locator('svg')).toHaveCount(0);
  const spinning = await spinner(busy);
  spinnerIsDrawn(spinning);
@@ -237,8 +237,8 @@ test('the spinner stays on the button and does not spin when motion is reduced',
  await page.getByRole('button', {name: 'Upload FIT file'}).click();
  await (await chooser).setFiles(fitFile);
 
- const busy = page.getByRole('button', {name: 'Importing…'});
- await expect(busy).toHaveText('Importing…');
+ const busy = page.getByRole('button', {name: 'Upload FIT file'});
+ await expect(busy).toHaveText('Upload FIT file');
  await expect(busy).toHaveAttribute('aria-busy', 'true');
  const still = await spinner(busy);
  spinnerIsDrawn(still);

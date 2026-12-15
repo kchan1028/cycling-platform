@@ -80,7 +80,7 @@ export default function AthleteProfilePanel({athleteId, athleteName, initial, on
      <dd style={{margin:0, whiteSpace:'pre-wrap', overflowWrap:'anywhere'}}>{newer[field.key] || '—'}</dd></div>)}
    </dl>}
    <div style={{display:'flex', gap:'8px', flexWrap:'wrap'}}>
-    <BusyButton type="submit" aria-busy={saving} disabled={saving}>{saving ? 'Saving…' : 'Save profile'}</BusyButton>
+    <BusyButton type="submit" aria-busy={saving} disabled={saving}>Save profile</BusyButton>
     <button type="button" className="outline" disabled={saving} onClick={() => { setEditing(false); setError(''); setNewer(null); setConflicts([]); }}>Cancel</button>
    </div>
   </form>}
