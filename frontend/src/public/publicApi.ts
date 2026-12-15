@@ -1,4 +1,5 @@
 import type {CanonicalStructure, ExportIssue} from '../types/types';
+import {trackRequest} from '../api/requestActivity';
 import {API_BASE} from '../api';
 import {isLocalhost} from '../features';
 
@@ -26,12 +27,12 @@ async function post(body: object) {
 }
 
 export async function previewFitWorkout(name: string, structure: CanonicalStructure): Promise<FitPreview> {
- return (await post({name, structure, preview: true})).json();
+ return trackRequest(post({name, structure, preview: true}).then(response => response.json()));
 }
 
 export async function downloadPublicFit(name: string, structure: CanonicalStructure) {
- const response = await post({name, structure});
- const url = URL.createObjectURL(await response.blob());
+ const file = await trackRequest(post({name, structure}).then(response => response.blob()));
+ const url = URL.createObjectURL(file);
  const a = document.createElement('a');
  a.href = url;
  a.download = (name.replace(/[^A-Za-z0-9]+/g, '-').replace(/^-|-$/g, '').toLowerCase() || 'workout') + '.fit';

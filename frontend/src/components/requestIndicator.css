@@ -1,0 +1,32 @@
+.request-indicator {
+ position: fixed;
+ top: calc(env(safe-area-inset-top, 0px) + 12px);
+ left: 50%;
+ transform: translateX(-50%);
+ z-index: 1000;
+ pointer-events: none;
+}
+.request-indicator span {
+ display: flex;
+ align-items: center;
+ gap: 9px;
+ padding: 9px 15px;
+ border: 1px solid #354457;
+ border-radius: 24px;
+ background: #121823;
+ color: #f5f7fb;
+ box-shadow: 0 3px 12px #0005;
+ font-size: 14px;
+ font-weight: 600;
+}
+.request-indicator span::before {
+ content: '';
+ width: 14px;
+ height: 14px;
+ border: 2px solid #425747;
+ border-top-color: #9cff78;
+ border-radius: 50%;
+}
+@media (prefers-reduced-motion: no-preference) {
+ .request-indicator span::before { animation: spin .8s linear infinite }
+}

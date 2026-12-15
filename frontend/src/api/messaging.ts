@@ -42,8 +42,8 @@ export async function getInbox(signal: AbortSignal): Promise<Inbox> {
  return inbox;
 }
 
-export async function getMessages(destination: MessageDestination, signal: AbortSignal, before?: number): Promise<MessagePage> {
- const response = await apiFetch(address(destination) + (before === undefined ? '' : `?before=${before}`), {signal});
+export async function getMessages(destination: MessageDestination, signal: AbortSignal, {before, background}: {before?: number; background?: boolean} = {}): Promise<MessagePage> {
+ const response = await apiFetch(address(destination) + (before === undefined ? '' : `?before=${before}`), {signal, background});
  const page = await response.json();
  if (!Array.isArray(page?.items)) throw new Error('Couldn’t read messages.');
  return page;
