@@ -95,8 +95,9 @@ def _rides(athlete, *ids):
 
 @transaction.atomic
 def confirm(athlete, duplicate_id, kept_id):
-    """Counts `duplicate_id` once, through `kept_id`, the record the rider chose to represent the ride. Records
-    that were duplicates of the one now set aside follow it to the kept record."""
+    """Counts `duplicate_id` once, through `kept_id`, the record the rider chose to represent the ride. A record
+    that already represents others can't be set aside (keep it instead, or undo those first), so every link
+    is the rider's own decision and undoing one restores exactly what was there before."""
     Athlete.objects.select_for_update().get(pk=athlete.pk)   # one decision at a time for this rider
     if duplicate_id == kept_id:
         raise DuplicateError('Choose two different rides.')
@@ -105,6 +106,8 @@ def confirm(athlete, duplicate_id, kept_id):
         return   # already so (a repeated request)
     if duplicate.duplicate_of_id is not None:
         raise DuplicateError('That ride is already counted as a duplicate of another ride. Undo that first.')
+    if duplicate.duplicates.exists():
+        raise DuplicateError('Other records already count as that ride. Keep it instead, or undo those first.')
     if kept.duplicate_of_id is not None:
         raise DuplicateError('The ride you chose to keep is already counted as a duplicate. Undo that first.')
     if not probable(duplicate, kept):
@@ -115,7 +118,6 @@ def confirm(athlete, duplicate_id, kept_id):
     separate = _separate_pairs(athlete) - {tuple(sorted((duplicate.id, kept.id)))}
     if any(tuple(sorted((a, b))) in separate for a in joined for b in kept_group if a != b):
         raise DuplicateError('You marked some of these records as different rides. Undo that first.')
-    duplicate.duplicates.update(duplicate_of=kept)
     duplicate.duplicate_of = kept
     duplicate.save(update_fields=['duplicate_of'])
     duplicate.distinct_from.remove(kept)

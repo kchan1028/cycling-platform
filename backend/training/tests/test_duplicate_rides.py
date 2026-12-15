@@ -119,17 +119,17 @@ class DuplicateRideTests(TestCase):
         self.client.force_login(other_user)
         self.assertEqual(self.client.get(f'{URL}duplicates/').json()['probable'], [])
 
-    def test_keeping_a_record_brings_its_duplicates_along_and_deleting_it_counts_them_again(self):
+    def test_a_record_others_count_as_cant_be_set_aside_and_deleting_it_counts_them_again(self):
         third = self.ride(0, source='wahoo')
         self.confirm(third, self.strava)
-        self.confirm(self.strava, self.fit)   # the record kept for `third` is now set aside too
+        # Setting strava aside would have to move third's link too, which an undo couldn't put back.
+        self.assertEqual(self.confirm(self.strava, self.fit).status_code, 400)
+        self.assertEqual(self.confirm(self.fit, self.strava).status_code, 200)   # keeping it instead is fine
+        self.strava.delete()
         third.refresh_from_db()
-        self.assertEqual(third.duplicate_of_id, self.fit.id)
-        self.fit.delete()
-        third.refresh_from_db()
-        self.strava.refresh_from_db()
+        self.fit.refresh_from_db()
         self.assertIsNone(third.duplicate_of_id)
-        self.assertIsNone(self.strava.duplicate_of_id)
+        self.assertIsNone(self.fit.duplicate_of_id)
 
     def test_a_separation_holds_across_merged_groups(self):
         third = self.ride(0, source='wahoo')
