@@ -274,7 +274,7 @@ function coachMessage(id: number, body: string, mine = false) {
  return {id, sender: mine ? 'Ann' : 'Coach Kim', body, created_at: '2026-12-10T18:00:00Z', mine};
 }
 
-async function openMessages(page: Page, handleThread: (route: Route) => Promise<void>) {
+async function openMessages(page: Page, handleThread: (route: Route) => Promise<void>, settled = true) {
  let open = 0;
  let devices = 0;
  await page.route('http://localhost:8000/**', async route => {
@@ -298,8 +298,11 @@ async function openMessages(page: Page, handleThread: (route: Route) => Promise<
  });
  await page.goto(baseURL + '/messages');
  await expect(page.getByRole('heading', {name: 'Coach Kim', level: 2})).toBeVisible();
- await expect.poll(() => devices >= 2 && open === 0).toBe(true);
- await expect(loadingChip(page)).toHaveCount(0);
+ if (settled) {
+  await expect.poll(() => devices >= 2 && open === 0).toBe(true);
+  await expect(loadingChip(page)).toHaveCount(0);
+ }
+ return {inFlight: () => open, deviceChecks: () => devices};
 }
 
 test('a refresh of the open conversation does not show Loading… @smoke', async ({page}) => {
@@ -409,6 +412,75 @@ test('a request that finishes inside the delay starts a fresh wait for the next 
  await expect(loadingChip(page)).toHaveCount(0);
  await page.clock.fastForward(1);
  await expect(loadingChip(page)).toBeVisible();
+ sent.release();
+ await expect(page.getByText('Legs felt good.', {exact: true})).toBeVisible();
+ await expect(loadingChip(page)).toHaveCount(0);
+});
+
+test('opening a conversation shows Loading… when the first fetch is slow @smoke', async ({page}) => {
+ await freezeClock(page);
+ const held = deferred();
+ let gets = 0;
+ const activity = await openMessages(page, async route => {
+  gets += 1;
+  if (gets === 1) await held.promise;
+  await route.fulfill({json: {items: [coachMessage(20, 'How did the intervals feel?')], before: 20}});
+ }, false);
+ await expect(page.getByRole('status').getByText('Loading messages…')).toBeVisible();
+ await expect.poll(() => gets === 1 && activity.deviceChecks() >= 2 && activity.inFlight() === 1).toBe(true);
+ await expect(loadingChip(page)).toHaveCount(0);
+ await page.clock.fastForward(399);
+ await expect(loadingChip(page)).toHaveCount(0);
+ await page.clock.fastForward(1);
+ await expect(loadingChip(page)).toBeVisible();
+ held.release();
+ await expect(page.getByText('How did the intervals feel?')).toBeVisible();
+ await expect(loadingChip(page)).toHaveCount(0);
+});
+
+test('a second request keeps the first delay when the earlier one finishes inside it', async ({page}) => {
+ await freezeClock(page);
+ const older = deferred();
+ const sent = deferred();
+ let olderGets = 0;
+ let sends = 0;
+ await openMessages(page, async route => {
+  const url = new URL(route.request().url());
+  if (route.request().method() === 'POST') {
+   sends += 1;
+   const body = route.request().postDataJSON();
+   expect(body.body).toBe('Legs felt good.');
+   await sent.promise;
+   return route.fulfill({status: 201, json: coachMessage(30, body.body, true)});
+  }
+  if (url.searchParams.get('before') === '20') {
+   olderGets += 1;
+   await older.promise;
+   return route.fulfill({json: {items: [coachMessage(10, 'Welcome to the team.')], before: null}});
+  }
+  return route.fulfill({json: {items: [coachMessage(20, 'How did the intervals feel?')], before: 20}});
+ });
+
+ await page.getByRole('button', {name: 'Load older messages'}).click();
+ await expect.poll(() => olderGets).toBe(1);
+ await page.clock.fastForward(200);
+ await expect(loadingChip(page)).toHaveCount(0);
+
+ await page.getByLabel('Message', {exact: true}).fill('Legs felt good.');
+ await page.getByRole('button', {name: 'Send message'}).click();
+ await expect.poll(() => sends).toBe(1);
+ await page.clock.fastForward(100);
+ await expect(loadingChip(page)).toHaveCount(0);
+
+ older.release();
+ await expect(page.getByText('Welcome to the team.')).toBeVisible();
+ await expect(loadingChip(page)).toHaveCount(0);
+
+ await page.clock.fastForward(99);
+ await expect(loadingChip(page)).toHaveCount(0);
+ await page.clock.fastForward(1);
+ await expect(loadingChip(page)).toBeVisible();
+
  sent.release();
  await expect(page.getByText('Legs felt good.', {exact: true})).toBeVisible();
  await expect(loadingChip(page)).toHaveCount(0);
