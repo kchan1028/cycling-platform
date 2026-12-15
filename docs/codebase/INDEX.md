@@ -1,6 +1,6 @@
 # Codebase map
 
-<!-- codebase-map: commit=60f83886ee58 date=2026-12-15 -->
+<!-- codebase-map: commit=a3acaa65778d date=2026-12-15 -->
 
 <!-- codebase-map: commit=pending date=2026-12-15 -->
 

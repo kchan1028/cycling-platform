@@ -259,7 +259,7 @@ page `<head>`, the JSON-LD structured data, the sitemap and pre-rendering.
 - **Hosting:** serve the static files as they are, and use **`app.html`** as
   the SPA fallback for every other path, so app routes are never served with
   homepage content or indexed.
-- **Environment:** set these in `frontend/.env` (see `.env.example`):
+- **Environment:** set these in `frontend/.env` (see the "Public site" section of the root `.env.example`):
   `SITE_URL`/`VITE_SITE_URL` (required for correct canonical and sitemap URLs)
   and `VITE_CONTACT_EMAIL`. Leave the `VITE_ADSENSE_*` variables unset until
   ads are intended; ad slots and the privacy policy's advertising section
@@ -338,9 +338,10 @@ Verification: `python manage.py test training` and `cd frontend && npm run build
 ## Frontend TypeScript
 
 The frontend uses React with TypeScript, routed with `react-router-dom`
-(`HashRouter`). `frontend/src/main.tsx` is bootstrap-only — it just mounts
-`App.tsx`, which wires up authentication (`src/auth/`), the route table
-(`src/routes/AppRoutes.tsx`), and the app shell. Shared API and component data
+(`BrowserRouter`, path-based). `frontend/src/main.tsx` is bootstrap-only — it
+mounts `src/routes/RootRoutes.tsx`, which serves the public pages and, behind the
+auth gate (`src/auth/`), `App.tsx`. `App.tsx` wires up the signed-in route table
+(`src/routes/AppRoutes.tsx`) and the app shell. Shared API and component data
 types live in `frontend/src/types/types.ts`. Components use `.tsx`, and
 utilities/tests use `.ts`.
 

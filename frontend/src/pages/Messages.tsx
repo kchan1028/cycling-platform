@@ -37,11 +37,11 @@ function Conversation({destination, title, canPost, announcement, onOpened}: {
   const controller = new AbortController();
   let first = true;
   let pending = false;
-  async function load() {
+  async function load(background = false) {
    if (pending) return;
    pending = true;
    try {
-    const page = await getMessages(destination, controller.signal);
+    const page = await getMessages(destination, controller.signal, {background});
     if (controller.signal.aborted) return;
     const box = scrollbox.current;
     if (box && box.scrollHeight - box.scrollTop - box.clientHeight <= 16) shouldScroll.current = true;
@@ -59,8 +59,8 @@ function Conversation({destination, title, canPost, announcement, onOpened}: {
    }
   }
   void load();
-  const interval = window.setInterval(() => { if (document.visibilityState === 'visible') void load(); }, 20_000);
-  function onVisible() { if (document.visibilityState === 'visible') void load(); }
+  const interval = window.setInterval(() => { if (document.visibilityState === 'visible') void load(true); }, 20_000);
+  function onVisible() { if (document.visibilityState === 'visible') void load(true); }
   document.addEventListener('visibilitychange', onVisible);
   return () => {
    mounted.current = false;
@@ -112,7 +112,7 @@ function Conversation({destination, title, canPost, announcement, onOpened}: {
   setOlderPending(true);
   setError('');
   try {
-   const page = await getMessages(destination, new AbortController().signal, before);
+   const page = await getMessages(destination, new AbortController().signal, {before});
    if (!mounted.current) return;
    setItems(previous => mergeMessages(previous ?? [], page.items));
    setBefore(page.before);
@@ -220,12 +220,12 @@ export default function Messages() {
  useEffect(() => {
   const controller = new AbortController();
   let pending = false;
-  async function load() {
+  async function load(background = false) {
    if (pending) return;
    pending = true;
    const generation = ++inboxGen.current;
    try {
-    const value = await getInbox(controller.signal);
+    const value = await getInbox(controller.signal, background);
     if (controller.signal.aborted) return;
     loaded.current = true;
     setInbox(applyRead(value, generation, acknowledgedThrough.current));
@@ -239,8 +239,8 @@ export default function Messages() {
    }
   }
   void load();
-  const interval = window.setInterval(() => { if (document.visibilityState === 'visible') void load(); }, 20_000);
-  function onVisible() { if (document.visibilityState === 'visible') void load(); }
+  const interval = window.setInterval(() => { if (document.visibilityState === 'visible') void load(true); }, 20_000);
+  function onVisible() { if (document.visibilityState === 'visible') void load(true); }
   document.addEventListener('visibilitychange', onVisible);
   return () => {
    controller.abort();

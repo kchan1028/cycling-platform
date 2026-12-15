@@ -37,22 +37,22 @@ function post(body: unknown): RequestInit {
  return {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify(body)};
 }
 
-export async function getInbox(signal: AbortSignal): Promise<Inbox> {
- const response = await apiFetch(base, {signal});
+export async function getInbox(signal: AbortSignal, background = false): Promise<Inbox> {
+ const response = await apiFetch(base, {signal, background});
  const inbox = await response.json();
  if (!Array.isArray(inbox?.threads)) throw new Error('Couldn’t read the inbox.');
  return inbox;
 }
 
-export async function getMessages(destination: MessageDestination, signal: AbortSignal, before?: number): Promise<MessagePage> {
- const response = await apiFetch(address(destination) + (before === undefined ? '' : `?before=${before}`), {signal});
+export async function getMessages(destination: MessageDestination, signal: AbortSignal, {before, background}: {before?: number; background?: boolean} = {}): Promise<MessagePage> {
+ const response = await apiFetch(address(destination) + (before === undefined ? '' : `?before=${before}`), {signal, background});
  const page = await response.json();
  if (!Array.isArray(page?.items)) throw new Error('Couldn’t read messages.');
  return page;
 }
 
 export async function acknowledgeMessages(destination: MessageDestination, lastReadId: number) {
- await apiFetch(address(destination) + 'read/', post({last_read_id: lastReadId}));
+ await apiFetch(address(destination) + 'read/', {...post({last_read_id: lastReadId}), background: true});
 }
 
 export async function sendMessage(destination: MessageDestination, body: string, client_id: string): Promise<Message> {
