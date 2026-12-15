@@ -278,6 +278,18 @@ Keep the targets from the pacing workout saved to the calendar by race day. On t
 
 Show unread counts for private coaching threads and team announcements. Keep each person’s read state across devices and mark updates as read only when that person opens the relevant conversation or announcement. Bring unread threads to the top and show direct links to items in the daily messaging summary. Apply the same relationship access rules to messages, unread counts, and links.
 
+### Coaches and riders can see how closely each workout was followed
+
+Colour each completed workout on Calendar, This Week and the coach's athlete calendar by how closely the ride matched the plan: duration and training load against the planned values, and time in target for each interval when the ride has been analysed. Give missed workouts their own state. Show the reason behind each colour, so a short ride and a ride at the wrong intensity read differently. Leave rest days and the rider's own unplanned rides uncoloured, and use the same thresholds for every viewer.
+
+### Riders can track their bikes and component wear
+
+Let riders add bikes and the parts on them (for example chain, tyres or cassette), each with an optional service limit in distance or hours. Assign each ride to a bike: use the Strava gear when the ride has one, and the rider's default bike otherwise. Count distance and riding time toward the bike and the parts fitted on the ride date, warn when a part nears or passes its limit, and let the rider record a replacement that starts a new count without losing the old one's history. A ride confirmed as a duplicate counts once.
+
+### Riders get the workout start on Strava rides found for them
+
+For a Strava ride linked to a planned workout, find where the workout began by matching the planned structure against the recorded power, and propose that start. Show how confident the match is, keep the rider's own choice when they adjust it, and fall back to the ride start when no match is clear. Use the found start in interval results and time in target, as a manually set start is used today.
+
 ## Signed-in riders can learn the app and their own numbers
 
 Guides in the app walk a new rider through six setup steps: import rides, set FTP and weight, read Today, plan your week, send workouts to a bike computer, and read a ride. Each step ticks off from the rider's own account (Strava connected, FTP confirmed, workouts planned, a device connected), or once the guide is opened. The same page shows the rider's power zones and sweet spot in watts from their FTP, picks up to three public guides from their situation (unconfirmed FTP, deep fatigue, a goal race, their main goal), and groups the public guides into reading tracks with a read count. Read marks are kept on the rider's account, so they follow the rider to every device.
