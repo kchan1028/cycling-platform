@@ -319,6 +319,7 @@ test('a refresh of the open conversation does not show Loading… @smoke', async
 
  await page.clock.fastForward(20_000);
  await expect.poll(() => gets).toBe(2);
+ await page.clock.fastForward(500);
  await expect(loadingChip(page)).toHaveCount(0);
  poll.release();
  await expect(page.getByText('New note from the coach.')).toBeVisible();
