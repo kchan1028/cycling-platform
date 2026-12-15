@@ -95,9 +95,11 @@ def for_week(prefs, week_start):
     return week
 
 
-def in_range(prefs, start, end):
-    """The exceptions that touch any date from `start` to `end`."""
-    return [e for e in exceptions(prefs) if e['start'] <= end.isoformat() and e['end'] >= start.isoformat()]
+def week_basis(prefs, week_start):
+    """[[date, hours]] for each date of the week with an exception (hours None: no riding): what a week was
+    planned around. No ids or notes, so it changes only when the week's availability does."""
+    days = (week_start + timedelta(days=d) for d in range(7))
+    return [[day.isoformat(), found['hours']] for day in days if (found := on_day(prefs, day))]
 
 
 def conflict(prefs, workout):

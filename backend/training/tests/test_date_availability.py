@@ -121,6 +121,8 @@ class AvailabilityApiTests(WeekApiTests):
         self.assertNotIn(availability.KEY, self.athlete.training_weeks.get().analysis['preferences'])
 
     def test_generation_uses_them_and_the_week_shows_them(self):
+        removed = self.add(d(2), note='Secret dentist').json()['exceptions'][0]
+        self.client.delete(f"{URL}{removed['id']}/")
         self.add(d(2))
         self.add(d(4), hours=1)
         week = self.generate()
@@ -131,6 +133,9 @@ class AvailabilityApiTests(WeekApiTests):
         self.assertEqual(days[d(4).isoformat()]['availability']['hours'], 1)
         self.assertIsNone(days[d(1).isoformat()]['availability'])
         self.assertFalse(week['analysis']['availability_changed'])
+        # The week keeps only the dates and hours it was planned around, never a note.
+        self.assertEqual(self.athlete.training_weeks.get().analysis['availability'], [[d(2).isoformat(), None], [d(4).isoformat(), 1]])
+        self.assertNotIn('Secret dentist', str(week))
         self.add(d(6))
         self.assertTrue(self.client.get(f'/api/training-week/?start={WEEK}').json()['week']['analysis']['availability_changed'])
 
@@ -145,6 +150,8 @@ class AvailabilityApiTests(WeekApiTests):
         week = self.client.get(f'/api/training-week/?start={WEEK}').json()['week']
         session = next(s for day in week['days'] for s in day['sessions'] if s['id'] == ride.id)
         self.assertEqual(session['conflict']['reason'], 'blocked')
+        # Nothing can be ridden that day, so only a move is offered.
+        self.assertTrue({s['kind'] for s in self.swaps(ride)} <= {'moved'})
         # Clear the rest of the week so a move has free days to go to, then block the first one it picks.
         Workout.objects.filter(athlete=self.athlete).exclude(pk=ride.pk).update(workout_type='Rest', plan=None)
         moved = [s['value'] for s in self.swaps(ride) if s['kind'] == 'moved']
@@ -162,8 +169,11 @@ class AvailabilityApiTests(WeekApiTests):
         self.add(ride.scheduled_date, hours=0.75)
         conflict = self.conflict_for(ride)
         self.assertEqual((conflict['reason'], conflict['limit_minutes']), ('too_long', 45))
-        fit = next(s for s in self.swaps(ride) if s['kind'] == 'fit')
+        swaps = self.swaps(ride)
+        fit = next(s for s in swaps if s['kind'] == 'fit')
         self.assertEqual(fit['value'], 45)
+        # Every swap that stays on that date fits the 45 minutes there are.
+        self.assertTrue(all(s['minutes'] <= 45 for s in swaps if s['kind'] != 'moved'))
         response = self.client.post(f'/api/training-week/sessions/{ride.id}/swaps/', {'revision': fit['revision']},
                                     content_type='application/json')
         self.assertEqual(response.status_code, 200, response.content)
