@@ -140,8 +140,14 @@ class SavedIntervalResultTests(TestCase):
         interval_results.save(self.workout, self.ride, intervals, 'strava', 0, consent, later - td(seconds=5))
         self.workout.refresh_from_db()
         self.assertEqual(self.workout.interval_result['start_seconds'], 120)
+        # A later analysis with no targeted time clears the result but keeps its time, so an older one can't return.
+        interval_results.save(self.workout, self.ride, [], 'strava', 60, consent, later + td(seconds=10))
+        interval_results.save(self.workout, self.ride, intervals, 'strava', 0, consent, later + td(seconds=1))
+        self.workout.refresh_from_db()
+        self.assertIsNone(interval_results.current(self.workout))
+        self.assertNotIn('target', compliance(self.workout, TODAY)['reason'])
         # Consent withdrawn (or renewed) since the samples were read: nothing is saved.
         Athlete.objects.filter(pk=self.athlete.pk).update(health_data_consent_at=None)
-        interval_results.save(self.workout, self.ride, intervals, 'strava', 300, consent, later + td(seconds=5))
+        interval_results.save(self.workout, self.ride, intervals, 'strava', 300, consent, later + td(seconds=20))
         self.workout.refresh_from_db()
-        self.assertEqual(self.workout.interval_result['start_seconds'], 120)
+        self.assertNotIn('start_seconds', self.workout.interval_result)

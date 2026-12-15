@@ -42,12 +42,15 @@ def fingerprint(workout, ride, source):
 
 
 def save(workout, ride, intervals, source, start_seconds, consent_at, started_at):
-    """Keeps the analysis on the workout (None clears an older result when it has no time against a target), only
+    """Keeps the analysis on the workout (one with no time against a target replaces an older result), only
     while this ride is still the one that completed it, the training data consent it was read under still holds,
     and no analysis started later has been saved already (`started_at`: when this one began)."""
     summary = summarize(intervals)
-    result = summary and {**summary, 'ride_id': ride.id, 'source': source, 'start_seconds': start_seconds,
-                          'fingerprint': fingerprint(workout, ride, source), 'started_at': started_at.isoformat()}
+    # With no targeted time the result holds only its ride and start time: nothing to judge, but an older
+    # analysis finishing later still can't put its result back.
+    result = {'ride_id': ride.id, 'started_at': started_at.isoformat()}
+    if summary:
+        result.update(summary, source=source, start_seconds=start_seconds, fingerprint=fingerprint(workout, ride, source))
     with transaction.atomic():
         locked = (Workout.objects.select_for_update()
                   .filter(pk=workout.pk, completed_activity=ride, athlete__health_data_consent_at=consent_at).first())
@@ -64,6 +67,6 @@ def current(workout):
     recording, sensor exclusions, FTP and zones), else None: the ride page saves a fresh one when opened."""
     result = workout.interval_result
     ride = workout.completed_activity
-    if not result or ride is None or result.get('ride_id') != ride.id:
+    if not result or 'targeted_seconds' not in result or ride is None or result.get('ride_id') != ride.id:
         return None
     return result if result.get('fingerprint') == fingerprint(workout, ride, result.get('source')) else None
