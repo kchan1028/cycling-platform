@@ -630,7 +630,9 @@ def dashboard(request):
                 notes=w['notes']
             )
 
-    upcoming=list(Workout.objects.filter(athlete=athlete,is_draft=False).order_by('scheduled_date')[:7].values())
+    upcoming_fields = [field.attname for field in Workout._meta.concrete_fields if field.name != 'race_pacing_snapshot']
+    upcoming = list(Workout.objects.filter(athlete=athlete, is_draft=False).order_by('scheduled_date')[:7]
+                    .values(*upcoming_fields))
     announcements=EventSerializer(matched_announcements_for(athlete), many=True, context={'athlete': athlete}).data
     return Response({'athlete':AthleteSerializer(athlete).data,'state':DailyStateSerializer(state).data,'recommendation':rec,'upcoming':upcoming,'announcements':announcements})
 

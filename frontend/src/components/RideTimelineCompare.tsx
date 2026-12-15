@@ -7,13 +7,14 @@ import RouteCoverage from './RouteCoverage';
 const dateFormat = new Intl.DateTimeFormat(undefined, {month: 'short', day: 'numeric'});
 const CACHED_TIMELINES = 5;
 
-export default function RideTimelineCompare({rideId, data, range, setRange, coachView, routeName, selection, onSelectRange}: {
+export default function RideTimelineCompare({rideId, data, range, setRange, coachView, routeName, selection, onSelectRange, timeFocusRevision}: {
  rideId: string;
  data: RideTimelineData;
  range: TimelineRange;
  setRange: (range: TimelineRange) => void;
  coachView: boolean;
  routeName?: string;
+ timeFocusRevision: number;
  selection?: TimelineRange;
  onSelectRange?: (range: TimelineRange) => void;
 }) {
@@ -45,6 +46,7 @@ export default function RideTimelineCompare({rideId, data, range, setRange, coac
  }, [rideId, coachView, sameRoute, routeName]);
 
  useEffect(() => () => loading.current?.abort(), []);
+ useEffect(() => setDistanceAxis(false), [timeFocusRevision]);
 
  // A replacement FIT recording or a changed route invalidates the current comparison.
  useEffect(() => {
