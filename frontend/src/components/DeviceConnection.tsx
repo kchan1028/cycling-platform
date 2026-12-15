@@ -1,3 +1,4 @@
+import BusyButton from './BusyButton';
 import React, {useEffect, useState} from 'react';
 import {Link2} from 'lucide-react';
 import {DEVICE_CONNECTION_CHANGED, connectProvider, disconnectProvider, getProviderStatus, importWahooRides} from '../api/deviceExport';
@@ -87,9 +88,9 @@ export default function DeviceConnection({provider, onActivitiesChange, showRide
    )}
    {status.connected && canImportRides && (
     <div style={{display:'flex', flexWrap:'wrap', gap:'8px', marginBottom:'8px'}}>
-     <button type="button" onClick={importRides} aria-busy={importing} disabled={busy || importing}>
+     <BusyButton type="button" onClick={importRides} aria-busy={importing} disabled={busy || importing}>
       {importing ? 'Importing Wahoo rides…' : 'Import Wahoo rides'}
-     </button>
+     </BusyButton>
      <button type="button" className="outline" onClick={connect} disabled={busy || importing}>Reconnect Wahoo</button>
     </div>
    )}

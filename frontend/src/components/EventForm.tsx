@@ -1,3 +1,4 @@
+import BusyButton from './BusyButton';
 import type {NewEventInput} from '../api/events';
 import React, {useId, useState} from 'react';
 import {PRIORITY_LABEL, type RacePriority} from '../utils/eventDates';
@@ -158,9 +159,9 @@ export default function EventForm({onSave, saving, initial, allowPriority = true
    </div>
 
    <div style={{display:'flex', justifyContent:'flex-end'}}>
-    <button type="submit" aria-busy={saving} disabled={saving} style={{background:'#9cff78', color:'#0c1017', border:'none', padding:'10px 20px', borderRadius:'10px', fontWeight:700, cursor:'pointer'}}>
+    <BusyButton type="submit" aria-busy={saving} disabled={saving} style={{background:'#9cff78', color:'#0c1017', border:'none', padding:'10px 20px', borderRadius:'10px', fontWeight:700, cursor:'pointer'}}>
      {saving ? 'Saving…' : submitLabel}
-    </button>
+    </BusyButton>
    </div>
   </form>
  );

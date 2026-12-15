@@ -1,3 +1,4 @@
+import BusyButton from '../components/BusyButton';
 import {useCallback, useEffect, useRef, useState, type FormEvent} from 'react';
 import {Link, useSearchParams} from 'react-router-dom';
 import {acknowledgeMessages, getInbox, getMessages, sendMessage, type Inbox, type Message, type MessageDestination} from '../api/messaging';
@@ -158,9 +159,9 @@ function Conversation({destination, title, canPost, announcement, onOpened}: {
   </div>}
   {!items && !loadError && <p role="status">Loading messages…</p>}
   {items && <div className="message-scroll" ref={scrollbox}>
-   {before && <button type="button" className="outline" aria-busy={olderPending} disabled={olderPending} onClick={() => void loadOlder()}>
+   {before && <BusyButton type="button" className="outline" aria-busy={olderPending} disabled={olderPending} onClick={() => void loadOlder()}>
     {olderPending ? 'Loading older messages…' : 'Load older messages'}
-   </button>}
+   </BusyButton>}
    {!items.length && <p>{announcement ? 'No team announcements yet.' : 'No messages yet.'}</p>}
    <ol className="message-list" aria-label={announcement ? 'Team announcements' : 'Messages'}>
     {items.map((item, index) => <li className={item.mine ? 'mine' : undefined} key={item.id}
@@ -179,9 +180,9 @@ function Conversation({destination, title, canPost, announcement, onOpened}: {
    {confirm && <p>Send this announcement to all your active athletes?</p>}
    <div className="message-actions">
     {confirm && <button type="button" className="outline" disabled={busy} onClick={() => setConfirm(false)}>Edit announcement</button>}
-    <button type="submit" aria-busy={busy} disabled={!body.trim() || busy}>
+    <BusyButton type="submit" aria-busy={busy} disabled={!body.trim() || busy}>
      {busy ? 'Sending…' : confirm ? 'Send to team' : announcement ? 'Review announcement' : 'Send message'}
-    </button>
+    </BusyButton>
    </div>
   </form>}
  </section>;

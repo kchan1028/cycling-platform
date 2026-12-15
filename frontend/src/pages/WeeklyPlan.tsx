@@ -1,3 +1,4 @@
+import BusyButton from '../components/BusyButton';
 import AsyncButton from '../components/AsyncButton';
 import type {PlanPreferences, SourcedValue, TrainingWeek, TrainingWeekResponse, WeekLoad, WeekSuggestion} from '../types/types';
 import React, {useEffect, useState} from 'react';
@@ -130,9 +131,9 @@ function Suggestions({start, suggestions, onChange}: {start: string; suggestions
      </li>
     ))}
    </ul>
-   <button type="button" onClick={apply} aria-busy={busy} disabled={busy || !chosen.length} style={{marginTop:'12px'}}>
+   <BusyButton type="button" onClick={apply} aria-busy={busy} disabled={busy || !chosen.length} style={{marginTop:'12px'}}>
     {busy ? 'Applying…' : `Apply ${chosen.length === suggestions.length ? 'all' : 'selected'}`}
-   </button>
+   </BusyButton>
    {message && <p role="status">{message}</p>}
   </section>
  );

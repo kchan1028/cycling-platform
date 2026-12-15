@@ -1,3 +1,4 @@
+import BusyButton from '../components/BusyButton';
 import AsyncButton from '../components/AsyncButton';
 import type {CalendarEvent, CanonicalStructure, Ride, Workout, WorkoutTemplate, WorkoutTemplateGroup} from '../types/types';
 import React, {useEffect, useState} from 'react';
@@ -743,12 +744,12 @@ export default function CalendarPage({
         <button type="button" onClick={closeWorkoutBuilder} disabled={savingDraft !== null} style={{background:'transparent', border:'1px solid #252e3e', color:'#828d9d', padding:'10px 16px', borderRadius:'10px', cursor:'pointer'}}>
          Cancel
         </button>
-        <button type="submit" aria-busy={savingDraft === 'calendar'} disabled={savingDraft !== null} style={{background:'#9cff78', color:'#0c1017', border:'none', padding:'10px 20px', borderRadius:'10px', fontWeight:700, cursor:'pointer'}}>
+        <BusyButton type="submit" aria-busy={savingDraft === 'calendar'} disabled={savingDraft !== null} style={{background:'#9cff78', color:'#0c1017', border:'none', padding:'10px 20px', borderRadius:'10px', fontWeight:700, cursor:'pointer'}}>
          {savingDraft === 'calendar' ? 'Scheduling…' : 'Save Structured Workout'}
-        </button>
-        <button type="submit" value="library" formNoValidate className="outline" aria-busy={savingDraft === 'library'} disabled={savingDraft !== null}>
+        </BusyButton>
+        <BusyButton type="submit" value="library" formNoValidate className="outline" aria-busy={savingDraft === 'library'} disabled={savingDraft !== null}>
          {savingDraft === 'library' ? 'Saving…' : 'Save to library'}
-        </button>
+        </BusyButton>
        </div>
       </form>
      </div>
@@ -898,10 +899,10 @@ export default function CalendarPage({
       ))}
 
       <div style={{marginBottom:'16px'}}>
-       <button type="button" className="outline" aria-busy={savingToLibraryId === exportModalWorkout.id} disabled={savingToLibraryId !== null || !!editingStructure}
+       <BusyButton type="button" className="outline" aria-busy={savingToLibraryId === exportModalWorkout.id} disabled={savingToLibraryId !== null || !!editingStructure}
         onClick={() => handleSaveToLibrary(exportModalWorkout)}>
         <BookOpen size={16}/> {savingToLibraryId === exportModalWorkout.id ? 'Saving…' : 'Save to library'}
-       </button>
+       </BusyButton>
        {libraryFeedback?.id === exportModalWorkout.id && <p role={libraryFeedback.error ? 'alert' : 'status'}
         style={{color: libraryFeedback.error ? '#ff9090' : '#9cff78'}}>{libraryFeedback.message}</p>}
       </div>
