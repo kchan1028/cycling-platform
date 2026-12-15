@@ -7,6 +7,8 @@ import AssignPlanControl from '../components/AssignPlanControl';
 import AthleteProfilePanel from '../components/AthleteProfilePanel';
 import CoachRideFeedback from '../components/CoachRideFeedback';
 import SeasonPlan from '../components/week/SeasonPlan';
+import {AvailabilityList} from '../components/week/DateAvailability';
+import {getCoachedAvailability, type Availability} from '../api/availability';
 import TrainingBlockReview from '../components/week/TrainingBlockReview';
 import EventForm from '../components/EventForm';
 import EventDetailModal from '../components/EventDetailModal';
@@ -35,6 +37,7 @@ function AthleteCalendar({athleteId, viewerAthleteId}: {athleteId?: string; view
  const [showAddEventModal, setShowAddEventModal] = useState(false);
  const [viewEvent, setViewEvent] = useState<CalendarEvent | null>(null);
  const [savingEvent, setSavingEvent] = useState(false);
+ const [availability, setAvailability] = useState<Availability | null>(null);
 
  useEffect(() => {
   // A reply for an athlete the coach has already left is ignored.
@@ -47,6 +50,8 @@ function AthleteCalendar({athleteId, viewerAthleteId}: {athleteId?: string; view
    })
    .catch(err => { if (current) setError(err.message); })
    .finally(() => { if (current) setLoading(false); });
+  // The athlete's dates they can't ride or have less time on; the calendar works without them.
+  getCoachedAvailability(Number(athleteId)).then(a => { if (current) setAvailability(a); }).catch(() => {});
   return () => { current = false; };
  }, [athleteId]);
 
@@ -162,9 +167,15 @@ function AthleteCalendar({athleteId, viewerAthleteId}: {athleteId?: string; view
      <TrainingCalendar
       date={calendarDate} onDateChange={setCalendarDate} workouts={workouts} events={EVENTS_ENABLED ? events : []}
       onDeleteDraft={handleDeleteDraft} onOpenEvent={setViewEvent}
-      readOnly
+      readOnly availability={availability?.exceptions}
      />
     </div>
+   )}
+   {availability && availability.exceptions.length > 0 && (
+    <section className="wk-box wk-availability" aria-label="Dates the athlete can’t ride" style={{marginTop:'20px'}}>
+     <h2>Dates they can’t ride</h2>
+     <AvailabilityList availability={availability}/>
+    </section>
    )}
    {athlete?.id === Number(athleteId) && <SeasonPlan key={`season-${athlete.id}`} athleteId={athlete.id}/>}
    {athlete?.id === Number(athleteId) && <TrainingBlockReview key={`block-review-${athlete.id}`} athleteId={athlete.id}/>}

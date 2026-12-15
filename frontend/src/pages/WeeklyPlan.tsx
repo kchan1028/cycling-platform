@@ -4,6 +4,8 @@ import {Link} from 'react-router-dom';
 import {ChevronLeft, ChevronRight, Download, RefreshCw} from 'lucide-react';
 import {applySuggestions, generateTrainingWeek, getTrainingWeek} from '../api/trainingWeek';
 import {downloadWorkoutsFitZip} from '../api/deviceExport';
+import {availabilityLabel} from '../utils/dateAvailability';
+import DateAvailability from '../components/week/DateAvailability';
 import FtpFromTest from '../components/week/FtpFromTest';
 import FtpSuggestion from '../components/week/FtpSuggestion';
 import PlanInputs from '../components/week/PlanInputs';
@@ -141,6 +143,9 @@ function CoachNotes({week}: {week: TrainingWeek}) {
  return (
   <section className="wk-box">
    <h2>Coach’s notes <Source source="coach"/></h2>
+   {week.analysis.availability_changed && (
+    <p className="wk-warn"><strong>Your dates changed</strong> since this week was generated. Rebuild to plan around them.</p>
+   )}
    {week.analysis.schedule_changed ? (
     <p style={{color:'#ffb84d'}}><strong>Your Calendar workouts changed</strong> since this week was generated. Rebuild to plan the other days around them.</p>
    ) : kept.length > 0 && (
@@ -339,7 +344,8 @@ export default function WeeklyPlan() {
       <div className="wk-days">
        {week.days.map(day => (
         <article key={day.date} className={`wk-day${day.date === todayKey ? ' is-today' : ''}`} aria-label={`${day.weekday} ${shortDate(day.date)}`}>
-         <div><div className="wk-day-name">{day.weekday}</div><div className="wk-day-date">{shortDate(day.date)}{day.date === todayKey ? ' · today' : ''}</div></div>
+         <div><div className="wk-day-name">{day.weekday}</div><div className="wk-day-date">{shortDate(day.date)}{day.date === todayKey ? ' · today' : ''}</div>
+          {day.availability && <div className="wk-day-availability">{availabilityLabel(day.availability)}</div>}</div>
          <div>
           {day.sessions.length === 0 && <p className="wk-line">Nothing planned</p>}
           {day.sessions.map(s => <SessionCard key={s.id} session={s} days={week.days} onChange={applyWeek}/>)}
@@ -358,6 +364,9 @@ export default function WeeklyPlan() {
      </div>
     </>
    )}
+   {/* A change reloads the week, so its days, flags and the rebuild reminder follow. */}
+   {/* Reloads whichever week is asked for now, so a save that ends after the rider moved on doesn't go back. */}
+   <DateAvailability refresh={data} onChanged={() => setRequest(r => ({...r, n: r.n + 1}))}/>
    <SeasonPlan/>
    <TrainingBlockReview/>
   </section>

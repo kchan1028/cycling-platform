@@ -26,7 +26,8 @@ export function adjustSession(id: number, action: SessionAction, value?: string 
 }
 
 // A ready-made swap for a planned session that keeps its purpose, with the week's planned load before and after.
-export interface SessionSwap {kind: 'shorter' | 'easier' | 'moved'; action: SessionAction; value: string | number; title: string;
+// fit: cut to the hours the rider has on the session's date.
+export interface SessionSwap {kind: 'fit' | 'shorter' | 'easier' | 'moved'; action: SessionAction; value: string | number; title: string;
  minutes: number; detail: string; week_load_before: number; week_load_after: number;
  // What the swap was worked out from; applying it sends this back, so a changed session refuses it.
  revision: string}

@@ -1,3 +1,4 @@
+import type {AvailabilityConflict, DateException} from '../api/availability';
 export interface CategoryEstimate {
  category: string | null;
  watts_per_kg: number | null;
@@ -372,6 +373,8 @@ export interface PlanSession {
  status: 'planned' | 'completed' | 'missed' | 'rest';
  fueling?: Fueling | null;
  completed: {name: string; minutes: number; difference_minutes: number; avg_hr: number | null; avg_watts: number | null; distance_km: number; strava_id: number | null} | null;
+ // Set when the rider since marked its date as no riding, or as fewer hours than the session takes.
+ conflict?: Pick<AvailabilityConflict, 'exception_id' | 'reason' | 'limit_minutes'> | null;
 }
 export interface TrainingWeek {
  id: number;
@@ -392,13 +395,14 @@ export interface TrainingWeek {
   data_gaps: string[];
   kept_scheduled?: {date: string; title: string; minutes: number; hard: boolean}[];
   schedule_changed?: boolean;   // own workouts changed since this week was generated
+  availability_changed?: boolean;   // date exceptions in this week changed since it was generated
   season?: {block: 'base' | 'build' | 'peak' | 'taper'; label: string; weeks_to_race: number; purpose: string; applied: boolean} | null;
  };
  coach_notes: {objective: string; hardest: string[]; recovery: string; watch: string[]; change_triggers: string[]};
  load_checks: LoadCheck[];
  totals: {ride_minutes: number; ride_days: number; hard_sessions: number; long_ride: {date: string; minutes: number} | null;
   strength_sessions: number; strength_minutes: number; completed: number};
- days: {date: string; weekday: string; sessions: PlanSession[]}[];
+ days: {date: string; weekday: string; sessions: PlanSession[]; availability?: DateException | null}[];
 }
 export type PlanFocus = 'auto' | 'easy' | 'maintain' | 'build';
 // A rider's riding when there are no recent rides to plan from.

@@ -3,6 +3,7 @@ import React, {useEffect, useState} from 'react';
 import {Link} from 'react-router-dom';
 import BikeComputerPanel from '../BikeComputerPanel';
 import WorkoutStepChart from '../workout/WorkoutStepChart';
+import {conflictText} from '../../utils/dateAvailability';
 import {adjustSession, applySessionSwap, getSessionSwaps, type SessionAction, type SessionSwap} from '../../api/trainingWeek';
 import {editOptions, formatMinutes, REPLACE_OPTIONS, sessionLine, shortDate} from './weekFormat';
 import SessionHistory from '../SessionHistory';
@@ -89,7 +90,7 @@ function Editor({session, days, onChange}: {session: PlanSession; days: {date: s
  );
 }
 
-const SWAP_LABEL = {shorter: 'Shorter', easier: 'Easier', moved: 'Another day'};
+const SWAP_LABEL = {fit: 'Fit the day', shorter: 'Shorter', easier: 'Easier', moved: 'Another day'};
 
 // Ready-made swaps that keep the session's purpose, each with the week's planned load before and after.
 // Applying one is an ordinary edit, so the week reloads with it.
@@ -149,6 +150,12 @@ export default function SessionCard({session, days, onChange}: {session: PlanSes
     {session.source === 'manual' && <span className="wk-tag" title="Scheduled by you in Calendar">Your workout</span>}
    </h3>
    <p className="wk-line">{sessionLine(session)}</p>
+   {session.conflict && (
+    <p className="wk-line wk-warn" role="status">
+     Needs review: {conflictText(session.conflict)}
+     {' '}{session.source === 'manual' ? 'Change it in Calendar.' : 'Use Swap to move or shorten it, or rebuild the week.'}
+    </p>
+   )}
    {session.fueling && session.status === 'planned' && (
     <p className="wk-line">Fuel: {session.fueling.per_hour} g carbohydrate an hour, about {session.fueling.total} g in all</p>
    )}
