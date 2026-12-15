@@ -266,7 +266,7 @@ Offer to keep the original FIT file privately when a rider imports it or attache
 
 ### Riders can review suggested intervals
 
-Suggest work and recovery ranges from measured power in available Strava and FIT recordings, including unplanned rides and rides without lap markers. Split suggestions at pauses, gaps, and sensor exclusions. Label them as suggestions and let the rider edit, dismiss, or save them through the existing recorded-interval editor. Keep device laps available as a separate starting point.
+Suggest work and recovery ranges from measured power in available Strava and FIT recordings, including unplanned rides and rides without lap markers. Split suggestions at pauses, gaps, and sensor exclusions. Show the duration and average power of each suggestion. Let the rider open its range on the timeline, save it directly, or dismiss it. Rescale the traces to the visible range and let riders edit intervals after saving. Keep device laps available as a separate starting point.
 
 Intervals.icu documents power-based interval detection and the option to use recorded laps. [Laps and interval detection](https://forum.intervals.icu/t/laps-and-interval-detection-updates/10779)
 

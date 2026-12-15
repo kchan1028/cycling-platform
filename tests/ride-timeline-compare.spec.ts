@@ -671,18 +671,19 @@ test('sensor corrections load only when opened and a bad response stays inside t
  expect(requests).toBe(2);
 });
 
-test('riders can edit and save a suggested interval or dismiss it @smoke', async ({page}) => {
+test('riders see the duration and can save or dismiss a suggested interval directly @smoke', async ({page}) => {
  await install(page, 'athlete');
  const metric = {average: null, recorded_seconds: 0};
  await page.route('http://localhost:8000/api/activities/50/recorded-intervals/', async route => {
   if (route.request().method() === 'GET') return json(route, 200, []);
   const body = route.request().postData() ?? '';
-  expect(body).toContain('name="start_seconds"');
-  expect(body).toContain('Hill effort');
-  return json(route, 201, {id: 1, name: 'Hill effort', start_seconds: 15, end_seconds: 50,
-   source: 'strava', metrics: {power: {average: 258, recorded_seconds: 35}, heart_rate: metric, cadence: metric}});
+  expect(body).toMatch(/name="start_seconds"\r\n\r\n15\r\n/);
+  expect(body).toMatch(/name="end_seconds"\r\n\r\n45\r\n/);
+  expect(body).toMatch(/name="name"\r\n\r\nWork\r\n/);
+  return json(route, 201, {id: 1, name: 'Work', start_seconds: 15, end_seconds: 45,
+   source: 'strava', metrics: {power: {average: 258, recorded_seconds: 30}, heart_rate: metric, cadence: metric}});
  });
- await page.route('http://localhost:8000/api/activities/50/timeline/', route => json(route, 200, {...openRide,
+ await page.route('http://localhost:8000/api/activities/50/timeline/', route => json(route, 200, {...timeline({power: [value(782), value(200), value(220), value(180), value(110), value(112)]}, 15, 90),
   suggested_intervals: [
    {start: 15, end: 45, kind: 'work', average_w: 260},
    {start: 45, end: 75, kind: 'recovery', average_w: 110},
@@ -690,16 +691,25 @@ test('riders can edit and save a suggested interval or dismiss it @smoke', async
  }));
  await page.goto(baseURL + '/activities/50');
  await page.getByText('Suggested intervals (2)', {exact: true}).click();
- await page.getByRole('listitem').filter({hasText: '260 W average'}).getByRole('button', {name: 'Review interval'}).click();
- const editor = page.getByRole('form', {name: 'Add recorded interval'});
- await expect(editor.getByLabel('Interval start')).toHaveValue('0:15');
- await editor.getByLabel('Interval name').fill('Hill effort');
- await editor.getByLabel('Interval end').fill('0:50');
- await editor.getByRole('button', {name: 'Save interval'}).click();
- await expect(page.getByRole('heading', {name: 'Hill effort'})).toBeVisible();
+ const work = page.getByRole('listitem').filter({hasText: '260 W average'});
+ await expect(work).toContainText('30 s · 260 W average');
+ await expect(work).not.toContainText('0:15');
+ const rideTimeline = page.getByRole('region', {name: 'Ride timeline'});
+ const power = track(rideTimeline, 'Power');
+ await expect(power.locator('.ride-chart-track-head')).toContainText('0 W – 782 W');
+ await work.getByRole('button', {name: 'Show on timeline'}).click();
+ const cursor = rideTimeline.getByRole('slider', {name: 'Elapsed time'});
+ await expect(cursor).toHaveAttribute('min', '15');
+ await expect(cursor).toHaveAttribute('max', '45');
+ await expect(power.locator('.ride-chart-track-head')).toContainText('198 W – 222 W');
+ await rideTimeline.getByRole('button', {name: 'Full ride'}).click();
+ await expect(power.locator('.ride-chart-track-head')).toContainText('0 W – 782 W');
+ await work.getByRole('button', {name: 'Save interval'}).click();
+ await expect(page.getByRole('form', {name: 'Add recorded interval'})).toHaveCount(0);
+ await expect(page.getByRole('heading', {name: 'Work'})).toBeVisible();
  await expect(page.getByText('Suggested intervals (1)', {exact: true})).toBeVisible();
  await page.getByRole('button', {name: 'Dismiss', exact: true}).click();
- await expect(page.getByText('No suggestions to review.', {exact: false})).toBeVisible();
+ await expect(page.getByText('No interval suggestions.', {exact: false})).toBeVisible();
 });
 
 test('race sections show planned and recorded values and jump to the timeline on mobile @smoke', async ({page}) => {
@@ -834,7 +844,7 @@ test('focusing a race section leaves the distance axis and shows that section @s
  await expect(cursor).toHaveAttribute('max', '52');
 });
 
-test('a suggestion that matches a saved interval is left out, and dismissing the open one closes the editor', async ({page}) => {
+test('a saved range is omitted from suggestions and the remaining suggestion can be dismissed', async ({page}) => {
  await install(page, 'athlete');
  const metric = {average: null, recorded_seconds: 0};
  await page.route('http://localhost:8000/api/activities/50/recorded-intervals/', route => json(route, 200, [{
@@ -852,14 +862,9 @@ test('a suggestion that matches a saved interval is left out, and dismissing the
  await page.getByText('Suggested intervals (1)', {exact: true}).click();
  await expect(page.getByText('260 W average', {exact: false})).toHaveCount(0);
  const recovery = page.getByRole('listitem').filter({hasText: '110 W average'});
- await recovery.getByRole('button', {name: 'Review interval'}).click();
- const editor = page.getByRole('form', {name: 'Add recorded interval'});
- await expect(editor.getByLabel('Interval name')).toHaveValue('Recovery');
- await expect(editor.getByLabel('Interval start')).toHaveValue('0:45');
- await expect(editor.getByLabel('Interval end')).toHaveValue('1:15');
+ await expect(recovery).toContainText('30 s · 110 W average');
  await recovery.getByRole('button', {name: 'Dismiss', exact: true}).click();
- await expect(editor).toHaveCount(0);
- await expect(page.getByText('No suggestions to review. Suggestions need sustained changes in measured power.')).toBeVisible();
+ await expect(page.getByText('No interval suggestions. Suggestions need sustained changes in measured power.')).toBeVisible();
 });
 
 test('a coach sees the race pacing review and not suggested intervals @smoke', async ({page}) => {
@@ -889,7 +894,7 @@ test('a coach sees the race pacing review and not suggested intervals @smoke', a
  await expect(cursor).toHaveAttribute('max', '52');
 });
 
-test('a failed suggestion save keeps the suggestion and the editor', async ({page}) => {
+test('a failed direct save leaves the suggestion available to retry', async ({page}) => {
  await install(page, 'athlete');
  await page.route('http://localhost:8000/api/activities/50/recorded-intervals/', async route => {
   if (route.request().method() === 'GET') return json(route, 200, []);
@@ -901,16 +906,14 @@ test('a failed suggestion save keeps the suggestion and the editor', async ({pag
  await page.goto(baseURL + '/activities/50');
  const intervals = page.getByRole('region', {name: 'Recorded intervals'});
  await intervals.getByText('Suggested intervals (1)', {exact: true}).click();
- await intervals.getByRole('button', {name: 'Review interval'}).click();
- const editor = page.getByRole('form', {name: 'Add recorded interval'});
- await editor.getByRole('button', {name: 'Save interval'}).click();
+ await intervals.getByRole('button', {name: 'Save interval'}).click();
  await expect(intervals.getByRole('alert')).toHaveText('That interval could not be saved.');
- await expect(editor).toBeVisible();
+ await expect(intervals.getByRole('button', {name: 'Save interval'})).toBeEnabled();
  await expect(intervals.getByText('Suggested intervals (1)', {exact: true})).toBeVisible();
  await expect(page.getByText('Interval saved.')).toHaveCount(0);
 });
 
-test('loading a FIT file drops a suggestion opened on the previous recording', async ({page}) => {
+test('loading a FIT file replaces suggestions from the previous recording', async ({page}) => {
  await install(page, 'athlete');
  let saves = 0;
  await page.route('http://localhost:8000/api/activities/50/recorded-intervals/', async route => {
@@ -927,16 +930,15 @@ test('loading a FIT file drops a suggestion opened on the previous recording', a
  await page.goto(baseURL + '/activities/50');
  const intervals = page.getByRole('region', {name: 'Recorded intervals'});
  await intervals.getByText('Suggested intervals (1)', {exact: true}).click();
- await intervals.getByRole('button', {name: 'Review interval'}).click();
- await expect(page.getByRole('form', {name: 'Add recorded interval'})).toBeVisible();
+ await expect(intervals.getByRole('button', {name: 'Save interval'})).toBeVisible();
  const timeline = page.getByRole('region', {name: 'Ride timeline'});
  await timeline.locator('summary').filter({hasText: 'Load route and timeline from a FIT file'}).click();
  await page.getByLabel('Original FIT recording').setInputFiles({
   name: 'race.fit', mimeType: 'application/octet-stream', buffer: Buffer.from('mocked FIT recording'),
  });
  await page.getByRole('button', {name: 'Load FIT timeline'}).click();
- await expect(page.getByRole('form', {name: 'Add recorded interval'})).toHaveCount(0);
- await expect(intervals.getByText('No suggestions to review. Suggestions need sustained changes in measured power.')).toBeVisible();
+ await expect(intervals.getByRole('button', {name: 'Save interval'})).toHaveCount(0);
+ await expect(intervals.getByText('No interval suggestions. Suggestions need sustained changes in measured power.')).toBeVisible();
  expect(saves).toBe(0);
 });
 
@@ -960,8 +962,7 @@ test('a suggestion from the saved FIT recording can be saved without uploading t
  await page.goto(baseURL + '/activities/50');
  await expect(page.getByText('Your saved FIT file (ride.fit)', {exact: true})).toBeVisible();
  await page.getByText('Suggested intervals (1)', {exact: true}).click();
- await page.getByRole('button', {name: 'Review interval'}).click();
  await page.getByRole('button', {name: 'Save interval'}).click();
  await expect(page.getByRole('heading', {name: 'Work', exact: true})).toBeVisible();
- await expect(page.getByText('No suggestions to review.', {exact: false})).toBeVisible();
+ await expect(page.getByText('No interval suggestions.', {exact: false})).toBeVisible();
 });
