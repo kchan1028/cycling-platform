@@ -55,7 +55,7 @@ def local_day(dt):
 
 
 def activities_for(athlete, since, until):
-    rows = athlete.activities.filter(started_at__date__gte=since, started_at__date__lt=until)
+    rows = athlete.activities.filter(started_at__date__gte=since, started_at__date__lt=until, duplicate_of__isnull=True)
     return [ActivityRecord(
         id=a.id, strava_id=a.strava_id, name=a.name, sport_type=a.sport_type or 'Ride',
         started_at=timezone.localtime(a.started_at) if timezone.is_aware(a.started_at) else a.started_at,
@@ -531,7 +531,7 @@ def match_completed(week):
     Athlete.objects.select_for_update().get(pk=week.athlete_id)
     activities = list(Activity.objects.filter(
         athlete_id=week.athlete_id, started_at__date__gte=start, started_at__date__lt=end,
-        workout_match_manual=False,
+        workout_match_manual=False, duplicate_of__isnull=True,   # a confirmed duplicate keeps its match but isn't matched anew
     ))
     linked = set(Workout.objects.filter(completed_activity__in=activities).values_list('completed_activity_id', flat=True))
     for workout in week.sessions.filter(completed_activity__isnull=True).exclude(workout_type='Rest').order_by('scheduled_date', 'id'):

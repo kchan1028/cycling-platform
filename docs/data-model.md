@@ -73,3 +73,14 @@ Only a session-authenticated rider with a birth year that establishes they are a
 ## Date-specific availability
 
 `training_athlete.plan_preferences` keeps the rider's date exceptions under `date_exceptions`. No migration is needed. Each entry has an `id` (12 hex characters), ISO `start` and `end` dates (one exception covers at most 120 days), `hours` (null for no riding, or 0.5 to 12 for the most the rider has each day), and a `note` of up to 120 characters. A rider keeps at most 50, and one that ended more than 90 days ago is dropped when the list is next saved. Only the rider adds or removes them. Their active coach can read them. Week generation, session swaps and make-up suggestions use them ahead of the standing weekday settings. Each generated week stores only the dates and hours it was planned around in `analysis.availability` (no ids or notes), so a later change can be flagged, and stores its preferences without the list. A removed exception's note is therefore not kept anywhere. The account export includes them with the athlete row, and deleting the athlete deletes them.
+
+## Duplicate ride records
+
+Migration `0067_activity_duplicates` adds two fields to `training_activity`:
+
+- `duplicate_of` is a nullable link to another activity of the same athlete. Set when the rider confirms this record is the same ride as that one, which then represents it.
+- `distinct_from` is a symmetric many-to-many link between activities the rider marked as different rides.
+
+Existing rides start with neither.
+
+A record with `duplicate_of` set keeps all its data, including its workout match, notes, feedback and saved intervals. The activity list, training load, totals, best efforts, coaching state and new workout matching leave it out, so the ride counts once. Opening it by id still works. Clearing the field undoes the decision. Deleting the kept record clears the field too (`SET_NULL`), so the remaining record counts again. Confirming a record whose own duplicates point to it moves them to the newly kept record. Only the rider decides, and only between their own overlapping records of the same sport. Both fields are removed with the activities when the athlete is deleted.

@@ -101,7 +101,7 @@ def _power_values(efforts, legacy):
 def _peak_fitness(athlete, today, now):
     """The highest fitness (42-day training load) the rider has reached, by the same daily
     model as Today's fitness number."""
-    rows = athlete.activities.filter(started_at__lte=now).values_list('started_at', 'training_load')
+    rows = athlete.activities.filter(started_at__lte=now, duplicate_of__isnull=True).values_list('started_at', 'training_load')
     daily = defaultdict(float)
     for started, load in unique_activity_loads(rows.iterator()):
         daily[started.date()] += load or 0.0

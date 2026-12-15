@@ -54,7 +54,7 @@ def weekly_intensity(athlete, today, zone, weeks=WEEKS):
 
     zones = zones_for(athlete)
     rides = athlete.activities.filter(
-        sport_type__in=set(RIDE_SPORTS) | {'EBikeRide'},
+        sport_type__in=set(RIDE_SPORTS) | {'EBikeRide'}, duplicate_of__isnull=True,
         started_at__gte=datetime.combine(first, time.min, zone), started_at__lt=datetime.combine(end, time.min, zone))
     for ride in rides:
         record = _record(ride, zone)

@@ -26,7 +26,7 @@ def compute_pmc_for_athlete(athlete, end_date=None, also_on=()):
     if end_date is None:
         end_date = timezone.now().date()
 
-    rows = athlete.activities.values_list('started_at', 'training_load')
+    rows = athlete.activities.filter(duplicate_of__isnull=True).values_list('started_at', 'training_load')   # a confirmed duplicate counts once
     loads = unique_activity_loads(rows.iterator())
     if not loads:
         return {

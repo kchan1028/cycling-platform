@@ -166,7 +166,7 @@ def _other_rated(athlete, start, end):
     so a rating on an unplanned ride or gym session still reaches the coach."""
     zone = rider_zone(athlete)
     # Linked to any planned session, in this week or another, it shows there instead.
-    rated = athlete.activities.filter(
+    rated = athlete.activities.filter(duplicate_of__isnull=True).filter(
         started_at__gte=datetime.combine(start, time.min, zone), started_at__lt=datetime.combine(end + timedelta(days=1), time.min, zone),
         planned_workouts__isnull=True,
     ).filter(Q(rpe__isnull=False) | ~Q(rider_comment='')).order_by('started_at', 'id')
@@ -553,7 +553,7 @@ def coached_athlete_rides(request, athlete_id):
     coach, athlete, error = _coach_and_athlete(request, athlete_id)
     if error:
         return error
-    rides = athlete.activities.filter(sport_type__in=RIDE_SPORTS).order_by('-started_at', '-id').prefetch_related('feedback__coach')[:RECENT_RIDES]
+    rides = athlete.activities.filter(sport_type__in=RIDE_SPORTS, duplicate_of__isnull=True).order_by('-started_at', '-id').prefetch_related('feedback__coach')[:RECENT_RIDES]
     return Response([{'id': ride.id, 'name': ride.name, 'sport_type': ride.sport_type,
                       'started_at': ride.started_at.isoformat(), 'duration_seconds': ride.duration_seconds,
                       'distance_km': ride.distance_km, 'avg_power': ride.avg_power,
