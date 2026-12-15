@@ -365,7 +365,7 @@ export default function WeeklyPlan() {
     </>
    )}
    {/* A change reloads the week, so its days, flags and the rebuild reminder follow. */}
-   <DateAvailability onChanged={() => setRequest(r => ({start: data.week_start, n: r.n + 1}))}/>
+   <DateAvailability refresh={data} onChanged={() => setRequest(r => ({start: data.week_start, n: r.n + 1}))}/>
    <SeasonPlan/>
    <TrainingBlockReview/>
   </section>

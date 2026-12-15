@@ -39,8 +39,9 @@ export function AvailabilityList({availability, onRemove, busy}: {availability: 
 const EMPTY = {start: '', end: '', limited: false, hours: '1', note: ''};
 
 // Dates the rider can't ride or has less time on. They win over the weekday settings when a week is
-// generated and in swaps; onChanged lets the page reload what they affect.
-export default function DateAvailability({onChanged}: {onChanged?: () => void}) {
+// generated and in swaps; onChanged lets the page reload what they affect. `refresh` changes whenever the
+// week does (a swap, a move, a rebuild), so the workouts that need review are worked out again.
+export default function DateAvailability({onChanged, refresh}: {onChanged?: () => void; refresh?: unknown}) {
  const [data, setData] = useState<Availability | null>(null);
  const [form, setForm] = useState(EMPTY);
  const [error, setError] = useState('');
@@ -50,7 +51,7 @@ export default function DateAvailability({onChanged}: {onChanged?: () => void}) 
   let current = true;
   getAvailability().then(r => { if (current) setData(r); }).catch(err => { if (current) setError(err.message); });
   return () => { current = false; };
- }, []);
+ }, [refresh]);
 
  const save = async (action: () => Promise<Availability>, after?: () => void) => {
   setBusy(true); setError('');
@@ -75,7 +76,9 @@ export default function DateAvailability({onChanged}: {onChanged?: () => void}) 
    <p className="wk-hint">Travel, work or time off. These dates come before your usual days when a week is generated or a session is swapped.</p>
    {data ? <AvailabilityList availability={data} busy={busy} onRemove={id => save(() => removeDateException(id))}/>
     : !error && <p className="wk-hint">Loading…</p>}
+   {/* Locked while saving, so a reply can't wipe edits made after the form was sent. */}
    <form className="wk-availability-form" onSubmit={add}>
+    <fieldset className="wk-availability-fields" disabled={busy}>
     <label className="wk-field">From
      <input type="date" required value={form.start} onChange={e => setForm(f => ({...f, start: e.target.value}))}/>
     </label>
@@ -95,6 +98,7 @@ export default function DateAvailability({onChanged}: {onChanged?: () => void}) 
      <input type="text" maxLength={120} value={form.note} placeholder="Work trip" onChange={e => setForm(f => ({...f, note: e.target.value}))}/>
     </label>
     <button type="submit" disabled={busy || !form.start}>{busy ? 'Saving…' : 'Add dates'}</button>
+    </fieldset>
    </form>
    {error && <p role="alert" className="wk-warn">{error}</p>}
   </section>
