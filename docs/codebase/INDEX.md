@@ -1,0 +1,108 @@
+# Codebase map
+
+<!-- codebase-map: commit=60f83886ee58 date=2026-12-15 -->
+
+<!-- codebase-map: commit=pending date=2026-12-15 -->
+
+Where to start reading for a change, which tests cover each area, and what is
+easy to miss. Navigation only: open the files it names and check the current
+code before changing anything. If this map and the code disagree, the code wins;
+fix the map in the same change.
+
+## What this is
+
+SurgeIQ Lab: a cycling training platform. Riders import rides (Strava, FIT
+upload), get a generated weekly plan and ride analysis, and send structured
+workouts to Garmin or Wahoo; coaches manage a roster, assign plans as drafts and
+comment on rides. A public, pre-rendered content site (guides and calculators)
+ships from the same frontend. Stack: Django + DRF (`backend/`), Postgres
+(Supabase in production, SQLite in CI), React 18 + TypeScript + Vite
+(`frontend/`), Playwright end-to-end tests (`tests/`).
+
+## Commands
+
+| Task | Command |
+|---|---|
+| Local stack (Postgres + backend) | `docker compose up --build` |
+| Backend deps | `cd backend && pip install -r requirements.txt` |
+| Backend dev server | `cd backend && python manage.py runserver` (needs `DATABASE_URL`, `DJANGO_DEBUG=true`) |
+| One backend test module | `cd backend && DATABASE_URL=sqlite:///ci.sqlite3 DJANGO_DEBUG=true python manage.py test training.tests.test_bikes` |
+| All backend tests | `cd backend && python manage.py test training` |
+| Frontend deps / dev | `cd frontend && npm ci` / `npm run dev` (port 5173) |
+| Frontend typecheck | `cd frontend && npm run typecheck` |
+| Frontend unit tests (all / one) | `cd frontend && npm test` / `npx tsx --test src/tests/pages/rideFueling.test.ts` |
+| Frontend build (+ SSR prerender) | `cd frontend && npm run build` |
+| E2E (all / one spec) | repo root: `npm ci && npx playwright test` / `npx playwright test tests/week-budget.spec.ts` |
+
+## How the pieces fit
+
+- **Entry points.** `backend/core/urls.py` mounts everything under `/api/` via
+  `backend/training/urls.py`. `frontend/src/main.tsx` mounts `BrowserRouter` →
+  `frontend/src/routes/RootRoutes.tsx`, which serves public pages and, behind
+  `AuthGate`, the signed-in app (`frontend/src/App.tsx` →
+  `frontend/src/routes/AppRoutes.tsx`).
+- **Layers.** One Django app, `training`: `views/` (HTTP, auth, ownership
+  checks) → `services/` (domain logic, no request objects) → `models/`.
+  The backend is authoritative for every calculation the app shows.
+- **Data.** Models in `backend/training/models/__init__.py` (plus
+  `equipment.py`, `messaging.py`); migrations in
+  `backend/training/migrations/`; column-level notes in `docs/data-model.md`.
+
+## Main flows
+
+1. **Ride import (Strava):** `frontend/src/hooks/useStrava.ts` → `frontend/src/api/strava.ts` →
+   `backend/training/views/__init__.py:strava_sync` / `strava_webhook` → `backend/training/services/strava.py` → `Activity`.
+2. **FIT upload:** `frontend/src/pages/Activities.tsx` → `backend/training/views/__init__.py:upload_fit` →
+   `backend/training/services/fit_import.py` → `Activity` (+ `SavedRecording` if the rider keeps the file).
+3. **Weekly plan:** `frontend/src/pages/WeeklyPlan.tsx` → `frontend/src/api/trainingWeek.ts` →
+   `backend/training/views/training_week.py:generate_training_week` → `backend/training/services/coaching/planner.py` →
+   `backend/training/services/coaching/persist.py` → `TrainingWeek` + `Workout`.
+4. **Ride analysis page:** `frontend/src/pages/RideAnalysis.tsx` → `frontend/src/api/rideAnalysis.ts` →
+   `backend/training/views/__init__.py:ActivityViewSet` → `services/ride_timeline.py`, `best_efforts.py`, `ride_zones.py`, `interval_analysis.py`.
+5. **Send to device:** `frontend/src/components/BikeComputerPanel.tsx` → `backend/training/views/garmin.py` / `wahoo.py` / `device_export.py` →
+   `services/workout_structure.py` (canonical workout) → `services/garmin.py`, `services/wahoo.py`, `services/exporters/`.
+6. **Coach assigns a plan:** `frontend/src/pages/Coaching.tsx` → `frontend/src/api/coach.ts` →
+   `backend/training/views/coach.py:assign_training_plan` (drafts) → `publish_draft_workouts`.
+
+## By task area
+
+Backend tests are in `backend/training/tests/`; e2e specs in `tests/`.
+
+| Area | Start here | Shared rules | Tests |
+|---|---|---|---|
+| Auth, account, privacy | `backend/training/auth.py`, `backend/training/views/account.py` | `auth.py:current_athlete`, `privacy_status` | `test_email_login.py`, `test_privacy.py` |
+| Rides and analysis | `backend/training/views/__init__.py:ActivityViewSet` | `services/best_efforts.py`, `services/ride_timeline.py` | `test_ride_timeline.py`, `test_best_efforts.py` |
+| Weekly planner | `backend/training/services/coaching/planner.py` | `services/coaching/types.py`, `budget.py` | `test_weekly_plan.py`, `test_week_load.py`, `tests/week-budget.spec.ts` |
+| Workouts and devices | `backend/training/services/workout_structure.py` | `services/device_capabilities.py` | `test_workout_export.py`, `test_garmin.py`, `test_wahoo.py` |
+| Coaching | `backend/training/views/coach.py`, `coach_plans.py`, `coach_rides.py` | `views/coach.py:visible_to` | `test_coach_*.py`, `tests/coach-*.spec.ts` |
+| Performance and trends | `backend/training/views/trends.py`, `season_analysis.py` | `services/performance.py`, `services/trends.py` | `test_season_analysis.py`, `test_cycling_comparison.py` |
+| Bikes and part wear | `backend/training/views/equipment.py` | `services/equipment.py` | `test_bikes.py` |
+| Messaging | `backend/training/views/messaging.py` | `services/messaging.py` | `test_messaging.py` |
+| Public site | `frontend/src/public/site.ts`, `frontend/src/public/routes.tsx` | `frontend/src/public/seo.ts` | `frontend/src/tests/public/` |
+| Frontend app screens | `frontend/src/routes/AppRoutes.tsx` | `frontend/src/api/index.ts:apiFetch` | `frontend/src/tests/pages/`, `tests/*.spec.ts` |
+
+## Constraints that are easy to miss
+
+- **Coach drafts are invisible to the athlete.** Every athlete-facing workout
+  query filters `is_draft=False` (`views/__init__.py:WorkoutViewSet`,
+  `views/device_export.py`). A new workout query must do the same.
+- **Health-data consent gates ride analytics.** `Athlete.has_health_consent`;
+  coaches see GPS routes only if the athlete opted in (`coach_route_sharing_at`,
+  checked in `views/coach_rides.py`).
+- **Accounts only on localhost.** `frontend/src/features.ts:accountsEnabled`
+  hides sign-in on every deployed host; events, challenges and the AI coach are
+  switched off by flags in the same file.
+- More in [Concerns](CONCERNS.md).
+
+## Open questions
+
+- [ASK USER] Where the backend is hosted in production and how scheduled
+  commands (`send_coach_email`, `send_message_push`, `purge_inactive_accounts`)
+  are run; nothing in the repo schedules them.
+
+## More
+
+- [Architecture](ARCHITECTURE.md), [Backend modules](BACKEND.md), [Frontend](FRONTEND.md),
+  [Integrations](INTEGRATIONS.md), [Testing](TESTING.md), [Concerns](CONCERNS.md)
+- Requirements: `PRODUCT.md`; roadmap: `ROADMAP.md`; feature inventory: `FEATURE.md`.
+  Working rules: `AGENTS.md`. Setup detail: `README.md`.
