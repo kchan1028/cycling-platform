@@ -1,5 +1,6 @@
 import {useEffect, useState} from 'react';
 import {Link, useParams} from 'react-router-dom';
+import CriticalPowerTest from '../components/CriticalPowerTest';
 import {API_BASE, apiFetch} from '../api';
 import RideTypeSelect from '../components/RideTypeSelect';
 import type {CyclingRideType} from '../api/trends';
@@ -191,6 +192,7 @@ function TrainingAnalysisPage({athleteId}: {athleteId?: string}) {
   {analysis && <>
    <LoadChart load={analysis.load} today={analysis.today}/>
    <PowerModel model={analysis.power_model} history={analysis.power_history} isCoach={Boolean(athleteId)}/>
+   <CriticalPowerTest athleteId={athleteId}/>
   </>}
  </div>;
 }

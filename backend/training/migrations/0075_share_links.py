@@ -7,7 +7,7 @@ from django.db import migrations, models
 class Migration(migrations.Migration):
 
     dependencies = [
-        ('training', '0073_calendar_feed'),
+        ('training', '0074_power_model_test'),
     ]
 
     operations = [

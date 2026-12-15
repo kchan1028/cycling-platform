@@ -79,6 +79,11 @@ class Athlete(models.Model):
     # 'link_ids'}, plus 'twenty_minute', 'date' and 'ride' from a ridden test, or 'efforts' (the best
     # efforts and rides behind it) from a suggestion. Approving sets plan_ftp.
     ftp_proposal=models.JSONField(null=True,blank=True)
+    # Critical power and W′ from the rider's latest accepted critical power test: {cp_watts, w_prime_joules,
+    # ride_id, workout_id, tested_on}. While recent it's used instead of the fit from the last 90 days' efforts.
+    tested_power_model=models.JSONField(null=True,blank=True)
+    # A test result waiting for the coach's approval: the same fields plus {id, sent_at, link_ids}.
+    power_model_proposal=models.JSONField(null=True,blank=True)
     # Set when the inactive-account deletion warning is emailed; see purge_inactive_accounts.
     retention_notice_sent_at=models.DateTimeField(null=True,blank=True)
     # A coach's daily email about athletes who need attention (services/coach_email.py):

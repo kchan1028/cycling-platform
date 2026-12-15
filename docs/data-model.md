@@ -155,9 +155,18 @@ The token is shown once, when the link is made or replaced. Replacing or turning
 
 The public feed (`/api/calendar/<token>.ics`) needs no sign-in. It covers 30 days back to 120 days ahead and lists each workout that isn't a draft, with its name, date, duration, type, targets in words, carbohydrate target and a link to Calendar. It includes no ride, health or note data. Rows are deleted with either athlete.
 
+## Critical power tests
+
+Migration `0074_power_model_test` adds two nullable JSON fields to `training_athlete`:
+
+- `tested_power_model` holds the accepted test's `cp_watts`, `w_prime_joules`, `ride_id`, `workout_id` and `tested_on`;
+- `power_model_proposal` holds a test result waiting for the coach: the same fields, plus `id`, `sent_at` and the coaching `link_ids` it was sent through.
+
+A scheduled test is an ordinary calendar workout marked `plan = {"cp_test": 1}`. Its result is fitted again on each request from the matched ride's best 3-minute and 12-minute power, and never stored. The accepted test is used for W′ balance and race pacing when it was taken within the 90 days before the date in question. Otherwise the fit from that window's efforts is used. The fields go with the athlete. The profile API neither shows nor writes them.
+
 ## Shared links
 
-The share-links migration adds `training_sharelink`, a public link to one ride or one monthly recap. Each row has:
+Migration `0075_share_links` adds `training_sharelink`, a public link to one ride or one monthly recap. Each row has:
 
 - the athlete;
 - a unique random `slug` (16 bytes, URL-safe);
