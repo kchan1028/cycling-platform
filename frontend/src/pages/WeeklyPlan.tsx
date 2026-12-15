@@ -365,7 +365,8 @@ export default function WeeklyPlan() {
     </>
    )}
    {/* A change reloads the week, so its days, flags and the rebuild reminder follow. */}
-   <DateAvailability refresh={data} onChanged={() => setRequest(r => ({start: data.week_start, n: r.n + 1}))}/>
+   {/* Reloads whichever week is asked for now, so a save that ends after the rider moved on doesn't go back. */}
+   <DateAvailability refresh={data} onChanged={() => setRequest(r => ({...r, n: r.n + 1}))}/>
    <SeasonPlan/>
    <TrainingBlockReview/>
   </section>

@@ -1,4 +1,4 @@
-import React, {useEffect, useState} from 'react';
+import React, {useEffect, useRef, useState} from 'react';
 import {addDateException, getAvailability, removeDateException, type Availability, type NewDateException} from '../../api/availability';
 import {availabilityLabel, conflictText} from '../../utils/dateAvailability';
 import {formatMinutes, shortDate} from './weekFormat';
@@ -46,17 +46,23 @@ export default function DateAvailability({onChanged, refresh}: {onChanged?: () =
  const [form, setForm] = useState(EMPTY);
  const [error, setError] = useState('');
  const [busy, setBusy] = useState(false);
+ // Every load and save takes the next number; only the latest one's reply is shown, so an older read
+ // finishing late can't replace what a save returned.
+ const latest = useRef(0);
 
  useEffect(() => {
-  let current = true;
-  getAvailability().then(r => { if (current) setData(r); }).catch(err => { if (current) setError(err.message); });
-  return () => { current = false; };
+  const mine = ++latest.current;
+  getAvailability().then(r => { if (latest.current === mine) setData(r); })
+   .catch(err => { if (latest.current === mine) setError(err.message); });
+  return () => { if (latest.current === mine) latest.current++; };
  }, [refresh]);
 
  const save = async (action: () => Promise<Availability>, after?: () => void) => {
+  const mine = ++latest.current;
   setBusy(true); setError('');
   try {
-   setData(await action());
+   const result = await action();
+   if (latest.current === mine) setData(result);
    after?.();
    onChanged?.();
   } catch (err) { setError(err.message); }
