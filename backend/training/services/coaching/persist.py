@@ -7,6 +7,7 @@ from datetime import date, datetime, timedelta
 from types import SimpleNamespace
 
 from django.db import transaction
+from django.db.models import Q
 from django.utils import timezone
 
 from training.models import Activity, Athlete, TrainingWeek, Workout
@@ -533,7 +534,14 @@ def match_completed(week):
         athlete_id=week.athlete_id, started_at__date__gte=start, started_at__date__lt=end,
         workout_match_manual=False, duplicate_of__isnull=True,   # a confirmed duplicate keeps its match but isn't matched anew
     ))
-    linked = set(Workout.objects.filter(completed_activity__in=activities).values_list('completed_activity_id', flat=True))
+    # Rides already matched, and the record a matched duplicate counts as (whatever day that duplicate
+    # started on): one ride completes one workout.
+    ids = [a.id for a in activities]
+    linked = set()
+    for ride_id, kept_id in Workout.objects.filter(
+            Q(completed_activity_id__in=ids) | Q(completed_activity__duplicate_of_id__in=ids)
+    ).values_list('completed_activity_id', 'completed_activity__duplicate_of_id'):
+        linked |= {ride_id, kept_id} - {None}
     for workout in week.sessions.filter(completed_activity__isnull=True).exclude(workout_type='Rest').order_by('scheduled_date', 'id'):
         sports = STRENGTH_SPORTS if workout.workout_type == 'Strength' else RIDE_SPORTS
         candidates = [a for a in activities if a.id not in linked and a.sport_type in sports

@@ -4,8 +4,10 @@ from datetime import date, datetime, timedelta, timezone as dt_timezone
 
 from django.contrib.auth import get_user_model
 from django.test import TestCase
+from django.utils import timezone
 
-from training.models import Activity, Athlete, Workout
+from training.models import Activity, Athlete, TrainingWeek, Workout
+from training.services.coaching.persist import match_completed
 from training.services.training import compute_pmc_for_athlete
 from training.services.trends import cycling_rides
 
@@ -117,14 +119,77 @@ class DuplicateRideTests(TestCase):
         self.client.force_login(other_user)
         self.assertEqual(self.client.get(f'{URL}duplicates/').json()['probable'], [])
 
-    def test_keeping_a_record_brings_its_duplicates_along_and_deleting_it_counts_them_again(self):
+    def test_a_record_others_count_as_cant_be_set_aside_and_deleting_it_counts_them_again(self):
         third = self.ride(0, source='wahoo')
         self.confirm(third, self.strava)
-        self.confirm(self.strava, self.fit)   # the record kept for `third` is now set aside too
+        # Setting strava aside would have to move third's link too, which an undo couldn't put back.
+        self.assertEqual(self.confirm(self.strava, self.fit).status_code, 400)
+        self.assertEqual(self.confirm(self.fit, self.strava).status_code, 200)   # keeping it instead is fine
+        self.strava.delete()
         third.refresh_from_db()
-        self.assertEqual(third.duplicate_of_id, self.fit.id)
-        self.fit.delete()
-        third.refresh_from_db()
-        self.strava.refresh_from_db()
+        self.fit.refresh_from_db()
         self.assertIsNone(third.duplicate_of_id)
-        self.assertIsNone(self.strava.duplicate_of_id)
+        self.assertIsNone(self.fit.duplicate_of_id)
+
+    def test_a_separation_holds_across_merged_groups(self):
+        third = self.ride(0, source='wahoo')
+        self.client.put(f'{URL}{self.fit.id}/separate-from/', {'other': third.id}, content_type='application/json')
+        self.assertEqual(self.confirm(self.fit, self.strava).status_code, 200)
+        # Folding third's group into fit's would make two records the rider called different rides one ride.
+        self.assertEqual(self.confirm(self.strava, third).status_code, 400)
+        self.assertEqual(self.confirm(third, self.strava).status_code, 400)
+
+    def test_two_duplicates_of_one_ride_cant_be_marked_separate(self):
+        third = self.ride(0, source='wahoo')
+        self.confirm(self.fit, self.strava)
+        self.confirm(third, self.strava)
+        self.assertEqual(self.client.put(f'{URL}{self.fit.id}/separate-from/', {'other': third.id},
+                                         content_type='application/json').status_code, 400)
+
+    def test_one_ride_completes_one_workout_even_through_its_duplicate(self):
+        week = TrainingWeek.objects.create(athlete=self.athlete, week_start=date(2026, 11, 30), objective='maintain', analysis={}, generator_version='test')
+        matched = Workout.objects.create(athlete=self.athlete, training_week=week, name='Endurance', workout_type='Endurance',
+                                         scheduled_date=date(2026, 12, 1), duration_minutes=60,
+                                         completed_activity=self.strava, status='completed')
+        self.confirm(self.strava, self.fit)
+        second = Workout.objects.create(athlete=self.athlete, training_week=week, name='Second ride', workout_type='Endurance',
+                                        scheduled_date=date(2026, 12, 1), duration_minutes=60)
+        match_completed(week)
+        second.refresh_from_db()
+        matched.refresh_from_db()
+        self.assertIsNone(second.completed_activity_id)       # the kept record is that same ride
+        self.assertEqual(matched.completed_activity_id, self.strava.id)
+
+    def test_a_separation_follows_a_record_into_its_group_in_the_review(self):
+        third = self.ride(0, source='wahoo')
+        self.client.put(f'{URL}{self.fit.id}/separate-from/', {'other': third.id}, content_type='application/json')
+        self.confirm(self.fit, self.strava)   # fit now counts as strava, which third is a different ride from
+        self.assertNotIn(sorted([self.strava.id, third.id]), self.pair_ids(self.review()))
+
+    def test_a_stale_confirm_cant_move_a_record_out_of_its_group(self):
+        third = self.ride(0, source='wahoo')
+        self.assertEqual(self.confirm(self.fit, self.strava).status_code, 200)
+        self.assertEqual(self.confirm(self.fit, self.strava).status_code, 200)   # the same again is fine
+        self.assertEqual(self.confirm(self.fit, third).status_code, 400)
+        self.fit.refresh_from_db()
+        self.assertEqual(self.fit.duplicate_of_id, self.strava.id)
+
+    def test_a_matched_duplicate_from_the_day_before_still_counts_for_its_kept_ride(self):
+        Activity.objects.filter(pk__in=[self.fit.pk, self.strava.pk]).delete()   # no other ride that day to match
+        # Local times, as matching goes by the rider's day: one minute before and after midnight.
+        sunday = self.ride(0, source='fit')
+        monday = self.ride(0, source='strava', strava_id=21)
+        Activity.objects.filter(pk=sunday.pk).update(started_at=timezone.make_aware(datetime(2026, 11, 30, 23, 59)))
+        Activity.objects.filter(pk=monday.pk).update(started_at=timezone.make_aware(datetime(2026, 12, 1, 0, 1)))
+        sunday.refresh_from_db()
+        monday.refresh_from_db()
+        week = TrainingWeek.objects.create(athlete=self.athlete, week_start=date(2026, 11, 30), objective='maintain',
+                                           analysis={}, generator_version='test')
+        Workout.objects.create(athlete=self.athlete, name='Late ride', workout_type='Endurance',
+                               scheduled_date=date(2026, 11, 30), duration_minutes=60, completed_activity=sunday, status='completed')
+        self.assertEqual(self.confirm(sunday, monday).status_code, 200)
+        other = Workout.objects.create(athlete=self.athlete, training_week=week, name='Endurance', workout_type='Endurance',
+                                       scheduled_date=date(2026, 12, 1), duration_minutes=60)
+        match_completed(week)
+        other.refresh_from_db()
+        self.assertIsNone(other.completed_activity_id)

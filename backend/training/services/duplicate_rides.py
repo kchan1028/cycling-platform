@@ -54,6 +54,10 @@ def review(athlete):
     rides = list(athlete.activities.only(*FIELDS).order_by('started_at', 'id'))
     by_id = {ride.id: ride for ride in rides}
     separate = _separate_pairs(athlete)
+    # A separation holds for the rides the records now count as: the records that represent them.
+    representative = {ride.id: ride.duplicate_of_id or ride.id for ride in rides}
+    separate_rides = {tuple(sorted((representative[a], representative[b])))
+                      for a, b in separate if a in representative and b in representative}
     counted = [ride for ride in rides if ride.duplicate_of_id is None]
     pairs = []
     # Sorted by start, so once a later record starts after this one ends (and past the start window),
@@ -63,7 +67,7 @@ def review(athlete):
         for b in counted[i + 1:]:
             if b.started_at > horizon:
                 break
-            if tuple(sorted((a.id, b.id))) not in separate and probable(a, b):
+            if tuple(sorted((a.id, b.id))) not in separate_rides and probable(a, b):
                 pairs.append((a, b))
     pairs.sort(key=lambda pair: (pair[1].started_at, pair[1].id), reverse=True)
     confirmed = sorted((ride for ride in rides if ride.duplicate_of_id in by_id), key=lambda r: r.started_at, reverse=True)
@@ -73,6 +77,12 @@ def review(athlete):
         'separate': [{'rides': [summary(by_id[a]), summary(by_id[b])]}
                      for a, b in sorted(separate, reverse=True) if a in by_id and b in by_id],
     }
+
+
+def _group(ride):
+    """The ids counted as one ride with this record: the record that represents it and its duplicates."""
+    representative = ride.duplicate_of_id or ride.id
+    return {representative, *Activity.objects.filter(duplicate_of_id=representative).values_list('id', flat=True)}
 
 
 def _rides(athlete, *ids):
@@ -85,17 +95,29 @@ def _rides(athlete, *ids):
 
 @transaction.atomic
 def confirm(athlete, duplicate_id, kept_id):
-    """Counts `duplicate_id` once, through `kept_id`, the record the rider chose to represent the ride. Records
-    that were duplicates of the one now set aside follow it to the kept record."""
+    """Counts `duplicate_id` once, through `kept_id`, the record the rider chose to represent the ride. A record
+    that already represents others can't be set aside (keep it instead, or undo those first), so every link
+    is the rider's own decision and undoing one restores exactly what was there before."""
     Athlete.objects.select_for_update().get(pk=athlete.pk)   # one decision at a time for this rider
     if duplicate_id == kept_id:
         raise DuplicateError('Choose two different rides.')
     duplicate, kept = _rides(athlete, duplicate_id, kept_id)
+    if duplicate.duplicate_of_id == kept.id:
+        return   # already so (a repeated request)
+    if duplicate.duplicate_of_id is not None:
+        raise DuplicateError('That ride is already counted as a duplicate of another ride. Undo that first.')
+    if duplicate.duplicates.exists():
+        raise DuplicateError('Other records already count as that ride. Keep it instead, or undo those first.')
     if kept.duplicate_of_id is not None:
         raise DuplicateError('The ride you chose to keep is already counted as a duplicate. Undo that first.')
     if not probable(duplicate, kept):
         raise DuplicateError('These rides don’t overlap, so they can’t be the same ride.')
-    duplicate.duplicates.update(duplicate_of=kept)
+    # The two groups become one ride: refused if the rider said any record in one is a different ride
+    # from any record in the other (the pair being confirmed itself is forgiven, as confirming replaces it).
+    joined, kept_group = _group(duplicate), _group(kept)
+    separate = _separate_pairs(athlete) - {tuple(sorted((duplicate.id, kept.id)))}
+    if any(tuple(sorted((a, b))) in separate for a in joined for b in kept_group if a != b):
+        raise DuplicateError('You marked some of these records as different rides. Undo that first.')
     duplicate.duplicate_of = kept
     duplicate.save(update_fields=['duplicate_of'])
     duplicate.distinct_from.remove(kept)
@@ -120,7 +142,7 @@ def mark_separate(athlete, ride_id, other_id, separate=True):
         raise DuplicateError('Choose two different rides.')
     ride, other = _rides(athlete, ride_id, other_id)
     if separate:
-        if ride.duplicate_of_id == other.id or other.duplicate_of_id == ride.id:
+        if (ride.duplicate_of_id or ride.id) == (other.duplicate_of_id or other.id):
             raise DuplicateError('These rides are counted as one. Undo that first.')
         ride.distinct_from.add(other)
     else:
