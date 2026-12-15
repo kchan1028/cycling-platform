@@ -141,3 +141,16 @@ Migration `0071_workout_interval_result` adds `training_workout.interval_result`
 - `started_at`: when the analysis began; a result never replaces one that began later.
 
 The ride page writes it whenever it builds the timeline from the ride's own recording, meaning its Strava streams or the exact file it was imported from. The write applies only while that ride is still the workout's completed ride. Compliance uses it only while `ride_id` matches the completed ride, so a rematch ignores an old result. The field is read-only through the API. It goes with the workout and is included in the account export with the workout row.
+
+## Calendar feeds
+
+Migration `0073_calendar_feed` adds `training_calendarfeed`. Each row is a private calendar subscription to one athlete's planned workouts, held either by the athlete or by one of their coaches. A viewer has at most one row per athlete. The row stores:
+
+- the viewer and the athlete;
+- for a coach's feed, the coaching relationship (`link`), so ending the coaching deletes the feed;
+- a keyed digest of the link's token, which is unique;
+- when the link was made.
+
+The token is shown once, when the link is made or replaced. Replacing or turning off the link deletes the row, and the old link stops working. A coach's link works only while the coaching relationship is active.
+
+The public feed (`/api/calendar/<token>.ics`) needs no sign-in. It covers 30 days back to 120 days ahead and lists each workout that isn't a draft, with its name, date, duration, type, targets in words, carbohydrate target and a link to Calendar. It includes no ride, health or note data. Rows are deleted with either athlete.

@@ -345,3 +345,11 @@ button:disabled[aria-busy="true"] {opacity: .6; cursor: wait !important}
 .bikes-panel .bike-warnings{color:#ffb84d;margin:8px 0;padding-left:18px}
 .bikes-panel .bike-part-form fieldset,.bikes-panel .bike-add{display:flex;gap:8px;flex-wrap:wrap;align-items:end;border:0;padding:0;margin:8px 0 0}
 .bikes-panel .bike-part-form input[type=number]{width:90px}
+
+.calendar-feed{margin:0 0 16px;border:1px solid #2b3546;border-radius:10px;padding:10px 14px}
+.calendar-feed summary{cursor:pointer;font-weight:600;color:#c7cedb}
+.calendar-feed p{color:#a2adbd;font-size:14px}
+.calendar-feed-link{display:flex;gap:8px;align-items:end;flex-wrap:wrap;margin:8px 0}
+.calendar-feed-link label{display:flex;flex-direction:column;gap:4px;flex:1 1 320px;font-size:13px}
+.calendar-feed-actions{display:flex;gap:8px;flex-wrap:wrap}
+.calendar-feed-error{color:#ff9090}
