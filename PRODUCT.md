@@ -306,6 +306,18 @@ Offer a planned critical power test (for example 3 and 12 minutes all-out with r
 
 Let riders create a public link for one ride summary or a monthly recap. A shared ride shows the name, date, duration, distance, elevation, power and new bests, but no route map or GPS unless the rider includes it. Never show health check-ins, notes, coach messages or other rides. Let the rider see their links and revoke any of them, after which the page is gone. Withdrawing training data consent or deleting the account removes every link.
 
+### Weekly plans adapt to how planned workouts went
+
+Use each completed workout's compliance and time in target when building and adjusting the week. When a key session is missed, or its intervals are held well below target, suggest easing the next session of the same kind and say which ride prompted it. When intervals are held comfortably on target across several sessions, add those rides to the evidence behind an FTP suggestion. Suggestions go through the existing review step, so nothing changes until the rider (or, for a coached athlete, the coach) accepts them, and completed sessions are never changed.
+
+### Coaches see workout quality across the team
+
+Show each athlete's recent workout compliance in the coach's team table and the daily coach email, not only how many sessions were completed: how many workouts were followed closely, partly or not at all over the last week, and which key sessions had intervals held well below target, each linking to the ride. Use the same compliance result as the calendars, and show training numbers only where the athlete has given consent.
+
+### Riders are reminded when a bike part is due for service
+
+When a part passes its service limit in distance or hours, or comes within 10% of it, show a reminder on Today naming the bike and part, with a link to record a replacement in Profile. Riders who have turned on message email or browser alerts can also get the reminder there, once for each limit reached. Recording a replacement or raising the limit clears it.
+
 ## Signed-in riders can learn the app and their own numbers
 
 Guides in the app walk a new rider through six setup steps: import rides, set FTP and weight, read Today, plan your week, send workouts to a bike computer, and read a ride. Each step ticks off from the rider's own account (Strava connected, FTP confirmed, workouts planned, a device connected), or once the guide is opened. The same page shows the rider's power zones and sweet spot in watts from their FTP, picks up to three public guides from their situation (unconfirmed FTP, deep fatigue, a goal race, their main goal), and groups the public guides into reading tracks with a read count. Read marks are kept on the rider's account, so they follow the rider to every device.

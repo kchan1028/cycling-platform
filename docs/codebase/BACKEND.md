@@ -16,6 +16,7 @@ push subscriptions) hold the rest. Column notes: `docs/data-model.md`.
 | `WorkoutTemplate`, `WorkoutTemplateGroup(Item)`, `SavedWorkout` | Workout library and plan templates |
 | `DailyState`, `DailyCheckIn` | Fitness/fatigue state and daily check-ins |
 | `CoachAthlete` | Coach link (invitation state); messages hang off it |
+| `MessageRead` | Per-person cursor for one private coaching thread or the announcements feed |
 | `Event`, `RaceCourse`, `EventParticipant`, `Challenge*` | Calendar events, race courses, challenges |
 
 ## Views (`views/`)
@@ -30,7 +31,7 @@ push subscriptions) hold the rest. Column notes: `docs/data-model.md`.
 | `trends.py`, `season_analysis.py`, `block_review.py` | `performance/trends/*`, weekly intensity, monthly recap, analysis, block review |
 | `equipment.py` | `bikes/*`, `activities/<id>/bike/` |
 | `events.py`, `challenges.py` | events, race course/pacing/result, announcements, challenges |
-| `messaging.py`, `check_ins.py`, `guides.py` | messages, check-ins, guide read marks |
+| `messaging.py`, `check_ins.py`, `guides.py` | messages, inbox unread counts and read acknowledgements, check-ins, guide read marks |
 | `workout_templates.py`, `calendar_import.py` | template library, saved workouts, CSV calendar import |
 | `sensor_corrections.py`, `recorded_intervals.py`, `personal_data.py`, `public_tools.py`, `athlete_profile.py` | per-ride edits, personal access token data, public FIT tool, coach view of a profile |
 

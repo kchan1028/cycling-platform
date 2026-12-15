@@ -35,7 +35,12 @@
 }
 
 .message-destinations { display: grid; align-content: start; gap: 5px; }
-.message-destinations a { color: #c7cedb; padding: 10px; border-radius: 8px; overflow-wrap: anywhere; }
+.message-destinations a {
+ display: flex; justify-content: space-between; align-items: baseline; gap: 8px;
+ color: #c7cedb; padding: 10px; border-radius: 8px;
+}
+.message-destination-name { min-width: 0; overflow-wrap: anywhere; }
+.message-unread { flex: none; font-size: 13px; font-variant-numeric: tabular-nums; }
 .message-destinations a[aria-current] { color: #f5f7fb; background: #26344a; font-weight: 650; }
 .message-conversation h2 { margin: 0 0 12px; overflow-wrap: anywhere; }
 

@@ -11,7 +11,7 @@ from django.test import TestCase, override_settings
 from pywebpush import WebPushException
 from requests import Response
 
-from training.models import Athlete, CoachAthlete, CoachNote, MessagePushDelivery, MessagePushSubscription
+from training.models import Athlete, CoachAthlete, CoachNote, MessagePushDelivery, MessagePushSubscription, MessageRead
 from training.services import coach_email, message_email, message_push
 
 ROOT = '/api/messages/'
@@ -112,7 +112,64 @@ class CoachingMessagesTests(TestCase):
         self.assertFalse(message_email.send(self.teammate, NOW))
         self.assertIn(f'/messages?thread={self.link.pk}', mail.outbox[0].body)
         self.assertIn('2 coaching updates', mail.outbox[1].body)
+        self.assertIn(f'/messages?thread={self.link.pk}', mail.outbox[1].body)
+        self.assertIn('/messages?view=announcements', mail.outbox[1].body)
         self.assertNotIn('Private', ''.join(message.body for message in mail.outbox))
+
+    def _unread(self, link_id):
+        inbox = self.client.get(ROOT).json()
+        return next(row['unread'] for row in inbox['threads'] if row['id'] == link_id), inbox['announcements_unread']
+
+    def test_unread_counts_follow_the_reader_until_they_open_it(self):
+        note = self.post(self.thread, 'See you at the start')
+        announcement = self.post(ROOT + 'announcements/', 'Saturday ride')
+        self.assertEqual(self._unread(self.link.pk), (0, 0))
+        self.client.force_login(self.rider.user)
+        inbox = self.client.get(ROOT).json()
+        self.assertEqual(inbox['threads'][0]['id'], self.link.pk)
+        self.assertEqual(inbox['threads'][0]['unread'], 1)
+        self.assertEqual(inbox['announcements_unread'], 1)
+        self.assertEqual(self.client.get(self.thread, {'before': note.json()['id']}).status_code, 200)
+        self.assertEqual(self.client.get(self.thread).status_code, 200)
+        self.assertEqual(self._unread(self.link.pk), (1, 1))
+        shown = note.json()['id']
+        self.assertEqual(self.client.post(self.thread + 'read/', {}, content_type='application/json').status_code, 400)
+        self.assertEqual(self.client.post(self.thread + 'read/', {'last_read_id': shown + 1}, content_type='application/json').status_code, 400)
+        self.assertEqual(self._unread(self.link.pk), (1, 1))
+        self.assertEqual(self.client.post(self.thread + 'read/', {'last_read_id': shown}, content_type='application/json').status_code, 204)
+        self.assertEqual(self._unread(self.link.pk), (0, 1))
+        self.client.force_login(self.coach.user)
+        later = self.post(self.thread, 'Bring lights')
+        self.client.force_login(self.rider.user)
+        self.assertEqual(self._unread(self.link.pk)[0], 1)
+        self.assertEqual(self.client.post(self.thread + 'read/', {'last_read_id': shown}, content_type='application/json').status_code, 204)
+        self.assertEqual(self._unread(self.link.pk)[0], 1)
+        self.assertEqual(self.client.post(self.thread + 'read/', {'last_read_id': later.json()['id']}, content_type='application/json').status_code, 204)
+        self.assertEqual(self._unread(self.link.pk)[0], 0)
+        self.assertEqual(self.client.get(ROOT + 'announcements/').status_code, 200)
+        self.assertEqual(self._unread(self.link.pk)[1], 1)
+        self.assertEqual(self.client.post(ROOT + 'announcements/read/', {'last_read_id': later.json()['id']}, content_type='application/json').status_code, 400)
+        self.assertEqual(self.client.post(ROOT + 'announcements/read/', {'last_read_id': announcement.json()['id']}, content_type='application/json').status_code, 204)
+        self.client.force_login(self.rider.user)
+        self.assertEqual(self._unread(self.link.pk)[1], 0)
+        self.client.force_login(self.teammate.user)
+        self.assertEqual(self._unread(self.team_link.pk), (0, 1))
+        self.client.force_login(self.invited.user)
+        self.assertEqual(self.client.get(ROOT).json()['announcements_unread'], 0)
+        self.assertEqual(self.client.get(ROOT + 'announcements/').json()['items'], [])
+        self.client.force_login(self.rider.user)
+        self.post(self.thread, 'I will be there')
+        self.assertEqual(self._unread(self.link.pk)[0], 0)
+        self.client.force_login(self.coach.user)
+        self.assertEqual(self.client.get(ROOT).json()['threads'][0]['id'], self.link.pk)
+        self.assertEqual(self._unread(self.link.pk)[0], 1)
+        self.client.force_login(self.other.user)
+        self.assertEqual(self.client.get(self.thread).status_code, 404)
+        self.assertEqual(self.client.post(self.thread + 'read/').status_code, 404)
+        self.assertNotIn(self.link.pk, {row['id'] for row in self.client.get(ROOT).json()['threads']})
+        self.client.force_login(self.rider.user)
+        self.link.delete()
+        self.assertFalse(MessageRead.objects.filter(viewer=self.rider, link__isnull=False).exists())
 
     @override_settings(**PUSH)
     def test_browser_subscription_queue_and_provider_retry(self):

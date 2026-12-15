@@ -691,5 +691,5 @@ class EventParticipant(models.Model):
         constraints = [models.UniqueConstraint(fields=['event', 'athlete'], name='unique_event_participant')]
 
 
-from .messaging import CoachNote, MessagePushDelivery, MessagePushSubscription, TeamAnnouncement  # noqa: E402
+from .messaging import CoachNote, MessagePushDelivery, MessagePushSubscription, MessageRead, TeamAnnouncement  # noqa: E402
 from .equipment import Bike, BikePart  # noqa: E402

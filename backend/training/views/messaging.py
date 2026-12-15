@@ -12,7 +12,7 @@ from rest_framework.response import Response
 
 from training.auth import current_athlete
 from training.models import Athlete, MessagePushSubscription
-from training.services.messaging import announcements_for, links_for
+from training.services.messaging import announcements_for, announcements_unread, links_for, mark_read, thread_unread_counts
 from training.services.message_push import fingerprint, public_key, queue_push, valid_endpoint
 from training.views.coach import athlete_labels
 
@@ -47,11 +47,11 @@ class SubscriptionInput(serializers.Serializer):
         return endpoint
 
 
-def _thread_json(link, viewer, labels=None):
+def _thread_json(link, viewer, labels=None, unread=0):
     own = link.coach_id == viewer.pk
     other = link.athlete if own else link.coach
     return {'id': link.pk, 'name': (labels or {}).get(other.pk, other.name) if own else other.name,
-            'athlete_id': other.pk, 'viewer_is_coach': own}
+            'athlete_id': other.pk, 'viewer_is_coach': own, 'unread': unread}
 
 
 def _note_json(note, link, viewer):
@@ -80,9 +80,12 @@ def _page(queryset, request):
 @api_view(['GET'])
 def inbox(request):
     viewer = current_athlete(request)
-    rows = links_for(viewer).select_related('coach', 'athlete').order_by('pk')
+    rows = list(links_for(viewer).select_related('coach', 'athlete'))
+    counts = thread_unread_counts(viewer, rows)
+    rows.sort(key=lambda link: (counts[link.pk] == 0, link.pk))
     labels = athlete_labels(viewer) if viewer.role == 'coach' else {}
-    return Response({'threads': [_thread_json(link, viewer, labels) for link in rows],
+    return Response({'threads': [_thread_json(link, viewer, labels, counts[link.pk]) for link in rows],
+                     'announcements_unread': announcements_unread(viewer),
                      'can_announce': any(link.coach_id == viewer.pk for link in rows),
                      'message_daily_email': viewer.message_daily_email, 'push_public_key': public_key()})
 
@@ -130,6 +133,36 @@ def announcements(request):
         item.recipients.add(*links)
         queue_push([(link.pk, link.athlete_id) for link in links])
     return Response(_announcement_json(item, viewer), status=201)
+
+
+def _displayed_id(request):
+    """The newest id the page showed. A later row must not be marked read with it."""
+    value = request.data.get('last_read_id') if isinstance(request.data, dict) else None
+    if isinstance(value, bool) or not isinstance(value, int) or value < 1:
+        raise ValidationError('Send the newest message id on screen.')
+    return value
+
+
+@api_view(['POST'])
+def thread_read(request, link_id):
+    """Move the cursor to the newest id on screen, when that message is in this conversation."""
+    viewer = current_athlete(request)
+    link = get_object_or_404(links_for(viewer), pk=link_id)
+    latest_id = _displayed_id(request)
+    if not link.messages.filter(pk=latest_id).exists():
+        raise ValidationError('That message is not in this conversation.')
+    mark_read(viewer, link, latest_id)
+    return Response(status=204)
+
+
+@api_view(['POST'])
+def announcements_read(request):
+    viewer = current_athlete(request)
+    latest_id = _displayed_id(request)
+    if not announcements_for(viewer).filter(pk=latest_id).exists():
+        raise ValidationError('That announcement is not available.')
+    mark_read(viewer, None, latest_id)
+    return Response(status=204)
 
 
 @api_view(['POST'])
