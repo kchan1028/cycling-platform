@@ -65,6 +65,7 @@ class Zones:
     ftp_unchanged_since: Optional[date] = None
     hr_zones: Optional[list] = None   # [[min, max|None], ...] five zones
     hr_zone_source: str = ''
+    ftp_source: str = ''              # whose FTP: 'this_week', 'profile' or 'strava'
 
 
 @dataclass

@@ -552,4 +552,52 @@ class FtpChangeRebuildsTargetsTests(SignedInRiderTests):
         self.assertEqual(work['target']['type'], 'hr_bpm')
         self.assertIn('Power 171–191 W (76–85% FTP)', work['instruction'])
         self.assertEqual(sessions.guidance('tempo', {'mode': 'hr', 'hr_zones': HR, 'ftp': 225})['power'],
-                         '76–85% FTP (171–191 W)')
+                         '76–85% FTP (171–191 W) from your FTP of 225 W')
+
+
+class ProfileFtpTests(SignedInRiderTests):
+    """The plan uses the FTP the rider set last: a Profile change replaces the This Week one,
+    a confirmed Profile FTP beats Strava's, and every session says whose FTP its watts come from."""
+    def setUp(self):
+        super().setUp()
+        self.athlete.training_zones = {'source': 'strava', 'ftp': 275, 'hr_zones': HR}
+        self.athlete.plan_ftp = 225
+        self.athlete.save()
+        self.client.post('/api/training-week/generate/', {'start': WEEK.isoformat()}, content_type='application/json')
+
+    def guidance(self):
+        week = self.athlete.training_weeks.get(week_start=WEEK)
+        ride = next(w for w in week.sessions.order_by('scheduled_date') if w.plan['session_type'] not in ('rest', 'strength'))
+        return week, ride.plan['guidance']['power']
+
+    def test_a_new_profile_ftp_replaces_the_this_week_one_and_rebuilds_the_plan(self):
+        week, power = self.guidance()
+        self.assertIn('from your This Week FTP of 225 W', power)
+        with patch('training.services.coaching.persist.athlete_today', return_value=WEEK):
+            response = self.client.patch(f'/api/athletes/{self.athlete.id}/', {'ftp': 260, 'performance_data_confirmed': True},
+                                         content_type='application/json')
+        self.assertEqual(response.status_code, 200, response.content)
+        self.athlete.refresh_from_db()
+        self.assertIsNone(self.athlete.plan_ftp)
+        week, power = self.guidance()
+        self.assertEqual(week.analysis['targets']['ftp'], 260)
+        self.assertIn('from your Profile FTP of 260 W', power)
+        body = self.client.get(f'/api/training-week/?start={WEEK.isoformat()}').json()
+        self.assertEqual(body['ftp_in_use'], {'watts': 260, 'source': 'profile'})
+
+    def test_an_unchanged_profile_save_keeps_the_this_week_ftp(self):
+        self.client.patch(f'/api/athletes/{self.athlete.id}/', {'ftp': self.athlete.ftp, 'name': 'KC'},
+                          content_type='application/json')
+        self.athlete.refresh_from_db()
+        self.assertEqual(self.athlete.plan_ftp, 225)
+
+    def test_a_confirmed_profile_ftp_beats_strava(self):
+        from training.services.coaching.persist import zones_for
+        self.athlete.plan_ftp, self.athlete.performance_data_confirmed = None, True
+        self.athlete.save()
+        zones = zones_for(self.athlete)
+        self.assertEqual((zones.ftp, zones.ftp_source), (self.athlete.ftp, 'profile'))
+        self.athlete.performance_data_confirmed = False
+        self.athlete.save()
+        zones = zones_for(self.athlete)
+        self.assertEqual((zones.ftp, zones.ftp_source), (275, 'strava'))

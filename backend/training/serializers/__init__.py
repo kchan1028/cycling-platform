@@ -1,9 +1,11 @@
 from zoneinfo import available_timezones
 
+from django.db import transaction
 from rest_framework import serializers
 
 from training.models import Activity, Athlete, Challenge, DailyState, Workout
 from training.services.category import estimate_category
+from training.services.coaching.persist import refresh_targets
 from training.services.fueling import carb_target, ride_fueling
 from training.services.gamification import TRACKS
 from training.services.workout_structure import StructureError, summary, validate_structure
@@ -19,10 +21,22 @@ class AthleteSerializer(serializers.ModelSerializer):
     def update(self, instance, validated_data):
         # Write only the fields sent, so a save that started before another
         # request changed, say, the time zone doesn't put the old value back.
-        for field, value in validated_data.items():
-            setattr(instance, field, value)
-        if validated_data:                     # nothing sent: nothing to write
-            instance.save(update_fields=list(validated_data))
+        ftp_changed = 'ftp' in validated_data and validated_data['ftp'] != instance.ftp
+        confirmed = validated_data.get('performance_data_confirmed') and not instance.performance_data_confirmed
+        with transaction.atomic():
+            if ftp_changed or confirmed:
+                instance = Athlete.objects.select_for_update().get(pk=instance.pk)
+            for field, value in validated_data.items():
+                setattr(instance, field, value)
+            fields = list(validated_data)
+            if ftp_changed and instance.plan_ftp:
+                # The FTP set last wins: a new profile FTP replaces the one typed on This Week.
+                instance.plan_ftp = None
+                fields.append('plan_ftp')
+            if fields:                         # nothing sent: nothing to write
+                instance.save(update_fields=fields)
+            if ftp_changed or confirmed:
+                refresh_targets(instance)      # sessions still to ride follow the profile FTP
         return instance
 
     def validate_timezone(self, value):
