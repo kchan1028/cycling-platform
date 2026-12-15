@@ -279,6 +279,19 @@ class Activity(models.Model):
     distinct_from = models.ManyToManyField('self', symmetrical=True, blank=True)
 
 
+class SavedRecording(models.Model):
+    """The rider's original FIT file for a ride, kept privately (gzip-compressed) so ride analysis can reopen
+    it on later visits. Deleted with the ride, so withdrawing training data consent or deleting the account
+    removes it too."""
+    activity = models.OneToOneField(Activity, on_delete=models.CASCADE, related_name='saved_recording')
+    filename = models.CharField(max_length=255)
+    sha256 = models.CharField(max_length=64)       # of the file as uploaded, the key its sensor corrections use
+    size_bytes = models.PositiveIntegerField()      # the file as uploaded
+    stored_bytes = models.PositiveIntegerField()    # compressed, counted against the rider's storage cap
+    data = models.BinaryField()
+    created_at = models.DateTimeField(auto_now_add=True)
+
+
 class RecordedInterval(models.Model):
     activity = models.ForeignKey(Activity, on_delete=models.CASCADE, related_name='recorded_intervals')
     name = models.CharField(max_length=100)

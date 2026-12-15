@@ -20,7 +20,7 @@ Ride details expose the stored context to the ride owner with training-data cons
 
 `training_racecourse` holds one GPX course per race event. A rider or active coach can upload the course. The `profile` stores distance and smoothed elevation about every 50 m, alongside total distance and climbing. The pacing assumptions are `cda`, `crr` and `bike_kg`, with defaults of 0.32 m², 0.005 and 9 kg. Deleting the race event deletes its course.
 
-Migration `0068_race_pacing_snapshot` adds course positions and a workout snapshot. `training_racecourse.route` stores separate GPX segments as lists of course distance, latitude and longitude. The course endpoint exposes whether those positions are available. When a rider adds or updates a pacing plan on race day or earlier, the calendar workout keeps the planned time, target power and course positions in `race_pacing_snapshot`. A completed match also locks that snapshot against later updates. Earlier courses and workouts may need a new GPX upload and save before their race.
+Migration `0069_race_pacing_snapshot` adds course positions and a workout snapshot. `training_racecourse.route` stores separate GPX segments as lists of course distance, latitude and longitude. The course endpoint exposes whether those positions are available. When a rider adds or updates a pacing plan on race day or earlier, the calendar workout keeps the planned time, target power and course positions in `race_pacing_snapshot`. A completed match also locks that snapshot against later updates. Earlier courses and workouts may need a new GPX upload and save before their race.
 
 The ride timeline compares recorded GPS and measured power against the snapshot. It returns section statistics and the elapsed time range without returning the saved course coordinates. Coaches need ride access and the rider’s route-sharing permission. The account archive includes course and workout snapshots for the rider.
 
@@ -88,3 +88,16 @@ Migration `0067_activity_duplicates` adds two fields to `training_activity`:
 Existing rides start with neither.
 
 A record with `duplicate_of` set keeps all its data, including its workout match, notes, feedback and saved intervals. The activity list, training load, totals, best efforts, coaching state and new workout matching leave it out, so the ride counts once. Opening it by id still works. Clearing the field undoes the decision. Deleting the kept record clears the field too (`SET_NULL`), so the remaining record counts again. A record that other records already count as can't itself be confirmed as a duplicate, so each link is one decision by the rider and undoing it restores exactly what was there before. Only the rider decides, and only between their own overlapping records of the same sport. Both fields are removed with the activities when the athlete is deleted.
+
+## Saved FIT recordings
+
+Migration `0068_saved_recording` adds `training_savedrecording`, with at most one row per activity (a one-to-one link, deleted with the ride). Each row stores:
+
+- the original FIT file's name;
+- its SHA-256, which is also the key its sensor corrections and saved intervals use;
+- the uploaded size, and the size after gzip compression;
+- the compressed bytes.
+
+The rider keeps a file only when they ask, either when importing it or by attaching it to an existing ride. An attached file must be that ride's own import (same SHA-256), or a recording that starts within two minutes of the ride or overlaps half of it.
+
+Each rider can store up to 100 MB of compressed files. Ride analysis reads the kept copy when no file is sent. Only the rider can download or remove it. Keeping a file needs training data consent. Withdrawing consent or deleting the account deletes the rides, and with them their files. The account export lists each file's details but not its contents, which the rider downloads from the ride.
