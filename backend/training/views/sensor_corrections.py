@@ -30,7 +30,13 @@ class ExclusionInput(serializers.Serializer):
 def _save(ride, key, state, exclusions, sensor):
     ride.sensor_corrections[key] = {**state, 'revision': state.get('revision', 0) + 1, 'exclusions': exclusions}
     invalidate_efforts(ride, key, sensor)
-    ride.save(update_fields=['sensor_corrections', 'best_efforts'])
+    fields = ['sensor_corrections', 'best_efforts']
+    if sensor == 'power':
+        # Climb power was read before this change: drop it now and scan the ride again on the next backfill.
+        ride.climb_efforts.update(avg_power=None, watts_per_kg=None)
+        ride.climbs_checked = False
+        fields.append('climbs_checked')
+    ride.save(update_fields=fields)
     return Response(correction_status(ride))
 
 

@@ -16,6 +16,11 @@ class Migration(migrations.Migration):
             name='climbs_checked',
             field=models.BooleanField(default=False),
         ),
+        migrations.AddField(
+            model_name='activity',
+            name='climbs_denied',
+            field=models.BooleanField(default=False),
+        ),
         migrations.CreateModel(
             name='Climb',
             fields=[

@@ -7,6 +7,7 @@ from rest_framework.response import Response
 from training.auth import current_athlete
 from training.models import ClimbEffort
 from training.services.challenges import athlete_zone
+from training.services.climbs import is_outdoor_ride
 from training.services.trends import cycling_rides
 
 CONSENT_NEEDED = 'Turn on training data consent in My profile to see your climbs.'
@@ -74,7 +75,7 @@ def climb_detail(request, climb_id):
 
 def ride_climb_efforts(ride):
     """The ride's climb efforts in ride order, for the ride page."""
-    if ride.duplicate_of_id:
+    if not is_outdoor_ride(ride):   # confirmed as a duplicate, or marked indoor since it was scanned
         return []
     return [{
         'climb_id': effort.climb_id, 'distance_m': effort.climb.distance_m, 'gain_m': effort.climb.gain_m,

@@ -166,10 +166,11 @@ A scheduled test is an ordinary calendar workout marked `plan = {"cp_test": 1}`.
 
 ## Climbs and climb efforts
 
-Migration `0075_climbs` adds `training_climb`, `training_climbeffort` and `training_activity.climbs_checked`.
+Migration `0075_climbs` adds `training_climb`, `training_climbeffort`, and `climbs_checked` and `climbs_denied` on `training_activity`.
 
 - `training_climb` is one climb a rider has ridden: the athlete, start and end latitude and longitude (rounded to 5 decimal places), distance in metres, elevation gain in metres and average grade in percent. An effort on a later ride belongs to the same climb when its start and end are each within 100 m and its distance within 10%.
 - `training_climbeffort` is one ride's effort on a climb: the climb, the ride (`activity`), start and end in elapsed seconds on the ride's timeline, time in seconds, average power (only from measured power covering most of the climb), W/kg (from the rider's confirmed weight on the ride's day), and VAM in metres an hour. A ride can have more than one effort on the same climb; each `(climb, activity, start_seconds)` is unique.
-- `climbs_checked` marks a ride whose distance, elevation and position were scanned, with or without climbs found. Indoor rides and other sports are marked with no efforts.
+- `climbs_checked` marks a ride whose distance, elevation and position were scanned, with or without climbs found. Indoor rides and other sports are marked with no efforts. A power correction on the ride clears the efforts' power and W/kg and clears `climbs_checked`, so the ride is scanned again.
+- `climbs_denied` marks a Strava ride whose streams Strava refused for the scan; it is skipped until the rider reconnects Strava, which clears it.
 
 Efforts are saved under the athlete row lock, only while training data consent is unchanged since the samples were read, and scanning a ride again replaces its efforts. Efforts are deleted with their ride, and a climb with no efforts left is deleted with them (a `post_delete` receiver in `models/climbs.py`), so withdrawing consent, removing Strava rides or deleting the account removes the climbs' positions too. Listings leave out rides confirmed as duplicates and indoor rides. The account export includes both tables.

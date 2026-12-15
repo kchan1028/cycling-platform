@@ -785,6 +785,7 @@ def strava_callback(request):
                                     'strava_token_expires_at'])
         # The new grant may share rides Strava refused before, so queue them again.
         athlete.activities.filter(best_efforts=DENIED).update(best_efforts=None)
+        athlete.activities.filter(climbs_denied=True).update(climbs_denied=False)
         with transaction.atomic():
             # The backfill saves under the same athlete lock, so its results can't be overwritten here.
             Athlete.objects.select_for_update().filter(pk=athlete.pk).first()

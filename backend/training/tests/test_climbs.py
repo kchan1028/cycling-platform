@@ -205,6 +205,36 @@ class ClimbStorageTests(TestCase):
         self.assertEqual(outdoor.climb_efforts.count(), 1)
         self.assertIn('Climbs: 1 scanned, 1 unavailable. 0 rides left to scan for climbs.', out.getvalue())
 
+    @patch('training.management.commands.backfill_best_efforts.time.sleep')
+    @patch('training.services.effort_backfill.get_activity_streams', side_effect=StravaStreamError('no', 422, denied=True))
+    def test_a_refused_ride_waits_for_strava_to_be_reconnected(self, streams, sleep):
+        refused = self.ride(1, source='strava', strava_id=1, best_efforts={'power': {}, 'zones_refreshed': True})
+        out = StringIO()
+        call_command('backfill_best_efforts', email='climber@example.com', stdout=out)
+        self.assertIn('Climbs: 1 denied. 0 rides left to scan for climbs.', out.getvalue())
+        refused.refresh_from_db()
+        self.assertEqual((refused.climbs_checked, refused.climbs_denied), (False, True))
+        # Reconnecting clears the hold (as the Strava callback does).
+        Activity.objects.filter(pk=refused.pk).update(climbs_denied=False)
+        self.assertEqual(list(rides_lacking_climbs(self.athlete)), [refused])
+
+    def test_a_power_correction_drops_climb_power_and_queues_a_rescan(self):
+        from training.services.sensor_corrections import recording_key
+        from training.views.sensor_corrections import _save
+        ride = self.ride(1, source='strava', strava_id=1)
+        self.save(ride)
+        ride.refresh_from_db()
+        _save(ride, recording_key(ride), {}, [{'id': 'a', 'sensor': 'power', 'start': 0, 'end': 10}], 'power')
+        ride.refresh_from_db()
+        self.assertFalse(ride.climbs_checked)
+        self.assertEqual(list(ride.climb_efforts.values_list('avg_power', 'watts_per_kg')), [(None, None)])
+
+    def test_ride_details_leave_out_rides_marked_indoor_since(self):
+        ride = self.ride(1)
+        self.save(ride)
+        Activity.objects.filter(pk=ride.pk).update(is_indoor=True)
+        self.assertEqual(self.client.get(f'/api/activities/{ride.pk}/').json()['climb_efforts'], [])
+
     @patch('training.services.effort_backfill.get_activity_streams', side_effect=StravaStreamError('slow down', 429))
     def test_backfill_stops_on_a_rate_limit(self, streams):
         ride = self.ride(1, source='strava', strava_id=1, best_efforts={'power': {}, 'zones_refreshed': True})

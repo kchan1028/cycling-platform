@@ -7,7 +7,7 @@ only prove a best since the latest of them. This works through them, newest firs
 from django.db import transaction
 from django.db.models import Q
 
-from training.models import Athlete
+from training.models import Activity, Athlete
 
 from .best_efforts import DENIED, UNAVAILABLE, strava_efforts
 from .strava import StravaStreamError, get_activity_streams
@@ -173,21 +173,23 @@ CLIMB_KEYS = 'time,distance,altitude,latlng,watts'
 
 def rides_lacking_climbs(athlete, before=None):
     """Outdoor cycling rides not yet scanned for climbs that can be read again, newest first: from Strava, or
-    with a kept FIT file. Rides Strava refused to analyse wait until Strava is reconnected."""
+    with a kept FIT file. Rides Strava refused to share wait until Strava is reconnected."""
     rows = cycling_rides(athlete, 'outdoor').filter(climbs_checked=False).filter(
-        Q(source='strava', strava_id__isnull=False) | Q(saved_recording__isnull=False),
-    ).exclude(best_efforts=DENIED).order_by('-started_at', '-id')
+        Q(saved_recording__isnull=False) | Q(source='strava', strava_id__isnull=False, climbs_denied=False),
+    ).order_by('-started_at', '-id')
     return rows.filter(started_at__lt=before) if before is not None else rows
 
 
 def scan_climbs(ride):
     """Read one ride's distance, altitude and position (its kept FIT file, else Strava streams) and save its
-    climb efforts. Returns 'scanned', 'unavailable' (marked scanned with none), 'denied' (left queued),
-    'failed' (a later run retries it) or 'skipped' (the ride is gone); raises BackfillStopped like analyse_ride."""
+    climb efforts. Returns 'scanned', 'unavailable' (marked scanned with none), 'denied' (held back until
+    Strava is reconnected), 'failed' (a later run retries it) or 'skipped' (the ride is gone, or Strava was
+    reconnected meanwhile); raises BackfillStopped like analyse_ride."""
     from .climbs import fit_samples, save_ride_climbs, strava_samples
     from .fit_import import FitImportError
     from .saved_recordings import data_for
-    consent_at = Athlete.objects.filter(pk=ride.athlete_id).values_list('health_data_consent_at', flat=True).first()
+    consent_at, grant = Athlete.objects.filter(pk=ride.athlete_id).values_list(
+        'health_data_consent_at', 'strava_refresh_token').first() or (None, None)
     if consent_at is None:
         raise BackfillStopped('Training data consent is required to save climbs.')
     outcome = 'scanned'
@@ -202,7 +204,12 @@ def scan_climbs(ride):
             streams = get_activity_streams(ride.athlete, ride.strava_id, keys=CLIMB_KEYS)
         except StravaStreamError as exc:
             if exc.denied:
-                return 'denied'
+                # Only under the grant Strava refused: a new connection may share the ride.
+                with transaction.atomic():
+                    athlete = Athlete.objects.select_for_update().filter(pk=ride.athlete_id).first()
+                    held = (athlete is not None and athlete.strava_refresh_token == grant
+                            and Activity.objects.filter(pk=ride.pk).update(climbs_denied=True))
+                return 'denied' if held else 'skipped'
             if not exc.unavailable:
                 if exc.status_code == 502:
                     return 'failed'

@@ -39,7 +39,7 @@ def _segments(samples):
     for sample in samples:
         second, distance, altitude, lat, lng, _ = sample
         complete = all(_number(value) for value in (second, distance, altitude, lat, lng))
-        if segment and (not complete or not 0 < second - segment[-1][0] <= MAX_GAP_SECONDS
+        if segment and (not complete or not 0 <= second - segment[-1][0] <= MAX_GAP_SECONDS
                         or distance < segment[-1][1]):
             yield segment
             segment = []

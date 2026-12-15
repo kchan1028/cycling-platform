@@ -303,6 +303,8 @@ class Activity(models.Model):
     distinct_from = models.ManyToManyField('self', symmetrical=True, blank=True)
     # The ride's distance, elevation and position streams were scanned for climbs (services/climbs.py).
     climbs_checked = models.BooleanField(default=False)
+    # Strava refused the climb scan; reconnecting Strava clears it, so the ride is scanned again.
+    climbs_denied = models.BooleanField(default=False)
 
 
 class SavedRecording(models.Model):
