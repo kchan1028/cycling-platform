@@ -50,10 +50,16 @@ export default function DateAvailability({onChanged, refresh}: {onChanged?: () =
  // finishing late can't replace what a save returned.
  const latest = useRef(0);
 
- useEffect(() => {
+ // keepError: after a failed save, so the reason it failed stays on screen.
+ const load = (keepError = false) => {
   const mine = ++latest.current;
-  getAvailability().then(r => { if (latest.current === mine) setData(r); })
+  getAvailability().then(r => { if (latest.current === mine) { setData(r); if (!keepError) setError(''); } })
    .catch(err => { if (latest.current === mine) setError(err.message); });
+  return mine;
+ };
+
+ useEffect(() => {
+  const mine = load();
   return () => { if (latest.current === mine) latest.current++; };
  }, [refresh]);
 
@@ -65,7 +71,11 @@ export default function DateAvailability({onChanged, refresh}: {onChanged?: () =
    if (latest.current === mine) setData(result);
    after?.();
    onChanged?.();
-  } catch (err) { setError(err.message); }
+  } catch (err) {
+   // The save may have cut off a read that was under way: read the list again so it isn't left empty or stale.
+   if (latest.current === mine) load(true);
+   setError(err.message);
+  }
   finally { setBusy(false); }
  };
 
