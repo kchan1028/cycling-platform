@@ -87,7 +87,7 @@ export function PublicLayout({meta, children}: {meta: PageMeta; children: React.
 // Elsewhere it renders nothing, or the "coming soon" note when `soon` is set.
 export function AccountCta({className, event, soon, children}: {className: string; event: 'tool_to_signup' | 'training_plan_cta'; soon?: boolean; children: React.ReactNode}) {
  if (!accountsEnabled()) return soon ? <p className="small muted" style={{margin: 0}}>Account features coming soon — <Link to="/accounts/">see what’s planned</Link>.</p> : null;
- return <a className={className} href="/today" data-track={event}>{children}</a>;
+ return <Link className={className} to="/today" data-track={event}>{children}</Link>;
 }
 
 export function Breadcrumbs({meta}: {meta: PageMeta}) {
@@ -233,7 +233,7 @@ function Footer() {
      {columns.map(column => (
       <nav key={column.title} aria-label={column.title}>
        <h2>{column.title}</h2>
-       <ul>{column.links.map(([to, label]) => <li key={to}>{to.startsWith('http') ? <a href={to} rel="noopener">{label}</a> : to === '/today' ? <a href={to}>{label}</a> : <Link to={to}>{label}</Link>}</li>)}</ul>
+       <ul>{column.links.map(([to, label]) => <li key={to}>{to.startsWith('http') ? <a href={to} rel="noopener">{label}</a> : <Link to={to}>{label}</Link>}</li>)}</ul>
       </nav>
      ))}
     </div>

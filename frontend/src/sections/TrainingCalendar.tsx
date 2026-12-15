@@ -5,6 +5,7 @@ import {useLocation} from 'react-router-dom';
 import {X} from 'lucide-react';
 import {dateKey, calendarDays, navigateDate, parseDateKey} from '../utils/calendarDates';
 import {deviceBadges} from '../components/providers';
+import {complianceText} from '../utils/workoutCompliance';
 import type {DateException} from '../api/availability';
 import {availabilityLabel, exceptionOn} from '../utils/dateAvailability';
 import {eventDayLabel, eventOnDay, PRIORITY_LABEL} from '../utils/eventDates';
@@ -186,10 +187,11 @@ export default function TrainingCalendar({date, onDateChange, workouts, events, 
       )}
       <div className="calendar-workouts">
        {daily.length === 0 && dailyEvents.length === 0 && dailyRides.length === 0 && <p className="calendar-empty">Rest / Open day</p>}
-       {daily.map(workout => <article key={workout.id} id={`calendar-workout-${workout.id}`} tabIndex={-1} className={'calendar-workout' + (draggedWorkoutId === workout.id ? ' calendar-dragging' : '')} style={workout.is_draft ? {borderStyle:'dashed', borderColor:'#ffb84d'} : undefined}
+       {daily.map(workout => <article key={workout.id} id={`calendar-workout-${workout.id}`} tabIndex={-1} className={'calendar-workout' + (workout.compliance ? ` compliance-${workout.compliance.state}` : '') + (draggedWorkoutId === workout.id ? ' calendar-dragging' : '')} style={workout.is_draft ? {borderStyle:'dashed', borderColor:'#ffb84d'} : undefined}
         draggable={draggable}
         onDragStart={draggable ? e => { setDraggedWorkoutId(workout.id); e.dataTransfer.effectAllowed = 'move'; e.dataTransfer.setData('text/plain', String(workout.id)); } : undefined}
         onDragEnd={draggable ? () => { setDraggedWorkoutId(null); setDragOverKey(null); } : undefined}>
+        {workout.compliance && <p className={`calendar-compliance is-${workout.compliance.state}`}>{complianceText(workout.compliance)}</p>}
         {workout.is_draft && (
          <div style={{display:'flex', justifyContent:'space-between', alignItems:'center', padding:'6px 10px 0'}}>
           <span style={{fontSize:'9px', textTransform:'uppercase', fontWeight:700, color:'#ffb84d', letterSpacing:'.04em'}}>Draft · not visible to athlete</span>

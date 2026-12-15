@@ -1,3 +1,4 @@
+import type {WorkoutCompliance} from '../utils/workoutCompliance';
 import type {AvailabilityConflict, DateException} from '../api/availability';
 export interface CategoryEstimate {
  category: string | null;
@@ -32,6 +33,7 @@ export interface Athlete {
 }
 export interface Workout {
  id: number;
+ compliance?: WorkoutCompliance | null;   // how closely the ride followed the plan, or null
  athlete?: number;
  name: string;
  workout_type: string;
@@ -173,6 +175,7 @@ export interface RepeatSessions {
 
 export interface Ride extends RepeatRide {
  source: string;
+ bike?: number | null;   // the bike the rider chose for this ride; null: by Strava gear, else the default bike
  duplicate_of?: number | null;   // the record this ride counts as, when the rider confirmed a duplicate
  // The original FIT file the rider kept with the ride (their own ride page only), or null.
  saved_recording?: {filename: string; sha256: string; size_bytes: number; created_at: string} | null;
@@ -375,6 +378,7 @@ export interface PlanSession {
  exercises: StrengthExercise[] | null;
  status: 'planned' | 'completed' | 'missed' | 'rest';
  fueling?: Fueling | null;
+ compliance?: WorkoutCompliance | null;
  completed: {name: string; minutes: number; difference_minutes: number; avg_hr: number | null; avg_watts: number | null; distance_km: number; strava_id: number | null} | null;
  // Set when the rider since marked its date as no riding, or as fewer hours than the session takes.
  conflict?: Pick<AvailabilityConflict, 'exception_id' | 'reason' | 'limit_minutes'> | null;

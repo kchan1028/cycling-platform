@@ -272,6 +272,10 @@ class Activity(models.Model):
     carbs_g=models.PositiveSmallIntegerField(null=True,blank=True)
     # SHA-256 of an uploaded .FIT file, so the same file is never imported twice.
     source_file_sha256=models.CharField(max_length=64,blank=True,default='',db_index=True)
+    # The Strava gear the ride was recorded with (blank when none or not from Strava), and the bike the rider
+    # chose for it; with no bike chosen the ride counts for the bike linked to that gear, else the default bike.
+    strava_gear_id = models.CharField(max_length=32, blank=True, default='')
+    bike = models.ForeignKey('Bike', null=True, blank=True, on_delete=models.SET_NULL, related_name='rides')
     # The rider confirmed this record is the same ride as `duplicate_of`: it stays (with its match, notes and
     # intervals) but is counted once, through that record. Cleared to undo, or when that record is deleted.
     duplicate_of = models.ForeignKey('self', null=True, blank=True, on_delete=models.SET_NULL, related_name='duplicates')
@@ -684,3 +688,4 @@ class EventParticipant(models.Model):
 
 
 from .messaging import CoachNote, MessagePushDelivery, MessagePushSubscription, MessageRead, TeamAnnouncement  # noqa: E402
+from .equipment import Bike, BikePart  # noqa: E402

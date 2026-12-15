@@ -474,6 +474,8 @@ def _save_synced_activities(athlete, activities_data):
             'training_load': load,
             'source': 'strava',
             'sport_type': sport_type,
+            # The rider's Strava gear for the ride, so it counts toward the bike linked to that gear.
+            'strava_gear_id': str(act.get('gear_id') or '')[:32],
             **strava_ride_flags(act),
         }
         elevation = act.get('total_elevation_gain')
@@ -529,7 +531,8 @@ def purge_strava_data(athlete):
         if corrections != ride.sensor_corrections:
             athlete.activities.filter(pk=ride.pk).update(sensor_corrections=corrections)
     athlete.activities.filter(source='strava').delete()
-    athlete.activities.exclude(source='strava').update(strava_id=None)
+    athlete.activities.exclude(source='strava').update(strava_id=None, strava_gear_id='')
+    athlete.bikes.update(strava_gear_id='')   # the bikes stay; their link to Strava gear goes with Strava's data
     athlete.strava_access_token = None
     athlete.strava_refresh_token = None
     athlete.strava_athlete_id = None
