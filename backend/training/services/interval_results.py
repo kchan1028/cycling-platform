@@ -4,6 +4,7 @@ builds the analysis from the ride's own recording, with the workout start the ri
 import hashlib
 import json
 
+from django.db import transaction
 from django.utils import timezone
 
 from training.models import Workout
@@ -40,13 +41,22 @@ def fingerprint(workout, ride, source):
     return hashlib.sha256(json.dumps(basis, sort_keys=True, default=str).encode()).hexdigest()[:16]
 
 
-def save(workout, ride, intervals, source, start_seconds):
-    """Keeps the analysis on the workout, only while this ride is still the one that completed it (None clears
-    an older result when the analysis has no time against a target)."""
+def save(workout, ride, intervals, source, start_seconds, consent_at, started_at):
+    """Keeps the analysis on the workout (None clears an older result when it has no time against a target), only
+    while this ride is still the one that completed it, the training data consent it was read under still holds,
+    and no analysis started later has been saved already (`started_at`: when this one began)."""
     summary = summarize(intervals)
     result = summary and {**summary, 'ride_id': ride.id, 'source': source, 'start_seconds': start_seconds,
-                          'fingerprint': fingerprint(workout, ride, source), 'saved_at': timezone.now().isoformat()}
-    Workout.objects.filter(pk=workout.pk, completed_activity=ride).update(interval_result=result)
+                          'fingerprint': fingerprint(workout, ride, source), 'started_at': started_at.isoformat()}
+    with transaction.atomic():
+        locked = (Workout.objects.select_for_update()
+                  .filter(pk=workout.pk, completed_activity=ride, athlete__health_data_consent_at=consent_at).first())
+        if consent_at is None or locked is None:
+            return
+        previous = (locked.interval_result or {}).get('started_at')
+        if previous and previous > started_at.isoformat():
+            return   # a later analysis (another start, say) already saved its result
+        Workout.objects.filter(pk=locked.pk).update(interval_result=result)
 
 
 def current(workout):

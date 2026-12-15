@@ -136,6 +136,6 @@ Migration `0071_workout_interval_result` adds `training_workout.interval_result`
 - `source`: Strava or FIT;
 - `start_seconds`: the workout start the rider saw;
 - `fingerprint`: a hash of the workout steps, the recording and its sensor exclusions, and the ride-day FTP and heart-rate zones; a result whose fingerprint no longer matches is ignored until the ride page is opened again;
-- `saved_at`.
+- `started_at`: when the analysis began; a result never replaces one that began later.
 
 The ride page writes it whenever it builds the timeline from the ride's own recording, meaning its Strava streams or the exact file it was imported from. The write applies only while that ride is still the workout's completed ride. Compliance uses it only while `ride_id` matches the completed ride, so a rematch ignores an old result. The field is read-only through the API. It goes with the workout and is included in the account export with the workout row.

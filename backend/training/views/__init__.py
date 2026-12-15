@@ -100,6 +100,7 @@ def timeline_response(ride, data=None, workout_start=None):
     """The ride's timeline from its Strava streams, or from FIT bytes when given."""
     workout = ride.planned_workouts.filter(athlete_id=ride.athlete_id, is_draft=False).order_by('pk').first()
     consent_at = ride.athlete.health_data_consent_at   # the consent the samples are fetched under
+    analysis_started = django_timezone.now()   # orders saved interval results when requests overlap
     try:
         # None (not sent): a Strava ride's workout start is found from its power.
         start = None if workout_start in (None, '') else IntegerField(min_value=0, max_value=MAX_ELAPSED).run_validation(workout_start)
@@ -129,7 +130,7 @@ def timeline_response(ride, data=None, workout_start=None):
     if workout is not None and own_recording:
         # The time in target the page shows, kept for the calendars' compliance (only from the ride's own recording).
         interval_results.save(workout, ride, timeline['intervals'], 'strava' if data is None else 'fit',
-                              timeline['workout_start_seconds'])
+                              timeline['workout_start_seconds'], consent_at, analysis_started)
     # The rider's usual share of time in each power zone, from their rides in the 90 days before this one.
     power['past'] = past_zone_shares(ride, record)
     if heart_rate:

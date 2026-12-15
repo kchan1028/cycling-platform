@@ -123,3 +123,25 @@ class SavedIntervalResultTests(TestCase):
         Workout.objects.filter(pk=self.workout.pk).update(completed_activity=other)
         self.workout.refresh_from_db()
         self.assertNotIn('target', compliance(self.workout, TODAY)['reason'])
+
+    def test_no_save_after_consent_is_withdrawn_or_over_a_later_analysis(self):
+        from datetime import timedelta as td
+
+        from django.utils import timezone as django_timezone
+
+        from training.services import interval_results
+        intervals = [{'target_time': {'power': {'status': 'recorded', 'below_seconds': 0, 'within_seconds': 300, 'above_seconds': 0}}}]
+        consent = self.athlete.health_data_consent_at
+        later = django_timezone.now()
+        interval_results.save(self.workout, self.ride, intervals, 'strava', 120, consent, later)
+        self.workout.refresh_from_db()
+        self.assertEqual(self.workout.interval_result['start_seconds'], 120)
+        # An analysis that began earlier but finished later doesn't replace it.
+        interval_results.save(self.workout, self.ride, intervals, 'strava', 0, consent, later - td(seconds=5))
+        self.workout.refresh_from_db()
+        self.assertEqual(self.workout.interval_result['start_seconds'], 120)
+        # Consent withdrawn (or renewed) since the samples were read: nothing is saved.
+        Athlete.objects.filter(pk=self.athlete.pk).update(health_data_consent_at=None)
+        interval_results.save(self.workout, self.ride, intervals, 'strava', 300, consent, later + td(seconds=5))
+        self.workout.refresh_from_db()
+        self.assertEqual(self.workout.interval_result['start_seconds'], 120)
