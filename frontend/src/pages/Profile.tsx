@@ -5,6 +5,7 @@ import {browserTimeZone, ensureTimeZone, timeZoneOptions} from '../utils/timeZon
 import {getStravaStatus} from '../api/strava';
 import EstimatedCategory from '../components/EstimatedCategory';
 import MyCoachesPanel from '../components/MyCoachesPanel';
+import BikesPanel from '../components/BikesPanel';
 import PrivacyPanel from '../components/PrivacyPanel';
 import {displayWeight, weightInKilograms} from '../utils/weight';
 
@@ -196,6 +197,7 @@ export default function Profile({onSaved, onActivities}: {onSaved: (athlete: Ath
     <div className="profile-summary">
      <EstimatedCategory profile={profile} />
      {profile?.role === 'athlete' && <MyCoachesPanel/>}
+     <BikesPanel/>
      <section className="profile-panel"><h2>Account</h2>
       <p>Login email</p><strong>{account?.email || 'Not added yet'}</strong>
       {account && !account.email && <p>You sign in with the username <strong>{account.username}</strong>. Add an email address to sign in with it instead.</p>}
