@@ -120,7 +120,7 @@ class WorkoutSerializer(serializers.ModelSerializer):
 
     class Meta:
         model=Workout
-        fields='__all__'
+        exclude = ['race_pacing_snapshot']
         # is_draft is only ever set by the coach-assignment/publish flow (training.views.coach),
         # never directly by the athlete's own create/update requests.
         # training_week/plan/completed_activity are owned by the weekly planner

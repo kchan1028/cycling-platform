@@ -1,5 +1,7 @@
 // @covers frontend/src/components/EventForm.tsx
 // @covers frontend/src/components/EventDetailModal.tsx
+// @covers frontend/src/components/RacePacing.tsx
+// @covers frontend/src/api/racePacing.ts
 // @covers frontend/src/sections/TrainingCalendar.tsx
 // @covers frontend/src/utils/eventDates.ts
 // @covers frontend/src/pages/Calendar.tsx
@@ -707,4 +709,45 @@ test('an athlete can delete a coach event from the calendar but cannot edit it @
  await expect(page.getByRole('dialog')).toHaveCount(0);
  await expect(page.getByRole('button', {name: 'Club race'})).toHaveCount(0);
  await expect(page.getByRole('button', {name: 'Hill Crit'})).toBeVisible();
+});
+
+test('a saved pacing plan says when the course can be compared with the ride @smoke', async ({page}) => {
+ const race = event({id: 41, title: 'Hill Crit', event_date: '2026-12-12', priority: 'B'});
+ await open(page, '/calendar', {role: 'athlete', calls: [], events: [race]});
+ const course = {
+  name: 'Hill Crit', distance_m: 12000, climbing_m: 180, profile: [[0, 10], [12000, 40]],
+  cda: 0.32, crr: 0.004, bike_kg: 8, uploaded_at: '2026-12-01T00:00:00Z', has_review_route: false,
+ };
+ const pacing = {
+  status: 'paced', time_s: 1800, average_w: 220, base_w: 200, lowest_w_prime_kj: 8, reserve_kj: 5,
+  workout_id: null, can_add_workout: true,
+  inputs: {cp_w: 280, w_prime_kj: 20, rider_kg: 70, bike_kg: 8, cda: 0.32, crr: 0.004},
+  sections: [{start_m: 0, end_m: 12000, grade_pct: 2.1, target_w: 220, speed_kmh: 32, time_s: 1800, w_prime_kj: 8}],
+ };
+ const fulfill = (body: unknown) => (route: {fulfill: (options: {json: unknown}) => Promise<void>}) => route.fulfill({json: body});
+ await page.route(/\/api\/events\/41\/course\/$/, fulfill(course));
+ await page.route(/\/api\/events\/41\/course\/pacing\/$/, fulfill(pacing));
+
+ const openRace = () => day(page, 'Saturday, December 12, 2026').getByRole('button', {name: 'Hill Crit'}).click();
+ await openRace();
+ const dialog = page.getByRole('dialog');
+ const reupload = 'Re-upload the GPX before race day to compare your ride with the saved course.';
+ const afterRace = 'After the race, match your recorded ride to this workout to review pacing by course section.';
+ await expect(dialog.getByText('Hill Crit: 12.0 km, 180 m of climbing.', {exact: false})).toBeVisible();
+ await expect(dialog.getByText(reupload, {exact: true})).toBeVisible();
+ await expect(dialog.getByText(afterRace, {exact: true})).toHaveCount(0);
+ await dialog.getByRole('button', {name: 'Close'}).click();
+
+ course.has_review_route = true;
+ await openRace();
+ await expect(dialog.getByText(afterRace, {exact: true})).toBeVisible();
+ await expect(dialog.getByText(reupload, {exact: true})).toHaveCount(0);
+ await dialog.getByRole('button', {name: 'Close'}).click();
+
+ pacing.can_add_workout = false;
+ await openRace();
+ await expect(dialog.getByText('Hill Crit: 12.0 km, 180 m of climbing.', {exact: false})).toBeVisible();
+ await expect(dialog.getByRole('button', {name: 'Add to my calendar'})).toHaveCount(0);
+ await expect(dialog.getByText(reupload, {exact: true})).toHaveCount(0);
+ await expect(dialog.getByText(afterRace, {exact: true})).toHaveCount(0);
 });

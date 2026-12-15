@@ -97,6 +97,25 @@ class CoachRidePageTests(TestCase):
         self.assertTrue(response.json()['route'])
 
     @patch('training.services.interval_analysis.get_activity_streams')
+    def test_race_review_requires_route_sharing_and_uses_the_linked_workout(self, streams):
+        self.ride.avg_power_source = Activity.PowerSource.MEASURED
+        self.ride.save(update_fields=['avg_power_source'])
+        Workout.objects.create(
+            athlete=self.ath, completed_activity=self.ride, scheduled_date=self.ride.started_at.date(),
+            name='Race pacing', workout_type='Race', plan={'race_pacing_event': 1},
+            race_pacing_snapshot={'route': [[[0, 45, 7], [100, 45.0009, 7]]],
+                                  'sections': [{'start_m': 0, 'end_m': 100, 'target_w': 220, 'time_s': 12}]},
+        )
+        streams.return_value = {'time': {'data': list(range(11))}, 'watts': {'data': [250] * 11},
+                                'latlng': {'data': [[45 + i * 0.00009, 7] for i in range(11)]}}
+        self.assertNotIn('race_pacing_review', self.client.post(self.url(timeline=True)).json())
+        Athlete.objects.filter(pk=self.ath.pk).update(coach_route_sharing_at=timezone.now())
+        review = self.client.post(self.url(timeline=True)).json()['race_pacing_review']
+        self.assertEqual(review['status'], 'matched')
+        self.assertEqual(review['sections'][0]['power_recorded_w'], 250)
+        self.assertNotIn('route', review)
+
+    @patch('training.services.interval_analysis.get_activity_streams')
     def test_sharing_turned_off_during_the_fetch_keeps_the_route_back(self, streams):
         Athlete.objects.filter(pk=self.ath.pk).update(coach_route_sharing_at=timezone.now())
         def stop_sharing(*args, **kwargs):

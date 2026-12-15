@@ -132,6 +132,9 @@ export default function RacePacing({eventId}: {eventId: number}) {
       pacing.workout_id ? 'Calendar workout updated.' : 'Added to your calendar.')}>
      {pacing.workout_id ? 'Update calendar workout' : 'Add to my calendar'}</button>
    </p>
+   <p>{course?.has_review_route === false
+    ? 'Re-upload the GPX before race day to compare your ride with the saved course.'
+    : 'After the race, match your recorded ride to this workout to review pacing by course section.'}</p>
    {pacing.workout_id && <BikeComputerPanel key={`${pacing.workout_id}-${workoutVersion}`} workoutId={pacing.workout_id}/>}
   </div>}
   {pacingError && <p role="alert" style={{fontSize:'13px'}}>{pacingError}</p>}
