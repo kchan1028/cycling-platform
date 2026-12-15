@@ -5,6 +5,7 @@ export interface MessageThread {
  name: string;
  athlete_id: number;
  viewer_is_coach: boolean;
+ unread?: number;
 }
 
 export interface Message {
@@ -17,6 +18,7 @@ export interface Message {
 
 export interface Inbox {
  threads: MessageThread[];
+ announcements_unread?: number;
  can_announce: boolean;
  message_daily_email: boolean;
  push_public_key: string;
@@ -35,8 +37,8 @@ function post(body: unknown): RequestInit {
  return {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify(body)};
 }
 
-export async function getInbox(signal: AbortSignal): Promise<Inbox> {
- const response = await apiFetch(base, {signal});
+export async function getInbox(signal: AbortSignal, background = false): Promise<Inbox> {
+ const response = await apiFetch(base, {signal, background});
  const inbox = await response.json();
  if (!Array.isArray(inbox?.threads)) throw new Error('Couldn’t read the inbox.');
  return inbox;
@@ -47,6 +49,10 @@ export async function getMessages(destination: MessageDestination, signal: Abort
  const page = await response.json();
  if (!Array.isArray(page?.items)) throw new Error('Couldn’t read messages.');
  return page;
+}
+
+export async function acknowledgeMessages(destination: MessageDestination, lastReadId: number) {
+ await apiFetch(address(destination) + 'read/', {...post({last_read_id: lastReadId}), background: true});
 }
 
 export async function sendMessage(destination: MessageDestination, body: string, client_id: string): Promise<Message> {

@@ -1,6 +1,6 @@
-import {useEffect, useRef, useState, type FormEvent} from 'react';
+import {useCallback, useEffect, useRef, useState, type FormEvent} from 'react';
 import {Link, useSearchParams} from 'react-router-dom';
-import {getInbox, getMessages, sendMessage, type Inbox, type Message, type MessageDestination} from '../api/messaging';
+import {acknowledgeMessages, getInbox, getMessages, sendMessage, type Inbox, type Message, type MessageDestination} from '../api/messaging';
 import MessageNotificationSettings from '../components/MessageNotificationSettings';
 import './messages.css';
 
@@ -11,8 +11,9 @@ function mergeMessages(existing: Message[], incoming: Message[]) {
   .sort((left, right) => left.id - right.id);
 }
 
-function Conversation({destination, title, canPost, announcement}: {
+function Conversation({destination, title, canPost, announcement, onOpened}: {
  destination: MessageDestination; title: string; canPost: boolean; announcement: boolean;
+ onOpened: (destination: MessageDestination) => void;
 }) {
  const [items, setItems] = useState<Message[]>();
  const [before, setBefore] = useState<number | null>(null);
@@ -25,6 +26,9 @@ function Conversation({destination, title, canPost, announcement}: {
  const [confirm, setConfirm] = useState(false);
  const retry = useRef<{body: string; key: string}>();
  const scrollbox = useRef<HTMLDivElement>(null);
+ const latestMessage = useRef<HTMLLIElement>(null);
+ const lastAcknowledged = useRef(0);
+ const pendingAcknowledgements = useRef(new Set<number>());
  const shouldScroll = useRef(true);
  const mounted = useRef(false);
 
@@ -39,6 +43,8 @@ function Conversation({destination, title, canPost, announcement}: {
    try {
     const page = await getMessages(destination, controller.signal, {background});
     if (controller.signal.aborted) return;
+    const box = scrollbox.current;
+    if (box && box.scrollHeight - box.scrollTop - box.clientHeight <= 16) shouldScroll.current = true;
     setItems(previous => mergeMessages(previous ?? [], page.items));
     if (first) setBefore(page.before);
     first = false;
@@ -53,11 +59,14 @@ function Conversation({destination, title, canPost, announcement}: {
    }
   }
   void load();
-  const interval = window.setInterval(() => { if (!document.hidden) void load(true); }, 20_000);
+  const interval = window.setInterval(() => { if (document.visibilityState === 'visible') void load(true); }, 20_000);
+  function onVisible() { if (document.visibilityState === 'visible') void load(true); }
+  document.addEventListener('visibilitychange', onVisible);
   return () => {
    mounted.current = false;
    controller.abort();
    window.clearInterval(interval);
+   document.removeEventListener('visibilitychange', onVisible);
   };
  }, [destination, attempt]);
 
@@ -67,6 +76,36 @@ function Conversation({destination, title, canPost, announcement}: {
    shouldScroll.current = false;
   }
  }, [items]);
+
+ useEffect(() => {
+  const target = latestMessage.current;
+  const id = items?.[items.length - 1]?.id;
+  if (!target || !id || id <= lastAcknowledged.current) return;
+  let visible = false;
+  const pending = pendingAcknowledgements.current;
+  function acknowledgeIfVisible() {
+   if (!visible || document.visibilityState !== 'visible' || !id ||
+    id <= lastAcknowledged.current || pending.has(id)) return;
+   pending.add(id);
+   void acknowledgeMessages(destination, id).then(() => {
+    if (id <= lastAcknowledged.current) return;
+    lastAcknowledged.current = id;
+    onOpened(destination);
+   }).catch(() => {
+    // Refreshing the conversation will retry a failed acknowledgement.
+   }).finally(() => pending.delete(id));
+  }
+  const observer = new IntersectionObserver(([entry]) => {
+   visible = entry.isIntersecting;
+   acknowledgeIfVisible();
+  });
+  observer.observe(target);
+  document.addEventListener('visibilitychange', acknowledgeIfVisible);
+  return () => {
+   observer.disconnect();
+   document.removeEventListener('visibilitychange', acknowledgeIfVisible);
+  };
+ }, [destination, items, onOpened]);
 
  async function loadOlder() {
   if (!before || olderPending) return;
@@ -124,7 +163,8 @@ function Conversation({destination, title, canPost, announcement}: {
    </button>}
    {!items.length && <p>{announcement ? 'No team announcements yet.' : 'No messages yet.'}</p>}
    <ol className="message-list" aria-label={announcement ? 'Team announcements' : 'Messages'}>
-    {items.map(item => <li className={item.mine ? 'mine' : undefined} key={item.id}>
+    {items.map((item, index) => <li className={item.mine ? 'mine' : undefined} key={item.id}
+     ref={index === items.length - 1 ? latestMessage : undefined}>
      <div className="message-meta"><strong>{item.mine ? 'You' : item.sender}</strong>
       <time dateTime={item.created_at}>{dateFormat.format(new Date(item.created_at))}</time></div>
      <p>{item.body}</p>
@@ -147,27 +187,84 @@ function Conversation({destination, title, canPost, announcement}: {
  </section>;
 }
 
+function applyRead(inbox: Inbox, generation: number, cutoffs: Map<MessageDestination, number>): Inbox {
+ const announcements = cutoffs.get('announcements');
+ let announcementsUnread = inbox.announcements_unread;
+ if (announcements !== undefined) {
+  if (generation <= announcements) announcementsUnread = 0;
+  else cutoffs.delete('announcements');
+ }
+ return {...inbox, announcements_unread: announcementsUnread, threads: inbox.threads.map(thread => {
+  const cutoff = cutoffs.get(thread.id);
+  if (cutoff === undefined) return thread;
+  if (generation <= cutoff) return {...thread, unread: 0};
+  cutoffs.delete(thread.id);
+  return thread;
+ })};
+}
+
 export default function Messages() {
  const [search, setSearch] = useSearchParams();
  const [inbox, setInbox] = useState<Inbox>();
  const [error, setError] = useState('');
  const [attempt, setAttempt] = useState(0);
+ const inboxGen = useRef(0);
+ const acknowledgedThrough = useRef(new Map<MessageDestination, number>());
+ const loaded = useRef(false);
+ const pageMounted = useRef(true);
+ useEffect(() => {
+  pageMounted.current = true;
+  return () => { pageMounted.current = false; };
+ }, []);
 
  useEffect(() => {
   const controller = new AbortController();
-  setError('');
-  getInbox(controller.signal).then(value => {
-   if (!controller.signal.aborted) setInbox(value);
-  }).catch(error => {
-   if (!controller.signal.aborted) setError(error.message);
-  });
-  return () => controller.abort();
+  let pending = false;
+  async function load(background = false) {
+   if (pending) return;
+   pending = true;
+   const generation = ++inboxGen.current;
+   try {
+    const value = await getInbox(controller.signal, background);
+    if (controller.signal.aborted) return;
+    loaded.current = true;
+    setInbox(applyRead(value, generation, acknowledgedThrough.current));
+    setError('');
+   } catch (loadError) {
+    if (!controller.signal.aborted && !loaded.current) {
+     setError(loadError instanceof Error ? loadError.message : 'Couldn’t load messages.');
+    }
+   } finally {
+    pending = false;
+   }
+  }
+  void load();
+  const interval = window.setInterval(() => { if (document.visibilityState === 'visible') void load(true); }, 20_000);
+  function onVisible() { if (document.visibilityState === 'visible') void load(true); }
+  document.addEventListener('visibilitychange', onVisible);
+  return () => {
+   controller.abort();
+   window.clearInterval(interval);
+   document.removeEventListener('visibilitychange', onVisible);
+  };
  }, [attempt]);
 
+ const clearUnread = useCallback((destination: MessageDestination) => {
+  if (!pageMounted.current) return;
+  acknowledgedThrough.current.set(destination, inboxGen.current);
+  setInbox(previous => {
+   if (!previous) return previous;
+   if (destination === 'announcements') return {...previous, announcements_unread: 0};
+   return {...previous, threads: previous.threads.map(thread => thread.id === destination ? {...thread, unread: 0} : thread)};
+  });
+ }, []);
  const announcements = search.get('view') === 'announcements';
  const threadId = search.get('thread');
- const chosen = inbox?.threads.find(item => String(item.id) === threadId)
-  ?? (!threadId && inbox?.threads.length === 1 ? inbox.threads[0] : undefined);
+ const threads = [...(inbox?.threads ?? [])].sort((left, right) =>
+  Number(!left.unread) - Number(!right.unread) || left.id - right.id);
+ const chosen = threads.find(item => String(item.id) === threadId)
+  ?? (!threadId && threads.length === 1 ? threads[0] : undefined);
+ const announcementsUnread = inbox?.announcements_unread;
 
  return <div className="messages-page">
   <header className="messages-heading">
@@ -180,13 +277,19 @@ export default function Messages() {
   {!inbox && !error && <p role="status">Loading inbox…</p>}
   {inbox && <div className="messages-layout">
    <nav aria-label="Coaching messages" className="message-destinations">
-    <Link to="?view=announcements" aria-current={announcements ? 'page' : undefined}>Team announcements</Link>
-    {inbox.threads.map(item => <Link key={item.id} to={`?thread=${item.id}`}
-     aria-current={!announcements && chosen?.id === item.id ? 'page' : undefined}>{item.name}</Link>)}
+    <Link to="?view=announcements" aria-current={announcements ? 'page' : undefined}>
+     <span className="message-destination-name">Team announcements</span>
+     {!!announcementsUnread && <span className="message-unread">{announcementsUnread} unread</span>}
+    </Link>
+    {threads.map(item => <Link key={item.id} to={`?thread=${item.id}`}
+     aria-current={!announcements && chosen?.id === item.id ? 'page' : undefined}>
+     <span className="message-destination-name">{item.name}</span>
+     {!!item.unread && <span className="message-unread">{item.unread} unread</span>}
+    </Link>)}
    </nav>
    {announcements ? <Conversation key="announcements" destination="announcements" title="Team announcements"
-    canPost={inbox.can_announce} announcement/> :
-    chosen ? <Conversation key={chosen.id} destination={chosen.id} title={chosen.name} canPost announcement={false}/> :
+    canPost={inbox.can_announce} announcement onOpened={clearUnread}/> :
+    chosen ? <Conversation key={chosen.id} destination={chosen.id} title={chosen.name} canPost announcement={false} onOpened={clearUnread}/> :
     <div className="message-conversation"><p>{inbox.threads.length
      ? threadId ? 'This conversation is no longer available.' : 'Choose a conversation.'
      : 'Messages are available when you have an active coaching relationship.'}</p>
