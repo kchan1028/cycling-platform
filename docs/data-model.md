@@ -174,3 +174,16 @@ Migration `0075_climbs` adds `training_climb`, `training_climbeffort`, and `clim
 - `climbs_denied` marks a Strava ride whose streams Strava refused for the scan; it is skipped until the rider reconnects Strava, which clears it.
 
 Efforts are saved under the athlete row lock, only while training data consent is unchanged since the samples were read, and scanning a ride again replaces its efforts. Efforts are deleted with their ride, and a climb then takes its geometry from its earliest remaining effort, or is deleted when none is left (a `post_delete` receiver in `models/climbs.py`). So a deleted ride leaves none of its positions behind, and withdrawing consent, removing Strava rides or deleting the account removes the climbs too. A steep climb after a long gentle drag is kept: a rise too gentle overall is shortened from its gentler end until it qualifies. Listings leave out rides confirmed as duplicates and indoor rides. The account export includes both tables.
+
+## Shared links
+
+Migration `0076_share_links` adds `training_sharelink`, a public link to one ride or one monthly recap. Each row has:
+
+- the athlete;
+- a unique random `slug` (16 bytes, URL-safe);
+- `kind`: ride or recap;
+- the `activity` for a ride (deleted with it), or `month` (its first day) for a recap;
+- `route`, set only when the rider included the route, read once from the ride's kept FIT file;
+- `created_at`.
+
+The public read (`/api/shared/<slug>/`, no sign-in) shows only FIT and Wahoo data. Strava's API terms don't allow showing Strava data to other people, so Strava rides can't be shared and recaps leave them out. It never shows notes, health check-ins, coach messages or other rides. Revoking a link deletes the row. Withdrawing training data consent deletes all of the athlete's links, and so does deleting the athlete.

@@ -206,6 +206,20 @@ class CalendarFeed(models.Model):
         constraints = [models.UniqueConstraint(fields=['viewer', 'athlete'], name='one_calendar_feed_per_viewer')]
 
 
+class ShareLink(models.Model):
+    """A public link to one ride summary or one monthly recap. Only rides whose data came from a FIT upload or
+    Wahoo are shown (Strava's terms don't allow showing its data to other people). Deleted when revoked, when the
+    ride is deleted, or when training data consent is withdrawn."""
+    KINDS = [('ride', 'Ride'), ('recap', 'Monthly recap')]
+    athlete = models.ForeignKey(Athlete, on_delete=models.CASCADE, related_name='share_links')
+    slug = models.CharField(max_length=32, unique=True)
+    kind = models.CharField(max_length=5, choices=KINDS)
+    activity = models.ForeignKey('Activity', on_delete=models.CASCADE, null=True, blank=True, related_name='share_links')
+    month = models.DateField(null=True, blank=True)   # the first day of a shared recap's month
+    route = models.JSONField(null=True, blank=True)   # the ride's route, only when the rider chose to include it
+    created_at = models.DateTimeField(auto_now_add=True)
+
+
 class AthleteSetting(models.Model):
     """One FTP or weight value and the moment it took effect. effective_at is null for the value in
     use before dated records began (an account's starting or first confirmed values): when it was

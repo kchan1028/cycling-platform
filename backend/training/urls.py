@@ -2,7 +2,7 @@ from django.urls import include, path
 from rest_framework.routers import DefaultRouter
 
 from training.auth import session
-from training.views import account, athlete_profile, calendar_feed, check_ins, climbs, cp_test, equipment, guides, messaging, recorded_intervals, sensor_corrections
+from training.views import account, athlete_profile, calendar_feed, check_ins, climbs, cp_test, equipment, guides, messaging, recorded_intervals, sensor_corrections, share_links
 from training.views import (
     ActivityViewSet,
     AthleteViewSet,
@@ -156,6 +156,9 @@ urlpatterns=[
     path('wahoo/connect/',wahoo_connect),
     path('wahoo/callback/',wahoo_callback),
     path('wahoo/disconnect/',wahoo_disconnect),
+    path('shares/', share_links.shares),
+    path('shares/<int:link_id>/', share_links.share_detail),
+    path('shared/<str:slug>/', share_links.shared),
     path('calendar-feed/', calendar_feed.my_calendar_feed),
     path('calendar/<str:token>.ics', calendar_feed.public_calendar_feed, name='calendar-feed'),
     path('coach/athletes/<int:athlete_id>/calendar-feed/', calendar_feed.coached_calendar_feed),
