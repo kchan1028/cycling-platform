@@ -22,7 +22,7 @@ from training.models import Workout
 
 from training.services.check_in_flags import illness
 
-from .availability import date_cap
+from .availability import time_left
 from .budget import day_kind
 from .persist import AdjustError, DAY, MANUAL_HARD_INTENSITY, adjust, local_day
 
@@ -84,7 +84,8 @@ def _can_make_up(missed, day, workouts, longest, today, also_hard=(), prefs=None
     fewer hours than the session takes (`prefs`: their standing settings and date exceptions)."""
     if not (is_hard(missed) and _missed(missed, today)) or (missed.plan or {}).get('made_up_on'):
         return False
-    cap = date_cap(prefs, day.scheduled_date)
+    # The session replaces `day`'s ride, so the time that ride took is free; any other workout that date isn't.
+    cap = time_left(prefs, day.scheduled_date, workouts, skip={day.pk, missed.pk})
     if day_kind(prefs, day.scheduled_date.weekday()) == 'easy' or (cap is not None and cap < missed.duration_minutes):
         return False
     if not _upcoming(day, today) or _type(day) not in EASY_TYPES or day.duration_minutes == longest:

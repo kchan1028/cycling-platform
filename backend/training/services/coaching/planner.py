@@ -713,8 +713,9 @@ def build_plan(state, prefs=None, fixed=None, fixed_hard=None, fixed_titles=None
     # (not even a rest day next to their own workout).
     plan_sessions = [make_session(days[d], roles[d], *allocation[d], ctx, state, prefs, planned_total)
                      for d in range(7) if d not in fixed]
+    # No strength on a date the rider has fewer hours on (availability.for_week): its ride already takes them.
     picked = [] if spell else strength_days(
-        roles, prefs, set(prefs.get('rest_days') or []) | race_weekdays, taken=own_strength)
+        roles, prefs, set(prefs.get('rest_days') or []) | set(prefs.get('short_days') or []) | race_weekdays, taken=own_strength)
     level = 'intro' if state.facts['strength_8w'] == 0 else 'restart' if state.facts['strength_4w'] == 0 else 'regular'
     for index, d in enumerate(picked):
         plan_sessions.append(make_session(days[d], 'strength', 'strength', {'variant': 'AB'[index % 2], 'level': level},

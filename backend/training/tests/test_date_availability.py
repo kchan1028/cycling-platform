@@ -1,6 +1,7 @@
 """Dates the rider can't ride or has less time on: kept on their preferences, used ahead of the weekday
 settings in generation, swaps and make-up suggestions, and flagged on workouts already planned there."""
 from datetime import date
+from types import SimpleNamespace
 from unittest.mock import patch
 
 from django.contrib.auth import get_user_model
@@ -44,10 +45,40 @@ class AvailabilityRulesTests(TestCase):
         self.assertLessEqual(days[3].duration_minutes, 60)
         self.assertTrue(set(days) <= {1, 3, 6})
 
+    def test_a_shortened_date_gets_no_strength_session(self):
+        prefs = {'ride_days': [1, 3, 5, 6], 'strength_per_week': 2}
+        short = availability.for_week({**prefs, availability.KEY: [exc(d(0), d(6), hours=1)]}, WEEK)
+        self.assertEqual(short['short_days'], list(range(7)))
+        self.assertEqual([s for s in plan(**short).sessions if s.session_type == 'strength'], [])
+        self.assertTrue([s for s in plan(**prefs).sessions if s.session_type == 'strength'])
+
     def test_blocking_every_chosen_riding_day_leaves_the_week_without_rides(self):
         prefs = availability.for_week({'ride_days': [5, 6], availability.KEY: [exc(d(5), d(6))]}, WEEK)
         self.assertEqual(prefs['rest_days'], list(range(7)))
         self.assertEqual(rides(plan(**prefs)), [])
+
+    def test_any_workout_longer_than_the_dates_hours_conflicts_but_rest_and_done_ones_dont(self):
+        prefs = {availability.KEY: [exc(d(1), hours=0.5, id='short')]}
+        workout = lambda kind, minutes, **kw: SimpleNamespace(workout_type=kind, duration_minutes=minutes, scheduled_date=d(1),
+                                                              completed_activity_id=None, status='planned', **kw)
+        self.assertEqual(availability.conflict(prefs, workout('Strength', 45))['reason'], 'too_long')
+        self.assertIsNone(availability.conflict(prefs, workout('Strength', 30)))
+        self.assertIsNone(availability.conflict(prefs, workout('Rest', 0)))
+        self.assertIsNone(availability.conflict(prefs, SimpleNamespace(**{**vars(workout('Endurance', 90)), 'status': 'completed'})))
+
+    def test_the_days_workouts_count_together_against_its_hours(self):
+        prefs = {availability.KEY: [exc(d(1), hours=1, id='hour')]}
+        first, second = (SimpleNamespace(pk=pk, workout_type='Endurance', duration_minutes=45, scheduled_date=d(1),
+                                         completed_activity_id=None, status='planned') for pk in (1, 2))
+        totals = availability.day_minutes([first, second])
+        self.assertEqual(totals, {d(1): 90})
+        why = availability.conflict(prefs, first, totals[d(1)])
+        self.assertEqual((why['reason'], why['limit_minutes'], why['day_minutes']), ('too_long', 60, 90))
+        self.assertIsNone(availability.conflict(prefs, first))   # on its own it would fit
+        # What's left for one of them is the hour less the other.
+        self.assertEqual(availability.time_left(prefs, d(1), [first, second], skip={first.pk}), 15)
+        self.assertEqual(availability.time_left(prefs, d(1), [first, second], skip={first.pk, second.pk}), 60)
+        self.assertIsNone(availability.time_left({}, d(1), [first, second]))
 
     def test_no_exception_in_the_week_leaves_the_preferences_alone(self):
         prefs = {'ride_days': [1], availability.KEY: [exc(d(10))]}
@@ -121,6 +152,8 @@ class AvailabilityApiTests(WeekApiTests):
         self.assertNotIn(availability.KEY, self.athlete.training_weeks.get().analysis['preferences'])
 
     def test_generation_uses_them_and_the_week_shows_them(self):
+        removed = self.add(d(2), note='Secret dentist').json()['exceptions'][0]
+        self.client.delete(f"{URL}{removed['id']}/")
         self.add(d(2))
         self.add(d(4), hours=1)
         week = self.generate()
@@ -131,6 +164,11 @@ class AvailabilityApiTests(WeekApiTests):
         self.assertEqual(days[d(4).isoformat()]['availability']['hours'], 1)
         self.assertIsNone(days[d(1).isoformat()]['availability'])
         self.assertFalse(week['analysis']['availability_changed'])
+        # A freshly generated week fits its own dates: nothing in it needs review.
+        self.assertEqual(self.client.get(URL).json()['conflicts'], [])
+        # The week keeps only the dates and hours it was planned around, never a note.
+        self.assertEqual(self.athlete.training_weeks.get().analysis['availability'], [[d(2).isoformat(), None], [d(4).isoformat(), 1]])
+        self.assertNotIn('Secret dentist', str(week))
         self.add(d(6))
         self.assertTrue(self.client.get(f'/api/training-week/?start={WEEK}').json()['week']['analysis']['availability_changed'])
 
@@ -145,6 +183,8 @@ class AvailabilityApiTests(WeekApiTests):
         week = self.client.get(f'/api/training-week/?start={WEEK}').json()['week']
         session = next(s for day in week['days'] for s in day['sessions'] if s['id'] == ride.id)
         self.assertEqual(session['conflict']['reason'], 'blocked')
+        # Nothing can be ridden that day, so only a move is offered.
+        self.assertTrue({s['kind'] for s in self.swaps(ride)} <= {'moved'})
         # Clear the rest of the week so a move has free days to go to, then block the first one it picks.
         Workout.objects.filter(athlete=self.athlete).exclude(pk=ride.pk).update(workout_type='Rest', plan=None)
         moved = [s['value'] for s in self.swaps(ride) if s['kind'] == 'moved']
@@ -154,16 +194,21 @@ class AvailabilityApiTests(WeekApiTests):
 
     def test_a_ride_longer_than_a_shortened_date_gets_a_fit_swap(self):
         self.generate()
-        ride = max((w for w in Workout.objects.filter(athlete=self.athlete, training_week__isnull=False, scheduled_date__gte=d(1))
-                    if (w.plan or {}).get('session_type') in ('endurance', 'long_endurance', 'recovery')),
-                   key=lambda w: w.duration_minutes)
+        planned = Workout.objects.filter(athlete=self.athlete, training_week__isnull=False, scheduled_date__gte=d(1)) \
+            .exclude(workout_type='Rest')
+        alone = lambda w: planned.filter(scheduled_date=w.scheduled_date).count() == 1   # no strength that day too
+        ride = max((w for w in planned if (w.plan or {}).get('session_type') in ('endurance', 'long_endurance', 'recovery')
+                    and alone(w)), key=lambda w: w.duration_minutes)
         self.assertGreater(ride.duration_minutes, 45)
         self.assertNotIn('fit', [s['kind'] for s in self.swaps(ride)])
         self.add(ride.scheduled_date, hours=0.75)
         conflict = self.conflict_for(ride)
         self.assertEqual((conflict['reason'], conflict['limit_minutes']), ('too_long', 45))
-        fit = next(s for s in self.swaps(ride) if s['kind'] == 'fit')
+        swaps = self.swaps(ride)
+        fit = next(s for s in swaps if s['kind'] == 'fit')
         self.assertEqual(fit['value'], 45)
+        # Every swap that stays on that date fits the 45 minutes there are.
+        self.assertTrue(all(s['minutes'] <= 45 for s in swaps if s['kind'] != 'moved'))
         response = self.client.post(f'/api/training-week/sessions/{ride.id}/swaps/', {'revision': fit['revision']},
                                     content_type='application/json')
         self.assertEqual(response.status_code, 200, response.content)
