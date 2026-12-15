@@ -1,6 +1,7 @@
 """Dates the rider can't ride or has less time on: kept on their preferences, used ahead of the weekday
 settings in generation, swaps and make-up suggestions, and flagged on workouts already planned there."""
 from datetime import date
+from types import SimpleNamespace
 from unittest.mock import patch
 
 from django.contrib.auth import get_user_model
@@ -48,6 +49,15 @@ class AvailabilityRulesTests(TestCase):
         prefs = availability.for_week({'ride_days': [5, 6], availability.KEY: [exc(d(5), d(6))]}, WEEK)
         self.assertEqual(prefs['rest_days'], list(range(7)))
         self.assertEqual(rides(plan(**prefs)), [])
+
+    def test_any_workout_longer_than_the_dates_hours_conflicts_but_rest_and_done_ones_dont(self):
+        prefs = {availability.KEY: [exc(d(1), hours=0.5, id='short')]}
+        workout = lambda kind, minutes, **kw: SimpleNamespace(workout_type=kind, duration_minutes=minutes, scheduled_date=d(1),
+                                                              completed_activity_id=None, status='planned', **kw)
+        self.assertEqual(availability.conflict(prefs, workout('Strength', 45))['reason'], 'too_long')
+        self.assertIsNone(availability.conflict(prefs, workout('Strength', 30)))
+        self.assertIsNone(availability.conflict(prefs, workout('Rest', 0)))
+        self.assertIsNone(availability.conflict(prefs, SimpleNamespace(**{**vars(workout('Endurance', 90)), 'status': 'completed'})))
 
     def test_no_exception_in_the_week_leaves_the_preferences_alone(self):
         prefs = {'ride_days': [1], availability.KEY: [exc(d(10))]}

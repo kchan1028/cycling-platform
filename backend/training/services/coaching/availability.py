@@ -113,7 +113,7 @@ def conflict(prefs, workout):
     if found['hours'] is None:
         return {'exception_id': found['id'], 'reason': 'blocked'}
     limit = hours_to_minutes(found['hours'])
-    if workout.workout_type != 'Strength' and (workout.duration_minutes or 0) > limit:
+    if (workout.duration_minutes or 0) > limit:
         return {'exception_id': found['id'], 'reason': 'too_long', 'limit_minutes': limit}
     return None
 
