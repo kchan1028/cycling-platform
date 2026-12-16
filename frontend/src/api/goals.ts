@@ -1,0 +1,36 @@
+import {apiFetch, API_BASE} from './index';
+
+export type GoalMetric = 'ftp' | 'wkg' | 'cp';
+export type GoalStatus = 'no_consent' | 'reached' | 'missed' | 'too_little_data' | 'on_track' | 'behind';
+
+export interface Goal {
+ metric: GoalMetric; target: number; target_date: string;
+ set_by: 'you' | 'athlete' | 'coach' | null;   // from the viewer's side
+ updated_at: string;
+ revision: string;   // sent back with a change, so one made from an older copy is refused
+}
+// The rider's value at the end of each of the last 11 months, then today (null where nothing is known).
+export interface GoalPoint {date: string; value: number | null}
+export interface GoalTrend {per_month: number; projected: number; since: string; points: number}
+export type GoalState = {goal: null; today: string} | {
+ goal: Goal; today: string; status: GoalStatus; reason: 'unconfirmed' | 'few_points' | null;
+ points: GoalPoint[]; current: number | null; trend: GoalTrend | null; needed_per_month: number | null;
+};
+export type GoalProgress = Extract<GoalState, {status: GoalStatus}>;
+export interface GoalInput {metric: GoalMetric; target: number; target_date: string}
+
+const url = (athleteId?: number) => athleteId === undefined ? `${API_BASE}/goal/`
+ : `${API_BASE}/coach/athletes/${encodeURIComponent(athleteId)}/goal/`;
+
+function asState(reply: unknown): GoalState {
+ const data = reply as GoalState | null;
+ if (!data || typeof data.today !== 'string' || !('goal' in data)) throw new Error('The server sent an unexpected reply.');
+ return data;
+}
+
+export const getGoal = (athleteId?: number) => apiFetch(url(athleteId)).then(r => r.json()).then(asState);
+export const saveGoal = (input: GoalInput, revision: string | null, athleteId?: number) =>
+ apiFetch(url(athleteId), {method: 'PUT', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({...input, revision})})
+  .then(r => r.json()).then(asState);
+export const removeGoal = (revision: string, athleteId?: number) =>
+ apiFetch(`${url(athleteId)}?revision=${encodeURIComponent(revision)}`, {method: 'DELETE'}).then(r => r.json()).then(asState);

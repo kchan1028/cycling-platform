@@ -80,6 +80,7 @@ Backend tests are in `backend/training/tests/`; e2e specs in `tests/`.
 | Coaching | `backend/training/views/coach.py`, `coach_plans.py`, `coach_rides.py` | `views/coach.py:visible_to` | `test_coach_*.py`, `tests/coach-*.spec.ts` |
 | Performance and trends | `backend/training/views/trends.py`, `season_analysis.py` | `services/performance.py`, `services/trends.py` | `test_season_analysis.py`, `test_cycling_comparison.py` |
 | Climb efforts (scan on upload and first open, coach view) | `backend/training/views/climbs.py` | `services/climbs.py`, `services/effort_backfill.py:scan_climbs` | `test_climbs.py` |
+| Goal tracking | `backend/training/views/goals.py`, `frontend/src/components/GoalProgress.tsx` | `services/goals.py` (values, trend rule), `services/season_analysis.py:month_ends`, `power_model` | `test_goals.py`, `frontend/src/tests/pages/goalProgress.test.ts` |
 | Bikes and part wear | `backend/training/views/equipment.py` | `services/equipment.py` | `test_bikes.py` |
 | Messaging | `backend/training/views/messaging.py` | `services/messaging.py` | `test_messaging.py` |
 | Public site | `frontend/src/public/site.ts`, `frontend/src/public/routes.tsx` | `frontend/src/public/seo.ts` | `frontend/src/tests/public/` |
