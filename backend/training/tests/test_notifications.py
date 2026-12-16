@@ -54,10 +54,14 @@ class NotificationSettingsTests(TestCase):
         self.assertTrue(client.get(URL).json()['coach_email'])
         self.assertFalse(client.patch(URL, {'coach_email': False}, format='json').json()['coach_email'])
 
-    def test_the_athlete_profile_no_longer_changes_the_coach_email(self):
+    def test_the_athlete_profile_refuses_the_moved_coach_email_switch(self):
         coach = person('coach', role='coach')
         client = self.client_for(coach)
-        client.patch(f'/api/athletes/{coach.pk}/', {'coach_daily_email': False}, format='json')
+        response = client.patch(f'/api/athletes/{coach.pk}/', {'coach_daily_email': False, 'name': 'Renamed'},
+                                format='json')
+        self.assertEqual(response.status_code, 400)
+        self.assertIn('Profile, Notifications', str(response.json()))
+        self.assertEqual(client.patch(f'/api/athletes/{coach.pk}/', {'name': 'Renamed'}, format='json').status_code, 200)
         coach.refresh_from_db()
         self.assertTrue(coach.coach_daily_email)
 

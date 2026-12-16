@@ -56,6 +56,13 @@ class AthleteSerializer(serializers.ModelSerializer):
     weight_kg = serializers.FloatField(min_value=1, max_value=500, required=False)
     weekly_hours = serializers.FloatField(min_value=0, max_value=168, required=False)
 
+    def validate(self, attrs):
+        # Refused rather than ignored, so a Profile tab opened before the move can't report a saved opt-out.
+        if 'coach_daily_email' in self.initial_data:
+            raise serializers.ValidationError({'coach_daily_email': 'The daily athlete email moved to Profile, '
+                                               'Notifications. Reload the page and change it there.'})
+        return attrs
+
     class Meta:
         model=Athlete
         fields=['id','name','role','gender','performance_data_confirmed','category_estimate','ftp','weight_kg','weight_unit','weekly_hours','primary_goal','a_race_date','home_location','distance_unit','timezone','strava_athlete_id','strava_token_expires_at','guides_read']
