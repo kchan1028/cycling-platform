@@ -22,7 +22,7 @@
 | `/performance`, `/progression`, `/performance/trends`, `/performance/analysis`, `/performance/recap`, `/performance/climbs` | `Performance.tsx`, `PerformanceTrends.tsx`, `TrainingAnalysis.tsx`, `MonthlyRecap.tsx`, `Climbs.tsx` | `sections/TrainingProgress.tsx`, `CyclingBestEfforts.tsx` |
 | `/profile` | `Profile.tsx` | `BikesPanel.tsx`, `DeviceConnection.tsx`, `PrivacyPanel.tsx`, `PersonalAccessPanel.tsx` |
 | `/messages` | `Messages.tsx` | `RideConversation.tsx`, `MessageNotificationSettings.tsx` |
-| `/coaching`, `/coaching/templates`, `/coaching/:athleteId`, `/coaching/:athleteId/rides/:rideId`, `/coaching/:athleteId/climbs` | `Coaching.tsx`, `CoachingTemplates.tsx`, `CoachAthleteCalendar.tsx`, `Climbs.tsx` (coach view) | `CoachRoster.tsx`, `BulkAssignPlan.tsx`, `TeamReport.tsx`, `CoachRideFeedback.tsx` |
+| `/coaching`, `/coaching/templates`, `/coaching/:athleteId`, `/coaching/:athleteId/rides/:rideId`, `/coaching/:athleteId/climbs` | `Coaching.tsx`, `CoachingTemplates.tsx`, `CoachAthleteCalendar.tsx`, `Climbs.tsx` (coach view) | `CoachRoster.tsx`, `BulkAssignPlan.tsx`, `TeamReport.tsx` (plan completion and recent workout quality), `CoachRideFeedback.tsx` |
 | `/lab`, `/learn`, `/learn/:slug` | `Lab.tsx`, `Learn.tsx`, `LearnGuide.tsx` | `pages/learn/guideContent.ts` |
 
 ## Data access

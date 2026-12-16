@@ -7,6 +7,7 @@ skipped run is caught up and a second run the same day finds nothing new:
 - check-in flags that appeared on a day (health data: only with the athlete's consent),
 - an illness or injury pause starting or ending (also check-in data),
 - key sessions scheduled and not ridden: a hard session, or one the coach assigned,
+- recent workout quality and key sessions with work well below target,
 - race results the rider recorded on those days,
 - rider replies addressed to this coach. Each item links to the app.
 """
@@ -22,6 +23,7 @@ from training.models import Athlete, CoachAthlete, CoachNote, Event, RideFeedbac
 from training.services.challenges import athlete_zone
 from training.services.check_in_flags import check_in_flags, illness
 from training.services.coaching.adjustments import is_hard
+from training.services.team_workout_quality import workout_quality
 
 # The pause items already say when an athlete marks themselves sick or injured.
 PAUSE_KINDS = ('sick', 'injured')
@@ -118,6 +120,31 @@ def _coach_messages(athlete, coach, days):
     return [(text, f"/messages?thread={thread['link_id']}")]
 
 
+def _workout_quality_items(athlete, coach, days, has_other_items):
+    if not days:
+        return []
+    quality = workout_quality(athlete, coach, days[-1] + timedelta(days=1))
+    if quality is None:
+        return []
+    first = days[0].isoformat()
+    flagged = [row for row in quality['under_target'] if row['date'] >= first]
+    latest = quality['latest_graded_on']
+    if not (flagged or (latest and (has_other_items or latest >= first))):
+        return []
+
+    calendar = f'/coaching/{athlete.id}'
+    counts = quality['counts']
+    summary = (f"Workout quality over the previous 7 days. {counts['on_plan']} on plan, "
+               f"{counts['partly']} partly on plan, {counts['off_plan']} off plan.")
+    lines = [(summary, calendar)]
+    for row in flagged:
+        metric = row['metric'].replace('_', ' ')
+        line = (f"{row['workout']} on {row['date']} spent {row['below_percent']}% of "
+                f"recorded work time below its planned {metric} range.")
+        lines.append((line, f"{calendar}/rides/{row['ride_id']}"))
+    return lines
+
+
 def athlete_items(athlete, coach, now):
     """What this athlete's coach should look at: [(line, path)]."""
     calendar = f'/coaching/{athlete.id}'
@@ -133,6 +160,7 @@ def athlete_items(athlete, coach, now):
     items += [(line, calendar) for line in _race_results(athlete, days)]
     items += _ride_replies(athlete, coach, days)
     items += _coach_messages(athlete, coach, days)
+    items += _workout_quality_items(athlete, coach, days, bool(items))
     return items
 
 
