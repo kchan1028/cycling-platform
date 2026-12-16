@@ -157,6 +157,13 @@ button.calendar-ride:hover{background:#192a22}
 .calendar-compliance{margin:6px 10px 0;font-size:11px;line-height:1.35;color:#c7cedb}
 .calendar-compliance.is-on_plan{color:#9cff78}.calendar-compliance.is-partly{color:#ffb84d}.calendar-compliance.is-off_plan{color:#ff9090}
 .calendar-limiter{margin:6px 10px 0;font-size:11px;line-height:1.35;color:#c7cedb}
+.calendar-limiter .rule-note{font-size:11px;margin:0}
+/* "How this is worked out" (RuleNote): a tap-to-open disclosure, readable at 360 px. */
+.rule-note{margin:8px 0 0;font-size:13px;line-height:1.45;color:#c7cedb}
+.rule-note summary{cursor:pointer;color:#8ecbff;padding:4px 0;min-height:24px}
+.rule-note p,.rule-note li{margin:6px 0 0;overflow-wrap:anywhere}
+.rule-note ul{margin:6px 0 0;padding-left:18px}
+.rule-note .rule-note-estimate{color:#ffb84d}
 .wk-tag.compliance-on_plan{color:#9cff78;border-color:#2e4a22}.wk-tag.compliance-partly{color:#ffb84d;border-color:#5a4220}.wk-tag.compliance-off_plan{color:#ff9090;border-color:#4a2626}
 .calendar-workout-open{display:flex;flex-direction:column;align-items:start;text-align:left;width:100%;background:transparent;color:#eef3fa;padding:10px;cursor:pointer;overflow-wrap:anywhere}
 .calendar-workout-open small{color:#8ecbff;font-size:10px;text-transform:uppercase}

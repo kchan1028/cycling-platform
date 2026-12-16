@@ -4,7 +4,8 @@ import {getPowerProfile, setTrainLimiter, type PowerProfileData, type PowerProfi
 import type {CyclingRideType} from '../api/trends';
 import ChartHeading from './ChartHeading';
 import MissingData from './MissingData';
-import {notJudgedReason, powerProfileFinding, profileChange, relativeLabel} from '../utils/powerProfile';
+import {limiterRuleText, notJudgedReason, powerProfileFinding, profileChange, profileHow, relativeLabel} from '../utils/powerProfile';
+import RuleNote from './RuleNote';
 import './powerProfile.css';
 
 // Relative values are drawn from 60 to 140 around the rider's own average (100).
@@ -42,7 +43,7 @@ export default function PowerProfile({rideType = 'all', athleteId, onLoaded}: {
    : <p role="status">Loading the power profile…</p>
    : <>
     <Profile data={data} titleId={`${id}-title`} ridePath={ridePath} coached={athleteId !== undefined}/>
-    <LimiterSwitch initial={data.train_limiter ?? true} athleteId={athleteId}/>
+    <LimiterSwitch initial={data.train_limiter ?? true} athleteId={athleteId} rule={data.limiter_rule}/>
    </>}
  </section>;
 }
@@ -52,16 +53,13 @@ function Profile({data, titleId, ridePath, coached}: {
 }) {
  const current = data.periods[0];
  const change = profileChange(data);
- const shape = data.even_shape.filter(point => point.seconds !== 1200)
-  .map(point => `${data.durations.find(d => d.seconds === point.seconds)?.duration} ≈ ${point.ratio}×`).join(', ');
+ const how = profileHow(data, coached);
  return <>
   <ChartHeading id={titleId} kind={`Power profile · last ${data.window_days} days`} finding={powerProfileFinding(data)} level={3}/>
-  <p className="power-profile-note">
-   Each best is divided by {coached ? 'their' : 'your'} 20-minute best and compared with an even shape ({shape} of 20-minute power),
-   then with the average of the durations {coached ? 'they have' : 'you have'} a best for. A strength or limiter is {data.margin_pct}% or more above or
-   below that average: it describes {coached ? 'this rider' : 'you'}, not a ranking against other riders. A duration not yet ridden
-   all-out reads lower than it is.
-  </p>
+  <RuleNote confirmed={data.rule_confirmed}>
+   <p>{how.method}</p>
+   {how.lines.length > 0 && <ul>{how.lines.map(line => <li key={line}>{line}</li>)}</ul>}
+  </RuleNote>
   {current.judged ? <ul className="power-profile-bars" aria-label="Each duration against the rider’s own average">
    {data.durations.map(({seconds, duration, tests}) => {
     const value = current.relative?.[String(seconds)];
@@ -112,7 +110,7 @@ function PeriodSummary({period, data}: {period: PowerProfilePeriod; data: PowerP
 }
 
 // The switch for leaning weekly plans toward the limiter; the rider's own, or set by their coach.
-function LimiterSwitch({initial, athleteId}: {initial: boolean; athleteId?: number}) {
+function LimiterSwitch({initial, athleteId, rule}: {initial: boolean; athleteId?: number; rule: PowerProfileData['limiter_rule']}) {
  const [on, setOn] = useState(initial);
  const [saving, setSaving] = useState(false);
  const [error, setError] = useState('');
@@ -132,10 +130,10 @@ function LimiterSwitch({initial, athleteId}: {initial: boolean; athleteId?: numb
    {' '}Aim {coached ? 'their' : 'my'} weekly hard session at {coached ? 'their' : 'my'} limiter
   </label>
   <p className="power-profile-note">
-   In build, peak, maintain and progression weeks, a new plan picks the midweek hard session for the weakest limiter
-   over the last 90 days of all rides (sprints for 5 s, 1-minute anaerobic efforts, VO2max for 5 min, threshold for
-   20 min) and says why on the session. The number of hard sessions, the hours and the day settings don’t change, and
-   base, rebuilding, recovery and race weeks keep their usual session. With too little data for a profile, plans are unchanged.
+   A new plan picks the midweek hard session for the weakest limiter over the last 90 days of all rides and says why
+   on the session. {limiterRuleText(rule)} The number of hard sessions, the hours and the day settings don’t change,
+   and other weeks keep their usual session. With too little data for a profile, plans are unchanged.
+   {rule && !rule.confirmed && ' Which session each limiter gets is a working estimate, not a published standard.'}
   </p>
   {error && <p role="alert">Couldn’t save: {error}</p>}
  </div>;

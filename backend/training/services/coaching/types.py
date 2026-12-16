@@ -133,6 +133,7 @@ class PlannedSession:
     params: dict                # inputs to sessions.build(), so edits can rebuild the structure
     structure: Optional[dict]   # canonical structure; None for rest days
     limiter: str = ''           # why the session trains the rider's power-profile limiter, when it does
+    limiter_how: str = ''       # how that session was chosen, with the rider's numbers
 
 
 @dataclass

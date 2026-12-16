@@ -37,7 +37,9 @@ export const removeGoal = (revision: string, athleteId?: number) =>
  apiFetch(`${url(athleteId)}?revision=${encodeURIComponent(revision)}`, {method: 'DELETE'}).then(r => r.json()).then(asState);
 
 // A goal suggested for the power profile's limiter (nothing is saved), or why there's none.
-export interface GoalSuggestion extends GoalInput {limiter: number; best: number; gain_pct: number; trend_per_month: number | null; basis: string}
+export interface GoalSuggestion extends GoalInput {limiter: number; best: number; gain_pct: number; trend_per_month: number | null; basis: string;
+ // How the target was worked out, with this rider's numbers, and whether the owner has confirmed the rule.
+ how?: string; rule_confirmed?: boolean}
 export interface GoalSuggestionReply {suggestion: GoalSuggestion | null; reason: string | null}
 
 export const getGoalSuggestion = (athleteId?: number): Promise<GoalSuggestionReply> =>

@@ -6,6 +6,7 @@ from rest_framework.response import Response
 from training.auth import current_athlete
 from training.models import Athlete
 from training.services.coaching.persist import LIMITER_KEY
+from training.services.coaching.planner import limiter_rule
 from training.services.power_profile import power_profile_shape
 from training.services.trends import RIDE_TYPES
 from training.views.coach import _coach_or_none, _coached_athlete_or_none
@@ -45,4 +46,6 @@ def power_profile_view(request, athlete_id=None):
     if ride_type not in RIDE_TYPES:
         return Response({'detail': 'Unknown ride type.'}, status=400)
     return Response({**power_profile_shape(athlete, timezone.now(), ride_type),
-                     LIMITER_KEY: athlete.plan_preferences.get(LIMITER_KEY, True)})
+                     LIMITER_KEY: athlete.plan_preferences.get(LIMITER_KEY, True),
+                     # Which session each limiter's week leans toward, and in which weeks, for the weekly-plan switch.
+                     'limiter_rule': limiter_rule()})

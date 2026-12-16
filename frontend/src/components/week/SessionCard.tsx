@@ -8,6 +8,7 @@ import {complianceText, COMPLIANCE_LABEL} from '../../utils/workoutCompliance';
 import {adjustSession, applySessionSwap, getSessionSwaps, type SessionAction, type SessionSwap} from '../../api/trainingWeek';
 import {editOptions, formatMinutes, REPLACE_OPTIONS, sessionLine, shortDate} from './weekFormat';
 import SessionHistory from '../SessionHistory';
+import RuleNote from '../RuleNote';
 
 type Panel = 'view' | 'why' | 'edit' | 'swap' | 'export' | null;
 
@@ -156,6 +157,7 @@ export default function SessionCard({session, days, onChange}: {session: PlanSes
     <p className="wk-line">{complianceText(session.compliance)}</p>}
    <p className="wk-line">{sessionLine(session)}</p>
    {session.limiter && <p className="wk-line">{session.limiter}</p>}
+   {session.limiter && session.limiter_how && <RuleNote confirmed={session.limiter_confirmed}><p>{session.limiter_how}</p></RuleNote>}
    {session.conflict && (
     <p className="wk-line wk-warn" role="status">
      Needs review: {conflictText(session.conflict)}

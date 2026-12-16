@@ -14,6 +14,8 @@ from .budget import (
 from .state import fmt_hours, pct_change
 from . import season
 from .types import LoadCheck, PlannedSession, TrainingWeekPlan
+from training.services import analysis_rules as rules
+from training.services.power_profile import DURATIONS
 
 DAY = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday']
 OBJECTIVES = {
@@ -152,16 +154,38 @@ def _objective_from_data(state):
 
 # ------------------------------------------------------------ limiter
 
-# The midweek hard session that trains each power-profile duration when it is the rider's limiter.
-LIMITER_SESSION = {5: 'sprint', 60: 'anaerobic', 300: 'vo2', 1200: 'threshold'}
-# Weeks whose hard session can lean toward the limiter. Base, rebuilding, first-intensity,
-# recovery and race (taper) weeks keep their own session: those blocks hold intensity
-# back or shape it for the race on purpose.
-LIMITER_OBJECTIVES = ('threshold_development', 'vo2_development', 'maintain', 'progressive_overload')
+# Which session trains each limiter, and which weeks lean toward it: values in analysis_rules.
+LIMITER_SESSION = rules.LIMITER_SESSION
+LIMITER_OBJECTIVES = rules.LIMITER_OBJECTIVES
+
+
+def limiter_rule():
+    """The limiter-session rule as the screens show it: the session for each profile duration, the weeks that
+    lean, and whether the owner has confirmed it."""
+    labels = {seconds: label for seconds, label, _ in DURATIONS}
+    return {
+        'sessions': [{'seconds': seconds, 'duration': labels[seconds], 'session': lib.INTERVALS[kind][4]}
+                     for seconds, kind in LIMITER_SESSION.items()],
+        'weeks': [OBJECTIVES[objective][0] for objective in LIMITER_OBJECTIVES],
+        'confirmed': rules.confirmed('limiter_sessions'),
+    }
+
+
+def _limiter_how(limiter, objective):
+    """How the session was chosen, with the rider's numbers."""
+    rule = limiter_rule()
+    pairs = '; '.join(f"{item['duration']}, {item['session']}" for item in rule['sessions'])
+    weeks = ', '.join(rule['weeks'][:-1]) + f" and {rule['weeks'][-1]}"
+    return (f"Your power profile sets each of your bests from the last {rules.PROFILE_WINDOW_DAYS} days against "
+            f"your own average of 100. A duration at "
+            f"{100 - rules.PROFILE_MARGIN_PCT} or below is a limiter; your weakest is {limiter['duration']} at "
+            f"{limiter['relative']}. Each limiter has its own session: {pairs}. This is a "
+            f"{OBJECTIVES[objective][0]} week; only {weeks} weeks lean toward the limiter, and the "
+            'number of hard sessions, the hours and the day settings stay the same.')
 
 
 def limiter_lean(limiter, objective):
-    """{'type', 'reason'}: the week's midweek hard session aimed at the rider's limiter
+    """{'type', 'reason', 'how'}: the week's midweek hard session aimed at the rider's limiter
     ({'seconds', 'duration', 'tests', 'relative'} from power_profile.plan_limiter), or
     None when there's no limiter or the week keeps its own session. Only the session's
     type changes: how many hard sessions, the hours and the day settings stay as they are."""
@@ -172,7 +196,7 @@ def limiter_lean(limiter, objective):
     chosen = lib.INTERVALS[session_type][4]
     swap = (f'so this week’s hard session is {chosen.lower()} work instead of {lib.INTERVALS[usual][4].lower()}'
             if session_type != usual else f'and this week’s {chosen.lower()} session trains it')
-    return {'type': session_type, 'reason': (
+    return {'type': session_type, 'how': _limiter_how(limiter, objective), 'reason': (
         f"Aimed at your limiter: your {limiter['duration']} power ({limiter['tests']}) is {limiter['relative']} against "
         f"your own average of 100 in your power profile for the last 90 days, {swap}. You can turn this off in your "
         'power profile.')}
@@ -584,14 +608,15 @@ def make_session(day, role, session_type, params, ctx, state, prefs, plan_total,
         title = 'Long endurance ride'
     reason = why(role, session_type, params, state, prefs, plan_total, day)
     lean = state.facts.get('key_session')
-    limiter = lean['reason'] if lean and role == 'hard_mid' and session_type == lean['type'] else ''
+    aimed = lean and role == 'hard_mid' and session_type == lean['type']
+    limiter, limiter_how = (lean['reason'], lean['how']) if aimed else ('', '')
     guidance = {**lib.guidance(session_type, ctx), 'summary': summary}
     if camp and session_type != 'rest':
         # Device numbers mislead in heat and at altitude: the session is ridden by feel.
         guidance = camp_guidance(guidance, CAMP_NOTE[camp['kind']])
         reason += camp_why(camp, session_type in lib.HARD_TYPES)
     return PlannedSession(day, session_type, title, workout_type, minutes, session_type in lib.HARD_TYPES,
-                          lib.PURPOSE[session_type], reason, guidance, params, structure, limiter)
+                          lib.PURPOSE[session_type], reason, guidance, params, structure, limiter, limiter_how)
 
 
 # Weeks too light or too close to a race for an all-out test.
@@ -831,7 +856,7 @@ def apply_review(plan, review):
         params = {**(matches[0].params if matches and matches[0].session_type == session_type else {}), **(change.get('params') or {})}
         new = make_session(day, 'review', session_type, params, ctx, plan.state, {}, plan.target_minutes)
         if matches and matches[0].session_type == session_type:
-            new.why, new.limiter = matches[0].why, matches[0].limiter
+            new.why, new.limiter, new.limiter_how = matches[0].why, matches[0].limiter, matches[0].limiter_how
         for field in ('title', 'purpose', 'why'):
             if change.get(field):
                 setattr(new, field, change[field])

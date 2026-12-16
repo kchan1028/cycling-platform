@@ -22,11 +22,19 @@ export interface PowerProfilePeriod {
  relative?: Record<string, number>; strengths?: number[]; limiters?: number[]; type?: PowerProfileType; type_label?: string;
 }
 
+export interface LimiterRule {
+ sessions: {seconds: number; duration: string; session: string}[]; weeks: string[]; confirmed: boolean;
+}
+
 export interface PowerProfileData {
  durations: {seconds: number; duration: string; tests: string}[];
  even_shape: {seconds: number; ratio: number}[];
- margin_pct: number; min_rides: number; window_days: number;
+ margin_pct: number; min_rides: number; window_days: number; min_durations?: number;
+ // Whether the owner has confirmed the profile's values; until then they are a working estimate.
+ rule_confirmed?: boolean;
  periods: PowerProfilePeriod[];
+ // Which session trains each limiter and in which weeks plans lean toward it.
+ limiter_rule?: LimiterRule;
  // Whether weekly generation leans the hard session toward the limiter (on unless turned off).
  train_limiter?: boolean;
 }

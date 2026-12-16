@@ -68,3 +68,44 @@ export function limiterNote(data: PowerProfileData) {
  }));
  return `Power profile, 90 days to ${current.end}: ${limiters} relatively weak against their other durations.`;
 }
+
+// "How this is worked out" for the latest block: the method with the profile's values, then each duration's
+// best against the 20-minute best and the reference shape, in this rider's numbers.
+export function profileHow(data: PowerProfileData, coached = false) {
+ const [your, you] = coached ? ['their', 'they'] : ['your', 'you'];
+ const label = (seconds: number) => data.durations.find(d => d.seconds === seconds)?.duration ?? `${seconds} s`;
+ const reference = (seconds: number) => data.even_shape.find(point => point.seconds === seconds)?.ratio;
+ const shape = data.even_shape.filter(point => point.seconds !== 1200).map(point => `${label(point.seconds)} ${point.ratio}×`).join(', ');
+ const needed = data.min_durations ? `, a 20 min best and ${data.min_durations} durations with a best` : ' and a 20 min best';
+ const method = `Each best from the last ${data.window_days} days is divided by ${your} 20 min best and set against a reference `
+  + `shape (${shape} of 20 min power). That is then compared with the average of ${your} durations, 100: `
+  + `${data.margin_pct}% or more above is a relative strength, ${data.margin_pct}% or more below a relative limiter. `
+  + `A period is judged once it has ${data.min_rides} rides with power${needed}. It describes ${coached ? 'this rider' : 'you'}, `
+  + `not a ranking against other riders, and a duration ${you} haven’t ridden all-out yet reads lower than it is.`;
+ const current = data.periods[0];
+ const anchor = current?.efforts.find(effort => effort.seconds === 1200);
+ if (!current?.judged || !anchor) return {method, lines: [] as string[]};
+ const Your = your[0].toUpperCase() + your.slice(1);
+ const lines = current.efforts.flatMap(effort => {
+  const value = current.relative?.[String(effort.seconds)];
+  if (value === undefined) return [];
+  const gap = value - 100;
+  const kind = relativeLabel(effort.seconds, current);
+  const against = gap === 0 ? `on ${your} own average` : `${Math.abs(gap)}% ${gap > 0 ? 'above' : 'below'} ${your} own average`
+   + (kind === 'Near your average' ? '' : `: a ${kind.toLowerCase()}`);
+  if (effort.seconds === 1200) {
+   return [`${Your} 20 min best, ${effort.watts} W, is what the others are divided by; against ${your} average it sits at ${value}, ${against}.`];
+  }
+  const ratio = (effort.watts / anchor.watts).toFixed(2);
+  return [`${Your} ${effort.duration} best, ${effort.watts} W, is ${ratio}× ${your} 20 min best of ${anchor.watts} W; the reference is `
+   + `${reference(effort.seconds)}×, so ${effort.duration} power sits at ${value}, ${against}.`];
+ });
+ return {method, lines};
+}
+
+// The weekly-plan switch's rule: which session each limiter gets, and in which weeks; '' without the rule.
+export function limiterRuleText(rule: PowerProfileData['limiter_rule']) {
+ if (!rule?.sessions.length || !rule.weeks.length) return '';
+ const sessions = rule.sessions.map(item => `${item.duration}, ${item.session}`).join('; ');
+ return `Each limiter has its own session: ${sessions}. Only ${join(rule.weeks)} weeks lean toward it.`;
+}

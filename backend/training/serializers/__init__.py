@@ -4,6 +4,7 @@ from django.db import transaction
 from rest_framework import serializers
 
 from training.models import Activity, Athlete, Challenge, DailyState, Workout
+from training.services import analysis_rules
 from training.services.category import estimate_category
 from training.services.coaching.persist import profile_ftp, refresh_targets
 from training.services.fueling import carb_target, ride_fueling
@@ -146,6 +147,13 @@ class WorkoutSerializer(serializers.ModelSerializer):
         garmin = 'out_of_date' if workout.garmin_out_of_date else 'sent' if workout.garmin_schedule_id else None
         wahoo_state = 'out_of_date' if wahoo.out_of_date(workout) else 'sent' if workout.wahoo_workout_id else None
         return {'garmin': garmin, 'wahoo': wahoo_state}
+
+    def to_representation(self, workout):
+        data = super().to_representation(workout)
+        # A limiter session says whether its rule is still a working estimate, as of now rather than when planned.
+        if isinstance(data.get('plan'), dict) and data['plan'].get('limiter'):
+            data['plan'] = {**data['plan'], 'limiter_confirmed': analysis_rules.confirmed('limiter_sessions')}
+        return data
 
     class Meta:
         model=Workout

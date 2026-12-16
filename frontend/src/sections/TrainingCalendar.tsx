@@ -10,6 +10,7 @@ import {complianceText} from '../utils/workoutCompliance';
 import type {DateException} from '../api/availability';
 import {availabilityLabel, exceptionOn} from '../utils/dateAvailability';
 import {eventDayLabel, eventOnDay, PRIORITY_LABEL} from '../utils/eventDates';
+import RuleNote from '../components/RuleNote';
 
 const EVENT_TYPE_ICON: Record<string, string> = {race: '🏁', run: '🏃', club: '🚴', other: '📌'};
 
@@ -194,6 +195,8 @@ export default function TrainingCalendar({date, onDateChange, workouts, events, 
         onDragEnd={draggable ? () => { setDraggedWorkoutId(null); setDragOverKey(null); } : undefined}>
         {workout.compliance && <p className={`calendar-compliance is-${workout.compliance.state}`}>{complianceText(workout.compliance)}</p>}
         {workout.plan?.limiter && <p className="calendar-limiter">{workout.plan.limiter}</p>}
+        {workout.plan?.limiter && workout.plan.limiter_how && <div className="calendar-limiter">
+         <RuleNote confirmed={workout.plan.limiter_confirmed}><p>{workout.plan.limiter_how}</p></RuleNote></div>}
         {workout.is_draft && (
          <div style={{display:'flex', justifyContent:'space-between', alignItems:'center', padding:'6px 10px 0'}}>
           <span style={{fontSize:'9px', textTransform:'uppercase', fontWeight:700, color:'#ffb84d', letterSpacing:'.04em'}}>Draft · not visible to athlete</span>

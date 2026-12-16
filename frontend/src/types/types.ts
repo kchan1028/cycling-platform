@@ -42,8 +42,9 @@ export interface Workout {
  target_intensity: number;
  status: string;
  notes: string;
- // Set by the weekly planner on its sessions; limiter says why one trains the rider's limiter.
- plan?: {limiter?: string} | null;
+ // Set by the weekly planner on its sessions; limiter says why one trains the rider's limiter, limiter_how
+ // how it was chosen, and limiter_confirmed whether the owner has confirmed that rule.
+ plan?: {limiter?: string; limiter_how?: string; limiter_confirmed?: boolean} | null;
  is_draft?: boolean;
  completed_activity?: number | null;
  structure?: CanonicalStructure | null;
@@ -377,6 +378,9 @@ export interface PlanSession {
  why: string;
  // Why the session trains the rider's power-profile limiter; '' when it wasn't chosen for it.
  limiter?: string;
+ // How that session was chosen, with the rider's numbers, and whether the owner has confirmed the rule.
+ limiter_how?: string;
+ limiter_confirmed?: boolean;
  guidance: SessionGuidance;
  params: Record<string, unknown>;
  edited: boolean;
