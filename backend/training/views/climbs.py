@@ -4,7 +4,6 @@ coach reads the same lists for an athlete, read-only. A ride is scanned when it 
 first opened, as well as by the scheduled backfill."""
 import logging
 
-from django.core.cache import cache
 from django.shortcuts import get_object_or_404
 from rest_framework.decorators import api_view
 from rest_framework.response import Response
@@ -13,15 +12,13 @@ from training.auth import current_athlete
 from training.models import ClimbEffort
 from training.services.challenges import athlete_zone
 from training.services.climbs import is_outdoor_ride
-from training.services.effort_backfill import BackfillStopped, rides_lacking_climbs, scan_climbs
+from training.services.effort_backfill import BackfillStopped, claim_climb_scan, rides_lacking_climbs, scan_climbs
 from training.services.trends import cycling_rides
 
 logger = logging.getLogger(__name__)
 
 CONSENT_NEEDED = 'Turn on training data consent in My profile to see your climbs.'
 COACH_CONSENT_NEEDED = 'This athlete hasn’t turned on training data consent.'
-# A ride whose scan failed (Strava answered badly) is tried again on a later open, at most this often.
-SCAN_RETRY_SECONDS = 60
 
 
 def _rider(request, athlete_id):
@@ -141,9 +138,9 @@ def scan_opened_ride(ride):
     with the ride's climb efforts and whether a scan is still pending."""
     if not ride.athlete.has_health_consent:
         return Response({'detail': CONSENT_NEEDED}, status=403)
-    # One scan per ride at a time, and a failed one is retried at most every SCAN_RETRY_SECONDS, so opening a
-    # ride again (or in two tabs) can't spend the app's shared Strava quota.
-    if climbs_pending(ride) and cache.add(f'climb-scan:{ride.pk}', 1, SCAN_RETRY_SECONDS):
+    # One scan per ride at a time (shared with the analysis queue), and a failed one is retried at most once a
+    # minute, so opening a ride again (or in two tabs) can't spend the app's shared Strava quota.
+    if climbs_pending(ride) and claim_climb_scan(ride):
         try:
             scan_climbs(ride)
         except BackfillStopped:

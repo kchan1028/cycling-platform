@@ -743,3 +743,4 @@ from .equipment import Bike, BikePart  # noqa: E402
 from .climbs import Climb, ClimbEffort  # noqa: E402
 from .fit_imports import FitArchiveFile, FitArchiveImport  # noqa: E402
 from .goals import PerformanceGoal  # noqa: E402
+from .analysis_queue import QueuedStravaRide  # noqa: E402
