@@ -31,6 +31,7 @@ MAX_FILE_BYTES = 10 * 1024 * 1024            # one FIT file, the same limit as a
 MAX_UNPACKED_BYTES = 500 * 1024 * 1024       # every entry read, nested zips included
 MAX_ENTRIES = 20000                          # entries of any kind, nested zips included
 MAX_DIRECTORY_BYTES = 4 * 1024 * 1024        # one zip's central directory, loaded into memory to open it
+FILES_PER_INSERT = 50                        # files held in memory at once while saving them
 BATCH_SECONDS = 8                            # one request imports files for about this long
 LEASE = timedelta(minutes=2)                 # longer than a batch; a dead request's lease lapses after it
 CONSENT_MESSAGE = 'Turn on consent for training and heart-rate data in Profile before importing rides.'
@@ -53,6 +54,9 @@ BOUNDED_METHODS = (zipfile.ZIP_STORED, zipfile.ZIP_DEFLATED)
 UNREADABLE = (RuntimeError, NotImplementedError, zipfile.BadZipFile, zlib.error, OSError, EOFError, ValueError)
 
 
+CHUNK = 1024 * 1024
+
+
 class _Budget:
     """What may still be unpacked across the whole upload, nested zips included. Every chunk read is charged,
     whether or not the entry turns out to be usable, so damaged or oversized entries can't unpack more."""
@@ -71,8 +75,13 @@ def _read(archive, info, limit, budget):
     read = 0
     try:
         with archive.open(info) as entry:
-            while chunk := entry.read(1024 * 1024):
-                budget.spend(len(chunk))
+            while True:
+                # Charged before reading: a chunk that unpacks and then fails its CRC check still counts.
+                budget.spend(CHUNK)
+                chunk = entry.read(CHUNK)
+                budget.bytes += CHUNK - len(chunk)
+                if not chunk:
+                    break
                 read += len(chunk)
                 if read > limit:
                     raise _TooBig
@@ -103,9 +112,11 @@ def _open(source, budget):
     return archive
 
 
-def _entries(upload):
-    """[(name, data | None, skip reason)] for the .fit entries, and how many other entries were ignored.
-    Raises ArchiveError for a file that isn't a zip or a zip over the limits."""
+def _entries(upload, store):
+    """[(name, sha256 | None, (offset, length) | None, skip reason)] for the .fit entries, and how many other
+    entries were ignored. Each usable file is written gzip-compressed to `store` as soon as it's read, so
+    at most one unpacked file is in memory at a time. Raises ArchiveError for a file that isn't a zip or a
+    zip over the limits."""
     found, ignored, budget = [], 0, _Budget()
 
     def walk(archive, nested):
@@ -139,22 +150,25 @@ def _entries(upload):
             if len(found) >= MAX_FILES:
                 raise ArchiveError(f'That zip has more than {MAX_FILES:,} FIT files. Split it into smaller zips.')
             if info.flag_bits & 0x1:
-                found.append((name, None, 'The file is password-protected.'))
+                found.append((name, None, None, 'The file is password-protected.'))
                 continue
             if info.compress_type not in BOUNDED_METHODS:
-                found.append((name, None, 'The file is compressed in a way this import doesn’t support. '
+                found.append((name, None, None, 'The file is compressed in a way this import doesn’t support. '
                                           'Zip it again with standard compression.'))
                 continue
             try:
                 data = _read(archive, info, MAX_FILE_BYTES, budget)
             except _TooBig:
-                found.append((name, None, 'The file is larger than 10 MB, the limit for one ride file.'))
+                found.append((name, None, None, 'The file is larger than 10 MB, the limit for one ride file.'))
                 continue
             except UNREADABLE:
-                found.append((name, None, 'The file is damaged in the zip and couldn’t be unpacked.'))
+                found.append((name, None, None, 'The file is damaged in the zip and couldn’t be unpacked.'))
                 continue
             with data:
-                found.append((name, data.read(), ''))
+                raw = data.read()
+            packed = gzip.compress(raw, compresslevel=1, mtime=0)
+            found.append((name, hashlib.sha256(raw).hexdigest(), (store.tell(), len(packed)), ''))
+            store.write(packed)
 
     try:
         with _open(upload, budget) as archive:
@@ -170,17 +184,14 @@ def start(athlete, upload, filename, keep_files=False):
     """Unpacks the zip into a new import (replacing the rider's last finished report), or ArchiveError."""
     if upload.size > MAX_ARCHIVE_BYTES:
         raise ArchiveError('That zip is larger than 200 MB. Split it into smaller zips.')
-    entries, ignored = _entries(upload)
-    rows, seen = [], set()
-    for name, data, reason in entries:
-        if data is not None:
-            digest = hashlib.sha256(data).hexdigest()
-            if digest in seen:
-                data, reason = None, 'The same file appears earlier in this zip.'
-            seen.add(digest)
-        rows.append(FitArchiveFile(
-            name=name or 'ride.fit', status=FitArchiveFile.Status.SKIPPED if data is None else FitArchiveFile.Status.PENDING,
-            reason=reason, data=gzip.compress(data, compresslevel=1, mtime=0) if data is not None else b''))
+    with SpooledTemporaryFile(max_size=MAX_FILE_BYTES) as store:
+        entries, ignored = _entries(upload, store)
+        return _create(athlete, filename, keep_files, ignored, entries, store)
+
+
+def _create(athlete, filename, keep_files, ignored, entries, store):
+    """Saves the import and its files, reading each file's compressed bytes back from `store` a batch at a time."""
+    seen = set()
     with transaction.atomic():
         # The athlete row lock orders this with consent changes and other uploads, so one import runs at a time.
         locked = Athlete.objects.select_for_update().get(pk=athlete.pk)
@@ -191,9 +202,20 @@ def start(athlete, upload, filename, keep_files=False):
         locked.fit_archive_imports.all().delete()
         job = FitArchiveImport.objects.create(athlete=locked, archive_name=(filename or 'rides.zip')[-255:],
                                               keep_files=keep_files, ignored_entries=ignored)
-        for row in rows:
-            row.archive = job
-        FitArchiveFile.objects.bulk_create(rows, batch_size=100)
+        for first in range(0, len(entries), FILES_PER_INSERT):
+            rows = []
+            for name, digest, place, reason in entries[first:first + FILES_PER_INSERT]:
+                if digest is not None and digest in seen:
+                    place, reason = None, 'The same file appears earlier in this zip.'
+                seen.add(digest)
+                data = b''
+                if place is not None:
+                    store.seek(place[0])
+                    data = store.read(place[1])
+                rows.append(FitArchiveFile(
+                    archive=job, name=name or 'ride.fit', reason=reason, data=data,
+                    status=FitArchiveFile.Status.PENDING if place else FitArchiveFile.Status.SKIPPED))
+            FitArchiveFile.objects.bulk_create(rows)
     return job
 
 

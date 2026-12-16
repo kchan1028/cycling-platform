@@ -1,4 +1,5 @@
 import {useEffect, useRef, useState} from 'react';
+import {ApiRequestError} from '../api';
 import {
  continueFitArchiveImport, dismissFitArchiveImport, getLatestFitArchiveImport, startFitArchiveImport, stopFitArchiveImport,
  type FitArchiveImport,
@@ -53,10 +54,21 @@ export function useFitArchiveImport({onRidesChanged}: {onRidesChanged: () => voi
     if (stalled) await new Promise(resolve => setTimeout(resolve, STALLED_RETRY_MS));
    }
   } catch (err) {
-   if (live()) setError(`The import paused: ${err instanceof Error ? err.message : 'request failed'}`);
+   if (!live()) return;
+   // Gone: dismissed or replaced in another tab, or consent withdrawn. Show whatever import is current instead.
+   if (err instanceof ApiRequestError && err.status === 404) { showCurrent(); return; }
+   setError(`The import paused: ${err instanceof Error ? err.message : 'request failed'}`);
   } finally {
    if (live()) setRunning(false);
   }
+ };
+
+ const showCurrent = () => {
+  getLatestFitArchiveImport().then(latest => {
+   if (!mounted.current) return;
+   setJob(latest);
+   if (latest) run(latest);
+  }).catch(() => setJob(null));
  };
 
  // Ends the current run of batches (its in-flight reply is then ignored).
@@ -76,7 +88,10 @@ export function useFitArchiveImport({onRidesChanged}: {onRidesChanged: () => voi
   setBusy(true);
   setError('');
   try { await action(); }
-  catch (err) { setError(err instanceof Error ? err.message : 'Request failed.'); }
+  catch (err) {
+   if (err instanceof ApiRequestError && err.status === 404) showCurrent();   // already gone, as above
+   else setError(err instanceof Error ? err.message : 'Request failed.');
+  }
   finally { setBusy(false); }
  };
 

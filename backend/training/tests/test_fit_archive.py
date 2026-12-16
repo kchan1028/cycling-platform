@@ -215,6 +215,17 @@ class FitArchiveImportTests(TestCase):
         self.assertIsNone(fit_archive.report(job))
         self.assertEqual(self.client.post(f'/api/fit/imports/{job_id}/continue/').status_code, 404)
 
+    def test_entries_that_fail_their_crc_check_still_count_toward_the_unpacked_limit(self):
+        buffer = io.BytesIO()
+        with zipfile.ZipFile(buffer, 'w', zipfile.ZIP_STORED) as archive:
+            for i in range(3):
+                archive.writestr(f'{i}.fit', bytes([i]) * (900 * 1024))
+        data = bytearray(buffer.getvalue())
+        for i in range(3):
+            data[data.index(bytes([i]) * 1024, 40)] ^= 0xFF   # inside each file: its CRC no longer matches
+        with mock.patch.object(fit_archive, 'MAX_UNPACKED_BYTES', 2560 * 1024):
+            self.assertIn('unpacks to more than', self.upload(bytes(data)).json()['detail'])
+
     def test_entry_names_are_never_used_as_paths(self):
         report = self.run_all(self.upload(zip_of([('../../etc/evil.fit', fit_file())])).json()['import']['id'])
         self.assertEqual(report['files'][0]['name'], 'evil.fit')
