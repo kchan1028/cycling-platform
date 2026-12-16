@@ -1,6 +1,6 @@
 import React, {useEffect, useState} from 'react';
 import {Link} from 'react-router-dom';
-import {SuggestionEfforts} from './week/FtpSuggestion';
+import {FtpIntervalHolds, SuggestionEfforts} from './week/FtpSuggestion';
 import {ChevronLeft, ChevronRight} from 'lucide-react';
 import {decideFtpProposal, getCoachRoster, type RosterAthlete} from '../api/coach';
 import {formatMinutes, shiftWeek, shortDate, weekRange} from './week/weekFormat';
@@ -126,6 +126,7 @@ function FtpProposal({athleteId, proposal, onDone}: {
     {proposal.watts !== null && <strong>{proposal.watts} W</strong>}{proposal.current_ftp ? ` (now ${proposal.current_ftp} W)` : ''}.</p>
    {proposal.source === 'suggestion' && proposal.efforts?.length
     ? <SuggestionEfforts efforts={proposal.efforts} rideLink={rideId => `/coaching/${athleteId}/rides/${rideId}`}/> : null}
+   <FtpIntervalHolds evidence={proposal.interval_evidence} rideLink={id => `/coaching/${athleteId}/rides/${id}`}/>
    <div style={{display:'flex', gap:'8px', flexWrap:'wrap'}}>
     <button type="button" disabled={busy} onClick={() => decide(true)}>{proposal.watts === null ? 'Approve' : `Approve ${proposal.watts} W`}</button>
     <button type="button" className="outline" disabled={busy} onClick={() => decide(false)}>Decline</button>

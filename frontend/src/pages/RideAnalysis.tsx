@@ -23,6 +23,7 @@ import RideBestEfforts from '../components/RideBestEfforts';
 import RideComparisonPanel from '../components/RideComparison';
 import RideHighlights from '../components/RideHighlights';
 import RideClimbEfforts from '../components/RideClimbEfforts';
+import {scanRideClimbs} from '../api/climbs';
 import RideTimeInZones from '../components/RideTimeInZones';
 import RepeatRideComparison from '../components/RepeatRideComparison';
 import RideFueling from '../components/RideFueling';
@@ -33,6 +34,10 @@ import './rideAnalysis.css';
 import AnalysisLineChart from '../components/AnalysisLineChart';
 import ChartHeading from '../components/ChartHeading';
 import {wPrimeFinding, wPrimePastFinding} from '../utils/chartFindings';
+
+// Asks for a ride's climb scan at most this many times per visit, this far apart after the first.
+const CLIMB_SCAN_TRIES = 3;
+const CLIMB_SCAN_RETRY_MS = 30_000;
 
 export default function RideAnalysis() {
  // athleteId is set on a coach's read-only view of a coached athlete's ride.
@@ -89,6 +94,23 @@ function RideAnalysisPage({rideId, athleteId, back}: {rideId: string; athleteId?
   });
   return () => controller.abort();
  }, [rideId, athleteId, attempt]);
+
+ // A ride not yet scanned for climbs is scanned on its first open; a coach's view never scans. While the
+ // server says the scan is still pending (another tab is scanning it, or Strava failed), ask again a few times.
+ const climbsPending = !coachView && Boolean(ride?.climbs_pending);
+ const [climbScans, setClimbScans] = useState(0);
+ useEffect(() => {
+  if (!climbsPending || climbScans >= CLIMB_SCAN_TRIES) return;
+  const controller = new AbortController();
+  const timer = window.setTimeout(() => {
+   scanRideClimbs(rideId, controller.signal).then(reply => {
+    if (controller.signal.aborted) return;
+    setRide(current => current && {...current, climb_efforts: reply.climb_efforts, climbs_pending: reply.climbs_pending});
+    if (reply.climbs_pending) setClimbScans(previous => previous + 1);
+   }).catch(() => {});   // optional: the scheduled scan finds them later
+  }, climbScans ? CLIMB_SCAN_RETRY_MS : 0);
+  return () => { window.clearTimeout(timer); controller.abort(); };
+ }, [rideId, climbsPending, climbScans]);
 
  const loadTimeline = useCallback(async (source: RecordingInput, workoutStart?: number, refreshing = false) => {
   if (timelineRequest.current) return;
@@ -268,8 +290,9 @@ function RideAnalysisPage({rideId, athleteId, back}: {rideId: string; athleteId?
 
    {ride.comparison && <RideComparisonPanel comparison={ride.comparison} unit={unit}/>}
    {highlights.length > 0 && <RideHighlights highlights={highlights} onFocus={recording ? focusTimeline : undefined}/>}
-   {!coachView && ride.climb_efforts && ride.climb_efforts.length > 0 &&
-    <RideClimbEfforts efforts={ride.climb_efforts} onFocus={recording ? focusTimeline : undefined}/>}
+   {ride.climb_efforts && ride.climb_efforts.length > 0 &&
+    <RideClimbEfforts efforts={ride.climb_efforts} onFocus={recording ? focusTimeline : undefined}
+     climbsPath={coachView ? `/coaching/${athleteId}/climbs` : undefined}/>}
    {/* A coach gets the GPS track only when the athlete has opted in to share route maps. */}
    {recording && (!coachView || recording.data.route) && <RideRouteMap segments={recording.data.route ?? []}/>}
    <section className="ride-analysis-panel" aria-labelledby="ride-timeline-title">

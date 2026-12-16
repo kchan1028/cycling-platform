@@ -6,12 +6,38 @@ import hashlib
 import json
 
 from training.models import Activity
+from training.services.interval_results import work_target
 from training.services.coaching.persist import zones_for
 from training.services.season_analysis import FIT_PERIOD, fit_power_model, measured_efforts, rider_zone
 
 # A change smaller than this isn't worth asking about: 3% of the FTP, and never under 5 W.
 MIN_CHANGE_SHARE = 0.03
 MIN_CHANGE_W = 5
+
+
+def _interval_evidence(athlete, now, zone):
+    sessions = athlete.workouts.filter(
+        completed_activity__started_at__range=(now - FIT_PERIOD, now), is_draft=False,
+        interval_result__work_targets__power__isnull=False, plan__hard=True,
+        plan__session_type__in=('sweet_spot', 'threshold'),
+    ).select_related('completed_activity', 'athlete').order_by('-completed_activity__started_at', '-pk')
+    evidence, dates = [], set()
+    for session in sessions:
+        ride = session.completed_activity
+        day = ride.started_at.astimezone(zone).date()
+        if day in dates:
+            continue
+        row = work_target(session, 'power')
+        if not row or row['targeted_seconds'] < 600 or row['within_seconds'] < .80 * row['targeted_seconds']:
+            continue
+        dates.add(day)
+        evidence.append({
+            'ride_id': ride.id, 'ride': ride.name, 'date': day.isoformat(),
+            'within_seconds': round(row['within_seconds']), 'targeted_seconds': round(row['targeted_seconds']),
+        })
+        if len(evidence) == 3:
+            return evidence
+    return []
 
 
 def ftp_suggestion(athlete, now):
@@ -37,6 +63,9 @@ def ftp_suggestion(athlete, now):
             efforts.append({'seconds': effort['seconds'], 'watts': round(effort['watts']), 'ride_id': ride.id,
                             'ride': ride.name, 'date': ride.started_at.astimezone(zone).date().isoformat(), 'indoor': ride.is_indoor})
     suggestion = {'watts': watts, 'current_ftp': current, 'efforts': efforts}
+    evidence = _interval_evidence(athlete, now, zone)
+    if evidence:
+        suggestion['interval_evidence'] = evidence
     # Changes with anything the rider sees (the FTP, the one in use, every effort and ride), so
     # accepting can require the exact suggestion the rider was shown.
     suggestion['revision'] = hashlib.sha256(json.dumps(suggestion, sort_keys=True).encode()).hexdigest()[:16]

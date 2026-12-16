@@ -6,7 +6,8 @@ from django.db.models import DateTimeField, Q
 from django.http import HttpResponse
 from django.utils import timezone
 
-from training.models import BikePart, ChallengeRegistration, ClimbEffort, CoachNote, RaceCourse, RecordedInterval, RideFeedback, SavedRecording
+from training.models import (BikePart, ChallengeRegistration, ClimbEffort, CoachNote, PerformanceGoal, RaceCourse, RecordedInterval,
+                             RideFeedback, SavedRecording)
 from training.services.messaging import announcements_for, links_for
 
 # Connection credentials are never part of an account archive.
@@ -46,6 +47,8 @@ def download_account_data(athlete):
         'climb_efforts': _rows(ClimbEffort.objects.filter(climb__athlete=athlete)),
         'bikes': _rows(athlete.bikes.all()),
         'bike_parts': _rows(BikePart.objects.filter(bike__athlete=athlete)),
+        'fit_archive_imports': [{**_row(job), 'files': _rows(job.files.defer('data'))}
+                                for job in athlete.fit_archive_imports.all()],
         'saved_recordings': _rows(SavedRecording.objects.filter(activity__athlete=athlete).defer('data')),
         'workouts': _rows(athlete.workouts.filter(is_draft=False)),
         'saved_workouts': _rows(athlete.saved_workouts.all()),
@@ -53,6 +56,7 @@ def download_account_data(athlete):
         'daily_states': _rows(athlete.daily_states.all()),
         'check_ins': _rows(athlete.check_ins.all()),
         'settings_history': _rows(athlete.settings_history.all()),
+        'performance_goal': _rows(PerformanceGoal.objects.filter(athlete=athlete)),
         'heart_rate_zone_history': _rows(athlete.heart_rate_zone_history.all()),
         'training_plans': [{**_row(plan), 'items': _rows(plan.items.all())} for plan in plans],
         'coaches': [{'coach': link.coach.name, 'status': link.status, 'created_at': link.created_at}

@@ -94,6 +94,7 @@ def health_consent(request):
             athlete = Athlete.objects.select_for_update().get(pk=athlete.pk)
             purge_strava_data(athlete)
             athlete.share_links.all().delete()   # shared rides and recaps stop at once
+            athlete.fit_archive_imports.all().delete()   # files waiting to be imported are ride data too
             athlete.activities.all().delete()
             athlete.daily_states.all().delete()
             athlete.check_ins.all().delete()

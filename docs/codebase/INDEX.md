@@ -52,8 +52,11 @@ ships from the same frontend. Stack: Django + DRF (`backend/`), Postgres
 
 1. **Ride import (Strava):** `frontend/src/hooks/useStrava.ts` → `frontend/src/api/strava.ts` →
    `backend/training/views/__init__.py:strava_sync` / `strava_webhook` → `backend/training/services/strava.py` → `Activity`.
-2. **FIT upload:** `frontend/src/pages/Activities.tsx` → `backend/training/views/__init__.py:upload_fit` →
+2. **FIT upload:** `frontend/src/pages/Today.tsx` → `backend/training/views/__init__.py:upload_fit` →
    `backend/training/services/fit_import.py` → `Activity` (+ `SavedRecording` if the rider keeps the file).
+   A zip of FIT files: `frontend/src/hooks/useFitArchiveImport.ts` (runs batches app-wide) →
+   `backend/training/views/fit_archive.py` → `services/fit_archive.py` (safe unzip, batches, report) →
+   `fit_import.import_activity(force=True)`, so overlapping rides land in the duplicate review (`test_fit_archive.py`).
 3. **Weekly plan:** `frontend/src/pages/WeeklyPlan.tsx` → `frontend/src/api/trainingWeek.ts` →
    `backend/training/views/training_week.py:generate_training_week` → `backend/training/services/coaching/planner.py` →
    `backend/training/services/coaching/persist.py` → `TrainingWeek` + `Workout`.
@@ -76,7 +79,8 @@ Backend tests are in `backend/training/tests/`; e2e specs in `tests/`.
 | Workouts and devices | `backend/training/services/workout_structure.py` | `services/device_capabilities.py` | `test_workout_export.py`, `test_garmin.py`, `test_wahoo.py` |
 | Coaching | `backend/training/views/coach.py`, `coach_plans.py`, `coach_rides.py` | `views/coach.py:visible_to` | `test_coach_*.py`, `tests/coach-*.spec.ts` |
 | Performance and trends | `backend/training/views/trends.py`, `season_analysis.py` | `services/performance.py`, `services/trends.py` | `test_season_analysis.py`, `test_cycling_comparison.py`, `test_power_profile.py` |
-| Climb efforts | `backend/training/views/climbs.py` | `services/climbs.py`, `services/effort_backfill.py:scan_climbs` | `test_climbs.py` |
+| Climb efforts (scan on upload and first open, coach view) | `backend/training/views/climbs.py` | `services/climbs.py`, `services/effort_backfill.py:scan_climbs` | `test_climbs.py` |
+| Goal tracking | `backend/training/views/goals.py`, `frontend/src/components/GoalProgress.tsx` | `services/goals.py` (values, trend rule), `services/season_analysis.py:month_ends`, `power_model` | `test_goals.py`, `frontend/src/tests/pages/goalProgress.test.ts` |
 | Bikes and part wear | `backend/training/views/equipment.py` | `services/equipment.py` | `test_bikes.py` |
 | Messaging | `backend/training/views/messaging.py` | `services/messaging.py` | `test_messaging.py` |
 | Public site | `frontend/src/public/site.ts`, `frontend/src/public/routes.tsx` | `frontend/src/public/seo.ts` | `frontend/src/tests/public/` |
@@ -98,7 +102,7 @@ Backend tests are in `backend/training/tests/`; e2e specs in `tests/`.
 ## Open questions
 
 - [ASK USER] Where the backend is hosted in production and how scheduled
-  commands (`send_coach_email`, `send_message_push`, `purge_inactive_accounts`)
+  commands (`send_coach_email`, `send_message_push`, `send_workout_reminders`, `purge_inactive_accounts`)
   are run; nothing in the repo schedules them.
 
 ## More

@@ -180,9 +180,9 @@ def rides_lacking_climbs(athlete, before=None):
     return rows.filter(started_at__lt=before) if before is not None else rows
 
 
-def scan_climbs(ride):
-    """Read one ride's distance, altitude and position (its kept FIT file, else Strava streams) and save its
-    climb efforts. Returns 'scanned', 'unavailable' (marked scanned with none), 'denied' (held back until
+def scan_climbs(ride, data=None):
+    """Read one ride's distance, altitude and position (`data`, the FIT file it was just imported from, else its
+    kept FIT file, else Strava streams) and save its climb efforts. Returns 'scanned', 'unavailable' (marked scanned with none), 'denied' (held back until
     Strava is reconnected), 'failed' (a later run retries it) or 'skipped' (the ride is gone, or Strava was
     reconnected meanwhile); raises BackfillStopped like analyse_ride."""
     from .climbs import fit_samples, save_ride_climbs, strava_samples
@@ -193,7 +193,8 @@ def scan_climbs(ride):
     if consent_at is None:
         raise BackfillStopped('Training data consent is required to save climbs.')
     outcome = 'scanned'
-    data = data_for(ride)
+    if data is None:
+        data = data_for(ride)
     if data is not None:
         try:
             samples = fit_samples(ride, data)

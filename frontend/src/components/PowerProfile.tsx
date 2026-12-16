@@ -24,7 +24,11 @@ export default function PowerProfile({rideType = 'all', athleteId, onLoaded}: {
   const controller = new AbortController();
   setData(undefined); setError('');
   getPowerProfile({rideType, athleteId, signal: controller.signal})
-   .then(result => { if (!controller.signal.aborted) { setData(result); onLoaded?.(result); } })
+   .then(result => {
+    // An optional panel: a reply without periods shows its status line instead of breaking the page.
+    if (!Array.isArray(result?.periods) || !result.periods.length) throw new Error('The reply had no profile.');
+    if (!controller.signal.aborted) { setData(result); onLoaded?.(result); }
+   })
    .catch(err => { if (!controller.signal.aborted) setError(err.message || 'Could not load the power profile.'); });
   return () => controller.abort();
   // onLoaded is a callback from the parent; reloading on its identity would refetch every render.

@@ -1,0 +1,15 @@
+.goal-progress{margin-top:20px;min-width:0;padding:clamp(14px,3vw,22px);background:#121823;border:1px solid #293446;border-radius:14px}
+.goal-progress .chart-finding{margin:0 0 6px;font-size:19px;line-height:1.3}
+.goal-progress-note{color:#bdc8d7;font-size:14px;line-height:1.5;margin:6px 0 12px}
+.goal-progress-stats{display:flex;flex-wrap:wrap;gap:8px;margin:12px 0}
+.goal-progress-stats div{flex:1 1 120px;background:#171e2c;border-radius:9px;padding:10px}
+.goal-progress-stats dt{color:#bdc8d7;font-size:13px}
+.goal-progress-stats dd{margin:3px 0 0;font-size:19px;font-weight:800;font-variant-numeric:tabular-nums}
+.goal-progress-chart{display:block;max-width:100%;height:auto;margin:8px 0}
+.goal-progress-values summary{cursor:pointer;color:#8ecbff;font-size:14px}
+.goal-progress-values table{width:100%;border-collapse:collapse;margin-top:8px;font-size:14px}
+.goal-progress-values th,.goal-progress-values td{text-align:left;padding:6px 4px;border-bottom:1px solid #293446}
+.goal-progress-form{display:flex;flex-wrap:wrap;gap:10px;align-items:end;margin-top:8px}
+.goal-progress-form label{display:flex;flex-direction:column;gap:4px;font-size:13px;color:#bdc8d7}
+.goal-progress-actions{display:flex;flex-wrap:wrap;gap:8px}
+.goal-progress-error{color:#ff9090}

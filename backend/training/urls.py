@@ -2,7 +2,7 @@ from django.urls import include, path
 from rest_framework.routers import DefaultRouter
 
 from training.auth import session
-from training.views import account, athlete_profile, calendar_feed, check_ins, climbs, cp_test, equipment, guides, messaging, recorded_intervals, sensor_corrections, share_links
+from training.views import account, athlete_profile, calendar_feed, check_ins, climbs, cp_test, equipment, goals, guides, messaging, recorded_intervals, sensor_corrections, share_links
 from training.views import (
     ActivityViewSet,
     AthleteViewSet,
@@ -26,6 +26,7 @@ from training.views.block_review import training_block_review
 from training.views.calendar_import import import_calendar
 from training.views.personal_data import personal_access_token, personal_data
 from training.views.public_tools import public_fit_workout
+from training.views.fit_archive import continue_fit_archive_import, fit_archive_import, fit_archive_imports
 from training.views.challenges import challenges, leaderboard, registration
 from training.views.season_analysis import training_analysis
 from training.views.profile_shape import power_profile_view
@@ -56,6 +57,7 @@ from training.views.coach import (
     assign_training_plan,
     coach_templates,
     coached_athlete_workouts,
+    apply_coached_week_suggestions,
     coached_season_plan,
     coached_availability,
     coach_invitations,
@@ -143,6 +145,9 @@ urlpatterns=[
     path('training-week/availability/',date_availability),
     path('training-week/availability/<str:exception_id>/',date_availability_detail),
     path('fit/upload/',upload_fit),
+    path('fit/imports/', fit_archive_imports),
+    path('fit/imports/<int:pk>/', fit_archive_import),
+    path('fit/imports/<int:pk>/continue/', continue_fit_archive_import),
     path('strava/status/',strava_status),
     path('strava/connect/',strava_connect),
     path('strava/callback/',strava_callback),
@@ -169,8 +174,12 @@ urlpatterns=[
     path('cp-test/accept/', cp_test.accept_cp_test),
     path('coach/athletes/<int:athlete_id>/cp-test/', cp_test.coached_cp_test),
     path('coach/athletes/<int:athlete_id>/cp-proposal/', cp_test.decide_cp_proposal),
+    path('goal/', goals.my_goal),
+    path('coach/athletes/<int:athlete_id>/goal/', goals.coached_goal),
     path('climbs/', climbs.climbs),
     path('climbs/<int:climb_id>/', climbs.climb_detail),
+    path('coach/athletes/<int:athlete_id>/climbs/', climbs.climbs),
+    path('coach/athletes/<int:athlete_id>/climbs/<int:climb_id>/', climbs.climb_detail),
     path('bikes/', equipment.bikes),
     path('bikes/strava-gear/', equipment.gear),
     path('bikes/<int:bike_id>/', equipment.bike_detail),
@@ -184,7 +193,9 @@ urlpatterns=[
     path('messages/announcements/read/', messaging.announcements_read),
     path('messages/announcements/', messaging.announcements),
     path('messages/email/', messaging.email_preference),
+    path('messages/push/status/', messaging.push_subscription_status),
     path('messages/push/', messaging.push_subscription),
+    path('workout-reminders/', messaging.workout_reminders),
     path('coach/athletes/',coached_athletes),
     path('coach/roster/',coach_roster),
     path('coach/athletes/<int:athlete_id>/ftp-proposal/',decide_ftp_proposal),
@@ -201,6 +212,7 @@ urlpatterns=[
     path('my-coaches/<int:link_id>/',my_coach_link),
     path('coach/athletes/<int:athlete_id>/',remove_coached_athlete),
     path('coach/athletes/<int:athlete_id>/workouts/',coached_athlete_workouts),
+    path('coach/athletes/<int:athlete_id>/suggestions/apply/', apply_coached_week_suggestions),
     path('coach/athletes/<int:athlete_id>/season-plan/',coached_season_plan),
     path('coach/athletes/<int:athlete_id>/availability/',coached_availability),
     path('coach/athletes/<int:athlete_id>/training-block-review/', training_block_review),

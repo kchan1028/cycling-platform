@@ -112,6 +112,7 @@ async function install(page: Page, role: 'coach' | 'athlete', name: string, onAn
   if (pathname === '/api/coach/athletes/11/workouts/') return json({athlete: coached, workouts: [], events: []});
   if (pathname === '/api/coach/athletes/11/rides/') return json([]);
   if (pathname === '/api/coach/templates/') return json([]);
+  if (pathname === '/api/goal/' || pathname === '/api/coach/athletes/11/goal/') return json({goal: null, today: '2026-12-11'});
   if (pathname === '/api/strava/status/') return json({connected: false});
   if (pathname === '/api/activities/' || pathname === '/api/workouts/') return json([]);
   if (pathname.includes('/power-profile/')) return json(emptyPowerProfile);

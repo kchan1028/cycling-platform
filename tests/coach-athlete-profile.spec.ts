@@ -1,6 +1,7 @@
 // @covers frontend/src/components/AthleteProfilePanel.tsx
 // @covers frontend/src/pages/CoachAthleteCalendar.tsx
 // @covers frontend/src/api/coach.ts
+// @covers frontend/src/components/week/WeekSuggestions.tsx
 // @covers frontend/src/components/week/TrainingBlockReview.tsx
 // @covers frontend/src/api/trainingWeek.ts
 // @covers frontend/src/pages/Messages.tsx
@@ -128,6 +129,51 @@ async function install(page: Page, profile: typeof EMPTY, saveStatus = 200, gate
 
 test.beforeAll(async () => { await startVite(); });
 test.afterAll(() => { devServer?.kill('SIGTERM'); });
+
+test('a coach applies an adaptive change and the athlete calendar shows the updated workout @smoke', async ({page}) => {
+ await page.clock.setFixedTime(new Date('2026-12-11T20:00:00.000Z'));
+ const workout = {
+  id: 9, athlete_id: 11, scheduled_date: '2026-12-11', name: 'Threshold repeats', workout_type: 'Threshold',
+  duration_minutes: 60, target_intensity: 0.95, status: 'planned',
+ };
+ const suggestion = {
+  key: 'make-up', workout_id: 9, action: 'replace', value: 'endurance', title: 'Threshold',
+  change: 'Replace with an endurance ride', reason: 'The key session was missed.', ride_id: 70, coach_review: true,
+ };
+ const posts: {keys: string[]}[] = [];
+ await page.route('http://localhost:8000/**', async route => {
+  const url = route.request().url();
+  const method = route.request().method();
+  const json = (body: unknown, status = 200) => route.fulfill({status, contentType: 'application/json', body: JSON.stringify(body)});
+  if (url.includes('/auth/session/')) return json({user: signedInUser, csrf_token: 'test'});
+  if (method === 'POST' && url.includes('/coach/athletes/11/suggestions/apply/')) {
+   const posted = route.request().postDataJSON() as {keys: string[]};
+   posts.push(posted);
+   return json({
+    applied: posted.keys, skipped: [], suggestions: [],
+    workouts: [{...workout, name: 'Endurance ride', workout_type: 'Endurance'}],
+   });
+  }
+  if (url.includes('/coach/athletes/11/profile/')) return json(EMPTY);
+  if (url.includes('/coach/athletes/11/availability/')) return json({exceptions: [], conflicts: []});
+  if (url.includes('/coach/athletes/11/workouts/')) return json({athlete: ann, profile: EMPTY, workouts: [workout], events: [], suggestions: [suggestion]});
+  if (url.includes('/coach/templates/')) return json([]);
+  if (url.includes('/dashboard/')) return json(dashboard);
+  if (url.includes('/strava/status/')) return json({connected: false});
+  return json([]);
+ });
+ await page.goto(baseURL + '/coaching/11');
+ const changes = page.getByRole('region', {name: 'Suggested changes'});
+ await expect(changes.getByRole('checkbox', {name: 'Select change for Threshold'})).toBeChecked();
+ await expect(changes.getByText('Your coach reviews this change.')).toHaveCount(0);
+ await expect(changes.getByRole('link', {name: 'View ride'})).toHaveAttribute('href', '/coaching/11/rides/70');
+ await expect(page.getByText('Threshold repeats', {exact: true})).toBeVisible();
+ await changes.getByRole('button', {name: 'Apply all'}).click();
+ await expect(page.getByRole('status').filter({hasText: 'Applied 1 change.'})).toHaveText('Applied 1 change.');
+ await expect(page.getByText('Endurance ride', {exact: true})).toBeVisible();
+ await expect(page.getByText('Threshold repeats', {exact: true})).toHaveCount(0);
+ expect(posts).toEqual([{keys: ['make-up']}]);
+});
 
 test('a coach adds goals and limiters, and sees them beside the athlete\u2019s week on a phone @smoke', async ({page}) => {
  await page.setViewportSize({width: 360, height: 800});

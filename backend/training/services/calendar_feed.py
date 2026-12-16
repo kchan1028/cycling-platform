@@ -116,7 +116,8 @@ def _fold(line):
     return '\r\n '.join(out)
 
 
-def _description(workout, page):
+def describe(workout):
+    """Lines saying what the session is: duration and type, targets in words, carbohydrate target."""
     lines = [f"{workout.duration_minutes} min · {workout.workout_type}"]
     guidance = ((workout.plan or {}).get('guidance') or {}).get('summary')
     targets = guidance or steps_text(workout.structure)
@@ -125,8 +126,11 @@ def _description(workout, page):
     fuel = carb_target(workout.workout_type, workout.duration_minutes, workout.target_intensity)
     if fuel:
         lines.append(f"Carbohydrate: {fuel['per_hour']} g an hour, about {fuel['total']} g in all")
-    lines.append(f"{settings.FRONTEND_URL.rstrip('/')}{page}")
-    return '\n'.join(lines)
+    return lines
+
+
+def _description(workout, page):
+    return '\n'.join([*describe(workout), f"{settings.FRONTEND_URL.rstrip('/')}{page}"])
 
 
 def render(feed, now=None):
