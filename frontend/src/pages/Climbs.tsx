@@ -71,7 +71,8 @@ function ClimbsView({view}: {view: View}) {
  useEffect(() => {
   if (selected) return;
   const controller = new AbortController();
-  setError('');
+  // Nothing from an earlier load stays on screen: a coach's access may have ended since.
+  setError(''); setClimbs(null); setAthleteName('');
   getClimbs(controller.signal, view.athleteId).then(reply => { setClimbs(reply.climbs); setAthleteName(reply.athlete_name ?? ''); })
    .catch(err => { if (!controller.signal.aborted) setError(err.message); });
   return () => controller.abort();
