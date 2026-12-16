@@ -83,6 +83,7 @@ Backend tests are in `backend/training/tests/`; e2e specs in `tests/`.
 | Goal tracking | `backend/training/views/goals.py`, `frontend/src/components/GoalProgress.tsx` | `services/goals.py` (values, trend rule), `services/season_analysis.py:month_ends`, `power_model` | `test_goals.py`, `frontend/src/tests/pages/goalProgress.test.ts` |
 | Bikes and part wear | `backend/training/views/equipment.py` | `services/equipment.py` | `test_bikes.py` |
 | Messaging | `backend/training/views/messaging.py` | `services/messaging.py` | `test_messaging.py` |
+| Weekly summary (Profile opt-in, Today card, email turn-off link) | `backend/training/views/weekly_summary.py`, `frontend/src/components/WeeklySummaryCard.tsx` | `services/weekly_summary.py` (reuses `season_analysis.week_load`, `monthly_recap.power_bests`, `goals.progress`, `workout_reminders.is_long`) | `test_weekly_summary.py`, `frontend/src/tests/pages/weeklySummary.test.ts` |
 | Public site | `frontend/src/public/site.ts`, `frontend/src/public/routes.tsx` | `frontend/src/public/seo.ts` | `frontend/src/tests/public/` |
 | Frontend app screens | `frontend/src/routes/AppRoutes.tsx` | `frontend/src/api/index.ts:apiFetch` | `frontend/src/tests/pages/`, `tests/*.spec.ts` |
 
@@ -102,7 +103,7 @@ Backend tests are in `backend/training/tests/`; e2e specs in `tests/`.
 ## Open questions
 
 - [ASK USER] Where the backend is hosted in production and how scheduled
-  commands (`send_coach_email`, `send_message_push`, `send_workout_reminders`, `purge_inactive_accounts`)
+  commands (`send_coach_email`, `send_message_push`, `send_workout_reminders`, `send_weekly_summaries`, `purge_inactive_accounts`)
   are run; nothing in the repo schedules them.
 
 ## More

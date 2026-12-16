@@ -23,8 +23,11 @@ Without `--execute` each only prints counts (dry run). Both need working email s
 Run hourly (not set up yet):
 
     python manage.py send_workout_reminders --execute
+    python manage.py send_weekly_summaries --execute
 
 It sends riders' opt-in workout reminders (Profile): the morning one between 06:00 and 10:59 and the evening one before a long or key session between 19:00 and 21:59, in each rider's time zone. Each is sent at most once per training day, so reruns are safe: the day is saved before the email goes out, so a failed email is reported and not retried; a day stays open while the rider has neither a verified email nor a subscribed browser. Emails go only to verified addresses; browser alerts are queued for `send_message_push`.
+
+`send_weekly_summaries` makes riders' opt-in weekly summaries (Profile) on Sunday between 19:00 and 23:59 in each rider's time zone, for Today and/or by email. Each week's summary is saved before the email goes out, so reruns are safe and a failed email is reported, not retried. Nothing is made during an illness or injury pause or without training data consent, and emails go only to verified addresses. Each email has a signed link that turns the emails off without signing in. Summaries more than eight weeks old are deleted by the same command.
 
 
 ## Coaching message delivery

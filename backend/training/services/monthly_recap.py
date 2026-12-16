@@ -47,6 +47,22 @@ def _fitness(athlete, start, last_day, zone):
     return {'start': round(before, 1), 'end': round(fitness, 1)}
 
 
+def power_bests(period, earlier, zone):
+    """([best], has_earlier_power): the period's power bests at RECAP_DURATIONS that beat every earlier ride.
+    Rides are value dicts with EFFORT_FIELDS. Without earlier power, each best is a first mark rather than a
+    new best; it's listed all the same and `has_earlier_power` says so."""
+    best = summarize_efforts(period, zone, False)['records']['power']
+    before = summarize_efforts(earlier, zone, False)['records']['power']
+    found = [{'seconds': seconds, 'watts': round(best[seconds]['value']),
+              'previous_watts': round(before[seconds]['value']) if seconds in before else None,
+              'ride_id': best[seconds]['ride_id'], 'ride_name': best[seconds]['ride_name'],
+              'ride_date': best[seconds]['ride_date']}
+             for seconds in RECAP_DURATIONS
+             # Compared in whole watts, as shown, so a new best never reads "300 W (was 300 W)".
+             if seconds in best and (seconds not in before or round(best[seconds]['value']) > round(before[seconds]['value']))]
+    return found, bool(before)
+
+
 def monthly_recap(athlete, start, today, zone):
     """The month beginning `start`; a month still under way runs to today."""
     end = next_month(start)
@@ -64,17 +80,9 @@ def monthly_recap(athlete, start, today, zone):
 
     # Strava rides not yet analysed for power have no stored efforts; they're counted so
     # the page can say bests may change, rather than present a lower effort as a record.
-    best = summarize_efforts(month, zone, False)['records']['power']
-    before = summarize_efforts(earlier, zone, False)['records']['power']
+    new_bests, has_earlier_power = power_bests(month, earlier, zone)
     unanalyzed = sum(1 for ride in month + earlier
                      if ride['best_efforts'] is None and ride['source'] == 'strava' and ride['strava_id'])
-    new_bests = [{'seconds': seconds, 'watts': round(best[seconds]['value']),
-                  'previous_watts': round(before[seconds]['value']) if seconds in before else None,
-                  'ride_id': best[seconds]['ride_id'], 'ride_name': best[seconds]['ride_name'],
-                  'ride_date': best[seconds]['ride_date']}
-                 for seconds in RECAP_DURATIONS
-                 # Compared in whole watts, as shown, so a new best never reads "300 W (was 300 W)".
-                 if seconds in best and (seconds not in before or round(best[seconds]['value']) > round(before[seconds]['value']))]
 
     biggest = max(month, key=lambda ride: (ride['duration_seconds'], ride['distance_km'] or 0), default=None)
     elevations = [ride['elevation_m'] for ride in month if ride['elevation_m'] is not None]
@@ -90,7 +98,7 @@ def monthly_recap(athlete, start, today, zone):
             'hours': round(biggest['duration_seconds'] / 3600, 1), 'distance_km': biggest['distance_km']},
         'new_bests': new_bests,
         # Without earlier power, every best this month is a first mark, not a new best.
-        'has_earlier_power': bool(before),
+        'has_earlier_power': has_earlier_power,
         'unanalyzed_rides': unanalyzed,
         'fitness': _fitness(athlete, start, last_day, zone),
     }

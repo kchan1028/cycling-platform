@@ -23,6 +23,7 @@ from training.views.garmin import garmin_callback, garmin_connect, garmin_discon
 from training.views.wahoo import send_workout_to_wahoo, wahoo_callback, wahoo_connect, wahoo_disconnect, wahoo_status, wahoo_sync
 from training.views.device_export import export_training_plan_fit, export_workouts_fit, workout_device, workout_history
 from training.views.block_review import training_block_review
+from training.views.weekly_summary import turn_off_weekly_summary, weekly_summary_settings
 from training.views.calendar_import import import_calendar
 from training.views.personal_data import personal_access_token, personal_data
 from training.views.public_tools import public_fit_workout
@@ -193,6 +194,8 @@ urlpatterns=[
     path('messages/push/status/', messaging.push_subscription_status),
     path('messages/push/', messaging.push_subscription),
     path('workout-reminders/', messaging.workout_reminders),
+    path('weekly-summary/', weekly_summary_settings),
+    path('weekly-summary/off/', turn_off_weekly_summary),
     path('coach/athletes/',coached_athletes),
     path('coach/roster/',coach_roster),
     path('coach/athletes/<int:athlete_id>/ftp-proposal/',decide_ftp_proposal),
