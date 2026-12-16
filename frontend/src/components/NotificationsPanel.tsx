@@ -82,7 +82,7 @@ export default function NotificationsPanel() {
  const workoutOn = settings.workout_morning || settings.workout_evening;
  return <section id="notifications" ref={section} className="profile-panel" aria-labelledby="notifications-heading">
   {heading}
-  <p>Every email and browser notification SurgeIQ Lab can send you. Account emails, such as sign-in and confirmation links, always arrive.</p>
+  <p>Every email and browser notification SurgeIQ Lab can send you. Account emails, such as email confirmation and password reset links, always arrive.</p>
   <fieldset disabled={busy} className="profile-fields notification-group">
    <label className="profile-confirm">
     <input type="checkbox" checked={emailsOff} onChange={event => flip('all_emails_off', event.target.checked)}/>

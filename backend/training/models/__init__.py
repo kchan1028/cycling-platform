@@ -109,7 +109,7 @@ class Athlete(models.Model):
     weekly_summary_today=models.BooleanField(default=False)
     weekly_summary_email=models.BooleanField(default=False)
     # One switch that stops every notification email (services/notifications.py). Each email's own setting is
-    # kept, so turning this back off restores them; account emails such as sign-in links still go out.
+    # kept, so turning this back off restores them; account emails such as password resets still go out.
     all_emails_off=models.BooleanField(default=False)
 
     def save(self, *args, **kwargs):
