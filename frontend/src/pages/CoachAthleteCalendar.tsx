@@ -162,7 +162,7 @@ function AthleteCalendar({athleteId, viewerAthleteId}: {athleteId?: string; view
    {message && <p style={{color:'#9cff78', margin:'16px 0 0'}}>{message}</p>}
 
    {athlete && profile && athlete.id === Number(athleteId) && (
-    <AthleteProfilePanel key={athlete.id} athleteId={athlete.id} athleteName={athlete.label ?? athlete.name} initial={profile}
+    <AthleteProfilePanel key={`profile-${athlete.id}`} athleteId={athlete.id} athleteName={athlete.label ?? athlete.name} initial={profile}
      suggestedLimiters={profileLimiters}/>
    )}
    {athlete?.id === Number(athleteId) && <div style={{marginTop:'20px'}}>
