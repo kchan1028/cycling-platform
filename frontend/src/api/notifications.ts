@@ -12,8 +12,12 @@ export interface NotificationSwitches {
  message_push: boolean;
  bike_email: boolean;
  bike_push: boolean;
+ goal_email: boolean;
+ goal_push: boolean;
  // Coaches only.
  coach_email?: boolean;
+ athlete_goal_email?: boolean;
+ athlete_goal_push?: boolean;
  all_emails_off: boolean;
 }
 

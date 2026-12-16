@@ -1,4 +1,4 @@
-import React, {useEffect, useId, useState} from 'react';
+import React, {useEffect, useId, useRef, useState} from 'react';
 import {getGoal, getGoalSuggestion, removeGoal, saveGoal, type GoalInput, type GoalSuggestion, type GoalMetric, type GoalProgress as Progress, type GoalState} from '../api/goals';
 import {formatGoalValue, formatRate, goalFinding, goalLine, isBestPower, METRIC_LABEL, perKg, shortDate, TARGET_LIMITS, valueRange} from '../utils/goalProgress';
 import BusyButton from './BusyButton';
@@ -27,6 +27,7 @@ export default function GoalProgress({athleteId, athleteName}: {athleteId?: numb
  const [draftRevision, setDraftRevision] = useState<string | null>(null);
  const [busy, setBusy] = useState(false);
  const [error, setError] = useState('');
+ const section = useRef<HTMLElement>(null);
  // A goal suggested for the power profile's limiter (undefined while loading, null with none); optional, so a
  // failed load only notes it.
  const [suggestion, setSuggestion] = useState<GoalSuggestion | null | undefined>(undefined);
@@ -40,6 +41,12 @@ export default function GoalProgress({athleteId, athleteName}: {athleteId?: numb
    .catch(() => { if (current) setSuggestionFailed(true); });
   return () => { current = false; };
  }, [athleteId]);
+
+ // A goal notice links to #goal; the section only exists once the goal loads.
+ const loaded = state !== null;
+ useEffect(() => {
+  if (loaded && window.location.hash === '#goal') section.current?.scrollIntoView();
+ }, [loaded]);
 
  if (loadFailed) return <section className="goal-progress"><p role="status">The goal couldn’t be loaded. Reload the page to try again.</p></section>;
  if (!state) return null;
@@ -67,7 +74,7 @@ export default function GoalProgress({athleteId, athleteName}: {athleteId?: numb
  };
  const privacy = coachView ? `Only ${athleteName ?? 'the athlete'} and their coaches see this goal.` : 'Only you and your coach see this goal.';
 
- return <section className="goal-progress" aria-labelledby={`${id}-title`}>
+ return <section id="goal" ref={section} className="goal-progress" aria-labelledby={`${id}-title`}>
   {state.goal ? <ChartHeading id={`${id}-title`} kind="Goal" finding={goalFinding(state as Progress)}/>
    : <><p className="chart-kind">Goal</p><h2 id={`${id}-title`} className="chart-finding">No goal set yet</h2></>}
   <p className="goal-progress-note">{state.goal ? `${setByText(state.goal.set_by, coachView, athleteName)} ${privacy}` :

@@ -18,3 +18,25 @@ class PerformanceGoal(models.Model):
     set_by = models.ForeignKey('Athlete', on_delete=models.SET_NULL, null=True, blank=True, related_name='+')
     created_at = models.DateTimeField(auto_now_add=True)
     updated_at = models.DateTimeField(auto_now=True)
+
+
+class GoalWatch(models.Model):
+    """What the goal progress job (services/goal_notices.py) last saw of a goal, so each change is noticed once:
+    the goal's revision then, its status, and whether the month-left mark has been noticed for that revision."""
+    goal = models.OneToOneField(PerformanceGoal, on_delete=models.CASCADE, related_name='watch')
+    revision = models.CharField(max_length=16)
+    status = models.CharField(max_length=16)
+    month_left = models.BooleanField(default=False)
+
+
+class GoalNotice(models.Model):
+    """One change in a goal for one recipient (the rider or an active coach), claimed once by email and once for
+    the recipient's browsers. Kept only while a browser alert may still be waiting (a few days)."""
+    EVENTS = [('reached', 'Goal reached'), ('behind', 'Goal behind'), ('month_left', 'A month left')]
+    goal = models.ForeignKey(PerformanceGoal, on_delete=models.CASCADE, related_name='notices')
+    recipient = models.ForeignKey('Athlete', on_delete=models.CASCADE, related_name='+')
+    revision = models.CharField(max_length=16)   # the goal's revision when the change was seen
+    event = models.CharField(max_length=10, choices=EVENTS)
+    created_at = models.DateTimeField(auto_now_add=True)
+    email_claimed = models.BooleanField(default=False)
+    push_queued = models.BooleanField(default=False)

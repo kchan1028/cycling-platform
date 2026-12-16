@@ -13,9 +13,11 @@ FIELDS = {
     'summary_today': 'weekly_summary_today', 'summary_email': 'weekly_summary_email',
     'message_email': 'message_daily_email', 'message_push': 'message_push',
     'bike_email': 'bike_service_email', 'bike_push': 'bike_service_push',
-    'coach_email': 'coach_daily_email', 'all_emails_off': 'all_emails_off',
+    'goal_email': 'goal_notice_email', 'goal_push': 'goal_notice_push',
+    'coach_email': 'coach_daily_email', 'athlete_goal_email': 'coach_goal_email', 'athlete_goal_push': 'coach_goal_push',
+    'all_emails_off': 'all_emails_off',
 }
-COACH_ONLY = {'coach_email'}
+COACH_ONLY = {'coach_email', 'athlete_goal_email', 'athlete_goal_push'}
 
 
 def _fields(viewer):
