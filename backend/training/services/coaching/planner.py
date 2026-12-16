@@ -642,15 +642,22 @@ def build_plan(state, prefs=None, fixed=None, fixed_hard=None, fixed_titles=None
     """The week (see _build_plan for the arguments). With a limiter in state.facts, the
     week leaning toward it is used only when it differs from the usual week in the
     limiter session alone: every other session, and which days are hard, stay the same.
-    A leaned session that doesn't fit a day's hours or the week's budget (so a ride is
-    cut, dropped or made easy) leaves the usual week."""
+    A leaned session that doesn't fit a day's hours or the week's time (so a ride is cut,
+    dropped or made easy, or the week runs past its target) leaves the usual week."""
     week = dict(fixed=fixed, fixed_hard=fixed_hard, fixed_titles=fixed_titles, own_rides=own_rides,
                 own_strength=own_strength)
     usual = _build_plan(state, prefs, lean_limiter=False, **week)
     if not state.facts.get('limiter'):
         return usual
     leaned = _build_plan(state, prefs, lean_limiter=True, **week)
-    return leaned if _outside_limiter(leaned) == _outside_limiter(usual, leaned) else usual
+    # A longer limiter session must still fit the week's time: no more riding than the
+    # usual week or the week's target, whichever is more.
+    fits = _riding(leaned) <= max(_riding(usual), leaned.target_minutes)
+    return leaned if fits and _outside_limiter(leaned) == _outside_limiter(usual, leaned) else usual
+
+
+def _riding(plan):
+    return sum(s.duration_minutes for s in plan.sessions if s.session_type not in ('rest', 'strength'))
 
 
 def _outside_limiter(plan, leaned=None):

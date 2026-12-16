@@ -86,6 +86,16 @@ class LimiterLeanTests(TestCase):
         # With room for it, the same week leans.
         self.assertEqual([s.session_type for s in hard(plan(twenty, race_in_days=3 * 7))], ['threshold'])
 
+    def test_a_longer_limiter_session_never_takes_the_week_past_its_hours(self):
+        twenty = {**ONE_MINUTE, 'seconds': 1200, 'duration': '20 min', 'tests': 'threshold'}
+        riding = lambda week: sum(s.duration_minutes for s in week.sessions if s.session_type not in ('rest', 'strength'))
+        full = riding(plan(race_in_days=3 * 7))
+        # Hours that exactly fit the usual week: threshold (61 min) in place of VO2max (55) would not.
+        usual = plan(race_in_days=3 * 7, prefs={'hours': full / 60})
+        kept = plan(twenty, race_in_days=3 * 7, prefs={'hours': full / 60})
+        self.assertLessEqual(riding(kept), full)
+        self.assertEqual([(s.day, s.session_type) for s in kept.sessions], [(s.day, s.session_type) for s in usual.sessions])
+
     def test_an_easy_week_has_no_hard_session_to_lean(self):
         leaned = plan(ONE_MINUTE, prefs={'focus': 'easy'})
         self.assertFalse(hard(leaned))
