@@ -73,7 +73,9 @@ export default function GoalProgress({athleteId, athleteName}: {athleteId?: numb
   <p className="goal-progress-note">{state.goal ? `${setByText(state.goal.set_by, coachView, athleteName)} ${privacy}` :
    `Set an FTP, W/kg, critical power or best 5 s to 20 min power to reach by a date, and see whether ${coachView ? 'they’re' : 'you’re'} on track. ${privacy}`}</p>
   {state.goal && !draft && <Summary progress={state as Progress} coachView={coachView}/>}
-  {!draft && suggestion && state.goal?.metric !== suggestion.metric &&
+  {/* Hidden only once the goal is the suggestion itself; any other goal, even for the same measure, can be replaced. */}
+  {!draft && suggestion && !(state.goal && state.goal.metric === suggestion.metric && state.goal.target === suggestion.target
+   && state.goal.target_date === suggestion.target_date) &&
    <SuggestedGoal suggestion={suggestion} current={state.goal} busy={busy} onUse={startEditing}/>}
   {!draft && suggestionFailed && <p role="status" className="goal-progress-note">The suggested goal couldn’t be loaded.</p>}
   {draft && fromSuggestion && <p className="goal-progress-note">Filled in from the suggestion. Change the target or date as you like before saving.</p>}
