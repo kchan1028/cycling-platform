@@ -124,14 +124,14 @@ def due_count(goal, now):
 @transaction.atomic
 def _claim(goal_id, now):
     """Under the rider's row lock (as a goal save takes it): note what changed, then claim each recipient's
-    channels once. Returns {recipient: [lines]} to email."""
+    channels once. Returns the count, the goal's revision and {recipient: [(event, line)]} to email."""
     rider_id = PerformanceGoal.objects.filter(pk=goal_id).values_list('athlete_id', flat=True).first()
     if rider_id is None:
-        return 0, {}
+        return 0, None, {}
     rider = Athlete.objects.select_for_update(of=('self',)).select_related('user').get(pk=rider_id)
     goal = PerformanceGoal.objects.filter(pk=goal_id, athlete=rider).first()
     if goal is None or not rider.has_health_consent:
-        return 0, {}
+        return 0, None, {}
     goal.athlete = rider
     state, found, month = _detect(goal, now)
     revision = goals.revision(goal)
@@ -151,15 +151,28 @@ def _claim(goal_id, now):
                 emails.setdefault(recipient, []).append((event, line(goal, event, state['current'], recipient)))
         if recipient in emails:
             emails[recipient].append((None, f'{base}{goal_path(goal, recipient)}'))
-    return count, emails
+    return count, revision, emails
+
+
+def _may_email(goal_id, revision, recipient_id):
+    """Just before each email: the goal unchanged since the claim, and the recipient still wanting email about it
+    and allowed to see it (the rider's consent, an active coach link), as the account stands now."""
+    goal = PerformanceGoal.objects.filter(pk=goal_id).select_related('athlete__user').first()
+    recipient = Athlete.objects.filter(pk=recipient_id).select_related('user').first()
+    if goal is None or recipient is None or goals.revision(goal) != revision:
+        return None
+    return recipient if _channels(recipient, goal.athlete)[0] else None
 
 
 def send(goal_id, now):
     """Claim each change once per recipient and channel. As with the other reminders, an email whose outcome is
     unknown isn't sent again; browser alerts retry in the push queue."""
-    count, emails = _claim(goal_id, now)
+    count, revision, emails = _claim(goal_id, now)
     failed = 0
     for recipient, lines in emails.items():
+        recipient = _may_email(goal_id, revision, recipient.pk)
+        if recipient is None:
+            continue
         first_event = lines[0][0]
         body = [text for _, text in lines] + ['', f'Manage notification settings at {settings_link()}']
         try:

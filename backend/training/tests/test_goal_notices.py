@@ -118,6 +118,31 @@ class GoalNoticeTests(TestCase):
         self.assertIn("Rider's FTP goal is reached: 262 W now, target 280 W", message.body)
         self.assertIn(f'https://app.test/coaching/{self.rider.pk}#goal', message.body)
 
+    def test_an_email_is_not_sent_once_consent_or_the_coach_link_is_gone_before_it_goes_out(self):
+        coach = person('coach', role='coach', coach_goal_email=True)
+        link = CoachAthlete.objects.create(coach=coach, athlete=self.rider, status='active')
+        self.status = 'reached'
+        claim = goal_notices._claim
+
+        def claim_then_change(goal_id, now):
+            result = claim(goal_id, now)
+            link.delete()
+            return result
+        with patch.object(goal_notices, '_claim', side_effect=claim_then_change):
+            self.assertEqual(self.run_job(), 2)
+        self.assertEqual([message.to for message in mail.outbox], [['rider@example.test']])
+        self.status = 'on_track'
+        self.run_job()
+        self.status = 'behind'
+
+        def claim_then_withdraw(goal_id, now):
+            result = claim(goal_id, now)
+            Athlete.objects.filter(pk=self.rider.pk).update(health_data_consent_at=None)
+            return result
+        with patch.object(goal_notices, '_claim', side_effect=claim_then_withdraw):
+            self.assertEqual(self.run_job(), 1)
+        self.assertEqual(len(mail.outbox), 1)
+
     def test_a_queued_browser_alert_is_dropped_once_the_goal_changes_or_the_coach_leaves(self):
         coach = person('coach', role='coach', coach_goal_push=True)
         link = CoachAthlete.objects.create(coach=coach, athlete=self.rider, status='active')
