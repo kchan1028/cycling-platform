@@ -181,6 +181,7 @@ urlpatterns=[
     path('messages/announcements/read/', messaging.announcements_read),
     path('messages/announcements/', messaging.announcements),
     path('messages/email/', messaging.email_preference),
+    path('messages/push/status/', messaging.push_subscription_status),
     path('messages/push/', messaging.push_subscription),
     path('workout-reminders/', messaging.workout_reminders),
     path('coach/athletes/',coached_athletes),

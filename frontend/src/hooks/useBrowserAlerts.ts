@@ -1,5 +1,5 @@
 import {useEffect, useState} from 'react';
-import {disableMessagePush, enableMessagePush} from '../api/messaging';
+import {disableMessagePush, enableMessagePush, messagePushIsMine} from '../api/messaging';
 
 function serverKey(key: string) {
  const base64 = key.replace(/-/g, '+').replace(/_/g, '/') + '='.repeat((4 - key.length % 4) % 4);
@@ -17,8 +17,10 @@ export function useBrowserAlerts(pushKey: string) {
  useEffect(() => {
   if (!browserSupportsPush) return;
   let active = true;
-  navigator.serviceWorker.getRegistration().then(worker => worker?.pushManager.getSubscription()).then(result => {
-   if (active) setSubscription(result ?? null);
+  // Shown as on only when the subscription is this account's: on a shared browser it may be another rider's.
+  navigator.serviceWorker.getRegistration().then(worker => worker?.pushManager.getSubscription()).then(async result => {
+   const mine = result ? await messagePushIsMine(result.endpoint) : false;
+   if (active) setSubscription(mine ? result! : null);
   }).catch(() => {});
   return () => { active = false; };
  }, [browserSupportsPush]);

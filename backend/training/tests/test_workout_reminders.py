@@ -171,3 +171,14 @@ class WorkoutReminderTests(TestCase):
             call_command('send_workout_reminders', '--execute', stdout=out)
         self.assertEqual(len(mail.outbox), 1)
         self.assertIn('1 workout reminders due', out.getvalue())
+
+    def test_browser_subscription_status_is_only_true_for_its_own_account(self):
+        endpoint = 'https://fcm.googleapis.com/fcm/send/shared'
+        MessagePushSubscription.objects.create(athlete=self.rider, fingerprint=message_push.fingerprint(endpoint),
+                                               endpoint=endpoint, p256dh='p', auth='a')
+        url = '/api/messages/push/status/'
+        self.client.force_login(self.rider.user)
+        self.assertTrue(self.client.post(url, {'endpoint': endpoint}, content_type='application/json').json()['mine'])
+        other = get_user_model().objects.create_user('other', email='other@example.test')
+        self.client.force_login(other)
+        self.assertFalse(self.client.post(url, {'endpoint': endpoint}, content_type='application/json').json()['mine'])

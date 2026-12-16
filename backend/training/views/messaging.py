@@ -195,6 +195,16 @@ def workout_reminders(request):
                      'push_public_key': public_key()})
 
 
+@api_view(['POST'])
+def push_subscription_status(request):
+    """Whether a browser's subscription is registered to the signed-in account."""
+    endpoint = request.data.get('endpoint')
+    if not isinstance(endpoint, str) or len(endpoint) > 2048:
+        raise ValidationError('Choose a browser subscription.')
+    viewer = current_athlete(request)
+    return Response({'mine': viewer.message_push_subscriptions.filter(fingerprint=fingerprint(endpoint)).exists()})
+
+
 @api_view(['POST', 'DELETE'])
 def push_subscription(request):
     viewer = current_athlete(request)
