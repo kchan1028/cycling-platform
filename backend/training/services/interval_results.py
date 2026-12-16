@@ -61,6 +61,16 @@ def work_target(workout, metric):
     return {**row, 'targeted_seconds': recorded}
 
 
+def below_work_target(workout):
+    """Identify usable power or HR work steps with at least 60% of their time below target."""
+    for metric in METRICS:
+        row = work_target(workout, metric)
+        if row is not None:
+            share = row['below_seconds'] / row['targeted_seconds']
+            return (metric, round(share * 100)) if share >= .60 else None
+    return None
+
+
 def _recording(ride, source):
     return recording_key(ride) if source == 'strava' else f'fit:{ride.source_file_sha256}'
 

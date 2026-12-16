@@ -150,9 +150,16 @@ export function publishPlanAssignment(assignment: PlanAssignment, previewToken: 
  return postJson(`${API_BASE}/coach/plan-assignments/`, {...assignment, preview_token: previewToken, replace_edited_ids: replaceEditedIds});
 }
 
+export interface TeamWorkoutQuality {
+ counts: {on_plan: number; partly: number; off_plan: number};
+ under_target: {workout_id: number; workout: string; date: string; ride_id: number;
+  metric: 'power' | 'heart_rate'; below_percent: number}[];
+}
+
 export interface TeamRow {
  athlete: {id: number; name: string; label: string};
  compliance: {completed: number; planned: number};
+ workout_quality: TeamWorkoutQuality | null;
  next_a_race: {title: string; date: string} | null;
  consent: boolean;
  // Null without the athlete's health-data consent.

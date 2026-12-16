@@ -1,5 +1,6 @@
 import React, {useEffect, useState} from 'react';
-import {getTeamReport, type TeamRow} from '../api/coach';
+import {Link} from 'react-router-dom';
+import {getTeamReport, type TeamRow, type TeamWorkoutQuality} from '../api/coach';
 import {shortDate} from './week/weekFormat';
 
 const WINDOWS = [1, 4, 8, 12];
@@ -10,6 +11,27 @@ const value = (number: number | null | undefined, suffix = '') => number === nul
 
 function compliance({completed, planned}: TeamRow['compliance']) {
  return planned ? `${completed} of ${planned} (${Math.round(completed / planned * 100)}%)` : 'None planned';
+}
+
+function WorkoutQuality({quality, athleteId}: {quality: TeamWorkoutQuality | null; athleteId: number}) {
+ if (!quality) return <span aria-label="Workout quality unavailable">{dash}</span>;
+ const {counts, under_target: underTarget} = quality;
+ if (!counts.on_plan && !counts.partly && !counts.off_plan && !underTarget.length) {
+  return <span style={{color:'#a2adbd'}}>No workouts graded</span>;
+ }
+ return (
+  <>
+   <span>{counts.on_plan} on plan · {counts.partly} partly · {counts.off_plan} off plan</span>
+   {underTarget.length > 0 && <ul style={{margin:'6px 0 0', paddingInlineStart:'17px'}}>
+    {underTarget.map(session => (
+     <li key={session.workout_id}>
+      <Link to={`/coaching/${athleteId}/rides/${session.ride_id}`}>{session.workout}</Link>
+      {' '}{shortDate(session.date)} · {session.below_percent}% below {session.metric === 'power' ? 'power' : 'heart rate'} target
+     </li>
+    ))}
+   </ul>}
+  </>
+ );
 }
 
 // The coach's whole team in one table: how much of the plan each athlete rode,
@@ -47,10 +69,10 @@ export default function TeamReport({reloadKey}: {reloadKey: string}) {
     : (
      <div style={{overflowX:'auto'}}>
       <table style={{width:'100%', borderCollapse:'collapse', fontSize:'13px', color:'#c7cedb'}}>
-       <caption className="sr-only">Each athlete's plan completion, training and next A race over the last {weeks} weeks</caption>
+       <caption className="sr-only">Each athlete's plan completion, training and next A race over the last {weeks} weeks, with workout quality for the previous 7 days</caption>
        <thead>
         <tr style={{color:'#828d9d', textAlign:'left'}}>
-         {['Athlete', 'Sessions done', 'Hours', 'Fitness', 'Fatigue', 'Form', '20-min best', 'W/kg', 'Next A race']
+         {['Athlete', 'Sessions done', 'Workout quality · 7 days', 'Hours', 'Fitness', 'Fatigue', 'Form', '20-min best', 'W/kg', 'Next A race']
           .map(heading => <th key={heading} scope="col" style={{...cell, borderTop:'none', fontWeight:600}}>{heading}</th>)}
         </tr>
        </thead>
@@ -61,6 +83,9 @@ export default function TeamReport({reloadKey}: {reloadKey: string}) {
           <tr key={row.athlete.id}>
            <th scope="row" style={{...cell, textAlign:'left', color:'#f5f7fb', whiteSpace:'normal', overflowWrap:'anywhere'}}>{row.athlete.label}</th>
            <td style={cell}>{compliance(row.compliance)}</td>
+           <td style={{...cell, whiteSpace:'normal', minWidth:'190px'}}>
+            <WorkoutQuality quality={row.workout_quality} athleteId={row.athlete.id}/>
+           </td>
            {p ? (
             <>
              <td style={cell}>{p.hours} h</td>

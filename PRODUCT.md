@@ -316,6 +316,8 @@ This Week can suggest replacing the next similar key session with endurance when
 
 Show each athlete's recent workout compliance in the coach's team table and the daily coach email, not only how many sessions were completed: how many workouts were followed closely, partly or not at all over the last week, and which key sessions had intervals held well below target, each linking to the ride. Use the same compliance result as the calendars, and show training numbers only where the athlete has given consent.
 
+Both reports cover the athlete's previous seven finished calendar days. Only workouts with a recording that can be compared with the plan receive a grade. In the daily email, a key session gets a ride link when it has enough recorded work time to judge and at least 60% of that time was below the planned power or heart-rate range.
+
 ### Riders are reminded when a bike part is due for service
 
 When a part passes its service limit in distance or hours, or comes within 10% of it, show a reminder on Today naming the bike and part, with a link to record a replacement in Profile. Riders who have turned on message email or browser alerts can also get the reminder there, once for each limit reached. Recording a replacement or raising the limit clears it.
@@ -339,6 +341,18 @@ Compare the rider's best 5-second, 1-minute, 5-minute and 20-minute power with e
 ### Riders and coaches can track progress toward a goal
 
 Let a rider or their coach set a measurable goal with a target date, such as an FTP, W/kg or critical power to reach. Chart the rider's own values over time from their saved FTP, weight and best-effort history, show the trend toward the target and whether they're on track at the current rate, and say when there's too little data to judge. Show the goal and its progress beside the athlete's profile for their coach, and keep it to the rider and their active coach.
+
+### Strava rides are analysed soon after they arrive
+
+Find a Strava ride's best efforts and climbs within minutes of the ride arriving, without the rider opening it and without waiting for the daily backfill. The Strava webhook only queues the ride, so it still answers Strava at once; a scheduled command works through the queue within Strava's request limits, retries a ride that failed, and leaves it for the backfill after repeated failures. Scheduling that command on the production host is an operations step, like the daily coach email.
+
+### Riders get a weekly summary
+
+Let a rider opt in to a short summary of their week, by email or on Today, at the end of their week in their own time zone. It shows the hours and training load they planned against what they rode, the change in fitness, the key sessions done or missed with links to the rides, any new bests, their goal's progress when they have one, and next week's key sessions. Send it at most once a week, never during an illness or injury pause, and let the rider turn it off from the email.
+
+### Riders can set a goal for any power profile duration
+
+Extend goal tracking to the power profile durations: a best 5-second, 1-minute, 5-minute or 20-minute power or W/kg to reach by a date. Use the same values-over-time chart, trend, on-track rule and too-little-data message as the FTP, W/kg and critical power goals, built from the rider's measured best efforts, and keep the goal to the rider and their active coach.
 
 ## Signed-in riders can learn the app and their own numbers
 
