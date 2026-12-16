@@ -4,6 +4,7 @@ import {formatGoalValue, formatRate, goalFinding, goalLine, isBestPower, METRIC_
 import BusyButton from './BusyButton';
 import ChartHeading from './ChartHeading';
 import MissingData from './MissingData';
+import RuleNote from './RuleNote';
 import './goalProgress.css';
 
 const WIDTH = 420;
@@ -107,6 +108,7 @@ function SuggestedGoal({suggestion, current, busy, onUse}: {
   <p className="chart-kind" id={`${id}-title`}>Suggested goal</p>
   <p className="goal-suggestion-line">{goalLine(suggestion)}</p>
   <p className="goal-progress-note">{suggestion.basis} A suggestion only: change it as you like before saving.</p>
+  {suggestion.how && <RuleNote confirmed={suggestion.rule_confirmed}><p>{suggestion.how}</p></RuleNote>}
   {asking && current ? <>
    <p>This replaces the current goal, {goalLine(current)}. Replace it?</p>
    <div className="goal-progress-actions">

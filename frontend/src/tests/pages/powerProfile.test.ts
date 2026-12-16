@@ -1,7 +1,7 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import type {PowerProfileData, PowerProfilePeriod} from '../../api/performance';
-import {limiterNote, notJudgedReason, powerProfileFinding, profileChange, relativeLabel, teamProfileLine} from '../../utils/powerProfile';
+import {limiterNote, limiterRuleText, notJudgedReason, powerProfileFinding, profileChange, profileHow, relativeLabel, teamProfileLine} from '../../utils/powerProfile';
 
 const durations = [
  {seconds: 5, duration: '5 s', tests: 'sprint'}, {seconds: 60, duration: '1 min', tests: 'anaerobic capacity'},
@@ -55,6 +55,29 @@ test('the coach note lists only limiters', () => {
  assert.equal(limiterNote(data(sprinter)), 'Power profile, 90 days to 2026-12-16: 20 min (threshold) relatively weak against their other durations.');
  assert.equal(limiterNote(data(allRounder)), '');
  assert.equal(limiterNote(data(period({judged: false}))), '');
+});
+
+test('how the profile is worked out uses the API values and the rider’s own bests', () => {
+ const effort = (seconds: number, duration: string, watts: number) =>
+  ({seconds, duration, tests: '', watts, w_kg: null, weight_kg: null, ride_id: 1, ride: 'Ride', date: '2026-12-01'});
+ const latest = period({relative: {'5': 100, '60': 100, '300': 96, '1200': 104}, strengths: [], limiters: [],
+  efforts: [effort(5, '5 s', 1170), effort(300, '5 min', 320), effort(1200, '20 min', 300)]});
+ const shaped = {...data(latest), even_shape: [{seconds: 5, ratio: 3.9}, {seconds: 300, ratio: 1.12}, {seconds: 1200, ratio: 1}], min_durations: 3};
+ const how = profileHow(shaped);
+ assert.match(how.method, /last 90 days.*\(5 s 3\.9×, 5 min 1\.12× of 20 min power\).*10% or more above.*3 rides with power, a 20 min best and 3 durations/);
+ assert.ok(how.lines.includes('Your 5 min best, 320 W, is 1.07× your 20 min best of 300 W; the reference is 1.12×, so 5 min power sits at 96, 4% below your own average.'));
+ assert.ok(how.lines.includes('Your 5 s best, 1170 W, is 3.90× your 20 min best of 300 W; the reference is 3.9×, so 5 s power sits at 100, on your own average.'));
+ assert.match(how.lines.at(-1)!, /^Your 20 min best, 300 W, .* sits at 104, 4% above your own average\.$/);
+ assert.match(profileHow(shaped, true).method, /their 20 min best.*describes this rider/);
+ // Not judged: the method alone.
+ assert.deepEqual(profileHow(data(period({judged: false, reason: 'few_rides'}))).lines, []);
+});
+
+test('the weekly-plan rule names each limiter’s session and the weeks that lean', () => {
+ assert.equal(limiterRuleText({sessions: [{seconds: 5, duration: '5 s', session: 'Sprints'}, {seconds: 300, duration: '5 min', session: 'VO2max'}],
+  weeks: ['Maintain fitness', 'Progressive overload'], confirmed: false}),
+  'Each limiter has its own session: 5 s, Sprints; 5 min, VO2max. Only Maintain fitness and Progressive overload weeks lean toward it.');
+ assert.equal(limiterRuleText(undefined), '');
 });
 
 test('the team table names the type and limiters, or says there is too little data', () => {

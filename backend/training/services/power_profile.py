@@ -9,6 +9,7 @@ effort from the weight in force on its day.
 """
 from datetime import timedelta
 
+from training.services import analysis_rules as rules
 from training.services.challenges import athlete_zone
 from training.services.performance import effort_weight, ride_power_bests
 from training.services.trends import cycling_rides
@@ -21,17 +22,15 @@ DURATIONS = (
     (1200, '20 min', 'threshold'),
 )
 ANCHOR = 1200
-# Power at each duration as a multiple of 20-minute power for a rider with no clear
-# strength: an app-defined reference shape, not a category table.
-EVEN_SHAPE = {5: 3.9, 60: 1.95, 300: 1.12, 1200: 1.0}
-# A duration this far above or below the rider's own average (percent) is a strength or limiter.
-MARGIN_PCT = 10
+# The rule's values live in analysis_rules, with whether the owner has confirmed them.
+EVEN_SHAPE = rules.PROFILE_REFERENCE_SHAPE
+MARGIN_PCT = rules.PROFILE_MARGIN_PCT
 # Float slack, so a value exactly on the margin (110.0 computed as 109.99999999999999) counts.
 TOLERANCE = 1e-9
-WINDOW_DAYS = 90
+WINDOW_DAYS = rules.PROFILE_WINDOW_DAYS
 WINDOWS = 4  # the last 360 days, in 90-day blocks like the power curve
-MIN_RIDES = 3  # rides with power in a block before its shape is judged
-MIN_DURATIONS = 3  # 20 minutes and at least two of the shorter durations
+MIN_RIDES = rules.PROFILE_MIN_RIDES
+MIN_DURATIONS = rules.PROFILE_MIN_DURATIONS
 
 PROFILE_TYPES = {
     'sprinter': 'Sprinter',
@@ -113,6 +112,8 @@ def power_profile_shape(athlete, now, ride_type='all', windows=WINDOWS):
         'even_shape': [{'seconds': s, 'ratio': EVEN_SHAPE[s]} for s in seconds_list],
         'margin_pct': MARGIN_PCT,
         'min_rides': MIN_RIDES,
+        'min_durations': MIN_DURATIONS,
+        'rule_confirmed': rules.confirmed('power_profile'),
         'window_days': WINDOW_DAYS,
         'periods': periods,
     }

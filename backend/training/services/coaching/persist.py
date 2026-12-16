@@ -11,7 +11,7 @@ from django.db.models import Q
 from django.utils import timezone
 
 from training.models import Activity, Athlete, TrainingWeek, Workout
-from training.services import device_removal, garmin, race_calendar, wahoo
+from training.services import analysis_rules as rules, device_removal, garmin, race_calendar, wahoo
 from training.services.challenges import athlete_today, athlete_zone
 from training.services.check_in_flags import RETURN_DAYS, illness
 from training.services.fueling import carb_target
@@ -321,6 +321,7 @@ def _plan_json(session, edited=False):
             'guidance': session.guidance, 'params': session.params, 'hard': session.hard, 'edited': edited}
     if session.limiter:
         plan['limiter'] = session.limiter
+        plan['limiter_how'] = session.limiter_how
     return to_json(plan)
 
 
@@ -550,10 +551,11 @@ def _rebuild(workout, week, plan, session_type, params, original, camp, edited, 
     if action is not None:   # an edit: a replaced session gets its own reason, then the camp sentence for its date
         why = _with_camp_why(_why_after(action, session_type, title, plan), camp_day, session_type)
     # The limiter reason stays while the session is still the type it was chosen as.
-    limiter = plan.get('limiter', '') if session_type == plan.get('session_type') else ''
+    kept = session_type == plan.get('session_type')
+    limiter, limiter_how = (plan.get('limiter', ''), plan.get('limiter_how', '')) if kept else ('', '')
     session = PlannedSession(workout.scheduled_date, session_type, workout.name, workout_type, minutes,
                              session_type in lib.HARD_TYPES, lib.PURPOSE[session_type], why,
-                             guidance, params, structure, limiter)
+                             guidance, params, structure, limiter, limiter_how)
     workout.notes = _notes(session)
     workout.plan = {**_plan_json(session, edited=edited), 'original': original}
     if 'eased_from' in plan:
@@ -645,7 +647,9 @@ def session_json(workout, today):
         'duration_minutes': workout.duration_minutes,
         'hard': bool(plan.get('hard')) if not manual else (workout.target_intensity or 0) >= MANUAL_HARD_INTENSITY,
         'source': 'manual' if manual else 'generated', 'purpose': plan.get('purpose', ''),
-        'why': plan.get('why', ''), 'limiter': plan.get('limiter', ''), 'guidance': plan.get('guidance') or {}, 'params': params,
+        'why': plan.get('why', ''), 'limiter': plan.get('limiter', ''),
+        'limiter_how': planner.limiter_how(plan) if plan.get('limiter') else '', 'limiter_confirmed': rules.confirmed('limiter_sessions'),
+        'guidance': plan.get('guidance') or {}, 'params': params,
         'edited': bool(plan.get('edited')), 'original': plan.get('original'), 'structure': workout.structure,
         'exportable': bool(workout.structure) and workout.workout_type not in NO_DEVICE_WORKOUT_TYPES,
         'exercises': params.get('exercises'), 'status': status, 'completed': completed,

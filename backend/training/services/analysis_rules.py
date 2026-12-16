@@ -1,0 +1,46 @@
+"""Every value the power profile, limiter sessions and suggested goals use, kept in one place.
+
+These are the app's own working values, not published standards. docs/analysis-rules.md lists each one, what it
+does and whether the owner has confirmed it; OWNER_CONFIRMED records the same here, and the screens say "working
+estimate" for a rule until it is True. Change a value here and in that document together.
+"""
+
+# ------------------------------------------------------------ power profile
+# Power at each duration (seconds) as a multiple of 20-minute power for a rider with no clear strength:
+# the reference shape each best is compared with.
+PROFILE_REFERENCE_SHAPE = {5: 3.9, 60: 1.95, 300: 1.12, 1200: 1.0}
+# A duration this far above or below the rider's own average (percent) is a strength or limiter.
+PROFILE_MARGIN_PCT = 10
+# Days in each block of the profile.
+PROFILE_WINDOW_DAYS = 90
+# Rides with power in a block before its shape is judged.
+PROFILE_MIN_RIDES = 3
+# Durations with a best (20 minutes and at least two shorter ones) before a block is judged.
+PROFILE_MIN_DURATIONS = 3
+
+# ------------------------------------------------------------ limiter sessions
+# The midweek hard session that trains each profile duration when it is the rider's limiter.
+LIMITER_SESSION = {5: 'sprint', 60: 'anaerobic', 300: 'vo2', 1200: 'threshold'}
+# Weekly objectives whose hard session can lean toward the limiter. Base, rebuilding, first-intensity,
+# recovery and race (taper) weeks keep their own session: those blocks hold intensity back or shape it
+# for the race on purpose.
+LIMITER_OBJECTIVES = ('threshold_development', 'vo2_development', 'maintain', 'progressive_overload')
+
+# ------------------------------------------------------------ suggested goals
+# The smallest gain a suggested goal adds to the 90-day best, and the most it adds (fractions).
+GOAL_MIN_GAIN = 0.03
+GOAL_MAX_GAIN = 0.10
+# Weeks from today to a suggested goal's date.
+GOAL_WEEKS = 12
+
+# Which rules' values the owner has confirmed. None yet: each is a working estimate.
+OWNER_CONFIRMED = {
+    'power_profile': False,
+    'limiter_sessions': False,
+    'suggested_goal': False,
+}
+
+
+def confirmed(rule):
+    """Whether the owner has confirmed this rule's values ('power_profile', 'limiter_sessions', 'suggested_goal')."""
+    return OWNER_CONFIRMED[rule]
