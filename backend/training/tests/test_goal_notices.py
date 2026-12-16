@@ -137,7 +137,7 @@ class GoalNoticeTests(TestCase):
             link.delete()
             return result
         with patch.object(goal_notices, '_claim', side_effect=claim_then_change):
-            self.assertEqual(self.run_job(), 2)
+            self.assertEqual(self.run_job(), 1, 'only the email that went out counts')
         self.assertEqual([message.to for message in mail.outbox], [['rider@example.test']])
         self.status = 'on_track'
         self.run_job()
@@ -148,7 +148,7 @@ class GoalNoticeTests(TestCase):
             Athlete.objects.filter(pk=self.rider.pk).update(health_data_consent_at=None)
             return result
         with patch.object(goal_notices, '_claim', side_effect=claim_then_withdraw):
-            self.assertEqual(self.run_job(), 1)
+            self.assertEqual(self.run_job(), 0)
         self.assertEqual(len(mail.outbox), 1)
 
     def test_a_coach_gets_no_email_once_the_riders_account_is_deactivated(self):

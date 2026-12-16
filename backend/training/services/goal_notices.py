@@ -133,7 +133,8 @@ def due_count(goal, now):
 @transaction.atomic
 def _claim(goal_id, now):
     """Under the rider's row lock (as a goal save takes it): note what changed, then claim each recipient's
-    channels once. Returns the count, the goal's revision and {recipient: [(event, line)]} to email."""
+    channels once. Returns how many notices were queued for a browser, the goal's revision, and {recipient: [(event,
+    line, also queued for a browser)]} to email."""
     rider_id = PerformanceGoal.objects.filter(pk=goal_id).values_list('athlete_id', flat=True).first()
     if rider_id is None:
         return 0, None, {}
@@ -155,11 +156,11 @@ def _claim(goal_id, now):
                                                email_claimed=email, push_queued=bool(browsers))
             MessagePushDelivery.objects.bulk_create(MessagePushDelivery(
                 goal_notice=notice, subscription_id=browser, kind='goal', next_attempt_at=now) for browser in browsers)
-            count += 1
+            count += bool(browsers)
             if email:
-                emails.setdefault(recipient, []).append((event, line(goal, event, state['current'], recipient)))
+                emails.setdefault(recipient, []).append((event, line(goal, event, state['current'], recipient), bool(browsers)))
         if recipient in emails:
-            emails[recipient].append((None, f'{base}{goal_path(goal, recipient)}'))
+            emails[recipient].append((None, f'{base}{goal_path(goal, recipient)}', True))
     return count, revision, emails
 
 
@@ -175,7 +176,8 @@ def _may_email(goal_id, revision, recipient_id):
 
 def send(goal_id, now):
     """Claim each change once per recipient and channel. As with the other reminders, an email whose outcome is
-    unknown isn't sent again; browser alerts retry in the push queue."""
+    unknown isn't sent again; browser alerts retry in the push queue. Returns how many notices were emailed or
+    queued for a browser."""
     count, revision, emails = _claim(goal_id, now)
     failed = 0
     for recipient, lines in emails.items():
@@ -183,12 +185,15 @@ def send(goal_id, now):
         if recipient is None:
             continue
         first_event = lines[0][0]
-        body = [text for _, text in lines] + ['', f'Manage notification settings at {settings_link()}']
+        body = [text for _, text, _ in lines] + ['', f'Manage notification settings at {settings_link()}']
         try:
             if not send_mail(f'{TITLES[first_event]} | SurgeIQ Lab', '\n'.join(body), None, [recipient.user.email]):
                 failed += 1
+                continue
         except Exception:  # one recipient's failure doesn't stop the others
             failed += 1
+            continue
+        count += sum(1 for event, _, queued in lines if event and not queued)
     if failed:
         raise RuntimeError(f'{failed} goal notice email(s) not sent')
     return count
