@@ -46,7 +46,7 @@ push subscriptions) and `models/climbs.py` (`Climb`, `ClimbEffort`) hold the res
 | Ride analysis | `best_efforts.py`, `effort_backfill.py`, `analysis_queue.py` (webhook-queued Strava rides, drained by `analyse_new_rides`), `ride_timeline.py`, `ride_zones.py`, `ride_route.py`, `ride_distance.py`, `ride_highlights.py`, `ride_comparison.py`, `repeat_sessions.py`, `interval_analysis.py`, `suggested_intervals.py`, `recorded_intervals.py`, `sensor_corrections.py`, `correction_refresh.py`, `aerobic_decoupling.py`, `workout_start.py`, `workout_compliance.py`, `interval_results.py` (saves time in target and the work-step breakdown onto the linked workout), `saved_recordings.py`, `climbs.py` (climb detection, matching, saving; scanned by `effort_backfill.scan_climbs`) |
 | Performance | `performance.py`, `trends.py`, `season_analysis.py`, `weekly_intensity.py`, `monthly_recap.py`, `ftp_suggestion.py`, `category.py`, `training.py`, `activity_load.py`, `session_history.py` |
 | Races | `race_calendar.py`, `race_course.py`, `race_pacing.py`, `race_pacing_review.py`, `race_review.py`, `events.py`, `challenges.py` |
-| Coaching comms | `messaging.py`, `message_email.py`, `message_push.py`, `coach_email.py`, `team_report.py`, `check_in_flags.py` |
+| Coaching comms | `messaging.py`, `message_email.py`, `message_push.py`, `coach_email.py`, `team_report.py`, `team_workout_quality.py` (shared consent-gated calendar grades and ride links), `check_in_flags.py` |
 | Other | `account.py`, `account_export.py`, `equipment.py`, `fueling.py`, `gamification.py`, `safe_xml.py` |
 
 `backend/training/guide_catalog.json` lists in-app guides (shared with the
