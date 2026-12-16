@@ -1,6 +1,9 @@
 // @covers backend/training/views/notifications.py
 // @covers backend/training/serializers/__init__.py
 // @covers backend/training/models/__init__.py
+// @covers backend/training/views/weekly_summary.py
+// @covers backend/training/views/messaging.py
+// @covers backend/training/urls.py
 import {expect, request, test, type APIRequestContext, type APIResponse} from '@playwright/test';
 import {spawn, spawnSync, type ChildProcess} from 'node:child_process';
 import {createHash} from 'node:crypto';
@@ -259,4 +262,34 @@ test('turning all emails off and back on keeps each email choice', async () => {
  const on = await call(rider.ctx, 'PATCH', '/api/notifications/', {all_emails_off: false});
  expect(on.status, on.text).toBe(200);
  expect(switches(on.body)).toEqual(before);
+});
+
+test('the old per-feature settings routes are gone and Today only reads the latest summary', async () => {
+ test.setTimeout(60_000);
+ const anonymous = await request.newContext({baseURL});
+ contexts.push(anonymous);
+ const rider = await register('athlete', 'Cy');
+
+ const emailRoute = await call(rider.ctx, 'POST', '/api/messages/email/', {enabled: true});
+ expect(emailRoute.status, emailRoute.text).toBe(404);
+ const reminders = await call(rider.ctx, 'GET', '/api/workout-reminders/');
+ expect(reminders.status, reminders.text).toBe(404);
+ const patchedReminders = await call(rider.ctx, 'PATCH', '/api/workout-reminders/', {morning: false});
+ expect(patchedReminders.status, patchedReminders.text).toBe(404);
+
+ const latest = await read(await rider.ctx.get('/api/weekly-summary/'));
+ expect(latest.status, latest.text).toBe(200);
+ expect(latest.body).toEqual({latest: null});
+ const patchedSummary = await call(rider.ctx, 'PATCH', '/api/weekly-summary/', {today: false});
+ expect(patchedSummary.status, patchedSummary.text).toBe(405);
+
+ const turnedOff = await call(anonymous, 'POST', '/api/weekly-summary/off/', {token: 'forged'});
+ expect(turnedOff.status, turnedOff.text).toBe(400);
+ expect(turnedOff.body.detail).toBe(
+  'This link is invalid. Turn the weekly summary off in Profile, Notifications instead.',
+ );
+
+ const box = await read(await rider.ctx.get('/api/messages/'));
+ expect(box.status, box.text).toBe(200);
+ expect(box.body).toEqual({threads: [], announcements_unread: 0, can_announce: false});
 });

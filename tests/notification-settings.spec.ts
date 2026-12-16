@@ -79,7 +79,7 @@ async function startVite(): Promise<void> {
 type Settings = typeof riderSettings & {coach_email?: boolean};
 
 // The Profile page with its other panels quiet, and a notification settings endpoint that keeps what is sent.
-async function install(page: Page, settings: Settings, {role = 'athlete', failSettings = false, settingsFailures = 0, failPatch = false} = {}) {
+async function install(page: Page, settings: Settings, {role = 'athlete', failSettings = false, settingsFailures = 0, failPatch = false, failPush = false, pushMine = false} = {}) {
  const patches: unknown[] = [];
  const attempted: unknown[] = [];
  const pushCalls: string[] = [];
@@ -105,11 +105,12 @@ async function install(page: Page, settings: Settings, {role = 'athlete', failSe
   }
   if (url.includes('/messages/push/status/')) {
    pushCalls.push('STATUS');
-   return json({mine: false});
+   return json({mine: pushMine});
   }
   if (url.includes('/messages/push/')) {
    pushCalls.push(request.method());
    pushBodies.push(request.postDataJSON());
+   if (failPush) return json({detail: 'could not save this browser'}, 500);
    return route.fulfill({status: 204});
   }
   if (url.includes('/messages/')) return json({threads: [], announcements_unread: 0, can_announce: false});
@@ -363,4 +364,97 @@ test('a browser without push support says alerts are unavailable there', async (
  await expect(section).toContainText('Browser notifications are unavailable in this browser.');
  await expect(section.getByRole('button', {name: /browser notifications/})).toHaveCount(0);
  await expect(section).not.toContainText('Choose a browser notification above');
+});
+
+test('a browser that can notify still asks for a choice when no alert would be sent', async ({page}) => {
+ await page.addInitScript(() => {
+  Object.defineProperty(navigator, 'serviceWorker', {configurable: true, value: {
+   getRegistration: async () => undefined,
+   register: async () => { throw new Error('register should not run'); },
+   ready: new Promise(() => {}),
+  }});
+ });
+ await install(page, {...riderSettings, push_public_key: PUSH_KEY, message_push: false, workout_push: true,
+  workout_morning: false, workout_evening: false});
+ await page.goto(baseURL + '/profile');
+ const section = page.getByRole('region', {name: 'Notifications'});
+ await expect(section).toContainText('Choose a browser notification above, then turn them on here.');
+ await expect(section.getByRole('button', {name: 'Turn on browser notifications here'})).toBeEnabled();
+ await expect(section).not.toContainText('Turn them on in each browser');
+ await expect(section).not.toContainText('unavailable');
+});
+
+test('this browser shows alerts as on only when the subscription belongs to this account @smoke', async ({page}) => {
+ await page.addInitScript(() => {
+  const subscription = {endpoint: 'https://push.example/sub/1'};
+  const registration = {pushManager: {getSubscription: async () => subscription}};
+  Object.defineProperty(navigator, 'serviceWorker', {configurable: true, value: {
+   getRegistration: async () => registration,
+   ready: Promise.resolve(registration),
+  }});
+ });
+ const {pushCalls} = await install(page, {...riderSettings, push_public_key: PUSH_KEY}, {pushMine: true});
+ await page.goto(baseURL + '/profile');
+ const section = page.getByRole('region', {name: 'Notifications'});
+ await expect(section.getByRole('button', {name: 'Turn off browser notifications here'})).toBeEnabled();
+ await expect(section).toContainText('This browser gets the browser notifications you chose above.');
+ expect(pushCalls).toEqual(['STATUS']);
+});
+
+test('another account’s subscription stays off and a rejected signup does not remove it', async ({page}) => {
+ await page.addInitScript(() => {
+  const state = window as unknown as {unsubscribed: number};
+  state.unsubscribed = 0;
+  const subscription = {
+   endpoint: 'https://push.example/sub/1',
+   toJSON() { return {endpoint: this.endpoint, keys: {p256dh: 'key', auth: 'auth'}}; },
+   unsubscribe: async () => { state.unsubscribed += 1; return true; },
+  };
+  const registration = {pushManager: {getSubscription: async () => subscription, subscribe: async () => subscription}};
+  Object.defineProperty(navigator, 'serviceWorker', {configurable: true, value: {
+   register: async () => registration,
+   getRegistration: async () => registration,
+   ready: Promise.resolve(registration),
+  }});
+  Object.defineProperty(Notification, 'requestPermission', {configurable: true, value: async () => 'granted'});
+ });
+ const {pushCalls, patches} = await install(page, {...riderSettings, push_public_key: PUSH_KEY}, {failPush: true});
+ await page.goto(baseURL + '/profile');
+ const section = page.getByRole('region', {name: 'Notifications'});
+ const turnOn = section.getByRole('button', {name: 'Turn on browser notifications here'});
+ await expect.poll(() => pushCalls.slice()).toEqual(['STATUS']);
+ await turnOn.click();
+ await expect(section.getByRole('alert')).toHaveText('could not save this browser');
+ await expect(turnOn).toBeEnabled();
+ await expect(section.getByRole('status')).toHaveCount(0);
+ expect(pushCalls).toEqual(['STATUS', 'POST']);
+ expect(await page.evaluate(() => (window as unknown as {unsubscribed: number}).unsubscribed)).toBe(0);
+ expect(patches).toEqual([]);
+});
+
+test('a rejected signup removes a subscription this browser just created', async ({page}) => {
+ await page.addInitScript(() => {
+  const state = window as unknown as {unsubscribed: number};
+  state.unsubscribed = 0;
+  const subscription = {
+   endpoint: 'https://push.example/sub/new',
+   toJSON() { return {endpoint: this.endpoint, keys: {p256dh: 'key', auth: 'auth'}}; },
+   unsubscribe: async () => { state.unsubscribed += 1; return true; },
+  };
+  const registration = {pushManager: {getSubscription: async () => null, subscribe: async () => subscription}};
+  Object.defineProperty(navigator, 'serviceWorker', {configurable: true, value: {
+   register: async () => registration,
+   getRegistration: async () => registration,
+   ready: Promise.resolve(registration),
+  }});
+  Object.defineProperty(Notification, 'requestPermission', {configurable: true, value: async () => 'granted'});
+ });
+ const {pushCalls} = await install(page, {...riderSettings, push_public_key: PUSH_KEY}, {failPush: true});
+ await page.goto(baseURL + '/profile');
+ const section = page.getByRole('region', {name: 'Notifications'});
+ await section.getByRole('button', {name: 'Turn on browser notifications here'}).click();
+ await expect(section.getByRole('alert')).toHaveText('could not save this browser');
+ await expect(section.getByRole('button', {name: 'Turn on browser notifications here'})).toBeEnabled();
+ expect(pushCalls).toEqual(['POST']);
+ expect(await page.evaluate(() => (window as unknown as {unsubscribed: number}).unsubscribed)).toBe(1);
 });
