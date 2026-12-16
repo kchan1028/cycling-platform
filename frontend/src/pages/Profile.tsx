@@ -7,8 +7,7 @@ import {getStravaStatus} from '../api/strava';
 import EstimatedCategory from '../components/EstimatedCategory';
 import MyCoachesPanel from '../components/MyCoachesPanel';
 import SharedLinksPanel from '../components/SharedLinksPanel';
-import WorkoutRemindersPanel from '../components/WorkoutRemindersPanel';
-import WeeklySummaryPanel from '../components/WeeklySummaryPanel';
+import NotificationsPanel from '../components/NotificationsPanel';
 import BikesPanel from '../components/BikesPanel';
 import PrivacyPanel from '../components/PrivacyPanel';
 import {displayWeight, weightInKilograms} from '../utils/weight';
@@ -33,8 +32,6 @@ export default function Profile({onSaved, onActivities}: {onSaved: (athlete: Ath
  const [zones, setZones] = useState<string[]>([]);
  const [zonesError, setZonesError] = useState(false);
  const [zoneTouched, setZoneTouched] = useState(false);
- // Sent only when changed here, so a stale tab can't turn the email back on.
- const [emailTouched, setEmailTouched] = useState(false);
  const loadZones = () => {
   setZonesError(false);
   timeZoneOptions().then(setZones).catch(() => setZonesError(true));
@@ -114,7 +111,6 @@ export default function Profile({onSaved, onActivities}: {onSaved: (athlete: Ath
    a_race_date: fields.get('a_race_date') || null,
    distance_unit: fields.get('distance_unit'),
    home_location: String(fields.get('home_location') || '').trim(),
-   ...(emailTouched ? {coach_daily_email: fields.get('coach_daily_email') === 'on'} : {}),
    // Only when the rider touched the picker, so saving other details (say from an
    // older tab) never overwrites a zone saved elsewhere. An empty zone is filled
    // from the browser automatically (ensureTimeZone).
@@ -131,7 +127,6 @@ export default function Profile({onSaved, onActivities}: {onSaved: (athlete: Ath
    }
    setProfile(updated);
    setZoneTouched(false);
-   setEmailTouched(false);
    loadWeight(updated);
    onSaved(updated);
    setMessage('Your profile has been saved.');
@@ -193,7 +188,6 @@ export default function Profile({onSaved, onActivities}: {onSaved: (athlete: Ath
        )}
        <small>Sets when a day starts and ends for you, e.g. for challenges.</small>
       </label>
-      {profile.role === 'coach' && <label className="profile-confirm"><input name="coach_daily_email" type="checkbox" defaultChecked={profile.coach_daily_email !== false} onChange={() => setEmailTouched(true)} />Email me in the morning when an athlete needs attention (only on days with something to act on).</label>}
       <label className="profile-confirm"><input name="performance_data_confirmed" type="checkbox" defaultChecked={profile.performance_data_confirmed} />I confirm my FTP and weight reflect my current performance.</label>
      </fieldset>
      <div className="profile-actions"><BusyButton type="submit" aria-busy={busy} disabled={busy}>Save changes</BusyButton><span role="status">{message}</span></div>
@@ -201,8 +195,7 @@ export default function Profile({onSaved, onActivities}: {onSaved: (athlete: Ath
     <div className="profile-summary">
      <EstimatedCategory profile={profile} />
      {profile?.role === 'athlete' && <MyCoachesPanel/>}
-     <WorkoutRemindersPanel/>
-     <WeeklySummaryPanel/>
+     <NotificationsPanel/>
      <BikesPanel/>
      <SharedLinksPanel/>
      <section className="profile-panel"><h2>Account</h2>

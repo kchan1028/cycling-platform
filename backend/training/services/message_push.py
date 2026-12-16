@@ -59,6 +59,7 @@ def queue_push(recipients):
     subscriptions = {}
     for pk, athlete_id in MessagePushSubscription.objects.filter(
         athlete_id__in={athlete_id for _, athlete_id in recipients}, athlete__user__is_active=True,
+        athlete__message_push=True,
     ).values_list('pk', 'athlete_id'):
         subscriptions.setdefault(athlete_id, []).append(pk)
     MessagePushDelivery.objects.bulk_create([
@@ -92,10 +93,10 @@ def workout_payload(workout, kind):
 
 
 def _still_wanted(row, now):
-    """A coaching update while the relationship is active; a reminder while the rider still wants it and its
+    """A coaching update while the rider still wants it and the relationship is active; a reminder while the rider still wants it and its
     workout is still planned for the day it's about."""
     if row.kind == 'message':
-        return CoachAthlete.objects.filter(pk=row.link_id, status='active', coach__role='coach').exists()
+        return row.subscription.athlete.message_push and CoachAthlete.objects.filter(pk=row.link_id, status='active', coach__role='coach').exists()
     from training.services.workout_reminders import still_due  # imported here: that module queues through this one
     workout = row.workout
     return bool(workout and workout.athlete_id == row.subscription.athlete_id and still_due(workout, row.kind, now))

@@ -157,7 +157,7 @@ test('sends one HTML digest with escaped names, labeled links, and a plain-text 
  expect(digest.body).toContain(`${ATHLETE}\n- Under 6 hours' sleep on the last 3 readings. ${FRONTEND_URL}/coaching`);
  expect(digest.body).toContain(`- ${missed} ${calendar}`);
  expect(digest.body).toContain(`- New reply on a ride. ${ride}`);
- expect(digest.body).toContain(`Turn it off in Profile: ${FRONTEND_URL}/profile`);
+ expect(digest.body).toContain(`Turn it off in Profile: ${FRONTEND_URL}/profile#notifications`);
  expect(digest.body).not.toContain(SECRET);
  expect(digest.body.startsWith('<')).toBe(false);
 
@@ -176,7 +176,7 @@ test('sends one HTML digest with escaped names, labeled links, and a plain-text 
  await expect(page.getByRole('link', {name: 'Open coaching roster'})).toHaveAttribute('href', `${FRONTEND_URL}/coaching`);
  await expect(page.getByRole('link', {name: 'Open athlete calendar'})).toHaveAttribute('href', calendar);
  await expect(page.getByRole('link', {name: 'Open ride conversation'})).toHaveAttribute('href', ride);
- await expect(page.getByRole('link', {name: 'Manage daily email in Profile'})).toHaveAttribute('href', `${FRONTEND_URL}/profile`);
+ await expect(page.getByRole('link', {name: 'Manage daily email in Profile'})).toHaveAttribute('href', `${FRONTEND_URL}/profile#notifications`);
  await expect(page.getByText('You receive this email on days with items to review.')).toBeVisible();
 });
 
@@ -192,6 +192,6 @@ test('shows the sample-data banner on a preview and strips a trailing slash from
  await expect(page.getByRole('heading', {level: 2, name: 'Ada'})).toBeVisible();
  await expect(page.getByText('One note.')).toBeVisible();
  await expect(page.getByRole('link', {name: 'Open athlete calendar'})).toHaveAttribute('href', 'https://app.test/coaching/7');
- await expect(page.getByRole('link', {name: 'Manage daily email in Profile'})).toHaveAttribute('href', 'https://app.test/profile');
+ await expect(page.getByRole('link', {name: 'Manage daily email in Profile'})).toHaveAttribute('href', 'https://app.test/profile#notifications');
  await expect(page.getByText('Test email with sample data. The links point to the local app.')).toHaveCount(0);
 });

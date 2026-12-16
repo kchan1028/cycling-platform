@@ -6,7 +6,6 @@
 // @covers frontend/src/api/trainingWeek.ts
 // @covers frontend/src/pages/Messages.tsx
 // @covers frontend/src/pages/messages.css
-// @covers frontend/src/components/MessageNotificationSettings.tsx
 // @covers frontend/src/api/messaging.ts
 import {expect, test, type Page} from '@playwright/test';
 import {spawn, type ChildProcess} from 'node:child_process';
@@ -347,18 +346,13 @@ test('coach messages stay in their conversation and an announcement requires tea
    {id: 71, name: 'Ann', athlete_id: 11, viewer_is_coach: true},
    {id: 72, name: 'Cameron', athlete_id: 12, viewer_is_coach: true},
   ],
-  can_announce: true, message_daily_email: false, push_public_key: '',
+  can_announce: true,
  };
  const posts = new Map<string, {id: number; sender: string; body: string; created_at: string; mine: boolean}[]>();
  await page.route('http://localhost:8000/api/messages/**', async route => {
   const request = route.request();
   const path = new URL(request.url()).pathname;
   if (path === '/api/messages/') return route.fulfill({json: inbox});
-  if (path === '/api/messages/email/') {
-   expect(request.postDataJSON()).toEqual({enabled: true});
-   inbox.message_daily_email = true;
-   return route.fulfill({json: {message_daily_email: true}});
-  }
   if (path.endsWith('/read/')) return route.fulfill({status: 204});
   const messages = posts.get(path) ?? [];
   if (request.method() === 'POST') {
@@ -392,11 +386,7 @@ test('coach messages stay in their conversation and an announcement requires tea
  await expect(page.getByText('Meet at the park Saturday.', {exact: true})).toBeVisible();
  expect(calls[1].path).toBe('/api/messages/announcements/');
 
- await page.locator('summary').getByText('Notifications', {exact: true}).click();
- const email = page.getByRole('checkbox', {name: 'Daily email for updates from my coaches'});
- await email.click();
- await expect(email).toBeChecked();
- await expect(page.getByText('Email preference saved.')).toBeVisible();
+ await expect(page.getByRole('link', {name: 'Notification settings'})).toHaveAttribute('href', '/profile#notifications');
  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(360);
 });
 
@@ -416,7 +406,7 @@ test('unread coaching updates are counted, listed first, and cleared when that c
     {id: 72, name: 'Ann', athlete_id: 11, viewer_is_coach: true, unread: 2},
    ],
    announcements_unread: 4,
-   can_announce: true, message_daily_email: false, push_public_key: '',
+   can_announce: true
   }});
   if (path === '/api/messages/threads/72/') return route.fulfill({json: {
    items: [{id: 8, sender: 'Ann', body: 'See you there.', created_at: '2026-12-11T20:00:00Z', mine: false}], before: null,
@@ -456,7 +446,7 @@ test('a failed acknowledgement leaves the unread count', async ({page}) => {
   }
   if (path === '/api/messages/') return route.fulfill({json: {
    threads: [{id: 72, name: 'Ann', athlete_id: 11, viewer_is_coach: true, unread: 2}],
-   announcements_unread: 0, can_announce: false, message_daily_email: false, push_public_key: '',
+   announcements_unread: 0, can_announce: false
   }});
   return route.fulfill({json: {
    items: [{id: 8, sender: 'Ann', body: 'See you there.', created_at: '2026-12-11T20:00:00Z', mine: false}], before: null,
@@ -485,7 +475,7 @@ test('an athlete reads older coach messages, retries a failed reply with the sam
   const url = new URL(request.url());
   if (url.pathname === '/api/messages/') return route.fulfill({json: {
    threads: [{id: 81, name: 'Coach Kim', athlete_id: 3, viewer_is_coach: false}],
-   can_announce: false, message_daily_email: false, push_public_key: '',
+   can_announce: false
   }});
   if (url.pathname === '/api/messages/announcements/') return route.fulfill({json: {items: [coachPost(5, 'Club ride moved to 8am.')], before: null}});
   if (url.pathname.endsWith('/read/')) return route.fulfill({status: 204});
@@ -531,43 +521,6 @@ test('an athlete reads older coach messages, retries a failed reply with the sam
  await expect(page.getByRole('heading', {name: 'Coach Kim', level: 2})).toBeVisible();
 });
 
-test('declining the browser notification prompt explains how to allow alerts and saves no push subscription', async ({page}) => {
- await install(page, EMPTY);
- await page.addInitScript(() => {
-  const state = window as unknown as {registered: string[]};
-  state.registered = [];
-  Object.defineProperty(Notification, 'requestPermission', {configurable: true, value: async () => 'denied'});
-  navigator.serviceWorker.register = async (url: string | URL) => {
-   state.registered.push(String(url));
-   throw new Error('register should not run');
-  };
- });
- const pushCalls: string[] = [];
- await page.route('http://localhost:8000/api/messages/**', async route => {
-  const path = new URL(route.request().url()).pathname;
-  if (path === '/api/messages/') return route.fulfill({json: {
-   threads: [{id: 81, name: 'Coach Kim', athlete_id: 3, viewer_is_coach: false}],
-   can_announce: false, message_daily_email: false,
-   push_public_key: 'BEl62iUYgUivxIkv69yViEuiBIa-Ib9-SkvMeAtA3LFgDzkrxZJjSgSnfckjBJuBkr3qBUYIHBQFLXYp5Nksh8U',
-  }});
-  if (path === '/api/messages/push/') {
-   pushCalls.push(route.request().method());
-   return route.fulfill({status: 204});
-  }
-  return route.fulfill({json: {items: [], before: null}});
- });
-
- await page.goto(baseURL + '/messages');
- await page.locator('summary').getByText('Notifications', {exact: true}).click();
- const toggle = page.getByRole('button', {name: 'Turn on browser notifications'});
- await toggle.click();
- await expect(page.getByRole('alert').filter({hasText: 'Allow notifications in your browser to turn on alerts.'})).toBeVisible();
- await expect(toggle).toBeEnabled();
- await expect(page.getByRole('status').filter({hasText: 'Browser notifications'})).toHaveCount(0);
- expect(await page.evaluate(() => (window as unknown as {registered: string[]}).registered)).toEqual([]);
- expect(pushCalls).toEqual([]);
-});
-
 test('a newly polled message stays unread while the reader is scrolled up', async ({page}) => {
  await install(page, EMPTY);
  await page.clock.install();
@@ -584,7 +537,7 @@ test('a newly polled message stays unread while the reader is scrolled up', asyn
   }
   if (path === '/api/messages/') return route.fulfill({json: {
    threads: [{id: 72, name: 'Ann', athlete_id: 11, viewer_is_coach: true, unread: latest - (reads.at(-1) ?? 0)}],
-   announcements_unread: 0, can_announce: false, message_daily_email: false, push_public_key: '',
+   announcements_unread: 0, can_announce: false
   }});
   return route.fulfill({json: {items: Array.from({length: latest}, (_, index) => received(index + 1)), before: null}});
  });
@@ -629,7 +582,7 @@ test('a message already on screen stays unread until the person comes back to th
   }
   if (path === '/api/messages/') return route.fulfill({json: {
    threads: [{id: 72, name: 'Ann', athlete_id: 11, viewer_is_coach: true, unread: 2}],
-   announcements_unread: 0, can_announce: false, message_daily_email: false, push_public_key: '',
+   announcements_unread: 0, can_announce: false
   }});
   return route.fulfill({json: {
    items: [{id: 8, sender: 'Ann', body: 'See you there.', created_at: '2026-12-11T20:00:00Z', mine: false}], before: null,
@@ -666,7 +619,7 @@ test('an inbox refresh already in flight keeps a cleared count at zero, and the 
    if (inboxGets === 2) await inboxHeld;
    return route.fulfill({json: {
     threads: [{id: 72, name: 'Ann', athlete_id: 11, viewer_is_coach: true, unread: threadUnread}],
-    announcements_unread: 0, can_announce: false, message_daily_email: false, push_public_key: '',
+    announcements_unread: 0, can_announce: false
    }});
   }
   return route.fulfill({json: {

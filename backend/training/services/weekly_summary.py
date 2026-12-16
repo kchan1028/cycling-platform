@@ -18,6 +18,7 @@ from training.services.check_in_flags import illness
 from training.services.coaching.adjustments import is_hard
 from training.services.coaching.persist import week_start_for
 from training.services.monthly_recap import EFFORT_FIELDS, power_bests
+from training.services.notifications import settings_link
 from training.services.season_analysis import DAY, rider_zone, week_load
 from training.services.trends import cycling_rides
 from training.services.workout_reminders import NOT_RIDES, is_long, workout_path
@@ -39,7 +40,8 @@ def recipients():
 
 
 def by_email(rider):
-    return bool(rider.weekly_summary_email and rider.email_verified_at and rider.user and rider.user.email)
+    return bool(rider.weekly_summary_email and not rider.all_emails_off and rider.email_verified_at and rider.user
+                and rider.user.email)
 
 
 def due(rider, now):
@@ -199,7 +201,7 @@ def text(rider, content):
               f"{base}/calendar?date={item['date']}#calendar-workout-{item['workout_id']}"
               for item in content['next_key_sessions']] or ['- None planned yet.']
     lines += ['', f'Turn off these emails: {base}/weekly-summary/off?token={turn_off_token(rider)}',
-              f'Change where you get your summary in Profile: {base}/profile']
+              f'Change where you get your summary in Profile: {settings_link()}']
     return '\n'.join(lines)
 
 

@@ -1,0 +1,36 @@
+import {apiFetch, API_BASE} from './index';
+
+// Every notification switch, as set in Profile, Notifications (backend views/notifications.py).
+export interface NotificationSwitches {
+ workout_morning: boolean;
+ workout_evening: boolean;
+ workout_email: boolean;
+ workout_push: boolean;
+ summary_today: boolean;
+ summary_email: boolean;
+ message_email: boolean;
+ message_push: boolean;
+ // Coaches only.
+ coach_email?: boolean;
+ all_emails_off: boolean;
+}
+
+export type NotificationSwitch = keyof NotificationSwitches;
+
+export interface NotificationSettings extends NotificationSwitches {
+ email_verified: boolean;
+ health_consent: boolean;
+ push_public_key: string;
+}
+
+const url = `${API_BASE}/notifications/`;
+
+export async function getNotificationSettings(): Promise<NotificationSettings> {
+ return (await apiFetch(url)).json();
+}
+
+export async function setNotificationSwitch(name: NotificationSwitch, enabled: boolean): Promise<NotificationSettings> {
+ const response = await apiFetch(url, {method: 'PATCH', headers: {'Content-Type': 'application/json'},
+  body: JSON.stringify({[name]: enabled})});
+ return response.json();
+}

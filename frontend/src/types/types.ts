@@ -29,7 +29,6 @@ export interface Athlete {
  label?: string;
  performance_data_confirmed?: boolean;
  // Coaches: the daily email about athletes who need attention (on by default).
- coach_daily_email?: boolean;
  category_estimate?: CategoryEstimate;
 }
 export interface Workout {

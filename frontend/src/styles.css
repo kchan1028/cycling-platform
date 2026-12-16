@@ -170,6 +170,10 @@ button.calendar-ride:hover{background:#192a22}
 
 .profile-fields .profile-confirm{grid-column:1/-1;flex-direction:row;align-items:start;line-height:1.5}
 .profile-fields .profile-confirm input{width:auto;margin-top:3px}
+.notification-group{margin:16px 0;gap:12px}
+.notification-group legend{font-size:13px;font-weight:700;color:#f5f7fb;padding:0;margin-bottom:8px}
+.notification-group>p{grid-column:1/-1;margin:0;font-size:13px;color:#b5becc}
+.notification-browser{font-size:13px;margin:20px 0 8px}
 .profile-category{display:block;font-size:30px;color:#9cff78}
 .category-bands{width:100%;border-collapse:collapse;margin-top:12px;font-size:13px}
 .category-bands th,.category-bands td{padding:8px;text-align:left;border-bottom:1px solid #293344}

@@ -20,6 +20,7 @@ from training.services.check_in_flags import illness
 from training.services.coaching.adjustments import is_hard
 from training.services.coaching.availability import on_day
 from training.services.message_push import public_key, queue_workout
+from training.services.notifications import settings_link
 
 MORNING_HOURS = range(6, 11)    # 06:00 to 10:59 local
 EVENING_HOURS = range(19, 22)   # 19:00 to 21:59 local
@@ -119,7 +120,7 @@ def _email(rider, kind, workouts):
     lines = []
     for workout in workouts:
         lines += [f'{when}: {workout.name}', *describe(workout), f'{base}{workout_path(workout)}', '']
-    lines.append(f'Change or turn off workout reminders in Profile: {base}/profile')
+    lines.append(f'Change or turn off workout reminders in Profile: {settings_link()}')
     if not send_mail(f'{subject} | SurgeIQ Lab', '\n'.join(lines), None, [rider.user.email]):
         raise RuntimeError('the mail backend sent nothing')
 
@@ -146,7 +147,8 @@ def _claim(rider, now):
     rider = Athlete.objects.select_for_update(of=('self',)).select_related('user').get(pk=rider.pk)
     if not (rider.user and rider.user.is_active):
         return None
-    by_email = bool(rider.workout_reminder_email and rider.email_verified_at and rider.user.email)
+    by_email = bool(rider.workout_reminder_email and not rider.all_emails_off and rider.email_verified_at
+                    and rider.user.email)
     by_push = bool(rider.workout_reminder_push and public_key() and rider.message_push_subscriptions.exists())
     if not (by_email or by_push):
         return None

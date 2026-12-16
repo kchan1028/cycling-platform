@@ -23,7 +23,8 @@ from training.views.garmin import garmin_callback, garmin_connect, garmin_discon
 from training.views.wahoo import send_workout_to_wahoo, wahoo_callback, wahoo_connect, wahoo_disconnect, wahoo_status, wahoo_sync
 from training.views.device_export import export_training_plan_fit, export_workouts_fit, workout_device, workout_history
 from training.views.block_review import training_block_review
-from training.views.weekly_summary import turn_off_weekly_summary, weekly_summary_settings
+from training.views.notifications import notification_settings
+from training.views.weekly_summary import latest_weekly_summary, turn_off_weekly_summary
 from training.views.calendar_import import import_calendar
 from training.views.personal_data import personal_access_token, personal_data
 from training.views.public_tools import public_fit_workout
@@ -193,11 +194,10 @@ urlpatterns=[
     path('messages/threads/<int:link_id>/', messaging.thread),
     path('messages/announcements/read/', messaging.announcements_read),
     path('messages/announcements/', messaging.announcements),
-    path('messages/email/', messaging.email_preference),
     path('messages/push/status/', messaging.push_subscription_status),
     path('messages/push/', messaging.push_subscription),
-    path('workout-reminders/', messaging.workout_reminders),
-    path('weekly-summary/', weekly_summary_settings),
+    path('notifications/', notification_settings),
+    path('weekly-summary/', latest_weekly_summary),
     path('weekly-summary/off/', turn_off_weekly_summary),
     path('coach/athletes/',coached_athletes),
     path('coach/roster/',coach_roster),

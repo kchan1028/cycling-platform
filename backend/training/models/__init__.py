@@ -93,6 +93,8 @@ class Athlete(models.Model):
     coach_email_checked_at=models.DateTimeField(null=True,blank=True)
     coach_email_sent_at=models.DateTimeField(null=True,blank=True)
     message_daily_email=models.BooleanField(default=False)
+    # Browser alerts for new coaching messages and announcements, on every browser the rider subscribed.
+    message_push=models.BooleanField(default=True)
     message_email_checked_at=models.DateTimeField(null=True,blank=True)
     # Workout reminders (services/workout_reminders.py): the morning reminder of the day's sessions and the
     # evening one before a long or key session, each off until the rider turns it on; how they arrive; and the
@@ -106,6 +108,9 @@ class Athlete(models.Model):
     # Weekly summary (services/weekly_summary.py): off until the rider turns on Today, email or both.
     weekly_summary_today=models.BooleanField(default=False)
     weekly_summary_email=models.BooleanField(default=False)
+    # One switch that stops every notification email (services/notifications.py). Each email's own setting is
+    # kept, so turning this back off restores them; account emails such as sign-in links still go out.
+    all_emails_off=models.BooleanField(default=False)
 
     def save(self, *args, **kwargs):
         """Records each confirmed FTP or weight change with the moment it took effect
