@@ -397,6 +397,45 @@ test('a limiter suggestion adds a modest gain 12 weeks out and saves nothing @sm
  expect((await goalOf(rider)).body.goal).toBeNull();
 });
 
+test('a steep rise caps the suggested gain at 10 percent, and a fall still adds the modest 3 percent', async () => {
+ test.setTimeout(60_000);
+ const rising = await register('Joy');
+ seedEfforts(rising.email, [
+  {daysAgo: 200, efforts: {5: 400}},
+  {daysAgo: 150, efforts: {5: 550}},
+  {daysAgo: 110, efforts: {5: 700}},
+  ...limiterRides,
+ ], [
+  'athlete.performance_data_confirmed = False',
+  'athlete.save(update_fields=["performance_data_confirmed"])',
+ ]);
+ const capped = await read(await rising.ctx.get('/api/goal/suggestion/'));
+ expect(capped.status, capped.text).toBe(200);
+ expect(capped.body.reason).toBeNull();
+ expect(capped.body.suggestion).toMatchObject({metric: 'p5', limiter: 5, best: 900, target: 990, gain_pct: 10});
+ expect(capped.body.suggestion.trend_per_month).toBeGreaterThan(0);
+ expect(capped.body.suggestion.basis).toContain('900 W');
+ expect(capped.body.suggestion.basis).toContain('capped at 10%');
+ expect((await goalOf(rising)).body.goal).toBeNull();
+
+ const falling = await register('Ken');
+ seedEfforts(falling.email, [
+  {daysAgo: 200, efforts: {5: 1400}},
+  {daysAgo: 150, efforts: {5: 1200}},
+  {daysAgo: 110, efforts: {5: 1000}},
+  ...limiterRides,
+ ], [
+  'athlete.performance_data_confirmed = False',
+  'athlete.save(update_fields=["performance_data_confirmed"])',
+ ]);
+ const modest = await read(await falling.ctx.get('/api/goal/suggestion/'));
+ expect(modest.status, modest.text).toBe(200);
+ expect(modest.body.suggestion).toMatchObject({metric: 'p5', limiter: 5, best: 900, target: 927, gain_pct: 3});
+ expect(modest.body.suggestion.trend_per_month).toBeLessThan(0);
+ expect(modest.body.suggestion.basis).toContain('a modest gain');
+ expect(modest.body.suggestion.basis).not.toContain('capped at 10%');
+});
+
 test('the suggestion is in watts until weight is confirmed, and an edit saves through the goal', async () => {
  test.setTimeout(60_000);
  const rider = await register('Hal');

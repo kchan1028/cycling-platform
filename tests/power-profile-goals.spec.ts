@@ -366,6 +366,47 @@ test('replacing a goal with the suggestion asks first and saves only from the fo
  await expect.poll(() => saved).toEqual([{metric: 'p5', target: 927, target_date: '2026-09-07', revision: 'rev-p300'}]);
 });
 
+test('a suggestion is offered over a goal for the same measure when the target or the date differs @smoke', async ({page}) => {
+ let goal: unknown = {
+  goal: {metric: 'p5', target: 1000, target_date: '2026-09-07', set_by: 'you', updated_at: '2026-06-01T12:00:00Z', revision: 'rev-higher'},
+  today, status: 'behind', reason: null,
+  points: [{date: '2026-03-31', value: 800}, {date: today, value: 900}],
+  current: 900,
+  trend: {per_month: 10, projected: 940, since: '2026-03-31', points: 3},
+  needed_per_month: 29.7,
+ };
+ const saved = await install(page, 'athlete', () => goal, () => ({body: {suggestion: sprintSuggestion, reason: null}}));
+ await page.goto(baseURL + '/performance/analysis');
+ const section = page.locator('.goal-progress');
+ const suggestion = section.getByRole('group', {name: 'Suggested goal'});
+ await expect(section.getByRole('heading', {name: 'Behind: at the current rate best 5 s power reaches 940 W by Sep 7, 2026, short of 1000 W'})).toBeVisible();
+ await expect(suggestion).toContainText('Best 5 s power of 927 W by Sep 7, 2026');
+ await suggestion.getByRole('button', {name: 'Use instead of the current goal'}).click();
+ await expect(suggestion).toContainText('This replaces the current goal, Best 5 s power of 1000 W by Sep 7, 2026. Replace it?');
+ await suggestion.getByRole('button', {name: 'Keep the current goal'}).click();
+ await expect(section.getByRole('button', {name: 'Save goal'})).toHaveCount(0);
+ expect(saved).toEqual([]);
+
+ goal = {
+  goal: {metric: 'p5', target: 927, target_date: '2026-12-01', set_by: 'you', updated_at: '2026-06-01T12:00:00Z', revision: 'rev-later'},
+  today, status: 'on_track', reason: null,
+  points: [{date: '2026-03-31', value: 800}, {date: today, value: 900}],
+  current: 900,
+  trend: {per_month: 10, projected: 940, since: '2026-03-31', points: 3},
+  needed_per_month: 4.8,
+ };
+ await page.reload();
+ await expect(suggestion).toBeVisible();
+ await suggestion.getByRole('button', {name: 'Use instead of the current goal'}).click();
+ await expect(suggestion).toContainText('This replaces the current goal, Best 5 s power of 927 W by Dec 1, 2026. Replace it?');
+ await suggestion.getByRole('button', {name: 'Replace with the suggestion'}).click();
+ await expect(section.getByLabel('Measure')).toHaveValue('p5');
+ await expect(section.getByLabel('Target (W)')).toHaveValue('927');
+ await expect(section.getByLabel('By')).toHaveValue('2026-09-07');
+ await section.getByRole('button', {name: 'Save goal'}).click();
+ await expect.poll(() => saved).toEqual([{metric: 'p5', target: 927, target_date: '2026-09-07', revision: 'rev-later'}]);
+});
+
 test('a suggestion stays hidden when it is already the goal, and a failed load only notes it', async ({page}) => {
  let goal: unknown = suggestionGoal;
  let reply: {status?: number; body: unknown} = {body: {suggestion: sprintSuggestion, reason: null}};
