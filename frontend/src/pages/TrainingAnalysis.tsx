@@ -1,6 +1,7 @@
 import {useEffect, useState} from 'react';
 import {Link, useParams} from 'react-router-dom';
 import CriticalPowerTest from '../components/CriticalPowerTest';
+import GoalProgress from '../components/GoalProgress';
 import {API_BASE, apiFetch} from '../api';
 import RideTypeSelect from '../components/RideTypeSelect';
 import type {CyclingRideType} from '../api/trends';
@@ -194,5 +195,7 @@ function TrainingAnalysisPage({athleteId}: {athleteId?: string}) {
    <PowerModel model={analysis.power_model} history={analysis.power_history} isCoach={Boolean(athleteId)}/>
    <CriticalPowerTest athleteId={athleteId}/>
   </>}
+  {/* The rider's goal; their coach sees it beside the athlete profile on the athlete's calendar. */}
+  {!athleteId && <GoalProgress/>}
  </div>;
 }

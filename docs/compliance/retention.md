@@ -7,6 +7,7 @@
 | Activities (including imported recorder details and lap starts), readiness history and daily check-ins | Consent withdrawal (above) or account deletion | `account/health-consent/` |
 | Coach feedback on rides | The coach deletes it, or the ride, the athlete's account or the coach's account is deleted | Author `DELETE`; database cascade from the ride and both accounts |
 | A coach's private athlete profile (goals, limiters, injury history, notes) | The coach clears it, either side ends the coaching link, or either account is deleted | Coach `PUT` with empty fields; stored on the coach-athlete link, so removing the link or an account deletes it |
+| The rider's performance goal (FTP, W/kg or critical power by a date) | The rider or an active coach removes it, or the account is deleted | `DELETE` on `goal/` or `coach/athletes/<id>/goal/`; database cascade from the athlete |
 | Sessions | 2 weeks (Django default) | `clearsessions`, run by the purge command |
 | Rate-limit counters | 15 minutes to 1 hour | `django_cache` table |
 | Database backups | Supabase plan's backup window | Provider-managed |

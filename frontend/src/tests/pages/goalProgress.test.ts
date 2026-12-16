@@ -1,0 +1,40 @@
+import {test} from 'node:test';
+import assert from 'node:assert/strict';
+import type {GoalProgress} from '../../api/goals';
+import {formatGoalValue, formatRate, goalFinding, valueRange} from '../../utils/goalProgress';
+
+const progress = (changes: Partial<GoalProgress>, metric: 'ftp' | 'wkg' | 'cp' = 'ftp', target = 280): GoalProgress => ({
+ goal: {metric, target, target_date: '2026-09-30', set_by: 'you', updated_at: '', revision: 'r'},
+ today: '2026-06-15', status: 'on_track', reason: null, points: [], current: 270,
+ trend: {per_month: 5.4, projected: 288, since: '2025-12-31', points: 7}, needed_per_month: 2.8, ...changes,
+});
+const day = (iso: string) => iso;
+
+test('the heading says whether the goal is on track at the current rate, naming the projection', () => {
+ assert.equal(goalFinding(progress({}), day), 'On track: at the current rate FTP reaches 288 W by 2026-09-30, past the 280 W target');
+ assert.equal(goalFinding(progress({status: 'behind', trend: {per_month: 1, projected: 274, since: '', points: 5}}), day),
+  'Behind: at the current rate FTP reaches 274 W by 2026-09-30, short of 280 W');
+ assert.equal(goalFinding(progress({status: 'reached', current: 282}), day), 'Goal reached: FTP is 282 W, at or past the 280 W target');
+});
+
+test('the heading says when there is too little data or the date has passed', () => {
+ assert.equal(goalFinding(progress({status: 'too_little_data', trend: null}, 'cp', 300), day),
+  'Critical power: too little data yet to say if it reaches 300 W by 2026-09-30');
+ assert.equal(goalFinding(progress({status: 'missed', current: 3.9}, 'wkg', 4.2), day),
+  'The target date passed with W/kg at 3.90 W/kg, short of 4.20 W/kg');
+ assert.equal(goalFinding(progress({status: 'missed', current: null}), day), 'The target date passed before FTP reached 280 W');
+ assert.equal(goalFinding(progress({status: 'no_consent'}), day), 'Progress toward 280 W needs training data consent');
+});
+
+test('values and rates carry their units and sign', () => {
+ assert.equal(formatGoalValue('wkg', 4), '4.00 W/kg');
+ assert.equal(formatGoalValue('cp', 251.6), '252 W');
+ assert.equal(formatRate('ftp', 3.24), '+3.2 W a month');
+ assert.equal(formatRate('wkg', -0.051), '−0.05 W/kg a month');
+ assert.equal(formatRate('ftp', 0.02), 'no change a month');
+});
+
+test('the chart range covers every value with room around it', () => {
+ assert.deepEqual(valueRange('ftp', [240, 288, 280]), {low: 230, high: 300});
+ assert.deepEqual(valueRange('wkg', [3.71, 4.2]), {low: 3.5, high: 4.5});
+});

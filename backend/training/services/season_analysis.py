@@ -91,16 +91,17 @@ def fit_power_model(rides, start, end):
     return {**result, 'status': 'estimated', 'cp_watts': round(cp, 1), 'w_prime_joules': round(w_prime)}
 
 
-def power_model(athlete, start, end):
+def power_model(athlete, start, end, rides=None):
     """The rider's CP and W′ for the window from `start` to `end`: their accepted critical power test when it was
-    taken in that window (status 'tested'), else the fit from the window's best measured efforts."""
+    taken in that window (status 'tested'), else the fit from the window's best measured efforts. `rides` (from
+    measured_efforts, covering the window) saves the query when fitting many windows."""
     tested = athlete.tested_power_model
     if tested:
         taken = datetime.fromisoformat(tested['tested_at'])   # the test ride's start: compared as a moment, not a date
         if start <= taken <= end:
             return {'status': 'tested', 'cp_watts': tested['cp_watts'], 'w_prime_joules': tested['w_prime_joules'],
                     'tested_on': tested['tested_on']}
-    return fit_power_model(measured_efforts(athlete, start, end), start, end)
+    return fit_power_model(measured_efforts(athlete, start, end) if rides is None else rides, start, end)
 
 
 def measured_efforts(athlete, start, end, ride_type='all'):
@@ -109,15 +110,19 @@ def measured_efforts(athlete, start, end, ride_type='all'):
     ).order_by('started_at', 'pk').values_list('pk', 'started_at', 'best_efforts')
 
 
+def month_ends(today, now, zone):
+    """(day, moment) for the end of each of the last 11 months, oldest first, then (today, now)."""
+    last_month = today.replace(day=1) - DAY
+    days = []
+    for _ in range(11):
+        days.append(last_month)
+        last_month = last_month.replace(day=1) - DAY
+    return [(day, datetime.combine(day + DAY, time.min, zone)) for day in reversed(days)] + [(today, now)]
+
+
 def estimates(athlete, today, now, zone, ride_type='all'):
     # Month-end points can use only the 90 days before their own date.
-    last_month = today.replace(day=1) - DAY
-    month_ends = []
-    for _ in range(11):
-        month_ends.append(last_month)
-        last_month = last_month.replace(day=1) - DAY
-    ends = [(day, datetime.combine(day + DAY, time.min, zone)) for day in reversed(month_ends)]
-    ends.append((today, now))
+    ends = month_ends(today, now, zone)
     rides = list(measured_efforts(athlete, ends[0][1] - FIT_PERIOD, now, ride_type))
     return [{'date': day.isoformat(), **fit_power_model(rides, end - FIT_PERIOD, end)} for day, end in ends]
 

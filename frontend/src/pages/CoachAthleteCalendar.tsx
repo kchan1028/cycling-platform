@@ -6,6 +6,7 @@ import TrainingCalendar from '../sections/TrainingCalendar';
 import AssignPlanControl from '../components/AssignPlanControl';
 import AthleteProfilePanel from '../components/AthleteProfilePanel';
 import CoachRideFeedback from '../components/CoachRideFeedback';
+import GoalProgress from '../components/GoalProgress';
 import SeasonPlan from '../components/week/SeasonPlan';
 import CalendarFeedPanel from '../components/CalendarFeedPanel';
 import {AvailabilityList} from '../components/week/DateAvailability';
@@ -159,6 +160,9 @@ function AthleteCalendar({athleteId, viewerAthleteId}: {athleteId?: string; view
 
    {athlete && profile && athlete.id === Number(athleteId) && (
     <AthleteProfilePanel key={athlete.id} athleteId={athlete.id} athleteName={athlete.label ?? athlete.name} initial={profile}/>
+   )}
+   {athlete?.id === Number(athleteId) && (
+    <GoalProgress key={`goal-${athlete.id}`} athleteId={athlete.id} athleteName={athlete.label ?? athlete.name}/>
    )}
 
    {loading ? (

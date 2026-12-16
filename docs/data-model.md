@@ -175,6 +175,19 @@ Migration `0075_climbs` adds `training_climb`, `training_climbeffort`, and `clim
 
 Efforts are saved under the athlete row lock, only while training data consent is unchanged since the samples were read, and scanning a ride again replaces its efforts. Efforts are deleted with their ride, and a climb then takes its geometry from its earliest remaining effort, or is deleted when none is left (a `post_delete` receiver in `models/climbs.py`). So a deleted ride leaves none of its positions behind, and withdrawing consent, removing Strava rides or deleting the account removes the climbs too. A steep climb after a long gentle drag is kept: a rise too gentle overall is shortened from its gentler end until it qualifies. Listings leave out rides confirmed as duplicates and indoor rides. The account export includes both tables.
 
+## Performance goals
+
+Migration `0077_performance_goal` adds `training_performancegoal`, the rider's one measurable goal (one row per athlete at most). The row stores:
+
+- the athlete (unique);
+- `metric`: `ftp`, `wkg` or `cp`;
+- `target`: watts for FTP and CP, W/kg for W/kg;
+- `target_date`;
+- `set_by`: the rider or the coach who saved it last (set to null if that account is deleted);
+- `created_at` and `updated_at`.
+
+The rider and each coach with an active link can read, save and remove it. A save or removal carries a revision worked out from the row, and the athlete row is locked while it's checked, so a change made from an older copy is refused. Progress is worked out on each request from the dated FTP and weight history and the saved best efforts, and never stored. It's shown only with training data consent. The row is deleted with the athlete, and the account export includes it.
+
 ## Shared links
 
 Migration `0076_share_links` adds `training_sharelink`, a public link to one ride or one monthly recap. Each row has:
