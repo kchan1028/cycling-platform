@@ -256,3 +256,15 @@
 .dup-decided li { display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap; font-size: 14px; }
 .dup-error { color: #ff9090; }
 @media (max-width: 640px) { .dup-pair { grid-template-columns: 1fr; } }
+
+.fit-archive { background: #121823; border: 1px solid #2b3546; border-radius: 12px; padding: 16px 20px; margin: 20px 0; }
+.fit-archive h2 { margin: 0 0 6px; font-size: 18px; }
+.fit-archive-hint { margin: 0 0 12px; color: #a2adbd; font-size: 14px; }
+.fit-archive-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; margin: 8px 0; }
+.fit-archive-keep { display: flex; align-items: center; gap: 6px; font-size: 14px; color: #c8d0dc; }
+.fit-archive-progress p { margin: 6px 0; font-size: 14px; }
+.fit-archive-progress progress { width: 100%; max-width: 480px; }
+.fit-archive-error { color: #ffb4a8; font-size: 14px; }
+.fit-archive-report { margin-top: 10px; font-size: 14px; }
+.fit-archive-report ul { margin: 8px 0 0; padding-left: 18px; display: grid; gap: 4px; overflow-wrap: anywhere; }
+.fit-archive-reason { color: #a2adbd; }
