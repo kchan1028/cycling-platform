@@ -8,6 +8,7 @@ import EstimatedCategory from '../components/EstimatedCategory';
 import MyCoachesPanel from '../components/MyCoachesPanel';
 import SharedLinksPanel from '../components/SharedLinksPanel';
 import WorkoutRemindersPanel from '../components/WorkoutRemindersPanel';
+import WeeklySummaryPanel from '../components/WeeklySummaryPanel';
 import BikesPanel from '../components/BikesPanel';
 import PrivacyPanel from '../components/PrivacyPanel';
 import {displayWeight, weightInKilograms} from '../utils/weight';
@@ -201,6 +202,7 @@ export default function Profile({onSaved, onActivities}: {onSaved: (athlete: Ath
      <EstimatedCategory profile={profile} />
      {profile?.role === 'athlete' && <MyCoachesPanel/>}
      <WorkoutRemindersPanel/>
+     <WeeklySummaryPanel/>
      <BikesPanel/>
      <SharedLinksPanel/>
      <section className="profile-panel"><h2>Account</h2>
