@@ -378,6 +378,22 @@ Let the rider, and their active coach, opt in to a notice when the goal is reach
 
 Give the power profile, a session chosen for the limiter and a suggested goal a short "How this is worked out" note in plain words, with the numbers the rule used for this rider. Keep each rule's values (the profile's reference shape and margins, which session trains which limiter, and the suggested goal's gain, cap and date) in one place in the code. Record the values the owner has confirmed, and say on the screen when a rule is a working estimate rather than a published standard.
 
+### New riders are shown the goal, notification and power profile features
+
+Add three steps to the Guides setup checklist: set a goal, choose notifications, and see your power profile. Each ticks off from the rider's own data, as the existing steps do: a saved goal, a notification setting changed or confirmed in Profile, and a power profile with enough data (or, when there's too little, a note saying what rides would fill it in). Each step links to the place it's done, and finished steps stay ticked.
+
+### Coaches can explain a goal or limiter
+
+Let an active coach add a short note to the athlete's goal and to their power profile limiter, such as why the target was chosen or what the limiter sessions are for. The rider sees the note on the goal panel and the power profile, with who wrote it and when; other coaches of the athlete see it too. The note goes with the account export, is removed with the goal, and is kept to the rider and their active coaches.
+
+### Riders can see their aerobic fitness improve without maximal tests
+
+Chart Efficiency Factor (normalized power divided by average heart rate) ride by ride, with a 28-day rolling line, and aerobic decoupling (how far heart rate drifts against power from the first half of a ride to the second) for each long steady ride over the season. Count only steady endurance rides by a stated rule, such as at least 45 minutes, mostly in the endurance zone, with smooth power and both power and heart rate measured, so a hard or short ride can't hide the trend. Keep indoor and outdoor rides separate, using the existing filter, because heat and airflow change heart rate. Work out each ride's decoupling once, when it's analysed with its best efforts, so the chart never fetches ride streams. Say how many rides qualify, which rides were left out and why, and when there are too few to show a trend. Title the chart with the finding (for example, "More power at the same heart rate since March"), and make it readable at 360 px without hover or colour.
+
+### Riders can see their threshold and anaerobic capacity change over the season
+
+Chart the rider's critical power, FTP and W/kg together over the last 12 months, with W′ in kilojoules on its own scale, using the values the app already keeps: the monthly critical power and W′ fits (and an accepted critical power test where there is one), and the FTP and weight in force on each date. FTP is the FTP the rider (or coach) set; mark the dates it changed rather than estimating one. For W/kg, say whether a change came from more watts or less weight. Show the next A race and the rider's goal target on the chart when there are any. Months with no reliable fit leave a gap, labelled with the reason. Title the chart with the finding (for example, "Critical power up 12 W since June; W′ flat"), give each line a different stroke and a label, keep the month-by-month table as the text alternative, and make it readable at 360 px without hover. The coach sees it on the athlete's Training analysis with the existing consent checks.
+
 ## Calendar changes, ride data and coach follow-up
 
 Start with moving a block of workouts and showing why ride metrics are missing. Then give coaches a place to track follow-up, let riders test schedule changes before saving, and keep past goals available for review.
