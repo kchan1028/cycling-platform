@@ -31,7 +31,8 @@
   database cache (`cache.add` cooldown keys; cache table from `createcachetable`).
 - **Management commands** in `backend/training/management/commands/`:
   `backfill_best_efforts` (Strava-rate-limited, resumable), `send_coach_email`,
-  `send_message_push` (dry run unless `--execute`), `purge_inactive_accounts`
+  `send_message_push` (dry run unless `--execute`), `send_workout_reminders` (hourly,
+  `services/workout_reminders.py`; browser alerts go through the `send_message_push` queue), `purge_inactive_accounts`
   (retention), `plan_week`, `import_strava_activities`, and seeds
   (`seed_demo_coach`, `seed_demo_admin`, `seed_test_users`).
 - **Device sync follow-up.** Garmin removals queue in `PendingGarminDeletion`

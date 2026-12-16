@@ -182,6 +182,7 @@ urlpatterns=[
     path('messages/announcements/', messaging.announcements),
     path('messages/email/', messaging.email_preference),
     path('messages/push/', messaging.push_subscription),
+    path('workout-reminders/', messaging.workout_reminders),
     path('coach/athletes/',coached_athletes),
     path('coach/roster/',coach_roster),
     path('coach/athletes/<int:athlete_id>/ftp-proposal/',decide_ftp_proposal),

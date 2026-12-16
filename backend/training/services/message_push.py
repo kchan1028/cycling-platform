@@ -1,4 +1,5 @@
-"""Queue privacy-preserving browser alerts and deliver them through Web Push."""
+"""Queue browser alerts and deliver them through Web Push: privacy-preserving coaching updates (no message
+text), and workout reminders that name the rider's own planned session."""
 import json
 import re
 from datetime import timedelta
@@ -12,9 +13,13 @@ from django.utils import timezone
 from pywebpush import WebPushException, webpush
 
 from training.models import CoachAthlete, MessagePushDelivery, MessagePushSubscription
+from training.services.calendar_feed import describe
 
 TTL = timedelta(days=1)
-PUSH_PAYLOAD = json.dumps({'title': 'SurgeIQ Lab', 'body': 'You have a new coaching update.'})
+# A workout reminder that can't be delivered within this long is dropped rather than arriving late.
+REMINDER_TTL = timedelta(hours=6)
+PUSH_PAYLOAD = json.dumps({'title': 'SurgeIQ Lab', 'body': 'You have a new coaching update.', 'url': '/messages'})
+REMINDER_BODY_LENGTH = 240
 PUSH_PATHS = {
     'fcm.googleapis.com': ('/fcm/send/', '/wp/'),
     'updates.push.services.mozilla.com': ('/wpush/', '/push/'),
@@ -62,6 +67,37 @@ def queue_push(recipients):
     ])
 
 
+def queue_workout(rider, workouts, kind):
+    """An alert per workout for each of the rider's subscribed browsers (kind workout_today or workout_tomorrow)."""
+    if not public_key():
+        return
+    now = timezone.now()
+    MessagePushDelivery.objects.bulk_create([
+        MessagePushDelivery(workout=workout, kind=kind, subscription_id=subscription, next_attempt_at=now)
+        for subscription in MessagePushSubscription.objects.filter(athlete=rider).values_list('pk', flat=True)
+        for workout in workouts
+    ])
+
+
+def workout_payload(workout, kind):
+    from training.services.workout_reminders import workout_path  # imported here: that module queues through this one
+    when = 'Today' if kind == 'workout_today' else 'Tomorrow'
+    body = '\n'.join(describe(workout))
+    if len(body) > REMINDER_BODY_LENGTH:
+        body = body[:REMINDER_BODY_LENGTH - 1].rstrip() + '…'
+    return json.dumps({'title': f'{when}: {workout.name}', 'body': body, 'url': workout_path(workout),
+                       'tag': f'surgeiq-workout-{workout.pk}'})
+
+
+def _still_wanted(row):
+    """A coaching update while the relationship is active; a reminder while its workout is planned and not done."""
+    if row.link_id:
+        return CoachAthlete.objects.filter(pk=row.link_id, status='active', coach__role='coach').exists()
+    workout = row.workout
+    return bool(workout and not workout.is_draft and not workout.completed_activity_id and workout.status != 'completed'
+                and workout.athlete_id == row.subscription.athlete_id)
+
+
 class PushSession(requests.Session):
     def request(self, *args, **kwargs):
         kwargs['allow_redirects'] = False
@@ -74,8 +110,8 @@ def deliver(delivery_id, now):
     if row is None:
         return 'skipped'
     subscription = row.subscription
-    active = CoachAthlete.objects.filter(pk=row.link_id, status='active', coach__role='coach').exists()
-    if (not active or now - row.created_at >= TTL or not valid_endpoint(subscription.endpoint)
+    ttl = TTL if row.kind == 'message' else REMINDER_TTL
+    if (not _still_wanted(row) or now - row.created_at >= ttl or not valid_endpoint(subscription.endpoint)
             or not subscription.athlete.user or not subscription.athlete.user.is_active):
         row.delete()
         return 'discarded'
@@ -84,9 +120,10 @@ def deliver(delivery_id, now):
             session.trust_env = False
             webpush(subscription_info={'endpoint': subscription.endpoint,
                                       'keys': {'p256dh': subscription.p256dh, 'auth': subscription.auth}},
-                    data=PUSH_PAYLOAD, vapid_private_key=settings.MESSAGE_PUSH_PRIVATE_KEY,
+                    data=PUSH_PAYLOAD if row.kind == 'message' else workout_payload(row.workout, row.kind),
+                    vapid_private_key=settings.MESSAGE_PUSH_PRIVATE_KEY,
                     vapid_claims={'sub': settings.MESSAGE_PUSH_SUBJECT}, timeout=5,
-                    ttl=int((TTL - (now - row.created_at)).total_seconds()), requests_session=session)
+                    ttl=int((ttl - (now - row.created_at)).total_seconds()), requests_session=session)
     except WebPushException as error:
         status = error.response.status_code if error.response is not None else None
         if status in (404, 410):
@@ -101,6 +138,6 @@ def deliver(delivery_id, now):
         row.delete()
         return 'sent'
     row.attempts += 1
-    row.next_attempt_at = min(row.created_at + TTL, now + timedelta(minutes=2 ** min(row.attempts, 8)))
+    row.next_attempt_at = min(row.created_at + ttl, now + timedelta(minutes=2 ** min(row.attempts, 8)))
     row.save(update_fields=['attempts', 'next_attempt_at'])
     return 'retry'
