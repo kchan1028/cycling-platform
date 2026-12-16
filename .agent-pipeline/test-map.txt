@@ -372,6 +372,7 @@ frontend/src/routes/AppRoutes.tsx=tests/distance-units.spec.ts
 frontend/src/routes/AppRoutes.tsx=tests/in-app-guides.spec.ts
 frontend/src/routes/AppRoutes.tsx=tests/monthly-recap.spec.ts
 frontend/src/routes/AppRoutes.tsx=tests/performance-trends.spec.ts
+frontend/src/routes/AppRoutes.tsx=tests/team-report.spec.ts
 frontend/src/routes/AppRoutes.tsx=tests/training-analysis.spec.ts
 frontend/src/sections/TrainingCalendar.tsx=tests/async-action-lock.spec.ts
 frontend/src/sections/TrainingCalendar.tsx=tests/calendar-rides.spec.ts
