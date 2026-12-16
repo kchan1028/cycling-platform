@@ -69,6 +69,12 @@ export async function enableMessagePush(subscription: PushSubscription) {
  await apiFetch(`${base}push/`, post(subscription.toJSON()));
 }
 
+// Whether this browser's subscription is registered to the signed-in account (not another rider's on a shared browser).
+export async function messagePushIsMine(endpoint: string): Promise<boolean> {
+ const response = await apiFetch(`${base}push/status/`, {...post({endpoint}), background: true});
+ return (await response.json()).mine === true;
+}
+
 export async function disableMessagePush(endpoint: string) {
  await apiFetch(`${base}push/`, {...post({endpoint}), method: 'DELETE'});
 }

@@ -52,8 +52,11 @@ ships from the same frontend. Stack: Django + DRF (`backend/`), Postgres
 
 1. **Ride import (Strava):** `frontend/src/hooks/useStrava.ts` → `frontend/src/api/strava.ts` →
    `backend/training/views/__init__.py:strava_sync` / `strava_webhook` → `backend/training/services/strava.py` → `Activity`.
-2. **FIT upload:** `frontend/src/pages/Activities.tsx` → `backend/training/views/__init__.py:upload_fit` →
+2. **FIT upload:** `frontend/src/pages/Today.tsx` → `backend/training/views/__init__.py:upload_fit` →
    `backend/training/services/fit_import.py` → `Activity` (+ `SavedRecording` if the rider keeps the file).
+   A zip of FIT files: `frontend/src/hooks/useFitArchiveImport.ts` (runs batches app-wide) →
+   `backend/training/views/fit_archive.py` → `services/fit_archive.py` (safe unzip, batches, report) →
+   `fit_import.import_activity(force=True)`, so overlapping rides land in the duplicate review (`test_fit_archive.py`).
 3. **Weekly plan:** `frontend/src/pages/WeeklyPlan.tsx` → `frontend/src/api/trainingWeek.ts` →
    `backend/training/views/training_week.py:generate_training_week` → `backend/training/services/coaching/planner.py` →
    `backend/training/services/coaching/persist.py` → `TrainingWeek` + `Workout`.
@@ -98,7 +101,7 @@ Backend tests are in `backend/training/tests/`; e2e specs in `tests/`.
 ## Open questions
 
 - [ASK USER] Where the backend is hosted in production and how scheduled
-  commands (`send_coach_email`, `send_message_push`, `purge_inactive_accounts`)
+  commands (`send_coach_email`, `send_message_push`, `send_workout_reminders`, `purge_inactive_accounts`)
   are run; nothing in the repo schedules them.
 
 ## More

@@ -62,13 +62,15 @@ Migration `0065_coach_messaging` adds the following tables. Migration `0066_merg
 | `training_teamannouncement` | A coach’s announcement. A client ID is unique per coach. |
 | `training_teamannouncement_recipients` | The accepted relationships that were on the roster when the announcement was posted. New athletes do not receive earlier announcements. |
 | `training_messagepushsubscription` | A browser’s encrypted delivery URL and authentication secret, public encryption key, and unique endpoint fingerprint. Saved under the account that enabled it. |
-| `training_messagepushdelivery` | Pending browser alerts linked to a relationship and a subscription. Delivery attempts are retried for up to one day. Successful and expired alerts are removed from the queue. |
+| `training_messagepushdelivery` | Pending browser alerts for a subscription. `kind` is `message` (a coaching update, `link` set to the relationship) or `workout_today` / `workout_tomorrow` (a workout reminder, `workout` set). Coaching alerts are retried for up to one day; reminders for up to six hours and never past the local midnight that makes them untrue, and each is rechecked against the rider's settings and the workout before it's sent. Successful and expired alerts are removed from the queue, and deleting the relationship or the workout deletes its alerts. |
 
 A rider and their active coach can read their conversation. Removing the coaching relationship deletes its conversation and removes the athlete’s access to team announcements from that relationship. Deleting an account removes its messages, subscriptions, and pending alerts. Account export includes the messages and announcements the user can read. Push delivery credentials are excluded from export.
 
 Migration `0072_message_read` adds `training_messageread`. Each row is one person’s read cursor. `viewer` is the account. `link` is the coaching relationship for a private thread, or null for that person’s team-announcement cursor. `last_read_id` is the newest message or announcement id marked read. A person has one cursor per thread (`one_thread_read_per_viewer`) and one announcement cursor (`one_announcement_read_per_viewer`). Fetching a page does not move a cursor. The client acknowledges the newest ID when its message or announcement enters the viewport. The server moves the cursor to that id only when it is a message or announcement that person can see, and the cursor never moves backward. Unread counts are messages or announcements from the other person with a higher id. The inbox’s relationship rules decide which counts a person can see and which cursors they can advance. Deleting the relationship deletes its thread cursors. Deleting the account deletes that person’s cursors. The account export does not include them.
 
 The athlete’s `message_daily_email` field defaults to off. `message_email_checked_at` records the last daily check. Coach messages from athletes appear in the existing coach digest. Both emails omit message text and go only to verified addresses.
+
+Migration `0078_workout_reminders` adds the rider's workout reminder settings to `training_athlete`: `workout_reminder_morning` and `workout_reminder_evening` (off until the rider turns them on in Profile), the channels `workout_reminder_email` (default on) and `workout_reminder_push` (default off; alerts go to the browsers subscribed in `training_messagepushsubscription`), and `workout_reminder_sent_on` / `workout_eve_reminder_sent_on`, the training day each reminder was last sent for, so a rerun the same day sends nothing twice. It also makes `training_messagepushdelivery.link` nullable and adds its `workout` and `kind` columns.
 
 ## Personal access tokens
 
@@ -187,3 +189,27 @@ Migration `0076_share_links` adds `training_sharelink`, a public link to one rid
 - `created_at`.
 
 The public read (`/api/shared/<slug>/`, no sign-in) shows only FIT and Wahoo data. Strava's API terms don't allow showing Strava data to other people, so Strava rides can't be shared and recaps leave them out. It never shows notes, health check-ins, coach messages or other rides. Revoking a link deletes the row. Withdrawing training data consent deletes all of the athlete's links, and so does deleting the athlete.
+
+## Ride history imports
+
+Migration `0077_fit_archive_imports` adds two tables for a rider's zip of FIT files.
+
+`training_fitarchiveimport` is one uploaded zip, with:
+
+- the athlete;
+- the zip's file name;
+- `keep_files`, whether each imported file is kept with its ride (as a saved FIT recording);
+- `status`: running, done or stopped, and why it stopped;
+- `ignored_entries`, how many entries in the zip weren't `.fit` files;
+- `working_until`, a short lease held by the request importing a batch, so two tabs can't import the same files at once;
+- when it was created and finished.
+
+`training_fitarchivefile` is one `.fit` entry of that zip, with:
+
+- its name, without the zip's folders (never used as a path);
+- `status`: waiting, imported, imported but overlapping a ride already on file (so the duplicate review lists it), or skipped;
+- the reason it was skipped, or why the file wasn't kept;
+- a link to the ride it became, cleared if the ride is deleted;
+- `data`, the file's gzip-compressed bytes while it waits. They are cleared once the file has been handled.
+
+A rider has at most one running import. Starting another deletes the previous report, and so does dismissing it. The zip itself isn't stored. Withdrawing training data consent deletes the rider's imports, waiting files included, and so does deleting the athlete. The account export lists each import and its files' outcomes, without file contents.
