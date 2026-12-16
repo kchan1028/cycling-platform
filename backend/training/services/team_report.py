@@ -2,15 +2,18 @@
 
 Plan compliance and the next A race come from the calendar the coach already
 sees. Ride hours, fitness, fatigue, form and power need the athlete's
-health-data consent, as for their ride pages and training analysis.
+health-data consent, as for their ride pages and training analysis, and so do the
+goal's progress and the power profile, as on the athlete's calendar page.
 """
 from datetime import datetime, time, timedelta
 
 from django.db.models import Count, Q
 from django.utils import timezone
 
-from training.models import CoachAthlete
+from training.models import CoachAthlete, PerformanceGoal
 from .best_efforts import recorded_effort
+from .goals import progress
+from .power_profile import team_profile
 from .race_calendar import goal_race
 from .season_analysis import rider_zone, season_load
 from .team_workout_quality import workout_quality
@@ -58,11 +61,23 @@ def _performance(athlete, start, now, today, zone):
     }
 
 
+def _goal(athlete, coach, now):
+    """The goal and its status (as on the athlete's goal panel), or None without one."""
+    try:
+        goal = athlete.performance_goal
+    except PerformanceGoal.DoesNotExist:
+        return None
+    found = progress(goal, coach, now)
+    return {key: found['goal'][key] for key in ('metric', 'target', 'target_date')} | {'status': found['status']}
+
+
 def team_report(coach, weeks, labels):
     """Rows for the coach's active athletes over the last `weeks` weeks, by name."""
     rows = []
     now = timezone.now()
-    for link in CoachAthlete.objects.filter(coach=coach, status='active').select_related('athlete').order_by('athlete__name'):
+    links = (CoachAthlete.objects.filter(coach=coach, status='active')
+             .select_related('athlete', 'athlete__performance_goal').order_by('athlete__name'))
+    for link in links:
         athlete = link.athlete
         zone = rider_zone(athlete)
         today = now.astimezone(zone).date()
@@ -75,5 +90,8 @@ def team_report(coach, weeks, labels):
             'next_a_race': {'title': race.title, 'date': race.event_date.isoformat()} if race else None,
             'consent': athlete.has_health_consent,
             'performance': _performance(athlete, start, now, today, zone) if athlete.has_health_consent else None,
+            # Null without consent; with it, goal is null only when the athlete has none.
+            'goal': _goal(athlete, coach, now) if athlete.has_health_consent else None,
+            'power_profile': team_profile(athlete, now) if athlete.has_health_consent else None,
         })
     return rows
