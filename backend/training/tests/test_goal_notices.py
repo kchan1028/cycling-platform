@@ -89,6 +89,14 @@ class GoalNoticeTests(TestCase):
         self.assertEqual(self.run_job(), 0)
         self.assertIn('Your FTP goal has a month left: 262 W now', mail.outbox[0].body)
 
+    def test_a_month_left_is_not_sent_late_after_runs_were_missed(self):
+        self.goal.target_date = self.today + timedelta(days=5)
+        self.goal.save()
+        PerformanceGoal.objects.filter(pk=self.goal.pk).update(updated_at=self.now - timedelta(days=60))
+        self.goal.refresh_from_db()
+        self.assertEqual(self.run_job(), 0)
+        self.assertTrue(GoalWatch.objects.get(goal=self.goal).month_left)
+
     def test_nothing_without_consent_or_opt_in_and_all_emails_off_keeps_browser_alerts(self):
         self.status = 'reached'
         Athlete.objects.filter(pk=self.rider.pk).update(health_data_consent_at=None)
@@ -142,6 +150,20 @@ class GoalNoticeTests(TestCase):
         with patch.object(goal_notices, '_claim', side_effect=claim_then_withdraw):
             self.assertEqual(self.run_job(), 1)
         self.assertEqual(len(mail.outbox), 1)
+
+    def test_a_coach_gets_no_email_once_the_riders_account_is_deactivated(self):
+        coach = person('coach', role='coach', coach_goal_email=True)
+        CoachAthlete.objects.create(coach=coach, athlete=self.rider, status='active')
+        self.status = 'reached'
+        claim = goal_notices._claim
+
+        def claim_then_deactivate(goal_id, now):
+            result = claim(goal_id, now)
+            type(self.rider.user).objects.filter(pk=self.rider.user_id).update(is_active=False)
+            return result
+        with patch.object(goal_notices, '_claim', side_effect=claim_then_deactivate):
+            self.run_job()
+        self.assertEqual(mail.outbox, [])
 
     def test_a_queued_browser_alert_is_dropped_once_the_goal_changes_or_the_coach_leaves(self):
         coach = person('coach', role='coach', coach_goal_push=True)

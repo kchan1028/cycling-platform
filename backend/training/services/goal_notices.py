@@ -20,6 +20,9 @@ from .notifications import settings_link
 from .season_analysis import rider_zone
 
 MONTH_LEFT_DAYS = 30
+# A month-left notice is only sent in the first week of the last month, so a run missed for a while (or consent
+# given again late) never tells a rider "a month left" days before the target date.
+MONTH_LEFT_SEND_DAYS = 7
 # A notice is only needed while its browser alert may wait in the queue (a day), so older ones are deleted.
 NOTICE_KEEP = timedelta(days=3)
 TITLES = {'reached': 'Goal reached', 'behind': 'Goal behind', 'month_left': 'A month left on a goal'}
@@ -37,6 +40,10 @@ def _month_left(goal, today):
     return 0 <= (goal.target_date - today).days <= MONTH_LEFT_DAYS
 
 
+def _month_left_to_send(goal, today):
+    return MONTH_LEFT_DAYS - MONTH_LEFT_SEND_DAYS < (goal.target_date - today).days <= MONTH_LEFT_DAYS
+
+
 def _changes(goal, watch, state, today):
     """The changes since the last run saw this goal (watch), and whether the month-left mark has now been seen."""
     same = watch is not None and watch.revision == goals.revision(goal)
@@ -49,7 +56,8 @@ def _changes(goal, watch, state, today):
         found.append('behind')
     month = _month_left(goal, today) and status not in ('reached', 'missed')
     saved_on = goal.updated_at.astimezone(rider_zone(goal.athlete)).date()
-    if month and not (same and watch.month_left) and (goal.target_date - saved_on).days > MONTH_LEFT_DAYS:
+    if (month and _month_left_to_send(goal, today) and not (same and watch.month_left)
+            and (goal.target_date - saved_on).days > MONTH_LEFT_DAYS):
         found.append('month_left')
     return found, month or (same and watch.month_left)
 
@@ -65,7 +73,8 @@ def _channels(recipient, rider):
     from .message_push import public_key
 
     own = recipient.pk == rider.pk
-    if not (recipient.user and recipient.user.is_active and rider.has_health_consent):
+    if not (recipient.user and recipient.user.is_active and rider.user and rider.user.is_active
+            and rider.has_health_consent):
         return False, []
     if not own and not (recipient.role == 'coach' and CoachAthlete.objects.filter(
             coach=recipient, athlete=rider, status='active').exists()):
@@ -194,7 +203,7 @@ def prune(now):
 def _still_holds(notice, state, today):
     status = state['status']
     if notice.event == 'month_left':
-        return _month_left(notice.goal, today) and status not in ('reached', 'missed', 'no_consent')
+        return _month_left_to_send(notice.goal, today) and status not in ('reached', 'missed', 'no_consent')
     return status == notice.event
 
 
