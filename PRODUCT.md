@@ -316,6 +316,8 @@ This Week can suggest replacing the next similar key session with endurance when
 
 Show each athlete's recent workout compliance in the coach's team table and the daily coach email, not only how many sessions were completed: how many workouts were followed closely, partly or not at all over the last week, and which key sessions had intervals held well below target, each linking to the ride. Use the same compliance result as the calendars, and show training numbers only where the athlete has given consent.
 
+Both reports cover the athlete's previous seven finished calendar days. Only workouts with a recording that can be compared with the plan receive a grade. In the daily email, a key session gets a ride link when it has enough recorded work time to judge and at least 60% of that time was below the planned power or heart-rate range.
+
 ### Riders are reminded when a bike part is due for service
 
 When a part passes its service limit in distance or hours, or comes within 10% of it, show a reminder on Today naming the bike and part, with a link to record a replacement in Profile. Riders who have turned on message email or browser alerts can also get the reminder there, once for each limit reached. Recording a replacement or raising the limit clears it.

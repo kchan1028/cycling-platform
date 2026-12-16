@@ -1,13 +1,16 @@
 """A coach compares the whole team: compliance and goal races for everyone,
 training numbers only for athletes who gave health-data consent."""
-from datetime import timedelta
+from datetime import datetime, time, timedelta
 
+from django.conf import settings
 from django.contrib.auth import get_user_model
 from django.test import TestCase
 from django.utils import timezone
 
 from training.models import Activity, Athlete, CoachAthlete, Event, Workout
-from training.services.challenges import athlete_today
+from training.services import coach_email
+from training.services.challenges import athlete_today, athlete_zone
+from training.services.interval_results import save as save_interval_result
 
 
 class TeamReportTests(TestCase):
@@ -56,6 +59,62 @@ class TeamReportTests(TestCase):
         self.assertEqual((performance['hours'], performance['best_20min_watts'], performance['best_20min_wkg']), (1.5, 270, 4.5))
         self.assertGreater(performance['fitness'], 0)
         self.assertEqual((bea['consent'], bea['performance'], bea['next_a_race']), (False, None, None))
+
+    def test_workout_quality_matches_the_calendar_and_digest_and_obeys_consent(self):
+        today = athlete_today(self.ada)
+        zone = athlete_zone(self.ada)
+        now = datetime.combine(today, time(12), tzinfo=zone)
+
+        def recorded_session(name, days_ago, seconds, below=None, **fields):
+            day = today - timedelta(days=days_ago)
+            ride = Activity.objects.create(
+                athlete=self.ada, name=f'{name} ride', sport_type='Ride', duration_seconds=seconds,
+                started_at=datetime.combine(day, time(9), tzinfo=zone),
+            )
+            workout = Workout.objects.create(
+                athlete=self.ada, name=name, workout_type='Threshold', scheduled_date=day,
+                duration_minutes=60, target_intensity=.95, completed_activity=ride, **fields,
+            )
+            if below is not None:
+                save_interval_result(workout, ride, [{
+                    'step': {'kind': 'work', 'duration': {'seconds': 600}}, 'target_bands': {'power': {}},
+                    'target_time': {'power': {'below_seconds': below, 'within_seconds': 0,
+                                              'above_seconds': 600 - below}},
+                }], 'fit', 0, self.ada.health_data_consent_at, now - timedelta(days=1))
+            return ride
+
+        ride = recorded_session('Threshold', 1, 3600, below=480)
+        recorded_session('Above target', 2, 3600, below=0)
+        recorded_session('Shortened', 3, 2400)
+        recorded_session('As planned', 7, 3600)
+        recorded_session('Today', 0, 3600, below=600)
+        recorded_session('Old', 8, 3600, below=600)
+        recorded_session('Draft', 1, 3600, below=600, is_draft=True)
+        Workout.objects.create(athlete=self.ada, name='Unrecorded', workout_type='Endurance',
+                               scheduled_date=today - timedelta(days=1), status='completed')
+
+        ada, bea = self.report(weeks=1).json()['athletes']
+        quality = ada['workout_quality']
+        self.assertEqual(quality['counts'], {'on_plan': 1, 'partly': 1, 'off_plan': 2})
+        self.assertEqual([(row['ride_id'], row['below_percent']) for row in quality['under_target']], [(ride.id, 80)])
+        self.assertIsNone(bea['workout_quality'])
+        self.assertEqual(self.report(weeks=12).json()['athletes'][0]['workout_quality'], quality)
+
+        digest = coach_email.digest(self.coach, now)
+        self.assertEqual(len(digest), 1)
+        _, items = digest[0]
+        path = f'/coaching/{self.ada.id}/rides/{ride.id}'
+        self.assertIn(('Workout quality over the previous 7 days. 1 on plan, 1 partly on plan, 2 off plan.',
+                       f'/coaching/{self.ada.id}'), items)
+        self.assertEqual([href for _, href in items if '/rides/' in href], [path])
+        self.assertIn(f'href="{settings.FRONTEND_URL.rstrip("/")}{path}"', coach_email.html_body(digest))
+
+        self.coach.coach_email_checked_at = now
+        self.assertEqual(coach_email.digest(self.coach, now), [])
+        Athlete.objects.filter(pk=self.ada.pk).update(health_data_consent_at=None)
+        self.assertIsNone(self.report().json()['athletes'][0]['workout_quality'])
+        self.coach.coach_email_checked_at = None
+        self.assertEqual(coach_email.digest(self.coach, now), [])
 
     def test_only_coaches_and_sensible_windows(self):
         self.assertEqual(self.report(weeks=0).status_code, 400)
