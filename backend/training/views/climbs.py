@@ -1,7 +1,7 @@
 """The rider's climbs: each climb's best and most recent effort and how the latest compares with the one
 before, and every effort on one climb. Rides confirmed as duplicates and indoor rides don't count. An active
 coach reads the same lists for an athlete, read-only. A ride is scanned when it is imported from a FIT file or
-first opened, as well as by the scheduled backfill."""
+first opened, within minutes of arriving from Strava (services/analysis_queue.py), and by the backfill."""
 import logging
 
 from django.shortcuts import get_object_or_404

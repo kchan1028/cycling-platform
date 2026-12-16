@@ -172,10 +172,21 @@ Migration `0075_climbs` adds `training_climb`, `training_climbeffort`, and `clim
 
 - `training_climb` is one climb a rider has ridden: the athlete, start and end latitude and longitude (rounded to 5 decimal places), distance in metres, elevation gain in metres and average grade in percent, all taken from its earliest surviving effort. An effort on a later ride belongs to the same climb when its start and end are each within 100 m and its distance within 10%.
 - `training_climbeffort` is one ride's effort on a climb: the climb, the ride (`activity`), start and end in elapsed seconds on the ride's timeline, where that ride's stretch started and ended (latitude and longitude, rounded to 5 decimal places), its distance and gain, time in seconds, average power (only from measured power covering most of the climb), W/kg (from the rider's confirmed weight on the ride's day), and VAM in metres an hour. A ride can have more than one effort on the same climb; each `(climb, activity, start_seconds)` is unique.
-- `climbs_checked` marks a ride whose distance, elevation and position were scanned, with or without climbs found. Indoor rides and other sports are marked with no efforts. A power correction on the ride clears the efforts' power and W/kg and clears `climbs_checked`, so the ride is scanned again. Rides are scanned when uploaded as a FIT file, when the rider first opens them, and by the `backfill_best_efforts` command.
+- `climbs_checked` marks a ride whose distance, elevation and position were scanned, with or without climbs found. Indoor rides and other sports are marked with no efforts. A power correction on the ride clears the efforts' power and W/kg and clears `climbs_checked`, so the ride is scanned again. Rides are scanned when uploaded as a FIT file, when the rider first opens them, within minutes of arriving from Strava (`analyse_new_rides`), and by the `backfill_best_efforts` command.
 - `climbs_denied` marks a Strava ride whose streams Strava refused for the scan; it is skipped until the rider reconnects Strava, which clears it.
 
 Efforts are saved under the athlete row lock, only while training data consent is unchanged since the samples were read, and scanning a ride again replaces its efforts. Efforts are deleted with their ride, and a climb then takes its geometry from its earliest remaining effort, or is deleted when none is left (a `post_delete` receiver in `models/climbs.py`). So a deleted ride leaves none of its positions behind, and withdrawing consent, removing Strava rides or deleting the account removes the climbs too. A steep climb after a long gentle drag is kept: a rise too gentle overall is shortened from its gentler end until it qualifies. Listings leave out rides confirmed as duplicates and indoor rides. The account export includes both tables.
+
+## Strava rides waiting for analysis
+
+Migration `0080_strava_ride_queue` adds `training_queuedstravaride`, a Strava ride the webhook reported that waits for `analyse_new_rides` to find its best efforts and climbs. Each row has:
+
+- the athlete, and `strava_id`, Strava's activity id (the ride may not be imported yet); each `(athlete, strava_id)` is unique;
+- `attempts`, the failed tries so far;
+- `next_attempt_at`, when a run may take it: after a failure's wait, or once a run's 15-minute claim lapses (indexed);
+- `created_at`.
+
+A rider has at most 50 rows, as Strava doesn't sign webhook events. A row is deleted once its ride is analysed, after the fifth failure (the backfill then finds the ride), when the ride isn't among the rider's Strava rides, when Strava confirms the ride deleted, and with the rider's Strava data (`purge_strava_data`: disconnect, deauthorization or consent withdrawal) or account. The account export leaves it out: it holds only an id from Strava.
 
 ## Performance goals
 

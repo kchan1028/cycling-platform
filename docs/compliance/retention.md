@@ -8,6 +8,7 @@
 | Coach feedback on rides | The coach deletes it, or the ride, the athlete's account or the coach's account is deleted | Author `DELETE`; database cascade from the ride and both accounts |
 | A coach's private athlete profile (goals, limiters, injury history, notes) | The coach clears it, either side ends the coaching link, or either account is deleted | Coach `PUT` with empty fields; stored on the coach-athlete link, so removing the link or an account deletes it |
 | The rider's performance goal (FTP, W/kg or critical power by a date) | The rider or an active coach removes it, or the account is deleted | `DELETE` on `goal/` or `coach/athletes/<id>/goal/`; database cascade from the athlete |
+| Strava rides waiting for analysis (athlete and Strava activity id) | Analysed, five failed tries, deleted on Strava, Strava disconnected or deauthorized, consent withdrawn, or account deletion | `analyse_new_rides`; `purge_strava_data`; database cascade from the athlete |
 | Sessions | 2 weeks (Django default) | `clearsessions`, run by the purge command |
 | Rate-limit counters | 15 minutes to 1 hour | `django_cache` table |
 | Database backups | Supabase plan's backup window | Provider-managed |
@@ -25,6 +26,12 @@ Run hourly (not set up yet):
     python manage.py send_workout_reminders --execute
 
 It sends riders' opt-in workout reminders (Profile): the morning one between 06:00 and 10:59 and the evening one before a long or key session between 19:00 and 21:59, in each rider's time zone. Each is sent at most once per training day, so reruns are safe: the day is saved before the email goes out, so a failed email is reported and not retried; a day stays open while the rider has neither a verified email nor a subscribed browser. Emails go only to verified addresses; browser alerts are queued for `send_message_push`.
+
+Run every 5 minutes (not set up yet):
+
+    python manage.py analyse_new_rides --execute
+
+It finds the best efforts and climbs of Strava rides the webhook queued, up to 10 a run (`--limit`, at most 30), each costing up to three Strava requests. Runs may overlap: each ride is claimed for 15 minutes, so a killed run's ride is taken again after that. It does nothing while `backfill_best_efforts` runs, as Strava's limits are shared, and a rate limit ends the run. A failed ride waits 5 minutes, 15 minutes, 1 hour and 4 hours before its next tries and is then left for the backfill.
 
 
 ## Coaching message delivery
