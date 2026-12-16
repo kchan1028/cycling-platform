@@ -115,7 +115,7 @@ export default function AerobicDecoupling() {
    <p>
     Split a steady ride into two halves of equal time. For each half, divide average power by average heart rate. That ratio is sometimes
     written Pw:HR, and it’s how many watts you get for each beat. Decoupling is how far the ratio falls from the first half to the second,
-    as a percentage of the first.
+    as a percentage of the first. <Link to="/guides/efficiency-factor/">Efficiency Factor</Link> tracks the same ratio from ride to ride.
    </p>
    <p>
     A worked example: you ride two steady hours at {STEADY_W} W. Your heart rate averages {FIRST_HALF_HR} bpm in the first hour and

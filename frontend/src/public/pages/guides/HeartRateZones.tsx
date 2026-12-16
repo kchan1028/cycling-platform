@@ -125,7 +125,8 @@ export default function HeartRateZones() {
     cardiovascular drift. Coyle and González-Alonso argue the faster heart rate is itself the main reason each beat then pumps less blood, since
     the heart has less time to fill, and that rising body temperature and fluid loss make the drift larger. Heat, poor sleep, caffeine,
     accumulated fatigue, altitude and illness all shift heart rate too, so the same effort can read several beats apart from one day to the next.
-    <Link to="/guides/aerobic-decoupling/"> Aerobic decoupling</Link> puts a number on the drift and explains how to read it.
+    <Link to="/guides/aerobic-decoupling/"> Aerobic decoupling</Link> puts a number on the drift and explains how to read it, and
+    {' '}<Link to="/guides/efficiency-factor/">Efficiency Factor</Link> tracks power per heartbeat across rides.
    </p>
    <p>
     None of this makes heart rate useless. It means heart rate tells you how your body is responding to the work, rather than how much work
