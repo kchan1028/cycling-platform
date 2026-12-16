@@ -214,6 +214,9 @@ async function openHow(profile: Locator) {
  await expect(note.locator('.rule-note-estimate')).toBeHidden();
  await note.locator('summary').click();
  await expect(note).toHaveJSProperty('open', true);
+ // Open means shown: the estimate line and the method paragraph are visible, not just in the DOM.
+ await expect(note.locator('.rule-note-estimate')).toBeVisible();
+ await expect(note.locator('p').nth(1)).toBeVisible();
  return note;
 }
 
@@ -232,13 +235,15 @@ test('shows a sprinter profile from the rider’s own bests on a phone @smoke', 
  await expect(how.locator('.rule-note-estimate')).toHaveCSS('color', 'rgb(255, 184, 77)');
  await expect(how).toContainText('divided by your 20 min best');
  await expect(how).toContainText('5 s 3.9×, 1 min 1.95×, 5 min 1.12× of 20 min power');
- await expect(how).toContainText('compared with the average of your durations, 100');
+ await expect(how).toContainText('compared with the average of the durations you have a best for, 100');
  await expect(how).toContainText('10% or more above is a relative strength, 10% or more below a relative limiter');
  await expect(how).toContainText('3 rides with power, a 20 min best and 3 durations with a best');
  await expect(how).toContainText('It describes you,');
  await expect(how).toContainText('not a ranking against other riders');
  await expect(how).toContainText('haven’t ridden all-out yet');
  await expect(how.getByRole('listitem')).toHaveText([sprintLine, twentyLine]);
+ await expect(how.getByText(sprintLine)).toBeVisible();
+ await expect(how.getByText('the durations you have a best for')).toBeVisible();
  await expect(how).not.toContainText('1 min best');
  await expect(how).not.toContainText('5 min best');
  await expect(profile.getByRole('checkbox', {name: 'Aim my weekly hard session at my limiter'})).toBeChecked();
@@ -326,7 +331,7 @@ test('an even profile names only the durations that have a best', async ({page})
  const profile = page.locator('.power-profile');
  await expect(profile.getByRole('heading', {name: 'Your 5 s, 5 min and 20 min power are evenly matched: an all-rounder shape'})).toBeVisible();
  const how = await openHow(profile);
- await expect(how).toContainText('compared with the average of your durations, 100');
+ await expect(how.getByText('compared with the average of the durations you have a best for, 100')).toBeVisible();
  await expect(how.getByRole('listitem')).toHaveCount(0);
  const bars = profile.getByRole('list', {name: 'Each duration against the rider’s own average'}).getByRole('listitem');
  await expect(bars).toHaveCount(4);
@@ -422,8 +427,8 @@ test('a coach reads the profile and adds its limiter to the private profile @smo
  await expect(page.getByRole('heading', {name: "Ann's Calendar"})).toBeVisible();
  await expect(profile.getByRole('heading', {name: sprinterFinding})).toBeVisible();
  const how = await openHow(profile);
- await expect(how).toContainText('divided by their 20 min best');
- await expect(how).toContainText('the average of their durations');
+ await expect(how.getByText('divided by their 20 min best')).toBeVisible();
+ await expect(how).toContainText('the average of the durations they have a best for');
  await expect(how).toContainText('It describes this rider,');
  await expect(how).toContainText('they haven’t ridden all-out yet');
  await expect(how.getByRole('listitem').first()).toContainText('Their 5 s best, 1400 W, is 4.67× their 20 min best of 300 W');
