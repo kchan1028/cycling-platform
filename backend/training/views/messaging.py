@@ -175,6 +175,36 @@ def email_preference(request):
     return Response({'message_daily_email': enabled})
 
 
+REMINDER_FIELDS = {'morning': 'workout_reminder_morning', 'evening': 'workout_reminder_evening',
+                   'email': 'workout_reminder_email', 'push': 'workout_reminder_push'}
+
+
+@api_view(['GET', 'PATCH'])
+def workout_reminders(request):
+    """The rider's workout reminder settings (services/workout_reminders.py); PATCH any of them as true or false."""
+    viewer = current_athlete(request)
+    if request.method == 'PATCH':
+        if not isinstance(request.data, dict) or not request.data or set(request.data) - set(REMINDER_FIELDS) \
+                or not all(isinstance(value, bool) for value in request.data.values()):
+            raise ValidationError(f"Send any of {', '.join(REMINDER_FIELDS)} as true or false.")
+        changes = {REMINDER_FIELDS[key]: value for key, value in request.data.items()}
+        Athlete.objects.filter(pk=viewer.pk).update(**changes)
+        viewer.refresh_from_db(fields=list(REMINDER_FIELDS.values()))
+    return Response({**{key: getattr(viewer, field) for key, field in REMINDER_FIELDS.items()},
+                     'email_verified': bool(viewer.email_verified_at and viewer.user and viewer.user.email),
+                     'push_public_key': public_key()})
+
+
+@api_view(['POST'])
+def push_subscription_status(request):
+    """Whether a browser's subscription is registered to the signed-in account."""
+    endpoint = request.data.get('endpoint')
+    if not isinstance(endpoint, str) or len(endpoint) > 2048:
+        raise ValidationError('Choose a browser subscription.')
+    viewer = current_athlete(request)
+    return Response({'mine': viewer.message_push_subscriptions.filter(fingerprint=fingerprint(endpoint)).exists()})
+
+
 @api_view(['POST', 'DELETE'])
 def push_subscription(request):
     viewer = current_athlete(request)

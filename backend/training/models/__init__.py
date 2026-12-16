@@ -94,6 +94,15 @@ class Athlete(models.Model):
     coach_email_sent_at=models.DateTimeField(null=True,blank=True)
     message_daily_email=models.BooleanField(default=False)
     message_email_checked_at=models.DateTimeField(null=True,blank=True)
+    # Workout reminders (services/workout_reminders.py): the morning reminder of the day's sessions and the
+    # evening one before a long or key session, each off until the rider turns it on; how they arrive; and the
+    # training day each was last sent for, so a rerun the same day sends nothing twice.
+    workout_reminder_morning=models.BooleanField(default=False)
+    workout_reminder_evening=models.BooleanField(default=False)
+    workout_reminder_email=models.BooleanField(default=True)
+    workout_reminder_push=models.BooleanField(default=False)
+    workout_reminder_sent_on=models.DateField(null=True,blank=True)
+    workout_eve_reminder_sent_on=models.DateField(null=True,blank=True)
 
     def save(self, *args, **kwargs):
         """Records each confirmed FTP or weight change with the moment it took effect
@@ -732,4 +741,5 @@ class EventParticipant(models.Model):
 from .messaging import CoachNote, MessagePushDelivery, MessagePushSubscription, MessageRead, TeamAnnouncement  # noqa: E402
 from .equipment import Bike, BikePart  # noqa: E402
 from .climbs import Climb, ClimbEffort  # noqa: E402
+from .fit_imports import FitArchiveFile, FitArchiveImport  # noqa: E402
 from .goals import PerformanceGoal  # noqa: E402

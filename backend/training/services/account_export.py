@@ -47,6 +47,8 @@ def download_account_data(athlete):
         'climb_efforts': _rows(ClimbEffort.objects.filter(climb__athlete=athlete)),
         'bikes': _rows(athlete.bikes.all()),
         'bike_parts': _rows(BikePart.objects.filter(bike__athlete=athlete)),
+        'fit_archive_imports': [{**_row(job), 'files': _rows(job.files.defer('data'))}
+                                for job in athlete.fit_archive_imports.all()],
         'saved_recordings': _rows(SavedRecording.objects.filter(activity__athlete=athlete).defer('data')),
         'workouts': _rows(athlete.workouts.filter(is_draft=False)),
         'saved_workouts': _rows(athlete.saved_workouts.all()),

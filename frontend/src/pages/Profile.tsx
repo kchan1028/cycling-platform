@@ -7,6 +7,7 @@ import {getStravaStatus} from '../api/strava';
 import EstimatedCategory from '../components/EstimatedCategory';
 import MyCoachesPanel from '../components/MyCoachesPanel';
 import SharedLinksPanel from '../components/SharedLinksPanel';
+import WorkoutRemindersPanel from '../components/WorkoutRemindersPanel';
 import BikesPanel from '../components/BikesPanel';
 import PrivacyPanel from '../components/PrivacyPanel';
 import {displayWeight, weightInKilograms} from '../utils/weight';
@@ -199,6 +200,7 @@ export default function Profile({onSaved, onActivities}: {onSaved: (athlete: Ath
     <div className="profile-summary">
      <EstimatedCategory profile={profile} />
      {profile?.role === 'athlete' && <MyCoachesPanel/>}
+     <WorkoutRemindersPanel/>
      <BikesPanel/>
      <SharedLinksPanel/>
      <section className="profile-panel"><h2>Account</h2>
