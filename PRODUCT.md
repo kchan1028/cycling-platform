@@ -457,6 +457,7 @@ On This Week or Calendar, let the rider try moving, skipping or shortening upcom
 ### Riders can review past performance goals
 
 Keep a goal in a private history when the rider or their active coach replaces or archives it. Show its original target and date, the last recorded progress and the outcome at the time it closed. Distinguish goals that were closed early and goals with too little data to judge. Only the current goal feeds Today, the weekly summary and progress notices. The rider can see and delete past goals. An active coach can see them with the rider's training data consent.
+
 ## Signed-in riders can learn the app and their own numbers
 
 Guides in the app walk a new rider through six setup steps: import rides, set FTP and weight, read Today, plan your week, send workouts to a bike computer, and read a ride. Each step ticks off from the rider's own account (Strava connected, FTP confirmed, workouts planned, a device connected), or once the guide is opened. The same page shows the rider's power zones and sweet spot in watts from their FTP, picks up to three public guides from their situation (unconfirmed FTP, deep fatigue, a goal race, their main goal), and groups the public guides into reading tracks with a read count. Read marks are kept on the rider's account, so they follow the rider to every device.
