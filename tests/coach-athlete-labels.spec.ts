@@ -10,6 +10,7 @@ import {expect, test, type Page} from '@playwright/test';
 import {spawn, type ChildProcess} from 'node:child_process';
 import net from 'node:net';
 import path from 'node:path';
+import {emptyPowerProfile} from './support/emptyPowerProfile';
 
 const TIMEZONE = 'America/Los_Angeles';
 process.env.TZ = TIMEZONE;
@@ -155,6 +156,10 @@ async function install(page: Page, list: Person[], previewBody?: unknown, publis
   }
   if (/\/coach\/athletes\/\d+\/rides\//.test(url)) {
    await json([]);
+   return;
+  }
+  if (url.includes('/power-profile/')) {
+   await json(emptyPowerProfile);
    return;
   }
   if (url.includes('/coach/athletes/')) {

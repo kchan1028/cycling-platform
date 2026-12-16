@@ -8,6 +8,7 @@ import {expect, test, type Page, type Route} from '@playwright/test';
 import {spawn, type ChildProcess} from 'node:child_process';
 import net from 'node:net';
 import path from 'node:path';
+import {emptyPowerProfile} from './support/emptyPowerProfile';
 
 const TIMEZONE = 'America/Los_Angeles';
 process.env.TZ = TIMEZONE;
@@ -205,6 +206,10 @@ async function installCoach(page: Page, state: CoachState) {
     {id: 11, name: 'Ann', primary_goal: 'Criterium', ftp: 250, weekly_hours: 8},
     {id: 12, name: 'Bo', primary_goal: 'Gran fondo', ftp: 220, weekly_hours: 6},
    ]);
+   return;
+  }
+  if (pathname.includes('/power-profile/')) {
+   await json(route, 200, emptyPowerProfile);
    return;
   }
   const body = pathname.startsWith('/api/coach/roster/') ? {week_start: '2026-12-07', week_end: '2026-12-13', athletes: []}

@@ -10,6 +10,7 @@ import EstimatedCategory from '../components/EstimatedCategory';
 import MissingData from '../components/MissingData';
 import DurabilityTable from '../components/DurabilityTable';
 import DurabilityTrend from '../components/DurabilityTrend';
+import PowerProfile from '../components/PowerProfile';
 import {comparisonFindings, performanceFindings} from '../utils/performanceFindings';
 
 export default function Performance({perfData, loadError, onRetry, onEditProfile}: {
@@ -29,7 +30,7 @@ export default function Performance({perfData, loadError, onRetry, onEditProfile
   </header>
   <RideTypeSelect value={rideType} onChange={setRideType}/>
   {rideType === 'all'
-   ? perfData ? <PerformanceMetrics perfData={perfData} onEditProfile={onEditProfile}/>
+   ? perfData ? <PerformanceMetrics perfData={perfData} rideType={rideType} onEditProfile={onEditProfile}/>
     : <PerformanceStatus error={loadError} onRetry={onRetry}/>
    : <FilteredPerformance key={rideType} rideType={rideType} onEditProfile={onEditProfile}/>}
  </>;
@@ -54,12 +55,13 @@ function FilteredPerformance({rideType, onEditProfile}: {rideType: CyclingRideTy
   return () => controller.abort();
  }, [rideType, attempt]);
 
- return data ? <PerformanceMetrics perfData={data} onEditProfile={onEditProfile}/> :
+ return data ? <PerformanceMetrics perfData={data} rideType={rideType} onEditProfile={onEditProfile}/> :
   <PerformanceStatus error={error} onRetry={() => { setError(false); setAttempt(value => value + 1); }}/>;
 }
 
-function PerformanceMetrics({perfData, onEditProfile}: {
+function PerformanceMetrics({perfData, rideType, onEditProfile}: {
  perfData: PerformanceData;
+ rideType: CyclingRideType;
  onEditProfile: () => void;
 }) {
  const profileConfirmed = perfData.athlete.performance_data_confirmed !== false;
@@ -109,6 +111,8 @@ function PerformanceMetrics({perfData, onEditProfile}: {
      ))}
     </div>
    </section>
+
+   <PowerProfile rideType={rideType}/>
 
    {/* Peak Performances Section */}
    {firstPeak && (
