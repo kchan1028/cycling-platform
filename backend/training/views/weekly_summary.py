@@ -24,7 +24,7 @@ def weekly_summary_settings(request):
         Athlete.objects.filter(pk=viewer.pk).update(**{FIELDS[key]: value for key, value in request.data.items()})
         viewer.refresh_from_db(fields=list(FIELDS.values()))
     latest = weekly_summary.latest(viewer, timezone.now().astimezone(rider_zone(viewer)).date()) \
-        if viewer.weekly_summary_today else None
+        if viewer.weekly_summary_today and viewer.has_health_consent else None
     return Response({**{key: getattr(viewer, field) for key, field in FIELDS.items()},
                      'email_verified': bool(viewer.email_verified_at and viewer.user and viewer.user.email),
                      'health_consent': viewer.has_health_consent,

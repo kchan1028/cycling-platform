@@ -2,6 +2,7 @@
 and/or emailed with a link that turns the emails off."""
 from datetime import date, datetime, timedelta, timezone
 from io import StringIO
+from unittest.mock import patch
 
 from django.contrib.auth import get_user_model
 from django.core import mail
@@ -115,8 +116,18 @@ class WeeklySummaryTests(TestCase):
         WeeklySummary.objects.create(athlete=self.rider, week_start=last_week - timedelta(days=7), content={'old': True})
         WeeklySummary.objects.create(athlete=self.rider, week_start=last_week, content={'last': True})
         self.assertEqual(client.get(URL).json()['latest'], {'last': True})
+        Athlete.objects.filter(pk=self.rider.pk).update(health_data_consent_at=None)
+        self.assertIsNone(client.get(URL).json()['latest'])
+        Athlete.objects.filter(pk=self.rider.pk).update(health_data_consent_at=SUNDAY_EVENING)
         client.patch(URL, {'today': False}, format='json')
         self.assertIsNone(client.get(URL).json()['latest'])
+
+    def test_a_failed_email_is_not_retried_or_recorded_as_sent(self):
+        with patch('training.services.weekly_summary.send_mail', return_value=0):
+            with self.assertRaises(RuntimeError):
+                weekly_summary.send(self.rider, SUNDAY_EVENING)
+        self.assertFalse(WeeklySummary.objects.get().emailed)
+        self.assertFalse(weekly_summary.send(self.rider, SUNDAY_EVENING))
 
     def test_command_dry_run_then_execute(self):
         out = StringIO()

@@ -194,12 +194,17 @@ def subject(content):
 def send(rider, now):
     """Makes the rider's summary if it's due; True when one was made. At most once a week: the summary is saved
     first, then emailed, so a failed email is raised for the command to report and isn't retried."""
-    made = _claim(rider, now)
-    if made and made.emailed:
+    claimed = _claim(rider, now)
+    if claimed is None:
+        return False
+    made, by_email = claimed
+    if by_email:
+        # Not retried if this fails: the week is already claimed, and `emailed` stays false.
         if not send_mail(subject(made.content), text(made.athlete, made.content), None,
                          [made.athlete.user.email]):
             raise RuntimeError('the mail backend sent nothing')
-    return made is not None
+        WeeklySummary.objects.filter(pk=made.pk).update(emailed=True)
+    return True
 
 
 def _claim(rider, now):
@@ -213,8 +218,8 @@ def _claim(rider, now):
             return None
         try:
             with transaction.atomic():
-                return WeeklySummary.objects.create(athlete=rider, week_start=week, content=build(rider, week, now),
-                                                    emailed=by_email)
+                return WeeklySummary.objects.create(athlete=rider, week_start=week,
+                                                    content=build(rider, week, now)), by_email
         except IntegrityError:   # another run made it first
             return None
 
