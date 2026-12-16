@@ -35,6 +35,10 @@ import AnalysisLineChart from '../components/AnalysisLineChart';
 import ChartHeading from '../components/ChartHeading';
 import {wPrimeFinding, wPrimePastFinding} from '../utils/chartFindings';
 
+// Asks for a ride's climb scan at most this many times per visit, this far apart after the first.
+const CLIMB_SCAN_TRIES = 3;
+const CLIMB_SCAN_RETRY_MS = 30_000;
+
 export default function RideAnalysis() {
  // athleteId is set on a coach's read-only view of a coached athlete's ride.
  const {rideId = '', athleteId} = useParams();
@@ -91,16 +95,22 @@ function RideAnalysisPage({rideId, athleteId, back}: {rideId: string; athleteId?
   return () => controller.abort();
  }, [rideId, athleteId, attempt]);
 
- // A ride not yet scanned for climbs is scanned on its first open; a coach's view never scans.
+ // A ride not yet scanned for climbs is scanned on its first open; a coach's view never scans. While the
+ // server says the scan is still pending (another tab is scanning it, or Strava failed), ask again a few times.
  const climbsPending = !coachView && Boolean(ride?.climbs_pending);
+ const [climbScans, setClimbScans] = useState(0);
  useEffect(() => {
-  if (!climbsPending) return;
+  if (!climbsPending || climbScans >= CLIMB_SCAN_TRIES) return;
   const controller = new AbortController();
-  scanRideClimbs(rideId, controller.signal).then(reply => {
-   if (!controller.signal.aborted) setRide(current => current && {...current, climb_efforts: reply.climb_efforts, climbs_pending: false});
-  }).catch(() => {});   // optional: the scheduled scan finds them later
-  return () => controller.abort();
- }, [rideId, climbsPending]);
+  const timer = window.setTimeout(() => {
+   scanRideClimbs(rideId, controller.signal).then(reply => {
+    if (controller.signal.aborted) return;
+    setRide(current => current && {...current, climb_efforts: reply.climb_efforts, climbs_pending: reply.climbs_pending});
+    if (reply.climbs_pending) setClimbScans(previous => previous + 1);
+   }).catch(() => {});   // optional: the scheduled scan finds them later
+  }, climbScans ? CLIMB_SCAN_RETRY_MS : 0);
+  return () => { window.clearTimeout(timer); controller.abort(); };
+ }, [rideId, climbsPending, climbScans]);
 
  const loadTimeline = useCallback(async (source: RecordingInput, workoutStart?: number, refreshing = false) => {
   if (timelineRequest.current) return;
