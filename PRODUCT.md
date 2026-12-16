@@ -320,7 +320,7 @@ Both reports cover the athlete's previous seven finished calendar days. Only wor
 
 ### Riders are reminded when a bike part is due for service
 
-When a part passes its service limit in distance or hours, or comes within 10% of it, show a reminder on Today naming the bike and part, with a link to record a replacement in Profile. Riders who have turned on message email or browser alerts can also get the reminder there, once for each limit reached. Recording a replacement or raising the limit clears it.
+Today shows service reminders for active bike parts at 90% of a distance or hours limit, with a link to the exact part in Profile. Riders can record a replacement or edit its limits there. A reminder stays visible while the part is near or past its current limit. Riders who opted into message email or browser alerts can receive one reminder per configured limit on each channel. The browser queue drops alerts whose limit changed or whose part was replaced.
 
 ### Riders can import their ride history from FIT files
 

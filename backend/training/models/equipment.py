@@ -32,3 +32,16 @@ class BikePart(models.Model):
     limit_km = models.FloatField(null=True, blank=True)
     limit_hours = models.FloatField(null=True, blank=True)
     created_at = models.DateTimeField(auto_now_add=True)
+
+
+class BikeServiceNotice(models.Model):
+    """Keeps one email claim and one browser queue claim per fitted part, metric and limit."""
+    METRICS = [('km', 'Distance'), ('hours', 'Hours')]
+    part = models.ForeignKey(BikePart, on_delete=models.CASCADE)
+    metric = models.CharField(max_length=5, choices=METRICS)
+    limit = models.FloatField()
+    email_claimed = models.BooleanField(default=False)
+    push_queued = models.BooleanField(default=False)
+
+    class Meta:
+        constraints = [models.UniqueConstraint(fields=['part', 'metric', 'limit'], name='one_service_notice_per_limit')]

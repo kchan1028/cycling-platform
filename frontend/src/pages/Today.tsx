@@ -14,6 +14,7 @@ import {AI_COACH_ENABLED, EVENTS_ENABLED} from '../features';
 import WorkoutStepChart from '../components/workout/WorkoutStepChart';
 import DeviceConnection from '../components/DeviceConnection';
 import WeeklyRideSummary from '../components/WeeklyRideSummary';
+import BikeServiceCard from '../components/BikeServiceCard';
 import WeeklySummaryCard from '../components/WeeklySummaryCard';
 import {isCyclingRide} from '../utils/rideFormat';
 import './today.css';
@@ -157,6 +158,7 @@ export default function Today({
 
    <WeeklyRideSummary activities={activities} status={activitiesStatus} onRetry={loadDashboard}/>
    <WeeklySummaryCard/>
+   <BikeServiceCard/>
 
    <section className="stats today-readiness"><Card label="Readiness" value={`${state.readiness}/100`} sub="Ready to train"/><Card label="FTP" value={`${athlete.ftp} W`} sub="Current threshold"/><Card label="Fitness" value={state.chronic_load} sub="Chronic load"/><Card label="Form" value={state.form} sub="Fitness − fatigue"/></section>
    <DailyCheckIn/>

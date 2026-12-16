@@ -37,22 +37,27 @@ def _between(rides, athlete, first, before):
                         started_at__lt=datetime.combine(before, time.min, zone))
 
 
-def _status(used_km, used_hours, part):
-    shares = [used / limit for used, limit in ((used_km, part.limit_km), (used_hours, part.limit_hours)) if limit]
-    if not shares:
+def limit_status(used, limit):
+    if not limit:
         return 'no_limit'
-    worst = max(shares)
-    return 'over' if worst >= 1 else 'near' if worst >= NEAR else 'ok'
+    share = used / limit
+    return 'over' if share >= 1 else 'near' if share >= NEAR else 'ok'
+
+
+def part_usage(part, rides, today):
+    return _usage(_between(rides, part.bike.athlete, part.installed_on,
+                           part.removed_on or today + timedelta(days=1)))
 
 
 def part_json(part, rides, today):
-    used_km, used_hours = _usage(_between(rides, part.bike.athlete, part.installed_on,
-                                          part.removed_on or today + timedelta(days=1)))
+    used_km, used_hours = part_usage(part, rides, today)
+    statuses = (limit_status(used_km, part.limit_km), limit_status(used_hours, part.limit_hours))
+    status = next(kind for kind in ('over', 'near', 'ok', 'no_limit') if kind in statuses)
     return {'id': part.id, 'kind': part.kind, 'name': part.name, 'installed_on': part.installed_on.isoformat(),
             'removed_on': part.removed_on.isoformat() if part.removed_on else None,
             'limit_km': part.limit_km, 'limit_hours': part.limit_hours,
             'used_km': round(used_km, 1), 'used_hours': round(used_hours, 1),
-            'status': 'replaced' if part.removed_on else _status(used_km, used_hours, part)}
+            'status': 'replaced' if part.removed_on else status}
 
 
 def bike_json(bike, today=None):

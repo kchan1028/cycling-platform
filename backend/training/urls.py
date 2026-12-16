@@ -183,6 +183,7 @@ urlpatterns=[
     path('coach/athletes/<int:athlete_id>/climbs/<int:climb_id>/', climbs.climb_detail),
     path('bikes/', equipment.bikes),
     path('bikes/strava-gear/', equipment.gear),
+    path('bikes/service-reminders/', equipment.service_reminders),
     path('bikes/<int:bike_id>/', equipment.bike_detail),
     path('bikes/<int:bike_id>/parts/', equipment.parts),
     path('bikes/<int:bike_id>/parts/<int:part_id>/', equipment.part_detail),
