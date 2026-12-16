@@ -1,4 +1,5 @@
 // @covers frontend/src/components/GoalProgress.tsx
+// @covers frontend/src/components/RuleNote.tsx
 // @covers frontend/src/utils/goalProgress.ts
 // @covers frontend/src/api/goals.ts
 // @covers frontend/src/pages/TrainingAnalysis.tsx
@@ -322,6 +323,7 @@ test('a rider uses the suggested limiter goal, changes it, and saves it @smoke',
  await expect(suggestion).toContainText('Best 5 s power of 927 W by Sep 7, 2026');
  await expect(suggestion).toContainText(sprintSuggestion.basis);
  await expect(suggestion).toContainText('A suggestion only: change it as you like before saving.');
+ await expect(suggestion.locator('details.rule-note')).toHaveCount(0);
 
  await suggestion.getByRole('button', {name: 'Use this suggestion'}).click();
  await expect(suggestion).toBeHidden();
@@ -341,6 +343,29 @@ test('a rider uses the suggested limiter goal, changes it, and saves it @smoke',
  await section.getByRole('button', {name: 'Save goal'}).click();
  await expect.poll(() => saved).toEqual([{metric: 'p5', target: 950, target_date: '2026-10-01', revision: null}]);
  await expect(section.getByRole('button', {name: 'Use instead of the current goal'})).toBeVisible();
+});
+
+test('a suggested goal says how the target was worked out @smoke', async ({page}) => {
+ const howText = 'The target is the best 5 s in the last 90 days, 900 W, plus 3% (27 W): there are too few values for a trend yet, which could raise it to at most 10% (90 W). The date is 12 weeks from today.';
+ let suggestionBody: Record<string, unknown> = {...sprintSuggestion, how: howText, rule_confirmed: false};
+ await install(page, 'athlete', () => ({goal: null, today}), () => ({body: {suggestion: suggestionBody, reason: null}}));
+ await page.setViewportSize({width: 390, height: 800});
+ await page.goto(baseURL + '/performance/analysis');
+ const suggestion = page.locator('.goal-progress').getByRole('group', {name: 'Suggested goal'});
+ const note = suggestion.locator('details.rule-note');
+ await expect(note.locator('summary')).toHaveText('How this is worked out');
+ await expect(note.getByText(howText)).toBeHidden();
+ await note.locator('summary').click();
+ await expect(note).toHaveJSProperty('open', true);
+ await expect(note.getByText(howText)).toBeVisible();
+ await expect(note.locator('.rule-note-estimate')).toHaveText('Working estimate: the app’s own values, not a published standard.');
+ expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBe(0);
+
+ suggestionBody = {...sprintSuggestion, how: howText, rule_confirmed: true};
+ await page.reload();
+ await note.locator('summary').click();
+ await expect(note.getByText(howText)).toBeVisible();
+ await expect(note.locator('.rule-note-estimate')).toHaveCount(0);
 });
 
 test('replacing a goal with the suggestion asks first and saves only from the form', async ({page}) => {

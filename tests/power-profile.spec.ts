@@ -1,11 +1,13 @@
 // @covers frontend/src/components/PowerProfile.tsx
 // @covers frontend/src/components/powerProfile.css
+// @covers frontend/src/components/RuleNote.tsx
+// @covers frontend/src/styles.css
 // @covers frontend/src/utils/powerProfile.ts
 // @covers frontend/src/api/performance.ts
 // @covers frontend/src/pages/Performance.tsx
 // @covers frontend/src/pages/CoachAthleteCalendar.tsx
 // @covers frontend/src/components/AthleteProfilePanel.tsx
-import {expect, test, type Page} from '@playwright/test';
+import {expect, test, type Locator, type Page} from '@playwright/test';
 import {spawn, type ChildProcess} from 'node:child_process';
 import net from 'node:net';
 import path from 'node:path';
@@ -24,8 +26,23 @@ const evenShape = [
  {seconds: 5, ratio: 3.9}, {seconds: 60, ratio: 1.95}, {seconds: 300, ratio: 1.12}, {seconds: 1200, ratio: 1},
 ];
 const shell = {
- margin_pct: 10, min_rides: 3, window_days: 90, durations, even_shape: evenShape,
+ margin_pct: 10, min_rides: 3, min_durations: 3, window_days: 90, rule_confirmed: false,
+ durations, even_shape: evenShape,
 };
+const ESTIMATE = 'Working estimate: the app’s own values, not a published standard.';
+const limiterRule = {
+ sessions: [
+  {seconds: 5, duration: '5 s', session: 'Sprints'},
+  {seconds: 60, duration: '1 min', session: 'Anaerobic'},
+  {seconds: 300, duration: '5 min', session: 'VO2max'},
+  {seconds: 1200, duration: '20 min', session: 'Threshold'},
+ ],
+ weeks: ['Threshold development', 'VO2 development', 'Maintain fitness', 'Progressive overload'],
+ confirmed: false,
+};
+const limiterRuleSentence = 'Each limiter has its own session: 5 s, Sprints; 1 min, Anaerobic; 5 min, VO2max; 20 min, Threshold. Only Threshold development, VO2 development, Maintain fitness and Progressive overload weeks lean toward it.';
+const sprintLine = 'Your 5 s best, 1400 W, is 4.67× your 20 min best of 300 W; the reference is 3.9×, so 5 s power sits at 120, 20% above your own average: a relative strength.';
+const twentyLine = 'Your 20 min best, 300 W, is what the others are divided by; against your average it sits at 85, 15% below your own average: a relative limiter.';
 
 const sprinterFinding = 'Sprinter shape: 5 s is your relative strength; 20 min is your relative limiter';
 const timeTrialFinding = 'Time trial or climbing shape: 5 min and 20 min are your relative strengths; 5 s is your relative limiter';
@@ -35,6 +52,8 @@ const changeSentence = 'Since the 90 days to 2026-06-19: All-rounder to sprinter
 
 const sprinterProfile = {
  ...shell,
+ train_limiter: true,
+ limiter_rule: limiterRule,
  periods: [
   {
    start: '2026-09-18', end: '2026-12-16', rides: 6, rides_with_power: 5, judged: true,
@@ -189,6 +208,15 @@ async function install(page: Page, role: 'athlete' | 'coach', options: {failFirs
  return {searches, saves};
 }
 
+async function openHow(profile: Locator) {
+ const note = profile.locator('details.rule-note');
+ await expect(note).toHaveCount(1);
+ await expect(note.locator('.rule-note-estimate')).toBeHidden();
+ await note.locator('summary').click();
+ await expect(note).toHaveJSProperty('open', true);
+ return note;
+}
+
 test.beforeAll(async () => { await startVite(); });
 test.afterAll(() => { devServer?.kill('SIGTERM'); });
 
@@ -199,11 +227,25 @@ test('shows a sprinter profile from the rider’s own bests on a phone @smoke', 
  const profile = page.locator('.power-profile');
  await expect(profile.getByRole('heading', {name: sprinterFinding})).toBeVisible();
  await expect(profile.getByText('Power profile · last 90 days')).toBeVisible();
- await expect(profile.getByText('divided by your 20-minute best')).toBeVisible();
- await expect(profile.getByText('the durations you have a best for')).toBeVisible();
- await expect(profile.getByText('5 s ≈ 3.9×, 1 min ≈ 1.95×, 5 min ≈ 1.12× of 20-minute power')).toBeVisible();
- await expect(profile.getByText('not a ranking against other riders')).toBeVisible();
- await expect(profile.getByText('it describes you,')).toBeVisible();
+ const how = await openHow(profile);
+ await expect(how.locator('.rule-note-estimate')).toHaveText(ESTIMATE);
+ await expect(how.locator('.rule-note-estimate')).toHaveCSS('color', 'rgb(255, 184, 77)');
+ await expect(how).toContainText('divided by your 20 min best');
+ await expect(how).toContainText('5 s 3.9×, 1 min 1.95×, 5 min 1.12× of 20 min power');
+ await expect(how).toContainText('compared with the average of your durations, 100');
+ await expect(how).toContainText('10% or more above is a relative strength, 10% or more below a relative limiter');
+ await expect(how).toContainText('3 rides with power, a 20 min best and 3 durations with a best');
+ await expect(how).toContainText('It describes you,');
+ await expect(how).toContainText('not a ranking against other riders');
+ await expect(how).toContainText('haven’t ridden all-out yet');
+ await expect(how.getByRole('listitem')).toHaveText([sprintLine, twentyLine]);
+ await expect(how).not.toContainText('1 min best');
+ await expect(how).not.toContainText('5 min best');
+ await expect(profile.getByRole('checkbox', {name: 'Aim my weekly hard session at my limiter'})).toBeChecked();
+ const planNote = profile.locator('.power-profile-note');
+ await expect(planNote).toContainText('the weakest limiter over the last 90 days of all rides');
+ await expect(planNote).toContainText(limiterRuleSentence);
+ await expect(planNote).toContainText('Which session each limiter gets is a working estimate, not a published standard.');
 
  const bars = profile.getByRole('list', {name: 'Each duration against the rider’s own average'}).getByRole('listitem');
  await expect(bars).toHaveCount(4);
@@ -238,6 +280,12 @@ test('says why a block with too few rides cannot be judged', async ({page}) => {
  await expect(profile.getByText('Relative limiter', {exact: true})).toHaveCount(0);
  await expect(profile.getByRole('link', {name: 'Spin'})).toHaveAttribute('href', '/activities/8');
  await expect(profile).toContainText('5 s: 900 W');
+ const how = await openHow(profile);
+ await expect(how).toContainText('3 rides with power, a 20 min best and 3 durations with a best');
+ await expect(how.locator('.rule-note-estimate')).toHaveText(ESTIMATE);
+ await expect(how.getByRole('listitem')).toHaveCount(0);
+ await expect(profile.locator('.power-profile-note')).not.toContainText('Each limiter has its own session');
+ await expect(profile.locator('.power-profile-note')).not.toContainText('working estimate');
 });
 
 test('refetches the profile when the ride type changes', async ({page}) => {
@@ -277,7 +325,9 @@ test('an even profile names only the durations that have a best', async ({page})
  await page.goto(baseURL + '/performance');
  const profile = page.locator('.power-profile');
  await expect(profile.getByRole('heading', {name: 'Your 5 s, 5 min and 20 min power are evenly matched: an all-rounder shape'})).toBeVisible();
- await expect(profile.getByText('the durations you have a best for')).toBeVisible();
+ const how = await openHow(profile);
+ await expect(how).toContainText('compared with the average of your durations, 100');
+ await expect(how.getByRole('listitem')).toHaveCount(0);
  const bars = profile.getByRole('list', {name: 'Each duration against the rider’s own average'}).getByRole('listitem');
  await expect(bars).toHaveCount(4);
  await expect(bars.nth(1)).toContainText('No best in this period');
@@ -371,9 +421,15 @@ test('a coach reads the profile and adds its limiter to the private profile @smo
  const profile = page.locator('.power-profile');
  await expect(page.getByRole('heading', {name: "Ann's Calendar"})).toBeVisible();
  await expect(profile.getByRole('heading', {name: sprinterFinding})).toBeVisible();
- await expect(profile.getByText('divided by their 20-minute best')).toBeVisible();
- await expect(profile.getByText('the durations they have a best for')).toBeVisible();
- await expect(profile.getByText('it describes this rider,')).toBeVisible();
+ const how = await openHow(profile);
+ await expect(how).toContainText('divided by their 20 min best');
+ await expect(how).toContainText('the average of their durations');
+ await expect(how).toContainText('It describes this rider,');
+ await expect(how).toContainText('they haven’t ridden all-out yet');
+ await expect(how.getByRole('listitem').first()).toContainText('Their 5 s best, 1400 W, is 4.67× their 20 min best of 300 W');
+ await expect(how.getByRole('listitem').last()).toContainText('against their average it sits at 85, 15% below their own average: a relative limiter');
+ await expect(profile.getByRole('checkbox', {name: 'Aim their weekly hard session at their limiter'})).toBeChecked();
+ await expect(profile.locator('.power-profile-note')).toContainText(limiterRuleSentence);
  await expect(profile.getByRole('link', {name: 'Town sign'})).toHaveAttribute('href', '/coaching/11/rides/44');
  await expect(profile.getByRole('textbox')).toHaveCount(0);
  expect(searches[0]).toBe('');
@@ -424,4 +480,19 @@ test('the limiter shortcut stays off when the note would not fit', async ({page}
  await expect(panel.getByRole('button', {name: 'Add from power profile'})).toBeEnabled();
  await panel.getByLabel('Limiters').fill('x'.repeat(500 - limiterNote.length));
  await expect(panel.getByRole('button', {name: 'Add from power profile'})).toBeDisabled();
+});
+
+test('a confirmed profile and limiter rule leave off the working estimate', async ({page}) => {
+ await install(page, 'athlete', {current: {
+  ...sprinterProfile, rule_confirmed: true, limiter_rule: {...limiterRule, confirmed: true},
+ }});
+ await page.goto(baseURL + '/performance');
+ const profile = page.locator('.power-profile');
+ const note = profile.locator('details.rule-note');
+ await note.locator('summary').click();
+ await expect(note).toHaveJSProperty('open', true);
+ await expect(note.locator('.rule-note-estimate')).toHaveCount(0);
+ await expect(note).toContainText(sprintLine);
+ await expect(profile.locator('.power-profile-note')).toContainText(limiterRuleSentence);
+ await expect(profile.locator('.power-profile-note')).not.toContainText('working estimate');
 });

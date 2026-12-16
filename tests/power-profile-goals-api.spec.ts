@@ -1,6 +1,11 @@
 // @covers backend/training/services/goals.py
 // @covers backend/training/services/goal_suggestion.py
+// @covers backend/training/services/analysis_rules.py
+// @covers backend/training/services/power_profile.py
+// @covers backend/training/services/coaching/planner.py
+// @covers backend/training/serializers/__init__.py
 // @covers backend/training/views/goals.py
+// @covers backend/training/views/profile_shape.py
 // @covers backend/training/urls.py
 // @covers backend/training/models/goals.py
 // @covers backend/training/migrations/0080_power_profile_goals.py
@@ -394,7 +399,64 @@ test('a limiter suggestion adds a modest gain 12 weeks out and saves nothing @sm
  expect(reply.body.suggestion.basis).toBe(
   '5 s is the relative limiter. Best 5 s in the last 90 days: 12.86 W/kg. The target adds 3%, a modest gain for 12 weeks.',
  );
+ expect(reply.body.suggestion.rule_confirmed).toBe(false);
+ expect(reply.body.suggestion.how).toBe(
+  'The target is the best 5 s in the last 90 days, 12.86 W/kg, plus 3% (0.39 W/kg): there are too few '
+  + 'values for a trend yet, which could raise it to at most 10% (1.29 W/kg). The date is 12 weeks from today.',
+ );
  expect((await goalOf(rider)).body.goal).toBeNull();
+});
+
+test('the power profile reply names each rule and says none is confirmed yet @smoke', async () => {
+ test.setTimeout(60_000);
+ const rider = await register('Nia');
+ seedEfforts(rider.email, limiterRides);
+ const reply = await read(await rider.ctx.get('/api/performance/power-profile/'));
+ expect(reply.status, reply.text).toBe(200);
+ expect(reply.body.rule_confirmed).toBe(false);
+ expect(reply.body.train_limiter).toBe(true);
+ expect(reply.body).toMatchObject({
+  margin_pct: 10, min_rides: 3, min_durations: 3, window_days: 90,
+  even_shape: [
+   {seconds: 5, ratio: 3.9}, {seconds: 60, ratio: 1.95}, {seconds: 300, ratio: 1.12}, {seconds: 1200, ratio: 1},
+  ],
+ });
+ expect(reply.body.limiter_rule).toEqual({
+  sessions: [
+   {seconds: 5, duration: '5 s', session: 'Sprints'},
+   {seconds: 60, duration: '1 min', session: 'Anaerobic'},
+   {seconds: 300, duration: '5 min', session: 'VO2max'},
+   {seconds: 1200, duration: '20 min', session: 'Threshold'},
+  ],
+  weeks: ['Threshold development', 'VO2 development', 'Maintain fitness', 'Progressive overload'],
+  confirmed: false,
+ });
+ expect(reply.body.periods[0].judged).toBe(true);
+});
+
+test('a limiter workout says how it was chosen, and an older one gets the rule alone @smoke', async () => {
+ test.setTimeout(60_000);
+ const rider = await register('Bea');
+ shell(rider.email, [
+  'from datetime import date',
+  'from training.models import Workout',
+  'Workout.objects.filter(athlete=athlete).delete()',
+  'Workout.objects.create(athlete=athlete, name="Aimed", scheduled_date=date(2026, 12, 9), plan={"limiter": "Aimed at your limiter: 1 min", "limiter_how": "Your weakest is 1 min at 84"})',
+  'Workout.objects.create(athlete=athlete, name="Older", scheduled_date=date(2026, 12, 10), plan={"limiter": "Aimed at your limiter"})',
+  'Workout.objects.create(athlete=athlete, name="Easy", scheduled_date=date(2026, 12, 11), plan={"why": "Base miles"})',
+ ]);
+ const reply = await read(await rider.ctx.get('/api/workouts/'));
+ expect(reply.status, reply.text).toBe(200);
+ const byName = Object.fromEntries(reply.body.map((workout: {name: string}) => [workout.name, workout]));
+ expect(byName.Aimed.plan.limiter_how).toBe('Your weakest is 1 min at 84');
+ expect(byName.Aimed.plan.limiter_confirmed).toBe(false);
+ expect(byName.Older.plan.limiter_how.startsWith('Your power profile sets each of your bests from the last 90 days')).toBe(true);
+ expect(byName.Older.plan.limiter_how).toContain('5 s, Sprints');
+ expect(byName.Older.plan.limiter_how).toContain('Only Threshold development, VO2 development, Maintain fitness and Progressive overload weeks');
+ expect(byName.Older.plan.limiter_how).not.toContain('weakest');
+ expect(byName.Older.plan.limiter_confirmed).toBe(false);
+ expect(byName.Easy.plan.limiter_how).toBeUndefined();
+ expect(byName.Easy.plan.limiter_confirmed).toBeUndefined();
 });
 
 test('a steep rise caps the suggested gain at 10 percent, and a fall still adds the modest 3 percent', async () => {
@@ -416,6 +478,10 @@ test('a steep rise caps the suggested gain at 10 percent, and a fall still adds 
  expect(capped.body.suggestion.trend_per_month).toBeGreaterThan(0);
  expect(capped.body.suggestion.basis).toContain('900 W');
  expect(capped.body.suggestion.basis).toContain('capped at 10%');
+ expect(capped.body.suggestion.rule_confirmed).toBe(false);
+ expect(capped.body.suggestion.how).toContain('the larger of 3% (27 W) and the trend in this measure carried on for 12 weeks (+');
+ expect(capped.body.suggestion.how).toContain('at most 10% (90 W)');
+ expect(capped.body.suggestion.how).toContain('The date is 12 weeks from today.');
  expect((await goalOf(rising)).body.goal).toBeNull();
 
  const falling = await register('Ken');
@@ -434,6 +500,9 @@ test('a steep rise caps the suggested gain at 10 percent, and a fall still adds 
  expect(modest.body.suggestion.trend_per_month).toBeLessThan(0);
  expect(modest.body.suggestion.basis).toContain('a modest gain');
  expect(modest.body.suggestion.basis).not.toContain('capped at 10%');
+ expect(modest.body.suggestion.rule_confirmed).toBe(false);
+ expect(modest.body.suggestion.how).toContain('the larger of 3% (27 W) and the trend in this measure carried on for 12 weeks (-');
+ expect(modest.body.suggestion.how).toContain('at most 10% (90 W)');
 });
 
 test('the suggestion is in watts until weight is confirmed, and an edit saves through the goal', async () => {
@@ -448,6 +517,11 @@ test('the suggestion is in watts until weight is confirmed, and an edit saves th
  expect(reply.body.suggestion).toMatchObject({metric: 'p5', limiter: 5, best: 900, target: 927, gain_pct: 3});
  expect(reply.body.suggestion.basis).toContain('900 W');
  expect(reply.body.suggestion.basis).toContain('a modest gain');
+ expect(reply.body.suggestion.rule_confirmed).toBe(false);
+ expect(reply.body.suggestion.how).toContain('The target is the best 5 s in the last 90 days, 900 W, plus');
+ expect(reply.body.suggestion.how).toContain('3% (27 W)');
+ expect(reply.body.suggestion.how).toContain('at most 10% (90 W)');
+ expect(reply.body.suggestion.how).toContain('The date is 12 weeks from today.');
  const saved = await send(rider.ctx, 'PUT', '/api/goal/', {
   metric: reply.body.suggestion.metric, target: 950, target_date: reply.body.suggestion.target_date, revision: null,
  });
