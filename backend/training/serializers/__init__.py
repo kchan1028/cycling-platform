@@ -7,6 +7,7 @@ from training.models import Activity, Athlete, Challenge, DailyState, Workout
 from training.services import analysis_rules
 from training.services.category import estimate_category
 from training.services.coaching.persist import profile_ftp, refresh_targets
+from training.services.coaching.planner import limiter_how
 from training.services.fueling import carb_target, ride_fueling
 from training.services.gamification import TRACKS
 from training.services.workout_structure import StructureError, summary, validate_structure
@@ -150,9 +151,11 @@ class WorkoutSerializer(serializers.ModelSerializer):
 
     def to_representation(self, workout):
         data = super().to_representation(workout)
-        # A limiter session says whether its rule is still a working estimate, as of now rather than when planned.
+        # A limiter session says how it was chosen (the rule alone if saved before notes were kept) and whether
+        # its rule is still a working estimate, as of now rather than when planned.
         if isinstance(data.get('plan'), dict) and data['plan'].get('limiter'):
-            data['plan'] = {**data['plan'], 'limiter_confirmed': analysis_rules.confirmed('limiter_sessions')}
+            data['plan'] = {**data['plan'], 'limiter_how': limiter_how(data['plan']),
+                            'limiter_confirmed': analysis_rules.confirmed('limiter_sessions')}
         return data
 
     class Meta:

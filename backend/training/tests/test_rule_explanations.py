@@ -55,6 +55,13 @@ class LimiterSessionHowTests(TestCase):
                                        plan={'limiter': 'Aimed at your limiter', 'limiter_how': 'How'})
         usual = Workout.objects.create(athlete=rider, name='Endurance', scheduled_date=NEXT_WEEK, plan={'why': 'Base'})
         self.assertIs(WorkoutSerializer(aimed).data['plan']['limiter_confirmed'], False)
+        # A limiter session saved before notes were kept gets the rule alone.
+        older = Workout.objects.create(athlete=rider, name='Sprints', scheduled_date=NEXT_WEEK,
+                                       plan={'limiter': 'Aimed at your limiter'})
+        how = WorkoutSerializer(older).data['plan']['limiter_how']
+        self.assertTrue(how.startswith('Your power profile sets each of your bests from the last 90 days'))
+        self.assertIn('5 s, Sprints', how)
+        self.assertNotIn('weakest', how)
         self.assertNotIn('limiter_confirmed', WorkoutSerializer(usual).data['plan'])
 
 

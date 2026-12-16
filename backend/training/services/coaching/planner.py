@@ -171,17 +171,23 @@ def limiter_rule():
     }
 
 
-def _limiter_how(limiter, objective):
-    """How the session was chosen, with the rider's numbers."""
+def _limiter_how(limiter=None, objective=None):
+    """How the session was chosen, with the rider's numbers; without them (a session saved before this note
+    existed), the rule alone."""
     rule = limiter_rule()
     pairs = '; '.join(f"{item['duration']}, {item['session']}" for item in rule['sessions'])
     weeks = ', '.join(rule['weeks'][:-1]) + f" and {rule['weeks'][-1]}"
+    weakest = f"; your weakest is {limiter['duration']} at {limiter['relative']}" if limiter else ''
+    this_week = f"This is a {OBJECTIVES[objective][0]} week; only" if objective else 'Only'
     return (f"Your power profile sets each of your bests from the last {rules.PROFILE_WINDOW_DAYS} days against "
-            f"your own average of 100. A duration at "
-            f"{100 - rules.PROFILE_MARGIN_PCT} or below is a limiter; your weakest is {limiter['duration']} at "
-            f"{limiter['relative']}. Each limiter has its own session: {pairs}. This is a "
-            f"{OBJECTIVES[objective][0]} week; only {weeks} weeks lean toward the limiter, and the "
-            'number of hard sessions, the hours and the day settings stay the same.')
+            f"your own average of 100. A duration at {100 - rules.PROFILE_MARGIN_PCT} or below is a limiter"
+            f"{weakest}. Each limiter has its own session: {pairs}. {this_week} {weeks} weeks lean toward the "
+            'limiter, and the number of hard sessions, the hours and the day settings stay the same.')
+
+
+def limiter_how(plan):
+    """The saved session's note, or the rule alone for a limiter session saved before notes were kept."""
+    return plan.get('limiter_how') or _limiter_how()
 
 
 def limiter_lean(limiter, objective):
@@ -198,7 +204,7 @@ def limiter_lean(limiter, objective):
             if session_type != usual else f'and this week’s {chosen.lower()} session trains it')
     return {'type': session_type, 'how': _limiter_how(limiter, objective), 'reason': (
         f"Aimed at your limiter: your {limiter['duration']} power ({limiter['tests']}) is {limiter['relative']} against "
-        f"your own average of 100 in your power profile for the last 90 days, {swap}. You can turn this off in your "
+        f"your own average of 100 in your power profile for the last {rules.PROFILE_WINDOW_DAYS} days, {swap}. You can turn this off in your "
         'power profile.')}
 
 

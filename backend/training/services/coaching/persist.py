@@ -648,7 +648,7 @@ def session_json(workout, today):
         'hard': bool(plan.get('hard')) if not manual else (workout.target_intensity or 0) >= MANUAL_HARD_INTENSITY,
         'source': 'manual' if manual else 'generated', 'purpose': plan.get('purpose', ''),
         'why': plan.get('why', ''), 'limiter': plan.get('limiter', ''),
-        'limiter_how': plan.get('limiter_how', ''), 'limiter_confirmed': rules.confirmed('limiter_sessions'),
+        'limiter_how': planner.limiter_how(plan) if plan.get('limiter') else '', 'limiter_confirmed': rules.confirmed('limiter_sessions'),
         'guidance': plan.get('guidance') or {}, 'params': params,
         'edited': bool(plan.get('edited')), 'original': plan.get('original'), 'structure': workout.structure,
         'exportable': bool(workout.structure) and workout.workout_type not in NO_DEVICE_WORKOUT_TYPES,

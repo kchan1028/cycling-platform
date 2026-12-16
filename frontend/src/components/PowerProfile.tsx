@@ -43,7 +43,7 @@ export default function PowerProfile({rideType = 'all', athleteId, onLoaded}: {
    : <p role="status">Loading the power profile…</p>
    : <>
     <Profile data={data} titleId={`${id}-title`} ridePath={ridePath} coached={athleteId !== undefined}/>
-    <LimiterSwitch initial={data.train_limiter ?? true} athleteId={athleteId} rule={data.limiter_rule}/>
+    <LimiterSwitch initial={data.train_limiter ?? true} athleteId={athleteId} rule={data.limiter_rule} days={data.window_days}/>
    </>}
  </section>;
 }
@@ -110,7 +110,9 @@ function PeriodSummary({period, data}: {period: PowerProfilePeriod; data: PowerP
 }
 
 // The switch for leaning weekly plans toward the limiter; the rider's own, or set by their coach.
-function LimiterSwitch({initial, athleteId, rule}: {initial: boolean; athleteId?: number; rule: PowerProfileData['limiter_rule']}) {
+function LimiterSwitch({initial, athleteId, rule, days}: {
+ initial: boolean; athleteId?: number; rule: PowerProfileData['limiter_rule']; days: number;
+}) {
  const [on, setOn] = useState(initial);
  const [saving, setSaving] = useState(false);
  const [error, setError] = useState('');
@@ -130,7 +132,7 @@ function LimiterSwitch({initial, athleteId, rule}: {initial: boolean; athleteId?
    {' '}Aim {coached ? 'their' : 'my'} weekly hard session at {coached ? 'their' : 'my'} limiter
   </label>
   <p className="power-profile-note">
-   A new plan picks the midweek hard session for the weakest limiter over the last 90 days of all rides and says why
+   A new plan picks the midweek hard session for the weakest limiter over the last {days} days of all rides and says why
    on the session. {limiterRuleText(rule)} The number of hard sessions, the hours and the day settings don’t change,
    and other weeks keep their usual session. With too little data for a profile, plans are unchanged.
    {rule && !rule.confirmed && ' Which session each limiter gets is a working estimate, not a published standard.'}
