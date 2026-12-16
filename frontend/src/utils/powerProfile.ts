@@ -1,4 +1,5 @@
 import type {PowerProfileData, PowerProfilePeriod} from '../api/performance';
+import type {TeamPowerProfile} from '../api/coach';
 
 type Durations = PowerProfileData['durations'];
 
@@ -67,4 +68,11 @@ export function limiterNote(data: PowerProfileData) {
   return duration ? `${duration.duration} (${duration.tests})` : `${value} s`;
  }));
  return `Power profile, 90 days to ${current.end}: ${limiters} relatively weak against their other durations.`;
+}
+
+// The coach's team table cell: "Time trial or climbing · limiter 5 s", or that there's too little data.
+export function teamProfileLine(profile: TeamPowerProfile) {
+ if (!profile.judged) return 'Too little data';
+ const limiter = profile.limiters.length ? `limiter ${join(profile.limiters.map(limiter => limiter.duration))}` : 'no limiter';
+ return `${profile.type_label} · ${limiter}`;
 }

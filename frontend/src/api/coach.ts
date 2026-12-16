@@ -1,5 +1,7 @@
 import type {CanonicalStructure, FtpProposal, RideFeedbackNote, SeasonPlan, WeekSuggestion, Workout} from '../types/types';
 import {apiFetch, API_BASE} from './index';
+import type {GoalMetric, GoalStatus} from './goals';
+import type {PowerProfilePeriod, PowerProfileType} from './performance';
 
 export function getCoachedAthletes() {
  return apiFetch(API_BASE + '/coach/athletes/').then(r => r.json());
@@ -156,6 +158,13 @@ export interface TeamWorkoutQuality {
   metric: 'power' | 'heart_rate'; below_percent: number}[];
 }
 
+// The athlete's goal with its status, as on their goal panel.
+export interface TeamGoal {metric: GoalMetric; target: number; target_date: string; status: Exclude<GoalStatus, 'no_consent'>}
+// The latest 90-day block of the athlete's power profile, limiters weakest first.
+export type TeamPowerProfile =
+ | {judged: true; type: PowerProfileType; type_label: string; limiters: {seconds: number; duration: string}[]}
+ | {judged: false; reason: NonNullable<PowerProfilePeriod['reason']>};
+
 export interface TeamRow {
  athlete: {id: number; name: string; label: string};
  compliance: {completed: number; planned: number};
@@ -165,6 +174,9 @@ export interface TeamRow {
  // Null without the athlete's health-data consent.
  performance: {hours: number; fitness: number | null; fatigue: number | null; form: number | null;
   best_20min_watts: number | null; best_20min_wkg: number | null} | null;
+ // Null without consent too; with it, goal is null only when the athlete has none.
+ goal: TeamGoal | null;
+ power_profile: TeamPowerProfile | null;
 }
 
 // The coach's active athletes side by side over the last `weeks` weeks.

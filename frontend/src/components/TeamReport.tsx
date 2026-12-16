@@ -1,6 +1,8 @@
 import React, {useEffect, useState} from 'react';
 import {Link} from 'react-router-dom';
-import {getTeamReport, type TeamRow, type TeamWorkoutQuality} from '../api/coach';
+import {getTeamReport, type TeamGoal, type TeamPowerProfile, type TeamRow, type TeamWorkoutQuality} from '../api/coach';
+import {GOAL_STATUS_LABEL, goalLine} from '../utils/goalProgress';
+import {teamProfileLine} from '../utils/powerProfile';
 import {shortDate} from './week/weekFormat';
 
 const WINDOWS = [1, 4, 8, 12];
@@ -34,8 +36,21 @@ function WorkoutQuality({quality, athleteId}: {quality: TeamWorkoutQuality | nul
  );
 }
 
+const wrapping = {...cell, whiteSpace:'normal' as const, minWidth:'160px'};
+
+// Each opens the detail on the athlete's calendar page, which scrolls to the panel.
+function GoalCell({goal, athleteId}: {goal: TeamGoal | null; athleteId: number}) {
+ return <Link to={`/coaching/${athleteId}#goal`}>
+  {goal ? <>{goalLine(goal)}<br/>{GOAL_STATUS_LABEL[goal.status]}</> : 'No goal'}
+ </Link>;
+}
+
+function ProfileCell({profile, athleteId}: {profile: TeamPowerProfile; athleteId: number}) {
+ return <Link to={`/coaching/${athleteId}#power-profile`}>{teamProfileLine(profile)}</Link>;
+}
+
 // The coach's whole team in one table: how much of the plan each athlete rode,
-// their goal race and, with their consent, training load and power.
+// their goal race and, with their consent, training load, power, goal and power profile.
 export default function TeamReport({reloadKey}: {reloadKey: string}) {
  const [weeks, setWeeks] = useState(4);
  // Each answer keeps the window and roster it was for, so one window's rows never show under another's label.
@@ -69,10 +84,10 @@ export default function TeamReport({reloadKey}: {reloadKey: string}) {
     : (
      <div style={{overflowX:'auto'}}>
       <table style={{width:'100%', borderCollapse:'collapse', fontSize:'13px', color:'#c7cedb'}}>
-       <caption className="sr-only">Each athlete's plan completion, training and next A race over the last {weeks} weeks, with workout quality for the previous 7 days</caption>
+       <caption className="sr-only">Each athlete's plan completion, training and next A race over the last {weeks} weeks, with workout quality for the previous 7 days, their goal and the power profile for the last 90 days</caption>
        <thead>
         <tr style={{color:'#828d9d', textAlign:'left'}}>
-         {['Athlete', 'Sessions done', 'Workout quality · 7 days', 'Hours', 'Fitness', 'Fatigue', 'Form', '20-min best', 'W/kg', 'Next A race']
+         {['Athlete', 'Sessions done', 'Workout quality · 7 days', 'Hours', 'Fitness', 'Fatigue', 'Form', '20-min best', 'W/kg', 'Goal', 'Power profile · 90 days', 'Next A race']
           .map(heading => <th key={heading} scope="col" style={{...cell, borderTop:'none', fontWeight:600}}>{heading}</th>)}
         </tr>
        </thead>
@@ -94,8 +109,11 @@ export default function TeamReport({reloadKey}: {reloadKey: string}) {
              <td style={cell}>{value(p.form)}</td>
              <td style={cell}>{value(p.best_20min_watts, ' W')}</td>
              <td style={cell}>{value(p.best_20min_wkg)}</td>
+             <td style={wrapping}><GoalCell goal={row.goal} athleteId={row.athlete.id}/></td>
+             <td style={wrapping}>{row.power_profile
+              ? <ProfileCell profile={row.power_profile} athleteId={row.athlete.id}/> : dash}</td>
             </>
-           ) : <td colSpan={6} style={{...cell, color:'#828d9d'}}>Training data shared only with the athlete's consent</td>}
+           ) : <td colSpan={8} style={{...cell, color:'#828d9d'}}>Training data shared only with the athlete's consent</td>}
            <td style={{...cell, whiteSpace:'normal'}}>{row.next_a_race ? `${row.next_a_race.title}, ${shortDate(row.next_a_race.date)}` : dash}</td>
           </tr>
          );

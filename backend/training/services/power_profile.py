@@ -68,17 +68,17 @@ def _shape(bests, rides_with_power):
             'type': kind, 'type_label': PROFILE_TYPES[kind]}
 
 
-def power_profile_shape(athlete, now, ride_type='all'):
-    """The profile for each of the last WINDOWS blocks of WINDOW_DAYS, newest first, with
-    the efforts each rests on."""
+def power_profile_shape(athlete, now, ride_type='all', windows=WINDOWS):
+    """The profile for each of the last `windows` blocks of WINDOW_DAYS, newest first, with
+    the efforts each rests on. windows=1 reads only the latest block's rides."""
     span = timedelta(days=WINDOW_DAYS)
     seconds_list = [seconds for seconds, _, _ in DURATIONS]
-    blocks = [{'bests': {}, 'rides': 0, 'rides_with_power': 0} for _ in range(WINDOWS)]
+    blocks = [{'bests': {}, 'rides': 0, 'rides_with_power': 0} for _ in range(windows)]
     rides = (cycling_rides(athlete, ride_type)
-             .filter(started_at__lte=now, started_at__gt=now - WINDOWS * span)
+             .filter(started_at__lte=now, started_at__gt=now - windows * span)
              .values_list('id', 'name', 'started_at', 'best_efforts', 'power_bests'))
     for ride_id, name, started, efforts, power_bests in rides.iterator():
-        block = blocks[min(int((now - started) / span), WINDOWS - 1)]
+        block = blocks[min(int((now - started) / span), windows - 1)]
         block['rides'] += 1
         bests = ride_power_bests(efforts, power_bests, seconds_list)
         block['rides_with_power'] += bool(bests)
@@ -118,6 +118,22 @@ def power_profile_shape(athlete, now, ride_type='all'):
     }
 
 
+def weakest_first(period):
+    """A judged block's limiters, the weakest (lowest relative) first."""
+    return sorted(period['limiters'], key=lambda s: (period['relative'][s], s))
+
+
+def team_profile(athlete, now):
+    """The latest block's profile for the coach's team table: {'judged': True, 'type', 'type_label',
+    'limiters': [{'seconds', 'duration'}] weakest first} or {'judged': False, 'reason'}."""
+    latest = power_profile_shape(athlete, now, windows=1)['periods'][0]
+    if not latest['judged']:
+        return {'judged': False, 'reason': latest['reason']}
+    labels = {seconds: label for seconds, label, _ in DURATIONS}
+    return {'judged': True, 'type': latest['type'], 'type_label': latest['type_label'],
+            'limiters': [{'seconds': s, 'duration': labels[s]} for s in weakest_first(latest)]}
+
+
 def plan_limiter(athlete, now):
     """The duration weekly plans lean toward: the weakest limiter in the latest block of
     the profile (all rides), as {'seconds', 'duration', 'tests', 'relative'}; None when
@@ -125,6 +141,6 @@ def plan_limiter(athlete, now):
     latest = power_profile_shape(athlete, now)['periods'][0]
     if not latest['judged'] or not latest['limiters']:
         return None
-    seconds = min(latest['limiters'], key=lambda s: (latest['relative'][s], s))
+    seconds = weakest_first(latest)[0]
     label, tests = next((label, tests) for s, label, tests in DURATIONS if s == seconds)
     return {'seconds': seconds, 'duration': label, 'tests': tests, 'relative': latest['relative'][seconds]}

@@ -1,6 +1,6 @@
 // Words for a rider's goal and their progress toward it: the chart's finding-led heading, values with units,
 // and the rate needed against the current rate.
-import type {GoalInput, GoalMetric, GoalProgress} from '../api/goals';
+import type {GoalInput, GoalMetric, GoalProgress, GoalStatus} from '../api/goals';
 
 export const METRIC_LABEL: Record<GoalMetric, string> = {
  ftp: 'FTP', wkg: 'W/kg', cp: 'Critical power',
@@ -73,3 +73,9 @@ export function valueRange(metric: GoalMetric, values: number[]) {
 // "Best 5 s W/kg of 13.24 W/kg by 10 Mar 2027": a goal in one line, for the suggestion and the replace question.
 export const goalLine = (goal: GoalInput, day: (iso: string) => string = shortDate) =>
  `${METRIC_LABEL[goal.metric]} of ${formatGoalValue(goal.metric, goal.target)} by ${day(goal.target_date)}`;
+
+// The status in a word or two, for the coach's team table.
+export const GOAL_STATUS_LABEL: Record<GoalStatus, string> = {
+ on_track: 'On track', behind: 'Behind', reached: 'Reached', missed: 'Missed',
+ too_little_data: 'Too little data to judge', no_consent: 'Needs training data consent',
+};
