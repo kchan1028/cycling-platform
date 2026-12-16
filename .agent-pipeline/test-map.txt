@@ -315,6 +315,7 @@ frontend/src/pages/Learn.tsx=tests/in-app-guides.spec.ts
 frontend/src/pages/LearnGuide.tsx=tests/in-app-guides.spec.ts
 frontend/src/pages/Messages.tsx=tests/busy-button-size.spec.ts
 frontend/src/pages/Messages.tsx=tests/coach-athlete-profile.spec.ts
+frontend/src/pages/Messages.tsx=tests/notification-settings.spec.ts
 frontend/src/pages/Messages.tsx=tests/slow-request-indicator.spec.ts
 frontend/src/pages/MonthlyRecap.tsx=tests/monthly-recap.spec.ts
 frontend/src/pages/Performance.tsx=tests/app-shell-alignment.spec.ts
