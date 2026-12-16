@@ -8,6 +8,7 @@ import {expect, test, type Page} from '@playwright/test';
 import {spawn, type ChildProcess} from 'node:child_process';
 import net from 'node:net';
 import path from 'node:path';
+import {emptyPowerProfile} from './support/emptyPowerProfile';
 
 const frontendDir = path.resolve(process.cwd(), 'frontend');
 const signedInUser = {email: 'rider@example.com', username: 'rider', email_verified: true};
@@ -127,6 +128,10 @@ async function startVite(): Promise<void> {
 async function stubApi(page: Page, performance: unknown, status = 200) {
  await page.route('http://localhost:8000/**', async route => {
   const url = route.request().url();
+  if (url.includes('/power-profile/')) {
+   await route.fulfill({status: 200, contentType: 'application/json', body: JSON.stringify(emptyPowerProfile)});
+   return;
+  }
   if (url.includes('/api/performance/')) {
    await route.fulfill({status, contentType: 'application/json', body: JSON.stringify(status === 200 ? performance : {detail: 'unavailable'})});
    return;

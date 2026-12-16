@@ -10,6 +10,7 @@ import {expect, test, type Page} from '@playwright/test';
 import {spawn, type ChildProcess} from 'node:child_process';
 import net from 'node:net';
 import path from 'node:path';
+import {emptyPowerProfile} from './support/emptyPowerProfile';
 
 const frontendDir = path.resolve(process.cwd(), 'frontend');
 const signedInUser = {email: 'rider@example.com', username: 'rider', email_verified: true};
@@ -83,7 +84,8 @@ async function startVite(): Promise<void> {
 async function stubSignedIn(page: Page) {
  await page.route('http://localhost:8000/**', async route => {
   const url = route.request().url();
-  const body = url.includes('/auth/session/') ? {user: signedInUser, csrf_token: 'test'}
+  const body = url.includes('/power-profile/') ? emptyPowerProfile
+   : url.includes('/auth/session/') ? {user: signedInUser, csrf_token: 'test'}
    : url.includes('/activities/') ? []
    : url.includes('/dashboard/') ? dashboard
    : url.includes('/strava/status/') ? {connected: false}

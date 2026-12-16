@@ -78,7 +78,7 @@ Backend tests are in `backend/training/tests/`; e2e specs in `tests/`.
 | Weekly planner | `backend/training/services/coaching/planner.py` | `services/coaching/types.py`, `budget.py` | `test_weekly_plan.py`, `test_week_load.py`, `tests/week-budget.spec.ts` |
 | Workouts and devices | `backend/training/services/workout_structure.py` | `services/device_capabilities.py` | `test_workout_export.py`, `test_garmin.py`, `test_wahoo.py` |
 | Coaching | `backend/training/views/coach.py`, `coach_plans.py`, `coach_rides.py` | `views/coach.py:visible_to` | `test_coach_*.py`, `tests/coach-*.spec.ts` |
-| Performance and trends | `backend/training/views/trends.py`, `season_analysis.py` | `services/performance.py`, `services/trends.py` | `test_season_analysis.py`, `test_cycling_comparison.py` |
+| Performance and trends | `backend/training/views/trends.py`, `season_analysis.py` | `services/performance.py`, `services/trends.py` | `test_season_analysis.py`, `test_cycling_comparison.py`, `test_power_profile.py` |
 | Climb efforts (scan on upload and first open, coach view) | `backend/training/views/climbs.py` | `services/climbs.py`, `services/effort_backfill.py:scan_climbs` | `test_climbs.py` |
 | Strava rides analysed on arrival (webhook queue) | `views/__init__.py:strava_webhook` → `management/commands/analyse_new_rides.py` | `services/analysis_queue.py` (claim, retry, consent), `models/analysis_queue.py`; shares `effort_backfill.claim_climb_scan` with the ride page | `test_analysis_queue.py` |
 | Goal tracking | `backend/training/views/goals.py`, `frontend/src/components/GoalProgress.tsx` | `services/goals.py` (values, trend rule), `services/season_analysis.py:month_ends`, `power_model` | `test_goals.py`, `frontend/src/tests/pages/goalProgress.test.ts` |
