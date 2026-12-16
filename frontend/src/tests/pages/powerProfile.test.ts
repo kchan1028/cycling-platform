@@ -1,7 +1,7 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import type {PowerProfileData, PowerProfilePeriod} from '../../api/performance';
-import {limiterNote, limiterRuleText, notJudgedReason, powerProfileFinding, profileChange, profileHow, relativeLabel} from '../../utils/powerProfile';
+import {limiterNote, limiterRuleText, notJudgedReason, powerProfileFinding, profileChange, profileHow, relativeLabel, teamProfileLine} from '../../utils/powerProfile';
 
 const durations = [
  {seconds: 5, duration: '5 s', tests: 'sprint'}, {seconds: 60, duration: '1 min', tests: 'anaerobic capacity'},
@@ -78,4 +78,12 @@ test('the weekly-plan rule names each limiter’s session and the weeks that lea
   weeks: ['Maintain fitness', 'Progressive overload'], confirmed: false}),
   'Each limiter has its own session: 5 s, Sprints; 5 min, VO2max. Only Maintain fitness and Progressive overload weeks lean toward it.');
  assert.equal(limiterRuleText(undefined), '');
+});
+
+test('the team table names the type and limiters, or says there is too little data', () => {
+ const profile = {judged: true as const, type: 'time_trial' as const, type_label: 'Time trial or climbing'};
+ assert.equal(teamProfileLine({...profile, limiters: [{seconds: 5, duration: '5 s'}, {seconds: 60, duration: '1 min'}]}),
+  'Time trial or climbing · limiter 5 s and 1 min');
+ assert.equal(teamProfileLine({...profile, type: 'all_rounder', type_label: 'All-rounder', limiters: []}), 'All-rounder · no limiter');
+ assert.equal(teamProfileLine({judged: false, reason: 'few_rides'}), 'Too little data');
 });

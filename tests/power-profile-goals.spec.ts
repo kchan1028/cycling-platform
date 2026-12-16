@@ -480,3 +480,16 @@ test('a coach opens the athlete’s suggested goal in the form', async ({page}) 
  await expect(section.getByLabel('By')).toHaveValue('2026-09-07');
  await expect(section).toContainText('Filled in from the suggestion. Change the target or date as you like before saving.');
 });
+
+test('a goal notice link opens the athlete’s goal in view', async ({page}) => {
+ await page.setViewportSize({width: 360, height: 640});
+ await install(page, 'coach', () => ({
+  goal: {metric: 'ftp', target: 280, target_date: '2026-09-30', set_by: 'athlete', updated_at: '2026-06-01T12:00:00Z', revision: 'rev-ftp'},
+  today, status: 'behind', reason: null,
+  points: [{date: '2026-01-31', value: 250}, {date: '2026-03-31', value: 255}, {date: today, value: 260}],
+  current: 260, trend: {per_month: 2, projected: 268, since: '2026-01-31', points: 3}, needed_per_month: 6.7,
+ }));
+ await page.goto(baseURL + '/coaching/11#goal');
+ const section = page.locator('#goal');
+ await expect(section.getByRole('heading', {name: /^Behind/})).toBeInViewport();
+});

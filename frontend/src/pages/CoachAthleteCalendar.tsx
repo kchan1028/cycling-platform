@@ -1,6 +1,6 @@
 import type {Athlete, CalendarEvent, WeekSuggestion, Workout, WorkoutTemplateGroup} from '../types/types';
 import React, {useEffect, useState} from 'react';
-import {Link, useParams} from 'react-router-dom';
+import {Link, useLocation, useParams} from 'react-router-dom';
 import {CalendarPlus, ChevronLeft, Send, XCircle} from 'lucide-react';
 import TrainingCalendar from '../sections/TrainingCalendar';
 import AssignPlanControl from '../components/AssignPlanControl';
@@ -46,6 +46,15 @@ function AthleteCalendar({athleteId, viewerAthleteId}: {athleteId?: string; view
  const [availability, setAvailability] = useState<Availability | null>(null);
  // The power profile's relative limiters, offered to the coach when they edit the athlete's limiters.
  const [profileLimiters, setProfileLimiters] = useState('');
+ const [powerProfileLoaded, setPowerProfileLoaded] = useState(false);
+ const {hash} = useLocation();
+ const panelsShown = athlete?.id === Number(athleteId);
+
+ // The team table links to #power-profile and #goal. The panels load after the page, and the power profile
+ // pushes the goal down when it arrives, so scroll once the page shows them and again once the profile has loaded.
+ useEffect(() => {
+  if (panelsShown && (hash === '#power-profile' || hash === '#goal')) document.getElementById(hash.slice(1))?.scrollIntoView();
+ }, [hash, panelsShown, powerProfileLoaded]);
 
  useEffect(() => {
   // A reply for an athlete the coach has already left is ignored.
@@ -170,12 +179,12 @@ function AthleteCalendar({athleteId, viewerAthleteId}: {athleteId?: string; view
     <AthleteProfilePanel key={`profile-${athlete.id}`} athleteId={athlete.id} athleteName={athlete.label ?? athlete.name} initial={profile}
      suggestedLimiters={profileLimiters}/>
    )}
-   {athlete?.id === Number(athleteId) && <div style={{marginTop:'20px'}}>
-    <PowerProfile key={`power-profile-${athlete.id}`} athleteId={athlete.id} onLoaded={data => setProfileLimiters(limiterNote(data))}/>
+   {athlete && panelsShown && <div id="power-profile" style={{marginTop:'20px'}}>
+    <PowerProfile key={`power-profile-${athlete.id}`} athleteId={athlete.id}
+     onLoaded={data => { setProfileLimiters(limiterNote(data)); setPowerProfileLoaded(true); }}/>
    </div>}
-   {athlete?.id === Number(athleteId) && (
-    <GoalProgress key={`goal-${athlete.id}`} athleteId={athlete.id} athleteName={athlete.label ?? athlete.name}/>
-   )}
+   {/* The goal panel carries id="goal" itself. */}
+   {athlete && panelsShown && <GoalProgress key={`goal-${athlete.id}`} athleteId={athlete.id} athleteName={athlete.label ?? athlete.name}/>}
 
    {loading ? (
     <p style={{color:'#828d9d', marginTop:'20px'}}>Loading…</p>

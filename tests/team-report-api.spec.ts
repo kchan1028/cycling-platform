@@ -1,4 +1,6 @@
 // @covers backend/training/services/team_report.py
+// @covers backend/training/services/power_profile.py
+// @covers backend/training/services/goals.py
 // @covers backend/training/views/coach.py
 // @covers backend/training/urls.py
 import {expect, request, test, type APIRequestContext, type APIResponse} from '@playwright/test';
@@ -71,12 +73,13 @@ async function read(response: APIResponse): Promise<Read> {
  return {status: response.status(), text, body};
 }
 
-async function send(ctx: APIRequestContext, method: 'POST' | 'PATCH' | 'DELETE', pathname: string, data?: unknown): Promise<Read> {
+async function send(ctx: APIRequestContext, method: 'POST' | 'PATCH' | 'PUT' | 'DELETE', pathname: string, data?: unknown): Promise<Read> {
  const session = await read(await ctx.get('/api/auth/session/'));
  expect(session.status, session.text).toBe(200);
  const headers = {Origin: baseURL, Referer: `${baseURL}/`, 'X-CSRFToken': session.body.csrf_token};
  const response = method === 'POST' ? await ctx.post(pathname, {data, headers})
   : method === 'PATCH' ? await ctx.patch(pathname, {data, headers})
+  : method === 'PUT' ? await ctx.put(pathname, {data, headers})
   : await ctx.delete(pathname, {headers});
  return read(response);
 }
@@ -267,11 +270,17 @@ test('compares active athletes over the chosen weeks, and hides training numbers
  expect(adaRow.performance.best_20min_wkg).toBe(4.5);
  expect(adaRow.performance.fitness).toBeGreaterThan(0);
  expect(adaRow.performance.fatigue).toBeGreaterThan(0);
+ expect(adaRow.goal).toBeNull();
+ expect(adaRow.power_profile).toEqual({judged: false, reason: 'few_rides'});
  expect(beaRow).toMatchObject({consent: false, performance: null, next_a_race: null, compliance: {completed: 0, planned: 0}});
+ expect(beaRow.goal).toBeNull();
+ expect(beaRow.power_profile).toBeNull();
  expect(cyRow).toMatchObject({
   consent: true, next_a_race: null, compliance: {completed: 0, planned: 0},
   performance: {hours: 0, fitness: null, fatigue: null, form: null, best_20min_watts: null, best_20min_wkg: null},
  });
+ expect(cyRow.goal).toBeNull();
+ expect(cyRow.power_profile).toEqual({judged: false, reason: 'few_rides'});
 
  const oneWeek = await read(await coach.ctx.get('/api/coach/team/?weeks=1'));
  expect(oneWeek.status, oneWeek.text).toBe(200);
@@ -289,4 +298,84 @@ test('compares active athletes over the chosen weeks, and hides training numbers
  const denied = await read(await ada.ctx.get('/api/coach/team/'));
  expect(denied.status, denied.text).toBe(403);
  expect(denied.body).toEqual({detail: 'Only coach accounts can view a team report.'});
+});
+
+test('reports the same goal and power profile as the athlete pages, and hides both without consent @smoke', async () => {
+ test.setTimeout(120_000);
+ const coach = await register('coach', 'Coach Kim');
+ const ada = await register('athlete', 'Ada');
+ const bea = await register('athlete', 'Bea');
+ const cid = await register('athlete', 'Cid');
+ await link(coach, ada);
+ await link(coach, bea);
+ await link(coach, cid);
+ const adaProfile = await profile(ada);
+ const saved = await send(ada.ctx, 'PATCH', `/api/athletes/${adaProfile.id}/`, {timezone: 'UTC', weight_kg: 60});
+ expect(saved.status, saved.text).toBe(200);
+
+ const todayResponse = await read(await ada.ctx.get('/api/check-ins/?days=1'));
+ expect(todayResponse.status, todayResponse.text).toBe(200);
+ const today = todayResponse.body.today as string;
+ const targetDate = shift(today, 90);
+ for (const athlete of [ada, bea]) {
+  const created = await send(athlete.ctx, 'PUT', '/api/goal/', {
+   metric: 'p1200', target: 320, target_date: targetDate, revision: null,
+  });
+  expect(created.status, created.text).toBe(200);
+  expect(created.body.goal).toMatchObject({metric: 'p1200', target: 320, target_date: targetDate});
+ }
+
+ // Rides are seeded because the activities API is read-only. Clearing the consent flag
+ // (instead of the account API) keeps Bea's goal and ride, which the report must still hide.
+ runManage(djangoPython(), ['shell', '-c', [
+  'import os',
+  'from datetime import timedelta',
+  'from django.contrib.auth import get_user_model',
+  'from django.utils import timezone',
+  'from training.models import Activity',
+  'User = get_user_model()',
+  'now = timezone.now()',
+  'def rides(email, rows):',
+  '    athlete = User.objects.get(email=email).athlete',
+  '    for days, efforts in rows:',
+  '        Activity.objects.create(athlete=athlete, name="Ride", sport_type="Ride", duration_seconds=3600, avg_power_source="measured", started_at=now - timedelta(days=days), best_efforts={"power": {str(seconds): {"value": watts} for seconds, watts in efforts.items()}})',
+  'rides(os.environ["ADA_EMAIL"], [(3, {5: 900, 60: 480}), (5, {300: 340, 1200: 300}), (8, {1200: 250}), (120, {5: 2000})])',
+  'rides(os.environ["BEA_EMAIL"], [(2, {5: 1000, 1200: 280})])',
+  'bea = User.objects.get(email=os.environ["BEA_EMAIL"]).athlete',
+  'bea.health_data_consent_at = None',
+  'bea.health_data_consent_version = ""',
+  'bea.save(update_fields=["health_data_consent_at", "health_data_consent_version"])',
+ ].join('\n')], {...serverEnv, ADA_EMAIL: ada.email, BEA_EMAIL: bea.email});
+
+ const report = await read(await coach.ctx.get('/api/coach/team/'));
+ expect(report.status, report.text).toBe(200);
+ expect(report.body.athletes.map((row: {athlete: {name: string}}) => row.athlete.name)).toEqual(['Ada', 'Bea', 'Cid']);
+ const [adaRow, beaRow, cidRow] = report.body.athletes;
+ const goalPage = await read(await coach.ctx.get(`/api/coach/athletes/${adaProfile.id}/goal/`));
+ expect(goalPage.status, goalPage.text).toBe(200);
+ expect(adaRow.goal).toEqual({
+  metric: 'p1200', target: 320, target_date: targetDate, status: goalPage.body.status,
+ });
+ expect(goalPage.body.status).not.toBe('no_consent');
+
+ const profilePage = await read(await coach.ctx.get(`/api/coach/athletes/${adaProfile.id}/power-profile/`));
+ expect(profilePage.status, profilePage.text).toBe(200);
+ const latest = profilePage.body.periods[0];
+ const durations = profilePage.body.durations as {seconds: number; duration: string}[];
+ expect(adaRow.power_profile).toEqual({
+  judged: true,
+  type: latest.type,
+  type_label: latest.type_label,
+  limiters: latest.limiters.map((seconds: number) => ({
+   seconds, duration: durations.find(item => item.seconds === seconds)?.duration,
+  })),
+ });
+ expect(adaRow.power_profile).toEqual({
+  judged: true, type: 'time_trial', type_label: 'Time trial or climbing',
+  limiters: [{seconds: 5, duration: '5 s'}],
+ });
+ expect(beaRow).toMatchObject({consent: false, performance: null, goal: null, power_profile: null});
+ expect(cidRow.goal).toBeNull();
+ expect(cidRow.power_profile).toEqual({judged: false, reason: 'few_rides'});
+ expect(cidRow.consent).toBe(true);
 });

@@ -7,7 +7,7 @@ from django.contrib.auth import get_user_model
 from django.test import TestCase
 from django.utils import timezone
 
-from training.models import Activity, Athlete, CoachAthlete, Event, Workout
+from training.models import Activity, Athlete, CoachAthlete, Event, PerformanceGoal, Workout
 from training.services import coach_email
 from training.services.challenges import athlete_today, athlete_zone
 from training.services.interval_results import save as save_interval_result
@@ -115,6 +115,55 @@ class TeamReportTests(TestCase):
         self.assertIsNone(self.report().json()['athletes'][0]['workout_quality'])
         self.coach.coach_email_checked_at = None
         self.assertEqual(coach_email.digest(self.coach, now), [])
+
+    def test_goal_and_power_profile_match_the_athlete_pages_and_obey_consent(self):
+        def ride(athlete, days_ago, **watts):
+            Activity.objects.create(athlete=athlete, name='Ride', sport_type='Ride', duration_seconds=3600,
+                                    started_at=timezone.now() - timedelta(days=days_ago),
+                                    best_efforts={'power': {str(s): {'value': w} for s, w in watts.items()}})
+
+        # A time trial shape with 5 s as the limiter (as in the power profile tests); an older block is not read.
+        ride(self.ada, 3, **{'5': 900, '60': 480})
+        ride(self.ada, 5, **{'300': 340, '1200': 300})
+        ride(self.ada, 8, **{'1200': 250})
+        ride(self.ada, 120, **{'5': 2000})
+        target_date = athlete_today(self.ada) + timedelta(days=90)
+        for athlete in (self.ada, self.bea):
+            PerformanceGoal.objects.create(athlete=athlete, metric='p1200', target=320, target_date=target_date, set_by=athlete)
+        cid = Athlete.objects.create(user=get_user_model().objects.create_user('cid'), name='Cid',
+                                     health_data_consent_at=timezone.now())
+        CoachAthlete.objects.create(coach=self.coach, athlete=cid, status='active')
+
+        ada, bea, cid_row = self.report().json()['athletes']
+        page = self.client.get(f'/api/coach/athletes/{self.ada.id}/goal/').json()
+        self.assertEqual(ada['goal'], {'metric': 'p1200', 'target': 320, 'target_date': target_date.isoformat(),
+                                       'status': page['status']})
+        self.assertEqual(ada['power_profile'], {'judged': True, 'type': 'time_trial', 'type_label': 'Time trial or climbing',
+                                                'limiters': [{'seconds': 5, 'duration': '5 s'}]})
+        latest = self.client.get(f'/api/coach/athletes/{self.ada.id}/power-profile/').json()['periods'][0]
+        self.assertEqual((latest['type'], latest['limiters']), ('time_trial', [5]))
+        # Without consent nothing is shared, goal or profile; with it, no goal and too few rides say so.
+        self.assertEqual((bea['goal'], bea['power_profile']), (None, None))
+        self.assertEqual((cid_row['goal'], cid_row['power_profile']), (None, {'judged': False, 'reason': 'few_rides'}))
+
+    def test_more_rides_add_no_queries_to_the_team_report(self):
+        def ride(days_ago):
+            Activity.objects.create(athlete=self.ada, name='Ride', sport_type='Ride', duration_seconds=3600,
+                                    started_at=timezone.now() - timedelta(days=days_ago),
+                                    best_efforts={'power': {'5': {'value': 900}, '1200': {'value': 300}}})
+
+        from django.db import connection
+        from django.test.utils import CaptureQueriesContext
+        PerformanceGoal.objects.create(athlete=self.ada, metric='p1200', target=320,
+                                       target_date=athlete_today(self.ada) + timedelta(days=90), set_by=self.ada)
+        ride(2)
+        with CaptureQueriesContext(connection) as few:
+            self.report()
+        for days in (3, 4, 5, 6, 40, 80, 150):
+            ride(days)
+        with CaptureQueriesContext(connection) as many:
+            self.report()
+        self.assertEqual(len(many), len(few))
 
     def test_only_coaches_and_sensible_windows(self):
         self.assertEqual(self.report(weeks=0).status_code, 400)

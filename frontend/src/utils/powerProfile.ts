@@ -1,4 +1,5 @@
 import type {PowerProfileData, PowerProfilePeriod} from '../api/performance';
+import type {TeamPowerProfile} from '../api/coach';
 
 type Durations = PowerProfileData['durations'];
 
@@ -108,4 +109,11 @@ export function limiterRuleText(rule: PowerProfileData['limiter_rule']) {
  if (!rule?.sessions.length || !rule.weeks.length) return '';
  const sessions = rule.sessions.map(item => `${item.duration}, ${item.session}`).join('; ');
  return `Each limiter has its own session: ${sessions}. Only ${join(rule.weeks)} weeks lean toward it.`;
+}
+
+// The coach's team table cell: "Time trial or climbing · limiter 5 s", or that there's too little data.
+export function teamProfileLine(profile: TeamPowerProfile) {
+ if (!profile.judged) return 'Too little data';
+ const limiter = profile.limiters.length ? `limiter ${join(profile.limiters.map(limiter => limiter.duration))}` : 'no limiter';
+ return `${profile.type_label} · ${limiter}`;
 }

@@ -76,6 +76,8 @@ Migration `0080_weekly_summary` adds the weekly summary settings to `training_at
 
 Migration `0085_notification_settings` adds `message_push` (above), `all_emails_off` (default off), `bike_service_email` (default off) and `bike_service_push` (default on) to `training_athlete`. Bike service reminders used the coaching message email setting before this, so riders with `message_daily_email` on start with `bike_service_email` on. While `all_emails_off` is on, no workout reminder, weekly summary, coaching message or coach daily email is sent, and each email's own field is left as it was, so turning it off again restores them. Browser alerts, the weekly summary on Today and account emails (email confirmation, password reset and deletion notices) are not affected. Every notification setting is read and changed through `/api/notifications/` (Profile, Notifications).
 
+Migration `0086_goal_progress_notices` adds four switches to `training_athlete`, all off until turned on in Profile, Notifications: `goal_notice_email` and `goal_notice_push` for the rider's own goal, and `coach_goal_email` and `coach_goal_push`, which a coach sets for their athletes' goals. `training_messagepushdelivery` accepts kind `goal` and has a nullable `goal_notice` foreign key. The goal tables it adds are described under Performance goals.
+
 ## Personal access tokens
 
 `training_personalaccesstoken` stores at most one token per athlete. It holds the keyed digest and expiry. Profile shows the plaintext token once, when the rider creates or replaces it. The digest is tied to the account password, and replacing the token invalidates its previous value. Revoking it or deleting the account removes the row.
@@ -210,6 +212,11 @@ Migration `0079_performance_goal` adds `training_performancegoal`, the rider's o
 The rider and each coach with an active link can read, save and remove it. A save or removal carries a revision worked out from the row, and the athlete row is locked while it's checked, so a change made from an older copy is refused. Progress is worked out on each request from the dated FTP and weight history and the saved best efforts, and never stored. It's shown only with training data consent. The row is deleted with the athlete, and the account export includes it.
 
 Migration `0082_power_profile_goals` widens `training_performancegoal.metric` to 5 characters and adds the power profile measures: `p5`, `p60`, `p300` and `p1200` (best power in watts over that many seconds) and `w5`, `w60`, `w300` and `w1200` (the same in W/kg). Their `target` is in watts or W/kg to match; progress is still worked out on each request from the rides' best efforts, never stored.
+
+Migration `0086_goal_progress_notices` adds two tables for goal progress notices (`services/goal_notices.py`):
+
+- `training_goalwatch`, one row per goal (unique, deleted with it): what the daily `send_goal_notices` run last saw, as the goal's `revision` then, its `status` (`reached`, `on_track`, `behind`, `missed` or `too_little_data`) and `month_left` (the month before the target date has been seen for that revision). A run compares the goal with it to find what changed, so each change is noticed once. A goal saved since starts again. Rows for riders without training data consent are deleted, so consent given again starts afresh.
+- `training_goalnotice`, one row per change and recipient (the rider or an active coach who opted in): the goal, the `recipient`, the goal's `revision` when it was seen, `event` (`reached`, `behind` or `month_left`), `created_at`, and the `email_claimed` and `push_queued` claims, each set once. Browser alerts in `training_messagepushdelivery` point to it. A row is only needed while its alert may still be queued, so the same command deletes rows over three days old. Deleting the goal, or the rider's or recipient's account, deletes its rows and their queued alerts.
 
 ## Shared links
 

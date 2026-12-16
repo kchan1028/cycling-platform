@@ -17,8 +17,8 @@ const backendDir = path.resolve(process.cwd(), 'backend');
 const PASSWORD = 'Cycle-notify-settings-9';
 const MOVED = 'The daily athlete email moved to Profile, Notifications. Reload the page and change it there.';
 const RIDER_SWITCHES = [
- 'all_emails_off', 'bike_email', 'bike_push', 'message_email', 'message_push', 'summary_email', 'summary_today',
- 'workout_email', 'workout_evening', 'workout_morning', 'workout_push',
+ 'all_emails_off', 'bike_email', 'bike_push', 'goal_email', 'goal_push', 'message_email', 'message_push',
+ 'summary_email', 'summary_today', 'workout_email', 'workout_evening', 'workout_morning', 'workout_push',
 ];
 
 type Account = {ctx: APIRequestContext; email: string; name: string};
@@ -108,7 +108,7 @@ async function profile(account: Account): Promise<{id: number; name: string}> {
 }
 
 function switches(body: Record<string, unknown>, coach = false) {
- const names = coach ? [...RIDER_SWITCHES, 'coach_email'] : RIDER_SWITCHES;
+ const names = coach ? [...RIDER_SWITCHES, 'coach_email', 'athlete_goal_email', 'athlete_goal_push'] : RIDER_SWITCHES;
  return Object.fromEntries(names.map(name => [name, body[name]]));
 }
 
@@ -189,9 +189,10 @@ test('one endpoint reads and changes every switch, and the profile refuses the m
  expect(switches(opened.body)).toEqual({
   workout_morning: false, workout_evening: false, workout_email: true, workout_push: false,
   summary_today: false, summary_email: false, message_email: false, message_push: true,
-  bike_email: false, bike_push: true, all_emails_off: false,
+  bike_email: false, bike_push: true, goal_email: false, goal_push: false, all_emails_off: false,
  });
  expect(opened.body).not.toHaveProperty('coach_email');
+ expect(opened.body).not.toHaveProperty('athlete_goal_email');
  expect(opened.body.email_verified).toBe(false);
  expect(opened.body.health_consent).toBe(true);
  expect(opened.body.push_public_key).toBe('');
@@ -243,6 +244,11 @@ test('one endpoint reads and changes every switch, and the profile refuses the m
  expect(coachBike.body.bike_email).toBe(true);
  expect(coachBike.body.bike_push).toBe(true);
  expect(coachBike.body.coach_email).toBe(true);
+ const coachGoals = await call(coach.ctx, 'PATCH', '/api/notifications/', {athlete_goal_email: true, goal_push: true});
+ expect(coachGoals.status, coachGoals.text).toBe(200);
+ expect(switches(coachGoals.body, true)).toMatchObject({athlete_goal_email: true, athlete_goal_push: false, goal_email: false, goal_push: true});
+ const riderRefused = await call(rider.ctx, 'PATCH', '/api/notifications/', {athlete_goal_push: true});
+ expect(riderRefused.status, riderRefused.text).toBe(400);
  const coachProfile = await profile(coach);
  const optedOut = await call(coach.ctx, 'PATCH', `/api/athletes/${coachProfile.id}/`, {
   coach_daily_email: false, name: 'Opted out',

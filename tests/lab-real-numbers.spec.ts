@@ -3,6 +3,8 @@
 // @covers frontend/src/utils/performanceFindings.ts
 // @covers frontend/src/components/MissingData.tsx
 // @covers frontend/src/components/DurabilityTable.tsx
+// @covers frontend/src/components/DurabilityTrend.tsx
+// @covers frontend/src/components/durabilityTrend.css
 // @covers frontend/src/types/types.ts
 import {expect, test, type Page} from '@playwright/test';
 import {spawn, type ChildProcess} from 'node:child_process';
@@ -607,4 +609,38 @@ test('keeps a five-point lab power curve inside a phone viewport', async ({page}
  expect(fit.pastMain).toBeLessThanOrEqual(1);
  // Every card grid, not just this card, fits the phone: no sideways scroll on the page.
  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(360);
+});
+
+test('Power after work explains the chart and exposes ride details on a phone @smoke', async ({page}) => {
+ await page.setViewportSize({width: 360, height: 800});
+ const points = [
+  {ride_id: 91, ride: 'Hill repeats', date: '2026-11-02', seconds: 300, kj: 1000, kj_per_kg: 14.2, watts: 240},
+  {ride_id: 92, ride: 'Long ride', date: '2026-11-08', seconds: 300, kj: 1000, kj_per_kg: null, watts: 200},
+  {ride_id: 92, ride: 'Long ride', date: '2026-11-08', seconds: 1200, kj: 1000, kj_per_kg: null, watts: 180},
+  {ride_id: 92, ride: 'Long ride', date: '2026-11-08', seconds: 1200, kj: 2000, kj_per_kg: null, watts: 162},
+ ];
+ await stubApi(page, {...filledPerformance, durability_trend: {rides: 2, points}});
+ await page.goto(baseURL + '/performance');
+
+ const card = page.getByRole('region', {name: 'Power after work'});
+ await expect(card.getByRole('list', {name: 'Chart legend'})).toHaveText(/Ride effort.*Average at that work level/);
+ await expect(card.getByText('Your 5 min power averages 220 W after 1,000 kJ', {exact: true})).toBeVisible();
+ await expect(card.getByText('Efforts after 1,000 kJ', {exact: true})).toBeVisible();
+ await expect(card.getByText('Best 5 min power (W)', {exact: true})).toBeVisible();
+ const dot = card.getByRole('button', {name: /Hill repeats.*240 W after 1,000 kJ/});
+ await dot.focus();
+ await page.keyboard.press('Enter');
+ await expect(dot).toHaveAttribute('aria-pressed', 'true');
+ await expect(card.getByRole('link', {name: 'Open ride'})).toHaveAttribute('href', '/activities/91');
+ await card.getByRole('button', {name: 'kJ/kg', exact: true}).click();
+ await expect(card.getByText(/1 effort is missing a ride-day weight/)).toBeVisible();
+ await expect(card.getByRole('button', {name: /Long ride.*200 W/})).toHaveCount(0);
+ await expect(card.getByRole('link', {name: 'Open ride'})).toHaveCount(0);
+ await card.getByRole('button', {name: '20 min', exact: true}).click();
+ await expect(card.getByText('No weight is recorded for these 20 min efforts. Choose kJ to see them.')).toBeVisible();
+ await card.getByRole('button', {name: 'kJ', exact: true}).click();
+ await expect(card.getByText('Work already done in the ride (kJ)', {exact: true})).toBeVisible();
+ await expect(card.getByText('180 W average', {exact: true})).toBeVisible();
+ await expect(card.getByText('162 W average', {exact: true})).toBeVisible();
+ expect(await card.evaluate(element => element.scrollWidth)).toBeLessThanOrEqual(360);
 });

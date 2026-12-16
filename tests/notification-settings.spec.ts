@@ -17,7 +17,7 @@ const athlete = {
 const riderSettings = {
  workout_morning: true, workout_evening: false, workout_email: true, workout_push: false,
  summary_today: false, summary_email: true, message_email: false, message_push: true,
- bike_email: false, bike_push: true, all_emails_off: false,
+ bike_email: false, bike_push: true, goal_email: false, goal_push: false, all_emails_off: false,
  email_verified: true, health_consent: true, push_public_key: '',
 };
 let devServer: ChildProcess | undefined;
@@ -77,7 +77,7 @@ async function startVite(): Promise<void> {
  }
 }
 
-type Settings = typeof riderSettings & {coach_email?: boolean};
+type Settings = typeof riderSettings & {coach_email?: boolean; athlete_goal_email?: boolean; athlete_goal_push?: boolean};
 
 // The Profile page with its other panels quiet, and a notification settings endpoint that keeps what is sent.
 async function install(page: Page, settings: Settings, {role = 'athlete', failSettings = false, settingsFailures = 0, failPatch = false, failPush = false, pushMine = false} = {}) {
@@ -195,6 +195,28 @@ test('a coach also gets the daily athlete email switch there, and the details fo
  expect(patches).toEqual([{coach_email: false}]);
 });
 
+test('a coach turns on goal notices for their athletes, apart from their own goal', async ({page}) => {
+ const {patches} = await install(page, {...riderSettings, coach_email: true, athlete_goal_email: false, athlete_goal_push: false},
+  {role: 'coach'});
+ await page.goto(baseURL + '/profile');
+ const athletes = page.getByRole('group', {name: 'Your athletes'});
+ await expect(athletes).toContainText('only while they share their training data with you');
+ await athletes.getByRole('checkbox', {name: 'Email me about my athletes’ goal progress'}).click();
+ await expect(athletes.getByRole('checkbox', {name: 'Email me about my athletes’ goal progress'})).toBeChecked();
+ await athletes.getByRole('checkbox', {name: 'Browser notification about my athletes’ goal progress'}).click();
+ await expect(athletes.getByRole('checkbox', {name: 'Browser notification about my athletes’ goal progress'})).toBeChecked();
+ await expect(page.getByRole('group', {name: 'Goal progress'}).getByRole('checkbox', {name: 'Email me about my goal’s progress'}))
+  .not.toBeChecked();
+ expect(patches).toEqual([{athlete_goal_email: true}, {athlete_goal_push: true}]);
+});
+
+test('goal notices without training data consent say they need it', async ({page}) => {
+ await install(page, {...riderSettings, health_consent: false, goal_push: true});
+ await page.goto(baseURL + '/profile');
+ await expect(page.getByRole('region', {name: 'Notifications'}))
+  .toContainText('Turn on training data consent on this page to get goal progress notices.');
+});
+
 test('the Messages page links to the Profile notifications section, which opens in view @smoke', async ({page}) => {
  await page.setViewportSize({width: 360, height: 800});
  await install(page, {...riderSettings});
@@ -247,6 +269,8 @@ test('each notification switch saves only its own field @smoke', async ({page}) 
   ['Show it on Today', {summary_today: true}],
   ['Email me when a part is due for service', {bike_email: true}],
   ['Browser notification when a part is due for service', {bike_push: false}],
+  ['Email me about my goal’s progress', {goal_email: true}],
+  ['Browser notification about my goal’s progress', {goal_push: true}],
  ];
  for (const [name, body] of switches) {
   await section.getByRole('checkbox', {name, exact: true}).click();
