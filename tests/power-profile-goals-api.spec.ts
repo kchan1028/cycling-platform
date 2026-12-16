@@ -3,6 +3,7 @@
 // @covers backend/training/services/analysis_rules.py
 // @covers backend/training/services/power_profile.py
 // @covers backend/training/services/coaching/planner.py
+// @covers backend/training/services/coaching/persist.py
 // @covers backend/training/serializers/__init__.py
 // @covers backend/training/views/goals.py
 // @covers backend/training/views/profile_shape.py
@@ -459,6 +460,34 @@ test('a limiter workout says how it was chosen, and an older one gets the rule a
  expect(byName.Easy.plan.limiter_confirmed).toBeUndefined();
 });
 
+test('this week says how a limiter session was chosen, and an older one gets the rule alone @smoke', async () => {
+ test.setTimeout(60_000);
+ const rider = await register('Lux');
+ shell(rider.email, [
+  'from datetime import date',
+  'from training.models import TrainingWeek, Workout',
+  'week = TrainingWeek.objects.create(athlete=athlete, week_start=date(2026, 12, 14), objective="progressive_overload", generator_version="test")',
+  'Workout.objects.create(athlete=athlete, training_week=week, name="Aimed", workout_type="VO2max", scheduled_date=date(2026, 12, 16), plan={"limiter": "Aimed at your limiter: 1 min", "limiter_how": "Your weakest is 1 min at 84", "session_type": "anaerobic"})',
+  'Workout.objects.create(athlete=athlete, training_week=week, name="Older", workout_type="VO2max", scheduled_date=date(2026, 12, 17), plan={"limiter": "Aimed at your limiter", "session_type": "sprint"})',
+  'Workout.objects.create(athlete=athlete, training_week=week, name="Easy", workout_type="Endurance", scheduled_date=date(2026, 12, 18), plan={"why": "Base miles", "session_type": "endurance"})',
+ ]);
+ const reply = await read(await rider.ctx.get('/api/training-week/?start=2026-12-14'));
+ expect(reply.status, reply.text).toBe(200);
+ const sessions = reply.body.week.days.flatMap((day: {sessions: {title: string}[]}) => day.sessions);
+ const byName = Object.fromEntries(sessions.map((session: {title: string}) => [session.title, session]));
+ expect(byName.Aimed.limiter).toBe('Aimed at your limiter: 1 min');
+ expect(byName.Aimed.limiter_how).toBe('Your weakest is 1 min at 84');
+ expect(byName.Aimed.limiter_confirmed).toBe(false);
+ expect(byName.Older.limiter_how.startsWith('Your power profile sets each of your bests from the last 90 days')).toBe(true);
+ expect(byName.Older.limiter_how).toContain('5 s, Sprints');
+ expect(byName.Older.limiter_how).toContain('Only Threshold development, VO2 development, Maintain fitness and Progressive overload weeks');
+ expect(byName.Older.limiter_how).not.toContain('weakest');
+ expect(byName.Older.limiter_confirmed).toBe(false);
+ expect(byName.Easy.limiter).toBe('');
+ expect(byName.Easy.limiter_how).toBe('');
+ expect(byName.Easy.limiter_confirmed).toBe(false);
+});
+
 test('a steep rise caps the suggested gain at 10 percent, and a fall still adds the modest 3 percent', async () => {
  test.setTimeout(60_000);
  const rising = await register('Joy');
@@ -503,6 +532,32 @@ test('a steep rise caps the suggested gain at 10 percent, and a fall still adds 
  expect(modest.body.suggestion.rule_confirmed).toBe(false);
  expect(modest.body.suggestion.how).toContain('the larger of 3% (27 W) and the trend in this measure carried on for 12 weeks (-');
  expect(modest.body.suggestion.how).toContain('at most 10% (90 W)');
+});
+
+test('a suggested gain past the goal limit says the target stays inside that range', async () => {
+ test.setTimeout(60_000);
+ const rider = await register('Ned');
+ // 20 min is the only limiter, and 3% of 790 W would pass the 800 W goal limit.
+ seedEfforts(rider.email, [
+  {daysAgo: 3, efforts: {5: 4005, 60: 2003, 300: 1150, 1200: 790}},
+  {daysAgo: 5, efforts: {5: 1000, 1200: 400}},
+  {daysAgo: 8, efforts: {60: 500, 300: 400, 1200: 400}},
+ ], [
+  'athlete.performance_data_confirmed = False',
+  'athlete.save(update_fields=["performance_data_confirmed"])',
+ ]);
+ const reply = await read(await rider.ctx.get('/api/goal/suggestion/'));
+ expect(reply.status, reply.text).toBe(200);
+ expect(reply.body.reason).toBeNull();
+ expect(reply.body.suggestion).toMatchObject({
+  metric: 'p1200', limiter: 1200, best: 790, target: 800, gain_pct: 1.3, trend_per_month: null, rule_confirmed: false,
+ });
+ expect(reply.body.suggestion.how).toBe(
+  'The target is the best 20 min in the last 90 days, 790 W, plus 3% (24 W): there are too few '
+  + 'values for a trend yet, which could raise it to at most 10% (79 W). The date is 12 weeks from today. '
+  + 'Targets are kept between 50 W and 800 W.',
+ );
+ expect((await goalOf(rider)).body.goal).toBeNull();
 });
 
 test('the suggestion is in watts until weight is confirmed, and an edit saves through the goal', async () => {
