@@ -26,6 +26,8 @@ ANCHOR = 1200
 EVEN_SHAPE = {5: 3.9, 60: 1.95, 300: 1.12, 1200: 1.0}
 # A duration this far above or below the rider's own average (percent) is a strength or limiter.
 MARGIN_PCT = 10
+# Float slack, so a value exactly on the margin (110.0 computed as 109.99999999999999) counts.
+TOLERANCE = 1e-9
 WINDOW_DAYS = 90
 WINDOWS = 4  # the last 360 days, in 90-day blocks like the power curve
 MIN_RIDES = 3  # rides with power in a block before its shape is judged
@@ -52,14 +54,16 @@ def _shape(bests, rides_with_power):
     mean = sum(index.values()) / len(index)
     # Classified on the exact values; rounded only for display, so 109.7 is never a strength.
     exact = {seconds: 100 * value / mean for seconds, value in index.items()}
-    strengths = [s for s, value in exact.items() if value >= 100 + MARGIN_PCT]
-    limiters = [s for s, value in exact.items() if value <= 100 - MARGIN_PCT]
+    strengths = [s for s, value in exact.items() if value >= 100 + MARGIN_PCT - TOLERANCE]
+    limiters = [s for s, value in exact.items() if value <= 100 - MARGIN_PCT + TOLERANCE]
     relative = {seconds: round(value) for seconds, value in exact.items()}
-    if not strengths and not limiters:
+    short = max((exact[s] for s in (5, 60) if s in exact), default=0)
+    sustained = max(exact[s] for s in (300, 1200) if s in exact)
+    # The lean follows whichever group holds the strongest duration; a tie between them leans neither way.
+    if (not strengths and not limiters) or abs(short - sustained) <= TOLERANCE:
         kind = 'all_rounder'
     else:
-        strongest = max(exact, key=exact.get)
-        kind = 'sprinter' if strongest in (5, 60) else 'time_trial'
+        kind = 'sprinter' if short > sustained else 'time_trial'
     return {'judged': True, 'relative': relative, 'strengths': sorted(strengths), 'limiters': sorted(limiters),
             'type': kind, 'type_label': PROFILE_TYPES[kind]}
 

@@ -64,6 +64,20 @@ class PowerProfileTests(TestCase):
         self.assertEqual(current['relative']['5'], 110)
         self.assertEqual((current['strengths'], current['type']), ([], 'all_rounder'))
 
+    def test_a_value_exactly_on_the_margin_counts(self, _now):
+        for days in (1, 2, 3):
+            self.ride(days, s5=935, s60=394, s300=252, s1200=205)
+        current = self.profile()['periods'][0]
+        self.assertEqual((current['relative']['5'], current['strengths']), (110, [5]))
+
+    def test_a_tie_between_sprint_and_sustained_strength_leans_neither_way(self, _now):
+        for days in (1, 2, 3):
+            self.ride(days, s5=1170, s60=390, s300=320, s1200=300)
+        current = self.profile()['periods'][0]
+        self.assertEqual(current['relative']['5'], current['relative']['1200'])
+        self.assertEqual(current['type'], 'all_rounder')
+        self.assertIn(60, current['limiters'])
+
     def test_says_why_a_block_cant_be_judged_instead_of_guessing(self, _now):
         self.ride(3, s5=1000, s60=500, s300=330, s1200=300)
         self.ride(4, s5=900)
