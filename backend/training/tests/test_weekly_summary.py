@@ -72,6 +72,15 @@ class WeeklySummaryTests(TestCase):
         self.assertEqual((summary.week_start, summary.emailed), (WEEK, True))
         self.assertEqual(summary.content['planned_minutes'], 300)
 
+    def test_no_best_is_claimed_while_an_earlier_strava_ride_is_unanalysed(self):
+        self.plan_week()
+        Activity.objects.create(athlete=self.rider, name='Old', started_at=datetime(2026, 11, 1, 16, tzinfo=timezone.utc),
+                                duration_seconds=3600, source='strava', strava_id=99)
+        weekly_summary.send(self.rider, SUNDAY_EVENING)
+        self.assertEqual(WeeklySummary.objects.get().content['new_bests'], [])
+        self.assertNotIn('New bests\n', mail.outbox[0].body)
+        self.assertIn("analysed for power (1 to go)", mail.outbox[0].body)
+
     def test_goal_progress_is_included(self):
         PerformanceGoal.objects.create(athlete=self.rider, metric='ftp', target=280, target_date=date(2027, 6, 1))
         weekly_summary.send(self.rider, SUNDAY_EVENING)

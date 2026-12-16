@@ -45,6 +45,7 @@ export default function WeeklySummaryCard() {
     {durationName(best.seconds)}: <Link to={`/activities/${best.ride_id}`}>{best.watts} W</Link>{best.previous_watts ? ` (was ${best.previous_watts} W)` : ''}
    </li>)}</ul>
   </>}
+  {!!summary.unanalysed_rides && <p>New bests aren’t shown until your earlier Strava rides are analysed for power ({summary.unanalysed_rides} to go).</p>}
   {summary.goal && <p>Goal: {goalLine(summary.goal, day)}</p>}
   <h3>Next week’s key sessions</h3>
   {summary.next_key_sessions.length ? <ul>{summary.next_key_sessions.map(item => <li key={item.workout_id}>

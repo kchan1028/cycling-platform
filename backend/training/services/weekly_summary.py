@@ -10,7 +10,7 @@ from datetime import datetime, time, timedelta
 from django.conf import settings
 from django.core import signing
 from django.core.mail import send_mail
-from django.db import IntegrityError, transaction
+from django.db import transaction
 
 from training.models import Athlete, PerformanceGoal, WeeklySummary
 from training.services import goals
@@ -104,6 +104,8 @@ def build(rider, week, now):
     # As if the week were over, so the fitness change is from rides recorded, never from sessions still planned.
     load = week_load(rider, week, last + DAY, now, zone)
     bests, has_earlier_power = power_bests(in_week, earlier, zone)
+    # An earlier Strava ride not yet analysed for power may hold a higher effort, so no best is claimed then.
+    unanalysed = sum(1 for ride in earlier if ride['best_efforts'] is None and ride['source'] == 'strava' and ride['strava_id'])
     key = []
     for workout in _key_sessions(rider, week, last):
         status, ride_id = _done(workout)
@@ -122,7 +124,7 @@ def build(rider, week, now):
         'rides': len(in_week), 'planned_load': load['planned'], 'done_load': load['done'], 'fitness': fitness,
         'key_sessions': key,
         # A first ride with power has nothing to beat, so its bests aren't news.
-        'new_bests': bests if has_earlier_power else [],
+        'new_bests': bests if has_earlier_power and not unanalysed else [], 'unanalysed_rides': unanalysed,
         'goal': _goal(rider, now), 'next_key_sessions': next_key,
     }
 
@@ -183,6 +185,9 @@ def text(rider, content):
         for best in content['new_bests']:
             was = f" (was {best['previous_watts']} W)" if best['previous_watts'] else ''
             lines.append(f"- {DURATION_NAMES[best['seconds']]}: {best['watts']} W{was} {base}/activities/{best['ride_id']}")
+    if content.get('unanalysed_rides'):
+        lines += ['', f"New bests aren't shown until your earlier Strava rides are analysed for power "
+                  f"({content['unanalysed_rides']} to go)."]
     goal = content['goal']
     if goal:
         unit = ' W/kg' if goal['metric'] == 'wkg' else ' W'
@@ -224,12 +229,9 @@ def _claim(rider, now):
         week = due(rider, now)
         if week is None:
             return None
-        try:
-            with transaction.atomic():
-                return WeeklySummary.objects.create(athlete=rider, week_start=week,
-                                                    content=build(rider, week, now)), by_email(rider)
-        except IntegrityError:   # another run made it first
-            return None
+        # The rider row is locked, so no other run can make this week's summary between the check and the save.
+        return WeeklySummary.objects.create(athlete=rider, week_start=week,
+                                            content=build(rider, week, now)), by_email(rider)
 
 
 def prune(today):

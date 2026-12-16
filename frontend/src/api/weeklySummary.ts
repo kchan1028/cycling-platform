@@ -14,6 +14,7 @@ export interface WeeklySummary {
  key_sessions: {workout_id: number; name: string; date: string; status: KeySessionStatus; ride_id: number | null}[];
  new_bests: {seconds: number; watts: number; previous_watts: number | null; ride_id: number; ride_name: string; ride_date: string}[];
  goal: {metric: 'ftp' | 'wkg' | 'cp'; target: number; target_date: string; status: string; current: number | null} | null;
+ unanalysed_rides?: number;
  next_key_sessions: {workout_id: number; name: string; date: string; minutes: number}[];
 }
 
