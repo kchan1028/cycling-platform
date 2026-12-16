@@ -135,13 +135,13 @@ class CoachEmailTests(TestCase):
         self.assertEqual(message.subject, 'Your daily coaching digest | SurgeIQ Lab')
         self.assertIn(f'Rider\n- Missed VO2 intervals (75 min) on 2027-03-14. https://app.test/coaching/{self.rider.id}',
                       message.body)
-        self.assertIn('Turn it off in Profile: https://app.test/profile', message.body)
+        self.assertIn('Turn it off in Profile: https://app.test/profile#notifications', message.body)
         html, mime = message.alternatives[0]
         self.assertEqual(mime, 'text/html')
         self.assertIn('1 item to review', html)
         self.assertIn(f'href="https://app.test/coaching/{self.rider.id}"', html)
         self.assertIn('Open athlete calendar', html)
-        self.assertIn('href="https://app.test/profile"', html)
+        self.assertIn('href="https://app.test/profile#notifications"', html)
 
     def test_html_escapes_athlete_names_and_alert_text(self):
         html = coach_email.html_body([
@@ -274,13 +274,12 @@ class RaceResultTimestampTests(TestCase):
 
 
 class CoachEmailSettingTests(TestCase):
-    def test_a_coach_turns_the_email_off_in_profile(self):
+    def test_a_coach_turns_the_email_off_in_profile_notifications(self):
         user = get_user_model().objects.create_user('profile-coach')
         coach = Athlete.objects.create(user=user, name='Coach', role='coach')
         self.client.force_login(user)
-        response = self.client.patch(f'/api/athletes/{coach.id}/', {'coach_daily_email': False},
-                                     content_type='application/json')
+        response = self.client.patch('/api/notifications/', {'coach_email': False}, content_type='application/json')
         self.assertEqual(response.status_code, 200, response.content)
-        self.assertFalse(response.json()['coach_daily_email'])
+        self.assertFalse(response.json()['coach_email'])
         coach.refresh_from_db()
         self.assertFalse(coach.coach_daily_email)

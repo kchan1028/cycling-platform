@@ -23,6 +23,7 @@ from training.models import Athlete, CoachAthlete, CoachNote, Event, RideFeedbac
 from training.services.challenges import athlete_zone
 from training.services.check_in_flags import check_in_flags, illness
 from training.services.coaching.adjustments import is_hard
+from training.services.notifications import settings_link
 from training.services.team_workout_quality import workout_quality
 
 # The pause items already say when an athlete marks themselves sick or injured.
@@ -182,7 +183,7 @@ def body(sections):
         lines.append(label)
         lines += [f'- {line} {base}{path}' for line, path in items]
         lines.append('')
-    lines.append(f'You get this email only on days with something to act on. Turn it off in Profile: {base}/profile')
+    lines.append(f'You get this email only on days with something to act on. Turn it off in Profile: {settings_link()}')
     return '\n'.join(lines)
 
 
@@ -200,6 +201,7 @@ def html_body(sections, *, preview=False):
     template = EMAIL_TEMPLATES.get_template('training/coach_digest.html')
     return template.render(Context({
         'base_url': settings.FRONTEND_URL.rstrip('/'),
+        'settings_url': settings_link(),
         'count': sum(len(items) for _, items in sections),
         'sections': [(athlete, [(line, path, _link_label(path)) for line, path in items])
                      for athlete, items in sections],
@@ -217,7 +219,7 @@ def send(coach, now):
         # can't lock the nullable side of the join to the user.
         coach = Athlete.objects.select_for_update(of=('self',)).select_related('user').get(pk=coach.pk)
         # A verified address only: the email names athletes and can say one is ill or injured.
-        if not coach.coach_daily_email or not coach.email_verified_at \
+        if not coach.coach_daily_email or coach.all_emails_off or not coach.email_verified_at \
                 or not (coach.user and coach.user.is_active and coach.user.email):
             return False
         zone = athlete_zone(coach)
@@ -237,4 +239,5 @@ def send(coach, now):
 
 def coaches():
     """Coaches with at least one active athlete and the email on."""
-    return Athlete.objects.filter(coached_athletes__status='active', coach_daily_email=True).distinct().order_by('id')
+    return Athlete.objects.filter(coached_athletes__status='active', coach_daily_email=True,
+                                  all_emails_off=False).distinct().order_by('id')

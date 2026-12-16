@@ -20,8 +20,6 @@ export interface Inbox {
  threads: MessageThread[];
  announcements_unread?: number;
  can_announce: boolean;
- message_daily_email: boolean;
- push_public_key: string;
 }
 
 export interface MessagePage {items: Message[]; before: number | null}
@@ -58,11 +56,6 @@ export async function acknowledgeMessages(destination: MessageDestination, lastR
 export async function sendMessage(destination: MessageDestination, body: string, client_id: string): Promise<Message> {
  const response = await apiFetch(address(destination), post({body, client_id}));
  return response.json();
-}
-
-export async function setMessageEmail(enabled: boolean) {
- const response = await apiFetch(`${base}email/`, post({enabled}));
- return response.json() as Promise<{message_daily_email: boolean}>;
 }
 
 export async function enableMessagePush(subscription: PushSubscription) {

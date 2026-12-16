@@ -86,8 +86,7 @@ def inbox(request):
     labels = athlete_labels(viewer) if viewer.role == 'coach' else {}
     return Response({'threads': [_thread_json(link, viewer, labels, counts[link.pk]) for link in rows],
                      'announcements_unread': announcements_unread(viewer),
-                     'can_announce': any(link.coach_id == viewer.pk for link in rows),
-                     'message_daily_email': viewer.message_daily_email, 'push_public_key': public_key()})
+                     'can_announce': any(link.coach_id == viewer.pk for link in rows)})
 
 
 @api_view(['GET', 'POST'])
@@ -163,36 +162,6 @@ def announcements_read(request):
         raise ValidationError('That announcement is not available.')
     mark_read(viewer, None, latest_id)
     return Response(status=204)
-
-
-@api_view(['POST'])
-def email_preference(request):
-    enabled = request.data.get('enabled')
-    if not isinstance(enabled, bool):
-        raise ValidationError('Send enabled as true or false.')
-    viewer = current_athlete(request)
-    Athlete.objects.filter(pk=viewer.pk).update(message_daily_email=enabled)
-    return Response({'message_daily_email': enabled})
-
-
-REMINDER_FIELDS = {'morning': 'workout_reminder_morning', 'evening': 'workout_reminder_evening',
-                   'email': 'workout_reminder_email', 'push': 'workout_reminder_push'}
-
-
-@api_view(['GET', 'PATCH'])
-def workout_reminders(request):
-    """The rider's workout reminder settings (services/workout_reminders.py); PATCH any of them as true or false."""
-    viewer = current_athlete(request)
-    if request.method == 'PATCH':
-        if not isinstance(request.data, dict) or not request.data or set(request.data) - set(REMINDER_FIELDS) \
-                or not all(isinstance(value, bool) for value in request.data.values()):
-            raise ValidationError(f"Send any of {', '.join(REMINDER_FIELDS)} as true or false.")
-        changes = {REMINDER_FIELDS[key]: value for key, value in request.data.items()}
-        Athlete.objects.filter(pk=viewer.pk).update(**changes)
-        viewer.refresh_from_db(fields=list(REMINDER_FIELDS.values()))
-    return Response({**{key: getattr(viewer, field) for key, field in REMINDER_FIELDS.items()},
-                     'email_verified': bool(viewer.email_verified_at and viewer.user and viewer.user.email),
-                     'push_public_key': public_key()})
 
 
 @api_view(['POST'])

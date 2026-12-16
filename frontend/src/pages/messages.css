@@ -14,10 +14,6 @@
 }
 
 .messages-heading h1 { margin: 0; }
-.message-notifications summary { cursor: pointer; }
-.message-notification-options { display: grid; gap: 10px; padding-top: 12px; }
-.message-notification-options p { margin: 0; }
-.message-email-option { display: flex; align-items: center; gap: 8px; }
 
 .messages-layout {
  display: grid;

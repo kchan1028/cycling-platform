@@ -2,7 +2,6 @@ import BusyButton from '../components/BusyButton';
 import {useCallback, useEffect, useRef, useState, type FormEvent} from 'react';
 import {Link, useSearchParams} from 'react-router-dom';
 import {acknowledgeMessages, getInbox, getMessages, sendMessage, type Inbox, type Message, type MessageDestination} from '../api/messaging';
-import MessageNotificationSettings from '../components/MessageNotificationSettings';
 import './messages.css';
 
 const dateFormat = new Intl.DateTimeFormat(undefined, {dateStyle: 'medium', timeStyle: 'short'});
@@ -270,8 +269,7 @@ export default function Messages() {
  return <div className="messages-page">
   <header className="messages-heading">
    <h1>Messages</h1>
-   {inbox && <MessageNotificationSettings email={inbox.message_daily_email} pushKey={inbox.push_public_key}
-    onEmailChange={enabled => setInbox(previous => previous && {...previous, message_daily_email: enabled})}/>}
+   <Link to="/profile#notifications">Notification settings</Link>
   </header>
   {error && <div><p role="alert">{error}</p>
    <button type="button" className="outline" onClick={() => setAttempt(value => value + 1)}>Retry inbox</button></div>}

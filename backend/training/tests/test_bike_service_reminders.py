@@ -63,11 +63,29 @@ class BikeServiceReminderTests(TestCase):
         self.bike.save(update_fields=['retired'])
         self.assertEqual(self.reminders(), [])
 
+    def test_bike_reminders_follow_their_own_switches_and_the_all_emails_switch(self):
+        self.ride(96, 3)
+        self.rider.email_verified_at = self.now
+        self.rider.message_daily_email = True     # the coaching message email no longer brings bike emails
+        self.rider.bike_service_push = False
+        self.rider.save(update_fields=['email_verified_at', 'message_daily_email', 'bike_service_push'])
+        self.subscribe()
+        self.assertEqual(bike_service.send(self.rider, self.now), 0)
+        self.assertFalse(MessagePushDelivery.objects.exists())
+        self.rider.bike_service_email, self.rider.all_emails_off = True, True
+        self.rider.save(update_fields=['bike_service_email', 'all_emails_off'])
+        self.assertEqual(bike_service.send(self.rider, self.now), 0)
+        self.assertEqual(mail.outbox, [])
+        self.rider.all_emails_off = False
+        self.rider.save(update_fields=['all_emails_off'])
+        self.assertEqual(bike_service.send(self.rider, self.now), 1)
+        self.assertIn('https://app.test/profile#notifications', mail.outbox[0].body)
+
     def test_email_and_browser_are_opt_in_and_claimed_once_for_each_configured_limit(self):
         self.ride(96, 3)
         self.assertEqual(bike_service.send(self.rider, self.now), 0)
-        self.rider.message_daily_email = True
-        self.rider.save(update_fields=['message_daily_email'])
+        self.rider.bike_service_email = True
+        self.rider.save(update_fields=['bike_service_email'])
         self.assertEqual(bike_service.send(self.rider, self.now), 0)  # email unverified
         self.rider.email_verified_at = self.now
         self.rider.save(update_fields=['email_verified_at'])

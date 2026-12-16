@@ -46,7 +46,7 @@ class WorkoutReminderTests(TestCase):
         self.assertIn('75 min · Sweet Spot', message.body)
         self.assertIn('Carbohydrate:', message.body)
         self.assertIn(f'https://app.test/calendar?date=2026-12-16#calendar-workout-{workout.pk}', message.body)
-        self.assertIn('https://app.test/profile', message.body)
+        self.assertIn('https://app.test/profile#notifications', message.body)
         self.rider.refresh_from_db()
         self.assertEqual(self.rider.workout_reminder_sent_on, TODAY)
 
@@ -155,13 +155,14 @@ class WorkoutReminderTests(TestCase):
 
     def test_settings_endpoint_and_command(self):
         self.client.force_login(self.rider.user)
-        url = '/api/workout-reminders/'
-        self.assertEqual(self.client.get(url).json()['morning'], True)
-        self.assertEqual(self.client.patch(url, {'morning': 'yes'}, content_type='application/json').status_code, 400)
+        url = '/api/notifications/'
+        self.assertEqual(self.client.get(url).json()['workout_morning'], True)
+        self.assertEqual(self.client.patch(url, {'workout_morning': 'yes'}, content_type='application/json').status_code, 400)
         self.assertEqual(self.client.patch(url, {'admin': True}, content_type='application/json').status_code, 400)
-        body = self.client.patch(url, {'evening': False, 'push': True}, content_type='application/json').json()
-        self.assertEqual((body['morning'], body['evening'], body['email'], body['push'], body['email_verified']),
-                         (True, False, True, True, True))
+        body = self.client.patch(url, {'workout_evening': False, 'workout_push': True},
+                                 content_type='application/json').json()
+        self.assertEqual((body['workout_morning'], body['workout_evening'], body['workout_email'], body['workout_push'],
+                          body['email_verified']), (True, False, True, True, True))
         self.workout()
         out = StringIO()
         with patch('training.management.commands.send_workout_reminders.timezone.now', return_value=MORNING):

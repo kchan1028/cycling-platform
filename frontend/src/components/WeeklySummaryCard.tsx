@@ -1,6 +1,6 @@
 import {useEffect, useState} from 'react';
 import {Link} from 'react-router-dom';
-import {getWeeklySummary, type WeeklySummary} from '../api/weeklySummary';
+import {getLatestWeeklySummary, type WeeklySummary} from '../api/weeklySummary';
 import {durationName, fitnessLine, goalLine, hoursAndMinutes, localDate, SESSION_STATUS, weekHeadline} from '../utils/weeklySummary';
 import './weeklyRideSummary.css';
 
@@ -17,7 +17,7 @@ export default function WeeklySummaryCard() {
  useEffect(() => {
   let current = true;
   setError('');
-  getWeeklySummary().then(reply => { if (current) setSummary(reply.latest); })
+  getLatestWeeklySummary().then(latest => { if (current) setSummary(latest); })
    .catch(err => { if (current) setError(`Couldn’t load your weekly summary: ${err.message}`); });
   return () => { current = false; };
  }, [attempt]);

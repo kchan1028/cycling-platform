@@ -8,10 +8,12 @@ from training.models import Athlete, CoachNote, TeamAnnouncement
 from training.services.challenges import athlete_zone
 from training.services.coach_email import _day_bounds, unchecked_days
 from training.services.messaging import links_for
+from training.services.notifications import settings_link
 
 
 def recipients():
-    return Athlete.objects.filter(coaches__status='active', message_daily_email=True, email_verified_at__isnull=False,
+    return Athlete.objects.filter(coaches__status='active', message_daily_email=True, all_emails_off=False,
+                                  email_verified_at__isnull=False,
                                   user__is_active=True).exclude(user__email='').distinct().order_by('pk')
 
 
@@ -39,7 +41,7 @@ def due_count(rider, now):
 @transaction.atomic
 def send(rider, now):
     rider = Athlete.objects.select_for_update(of=('self',)).select_related('user').get(pk=rider.pk)
-    if not (rider.message_daily_email and rider.email_verified_at and rider.user
+    if not (rider.message_daily_email and not rider.all_emails_off and rider.email_verified_at and rider.user
             and rider.user.is_active and rider.user.email):
         return False
     zone = athlete_zone(rider)
@@ -56,7 +58,7 @@ def send(rider, now):
             if item_count != 1:
                 kind += 's'
             lines.append(f'- {item_count} {kind}: {base}{path}')
-        lines += ['', f'Turn off daily message emails in Messages: {base}/messages']
+        lines += ['', f'Turn off daily message emails in Profile: {settings_link()}']
         body = '\n'.join(lines)
         if not send_mail('Your daily coaching updates | SurgeIQ Lab', body, None, [rider.user.email]):
             raise RuntimeError('the mail backend sent nothing')

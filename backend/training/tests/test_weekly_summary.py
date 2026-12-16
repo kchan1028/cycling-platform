@@ -124,9 +124,10 @@ class WeeklySummaryTests(TestCase):
     def test_settings_and_latest_for_today(self):
         client = APIClient()
         client.force_authenticate(self.rider.user)
-        self.assertEqual(client.patch(URL, {'today': 'yes'}, format='json').status_code, 400)
-        reply = client.patch(URL, {'today': True}, format='json').json()
-        self.assertEqual((reply['today'], reply['email'], reply['latest']), (True, True, None))
+        self.assertEqual(client.patch('/api/notifications/', {'summary_today': 'yes'}, format='json').status_code, 400)
+        reply = client.patch('/api/notifications/', {'summary_today': True}, format='json').json()
+        self.assertEqual((reply['summary_today'], reply['summary_email']), (True, True))
+        self.assertIsNone(client.get(URL).json()['latest'])
         WeeklySummary.objects.create(athlete=self.rider, week_start=WEEK - timedelta(days=7), content={'old': True})
         WeeklySummary.objects.create(athlete=self.rider, week_start=WEEK, content={'last': True})
         # Monday 21 Dec, 03:00 in New York: the week of the 14th is last week's.
@@ -137,7 +138,7 @@ class WeeklySummaryTests(TestCase):
         Athlete.objects.filter(pk=self.rider.pk).update(health_data_consent_at=None)
         self.assertIsNone(client.get(URL).json()['latest'])
         Athlete.objects.filter(pk=self.rider.pk).update(health_data_consent_at=SUNDAY_EVENING)
-        client.patch(URL, {'today': False}, format='json')
+        client.patch('/api/notifications/', {'summary_today': False}, format='json')
         self.assertIsNone(client.get(URL).json()['latest'])
 
     def test_a_failed_email_is_not_retried_or_recorded_as_sent(self):

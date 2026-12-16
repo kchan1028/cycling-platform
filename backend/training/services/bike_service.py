@@ -57,7 +57,7 @@ def today_reminders(rider):
 
 def recipients():
     return (Athlete.objects.filter(user__is_active=True, bikes__retired=False, bikes__parts__removed_on__isnull=True)
-            .filter(Q(message_daily_email=True) | Q(message_push_subscriptions__isnull=False))
+            .filter(Q(bike_service_email=True) | Q(bike_service_push=True, message_push_subscriptions__isnull=False))
             .distinct().order_by('pk'))
 
 
@@ -66,10 +66,9 @@ def _channels(rider):
 
     if not (rider.user and rider.user.is_active):
         return False, []
-    email = bool(rider.message_daily_email and rider.email_verified_at and rider.user.email
-                 and not getattr(rider, 'all_emails_off', False))
+    email = bool(rider.bike_service_email and rider.email_verified_at and rider.user.email and not rider.all_emails_off)
     browsers = (list(rider.message_push_subscriptions.values_list('pk', flat=True))
-                if public_key() and getattr(rider, 'message_push', True) else [])
+                if public_key() and rider.bike_service_push else [])
     return email, browsers
 
 
@@ -131,8 +130,7 @@ def send(rider, now):
     rider, count, lines = _claim(rider, now)
     if lines:
         base = settings.FRONTEND_URL.rstrip('/')
-        options = '/profile#notifications' if hasattr(rider, 'all_emails_off') else '/messages'
-        lines.append(f'Manage notification settings at {base}{options}')
+        lines.append(f'Manage notification settings at {base}/profile#notifications')
         if not send_mail('Bike service reminders | SurgeIQ Lab', '\n'.join(lines), None, [rider.user.email]):
             raise RuntimeError('the mail backend sent nothing')
     return count
@@ -140,7 +138,7 @@ def send(rider, now):
 
 def push_payload(notice, rider, now):
     """Recheck ownership, status and the exact limit before delivering a queued browser alert."""
-    if notice is None or not getattr(rider, 'message_push', True):
+    if notice is None or not rider.bike_service_push:
         return None
     part = notice.part
     if part.bike.athlete_id != rider.id or part.bike.retired or part.removed_on:

@@ -5,6 +5,7 @@
 // @covers backend/training/urls.py
 // @covers backend/training/migrations/0072_message_read.py
 // @covers backend/training/services/message_email.py
+// @covers backend/training/views/notifications.py
 import {expect, request, test, type APIRequestContext, type APIResponse} from '@playwright/test';
 import {spawn, spawnSync, type ChildProcess} from 'node:child_process';
 import {createHash, randomUUID} from 'node:crypto';
@@ -80,7 +81,7 @@ async function read(response: APIResponse): Promise<Read> {
  return {status: response.status(), text, body};
 }
 
-async function call(ctx: APIRequestContext, method: 'GET' | 'POST' | 'DELETE', pathname: string, data?: unknown): Promise<Read> {
+async function call(ctx: APIRequestContext, method: 'GET' | 'POST' | 'PATCH' | 'DELETE', pathname: string, data?: unknown): Promise<Read> {
  const session = await read(await ctx.get('/api/auth/session/'));
  expect(session.status, session.text).toBe(200);
  const headers = {Origin: baseURL, Referer: `${baseURL}/`, 'X-CSRFToken': session.body.csrf_token};
@@ -329,7 +330,7 @@ test('the daily email links each thread and the announcement list without the me
  const announcement = await announce(coach, 'Private team note for Saturday.');
  await send(rider, thread, 'Private athlete reply.');
  await send(coach, quietThread, 'Only for the rider who left email off.');
- const enabled = await call(rider.ctx, 'POST', '/api/messages/email/', {enabled: true});
+ const enabled = await call(rider.ctx, 'PATCH', '/api/notifications/', {message_email: true});
  expect(enabled.status, enabled.text).toBe(200);
 
  const sent = runManage(serverPython, ['shell', '-c', [
@@ -357,6 +358,7 @@ test('the daily email links each thread and the announcement list without the me
  expect(body).toContain(`- 2 messages: https://lab.example/messages?thread=${thread}`);
  expect(body).toContain('- 1 team announcement: https://lab.example/messages?view=announcements');
  expect(body).toContain('https://lab.example/messages');
+ expect(body).toContain('Turn off daily message emails in Profile: https://lab.example/profile#notifications');
  expect(body).not.toContain('Private');
  expect(body).not.toContain(`thread=${quietThread}`);
 });
@@ -398,7 +400,7 @@ test('one coaching update is named in the singular and links only that conversat
  await link(coach, rider);
  const thread = (await threadWith(coach, 'Bo')).id;
  const note = await send(coach, thread, 'Private plan for Monday.');
- expect((await call(rider.ctx, 'POST', '/api/messages/email/', {enabled: true})).status).toBe(200);
+ expect((await call(rider.ctx, 'PATCH', '/api/notifications/', {message_email: true})).status).toBe(200);
  const sent = runManage(serverPython, ['shell', '-c', [
   'import json, os',
   'from datetime import timedelta',

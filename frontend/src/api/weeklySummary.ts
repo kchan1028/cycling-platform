@@ -19,22 +19,9 @@ export interface WeeklySummary {
  next_key_sessions: {workout_id: number; name: string; date: string; minutes: number}[];
 }
 
-export interface WeeklySummarySettings {
- today: boolean;
- email: boolean;
- email_verified: boolean;
- health_consent: boolean;
- latest: WeeklySummary | null;
-}
-
 const url = `${API_BASE}/weekly-summary/`;
 
-export async function getWeeklySummary(): Promise<WeeklySummarySettings> {
- return (await apiFetch(url)).json();
-}
-
-export async function setWeeklySummary(choice: 'today' | 'email', enabled: boolean): Promise<WeeklySummarySettings> {
- const response = await apiFetch(url, {method: 'PATCH', headers: {'Content-Type': 'application/json'},
-  body: JSON.stringify({[choice]: enabled})});
- return response.json();
+// The latest summary while the rider gets it on Today, else null.
+export async function getLatestWeeklySummary(): Promise<WeeklySummary | null> {
+ return (await (await apiFetch(url)).json()).latest;
 }
