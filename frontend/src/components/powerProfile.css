@@ -1,0 +1,17 @@
+.power-profile{background:#121823;border:1px solid #202837;border-radius:17px;padding:22px;margin:0 0 20px}
+.power-profile h4{margin:18px 0 8px;font-size:15px;color:#f5f7fb}
+.power-profile-note,.power-profile-change{color:#828d9d;font-size:13px;margin:8px 0 0}
+.power-profile-change{color:#c7cedb}
+.power-profile-bars,.power-profile-efforts,.power-profile-history{list-style:none;margin:14px 0 0;padding:0;display:grid;gap:10px}
+.power-profile-bars li{display:grid;grid-template-columns:minmax(0,1fr);gap:4px}
+.power-profile-duration{font-size:13px;color:#828d9d}
+.power-profile-duration strong{color:#f5f7fb;margin-right:4px}
+.power-profile-track{position:relative;display:block;height:14px;background:#171e2c;border:1px solid #252e3e;border-radius:7px;overflow:hidden}
+.power-profile-average{position:absolute;left:50%;top:0;bottom:0;width:2px;background:#828d9d}
+.power-profile-track b{position:absolute;top:2px;bottom:2px;background:#8ecbff;border-radius:3px}
+/* Strength solid green, limiter hatched warm, so the kind never depends on colour alone. */
+.power-profile-bars li[data-kind="strength"] b{background:#9cff78}
+.power-profile-bars li[data-kind="limiter"] b{background:repeating-linear-gradient(135deg,#ffb84d 0 4px,#121823 4px 7px)}
+.power-profile-value{font-size:13px;color:#c7cedb;font-variant-numeric:tabular-nums}
+.power-profile-missing{color:#828d9d;font-size:13px}
+.power-profile-efforts li,.power-profile-history li{font-size:13px;color:#c7cedb;overflow-wrap:anywhere}

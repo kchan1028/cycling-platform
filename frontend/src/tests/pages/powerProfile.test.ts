@@ -1,0 +1,45 @@
+import {test} from 'node:test';
+import assert from 'node:assert/strict';
+import type {PowerProfileData, PowerProfilePeriod} from '../../api/performance';
+import {limiterNote, notJudgedReason, powerProfileFinding, profileChange, relativeLabel} from '../../utils/powerProfile';
+
+const durations = [
+ {seconds: 5, duration: '5 s', tests: 'sprint'}, {seconds: 60, duration: '1 min', tests: 'anaerobic capacity'},
+ {seconds: 300, duration: '5 min', tests: 'VO2max'}, {seconds: 1200, duration: '20 min', tests: 'threshold'},
+];
+const period = (fields: Partial<PowerProfilePeriod>): PowerProfilePeriod =>
+ ({start: '2026-09-17', end: '2026-12-16', rides: 5, rides_with_power: 5, efforts: [], judged: true, ...fields});
+const data = (...periods: PowerProfilePeriod[]): PowerProfileData =>
+ ({durations, even_shape: [], margin_pct: 10, min_rides: 3, window_days: 90, periods});
+
+const sprinter = period({strengths: [5], limiters: [1200], type: 'sprinter', type_label: 'Sprinter'});
+const allRounder = period({end: '2026-09-17', strengths: [], limiters: [], type: 'all_rounder', type_label: 'All-rounder'});
+
+test('the heading names relative strengths and limiters, or an even shape', () => {
+ assert.equal(powerProfileFinding(data(sprinter)), 'Sprinter shape: 5 s is your relative strength; 20 min is your relative limiter');
+ assert.equal(powerProfileFinding(data(period({strengths: [300, 1200], limiters: [], type_label: 'Time trial or climbing'}))),
+  'Time trial or climbing shape: 5 min and 20 min are your relative strengths');
+ assert.equal(powerProfileFinding(data(allRounder)), 'Your 5 s, 1, 5 and 20-minute power are evenly matched: an all-rounder shape');
+ assert.equal(powerProfileFinding(data(period({judged: false, reason: 'few_rides'}))), 'Not enough measured efforts to judge your power profile yet');
+});
+
+test('says what is missing instead of judging', () => {
+ assert.match(notJudgedReason(period({judged: false, reason: 'few_rides', rides_with_power: 1}), 3), /Only 1 ride with power.*at least 3/);
+ assert.match(notJudgedReason(period({judged: false, reason: 'few_rides', rides_with_power: 0}), 3), /power meter/);
+ assert.match(notJudgedReason(period({judged: false, reason: 'no_20_min'}), 3), /No 20-minute/);
+});
+
+test('the change compares with the latest earlier block that could be judged', () => {
+ const skipped = period({judged: false, reason: 'few_rides'});
+ assert.equal(profileChange(data(sprinter, skipped, allRounder)),
+  'Since the 90 days to 2026-09-17: 5 s went from near your average to relative strength and 20 min went from near your average to relative limiter.');
+ assert.equal(profileChange(data(allRounder, allRounder)), 'Same shape as the 90 days to 2026-09-17 (all-rounder).');
+ assert.equal(profileChange(data(sprinter, skipped)), null);
+ assert.equal(relativeLabel(60, sprinter), 'Near your average');
+});
+
+test('the coach note lists only limiters', () => {
+ assert.equal(limiterNote(data(sprinter)), 'Power profile, 90 days to 2026-12-16: 20 min (threshold) relatively weak against their other durations.');
+ assert.equal(limiterNote(data(allRounder)), '');
+ assert.equal(limiterNote(data(period({judged: false}))), '');
+});

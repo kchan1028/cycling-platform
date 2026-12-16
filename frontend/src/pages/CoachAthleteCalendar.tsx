@@ -5,6 +5,8 @@ import {CalendarPlus, ChevronLeft, Send, XCircle} from 'lucide-react';
 import TrainingCalendar from '../sections/TrainingCalendar';
 import AssignPlanControl from '../components/AssignPlanControl';
 import AthleteProfilePanel from '../components/AthleteProfilePanel';
+import PowerProfile from '../components/PowerProfile';
+import {limiterNote} from '../utils/powerProfile';
 import CoachRideFeedback from '../components/CoachRideFeedback';
 import SeasonPlan from '../components/week/SeasonPlan';
 import CalendarFeedPanel from '../components/CalendarFeedPanel';
@@ -39,6 +41,8 @@ function AthleteCalendar({athleteId, viewerAthleteId}: {athleteId?: string; view
  const [viewEvent, setViewEvent] = useState<CalendarEvent | null>(null);
  const [savingEvent, setSavingEvent] = useState(false);
  const [availability, setAvailability] = useState<Availability | null>(null);
+ // The power profile's relative limiters, offered to the coach when they edit the athlete's limiters.
+ const [profileLimiters, setProfileLimiters] = useState('');
 
  useEffect(() => {
   // A reply for an athlete the coach has already left is ignored.
@@ -158,8 +162,12 @@ function AthleteCalendar({athleteId, viewerAthleteId}: {athleteId?: string; view
    {message && <p style={{color:'#9cff78', margin:'16px 0 0'}}>{message}</p>}
 
    {athlete && profile && athlete.id === Number(athleteId) && (
-    <AthleteProfilePanel key={athlete.id} athleteId={athlete.id} athleteName={athlete.label ?? athlete.name} initial={profile}/>
+    <AthleteProfilePanel key={athlete.id} athleteId={athlete.id} athleteName={athlete.label ?? athlete.name} initial={profile}
+     suggestedLimiters={profileLimiters}/>
    )}
+   {athlete?.id === Number(athleteId) && <div style={{marginTop:'20px'}}>
+    <PowerProfile key={`power-profile-${athlete.id}`} athleteId={athlete.id} onLoaded={data => setProfileLimiters(limiterNote(data))}/>
+   </div>}
 
    {loading ? (
     <p style={{color:'#828d9d', marginTop:'20px'}}>Loading…</p>

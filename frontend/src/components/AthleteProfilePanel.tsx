@@ -11,8 +11,10 @@ const FIELDS: {key: keyof Omit<AthleteProfile, 'updated_at'>; label: string; hin
 
 // The coach's private profile of an athlete, beside their week: goals and limiters
 // at a glance, and a form for all four fields. The athlete never sees any of it.
-export default function AthleteProfilePanel({athleteId, athleteName, initial, onSaved}: {
+export default function AthleteProfilePanel({athleteId, athleteName, initial, onSaved, suggestedLimiters = ''}: {
  athleteId: number; athleteName: string; initial: AthleteProfile; onSaved?: (profile: AthleteProfile) => void;
+ // A line from the athlete's power profile the coach can add to Limiters while editing.
+ suggestedLimiters?: string;
 }) {
  const id = useId();
  const [profile, setProfile] = useState(initial);
@@ -65,7 +67,7 @@ export default function AthleteProfilePanel({athleteId, athleteName, initial, on
     <dd style={{margin:0, whiteSpace:'pre-wrap', overflowWrap:'anywhere'}}>{value}</dd></div>)}
   </dl> : <p style={{margin:'10px 0 0', color:'#bdc8d7'}}>No goals or limiters yet. Add them so every plan you write starts from them.</p>)}
   {editing && <form onSubmit={save} style={{display:'grid', gap:'12px', marginTop:'12px'}}>
-   {FIELDS.map(field => <label key={field.key} htmlFor={`${id}-${field.key}`} style={{display:'grid', gap:'4px', fontSize:'13px'}}>
+   {FIELDS.map(field => <React.Fragment key={field.key}><label htmlFor={`${id}-${field.key}`} style={{display:'grid', gap:'4px', fontSize:'13px'}}>
     <span>{field.label}</span>
     <textarea id={`${id}-${field.key}`} rows={field.rows} maxLength={field.max} value={draft[field.key]}
      readOnly={saving}   // nothing typed during a save can be lost when it closes the form
@@ -73,7 +75,14 @@ export default function AthleteProfilePanel({athleteId, athleteName, initial, on
      onChange={e => setDraft(previous => ({...previous, [field.key]: e.target.value}))}
      style={{width:'100%', boxSizing:'border-box', background:'#0c1017', color:'#f5f7fb', border:'1px solid #43516a', borderRadius:'8px', padding:'8px', font:'inherit'}}/>
     <small id={`${id}-${field.key}-hint`} style={{color:'#828d9d'}}>{field.hint}</small>
-   </label>)}
+   </label>
+    {field.key === 'limiters' && suggestedLimiters && !draft.limiters.includes(suggestedLimiters) &&
+     <button type="button" className="outline" disabled={saving || (draft.limiters ? draft.limiters.length + 1 : 0) + suggestedLimiters.length > field.max}
+      style={{justifySelf:'start'}}
+      onClick={() => setDraft(previous => ({...previous, limiters: previous.limiters ? `${previous.limiters}\n${suggestedLimiters}` : suggestedLimiters}))}>
+      Add from power profile
+     </button>}
+   </React.Fragment>)}
    {error && <p role="alert" style={{color:'#ff9090', margin:0}}>{error}</p>}
    {newer && <dl aria-label="Saved in another window" style={{margin:0, display:'grid', gap:'6px', padding:'10px', border:'1px solid #43516a', borderRadius:'8px'}}>
     {FIELDS.filter(field => conflicts.includes(field.key)).map(field => <div key={field.key}><dt style={{color:'#828d9d', fontSize:'12px'}}>{field.label}</dt>

@@ -1,0 +1,63 @@
+import type {PowerProfileData, PowerProfilePeriod} from '../api/performance';
+
+type Durations = PowerProfileData['durations'];
+
+const join = (items: string[]) => items.length < 2 ? items.join('')
+ : `${items.slice(0, -1).join(', ')} and ${items[items.length - 1]}`;
+
+const names = (seconds: number[] = [], durations: Durations) =>
+ join(seconds.map(value => durations.find(d => d.seconds === value)?.duration ?? `${value} s`));
+
+// How a duration sits against the rider's own average, as words (never colour alone).
+export function relativeLabel(seconds: number, period: PowerProfilePeriod) {
+ if (period.strengths?.includes(seconds)) return 'Relative strength';
+ if (period.limiters?.includes(seconds)) return 'Relative limiter';
+ return 'Near your average';
+}
+
+// Why a block can't be judged, naming what would fill the gap.
+export function notJudgedReason(period: PowerProfilePeriod, minRides: number) {
+ if (period.reason === 'few_rides') {
+  return period.rides_with_power
+   ? `Only ${period.rides_with_power} ride${period.rides_with_power === 1 ? '' : 's'} with power in this period; at least ${minRides} are needed to judge the shape.`
+   : 'No rides with power in this period. Ride with a power meter or smart trainer, then import from Strava or a FIT file.';
+ }
+ if (period.reason === 'no_20_min') return 'No 20-minute power best in this period, and every duration is compared with it.';
+ return 'Too few of the 5 s, 1, 5 and 20-minute durations have a best in this period.';
+}
+
+// The heading: what the latest 90 days show, relative to the rider's own other durations.
+export function powerProfileFinding(data: PowerProfileData) {
+ const current = data.periods[0];
+ if (!current?.judged) return 'Not enough measured efforts to judge your power profile yet';
+ const strengths = names(current.strengths, data.durations);
+ const limiters = names(current.limiters, data.durations);
+ if (!strengths && !limiters) return 'Your 5 s, 1, 5 and 20-minute power are evenly matched: an all-rounder shape';
+ const phrase = (list: string, count: number, noun: string) => count > 1 ? `${list} are your relative ${noun}s` : `${list} is your relative ${noun}`;
+ const parts = [strengths && phrase(strengths, current.strengths!.length, 'strength'),
+  limiters && phrase(limiters, current.limiters!.length, 'limiter')].filter(Boolean);
+ return `${current.type_label} shape: ${parts.join('; ')}`;
+}
+
+// How the latest block's shape compares with the latest earlier block that could be judged.
+export function profileChange(data: PowerProfileData) {
+ const [current, ...earlier] = data.periods;
+ const previous = earlier.find(period => period.judged);
+ if (!current?.judged || !previous) return null;
+ const moved = data.durations.filter(({seconds}) => relativeLabel(seconds, current) !== relativeLabel(seconds, previous))
+  .map(({seconds, duration}) => `${duration} went from ${relativeLabel(seconds, previous).toLowerCase()} to ${relativeLabel(seconds, current).toLowerCase()}`);
+ const since = `the 90 days to ${previous.end}`;
+ if (!moved.length) return `Same shape as ${since} (${previous.type_label?.toLowerCase()}).`;
+ return `Since ${since}: ${join(moved)}.`;
+}
+
+// A line a coach can add to the athlete's limiters, or '' when the profile shows none.
+export function limiterNote(data: PowerProfileData) {
+ const current = data.periods[0];
+ if (!current?.judged || !current.limiters?.length) return '';
+ const limiters = join(current.limiters.map(value => {
+  const duration = data.durations.find(d => d.seconds === value);
+  return duration ? `${duration.duration} (${duration.tests})` : `${value} s`;
+ }));
+ return `Power profile, 90 days to ${current.end}: ${limiters} relatively weak against their other durations.`;
+}
