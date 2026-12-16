@@ -88,6 +88,11 @@ class WeeklySummaryTests(TestCase):
         self.assertEqual((goal['metric'], goal['target'], goal['target_date']), ('ftp', 280, '2027-06-01'))
         self.assertIn('Goal: FTP 280 W by Tue 1 Jun', mail.outbox[0].body)
 
+    def test_best_power_goal_is_named_with_its_duration_and_unit(self):
+        PerformanceGoal.objects.create(athlete=self.rider, metric='w300', target=5.2, target_date=date(2027, 6, 1))
+        weekly_summary.send(self.rider, SUNDAY_EVENING)
+        self.assertIn('Goal: Best 5 min W/kg 5.2 W/kg by Tue 1 Jun', mail.outbox[0].body)
+
     def test_nothing_during_an_illness_pause_or_without_consent_or_a_way_to_get_it(self):
         DailyCheckIn.objects.create(athlete=self.rider, date=date(2026, 12, 18), status='injured')
         self.assertFalse(weekly_summary.send(self.rider, SUNDAY_EVENING))

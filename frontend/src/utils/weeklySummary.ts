@@ -1,4 +1,5 @@
 import type {KeySessionStatus, WeeklySummary} from '../api/weeklySummary';
+import {METRIC_LABEL, perKg} from './goalProgress';
 
 export function hoursAndMinutes(minutes: number) {
  const whole = Math.floor(Math.round(minutes) / 60);
@@ -26,8 +27,8 @@ const DURATIONS: Record<number, string> = {5: '5 s', 60: '1 min', 300: '5 min', 
 export const durationName = (seconds: number) => DURATIONS[seconds] ?? `${seconds} s`;
 
 export function goalLine(goal: NonNullable<WeeklySummary['goal']>, day: (iso: string) => string) {
- const unit = goal.metric === 'wkg' ? ' W/kg' : ' W';
- const name = {ftp: 'FTP', wkg: 'W/kg', cp: 'Critical power'}[goal.metric];
+ const unit = perKg(goal.metric) ? ' W/kg' : ' W';
+ const name = METRIC_LABEL[goal.metric];
  const status: Record<string, string> = {reached: 'reached', missed: 'missed', on_track: 'on track', behind: 'behind',
   too_little_data: 'too little data to judge yet', no_consent: 'needs training data consent'};
  const now = goal.current == null ? '' : ` You're at ${goal.current}${unit}.`;

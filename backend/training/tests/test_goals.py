@@ -169,6 +169,53 @@ class GoalProgressTests(TestCase):
         self.assertEqual(self.progress(metric='cp', target=320)['current'], 300)
 
 
+    def best_power_ride(self, day, watts, seconds=300):
+        Activity.objects.create(athlete=self.rider, started_at=at(day), duration_seconds=3600, avg_power_source='measured',
+                                best_efforts={'power': {str(seconds): {'value': watts}}})
+
+    def test_best_power_values_are_the_best_effort_in_the_90_days_before_each_month_end(self):
+        self.best_power_ride(date(2026, 1, 10), 300)
+        self.best_power_ride(date(2026, 3, 20), 320)
+        self.best_power_ride(date(2026, 6, 1), 310)
+        self.best_power_ride(date(2026, 6, 2), 900, seconds=5)   # another duration doesn't count
+        reply = self.progress(metric='p300', target=340)
+        values = {point['date']: point['value'] for point in reply['points']}
+        self.assertIsNone(values['2025-12-31'])
+        self.assertEqual(values['2026-01-31'], 300)
+        self.assertEqual(values['2026-03-31'], 320)
+        self.assertEqual(values['2026-04-30'], 320)    # Jan 10 has left the window; Mar 20 is still in it
+        self.assertEqual(reply['current'], 320)        # Mar 20 is within 90 days of Jun 15
+        self.assertEqual(reply['goal']['metric'], 'p300')
+
+    def test_best_wkg_divides_each_ride_by_the_weight_on_its_date(self):
+        self.best_power_ride(date(2026, 3, 20), 350)   # 70 kg then: 5.0 W/kg
+        self.best_power_ride(date(2026, 6, 1), 346)    # 68 kg since Apr 5: 5.09 W/kg
+        reply = self.progress(metric='w300', target=5.5)
+        values = {point['date']: point['value'] for point in reply['points']}
+        self.assertEqual(values['2026-03-31'], 5.0)
+        self.assertEqual(reply['current'], 5.09)
+
+    def test_best_wkg_needs_the_confirmed_weight_but_best_watts_does_not(self):
+        self.best_power_ride(date(2026, 6, 1), 346)
+        self.rider.performance_data_confirmed = False
+        self.rider.save(update_fields=['performance_data_confirmed'])
+        reply = self.progress(metric='w300', target=5.5)
+        self.assertEqual((reply['status'], reply['reason'], reply['current']), ('too_little_data', 'unconfirmed', None))
+        PerformanceGoal.objects.all().delete()
+        self.assertEqual(self.progress(metric='p300', target=400)['current'], 346)
+
+    def test_best_power_goal_is_reached_by_a_ride_before_the_target_date(self):
+        self.best_power_ride(date(2026, 6, 3), 1210, seconds=5)
+        self.assertEqual(self.progress(metric='p5', target=1200, target_date=date(2026, 6, 5))['status'], 'reached')
+        PerformanceGoal.objects.all().delete()
+        self.assertEqual(self.progress(metric='p5', target=1200, target_date=date(2026, 6, 2))['status'], 'missed')
+
+    def test_best_power_limits_depend_on_the_duration(self):
+        self.assertIsNone(goals.validate('p5', 1500, date(2026, 9, 1), TODAY))
+        self.assertIsNotNone(goals.validate('p1200', 1500, date(2026, 9, 1), TODAY))
+        self.assertIn('W/kg', goals.validate('w60', 25, date(2026, 9, 1), TODAY))
+
+
 class GoalAccessTests(TestCase):
     """The API: the rider and active coaches read and change the goal; stale edits are refused."""
 

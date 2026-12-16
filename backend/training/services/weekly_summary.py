@@ -28,7 +28,7 @@ TURN_OFF_SALT = 'weekly-summary-turn-off'
 # Today shows the latest summary until the next one is due; older ones are deleted by the command.
 KEEP_WEEKS = 8
 DURATION_NAMES = {5: '5 s', 60: '1 min', 300: '5 min', 1200: '20 min', 3600: '60 min'}
-GOAL_NAMES = {'ftp': 'FTP', 'wkg': 'W/kg', 'cp': 'Critical power'}
+GOAL_NAMES = dict(PerformanceGoal.METRICS)
 GOAL_STATUS = {'reached': 'reached', 'missed': 'missed', 'on_track': 'on track', 'behind': 'behind',
                'too_little_data': 'too little data to judge yet', 'no_consent': 'needs training data consent'}
 
@@ -190,7 +190,7 @@ def text(rider, content):
                   f"({content['unanalysed_rides']} to go)."]
     goal = content['goal']
     if goal:
-        unit = ' W/kg' if goal['metric'] == 'wkg' else ' W'
+        unit = ' W/kg' if goals.per_kg(goal['metric']) else ' W'
         now = f" You're at {goal['current']}{unit}." if goal['current'] is not None else ''
         lines += ['', f"Goal: {GOAL_NAMES[goal['metric']]} {goal['target']}{unit} by {_day(goal['target_date'])}, "
                       f"{GOAL_STATUS[goal['status']]}.{now}"]

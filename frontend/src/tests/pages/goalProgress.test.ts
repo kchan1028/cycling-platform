@@ -1,9 +1,9 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
-import type {GoalProgress} from '../../api/goals';
+import type {GoalMetric, GoalProgress} from '../../api/goals';
 import {formatGoalValue, formatRate, goalFinding, valueRange} from '../../utils/goalProgress';
 
-const progress = (changes: Partial<GoalProgress>, metric: 'ftp' | 'wkg' | 'cp' = 'ftp', target = 280): GoalProgress => ({
+const progress = (changes: Partial<GoalProgress>, metric: GoalMetric = 'ftp', target = 280): GoalProgress => ({
  goal: {metric, target, target_date: '2026-09-30', set_by: 'you', updated_at: '', revision: 'r'},
  today: '2026-06-15', status: 'on_track', reason: null, points: [], current: 270,
  trend: {per_month: 5.4, projected: 288, since: '2025-12-31', points: 7}, needed_per_month: 2.8, ...changes,
@@ -38,4 +38,13 @@ test('values and rates carry their units and sign', () => {
 test('the chart range covers every value with room around it', () => {
  assert.deepEqual(valueRange('ftp', [240, 288, 280]), {low: 230, high: 300});
  assert.deepEqual(valueRange('wkg', [3.71, 4.2]), {low: 3.5, high: 4.5});
+});
+
+test('best power goals name their duration and use W/kg only for the W/kg measures', () => {
+ assert.equal(goalFinding(progress({}, 'p300', 340), day), 'On track: at the current rate best 5 min power reaches 288 W by 2026-09-30, past the 340 W target');
+ assert.equal(goalFinding(progress({status: 'too_little_data', trend: null}, 'w60', 9.5), day),
+  'Best 1 min W/kg: too little data yet to say if it reaches 9.50 W/kg by 2026-09-30');
+ assert.equal(formatGoalValue('w1200', 4.1), '4.10 W/kg');
+ assert.equal(formatGoalValue('p5', 1203.6), '1204 W');
+ assert.equal(formatRate('w300', 0.05), '+0.05 W/kg a month');
 });
