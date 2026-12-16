@@ -43,6 +43,7 @@ export function useFitArchiveImport({onRidesChanged}: {onRidesChanged: () => voi
    while (live() && latest.status === 'running') {
     const next = await continueFitArchiveImport(latest.id);
     if (!live()) return;
+    if (!next) { setJob(null); return; }
     const added = next.imported + next.review > latest.imported + latest.review;
     // No file handled: another tab holds this import's batch, so wait before asking again.
     const stalled = next.status === 'running' && next.remaining === latest.remaining;
@@ -91,7 +92,10 @@ export function useFitArchiveImport({onRidesChanged}: {onRidesChanged: () => voi
   stop: () => act(async () => {
    if (!job) return;
    endRun();
-   setJob(await stopFitArchiveImport(job.id));
+   const stopped = await stopFitArchiveImport(job.id);
+   setJob(stopped);
+   // The batch that was running may have added rides after the last progress this page saw.
+   if (!stopped || stopped.imported + stopped.review > job.imported + job.review) ridesChanged.current();
   }),
   dismiss: () => act(async () => {
    endRun();

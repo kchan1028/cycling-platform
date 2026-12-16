@@ -191,6 +191,30 @@ class FitArchiveImportTests(TestCase):
         self.assertIn('damaged in the zip', report['files'][0]['reason'])
         self.assertEqual(report['imported'], 1)
 
+    def test_entries_with_unbounded_compression_are_not_opened(self):
+        buffer = io.BytesIO()
+        with zipfile.ZipFile(buffer, 'w') as archive:
+            archive.writestr('lzma.fit', fit_file(), compress_type=zipfile.ZIP_LZMA)
+            archive.writestr('a.fit', fit_file(start=START + timedelta(days=1)), compress_type=zipfile.ZIP_DEFLATED)
+        report = self.run_all(self.upload(buffer.getvalue()).json()['import']['id'])
+        self.assertIn('compressed in a way', report['files'][0]['reason'])
+        self.assertEqual(report['imported'], 1)
+
+    def test_an_understated_entry_count_is_still_charged(self):
+        data = bytearray(zip_of([(f'{i}.json', b'{}') for i in range(4)]))
+        end = data.rindex(b'PK\x05\x06')
+        data[end + 8:end + 12] = (1).to_bytes(2, 'little') * 2   # the end record claims one entry
+        with mock.patch.object(fit_archive, 'MAX_ENTRIES', 3):
+            self.assertIn('too many files', self.upload(bytes(data)).json()['detail'])
+
+    def test_a_batch_whose_import_was_deleted_meanwhile_reports_nothing(self):
+        job_id = self.upload(zip_of([('a.fit', fit_file())])).json()['import']['id']
+        job = FitArchiveImport.objects.get(pk=job_id)
+        FitArchiveImport.objects.filter(pk=job_id).delete()
+        fit_archive.run_batch(job)
+        self.assertIsNone(fit_archive.report(job))
+        self.assertEqual(self.client.post(f'/api/fit/imports/{job_id}/continue/').status_code, 404)
+
     def test_entry_names_are_never_used_as_paths(self):
         report = self.run_all(self.upload(zip_of([('../../etc/evil.fit', fit_file())])).json()['import']['id'])
         self.assertEqual(report['files'][0]['name'], 'evil.fit')

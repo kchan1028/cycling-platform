@@ -37,14 +37,14 @@ export function startFitArchiveImport(file: File, keepFiles: boolean): Promise<F
  return apiFetch(API_BASE + '/fit/imports/', {method: 'POST', body}).then(asImport) as Promise<FitArchiveImport>;
 }
 
-// Imports the next batch (a few seconds of work) and returns the progress.
-export function continueFitArchiveImport(id: number): Promise<FitArchiveImport> {
- return apiFetch(`${API_BASE}/fit/imports/${id}/continue/`, {method: 'POST', background: true})
-  .then(asImport) as Promise<FitArchiveImport>;
+// Imports the next batch (a few seconds of work) and returns the progress; null if the import was deleted
+// meanwhile (dismissed in another tab, replaced, or consent withdrawn).
+export function continueFitArchiveImport(id: number): Promise<FitArchiveImport | null> {
+ return apiFetch(`${API_BASE}/fit/imports/${id}/continue/`, {method: 'POST', background: true}).then(asImport);
 }
 
-export function stopFitArchiveImport(id: number): Promise<FitArchiveImport> {
- return apiFetch(`${API_BASE}/fit/imports/${id}/`, {method: 'POST'}).then(asImport) as Promise<FitArchiveImport>;
+export function stopFitArchiveImport(id: number): Promise<FitArchiveImport | null> {
+ return apiFetch(`${API_BASE}/fit/imports/${id}/`, {method: 'POST'}).then(asImport);
 }
 
 export function dismissFitArchiveImport(id: number): Promise<void> {

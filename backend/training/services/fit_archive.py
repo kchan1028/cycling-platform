@@ -47,6 +47,9 @@ class _TooBig(Exception):
 
 TOO_BIG = 'That zip unpacks to more than 500 MB. Split it into smaller zips.'
 TOO_MANY = 'That zip has too many files in it. Split it into smaller zips.'
+# Stored and deflated entries decompress at most a chunk at a time; bzip2 and LZMA readers can expand far more
+# per read than asked for, so their entries aren't opened.
+BOUNDED_METHODS = (zipfile.ZIP_STORED, zipfile.ZIP_DEFLATED)
 UNREADABLE = (RuntimeError, NotImplementedError, zipfile.BadZipFile, zlib.error, OSError, EOFError, ValueError)
 
 
@@ -88,11 +91,16 @@ def _open(source, budget):
     end = zipfile._EndRecData(source)
     if end is None:
         raise zipfile.BadZipFile
-    budget.entries -= end[zipfile._ECD_ENTRIES_TOTAL]
-    if budget.entries < 0 or end[zipfile._ECD_SIZE] > MAX_DIRECTORY_BYTES:
+    if end[zipfile._ECD_ENTRIES_TOTAL] > budget.entries or end[zipfile._ECD_SIZE] > MAX_DIRECTORY_BYTES:
         raise ArchiveError(TOO_MANY)
     source.seek(0)
-    return zipfile.ZipFile(source)
+    archive = zipfile.ZipFile(source)
+    # The end record's count can understate the directory; charge the entries actually listed.
+    budget.entries -= len(archive.infolist())
+    if budget.entries < 0:
+        archive.close()
+        raise ArchiveError(TOO_MANY)
+    return archive
 
 
 def _entries(upload):
@@ -108,6 +116,9 @@ def _entries(upload):
             name = PurePosixPath(info.filename.replace('\\', '/')).name[:255]
             lower = name.lower()
             if lower.endswith('.zip') and not nested:
+                if info.compress_type not in BOUNDED_METHODS:
+                    ignored += 1
+                    continue
                 try:
                     inner = _read(archive, info, MAX_UNPACKED_BYTES, budget)
                 except _TooBig:
@@ -129,6 +140,10 @@ def _entries(upload):
                 raise ArchiveError(f'That zip has more than {MAX_FILES:,} FIT files. Split it into smaller zips.')
             if info.flag_bits & 0x1:
                 found.append((name, None, 'The file is password-protected.'))
+                continue
+            if info.compress_type not in BOUNDED_METHODS:
+                found.append((name, None, 'The file is compressed in a way this import doesn’t support. '
+                                          'Zip it again with standard compression.'))
                 continue
             try:
                 data = _read(archive, info, MAX_FILE_BYTES, budget)
@@ -273,7 +288,12 @@ def stop(job):
 
 
 def report(job):
-    """What the page shows: progress counts and each handled file's outcome."""
+    """What the page shows: progress counts and each handled file's outcome, or None if the import was
+    deleted meanwhile (dismissed, replaced, or consent withdrawn)."""
+    try:
+        job.refresh_from_db(fields=['status', 'stop_reason', 'finished_at'])
+    except FitArchiveImport.DoesNotExist:
+        return None
     counts = {status: 0 for status in FitArchiveFile.Status.values}
     files = []
     for item in job.files.select_related('activity').defer('data'):
@@ -283,7 +303,6 @@ def report(job):
             files.append({'name': item.name, 'status': item.status, 'reason': item.reason,
                           'activity': {'id': ride.id, 'name': ride.name, 'started_at': ride.started_at.isoformat()}
                           if ride else None})
-    job.refresh_from_db(fields=['status', 'stop_reason', 'finished_at'])
     return {
         'id': job.id, 'archive_name': job.archive_name, 'status': job.status, 'stop_reason': job.stop_reason,
         'keep_files': job.keep_files, 'created_at': job.created_at.isoformat(),
