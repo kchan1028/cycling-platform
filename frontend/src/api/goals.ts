@@ -1,6 +1,7 @@
 import {apiFetch, API_BASE} from './index';
 
-export type GoalMetric = 'ftp' | 'wkg' | 'cp';
+// p<seconds> is the best power over a power profile duration and w<seconds> the same in W/kg.
+export type GoalMetric = 'ftp' | 'wkg' | 'cp' | 'p5' | 'p60' | 'p300' | 'p1200' | 'w5' | 'w60' | 'w300' | 'w1200';
 export type GoalStatus = 'no_consent' | 'reached' | 'missed' | 'too_little_data' | 'on_track' | 'behind';
 
 export interface Goal {

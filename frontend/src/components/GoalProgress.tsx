@@ -1,6 +1,6 @@
 import React, {useEffect, useId, useState} from 'react';
 import {getGoal, removeGoal, saveGoal, type GoalInput, type GoalMetric, type GoalProgress as Progress, type GoalState} from '../api/goals';
-import {formatGoalValue, formatRate, goalFinding, METRIC_LABEL, shortDate, valueRange} from '../utils/goalProgress';
+import {formatGoalValue, formatRate, goalFinding, isBestPower, METRIC_LABEL, perKg, shortDate, TARGET_LIMITS, valueRange} from '../utils/goalProgress';
 import BusyButton from './BusyButton';
 import ChartHeading from './ChartHeading';
 import MissingData from './MissingData';
@@ -14,7 +14,7 @@ const DAYS_PER_MONTH = 30.44;
 
 const addDays = (iso: string, days: number) => new Date(Date.parse(`${iso}T00:00:00Z`) + days * DAY_MS).toISOString().slice(0, 10);
 
-// The rider's measurable goal (FTP, W/kg or critical power by a date): their values over time, the trend toward
+// The rider's measurable goal (FTP, W/kg, critical power or a best power for 5 s to 20 min, by a date): their values over time, the trend toward
 // the target and whether it's on track. The rider and their active coaches set and see it; with athleteId, the
 // coach's view beside the athlete's profile.
 export default function GoalProgress({athleteId, athleteName}: {athleteId?: number; athleteName?: string}) {
@@ -62,7 +62,7 @@ export default function GoalProgress({athleteId, athleteName}: {athleteId?: numb
   {state.goal ? <ChartHeading id={`${id}-title`} kind="Goal" finding={goalFinding(state as Progress)}/>
    : <><p className="chart-kind">Goal</p><h2 id={`${id}-title`} className="chart-finding">No goal set yet</h2></>}
   <p className="goal-progress-note">{state.goal ? `${setByText(state.goal.set_by, coachView, athleteName)} ${privacy}` :
-   `Set an FTP, W/kg or critical power to reach by a date, and see whether ${coachView ? 'they’re' : 'you’re'} on track. ${privacy}`}</p>
+   `Set an FTP, W/kg, critical power or best 5 s to 20 min power to reach by a date, and see whether ${coachView ? 'they’re' : 'you’re'} on track. ${privacy}`}</p>
   {state.goal && !draft && <Summary progress={state as Progress} coachView={coachView}/>}
   {draft ? <GoalForm draft={draft} today={state.today} busy={busy} onChange={setDraft}
    onSave={() => change(() => saveGoal(draft, draftRevision, athleteId))}
@@ -104,6 +104,10 @@ function Summary({progress, coachView}: {progress: Progress; coachView: boolean}
 
 function source(metric: GoalMetric) {
  if (metric === 'cp') return 'Each value is critical power from the accepted test, or fitted from the best efforts in the 90 days before.';
+ if (isBestPower(metric)) {
+  return perKg(metric) ? 'Each value is the best measured effort for this duration in the 90 days before, each ride divided by the confirmed weight on its date.'
+   : 'Each value is the best measured effort for this duration in the 90 days before.';
+ }
  if (metric === 'wkg') return 'Each value is the confirmed FTP divided by the weight in force at the end of the month.';
  return 'Each value is the confirmed FTP in force at the end of the month.';
 }
@@ -114,6 +118,7 @@ function tooLittle(progress: Progress, coachView: boolean) {
    : 'Confirm your FTP and weight on Profile to chart them.';
  }
  const more = progress.goal.metric === 'cp' ? ' Hard efforts of 3 to 20 minutes with measured power fill it in.'
+  : isBestPower(progress.goal.metric) ? ' Rides with measured power and a hard effort of this length fill it in.'
   : progress.goal.metric === 'wkg' ? ' Update FTP and weight on Profile when they change.' : ' Update FTP on Profile when it changes.';
  return `Judging the trend needs at least three values at least two months apart in the last six months.${more}`;
 }
@@ -181,16 +186,19 @@ function GoalForm({draft, today, busy, onChange, onSave, onRemove, onCancel}: {
  onSave: () => void; onRemove?: () => void; onCancel: () => void;
 }) {
  const id = useId();
- const wkg = draft.metric === 'wkg';
+ const wkg = perKg(draft.metric);
+ const [low, high] = TARGET_LIMITS[draft.metric];
+ const options = (keys: GoalMetric[]) => keys.map(metric => <option key={metric} value={metric}>{METRIC_LABEL[metric]}</option>);
  return <form className="goal-progress-form" onSubmit={event => { event.preventDefault(); onSave(); }}>
   <label htmlFor={`${id}-metric`}>Measure
    <select id={`${id}-metric`} value={draft.metric} disabled={busy}
     onChange={event => onChange({...draft, metric: event.target.value as GoalMetric, target: 0})}>
-    {(Object.keys(METRIC_LABEL) as GoalMetric[]).map(metric => <option key={metric} value={metric}>{METRIC_LABEL[metric]}</option>)}
+    {options(['ftp', 'wkg', 'cp'])}
+    <optgroup label="Power profile">{options(['p5', 'p60', 'p300', 'p1200', 'w5', 'w60', 'w300', 'w1200'])}</optgroup>
    </select>
   </label>
   <label htmlFor={`${id}-target`}>Target ({wkg ? 'W/kg' : 'W'})
-   <input id={`${id}-target`} type="number" required inputMode="decimal" min={wkg ? 0.5 : 50} max={wkg ? 10 : 800} step={wkg ? 0.01 : 1}
+   <input id={`${id}-target`} type="number" required inputMode="decimal" min={low} max={high} step={wkg ? 0.01 : 1}
     value={draft.target || ''} disabled={busy} onChange={event => onChange({...draft, target: Number(event.target.value)})}/>
   </label>
   <label htmlFor={`${id}-date`}>By

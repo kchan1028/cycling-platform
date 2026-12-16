@@ -1,8 +1,10 @@
-"""Progress toward a rider's goal (an FTP, W/kg or critical power to reach by a date).
+"""Progress toward a rider's goal (an FTP, W/kg, critical power, or best power for a power profile duration, to reach
+by a date).
 
 The values come from what the app already keeps: the confirmed FTP and weight in force at each month's end
-(their dated history), and critical power from the accepted test or the fit to the 90 days of efforts before each
-month's end. On track means a straight line fitted (least squares) through the last six months' values reaches
+(their dated history), critical power from the accepted test or the fit to the 90 days of efforts before each
+month's end, and best power from the rides' measured best efforts in those same 90 days (in W/kg, each ride's
+watts over the confirmed weight in force on its date). On track means a straight line fitted (least squares) through the last six months' values reaches
 the target by the target date. With fewer than three values, or values spanning under two months, it's too
 little data to judge, and the reply says so instead."""
 import hashlib
@@ -16,14 +18,33 @@ TREND_PERIOD = timedelta(days=183)      # about six months of values make the tr
 MIN_POINTS = 3
 MIN_SPAN_DAYS = 60
 DAYS_PER_MONTH = 30.44
-LIMITS = {'ftp': (50, 800), 'cp': (50, 800), 'wkg': (0.5, 10)}
+PROFILE_SECONDS = (5, 60, 300, 1200)
+LIMITS = {'ftp': (50, 800), 'cp': (50, 800), 'wkg': (0.5, 10),
+          'p5': (100, 2500), 'p60': (50, 1500), 'p300': (50, 800), 'p1200': (50, 800),
+          'w5': (1, 30), 'w60': (0.5, 20), 'w300': (0.5, 10), 'w1200': (0.5, 10)}
 LONGEST_AHEAD = timedelta(days=730)
+
+
+def profile_seconds(metric):
+    """The power profile duration a best-power goal is for (p300 and w300 are 300), else None."""
+    if metric[0] in 'pw' and metric[1:].isdigit():
+        return int(metric[1:])
+    return None
+
+
+def per_kg(metric):
+    return metric == 'wkg' or (metric[0] == 'w' and profile_seconds(metric) is not None)
+
+
+def needs_confirmed_settings(metric):
+    """FTP and W/kg goals rest on the FTP or weight the rider confirmed; critical power and best watts don't."""
+    return metric == 'ftp' or per_kg(metric)
 
 
 def rounded(metric, value):
     if value is None:
         return None
-    return round(value, 2) if metric == 'wkg' else round(value)
+    return round(value, 2) if per_kg(metric) else round(value)
 
 
 def revision(goal):
@@ -48,6 +69,10 @@ def values_at(athlete, metric, moments):
         rides = list(measured_efforts(athlete, moments[0] - FIT_PERIOD, moments[-1]))
         models = [power_model(athlete, moment - FIT_PERIOD, moment, rides) for moment in moments]
         return [model['cp_watts'] if model['status'] in ('estimated', 'tested') else None for model in models]
+    if needs_confirmed_settings(metric) and not athlete.performance_data_confirmed:
+        return [None] * len(moments)
+    if profile_seconds(metric):
+        return _best_power(athlete, metric, moments)
     if not athlete.performance_data_confirmed:
         return [None] * len(moments)
     ftp_at, weight_at = athlete.setting_lookup('ftp'), athlete.setting_lookup('weight_kg')
@@ -65,6 +90,28 @@ def values_at(athlete, metric, moments):
     return values
 
 
+def _best_power(athlete, metric, moments):
+    """The best measured power over the metric's duration in the 90 days before each moment (None without one);
+    in W/kg, each ride's watts over the weight in force on the ride's date."""
+    seconds, divide = str(profile_seconds(metric)), per_kg(metric)
+    weight_at = athlete.setting_lookup('weight_kg') if divide else None
+    efforts = []
+    for _, started, cached in measured_efforts(athlete, moments[0] - FIT_PERIOD, moments[-1]):
+        power = cached.get('power') if isinstance(cached, dict) else None
+        point = power.get(seconds) if isinstance(power, dict) else None
+        watts = point.get('value') if isinstance(point, dict) else None
+        if not isinstance(watts, (int, float)) or watts <= 0:
+            continue
+        if divide:
+            weight = weight_at(started)[0]
+            if not weight or weight <= 0:
+                continue
+            watts = watts / weight
+        efforts.append((started, watts))
+    return [max((value for started, value in efforts if moment - FIT_PERIOD <= started < moment), default=None)
+            for moment in moments]
+
+
 def reached(goal, now, zone):
     """Whether the value met the target at any moment from the goal's last save to the end of the target date (or
     now, if sooner). Checked at the save, at each FTP or weight change, and for CP whenever the fit can change: after
@@ -76,7 +123,7 @@ def reached(goal, now, zone):
     if end < start:
         return False
     moments = {start, end}
-    if goal.metric == 'cp':
+    if goal.metric == 'cp' or profile_seconds(goal.metric):
         step = timedelta(seconds=1)
         for _, started, _ in measured_efforts(athlete, start - FIT_PERIOD, end):
             moments |= {started + step, started + FIT_PERIOD + step}
@@ -142,7 +189,7 @@ def progress(goal, viewer, now):
         status = 'missed'
     elif not fitted:
         status = 'too_little_data'
-        reply['reason'] = 'unconfirmed' if metric != 'cp' and not athlete.performance_data_confirmed else 'few_points'
+        reply['reason'] = 'unconfirmed' if needs_confirmed_settings(metric) and not athlete.performance_data_confirmed else 'few_points'
     else:
         # Judged on the projection as shown, so the heading never says "reaches 280 W, short of 280 W".
         status = 'on_track' if reply['trend']['projected'] >= rounded(metric, goal.target) else 'behind'
@@ -150,7 +197,7 @@ def progress(goal, viewer, now):
 
 
 def rounded_rate(metric, value):
-    return round(value, 3) if metric == 'wkg' else round(value, 1)
+    return round(value, 3) if per_kg(metric) else round(value, 1)
 
 
 def _setter(goal, viewer):
@@ -166,7 +213,7 @@ def validate(metric, target, target_date, today):
     """An error message for a goal that can't be saved, else None."""
     low, high = LIMITS[metric]
     if not low <= target <= high:
-        unit = 'W/kg' if metric == 'wkg' else 'W'
+        unit = 'W/kg' if per_kg(metric) else 'W'
         return f'Choose a target between {low:g} and {high:g} {unit}.'
     if target_date <= today:
         return 'Choose a target date after today.'
