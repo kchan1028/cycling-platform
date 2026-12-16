@@ -66,6 +66,23 @@ class LimiterLeanTests(TestCase):
         self.assertTrue(leaned.season_applied)
         self.assertEqual([s.session_type for s in hard(leaned)], ['anaerobic'])
 
+    def test_a_leaned_session_that_doesnt_fit_the_day_keeps_the_usual_week(self):
+        twenty = {**ONE_MINUTE, 'seconds': 1200, 'duration': '20 min', 'tests': 'threshold'}
+        peak = plan(race_in_days=3 * 7)
+        session, = hard(peak)
+        self.assertEqual((peak.objective, session.session_type), ('vo2_development', 'vo2'))
+        # The usual VO2max session (55 min) fits 57 minutes; threshold (61 min) would not.
+        hours = [None] * 7
+        hours[session.day.weekday()] = 0.95
+        prefs = {'day_hours': hours}
+        usual = plan(race_in_days=3 * 7, prefs=prefs)
+        self.assertEqual([s.session_type for s in hard(usual)], ['vo2'])
+        kept = plan(twenty, race_in_days=3 * 7, prefs=prefs)
+        self.assertEqual([(s.day, s.session_type) for s in kept.sessions], [(s.day, s.session_type) for s in usual.sessions])
+        self.assertFalse(any(s.limiter for s in kept.sessions))
+        # With room for it, the same week leans.
+        self.assertEqual([s.session_type for s in hard(plan(twenty, race_in_days=3 * 7))], ['threshold'])
+
     def test_an_easy_week_has_no_hard_session_to_lean(self):
         leaned = plan(ONE_MINUTE, prefs={'focus': 'easy'})
         self.assertFalse(hard(leaned))

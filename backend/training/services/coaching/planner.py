@@ -8,7 +8,7 @@ from datetime import timedelta
 from . import sessions as lib
 from .budget import (
     BUDGET_TOLERANCE, EASIER_ROLE, MID_HARD, MIN_SESSION_MINUTES, allocate, cap_days, day_cap, day_kind, fit_budget,
-    generated_minutes, hard_session_type, hours_to_minutes,
+    generated_minutes, hours_to_minutes,
     small_week_keeps_long_ride, structure_seconds,
 )
 from .state import fmt_hours, pct_change
@@ -292,7 +292,7 @@ def layout(state, objective, prefs, target=None):
     hard_left = min(1, max_hard - (1 if hard_long else 0)) if f['avg8_hours'] else 0
     # The rider's hard days are tried first; their easy days never get a hard session, nor a day with
     # fewer hours than the session takes (it would only be cut back to an easy ride).
-    hard_minutes = generated_minutes({0: (hard_session_type(objective, state), {})}, targets_context(state))
+    hard_minutes = generated_minutes({0: (MID_HARD.get(objective, 'tempo'), {})}, targets_context(state))
     room = lambda d: (day_cap(prefs, d) or hard_minutes) >= hard_minutes
     for d in sorted((d for d in chosen if day_kind(prefs, d) != 'easy' and room(d)),
                     key=lambda d: (day_kind(prefs, d) != 'hard', d)):
@@ -638,7 +638,25 @@ def _this_week(prefs):
     return {**prefs, 'ride_days': ride}
 
 
-def build_plan(state, prefs=None, fixed=None, fixed_hard=None, fixed_titles=None, own_rides=None, own_strength=()):
+def build_plan(state, prefs=None, **week):
+    """The week (see _build_plan for the arguments). With a limiter in state.facts, the
+    week leaning toward it is used only when it keeps the usual week's shape: the same
+    riding days and the same hard days. A leaned session that doesn't fit the hours a
+    day has (so the day loses its ride or its hard session) leaves the usual week."""
+    usual = _build_plan(state, prefs, lean_limiter=False, **week)
+    if not state.facts.get('limiter'):
+        return usual
+    leaned = _build_plan(state, prefs, lean_limiter=True, **week)
+    return leaned if _shape(leaned) == _shape(usual) else usual
+
+
+def _shape(plan):
+    rides = [s for s in plan.sessions if s.session_type not in ('rest', 'strength')]
+    return {s.day for s in rides}, {s.day for s in rides if s.hard}
+
+
+def _build_plan(state, prefs=None, fixed=None, fixed_hard=None, fixed_titles=None, own_rides=None, own_strength=(),
+                lean_limiter=False):
     """fixed: {weekday: ride minutes} the rider already scheduled themselves.
     Those days get no generated ride, and their minutes count toward the
     week's target so the week isn't planned twice. fixed_hard: the weekdays
@@ -670,7 +688,7 @@ def build_plan(state, prefs=None, fixed=None, fixed_hard=None, fixed_titles=None
     ctx = targets_context(state)
     objective, reason = choose_objective(state, prefs.get('focus'))
     label = OBJECTIVES[objective][0]
-    lean = limiter_lean(state.facts.get('limiter'), objective)
+    lean = limiter_lean(state.facts.get('limiter'), objective) if lean_limiter else None
     if lean:
         # Read by the hard-session choice (budget.hard_session_type) and the session's reason.
         # replace() drops the season block choose_objective recorded, so it is carried over.
