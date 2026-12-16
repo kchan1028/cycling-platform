@@ -38,7 +38,7 @@ class GoalProgressTests(TestCase):
     def progress(self, metric='ftp', target=280, target_date=date(2026, 9, 30)):
         goal = PerformanceGoal.objects.create(athlete=self.rider, metric=metric, target=target, target_date=target_date,
                                               set_by=self.rider)
-        PerformanceGoal.objects.filter(pk=goal.pk).update(created_at=at(date(2025, 12, 1)))   # set before the values
+        PerformanceGoal.objects.filter(pk=goal.pk).update(updated_at=at(date(2025, 12, 1)))   # saved before the values
         goal.refresh_from_db()
         return goals.progress(goal, self.rider, NOW)
 
@@ -87,6 +87,29 @@ class GoalProgressTests(TestCase):
         self.assertEqual(self.progress(metric='cp', target=268, target_date=date(2026, 6, 5))['status'], 'reached')
         PerformanceGoal.objects.all().delete()
         self.assertEqual(self.progress(metric='cp', target=268, target_date=date(2026, 6, 2))['status'], 'missed')
+
+    def test_a_changed_goal_counts_only_from_its_last_save(self):
+        goal = PerformanceGoal.objects.create(athlete=self.rider, metric='ftp', target=265, target_date=date(2026, 9, 30))
+        PerformanceGoal.objects.filter(pk=goal.pk).update(updated_at=at(date(2026, 6, 10)))   # after FTP dropped to 255
+        AthleteSetting.objects.create(athlete=self.rider, field='ftp', value=255, effective_at=at(date(2026, 6, 5)))
+        goal.refresh_from_db()
+        self.assertNotEqual(goals.progress(goal, self.rider, NOW)['status'], 'reached')   # the May peak was before it
+
+    def test_a_test_after_the_target_date_does_not_count(self):
+        self.rider.tested_power_model = {'cp_watts': 300, 'w_prime_joules': 18000, 'tested_on': '2026-06-06',
+                                         'tested_at': at(date(2026, 6, 6)).isoformat()}   # midnight after the 5th
+        self.rider.save(update_fields=['tested_power_model'])
+        self.assertEqual(self.progress(metric='cp', target=290, target_date=date(2026, 6, 5))['status'], 'missed')
+
+    def test_a_cp_test_expiring_into_a_higher_fit_counts(self):
+        # Efforts fit 270 W while a 250 W test is in use; the test expires on 1 March and the fit takes over, then the
+        # efforts expire too. Neither a ride nor a test starts at the moment CP passed 265 W.
+        Activity.objects.create(athlete=self.rider, started_at=at(date(2026, 1, 15)), duration_seconds=3600,
+                                best_efforts=cp_efforts(270), avg_power_source='measured')
+        self.rider.tested_power_model = {'cp_watts': 250, 'w_prime_joules': 18000, 'tested_on': '2025-12-01',
+                                         'tested_at': at(date(2025, 12, 1)).isoformat()}
+        self.rider.save(update_fields=['tested_power_model'])
+        self.assertEqual(self.progress(metric='cp', target=265, target_date=date(2026, 6, 10))['status'], 'reached')
 
     def test_on_track_is_judged_on_the_projection_as_shown(self):
         projected = self.progress()['trend']['projected']

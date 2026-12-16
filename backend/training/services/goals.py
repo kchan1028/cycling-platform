@@ -66,19 +66,24 @@ def values_at(athlete, metric, moments):
 
 
 def reached(goal, now, zone):
-    """Whether the value met the target at any moment from when the goal was set to the end of the target date
-    (or now, if sooner): checked when it was set, at each FTP or weight change, after each ride with efforts and
-    when a CP test was taken. Independent of the chart's months, so a goal met on time stays met."""
-    athlete, start = goal.athlete, goal.created_at
-    end = min(now, datetime.combine(goal.target_date + timedelta(days=1), time.min, zone))
+    """Whether the value met the target at any moment from the goal's last save to the end of the target date (or
+    now, if sooner). Checked at the save, at each FTP or weight change, and for CP whenever the fit can change: after
+    each ride with efforts, when a ride's efforts leave the 90-day window, and when a CP test is taken or expires.
+    Independent of the chart's months, so a goal met on time stays met; a goal changed since counts from then."""
+    athlete, start = goal.athlete, goal.updated_at
+    day_end = datetime.combine(goal.target_date + timedelta(days=1), time.min, zone) - timedelta(microseconds=1)
+    end = min(now, day_end)
     if end < start:
         return False
     moments = {start, end}
     if goal.metric == 'cp':
-        moments |= {started + timedelta(seconds=1) for _, started, _ in measured_efforts(athlete, start, end)}
+        step = timedelta(seconds=1)
+        for _, started, _ in measured_efforts(athlete, start - FIT_PERIOD, end):
+            moments |= {started + step, started + FIT_PERIOD + step}
         tested = athlete.tested_power_model
         if tested:
-            moments.add(datetime.fromisoformat(tested['tested_at']) + timedelta(seconds=1))
+            taken = datetime.fromisoformat(tested['tested_at'])
+            moments |= {taken + step, taken + FIT_PERIOD + step}
     else:
         moments |= set(athlete.settings_history.filter(effective_at__gt=start, effective_at__lte=end)
                        .values_list('effective_at', flat=True))
@@ -110,7 +115,7 @@ def progress(goal, viewer, now):
     """The goal, the rider's values over time, the trend and whether it's on track. Statuses: 'no_consent'
     (no training data consent, so no values), 'reached', 'missed' (the date has passed), 'too_little_data'
     ('unconfirmed' when FTP or weight isn't confirmed), 'on_track' and 'behind'. 'reached' means the value met it
-    between setting the goal and the end of the target date; after the date, 'missed' otherwise."""
+    between the goal's last save and the end of the target date; after the date, 'missed' otherwise."""
     athlete = goal.athlete
     zone = rider_zone(athlete)
     today = now.astimezone(zone).date()
