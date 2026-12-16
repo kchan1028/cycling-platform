@@ -193,6 +193,7 @@ export default function TrainingCalendar({date, onDateChange, workouts, events, 
         onDragStart={draggable ? e => { setDraggedWorkoutId(workout.id); e.dataTransfer.effectAllowed = 'move'; e.dataTransfer.setData('text/plain', String(workout.id)); } : undefined}
         onDragEnd={draggable ? () => { setDraggedWorkoutId(null); setDragOverKey(null); } : undefined}>
         {workout.compliance && <p className={`calendar-compliance is-${workout.compliance.state}`}>{complianceText(workout.compliance)}</p>}
+        {workout.plan?.limiter && <p className="calendar-limiter">{workout.plan.limiter}</p>}
         {workout.is_draft && (
          <div style={{display:'flex', justifyContent:'space-between', alignItems:'center', padding:'6px 10px 0'}}>
           <span style={{fontSize:'9px', textTransform:'uppercase', fontWeight:700, color:'#ffb84d', letterSpacing:'.04em'}}>Draft · not visible to athlete</span>

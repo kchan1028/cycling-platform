@@ -75,7 +75,7 @@ Backend tests are in `backend/training/tests/`; e2e specs in `tests/`.
 |---|---|---|---|
 | Auth, account, privacy | `backend/training/auth.py`, `backend/training/views/account.py` | `auth.py:current_athlete`, `privacy_status` | `test_email_login.py`, `test_privacy.py` |
 | Rides and analysis | `backend/training/views/__init__.py:ActivityViewSet` | `services/best_efforts.py`, `services/ride_timeline.py` | `test_ride_timeline.py`, `test_best_efforts.py` |
-| Weekly planner | `backend/training/services/coaching/planner.py` | `services/coaching/types.py`, `budget.py` | `test_weekly_plan.py`, `test_week_load.py`, `tests/week-budget.spec.ts` |
+| Weekly planner | `backend/training/services/coaching/planner.py` | `services/coaching/types.py`, `budget.py` | `test_weekly_plan.py`, `test_week_load.py`, `test_limiter_training.py`, `tests/week-budget.spec.ts` |
 | Workouts and devices | `backend/training/services/workout_structure.py` | `services/device_capabilities.py` | `test_workout_export.py`, `test_garmin.py`, `test_wahoo.py` |
 | Coaching | `backend/training/views/coach.py`, `coach_plans.py`, `coach_rides.py` | `views/coach.py:visible_to` | `test_coach_*.py`, `tests/coach-*.spec.ts` |
 | Performance and trends | `backend/training/views/trends.py`, `season_analysis.py` | `services/performance.py`, `services/trends.py` | `test_season_analysis.py`, `test_cycling_comparison.py`, `test_power_profile.py` |
