@@ -15,3 +15,5 @@
 .power-profile-value{font-size:13px;color:#c7cedb;font-variant-numeric:tabular-nums}
 .power-profile-missing{color:#828d9d;font-size:13px}
 .power-profile-efforts li,.power-profile-history li{font-size:13px;color:#c7cedb;overflow-wrap:anywhere}
+.power-profile-switch{margin-top:6px}
+.power-profile-switch label{font-size:14px;color:#f5f7fb;display:flex;gap:6px;align-items:center}

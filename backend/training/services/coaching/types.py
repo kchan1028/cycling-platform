@@ -12,7 +12,7 @@ STRENGTH_SPORTS = {'WeightTraining', 'Workout', 'Crossfit', 'Yoga', 'Pilates'}
 
 # Planned-session kinds the generator and the editor understand.
 SessionType = Literal['rest', 'recovery', 'endurance', 'endurance_cadence', 'long_controlled',
-                      'tempo', 'sweet_spot', 'threshold', 'vo2', 'ftp_test']
+                      'tempo', 'sweet_spot', 'threshold', 'vo2', 'anaerobic', 'sprint', 'ftp_test']
 Objective = Literal['rebuild_consistency', 'aerobic_base', 'resume_intensity', 'threshold_development',
                     'vo2_development', 'race_preparation', 'recovery', 'maintain', 'progressive_overload']
 
@@ -132,6 +132,7 @@ class PlannedSession:
     guidance: dict              # {'power': str, 'hr': str, 'rpe': str, 'talk': str, 'terrain': str}
     params: dict                # inputs to sessions.build(), so edits can rebuild the structure
     structure: Optional[dict]   # canonical structure; None for rest days
+    limiter: str = ''           # why the session trains the rider's power-profile limiter, when it does
 
 
 @dataclass

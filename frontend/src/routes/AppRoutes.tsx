@@ -1,5 +1,5 @@
 import type React from 'react';
-import {Routes, Route, Navigate, useNavigate} from 'react-router-dom';
+import {Link, Navigate, Outlet, Route, Routes, useNavigate} from 'react-router-dom';
 import type {Athlete, Dashboard, Performance, Ride, Workout} from '../types/types';
 import type {WorkoutScheduler} from '../hooks/useWorkoutScheduler';
 import {dateKey} from '../utils/calendarDates';
@@ -132,8 +132,6 @@ export default function AppRoutes({
    <Route path="/performance/analysis" element={<TrainingAnalysis/>} />
    <Route path="/performance/recap" element={<MonthlyRecap/>} />
    <Route path="/performance/climbs" element={<Climbs/>} />
-   {athlete.role === 'coach' && <Route path="/coaching/:athleteId/analysis" element={<TrainingAnalysis/>} />}
-   {athlete.role === 'coach' && <Route path="/coaching/:athleteId/climbs" element={<Climbs/>} />}
 
    <Route path="/performance/trends" element={<PerformanceTrends activities={activities} />} />
 
@@ -166,12 +164,26 @@ export default function AppRoutes({
 
    {AI_COACH_ENABLED && <Route path="/coach" element={<Coach onReturnToday={() => navigate('/today')} />} />}
 
-   {athlete.role === 'coach' && <Route path="/coaching" element={<Coaching />} />}
-   {athlete.role === 'coach' && <Route path="/coaching/templates" element={<CoachingTemplates />} />}
-   {athlete.role === 'coach' && <Route path="/coaching/:athleteId" element={<CoachAthleteCalendar viewerAthleteId={athleteId} />} />}
-   {athlete.role === 'coach' && <Route path="/coaching/:athleteId/rides/:rideId" element={<RideAnalysis />} />}
+   <Route path="/coaching" element={athlete.role === 'coach' ? <Outlet /> : <CoachingAccessMessage />}>
+    <Route index element={<Coaching />} />
+    <Route path="templates" element={<CoachingTemplates />} />
+    <Route path=":athleteId" element={<CoachAthleteCalendar viewerAthleteId={athleteId} />} />
+    <Route path=":athleteId/analysis" element={<TrainingAnalysis />} />
+    <Route path=":athleteId/climbs" element={<Climbs />} />
+    <Route path=":athleteId/rides/:rideId" element={<RideAnalysis />} />
+   </Route>
    {EVENTS_ENABLED && athlete.role === 'admin' && <Route path="/admin/announcements" element={<AdminAnnouncements />} />}
   </Routes>
   </DistanceUnitContext.Provider>
+ );
+}
+
+function CoachingAccessMessage() {
+ return (
+  <section aria-labelledby="coaching-access-title">
+   <h1 id="coaching-access-title">Coach account required</h1>
+   <p>Sign in with a coach account to view the team and athlete reports.</p>
+   <Link to="/plan">Back to This Week</Link>
+  </section>
  );
 }

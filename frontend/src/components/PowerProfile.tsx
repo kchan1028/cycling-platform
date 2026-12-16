@@ -1,6 +1,6 @@
 import {useEffect, useId, useState} from 'react';
 import {Link} from 'react-router-dom';
-import {getPowerProfile, type PowerProfileData, type PowerProfilePeriod} from '../api/performance';
+import {getPowerProfile, setTrainLimiter, type PowerProfileData, type PowerProfilePeriod} from '../api/performance';
 import type {CyclingRideType} from '../api/trends';
 import ChartHeading from './ChartHeading';
 import MissingData from './MissingData';
@@ -40,7 +40,10 @@ export default function PowerProfile({rideType = 'all', athleteId, onLoaded}: {
    ? <div><p role="status">Couldn’t load the power profile. {error}</p>
     <button type="button" className="outline" onClick={() => setAttempt(value => value + 1)}>Try again</button></div>
    : <p role="status">Loading the power profile…</p>
-   : <Profile data={data} titleId={`${id}-title`} ridePath={ridePath} coached={athleteId !== undefined}/>}
+   : <>
+    <Profile data={data} titleId={`${id}-title`} ridePath={ridePath} coached={athleteId !== undefined}/>
+    <LimiterSwitch initial={data.train_limiter ?? true} athleteId={athleteId}/>
+   </>}
  </section>;
 }
 
@@ -106,4 +109,34 @@ function PeriodSummary({period, data}: {period: PowerProfilePeriod; data: PowerP
    return `${duration} ${period.relative![String(seconds)]}${label === 'Near your average' ? '' : ` (${label.replace('Relative ', '')})`}`;
   });
  return <span>{period.type_label}: {values.join(', ')}</span>;
+}
+
+// The switch for leaning weekly plans toward the limiter; the rider's own, or set by their coach.
+function LimiterSwitch({initial, athleteId}: {initial: boolean; athleteId?: number}) {
+ const [on, setOn] = useState(initial);
+ const [saving, setSaving] = useState(false);
+ const [error, setError] = useState('');
+ const coached = athleteId !== undefined;
+ useEffect(() => { setOn(initial); }, [initial]);
+ const change = (next: boolean) => {
+  setSaving(true); setError('');
+  setTrainLimiter(next, athleteId)
+   .then(result => setOn(result.train_limiter))
+   .catch(err => setError(err.message || 'Could not save the change.'))
+   .finally(() => setSaving(false));
+ };
+ return <div className="power-profile-switch">
+  <h4>Weekly plans</h4>
+  <label>
+   <input type="checkbox" checked={on} disabled={saving} onChange={event => change(event.target.checked)}/>
+   {' '}Aim {coached ? 'their' : 'my'} weekly hard session at {coached ? 'their' : 'my'} limiter
+  </label>
+  <p className="power-profile-note">
+   In build, peak, maintain and progression weeks, a new plan picks the midweek hard session for the weakest limiter
+   over the last 90 days of all rides (sprints for 5 s, 1-minute anaerobic efforts, VO2max for 5 min, threshold for
+   20 min) and says why on the session. The number of hard sessions, the hours and the day settings don’t change, and
+   base, rebuilding, recovery and race weeks keep their usual session. With too little data for a profile, plans are unchanged.
+  </p>
+  {error && <p role="alert">Couldn’t save: {error}</p>}
+ </div>;
 }
