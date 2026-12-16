@@ -157,6 +157,8 @@ class WorkoutReminderTests(TestCase):
         self.client.force_login(self.rider.user)
         url = '/api/notifications/'
         self.assertEqual(self.client.get(url).json()['workout_morning'], True)
+        self.assertEqual(self.client.patch(url, {'workout_morning': 'yes'}, content_type='application/json').status_code, 400)
+        self.assertEqual(self.client.patch(url, {'admin': True}, content_type='application/json').status_code, 400)
         body = self.client.patch(url, {'workout_evening': False, 'workout_push': True},
                                  content_type='application/json').json()
         self.assertEqual((body['workout_morning'], body['workout_evening'], body['workout_email'], body['workout_push'],

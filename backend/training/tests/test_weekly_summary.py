@@ -124,6 +124,7 @@ class WeeklySummaryTests(TestCase):
     def test_settings_and_latest_for_today(self):
         client = APIClient()
         client.force_authenticate(self.rider.user)
+        self.assertEqual(client.patch('/api/notifications/', {'summary_today': 'yes'}, format='json').status_code, 400)
         reply = client.patch('/api/notifications/', {'summary_today': True}, format='json').json()
         self.assertEqual((reply['summary_today'], reply['summary_email']), (True, True))
         self.assertIsNone(client.get(URL).json()['latest'])
