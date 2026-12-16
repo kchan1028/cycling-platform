@@ -378,6 +378,14 @@ Let the rider, and their active coach, opt in to a notice when the goal is reach
 
 Give the power profile, a session chosen for the limiter and a suggested goal a short "How this is worked out" note in plain words, with the numbers the rule used for this rider. Keep each rule's values (the profile's reference shape and margins, which session trains which limiter, and the suggested goal's gain, cap and date) in one place in the code. Record the values the owner has confirmed, and say on the screen when a rule is a working estimate rather than a published standard.
 
+### New riders are shown the goal, notification and power profile features
+
+Add three steps to the Guides setup checklist: set a goal, choose notifications, and see your power profile. Each ticks off from the rider's own data, as the existing steps do: a saved goal, a notification setting changed or confirmed in Profile, and a power profile with enough data (or, when there's too little, a note saying what rides would fill it in). Each step links to the place it's done, and finished steps stay ticked.
+
+### Coaches can explain a goal or limiter
+
+Let an active coach add a short note to the athlete's goal and to their power profile limiter, such as why the target was chosen or what the limiter sessions are for. The rider sees the note on the goal panel and the power profile, with who wrote it and when; other coaches of the athlete see it too. The note goes with the account export, is removed with the goal, and is kept to the rider and their active coaches.
+
 ## Signed-in riders can learn the app and their own numbers
 
 Guides in the app walk a new rider through six setup steps: import rides, set FTP and weight, read Today, plan your week, send workouts to a bike computer, and read a ride. Each step ticks off from the rider's own account (Strava connected, FTP confirmed, workouts planned, a device connected), or once the guide is opened. The same page shows the rider's power zones and sweet spot in watts from their FTP, picks up to three public guides from their situation (unconfirmed FTP, deep fatigue, a goal race, their main goal), and groups the public guides into reading tracks with a read count. Read marks are kept on the rider's account, so they follow the rider to every device.
