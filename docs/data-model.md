@@ -70,7 +70,7 @@ Migration `0072_message_read` adds `training_messageread`. Each row is one perso
 
 The athlete’s `message_daily_email` field defaults to off. `message_email_checked_at` records the last daily check. Coach messages from athletes appear in the existing coach digest. Both emails omit message text and go only to verified addresses.
 
-Migration `0077_workout_reminders` adds the rider's workout reminder settings to `training_athlete`: `workout_reminder_morning` and `workout_reminder_evening` (off until the rider turns them on in Profile), the channels `workout_reminder_email` (default on) and `workout_reminder_push` (default off; alerts go to the browsers subscribed in `training_messagepushsubscription`), and `workout_reminder_sent_on` / `workout_eve_reminder_sent_on`, the training day each reminder was last sent for, so a rerun the same day sends nothing twice. It also makes `training_messagepushdelivery.link` nullable and adds its `workout` and `kind` columns.
+Migration `0078_workout_reminders` adds the rider's workout reminder settings to `training_athlete`: `workout_reminder_morning` and `workout_reminder_evening` (off until the rider turns them on in Profile), the channels `workout_reminder_email` (default on) and `workout_reminder_push` (default off; alerts go to the browsers subscribed in `training_messagepushsubscription`), and `workout_reminder_sent_on` / `workout_eve_reminder_sent_on`, the training day each reminder was last sent for, so a rerun the same day sends nothing twice. It also makes `training_messagepushdelivery.link` nullable and adds its `workout` and `kind` columns.
 
 ## Personal access tokens
 

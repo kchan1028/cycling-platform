@@ -7,7 +7,7 @@ from django.db import migrations, models
 class Migration(migrations.Migration):
 
     dependencies = [
-        ('training', '0076_share_links'),
+        ('training', '0077_fit_archive_imports'),
     ]
 
     operations = [
