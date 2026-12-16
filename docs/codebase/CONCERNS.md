@@ -11,7 +11,7 @@
   with route sharing on (`views/coach_rides.py`).
 - **Strava rate limits are app-wide.** Webhook syncs use cache cooldowns
   (`views/__init__.py:_strava_check_allowed`); `backfill_best_efforts` runs one at
-  a time and stops on a rate limit. Ride analysis and backfill share one athlete
+  a time and stops on a rate limit; `analyse_new_rides` waits while it runs and also stops on a rate limit. Ride analysis and backfill share one athlete
   lock (`services/effort_backfill.py:_locked_athlete`).
 - **Dated settings.** FTP, weight and HR zones are histories
   (`AthleteSetting`, `HeartRateZoneSetting`); compute a ride with the value in

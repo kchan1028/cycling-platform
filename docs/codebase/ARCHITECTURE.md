@@ -30,7 +30,8 @@
 - **Strava webhook** `views/__init__.py:strava_webhook`, rate-limited through the
   database cache (`cache.add` cooldown keys; cache table from `createcachetable`).
 - **Management commands** in `backend/training/management/commands/`:
-  `backfill_best_efforts` (Strava-rate-limited, resumable), `send_coach_email`,
+  `backfill_best_efforts` (Strava-rate-limited, resumable), `analyse_new_rides` (every 5 minutes; drains the
+  `QueuedStravaRide` queue the webhook fills, `services/analysis_queue.py`), `send_coach_email`,
   `send_message_push` (dry run unless `--execute`), `send_workout_reminders` (hourly,
   `services/workout_reminders.py`; browser alerts go through the `send_message_push` queue), `send_weekly_summaries`
   (hourly, `services/weekly_summary.py`; also prunes old summaries), `purge_inactive_accounts`

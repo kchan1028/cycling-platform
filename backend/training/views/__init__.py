@@ -38,6 +38,7 @@ from training.services.best_efforts import (
     DENIED, NO_DURABILITY, UNAVAILABLE, has_efforts, lacks_durability, merge_efforts, strava_efforts,
 )
 from training.services.coaching.types import RIDE_SPORTS
+from training.services.analysis_queue import enqueue as enqueue_ride_analysis
 from training.services.effort_backfill import ZONES_DENIED, ZONES_REFRESHED
 from training.services.fueling import ride_fueling
 from training.services.events import matched_announcements_for
@@ -1050,6 +1051,7 @@ def strava_webhook(request):
             cache.delete(check_key)  # Strava couldn't answer, so its retry gets a real check.
             return Response({'status': 'retry'}, status=503)
         if gone:
+            athlete.queued_strava_rides.filter(strava_id=object_id).delete()
             athlete.activities.filter(strava_id=object_id, source='strava').delete()
             athlete.activities.filter(strava_id=object_id).exclude(source='strava').update(strava_id=None)
     elif object_type == 'activity' and aspect_type in ('create', 'update') and athlete.has_health_consent:
@@ -1059,6 +1061,13 @@ def strava_webhook(request):
                 sync_athlete_activities(athlete)
             except Exception:
                 pass
+        # Its best efforts and climbs are found by analyse_new_rides, never here: Strava wants a reply at once.
+        try:
+            object_id = int(event.get('object_id'))
+        except (TypeError, ValueError):
+            object_id = 0
+        if object_id > 0:
+            enqueue_ride_analysis(athlete, object_id)
     return Response({'status': 'event processed'}, status=200)
 
 from django.http import HttpResponse, HttpResponseRedirect, JsonResponse

@@ -531,6 +531,7 @@ def purge_strava_data(athlete):
         if corrections != ride.sensor_corrections:
             athlete.activities.filter(pk=ride.pk).update(sensor_corrections=corrections)
     athlete.activities.filter(source='strava').delete()
+    athlete.queued_strava_rides.all().delete()   # rides waiting for analysis (services/analysis_queue.py)
     athlete.activities.exclude(source='strava').update(strava_id=None, strava_gear_id='')
     athlete.bikes.update(strava_gear_id='')   # the bikes stay; their link to Strava gear goes with Strava's data
     athlete.strava_access_token = None

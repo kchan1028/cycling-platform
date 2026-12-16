@@ -8,6 +8,7 @@
 | Coach feedback on rides | The coach deletes it, or the ride, the athlete's account or the coach's account is deleted | Author `DELETE`; database cascade from the ride and both accounts |
 | A coach's private athlete profile (goals, limiters, injury history, notes) | The coach clears it, either side ends the coaching link, or either account is deleted | Coach `PUT` with empty fields; stored on the coach-athlete link, so removing the link or an account deletes it |
 | The rider's performance goal (FTP, W/kg or critical power by a date) | The rider or an active coach removes it, or the account is deleted | `DELETE` on `goal/` or `coach/athletes/<id>/goal/`; database cascade from the athlete |
+| Strava rides waiting for analysis (athlete and Strava activity id) | Analysed, five failed tries, deleted on Strava, Strava disconnected or deauthorized, consent withdrawn, or account deletion | `analyse_new_rides`; `purge_strava_data`; database cascade from the athlete |
 | Sessions | 2 weeks (Django default) | `clearsessions`, run by the purge command |
 | Rate-limit counters | 15 minutes to 1 hour | `django_cache` table |
 | Database backups | Supabase plan's backup window | Provider-managed |
@@ -28,6 +29,12 @@ Run hourly (not set up yet):
 It sends riders' opt-in workout reminders (Profile): the morning one between 06:00 and 10:59 and the evening one before a long or key session between 19:00 and 21:59, in each rider's time zone. Each is sent at most once per training day, so reruns are safe: the day is saved before the email goes out, so a failed email is reported and not retried; a day stays open while the rider has neither a verified email nor a subscribed browser. Emails go only to verified addresses; browser alerts are queued for `send_message_push`.
 
 `send_weekly_summaries` makes riders' opt-in weekly summaries (Profile) on Sunday between 19:00 and 23:59 in each rider's time zone, for Today and/or by email. Each week's summary is saved before the email goes out, so reruns are safe and a failed email is reported, not retried. Nothing is made during an illness or injury pause or without training data consent, and emails go only to verified addresses. Each email has a signed link that turns the emails off without signing in. Summaries more than eight weeks old are deleted by the same command.
+
+Run every 5 minutes (not set up yet):
+
+    python manage.py analyse_new_rides --execute
+
+It finds the best efforts and climbs of Strava rides the webhook queued, up to 10 a run (`--limit`, at most 30), each costing up to three Strava requests. Runs may overlap: each ride is claimed for 15 minutes, so a killed run's ride is taken again after that. The two never run together, as Strava's limits are shared: a run stops when `backfill_best_efforts` is running, and the backfill refuses to start within 5 minutes of a run taking a ride (try it again later). A rate limit ends the run. A ride Strava doesn't list yet counts as a failure. A failed ride waits 5 minutes, 15 minutes, 1 hour and 4 hours before its next tries and then leaves the queue: an imported ride is found by the backfill or when opened, and one never imported (Strava down for hours) is imported by the rider's next Strava sync, a later webhook event or Sync, and then analysed the same ways.
 
 
 ## Coaching message delivery
