@@ -187,3 +187,27 @@ Migration `0076_share_links` adds `training_sharelink`, a public link to one rid
 - `created_at`.
 
 The public read (`/api/shared/<slug>/`, no sign-in) shows only FIT and Wahoo data. Strava's API terms don't allow showing Strava data to other people, so Strava rides can't be shared and recaps leave them out. It never shows notes, health check-ins, coach messages or other rides. Revoking a link deletes the row. Withdrawing training data consent deletes all of the athlete's links, and so does deleting the athlete.
+
+## Ride history imports
+
+Migration `0077_fit_archive_imports` adds two tables for a rider's zip of FIT files.
+
+`training_fitarchiveimport` is one uploaded zip, with:
+
+- the athlete;
+- the zip's file name;
+- `keep_files`, whether each imported file is kept with its ride (as a saved FIT recording);
+- `status`: running, done or stopped, and why it stopped;
+- `ignored_entries`, how many entries in the zip weren't `.fit` files;
+- `working_until`, a short lease held by the request importing a batch, so two tabs can't import the same files at once;
+- when it was created and finished.
+
+`training_fitarchivefile` is one `.fit` entry of that zip, with:
+
+- its name, without the zip's folders (never used as a path);
+- `status`: waiting, imported, imported but overlapping a ride already on file (so the duplicate review lists it), or skipped;
+- the reason it was skipped, or why the file wasn't kept;
+- a link to the ride it became, cleared if the ride is deleted;
+- `data`, the file's gzip-compressed bytes while it waits. They are cleared once the file has been handled.
+
+A rider has at most one running import. Starting another deletes the previous report, and so does dismissing it. The zip itself isn't stored. Withdrawing training data consent deletes the rider's imports, waiting files included, and so does deleting the athlete. The account export lists each import and its files' outcomes, without file contents.

@@ -1,0 +1,262 @@
+"""Ride history import from a zip of FIT files, such as a Garmin Connect or Wahoo account export.
+
+The upload is checked and unpacked at once: only .fit entries are kept (gzip-compressed, never written to
+disk under names from the archive), one level of nested zips is opened (Garmin puts its files in zips inside
+the export), and entry count, entry size and total unpacked size are capped, so a zip bomb is refused. The
+files are then imported a batch at a time (`run_batch`), each with the same checks as a single FIT upload
+(`fit_import.import_activity`). A file that overlaps a ride already on file is imported anyway and so lands in
+the duplicate review, where the rider decides; the report says which files did that and why others were
+skipped."""
+import gzip
+import hashlib
+import time
+import zipfile
+from datetime import timedelta
+from pathlib import PurePosixPath
+from tempfile import SpooledTemporaryFile
+
+from django.db import transaction
+from django.utils import timezone
+
+from training.models import Activity, Athlete, FitArchiveFile, FitArchiveImport
+
+from . import saved_recordings
+from .duplicate_rides import probable
+from .fit_import import ConsentRequired, FitImportError, import_activity
+
+MAX_ARCHIVE_BYTES = 200 * 1024 * 1024        # the zip as uploaded
+MAX_FILES = 1000                             # .fit entries in one zip
+MAX_FILE_BYTES = 10 * 1024 * 1024            # one FIT file, the same limit as a single upload
+MAX_UNPACKED_BYTES = 500 * 1024 * 1024       # every entry read, nested zips included
+BATCH_SECONDS = 8                            # one request imports files for about this long
+LEASE = timedelta(minutes=2)                 # longer than a batch; a dead request's lease lapses after it
+CONSENT_MESSAGE = 'Turn on consent for training and heart-rate data in Profile before importing rides.'
+
+
+class ArchiveError(ValueError):
+    """The zip can't be imported, with a plain message."""
+
+
+class _TooBig(Exception):
+    pass
+
+
+def _read(archive, info, limit):
+    """The entry's bytes, read in chunks so a size the zip lies about can't exceed `limit`."""
+    out = SpooledTemporaryFile(max_size=MAX_FILE_BYTES)
+    read = 0
+    with archive.open(info) as entry:
+        while chunk := entry.read(1024 * 1024):
+            read += len(chunk)
+            if read > limit:
+                out.close()
+                raise _TooBig
+            out.write(chunk)
+    out.seek(0)
+    return out, read
+
+
+def _entries(upload):
+    """[(name, data | None, skip reason)] for the .fit entries, and how many other entries were ignored.
+    Raises ArchiveError for a file that isn't a zip or a zip over the limits."""
+    found, ignored, budget = [], 0, [MAX_UNPACKED_BYTES]
+
+    def spend(size):
+        budget[0] -= size
+        if budget[0] < 0:
+            raise ArchiveError('That zip unpacks to more than 500 MB. Split it into smaller zips.')
+
+    def walk(archive, nested):
+        nonlocal ignored
+        for info in archive.infolist():
+            if info.is_dir():
+                continue
+            name = PurePosixPath(info.filename.replace('\\', '/')).name[:255]
+            lower = name.lower()
+            if lower.endswith('.zip') and not nested:
+                try:
+                    inner, size = _read(archive, info, budget[0])
+                except _TooBig:
+                    raise ArchiveError('That zip unpacks to more than 500 MB. Split it into smaller zips.')
+                except (RuntimeError, NotImplementedError, zipfile.BadZipFile, OSError):   # encrypted, unsupported or damaged
+                    ignored += 1
+                    continue
+                spend(size)
+                with inner:
+                    try:
+                        with zipfile.ZipFile(inner) as child:
+                            walk(child, True)
+                    except zipfile.BadZipFile:
+                        ignored += 1
+                continue
+            if not lower.endswith('.fit'):
+                ignored += 1
+                continue
+            if len(found) >= MAX_FILES:
+                raise ArchiveError(f'That zip has more than {MAX_FILES:,} FIT files. Split it into smaller zips.')
+            if info.flag_bits & 0x1:
+                found.append((name, None, 'The file is password-protected.'))
+                continue
+            try:
+                data, size = _read(archive, info, MAX_FILE_BYTES)
+            except _TooBig:
+                found.append((name, None, 'The file is larger than 10 MB, the limit for one ride file.'))
+                continue
+            except (zipfile.BadZipFile, NotImplementedError, OSError, EOFError, ValueError):
+                found.append((name, None, 'The file is damaged in the zip and couldn’t be unpacked.'))
+                continue
+            spend(size)
+            with data:
+                found.append((name, data.read(), ''))
+
+    try:
+        with zipfile.ZipFile(upload) as archive:
+            walk(archive, False)
+    except zipfile.BadZipFile:
+        raise ArchiveError('That file isn’t a zip archive. Choose a .zip of .FIT files.')
+    if not found:
+        raise ArchiveError('That zip has no .FIT files in it.')
+    return found, ignored
+
+
+def start(athlete, upload, filename, keep_files=False):
+    """Unpacks the zip into a new import (replacing the rider's last finished report), or ArchiveError."""
+    if upload.size > MAX_ARCHIVE_BYTES:
+        raise ArchiveError('That zip is larger than 200 MB. Split it into smaller zips.')
+    entries, ignored = _entries(upload)
+    rows, seen = [], set()
+    for name, data, reason in entries:
+        if data is not None:
+            digest = hashlib.sha256(data).hexdigest()
+            if digest in seen:
+                data, reason = None, 'The same file appears earlier in this zip.'
+            seen.add(digest)
+        rows.append(FitArchiveFile(
+            name=name or 'ride.fit', status=FitArchiveFile.Status.SKIPPED if data is None else FitArchiveFile.Status.PENDING,
+            reason=reason, data=gzip.compress(data, compresslevel=1, mtime=0) if data is not None else b''))
+    with transaction.atomic():
+        # The athlete row lock orders this with consent changes and other uploads, so one import runs at a time.
+        locked = Athlete.objects.select_for_update().get(pk=athlete.pk)
+        if not locked.has_health_consent:
+            raise ConsentRequired(CONSENT_MESSAGE)
+        if locked.fit_archive_imports.filter(status=FitArchiveImport.Status.RUNNING).exists():
+            raise ArchiveError('A ride history import is already running. Wait for it to finish or stop it first.')
+        locked.fit_archive_imports.all().delete()
+        job = FitArchiveImport.objects.create(athlete=locked, archive_name=(filename or 'rides.zip')[-255:],
+                                              keep_files=keep_files, ignored_entries=ignored)
+        for row in rows:
+            row.archive = job
+        FitArchiveFile.objects.bulk_create(rows, batch_size=100)
+    return job
+
+
+def _claim(job):
+    """Takes the batch lease; False if another request holds it."""
+    now = timezone.now()
+    return FitArchiveImport.objects.filter(
+        pk=job.pk, status=FitArchiveImport.Status.RUNNING,
+    ).exclude(working_until__gt=now).update(working_until=now + LEASE) == 1
+
+
+def _overlaps_a_ride(ride):
+    """Whether the new ride overlaps another of the rider's records, so the duplicate review lists the pair."""
+    near = (Activity.objects.filter(athlete_id=ride.athlete_id, duplicate_of__isnull=True,
+                                    started_at__gte=ride.started_at - timedelta(days=2),
+                                    started_at__lte=ride.started_at + timedelta(seconds=ride.duration_seconds or 0,
+                                                                                minutes=2))
+            .exclude(pk=ride.pk))
+    return any(probable(ride, other) for other in near)
+
+
+class _Cancelled(Exception):
+    pass
+
+
+def _import_one(job, athlete, item):
+    """Imports one waiting file and records its outcome, together, so a request that dies mid-file leaves it
+    waiting. Raises _Cancelled (rolled back) if the rider stopped the import meanwhile."""
+    data = gzip.decompress(bytes(item.data))
+    reason, activity = '', None
+    with transaction.atomic():
+        try:
+            activity, outcome = import_activity(athlete, data, item.name, force=True)
+        except ConsentRequired:
+            raise
+        except FitImportError as exc:
+            status, reason = FitArchiveFile.Status.SKIPPED, str(exc)[:255]
+        else:
+            if outcome == 'same_file':
+                status, reason = FitArchiveFile.Status.SKIPPED, 'This ride is already on file (the same file was imported before).'
+            else:
+                status = FitArchiveFile.Status.REVIEW if _overlaps_a_ride(activity) else FitArchiveFile.Status.IMPORTED
+                if job.keep_files:
+                    try:
+                        saved_recordings.keep(activity, data, item.name)
+                    except saved_recordings.RecordingError as exc:
+                        reason = f'The ride is imported, but the file wasn’t kept: {exc}'[:255]
+        updated = FitArchiveFile.objects.filter(pk=item.pk, status=FitArchiveFile.Status.PENDING).update(
+            status=status, reason=reason, activity=activity, data=b'')
+        if not updated:
+            raise _Cancelled
+
+
+def _stop(job, reason):
+    job.files.filter(status=FitArchiveFile.Status.PENDING).update(
+        status=FitArchiveFile.Status.SKIPPED, reason='Not imported: the import stopped.', data=b'')
+    FitArchiveImport.objects.filter(pk=job.pk).update(
+        status=FitArchiveImport.Status.STOPPED, stop_reason=reason[:255], finished_at=timezone.now(), working_until=None)
+
+
+def run_batch(job, seconds=BATCH_SECONDS):
+    """Imports waiting files for about `seconds` (at least one), then returns. Does nothing if another request
+    is importing this archive's files right now. Finishes the import when no file is left."""
+    if not _claim(job):
+        return
+    deadline = time.monotonic() + seconds
+    try:
+        while True:
+            item = job.files.filter(status=FitArchiveFile.Status.PENDING).only('id', 'name', 'data').first()
+            if item is None:
+                FitArchiveImport.objects.filter(pk=job.pk, status=FitArchiveImport.Status.RUNNING).update(
+                    status=FitArchiveImport.Status.DONE, finished_at=timezone.now())
+                return
+            athlete = Athlete.objects.get(pk=job.athlete_id)   # current FTP and zones for the ride's efforts
+            try:
+                _import_one(job, athlete, item)
+            except ConsentRequired:
+                _stop(job, CONSENT_MESSAGE)
+                return
+            except _Cancelled:
+                return
+            if time.monotonic() >= deadline:
+                return
+    finally:
+        FitArchiveImport.objects.filter(pk=job.pk).update(working_until=None)
+
+
+def stop(job):
+    """The rider stopped the import: files not yet imported are listed as not imported."""
+    if job.status == FitArchiveImport.Status.RUNNING:
+        _stop(job, 'You stopped the import.')
+
+
+def report(job):
+    """What the page shows: progress counts and each handled file's outcome."""
+    counts = {status: 0 for status in FitArchiveFile.Status.values}
+    files = []
+    for item in job.files.select_related('activity').defer('data'):
+        counts[item.status] += 1
+        if item.status != FitArchiveFile.Status.PENDING:
+            ride = item.activity
+            files.append({'name': item.name, 'status': item.status, 'reason': item.reason,
+                          'activity': {'id': ride.id, 'name': ride.name, 'started_at': ride.started_at.isoformat()}
+                          if ride else None})
+    job.refresh_from_db(fields=['status', 'stop_reason', 'finished_at'])
+    return {
+        'id': job.id, 'archive_name': job.archive_name, 'status': job.status, 'stop_reason': job.stop_reason,
+        'keep_files': job.keep_files, 'created_at': job.created_at.isoformat(),
+        'finished_at': job.finished_at.isoformat() if job.finished_at else None,
+        'total': sum(counts.values()), 'remaining': counts['pending'], 'imported': counts['imported'],
+        'review': counts['review'], 'skipped': counts['skipped'], 'ignored_entries': job.ignored_entries,
+        'files': files,
+    }
