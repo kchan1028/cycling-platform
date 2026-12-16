@@ -81,6 +81,7 @@ type Settings = typeof riderSettings & {coach_email?: boolean};
 // The Profile page with its other panels quiet, and a notification settings endpoint that keeps what is sent.
 async function install(page: Page, settings: Settings, {role = 'athlete', failSettings = false, settingsFailures = 0, failPatch = false} = {}) {
  const patches: unknown[] = [];
+ const attempted: unknown[] = [];
  const pushCalls: string[] = [];
  const pushBodies: unknown[] = [];
  let failedLoads = 0;
@@ -94,6 +95,7 @@ async function install(page: Page, settings: Settings, {role = 'athlete', failSe
     return json({detail: 'down'}, 500);
    }
    if (request.method() === 'PATCH') {
+    attempted.push(request.postDataJSON());
     if (failPatch) return json({detail: 'down'}, 500);
     const body = request.postDataJSON();
     patches.push(body);
@@ -101,7 +103,10 @@ async function install(page: Page, settings: Settings, {role = 'athlete', failSe
    }
    return json(settings);
   }
-  if (url.includes('/messages/push/status/')) return json({mine: false});
+  if (url.includes('/messages/push/status/')) {
+   pushCalls.push('STATUS');
+   return json({mine: false});
+  }
   if (url.includes('/messages/push/')) {
    pushCalls.push(request.method());
    pushBodies.push(request.postDataJSON());
@@ -119,7 +124,7 @@ async function install(page: Page, settings: Settings, {role = 'athlete', failSe
    upcoming: [], announcements: []});
   return json(url.includes('/performance/') ? {} : []);
  });
- return {patches, pushCalls, pushBodies};
+ return {patches, attempted, pushCalls, pushBodies};
 }
 
 test.beforeAll(async () => { await startVite(); });
@@ -287,7 +292,7 @@ test('trying again after a failed load shows the notification switches', async (
 });
 
 test('a failed save says so and leaves the switch unchanged', async ({page}) => {
- const {patches} = await install(page, {...riderSettings}, {failPatch: true});
+ const {patches, attempted} = await install(page, {...riderSettings}, {failPatch: true});
  await page.goto(baseURL + '/profile');
  const section = page.getByRole('region', {name: 'Notifications'});
  const messageEmail = section.getByRole('checkbox', {name: 'Daily email when my coaches send updates'});
@@ -297,6 +302,7 @@ test('a failed save says so and leaves the switch unchanged', async ({page}) => 
  await expect(messageEmail).not.toBeChecked();
  await expect(messageEmail).toBeEnabled();
  await expect(section.getByRole('status')).toHaveCount(0);
+ expect(attempted).toEqual([{message_email: true}]);
  expect(patches).toEqual([]);
 });
 
