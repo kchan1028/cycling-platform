@@ -394,6 +394,46 @@ Chart Efficiency Factor (normalized power divided by average heart rate) ride by
 
 Chart the rider's critical power, FTP and W/kg together over the last 12 months, with W′ in kilojoules on its own scale, using the values the app already keeps: the monthly critical power and W′ fits (and an accepted critical power test where there is one), and the FTP and weight in force on each date. FTP is the FTP the rider (or coach) set; mark the dates it changed rather than estimating one. For W/kg, say whether a change came from more watts or less weight. Show the next A race and the rider's goal target on the chart when there are any. Months with no reliable fit leave a gap, labelled with the reason. Title the chart with the finding (for example, "Critical power up 12 W since June; W′ flat"), give each line a different stroke and a label, keep the month-by-month table as the text alternative, and make it readable at 360 px without hover. The coach sees it on the athlete's Training analysis with the existing consent checks.
 
+### Riders can see whether they are becoming more fatigue resistant
+
+Show whether late-ride power is improving, not only the pooled last 90 days. Mark each effort after 1,000, 2,000 and 3,000 kJ by when it happened (the most recent 45 days apart from the 45 before, by both shape and colour), and chart a monthly power retention line: the best 5 and 20-minute power after 2,000 kJ as a share of the rider's best fresh power for that duration in the same month. Say how many rides each month rests on and leave a month blank when there are too few. Title the chart with the finding (for example, "20-minute power after 2,000 kJ up from 88% to 93% of fresh"), and keep the existing indoor and outdoor filter.
+
+### Riders can follow their progress on a benchmark climb or loop
+
+Let a rider pick a benchmark (a detected climb, a route name they gave repeat rides, or a saved interval name) and chart every attempt over the season: elapsed time, average W/kg (using the weight on the day), average heart rate and Efficiency Factor. Mark the best attempt and the most recent one, link each point to its ride, and say when an attempt lacks power or heart rate rather than plotting zero. Show conditions that change the comparison where the app knows them, such as indoor or outdoor and a partial attempt. The table of attempts stays as the text alternative, and the chart reads at 360 px without hover.
+
+### Riders can see whether fueling affects late-ride fade
+
+On Lab, replace "Fuelling isn't logged" with a comparison for rides of 90 minutes or more that have logged carbohydrate: carbohydrate per hour against aerobic decoupling and against power after 2,000 kJ as a share of fresh power. Each point is a ride that links to it, and rides without a log, power or heart rate are counted and left out with the reason. Say plainly that this shows a pattern in the rider's own rides, not cause and effect, and say when there are too few rides to see one. Decoupling comes from the per-ride value stored for aerobic progress.
+
+### Riders can see how consistently they built their fitness
+
+Add a daily training calendar heatmap (training load or hours, the rider's choice) for the last 12 months, and a weekly bar chart of the fitness ramp (the change in fitness each week) with a band marking the ramp range the app treats as sustainable. Weeks above the band are named as at risk of overreaching, using the same rule as This Week's steep-ramp warning. Days with no data, planned days and paused (sick or injured) days look different from rest days. Every cell and bar has a text value, colour is never the only signal, and the ramp band's values live with the other analysis rules for the owner to confirm.
+
+### Riders can see weekly time in each zone
+
+Chart 12 to 24 weeks as stacked bars of time in each power zone (the app's six zones from the FTP in force on each ride's day) and, separately, each heart-rate zone, instead of rating whole rides easy, moderate or hard. Beside it, show the zone distribution for a chosen period and a polarization index, and name the share of time in Zone 3 so tempo drift in a base or polarized block is easy to spot. Power zone time is already saved per ride; heart-rate zone time is worked out only when a ride is opened and needs saving the same way. Rides without power or heart rate are counted and left out with the reason. The polarization formula and its cut-offs live with the other analysis rules for the owner to confirm. Every bar has a text value, and zones differ by texture as well as colour.
+
+### Riders can see whether a training block worked
+
+On one timeline, show weekly hours, training load and high-intensity share as bars, and above them the rolling best 5 and 20-minute power (or critical power) and Efficiency Factor on steady rides as lines, so a rider can see when fitness responded to a block, for example 5-minute power peaking two or three weeks after a VO2 block and a recovery week. Mark training blocks and recovery weeks from the plan. Say plainly that the chart shows timing, not proof that one block caused a change, and leave a gap where too few rides support a value. High-intensity share comes from the weekly zone time, and Efficiency Factor from the stored per-ride value for aerobic progress.
+
+### Riders can see when the same effort starts to feel harder
+
+Plot each ride's session RPE against its Intensity Factor (normalized power over the FTP in force that day) over time, and a rolling line of RPE at a similar Intensity Factor. When the same intensity is rated clearly harder over about three weeks, say so as a sign of accumulated fatigue or outside stress before power drops. Use only rides with an RPE, power and a confirmed FTP, and count the rest. The size of rise that counts, the Intensity Factor bands and the window live with the other analysis rules for the owner to confirm. Today RPE is used only to estimate load for rides without power or heart rate.
+
+### Riders can compare their rider profile with earlier periods and a target race
+
+Fill Lab's race demands card with a five-axis chart of best 5-second, 1-minute, 5-minute and 20-minute W/kg and 20-minute power after 2,000 kJ as a share of fresh. Compare the last 90 days with the 90 days before, the rider's all-time best, and what the rider's own races demanded (the efforts reached on rides marked as races, for a chosen kind of race). Name the weakest axis using the same limiter rule as the power profile, and show a table with every value as the text alternative, since a radar chart is hard to read exactly. Leave an axis empty with the reason when there is no effort for it.
+
+### Riders can see how often they can repeat hard efforts and how long they can hold threshold
+
+Fill Lab's repeatability card. For each ride with power, count the hard efforts (matches burned: each time W′ balance falls by more than a set share of W′, or power goes above a set share of critical power) and the fall in power from the first to the fifth hard effort, then chart both over time. Add time to exhaustion: the longest continuous time at or above a set share of FTP or critical power on each ride, charted over the season, so a rider can see stamina at threshold grow while threshold watts are flat. W′ balance is worked out today only when a ride page is opened and needs saving per ride. The thresholds live with the other analysis rules for the owner to confirm.
+
+### Riders and coaches can see how well a block was executed
+
+In the training block review, show for each week the share of interval time in target on key sessions (below, within and above, as the ride page already shows per ride), and whether easy sessions were ridden harder than planned. This tells a rider or coach whether missed gains came from the plan or from how it was ridden: intervals too hard on easy days, or fading on interval days. Rides not linked to a planned workout are counted and left out. The coach sees it with the existing consent checks.
+
 ## Calendar changes, ride data and coach follow-up
 
 Start with moving a block of workouts and showing why ride metrics are missing. Then give coaches a place to track follow-up, let riders test schedule changes before saving, and keep past goals available for review.
@@ -417,7 +457,6 @@ On This Week or Calendar, let the rider try moving, skipping or shortening upcom
 ### Riders can review past performance goals
 
 Keep a goal in a private history when the rider or their active coach replaces or archives it. Show its original target and date, the last recorded progress and the outcome at the time it closed. Distinguish goals that were closed early and goals with too little data to judge. Only the current goal feeds Today, the weekly summary and progress notices. The rider can see and delete past goals. An active coach can see them with the rider's training data consent.
-
 ## Signed-in riders can learn the app and their own numbers
 
 Guides in the app walk a new rider through six setup steps: import rides, set FTP and weight, read Today, plan your week, send workouts to a bike computer, and read a ride. Each step ticks off from the rider's own account (Strava connected, FTP confirmed, workouts planned, a device connected), or once the guide is opened. The same page shows the rider's power zones and sweet spot in watts from their FTP, picks up to three public guides from their situation (unconfirmed FTP, deep fatigue, a goal race, their main goal), and groups the public guides into reading tracks with a read count. Read marks are kept on the rider's account, so they follow the rider to every device.
