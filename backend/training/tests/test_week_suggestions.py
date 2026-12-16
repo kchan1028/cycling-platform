@@ -4,9 +4,12 @@ rider's own workouts."""
 from datetime import datetime, time, timedelta
 from unittest.mock import patch
 
+from django.contrib.auth import get_user_model
+from django.test import TestCase
 from django.utils import timezone
 
-from training.models import Activity, Athlete, DailyCheckIn, Workout
+from training.models import Activity, Athlete, CoachAthlete, DailyCheckIn, TrainingWeek, Workout
+from training.services.interval_results import save as save_interval_result
 from training.tests.test_weekly_plan import WEEK, WeekApiTests, d
 
 
@@ -247,3 +250,84 @@ class WeekSuggestionTests(WeekApiTests):
         self.sick(0)
         Athlete.objects.filter(pk=self.athlete.pk).update(health_data_consent_at=None)
         self.assertEqual(self.read(0)['suggestions'], [])
+
+class AdaptiveWeekTests(TestCase):
+    at = WeekSuggestionTests.at
+
+    def setUp(self):
+        user = get_user_model().objects.create_user('adaptive-rider')
+        self.athlete = Athlete.objects.create(user=user, name='Rider', health_data_consent_at=timezone.now())
+        self.client.force_login(user)
+        self.other = get_user_model().objects.create_user('adaptive-coach')
+
+    def sessions_across_weeks(self):
+        first = TrainingWeek.objects.create(athlete=self.athlete, week_start=WEEK)
+        second = TrainingWeek.objects.create(athlete=self.athlete, week_start=d(7))
+        fields = dict(athlete=self.athlete, name='Threshold repeats', workout_type='Threshold',
+                      plan={'session_type': 'threshold', 'hard': True}, duration_minutes=15)
+        return [Workout.objects.create(training_week=week, scheduled_date=d(day), **fields)
+                for week, day in ((first, 5), (second, 7), (second, 10))]
+
+    def next_week(self):
+        with self.at(6):
+            return self.client.get('/api/training-week/', {'start': d(7).isoformat()}).json()
+
+    def record(self, source, *, below=0, within=0, above=0):
+        if not source.completed_activity_id:
+            source.completed_activity = Activity.objects.create(
+                athlete=self.athlete, name='Track session', sport_type='Ride', duration_seconds=900,
+                started_at=timezone.make_aware(datetime.combine(d(5), time(12))),
+            )
+            source.status = 'completed'
+            source.save(update_fields=['completed_activity', 'status'])
+        intervals = [{'step': {'kind': 'work', 'duration': {'seconds': 600}}, 'target_bands': {'power': {}},
+                      'target_time': {'power': {'below_seconds': below, 'within_seconds': within, 'above_seconds': above}}}]
+        now = timezone.now()
+        save_interval_result(source, source.completed_activity, intervals, 'fit', 0, self.athlete.health_data_consent_at, now)
+
+    def test_missed_session_in_prior_week_eases_only_first_similar_session(self):
+        source, target, later = self.sessions_across_weeks()
+        suggestion, = self.next_week()['suggestions']
+        self.assertEqual(suggestion['workout_id'], target.id)
+        self.assertIn('was missed', suggestion['reason'])
+        target.refresh_from_db()
+        self.assertEqual(target.plan['session_type'], 'threshold')
+        with self.at(6):
+            result = self.client.post('/api/training-week/suggestions/apply/',
+                                      {'start': d(7).isoformat(), 'keys': [suggestion['key']]},
+                                      content_type='application/json').json()
+        self.assertEqual(result['applied'], [suggestion['key']])
+        self.assertEqual(result['suggestions'], [])
+        source.refresh_from_db()
+        later.refresh_from_db()
+        self.assertEqual(source.plan, {'session_type': 'threshold', 'hard': True})
+        self.assertEqual(later.plan['session_type'], 'threshold')
+
+    def test_below_target_requires_coverage_and_only_the_active_coach_can_apply(self):
+        source, target, _ = self.sessions_across_weeks()
+        self.record(source, below=300)
+        self.assertEqual(self.next_week()['suggestions'], [])
+        self.record(source, above=600)
+        self.assertEqual(self.next_week()['suggestions'], [])
+        self.record(source, below=480, within=120)
+        coach = Athlete.objects.create(user=self.other, name='Coach', role='coach')
+        CoachAthlete.objects.create(coach=coach, athlete=self.athlete, status='active')
+        suggestion, = self.next_week()['suggestions']
+        self.assertEqual(suggestion['ride_id'], source.completed_activity_id)
+        self.assertEqual(suggestion['workout_id'], target.id)
+        self.assertTrue(suggestion['coach_review'])
+        path = f'/api/coach/athletes/{self.athlete.id}'
+        with self.at(6):
+            rider = self.client.post('/api/training-week/suggestions/apply/',
+                                     {'start': d(7).isoformat(), 'keys': [suggestion['key']]},
+                                     content_type='application/json').json()
+            self.assertEqual(rider['skipped'], [suggestion['key']])
+            self.client.force_login(self.other)
+            self.assertEqual(self.client.get(f'{path}/workouts/').json()['suggestions'], [suggestion])
+            result = self.client.post(f'{path}/suggestions/apply/', {'keys': [suggestion['key']]},
+                                      content_type='application/json').json()
+        self.assertEqual(result['applied'], [suggestion['key']])
+        target.refresh_from_db()
+        source.refresh_from_db()
+        self.assertEqual(target.plan['session_type'], 'endurance')
+        self.assertEqual((source.plan['session_type'], source.status), ('threshold', 'completed'))

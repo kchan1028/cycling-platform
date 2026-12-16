@@ -1,4 +1,4 @@
-import type {Athlete, CalendarEvent, Workout, WorkoutTemplateGroup} from '../types/types';
+import type {Athlete, CalendarEvent, WeekSuggestion, Workout, WorkoutTemplateGroup} from '../types/types';
 import React, {useEffect, useState} from 'react';
 import {Link, useParams} from 'react-router-dom';
 import {CalendarPlus, ChevronLeft, Send, XCircle} from 'lucide-react';
@@ -7,6 +7,7 @@ import AssignPlanControl from '../components/AssignPlanControl';
 import AthleteProfilePanel from '../components/AthleteProfilePanel';
 import CoachRideFeedback from '../components/CoachRideFeedback';
 import GoalProgress from '../components/GoalProgress';
+import WeekSuggestions from '../components/week/WeekSuggestions';
 import SeasonPlan from '../components/week/SeasonPlan';
 import CalendarFeedPanel from '../components/CalendarFeedPanel';
 import {AvailabilityList} from '../components/week/DateAvailability';
@@ -15,7 +16,7 @@ import TrainingBlockReview from '../components/week/TrainingBlockReview';
 import EventForm from '../components/EventForm';
 import EventDetailModal from '../components/EventDetailModal';
 import {EVENTS_ENABLED} from '../features';
-import {deleteDraftWorkout, getCoachTemplates, getCoachedAthleteWorkouts, publishDraftPlan, type AthleteProfile} from '../api/coach';
+import {applyCoachedWeekSuggestions, deleteDraftWorkout, getCoachTemplates, getCoachedAthleteWorkouts, publishDraftPlan, type AthleteProfile} from '../api/coach';
 import {assignEvent, deleteEvent, updateEvent, type NewEventInput} from '../api/events';
 
 // One page per athlete: switching athletes remounts it, so nothing from the
@@ -27,6 +28,7 @@ export default function CoachAthleteCalendar({viewerAthleteId}: {viewerAthleteId
 
 function AthleteCalendar({athleteId, viewerAthleteId}: {athleteId?: string; viewerAthleteId?: number}) {
  const [athlete, setAthlete] = useState<Athlete | null>(null);
+ const [suggestions, setSuggestions] = useState<WeekSuggestion[]>([]);
  const [workouts, setWorkouts] = useState<Workout[]>([]);
  const [events, setEvents] = useState<CalendarEvent[]>([]);
  const [groups, setGroups] = useState<WorkoutTemplateGroup[]>([]);
@@ -49,6 +51,7 @@ function AthleteCalendar({athleteId, viewerAthleteId}: {athleteId?: string; view
    .then(([data, templateGroups]) => {
     if (!current) return;
     setAthlete(data.athlete); setProfile(data.profile ?? null); setWorkouts(data.workouts); setEvents(data.events || []); setGroups(templateGroups);
+    setSuggestions(data.suggestions ?? []);
    })
    .catch(err => { if (current) setError(err.message); })
    .finally(() => { if (current) setLoading(false); });
@@ -125,6 +128,7 @@ function AthleteCalendar({athleteId, viewerAthleteId}: {athleteId?: string; view
      <h1>{athlete ? `${athlete.label ?? athlete.name}'s Calendar` : 'Athlete Calendar'}</h1>
      <p>Draft workouts you've assigned stay hidden from {athlete?.name || 'the athlete'} until you publish them. Remove any you don't want before then.</p>
      {athlete && <Link className="training-analysis-link" to={`/coaching/${athlete.id}/analysis`}>Training Analysis</Link>}
+     {athlete && <Link className="training-analysis-link" to={`/coaching/${athlete.id}/climbs`}>Climbs</Link>}
     </div>
     <div style={{display:'flex', gap:'10px', alignItems:'center', flexWrap:'wrap'}}>
      {athlete && (
@@ -169,6 +173,14 @@ function AthleteCalendar({athleteId, viewerAthleteId}: {athleteId?: string; view
     <p style={{color:'#828d9d', marginTop:'20px'}}>Loading…</p>
    ) : (
     <div style={{marginTop:'20px'}}>
+     <WeekSuggestions coach suggestions={suggestions} rideLink={id => `/coaching/${athleteId}/rides/${id}`}
+      onApply={async keys => {
+       const result = await applyCoachedWeekSuggestions(Number(athleteId), keys);
+       setSuggestions(result.suggestions);
+       const updated = new Map(result.workouts.map(workout => [workout.id, workout]));
+       setWorkouts(previous => previous.map(workout => updated.get(workout.id) ?? workout));
+       return result;
+      }}/>
      <TrainingCalendar
       date={calendarDate} onDateChange={setCalendarDate} workouts={workouts} events={EVENTS_ENABLED ? events : []}
       onDeleteDraft={handleDeleteDraft} onOpenEvent={setViewEvent}

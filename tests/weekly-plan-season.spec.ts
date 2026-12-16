@@ -1,6 +1,7 @@
 // @covers frontend/src/components/week/TrainingBlockReview.tsx
 // @covers frontend/src/components/week/trainingBlockReview.css
 // @covers frontend/src/pages/WeeklyPlan.tsx
+// @covers frontend/src/components/week/WeekSuggestions.tsx
 // @covers frontend/src/components/week/SessionCard.tsx
 // @covers frontend/src/components/workout/WorkoutStepChart.tsx
 import {expect, test, type Locator, type Page} from '@playwright/test';
@@ -244,6 +245,52 @@ test('a camp-day ride is guided by feel and says why @smoke', async ({page}) => 
  await expect(card.getByText(/^Altitude camp: power and heart rate both read differently/)).toBeVisible();
  await card.getByRole('button', {name: 'Why this workout?'}).click();
  await expect(card.getByText(/Day 1 of your altitude camp/)).toBeVisible();
+});
+
+test('a rider applies their own plan change and leaves a coach review untouched @smoke', async ({page}) => {
+ const week = trainingWeek(null as unknown as Season, 'Aerobic base');
+ week.suggestions = [
+  {key: 'make-up', workout_id: 31, action: 'replace', value: 'endurance', title: 'Threshold', change: 'Replace with an endurance ride', reason: 'The key session was missed.', ride_id: 88, coach_review: false},
+  {key: 'ease', workout_id: 32, action: 'ease', value: 'lower', title: 'Sweet spot', change: 'Ease the next one', reason: 'Most of the work time was below target.', ride_id: 89, coach_review: true},
+  {key: 'move', workout_id: 33, action: 'move', value: '2026-12-11', title: 'VO2', change: 'Move to Friday', reason: 'It sits beside another hard day.', coach_review: false},
+ ] as never;
+ const posts: {start: string; keys: string[]}[] = [];
+ await page.unroute('http://localhost:8000/**');
+ await page.route('http://localhost:8000/**', async route => {
+  const url = route.request().url();
+  const request = route.request();
+  if (request.method() === 'POST' && url.includes('/training-week/suggestions/apply/')) {
+   const posted = request.postDataJSON() as {start: string; keys: string[]};
+   posts.push(posted);
+   await route.fulfill({status: 200, contentType: 'application/json', body: JSON.stringify({
+    ...week, suggestions: [], applied: posted.keys, skipped: ['move'],
+   })});
+   return;
+  }
+  const body = url.includes('/auth/session/') ? {user: signedInUser, csrf_token: 'test'}
+   : url.includes('/training-week/') ? week
+   : url.includes('/dashboard/') ? dashboard
+   : url.includes('/activities/') || url.includes('/training-plans/') || url.includes('/workout-templates/') ? []
+   : url.includes('/strava/status/') ? {connected: false}
+   : {};
+  await route.fulfill({status: 200, contentType: 'application/json', body: JSON.stringify(body)});
+ });
+ await page.goto(baseURL + '/plan');
+ const changes = page.getByRole('region', {name: 'Suggested changes'});
+ await expect(changes.getByRole('heading', {name: 'Suggested changes'})).toBeVisible();
+ const threshold = changes.getByRole('listitem').filter({hasText: 'Threshold'});
+ await expect(threshold.getByRole('checkbox', {name: 'Select change for Threshold'})).toBeChecked();
+ await expect(threshold.getByRole('link', {name: 'View ride'})).toHaveAttribute('href', '/activities/88');
+ const sweet = changes.getByRole('listitem').filter({hasText: 'Sweet spot'});
+ await expect(sweet.getByText('Your coach reviews this change.')).toBeVisible();
+ await expect(sweet.getByRole('checkbox')).toHaveCount(0);
+ await expect(sweet.getByRole('link', {name: 'View ride'})).toHaveAttribute('href', '/activities/89');
+ await expect(changes.getByRole('button', {name: 'Apply all'})).toBeEnabled();
+ await changes.getByRole('checkbox', {name: 'Select change for VO2'}).uncheck();
+ await expect(changes.getByRole('button', {name: 'Apply selected'})).toBeEnabled();
+ await changes.getByRole('button', {name: 'Apply selected'}).click();
+ await expect(page.getByRole('status').filter({hasText: 'Applied 1.'})).toHaveText('Applied 1. 1 no longer fit the week and were skipped.');
+ expect(posts).toEqual([{start: '2026-12-07', keys: ['make-up']}]);
 });
 
 test('reviews saved and missing weekly baselines and opens the moved workout on its calendar date @smoke', async ({page}) => {

@@ -12,8 +12,9 @@ const frontendDir = path.resolve(process.cwd(), 'frontend');
 const WEEKDAYS = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'];
 
 type Effort = {seconds: number; watts: number; ride_id: number; ride: string; date: string; indoor: boolean | null};
-type Suggestion = {watts: number; current_ftp: number | null; efforts: Effort[]; revision: string};
-type Proposal = {id: string; watts: number | null; source: string; sent_at: string; efforts?: Effort[]; current_ftp?: number | null};
+type IntervalHold = {ride_id: number; ride: string; date: string; within_seconds: number; targeted_seconds: number};
+type Suggestion = {watts: number; current_ftp: number | null; efforts: Effort[]; revision: string; interval_evidence?: IntervalHold[]};
+type Proposal = {id: string; watts: number | null; source: string; sent_at: string; efforts?: Effort[]; current_ftp?: number | null; interval_evidence?: IntervalHold[]};
 type WeekBody = {
  week_start: string;
  week: Record<string, unknown> | null;
@@ -410,4 +411,49 @@ test('an FTP the athlete typed still reads as typed, without the rides', async (
  await expect(ann.getByRole('listitem')).toHaveCount(0);
  await expect(ann.getByRole('button', {name: 'Approve 260 W'})).toBeEnabled();
  await expect(ann.getByRole('button', {name: 'Decline'})).toBeEnabled();
+});
+
+const holds = [{ride_id: 55, ride: 'Sweet spot repeats', date: '2026-12-09', within_seconds: 480, targeted_seconds: 600}];
+
+test('interval holds name the share of work time in target and link the ride @smoke', async ({page}) => {
+ const weeks = {'2026-12-07': weekBody('2026-12-07', {ftp_suggestion: {...higher, interval_evidence: holds}})};
+ await openPlan(page, weeks, '2026-12-07');
+ const card = page.getByRole('region', {name: 'Your FTP looks higher'});
+ await expect(card.getByText('Recent sweet spot and threshold intervals')).toBeVisible();
+ const hold = card.getByRole('listitem').filter({hasText: 'Sweet spot repeats'});
+ await expect(hold).toHaveText('Sweet spot repeats · Dec 9 · 80% of recorded work time in target');
+ await expect(hold.getByRole('link', {name: 'Sweet spot repeats'})).toHaveAttribute('href', '/activities/55');
+});
+
+test('a coach sees the same interval holds on a suggested FTP', async ({page}) => {
+ await page.route('http://localhost:8000/**', async route => {
+  const url = route.request().url();
+  if (url.includes('/auth/session/')) {
+   await fulfill(route, 200, {user: {email: 'coach@example.com', username: 'coach', email_verified: true}, csrf_token: 'test'});
+   return;
+  }
+  if (url.includes('/coach/roster/')) {
+   await fulfill(route, 200, {
+    week_start: '2026-12-07', week_end: '2026-12-13',
+    athletes: [{
+     athlete: {id: 11, name: 'Ann'},
+     sessions: [],
+     totals: {completed: 0, missed: 0, planned: 0, drafts: 0, changed: 0},
+     ftp_proposal: {id: 'prop-3', watts: 280, source: 'suggestion', current_ftp: 250, efforts, interval_evidence: holds, sent_at: '2026-12-14T15:00:00Z'},
+    }],
+   });
+   return;
+  }
+  const body = url.includes('/dashboard/') ? dashboard('coach')
+   : url.includes('/coach/team/') ? {weeks: 4, athletes: []}
+   : url.includes('/coach/') || url.includes('/activities/') ? []
+   : url.includes('/strava/status/') ? {connected: false}
+   : {};
+  await fulfill(route, 200, body);
+ });
+ await page.goto(baseURL + '/coaching');
+ const ann = page.getByRole('article', {name: 'Ann'});
+ const hold = ann.getByRole('listitem').filter({hasText: 'Sweet spot repeats'});
+ await expect(hold).toHaveText('Sweet spot repeats · Dec 9 · 80% of recorded work time in target');
+ await expect(hold.getByRole('link', {name: 'Sweet spot repeats'})).toHaveAttribute('href', '/coaching/11/rides/55');
 });

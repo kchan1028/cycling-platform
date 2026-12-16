@@ -1,4 +1,4 @@
-import type {CanonicalStructure, FtpProposal, RideFeedbackNote, SeasonPlan} from '../types/types';
+import type {CanonicalStructure, FtpProposal, RideFeedbackNote, SeasonPlan, WeekSuggestion, Workout} from '../types/types';
 import {apiFetch, API_BASE} from './index';
 
 export function getCoachedAthletes() {
@@ -19,6 +19,16 @@ export function removeCoachedAthlete(athleteId: number) {
 
 export function getCoachedAthleteWorkouts(athleteId: number) {
  return apiFetch(API_BASE + '/coach/athletes/' + athleteId + '/workouts/').then(r => r.json());
+}
+
+export function applyCoachedWeekSuggestions(athleteId: number, keys: string[]): Promise<{
+ applied: string[]; skipped: string[]; suggestions: WeekSuggestion[]; workouts: Workout[];
+}> {
+ return apiFetch(`${API_BASE}/coach/athletes/${athleteId}/suggestions/apply/`, {
+  method: 'POST',
+  headers: {'Content-Type': 'application/json'},
+  body: JSON.stringify({keys}),
+ }).then(r => r.json());
 }
 
 export function assignTrainingPlan(athleteId: number, groupKey: string, weekStart?: string) {
