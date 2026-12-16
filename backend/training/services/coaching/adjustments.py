@@ -25,7 +25,7 @@ from django.db.models import Q
 from training.models import CoachAthlete, Workout
 
 from training.services.check_in_flags import illness
-from training.services.interval_results import work_target
+from training.services.interval_results import below_work_target
 
 from .availability import time_left
 from .budget import day_kind
@@ -171,14 +171,10 @@ def _adaptive(week, upcoming, today, has_coach):
             reason = f'{_label(source)} on {source.scheduled_date.isoformat()} was missed.'
             ride_id = None
         elif source.completed_activity_id:
-            metric = 'power'
-            row = work_target(source, metric)
-            if row is None:
-                metric = 'heart_rate'
-                row = work_target(source, metric)
-            if row is None or row['below_seconds'] < .60 * row['targeted_seconds']:
+            below = below_work_target(source)
+            if below is None:
                 continue
-            share = round(100 * row['below_seconds'] / row['targeted_seconds'])
+            metric, share = below
             ride = source.completed_activity
             ride_id = ride.id
             reason = (f'{ride.name} on {_ridden_on(source).isoformat()} was below its '
