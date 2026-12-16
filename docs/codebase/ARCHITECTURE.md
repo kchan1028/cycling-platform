@@ -35,7 +35,7 @@
   `send_message_push` (dry run unless `--execute`), `send_workout_reminders` (hourly,
   `services/workout_reminders.py`; browser alerts go through the `send_message_push` queue), `send_weekly_summaries`
   (hourly, `services/weekly_summary.py`; also prunes old summaries), `send_bike_service_reminders` (daily,
-  `services/bike_service.py`), `purge_inactive_accounts`
+  `services/bike_service.py`), `send_goal_notices` (daily, `services/goal_notices.py`), `purge_inactive_accounts`
   (retention), `plan_week`, `import_strava_activities`, and seeds
   (`seed_demo_coach`, `seed_demo_admin`, `seed_test_users`).
 - **Ride history zip import** (`services/fit_archive.py`): no worker process; the signed-in app calls

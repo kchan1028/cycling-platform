@@ -82,6 +82,7 @@ Backend tests are in `backend/training/tests/`; e2e specs in `tests/`.
 | Climb efforts (scan on upload and first open, coach view) | `backend/training/views/climbs.py` | `services/climbs.py`, `services/effort_backfill.py:scan_climbs` | `test_climbs.py` |
 | Strava rides analysed on arrival (webhook queue) | `views/__init__.py:strava_webhook` → `management/commands/analyse_new_rides.py` | `services/analysis_queue.py` (claim, retry, consent), `models/analysis_queue.py`; shares `effort_backfill.claim_climb_scan` with the ride page | `test_analysis_queue.py` |
 | Goal tracking and suggested goals | `backend/training/views/goals.py` (`goal/`, `goal/suggestion/` and the coach's), `frontend/src/components/GoalProgress.tsx` | `services/goals.py` (values, trend rule), `services/goal_suggestion.py` (the limiter's suggested target and date, one rule), `services/power_profile.py`, `services/season_analysis.py:month_ends`, `power_model` | `test_goals.py`, `test_goal_suggestion.py`, `frontend/src/tests/pages/goalProgress.test.ts` |
+| Goal progress notices (reached, behind, a month left; opt-in in Profile, Notifications) | `backend/training/management/commands/send_goal_notices.py` (daily) | `services/goal_notices.py` (`GoalWatch` is what the last run saw, `GoalNotice` one claim per change and recipient; browser alerts via `services/message_push.py` kind `goal`), `GoalProgress.tsx` (`#goal` anchor) | `test_goal_notices.py`, `tests/notification-settings.spec.ts`, `tests/power-profile-goals.spec.ts` |
 | Bikes and part wear | `backend/training/views/equipment.py` | `services/equipment.py` | `test_bikes.py` |
 | Messaging | `backend/training/views/messaging.py` | `services/messaging.py` | `test_messaging.py` |
 | Weekly summary (opt-in in Profile, Notifications; Today card, email turn-off link) | `backend/training/views/weekly_summary.py`, `frontend/src/components/WeeklySummaryCard.tsx` | `services/weekly_summary.py` (reuses `season_analysis.week_load`, `monthly_recap.power_bests`, `goals.progress`, `workout_reminders.is_long`) | `test_weekly_summary.py`, `frontend/src/tests/pages/weeklySummary.test.ts` |
@@ -105,7 +106,7 @@ Backend tests are in `backend/training/tests/`; e2e specs in `tests/`.
 ## Open questions
 
 - [ASK USER] Where the backend is hosted in production and how scheduled
-  commands (`send_coach_email`, `send_message_push`, `send_workout_reminders`, `send_weekly_summaries`, `analyse_new_rides`, `purge_inactive_accounts`)
+  commands (`send_coach_email`, `send_message_push`, `send_workout_reminders`, `send_weekly_summaries`, `send_bike_service_reminders`, `send_goal_notices`, `analyse_new_rides`, `purge_inactive_accounts`)
   are run; nothing in the repo schedules them.
 
 ## More

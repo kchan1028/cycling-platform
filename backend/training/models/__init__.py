@@ -111,6 +111,12 @@ class Athlete(models.Model):
     # Bike service reminders (services/bike_service.py): by email and on the rider's subscribed browsers.
     bike_service_email=models.BooleanField(default=False)
     bike_service_push=models.BooleanField(default=True)
+    # Goal progress notices (services/goal_notices.py), off until turned on: about the rider's own goal, and for a
+    # coach, about their athletes' goals.
+    goal_notice_email=models.BooleanField(default=False)
+    goal_notice_push=models.BooleanField(default=False)
+    coach_goal_email=models.BooleanField(default=False)
+    coach_goal_push=models.BooleanField(default=False)
     # One switch that stops every notification email (services/notifications.py). Each email's own setting is
     # kept, so turning this back off restores them; account emails such as password resets still go out.
     all_emails_off=models.BooleanField(default=False)
@@ -753,6 +759,6 @@ from .messaging import CoachNote, MessagePushDelivery, MessagePushSubscription, 
 from .equipment import Bike, BikePart, BikeServiceNotice  # noqa: E402
 from .climbs import Climb, ClimbEffort  # noqa: E402
 from .fit_imports import FitArchiveFile, FitArchiveImport  # noqa: E402
-from .goals import PerformanceGoal  # noqa: E402
+from .goals import GoalNotice, GoalWatch, PerformanceGoal  # noqa: E402
 from .analysis_queue import QueuedStravaRide  # noqa: E402
 from .weekly_summary import WeeklySummary  # noqa: E402

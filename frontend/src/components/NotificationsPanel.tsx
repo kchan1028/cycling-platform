@@ -31,13 +31,21 @@ const GROUPS: Group[] = [
    ['bike_email', 'Email me when a part is due for service'],
    ['bike_push', 'Browser notification when a part is due for service'],
   ]},
+ {legend: 'Goal progress',
+  about: 'When your goal is reached, falls from on track to behind, or has a month left, once for each change, with your current value, the target and a link to the goal. Nothing is sent without training data consent.',
+  switches: [
+   ['goal_email', 'Email me about my goal’s progress'],
+   ['goal_push', 'Browser notification about my goal’s progress'],
+  ]},
 ];
 
-const COACH_GROUP: Group = {legend: 'Your athletes', about: '', switches: [
+const COACH_GROUP: Group = {legend: 'Your athletes', about: 'Goal notices come when an athlete’s goal is reached, falls behind or has a month left, and only while they share their training data with you.', switches: [
  ['coach_email', 'Email me in the morning when an athlete needs attention (only on days with something to act on)'],
+ ['athlete_goal_email', 'Email me about my athletes’ goal progress'],
+ ['athlete_goal_push', 'Browser notification about my athletes’ goal progress'],
 ]};
 
-const EMAILS: NotificationSwitch[] = ['workout_email', 'summary_email', 'message_email', 'bike_email', 'coach_email'];
+const EMAILS: NotificationSwitch[] = ['workout_email', 'summary_email', 'message_email', 'bike_email', 'goal_email', 'coach_email', 'athlete_goal_email'];
 
 // Every email and browser notification in one place (backend services/notifications.py); each email links here.
 export default function NotificationsPanel() {
@@ -84,7 +92,7 @@ export default function NotificationsPanel() {
  const groups = settings.coach_email === undefined ? GROUPS : [...GROUPS, COACH_GROUP];
  const emailsOff = settings.all_emails_off;
  const wantsEmail = EMAILS.some(name => settings[name]);
- const wantsPush = settings.message_push || settings.bike_push || (settings.workout_push && (settings.workout_morning || settings.workout_evening));
+ const wantsPush = settings.message_push || settings.bike_push || settings.goal_push || settings.athlete_goal_push || (settings.workout_push && (settings.workout_morning || settings.workout_evening));
  const workoutOn = settings.workout_morning || settings.workout_evening;
  return <section id="notifications" ref={section} className="profile-panel" aria-labelledby="notifications-heading">
   {heading}
@@ -108,6 +116,7 @@ export default function NotificationsPanel() {
   {workoutOn && !settings.workout_email && !settings.workout_push && <p>Choose email or browser notifications for workout reminders, or none is sent.</p>}
   {workoutOn && settings.workout_email && emailsOff && !settings.workout_push && <p>All emails are off, so no workout reminder is sent.</p>}
   {(settings.summary_today || settings.summary_email) && !settings.health_consent && <p>Turn on training data consent on this page to get your weekly summary.</p>}
+  {(settings.goal_email || settings.goal_push) && !settings.health_consent && <p>Turn on training data consent on this page to get goal progress notices.</p>}
   <h3 className="notification-browser">Browser notifications in this browser</h3>
   {browserSupportsPush && (settings.push_public_key || subscription) ? <>
    <p>{subscription ? 'This browser gets the browser notifications you chose above.'

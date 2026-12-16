@@ -36,6 +36,12 @@ Run daily when production is set up:
 
 The worker checks active parts at 90% of their distance or hours limit. It claims each limit once for opted-in message email and once for subscribed browsers. Emails go to verified addresses. Browser deliveries use `send_message_push` and expire after a day. That worker checks the current limit, wear, and part before delivery. Recording a replacement gives the new part its own reminder history. Deleting a part, bike, or account removes the corresponding claims and queued alerts. Omit `--execute` to count due alerts without sending them.
 
+Run daily when production is set up:
+
+    python manage.py send_goal_notices --execute
+
+It works out the progress of each goal whose rider has given training data consent and compares it with what the last run saw (`training_goalwatch`). When a goal is reached, falls from on track to behind, or has a month left before its target date, the opted-in rider and each opted-in active coach get one notice for that change, by email to a verified address and/or a browser alert queued for `send_message_push`. Each change is claimed once per recipient and channel before sending, so reruns are safe and a failed email is reported, not retried. A queued browser alert expires after a day and is dropped if the goal changed, the change no longer holds, the rider withdrew consent, or the coach's link ended. Notices over three days old, and what was seen of goals whose rider withdrew consent, are deleted by the same command. Omit `--execute` to count due notices without saving or sending anything.
+
 Run every 5 minutes (not set up yet):
 
     python manage.py analyse_new_rides --execute
