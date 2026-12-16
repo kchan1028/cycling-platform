@@ -310,6 +310,8 @@ Let riders create a public link for one ride summary or a monthly recap. Only da
 
 Use each completed workout's compliance and time in target when building and adjusting the week. When a key session is missed, or its intervals are held well below target, suggest easing the next session of the same kind and say which ride prompted it. When intervals are held comfortably on target across several sessions, add those rides to the evidence behind an FTP suggestion. Suggestions go through the existing review step, so nothing changes until the rider (or, for a coached athlete, the coach) accepts them, and completed sessions are never changed.
 
+This Week can suggest replacing the next similar key session with endurance when a session in the past seven days was missed or at least 60% of its recorded work time fell below the planned power or heart-rate range. Analyzed rides need at least 75% coverage of planned work time for that metric. Coaches review these changes in the athlete’s calendar. Three sweet spot or threshold rides on different days in the past 90 days support an FTP suggestion when each has at least 10 minutes of measured work time and 80% of it in the planned power range. Open the ride timeline to refresh older interval analyses so they can count.
+
 ### Coaches see workout quality across the team
 
 Show each athlete's recent workout compliance in the coach's team table and the daily coach email, not only how many sessions were completed: how many workouts were followed closely, partly or not at all over the last week, and which key sessions had intervals held well below target, each linking to the ride. Use the same compliance result as the calendars, and show training numbers only where the athlete has given consent.

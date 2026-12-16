@@ -1,6 +1,5 @@
-import BusyButton from '../components/BusyButton';
 import AsyncButton from '../components/AsyncButton';
-import type {PlanPreferences, SourcedValue, TrainingWeek, TrainingWeekResponse, WeekLoad, WeekSuggestion} from '../types/types';
+import type {PlanPreferences, SourcedValue, TrainingWeek, TrainingWeekResponse, WeekLoad} from '../types/types';
 import React, {useEffect, useState} from 'react';
 import {Link} from 'react-router-dom';
 import {ChevronLeft, ChevronRight, Download, RefreshCw} from 'lucide-react';
@@ -13,6 +12,7 @@ import FtpSuggestion from '../components/week/FtpSuggestion';
 import PlanInputs from '../components/week/PlanInputs';
 import SeasonPlan from '../components/week/SeasonPlan';
 import TrainingBlockReview from '../components/week/TrainingBlockReview';
+import WeekSuggestions from '../components/week/WeekSuggestions';
 import SessionCard from '../components/week/SessionCard';
 import WeeklyIntensity from '../components/WeeklyIntensity';
 import {addDays, formatMinutes, PROVENANCE, shiftWeek, shortDate, weekRange} from '../components/week/weekFormat';
@@ -96,49 +96,6 @@ function Summary({week, load}: {week: TrainingWeek; load?: WeekLoad | null}) {
 
 // Proposed changes after a missed or changed ride. Nothing changes until the
 // rider applies them; the server recomputes each one before applying.
-function Suggestions({start, suggestions, onChange}: {start: string; suggestions: WeekSuggestion[]; onChange: (r: TrainingWeekResponse) => void}) {
- const [chosen, setChosen] = useState<string[]>(suggestions.map(s => s.key));
- const [busy, setBusy] = useState(false);
- const [message, setMessage] = useState('');
- useEffect(() => { setChosen(suggestions.map(s => s.key)); }, [suggestions]);
- if (!suggestions.length) {
-  // Keep the outcome of the last apply visible after the list empties.
-  return message ? <p role="status" style={{marginTop:'16px', color:'#9cff78'}}>{message}</p> : null;
- }
- const toggle = (key: string) => setChosen(c => c.includes(key) ? c.filter(k => k !== key) : [...c, key]);
- const apply = async () => {
-  setBusy(true); setMessage('');
-  try {
-   const result = await applySuggestions(start, chosen);
-   onChange(result);
-   setMessage(result.skipped.length
-    ? `Applied ${result.applied.length}. ${result.skipped.length} no longer fit the week and were skipped.`
-    : `Applied ${result.applied.length} change${result.applied.length === 1 ? '' : 's'}.`);
-  } catch (err) { setMessage(err.message); }
-  finally { setBusy(false); }
- };
- return (
-  <section className="wk-box" aria-label="Suggested changes" style={{marginTop:'16px', borderColor:'#ffb84d'}}>
-   <h2>Suggested changes</h2>
-   <p style={{marginTop:0}}>Your week changed. Review these before anything is updated; completed sessions and your own workouts stay as they are.</p>
-   <ul style={{listStyle:'none', padding:0, margin:0, display:'grid', gap:'10px'}}>
-    {suggestions.map(s => (
-     <li key={s.key}>
-      <label style={{display:'flex', gap:'10px', alignItems:'start', cursor:'pointer'}}>
-       <input type="checkbox" checked={chosen.includes(s.key)} onChange={() => toggle(s.key)} style={{marginTop:'4px'}}/>
-       <span><strong style={{color:'#f5f7fb'}}>{s.title}:</strong> {s.change}<br/><span style={{color:'#828d9d'}}>{s.reason}</span></span>
-      </label>
-     </li>
-    ))}
-   </ul>
-   <BusyButton type="button" onClick={apply} aria-busy={busy} disabled={busy || !chosen.length} style={{marginTop:'12px'}}>
-    {`Apply ${chosen.length === suggestions.length ? 'all' : 'selected'}`}
-   </BusyButton>
-   {message && <p role="status">{message}</p>}
-  </section>
- );
-}
-
 function CoachNotes({week}: {week: TrainingWeek}) {
  const n = week.coach_notes;
  const kept = week.analysis.kept_scheduled || [];
@@ -340,8 +297,12 @@ export default function WeeklyPlan() {
       onBusy={setBusy} onSaved={applyWeek}/>
      <Summary week={week} load={data.load}/>
      <RampWarning load={data.load}/>
-     <Suggestions start={data.week_start} suggestions={data.suggestions || []}
-      onChange={r => setData(current => current && current.week_start === r.week_start ? r : current)}/>
+     <WeekSuggestions key={data.week_start} suggestions={data.suggestions} rideLink={id => `/activities/${id}`}
+      onApply={async keys => {
+       const result = await applySuggestions(data.week_start, keys);
+       setData(current => current?.week_start === result.week_start ? result : current);
+       return result;
+      }}/>
      <div className="wk-layout">
       <div className="wk-days">
        {week.days.map(day => (

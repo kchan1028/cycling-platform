@@ -6,7 +6,8 @@ from django.contrib.auth import get_user_model
 from django.test import TestCase
 from django.utils import timezone
 
-from training.models import Activity, Athlete, CoachAthlete
+from training.models import Activity, Athlete, CoachAthlete, Workout
+from training.services.interval_results import save as save_interval_result
 from training.services.ftp_suggestion import ftp_suggestion
 from training.tests.test_weekly_plan import WEEK
 
@@ -85,3 +86,21 @@ class FtpSuggestionTests(TestCase):
         proposal = self.client.get('/api/coach/roster/').json()['athletes'][0]['ftp_proposal']
         self.assertEqual((proposal['watts'], proposal['current_ftp']), (280, 250))
         self.assertEqual({e['ride'] for e in proposal['efforts']}, {'Trainer VO2', 'Hill repeats'})
+
+    def test_three_measured_holds_are_evidence_without_changing_the_ftp(self):
+        now = timezone.now()
+        for offset in (10, 9, 8, 7):
+            ride = self.ride(f'Threshold day {offset}', now - timedelta(days=offset), None, ())
+            workout = Workout.objects.create(
+                athlete=self.athlete, name='Threshold', workout_type='Threshold', status='completed',
+                scheduled_date=ride.started_at.date(), completed_activity=ride,
+                plan={'session_type': 'threshold', 'hard': True},
+            )
+            intervals = [{'step': {'kind': 'work', 'duration': {'seconds': 900}}, 'target_bands': {'power': {}},
+                          'target_time': {'power': {'below_seconds': 120, 'within_seconds': 780, 'above_seconds': 0}}}]
+            save_interval_result(workout, ride, intervals, 'strava' if offset == 7 else 'fit',
+                                 0, self.athlete.health_data_consent_at, now)
+        suggestion = self.week()['ftp_suggestion']
+        self.assertEqual(suggestion['watts'], 280)
+        self.assertEqual([e['ride'] for e in suggestion['interval_evidence']],
+                         ['Threshold day 8', 'Threshold day 9', 'Threshold day 10'])

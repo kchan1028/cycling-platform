@@ -28,6 +28,39 @@ def summarize(intervals):
     return None
 
 
+def _work_targets(intervals):
+    work = [interval for interval in intervals if (interval.get('step') or {}).get('kind') == 'work']
+    results = {}
+    for metric in METRICS:
+        targeted = [interval for interval in work if metric in (interval.get('target_bands') or {})]
+        planned = sum(interval['step']['duration']['seconds'] for interval in targeted)
+        recorded = [interval['target_time'][metric] for interval in targeted
+                    if 'within_seconds' in interval['target_time'][metric]]
+        if recorded:
+            results[metric] = {
+                'planned_seconds': planned,
+                **{key: sum(row[key] for row in recorded)
+                   for key in ('below_seconds', 'within_seconds', 'above_seconds')},
+            }
+    return results
+
+
+def work_target(workout, metric):
+    """Return work-step time against target with sufficient ride coverage."""
+    result = workout.interval_result or {}
+    row = (result.get('work_targets') or {}).get(metric)
+    if not row:
+        return None
+    recorded = row['below_seconds'] + row['within_seconds'] + row['above_seconds']
+    if recorded < max(60, .75 * row['planned_seconds']) or not current(workout):
+        return None
+    ride = workout.completed_activity
+    if metric == 'power' and result.get('source') != 'fit' and not (
+            ride.source == 'strava' and ride.avg_power_source == ride.PowerSource.MEASURED):
+        return None
+    return {**row, 'targeted_seconds': recorded}
+
+
 def _recording(ride, source):
     return recording_key(ride) if source == 'strava' else f'fit:{ride.source_file_sha256}'
 
@@ -50,7 +83,7 @@ def save(workout, ride, intervals, source, start_seconds, consent_at, started_at
     # analysis finishing later still can't put its result back.
     result = {'ride_id': ride.id, 'started_at': started_at.isoformat()}
     if summary:
-        result.update(summary, source=source, start_seconds=start_seconds, fingerprint=fingerprint(workout, ride, source))
+        result.update(summary, source=source, start_seconds=start_seconds, fingerprint=fingerprint(workout, ride, source), work_targets=_work_targets(intervals))
     with transaction.atomic():
         locked = (Workout.objects.select_for_update()
                   .filter(pk=workout.pk, completed_activity=ride, athlete__health_data_consent_at=consent_at).first())

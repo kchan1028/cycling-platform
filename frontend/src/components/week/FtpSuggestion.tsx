@@ -1,4 +1,4 @@
-import type {FtpEffort, TrainingWeekResponse} from '../../types/types';
+import type {FtpEffort, FtpIntervalEvidence, TrainingWeekResponse} from '../../types/types';
 import React, {useState} from 'react';
 import {Link} from 'react-router-dom';
 import {acceptFtpSuggestion} from '../../api/trainingWeek';
@@ -16,6 +16,19 @@ export function SuggestionEfforts({efforts, rideLink}: {efforts: FtpEffort[]; ri
    {' '}{shortDate(effort.date)}{where(effort.indoor)}
   </li>)}
  </ul>;
+}
+
+export function FtpIntervalHolds({evidence, rideLink}: {evidence?: FtpIntervalEvidence[]; rideLink: (id: number) => string}) {
+ if (!evidence?.length) return null;
+ return <>
+  <p style={{marginBottom: 0}}><strong>Recent sweet spot and threshold intervals</strong></p>
+  <ul style={{margin:'6px 0', paddingLeft:'18px'}}>
+   {evidence.map(hold => <li key={hold.ride_id}>
+    <Link to={rideLink(hold.ride_id)}>{hold.ride}</Link> · {shortDate(hold.date)} ·{' '}
+    {Math.round(100 * hold.within_seconds / hold.targeted_seconds)}% of recorded work time in target
+   </li>)}
+  </ul>
+ </>;
 }
 
 // When the rider's critical power, fitted to their best efforts in the last 90 days, has moved away
@@ -58,6 +71,7 @@ export default function FtpSuggestion({data, disabled, onBusy, onSaved}: {
     {suggestion.current_ftp !== null && <> (your plan uses {suggestion.current_ftp} W)</>}. It is the critical power
     fitted to these efforts:</p>
    <SuggestionEfforts efforts={suggestion.efforts} rideLink={id => `/activities/${id}`}/>
+   <FtpIntervalHolds evidence={suggestion.interval_evidence} rideLink={id => `/activities/${id}`}/>
    {error && <p role="alert" className="wk-warn">{error}</p>}
    <div style={{display:'flex', gap:'8px', flexWrap:'wrap'}}>
     <button type="button" disabled={busy || disabled} onClick={use}>

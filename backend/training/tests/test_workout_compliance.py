@@ -98,6 +98,9 @@ class SavedIntervalResultTests(TestCase):
         held = self.timeline([200] * 300 + [100] * 300)
         self.assertEqual((held['metric'], held['ride_id'], held['source'], held['intervals']), ('power', self.ride.id, 'strava', 2))
         self.assertGreaterEqual(held['within_seconds'] / held['targeted_seconds'], 0.95)
+        work = held['work_targets']['power']
+        self.assertEqual(work['planned_seconds'], 300)
+        self.assertAlmostEqual(work['within_seconds'], 300, delta=1)
         result = compliance(self.workout, TODAY)
         self.assertIn('of interval time in the power target (10 min across 2 intervals)', result['reason'])
         # Riding the work interval well under target lowers the state, whatever the time and load say.

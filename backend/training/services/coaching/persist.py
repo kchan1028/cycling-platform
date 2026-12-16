@@ -540,6 +540,8 @@ def _rebuild(workout, week, plan, session_type, params, original, camp, edited, 
                              guidance, params, structure)
     workout.notes = _notes(session)
     workout.plan = {**_plan_json(session, edited=edited), 'original': original}
+    if 'eased_from' in plan:
+        workout.plan['eased_from'] = plan['eased_from']
     # Only the edited fields: a full save could write stale Garmin ids over a
     # concurrent send's (garmin._replace_copy owns those).
     with transaction.atomic():

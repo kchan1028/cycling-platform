@@ -7,20 +7,25 @@ sessions are ever changed: completed sessions and the rider's own Calendar
 workouts are left as they are.
 
 Rules (deliberately few and explainable):
-- A missed hard session: turn the first later easy ride this week that isn't
-  next to another hard day into that session.
+- A missed or below-target key session can ease the next session of the same kind.
+- With no upcoming session of that kind, a missed hard session can move to a
+  later easy day away from other hard days.
 - A ride that ran long (at least 30 minutes and 25% over plan): ease a hard
   session planned for the next day to endurance.
 - Sick or injured (the latest check-in): pause the plan by turning every
   upcoming hard session into a recovery ride, and suggest nothing else.
 """
+import hashlib
+import json
 from datetime import timedelta
 
 from django.db import transaction
+from django.db.models import Q
 
-from training.models import Workout
+from training.models import CoachAthlete, Workout
 
 from training.services.check_in_flags import illness
+from training.services.interval_results import work_target
 
 from .availability import time_left
 from .budget import day_kind
@@ -133,18 +138,85 @@ def _pause(spell, upcoming):
     } for w in upcoming if is_hard(w)]
 
 
-def propose(week, today):
+def _next_of_kind(source, upcoming, today):
+    return next((workout for workout in upcoming if is_hard(workout) and _type(workout) == _type(source)
+                 and workout.scheduled_date > _ridden_on(source)
+                 and workout.scheduled_date <= today + timedelta(days=7)), None)
+
+
+def _adaptive(week, upcoming, today, has_coach):
+    if not week.athlete.has_health_consent:
+        return [], set()
+    recent = Workout.objects.filter(
+        athlete=week.athlete, is_draft=False, training_week__isnull=False,
+        scheduled_date__range=(today - timedelta(days=7), today),
+    ).select_related('completed_activity', 'athlete').order_by('-scheduled_date', '-pk')
+    suggestions, targets = [], set()
+    upcoming_ids = {workout.id for workout in upcoming}
+    next_candidates = list(week.athlete.workouts.filter(
+        is_draft=False, training_week__isnull=False, completed_activity__isnull=True,
+        scheduled_date__range=(today, today + timedelta(days=7)), plan__hard=True,
+    ).exclude(status='completed').exclude(workout_type__in=('Rest', 'Strength')).order_by('scheduled_date', 'pk'))
+    used = set(week.athlete.workouts.filter(plan__eased_from__in=[workout.id for workout in recent])
+               .values_list('plan__eased_from', flat=True))
+    sources = used.copy()
+    for source in recent:
+        if not is_hard(source):
+            continue
+        target = _next_of_kind(source, next_candidates, today)
+        if not target:
+            continue
+        if _missed(source, today) and not (source.plan or {}).get('made_up_on'):
+            sources.add(source.id)
+            reason = f'{_label(source)} on {source.scheduled_date.isoformat()} was missed.'
+            ride_id = None
+        elif source.completed_activity_id:
+            metric = 'power'
+            row = work_target(source, metric)
+            if row is None:
+                metric = 'heart_rate'
+                row = work_target(source, metric)
+            if row is None or row['below_seconds'] < .60 * row['targeted_seconds']:
+                continue
+            share = round(100 * row['below_seconds'] / row['targeted_seconds'])
+            ride = source.completed_activity
+            ride_id = ride.id
+            reason = (f'{ride.name} on {_ridden_on(source).isoformat()} was below its '
+                      f'{metric.replace("_", " ")} target for {share}% of recorded work time.')
+        else:
+            continue
+        if source.id in used or target.id not in upcoming_ids or target.id in targets:
+            continue
+        targets.add(target.id)
+        basis = [ride_id, (source.interval_result or {}).get('started_at'), target.structure, target.plan]
+        revision = hashlib.sha256(json.dumps(basis, sort_keys=True).encode()).hexdigest()[:16]
+        suggestions.append({
+            'key': f'adaptive:{source.id}:{target.id}:{target.scheduled_date.isoformat()}:{_type(target)}:endurance:{revision}',
+            'workout_id': target.id, 'action': 'replace', 'value': 'endurance', 'title': _label(target),
+            'change': f'{target.name} becomes an endurance ride', 'reason': reason,
+            'ride_id': ride_id, 'coach_review': has_coach,
+        })
+    return suggestions, sources
+
+
+def propose(week, today, *, adaptive_only=False):
     """[{key, workout_id, action, value, title, change, reason}] for this week."""
     workouts, generated, longest = _context(week, today)
-    upcoming = sorted((w for w in generated if _upcoming(w, today)), key=lambda w: w.scheduled_date)
+    upcoming = sorted((w for w in generated if _upcoming(w, today)), key=lambda w: (w.scheduled_date, w.pk))
     spell = _illness_plan(week, today)
     if spell:
         # Making up missed work is wrong while unwell: only easier replacements are suggested.
-        return _pause(spell, upcoming)
-    suggestions, taken, made_hard = [], set(), set()
+        return [] if adaptive_only else _pause(spell, upcoming)
+    suggestions, adaptive_sources = _adaptive(week, upcoming, today, week.athlete.coaches.filter(status='active').exists())
+    if adaptive_only:
+        return suggestions
+    taken = {suggestion['workout_id'] for suggestion in suggestions}
+    made_hard = set()
     prefs = week.athlete.plan_preferences
 
     for missed in sorted(generated, key=lambda w: w.scheduled_date):
+        if missed.id in adaptive_sources:
+            continue
         # Suggestions shown together account for each other (made_hard, taken).
         day = next((d for d in upcoming if d.id not in taken
                     and _can_make_up(missed, d, workouts, longest, today, made_hard, prefs)), None)
@@ -185,6 +257,15 @@ def _still_valid(key, week, today):
     """The approved change, checked on its own against the week as it is now
     (not by re-running the whole list, so leaving another suggestion out or
     applying in a different order can't block it). Returns (target, value)."""
+    if key.startswith('adaptive:'):
+        if _illness_plan(week, today):
+            return None
+        upcoming = sorted((w for w in _week_workouts(week) if w.training_week_id == week.id and _upcoming(w, today)),
+                          key=lambda w: (w.scheduled_date, w.pk))
+        suggestions, _ = _adaptive(week, upcoming, today, False)
+        if any(suggestion['key'] == key for suggestion in suggestions):
+            return next(w for w in upcoming if w.pk == int(key.split(':')[2])), 'endurance'
+        return None
     try:
         kind, source_id, target_id, target_date, target_type, value = key.split(':')
         source_id, target_id = int(source_id), int(target_id)
@@ -198,6 +279,11 @@ def _still_valid(key, week, today):
         return None
     if kind in ('missed', 'ranlong') and _illness_plan(week, today):
         return None   # during the pause or return, only easier replacements apply (a list shown earlier may still offer these)
+    if kind == 'missed' and week.athlete.has_health_consent:
+        upcoming = [w for w in generated if _upcoming(w, today)]
+        _, adaptive_sources = _adaptive(week, upcoming, today, False)
+        if source_id in adaptive_sources:
+            return None
     if kind == 'missed' and value == _type(source) and _can_make_up(source, target, workouts, longest, today,
                                                                      prefs=week.athlete.plan_preferences):
         return target, value
@@ -215,7 +301,7 @@ class _Skip(Exception):
     pass
 
 
-def apply(week, keys, today):
+def apply(week, keys, today, *, coach=None):
     """Applies the chosen suggestions. Each is checked on its own and applied
     in one transaction, with the athlete and then the week's sessions locked
     (the order Garmin sends use), so it can't change a session completed,
@@ -228,13 +314,28 @@ def apply(week, keys, today):
     for key in keys:
         try:
             with transaction.atomic():
-                Athlete.objects.select_for_update().filter(pk=week.athlete_id).first()
-                list(Workout.objects.select_for_update().filter(training_week=week))
+                week.athlete = Athlete.objects.select_for_update().get(pk=week.athlete_id)
+                is_adaptive = key.startswith('adaptive:')
+                locked = Q(training_week=week)
+                if coach is not None and (not is_adaptive or not CoachAthlete.objects.select_for_update().filter(
+                        coach=coach, athlete=week.athlete, status='active').exists()):
+                    raise _Skip
+                if is_adaptive:
+                    if coach is None and week.athlete.coaches.filter(status='active').exists():
+                        raise _Skip
+                    source_id = key.split(':')[1]
+                    if not source_id.isascii() or not source_id.isdecimal() or len(source_id) > 18:
+                        raise _Skip
+                    locked |= Q(pk=int(source_id))
+                list(Workout.objects.select_for_update().filter(locked, athlete=week.athlete).order_by('pk'))
                 found = _still_valid(key, week, today)
                 if not found:
                     raise _Skip
                 target, value = found
-                adjust(target, 'replace', value, sync=False)
+                target = adjust(target, 'replace', value, sync=False)
+                if is_adaptive:
+                    target.plan = {**target.plan, 'eased_from': int(source_id)}
+                    target.save(update_fields=['plan'])
                 if key.startswith('missed:'):
                     # The missed session is made up, so it isn't suggested again.
                     missed = Workout.objects.get(pk=int(key.split(':')[1]))
