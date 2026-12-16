@@ -24,6 +24,7 @@ import {expect, test, type Page} from '@playwright/test';
 import {spawn, type ChildProcess} from 'node:child_process';
 import net from 'node:net';
 import path from 'node:path';
+import {emptyPowerProfile} from './support/emptyPowerProfile';
 
 const TIMEZONE = 'America/Los_Angeles';
 process.env.TZ = TIMEZONE;
@@ -113,7 +114,8 @@ function stats(overrides: Record<string, unknown> = {}) {
 async function stubApi(page: Page) {
  await page.route('http://localhost:8000/**', async route => {
   const url = route.request().url();
-  const body = url.includes('/auth/session/') ? {user: signedInUser, csrf_token: 'test'}
+  const body = url.includes('/power-profile/') ? emptyPowerProfile
+   : url.includes('/auth/session/') ? {user: signedInUser, csrf_token: 'test'}
    : url.endsWith('/recorded-intervals/') ? []
    : url.includes('/activities/') ? [{id: 1, started_at: '2024-06-15T19:00:00Z', distance_km: 20}]
    : url.includes('/dashboard/') ? dashboard

@@ -10,6 +10,7 @@ import {expect, test, type Page, type Route} from '@playwright/test';
 import {spawn, type ChildProcess} from 'node:child_process';
 import net from 'node:net';
 import path from 'node:path';
+import {emptyPowerProfile} from './support/emptyPowerProfile';
 
 const TIMEZONE = 'America/Los_Angeles';
 process.env.TZ = TIMEZONE;
@@ -113,6 +114,7 @@ async function install(page: Page, role: 'coach' | 'athlete', name: string, onAn
   if (pathname === '/api/coach/templates/') return json([]);
   if (pathname === '/api/strava/status/') return json({connected: false});
   if (pathname === '/api/activities/' || pathname === '/api/workouts/') return json([]);
+  if (pathname.includes('/power-profile/')) return json(emptyPowerProfile);
   return json({});
  });
  return analysisPaths;

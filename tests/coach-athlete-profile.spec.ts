@@ -11,6 +11,7 @@ import {expect, test, type Page} from '@playwright/test';
 import {spawn, type ChildProcess} from 'node:child_process';
 import net from 'node:net';
 import path from 'node:path';
+import {emptyPowerProfile} from './support/emptyPowerProfile';
 
 const TIMEZONE = 'America/Los_Angeles';
 process.env.TZ = TIMEZONE;
@@ -103,6 +104,7 @@ async function install(page: Page, profile: typeof EMPTY, saveStatus = 200, gate
   const url = route.request().url();
   const method = route.request().method();
   const json = (body: unknown, status = 200) => route.fulfill({status, contentType: 'application/json', body: JSON.stringify(body)});
+  if (url.includes('/power-profile/')) return json(emptyPowerProfile);
   if (url.includes('/auth/session/')) return json({user: signedInUser, csrf_token: 'test'});
   if (url.includes('/coach/athletes/11/profile/') && method === 'PUT') {
    const body = route.request().postDataJSON();
@@ -201,6 +203,7 @@ test('a late reply for the athlete the coach just left never replaces the curren
  await page.route('http://localhost:8000/**', async route => {
   const url = route.request().url();
   const json = (body: unknown) => route.fulfill({status: 200, contentType: 'application/json', body: JSON.stringify(body)});
+  if (url.includes('/power-profile/')) return json(emptyPowerProfile);
   if (url.includes('/auth/session/')) return json({user: signedInUser, csrf_token: 'test'});
   if (url.includes('/coach/athletes/11/workouts/')) {
    await gate;
@@ -229,6 +232,7 @@ test('returning to an athlete before the other one loads shows their fresh profi
  await page.route('http://localhost:8000/**', async route => {
   const url = route.request().url();
   const json = (body: unknown) => route.fulfill({status: 200, contentType: 'application/json', body: JSON.stringify(body)});
+  if (url.includes('/power-profile/')) return json(emptyPowerProfile);
   if (url.includes('/auth/session/')) return json({user: signedInUser, csrf_token: 'test'});
   if (url.includes('/coach/athletes/11/workouts/')) {
    const goal = annGoal;

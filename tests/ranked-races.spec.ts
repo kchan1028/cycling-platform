@@ -16,6 +16,7 @@ import {expect, test, type Page} from '@playwright/test';
 import {spawn, type ChildProcess} from 'node:child_process';
 import net from 'node:net';
 import path from 'node:path';
+import {emptyPowerProfile} from './support/emptyPowerProfile';
 
 // Noon in Los Angeles on Wednesday 9 Dec 2026, so the calendar week is Mon 7 – Sun 13.
 const FIXED_NOW = '2026-12-09T20:00:00.000Z';
@@ -321,6 +322,10 @@ async function stubApi(page: Page, options: {
   }
   if (url.pathname.includes('/strava/status/')) {
    await json({connected: false});
+   return;
+  }
+  if (url.pathname.includes('/power-profile/')) {
+   await json(emptyPowerProfile);
    return;
   }
   await json({});
