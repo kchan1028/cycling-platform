@@ -354,6 +354,18 @@ Let a rider opt in to a short summary of their week, by email or on Today, at th
 
 Extend goal tracking to the power profile durations: a best 5-second, 1-minute, 5-minute or 20-minute power or W/kg to reach by a date. Use the same values-over-time chart, trend, on-track rule and too-little-data message as the FTP, W/kg and critical power goals, built from the rider's measured best efforts, and keep the goal to the rider and their active coach.
 
+### Weekly plans can train the rider's limiter
+
+When the power profile names a relative limiter, let weekly generation lean the week's key sessions toward it, such as a VO2 max session when 5-minute power is the limiter or short anaerobic efforts when 1-minute power is. It never overrides the training block, the rider's day settings or a race taper. Each session chosen this way says why, and the rider (or their coach while coached) can turn this off. With too little data for a profile, generation works as before.
+
+### Riders can set a goal suggested by their power profile
+
+Offer a suggested goal for the duration the power profile names as the limiter: a target power or W/kg about 12 weeks out, worked out from the rider's own recent best and trend and labelled as a suggestion. The rider, or their coach, can change the target and date before saving it as their goal. Make no suggestion when the profile has too little data, and never replace an existing goal without asking.
+
+### Riders manage every notification in one place
+
+List every email and browser notification the app can send in one section of Profile, each with its own switch: workout reminders, the weekly summary, coaching messages and announcements, the coach's daily email for coaches, and bike service reminders once they exist. Include one switch that turns off all emails at once. Every email links to this section. Existing settings move here rather than being duplicated, and nothing a rider turned off is turned back on.
+
 ## Signed-in riders can learn the app and their own numbers
 
 Guides in the app walk a new rider through six setup steps: import rides, set FTP and weight, read Today, plan your week, send workouts to a bike computer, and read a ride. Each step ticks off from the rider's own account (Strava connected, FTP confirmed, workouts planned, a device connected), or once the guide is opened. The same page shows the rider's power zones and sweet spot in watts from their FTP, picks up to three public guides from their situation (unconfirmed FTP, deep fatigue, a goal race, their main goal), and groups the public guides into reading tracks with a read count. Read marks are kept on the rider's account, so they follow the rider to every device.
