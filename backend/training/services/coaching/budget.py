@@ -5,6 +5,13 @@ from . import sessions as lib
 MID_HARD = {'resume_intensity': 'tempo', 'aerobic_base': 'tempo', 'threshold_development': 'threshold',
             'vo2_development': 'vo2', 'race_preparation': 'vo2', 'maintain': 'sweet_spot',
             'progressive_overload': 'threshold'}
+
+
+def hard_session_type(objective, state):
+    """The week's midweek hard session: the one aimed at the rider's limiter when
+    the planner leans the week toward it (facts['key_session']), else the objective's."""
+    lean = state.facts.get('key_session')
+    return lean['type'] if lean else MID_HARD.get(objective, 'tempo')
 RECOVERY_MINUTES = 30
 MAX_MID_MINUTES = 90
 EASIER_ROLE = {'hard_mid': 'endurance', 'long_hard': 'long'}
@@ -55,7 +62,7 @@ def allocate(roles, target, state, objective, ctx):
             plan[d] = ('endurance', {'duration_min': minutes})
             used += minutes
         elif role == 'hard_mid':
-            session_type = MID_HARD.get(objective, 'tempo')
+            session_type = hard_session_type(objective, state)
             structure, *_ = lib.build(session_type, {}, ctx)
             plan[d] = (session_type, {})
             used += round(structure_seconds(structure) / 60)

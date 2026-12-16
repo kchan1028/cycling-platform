@@ -155,6 +155,7 @@ export default function SessionCard({session, days, onChange}: {session: PlanSes
    {session.compliance && session.compliance.state !== 'missed' && session.compliance.state !== 'done' &&
     <p className="wk-line">{complianceText(session.compliance)}</p>}
    <p className="wk-line">{sessionLine(session)}</p>
+   {session.limiter && <p className="wk-line">{session.limiter}</p>}
    {session.conflict && (
     <p className="wk-line wk-warn" role="status">
      Needs review: {conflictText(session.conflict)}
