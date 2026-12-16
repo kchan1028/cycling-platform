@@ -48,6 +48,9 @@ class LimiterLeanTests(TestCase):
             self.assertEqual(len({s.day for s in leaned.sessions if s.session_type != 'rest'}),
                              len({s.day for s in usual.sessions if s.session_type != 'rest'}))
             self.assertEqual([s for s in leaned.sessions if s.limiter], [session])
+            # Every other session is the usual week's, minutes included.
+            others = lambda week: [(s.day, s.session_type, s.duration_minutes) for s in week.sessions if s.day != session.day]
+            self.assertEqual(others(leaned), others(usual))
 
     def test_a_limiter_matching_the_usual_session_still_says_why(self):
         session = hard(plan({**ONE_MINUTE, 'seconds': 1200, 'duration': '20 min', 'tests': 'threshold'}))[0]

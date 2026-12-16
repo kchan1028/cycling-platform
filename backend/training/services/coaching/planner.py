@@ -638,21 +638,28 @@ def _this_week(prefs):
     return {**prefs, 'ride_days': ride}
 
 
-def build_plan(state, prefs=None, **week):
+def build_plan(state, prefs=None, fixed=None, fixed_hard=None, fixed_titles=None, own_rides=None, own_strength=()):
     """The week (see _build_plan for the arguments). With a limiter in state.facts, the
-    week leaning toward it is used only when it keeps the usual week's shape: the same
-    riding days and the same hard days. A leaned session that doesn't fit the hours a
-    day has (so the day loses its ride or its hard session) leaves the usual week."""
+    week leaning toward it is used only when it differs from the usual week in the
+    limiter session alone: every other session, and which days are hard, stay the same.
+    A leaned session that doesn't fit a day's hours or the week's budget (so a ride is
+    cut, dropped or made easy) leaves the usual week."""
+    week = dict(fixed=fixed, fixed_hard=fixed_hard, fixed_titles=fixed_titles, own_rides=own_rides,
+                own_strength=own_strength)
     usual = _build_plan(state, prefs, lean_limiter=False, **week)
     if not state.facts.get('limiter'):
         return usual
     leaned = _build_plan(state, prefs, lean_limiter=True, **week)
-    return leaned if _shape(leaned) == _shape(usual) else usual
+    return leaned if _outside_limiter(leaned) == _outside_limiter(usual, leaned) else usual
 
 
-def _shape(plan):
-    rides = [s for s in plan.sessions if s.session_type not in ('rest', 'strength')]
-    return {s.day for s in rides}, {s.day for s in rides if s.hard}
+def _outside_limiter(plan, leaned=None):
+    """The week's hard days and every session but the one aimed at the limiter (in `leaned`,
+    or this plan), as (day, type, minutes)."""
+    key = {s.day for s in (leaned or plan).sessions if s.limiter}
+    others = sorted((s.day, s.session_type, s.duration_minutes) for s in plan.sessions
+                    if s.day not in key or s.session_type == 'strength')
+    return others, {s.day for s in plan.sessions if s.hard}
 
 
 def _build_plan(state, prefs=None, fixed=None, fixed_hard=None, fixed_titles=None, own_rides=None, own_strength=(),
