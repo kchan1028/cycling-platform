@@ -11,6 +11,7 @@ import gzip
 import hashlib
 import time
 import zipfile
+import zlib
 from datetime import timedelta
 from pathlib import PurePosixPath
 from tempfile import SpooledTemporaryFile
@@ -28,43 +29,76 @@ MAX_ARCHIVE_BYTES = 200 * 1024 * 1024        # the zip as uploaded
 MAX_FILES = 1000                             # .fit entries in one zip
 MAX_FILE_BYTES = 10 * 1024 * 1024            # one FIT file, the same limit as a single upload
 MAX_UNPACKED_BYTES = 500 * 1024 * 1024       # every entry read, nested zips included
+MAX_ENTRIES = 20000                          # entries of any kind, nested zips included
+MAX_DIRECTORY_BYTES = 4 * 1024 * 1024        # one zip's central directory, loaded into memory to open it
 BATCH_SECONDS = 8                            # one request imports files for about this long
 LEASE = timedelta(minutes=2)                 # longer than a batch; a dead request's lease lapses after it
 CONSENT_MESSAGE = 'Turn on consent for training and heart-rate data in Profile before importing rides.'
 
 
-class ArchiveError(ValueError):
-    """The zip can't be imported, with a plain message."""
+class ArchiveError(Exception):
+    """The zip can't be imported, with a plain message. Not a ValueError, so the handlers for unreadable
+    entries (which catch ValueError) never swallow it."""
 
 
 class _TooBig(Exception):
     pass
 
 
-def _read(archive, info, limit):
-    """The entry's bytes, read in chunks so a size the zip lies about can't exceed `limit`."""
+TOO_BIG = 'That zip unpacks to more than 500 MB. Split it into smaller zips.'
+TOO_MANY = 'That zip has too many files in it. Split it into smaller zips.'
+UNREADABLE = (RuntimeError, NotImplementedError, zipfile.BadZipFile, zlib.error, OSError, EOFError, ValueError)
+
+
+class _Budget:
+    """What may still be unpacked across the whole upload, nested zips included. Every chunk read is charged,
+    whether or not the entry turns out to be usable, so damaged or oversized entries can't unpack more."""
+    def __init__(self):
+        self.bytes, self.entries = MAX_UNPACKED_BYTES, MAX_ENTRIES
+
+    def spend(self, size):
+        self.bytes -= size
+        if self.bytes < 0:
+            raise ArchiveError(TOO_BIG)
+
+
+def _read(archive, info, limit, budget):
+    """The entry's bytes, read in chunks so a size the zip lies about can't exceed `limit` or the budget."""
     out = SpooledTemporaryFile(max_size=MAX_FILE_BYTES)
     read = 0
-    with archive.open(info) as entry:
-        while chunk := entry.read(1024 * 1024):
-            read += len(chunk)
-            if read > limit:
-                out.close()
-                raise _TooBig
-            out.write(chunk)
+    try:
+        with archive.open(info) as entry:
+            while chunk := entry.read(1024 * 1024):
+                budget.spend(len(chunk))
+                read += len(chunk)
+                if read > limit:
+                    raise _TooBig
+                out.write(chunk)
+    except BaseException:
+        out.close()
+        raise
     out.seek(0)
-    return out, read
+    return out
+
+
+def _open(source, budget):
+    """A ZipFile, after checking from the end record alone that its directory is small enough to load: zipfile
+    reads every entry header into memory when it opens a file. Uses zipfile's own end-record reader, which
+    also understands zip64."""
+    end = zipfile._EndRecData(source)
+    if end is None:
+        raise zipfile.BadZipFile
+    budget.entries -= end[zipfile._ECD_ENTRIES_TOTAL]
+    if budget.entries < 0 or end[zipfile._ECD_SIZE] > MAX_DIRECTORY_BYTES:
+        raise ArchiveError(TOO_MANY)
+    source.seek(0)
+    return zipfile.ZipFile(source)
 
 
 def _entries(upload):
     """[(name, data | None, skip reason)] for the .fit entries, and how many other entries were ignored.
     Raises ArchiveError for a file that isn't a zip or a zip over the limits."""
-    found, ignored, budget = [], 0, [MAX_UNPACKED_BYTES]
-
-    def spend(size):
-        budget[0] -= size
-        if budget[0] < 0:
-            raise ArchiveError('That zip unpacks to more than 500 MB. Split it into smaller zips.')
+    found, ignored, budget = [], 0, _Budget()
 
     def walk(archive, nested):
         nonlocal ignored
@@ -75,18 +109,17 @@ def _entries(upload):
             lower = name.lower()
             if lower.endswith('.zip') and not nested:
                 try:
-                    inner, size = _read(archive, info, budget[0])
+                    inner = _read(archive, info, MAX_UNPACKED_BYTES, budget)
                 except _TooBig:
-                    raise ArchiveError('That zip unpacks to more than 500 MB. Split it into smaller zips.')
-                except (RuntimeError, NotImplementedError, zipfile.BadZipFile, OSError):   # encrypted, unsupported or damaged
+                    raise ArchiveError(TOO_BIG)
+                except UNREADABLE:   # encrypted, unsupported or damaged
                     ignored += 1
                     continue
-                spend(size)
                 with inner:
                     try:
-                        with zipfile.ZipFile(inner) as child:
+                        with _open(inner, budget) as child:
                             walk(child, True)
-                    except zipfile.BadZipFile:
+                    except UNREADABLE:
                         ignored += 1
                 continue
             if not lower.endswith('.fit'):
@@ -98,21 +131,20 @@ def _entries(upload):
                 found.append((name, None, 'The file is password-protected.'))
                 continue
             try:
-                data, size = _read(archive, info, MAX_FILE_BYTES)
+                data = _read(archive, info, MAX_FILE_BYTES, budget)
             except _TooBig:
                 found.append((name, None, 'The file is larger than 10 MB, the limit for one ride file.'))
                 continue
-            except (zipfile.BadZipFile, NotImplementedError, OSError, EOFError, ValueError):
+            except UNREADABLE:
                 found.append((name, None, 'The file is damaged in the zip and couldn’t be unpacked.'))
                 continue
-            spend(size)
             with data:
                 found.append((name, data.read(), ''))
 
     try:
-        with zipfile.ZipFile(upload) as archive:
+        with _open(upload, budget) as archive:
             walk(archive, False)
-    except zipfile.BadZipFile:
+    except UNREADABLE:
         raise ArchiveError('That file isn’t a zip archive. Choose a .zip of .FIT files.')
     if not found:
         raise ArchiveError('That zip has no .FIT files in it.')

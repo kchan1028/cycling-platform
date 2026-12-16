@@ -4,6 +4,8 @@ import {
  type FitArchiveImport,
 } from '../api/fitArchive';
 
+const STALLED_RETRY_MS = 5000;
+
 export interface FitArchiveControls {
  job: FitArchiveImport | null;
  running: boolean;      // batches are being imported from this tab
@@ -23,33 +25,41 @@ export function useFitArchiveImport({onRidesChanged}: {onRidesChanged: () => voi
  const [running, setRunning] = useState(false);
  const [busy, setBusy] = useState(false);
  const [error, setError] = useState('');
- const looping = useRef(false);
+ // Each run of batches has its own number. Starting, stopping or dismissing moves it on, so a request still
+ // in flight from an earlier run is ignored when it returns and that run ends.
+ const runNumber = useRef(0);
  const mounted = useRef(true);
  const ridesChanged = useRef(onRidesChanged);
  ridesChanged.current = onRidesChanged;
 
  const run = async (current: FitArchiveImport) => {
-  if (looping.current || current.status !== 'running') return;
-  looping.current = true;
+  if (current.status !== 'running') return;
+  const mine = ++runNumber.current;
+  const live = () => mounted.current && runNumber.current === mine;
   setRunning(true);
   setError('');
   let latest = current;
   try {
-   while (mounted.current && latest.status === 'running') {
+   while (live() && latest.status === 'running') {
     const next = await continueFitArchiveImport(latest.id);
+    if (!live()) return;
     const added = next.imported + next.review > latest.imported + latest.review;
+    // No file handled: another tab holds this import's batch, so wait before asking again.
+    const stalled = next.status === 'running' && next.remaining === latest.remaining;
     latest = next;
-    if (!mounted.current) return;
     setJob(next);
     if (added) ridesChanged.current();
+    if (stalled) await new Promise(resolve => setTimeout(resolve, STALLED_RETRY_MS));
    }
   } catch (err) {
-   if (mounted.current) setError(`The import paused: ${err instanceof Error ? err.message : 'request failed'}`);
+   if (live()) setError(`The import paused: ${err instanceof Error ? err.message : 'request failed'}`);
   } finally {
-   looping.current = false;
-   if (mounted.current) setRunning(false);
+   if (live()) setRunning(false);
   }
  };
+
+ // Ends the current run of batches (its in-flight reply is then ignored).
+ const endRun = () => { runNumber.current++; setRunning(false); };
 
  useEffect(() => {
   mounted.current = true;
@@ -72,13 +82,19 @@ export function useFitArchiveImport({onRidesChanged}: {onRidesChanged: () => voi
  return {
   job, running, busy, error,
   start: (file, keepFiles) => act(async () => {
+   endRun();
    const started = await startFitArchiveImport(file, keepFiles);
    setJob(started);
    run(started);
   }),
   resume: () => { if (job) run(job); },
-  stop: () => act(async () => { if (job) setJob(await stopFitArchiveImport(job.id)); }),
+  stop: () => act(async () => {
+   if (!job) return;
+   endRun();
+   setJob(await stopFitArchiveImport(job.id));
+  }),
   dismiss: () => act(async () => {
+   endRun();
    if (job) await dismissFitArchiveImport(job.id);
    setJob(null);
   }),

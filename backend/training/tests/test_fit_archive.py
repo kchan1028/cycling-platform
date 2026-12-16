@@ -165,6 +165,32 @@ class FitArchiveImportTests(TestCase):
             self.assertEqual(report['imported'], 1)
         self.assertEqual(Activity.objects.filter(athlete=self.athlete).count(), 1)
 
+    def test_damaged_and_oversized_entries_still_count_toward_the_unpacked_limit(self):
+        with mock.patch.object(fit_archive, 'MAX_UNPACKED_BYTES', 1024 * 1024), \
+                mock.patch.object(fit_archive, 'MAX_FILE_BYTES', 600 * 1024):
+            big = zip_of([('a.fit', b'\0' * (700 * 1024)), ('b.fit', b'\1' * (700 * 1024))])
+            self.assertIn('unpacks to more than', self.upload(big).json()['detail'])
+            nested = zip_of([], nested=[('a.fit', b'\0' * (700 * 1024)), ('b.fit', b'\1' * (700 * 1024))])
+            self.assertIn('unpacks to more than', self.upload(nested).json()['detail'])
+
+    def test_too_many_entries_is_refused_before_the_directory_is_loaded(self):
+        with mock.patch.object(fit_archive, 'MAX_ENTRIES', 3):
+            many = zip_of([(f'{i}.json', b'{}') for i in range(4)])
+            with mock.patch.object(fit_archive.zipfile, 'ZipFile', side_effect=AssertionError('opened')):
+                self.assertIn('too many files', self.upload(many).json()['detail'])
+            nested = zip_of([('a.fit', fit_file())], nested=[(f'{i}.json', b'{}') for i in range(3)])
+            self.assertIn('too many files', self.upload(nested).json()['detail'])
+
+    def test_a_corrupt_compressed_entry_is_skipped_not_an_error(self):
+        data = bytearray(zip_of([('bad.fit', bytes(range(256)) * 200), ('a.fit', fit_file())]))
+        offset = data.index(b'bad.fit') + len('bad.fit') + 5   # inside bad.fit's deflate stream
+        data[offset:offset + 40] = b'\xff' * 40
+        response = self.upload(bytes(data))
+        self.assertEqual(response.status_code, 201, response.content)
+        report = self.run_all(response.json()['import']['id'])
+        self.assertIn('damaged in the zip', report['files'][0]['reason'])
+        self.assertEqual(report['imported'], 1)
+
     def test_entry_names_are_never_used_as_paths(self):
         report = self.run_all(self.upload(zip_of([('../../etc/evil.fit', fit_file())])).json()['import']['id'])
         self.assertEqual(report['files'][0]['name'], 'evil.fit')
