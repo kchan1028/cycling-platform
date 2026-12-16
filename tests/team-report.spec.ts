@@ -1,11 +1,15 @@
 // @covers frontend/src/components/TeamReport.tsx
 // @covers frontend/src/pages/Coaching.tsx
+// @covers frontend/src/pages/CoachAthleteCalendar.tsx
 // @covers frontend/src/routes/AppRoutes.tsx
 // @covers frontend/src/api/coach.ts
+// @covers frontend/src/utils/goalProgress.ts
+// @covers frontend/src/utils/powerProfile.ts
 import {expect, test, type Page, type Route} from '@playwright/test';
 import {spawn, type ChildProcess} from 'node:child_process';
 import net from 'node:net';
 import path from 'node:path';
+import {emptyPowerProfile} from './support/emptyPowerProfile';
 
 const frontendDir = path.resolve(process.cwd(), 'frontend');
 const signedInUser = {email: 'coach@example.com', username: 'coach', email_verified: true};
@@ -25,6 +29,13 @@ type WorkoutQuality = {
  counts: {on_plan: number; partly: number; off_plan: number};
  under_target: {workout_id: number; workout: string; date: string; ride_id: number; metric: 'power' | 'heart_rate'; below_percent: number}[];
 };
+type TeamGoal = {
+ metric: string; target: number; target_date: string;
+ status: 'on_track' | 'behind' | 'reached' | 'missed' | 'too_little_data';
+};
+type TeamPowerProfile =
+ | {judged: true; type: string; type_label: string; limiters: {seconds: number; duration: string}[]}
+ | {judged: false; reason: string};
 type TeamRow = {
  athlete: {id: number; name: string; label: string};
  compliance: {completed: number; planned: number};
@@ -32,10 +43,16 @@ type TeamRow = {
  next_a_race: {title: string; date: string} | null;
  consent: boolean;
  performance: Performance | null;
+ goal?: TeamGoal | null;
+ power_profile?: TeamPowerProfile | null;
 };
 type Person = {id: number; name: string; label?: string};
 
 const dash = '—';
+
+function teamCaption(weeks: number) {
+ return `Each athlete's plan completion, training and next A race over the last ${weeks} weeks, with workout quality for the previous 7 days, their goal and the power profile for the last 90 days`;
+}
 
 function person(id: number, name: string, label?: string): Person {
  return {id, name, ...(label ? {label} : {})};
@@ -211,13 +228,14 @@ test('shows plan completion, training numbers and the next A race, and withholds
  const team = page.getByRole('region', {name: 'Team'});
  await expect(team.getByRole('combobox', {name: 'Last'})).toHaveValue('4');
  await expect(team.getByRole('combobox', {name: 'Last'}).locator('option')).toHaveText(['1 week', '4 weeks', '8 weeks', '12 weeks']);
- const table = team.getByRole('table', {name: 'Each athlete\'s plan completion, training and next A race over the last 4 weeks, with workout quality for the previous 7 days'});
+ const table = team.getByRole('table', {name: teamCaption(4)});
  await expect(table.getByRole('columnheader')).toHaveText([
-  'Athlete', 'Sessions done', 'Workout quality · 7 days', 'Hours', 'Fitness', 'Fatigue', 'Form', '20-min best', 'W/kg', 'Next A race',
+  'Athlete', 'Sessions done', 'Workout quality · 7 days', 'Hours', 'Fitness', 'Fatigue', 'Form', '20-min best', 'W/kg', 'Goal', 'Power profile · 90 days', 'Next A race',
  ]);
 
  const adaRow = table.getByRole('row').filter({has: page.getByRole('rowheader', {name: ada.athlete.label})});
- await expect(adaRow.getByRole('cell')).toHaveText(['2 of 3 (67%)', dash, '1.5 h', '48', '55', '-7', '270 W', '4.5', 'Nationals, Dec 21']);
+ await expect(adaRow.getByRole('cell')).toHaveText(['2 of 3 (67%)', dash, '1.5 h', '48', '55', '-7', '270 W', '4.5', 'No goal', dash, 'Nationals, Dec 21']);
+ await expect(adaRow.getByRole('link', {name: 'No goal'})).toHaveAttribute('href', '/coaching/11#goal');
 
  const beaRow = table.getByRole('row').filter({has: page.getByRole('rowheader', {name: 'Bea'})});
  await expect(beaRow.getByRole('cell')).toHaveText([
@@ -226,7 +244,8 @@ test('shows plan completion, training numbers and the next A race, and withholds
  await expect(beaRow).not.toContainText('W');
 
  const boRow = table.getByRole('row').filter({has: page.getByRole('rowheader', {name: 'Bo'})});
- await expect(boRow.getByRole('cell')).toHaveText(['1 of 3 (33%)', dash, '0 h', dash, dash, dash, dash, dash, dash]);
+ await expect(boRow.getByRole('cell')).toHaveText(['1 of 3 (33%)', dash, '0 h', dash, dash, dash, dash, dash, 'No goal', dash, dash]);
+ await expect(boRow.getByRole('link', {name: 'No goal'})).toHaveAttribute('href', '/coaching/13#goal');
  expect(teamWeeks).toEqual(['4']);
 });
 
@@ -296,7 +315,7 @@ test('changing the window drops the previous numbers and asks for that window @s
  await expect(team.getByRole('combobox', {name: 'Last'})).toHaveValue('1');
 
  release();
- const table = team.getByRole('table', {name: 'Each athlete\'s plan completion, training and next A race over the last 1 weeks, with workout quality for the previous 7 days'});
+ const table = team.getByRole('table', {name: teamCaption(1)});
  await expect(table.getByRole('rowheader', {name: 'Nia'})).toBeVisible();
  await expect(table.getByRole('cell', {name: '9 h'})).toBeVisible();
  await expect(table.getByRole('rowheader', {name: ada.athlete.label})).toHaveCount(0);
@@ -390,4 +409,83 @@ test('the team table follows the roster: hidden with no athletes, and reloaded w
  await page.locator('section').filter({has: page.getByRole('heading', {name: 'Roster (1)'})}).getByRole('button', {name: 'Remove from roster'}).click();
  await expect(page.getByRole('heading', {name: 'Team'})).toHaveCount(0);
  await expect(page.getByText('No athletes yet. Invite one by their email address above.')).toBeVisible();
+});
+
+test('shows each athlete\'s goal and power profile, and opens that panel on their calendar @smoke', async ({page}) => {
+ await page.setViewportSize({width: 1280, height: 480});
+ const ftpGoal: TeamGoal = {metric: 'ftp', target: 300, target_date: '2027-03-10', status: 'on_track'};
+ const wkgGoal: TeamGoal = {metric: 'wkg', target: 5.5, target_date: '2027-06-01', status: 'reached'};
+ const timeTrial: TeamPowerProfile = {
+  judged: true, type: 'time_trial', type_label: 'Time trial or climbing',
+  limiters: [{seconds: 5, duration: '5 s'}, {seconds: 60, duration: '1 min'}],
+ };
+ const withGoal = {...ada, goal: ftpGoal, power_profile: timeTrial};
+ const noGoal = {...bo, goal: null, power_profile: {judged: false, reason: 'few_rides'} satisfies TeamPowerProfile};
+ const reached = row(14, 'Cy', {
+  compliance: {completed: 1, planned: 1},
+  consent: true,
+  performance: {hours: 2, fitness: 40, fatigue: 30, form: 10, best_20min_watts: 200, best_20min_wkg: 3},
+  goal: wkgGoal,
+  power_profile: {judged: true, type: 'all_rounder', type_label: 'All-rounder', limiters: []},
+ });
+ await openCoaching(page, {
+  people: [person(11, 'Ada', ada.athlete.label), person(12, 'Bea'), person(13, 'Bo'), person(14, 'Cy')],
+  team: () => ({status: 200, body: {weeks: 4, athletes: [withGoal, bea, noGoal, reached]}}),
+ });
+ await page.route('http://localhost:8000/**', async route => {
+  const {pathname} = new URL(route.request().url());
+  if (pathname === '/api/coach/athletes/11/workouts/') {
+   return json(route, 200, {
+    athlete: {id: 11, name: 'Ada', label: ada.athlete.label, role: 'athlete', ftp: 250, weekly_hours: 8, primary_goal: 'Criterium'},
+    workouts: [], events: [], suggestions: [],
+   });
+  }
+  if (pathname === '/api/coach/athletes/11/power-profile/') return json(route, 200, emptyPowerProfile);
+  if (pathname === '/api/coach/athletes/11/goal/') return json(route, 200, {goal: null, today: '2026-12-16'});
+  if (pathname === '/api/coach/athletes/11/goal/suggestion/') return json(route, 200, {suggestion: null, reason: 'no_limiter'});
+  if (pathname === '/api/coach/athletes/11/availability/') return json(route, 200, {exceptions: [], conflicts: []});
+  return route.fallback();
+ });
+
+ const table = page.getByRole('region', {name: 'Team'}).getByRole('table', {name: teamCaption(4)});
+ const adaRow = table.getByRole('row').filter({has: page.getByRole('rowheader', {name: ada.athlete.label})});
+ const goalLink = adaRow.getByRole('link', {name: /FTP of 300 W by Mar 10, 2027/});
+ await expect(goalLink).toContainText('On track');
+ await expect(goalLink).toHaveAttribute('href', '/coaching/11#goal');
+ const profileLink = adaRow.getByRole('link', {name: 'Time trial or climbing · limiter 5 s and 1 min'});
+ await expect(profileLink).toHaveAttribute('href', '/coaching/11#power-profile');
+
+ const boRow = table.getByRole('row').filter({has: page.getByRole('rowheader', {name: 'Bo'})});
+ await expect(boRow.getByRole('link', {name: 'No goal'})).toHaveAttribute('href', '/coaching/13#goal');
+ await expect(boRow.getByRole('link', {name: 'Too little data'})).toHaveAttribute('href', '/coaching/13#power-profile');
+
+ const cyRow = table.getByRole('row').filter({has: page.getByRole('rowheader', {name: 'Cy'})});
+ const reachedLink = cyRow.getByRole('link', {name: /W\/kg of 5\.50 W\/kg by Jun 1, 2027/});
+ await expect(reachedLink).toContainText('Reached');
+ await expect(reachedLink).toHaveAttribute('href', '/coaching/14#goal');
+ await expect(cyRow.getByRole('link', {name: 'All-rounder · no limiter'})).toHaveAttribute('href', '/coaching/14#power-profile');
+
+ const beaRow = table.getByRole('row').filter({has: page.getByRole('rowheader', {name: 'Bea'})});
+ await expect(beaRow).toContainText('Training data shared only with the athlete\'s consent');
+ await expect(beaRow.getByRole('link')).toHaveCount(0);
+ await expect(beaRow).not.toContainText('FTP of');
+ await expect(beaRow).not.toContainText('Time trial');
+ await expect(beaRow).not.toContainText('Too little data');
+
+ const top = (selector: string) => page.locator(selector).evaluate(element => element.getBoundingClientRect().top);
+ await goalLink.click();
+ await expect(page).toHaveURL(baseURL + '/coaching/11#goal');
+ await expect(page.getByRole('heading', {name: `${ada.athlete.label}'s Calendar`})).toBeVisible();
+ await expect(page.locator('#power-profile').locator('.power-profile')).toBeVisible();
+ await expect(page.locator('#goal').getByRole('heading', {name: 'No goal set yet'})).toBeVisible();
+ await expect.poll(() => top('#goal')).toBeLessThan(30);
+ expect(await page.evaluate(() => window.scrollY)).toBeGreaterThan(80);
+
+ await page.goBack();
+ await expect(table.getByRole('rowheader', {name: ada.athlete.label})).toBeVisible();
+ await profileLink.click();
+ await expect(page).toHaveURL(baseURL + '/coaching/11#power-profile');
+ await expect(page.locator('#power-profile').locator('.power-profile')).toBeVisible();
+ await expect.poll(() => top('#power-profile')).toBeLessThan(30);
+ expect(await top('#goal')).toBeGreaterThan(80);
 });
