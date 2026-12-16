@@ -183,9 +183,8 @@ function AthleteCalendar({athleteId, viewerAthleteId}: {athleteId?: string; view
     <PowerProfile key={`power-profile-${athlete.id}`} athleteId={athlete.id}
      onLoaded={data => { setProfileLimiters(limiterNote(data)); setPowerProfileLoaded(true); }}/>
    </div>}
-   {athlete && panelsShown && <div id="goal">
-    <GoalProgress key={`goal-${athlete.id}`} athleteId={athlete.id} athleteName={athlete.label ?? athlete.name}/>
-   </div>}
+   {/* The goal panel carries id="goal" itself. */}
+   {athlete && panelsShown && <GoalProgress key={`goal-${athlete.id}`} athleteId={athlete.id} athleteName={athlete.label ?? athlete.name}/>}
 
    {loading ? (
     <p style={{color:'#828d9d', marginTop:'20px'}}>Loading…</p>
