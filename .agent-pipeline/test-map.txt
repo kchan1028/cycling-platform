@@ -44,6 +44,7 @@ backend/training/services/coaching/budget.py=tests/week-budget.spec.ts
 backend/training/services/coaching/persist.py=tests/beginner-long-ride-wording.spec.ts
 backend/training/services/coaching/persist.py=tests/carb-targets.spec.ts
 backend/training/services/coaching/persist.py=tests/ftp-target-refresh.spec.ts
+backend/training/services/coaching/persist.py=tests/power-profile-goals-api.spec.ts
 backend/training/services/coaching/persist.py=tests/standing-plan-choices.spec.ts
 backend/training/services/coaching/persist.py=tests/week-plan-ftp-api.spec.ts
 backend/training/services/coaching/persist.py=tests/workout-compliance-api.spec.ts
