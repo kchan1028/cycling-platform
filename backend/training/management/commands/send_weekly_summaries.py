@@ -16,7 +16,7 @@ class Command(BaseCommand):
         now = timezone.now()
         riders = list(weekly_summary.recipients())
         if not execute:
-            due = sum(weekly_summary.due_week(rider, now) is not None for rider in riders)
+            due = sum(weekly_summary.due(rider, now) is not None for rider in riders)
             self.stdout.write(f'{due} weekly summaries due for {len(riders)} opted-in riders (dry run)')
             return
         made = failed = 0

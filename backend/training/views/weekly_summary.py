@@ -35,6 +35,7 @@ def weekly_summary_settings(request):
 @permission_classes([AllowAny])
 def turn_off_weekly_summary(request):
     """The email's turn-off link: works signed out, from the signed token in the link."""
-    if not weekly_summary.turn_off(str(request.data.get('token', ''))):
+    token = request.data.get('token') if isinstance(request.data, dict) else None
+    if not isinstance(token, str) or not weekly_summary.turn_off(token):
         return Response({'detail': 'This link is invalid. Turn the weekly summary off in Profile instead.'}, status=400)
     return Response({'detail': 'Weekly summary emails are off. You can turn them back on in Profile.'})

@@ -35,7 +35,18 @@ GOAL_STATUS = {'reached': 'reached', 'missed': 'missed', 'on_track': 'on track',
 
 def recipients():
     return Athlete.objects.filter(user__is_active=True, health_data_consent_at__isnull=False).exclude(
-        weekly_summary_today=False, weekly_summary_email=False).order_by('pk')
+        weekly_summary_today=False, weekly_summary_email=False).select_related('user').order_by('pk')
+
+
+def by_email(rider):
+    return bool(rider.weekly_summary_email and rider.email_verified_at and rider.user and rider.user.email)
+
+
+def due(rider, now):
+    """The Monday of the week to summarise at `now` when the rider can get it (Today or a verified email), else None."""
+    if not (rider.user and rider.user.is_active) or not (by_email(rider) or rider.weekly_summary_today):
+        return None
+    return due_week(rider, now)
 
 
 def _local(rider, now):
@@ -197,8 +208,8 @@ def send(rider, now):
     claimed = _claim(rider, now)
     if claimed is None:
         return False
-    made, by_email = claimed
-    if by_email:
+    made, emailing = claimed
+    if emailing:
         # Not retried if this fails: the week is already claimed, and `emailed` stays false.
         if not send_mail(subject(made.content), text(made.athlete, made.content), None,
                          [made.athlete.user.email]):
@@ -210,16 +221,13 @@ def send(rider, now):
 def _claim(rider, now):
     with transaction.atomic():
         rider = Athlete.objects.select_for_update(of=('self',)).select_related('user').get(pk=rider.pk)
-        by_email = bool(rider.weekly_summary_email and rider.email_verified_at and rider.user and rider.user.email)
-        if not (rider.user and rider.user.is_active) or not (by_email or rider.weekly_summary_today):
-            return None
-        week = due_week(rider, now)
+        week = due(rider, now)
         if week is None:
             return None
         try:
             with transaction.atomic():
                 return WeeklySummary.objects.create(athlete=rider, week_start=week,
-                                                    content=build(rider, week, now)), by_email
+                                                    content=build(rider, week, now)), by_email(rider)
         except IntegrityError:   # another run made it first
             return None
 
