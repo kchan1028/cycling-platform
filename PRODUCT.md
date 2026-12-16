@@ -340,6 +340,18 @@ Compare the rider's best 5-second, 1-minute, 5-minute and 20-minute power with e
 
 Let a rider or their coach set a measurable goal with a target date, such as an FTP, W/kg or critical power to reach. Chart the rider's own values over time from their saved FTP, weight and best-effort history, show the trend toward the target and whether they're on track at the current rate, and say when there's too little data to judge. Show the goal and its progress beside the athlete's profile for their coach, and keep it to the rider and their active coach.
 
+### Strava rides are analysed soon after they arrive
+
+Find a Strava ride's best efforts and climbs within minutes of the ride arriving, without the rider opening it and without waiting for the daily backfill. The Strava webhook only queues the ride, so it still answers Strava at once; a scheduled command works through the queue within Strava's request limits, retries a ride that failed, and leaves it for the backfill after repeated failures. Scheduling that command on the production host is an operations step, like the daily coach email.
+
+### Riders get a weekly summary
+
+Let a rider opt in to a short summary of their week, by email or on Today, at the end of their week in their own time zone. It shows the hours and training load they planned against what they rode, the change in fitness, the key sessions done or missed with links to the rides, any new bests, their goal's progress when they have one, and next week's key sessions. Send it at most once a week, never during an illness or injury pause, and let the rider turn it off from the email.
+
+### Riders can set a goal for any power profile duration
+
+Extend goal tracking to the power profile durations: a best 5-second, 1-minute, 5-minute or 20-minute power or W/kg to reach by a date. Use the same values-over-time chart, trend, on-track rule and too-little-data message as the FTP, W/kg and critical power goals, built from the rider's measured best efforts, and keep the goal to the rider and their active coach.
+
 ## Signed-in riders can learn the app and their own numbers
 
 Guides in the app walk a new rider through six setup steps: import rides, set FTP and weight, read Today, plan your week, send workouts to a bike computer, and read a ride. Each step ticks off from the rider's own account (Strava connected, FTP confirmed, workouts planned, a device connected), or once the guide is opened. The same page shows the rider's power zones and sweet spot in watts from their FTP, picks up to three public guides from their situation (unconfirmed FTP, deep fatigue, a goal race, their main goal), and groups the public guides into reading tracks with a read count. Read marks are kept on the rider's account, so they follow the rider to every device.
