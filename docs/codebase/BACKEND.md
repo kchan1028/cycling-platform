@@ -48,7 +48,7 @@ push subscriptions) and `models/climbs.py` (`Climb`, `ClimbEffort`) hold the res
 | Performance | `performance.py` (power curve, peaks, durability; `ride_power_bests` and `effort_weight` shared), `power_profile.py` (5 s–20 min strengths and limiters relative to the rider's own shape, in four 90-day blocks), `goal_suggestion.py` (a goal for the latest block's limiter: 90-day best plus 3–10% by its trend, 12 weeks out), `trends.py`, `season_analysis.py`, `weekly_intensity.py`, `monthly_recap.py`, `ftp_suggestion.py`, `category.py`, `training.py`, `activity_load.py`, `session_history.py` |
 | Races | `race_calendar.py`, `race_course.py`, `race_pacing.py`, `race_pacing_review.py`, `race_review.py`, `events.py`, `challenges.py` |
 | Coaching comms | `messaging.py`, `message_email.py`, `message_push.py`, `coach_email.py`, `team_report.py` (goal status from `goals.progress`, latest-block profile from `power_profile.team_profile`), `team_workout_quality.py` (shared consent-gated calendar grades and ride links), `check_in_flags.py` |
-| Other | `account.py`, `account_export.py`, `equipment.py` (bike wear), `bike_service.py` (service limits and alerts), `fueling.py`, `gamification.py`, `safe_xml.py` |
+| Other | `account.py`, `account_export.py`, `equipment.py` (bike wear), `bike_service.py` (service limits and alerts), `goal_notices.py` (goal progress notices), `fueling.py`, `gamification.py`, `safe_xml.py` |
 
 `backend/training/guide_catalog.json` lists in-app guides (shared with the
 frontend guide catalog test). `backend/training/templates/training/coach_digest.html`

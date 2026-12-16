@@ -1,103 +1,168 @@
-import React, {useState} from 'react';
+import {useState} from 'react';
 import {Link} from 'react-router-dom';
 import type {DurabilityTrend as Trend} from '../types/types';
 import {durabilityTrendFinding, meanByLevel, trendPoints, type WorkAxis} from '../utils/durabilityTrend';
 import MissingData from './MissingData';
+import './durabilityTrend.css';
 
 const DURATIONS = [{seconds: 300, label: '5 min'}, {seconds: 1200, label: '20 min'}];
-const WIDTH = 600;
-const HEIGHT = 240;
-const PAD = {left: 48, right: 16, top: 12, bottom: 36};
+const WORK_AXES = [{value: 'kj', label: 'kJ'}, {value: 'kj_per_kg', label: 'kJ/kg'}] as const;
 
-// Each ride's 5 or 20-minute power after 1,000, 2,000 and 3,000 kJ of work, against that work
-// (or kJ/kg from the rider's weight on the ride's date). Every point links to its ride.
+type Point = ReturnType<typeof trendPoints>[number];
+
+const pointKey = (point: Point) => `${point.ride_id}-${point.kj}`;
+const ridePath = (point: Point) => `/activities/${point.ride_id}`;
+const rideDate = (iso: string) => new Date(`${iso}T12:00:00`)
+ .toLocaleDateString(undefined, {month: 'short', day: 'numeric'});
+const countRides = (count: number) => `${count} ${count === 1 ? 'ride' : 'rides'}`;
+
 export default function DurabilityTrend({trend, windowDays}: {trend: Trend; windowDays: number}) {
- const [seconds, setSeconds] = useState(300);
+ const [duration, setDuration] = useState(DURATIONS[0]);
  const [axis, setAxis] = useState<WorkAxis>('kj');
- const label = DURATIONS.find(duration => duration.seconds === seconds)!.label;
+ const [selectedKey, setSelectedKey] = useState<string | null>(null);
+ const {seconds, label} = duration;
  const hasWeight = trend.points.some(point => point.kj_per_kg !== null);
- const workAxis: WorkAxis = hasWeight ? axis : 'kj';
+ const workAxis = hasWeight ? axis : 'kj';
  const points = trendPoints(trend.points, seconds, workAxis);
  const withoutWeight = trend.points.filter(point => point.seconds === seconds && point.kj_per_kg === null).length;
  const unit = workAxis === 'kj' ? 'kJ' : 'kJ/kg';
+ const averages = workAxis === 'kj' ? meanByLevel(points, seconds) : [];
+ const selected = points.find(point => pointKey(point) === selectedKey);
  const plottedRides = new Set(points.map(point => point.ride_id)).size;
 
- // The heading describes only what the chart plots: kJ/kg leaves out efforts without a weight for their date.
- const finding = points.length === 0 && withoutWeight > 0
-  ? `No weight is recorded for your ${label} efforts' dates`
-  : durabilityTrendFinding(points, seconds, label);
- const heading = <h4 style={{margin:'4px 0 12px', fontSize:'18px'}}>{finding}</h4>;
- if (trend.rides === 0) {
-  return <>{heading}<MissingData>No rides in the last {windowDays} days have 5 or 20 minutes of power after 1,000 kJ of work.</MissingData></>;
- }
+ return (
+  <section className={`power-after-work${averages.length === 1 ? ' is-single-level' : ''}`} aria-labelledby="power-after-work-heading">
+   <h3 id="power-after-work-heading">Power after work</h3>
+   {trend.rides > 0 ? <>
+    <p className="power-after-work-intro">
+     Each dot shows a ride’s best effort after the work shown. kJ measures how much work you’d already done on the bike.
+    </p>
+    <div className="power-after-work-controls">
+     <fieldset>
+      <legend>Effort length</legend>
+      {DURATIONS.map(option => (
+       <button key={option.seconds} type="button" aria-pressed={seconds === option.seconds}
+        onClick={() => { setDuration(option); setSelectedKey(null); }}>{option.label}</button>
+      ))}
+     </fieldset>
+     {hasWeight && <fieldset>
+      <legend>Work units</legend>
+      {WORK_AXES.map(option => (
+       <button key={option.value} type="button" aria-pressed={workAxis === option.value}
+        onClick={() => { setAxis(option.value); setSelectedKey(null); }}>{option.label}</button>
+      ))}
+     </fieldset>}
+    </div>
+    {points.length > 0 ? <>
+     <p className="power-after-work-finding">
+      <strong>{workAxis === 'kj' ? durabilityTrendFinding(points, seconds, label) : `Your best ${label} efforts after work relative to body weight`}</strong>
+      <span>{countRides(plottedRides)} in the last {windowDays} days</span>
+     </p>
+     <ul className="power-after-work-legend" aria-label="Chart legend">
+      <li><span className="power-after-work-key-dot" aria-hidden="true"/> Ride effort</li>
+      {averages.length > 0 && <li><span className="power-after-work-key-average" aria-hidden="true"/> Average at that work level</li>}
+     </ul>
+     <EffortPlot points={points} label={label} unit={unit} averages={averages} selectedKey={selectedKey}
+      onSelect={key => setSelectedKey(current => current === key ? null : key)}/>
+     {averages.length > 1 && <dl className="power-after-work-averages" aria-label="Average power by work level">
+      {averages.map(level => <div key={level.kj}>
+       <dt>After {level.kj.toLocaleString()} kJ</dt>
+       <dd><strong>{level.watts} W average</strong><span>{countRides(level.rides)}</span></dd>
+      </div>)}
+     </dl>}
+     {workAxis === 'kj_per_kg' && <p className="power-after-work-note">
+      kJ/kg divides the work by your weight on the day of the ride.
+      {withoutWeight > 0 && ` ${withoutWeight} ${withoutWeight === 1 ? 'effort is' : 'efforts are'} missing a ride-day weight. Choose kJ to include ${withoutWeight === 1 ? 'it' : 'them'}.`}
+     </p>}
+     <div className="power-after-work-selection" aria-live="polite">
+      {selected ? <>
+       <div><strong>{selected.ride}</strong><span>{rideDate(selected.date)} · {selected.watts} W after {selected.work.toLocaleString()} {unit}</span></div>
+       <Link to={ridePath(selected)}>Open ride</Link>
+      </> : <p>Select a dot to see the ride and its power.</p>}
+     </div>
+     <details className="power-after-work-rides">
+      <summary>View ride efforts ({points.length})</summary>
+      <ul>
+       {points.map(point => <li key={pointKey(point)}>
+        <Link to={ridePath(point)}>{point.ride}</Link>
+        {' · '}{rideDate(point.date)} · {point.watts} W after {point.work.toLocaleString()} {unit}
+       </li>)}
+      </ul>
+     </details>
+    </> : <MissingData>{workAxis === 'kj_per_kg' && withoutWeight > 0
+     ? `No weight is recorded for these ${label} efforts. Choose kJ to see them.`
+     : `No ${label} efforts after 1,000 kJ in the last ${windowDays} days. Try the other effort length.`}</MissingData>}
+   </> : <MissingData>No rides in the last {windowDays} days have 5 or 20 minutes of power after 1,000 kJ of work.</MissingData>}
+  </section>
+ );
+}
 
- const maxWork = Math.max(...points.map(point => point.work), workAxis === 'kj' ? 3000 : 1);
+function EffortPlot({points, label, unit, averages, selectedKey, onSelect}: {
+ points: Point[]; label: string; unit: string; averages: ReturnType<typeof meanByLevel>;
+ selectedKey: string | null; onSelect: (key: string) => void;
+}) {
  const watts = points.map(point => point.watts);
- const low = Math.max(0, Math.floor((Math.min(...watts, 9999) - 20) / 50) * 50);
- const high = Math.ceil((Math.max(...watts, 0) + 20) / 50) * 50;
- const x = (work: number) => PAD.left + (work / (maxWork * 1.08)) * (WIDTH - PAD.left - PAD.right);
- const y = (value: number) => HEIGHT - PAD.bottom - ((value - low) / Math.max(high - low, 1)) * (HEIGHT - PAD.top - PAD.bottom);
- const xTicks = workAxis === 'kj' ? [1000, 2000, 3000] : niceTicks(maxWork);
- const yTicks = [low, Math.round((low + high) / 2), high];
- // Points with the same work and watts sit side by side, so each ride's link can be clicked.
- const spread = sideBySide(points.map(point => `${point.work}|${point.watts}`));
- const date = (iso: string) => new Date(`${iso}T12:00:00`).toLocaleDateString(undefined, {month: 'short', day: 'numeric'});
+ const low = Math.max(0, Math.floor((Math.min(...watts) - 15) / 25) * 25);
+ const high = Math.ceil((Math.max(...watts) + 15) / 25) * 25;
+ const y = (power: number) => 100 * (high - power) / (high - low);
+ const powerX = (power: number) => 6 + 88 * (power - low) / (high - low);
+ const maxWork = Math.ceil(Math.max(...points.map(point => point.work)) / 10) * 10 || 10;
+ const levels = averages.map(level => level.kj);
+ const singleLevel = levels.length === 1;
+ const workX = (work: number) => levels.length
+  ? 16 + 68 * ((levels.indexOf(work) + 0.5) / levels.length)
+  : 6 + 88 * work / maxWork;
+ const powerTicks = [low, Math.round((high + low) / 2), high];
+ const workTicks = levels.length ? levels : [0, maxWork / 2, maxWork];
+ const offsets = pointOffsets(points);
 
- return <>
-  {heading}
-  <div role="group" aria-label="Chart options" style={{display:'flex', flexWrap:'wrap', gap:'8px', marginBottom:'10px'}}>
-   {DURATIONS.map(duration => <button key={duration.seconds} type="button" aria-pressed={seconds === duration.seconds}
-    className="secondary" onClick={() => setSeconds(duration.seconds)}>{duration.label}</button>)}
-   {hasWeight && (['kj', 'kj_per_kg'] as const).map(option => <button key={option} type="button" aria-pressed={workAxis === option}
-    className="secondary" onClick={() => setAxis(option)}>{option === 'kj' ? 'kJ' : 'kJ/kg'}</button>)}
+ return <div className="power-after-work-chart" role="group" aria-label={`${label} power by work already done`}>
+  <p className="power-after-work-axis-name">
+   {singleLevel ? `Efforts after ${levels[0].toLocaleString()} kJ` : `Best ${label} power (W)`}
+  </p>
+  <div className="power-after-work-plot">
+   {!singleLevel && powerTicks.map(tick => (
+    <div className="power-after-work-gridline" key={tick} style={{top: `${y(tick)}%`}} aria-hidden="true">
+     <span>{tick}</span>
+    </div>
+   ))}
+   {averages.map(level => (
+    <span className="power-after-work-average" key={level.kj}
+     style={{left: `${singleLevel ? powerX(level.watts) : workX(level.kj)}%`, top: `${singleLevel ? 50 : y(level.watts)}%`}}
+     aria-hidden="true"/>
+   ))}
+   {points.map((point, index) => (
+    <button type="button" key={pointKey(point)} className="power-after-work-point"
+     aria-label={`${point.ride}, ${rideDate(point.date)}, ${point.watts} W after ${point.work.toLocaleString()} ${unit}`}
+     aria-pressed={pointKey(point) === selectedKey}
+     style={{
+      left: singleLevel ? `${powerX(point.watts)}%` : `calc(${workX(point.work)}% + ${offsets[index]}px)`,
+      top: singleLevel ? `calc(50% + ${offsets[index]}px)` : `${y(point.watts)}%`,
+     }}
+     onClick={() => onSelect(pointKey(point))}/>
+   ))}
   </div>
-  {points.length === 0 ? <MissingData>{withoutWeight > 0
-   ? `No weight is recorded for the dates of the ${withoutWeight} ${label} ${withoutWeight === 1 ? 'effort' : 'efforts'}. Choose kJ to see ${withoutWeight === 1 ? 'it' : 'them'}.`
-   : `No ${label} efforts after 1,000 kJ in the last ${windowDays} days.`}</MissingData> :
-  <svg viewBox={`0 0 ${WIDTH} ${HEIGHT}`} width="100%" role="img"
-   aria-label={`${label} power against work done before it, ${points.length} efforts from the last ${windowDays} days`}
-   style={{display:'block', maxWidth:'100%', height:'auto'}}>
-   {yTicks.map(tick => <g key={tick}>
-    <line x1={PAD.left} x2={WIDTH - PAD.right} y1={y(tick)} y2={y(tick)} stroke="#202837"/>
-    <text x={PAD.left - 8} y={y(tick) + 4} textAnchor="end" fontSize="12" fill="#828d9d">{tick} W</text>
-   </g>)}
-   {xTicks.map(tick => <text key={tick} x={x(tick)} y={HEIGHT - PAD.bottom + 18} textAnchor="middle" fontSize="12" fill="#828d9d">
-    {tick.toLocaleString()}</text>)}
-   <text x={(WIDTH + PAD.left) / 2} y={HEIGHT - 4} textAnchor="middle" fontSize="12" fill="#828d9d">Work done before the effort ({unit})</text>
-   {workAxis === 'kj' && meanByLevel(points, seconds).map(level => <line key={level.kj}
-    x1={x(level.kj) - 22} x2={x(level.kj) + 22} y1={y(level.watts)} y2={y(level.watts)} stroke="#f5f7fb" strokeWidth="2"/>)}
-   {points.map((point, index) => <Link key={`${point.ride_id}-${point.kj}`} to={`/activities/${point.ride_id}`}
-    aria-label={`${point.ride}, ${date(point.date)}: ${point.watts} W after ${point.work.toLocaleString()} ${unit}`}>
-    <circle cx={x(point.work) + spread[index]} cy={y(point.watts)} r="6" fill="#9cff78" fillOpacity="0.55" stroke="#9cff78"/>
-   </Link>)}
-  </svg>}
-  {workAxis === 'kj' && points.length > 0 && <p style={{fontSize:'12px', color:'#828d9d', margin:'6px 0 0'}}>White bars mark the average at each amount of work.</p>}
-  {workAxis === 'kj_per_kg' && withoutWeight > 0 && points.length > 0 && <p style={{fontSize:'12px', color:'#828d9d', margin:'6px 0 0'}}>
-   {withoutWeight} {withoutWeight === 1 ? 'effort is' : 'efforts are'} left out: no weight is recorded for that ride’s date.</p>}
-  {points.length > 0 && <details style={{fontSize:'12px', color:'#9eacbd', marginTop:'8px'}}>
-   <summary>Rides behind these points</summary>
-   <ul style={{margin:'6px 0 0', paddingLeft:'18px'}}>
-    {points.map(point => <li key={`${point.ride_id}-${point.kj}`}>
-     <Link to={`/activities/${point.ride_id}`} className="training-analysis-link">{point.ride}</Link>, {date(point.date)}: {point.watts} W after {point.work.toLocaleString()} {unit}
-    </li>)}
-   </ul>
-  </details>}
-  {plottedRides > 0 && <p style={{fontSize:'12px', color:'#828d9d', margin:'8px 0 0'}}>From {plottedRides} {plottedRides === 1 ? 'ride' : 'rides'} in the last {windowDays} days with {label} of power after 1,000 kJ.</p>}
- </>;
+  <div className="power-after-work-ticks" aria-hidden="true">
+   {(singleLevel ? powerTicks : workTicks).map(tick => (
+    <span key={tick} style={{left: `${singleLevel ? powerX(tick) : workX(tick)}%`}}>{tick.toLocaleString()}</span>
+   ))}
+  </div>
+  <p className="power-after-work-axis-name power-after-work-x-name">
+   {singleLevel ? `Best ${label} power (W)` : `Work already done in the ride (${unit})`}
+  </p>
+ </div>;
 }
 
-function sideBySide(keys: string[]) {
- const totals = new Map<string, number>();
- keys.forEach(key => totals.set(key, (totals.get(key) ?? 0) + 1));
- const seen = new Map<string, number>();
- return keys.map(key => {
-  const place = seen.get(key) ?? 0;
-  seen.set(key, place + 1);
-  return (place - ((totals.get(key) ?? 1) - 1) / 2) * 13;   // just over one circle's width apart
+// Spread efforts at approximately the same power and work just enough to make overlapping dots visible.
+function pointOffsets(points: Point[]) {
+ const groups = points.map(point => `${Math.round(point.work)}-${Math.round(point.watts / 8)}`);
+ const sizes = new Map<string, number>();
+ const drawn = new Map<string, number>();
+ for (const group of groups) sizes.set(group, (sizes.get(group) ?? 0) + 1);
+ return groups.map(group => {
+  const index = drawn.get(group) ?? 0;
+  drawn.set(group, index + 1);
+  const gaps = (sizes.get(group) ?? 1) - 1;
+  return gaps ? (index - gaps / 2) * Math.min(11, 48 / gaps) : 0;
  });
-}
-
-function niceTicks(max: number) {
- const step = max > 40 ? 20 : max > 20 ? 10 : 5;
- return Array.from({length: Math.floor(max / step)}, (_, index) => (index + 1) * step);
 }

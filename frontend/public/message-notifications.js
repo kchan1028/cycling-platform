@@ -1,4 +1,4 @@
-// Coaching alerts omit message text. Workout and bike service reminders link to the item they describe.
+// Coaching alerts omit message text. Workout, bike service and goal notices link to the item they describe.
 const COACHING = {title: 'SurgeIQ Lab', body: 'You have a new coaching update.', url: '/messages', tag: 'surgeiq-coaching-updates'};
 
 function alertFrom(event) {
