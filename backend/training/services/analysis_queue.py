@@ -27,9 +27,10 @@ LEASE = timedelta(minutes=15)
 BUSY_WAIT = timedelta(minutes=1)
 
 
-# Set while a run analyses a ride, so backfill_best_efforts doesn't start then: Strava's limits are shared.
+# Set before each ride a run takes, so backfill_best_efforts doesn't start then: Strava's limits are shared. Never
+# deleted, as overlapping runs share it; it lapses on its own, well after a ride's few 10-second Strava requests.
 ACTIVE_KEY = 'analyse-new-rides-active'
-ACTIVE_SECONDS = 120
+ACTIVE_SECONDS = 300
 
 
 class RateLimited(Exception):
@@ -150,9 +151,12 @@ def analyse_queued(job, imported, now):
 
 
 def _failed(job, now):
+    """Count a failed try. After MAX_ATTEMPTS the ride leaves the queue: an imported ride is then found by the
+    backfill or when the rider opens it; one never imported (Strava down for hours, or a forged event) is
+    imported by the rider's next Strava sync (a later webhook event or Sync) and analysed the same ways."""
     attempts = job.attempts + 1
     if attempts >= MAX_ATTEMPTS:
-        _mine(job).delete()   # the backfill finds the ride's efforts and climbs later
+        _mine(job).delete()
         return 'given_up'
     _mine(job).update(attempts=attempts, next_attempt_at=now + RETRY_WAITS[attempts - 1])
     return 'retry'

@@ -57,7 +57,6 @@ class Command(BaseCommand):
                 counts['rate_limited'] += 1
                 break
             now = timezone.now()
-        cache.delete(analysis_queue.ACTIVE_KEY)
         summary = ', '.join(f'{counts[key]} {label}' for key, label in OUTCOMES if counts[key])
         self.stdout.write(f'Done: {summary or "nothing due"}. {QueuedStravaRide.objects.count()} rides still queued.')
         if counts['backfill']:

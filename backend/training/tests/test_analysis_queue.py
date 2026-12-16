@@ -97,6 +97,9 @@ class AnalyseNewRidesTests(QueueTestCase):
         self.assertIsNotNone(ride.best_efforts)
         self.assertTrue(ride.climbs_checked)
         self.assertEqual([call.args[1] for call in streams.call_args_list], [1, 1])
+        # An overlapping run finishing doesn't clear it: the backfill waits until it lapses.
+        self.assertIn('nothing due', run())
+        self.assertEqual(cache.get(analysis_queue.ACTIVE_KEY), 1)
 
     def test_a_ride_already_analysed_on_its_page_costs_no_request(self, streams):
         self.ride(1, best_efforts={'power': {}}, climbs_checked=True)
