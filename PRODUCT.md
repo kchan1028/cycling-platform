@@ -394,6 +394,22 @@ Chart Efficiency Factor (normalized power divided by average heart rate) ride by
 
 Chart the rider's critical power, FTP and W/kg together over the last 12 months, with W′ in kilojoules on its own scale, using the values the app already keeps: the monthly critical power and W′ fits (and an accepted critical power test where there is one), and the FTP and weight in force on each date. FTP is the FTP the rider (or coach) set; mark the dates it changed rather than estimating one. For W/kg, say whether a change came from more watts or less weight. Show the next A race and the rider's goal target on the chart when there are any. Months with no reliable fit leave a gap, labelled with the reason. Title the chart with the finding (for example, "Critical power up 12 W since June; W′ flat"), give each line a different stroke and a label, keep the month-by-month table as the text alternative, and make it readable at 360 px without hover. The coach sees it on the athlete's Training analysis with the existing consent checks.
 
+### Riders can see whether they are becoming more fatigue resistant
+
+Show whether late-ride power is improving, not only the pooled last 90 days. Mark each effort after 1,000, 2,000 and 3,000 kJ by when it happened (the most recent 45 days apart from the 45 before, by both shape and colour), and chart a monthly power retention line: the best 5 and 20-minute power after 2,000 kJ as a share of the rider's best fresh power for that duration in the same month. Say how many rides each month rests on and leave a month blank when there are too few. Title the chart with the finding (for example, "20-minute power after 2,000 kJ up from 88% to 93% of fresh"), and keep the existing indoor and outdoor filter.
+
+### Riders can follow their progress on a benchmark climb or loop
+
+Let a rider pick a benchmark (a detected climb, a route name they gave repeat rides, or a saved interval name) and chart every attempt over the season: elapsed time, average W/kg (using the weight on the day), average heart rate and Efficiency Factor. Mark the best attempt and the most recent one, link each point to its ride, and say when an attempt lacks power or heart rate rather than plotting zero. Show conditions that change the comparison where the app knows them, such as indoor or outdoor and a partial attempt. The table of attempts stays as the text alternative, and the chart reads at 360 px without hover.
+
+### Riders can see whether fueling affects late-ride fade
+
+On Lab, replace "Fuelling isn't logged" with a comparison for rides of 90 minutes or more that have logged carbohydrate: carbohydrate per hour against aerobic decoupling and against power after 2,000 kJ as a share of fresh power. Each point is a ride that links to it, and rides without a log, power or heart rate are counted and left out with the reason. Say plainly that this shows a pattern in the rider's own rides, not cause and effect, and say when there are too few rides to see one. Decoupling comes from the per-ride value stored for aerobic progress.
+
+### Riders can see how consistently they built their fitness
+
+Add a daily training calendar heatmap (training load or hours, the rider's choice) for the last 12 months, and a weekly bar chart of the fitness ramp (the change in fitness each week) with a band marking the ramp range the app treats as sustainable. Weeks above the band are named as at risk of overreaching, using the same rule as This Week's steep-ramp warning. Days with no data, planned days and paused (sick or injured) days look different from rest days. Every cell and bar has a text value, colour is never the only signal, and the ramp band's values live with the other analysis rules for the owner to confirm.
+
 ## Signed-in riders can learn the app and their own numbers
 
 Guides in the app walk a new rider through six setup steps: import rides, set FTP and weight, read Today, plan your week, send workouts to a bike computer, and read a ride. Each step ticks off from the rider's own account (Strava connected, FTP confirmed, workouts planned, a device connected), or once the guide is opened. The same page shows the rider's power zones and sweet spot in watts from their FTP, picks up to three public guides from their situation (unconfirmed FTP, deep fatigue, a goal race, their main goal), and groups the public guides into reading tracks with a read count. Read marks are kept on the rider's account, so they follow the rider to every device.
