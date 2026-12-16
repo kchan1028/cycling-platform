@@ -29,10 +29,12 @@ export function goalFinding(progress: GoalProgress, day: (iso: string) => string
  const by = day(goal.target_date);
  switch (progress.status) {
   case 'reached':
-   return `Goal reached: ${name} is ${formatGoalValue(goal.metric, current!)}, at or past the ${target} target`;
+   // Reached counts values up to the target date, so today's value may have dropped back since.
+   return current !== null && current >= goal.target
+    ? `Goal reached: ${name} is ${formatGoalValue(goal.metric, current)}, at or past the ${target} target`
+    : `Goal reached: ${name} met the ${target} target by ${by}`;
   case 'missed':
-   return current === null ? `The target date passed before ${name} reached ${target}`
-    : `The target date passed with ${name} at ${formatGoalValue(goal.metric, current)}, short of ${target}`;
+   return `The target date passed before ${name} reached ${target}`;
   case 'on_track':
    return `On track: at the current rate ${name} reaches ${formatGoalValue(goal.metric, trend!.projected)} by ${by}, past the ${target} target`;
   case 'behind':

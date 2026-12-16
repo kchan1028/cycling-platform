@@ -30,7 +30,7 @@ def _state(athlete, viewer):
 
 
 def _conflict(athlete, viewer):
-    return Response({'detail': 'The goal was changed in another window or by your athlete or coach. It now shows the latest version.',
+    return Response({'detail': 'The goal was changed in another window or by your athlete or coach. It now shows the latest version; change it again if you still need to.',
                      'state': _state(athlete, viewer)}, status=409)
 
 

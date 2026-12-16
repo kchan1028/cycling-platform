@@ -84,7 +84,8 @@ def _days(iso, today):
 def progress(goal, viewer, now):
     """The goal, the rider's values over time, the trend and whether it's on track. Statuses: 'no_consent'
     (no training data consent, so no values), 'reached', 'missed' (the date has passed), 'too_little_data'
-    ('unconfirmed' when FTP or weight isn't confirmed), 'on_track' and 'behind'."""
+    ('unconfirmed' when FTP or weight isn't confirmed), 'on_track' and 'behind'. 'reached' means a value on or
+    before the target date met it; after the date, 'missed' otherwise."""
     athlete = goal.athlete
     zone = rider_zone(athlete)
     today = now.astimezone(zone).date()
@@ -104,7 +105,10 @@ def progress(goal, viewer, now):
                           'projected': rounded(metric, fitted['projected']), 'since': fitted['since'], 'points': fitted['points']}
     if current is not None and months_left > 0:
         reply['needed_per_month'] = rounded_rate(metric, (goal.target - current) / months_left)
-    if current is not None and current >= goal.target:
+    # Reached counts only values from on or before the target date (month ends, then today), so a goal met late
+    # stays missed and one met on time stays reached.
+    by_date = [point['value'] for point in points if point['value'] is not None and point['date'] <= goal.target_date.isoformat()]
+    if by_date and max(by_date) >= rounded(metric, goal.target):
         status = 'reached'
     elif goal.target_date < today:
         status = 'missed'
@@ -112,7 +116,8 @@ def progress(goal, viewer, now):
         status = 'too_little_data'
         reply['reason'] = 'unconfirmed' if metric != 'cp' and not athlete.performance_data_confirmed else 'few_points'
     else:
-        status = 'on_track' if fitted['projected'] >= goal.target else 'behind'
+        # Judged on the projection as shown, so the heading never says "reaches 280 W, short of 280 W".
+        status = 'on_track' if reply['trend']['projected'] >= rounded(metric, goal.target) else 'behind'
     return {**reply, 'status': status}
 
 

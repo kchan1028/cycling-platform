@@ -21,7 +21,8 @@ test('the heading says when there is too little data or the date has passed', ()
  assert.equal(goalFinding(progress({status: 'too_little_data', trend: null}, 'cp', 300), day),
   'Critical power: too little data yet to say if it reaches 300 W by 2026-09-30');
  assert.equal(goalFinding(progress({status: 'missed', current: 3.9}, 'wkg', 4.2), day),
-  'The target date passed with W/kg at 3.90 W/kg, short of 4.20 W/kg');
+  'The target date passed before W/kg reached 4.20 W/kg');
+ assert.equal(goalFinding(progress({status: 'reached', current: 276}), day), 'Goal reached: FTP met the 280 W target by 2026-09-30');
  assert.equal(goalFinding(progress({status: 'missed', current: null}), day), 'The target date passed before FTP reached 280 W');
  assert.equal(goalFinding(progress({status: 'no_consent'}), day), 'Progress toward 280 W needs training data consent');
 });

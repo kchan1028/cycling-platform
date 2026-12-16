@@ -41,8 +41,12 @@ export default function GoalProgress({athleteId, athleteName}: {athleteId?: numb
   try { setState(await request()); setDraft(null); }
   catch (err) {
    setError(err.message);
-   // After a refused change (a newer goal saved elsewhere), show the goal as it is now; the form keeps the edits.
-   if (err.status === 409) getGoal(athleteId).then(setState).catch(() => {});
+   // A refused change (a newer goal saved elsewhere) closes the form and shows the goal as it is now, so the
+   // newer goal is seen before anyone edits or removes it again.
+   if (err.status === 409) {
+    setDraft(null);
+    getGoal(athleteId).then(setState).catch(() => {});
+   }
   } finally { setBusy(false); }
  };
  const startEditing = () => {

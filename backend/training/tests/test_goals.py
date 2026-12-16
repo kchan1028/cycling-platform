@@ -68,6 +68,23 @@ class GoalProgressTests(TestCase):
         PerformanceGoal.objects.all().delete()
         self.assertEqual(self.progress(target=300, target_date=date(2026, 6, 1))['status'], 'missed')
 
+    def test_reached_counts_only_values_by_the_target_date(self):
+        # 270 W came on 15 May: a goal of 265 W by 30 April was missed, one by 31 May was reached.
+        self.assertEqual(self.progress(target=265, target_date=date(2026, 4, 30))['status'], 'missed')
+        PerformanceGoal.objects.all().delete()
+        self.assertEqual(self.progress(target=265, target_date=date(2026, 5, 31))['status'], 'reached')
+        PerformanceGoal.objects.all().delete()
+        # Met on time and dropped back since: still reached.
+        AthleteSetting.objects.create(athlete=self.rider, field='ftp', value=255, effective_at=at(date(2026, 6, 5)))
+        self.assertEqual(self.progress(target=265, target_date=date(2026, 5, 31))['status'], 'reached')
+
+    def test_on_track_is_judged_on_the_projection_as_shown(self):
+        projected = self.progress()['trend']['projected']
+        PerformanceGoal.objects.all().delete()
+        self.assertEqual(self.progress(target=projected + 0.4)['status'], 'on_track')   # rounds to the shown value
+        PerformanceGoal.objects.all().delete()
+        self.assertEqual(self.progress(target=projected + 1)['status'], 'behind')
+
     def test_w_per_kg_uses_the_weight_in_force_then(self):
         reply = self.progress(metric='wkg', target=4.2)
         values = {point['date']: point['value'] for point in reply['points']}
