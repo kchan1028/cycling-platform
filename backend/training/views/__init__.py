@@ -209,9 +209,10 @@ class ActivityViewSet(ReadOnlyModelViewSet):
             if ride.import_context:
                 details['import_context'] = ride.import_context
             details['saved_recording'] = saved_recordings.summary(ride)
-            details['climb_efforts'] = ride_climb_efforts(ride)
             # The page then asks for a scan (`climbs` below), so its climbs show without waiting for the backfill.
+            # Read before the efforts, so a scan saved in between can't leave none shown with nothing pending.
             details['climbs_pending'] = climbs_pending(ride)
+            details['climb_efforts'] = ride_climb_efforts(ride)
             # Whether the ride can be shared publicly, and why not (Strava data can't be shown to others).
             from training.services.share_links import why_not
             details['share'] = {'can_share': not why_not(ride), 'reason': why_not(ride)}

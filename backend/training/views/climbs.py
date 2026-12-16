@@ -148,4 +148,6 @@ def scan_opened_ride(ride):
             scan_climbs(ride)
         except BackfillStopped:
             return Response({'detail': 'Climbs can’t be checked right now. They’ll be found later.'}, status=503)
-    return Response({'climb_efforts': ride_climb_efforts(ride), 'climbs_pending': climbs_pending(ride)})
+    # Pending first: a scan saved between the two reads then shows its efforts rather than none with nothing pending.
+    pending = climbs_pending(ride)
+    return Response({'climbs_pending': pending, 'climb_efforts': ride_climb_efforts(ride)})
