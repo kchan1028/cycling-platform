@@ -5,7 +5,7 @@ from django.db import migrations, models
 class Migration(migrations.Migration):
 
     dependencies = [
-        ('training', '0080_weekly_summary'),
+        ('training', '0081_strava_ride_queue'),
     ]
 
     operations = [

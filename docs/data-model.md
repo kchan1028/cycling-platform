@@ -203,7 +203,7 @@ Migration `0079_performance_goal` adds `training_performancegoal`, the rider's o
 
 The rider and each coach with an active link can read, save and remove it. A save or removal carries a revision worked out from the row, and the athlete row is locked while it's checked, so a change made from an older copy is refused. Progress is worked out on each request from the dated FTP and weight history and the saved best efforts, and never stored. It's shown only with training data consent. The row is deleted with the athlete, and the account export includes it.
 
-Migration `0081_power_profile_goals` widens `training_performancegoal.metric` to 5 characters and adds the power profile measures: `p5`, `p60`, `p300` and `p1200` (best power in watts over that many seconds) and `w5`, `w60`, `w300` and `w1200` (the same in W/kg). Their `target` is in watts or W/kg to match; progress is still worked out on each request from the rides' best efforts, never stored.
+Migration `0082_power_profile_goals` widens `training_performancegoal.metric` to 5 characters and adds the power profile measures: `p5`, `p60`, `p300` and `p1200` (best power in watts over that many seconds) and `w5`, `w60`, `w300` and `w1200` (the same in W/kg). Their `target` is in watts or W/kg to match; progress is still worked out on each request from the rides' best efforts, never stored.
 
 ## Shared links
 
