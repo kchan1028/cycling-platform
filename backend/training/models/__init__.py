@@ -742,7 +742,7 @@ class EventParticipant(models.Model):
 
 
 from .messaging import CoachNote, MessagePushDelivery, MessagePushSubscription, MessageRead, TeamAnnouncement  # noqa: E402
-from .equipment import Bike, BikePart  # noqa: E402
+from .equipment import Bike, BikePart, BikeServiceNotice  # noqa: E402
 from .climbs import Climb, ClimbEffort  # noqa: E402
 from .fit_imports import FitArchiveFile, FitArchiveImport  # noqa: E402
 from .goals import PerformanceGoal  # noqa: E402

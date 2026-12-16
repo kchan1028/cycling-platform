@@ -131,6 +131,8 @@ A ride counts for the bike the rider chose, else the bike linked to its Strava g
 
 Each rider can keep up to 20 bikes, and each bike up to 40 parts. Disconnecting Strava clears the gear links on bikes and remaining rides, but keeps the bikes. The account export includes bikes and parts. Deleting the athlete deletes them.
 
+Migration `0084_bike_service_reminders` adds `training_bikeservicenotice`. Each row belongs to a fitted part and records one threshold by `metric` (`km` or `hours`) and the exact configured `limit` as a float. The unique key is `(part, metric, limit)`. The worker sets the `email_claimed` and `push_queued` booleans separately so either channel can be enabled later without repeating the other. `training_messagepushdelivery` accepts kind `bike_service` and has a nullable `bike_service_notice` foreign key. The reminder history stays with the part so recording a replacement starts a separate count. Deleting a part, bike or account cascades to the notices and queued deliveries.
+
 ## Saved interval results
 
 Migration `0071_workout_interval_result` adds `training_workout.interval_result`, a nullable JSON object holding the time in target from the latest interval analysis of the workout's completed ride:

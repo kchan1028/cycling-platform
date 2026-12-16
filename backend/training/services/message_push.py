@@ -1,5 +1,5 @@
 """Queue browser alerts and deliver them through Web Push: privacy-preserving coaching updates (no message
-text), and workout reminders that name the rider's own planned session."""
+text), plus workout and bike service reminders."""
 import json
 import re
 from datetime import timedelta
@@ -96,6 +96,8 @@ def _still_wanted(row, now):
     workout is still planned for the day it's about."""
     if row.kind == 'message':
         return CoachAthlete.objects.filter(pk=row.link_id, status='active', coach__role='coach').exists()
+    if row.kind == 'bike_service':
+        return True   # the payload rechecks the bike, limit and recipient before sending
     from training.services.workout_reminders import still_due  # imported here: that module queues through this one
     workout = row.workout
     return bool(workout and workout.athlete_id == row.subscription.athlete_id and still_due(workout, row.kind, now))
@@ -104,7 +106,7 @@ def _still_wanted(row, now):
 def _expires(row):
     """When the alert is dropped: a day after a coaching update; six hours after a reminder, and never after the
     day it's about has begun (evening before) or ended (morning)."""
-    if row.kind == 'message':
+    if row.kind in ('message', 'bike_service'):
         return row.created_at + TTL
     from training.services.workout_reminders import deadline
     return min(row.created_at + REMINDER_TTL, deadline(row.workout, row.kind))
@@ -127,12 +129,20 @@ def deliver(delivery_id, now):
             or not subscription.athlete.user or not subscription.athlete.user.is_active):
         row.delete()
         return 'discarded'
+    if row.kind == 'bike_service':
+        from training.services.bike_service import push_payload
+        payload = push_payload(row.bike_service_notice, subscription.athlete, now)
+        if payload is None:
+            row.delete()
+            return 'discarded'
+    else:
+        payload = PUSH_PAYLOAD if row.kind == 'message' else workout_payload(row.workout, row.kind)
     try:
         with PushSession() as session:
             session.trust_env = False
             webpush(subscription_info={'endpoint': subscription.endpoint,
                                       'keys': {'p256dh': subscription.p256dh, 'auth': subscription.auth}},
-                    data=PUSH_PAYLOAD if row.kind == 'message' else workout_payload(row.workout, row.kind),
+                    data=payload,
                     vapid_private_key=settings.MESSAGE_PUSH_PRIVATE_KEY,
                     vapid_claims={'sub': settings.MESSAGE_PUSH_SUBJECT}, timeout=5,
                     ttl=int((expires - now).total_seconds()), requests_session=session)

@@ -30,7 +30,7 @@ push subscriptions) and `models/climbs.py` (`Climb`, `ClimbEffort`) hold the res
 | `device_export.py`, `garmin.py`, `wahoo.py` | FIT/zip export, device status, send to Garmin/Wahoo, OAuth |
 | `trends.py`, `season_analysis.py`, `block_review.py` | `performance/trends/*`, weekly intensity, monthly recap, analysis, block review |
 | `profile_shape.py` | `performance/power-profile/` and `coach/athletes/<id>/power-profile/` (active link + training data consent). Not named `power_profile.py`: a submodule of that name would replace `views.power_profile` (the service function `__init__.py` imports) |
-| `equipment.py` | `bikes/*`, `activities/<id>/bike/` |
+| `equipment.py` | `bikes/*` (including `bikes/service-reminders/`), `activities/<id>/bike/` |
 | `climbs.py` | `climbs/`, `climbs/<id>/`, the coach's `coach/athletes/<id>/climbs/` (and `<climb_id>/`), `climb_efforts` and `climbs_pending` on ride details, `activities/<id>/climbs/` (scan on first open), and the scan after a FIT upload |
 | `events.py`, `challenges.py` | events, race course/pacing/result, announcements, challenges |
 | `messaging.py`, `check_ins.py`, `guides.py` | messages, inbox unread counts and read acknowledgements, check-ins, guide read marks |
@@ -48,7 +48,7 @@ push subscriptions) and `models/climbs.py` (`Climb`, `ClimbEffort`) hold the res
 | Performance | `performance.py` (power curve, peaks, durability; `ride_power_bests` and `effort_weight` shared), `power_profile.py` (5 s–20 min strengths and limiters relative to the rider's own shape, in four 90-day blocks), `trends.py`, `season_analysis.py`, `weekly_intensity.py`, `monthly_recap.py`, `ftp_suggestion.py`, `category.py`, `training.py`, `activity_load.py`, `session_history.py` |
 | Races | `race_calendar.py`, `race_course.py`, `race_pacing.py`, `race_pacing_review.py`, `race_review.py`, `events.py`, `challenges.py` |
 | Coaching comms | `messaging.py`, `message_email.py`, `message_push.py`, `coach_email.py`, `team_report.py`, `team_workout_quality.py` (shared consent-gated calendar grades and ride links), `check_in_flags.py` |
-| Other | `account.py`, `account_export.py`, `equipment.py`, `fueling.py`, `gamification.py`, `safe_xml.py` |
+| Other | `account.py`, `account_export.py`, `equipment.py` (bike wear), `bike_service.py` (service limits and alerts), `fueling.py`, `gamification.py`, `safe_xml.py` |
 
 `backend/training/guide_catalog.json` lists in-app guides (shared with the
 frontend guide catalog test). `backend/training/templates/training/coach_digest.html`

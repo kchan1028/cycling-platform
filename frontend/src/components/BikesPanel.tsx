@@ -1,6 +1,7 @@
 import React, {useEffect, useRef, useState} from 'react';
+import {useLocation} from 'react-router-dom';
 import {
- addBike, addPart, getBikes, getStravaGear, removeBike, removePart, replacePart, updateBike, PART_KINDS,
+ addBike, addPart, getBikes, getStravaGear, removeBike, removePart, replacePart, updateBike, updatePartLimits, PART_KINDS,
  type Bike, type BikePart, type NewPart, type PartKind, type StravaGear,
 } from '../api/bikes';
 
@@ -13,18 +14,18 @@ function wear(part: BikePart) {
  return `${km} · ${hours}`;
 }
 
+const optionalNumber = (value: string) => value === '' ? null : Number(value);
 const todayKey = () => new Date().toLocaleDateString('en-CA');
 const EMPTY_PART = {kind: 'chain' as PartKind, name: '', installed_on: '', limit_km: '', limit_hours: ''};
 
 function PartForm({onAdd, busy}: {onAdd: (part: NewPart) => Promise<boolean>; busy: boolean}) {
  const [form, setForm] = useState({...EMPTY_PART, installed_on: todayKey()});
- const number = (value: string) => value === '' ? null : Number(value);
  return (
   <form className="bike-part-form" onSubmit={async event => {
    event.preventDefault();
    // Cleared only once saved, so a refused part keeps what the rider typed.
    if (await onAdd({kind: form.kind, name: form.name.trim(), installed_on: form.installed_on,
-    limit_km: number(form.limit_km), limit_hours: number(form.limit_hours)})) setForm({...EMPTY_PART, installed_on: todayKey()});
+    limit_km: optionalNumber(form.limit_km), limit_hours: optionalNumber(form.limit_hours)})) setForm({...EMPTY_PART, installed_on: todayKey()});
   }}>
    <fieldset disabled={busy}>
     <label>Part<select value={form.kind} onChange={e => setForm(f => ({...f, kind: e.target.value as PartKind}))}>
@@ -40,10 +41,33 @@ function PartForm({onAdd, busy}: {onAdd: (part: NewPart) => Promise<boolean>; bu
  );
 }
 
+function PartLimitsForm({part, busy, onSave, onCancel}: {
+ part: BikePart; busy: boolean;
+ onSave: (limits: Pick<BikePart, 'limit_km' | 'limit_hours'>) => Promise<boolean>;
+ onCancel: () => void;
+}) {
+ return (
+  <form className="bike-part-form" aria-label={`Edit service limits for ${kindLabel(part.kind)}`} onSubmit={async event => {
+   event.preventDefault();
+   const data = new FormData(event.currentTarget);
+   if (await onSave({limit_km: optionalNumber(String(data.get('km'))),
+    limit_hours: optionalNumber(String(data.get('hours')))})) onCancel();
+  }}>
+   <fieldset disabled={busy}>
+    <label>Limit (km)<input name="km" type="number" min={1} max={200000} step="any" defaultValue={part.limit_km ?? ''}/></label>
+    <label>Limit (hours)<input name="hours" type="number" min={1} max={20000} step="any" defaultValue={part.limit_hours ?? ''}/></label>
+    <button type="submit" className="outline">Save limits</button>
+    <button type="button" className="outline" onClick={onCancel}>Cancel</button>
+   </fieldset>
+  </form>
+ );
+}
+
 function BikeCard({bike, gear, busy, act}: {bike: Bike; gear: StravaGear[]; busy: boolean; act: (change: () => Promise<Bike[]>) => Promise<boolean>}) {
  const linkable = gear.filter(g => g.linked_bike === null || g.linked_bike === bike.id);
  // Removing a bike deletes its parts and their history, so it asks first.
  const [confirming, setConfirming] = useState(false);
+ const [editingPart, setEditingPart] = useState<number | null>(null);
  return (
   <article className="bike-card" aria-label={bike.name}>
    <header>
@@ -67,14 +91,19 @@ function BikeCard({bike, gear, busy, act}: {bike: Bike; gear: StravaGear[]; busy
    </div>
    {bike.parts.length > 0 && <ul className="bike-parts">
     {bike.parts.map(part => (
-     <li key={part.id} className={`bike-part is-${part.status}`}>
+     <li key={part.id} id={`bike-part-${part.id}`} tabIndex={-1} className={`bike-part is-${part.status}`}>
       <span><strong>{kindLabel(part.kind)}{part.name ? ` · ${part.name}` : ''}</strong> since {part.installed_on}: {wear(part)}.
        {' '}<em>{STATUS[part.status]}</em></span>
       <span>
        <button type="button" className="outline" disabled={busy} onClick={() => act(() => replacePart(bike.id, part.id))}>Replaced today</button>
+       {' '}<button type="button" className="outline" disabled={busy || editingPart === part.id}
+        onClick={() => setEditingPart(part.id)}>Edit limits</button>
        {' '}<button type="button" className="outline" disabled={busy} aria-label={`Remove ${kindLabel(part.kind)}`}
         onClick={() => act(() => removePart(bike.id, part.id))}>Remove</button>
       </span>
+      {editingPart === part.id && <PartLimitsForm part={part} busy={busy}
+       onSave={limits => act(() => updatePartLimits(bike.id, part.id, limits))}
+       onCancel={() => setEditingPart(null)}/>}
      </li>
     ))}
    </ul>}
@@ -91,6 +120,8 @@ function BikeCard({bike, gear, busy, act}: {bike: Bike; gear: StravaGear[]; busy
 // Strava gear, else the default bike; parts warn near (90%) and past their limits.
 export default function BikesPanel() {
  const [bikes, setBikes] = useState<Bike[] | null>(null);
+ const {hash} = useLocation();
+ const loaded = bikes !== null;
  const [gear, setGear] = useState<StravaGear[]>([]);
  const [name, setName] = useState('');
  const [busy, setBusy] = useState(false);
@@ -118,6 +149,14 @@ export default function BikesPanel() {
   return () => { latest.current++; latestGear.current++; };
  }, []);
 
+ useEffect(() => {
+  if (!loaded || !/^#bike-part-[0-9]+$/.test(hash)) return;
+  const part = document.getElementById(hash.slice(1));
+  const target = part ?? document.getElementById('bikes');
+  target?.focus({preventScroll: true});
+  target?.scrollIntoView({block: 'center'});
+ }, [hash, loaded]);
+
  // True when the change was saved, so a form clears only then.
  const act = async (change: () => Promise<Bike[]>) => {
   const mine = ++latest.current;
@@ -140,7 +179,7 @@ export default function BikesPanel() {
   .map(part => `${bike.name}: ${kindLabel(part.kind)} ${part.status === 'over' ? 'is past' : 'is near'} its limit (${wear(part)})`));
 
  return (
-  <section className="profile-panel bikes-panel" aria-labelledby="bikes-heading">
+  <section id="bikes" tabIndex={-1} className="profile-panel bikes-panel" aria-labelledby="bikes-heading">
    <h2 id="bikes-heading">Bikes and parts</h2>
    <p>Rides count for the bike you choose on the ride, else the bike linked to their Strava gear, else your default bike.</p>
    {warnings.length > 0 && <ul className="bike-warnings" role="status">{warnings.map(w => <li key={w}>{w}</li>)}</ul>}

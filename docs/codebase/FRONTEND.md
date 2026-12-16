@@ -15,7 +15,7 @@
 
 | Route | Page | Main pieces |
 |---|---|---|
-| `/today` | `Today.tsx` | `components/DailyCheckIn.tsx`, `SessionFeel.tsx` |
+| `/today` | `Today.tsx` | `components/DailyCheckIn.tsx`, `SessionFeel.tsx`, `BikeServiceCard.tsx` (links to the part in Profile) |
 | `/plan` | `WeeklyPlan.tsx` | `components/week/` (plan inputs, season plan, FTP, availability, block review, `WeekSuggestions.tsx` for rider and coach review) |
 | `/calendar` | `Calendar.tsx` | `sections/TrainingCalendar.tsx`, `components/workout/` |
 | `/activities`, `/activities/:rideId` | `Activities.tsx`, `RideAnalysis.tsx` | `components/Ride*.tsx`, `DuplicateReview.tsx` |
