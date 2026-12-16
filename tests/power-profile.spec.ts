@@ -286,6 +286,65 @@ test('an even profile names only the durations that have a best', async ({page})
  await expect(profile.locator('.power-profile-history')).not.toContainText('1 min');
 });
 
+const thinProfile = {
+ ...shell,
+ periods: [
+  {
+   start: '2026-09-18', end: '2026-12-16', rides: 4, rides_with_power: 2, judged: false, reason: 'few_durations',
+   efforts: [
+    {seconds: 5, duration: '5 s', tests: 'sprint', watts: 1100, w_kg: null, weight_kg: null, ride_id: 3, ride: '', date: '2026-12-02'},
+   ],
+  },
+  {
+   start: '2026-06-20', end: '2026-09-17', rides: 3, rides_with_power: 0, efforts: [],
+   judged: false, reason: 'few_rides',
+  },
+ ],
+};
+
+test('names a thin period and a period with no power rides', async ({page}) => {
+ await install(page, 'athlete', {current: thinProfile});
+ await page.goto(baseURL + '/performance');
+ const profile = page.locator('.power-profile');
+ await expect(profile.getByRole('heading', {name: notJudgedFinding})).toBeVisible();
+ await expect(profile.locator('.missing-data')).toHaveText('Too few of the 5 s, 1, 5 and 20-minute durations have a best in this period.');
+ await expect(profile.locator('.power-profile-bars')).toHaveCount(0);
+ await expect(profile.locator('.power-profile-change')).toHaveCount(0);
+ const efforts = profile.locator('.power-profile-efforts');
+ await expect(efforts.getByRole('link', {name: 'Cycling ride'})).toHaveAttribute('href', '/activities/3');
+ await expect(efforts).toContainText('5 s: 1100 W');
+ await expect(efforts).not.toContainText('W/kg');
+ await expect(profile.locator('.power-profile-history')).toContainText('No rides with power in this period. Ride with a power meter or smart trainer, then import from Strava or a FIT file.');
+});
+
+const sameTypeShift = {
+ ...shell,
+ periods: [
+  {
+   start: '2026-09-18', end: '2026-12-16', rides: 4, rides_with_power: 4, efforts: [],
+   judged: true, relative: {'5': 120, '60': 100, '300': 95, '1200': 100},
+   strengths: [5], limiters: [], type: 'sprinter', type_label: 'Sprinter',
+  },
+  {
+   start: '2026-06-20', end: '2026-09-17', rides: 4, rides_with_power: 4, efforts: [],
+   judged: true, relative: {'5': 120, '60': 100, '300': 95, '1200': 80},
+   strengths: [5], limiters: [1200], type: 'sprinter', type_label: 'Sprinter',
+  },
+ ],
+};
+
+test('names only the strength, and a duration that moved while the type stayed', async ({page}) => {
+ await install(page, 'athlete', {current: sameTypeShift});
+ await page.goto(baseURL + '/performance');
+ const profile = page.locator('.power-profile');
+ await expect(profile.getByRole('heading', {name: 'Sprinter shape: 5 s is your relative strength'})).toBeVisible();
+ await expect(profile.getByRole('heading', {name: 'limiter'})).toHaveCount(0);
+ const bars = profile.getByRole('list', {name: 'Each duration against the rider’s own average'}).getByRole('listitem');
+ await expect(bars.nth(0)).toHaveAttribute('data-kind', 'strength');
+ await expect(bars.nth(3)).toHaveAttribute('data-kind', 'even');
+ await expect(profile.locator('.power-profile-change')).toHaveText('Since the 90 days to 2026-09-17: 20 min went from relative limiter to near your average.');
+});
+
 test('shows a status line when the profile reply has no periods', async ({page}) => {
  await install(page, 'athlete', {emptyReply: true});
  await page.goto(baseURL + '/performance');
@@ -343,4 +402,26 @@ test('hides the limiter shortcut when the profile cannot be judged', async ({pag
  await expect(page.locator('.power-profile').locator('.missing-data')).toHaveText('Only 1 ride with power in this period; at least 3 are needed to judge the shape.');
  await panel.getByRole('button', {name: 'Add profile'}).click();
  await expect(panel.getByRole('button', {name: 'Add from power profile'})).toHaveCount(0);
+});
+
+test('a judged profile with no limiter does not offer one to add', async ({page}) => {
+ await install(page, 'coach', {current: partialAllRounder});
+ await page.goto(baseURL + '/coaching/11');
+ await expect(page.locator('.power-profile').getByRole('heading', {name: 'Your 5 s, 5 min and 20 min power are evenly matched: an all-rounder shape'})).toBeVisible();
+ await expect(page.getByRole('region', {name: 'Athlete profile'})).toHaveCount(1);
+ const panel = page.getByRole('region', {name: 'Athlete profile'});
+ await panel.getByRole('button', {name: 'Add profile'}).click();
+ await expect(panel.getByRole('button', {name: 'Add from power profile'})).toHaveCount(0);
+});
+
+test('the limiter shortcut stays off when the note would not fit', async ({page}) => {
+ await install(page, 'coach');
+ await page.goto(baseURL + '/coaching/11');
+ const panel = page.getByRole('region', {name: 'Athlete profile'});
+ await expect(page.locator('.power-profile').getByRole('heading', {name: sprinterFinding})).toBeVisible();
+ await panel.getByRole('button', {name: 'Add profile'}).click();
+ await panel.getByLabel('Limiters').fill('x'.repeat(500 - limiterNote.length - 1));
+ await expect(panel.getByRole('button', {name: 'Add from power profile'})).toBeEnabled();
+ await panel.getByLabel('Limiters').fill('x'.repeat(500 - limiterNote.length));
+ await expect(panel.getByRole('button', {name: 'Add from power profile'})).toBeDisabled();
 });
