@@ -7,6 +7,8 @@ import {isCyclingRide} from '../utils/rideFormat';
 import RideDetailModal from '../components/RideDetailModal';
 import DeviceConnection from '../components/DeviceConnection';
 import DuplicateReview from '../components/DuplicateReview';
+import FitArchiveImport from '../components/FitArchiveImport';
+import type {FitArchiveControls} from '../hooks/useFitArchiveImport';
 import type {StravaHistoryControls} from '../hooks/useStrava';
 import ActivityDateField, {isActivityDate} from '../components/ActivityDateField';
 import {distanceInKilometers, formatDistance, useDistanceUnit} from '../utils/distance';
@@ -20,13 +22,14 @@ const typeLabel = (type: string) => type.replace(/([A-Z])([A-Z][a-z])/g, '$1 $2'
 
 interface StravaStatus {connected: boolean; loading: boolean; syncing: boolean; msg: string}
 
-export default function Activities({activities, workouts, onRideMatch, onActivitiesChange, strava, stravaHistory, onConnectStrava, onSyncStrava, onDisconnectStrava}: {
+export default function Activities({activities, workouts, onRideMatch, onActivitiesChange, strava, stravaHistory, fitArchive, onConnectStrava, onSyncStrava, onDisconnectStrava}: {
  activities: Ride[];
  workouts: Workout[];
  onRideMatch: (rideId: number, workoutId: number | null) => Promise<void>;
  onActivitiesChange: () => void;
  strava: StravaStatus;
  stravaHistory: StravaHistoryControls;
+ fitArchive: FitArchiveControls;
  onConnectStrava: () => Promise<void>;
  onSyncStrava: () => void;
  onDisconnectStrava: () => void;
@@ -147,6 +150,8 @@ export default function Activities({activities, workouts, onRideMatch, onActivit
    {strava.msg && <p role="status" style={{color:'#9cff78', fontSize:'14px', margin:'16px 0 0'}}>{strava.msg}</p>}
 
    <DeviceConnection provider="wahoo" showRideImport onActivitiesChange={onActivitiesChange}/>
+
+   <FitArchiveImport controls={fitArchive}/>
 
    {/* Rides change with a sync or upload, so new pairs show; a decision reloads the rides and totals. */}
    <DuplicateReview refresh={activities} onChanged={onActivitiesChange}/>

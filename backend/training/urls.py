@@ -26,6 +26,7 @@ from training.views.block_review import training_block_review
 from training.views.calendar_import import import_calendar
 from training.views.personal_data import personal_access_token, personal_data
 from training.views.public_tools import public_fit_workout
+from training.views.fit_archive import continue_fit_archive_import, fit_archive_import, fit_archive_imports
 from training.views.challenges import challenges, leaderboard, registration
 from training.views.season_analysis import training_analysis
 from training.views.trends import (
@@ -140,6 +141,9 @@ urlpatterns=[
     path('training-week/availability/',date_availability),
     path('training-week/availability/<str:exception_id>/',date_availability_detail),
     path('fit/upload/',upload_fit),
+    path('fit/imports/', fit_archive_imports),
+    path('fit/imports/<int:pk>/', fit_archive_import),
+    path('fit/imports/<int:pk>/continue/', continue_fit_archive_import),
     path('strava/status/',strava_status),
     path('strava/connect/',strava_connect),
     path('strava/callback/',strava_callback),

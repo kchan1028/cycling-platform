@@ -6,6 +6,7 @@ import {useDashboard} from './hooks/useDashboard';
 import {usePerformance} from './hooks/usePerformance';
 import {useWorkouts} from './hooks/useWorkouts';
 import {useStrava} from './hooks/useStrava';
+import {useFitArchiveImport} from './hooks/useFitArchiveImport';
 import {useWorkoutScheduler} from './hooks/useWorkoutScheduler';
 import {useGuideProgress} from './hooks/useGuideProgress';
 
@@ -22,6 +23,7 @@ export default function App() {
  const scheduler = useWorkoutScheduler();
  const {strava, history, handleConnectStrava, handleSyncStrava, handleDisconnectStrava} =
   useStrava({loadDashboard, loadPerformance});
+ const fitArchive = useFitArchiveImport({onRidesChanged: loadDashboard});
  const guideProgress = useGuideProgress({athlete: data.athlete, loaded: api === 'Live API', stravaConnected: strava.connected, ridesCount: activities.length, workouts, upcoming: data.upcoming});
 
  return (
@@ -33,7 +35,7 @@ export default function App() {
     data={data} setData={setData} api={api} activities={activities} activitiesStatus={activitiesStatus}
     loadDashboard={loadDashboard} loadPerformance={loadPerformance} loadWorkouts={loadWorkouts}
     perfData={perfData} performanceError={performanceError} workouts={workouts} setWorkouts={setWorkouts}
-    strava={strava} stravaHistory={history} onConnectStrava={handleConnectStrava} onSyncStrava={handleSyncStrava} onDisconnectStrava={handleDisconnectStrava}
+    strava={strava} stravaHistory={history} fitArchive={fitArchive} onConnectStrava={handleConnectStrava} onSyncStrava={handleSyncStrava} onDisconnectStrava={handleDisconnectStrava}
     scheduler={scheduler} guideProgress={guideProgress}
    />
   </AppShell>
