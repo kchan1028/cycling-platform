@@ -160,10 +160,10 @@ class AnalyseNewRidesTests(QueueTestCase):
             return {'status': 'success'}
         sync.side_effect = imports
         self.queue(1)
-        self.queue(2)   # not on Strava's recent rides (a forged event, or deleted since)
-        self.assertIn('Done: 1 analysed, 1 dropped.', run())
+        missing = self.queue(2)   # not listed by Strava yet (or older, deleted, or a forged event)
+        self.assertIn('Done: 1 analysed, 1 to retry.', run())
         sync.assert_called_once()
-        self.assertFalse(QueuedStravaRide.objects.exists())
+        self.assertEqual(list(QueuedStravaRide.objects.values_list('pk', 'attempts')), [(missing.pk, 1)])
 
     @patch('training.services.analysis_queue.sync_athlete_activities', return_value={'status': 'error', 'message': 'x'})
     def test_a_failed_import_is_retried(self, sync, streams):
@@ -190,6 +190,21 @@ class AnalyseNewRidesTests(QueueTestCase):
         self.assertIn('A backfill is running', run())
         streams.assert_not_called()
         self.assertTrue(QueuedStravaRide.objects.exists())
+
+    def test_a_backfill_does_not_start_while_new_rides_are_analysed(self, streams):
+        from django.core.management.base import CommandError
+        cache.set(analysis_queue.ACTIVE_KEY, 1, 60)
+        with self.assertRaisesMessage(CommandError, 'New Strava rides are being analysed'):
+            call_command('backfill_best_efforts', email='rider@example.com', stdout=StringIO())
+        self.assertIsNone(cache.get(BACKFILL_LOCK_KEY))   # its lock is released
+
+    def test_nothing_is_queued_once_consent_is_withdrawn_or_strava_disconnected(self, streams):
+        stale = Athlete.objects.get(pk=self.athlete.pk)
+        Athlete.objects.filter(pk=self.athlete.pk).update(health_data_consent_at=None)
+        self.assertFalse(analysis_queue.enqueue(stale, 1))
+        Athlete.objects.filter(pk=self.athlete.pk).update(health_data_consent_at=timezone.now(), strava_athlete_id=None)
+        self.assertFalse(analysis_queue.enqueue(stale, 1))
+        self.assertFalse(QueuedStravaRide.objects.exists())
 
     def test_a_claimed_ride_is_not_taken_by_an_overlapping_run(self, streams):
         first, second = self.queue(1), self.queue(2)

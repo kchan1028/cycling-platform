@@ -10,6 +10,7 @@ from django.core.management.base import BaseCommand, CommandError
 from training.models import Athlete
 from django.utils import timezone
 
+from training.services.analysis_queue import ACTIVE_KEY as QUEUE_ACTIVE_KEY
 from training.services.effort_backfill import (
     REFRESH_DAYS, BackfillStopped, analyse_ride, refresh_zone_records, rides_lacking_climbs, rides_lacking_zone_records,
     scan_climbs, unanalysed_rides,
@@ -54,6 +55,8 @@ class Command(BaseCommand):
         if not cache.add(LOCK_KEY, token, limit * (interval + SECONDS_PER_REQUEST) + 600):
             raise CommandError('Another backfill is running; Strava limits are shared, so wait for it to finish.')
         try:
+            if cache.get(QUEUE_ACTIVE_KEY):   # checked after taking the lock, which analyse_new_rides checks after marking
+                raise CommandError('New Strava rides are being analysed and Strava limits are shared; try again in a few minutes.')
             self.backfill(athlete, limit, interval, before)
         finally:
             if cache.get(LOCK_KEY) == token:  # never release a lock another run took after this one's expired

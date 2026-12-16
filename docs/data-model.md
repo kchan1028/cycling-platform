@@ -186,7 +186,7 @@ Migration `0080_strava_ride_queue` adds `training_queuedstravaride`, a Strava ri
 - `next_attempt_at`, when a run may take it: after a failure's wait, or once a run's 15-minute claim lapses (indexed);
 - `created_at`.
 
-A rider has at most 50 rows, as Strava doesn't sign webhook events. A row is deleted once its ride is analysed, after the fifth failure (the backfill then finds the ride), when the ride isn't among the rider's Strava rides, when Strava confirms the ride deleted, and with the rider's Strava data (`purge_strava_data`: disconnect, deauthorization or consent withdrawal) or account. The account export leaves it out: it holds only an id from Strava.
+A rider has at most 50 rows, as Strava doesn't sign webhook events. A row is deleted once its ride is analysed, after the fifth failure (the backfill then finds the ride; a ride Strava doesn't list counts as a failure), when Strava confirms the ride deleted, and with the rider's Strava data (`purge_strava_data`: disconnect, deauthorization or consent withdrawal) or account. The account export leaves it out: it holds only an id from Strava.
 
 ## Performance goals
 

@@ -35,13 +35,16 @@ class Command(BaseCommand):
         if not execute:
             self.stdout.write(f'{due} queued Strava rides due of {waiting} waiting (dry run)')
             return
-        if cache.get(BACKFILL_LOCK_KEY):
-            self.stdout.write(f'A backfill is running and shares Strava\'s limits; {waiting} rides wait for the next run.')
-            return
         counts = Counter()
         imported = {}
         started = now
         for _ in range(limit):
+            # Marked before the backfill's lock is checked, and the backfill checks this after taking its lock,
+            # so the two never both go ahead. Checked before each ride, as a backfill may start mid-run.
+            cache.set(analysis_queue.ACTIVE_KEY, 1, analysis_queue.ACTIVE_SECONDS)
+            if cache.get(BACKFILL_LOCK_KEY):
+                counts['backfill'] += 1
+                break
             # Only rides queued before the run began: one queued later may postdate this run's import of its
             # rider's rides, so the next run takes it.
             job = analysis_queue.claim(now, queued_before=started)
@@ -54,7 +57,10 @@ class Command(BaseCommand):
                 counts['rate_limited'] += 1
                 break
             now = timezone.now()
+        cache.delete(analysis_queue.ACTIVE_KEY)
         summary = ', '.join(f'{counts[key]} {label}' for key, label in OUTCOMES if counts[key])
         self.stdout.write(f'Done: {summary or "nothing due"}. {QueuedStravaRide.objects.count()} rides still queued.')
+        if counts['backfill']:
+            self.stdout.write('A backfill is running and shares Strava\'s limits; the rest wait for a later run.')
         if counts['rate_limited']:
             self.stdout.write('Stopped early: Strava is limiting requests. The next run continues.')

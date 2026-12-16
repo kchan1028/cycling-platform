@@ -31,7 +31,7 @@ Run every 5 minutes (not set up yet):
 
     python manage.py analyse_new_rides --execute
 
-It finds the best efforts and climbs of Strava rides the webhook queued, up to 10 a run (`--limit`, at most 30), each costing up to three Strava requests. Runs may overlap: each ride is claimed for 15 minutes, so a killed run's ride is taken again after that. It does nothing while `backfill_best_efforts` runs, as Strava's limits are shared, and a rate limit ends the run. A failed ride waits 5 minutes, 15 minutes, 1 hour and 4 hours before its next tries and is then left for the backfill.
+It finds the best efforts and climbs of Strava rides the webhook queued, up to 10 a run (`--limit`, at most 30), each costing up to three Strava requests. Runs may overlap: each ride is claimed for 15 minutes, so a killed run's ride is taken again after that. The two never run together, as Strava's limits are shared: a run stops when `backfill_best_efforts` is running, and the backfill refuses to start while a run is analysing a ride (try it again a few minutes later). A rate limit ends the run. A ride Strava doesn't list yet counts as a failure. A failed ride waits 5 minutes, 15 minutes, 1 hour and 4 hours before its next tries and is then left for the backfill.
 
 
 ## Coaching message delivery

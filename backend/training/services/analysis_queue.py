@@ -27,6 +27,11 @@ LEASE = timedelta(minutes=15)
 BUSY_WAIT = timedelta(minutes=1)
 
 
+# Set while a run analyses a ride, so backfill_best_efforts doesn't start then: Strava's limits are shared.
+ACTIVE_KEY = 'analyse-new-rides-active'
+ACTIVE_SECONDS = 120
+
+
 class RateLimited(Exception):
     """Strava is limiting the app's requests: the run stops and the ride waits, without counting a failure."""
 
@@ -41,7 +46,9 @@ def enqueue(athlete, strava_id):
     with transaction.atomic():
         # Under the athlete row lock, so events arriving together can't pass the cap at once.
         locked = Athlete.objects.select_for_update().filter(pk=athlete.pk).first()
-        if locked is None:
+        # Checked again here: consent may have been withdrawn, or Strava disconnected, since the event arrived.
+        if (locked is None or not locked.has_health_consent or not locked.strava_refresh_token
+                or locked.strava_athlete_id != athlete.strava_athlete_id):
             return False
         queued = locked.queued_strava_rides
         if queued.filter(strava_id=strava_id).exists():
@@ -101,7 +108,7 @@ def _import(athlete):
 def analyse_queued(job, imported, now):
     """Analyse one claimed ride. `imported` maps an athlete id to whether this run's import of their rides
     worked, so each rider's rides are imported at most once a run. Returns 'analysed', 'dropped' (no consent or
-    Strava connection, or the ride isn't on Strava), 'busy', 'retry' or 'given_up'; raises RateLimited. The run
+    Strava connection), 'busy', 'retry' or 'given_up'; raises RateLimited. The run
     takes only rides queued before it began, so a cached import always came after the ride was queued."""
     athlete = Athlete.objects.filter(pk=job.athlete_id).first()
     if athlete is None or not athlete.has_health_consent or not athlete.strava_refresh_token:
@@ -114,9 +121,8 @@ def analyse_queued(job, imported, now):
         if not imported[athlete.pk]:
             return _failed(job, now)
         ride = athlete.activities.filter(strava_id=job.strava_id).first()
-        if ride is None:   # deleted, or not among the rider's recent rides: nothing for the queue to do
-            _mine(job).delete()
-            return 'dropped'
+        if ride is None:   # not listed yet, older than the rider's recent rides, deleted, or never there: retried
+            return _failed(job, now)
     outcomes, busy = [], False
     try:
         if unanalysed_rides(athlete).filter(pk=ride.pk).exists():
