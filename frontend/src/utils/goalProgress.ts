@@ -1,6 +1,6 @@
 // Words for a rider's goal and their progress toward it: the chart's finding-led heading, values with units,
 // and the rate needed against the current rate.
-import type {GoalMetric, GoalProgress} from '../api/goals';
+import type {GoalInput, GoalMetric, GoalProgress} from '../api/goals';
 
 export const METRIC_LABEL: Record<GoalMetric, string> = {
  ftp: 'FTP', wkg: 'W/kg', cp: 'Critical power',
@@ -69,3 +69,7 @@ export function valueRange(metric: GoalMetric, values: number[]) {
  const high = Math.ceil((Math.max(...values) + step / 2) / step) * step;
  return {low: Math.max(0, low), high};
 }
+
+// "Best 5 s W/kg of 13.24 W/kg by 10 Mar 2027": a goal in one line, for the suggestion and the replace question.
+export const goalLine = (goal: GoalInput, day: (iso: string) => string = shortDate) =>
+ `${METRIC_LABEL[goal.metric]} of ${formatGoalValue(goal.metric, goal.target)} by ${day(goal.target_date)}`;

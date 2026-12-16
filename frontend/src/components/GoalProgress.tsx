@@ -1,6 +1,6 @@
 import React, {useEffect, useId, useState} from 'react';
-import {getGoal, removeGoal, saveGoal, type GoalInput, type GoalMetric, type GoalProgress as Progress, type GoalState} from '../api/goals';
-import {formatGoalValue, formatRate, goalFinding, isBestPower, METRIC_LABEL, perKg, shortDate, TARGET_LIMITS, valueRange} from '../utils/goalProgress';
+import {getGoal, getGoalSuggestion, removeGoal, saveGoal, type GoalInput, type GoalSuggestion, type GoalMetric, type GoalProgress as Progress, type GoalState} from '../api/goals';
+import {formatGoalValue, formatRate, goalFinding, goalLine, isBestPower, METRIC_LABEL, perKg, shortDate, TARGET_LIMITS, valueRange} from '../utils/goalProgress';
 import BusyButton from './BusyButton';
 import ChartHeading from './ChartHeading';
 import MissingData from './MissingData';
@@ -27,10 +27,17 @@ export default function GoalProgress({athleteId, athleteName}: {athleteId?: numb
  const [draftRevision, setDraftRevision] = useState<string | null>(null);
  const [busy, setBusy] = useState(false);
  const [error, setError] = useState('');
+ // A goal suggested for the power profile's limiter (undefined while loading, null with none); optional, so a
+ // failed load only notes it.
+ const [suggestion, setSuggestion] = useState<GoalSuggestion | null | undefined>(undefined);
+ const [suggestionFailed, setSuggestionFailed] = useState(false);
+ const [fromSuggestion, setFromSuggestion] = useState(false);
 
  useEffect(() => {
   let current = true;
   getGoal(athleteId).then(value => { if (current) setState(value); }).catch(() => { if (current) setLoadFailed(true); });
+  getGoalSuggestion(athleteId).then(value => { if (current) setSuggestion(value.suggestion); })
+   .catch(() => { if (current) setSuggestionFailed(true); });
   return () => { current = false; };
  }, [athleteId]);
 
@@ -50,11 +57,13 @@ export default function GoalProgress({athleteId, athleteName}: {athleteId?: numb
    }
   } finally { setBusy(false); }
  };
- const startEditing = () => {
+ // The form opens on the goal, or on the suggestion; either way it saves against the revision the rider saw.
+ const startEditing = (start?: GoalInput) => {
   setError('');
+  setFromSuggestion(Boolean(start));
   setDraftRevision(state.goal?.revision ?? null);
-  setDraft(state.goal ? {metric: state.goal.metric, target: state.goal.target, target_date: state.goal.target_date}
-   : {metric: 'ftp', target: 0, target_date: ''});
+  setDraft(start ?? (state.goal ? {metric: state.goal.metric, target: state.goal.target, target_date: state.goal.target_date}
+   : {metric: 'ftp', target: 0, target_date: ''}));
  };
  const privacy = coachView ? `Only ${athleteName ?? 'the athlete'} and their coaches see this goal.` : 'Only you and your coach see this goal.';
 
@@ -64,13 +73,40 @@ export default function GoalProgress({athleteId, athleteName}: {athleteId?: numb
   <p className="goal-progress-note">{state.goal ? `${setByText(state.goal.set_by, coachView, athleteName)} ${privacy}` :
    `Set an FTP, W/kg, critical power or best 5 s to 20 min power to reach by a date, and see whether ${coachView ? 'they’re' : 'you’re'} on track. ${privacy}`}</p>
   {state.goal && !draft && <Summary progress={state as Progress} coachView={coachView}/>}
+  {!draft && suggestion && state.goal?.metric !== suggestion.metric &&
+   <SuggestedGoal suggestion={suggestion} current={state.goal} busy={busy} onUse={startEditing}/>}
+  {!draft && suggestionFailed && <p role="status" className="goal-progress-note">The suggested goal couldn’t be loaded.</p>}
+  {draft && fromSuggestion && <p className="goal-progress-note">Filled in from the suggestion. Change the target or date as you like before saving.</p>}
   {draft ? <GoalForm draft={draft} today={state.today} busy={busy} onChange={setDraft}
    onSave={() => change(() => saveGoal(draft, draftRevision, athleteId))}
    onRemove={draftRevision ? () => change(() => removeGoal(draftRevision, athleteId)) : undefined}
    onCancel={() => { setDraft(null); setError(''); }}/>
-   : <button type="button" className="outline" disabled={busy} onClick={startEditing}>{state.goal ? 'Change goal' : 'Set a goal'}</button>}
+   : <button type="button" className="outline" disabled={busy} onClick={() => startEditing()}>{state.goal ? 'Change goal' : 'Set a goal'}</button>}
   {error && <p role="alert" className="goal-progress-error">{error}</p>}
  </section>;
+}
+
+// The goal suggested for the power profile's limiter, with how it was worked out. With a goal already set, using it
+// first asks whether to replace that goal; nothing is saved until the form is.
+function SuggestedGoal({suggestion, current, busy, onUse}: {
+ suggestion: GoalSuggestion; current: Progress['goal'] | null; busy: boolean; onUse: (start: GoalInput) => void;
+}) {
+ const id = useId();
+ const [asking, setAsking] = useState(false);
+ const use = () => onUse({metric: suggestion.metric, target: suggestion.target, target_date: suggestion.target_date});
+ return <div className="goal-suggestion" role="group" aria-labelledby={`${id}-title`}>
+  <p className="chart-kind" id={`${id}-title`}>Suggested goal</p>
+  <p className="goal-suggestion-line">{goalLine(suggestion)}</p>
+  <p className="goal-progress-note">{suggestion.basis} A suggestion only: change it as you like before saving.</p>
+  {asking && current ? <>
+   <p>This replaces the current goal, {goalLine(current)}. Replace it?</p>
+   <div className="goal-progress-actions">
+    <button type="button" disabled={busy} onClick={use}>Replace with the suggestion</button>
+    <button type="button" className="outline" disabled={busy} onClick={() => setAsking(false)}>Keep the current goal</button>
+   </div>
+  </> : <button type="button" className="outline" disabled={busy} onClick={current ? () => setAsking(true) : use}>
+   {current ? 'Use instead of the current goal' : 'Use this suggestion'}</button>}
+ </div>;
 }
 
 function setByText(setBy: Progress['goal']['set_by'], coachView: boolean, athleteName?: string) {
