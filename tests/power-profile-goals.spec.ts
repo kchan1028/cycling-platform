@@ -184,7 +184,7 @@ test('a rider sets a best 5 min power goal and sees whether it is on track @smok
  await section.getByLabel('By').fill('2026-09-30');
  await section.getByRole('button', {name: 'Save goal'}).click();
 
- expect(saved).toEqual([{metric: 'p300', target: 340, target_date: '2026-09-30', revision: null}]);
+ await expect.poll(() => saved).toEqual([{metric: 'p300', target: 340, target_date: '2026-09-30', revision: null}]);
  await expect(section.getByRole('heading', {name: 'On track: at the current rate best 5 min power reaches 350 W by Sep 30, 2026, past the 340 W target'})).toBeVisible();
  const stats = section.locator('.goal-progress-stats');
  await expect(stats.getByText('320 W', {exact: true})).toBeVisible();
