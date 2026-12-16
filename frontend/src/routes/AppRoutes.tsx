@@ -32,6 +32,7 @@ import type {GuideProgress} from '../hooks/useGuideProgress';
 import {AI_COACH_ENABLED, CHALLENGES_ENABLED, EVENTS_ENABLED} from '../features';
 import {setRideWorkoutMatch} from '../api/workouts';
 import type {StravaHistoryControls} from '../hooks/useStrava';
+import type {FitArchiveControls} from '../hooks/useFitArchiveImport';
 
 interface StravaStatus {connected: boolean; loading: boolean; syncing: boolean; msg: string}
 
@@ -43,7 +44,7 @@ export default function AppRoutes({
  data, setData, api, activities, activitiesStatus,
  loadDashboard, loadPerformance, loadWorkouts,
  perfData, performanceError, workouts, setWorkouts,
- strava, stravaHistory, onConnectStrava, onSyncStrava, onDisconnectStrava,
+ strava, stravaHistory, fitArchive, onConnectStrava, onSyncStrava, onDisconnectStrava,
  scheduler, guideProgress,
 }: {
  data: Dashboard;
@@ -60,6 +61,7 @@ export default function AppRoutes({
  setWorkouts: React.Dispatch<React.SetStateAction<Workout[]>>;
  strava: StravaStatus;
  stravaHistory: StravaHistoryControls;
+ fitArchive: FitArchiveControls;
  onConnectStrava: () => Promise<void>;
  onSyncStrava: () => void;
  onDisconnectStrava: () => void;
@@ -142,7 +144,7 @@ export default function AppRoutes({
    <Route path="/learn/:slug" element={<LearnGuide progress={guideProgress} />} />
 
    <Route path="/activities" element={
-    <Activities activities={activities} workouts={workouts} onRideMatch={handleRideMatch} onActivitiesChange={loadDashboard} strava={strava} stravaHistory={stravaHistory} onConnectStrava={onConnectStrava} onSyncStrava={onSyncStrava} onDisconnectStrava={onDisconnectStrava} />
+    <Activities activities={activities} workouts={workouts} onRideMatch={handleRideMatch} onActivitiesChange={loadDashboard} strava={strava} stravaHistory={stravaHistory} fitArchive={fitArchive} onConnectStrava={onConnectStrava} onSyncStrava={onSyncStrava} onDisconnectStrava={onDisconnectStrava} />
    } />
 
    <Route path="/activities/:rideId" element={<RideAnalysis />} />

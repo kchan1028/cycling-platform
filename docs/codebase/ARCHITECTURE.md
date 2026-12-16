@@ -34,5 +34,7 @@
   `send_message_push` (dry run unless `--execute`), `purge_inactive_accounts`
   (retention), `plan_week`, `import_strava_activities`, and seeds
   (`seed_demo_coach`, `seed_demo_admin`, `seed_test_users`).
+- **Ride history zip import** (`services/fit_archive.py`): no worker process; the signed-in app calls
+  `/api/fit/imports/<id>/continue/` repeatedly, each call importing about 8 seconds of files under a lease.
 - **Device sync follow-up.** Garmin removals queue in `PendingGarminDeletion`
   and retry; Wahoo in `PendingWahooDeletion` (`services/device_removal.py`).
