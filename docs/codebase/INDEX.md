@@ -79,7 +79,7 @@ Backend tests are in `backend/training/tests/`; e2e specs in `tests/`.
 | Workouts and devices | `backend/training/services/workout_structure.py` | `services/device_capabilities.py` | `test_workout_export.py`, `test_garmin.py`, `test_wahoo.py` |
 | Coaching | `backend/training/views/coach.py`, `coach_plans.py`, `coach_rides.py` | `views/coach.py:visible_to` | `test_coach_*.py`, `tests/coach-*.spec.ts` |
 | Performance and trends | `backend/training/views/trends.py`, `season_analysis.py` | `services/performance.py`, `services/trends.py` | `test_season_analysis.py`, `test_cycling_comparison.py` |
-| Climb efforts | `backend/training/views/climbs.py` | `services/climbs.py`, `services/effort_backfill.py:scan_climbs` | `test_climbs.py` |
+| Climb efforts (scan on upload and first open, coach view) | `backend/training/views/climbs.py` | `services/climbs.py`, `services/effort_backfill.py:scan_climbs` | `test_climbs.py` |
 | Bikes and part wear | `backend/training/views/equipment.py` | `services/equipment.py` | `test_bikes.py` |
 | Messaging | `backend/training/views/messaging.py` | `services/messaging.py` | `test_messaging.py` |
 | Public site | `frontend/src/public/site.ts`, `frontend/src/public/routes.tsx` | `frontend/src/public/seo.ts` | `frontend/src/tests/public/` |

@@ -9,6 +9,7 @@ from training.serializers import ActivitySerializer
 from training.services.ride_comparison import ride_comparison
 from training.services.ride_highlights import ride_highlights
 from training.views import timeline_response
+from training.views.climbs import ride_climb_efforts
 from training.views.coach import RIDE_PAGE_SPORTS, _coach_and_athlete
 
 
@@ -43,8 +44,9 @@ def coached_ride(request, athlete_id, activity_id):
         return error
     # The same highlights and comparison the athlete sees, against their own earlier rides.
     viewer = {'viewer_coach_id': current_athlete(request).id}   # replies to other coaches stay with them
+    # Climb efforts as found so far: a coach's view never scans the ride (it stays read-only).
     return Response({**ActivitySerializer(ride, context=viewer).data, 'highlights': ride_highlights(ride),
-                     'comparison': ride_comparison(ride)})
+                     'comparison': ride_comparison(ride), 'climb_efforts': ride_climb_efforts(ride)})
 
 
 @api_view(['POST'])

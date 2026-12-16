@@ -173,6 +173,8 @@ urlpatterns=[
     path('coach/athletes/<int:athlete_id>/cp-proposal/', cp_test.decide_cp_proposal),
     path('climbs/', climbs.climbs),
     path('climbs/<int:climb_id>/', climbs.climb_detail),
+    path('coach/athletes/<int:athlete_id>/climbs/', climbs.climbs),
+    path('coach/athletes/<int:athlete_id>/climbs/<int:climb_id>/', climbs.climb_detail),
     path('bikes/', equipment.bikes),
     path('bikes/strava-gear/', equipment.gear),
     path('bikes/<int:bike_id>/', equipment.bike_detail),
