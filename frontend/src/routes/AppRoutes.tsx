@@ -131,6 +131,7 @@ export default function AppRoutes({
    <Route path="/performance/recap" element={<MonthlyRecap/>} />
    <Route path="/performance/climbs" element={<Climbs/>} />
    {athlete.role === 'coach' && <Route path="/coaching/:athleteId/analysis" element={<TrainingAnalysis/>} />}
+   {athlete.role === 'coach' && <Route path="/coaching/:athleteId/climbs" element={<Climbs/>} />}
 
    <Route path="/performance/trends" element={<PerformanceTrends activities={activities} />} />
 

@@ -211,6 +211,8 @@ export interface Ride extends RepeatRide {
  comparison?: RideComparison | null;
  repeat_sessions?: RepeatSessions;
  climb_efforts?: RideClimbEffort[];
+ // The ride waits for a climb scan the page can start (the rider's own view only).
+ climbs_pending?: boolean;
 }
 // One message in a ride's coach-athlete conversation: a coach's note, or the
 // athlete's reply (from_rider). coach_id names the coach's thread.

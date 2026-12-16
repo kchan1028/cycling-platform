@@ -30,7 +30,7 @@ push subscriptions) and `models/climbs.py` (`Climb`, `ClimbEffort`) hold the res
 | `device_export.py`, `garmin.py`, `wahoo.py` | FIT/zip export, device status, send to Garmin/Wahoo, OAuth |
 | `trends.py`, `season_analysis.py`, `block_review.py` | `performance/trends/*`, weekly intensity, monthly recap, analysis, block review |
 | `equipment.py` | `bikes/*`, `activities/<id>/bike/` |
-| `climbs.py` | `climbs/`, `climbs/<id>/`, and `climb_efforts` on ride details |
+| `climbs.py` | `climbs/`, `climbs/<id>/`, the coach's `coach/athletes/<id>/climbs/` (and `<climb_id>/`), `climb_efforts` and `climbs_pending` on ride details, `activities/<id>/climbs/` (scan on first open), and the scan after a FIT upload |
 | `events.py`, `challenges.py` | events, race course/pacing/result, announcements, challenges |
 | `messaging.py`, `check_ins.py`, `guides.py` | messages, inbox unread counts and read acknowledgements, check-ins, guide read marks |
 | `workout_templates.py`, `calendar_import.py` | template library, saved workouts, CSV calendar import |

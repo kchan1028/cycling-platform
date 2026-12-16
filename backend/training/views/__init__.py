@@ -72,7 +72,7 @@ from training.services.strava import (
 )
 from training.services.training import compute_pmc_for_athlete, recommendation
 from training.services.workout_structure import NO_DEVICE_WORKOUT_TYPES, normalize, structure_of
-from training.views.climbs import ride_climb_efforts
+from training.views.climbs import climbs_pending, ride_climb_efforts, scan_imported_ride, scan_opened_ride
 from training.views.device_export import export_response, own_workout
 from training.views.garmin import state_matches
 
@@ -210,6 +210,8 @@ class ActivityViewSet(ReadOnlyModelViewSet):
                 details['import_context'] = ride.import_context
             details['saved_recording'] = saved_recordings.summary(ride)
             details['climb_efforts'] = ride_climb_efforts(ride)
+            # The page then asks for a scan (`climbs` below), so its climbs show without waiting for the backfill.
+            details['climbs_pending'] = climbs_pending(ride)
             # Whether the ride can be shared publicly, and why not (Strava data can't be shown to others).
             from training.services.share_links import why_not
             details['share'] = {'can_share': not why_not(ride), 'reason': why_not(ride)}
@@ -239,6 +241,11 @@ class ActivityViewSet(ReadOnlyModelViewSet):
         except saved_recordings.RecordingError as exc:
             return Response({'detail': str(exc)}, status=400)
         return Response({'saved_recording': saved_recordings.summary(ride)})
+
+    @action(detail=True, methods=['post'], url_path='climbs')
+    def climbs(self, request, pk=None):
+        """Scan the ride for climbs if it hasn't been yet (the first time its page opens)."""
+        return scan_opened_ride(self.get_object())
 
     @action(detail=True, methods=['put'], url_path='comparison-route')
     def comparison_route(self, request, pk=None):
@@ -696,6 +703,8 @@ def upload_fit(request):
         except saved_recordings.RecordingError as e:
             kept = {'keep_error':str(e)}   # the ride is imported; only the copy wasn't kept
     if outcome=='imported':
+        # Found from the uploaded file itself, so a ride whose file isn't kept still gets its climbs.
+        scan_imported_ride(activity,data)
         return Response({'status':'imported','activity':ActivitySerializer(activity).data,**kept},status=201)
     # reason: 'same_file' can't be overridden; 'probable' can be, with force.
     return Response({'status':'duplicate','reason':outcome,'activity':ActivitySerializer(activity).data,**kept},status=200)

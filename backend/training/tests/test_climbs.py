@@ -273,3 +273,105 @@ class ClimbStorageTests(TestCase):
         self.assertIn('Stopped early', out.getvalue())
         ride.refresh_from_db()
         self.assertFalse(ride.climbs_checked)
+
+    def strava_streams(self):
+        samples = ride_samples(climb_profile(), length=3000)
+        return {'time': {'data': [s[0] for s in samples]}, 'distance': {'data': [s[1] for s in samples]},
+                'altitude': {'data': [s[2] for s in samples]}, 'latlng': {'data': [[s[3], s[4]] for s in samples]},
+                'watts': {'data': [s[5] for s in samples]}}
+
+    @patch('training.services.effort_backfill.get_activity_streams')
+    def test_opening_a_ride_scans_it_once(self, streams):
+        streams.return_value = self.strava_streams()
+        ride = self.ride(1, source='strava', strava_id=1)
+        self.assertTrue(self.client.get(f'/api/activities/{ride.pk}/').json()['climbs_pending'])
+        reply = self.client.post(f'/api/activities/{ride.pk}/climbs/').json()
+        self.assertEqual((len(reply['climb_efforts']), reply['climbs_pending']), (1, False))
+        self.assertFalse(self.client.get(f'/api/activities/{ride.pk}/').json()['climbs_pending'])
+        # Scanned already: opening it again doesn't ask Strava.
+        self.assertEqual(len(self.client.post(f'/api/activities/{ride.pk}/climbs/').json()['climb_efforts']), 1)
+        self.assertEqual(streams.call_count, 1)
+
+    @patch('training.services.effort_backfill.get_activity_streams')
+    def test_a_failed_scan_on_open_is_retried_at_most_once_a_minute(self, streams):
+        from django.core.cache import cache
+        streams.side_effect = StravaStreamError('bad gateway', 502)
+        ride = self.ride(1, source='strava', strava_id=1)
+        self.assertTrue(self.client.post(f'/api/activities/{ride.pk}/climbs/').json()['climbs_pending'])
+        self.assertTrue(self.client.post(f'/api/activities/{ride.pk}/climbs/').json()['climbs_pending'])
+        self.assertEqual(streams.call_count, 1)
+        cache.delete(f'climb-scan:{ride.pk}')
+        streams.side_effect = StravaStreamError('slow down', 429)
+        self.assertEqual(self.client.post(f'/api/activities/{ride.pk}/climbs/').status_code, 503)
+        cache.delete(f'climb-scan:{ride.pk}')
+
+    def test_scanning_on_open_is_the_riders_own_ride_with_consent(self):
+        ride = self.ride(1, source='strava', strava_id=1)
+        other = get_user_model().objects.create_user('other')
+        Athlete.objects.create(user=other, name='Other', health_data_consent_at=NOW)
+        self.client.force_login(other)
+        self.assertEqual(self.client.post(f'/api/activities/{ride.pk}/climbs/').status_code, 404)
+        self.client.force_login(self.user)
+        Athlete.objects.filter(pk=self.athlete.pk).update(health_data_consent_at=None)
+        self.assertEqual(self.client.post(f'/api/activities/{ride.pk}/climbs/').status_code, 403)
+
+    def upload(self, **session):
+        from django.core.files.uploadedfile import SimpleUploadedFile
+        from training.tests.test_fit_import import fit_file
+        return self.client.post('/api/fit/upload/', {'file': SimpleUploadedFile('Hills.fit', fit_file(sub_sport='road', **session))})
+
+    @patch('training.services.climbs.fit_samples')
+    def test_a_fit_upload_is_scanned_from_its_file_even_when_not_kept(self, samples):
+        samples.return_value = ride_samples(climb_profile(), length=3000)
+        response = self.upload()
+        self.assertEqual(response.status_code, 201, response.content)
+        ride = Activity.objects.get(pk=response.json()['activity']['id'])
+        self.assertTrue(ride.climbs_checked)
+        self.assertEqual(ride.climb_efforts.count(), 1)
+        self.assertIsInstance(samples.call_args.args[1], bytes)
+
+    @patch('training.services.climbs.fit_samples', side_effect=RuntimeError('broken'))
+    def test_a_failed_scan_never_fails_the_import(self, samples):
+        response = self.upload()
+        self.assertEqual(response.status_code, 201, response.content)
+        self.assertFalse(Activity.objects.get(pk=response.json()['activity']['id']).climbs_checked)
+
+
+class CoachClimbsTests(TestCase):
+    def setUp(self):
+        from training.models import CoachAthlete
+        User = get_user_model()
+        self.coach = Athlete.objects.create(user=User.objects.create_user('coach'), name='Coach', role='coach')
+        self.athlete = Athlete.objects.create(user=User.objects.create_user('ann'), name='Ann', health_data_consent_at=NOW)
+        self.link = CoachAthlete.objects.create(coach=self.coach, athlete=self.athlete, status='active')
+        self.ride = Activity.objects.create(athlete=self.athlete, started_at=NOW - timedelta(days=1), duration_seconds=3600,
+                                            name='Hills', source='strava', strava_id=9)
+        save_ride_climbs(self.ride, ride_samples(climb_profile(), length=3000), NOW)
+        self.climb = Climb.objects.get()
+        self.client.force_login(self.coach.user)
+
+    def test_an_active_coach_reads_the_athletes_climbs_without_positions(self):
+        reply = self.client.get(f'/api/coach/athletes/{self.athlete.pk}/climbs/').json()
+        climb, = reply['climbs']
+        self.assertEqual((reply['athlete_name'], climb['id'], climb['latest']['ride_id']), ('Ann', self.climb.pk, self.ride.pk))
+        self.assertFalse({'start_lat', 'start_lng', 'end_lat', 'end_lng'} & set(climb))
+        detail = self.client.get(f'/api/coach/athletes/{self.athlete.pk}/climbs/{self.climb.pk}/').json()
+        self.assertEqual([effort['ride_id'] for effort in detail['efforts']], [self.ride.pk])
+        ride = self.client.get(f'/api/coach/athletes/{self.athlete.pk}/rides/{self.ride.pk}/').json()
+        self.assertEqual([effort['climb_id'] for effort in ride['climb_efforts']], [self.climb.pk])
+
+    def test_access_is_checked_on_every_request(self):
+        url = f'/api/coach/athletes/{self.athlete.pk}/climbs/'
+        Athlete.objects.filter(pk=self.athlete.pk).update(health_data_consent_at=None)
+        self.assertEqual(self.client.get(url).status_code, 403)
+        Athlete.objects.filter(pk=self.athlete.pk).update(health_data_consent_at=NOW)
+        self.link.status = 'pending'
+        self.link.save()
+        self.assertEqual(self.client.get(url).status_code, 404)
+        self.assertEqual(self.client.get(f'{url}{self.climb.pk}/').status_code, 404)
+        self.link.status = 'active'
+        self.link.save()
+        self.assertEqual(self.client.get(url).status_code, 200)
+        # Only coaches, and the athlete's own climbs only through their own list.
+        self.client.force_login(self.athlete.user)
+        self.assertEqual(self.client.get(url).status_code, 403)
