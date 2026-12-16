@@ -155,7 +155,7 @@ function profileFor(rideType: string | null, current: unknown) {
  return current;
 }
 
-async function install(page: Page, role: 'athlete' | 'coach', options: {failFirst?: boolean; current?: unknown} = {}) {
+async function install(page: Page, role: 'athlete' | 'coach', options: {failFirst?: boolean; emptyReply?: boolean; current?: unknown} = {}) {
  const searches: string[] = [];
  const saves: unknown[] = [];
  let failed = false;
@@ -170,6 +170,7 @@ async function install(page: Page, role: 'athlete' | 'coach', options: {failFirs
   if (url.pathname.includes('/power-profile/')) {
    searches.push(url.search);
    if (options.failFirst && !failed) { failed = true; return json({detail: 'The profile service is down.'}, 503); }
+   if (options.emptyReply) return json({periods: []});
    return json(profileFor(url.searchParams.get('ride_type'), options.current ?? sprinterProfile));
   }
   if (url.pathname.includes('/performance/')) return json(metrics);
@@ -199,6 +200,7 @@ test('shows a sprinter profile from the rider’s own bests on a phone @smoke', 
  await expect(profile.getByRole('heading', {name: sprinterFinding})).toBeVisible();
  await expect(profile.getByText('Power profile · last 90 days')).toBeVisible();
  await expect(profile.getByText('divided by your 20-minute best')).toBeVisible();
+ await expect(profile.getByText('the durations you have a best for')).toBeVisible();
  await expect(profile.getByText('5 s ≈ 3.9×, 1 min ≈ 1.95×, 5 min ≈ 1.12× of 20-minute power')).toBeVisible();
  await expect(profile.getByText('not a ranking against other riders')).toBeVisible();
  await expect(profile.getByText('it describes you,')).toBeVisible();
@@ -254,6 +256,45 @@ test('refetches the profile when the ride type changes', async ({page}) => {
  expect(searches).toEqual(['', '?ride_type=indoor', '?ride_type=outdoor', '']);
 });
 
+const partialAllRounder = {
+ ...shell,
+ periods: [
+  {
+   start: '2026-09-18', end: '2026-12-16', rides: 4, rides_with_power: 4, efforts: [],
+   judged: true, relative: {'5': 100, '300': 100, '1200': 100},
+   strengths: [], limiters: [], type: 'all_rounder', type_label: 'All-rounder',
+  },
+  {
+   start: '2026-06-20', end: '2026-09-17', rides: 4, rides_with_power: 4, efforts: [],
+   judged: true, relative: {'5': 100, '300': 100, '1200': 100},
+   strengths: [], limiters: [], type: 'all_rounder', type_label: 'All-rounder',
+  },
+ ],
+};
+
+test('an even profile names only the durations that have a best', async ({page}) => {
+ await install(page, 'athlete', {current: partialAllRounder});
+ await page.goto(baseURL + '/performance');
+ const profile = page.locator('.power-profile');
+ await expect(profile.getByRole('heading', {name: 'Your 5 s, 5 min and 20 min power are evenly matched: an all-rounder shape'})).toBeVisible();
+ await expect(profile.getByText('the durations you have a best for')).toBeVisible();
+ const bars = profile.getByRole('list', {name: 'Each duration against the rider’s own average'}).getByRole('listitem');
+ await expect(bars).toHaveCount(4);
+ await expect(bars.nth(1)).toContainText('No best in this period');
+ await expect(profile.locator('.power-profile-change')).toHaveText('Same shape as the 90 days to 2026-09-17 (all-rounder).');
+ await expect(profile.locator('.power-profile-history')).toContainText('All-rounder: 5 s 100, 5 min 100, 20 min 100');
+ await expect(profile.locator('.power-profile-history')).not.toContainText('1 min');
+});
+
+test('shows a status line when the profile reply has no periods', async ({page}) => {
+ await install(page, 'athlete', {emptyReply: true});
+ await page.goto(baseURL + '/performance');
+ const profile = page.locator('.power-profile');
+ await expect(profile.getByRole('status')).toHaveText('Couldn’t load the power profile. The reply had no profile.');
+ await expect(profile.locator('.power-profile-bars')).toHaveCount(0);
+ await expect(page.getByLabel('Ride type')).toBeVisible();
+});
+
 test('retries after the power profile fails to load', async ({page}) => {
  const {searches} = await install(page, 'athlete', {failFirst: true});
  await page.goto(baseURL + '/performance');
@@ -272,6 +313,7 @@ test('a coach reads the profile and adds its limiter to the private profile @smo
  await expect(page.getByRole('heading', {name: "Ann's Calendar"})).toBeVisible();
  await expect(profile.getByRole('heading', {name: sprinterFinding})).toBeVisible();
  await expect(profile.getByText('divided by their 20-minute best')).toBeVisible();
+ await expect(profile.getByText('the durations they have a best for')).toBeVisible();
  await expect(profile.getByText('it describes this rider,')).toBeVisible();
  await expect(profile.getByRole('link', {name: 'Town sign'})).toHaveAttribute('href', '/coaching/11/rides/44');
  await expect(profile.getByRole('textbox')).toHaveCount(0);
