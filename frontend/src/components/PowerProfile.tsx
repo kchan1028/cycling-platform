@@ -55,7 +55,7 @@ function Profile({data, titleId, ridePath, coached}: {
   <ChartHeading id={titleId} kind={`Power profile · last ${data.window_days} days`} finding={powerProfileFinding(data)} level={3}/>
   <p className="power-profile-note">
    Each best is divided by {coached ? 'their' : 'your'} 20-minute best and compared with an even shape ({shape} of 20-minute power),
-   then with the average of {coached ? 'their' : 'your'} four durations. A strength or limiter is {data.margin_pct}% or more above or
+   then with the average of the durations {coached ? 'they have' : 'you have'} a best for. A strength or limiter is {data.margin_pct}% or more above or
    below that average: it describes {coached ? 'this rider' : 'you'}, not a ranking against other riders. A duration not yet ridden
    all-out reads lower than it is.
   </p>
