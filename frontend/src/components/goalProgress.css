@@ -13,3 +13,6 @@
 .goal-progress-form label{display:flex;flex-direction:column;gap:4px;font-size:13px;color:#bdc8d7}
 .goal-progress-actions{display:flex;flex-wrap:wrap;gap:8px}
 .goal-progress-error{color:#ff9090}
+.goal-suggestion{margin:12px 0;padding:12px;background:#171e2c;border:1px dashed #3a4a63;border-radius:10px}
+.goal-suggestion .chart-kind{margin:0}
+.goal-suggestion-line{margin:4px 0;font-size:17px;font-weight:800}

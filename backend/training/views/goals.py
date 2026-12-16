@@ -10,6 +10,7 @@ from rest_framework.response import Response
 from training.auth import current_athlete
 from training.models import Athlete, PerformanceGoal
 from training.services import goals
+from training.services.goal_suggestion import suggest
 from training.services.challenges import athlete_today
 from training.views.coach import _coach_or_none, _coached_athlete_or_none, _link_still_active
 
@@ -84,3 +85,21 @@ def coached_goal(request, athlete_id):
     if request.method == 'GET':
         return Response(_state(athlete, coach))
     return _change(request, athlete.pk, coach, coach)
+
+
+@api_view(['GET'])
+def my_goal_suggestion(request):
+    """A goal suggested for the rider's power profile limiter ({suggestion, reason}); nothing is saved."""
+    return Response(suggest(current_athlete(request), timezone.now()))
+
+
+@api_view(['GET'])
+def coached_goal_suggestion(request, athlete_id):
+    """The same for an athlete's active coach (training data consent is checked in suggest)."""
+    coach = _coach_or_none(request)
+    if not coach:
+        return Response({'detail': 'Coach access required.'}, status=403)
+    athlete = _coached_athlete_or_none(coach, athlete_id)
+    if not athlete:
+        return Response({'detail': 'You do not coach this athlete.'}, status=404)
+    return Response(suggest(athlete, timezone.now()))
