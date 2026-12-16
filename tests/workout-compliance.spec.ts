@@ -6,6 +6,7 @@ import {expect, test, type Locator, type Page} from '@playwright/test';
 import {spawn, type ChildProcess} from 'node:child_process';
 import net from 'node:net';
 import path from 'node:path';
+import {emptyPowerProfile} from './support/emptyPowerProfile';
 
 // Noon in Los Angeles on Wednesday 9 Dec 2026, so these cards sit in the week on screen.
 const FIXED_NOW = '2026-12-09T20:00:00.000Z';
@@ -320,7 +321,8 @@ test('a coach sees the same compliance colours on a read-only calendar @smoke', 
  await page.route('http://localhost:8000/**', async route => {
   const url = route.request().url();
   const athlete = {id: 11, name: 'Ann', role: 'athlete', ftp: 250, weekly_hours: 8, primary_goal: 'Criterium'};
-  const body = url.includes('/auth/session/') ? {user: {email: 'coach@example.com', username: 'coach', email_verified: true}, csrf_token: 'test'}
+  const body = url.includes('/power-profile/') ? emptyPowerProfile
+   : url.includes('/auth/session/') ? {user: {email: 'coach@example.com', username: 'coach', email_verified: true}, csrf_token: 'test'}
    : url.includes('/coach/athletes/11/workouts/') ? {athlete, workouts: calendarWorkouts, events: []}
    : url.includes('/coach/athletes/11/rides/') ? []
    : url.includes('/coach/templates/') || url.includes('/coach/athletes/') ? []

@@ -39,6 +39,36 @@ def _legacy_best(power_bests, seconds):
     return value if type(value) in (int, float) and isfinite(value) and value > 0 else None
 
 
+def ride_power_bests(efforts, power_bests, durations):
+    """One ride's best power (W) for each duration it has, keyed by seconds."""
+    efforts = efforts if isinstance(efforts, dict) else {}
+    # Strava's own best is dropped once the rider corrected the ride's power.
+    legacy_ok = 'power' not in efforts.get('corrected_sensors', [])
+    bests = {}
+    for seconds in durations:
+        # Strava's own best stays when samples with gaps give a lower value, as in Trends.
+        found = [w for w in (_power_best(efforts, seconds), _legacy_best(power_bests, seconds) if legacy_ok else None)
+                 if w is not None]
+        if found:
+            bests[seconds] = max(found)
+    return bests
+
+
+def effort_weight(athlete):
+    """A function giving the weight in force when a ride started, so an old best keeps the W/kg it had.
+
+    None until the rider has confirmed their numbers, or when no weight was saved for that day.
+    """
+    weight_at = athlete.setting_lookup('weight_kg')
+
+    def weight_on(started):
+        if not athlete.performance_data_confirmed:
+            return None
+        weight, _ = weight_at(started)
+        return weight if weight and weight > 0 else None
+    return weight_on
+
+
 def _point(seconds, label, kind, best, weight_kg, zone):
     watts, name, started = best
     return {
@@ -68,15 +98,9 @@ def power_profile(athlete, now, ride_type='all'):
         recent = started >= since
         recent_rides += recent
         efforts = efforts if isinstance(efforts, dict) else {}
-        has_power = False
-        for seconds, _, _ in CURVE_DURATIONS:
-            # Strava's own best stays when samples with gaps give a lower value, as in Trends.
-            found = [w for w in (_power_best(efforts, seconds),
-                                 _legacy_best(power_bests, seconds) if 'power' not in efforts.get('corrected_sensors', []) else None) if w is not None]
-            if not found:
-                continue
-            watts = max(found)
-            has_power = True
+        bests = ride_power_bests(efforts, power_bests, [seconds for seconds, _, _ in CURVE_DURATIONS])
+        has_power = bool(bests)
+        for seconds, watts in bests.items():
             if seconds not in all_time_best or watts > all_time_best[seconds][0]:
                 all_time_best[seconds] = (watts, name, started)
             if recent and (seconds not in recent_best or watts > recent_best[seconds][0]):
@@ -95,14 +119,7 @@ def power_profile(athlete, now, ride_type='all'):
                         after_points.append((ride_id, name, started, kilojoules, seconds, watts))
 
     zone = athlete_zone(athlete)
-    weight_at = athlete.setting_lookup('weight_kg')
-
-    def weight_on(started):
-        # The weight in force when the effort's ride started, so an old best keeps the W/kg it had.
-        if not athlete.performance_data_confirmed:
-            return None
-        weight, _ = weight_at(started)
-        return weight if weight and weight > 0 else None
+    weight_on = effort_weight(athlete)
 
     return {
         'curve': [_point(s, label, kind, recent_best[s], weight_on(recent_best[s][2]), zone)

@@ -13,6 +13,7 @@ from training.models import CoachAthlete
 from .best_efforts import recorded_effort
 from .race_calendar import goal_race
 from .season_analysis import rider_zone, season_load
+from .team_workout_quality import workout_quality
 from .trends import cycling_rides
 
 POWER_DAYS = 90
@@ -70,6 +71,7 @@ def team_report(coach, weeks, labels):
         rows.append({
             'athlete': {'id': athlete.id, 'name': athlete.name, 'label': labels.get(athlete.id, athlete.name)},
             'compliance': _compliance(athlete, start, today),
+            'workout_quality': workout_quality(athlete, coach, today),
             'next_a_race': {'title': race.title, 'date': race.event_date.isoformat()} if race else None,
             'consent': athlete.has_health_consent,
             'performance': _performance(athlete, start, now, today, zone) if athlete.has_health_consent else None,

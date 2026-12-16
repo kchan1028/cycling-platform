@@ -103,6 +103,9 @@ class Athlete(models.Model):
     workout_reminder_push=models.BooleanField(default=False)
     workout_reminder_sent_on=models.DateField(null=True,blank=True)
     workout_eve_reminder_sent_on=models.DateField(null=True,blank=True)
+    # Weekly summary (services/weekly_summary.py): off until the rider turns on Today, email or both.
+    weekly_summary_today=models.BooleanField(default=False)
+    weekly_summary_email=models.BooleanField(default=False)
 
     def save(self, *args, **kwargs):
         """Records each confirmed FTP or weight change with the moment it took effect
@@ -743,3 +746,4 @@ from .equipment import Bike, BikePart  # noqa: E402
 from .climbs import Climb, ClimbEffort  # noqa: E402
 from .fit_imports import FitArchiveFile, FitArchiveImport  # noqa: E402
 from .goals import PerformanceGoal  # noqa: E402
+from .weekly_summary import WeeklySummary  # noqa: E402

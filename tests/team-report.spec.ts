@@ -20,9 +20,14 @@ type Performance = {
  hours: number; fitness: number | null; fatigue: number | null; form: number | null;
  best_20min_watts: number | null; best_20min_wkg: number | null;
 };
+type WorkoutQuality = {
+ counts: {on_plan: number; partly: number; off_plan: number};
+ under_target: {workout_id: number; workout: string; date: string; ride_id: number; metric: 'power' | 'heart_rate'; below_percent: number}[];
+};
 type TeamRow = {
  athlete: {id: number; name: string; label: string};
  compliance: {completed: number; planned: number};
+ workout_quality?: WorkoutQuality | null;
  next_a_race: {title: string; date: string} | null;
  consent: boolean;
  performance: Performance | null;
@@ -179,23 +184,61 @@ test('shows plan completion, training numbers and the next A race, and withholds
  const team = page.getByRole('region', {name: 'Team'});
  await expect(team.getByRole('combobox', {name: 'Last'})).toHaveValue('4');
  await expect(team.getByRole('combobox', {name: 'Last'}).locator('option')).toHaveText(['1 week', '4 weeks', '8 weeks', '12 weeks']);
- const table = team.getByRole('table', {name: 'Each athlete\'s plan completion, training and next A race over the last 4 weeks'});
+ const table = team.getByRole('table', {name: 'Each athlete\'s plan completion, training and next A race over the last 4 weeks, with workout quality for the previous 7 days'});
  await expect(table.getByRole('columnheader')).toHaveText([
-  'Athlete', 'Sessions done', 'Hours', 'Fitness', 'Fatigue', 'Form', '20-min best', 'W/kg', 'Next A race',
+  'Athlete', 'Sessions done', 'Workout quality · 7 days', 'Hours', 'Fitness', 'Fatigue', 'Form', '20-min best', 'W/kg', 'Next A race',
  ]);
 
  const adaRow = table.getByRole('row').filter({has: page.getByRole('rowheader', {name: ada.athlete.label})});
- await expect(adaRow.getByRole('cell')).toHaveText(['2 of 3 (67%)', '1.5 h', '48', '55', '-7', '270 W', '4.5', 'Nationals, Dec 21']);
+ await expect(adaRow.getByRole('cell')).toHaveText(['2 of 3 (67%)', dash, '1.5 h', '48', '55', '-7', '270 W', '4.5', 'Nationals, Dec 21']);
 
  const beaRow = table.getByRole('row').filter({has: page.getByRole('rowheader', {name: 'Bea'})});
  await expect(beaRow.getByRole('cell')).toHaveText([
-  'None planned', 'Training data shared only with the athlete\'s consent', 'Club Crit, Jan 3',
+  'None planned', dash, 'Training data shared only with the athlete\'s consent', 'Club Crit, Jan 3',
  ]);
  await expect(beaRow).not.toContainText('W');
 
  const boRow = table.getByRole('row').filter({has: page.getByRole('rowheader', {name: 'Bo'})});
- await expect(boRow.getByRole('cell')).toHaveText(['1 of 3 (33%)', '0 h', dash, dash, dash, dash, dash, dash]);
+ await expect(boRow.getByRole('cell')).toHaveText(['1 of 3 (33%)', dash, '0 h', dash, dash, dash, dash, dash, dash]);
  expect(teamWeeks).toEqual(['4']);
+});
+
+test('shows seven-day workout grades, a link to the ride, and no quality without consent @smoke', async ({page}) => {
+ const graded: WorkoutQuality = {
+  counts: {on_plan: 2, partly: 1, off_plan: 0},
+  under_target: [
+   {workout_id: 9, workout: 'Threshold', date: '2026-12-14', ride_id: 44, metric: 'power', below_percent: 8},
+   {workout_id: 10, workout: 'Tempo', date: '2026-12-12', ride_id: 45, metric: 'heart_rate', below_percent: 6},
+  ],
+ };
+ const quiet = row(14, 'Cy', {
+  compliance: {completed: 1, planned: 1},
+  consent: true,
+  workout_quality: {counts: {on_plan: 0, partly: 0, off_plan: 0}, under_target: []},
+  performance: {hours: 1, fitness: 40, fatigue: 30, form: 10, best_20min_watts: 200, best_20min_wkg: 3},
+ });
+ const withGrades = {...ada, workout_quality: graded};
+ const noConsent = {...bea, workout_quality: null};
+ await openCoaching(page, {
+  people: [person(11, 'Ada', ada.athlete.label), person(12, 'Bea'), person(14, 'Cy')],
+  team: () => ({status: 200, body: {weeks: 4, athletes: [withGrades, noConsent, quiet]}}),
+ });
+
+ const table = page.getByRole('region', {name: 'Team'}).getByRole('table');
+ const adaRow = table.getByRole('row').filter({has: page.getByRole('rowheader', {name: ada.athlete.label})});
+ await expect(adaRow.getByRole('cell').nth(1)).toContainText('2 on plan · 1 partly · 0 off plan');
+ await expect(adaRow.getByRole('link', {name: 'Threshold'})).toHaveAttribute('href', '/coaching/11/rides/44');
+ await expect(adaRow.getByRole('listitem').nth(0)).toContainText('Dec 14 · 8% below power target');
+ await expect(adaRow.getByRole('link', {name: 'Tempo'})).toHaveAttribute('href', '/coaching/11/rides/45');
+ await expect(adaRow.getByRole('listitem').nth(1)).toContainText('Dec 12 · 6% below heart rate target');
+
+ const beaRow = table.getByRole('row').filter({has: page.getByRole('rowheader', {name: 'Bea'})});
+ await expect(beaRow.getByLabel('Workout quality unavailable')).toHaveText(dash);
+ await expect(beaRow.getByRole('link')).toHaveCount(0);
+ await expect(beaRow).toContainText('Training data shared only with the athlete\'s consent');
+
+ const cyRow = table.getByRole('row').filter({has: page.getByRole('rowheader', {name: 'Cy'})});
+ await expect(cyRow.getByText('No workouts graded')).toBeVisible();
 });
 
 test('changing the window drops the previous numbers and asks for that window @smoke', async ({page}) => {
@@ -226,7 +269,7 @@ test('changing the window drops the previous numbers and asks for that window @s
  await expect(team.getByRole('combobox', {name: 'Last'})).toHaveValue('1');
 
  release();
- const table = team.getByRole('table', {name: 'Each athlete\'s plan completion, training and next A race over the last 1 weeks'});
+ const table = team.getByRole('table', {name: 'Each athlete\'s plan completion, training and next A race over the last 1 weeks, with workout quality for the previous 7 days'});
  await expect(table.getByRole('rowheader', {name: 'Nia'})).toBeVisible();
  await expect(table.getByRole('cell', {name: '9 h'})).toBeVisible();
  await expect(table.getByRole('rowheader', {name: ada.athlete.label})).toHaveCount(0);

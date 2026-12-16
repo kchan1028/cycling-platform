@@ -78,11 +78,12 @@ Backend tests are in `backend/training/tests/`; e2e specs in `tests/`.
 | Weekly planner | `backend/training/services/coaching/planner.py` | `services/coaching/types.py`, `budget.py` | `test_weekly_plan.py`, `test_week_load.py`, `tests/week-budget.spec.ts` |
 | Workouts and devices | `backend/training/services/workout_structure.py` | `services/device_capabilities.py` | `test_workout_export.py`, `test_garmin.py`, `test_wahoo.py` |
 | Coaching | `backend/training/views/coach.py`, `coach_plans.py`, `coach_rides.py` | `views/coach.py:visible_to` | `test_coach_*.py`, `tests/coach-*.spec.ts` |
-| Performance and trends | `backend/training/views/trends.py`, `season_analysis.py` | `services/performance.py`, `services/trends.py` | `test_season_analysis.py`, `test_cycling_comparison.py` |
+| Performance and trends | `backend/training/views/trends.py`, `season_analysis.py` | `services/performance.py`, `services/trends.py` | `test_season_analysis.py`, `test_cycling_comparison.py`, `test_power_profile.py` |
 | Climb efforts (scan on upload and first open, coach view) | `backend/training/views/climbs.py` | `services/climbs.py`, `services/effort_backfill.py:scan_climbs` | `test_climbs.py` |
 | Goal tracking | `backend/training/views/goals.py`, `frontend/src/components/GoalProgress.tsx` | `services/goals.py` (values, trend rule), `services/season_analysis.py:month_ends`, `power_model` | `test_goals.py`, `frontend/src/tests/pages/goalProgress.test.ts` |
 | Bikes and part wear | `backend/training/views/equipment.py` | `services/equipment.py` | `test_bikes.py` |
 | Messaging | `backend/training/views/messaging.py` | `services/messaging.py` | `test_messaging.py` |
+| Weekly summary (Profile opt-in, Today card, email turn-off link) | `backend/training/views/weekly_summary.py`, `frontend/src/components/WeeklySummaryCard.tsx` | `services/weekly_summary.py` (reuses `season_analysis.week_load`, `monthly_recap.power_bests`, `goals.progress`, `workout_reminders.is_long`) | `test_weekly_summary.py`, `frontend/src/tests/pages/weeklySummary.test.ts` |
 | Public site | `frontend/src/public/site.ts`, `frontend/src/public/routes.tsx` | `frontend/src/public/seo.ts` | `frontend/src/tests/public/` |
 | Frontend app screens | `frontend/src/routes/AppRoutes.tsx` | `frontend/src/api/index.ts:apiFetch` | `frontend/src/tests/pages/`, `tests/*.spec.ts` |
 
@@ -102,7 +103,7 @@ Backend tests are in `backend/training/tests/`; e2e specs in `tests/`.
 ## Open questions
 
 - [ASK USER] Where the backend is hosted in production and how scheduled
-  commands (`send_coach_email`, `send_message_push`, `send_workout_reminders`, `purge_inactive_accounts`)
+  commands (`send_coach_email`, `send_message_push`, `send_workout_reminders`, `send_weekly_summaries`, `purge_inactive_accounts`)
   are run; nothing in the repo schedules them.
 
 ## More

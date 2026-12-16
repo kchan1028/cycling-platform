@@ -6,3 +6,34 @@ export function getPerformance(rideType: CyclingRideType = 'all', signal?: Abort
  const query = rideType === 'all' ? '' : `?ride_type=${rideType}`;
  return apiFetch(API_BASE + '/performance/' + query, {signal}).then(r => r.json());
 }
+
+export interface PowerProfileEffort {
+ seconds: number; duration: string; tests: string; watts: number; w_kg: number | null; weight_kg: number | null;
+ ride_id: number; ride: string; date: string;
+}
+
+export type PowerProfileType = 'sprinter' | 'time_trial' | 'all_rounder';
+
+// One 90-day block of the profile. Relative values are each duration against the rider's own
+// average (100); a block with too few measured efforts says why instead.
+export interface PowerProfilePeriod {
+ start: string; end: string; rides: number; rides_with_power: number; efforts: PowerProfileEffort[];
+ judged: boolean; reason?: 'few_rides' | 'no_20_min' | 'few_durations';
+ relative?: Record<string, number>; strengths?: number[]; limiters?: number[]; type?: PowerProfileType; type_label?: string;
+}
+
+export interface PowerProfileData {
+ durations: {seconds: number; duration: string; tests: string}[];
+ even_shape: {seconds: number; ratio: number}[];
+ margin_pct: number; min_rides: number; window_days: number;
+ periods: PowerProfilePeriod[];
+}
+
+// The rider's own power profile, or, with athleteId, a coached athlete's (read-only).
+export function getPowerProfile({rideType = 'all', athleteId, signal}: {
+ rideType?: CyclingRideType; athleteId?: number; signal?: AbortSignal;
+} = {}): Promise<PowerProfileData> {
+ const query = rideType === 'all' ? '' : `?ride_type=${rideType}`;
+ const path = athleteId === undefined ? '/performance/power-profile/' : `/coach/athletes/${athleteId}/power-profile/`;
+ return apiFetch(API_BASE + path + query, {signal}).then(r => r.json());
+}
