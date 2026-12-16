@@ -57,6 +57,7 @@ class WebhookQueueTests(QueueTestCase):
             self.assertEqual(self.event(object_type='activity', aspect_type=aspect, object_id=901).status_code, 200)
         self.event(object_type='activity', aspect_type='create', object_id='not-an-id')
         self.event(object_type='activity', aspect_type='create', object_id=-3)
+        self.event(object_type='activity', aspect_type='create', object_id=2 ** 63)   # beyond the column
         self.assertEqual(list(QueuedStravaRide.objects.values_list('strava_id', flat=True)), [901])
         streams.assert_not_called(); analyse.assert_not_called()
 
@@ -198,6 +199,27 @@ class AnalyseNewRidesTests(QueueTestCase):
         self.assertIsNone(analysis_queue.claim(now))
         # A run killed mid-ride leaves it to be taken again once its claim lapses.
         self.assertEqual(analysis_queue.claim(now + analysis_queue.LEASE).pk, first.pk)
+
+    def test_a_run_whose_claim_lapsed_changes_nothing(self, streams):
+        self.ride(1, best_efforts={'power': {}}, climbs_checked=True)
+        self.queue(1)
+        now = timezone.now()
+        stale = analysis_queue.claim(now)
+        fresh = analysis_queue.claim(now + analysis_queue.LEASE)   # the first run was too slow
+        self.assertEqual(analysis_queue._failed(stale, now), 'retry')
+        analysis_queue.release(stale, now)
+        fresh_row = QueuedStravaRide.objects.get()
+        self.assertEqual((fresh_row.attempts, fresh_row.next_attempt_at), (0, fresh.next_attempt_at))
+        self.assertEqual(analysis_queue.analyse_queued(stale, {}, now), 'analysed')
+        self.assertTrue(QueuedStravaRide.objects.exists())   # the other run's claim holds it
+        self.assertEqual(analysis_queue.analyse_queued(fresh, {}, now), 'analysed')
+        self.assertFalse(QueuedStravaRide.objects.exists())
+
+    def test_a_run_takes_only_rides_queued_before_it_began(self, streams):
+        self.ride(1, best_efforts={'power': {}}, climbs_checked=True)
+        job = self.queue(1)
+        self.assertIsNone(analysis_queue.claim(timezone.now(), queued_before=job.created_at))
+        self.assertEqual(analysis_queue.claim(timezone.now(), queued_before=timezone.now()).pk, job.pk)
 
     @patch('training.services.analysis_queue.analyse_ride')
     def test_consent_withdrawn_mid_ride_drops_it(self, analyse, streams):

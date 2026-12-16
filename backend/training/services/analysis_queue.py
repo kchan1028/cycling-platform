@@ -31,28 +31,49 @@ class RateLimited(Exception):
     """Strava is limiting the app's requests: the run stops and the ride waits, without counting a failure."""
 
 
+MAX_STRAVA_ID = 2 ** 63 - 1   # the column is a signed 64-bit integer
+
+
 def enqueue(athlete, strava_id):
     """Queue a ride the webhook reported, once. Returns whether it is queued."""
-    if athlete.queued_strava_rides.filter(strava_id=strava_id).exists():
-        return True
-    if athlete.queued_strava_rides.count() >= MAX_QUEUED_PER_ATHLETE:
+    if not 0 < strava_id <= MAX_STRAVA_ID:
         return False
-    QueuedStravaRide.objects.get_or_create(athlete=athlete, strava_id=strava_id)
+    with transaction.atomic():
+        # Under the athlete row lock, so events arriving together can't pass the cap at once.
+        locked = Athlete.objects.select_for_update().filter(pk=athlete.pk).first()
+        if locked is None:
+            return False
+        queued = locked.queued_strava_rides
+        if queued.filter(strava_id=strava_id).exists():
+            return True
+        if queued.count() >= MAX_QUEUED_PER_ATHLETE:
+            return False
+        QueuedStravaRide.objects.create(athlete=locked, strava_id=strava_id)
     return True
 
 
-def claim(now):
-    """The next due ride, claimed for LEASE so a run started meanwhile skips it; None when nothing is due."""
+def claim(now, queued_before=None):
+    """The next due ride queued before `queued_before`, claimed for LEASE so a run started meanwhile skips it;
+    None when nothing is due. The claim's expiry identifies it: every later write to the row checks it (`_mine`),
+    so a run whose claim lapsed and was taken by another run changes nothing."""
+    rows = QueuedStravaRide.objects.filter(next_attempt_at__lte=now)
+    if queued_before is not None:
+        rows = rows.filter(created_at__lt=queued_before)
     while True:
         with transaction.atomic():
-            job = (QueuedStravaRide.objects.select_for_update(skip_locked=True)
-                   .filter(next_attempt_at__lte=now).order_by('next_attempt_at', 'id').first())
+            job = rows.select_for_update(skip_locked=True).order_by('next_attempt_at', 'id').first()
             if job is None:
                 return None
+            lease = now + LEASE
             # Conditional, so two runs on a database without row locks (SQLite in tests) can't both take it.
-            if QueuedStravaRide.objects.filter(pk=job.pk, next_attempt_at=job.next_attempt_at).update(
-                    next_attempt_at=now + LEASE):
+            if QueuedStravaRide.objects.filter(pk=job.pk, next_attempt_at=job.next_attempt_at).update(next_attempt_at=lease):
+                job.next_attempt_at = lease
                 return job
+
+
+def _mine(job):
+    """The claimed row, only while this run's claim on it holds."""
+    return QueuedStravaRide.objects.filter(pk=job.pk, next_attempt_at=job.next_attempt_at)
 
 
 def _rate_limited(exc):
@@ -80,10 +101,11 @@ def _import(athlete):
 def analyse_queued(job, imported, now):
     """Analyse one claimed ride. `imported` maps an athlete id to whether this run's import of their rides
     worked, so each rider's rides are imported at most once a run. Returns 'analysed', 'dropped' (no consent or
-    Strava connection, or the ride isn't on Strava), 'busy', 'retry' or 'given_up'; raises RateLimited."""
+    Strava connection, or the ride isn't on Strava), 'busy', 'retry' or 'given_up'; raises RateLimited. The run
+    takes only rides queued before it began, so a cached import always came after the ride was queued."""
     athlete = Athlete.objects.filter(pk=job.athlete_id).first()
     if athlete is None or not athlete.has_health_consent or not athlete.strava_refresh_token:
-        job.delete()
+        _mine(job).delete()
         return 'dropped'
     ride = athlete.activities.filter(strava_id=job.strava_id).first()
     if ride is None:
@@ -93,7 +115,7 @@ def analyse_queued(job, imported, now):
             return _failed(job, now)
         ride = athlete.activities.filter(strava_id=job.strava_id).first()
         if ride is None:   # deleted, or not among the rider's recent rides: nothing for the queue to do
-            job.delete()
+            _mine(job).delete()
             return 'dropped'
     outcomes, busy = [], False
     try:
@@ -109,27 +131,27 @@ def analyse_queued(job, imported, now):
         if _rate_limited(exc):
             raise RateLimited() from exc
         if not Athlete.objects.filter(pk=athlete.pk, health_data_consent_at__isnull=False).exists():
-            job.delete()   # consent withdrawn mid-ride
+            _mine(job).delete()   # consent withdrawn mid-ride
             return 'dropped'
         return _failed(job, now)   # the Strava connection can't be used right now
     if 'failed' in outcomes:
         return _failed(job, now)
     if busy:
-        QueuedStravaRide.objects.filter(pk=job.pk).update(next_attempt_at=now + BUSY_WAIT)
+        _mine(job).update(next_attempt_at=now + BUSY_WAIT)
         return 'busy'
-    job.delete()
+    _mine(job).delete()
     return 'analysed'
 
 
 def _failed(job, now):
     attempts = job.attempts + 1
     if attempts >= MAX_ATTEMPTS:
-        job.delete()   # the backfill finds the ride's efforts and climbs later
+        _mine(job).delete()   # the backfill finds the ride's efforts and climbs later
         return 'given_up'
-    QueuedStravaRide.objects.filter(pk=job.pk).update(attempts=attempts, next_attempt_at=now + RETRY_WAITS[attempts - 1])
+    _mine(job).update(attempts=attempts, next_attempt_at=now + RETRY_WAITS[attempts - 1])
     return 'retry'
 
 
 def release(job, until):
     """Hand a claimed ride back unchanged, due again at `until` (after a rate limit)."""
-    QueuedStravaRide.objects.filter(pk=job.pk).update(next_attempt_at=until)
+    _mine(job).update(next_attempt_at=until)

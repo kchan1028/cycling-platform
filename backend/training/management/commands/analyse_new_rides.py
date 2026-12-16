@@ -40,8 +40,11 @@ class Command(BaseCommand):
             return
         counts = Counter()
         imported = {}
+        started = now
         for _ in range(limit):
-            job = analysis_queue.claim(now)
+            # Only rides queued before the run began: one queued later may postdate this run's import of its
+            # rider's rides, so the next run takes it.
+            job = analysis_queue.claim(now, queued_before=started)
             if job is None:
                 break
             try:
