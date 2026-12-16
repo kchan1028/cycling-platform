@@ -394,6 +394,30 @@ Chart Efficiency Factor (normalized power divided by average heart rate) ride by
 
 Chart the rider's critical power, FTP and W/kg together over the last 12 months, with W′ in kilojoules on its own scale, using the values the app already keeps: the monthly critical power and W′ fits (and an accepted critical power test where there is one), and the FTP and weight in force on each date. FTP is the FTP the rider (or coach) set; mark the dates it changed rather than estimating one. For W/kg, say whether a change came from more watts or less weight. Show the next A race and the rider's goal target on the chart when there are any. Months with no reliable fit leave a gap, labelled with the reason. Title the chart with the finding (for example, "Critical power up 12 W since June; W′ flat"), give each line a different stroke and a label, keep the month-by-month table as the text alternative, and make it readable at 360 px without hover. The coach sees it on the athlete's Training analysis with the existing consent checks.
 
+## Calendar changes, ride data and coach follow-up
+
+Start with moving a block of workouts and showing why ride metrics are missing. Then give coaches a place to track follow-up, let riders test schedule changes before saving, and keep past goals available for review.
+
+### Riders and coaches can move or copy a workout block
+
+On Calendar, select a date range and preview moving or copying its planned workouts to a new start date. Keep the sessions in order with the same spacing and targets. Show the new dates, existing sessions on those dates, and conflicts with the rider's availability. Apply the whole selection together after confirmation. Leave completed or ride-linked workouts in place and show which sessions were skipped. Coaches can edit only calendars they already have permission to change, and draft workouts stay private. [TrainingPeaks documents bulk calendar copy and shift](https://help.trainingpeaks.com/hc/en-us/articles/204072164-How-do-I-move-a-workout).
+
+### Riders can see why ride data is missing
+
+Add an analysis status filter to Activities for recent or historical rides. Show whether a ride is waiting for analysis, can be retried, needs its original FIT file, or has been checked and is missing a specific recording stream. Link each status to the ride and its available next action. Show an unknown state when there is too little information to tell whether a sensor recorded. Follow the existing consent and source rules for reading or reprocessing a ride.
+
+### Coaches can track athlete follow-up
+
+Give coaches a queue for flagged check-ins and missed or below-target key workouts across their active athletes. Group items by athlete and link to the source session or check-in. Each coach can mark an item reviewed or reopen it. New items for the same athlete still appear, and the underlying check-in or workout grade stays intact. Use the same consent and access rules as the team view.
+
+### Riders can preview the training load of plan changes
+
+On This Week or Calendar, let the rider try moving, skipping or shortening upcoming sessions in a preview. Compare the planned load, projected fitness, fatigue and form for the saved plan and the proposed changes over the next four weeks. Both projections start from the same recorded history and flag sessions with no load estimate. The rider can discard the preview or confirm the edits explicitly. [Intervals.icu documents how planned load feeds its fitness projections](https://forum.intervals.icu/t/calendar-and-fitness-updates/5551).
+
+### Riders can review past performance goals
+
+Keep a goal in a private history when the rider or their active coach replaces or archives it. Show its original target and date, the last recorded progress and the outcome at the time it closed. Distinguish goals that were closed early and goals with too little data to judge. Only the current goal feeds Today, the weekly summary and progress notices. The rider can see and delete past goals. An active coach can see them with the rider's training data consent.
+
 ## Signed-in riders can learn the app and their own numbers
 
 Guides in the app walk a new rider through six setup steps: import rides, set FTP and weight, read Today, plan your week, send workouts to a bike computer, and read a ride. Each step ticks off from the rider's own account (Strava connected, FTP confirmed, workouts planned, a device connected), or once the guide is opened. The same page shows the rider's power zones and sweet spot in watts from their FTP, picks up to three public guides from their situation (unconfirmed FTP, deep fatigue, a goal race, their main goal), and groups the public guides into reading tracks with a read count. Read marks are kept on the rider's account, so they follow the rider to every device.
