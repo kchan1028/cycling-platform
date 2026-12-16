@@ -246,11 +246,7 @@ function PerformanceMetrics({perfData, rideType, onEditProfile}: {
     </section>
    </div>
 
-   {/* 8. Power after work: each ride's effort against the work done before it */}
-   <section aria-label="Power after work" style={{background:'#121823', border:'1px solid #202837', borderRadius:'17px', padding:'20px'}}>
-    <span className="kicker">Power after work</span>
-    <DurabilityTrend trend={perfData.durability_trend ?? NO_TREND} windowDays={perfData.power_curve_window_days}/>
-   </section>
+   <DurabilityTrend trend={perfData.durability_trend ?? NO_TREND} windowDays={perfData.power_curve_window_days}/>
   </>
  );
 }
