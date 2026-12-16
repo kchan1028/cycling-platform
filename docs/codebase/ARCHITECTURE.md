@@ -33,7 +33,8 @@
   `backfill_best_efforts` (Strava-rate-limited, resumable), `analyse_new_rides` (every 5 minutes; drains the
   `QueuedStravaRide` queue the webhook fills, `services/analysis_queue.py`), `send_coach_email`,
   `send_message_push` (dry run unless `--execute`), `send_workout_reminders` (hourly,
-  `services/workout_reminders.py`; browser alerts go through the `send_message_push` queue), `purge_inactive_accounts`
+  `services/workout_reminders.py`; browser alerts go through the `send_message_push` queue), `send_weekly_summaries`
+  (hourly, `services/weekly_summary.py`; also prunes old summaries), `purge_inactive_accounts`
   (retention), `plan_week`, `import_strava_activities`, and seeds
   (`seed_demo_coach`, `seed_demo_admin`, `seed_test_users`).
 - **Ride history zip import** (`services/fit_archive.py`): no worker process; the signed-in app calls

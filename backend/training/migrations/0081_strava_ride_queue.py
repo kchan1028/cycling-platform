@@ -8,7 +8,7 @@ from django.db import migrations, models
 class Migration(migrations.Migration):
 
     dependencies = [
-        ('training', '0079_performance_goal'),
+        ('training', '0080_weekly_summary'),
     ]
 
     operations = [
