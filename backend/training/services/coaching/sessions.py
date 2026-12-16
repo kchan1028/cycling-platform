@@ -18,15 +18,18 @@ POWER = {
     'sweet_spot': (88, 93),   # upper Z3
     'threshold': (95, 100),   # Z4
     'vo2': (106, 115),        # Z5
+    'anaerobic': (121, 150),  # Z6
+    'sprint': (151, 250),     # Z7, all-out
 }
 RPE = {
     'easy': '1–2/10', 'warmup': '2–3/10', 'endurance': '3–4/10', 'long': '3–5/10, harder only on short efforts',
     'tempo': '5–6/10', 'sweet_spot': '6–7/10', 'threshold': '7–8/10', 'vo2': '8–9/10',
+    'anaerobic': '9/10', 'sprint': '10/10, all-out',
 }
 TALK = {
     'easy': 'Easy conversation', 'warmup': 'Easy conversation', 'endurance': 'Conversational — full sentences',
     'long': 'Conversational except on short efforts', 'tempo': 'Short sentences', 'sweet_spot': 'A few words at a time',
-    'threshold': 'A few words', 'vo2': 'No talking',
+    'threshold': 'A few words', 'vo2': 'No talking', 'anaerobic': 'No talking', 'sprint': 'No talking',
 }
 CADENCE_DRILL = {'low': 95, 'high': 105}
 SPIN_UP_CADENCE = {'low': 100, 'high': 110}
@@ -37,7 +40,15 @@ INTERVALS = {
     'sweet_spot': ('sweet_spot', 3, 10, 5, 'Sweet spot', 'Sweet Spot'),
     'threshold': ('threshold', 2, 12, 6, 'Threshold', 'Threshold'),
     'vo2': ('vo2', 5, 3, 3, 'VO2max', 'VO2'),
+    'anaerobic': ('anaerobic', 6, 1, 4, 'Anaerobic', 'Anaerobic'),
+    'sprint': ('sprint', 6, 0.25, 4.75, 'Sprints', 'Sprint'),
 }
+# How each interval is ridden, and the shortest work step (minutes) it allows.
+INTERVAL_HOW = {'anaerobic': 'Hard from the start and hold it to the end.',
+                'sprint': 'All-out from a rolling start, seated or standing.'}
+MIN_WORK = {'sprint': 0.1}
+# Efforts too short for heart rate to follow: guided by power or feel only.
+SHORT_KEYS = ('vo2', 'anaerobic', 'sprint')
 SESSION_TYPES = ('rest', 'recovery', 'endurance', 'endurance_cadence', 'long_controlled', *INTERVALS, 'ftp_test', 'strength')
 HARD_TYPES = {'long_controlled', *INTERVALS, 'ftp_test'}
 KEY_OF = {'recovery': 'easy', 'endurance': 'endurance', 'endurance_cadence': 'endurance', 'long_controlled': 'long',
@@ -53,7 +64,8 @@ PURPOSE = {
     'rest': 'Recovery', 'recovery': 'Recovery and riding frequency', 'endurance': 'Aerobic endurance and consistency',
     'endurance_cadence': 'Aerobic endurance and pedalling skill', 'long_controlled': 'Durability and group-ride skills',
     'tempo': 'Sustained aerobic power', 'sweet_spot': 'Sustained power below threshold',
-    'threshold': 'FTP development', 'vo2': 'Aerobic capacity', 'strength': 'General strength and injury resilience',
+    'threshold': 'FTP development', 'vo2': 'Aerobic capacity', 'anaerobic': 'Anaerobic capacity',
+    'sprint': 'Sprint power', 'strength': 'General strength and injury resilience',
     'ftp_test': 'Measure your FTP',
 }
 MIN_STEP_SECONDS = 10
@@ -72,7 +84,7 @@ def hr_range(key, zones):
         'tempo': (z2[1] - 10, z3[0] + 5),
         'sweet_spot': (z3[0], z3[0] + round(0.6 * (z3[1] - z3[0]))),
         'threshold': (z3[0] + 5, z3[1]),
-    }.get(key)   # vo2: HR lags 3-min efforts, so RPE only
+    }.get(key)   # SHORT_KEYS: HR lags short efforts, so RPE only
 
 
 def intensity(key, ctx, offset=0):
@@ -229,15 +241,16 @@ def build(session_type, params, ctx):
 
     _, _, _, _, label, workout_type = INTERVALS[session_type]
     reps = max(1, min(12, int(params['reps'])))
-    work = max(1, min(40, float(params['work_min'])))
+    work = max(MIN_WORK.get(session_type, 1), min(40, float(params['work_min'])))
     rest = max(1, min(20, float(params['rest_min'])))
     params.update(reps=reps, work_min=work, rest_min=rest)
     steps = [_warmup(ctx, 15), {'kind': 'repeat', 'count': reps, 'steps': [
-        _step('work', label, work, main, _instruction(key, ctx, 'Even pacing.')),
+        _step('work', label, work, main, _instruction(key, ctx, INTERVAL_HOW.get(session_type, 'Even pacing.'))),
         _step('recovery', 'Recovery', rest, intensity('easy', ctx), 'Easy spin.'),
     ]}, _cooldown(ctx, 10)]
-    return (_structure(steps), f'{label} {reps} × {work:g} min', workout_type,
-            f'{reps} × {work:g} min @ {target_text(main)}', params)
+    length = f'{round(work * 60)} s' if work < 1 else f'{work:g} min'
+    return (_structure(steps), f'{label} {reps} × {length}', workout_type,
+            f'{reps} × {length} @ {target_text(main)}', params)
 
 
 def _structure(steps):
@@ -263,7 +276,7 @@ def guidance(session_type, ctx):
             'hr' if ctx['mode'] == 'hr' and hr else 'rpe' if ctx['mode'] != 'power' else 'power'],
         'power': power,
         'hr': (f'{"<" + str(hr[1]) if not hr[0] else f"{hr[0]}–{hr[1]}"} bpm (from your Strava HR zones)' if hr
-               else 'RPE only — heart rate lags short efforts' if key == 'vo2' else 'No HR zones in Strava'),
+               else 'RPE only — heart rate lags short efforts' if key in SHORT_KEYS else 'No HR zones in Strava'),
         'rpe': RPE[key],
         'talk': TALK[key],
     }

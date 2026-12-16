@@ -3,7 +3,7 @@ TrainingWeek with ordinary Workout rows, editing a session (the structure is
 rebuilt so the device export follows), and planned vs completed."""
 import json
 from dataclasses import asdict, is_dataclass
-from datetime import date, datetime, timedelta
+from datetime import date, datetime, time, timedelta
 from types import SimpleNamespace
 
 from django.db import transaction
@@ -12,9 +12,10 @@ from django.utils import timezone
 
 from training.models import Activity, Athlete, TrainingWeek, Workout
 from training.services import device_removal, garmin, race_calendar, wahoo
-from training.services.challenges import athlete_today
+from training.services.challenges import athlete_today, athlete_zone
 from training.services.check_in_flags import RETURN_DAYS, illness
 from training.services.fueling import carb_target
+from training.services.power_profile import plan_limiter
 from training.services.workout_compliance import compliance
 from training.services.workout_structure import NO_DEVICE_WORKOUT_TYPES, summary as structure_summary
 
@@ -26,7 +27,7 @@ from .types import RIDE_SPORTS, STRENGTH_SPORTS, ActivityRecord, PlannedSession,
 DAY = planner.DAY
 INTENSITY_OF = {'rest': 0, 'strength': 0, 'recovery': .5, 'endurance': .65, 'endurance_cadence': .65,
                 'long_controlled': .7, 'tempo': .8, 'sweet_spot': .9, 'threshold': .97, 'vo2': 1.1,
-                'ftp_test': 1.0}
+                'anaerobic': 1.2, 'sprint': 1.0, 'ftp_test': 1.0}
 DURATION_TYPES = ('recovery', 'endurance', 'endurance_cadence', 'long_controlled')
 REPS_TYPES = ('endurance_cadence', *lib.INTERVALS)
 RIDE_TYPES = tuple(t for t in lib.SESSION_TYPES if t != 'strength')
@@ -140,12 +141,16 @@ def athlete_state(athlete, week_start):
     })
 
 
+# The rider's switch (a standing choice; absent means on) for leaning the week's hard session
+# toward their power-profile limiter. The rider, or their active coach, sets it with the profile.
+LIMITER_KEY = 'train_limiter'
+
 # Inputs that describe only the week they were given for. A week not yet
 # generated starts with these unset.
 ONE_WEEK = {'focus': 'auto', 'hours': None, 'ftp_test': False}
 # Choices that carry from week to week, kept on the athlete profile.
 STANDING = ('ride_days', 'rest_days', 'long_day', 'strength_per_week', 'starting_point', 'day_hours', 'day_kinds',
-            availability.KEY)
+            availability.KEY, LIMITER_KEY)
 
 
 def week_preferences(athlete, week):
@@ -247,7 +252,13 @@ def _generate(athlete, week_start, prefs, review, save):
                   'hard': (w.target_intensity or 0) >= MANUAL_HARD_INTENSITY}
                  for w in manual if w.workout_type not in ('Rest', 'Strength')]
     own_strength_days = sorted({w.scheduled_date.weekday() for w in manual if w.workout_type == 'Strength'})
-    plan = planner.build_plan(athlete_state(athlete, week_start), plan_prefs, fixed=fixed, fixed_hard=fixed_hard,
+    state = athlete_state(athlete, week_start)
+    if prefs.get(LIMITER_KEY, True):
+        # The power profile as of the week's start (or now, for a week already under way), so a
+        # rebuild later in the week leans the same way.
+        start = timezone.make_aware(datetime.combine(week_start, time.min), athlete_zone(athlete))
+        state.facts['limiter'] = plan_limiter(athlete, min(timezone.now(), start))
+    plan = planner.build_plan(state, plan_prefs, fixed=fixed, fixed_hard=fixed_hard,
                               fixed_titles=titles, own_rides=own_rides, own_strength=own_strength_days)
     plan.kept = _kept(manual)
     plan.own_schedule = _own_schedule(manual)
@@ -306,8 +317,11 @@ def _intensity(session_type, structure):
 
 
 def _plan_json(session, edited=False):
-    return to_json({'session_type': session.session_type, 'purpose': session.purpose, 'why': session.why,
-                    'guidance': session.guidance, 'params': session.params, 'hard': session.hard, 'edited': edited})
+    plan = {'session_type': session.session_type, 'purpose': session.purpose, 'why': session.why,
+            'guidance': session.guidance, 'params': session.params, 'hard': session.hard, 'edited': edited}
+    if session.limiter:
+        plan['limiter'] = session.limiter
+    return to_json(plan)
 
 
 def save_plan(athlete, plan, prefs, reviewed=False, review_note='', standing=None):
@@ -535,9 +549,11 @@ def _rebuild(workout, week, plan, session_type, params, original, camp, edited, 
     why = plan.get('why', '')
     if action is not None:   # an edit: a replaced session gets its own reason, then the camp sentence for its date
         why = _with_camp_why(_why_after(action, session_type, title, plan), camp_day, session_type)
+    # The limiter reason stays while the session is still the type it was chosen as.
+    limiter = plan.get('limiter', '') if session_type == plan.get('session_type') else ''
     session = PlannedSession(workout.scheduled_date, session_type, workout.name, workout_type, minutes,
                              session_type in lib.HARD_TYPES, lib.PURPOSE[session_type], why,
-                             guidance, params, structure)
+                             guidance, params, structure, limiter)
     workout.notes = _notes(session)
     workout.plan = {**_plan_json(session, edited=edited), 'original': original}
     if 'eased_from' in plan:
@@ -629,7 +645,7 @@ def session_json(workout, today):
         'duration_minutes': workout.duration_minutes,
         'hard': bool(plan.get('hard')) if not manual else (workout.target_intensity or 0) >= MANUAL_HARD_INTENSITY,
         'source': 'manual' if manual else 'generated', 'purpose': plan.get('purpose', ''),
-        'why': plan.get('why', ''), 'guidance': plan.get('guidance') or {}, 'params': params,
+        'why': plan.get('why', ''), 'limiter': plan.get('limiter', ''), 'guidance': plan.get('guidance') or {}, 'params': params,
         'edited': bool(plan.get('edited')), 'original': plan.get('original'), 'structure': workout.structure,
         'exportable': bool(workout.structure) and workout.workout_type not in NO_DEVICE_WORKOUT_TYPES,
         'exercises': params.get('exercises'), 'status': status, 'completed': completed,

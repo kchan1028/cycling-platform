@@ -84,6 +84,8 @@ Only a session-authenticated rider with a birth year that establishes they are a
 
 `training_athlete.plan_preferences` keeps the rider's date exceptions under `date_exceptions`. No migration is needed. Each entry has an `id` (12 hex characters), ISO `start` and `end` dates (one exception covers at most 120 days), `hours` (null for no riding, or 0.5 to 12 for the most the rider has each day), and a `note` of up to 120 characters. A rider keeps at most 50, and one that ended more than 90 days ago is dropped when the list is next saved. Only the rider adds or removes them. Their active coach can read them. Week generation, session swaps and make-up suggestions use them ahead of the standing weekday settings. Each generated week stores only the dates and hours it was planned around in `analysis.availability` (no ids or notes), so a later change can be flagged, and stores its preferences without the list. A removed exception's note is therefore not kept anywhere. The account export includes them with the athlete row, and deleting the athlete deletes them.
 
+`training_athlete.plan_preferences.train_limiter` is the rider's switch for leaning the week's midweek hard session toward their power-profile limiter: `false` turns it off, and a missing key means on. The rider or their active coach sets it with the power profile (`PATCH` on its endpoint). No migration is needed. A generated session chosen this way keeps the reason in `training_workout.plan.limiter` (a sentence naming the limiter and its relative value); the key is absent on other sessions and is dropped when an edit changes the session's type.
+
 ## Duplicate ride records
 
 Migration `0067_activity_duplicates` adds two fields to `training_activity`:

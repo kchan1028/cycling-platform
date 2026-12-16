@@ -27,6 +27,8 @@ export interface PowerProfileData {
  even_shape: {seconds: number; ratio: number}[];
  margin_pct: number; min_rides: number; window_days: number;
  periods: PowerProfilePeriod[];
+ // Whether weekly generation leans the hard session toward the limiter (on unless turned off).
+ train_limiter?: boolean;
 }
 
 // The rider's own power profile, or, with athleteId, a coached athlete's (read-only).
@@ -36,4 +38,11 @@ export function getPowerProfile({rideType = 'all', athleteId, signal}: {
  const query = rideType === 'all' ? '' : `?ride_type=${rideType}`;
  const path = athleteId === undefined ? '/performance/power-profile/' : `/coach/athletes/${athleteId}/power-profile/`;
  return apiFetch(API_BASE + path + query, {signal}).then(r => r.json());
+}
+
+// Turns leaning weekly plans toward the limiter on or off, for the rider or (with athleteId) their coach.
+export function setTrainLimiter(on: boolean, athleteId?: number): Promise<{train_limiter: boolean}> {
+ const path = athleteId === undefined ? '/performance/power-profile/' : `/coach/athletes/${athleteId}/power-profile/`;
+ return apiFetch(API_BASE + path, {method: 'PATCH', headers: {'Content-Type': 'application/json'},
+  body: JSON.stringify({train_limiter: on})}).then(r => r.json());
 }

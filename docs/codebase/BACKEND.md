@@ -29,7 +29,7 @@ push subscriptions) and `models/climbs.py` (`Climb`, `ClimbEffort`) hold the res
 | `coach.py`, `coach_plans.py`, `coach_rides.py` | `coach/*`, `my-coaches/` |
 | `device_export.py`, `garmin.py`, `wahoo.py` | FIT/zip export, device status, send to Garmin/Wahoo, OAuth |
 | `trends.py`, `season_analysis.py`, `block_review.py` | `performance/trends/*`, weekly intensity, monthly recap, analysis, block review |
-| `profile_shape.py` | `performance/power-profile/` and `coach/athletes/<id>/power-profile/` (active link + training data consent). Not named `power_profile.py`: a submodule of that name would replace `views.power_profile` (the service function `__init__.py` imports) |
+| `profile_shape.py` | `performance/power-profile/` and `coach/athletes/<id>/power-profile/` (active link + training data consent); `PATCH {train_limiter}` sets the limiter-training switch in `plan_preferences`. Not named `power_profile.py`: a submodule of that name would replace `views.power_profile` (the service function `__init__.py` imports) |
 | `equipment.py` | `bikes/*` (including `bikes/service-reminders/`), `activities/<id>/bike/` |
 | `climbs.py` | `climbs/`, `climbs/<id>/`, the coach's `coach/athletes/<id>/climbs/` (and `<climb_id>/`), `climb_efforts` and `climbs_pending` on ride details, `activities/<id>/climbs/` (scan on first open), and the scan after a FIT upload |
 | `events.py`, `challenges.py` | events, race course/pacing/result, announcements, challenges |
@@ -41,7 +41,7 @@ push subscriptions) and `models/climbs.py` (`Climb`, `ClimbEffort`) hold the res
 
 | Group | Files |
 |---|---|
-| Weekly planner (`coaching/`) | `planner.py` (objective → layout → sessions → load checks), `sessions.py` (session → canonical structure), `budget.py`, `state.py`, `metrics.py`, `adjustments.py` (reviewed week changes using recent work-step targets), `swaps.py`, `availability.py`, `season.py`, `season_plan.py`, `block_review.py`, `persist.py` (DB side), `types.py` |
+| Weekly planner (`coaching/`) | `planner.py` (objective → layout → sessions → load checks; `limiter_lean` picks the midweek hard session for the power-profile limiter, fed by `power_profile.plan_limiter` in `persist.py`), `sessions.py` (session → canonical structure), `budget.py`, `state.py`, `metrics.py`, `adjustments.py` (reviewed week changes using recent work-step targets), `swaps.py`, `availability.py`, `season.py`, `season_plan.py`, `block_review.py`, `persist.py` (DB side), `types.py` |
 | Canonical workouts | `workout_structure.py` (the single normalization layer), `workout_import.py`, `calendar_import.py`, `exporters/fit.py`, `exporters/trainer.py` |
 | Providers | `strava.py`, `garmin.py`, `wahoo.py`, `wahoo_import.py`, `fit_import.py`, `fit_archive.py` (zip of FIT files, imported in leased batches), `activity_matching.py`, `duplicate_rides.py`, `device_capabilities.py`, `device_removal.py` |
 | Ride analysis | `best_efforts.py`, `effort_backfill.py`, `analysis_queue.py` (webhook-queued Strava rides, drained by `analyse_new_rides`), `ride_timeline.py`, `ride_zones.py`, `ride_route.py`, `ride_distance.py`, `ride_highlights.py`, `ride_comparison.py`, `repeat_sessions.py`, `interval_analysis.py`, `suggested_intervals.py`, `recorded_intervals.py`, `sensor_corrections.py`, `correction_refresh.py`, `aerobic_decoupling.py`, `workout_start.py`, `workout_compliance.py`, `interval_results.py` (saves time in target and the work-step breakdown onto the linked workout), `saved_recordings.py`, `climbs.py` (climb detection, matching, saving; scanned by `effort_backfill.scan_climbs`) |
