@@ -41,11 +41,12 @@ export const REPLACE_OPTIONS: {value: string; label: string}[] = [
  {value: 'recovery', label: 'Recovery spin'}, {value: 'endurance', label: 'Endurance'},
  {value: 'endurance_cadence', label: 'Endurance + cadence drills'}, {value: 'long_controlled', label: 'Group / long ride (controlled)'},
  {value: 'tempo', label: 'Tempo'}, {value: 'sweet_spot', label: 'Sweet spot'}, {value: 'threshold', label: 'Threshold'},
- {value: 'vo2', label: 'VO2max'}, {value: 'ftp_test', label: 'FTP test (20 min)'},
+ {value: 'vo2', label: 'VO2max'}, {value: 'anaerobic', label: 'Anaerobic (1 min)'}, {value: 'sprint', label: 'Sprints'},
+ {value: 'ftp_test', label: 'FTP test (20 min)'},
 ];
 
 const DURATION_TYPES = ['recovery', 'endurance', 'endurance_cadence', 'long_controlled'];
-const REPS_TYPES = ['endurance_cadence', 'tempo', 'sweet_spot', 'threshold', 'vo2'];
+const REPS_TYPES = ['endurance_cadence', 'tempo', 'sweet_spot', 'threshold', 'vo2', 'anaerobic', 'sprint'];
 
 // Which edit controls a session offers (mirrors training.services.coaching.persist.adjust).
 export function editOptions(session: PlanSession) {

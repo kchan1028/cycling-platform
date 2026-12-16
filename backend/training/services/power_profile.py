@@ -116,3 +116,15 @@ def power_profile_shape(athlete, now, ride_type='all'):
         'window_days': WINDOW_DAYS,
         'periods': periods,
     }
+
+
+def plan_limiter(athlete, now):
+    """The duration weekly plans lean toward: the weakest limiter in the latest block of
+    the profile (all rides), as {'seconds', 'duration', 'tests', 'relative'}; None when
+    the block has too little data to judge or no limiter."""
+    latest = power_profile_shape(athlete, now)['periods'][0]
+    if not latest['judged'] or not latest['limiters']:
+        return None
+    seconds = min(latest['limiters'], key=lambda s: (latest['relative'][s], s))
+    label, tests = next((label, tests) for s, label, tests in DURATIONS if s == seconds)
+    return {'seconds': seconds, 'duration': label, 'tests': tests, 'relative': latest['relative'][seconds]}

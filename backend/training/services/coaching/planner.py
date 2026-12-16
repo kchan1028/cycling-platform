@@ -150,6 +150,34 @@ def _objective_from_data(state):
     return 'maintain', f"Load and intensity look balanced ({a['recent_load'].detail})"
 
 
+# ------------------------------------------------------------ limiter
+
+# The midweek hard session that trains each power-profile duration when it is the rider's limiter.
+LIMITER_SESSION = {5: 'sprint', 60: 'anaerobic', 300: 'vo2', 1200: 'threshold'}
+# Weeks whose hard session can lean toward the limiter. Base, rebuilding, first-intensity,
+# recovery and race (taper) weeks keep their own session: those blocks hold intensity
+# back or shape it for the race on purpose.
+LIMITER_OBJECTIVES = ('threshold_development', 'vo2_development', 'maintain', 'progressive_overload')
+
+
+def limiter_lean(limiter, objective):
+    """{'type', 'reason'}: the week's midweek hard session aimed at the rider's limiter
+    ({'seconds', 'duration', 'tests', 'relative'} from power_profile.plan_limiter), or
+    None when there's no limiter or the week keeps its own session. Only the session's
+    type changes: how many hard sessions, the hours and the day settings stay as they are."""
+    if not limiter or objective not in LIMITER_OBJECTIVES or limiter['seconds'] not in LIMITER_SESSION:
+        return None
+    session_type = LIMITER_SESSION[limiter['seconds']]
+    usual = MID_HARD.get(objective, 'tempo')
+    chosen = lib.INTERVALS[session_type][4]
+    swap = (f'so this week’s hard session is {chosen.lower()} work instead of {lib.INTERVALS[usual][4].lower()}'
+            if session_type != usual else f'and this week’s {chosen.lower()} session trains it')
+    return {'type': session_type, 'reason': (
+        f"Aimed at your limiter: your {limiter['duration']} power ({limiter['tests']}) is {limiter['relative']} against "
+        f"your own average of 100 in your power profile for the last 90 days, {swap}. You can turn this off in your "
+        'power profile.')}
+
+
 def starting_point(state, prefs):
     """The rider's own answers ({'longest_minutes', 'rides_per_week',
     'ride_minutes'}) when there's no riding in the last 8 weeks to plan from."""
@@ -555,13 +583,15 @@ def make_session(day, role, session_type, params, ctx, state, prefs, plan_total,
     if session_type == 'endurance' and role == 'long':
         title = 'Long endurance ride'
     reason = why(role, session_type, params, state, prefs, plan_total, day)
+    lean = state.facts.get('key_session')
+    limiter = lean['reason'] if lean and role == 'hard_mid' and session_type == lean['type'] else ''
     guidance = {**lib.guidance(session_type, ctx), 'summary': summary}
     if camp and session_type != 'rest':
         # Device numbers mislead in heat and at altitude: the session is ridden by feel.
         guidance = camp_guidance(guidance, CAMP_NOTE[camp['kind']])
         reason += camp_why(camp, session_type in lib.HARD_TYPES)
     return PlannedSession(day, session_type, title, workout_type, minutes, session_type in lib.HARD_TYPES,
-                          lib.PURPOSE[session_type], reason, guidance, params, structure)
+                          lib.PURPOSE[session_type], reason, guidance, params, structure, limiter)
 
 
 # Weeks too light or too close to a race for an all-out test.
@@ -609,6 +639,38 @@ def _this_week(prefs):
 
 
 def build_plan(state, prefs=None, fixed=None, fixed_hard=None, fixed_titles=None, own_rides=None, own_strength=()):
+    """The week (see _build_plan for the arguments). With a limiter in state.facts, the
+    week leaning toward it is used only when it differs from the usual week in the
+    limiter session alone: every other session, and which days are hard, stay the same.
+    A leaned session that doesn't fit a day's hours or the week's time (so a ride is cut,
+    dropped or made easy, or the week runs past its target) leaves the usual week."""
+    week = dict(fixed=fixed, fixed_hard=fixed_hard, fixed_titles=fixed_titles, own_rides=own_rides,
+                own_strength=own_strength)
+    usual = _build_plan(state, prefs, lean_limiter=False, **week)
+    if not state.facts.get('limiter'):
+        return usual
+    leaned = _build_plan(state, prefs, lean_limiter=True, **week)
+    # A longer limiter session must still fit the week's time: no more riding than the
+    # usual week or the week's target, whichever is more.
+    fits = _riding(leaned) <= max(_riding(usual), leaned.target_minutes)
+    return leaned if fits and _outside_limiter(leaned) == _outside_limiter(usual, leaned) else usual
+
+
+def _riding(plan):
+    return sum(s.duration_minutes for s in plan.sessions if s.session_type not in ('rest', 'strength'))
+
+
+def _outside_limiter(plan, leaned=None):
+    """The week's hard days and every session but the one aimed at the limiter (in `leaned`,
+    or this plan), as (day, type, minutes)."""
+    key = {s.day for s in (leaned or plan).sessions if s.limiter}
+    others = sorted((s.day, s.session_type, s.duration_minutes) for s in plan.sessions
+                    if s.day not in key or s.session_type == 'strength')
+    return others, {s.day for s in plan.sessions if s.hard}
+
+
+def _build_plan(state, prefs=None, fixed=None, fixed_hard=None, fixed_titles=None, own_rides=None, own_strength=(),
+                lean_limiter=False):
     """fixed: {weekday: ride minutes} the rider already scheduled themselves.
     Those days get no generated ride, and their minutes count toward the
     week's target so the week isn't planned twice. fixed_hard: the weekdays
@@ -640,6 +702,13 @@ def build_plan(state, prefs=None, fixed=None, fixed_hard=None, fixed_titles=None
     ctx = targets_context(state)
     objective, reason = choose_objective(state, prefs.get('focus'))
     label = OBJECTIVES[objective][0]
+    lean = limiter_lean(state.facts.get('limiter'), objective) if lean_limiter else None
+    if lean:
+        # Read by the hard-session choice (budget.hard_session_type) and the session's reason.
+        # replace() drops the season block choose_objective recorded, so it is carried over.
+        block = getattr(state, 'season_block', None)
+        state = replace(state, facts={**state.facts, 'key_session': lean})
+        state.season_block = block
     target = target_minutes(state, objective, start)
     if prefs.get('coach_target') and objective != 'recovery' and not state.facts.get('illness'):
         # The coach set this week's time in the season plan; the rider's hours still cap it below.
@@ -762,7 +831,7 @@ def apply_review(plan, review):
         params = {**(matches[0].params if matches and matches[0].session_type == session_type else {}), **(change.get('params') or {})}
         new = make_session(day, 'review', session_type, params, ctx, plan.state, {}, plan.target_minutes)
         if matches and matches[0].session_type == session_type:
-            new.why = matches[0].why
+            new.why, new.limiter = matches[0].why, matches[0].limiter
         for field in ('title', 'purpose', 'why'):
             if change.get(field):
                 setattr(new, field, change[field])
