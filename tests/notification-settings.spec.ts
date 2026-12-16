@@ -16,7 +16,8 @@ const athlete = {
 };
 const riderSettings = {
  workout_morning: true, workout_evening: false, workout_email: true, workout_push: false,
- summary_today: false, summary_email: true, message_email: false, message_push: true, all_emails_off: false,
+ summary_today: false, summary_email: true, message_email: false, message_push: true,
+ bike_email: false, bike_push: true, all_emails_off: false,
  email_verified: true, health_consent: true, push_public_key: '',
 };
 let devServer: ChildProcess | undefined;
@@ -136,18 +137,26 @@ test('a rider sets every notification in one Profile section, and turning all em
  const {patches} = await install(page, {...riderSettings});
  await page.goto(baseURL + '/profile');
  const section = page.getByRole('region', {name: 'Notifications'});
- for (const group of ['Workout reminders', 'Weekly summary', 'Coaching messages and announcements']) {
+ for (const group of ['Workout reminders', 'Weekly summary', 'Coaching messages and announcements', 'Bike service reminders']) {
   await expect(section.getByRole('group', {name: group})).toBeVisible();
  }
+ const bike = section.getByRole('group', {name: 'Bike service reminders'});
+ await expect(bike).toContainText('When a part on an active bike reaches or nears its service limit, once for each limit.');
  await expect(section.getByRole('group', {name: 'Your athletes'})).toHaveCount(0);
  await expect(page.getByRole('heading', {name: 'Workout reminders'})).toHaveCount(0);
 
  const summaryEmail = section.getByRole('group', {name: 'Weekly summary'}).getByRole('checkbox', {name: 'Email it to me'});
  const messageEmail = section.getByRole('checkbox', {name: 'Daily email when my coaches send updates'});
  const messagePush = section.getByRole('checkbox', {name: 'Browser notification when my coaches send updates'});
+ const bikeEmail = bike.getByRole('checkbox', {name: 'Email me when a part is due for service'});
+ const bikePush = bike.getByRole('checkbox', {name: 'Browser notification when a part is due for service'});
+ await expect(bikeEmail).not.toBeChecked();
+ await expect(bikePush).toBeChecked();
  await messageEmail.click();
  await expect(messageEmail).toBeChecked();
  await expect(section.getByRole('status')).toHaveText('Notification settings saved.');
+ await bikeEmail.click();
+ await expect(bikeEmail).toBeChecked();
 
  const allOff = section.getByRole('checkbox', {name: 'Turn off all emails'});
  await allOff.click();
@@ -157,14 +166,20 @@ test('a rider sets every notification in one Profile section, and turning all em
  await expect(summaryEmail).toBeDisabled();
  await expect(messageEmail).toBeChecked();
  await expect(messageEmail).toBeDisabled();
+ await expect(bikeEmail).toBeChecked();
+ await expect(bikeEmail).toBeDisabled();
  await expect(messagePush).toBeEnabled();
+ await expect(bikePush).toBeChecked();
+ await expect(bikePush).toBeEnabled();
 
  await allOff.click();
  await expect(allOff).not.toBeChecked();
  await expect(summaryEmail).toBeEnabled();
  await expect(summaryEmail).toBeChecked();
  await expect(messageEmail).toBeChecked();
- expect(patches).toEqual([{message_email: true}, {all_emails_off: true}, {all_emails_off: false}]);
+ await expect(bikeEmail).toBeEnabled();
+ await expect(bikeEmail).toBeChecked();
+ expect(patches).toEqual([{message_email: true}, {bike_email: true}, {all_emails_off: true}, {all_emails_off: false}]);
  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(360);
 });
 
@@ -230,6 +245,8 @@ test('each notification switch saves only its own field @smoke', async ({page}) 
   ['The evening before a long or key session, remind me of it', {workout_evening: true}],
   ['By browser notification', {workout_push: true}],
   ['Show it on Today', {summary_today: true}],
+  ['Email me when a part is due for service', {bike_email: true}],
+  ['Browser notification when a part is due for service', {bike_push: false}],
  ];
  for (const [name, body] of switches) {
   await section.getByRole('checkbox', {name, exact: true}).click();
@@ -375,13 +392,37 @@ test('a browser that can notify still asks for a choice when no alert would be s
   }});
  });
  await install(page, {...riderSettings, push_public_key: PUSH_KEY, message_push: false, workout_push: true,
-  workout_morning: false, workout_evening: false});
+  workout_morning: false, workout_evening: false, bike_push: false, bike_email: false});
  await page.goto(baseURL + '/profile');
  const section = page.getByRole('region', {name: 'Notifications'});
  await expect(section).toContainText('Choose a browser notification above, then turn them on here.');
  await expect(section.getByRole('button', {name: 'Turn on browser notifications here'})).toBeEnabled();
  await expect(section).not.toContainText('Turn them on in each browser');
  await expect(section).not.toContainText('unavailable');
+});
+
+test('a bike service browser alert is enough to offer turning alerts on in this browser @smoke', async ({page}) => {
+ await page.addInitScript(() => {
+  Object.defineProperty(navigator, 'serviceWorker', {configurable: true, value: {
+   getRegistration: async () => undefined,
+   register: async () => { throw new Error('register should not run'); },
+   ready: new Promise(() => {}),
+  }});
+ });
+ const {patches} = await install(page, {...riderSettings, push_public_key: PUSH_KEY, message_push: false, workout_push: false,
+  workout_morning: false, workout_evening: false, bike_push: true, bike_email: false});
+ await page.goto(baseURL + '/profile');
+ const section = page.getByRole('region', {name: 'Notifications'});
+ const bikePush = section.getByRole('checkbox', {name: 'Browser notification when a part is due for service'});
+ await expect(bikePush).toBeChecked();
+ await expect(section.getByRole('checkbox', {name: 'Email me when a part is due for service'})).not.toBeChecked();
+ await expect(section).toContainText('Turn them on in each browser where you want them.');
+ await expect(section.getByRole('button', {name: 'Turn on browser notifications here'})).toBeEnabled();
+ await bikePush.click();
+ await expect(bikePush).not.toBeChecked();
+ await expect(section).toContainText('Choose a browser notification above, then turn them on here.');
+ await expect(section).not.toContainText('Turn them on in each browser');
+ expect(patches).toEqual([{bike_push: false}]);
 });
 
 test('this browser shows alerts as on only when the subscription belongs to this account @smoke', async ({page}) => {

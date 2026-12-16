@@ -17,7 +17,7 @@ const backendDir = path.resolve(process.cwd(), 'backend');
 const PASSWORD = 'Cycle-notify-settings-9';
 const MOVED = 'The daily athlete email moved to Profile, Notifications. Reload the page and change it there.';
 const RIDER_SWITCHES = [
- 'all_emails_off', 'message_email', 'message_push', 'summary_email', 'summary_today',
+ 'all_emails_off', 'bike_email', 'bike_push', 'message_email', 'message_push', 'summary_email', 'summary_today',
  'workout_email', 'workout_evening', 'workout_morning', 'workout_push',
 ];
 
@@ -188,7 +188,8 @@ test('one endpoint reads and changes every switch, and the profile refuses the m
  expect(opened.status, opened.text).toBe(200);
  expect(switches(opened.body)).toEqual({
   workout_morning: false, workout_evening: false, workout_email: true, workout_push: false,
-  summary_today: false, summary_email: false, message_email: false, message_push: true, all_emails_off: false,
+  summary_today: false, summary_email: false, message_email: false, message_push: true,
+  bike_email: false, bike_push: true, all_emails_off: false,
  });
  expect(opened.body).not.toHaveProperty('coach_email');
  expect(opened.body.email_verified).toBe(false);
@@ -198,14 +199,30 @@ test('one endpoint reads and changes every switch, and the profile refuses the m
 
  const changed = await call(rider.ctx, 'PATCH', '/api/notifications/', {summary_email: true, message_push: false});
  expect(changed.status, changed.text).toBe(200);
- expect(switches(changed.body)).toMatchObject({summary_email: true, message_push: false, workout_email: true});
- for (const body of [{}, {summary_email: 'yes'}, {admin: true}, {coach_email: false}]) {
+ expect(switches(changed.body)).toMatchObject({
+  summary_email: true, message_push: false, workout_email: true, bike_email: false, bike_push: true,
+ });
+ for (const body of [{}, {summary_email: 'yes'}, {admin: true}, {coach_email: false}, {bike_email: 'yes'}, {bike_push: 1}]) {
   const refused = await call(rider.ctx, 'PATCH', '/api/notifications/', body);
   expect(refused.status, `${JSON.stringify(body)} → ${refused.text}`).toBe(400);
   expect(refused.text).toContain('true or false');
+  expect(refused.text).toContain('bike_email');
+  expect(refused.text).toContain('bike_push');
  }
  const kept = await read(await rider.ctx.get('/api/notifications/'));
- expect(switches(kept.body)).toMatchObject({summary_email: true, message_push: false, workout_email: true});
+ expect(switches(kept.body)).toMatchObject({
+  summary_email: true, message_push: false, workout_email: true, bike_email: false, bike_push: true,
+ });
+ const bikeOn = await call(rider.ctx, 'PATCH', '/api/notifications/', {bike_email: true});
+ expect(bikeOn.status, bikeOn.text).toBe(200);
+ expect(switches(bikeOn.body)).toMatchObject({
+  bike_email: true, bike_push: true, summary_email: true, message_push: false, all_emails_off: false,
+ });
+ const bikeOff = await call(rider.ctx, 'PATCH', '/api/notifications/', {bike_push: false});
+ expect(bikeOff.status, bikeOff.text).toBe(200);
+ expect(switches(bikeOff.body)).toMatchObject({
+  bike_email: true, bike_push: false, summary_email: true, message_push: false,
+ });
  expect(kept.body).not.toHaveProperty('coach_email');
 
  const staleRider = await call(rider.ctx, 'PATCH', `/api/athletes/${riderProfile.id}/`, {
@@ -219,6 +236,13 @@ test('one endpoint reads and changes every switch, and the profile refuses the m
  const coachOpened = await read(await coach.ctx.get('/api/notifications/'));
  expect(coachOpened.status, coachOpened.text).toBe(200);
  expect(coachOpened.body.coach_email).toBe(true);
+ expect(coachOpened.body.bike_email).toBe(false);
+ expect(coachOpened.body.bike_push).toBe(true);
+ const coachBike = await call(coach.ctx, 'PATCH', '/api/notifications/', {bike_email: true});
+ expect(coachBike.status, coachBike.text).toBe(200);
+ expect(coachBike.body.bike_email).toBe(true);
+ expect(coachBike.body.bike_push).toBe(true);
+ expect(coachBike.body.coach_email).toBe(true);
  const coachProfile = await profile(coach);
  const optedOut = await call(coach.ctx, 'PATCH', `/api/athletes/${coachProfile.id}/`, {
   coach_daily_email: false, name: 'Opted out',
@@ -250,7 +274,7 @@ test('turning all emails off and back on keeps each email choice', async () => {
  test.setTimeout(60_000);
  const rider = await register('athlete', 'Bo');
  const chosen = await call(rider.ctx, 'PATCH', '/api/notifications/', {
-  message_email: true, summary_email: true, workout_morning: true,
+  message_email: true, summary_email: true, workout_morning: true, bike_email: true, bike_push: false,
  });
  expect(chosen.status, chosen.text).toBe(200);
  const before = switches(chosen.body);
