@@ -8,7 +8,7 @@
 - **Auth.** `auth/auth.tsx` (`AuthGate`, session, CSRF), `auth/AccountLinks.tsx`.
 - **App shell.** `App.tsx` → `components/layout/AppShell.tsx`, `Sidebar.tsx`;
   routes in `routes/AppRoutes.tsx` (coach-only and admin-only routes are gated by
-  `athlete.role`).
+  `athlete.role`). The `/coaching` route group gives other accounts a coach-account message and a link to This Week.
 - **Shared types.** `types/types.ts`.
 
 ## Screens (`pages/`)

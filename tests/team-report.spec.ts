@@ -1,5 +1,6 @@
 // @covers frontend/src/components/TeamReport.tsx
 // @covers frontend/src/pages/Coaching.tsx
+// @covers frontend/src/routes/AppRoutes.tsx
 // @covers frontend/src/api/coach.ts
 import {expect, test, type Page, type Route} from '@playwright/test';
 import {spawn, type ChildProcess} from 'node:child_process';
@@ -172,6 +173,32 @@ test.afterAll(() => {
 });
 
 test.use({locale: 'en-US', timezoneId: 'America/Los_Angeles'});
+
+test('a rider opening a coaching link sees how to get back to their plan @smoke', async ({page}) => {
+ const coachRequests: string[] = [];
+ await page.route('http://localhost:8000/**', async route => {
+  const {pathname} = new URL(route.request().url());
+  if (pathname.startsWith('/api/coach/')) coachRequests.push(pathname);
+  if (pathname === '/api/auth/session/') {
+   return json(route, 200, {user: {username: 'rider', email: 'rider@example.com', email_verified: true}, csrf_token: 'test'});
+  }
+  if (pathname === '/api/dashboard/') {
+   return json(route, 200, {...dashboard, athlete: {...dashboard.athlete, name: 'Rider', role: 'athlete'}});
+  }
+  if (pathname === '/api/training-week/') {
+   return json(route, 200, {week: null, week_start: '2026-12-07', scheduled: [], suggestions: [], preferences: {}});
+  }
+  return json(route, 200, pathname === '/api/strava/status/' ? {connected: false} : []);
+ });
+
+ for (const path of ['/coaching', '/coaching/11/rides/44']) {
+  await page.goto(baseURL + path);
+  await expect(page.getByRole('heading', {name: 'Coach account required'})).toBeVisible();
+ }
+ await page.getByRole('link', {name: 'Back to This Week'}).click();
+ await expect(page).toHaveURL(baseURL + '/plan');
+ expect(coachRequests).toEqual([]);
+});
 
 test('shows plan completion, training numbers and the next A race, and withholds numbers without consent @smoke', async ({page}) => {
  const teamWeeks: string[] = [];
