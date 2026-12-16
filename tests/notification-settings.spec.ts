@@ -2,6 +2,7 @@
 // @covers frontend/src/api/notifications.ts
 // @covers frontend/src/hooks/useBrowserAlerts.ts
 // @covers frontend/src/pages/Profile.tsx
+// @covers frontend/src/pages/Messages.tsx
 import {expect, test, type Page} from '@playwright/test';
 import {spawn, type ChildProcess} from 'node:child_process';
 import net from 'node:net';
@@ -78,24 +79,32 @@ async function startVite(): Promise<void> {
 type Settings = typeof riderSettings & {coach_email?: boolean};
 
 // The Profile page with its other panels quiet, and a notification settings endpoint that keeps what is sent.
-async function install(page: Page, settings: Settings, {role = 'athlete', failSettings = false} = {}) {
+async function install(page: Page, settings: Settings, {role = 'athlete', failSettings = false, settingsFailures = 0, failPatch = false} = {}) {
  const patches: unknown[] = [];
  const pushCalls: string[] = [];
+ const pushBodies: unknown[] = [];
+ let failedLoads = 0;
  await page.route('http://localhost:8000/**', async route => {
   const request = route.request();
   const url = request.url();
   const json = (body: unknown, status = 200) => route.fulfill({status, contentType: 'application/json', body: JSON.stringify(body)});
   if (url.includes('/notifications/')) {
-   if (failSettings) return json({detail: 'down'}, 500);
+   if (failSettings || failedLoads < settingsFailures) {
+    if (!failSettings) failedLoads += 1;
+    return json({detail: 'down'}, 500);
+   }
    if (request.method() === 'PATCH') {
+    if (failPatch) return json({detail: 'down'}, 500);
     const body = request.postDataJSON();
     patches.push(body);
     Object.assign(settings, body);
    }
    return json(settings);
   }
+  if (url.includes('/messages/push/status/')) return json({mine: false});
   if (url.includes('/messages/push/')) {
    pushCalls.push(request.method());
+   pushBodies.push(request.postDataJSON());
    return route.fulfill({status: 204});
   }
   if (url.includes('/messages/')) return json({threads: [], announcements_unread: 0, can_announce: false});
@@ -110,7 +119,7 @@ async function install(page: Page, settings: Settings, {role = 'athlete', failSe
    upcoming: [], announcements: []});
   return json(url.includes('/performance/') ? {} : []);
  });
- return {patches, pushCalls};
+ return {patches, pushCalls, pushBodies};
 }
 
 test.beforeAll(async () => { await startVite(); });
@@ -165,7 +174,7 @@ test('a coach also gets the daily athlete email switch there, and the details fo
  expect(patches).toEqual([{coach_email: false}]);
 });
 
-test('the Messages page links to the Profile notifications section, which opens in view', async ({page}) => {
+test('the Messages page links to the Profile notifications section, which opens in view @smoke', async ({page}) => {
  await page.setViewportSize({width: 360, height: 800});
  await install(page, {...riderSettings});
  await page.goto(baseURL + '/messages');
@@ -204,4 +213,148 @@ test('declining the browser notification prompt explains how to allow alerts and
  await expect(section.getByRole('status').filter({hasText: 'Browser notifications'})).toHaveCount(0);
  expect(await page.evaluate(() => (window as unknown as {registered: string[]}).registered)).toEqual([]);
  expect(pushCalls).toEqual([]);
+});
+
+test('each notification switch saves only its own field @smoke', async ({page}) => {
+ const {patches} = await install(page, {...riderSettings});
+ await page.goto(baseURL + '/profile');
+ const section = page.getByRole('region', {name: 'Notifications'});
+ const switches: [string, Record<string, boolean>][] = [
+  ['Each morning, remind me of the day’s workout', {workout_morning: false}],
+  ['The evening before a long or key session, remind me of it', {workout_evening: true}],
+  ['By browser notification', {workout_push: true}],
+  ['Show it on Today', {summary_today: true}],
+ ];
+ for (const [name, body] of switches) {
+  await section.getByRole('checkbox', {name, exact: true}).click();
+  await expect(section.getByRole('status')).toHaveText('Notification settings saved.');
+  await expect(section.getByRole('checkbox', {name, exact: true})).toBeChecked({checked: Object.values(body)[0]});
+ }
+ expect(patches).toEqual(switches.map(([, body]) => body));
+});
+
+test('the section explains when an email or reminder will not be sent', async ({page}) => {
+ const settings: Settings = {...riderSettings, email_verified: false, health_consent: false, summary_today: true,
+  summary_email: false, message_email: false, message_push: false};
+ const {patches} = await install(page, settings);
+ await page.goto(baseURL + '/profile');
+ const section = page.getByRole('region', {name: 'Notifications'});
+ await expect(section).toContainText('Account emails, such as email confirmation and password reset links, always arrive.');
+ await expect(section).toContainText('Confirm your login email to get notifications by email.');
+ await expect(section).toContainText('Turn on training data consent on this page to get your weekly summary.');
+ await expect(section).toContainText('Browser notifications are unavailable on this server.');
+ await expect(section).not.toContainText('Choose email or browser notifications');
+
+ const byEmail = section.getByRole('checkbox', {name: 'By email', exact: true});
+ const morning = section.getByRole('checkbox', {name: 'Each morning, remind me of the day’s workout'});
+ await byEmail.click();
+ await expect(section).toContainText('Choose email or browser notifications for workout reminders, or none is sent.');
+ await expect(section).not.toContainText('Confirm your login email');
+ await byEmail.click();
+ await expect(section).not.toContainText('Choose email or browser notifications');
+
+ await section.getByRole('checkbox', {name: 'Turn off all emails'}).click();
+ await expect(section).toContainText('All emails are off, so no workout reminder is sent.');
+ await expect(section).not.toContainText('Confirm your login email');
+ await expect(byEmail).toBeChecked();
+ await expect(byEmail).toBeDisabled();
+ await expect(morning).toBeEnabled();
+ await expect(section.getByRole('checkbox', {name: 'Browser notification when my coaches send updates'})).toBeEnabled();
+ expect(patches.map(body => Object.keys(body as object)[0])).toEqual(['workout_email', 'workout_email', 'all_emails_off']);
+});
+
+test('turning all emails off keeps the coach email checked and blocks changing it', async ({page}) => {
+ await install(page, {...riderSettings, coach_email: true}, {role: 'coach'});
+ await page.goto(baseURL + '/profile');
+ const section = page.getByRole('region', {name: 'Notifications'});
+ const coachEmail = section.getByRole('group', {name: 'Your athletes'})
+  .getByRole('checkbox', {name: /Email me in the morning when an athlete needs attention/});
+ await section.getByRole('checkbox', {name: 'Turn off all emails'}).click();
+ await expect(coachEmail).toBeChecked();
+ await expect(coachEmail).toBeDisabled();
+ await expect(section.getByRole('checkbox', {name: 'By browser notification'})).toBeEnabled();
+});
+
+test('trying again after a failed load shows the notification switches', async ({page}) => {
+ await install(page, {...riderSettings}, {settingsFailures: 1});
+ await page.goto(baseURL + '/profile');
+ const section = page.getByRole('region', {name: 'Notifications'});
+ await expect(section.getByRole('status')).toContainText('Couldn’t load your notification settings: down');
+ await section.getByRole('button', {name: 'Try again'}).click();
+ await expect(section.getByRole('checkbox', {name: 'Turn off all emails'})).toBeEnabled();
+ await expect(section.getByRole('status')).toHaveCount(0);
+ await expect(section.getByRole('button', {name: 'Try again'})).toHaveCount(0);
+});
+
+test('a failed save says so and leaves the switch unchanged', async ({page}) => {
+ const {patches} = await install(page, {...riderSettings}, {failPatch: true});
+ await page.goto(baseURL + '/profile');
+ const section = page.getByRole('region', {name: 'Notifications'});
+ const messageEmail = section.getByRole('checkbox', {name: 'Daily email when my coaches send updates'});
+ await expect(messageEmail).not.toBeChecked();
+ await messageEmail.click();
+ await expect(section.getByRole('alert')).toHaveText('down');
+ await expect(messageEmail).not.toBeChecked();
+ await expect(messageEmail).toBeEnabled();
+ await expect(section.getByRole('status')).toHaveCount(0);
+ expect(patches).toEqual([]);
+});
+
+test('this browser can turn its alerts on and off without changing the notification choices', async ({page}) => {
+ await page.addInitScript(() => {
+  const state = window as unknown as {registered: string[]; unsubscribed: number};
+  state.registered = [];
+  state.unsubscribed = 0;
+  const subscription = {
+   endpoint: 'https://push.example/sub/1',
+   toJSON() { return {endpoint: this.endpoint, keys: {p256dh: 'key', auth: 'auth'}}; },
+   unsubscribe: async () => { state.unsubscribed += 1; return true; },
+  };
+  const registration = {
+   pushManager: {
+    getSubscription: async () => null,
+    subscribe: async () => subscription,
+   },
+  };
+  Object.defineProperty(navigator, 'serviceWorker', {configurable: true, value: {
+   register: async (url: string | URL) => { state.registered.push(String(url)); return registration; },
+   getRegistration: async () => undefined,
+   ready: Promise.resolve(registration),
+  }});
+  Object.defineProperty(Notification, 'requestPermission', {configurable: true, value: async () => 'granted'});
+ });
+ const settings = {...riderSettings, push_public_key: PUSH_KEY, message_push: true, workout_push: false};
+ const {patches, pushCalls, pushBodies} = await install(page, settings);
+ await page.goto(baseURL + '/profile');
+ const section = page.getByRole('region', {name: 'Notifications'});
+ await expect(section).toContainText('Turn them on in each browser where you want them.');
+ const turnOn = section.getByRole('button', {name: 'Turn on browser notifications here'});
+ await turnOn.click();
+ await expect(section.getByRole('status')).toHaveText('Browser notifications turned on here.');
+ await expect(section).toContainText('This browser gets the browser notifications you chose above.');
+ expect(pushCalls).toEqual(['POST']);
+ expect(pushBodies).toEqual([{endpoint: 'https://push.example/sub/1', keys: {p256dh: 'key', auth: 'auth'}}]);
+ expect(await page.evaluate(() => (window as unknown as {registered: string[]}).registered)).toEqual(['/message-notifications.js']);
+
+ await section.getByRole('button', {name: 'Turn off browser notifications here'}).click();
+ await expect(section.getByRole('status')).toHaveText('Browser notifications turned off here.');
+ await expect(section.getByRole('button', {name: 'Turn on browser notifications here'})).toBeEnabled();
+ expect(pushCalls).toEqual(['POST', 'DELETE']);
+ expect(pushBodies[1]).toEqual({endpoint: 'https://push.example/sub/1'});
+ expect(await page.evaluate(() => (window as unknown as {unsubscribed: number}).unsubscribed)).toBe(1);
+ expect(patches).toEqual([]);
+});
+
+test('a browser without push support says alerts are unavailable there', async ({page}) => {
+ await page.addInitScript(() => {
+  // supported() is "'PushManager' in window", so the property has to be gone, not undefined.
+  delete (window as unknown as {PushManager?: unknown}).PushManager;
+  try { delete (Object.getPrototypeOf(window) as {PushManager?: unknown}).PushManager; } catch { /* non-configurable */ }
+ });
+ await install(page, {...riderSettings, push_public_key: PUSH_KEY, message_push: false, workout_push: false});
+ await page.goto(baseURL + '/profile');
+ const section = page.getByRole('region', {name: 'Notifications'});
+ await expect(section).toContainText('Browser notifications are unavailable in this browser.');
+ await expect(section.getByRole('button', {name: /browser notifications/})).toHaveCount(0);
+ await expect(section).not.toContainText('Choose a browser notification above');
 });
