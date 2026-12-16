@@ -82,31 +82,75 @@ class WorkoutReminderTests(TestCase):
         self.rider.save()
         self.assertEqual(workout_reminders.due(self.rider, EVENING), [])
 
-    @override_settings(**PUSH)
-    def test_browser_alert_names_the_workout_and_is_dropped_once_ridden(self):
-        workout = self.workout()
+    def browser_only(self):
         MessagePushSubscription.objects.create(athlete=self.rider, fingerprint='f', endpoint='https://fcm.googleapis.com/fcm/send/x',
                                                p256dh='p', auth='a')
         self.rider.workout_reminder_email = False
         self.rider.workout_reminder_push = True
         self.rider.save()
+
+    def deliver(self, workout, kind, now):
+        """Queues one alert as if at `now` and delivers it then; the outcome and the push call."""
+        MessagePushDelivery.objects.all().delete()
+        message_push.queue_workout(self.rider, [workout], kind)
+        MessagePushDelivery.objects.update(created_at=now, next_attempt_at=now)
+        with patch('training.services.message_push.webpush') as push:
+            return message_push.deliver(MessagePushDelivery.objects.get().pk, now), push
+
+    @override_settings(**PUSH)
+    def test_browser_alert_names_the_workout_and_is_dropped_once_ridden(self):
+        workout = self.workout()
+        self.browser_only()
         self.assertEqual(self.send(MORNING), 1)
         self.assertEqual(mail.outbox, [])
         row = MessagePushDelivery.objects.get()
         self.assertEqual((row.kind, row.workout_id, row.link_id), ('workout_today', workout.pk, None))
-        with patch('training.services.message_push.webpush') as push:
-            self.assertEqual(message_push.deliver(row.pk, row.next_attempt_at), 'sent')
+        outcome, push = self.deliver(workout, 'workout_today', MORNING)
+        self.assertEqual(outcome, 'sent')
         payload = json.loads(push.call_args.kwargs['data'])
         self.assertEqual(payload['title'], 'Today: Sweet spot 2x20')
         self.assertIn('75 min', payload['body'])
+        self.assertIn('Carbohydrate', payload['body'])
         self.assertEqual(payload['url'], f'/calendar?date=2026-12-16#calendar-workout-{workout.pk}')
-        message_push.queue_workout(self.rider, [workout], 'workout_today')
-        row = MessagePushDelivery.objects.get()
         workout.status = 'completed'
         workout.save()
-        with patch('training.services.message_push.webpush') as push:
-            self.assertEqual(message_push.deliver(row.pk, row.next_attempt_at), 'discarded')
+        outcome, push = self.deliver(workout, 'workout_today', MORNING)
+        self.assertEqual(outcome, 'discarded')
         push.assert_not_called()
+
+    @override_settings(**PUSH)
+    def test_queued_alert_is_dropped_after_an_opt_out_or_once_its_day_has_started(self):
+        workout = self.workout(TOMORROW, name='VO2 intervals', workout_type='VO2max', duration_minutes=60, target_intensity=.95)
+        self.browser_only()
+        self.assertEqual(self.deliver(workout, 'workout_tomorrow', EVENING)[0], 'sent')
+        # 00:30 in New York: "tomorrow" is now today, so the evening reminder is no longer true.
+        self.assertEqual(self.deliver(workout, 'workout_tomorrow', datetime(2026, 12, 17, 5, 30, tzinfo=timezone.utc))[0],
+                         'discarded')
+        self.rider.workout_reminder_evening = False
+        self.rider.save()
+        self.assertEqual(self.deliver(workout, 'workout_tomorrow', EVENING)[0], 'discarded')
+
+    @override_settings(**PUSH)
+    def test_day_stays_open_until_a_reminder_can_arrive_and_a_failed_email_sends_nothing(self):
+        self.workout()
+        self.rider.email_verified_at = None
+        self.rider.workout_reminder_push = True
+        self.rider.save()
+        self.assertEqual(self.send(MORNING), 0)    # no verified email, no subscribed browser
+        self.rider.refresh_from_db()
+        self.assertIsNone(self.rider.workout_reminder_sent_on)
+        self.rider.email_verified_at = MORNING
+        self.rider.save()
+        MessagePushSubscription.objects.create(athlete=self.rider, fingerprint='f', endpoint='https://fcm.googleapis.com/fcm/send/x',
+                                               p256dh='p', auth='a')
+        with patch('training.services.workout_reminders.send_mail', side_effect=OSError('mail down')):
+            with self.assertRaises(OSError):
+                self.send(MORNING)
+        self.rider.refresh_from_db()
+        self.assertIsNone(self.rider.workout_reminder_sent_on)
+        self.assertFalse(MessagePushDelivery.objects.exists())
+        self.assertEqual(self.send(MORNING), 1)
+        self.assertEqual((len(mail.outbox), MessagePushDelivery.objects.count()), (1, 1))
 
     def test_settings_endpoint_and_command(self):
         self.client.force_login(self.rider.user)

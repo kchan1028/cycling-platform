@@ -82,20 +82,32 @@ def queue_workout(rider, workouts, kind):
 def workout_payload(workout, kind):
     from training.services.workout_reminders import workout_path  # imported here: that module queues through this one
     when = 'Today' if kind == 'workout_today' else 'Tomorrow'
-    body = '\n'.join(describe(workout))
+    first, *rest = describe(workout)
+    # The carbohydrate target before the targets, so a long description is cut in the targets instead.
+    body = '\n'.join([first, *sorted(rest, key=lambda line: not line.startswith('Carbohydrate'))])
     if len(body) > REMINDER_BODY_LENGTH:
         body = body[:REMINDER_BODY_LENGTH - 1].rstrip() + '…'
     return json.dumps({'title': f'{when}: {workout.name}', 'body': body, 'url': workout_path(workout),
                        'tag': f'surgeiq-workout-{workout.pk}'})
 
 
-def _still_wanted(row):
-    """A coaching update while the relationship is active; a reminder while its workout is planned and not done."""
-    if row.link_id:
+def _still_wanted(row, now):
+    """A coaching update while the relationship is active; a reminder while the rider still wants it and its
+    workout is still planned for the day it's about."""
+    if row.kind == 'message':
         return CoachAthlete.objects.filter(pk=row.link_id, status='active', coach__role='coach').exists()
+    from training.services.workout_reminders import still_due  # imported here: that module queues through this one
     workout = row.workout
-    return bool(workout and not workout.is_draft and not workout.completed_activity_id and workout.status != 'completed'
-                and workout.athlete_id == row.subscription.athlete_id)
+    return bool(workout and workout.athlete_id == row.subscription.athlete_id and still_due(workout, row.kind, now))
+
+
+def _expires(row):
+    """When the alert is dropped: a day after a coaching update; six hours after a reminder, and never after the
+    day it's about has begun (evening before) or ended (morning)."""
+    if row.kind == 'message':
+        return row.created_at + TTL
+    from training.services.workout_reminders import deadline
+    return min(row.created_at + REMINDER_TTL, deadline(row.workout, row.kind))
 
 
 class PushSession(requests.Session):
@@ -110,8 +122,8 @@ def deliver(delivery_id, now):
     if row is None:
         return 'skipped'
     subscription = row.subscription
-    ttl = TTL if row.kind == 'message' else REMINDER_TTL
-    if (not _still_wanted(row) or now - row.created_at >= ttl or not valid_endpoint(subscription.endpoint)
+    expires = _expires(row)
+    if (now >= expires or not _still_wanted(row, now) or not valid_endpoint(subscription.endpoint)
             or not subscription.athlete.user or not subscription.athlete.user.is_active):
         row.delete()
         return 'discarded'
@@ -123,7 +135,7 @@ def deliver(delivery_id, now):
                     data=PUSH_PAYLOAD if row.kind == 'message' else workout_payload(row.workout, row.kind),
                     vapid_private_key=settings.MESSAGE_PUSH_PRIVATE_KEY,
                     vapid_claims={'sub': settings.MESSAGE_PUSH_SUBJECT}, timeout=5,
-                    ttl=int((ttl - (now - row.created_at)).total_seconds()), requests_session=session)
+                    ttl=int((expires - now).total_seconds()), requests_session=session)
     except WebPushException as error:
         status = error.response.status_code if error.response is not None else None
         if status in (404, 410):
@@ -138,6 +150,6 @@ def deliver(delivery_id, now):
         row.delete()
         return 'sent'
     row.attempts += 1
-    row.next_attempt_at = min(row.created_at + ttl, now + timedelta(minutes=2 ** min(row.attempts, 8)))
+    row.next_attempt_at = min(expires, now + timedelta(minutes=2 ** min(row.attempts, 8)))
     row.save(update_fields=['attempts', 'next_attempt_at'])
     return 'retry'

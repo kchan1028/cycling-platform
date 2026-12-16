@@ -6,7 +6,7 @@ Run every hour (send_workout_reminders). Each reminder goes out during a window 
 an extra run sends nothing twice. Nothing is sent on a rest day, for a session already done, on a date the rider
 blocked (no riding), or while an illness or injury pause is open.
 """
-from datetime import timedelta
+from datetime import datetime, time, timedelta
 
 from django.conf import settings
 from django.core.mail import send_mail
@@ -19,7 +19,7 @@ from training.services.challenges import athlete_zone
 from training.services.check_in_flags import illness
 from training.services.coaching.adjustments import is_hard
 from training.services.coaching.availability import on_day
-from training.services.message_push import queue_workout
+from training.services.message_push import public_key, queue_workout
 
 MORNING_HOURS = range(6, 11)    # 06:00 to 10:59 local
 EVENING_HOURS = range(19, 22)   # 19:00 to 21:59 local
@@ -58,27 +58,55 @@ def is_long(workout):
         duration_minutes__gt=workout.duration_minutes).exclude(workout_type__in=NOT_RIDES).exists()
 
 
+def _day_for(rider, kind, now):
+    """The training day a reminder of this kind is about at `now`, in the rider's time zone."""
+    today = now.astimezone(athlete_zone(rider)).date()
+    return today if kind == 'workout_today' else today + timedelta(days=1)
+
+
+def _wanted(rider, kind):
+    return rider.workout_reminder_morning if kind == 'workout_today' else rider.workout_reminder_evening
+
+
+def _riding_allowed(rider, day, now):
+    """False on a date the rider blocked or while an illness or injury pause is open."""
+    spell = illness(rider, now.astimezone(athlete_zone(rider)).date())
+    blocked = on_day(rider.plan_preferences, day)
+    return not (spell and spell['current']) and not (blocked and blocked['hours'] is None)
+
+
+def _fits(workout, kind):
+    return kind == 'workout_today' or (workout.workout_type not in NOT_RIDES and (is_hard(workout) or is_long(workout)))
+
+
+def deadline(workout, kind):
+    """When a reminder stops being true: the end of the workout's day, or its start for an evening-before one."""
+    day = workout.scheduled_date + timedelta(days=1 if kind == 'workout_today' else 0)
+    return datetime.combine(day, time.min, tzinfo=athlete_zone(workout.athlete))
+
+
+def still_due(workout, kind, now):
+    """Whether a queued browser reminder should still go out: the rider still wants it by browser, and the
+    workout is still planned, not done, on the day the reminder is about, and riding is allowed that day."""
+    rider = workout.athlete
+    return (_wanted(rider, kind) and rider.workout_reminder_push and not workout.is_draft
+            and not workout.completed_activity_id and workout.status != 'completed' and workout.workout_type != 'Rest'
+            and workout.scheduled_date == _day_for(rider, kind, now) and _riding_allowed(rider, workout.scheduled_date, now)
+            and _fits(workout, kind))
+
+
 def due(rider, now):
     """[(kind, day, workouts)]: the reminders this rider should get at `now`."""
-    local = now.astimezone(athlete_zone(rider))
-    today = local.date()
-    spell = illness(rider, today)
-    if spell and spell['current']:
-        return []
-    wanted = {'workout_today': (rider.workout_reminder_morning, today),
-              'workout_tomorrow': (rider.workout_reminder_evening, today + timedelta(days=1))}
+    hour = now.astimezone(athlete_zone(rider)).hour
     found = []
-    for kind, (on, day) in wanted.items():
-        field, hours, _ = KINDS[kind]
+    for kind, (field, hours, _) in KINDS.items():
+        day = _day_for(rider, kind, now)
         sent_on = getattr(rider, field)
-        if not on or local.hour not in hours or (sent_on and sent_on >= day):
+        if not _wanted(rider, kind) or hour not in hours or (sent_on and sent_on >= day):
             continue
-        blocked = on_day(rider.plan_preferences, day)
-        if blocked and blocked['hours'] is None:
+        if not _riding_allowed(rider, day, now):
             continue
-        workouts = _planned(rider, day)
-        if kind == 'workout_tomorrow':
-            workouts = [w for w in workouts if w.workout_type not in NOT_RIDES and (is_hard(w) or is_long(w))]
+        workouts = [w for w in _planned(rider, day) if _fits(w, kind)]
         if workouts:
             found.append((kind, day, workouts))
     return found
@@ -98,17 +126,25 @@ def _email(rider, kind, workouts):
 
 @transaction.atomic
 def send(rider, now):
-    """Sends the rider's due reminders; the number sent (0 when none is due or another run sent them)."""
+    """Sends the rider's due reminders; the number sent (0 when none is due, another run sent them, or the rider
+    has no way to get them yet: an unverified email and no subscribed browser leave the day open for a later run)."""
     rider = Athlete.objects.select_for_update(of=('self',)).select_related('user').get(pk=rider.pk)
     if not (rider.user and rider.user.is_active):
         return 0
+    by_email = bool(rider.workout_reminder_email and rider.email_verified_at and rider.user.email)
+    by_push = bool(rider.workout_reminder_push and public_key() and rider.message_push_subscriptions.exists())
+    if not (by_email or by_push):
+        return 0
     reminders = due(rider, now)
     for kind, day, workouts in reminders:
-        if rider.workout_reminder_email and rider.email_verified_at and rider.user.email:
-            _email(rider, kind, workouts)
-        if rider.workout_reminder_push:
+        if by_push:
             queue_workout(rider, workouts, kind)
         setattr(rider, KINDS[kind][0], day)
     if reminders:
         rider.save(update_fields=[KINDS[kind][0] for kind, _, _ in reminders])
+    # Emails last, once everything else is written: a failure before here sends nothing, so a rerun can't
+    # send an email twice, and a failed email rolls the whole reminder back for the next run.
+    if by_email:
+        for kind, _, workouts in reminders:
+            _email(rider, kind, workouts)
     return len(reminders)
