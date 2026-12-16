@@ -4,6 +4,7 @@ The ride page analyses a ride when the rider opens it, and Performance Trends an
 the rides in a comparison. Rides never opened keep no efforts, so a ride's highlights can
 only prove a best since the latest of them. This works through them, newest first.
 """
+from django.core.cache import cache
 from django.db import transaction
 from django.db.models import Q
 
@@ -169,6 +170,14 @@ def refresh_zone_records(ride):
 
 
 CLIMB_KEYS = 'time,distance,altitude,latlng,watts'
+# A ride's climb scan from the ride page or the analysis queue holds this long, so the two never fetch the same
+# ride at once, and a failed scan is tried again at most this often.
+SCAN_RETRY_SECONDS = 60
+
+
+def claim_climb_scan(ride):
+    """Whether no other climb scan of the ride started in the last SCAN_RETRY_SECONDS; if so, this one holds it."""
+    return cache.add(f'climb-scan:{ride.pk}', 1, SCAN_RETRY_SECONDS)
 
 
 def rides_lacking_climbs(athlete, before=None):
