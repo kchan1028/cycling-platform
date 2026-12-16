@@ -23,7 +23,7 @@ Run hourly (not set up yet):
 
     python manage.py send_workout_reminders --execute
 
-It sends riders' opt-in workout reminders (Profile): the morning one between 06:00 and 10:59 and the evening one before a long or key session between 19:00 and 21:59, in each rider's time zone. Each is sent at most once per training day, so reruns are safe; a day stays open while the rider has neither a verified email nor a subscribed browser. Emails go only to verified addresses; browser alerts are queued for `send_message_push`.
+It sends riders' opt-in workout reminders (Profile): the morning one between 06:00 and 10:59 and the evening one before a long or key session between 19:00 and 21:59, in each rider's time zone. Each is sent at most once per training day, so reruns are safe: the day is saved before the email goes out, so a failed email is reported and not retried; a day stays open while the rider has neither a verified email nor a subscribed browser. Emails go only to verified addresses; browser alerts are queued for `send_message_push`.
 
 
 ## Coaching message delivery

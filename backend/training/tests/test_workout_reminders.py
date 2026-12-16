@@ -131,7 +131,7 @@ class WorkoutReminderTests(TestCase):
         self.assertEqual(self.deliver(workout, 'workout_tomorrow', EVENING)[0], 'discarded')
 
     @override_settings(**PUSH)
-    def test_day_stays_open_until_a_reminder_can_arrive_and_a_failed_email_sends_nothing(self):
+    def test_day_stays_open_until_a_reminder_can_arrive_and_a_failed_email_is_not_retried(self):
         self.workout()
         self.rider.email_verified_at = None
         self.rider.workout_reminder_push = True
@@ -146,11 +146,12 @@ class WorkoutReminderTests(TestCase):
         with patch('training.services.workout_reminders.send_mail', side_effect=OSError('mail down')):
             with self.assertRaises(OSError):
                 self.send(MORNING)
+        # The day was claimed before the email was tried, so the browser alert still goes and nothing is resent.
         self.rider.refresh_from_db()
-        self.assertIsNone(self.rider.workout_reminder_sent_on)
-        self.assertFalse(MessagePushDelivery.objects.exists())
-        self.assertEqual(self.send(MORNING), 1)
-        self.assertEqual((len(mail.outbox), MessagePushDelivery.objects.count()), (1, 1))
+        self.assertEqual(self.rider.workout_reminder_sent_on, TODAY)
+        self.assertEqual(MessagePushDelivery.objects.count(), 1)
+        self.assertEqual(self.send(MORNING), 0)
+        self.assertEqual(mail.outbox, [])
 
     def test_settings_endpoint_and_command(self):
         self.client.force_login(self.rider.user)

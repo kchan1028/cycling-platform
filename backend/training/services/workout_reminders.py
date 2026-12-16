@@ -124,27 +124,38 @@ def _email(rider, kind, workouts):
         raise RuntimeError('the mail backend sent nothing')
 
 
-@transaction.atomic
 def send(rider, now):
     """Sends the rider's due reminders; the number sent (0 when none is due, another run sent them, or the rider
-    has no way to get them yet: an unverified email and no subscribed browser leave the day open for a later run)."""
+    has no way to get them yet: an unverified email and no subscribed browser leave the day open for a later run).
+
+    At most once: the sent day and the browser alerts are committed first, and only then is the email sent. An
+    email that fails (or whose outcome is unknown) is not retried; the error is raised for the command to report."""
+    claimed = _claim(rider, now)
+    if claimed:
+        rider, by_email, reminders = claimed
+        if by_email:
+            for kind, _, workouts in reminders:
+                _email(rider, kind, workouts)
+        return len(reminders)
+    return 0
+
+
+@transaction.atomic
+def _claim(rider, now):
+    """(rider, by_email, reminders) with the reminders marked sent and alerts queued, or None."""
     rider = Athlete.objects.select_for_update(of=('self',)).select_related('user').get(pk=rider.pk)
     if not (rider.user and rider.user.is_active):
-        return 0
+        return None
     by_email = bool(rider.workout_reminder_email and rider.email_verified_at and rider.user.email)
     by_push = bool(rider.workout_reminder_push and public_key() and rider.message_push_subscriptions.exists())
     if not (by_email or by_push):
-        return 0
+        return None
     reminders = due(rider, now)
     for kind, day, workouts in reminders:
         if by_push:
             queue_workout(rider, workouts, kind)
         setattr(rider, KINDS[kind][0], day)
-    if reminders:
-        rider.save(update_fields=[KINDS[kind][0] for kind, _, _ in reminders])
-    # Emails last, once everything else is written: a failure before here sends nothing, so a rerun can't
-    # send an email twice, and a failed email rolls the whole reminder back for the next run.
-    if by_email:
-        for kind, _, workouts in reminders:
-            _email(rider, kind, workouts)
-    return len(reminders)
+    if not reminders:
+        return None
+    rider.save(update_fields=[KINDS[kind][0] for kind, _, _ in reminders])
+    return rider, by_email, reminders
