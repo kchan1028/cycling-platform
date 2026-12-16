@@ -10,6 +10,7 @@ const names = (seconds: number[] = [], durations: Durations) =>
 
 // How a duration sits against the rider's own average, as words (never colour alone).
 export function relativeLabel(seconds: number, period: PowerProfilePeriod) {
+ if (period.relative?.[String(seconds)] === undefined) return 'No best';
  if (period.strengths?.includes(seconds)) return 'Relative strength';
  if (period.limiters?.includes(seconds)) return 'Relative limiter';
  return 'Near your average';
@@ -32,7 +33,10 @@ export function powerProfileFinding(data: PowerProfileData) {
  if (!current?.judged) return 'Not enough measured efforts to judge your power profile yet';
  const strengths = names(current.strengths, data.durations);
  const limiters = names(current.limiters, data.durations);
- if (!strengths && !limiters) return 'Your 5 s, 1, 5 and 20-minute power are evenly matched: an all-rounder shape';
+ if (!strengths && !limiters) {
+  const measured = data.durations.filter(({seconds}) => current.relative?.[String(seconds)] !== undefined).map(d => d.seconds);
+  return `Your ${names(measured, data.durations)} power ${measured.length > 1 ? 'are' : 'is'} evenly matched: an all-rounder shape`;
+ }
  const phrase = (list: string, count: number, noun: string) => count > 1 ? `${list} are your relative ${noun}s` : `${list} is your relative ${noun}`;
  const parts = [strengths && phrase(strengths, current.strengths!.length, 'strength'),
   limiters && phrase(limiters, current.limiters!.length, 'limiter')].filter(Boolean);
@@ -44,11 +48,14 @@ export function profileChange(data: PowerProfileData) {
  const [current, ...earlier] = data.periods;
  const previous = earlier.find(period => period.judged);
  if (!current?.judged || !previous) return null;
- const moved = data.durations.filter(({seconds}) => relativeLabel(seconds, current) !== relativeLabel(seconds, previous))
+ // Only durations measured in both blocks can have moved.
+ const measured = data.durations.filter(({seconds}) => relativeLabel(seconds, current) !== 'No best' && relativeLabel(seconds, previous) !== 'No best');
+ const moved = measured.filter(({seconds}) => relativeLabel(seconds, current) !== relativeLabel(seconds, previous))
   .map(({seconds, duration}) => `${duration} went from ${relativeLabel(seconds, previous).toLowerCase()} to ${relativeLabel(seconds, current).toLowerCase()}`);
  const since = `the 90 days to ${previous.end}`;
- if (!moved.length) return `Same shape as ${since} (${previous.type_label?.toLowerCase()}).`;
- return `Since ${since}: ${join(moved)}.`;
+ const type = current.type === previous.type ? '' : `${previous.type_label} to ${current.type_label?.toLowerCase()}`;
+ if (!moved.length && !type) return `Same shape as ${since} (${previous.type_label?.toLowerCase()}).`;
+ return `Since ${since}: ${join([type, ...moved].filter(Boolean))}.`;
 }
 
 // A line a coach can add to the athlete's limiters, or '' when the profile shows none.

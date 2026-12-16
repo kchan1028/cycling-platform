@@ -50,13 +50,15 @@ def _shape(bests, rides_with_power):
     anchor = bests[ANCHOR][0]
     index = {seconds: bests[seconds][0] / (anchor * EVEN_SHAPE[seconds]) for seconds in bests}
     mean = sum(index.values()) / len(index)
-    relative = {seconds: round(100 * value / mean) for seconds, value in index.items()}
-    strengths = [s for s, value in relative.items() if value >= 100 + MARGIN_PCT]
-    limiters = [s for s, value in relative.items() if value <= 100 - MARGIN_PCT]
+    # Classified on the exact values; rounded only for display, so 109.7 is never a strength.
+    exact = {seconds: 100 * value / mean for seconds, value in index.items()}
+    strengths = [s for s, value in exact.items() if value >= 100 + MARGIN_PCT]
+    limiters = [s for s, value in exact.items() if value <= 100 - MARGIN_PCT]
+    relative = {seconds: round(value) for seconds, value in exact.items()}
     if not strengths and not limiters:
         kind = 'all_rounder'
     else:
-        strongest = max(relative, key=relative.get)
+        strongest = max(exact, key=exact.get)
         kind = 'sprinter' if strongest in (5, 60) else 'time_trial'
     return {'judged': True, 'relative': relative, 'strengths': sorted(strengths), 'limiters': sorted(limiters),
             'type': kind, 'type_label': PROFILE_TYPES[kind]}

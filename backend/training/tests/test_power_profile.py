@@ -56,6 +56,14 @@ class PowerProfileTests(TestCase):
         current = self.profile()['periods'][0]
         self.assertEqual((current['strengths'], current['limiters'], current['type']), ([], [], 'all_rounder'))
 
+    def test_the_margin_uses_exact_values_not_rounded_ones(self, _now):
+        for days in (1, 2, 3):
+            self.ride(days, s5=1326, s60=585, s300=336, s1200=300)
+        current = self.profile()['periods'][0]
+        # 5 s sits 9.7% above the average: shown as 110, but not a strength.
+        self.assertEqual(current['relative']['5'], 110)
+        self.assertEqual((current['strengths'], current['type']), ([], 'all_rounder'))
+
     def test_says_why_a_block_cant_be_judged_instead_of_guessing(self, _now):
         self.ride(3, s5=1000, s60=500, s300=330, s1200=300)
         self.ride(4, s5=900)
