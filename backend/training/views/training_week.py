@@ -273,7 +273,8 @@ def send_ftp_to_coach(athlete, watts, test=None, suggestion=None):
     source = 'test' if test else 'suggestion' if suggestion else 'entered'
     athlete.ftp_proposal = {'id': uuid.uuid4().hex, 'watts': watts, 'source': source,
                             **({k: test[k] for k in ('twenty_minute', 'date', 'ride')} if test else {}),
-                            **({'efforts': suggestion['efforts']} if suggestion else {}),
+                            **({key: suggestion[key] for key in ('efforts', 'interval_evidence') if key in suggestion}
+                               if suggestion else {}),
                             'sent_at': timezone.now().isoformat(), 'link_ids': _link_ids(athlete)}
     athlete.save(update_fields=['ftp_proposal'])
 

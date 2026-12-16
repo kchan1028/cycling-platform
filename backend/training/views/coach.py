@@ -21,6 +21,7 @@ from training.serializers.coach import WorkoutTemplateGroupInput
 from training.serializers.events import EventSerializer
 from training.serializers.workout_templates import WorkoutTemplateGroupSerializer
 from training.services import account
+from training.services.coaching import adjustments
 from training.services.coaching.persist import refresh_targets, week_start_for, zones_for
 from training.views.training_week import availability_json, pending_ftp_proposal
 from training.services.coaching.season_plan import season_plan
@@ -352,6 +353,40 @@ def remove_coached_athlete(request, athlete_id):
     return Response(status=204)
 
 
+def _adaptive_weeks(athlete, today):
+    return athlete.training_weeks.filter(week_start__range=(week_start_for(today), week_start_for(today + timedelta(days=7))))
+
+
+def _adaptive_suggestions(athlete, today):
+    return [suggestion for week in _adaptive_weeks(athlete, today)
+            for suggestion in adjustments.propose(week, today, adaptive_only=True)]
+
+
+@api_view(['POST'])
+def apply_coached_week_suggestions(request, athlete_id):
+    coach, athlete, error = _coach_and_athlete(request, athlete_id)
+    if error is not None:
+        return error
+    keys = request.data.get('keys')
+    if not isinstance(keys, list) or not all(isinstance(key, str) for key in keys):
+        return Response({'detail': 'Choose suggested changes to apply.'}, status=400)
+    today = timezone.localdate()
+    applied, ids = [], []
+    remaining = set(keys)
+    for week in _adaptive_weeks(athlete, today):
+        suggestions = {s['key']: s['workout_id'] for s in adjustments.propose(week, today, adaptive_only=True)}
+        accepted, _ = adjustments.apply(week, [key for key in dict.fromkeys(keys) if key in suggestions], today, coach=coach)
+        applied.extend(accepted)
+        ids.extend(suggestions[key] for key in accepted)
+        remaining.difference_update(accepted)
+    return Response({
+        'applied': applied, 'skipped': sorted(remaining),
+        'suggestions': _adaptive_suggestions(athlete, today),
+        'workouts': WorkoutSerializer(athlete.workouts.filter(pk__in=ids).select_related('completed_activity', 'athlete'),
+                                     many=True).data,
+    })
+
+
 @api_view(['GET'])
 def coached_athlete_workouts(request, athlete_id):
     """Read-only view of a coached athlete's full training calendar."""
@@ -369,6 +404,7 @@ def coached_athlete_workouts(request, athlete_id):
         'athlete': {**AthleteSerializer(athlete).data, 'label': athlete_labels(coach).get(athlete.id, athlete.name)},
         'workouts': WorkoutSerializer(workouts, many=True).data,
         'events': EventSerializer(athlete.events.all(), many=True).data,
+        'suggestions': _adaptive_suggestions(athlete, timezone.localdate()),
     })
 
 
