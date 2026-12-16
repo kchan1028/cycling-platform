@@ -175,6 +175,28 @@ test('a rider sets a best 5 min power goal and sees whether it is on track @smok
  expect(await perKg.evaluate((el: HTMLInputElement) => el.validity.rangeUnderflow)).toBe(true);
  expect(saved).toEqual([]);
 
+ await measure.selectOption({label: 'Best 1 min power'});
+ const oneMinute = section.getByLabel('Target (W)');
+ await expect(oneMinute).toHaveAttribute('min', '50');
+ await expect(oneMinute).toHaveAttribute('max', '1500');
+ await expect(oneMinute).toHaveAttribute('step', '1');
+ await measure.selectOption({label: 'Best 20 min power'});
+ const twenty = section.getByLabel('Target (W)');
+ await expect(twenty).toHaveAttribute('min', '50');
+ await expect(twenty).toHaveAttribute('max', '800');
+ await measure.selectOption({label: 'Best 5 s W/kg'});
+ const sprintKg = section.getByLabel('Target (W/kg)');
+ await expect(sprintKg).toHaveAttribute('min', '1');
+ await expect(sprintKg).toHaveAttribute('max', '30');
+ await expect(sprintKg).toHaveAttribute('step', '0.01');
+ await measure.selectOption({label: 'Best 5 min W/kg'});
+ await expect(section.getByLabel('Target (W/kg)')).toHaveAttribute('max', '10');
+ await measure.selectOption({label: 'Best 20 min W/kg'});
+ const twentyKg = section.getByLabel('Target (W/kg)');
+ await expect(twentyKg).toHaveAttribute('min', '0.5');
+ await expect(twentyKg).toHaveAttribute('max', '10');
+ await expect(twentyKg).toHaveAttribute('step', '0.01');
+
  await measure.selectOption({label: 'Best 5 min power'});
  const target = section.getByLabel('Target (W)');
  await expect(target).toHaveAttribute('min', '50');
@@ -213,6 +235,20 @@ test('a best W/kg goal names the duration and says when weight or rides are miss
  await expect(section).toContainText('Rides with measured power and a hard effort of this length fill it in.');
  await expect(section).toContainText('each ride divided by the confirmed weight on its date');
  await expect(section.getByText('9.50 W/kg', {exact: true})).toBeVisible();
+
+ goal = {
+  goal: {metric: 'w5', target: 18, target_date: '2026-09-30', set_by: 'you', updated_at: '2026-06-01T12:00:00Z', revision: 'rev-w5'},
+  today, status: 'behind', reason: null,
+  points: [{date: '2026-03-31', value: 14.2}, {date: today, value: 15.1}],
+  current: 15.1,
+  trend: {per_month: 0.4, projected: 16.2, since: '2026-03-31', points: 3},
+  needed_per_month: 0.86,
+ };
+ await page.reload();
+ await expect(section.getByRole('heading', {name: 'Behind: at the current rate best 5 s W/kg reaches 16.20 W/kg by Sep 30, 2026, short of 18.00 W/kg'})).toBeVisible();
+ await expect(section.getByText('+0.40 W/kg a month', {exact: true})).toBeVisible();
+ await expect(section.getByRole('img', {name: /Best 5 s W\/kg by month/})).toContainText('18.25 W/kg');
+ await expect(section).toContainText('each ride divided by the confirmed weight on its date');
 });
 
 test('a coach’s empty goal offers a best 5 s to 20 min power target', async ({page}) => {
@@ -223,4 +259,32 @@ test('a coach’s empty goal offers a best 5 s to 20 min power target', async ({
  await expect(section).toContainText('best 5 s to 20 min power');
  await expect(section).toContainText('they’re on track');
  await expect(section).toContainText('Only Ann Rider and their coaches see this goal.');
+});
+
+test('a coach sees a best power goal that is behind and when weight is unconfirmed', async ({page}) => {
+ let goal: unknown = {
+  goal: {metric: 'p1200', target: 400, target_date: '2026-09-30', set_by: 'athlete', updated_at: '2026-06-01T12:00:00Z', revision: 'rev-p1200'},
+  today, status: 'behind', reason: null,
+  points: [{date: '2026-01-31', value: 280}, {date: '2026-03-31', value: 290}, {date: today, value: 300}],
+  current: 300,
+  trend: {per_month: 4.2, projected: 320, since: '2026-01-31', points: 3},
+  needed_per_month: 28.1,
+ };
+ await install(page, 'coach', () => goal);
+ await page.goto(baseURL + '/coaching/11');
+ const section = page.locator('.goal-progress');
+ await expect(section.getByRole('heading', {name: 'Behind: at the current rate best 20 min power reaches 320 W by Sep 30, 2026, short of 400 W'})).toBeVisible();
+ await expect(section).toContainText('Set by Ann Rider.');
+ await expect(section).toContainText('Each value is the best measured effort for this duration in the 90 days before.');
+ await expect(section).not.toContainText('confirmed weight');
+ await expect(section.getByText('+4.2 W a month', {exact: true})).toBeVisible();
+
+ goal = {
+  goal: {metric: 'w5', target: 18, target_date: '2026-09-30', set_by: 'you', updated_at: '2026-06-01T12:00:00Z', revision: 'rev-w5'},
+  today, status: 'too_little_data', reason: 'unconfirmed', points: [], current: null, trend: null, needed_per_month: null,
+ };
+ await page.reload();
+ await expect(section.getByRole('heading', {name: 'Best 5 s W/kg: too little data yet to say if it reaches 18.00 W/kg by Sep 30, 2026'})).toBeVisible();
+ await expect(section).toContainText('The athlete hasn’t confirmed their FTP and weight, so there’s nothing to chart yet.');
+ await expect(section).not.toContainText('hard effort of this length');
 });

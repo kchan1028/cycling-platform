@@ -209,8 +209,11 @@ test('best W/kg divides each ride by the weight on its date', async () => {
  test.setTimeout(60_000);
  const rider = await register('Bea');
  seedRides(rider.email, [
+  {daysAgo: 120, watts: 5000, seconds: 300},
   {daysAgo: 75, watts: 350, seconds: 300},
   {daysAgo: 3, watts: 346, seconds: 300},
+  {daysAgo: 2, watts: 0, seconds: 300},
+  {daysAgo: 1, watts: 300, seconds: 300},
  ], [
   'AthleteSetting.objects.create(athlete=athlete, field="weight_kg", value=70, effective_at=now - timedelta(days=80))',
   'AthleteSetting.objects.create(athlete=athlete, field="weight_kg", value=68, effective_at=now - timedelta(days=15))',
@@ -221,6 +224,8 @@ test('best W/kg divides each ride by the weight on its date', async () => {
  expect(saved.body.goal.target).toBe(5.5);
  expect(saved.body.current).toBe(5.09);
  expect(saved.body.points.some((point: {value: number | null}) => point.value === 5)).toBe(true);
+ // A later, easier ride stays under the best, and a ride from before any weight is not divided by a later one.
+ expect(saved.body.points.every((point: {value: number | null}) => point.value === null || point.value <= 5.09)).toBe(true);
 });
 
 test('best W/kg needs a confirmed weight and best watts does not', async () => {
@@ -300,4 +305,46 @@ test('each power profile duration has its own target range', async () => {
  const saved = await putGoal(rider, {metric: 'p5', target: 1500});
  expect(saved.status, saved.text).toBe(200);
  expect(saved.body.goal).toMatchObject({metric: 'p5', target: 1500});
+
+ let revision = saved.body.goal.revision as string;
+ for (const [metric, target] of [
+  ['p5', 100], ['p5', 2500], ['p60', 1500], ['p300', 50], ['p1200', 800],
+  ['w5', 1], ['w60', 0.5], ['w300', 10], ['w1200', 0.5],
+ ] as const) {
+  const reply = await putGoal(rider, {metric, target, revision});
+  expect(reply.status, reply.text).toBe(200);
+  expect(reply.body.goal).toMatchObject({metric, target});
+  revision = reply.body.goal.revision;
+ }
+});
+
+test('a rising best power series is on track or behind by the same projection rule', async () => {
+ test.setTimeout(60_000);
+ const rider = await register('Fay');
+ seedRides(rider.email, [
+  {daysAgo: 175, watts: 180, seconds: 60},
+  {daysAgo: 130, watts: 260, seconds: 60},
+  {daysAgo: 90, watts: 340, seconds: 60},
+  {daysAgo: 50, watts: 430, seconds: 60},
+  {daysAgo: 18, watts: 510, seconds: 60},
+  {daysAgo: 6, watts: 560, seconds: 60},
+  {daysAgo: 1, watts: 0, seconds: 60},
+  {daysAgo: 1, watts: 2400, seconds: 5},
+ ]);
+ const today = (await goalOf(rider)).body.today as string;
+ const onTrack = await putGoal(rider, {metric: 'p60', target: 561, target_date: plusDays(today, 600)});
+ expect(onTrack.status, onTrack.text).toBe(200);
+ expect(onTrack.body.current, JSON.stringify(onTrack.body.points)).toBe(560);
+ expect(onTrack.body.trend.points).toBeGreaterThanOrEqual(3);
+ expect(onTrack.body.trend.per_month).toBeGreaterThan(0);
+ expect(onTrack.body.trend.projected).toBeGreaterThanOrEqual(561);
+ expect(onTrack.body.status, JSON.stringify(onTrack.body.trend)).toBe('on_track');
+
+ const behind = await putGoal(rider, {
+  metric: 'p60', target: 1500, target_date: plusDays(today, 21), revision: onTrack.body.goal.revision,
+ });
+ expect(behind.status, behind.text).toBe(200);
+ expect(behind.body.current).toBe(560);
+ expect(behind.body.trend.projected).toBeLessThan(1500);
+ expect(behind.body.status, JSON.stringify(behind.body.trend)).toBe('behind');
 });
