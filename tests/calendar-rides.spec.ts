@@ -174,6 +174,7 @@ async function stubApi(page: Page, activities: unknown[], workouts: unknown[]) {
    : url.includes('/activities/') ? activities
    : url.includes('/workouts/') ? workouts
    : url.includes('/dashboard/') ? dashboard
+   : url.includes('/bikes/service-reminders/') ? {reminders: []}
    : url.includes('/training-plans/') || url.includes('/workout-templates/') ? []
    : url.includes('/strava/status/') ? {connected: false}
    : url.includes('/account/timezones/') ? ['UTC', 'America/Los_Angeles']

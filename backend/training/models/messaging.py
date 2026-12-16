@@ -37,11 +37,12 @@ class MessagePushSubscription(models.Model):
 
 
 class MessagePushDelivery(models.Model):
-    """One browser alert waiting to go out: a coaching update (link) or a workout reminder (workout)."""
+    """One browser alert waiting to go out for a coaching update, workout or bike service notice."""
     KINDS = [('message', 'Coaching update'), ('workout_today', "Today's workout"),
-             ('workout_tomorrow', "Tomorrow's workout")]
+             ('workout_tomorrow', "Tomorrow's workout"), ('bike_service', 'Bike service reminder')]
     link = models.ForeignKey('CoachAthlete', on_delete=models.CASCADE, null=True, blank=True)
     workout = models.ForeignKey('Workout', on_delete=models.CASCADE, null=True, blank=True)
+    bike_service_notice = models.ForeignKey('BikeServiceNotice', on_delete=models.CASCADE, null=True, blank=True)
     kind = models.CharField(max_length=16, choices=KINDS, default='message')
     subscription = models.ForeignKey(MessagePushSubscription, on_delete=models.CASCADE)
     next_attempt_at = models.DateTimeField(db_index=True)

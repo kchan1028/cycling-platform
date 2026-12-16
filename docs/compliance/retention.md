@@ -30,6 +30,12 @@ It sends riders' opt-in workout reminders (Profile, Notifications): the morning 
 
 `send_weekly_summaries` makes riders' opt-in weekly summaries (Profile) on Sunday between 19:00 and 23:59 in each rider's time zone, for Today and/or by email. Each week's summary is saved before the email goes out, so reruns are safe and a failed email is reported, not retried. Nothing is made during an illness or injury pause or without training data consent, and emails go only to verified addresses. Each email has a signed link that turns the emails off without signing in. Summaries more than eight weeks old are deleted by the same command.
 
+Run daily when production is set up:
+
+    python manage.py send_bike_service_reminders --execute
+
+The worker checks active parts at 90% of their distance or hours limit. It claims each limit once for opted-in message email and once for subscribed browsers. Emails go to verified addresses. Browser deliveries use `send_message_push` and expire after a day. That worker checks the current limit, wear, and part before delivery. Recording a replacement gives the new part its own reminder history. Deleting a part, bike, or account removes the corresponding claims and queued alerts. Omit `--execute` to count due alerts without sending them.
+
 Run every 5 minutes (not set up yet):
 
     python manage.py analyse_new_rides --execute

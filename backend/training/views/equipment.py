@@ -11,6 +11,7 @@ from rest_framework.response import Response
 
 from training.auth import current_athlete
 from training.models import Activity, Athlete, Bike, BikePart
+from training.services.bike_service import today_reminders
 from training.services.challenges import athlete_today
 from training.services.coaching.types import RIDE_SPORTS
 from training.services.equipment import bike_json, strava_gear
@@ -166,6 +167,11 @@ def replace_part(request, bike_id, part_id):
         part.bike.parts.create(kind=part.kind, name=part.name, installed_on=on,
                                limit_km=part.limit_km, limit_hours=part.limit_hours)
     return _bikes(athlete)
+
+
+@api_view(['GET'])
+def service_reminders(request):
+    return Response({'reminders': today_reminders(current_athlete(request))})
 
 
 @api_view(['GET'])

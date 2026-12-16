@@ -109,7 +109,8 @@ export default function NormalizedPower() {
    <p>
     IF is also what turns a ride into a training load. Load is hours × IF² × 100, so an hour at FTP scores 100, and the
     {' '}{Math.round(vo2.minutes)}-minute VO2max session scores about {Math.round(vo2.load)}. The <Link to="/guides/training-load-fitness-fatigue/">training
-    load guide</Link> explains how those daily scores add up to fitness and fatigue.
+    load guide</Link> explains how those daily scores add up to fitness and fatigue. Divide normalized power by average heart rate instead
+    of FTP and you get <Link to="/guides/efficiency-factor/">Efficiency Factor</Link>, a check on aerobic fitness.
    </p>
    <p>
     <strong>In SurgeIQ Lab:</strong> for rides imported from Strava, the normalized power shown is the weighted average power Strava

@@ -47,6 +47,20 @@ const fewPoints = {
  today, status: 'too_little_data', reason: 'few_points', points: [], current: null, trend: null, needed_per_month: null,
 };
 
+const sprintSuggestion = {
+ metric: 'p5', target: 927, target_date: '2026-09-07', limiter: 5, best: 900, gain_pct: 3, trend_per_month: null,
+ basis: '5 s is the relative limiter. Best 5 s in the last 90 days: 900 W. The target adds 3%, a modest gain for 12 weeks.',
+};
+
+const suggestionGoal = {
+ goal: {metric: 'p5', target: 927, target_date: '2026-09-07', set_by: 'you', updated_at: '2026-06-01T12:00:00Z', revision: 'rev-same'},
+ today, status: 'on_track', reason: null,
+ points: [{date: '2026-03-31', value: 800}, {date: today, value: 900}],
+ current: 900,
+ trend: {per_month: 10, projected: 940, since: '2026-03-31', points: 3},
+ needed_per_month: 8,
+};
+
 let devServer: ChildProcess | undefined;
 let baseURL = '';
 
@@ -103,8 +117,12 @@ function shell(role: 'athlete' | 'coach', name: string) {
  };
 }
 
-async function install(page: Page, role: 'athlete' | 'coach', goalFor: () => unknown) {
+async function install(
+ page: Page, role: 'athlete' | 'coach', goalFor: () => unknown,
+ suggestionFor: () => {status?: number; body: unknown} = () => ({body: {suggestion: null, reason: 'no_limiter'}}),
+) {
  const saved: unknown[] = [];
+ const suggestionPath = role === 'coach' ? '/api/coach/athletes/11/goal/suggestion/' : '/api/goal/suggestion/';
  await page.route('http://localhost:8000/**', async route => {
   const url = new URL(route.request().url());
   const {pathname} = url;
@@ -113,6 +131,12 @@ async function install(page: Page, role: 'athlete' | 'coach', goalFor: () => unk
   });
   if (pathname === '/api/auth/session/') return json({user: signedInUser, csrf_token: 'test'});
   if (pathname === '/api/dashboard/') return json(shell(role, role === 'coach' ? 'Coach Kim' : 'Rider Lee'));
+  if (pathname === '/api/goal/suggestion/' || pathname === '/api/coach/athletes/11/goal/suggestion/') {
+   if (pathname !== suggestionPath) return json({detail: 'Not found.'}, 404);
+   if (route.request().method() !== 'GET') return json({detail: 'Method not allowed.'}, 405);
+   const reply = suggestionFor();
+   return json(reply.body, reply.status ?? 200);
+  }
   if (pathname === '/api/goal/' && route.request().method() === 'PUT') {
    saved.push(route.request().postDataJSON());
    return json(onTrack);
@@ -287,4 +311,147 @@ test('a coach sees a best power goal that is behind and when weight is unconfirm
  await expect(section.getByRole('heading', {name: 'Best 5 s W/kg: too little data yet to say if it reaches 18.00 W/kg by Sep 30, 2026'})).toBeVisible();
  await expect(section).toContainText('The athlete hasn’t confirmed their FTP and weight, so there’s nothing to chart yet.');
  await expect(section).not.toContainText('hard effort of this length');
+});
+
+test('a rider uses the suggested limiter goal, changes it, and saves it @smoke', async ({page}) => {
+ const saved = await install(page, 'athlete', () => ({goal: null, today}), () => ({body: {suggestion: sprintSuggestion, reason: null}}));
+ await page.goto(baseURL + '/performance/analysis');
+ const section = page.locator('.goal-progress');
+ const suggestion = section.getByRole('group', {name: 'Suggested goal'});
+ await expect(suggestion).toBeVisible();
+ await expect(suggestion).toContainText('Best 5 s power of 927 W by Sep 7, 2026');
+ await expect(suggestion).toContainText(sprintSuggestion.basis);
+ await expect(suggestion).toContainText('A suggestion only: change it as you like before saving.');
+
+ await suggestion.getByRole('button', {name: 'Use this suggestion'}).click();
+ await expect(suggestion).toBeHidden();
+ await expect(section).toContainText('Filled in from the suggestion. Change the target or date as you like before saving.');
+ await expect(section.getByLabel('Measure')).toHaveValue('p5');
+ await expect(section.getByLabel('Target (W)')).toHaveValue('927');
+ await expect(section.getByLabel('By')).toHaveValue('2026-09-07');
+ expect(saved).toEqual([]);
+
+ await section.getByRole('button', {name: 'Cancel'}).click();
+ await expect(suggestion).toBeVisible();
+ expect(saved).toEqual([]);
+
+ await suggestion.getByRole('button', {name: 'Use this suggestion'}).click();
+ await section.getByLabel('Target (W)').fill('950');
+ await section.getByLabel('By').fill('2026-10-01');
+ await section.getByRole('button', {name: 'Save goal'}).click();
+ await expect.poll(() => saved).toEqual([{metric: 'p5', target: 950, target_date: '2026-10-01', revision: null}]);
+ await expect(section.getByRole('button', {name: 'Use instead of the current goal'})).toBeVisible();
+});
+
+test('replacing a goal with the suggestion asks first and saves only from the form', async ({page}) => {
+ const saved = await install(page, 'athlete', () => onTrack, () => ({body: {suggestion: sprintSuggestion, reason: null}}));
+ await page.goto(baseURL + '/performance/analysis');
+ const section = page.locator('.goal-progress');
+ const suggestion = section.getByRole('group', {name: 'Suggested goal'});
+ await expect(section.getByRole('heading', {name: /On track/})).toBeVisible();
+ await suggestion.getByRole('button', {name: 'Use instead of the current goal'}).click();
+ await expect(suggestion).toContainText('This replaces the current goal, Best 5 min power of 340 W by Sep 30, 2026. Replace it?');
+ await suggestion.getByRole('button', {name: 'Keep the current goal'}).click();
+ await expect(suggestion.getByRole('button', {name: 'Use instead of the current goal'})).toBeVisible();
+ await expect(section.getByRole('button', {name: 'Save goal'})).toHaveCount(0);
+ expect(saved).toEqual([]);
+
+ await suggestion.getByRole('button', {name: 'Use instead of the current goal'}).click();
+ await suggestion.getByRole('button', {name: 'Replace with the suggestion'}).click();
+ await expect(section.getByLabel('Measure')).toHaveValue('p5');
+ await expect(section.getByLabel('Target (W)')).toHaveValue('927');
+ await expect(section.getByLabel('By')).toHaveValue('2026-09-07');
+ await expect(section).toContainText('Filled in from the suggestion. Change the target or date as you like before saving.');
+ await section.getByRole('button', {name: 'Save goal'}).click();
+ await expect.poll(() => saved).toEqual([{metric: 'p5', target: 927, target_date: '2026-09-07', revision: 'rev-p300'}]);
+});
+
+test('a suggestion is offered over a goal for the same measure when the target or the date differs @smoke', async ({page}) => {
+ let goal: unknown = {
+  goal: {metric: 'p5', target: 1000, target_date: '2026-09-07', set_by: 'you', updated_at: '2026-06-01T12:00:00Z', revision: 'rev-higher'},
+  today, status: 'behind', reason: null,
+  points: [{date: '2026-03-31', value: 800}, {date: today, value: 900}],
+  current: 900,
+  trend: {per_month: 10, projected: 940, since: '2026-03-31', points: 3},
+  needed_per_month: 29.7,
+ };
+ const saved = await install(page, 'athlete', () => goal, () => ({body: {suggestion: sprintSuggestion, reason: null}}));
+ await page.goto(baseURL + '/performance/analysis');
+ const section = page.locator('.goal-progress');
+ const suggestion = section.getByRole('group', {name: 'Suggested goal'});
+ await expect(section.getByRole('heading', {name: 'Behind: at the current rate best 5 s power reaches 940 W by Sep 7, 2026, short of 1000 W'})).toBeVisible();
+ await expect(suggestion).toContainText('Best 5 s power of 927 W by Sep 7, 2026');
+ await suggestion.getByRole('button', {name: 'Use instead of the current goal'}).click();
+ await expect(suggestion).toContainText('This replaces the current goal, Best 5 s power of 1000 W by Sep 7, 2026. Replace it?');
+ await suggestion.getByRole('button', {name: 'Keep the current goal'}).click();
+ await expect(section.getByRole('button', {name: 'Save goal'})).toHaveCount(0);
+ expect(saved).toEqual([]);
+
+ goal = {
+  goal: {metric: 'p5', target: 927, target_date: '2026-12-01', set_by: 'you', updated_at: '2026-06-01T12:00:00Z', revision: 'rev-later'},
+  today, status: 'on_track', reason: null,
+  points: [{date: '2026-03-31', value: 800}, {date: today, value: 900}],
+  current: 900,
+  trend: {per_month: 10, projected: 940, since: '2026-03-31', points: 3},
+  needed_per_month: 4.8,
+ };
+ await page.reload();
+ await expect(suggestion).toBeVisible();
+ await suggestion.getByRole('button', {name: 'Use instead of the current goal'}).click();
+ await expect(suggestion).toContainText('This replaces the current goal, Best 5 s power of 927 W by Dec 1, 2026. Replace it?');
+ await suggestion.getByRole('button', {name: 'Replace with the suggestion'}).click();
+ await expect(section.getByLabel('Measure')).toHaveValue('p5');
+ await expect(section.getByLabel('Target (W)')).toHaveValue('927');
+ await expect(section.getByLabel('By')).toHaveValue('2026-09-07');
+ await section.getByRole('button', {name: 'Save goal'}).click();
+ await expect.poll(() => saved).toEqual([{metric: 'p5', target: 927, target_date: '2026-09-07', revision: 'rev-later'}]);
+});
+
+test('a suggestion stays hidden when it is already the goal, and a failed load only notes it', async ({page}) => {
+ let goal: unknown = suggestionGoal;
+ let reply: {status?: number; body: unknown} = {body: {suggestion: sprintSuggestion, reason: null}};
+ await install(page, 'athlete', () => goal, () => reply);
+ const suggestionReady = () => page.waitForResponse(response => response.url().includes('/api/goal/suggestion/'));
+ const section = page.locator('.goal-progress');
+
+ let loaded = suggestionReady();
+ await page.goto(baseURL + '/performance/analysis');
+ await loaded;
+ await expect(section.getByRole('heading', {name: 'On track: at the current rate best 5 s power reaches 940 W by Sep 7, 2026, past the 927 W target'})).toBeVisible();
+ await expect(section.getByRole('group', {name: 'Suggested goal'})).toHaveCount(0);
+ await expect(section).not.toContainText('The suggested goal couldn’t be loaded.');
+
+ reply = {body: {suggestion: null, reason: 'no_consent'}};
+ goal = {goal: null, today};
+ loaded = suggestionReady();
+ await page.reload();
+ await loaded;
+ await expect(section.getByRole('heading', {name: 'No goal set yet'})).toBeVisible();
+ await expect(section.getByRole('group', {name: 'Suggested goal'})).toHaveCount(0);
+ await expect(section).not.toContainText('The suggested goal couldn’t be loaded.');
+
+ reply = {status: 500, body: {detail: 'unavailable'}};
+ loaded = suggestionReady();
+ await page.reload();
+ await loaded;
+ await expect(section.getByText('The suggested goal couldn’t be loaded.')).toBeVisible();
+ await expect(section.getByRole('group', {name: 'Suggested goal'})).toHaveCount(0);
+ await section.getByRole('button', {name: 'Set a goal'}).click();
+ await expect(section.getByLabel('Measure')).toHaveValue('ftp');
+ await expect(section.getByLabel('Target (W)')).toHaveValue('');
+});
+
+test('a coach opens the athlete’s suggested goal in the form', async ({page}) => {
+ await install(page, 'coach', () => ({goal: null, today}), () => ({body: {suggestion: sprintSuggestion, reason: null}}));
+ await page.goto(baseURL + '/coaching/11');
+ const section = page.locator('.goal-progress');
+ const suggestion = section.getByRole('group', {name: 'Suggested goal'});
+ await expect(suggestion).toContainText('Best 5 s power of 927 W by Sep 7, 2026');
+ await expect(suggestion).toContainText('A suggestion only: change it as you like before saving.');
+ await expect(section).toContainText('Only Ann Rider and their coaches see this goal.');
+ await suggestion.getByRole('button', {name: 'Use this suggestion'}).click();
+ await expect(section.getByLabel('Measure')).toHaveValue('p5');
+ await expect(section.getByLabel('Target (W)')).toHaveValue('927');
+ await expect(section.getByLabel('By')).toHaveValue('2026-09-07');
+ await expect(section).toContainText('Filled in from the suggestion. Change the target or date as you like before saving.');
 });

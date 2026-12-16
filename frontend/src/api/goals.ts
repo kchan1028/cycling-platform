@@ -35,3 +35,13 @@ export const saveGoal = (input: GoalInput, revision: string | null, athleteId?: 
   .then(r => r.json()).then(asState);
 export const removeGoal = (revision: string, athleteId?: number) =>
  apiFetch(`${url(athleteId)}?revision=${encodeURIComponent(revision)}`, {method: 'DELETE'}).then(r => r.json()).then(asState);
+
+// A goal suggested for the power profile's limiter (nothing is saved), or why there's none.
+export interface GoalSuggestion extends GoalInput {limiter: number; best: number; gain_pct: number; trend_per_month: number | null; basis: string}
+export interface GoalSuggestionReply {suggestion: GoalSuggestion | null; reason: string | null}
+
+export const getGoalSuggestion = (athleteId?: number): Promise<GoalSuggestionReply> =>
+ apiFetch(`${url(athleteId)}suggestion/`).then(r => r.json()).then(reply => {
+  if (!reply || !('suggestion' in reply)) throw new Error('The server sent an unexpected reply.');
+  return reply;
+ });

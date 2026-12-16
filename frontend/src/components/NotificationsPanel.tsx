@@ -25,13 +25,19 @@ const GROUPS: Group[] = [
    ['message_email', 'Daily email when my coaches send updates'],
    ['message_push', 'Browser notification when my coaches send updates'],
   ]},
+ {legend: 'Bike service reminders',
+  about: 'When a part on an active bike reaches or nears its service limit, once for each limit.',
+  switches: [
+   ['bike_email', 'Email me when a part is due for service'],
+   ['bike_push', 'Browser notification when a part is due for service'],
+  ]},
 ];
 
 const COACH_GROUP: Group = {legend: 'Your athletes', about: '', switches: [
  ['coach_email', 'Email me in the morning when an athlete needs attention (only on days with something to act on)'],
 ]};
 
-const EMAILS: NotificationSwitch[] = ['workout_email', 'summary_email', 'message_email', 'coach_email'];
+const EMAILS: NotificationSwitch[] = ['workout_email', 'summary_email', 'message_email', 'bike_email', 'coach_email'];
 
 // Every email and browser notification in one place (backend services/notifications.py); each email links here.
 export default function NotificationsPanel() {
@@ -78,7 +84,7 @@ export default function NotificationsPanel() {
  const groups = settings.coach_email === undefined ? GROUPS : [...GROUPS, COACH_GROUP];
  const emailsOff = settings.all_emails_off;
  const wantsEmail = EMAILS.some(name => settings[name]);
- const wantsPush = settings.message_push || (settings.workout_push && (settings.workout_morning || settings.workout_evening));
+ const wantsPush = settings.message_push || settings.bike_push || (settings.workout_push && (settings.workout_morning || settings.workout_evening));
  const workoutOn = settings.workout_morning || settings.workout_evening;
  return <section id="notifications" ref={section} className="profile-panel" aria-labelledby="notifications-heading">
   {heading}

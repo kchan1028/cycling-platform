@@ -1,5 +1,7 @@
 // @covers backend/training/services/goals.py
+// @covers backend/training/services/goal_suggestion.py
 // @covers backend/training/views/goals.py
+// @covers backend/training/urls.py
 // @covers backend/training/models/goals.py
 // @covers backend/training/migrations/0080_power_profile_goals.py
 import {expect, request, test, type APIRequestContext, type APIResponse} from '@playwright/test';
@@ -110,16 +112,44 @@ async function send(ctx: APIRequestContext, method: 'POST' | 'PUT', pathname: st
  return read(response);
 }
 
-async function register(name: string): Promise<Account> {
- const email = `athlete.${name}.${Date.now()}.${contexts.length}@example.com`.toLowerCase();
+async function register(name: string, role: 'athlete' | 'coach' = 'athlete'): Promise<Account> {
+ const email = `${role}.${name}.${Date.now()}.${contexts.length}@example.com`.toLowerCase();
  const ctx = await request.newContext({baseURL});
  contexts.push(ctx);
  const created = await send(ctx, 'POST', '/api/auth/session/', {
-  action: 'register', email, password: PASSWORD, name, role: 'athlete', health_consent: true, birth_year: 1990,
+  action: 'register', email, password: PASSWORD, name, role, health_consent: true, birth_year: 1990,
  });
  expect(created.status, created.text).toBe(200);
  return {ctx, email, name};
 }
+
+function seedEfforts(email: string, rides: {daysAgo: number; efforts: Record<number, number>}[], extra: string[] = []) {
+ const creates = rides.map(ride => {
+  const power = Object.entries(ride.efforts).map(([seconds, watts]) => `"${seconds}": {"value": ${watts}}`).join(', ');
+  return `Activity.objects.create(athlete=athlete, sport_type="Ride", duration_seconds=3600, avg_power_source="measured", started_at=now - timedelta(days=${ride.daysAgo}), best_efforts={"power": {${power}}})`;
+ });
+ shell(email, [
+  'from datetime import timedelta',
+  'from django.utils import timezone',
+  'from training.models import Activity, AthleteSetting',
+  'athlete.timezone = "UTC"',
+  'athlete.performance_data_confirmed = True',
+  'athlete.weight_kg = 70',
+  'athlete.save(update_fields=["timezone", "performance_data_confirmed", "weight_kg"])',
+  'Activity.objects.filter(athlete=athlete).delete()',
+  'AthleteSetting.objects.filter(athlete=athlete).delete()',
+  'AthleteSetting.objects.create(athlete=athlete, field="weight_kg", value=70, effective_at=None)',
+  'now = timezone.now()',
+  ...creates,
+  ...extra,
+ ]);
+}
+
+const limiterRides = [
+ {daysAgo: 3, efforts: {5: 900, 60: 480}},
+ {daysAgo: 5, efforts: {300: 340, 1200: 300}},
+ {daysAgo: 8, efforts: {1200: 250}},
+];
 
 async function goalOf(account: Account): Promise<Read> {
  const response = await read(await account.ctx.get('/api/goal/'));
@@ -347,4 +377,141 @@ test('a rising best power series is on track or behind by the same projection ru
  expect(behind.body.current).toBe(560);
  expect(behind.body.trend.projected).toBeLessThan(1500);
  expect(behind.body.status, JSON.stringify(behind.body.trend)).toBe('behind');
+});
+
+test('a limiter suggestion adds a modest gain 12 weeks out and saves nothing @smoke', async () => {
+ test.setTimeout(60_000);
+ const rider = await register('Gia');
+ seedEfforts(rider.email, limiterRides);
+ const today = (await goalOf(rider)).body.today as string;
+ const reply = await read(await rider.ctx.get('/api/goal/suggestion/'));
+ expect(reply.status, reply.text).toBe(200);
+ expect(reply.body.reason).toBeNull();
+ expect(reply.body.suggestion).toMatchObject({
+  metric: 'w5', limiter: 5, best: 12.86, target: 13.24, gain_pct: 3, trend_per_month: null,
+  target_date: plusDays(today, 84),
+ });
+ expect(reply.body.suggestion.basis).toBe(
+  '5 s is the relative limiter. Best 5 s in the last 90 days: 12.86 W/kg. The target adds 3%, a modest gain for 12 weeks.',
+ );
+ expect((await goalOf(rider)).body.goal).toBeNull();
+});
+
+test('a steep rise caps the suggested gain at 10 percent, and a fall still adds the modest 3 percent', async () => {
+ test.setTimeout(60_000);
+ const rising = await register('Joy');
+ seedEfforts(rising.email, [
+  {daysAgo: 200, efforts: {5: 400}},
+  {daysAgo: 150, efforts: {5: 550}},
+  {daysAgo: 110, efforts: {5: 700}},
+  ...limiterRides,
+ ], [
+  'athlete.performance_data_confirmed = False',
+  'athlete.save(update_fields=["performance_data_confirmed"])',
+ ]);
+ const capped = await read(await rising.ctx.get('/api/goal/suggestion/'));
+ expect(capped.status, capped.text).toBe(200);
+ expect(capped.body.reason).toBeNull();
+ expect(capped.body.suggestion).toMatchObject({metric: 'p5', limiter: 5, best: 900, target: 990, gain_pct: 10});
+ expect(capped.body.suggestion.trend_per_month).toBeGreaterThan(0);
+ expect(capped.body.suggestion.basis).toContain('900 W');
+ expect(capped.body.suggestion.basis).toContain('capped at 10%');
+ expect((await goalOf(rising)).body.goal).toBeNull();
+
+ const falling = await register('Ken');
+ seedEfforts(falling.email, [
+  {daysAgo: 200, efforts: {5: 1400}},
+  {daysAgo: 150, efforts: {5: 1200}},
+  {daysAgo: 110, efforts: {5: 1000}},
+  ...limiterRides,
+ ], [
+  'athlete.performance_data_confirmed = False',
+  'athlete.save(update_fields=["performance_data_confirmed"])',
+ ]);
+ const modest = await read(await falling.ctx.get('/api/goal/suggestion/'));
+ expect(modest.status, modest.text).toBe(200);
+ expect(modest.body.suggestion).toMatchObject({metric: 'p5', limiter: 5, best: 900, target: 927, gain_pct: 3});
+ expect(modest.body.suggestion.trend_per_month).toBeLessThan(0);
+ expect(modest.body.suggestion.basis).toContain('a modest gain');
+ expect(modest.body.suggestion.basis).not.toContain('capped at 10%');
+});
+
+test('the suggestion is in watts until weight is confirmed, and an edit saves through the goal', async () => {
+ test.setTimeout(60_000);
+ const rider = await register('Hal');
+ seedEfforts(rider.email, limiterRides, [
+  'athlete.performance_data_confirmed = False',
+  'athlete.save(update_fields=["performance_data_confirmed"])',
+ ]);
+ const reply = await read(await rider.ctx.get('/api/goal/suggestion/'));
+ expect(reply.status, reply.text).toBe(200);
+ expect(reply.body.suggestion).toMatchObject({metric: 'p5', limiter: 5, best: 900, target: 927, gain_pct: 3});
+ expect(reply.body.suggestion.basis).toContain('900 W');
+ expect(reply.body.suggestion.basis).toContain('a modest gain');
+ const saved = await send(rider.ctx, 'PUT', '/api/goal/', {
+  metric: reply.body.suggestion.metric, target: 950, target_date: reply.body.suggestion.target_date, revision: null,
+ });
+ expect(saved.status, saved.text).toBe(200);
+ expect(saved.body.goal).toMatchObject({metric: 'p5', target: 950, target_date: reply.body.suggestion.target_date});
+ const again = await read(await rider.ctx.get('/api/goal/suggestion/'));
+ expect(again.body.suggestion).toEqual(reply.body.suggestion);
+});
+
+test('there is no suggestion without enough rides, a limiter, or training data consent', async () => {
+ test.setTimeout(60_000);
+ const rider = await register('Ivy');
+ const empty = await read(await rider.ctx.get('/api/goal/suggestion/'));
+ expect(empty.status, empty.text).toBe(200);
+ expect(empty.body).toEqual({suggestion: null, reason: 'few_rides'});
+
+ seedEfforts(rider.email, [1, 2, 3].map(daysAgo => ({daysAgo, efforts: {5: 1170, 60: 585, 300: 336, 1200: 300}})));
+ const even = await read(await rider.ctx.get('/api/goal/suggestion/'));
+ expect(even.body, even.text).toEqual({suggestion: null, reason: 'no_limiter'});
+
+ seedEfforts(rider.email, limiterRides);
+ shell(rider.email, [
+  'athlete.health_data_consent_at = None',
+  'athlete.save(update_fields=["health_data_consent_at"])',
+ ]);
+ const withheld = await read(await rider.ctx.get('/api/goal/suggestion/'));
+ expect(withheld.body, withheld.text).toEqual({suggestion: null, reason: 'no_consent'});
+ expect((await goalOf(rider)).body.goal).toBeNull();
+});
+
+test('only the rider and an active coach can read the suggestion', async () => {
+ test.setTimeout(60_000);
+ const rider = await register('Ann');
+ seedEfforts(rider.email, limiterRides, [
+  'athlete.performance_data_confirmed = False',
+  'athlete.save(update_fields=["performance_data_confirmed"])',
+ ]);
+ const coach = await register('Kim', 'coach');
+ const outsider = await register('Pat', 'coach');
+ const invited = await send(coach.ctx, 'POST', '/api/coach/athletes/', {email: rider.email});
+ expect(invited.status, invited.text).toBe(201);
+ const athleteId = invited.body.athlete_id as number;
+ const url = `/api/coach/athletes/${athleteId}/goal/suggestion/`;
+ expect((await read(await coach.ctx.get(url))).status).toBe(404);
+
+ const mine = await read(await rider.ctx.get('/api/my-coaches/'));
+ expect(mine.status, mine.text).toBe(200);
+ const invitation = mine.body.invitations.find((row: {coach_name: string}) => row.coach_name === coach.name);
+ expect(invitation, mine.text).toBeTruthy();
+ const accepted = await send(rider.ctx, 'POST', `/api/my-coaches/${invitation.id}/`, {});
+ expect(accepted.status, accepted.text).toBe(200);
+
+ const own = await read(await rider.ctx.get('/api/goal/suggestion/'));
+ expect(own.status, own.text).toBe(200);
+ const coached = await read(await coach.ctx.get(url));
+ expect(coached.status, coached.text).toBe(200);
+ expect(coached.body.suggestion).toEqual(own.body.suggestion);
+ expect(own.body.suggestion.metric).toBe('p5');
+ expect((await read(await outsider.ctx.get(url))).status).toBe(404);
+ expect((await read(await rider.ctx.get(url))).status).toBe(403);
+
+ shell(rider.email, [
+  'from training.models import CoachAthlete',
+  'CoachAthlete.objects.filter(athlete=athlete).update(status="ended")',
+ ]);
+ expect((await read(await coach.ctx.get(url))).status).toBe(404);
 });

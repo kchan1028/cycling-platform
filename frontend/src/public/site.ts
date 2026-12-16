@@ -51,6 +51,7 @@ const WARMUP_PUBLISHED = '2026-12-03';
 const DURABILITY_PUBLISHED = '2026-12-12';
 const DECOUPLING_PUBLISHED = '2026-12-14';
 const POWER_CURVE_PUBLISHED = '2026-12-15';
+const EF_PUBLISHED = '2026-12-16';
 const CALENDAR_PUBLISHED = '2026-12-13';
 const INDOOR_PUBLISHED = '2026-11-24';
 
@@ -193,6 +194,15 @@ const CALENDAR_FAQ = [
   a: 'The 2027 road season opens with the Cal Aggie Criterium in Sacramento on January 30 and runs to the Oakland Grand Prix on September 19. Most road races fall between February and May; summer and early autumn are mostly criteriums.'},
  {q: 'Where do I register for Northern California road races?',
   a: 'Most take entries on BikeReg. Search California events on BikeReg for the race by name, or follow the link from the organizer’s page. The 2027 Berkeley Omnium registers both days through a single BikeReg page.'},
+];
+
+const EF_FAQ = [
+ {q: 'What is a good Efficiency Factor in cycling?',
+  a: 'There isn’t one number to aim for. Efficiency Factor depends on your heart rate range, how hard the ride was and the conditions, so two riders’ numbers can’t be compared. What matters is your own trend on the same kind of ride.'},
+ {q: 'Should I use average power or normalized power for Efficiency Factor?',
+  a: 'Normalized power is the usual choice, because it accounts for surges that cost more than their average. On a steady ride the two are nearly the same, so either works as long as you always use the same one.'},
+ {q: 'How is Efficiency Factor different from aerobic decoupling?',
+  a: 'Efficiency Factor compares whole rides over weeks. Aerobic decoupling compares the first and second halves of one ride, to see how much your power per heartbeat fades as the ride goes on.'},
 ];
 
 const POWER_CURVE_FAQ = [
@@ -401,6 +411,10 @@ export const PAGES: PageMeta[] = [
   published: DECOUPLING_PUBLISHED, updated: DECOUPLING_PUBLISHED, faq: DECOUPLING_FAQ,
   title: 'What Is Aerobic Decoupling? Heart Rate Drift in Cycling',
   description: 'Aerobic decoupling is how far your power per heartbeat falls from the first half of a steady ride to the second. How to work it out and read the number.'},
+ {path: '/guides/efficiency-factor/', kind: 'article', sitemap: true, crumbs: [GUIDES, crumb('Efficiency Factor', '/guides/efficiency-factor/')],
+  published: EF_PUBLISHED, updated: EF_PUBLISHED, faq: EF_FAQ,
+  title: 'What Is Efficiency Factor in Cycling? Power per Heartbeat',
+  description: 'Efficiency Factor is normalized power divided by average heart rate. How to track it on similar easy rides, and why heat, intensity and fatigue move it.'},
  {path: '/guides/gearing-for-climbs/', kind: 'article', sitemap: true, crumbs: [GUIDES, crumb('Gearing for climbs', '/guides/gearing-for-climbs/')],
   published: GEARING_PUBLISHED, updated: GEARING_PUBLISHED, faq: GEARING_FAQ,
   title: 'Gearing for Climbs: How Low Do Your Gears Need to Go?',

@@ -108,6 +108,9 @@ class Athlete(models.Model):
     # Weekly summary (services/weekly_summary.py): off until the rider turns on Today, email or both.
     weekly_summary_today=models.BooleanField(default=False)
     weekly_summary_email=models.BooleanField(default=False)
+    # Bike service reminders (services/bike_service.py): by email and on the rider's subscribed browsers.
+    bike_service_email=models.BooleanField(default=False)
+    bike_service_push=models.BooleanField(default=True)
     # One switch that stops every notification email (services/notifications.py). Each email's own setting is
     # kept, so turning this back off restores them; account emails such as password resets still go out.
     all_emails_off=models.BooleanField(default=False)
@@ -747,7 +750,7 @@ class EventParticipant(models.Model):
 
 
 from .messaging import CoachNote, MessagePushDelivery, MessagePushSubscription, MessageRead, TeamAnnouncement  # noqa: E402
-from .equipment import Bike, BikePart  # noqa: E402
+from .equipment import Bike, BikePart, BikeServiceNotice  # noqa: E402
 from .climbs import Climb, ClimbEffort  # noqa: E402
 from .fit_imports import FitArchiveFile, FitArchiveImport  # noqa: E402
 from .goals import PerformanceGoal  # noqa: E402
