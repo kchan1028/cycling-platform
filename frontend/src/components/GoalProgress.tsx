@@ -23,6 +23,8 @@ export default function GoalProgress({athleteId, athleteName}: {athleteId?: numb
  const [state, setState] = useState<GoalState | null>(null);
  const [loadFailed, setLoadFailed] = useState(false);
  const [draft, setDraft] = useState<GoalInput | null>(null);
+ // The goal's revision when the form opened: a save or removal is made against it, never a newer one fetched since.
+ const [draftRevision, setDraftRevision] = useState<string | null>(null);
  const [busy, setBusy] = useState(false);
  const [error, setError] = useState('');
 
@@ -35,22 +37,22 @@ export default function GoalProgress({athleteId, athleteName}: {athleteId?: numb
  if (loadFailed) return <section className="goal-progress"><p role="status">The goal couldn’t be loaded. Reload the page to try again.</p></section>;
  if (!state) return null;
 
- const revision = state.goal?.revision ?? null;
  const change = async (request: () => Promise<GoalState>) => {
   setBusy(true); setError('');
   try { setState(await request()); setDraft(null); }
   catch (err) {
    setError(err.message);
-   // A refused change (a newer goal saved elsewhere) closes the form and shows the goal as it is now, so the
-   // newer goal is seen before anyone edits or removes it again.
+   // A refused change (a newer goal saved elsewhere) closes the form and shows the goal as it is now; editing
+   // stays locked until it has loaded, so the newer goal is seen before anyone edits or removes it again.
    if (err.status === 409) {
     setDraft(null);
-    getGoal(athleteId).then(setState).catch(() => {});
+    try { setState(await getGoal(athleteId)); } catch { setLoadFailed(true); }
    }
   } finally { setBusy(false); }
  };
  const startEditing = () => {
   setError('');
+  setDraftRevision(state.goal?.revision ?? null);
   setDraft(state.goal ? {metric: state.goal.metric, target: state.goal.target, target_date: state.goal.target_date}
    : {metric: 'ftp', target: 0, target_date: ''});
  };
@@ -63,10 +65,10 @@ export default function GoalProgress({athleteId, athleteName}: {athleteId?: numb
    `Set an FTP, W/kg or critical power to reach by a date, and see whether ${coachView ? 'they’re' : 'you’re'} on track. ${privacy}`}</p>
   {state.goal && !draft && <Summary progress={state as Progress} coachView={coachView}/>}
   {draft ? <GoalForm draft={draft} today={state.today} busy={busy} onChange={setDraft}
-   onSave={() => change(() => saveGoal(draft, revision, athleteId))}
-   onRemove={revision ? () => change(() => removeGoal(revision, athleteId)) : undefined}
+   onSave={() => change(() => saveGoal(draft, draftRevision, athleteId))}
+   onRemove={draftRevision ? () => change(() => removeGoal(draftRevision, athleteId)) : undefined}
    onCancel={() => { setDraft(null); setError(''); }}/>
-   : <button type="button" className="outline" onClick={startEditing}>{state.goal ? 'Change goal' : 'Set a goal'}</button>}
+   : <button type="button" className="outline" disabled={busy} onClick={startEditing}>{state.goal ? 'Change goal' : 'Set a goal'}</button>}
   {error && <p role="alert" className="goal-progress-error">{error}</p>}
  </section>;
 }

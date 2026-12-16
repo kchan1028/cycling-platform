@@ -38,6 +38,8 @@ class GoalProgressTests(TestCase):
     def progress(self, metric='ftp', target=280, target_date=date(2026, 9, 30)):
         goal = PerformanceGoal.objects.create(athlete=self.rider, metric=metric, target=target, target_date=target_date,
                                               set_by=self.rider)
+        PerformanceGoal.objects.filter(pk=goal.pk).update(created_at=at(date(2025, 12, 1)))   # set before the values
+        goal.refresh_from_db()
         return goals.progress(goal, self.rider, NOW)
 
     def test_ftp_values_are_the_confirmed_ftp_in_force_at_each_month_end(self):
@@ -77,6 +79,14 @@ class GoalProgressTests(TestCase):
         # Met on time and dropped back since: still reached.
         AthleteSetting.objects.create(athlete=self.rider, field='ftp', value=255, effective_at=at(date(2026, 6, 5)))
         self.assertEqual(self.progress(target=265, target_date=date(2026, 5, 31))['status'], 'reached')
+
+    def test_a_cp_goal_met_between_month_ends_stays_reached(self):
+        # One hard ride on 3 June puts CP at 270 W; by the chart's months it's only seen today, after the date.
+        Activity.objects.create(athlete=self.rider, started_at=at(date(2026, 6, 3)), duration_seconds=3600,
+                                best_efforts=cp_efforts(270), avg_power_source='measured')
+        self.assertEqual(self.progress(metric='cp', target=268, target_date=date(2026, 6, 5))['status'], 'reached')
+        PerformanceGoal.objects.all().delete()
+        self.assertEqual(self.progress(metric='cp', target=268, target_date=date(2026, 6, 2))['status'], 'missed')
 
     def test_on_track_is_judged_on_the_projection_as_shown(self):
         projected = self.progress()['trend']['projected']

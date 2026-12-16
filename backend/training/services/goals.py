@@ -7,7 +7,7 @@ the target by the target date. With fewer than three values, or values spanning 
 little data to judge, and the reply says so instead."""
 import hashlib
 import json
-from datetime import date, timedelta
+from datetime import date, datetime, time, timedelta
 from statistics import mean
 
 from .season_analysis import FIT_PERIOD, measured_efforts, month_ends, power_model, rider_zone
@@ -36,30 +36,55 @@ def history(athlete, metric, today, now, zone):
     """[{date, value}] at the end of each of the last 11 months, then today. value is None where nothing is known:
     FTP and weight before the account began or while they're unconfirmed, CP where the efforts don't fit."""
     ends = month_ends(today, now, zone)
-    if metric == 'cp':
-        rides = list(measured_efforts(athlete, ends[0][1] - FIT_PERIOD, now))
-        values = []
-        for _, end in ends:
-            model = power_model(athlete, end - FIT_PERIOD, end, rides)
-            values.append(model['cp_watts'] if model['status'] in ('estimated', 'tested') else None)
-    else:
-        values = [None] * len(ends)
-        if athlete.performance_data_confirmed:
-            ftp_at, weight_at = athlete.setting_lookup('ftp'), athlete.setting_lookup('weight_kg')
-            # An undated value stands for every earlier ride, but not for months before the account existed.
-            began = athlete.user.date_joined if athlete.user_id else None
-            for index, (_, end) in enumerate(ends):
-                if began and end < began:
-                    continue
-                ftp = ftp_at(end)[0]
-                weight = weight_at(end)[0]
-                if not ftp or ftp < 10:
-                    continue
-                if metric == 'ftp':
-                    values[index] = ftp
-                elif weight and weight > 0:
-                    values[index] = ftp / weight
+    values = values_at(athlete, metric, [end for _, end in ends])
     return [{'date': day.isoformat(), 'value': rounded(metric, value)} for (day, _), value in zip(ends, values)]
+
+
+def values_at(athlete, metric, moments):
+    """The rider's value (unrounded, or None) at each moment, oldest moment first."""
+    if not moments:
+        return []
+    if metric == 'cp':
+        rides = list(measured_efforts(athlete, moments[0] - FIT_PERIOD, moments[-1]))
+        models = [power_model(athlete, moment - FIT_PERIOD, moment, rides) for moment in moments]
+        return [model['cp_watts'] if model['status'] in ('estimated', 'tested') else None for model in models]
+    if not athlete.performance_data_confirmed:
+        return [None] * len(moments)
+    ftp_at, weight_at = athlete.setting_lookup('ftp'), athlete.setting_lookup('weight_kg')
+    # An undated value stands for every earlier ride, but not for months before the account existed.
+    began = athlete.user.date_joined if athlete.user_id else None
+    values = []
+    for moment in moments:
+        ftp, weight = ftp_at(moment)[0], weight_at(moment)[0]
+        if (began and moment < began) or not ftp or ftp < 10:
+            values.append(None)
+        elif metric == 'ftp':
+            values.append(ftp)
+        else:
+            values.append(ftp / weight if weight and weight > 0 else None)
+    return values
+
+
+def reached(goal, now, zone):
+    """Whether the value met the target at any moment from when the goal was set to the end of the target date
+    (or now, if sooner): checked when it was set, at each FTP or weight change, after each ride with efforts and
+    when a CP test was taken. Independent of the chart's months, so a goal met on time stays met."""
+    athlete, start = goal.athlete, goal.created_at
+    end = min(now, datetime.combine(goal.target_date + timedelta(days=1), time.min, zone))
+    if end < start:
+        return False
+    moments = {start, end}
+    if goal.metric == 'cp':
+        moments |= {started + timedelta(seconds=1) for _, started, _ in measured_efforts(athlete, start, end)}
+        tested = athlete.tested_power_model
+        if tested:
+            moments.add(datetime.fromisoformat(tested['tested_at']) + timedelta(seconds=1))
+    else:
+        moments |= set(athlete.settings_history.filter(effective_at__gt=start, effective_at__lte=end)
+                       .values_list('effective_at', flat=True))
+    target = rounded(goal.metric, goal.target)
+    return any(value is not None and rounded(goal.metric, value) >= target
+               for value in values_at(athlete, goal.metric, sorted(m for m in moments if start <= m <= end)))
 
 
 def trend(points, today, target_date):
@@ -84,8 +109,8 @@ def _days(iso, today):
 def progress(goal, viewer, now):
     """The goal, the rider's values over time, the trend and whether it's on track. Statuses: 'no_consent'
     (no training data consent, so no values), 'reached', 'missed' (the date has passed), 'too_little_data'
-    ('unconfirmed' when FTP or weight isn't confirmed), 'on_track' and 'behind'. 'reached' means a value on or
-    before the target date met it; after the date, 'missed' otherwise."""
+    ('unconfirmed' when FTP or weight isn't confirmed), 'on_track' and 'behind'. 'reached' means the value met it
+    between setting the goal and the end of the target date; after the date, 'missed' otherwise."""
     athlete = goal.athlete
     zone = rider_zone(athlete)
     today = now.astimezone(zone).date()
@@ -105,10 +130,8 @@ def progress(goal, viewer, now):
                           'projected': rounded(metric, fitted['projected']), 'since': fitted['since'], 'points': fitted['points']}
     if current is not None and months_left > 0:
         reply['needed_per_month'] = rounded_rate(metric, (goal.target - current) / months_left)
-    # Reached counts only values from on or before the target date (month ends, then today), so a goal met late
-    # stays missed and one met on time stays reached.
-    by_date = [point['value'] for point in points if point['value'] is not None and point['date'] <= goal.target_date.isoformat()]
-    if by_date and max(by_date) >= rounded(metric, goal.target):
+    # A goal met late stays missed, and one met on time stays reached.
+    if reached(goal, now, zone):
         status = 'reached'
     elif goal.target_date < today:
         status = 'missed'
