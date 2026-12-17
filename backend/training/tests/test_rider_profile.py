@@ -120,6 +120,10 @@ class RiderProfileTests(TestCase):
         self.assertEqual(races(''), 'Crit')
         self.assertEqual(races('?ride_type=indoor'), 'Zwift race')
         self.assertEqual(races('?ride_type=outdoor'), 'Crit')
+        # Older clients sent indoor or outdoor as race_type.
+        self.assertEqual(races('?race_type=indoor'), 'Zwift race')
+        self.assertEqual(races('?race_type=outdoor'), 'Crit')
+        self.assertEqual(self.profile('?race_type=outdoor')['race_type'], 'outdoor')
         self.assertEqual(self.profile('?ride_type=indoor')['ride_type'], 'indoor')
         self.assertEqual(self.client.get(PATH + '?ride_type=gravel').status_code, 400)
 
