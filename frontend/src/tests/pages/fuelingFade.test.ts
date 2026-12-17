@@ -47,13 +47,18 @@ test('axes keep round ends and the usual reference points in view', () => {
  assert.equal(carbsRange([0]), 30);
 });
 
-test('rides with the same values are spread apart so each point stays visible and tappable', () => {
- const spread = spreadPoints([[100, 50], [100, 50], [100, 50], [104, 50], [200, 80]], 10);
- assert.deepEqual(spread[4], [200, 80]);
- for (const [index, [x, y]] of spread.entries()) {
-  for (const [other, [ox, oy]] of spread.entries()) {
-   if (other !== index) assert.ok(Math.hypot(x - ox, y - oy) >= 10, `${index} and ${other} overlap`);
-  }
- }
+test('rides with the same values are spread apart inside the plot so each point stays visible and tappable', () => {
+ const bounds = {left: 50, right: 400, top: 20, bottom: 200};
+ const apart = (spread: [number, number][]) => spread.forEach(([x, y], index) => {
+  assert.ok(x >= bounds.left && x <= bounds.right && y >= bounds.top && y <= bounds.bottom, `${index} outside the plot`);
+  spread.forEach(([ox, oy], other) => assert.ok(other === index || Math.hypot(x - ox, y - oy) >= 10, `${index} and ${other} overlap`));
+ });
+ const spread = spreadPoints([[100, 50], [100, 50], [100, 50], [104, 50], [300, 80]], 10, bounds);
+ apart(spread);
+ assert.deepEqual(spread[4], [300, 80]);
  assert.deepEqual(spread.slice(0, 3), [[100, 50], [110, 50], [90, 50]]);
+ // Four rides at the right edge (the most carbohydrate) stay inside it.
+ apart(spreadPoints([[400, 100], [400, 100], [400, 100], [400, 100]], 10, bounds));
+ // A dense cluster in a corner still finds room.
+ apart(spreadPoints(Array.from({length: 12}, () => [400, 200] as [number, number]), 10, bounds));
 });

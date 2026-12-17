@@ -92,7 +92,8 @@ function Chart({fade, measure}: {fade: Fade; measure: Measure}) {
  const pattern = fade[measure];
  const split = pattern.status === 'shown' ? pattern.split_g_per_hour : null;
  const unit = measure === 'decoupling' ? 'Decoupling %' : '% of fresh';
- const points = spreadPoints(rides.map(ride => [x(ride.carbs_per_hour), y(value(ride, measure)!)]), 2 * POINT_RADIUS);
+ const points = spreadPoints(rides.map(ride => [x(ride.carbs_per_hour), y(value(ride, measure)!)]), 2 * POINT_RADIUS,
+  {left: PAD.left + POINT_RADIUS, right: WIDTH - PAD.right - POINT_RADIUS, top: PAD.top, bottom: HEIGHT - PAD.bottom});
  return <svg className="fueling-fade-chart" viewBox={`0 0 ${WIDTH} ${HEIGHT}`} width="100%" role="group"
   aria-label={`${measureName(fade, measure)} against carbohydrate an hour, one link per ride`}>
   <text x={PAD.left} y={14} fontSize="13" fill="#9eacbd">{unit}</text>

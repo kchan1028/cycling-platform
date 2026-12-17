@@ -96,16 +96,30 @@ export function carbsRange(values: number[]): number {
  return Math.max(30, Math.ceil(Math.max(...values) / 30) * 30);
 }
 
-// Points closer than `gap` are nudged sideways (right, left, further right, ...) until every pair is at least `gap`
-// apart, so two rides with the same values both show and each keeps its own tap area. Values in labels stay exact.
-export function spreadPoints(points: [number, number][], gap: number): [number, number][] {
+// Points closer than `gap` are nudged to the nearest free spot on a half-gap grid around them (sideways first), inside
+// the plot bounds, so two rides with the same values both show and each keeps its own tap area. Values in labels stay
+// exact. A point with no free spot within MAX_RINGS half-gaps keeps its own place.
+const MAX_RINGS = 12;
+export function spreadPoints(points: [number, number][], gap: number,
+ bounds: {left: number; right: number; top: number; bottom: number}): [number, number][] {
  const placed: [number, number][] = [];
- for (const [x, y] of points) {
-  let candidate: [number, number] = [x, y];
-  for (let step = 1; placed.some(([px, py]) => Math.hypot(px - candidate[0], py - candidate[1]) < gap); step += 1) {
-   candidate = [x + Math.ceil(step / 2) * (gap / 2) * (step % 2 ? 1 : -1), y];
+ const free = ([cx, cy]: [number, number]) => cx >= bounds.left && cx <= bounds.right && cy >= bounds.top
+  && cy <= bounds.bottom && !placed.some(([px, py]) => Math.hypot(px - cx, py - cy) < gap);
+ for (const point of points) {
+  let spot: [number, number] | undefined = free(point) ? point : undefined;
+  for (let ring = 1; !spot && ring <= MAX_RINGS; ring += 1) {
+   const candidates: [number, number][] = [];
+   for (let dx = -ring; dx <= ring; dx += 1) {
+    for (let dy = -ring; dy <= ring; dy += 1) {
+     if (Math.max(Math.abs(dx), Math.abs(dy)) === ring) candidates.push([point[0] + dx * gap / 2, point[1] + dy * gap / 2]);
+    }
+   }
+   // Nearest first; on a tie, sideways before up or down, then right before left.
+   candidates.sort((a, b) => Math.hypot(a[0] - point[0], a[1] - point[1]) - Math.hypot(b[0] - point[0], b[1] - point[1])
+    || Math.abs(a[1] - point[1]) - Math.abs(b[1] - point[1]) || b[0] - a[0]);
+   spot = candidates.find(free);
   }
-  placed.push(candidate);
+  placed.push(spot ?? point);
  }
  return placed;
 }
