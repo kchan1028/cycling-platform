@@ -12,6 +12,8 @@ import json
 from datetime import date, datetime, time, timedelta
 from statistics import mean
 
+from training.models import PastGoal
+
 from .season_analysis import FIT_PERIOD, measured_efforts, month_ends, power_model, rider_zone
 
 TREND_PERIOD = timedelta(days=183)      # about six months of values make the trend
@@ -202,11 +204,15 @@ def rounded_rate(metric, value):
 
 def _setter(goal, viewer):
     """Who set the goal, from the viewer's side: 'you', 'athlete' (seen by a coach), 'coach' or None."""
-    if goal.set_by_id is None:
+    return _who(goal.set_by_id, goal.athlete_id, viewer)
+
+
+def _who(person_id, athlete_id, viewer):
+    if person_id is None:
         return None
-    if goal.set_by_id == viewer.pk:
+    if person_id == viewer.pk:
         return 'you'
-    return 'athlete' if goal.set_by_id == goal.athlete_id else 'coach'
+    return 'athlete' if person_id == athlete_id else 'coach'
 
 
 def validate(metric, target, target_date, today):
@@ -221,3 +227,32 @@ def validate(metric, target, target_date, today):
         return 'Choose a target date within two years.'
     return None
 
+
+
+def close(goal, closed_by, closing, now):
+    """Keeps the goal in the rider's past goals as it stands now (closing is 'replaced' or 'removed'): its target and
+    date, the value today and the outcome. Without training data consent nothing is judged, so it's too little data."""
+    state = progress(goal, goal.athlete, now)
+    outcome = 'too_little_data' if state['status'] == 'no_consent' else state['status']
+    today = date.fromisoformat(state['today'])
+    closed_early = outcome != 'reached' and goal.target_date >= today
+    return PastGoal.objects.create(athlete=goal.athlete, metric=goal.metric, target=goal.target, target_date=goal.target_date,
+                                   set_by_id=goal.set_by_id, set_at=goal.updated_at, closed_at=now, closed_on=today, closed_by=closed_by,
+                                   closing=closing, outcome=outcome, closed_early=closed_early, last_value=state['current'])
+
+
+def past_goal_rows(athlete, viewer):
+    """The rider's past goals for the API, newest closed first."""
+    return [past_goal_row(past, viewer) for past in PastGoal.objects.filter(athlete=athlete)]
+
+
+def past_goal_row(past, viewer):
+    """A past goal for the API, with who set and closed it from the viewer's side (as _setter)."""
+    metric = past.metric
+    return {'id': past.pk, 'metric': metric, 'target': rounded(metric, past.target), 'target_date': past.target_date.isoformat(),
+            'set_by': _who(past.set_by_id, past.athlete_id, viewer), 'set_at': past.set_at.isoformat(),
+            'closed_by': _who(past.closed_by_id, past.athlete_id, viewer), 'closed_at': past.closed_at.isoformat(),
+            'closed_on': past.closed_on.isoformat(),
+            'closing': past.closing, 'outcome': past.outcome,
+            'closed_early': past.closed_early,
+            'last_value': rounded(metric, past.last_value)}

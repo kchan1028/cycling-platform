@@ -4,6 +4,8 @@ import CriticalPowerTest from '../components/CriticalPowerTest';
 import GoalProgress from '../components/GoalProgress';
 import ThresholdTrend from '../components/ThresholdTrend';
 import type {ThresholdTrend as Trend} from '../utils/thresholdTrend';
+import AerobicProgress from '../components/AerobicProgress';
+import type {AerobicProgress as AerobicProgressData} from '../utils/aerobicProgress';
 import {API_BASE, apiFetch} from '../api';
 import RideTypeSelect from '../components/RideTypeSelect';
 import type {CyclingRideType} from '../api/trends';
@@ -45,6 +47,7 @@ interface Analysis {
  power_model: Model;
  load: SeasonLoad;
  threshold_trend: Trend;
+ aerobic_progress?: AerobicProgressData;
 }
 
 const dateLabel = (date: string) => parseDateKey(date).toLocaleDateString(undefined, {month: 'short', day: 'numeric'});
@@ -186,6 +189,7 @@ function TrainingAnalysisPage({athleteId}: {athleteId?: string}) {
    {analysis.threshold_trend && <ThresholdTrend trend={analysis.threshold_trend} isCoach={Boolean(athleteId)}/>}
    <PowerModel model={analysis.power_model} isCoach={Boolean(athleteId)}/>
    <CriticalPowerTest athleteId={athleteId}/>
+   {analysis.aerobic_progress && <AerobicProgress progress={analysis.aerobic_progress} today={analysis.today} isCoach={Boolean(athleteId)}/>}
   </>}
   {/* The rider's goal; their coach sees it beside the athlete profile on the athlete's calendar. */}
   {!athleteId && <GoalProgress/>}

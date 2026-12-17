@@ -242,11 +242,14 @@ def w_prime_past(ride, record):
 # rides never rank against an estimate the ride's own recording no longer gives. A missing power-zone
 # record is only skipped, since a recording without zoned power says nothing new about the zones.
 CLEARED_WHEN_MISSING = ('w_prime_low',)
+# Records saved even when empty: no aerobic decoupling (no steady hour) is itself the result, so the ride isn't
+# fetched again to work it out.
+SAVED_WHEN_EMPTY = ('aerobic_decoupling',)
 
 
 def save_timeline_records(ride, records, consent_at):
     """Keeps records worked out from a ride's own samples (power and heart-rate zone seconds, lowest W′
-    balance) for comparisons with later rides. Only rides already analysed are touched (not a provider's
+    balance, aerobic decoupling) for comparisons with later rides. Only rides already analysed are touched (not a provider's
     unavailable or denied marker), so an unanalysed ride stays queued. Empty records are skipped, a zone
     record without zoned time too, and nothing is saved when health-data consent changed since
     `consent_at` (the consent the samples were fetched under)."""
@@ -256,7 +259,7 @@ def save_timeline_records(ride, records, consent_at):
     records = {key: None if key.endswith('_zones') and record and not sum(record['seconds']) else record
                for key, record in records.items()}
     cleared = [key for key in CLEARED_WHEN_MISSING if key in records and not records[key]]
-    records = {key: record for key, record in records.items() if record}
+    records = {key: record for key, record in records.items() if record or key in SAVED_WHEN_EMPTY}
     if not (records or cleared) or consent_at is None:
         return
     with transaction.atomic():

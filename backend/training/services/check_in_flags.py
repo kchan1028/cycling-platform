@@ -70,6 +70,19 @@ def check_in_flags(athlete, today):
     return flags
 
 
+def flag_starts(athlete, first, last):
+    """Flags that appeared on each day from first to last, oldest first, as [(day, flag)]:
+    raised that day and not the day before, so a sustained change counts once."""
+    before = {flag['kind'] for flag in check_in_flags(athlete, first - timedelta(days=1))}
+    starts = []
+    for n in range((last - first).days + 1):
+        day = first + timedelta(days=n)
+        flags = check_in_flags(athlete, day)
+        starts += [(day, flag) for flag in flags if flag['kind'] not in before]
+        before = {flag['kind'] for flag in flags}
+    return starts
+
+
 def illness(athlete, today):
     """An open pause or its 14-day return, as known on the given date."""
     check_ins = athlete.check_ins.filter(date__lte=today)

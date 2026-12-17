@@ -8,6 +8,9 @@
 // @covers frontend/src/components/rideTypeSelect.css
 // @covers frontend/src/pages/CoachAthleteCalendar.tsx
 // @covers frontend/src/routes/AppRoutes.tsx
+// @covers frontend/src/components/AerobicProgress.tsx
+// @covers frontend/src/components/aerobicProgress.css
+// @covers frontend/src/utils/aerobicProgress.ts
 import {expect, test, type Page, type Route} from '@playwright/test';
 import {spawn, type ChildProcess} from 'node:child_process';
 import net from 'node:net';
@@ -116,6 +119,7 @@ async function install(page: Page, role: 'coach' | 'athlete', name: string, onAn
   if (pathname === '/api/coach/templates/') return json([]);
   if (pathname === '/api/goal/' || pathname === '/api/coach/athletes/11/goal/') return json({goal: null, today: '2026-12-11'});
   if (pathname === '/api/goal/suggestion/' || pathname === '/api/coach/athletes/11/goal/suggestion/') return json({suggestion: null, reason: 'few_rides'});
+  if (pathname === '/api/goal/history/' || pathname === '/api/coach/athletes/11/goal/history/') return json({goals: [], reason: null});
   if (pathname === '/api/strava/status/') return json({connected: false});
   if (pathname === '/api/activities/' || pathname === '/api/workouts/') return json([]);
   if (pathname.includes('/power-profile/')) return json(emptyPowerProfile);
@@ -549,3 +553,74 @@ test('filters season load by ride type and names that day’s sources from the c
  await expect(page.getByRole('region', {name: 'Critical power and W′'}).getByText('220 W', {exact: true})).toBeVisible();
  expect(coachQueries.at(-1)).toBe('/api/coach/athletes/11/analysis/?ride_type=outdoor');
 });
+
+const aerobicProgress = {
+ window_days: 365, rolling_days: 28, decoupling_good_pct: 5, considered: 9, rule_confirmed: false,
+ how: 'A ride counts when power and heart rate were both measured and it has at least 45 minutes of riding.',
+ trends: {
+  outdoor: {status: 'up', rides: 6, since: '2026-09-02', first: 1.21, latest: 1.31, change_pct: 8.3},
+  indoor: {status: 'too_few', rides: 1, needed: 6, needed_days: 56},
+ },
+ rides: [
+  {id: 21, name: 'Valley loop', date: '2026-09-02', indoor: false, ef: 1.2, rolling_ef: 1.2, decoupling: 6.1, decoupling_status: 'measured'},
+  {id: 22, name: 'River road', date: '2026-09-20', indoor: false, ef: 1.22, rolling_ef: 1.21, decoupling: null, decoupling_status: 'short'},
+  {id: 23, name: 'Trainer endurance', date: '2026-10-05', indoor: true, ef: 1.05, rolling_ef: 1.05, decoupling: 7.5, decoupling_status: 'measured'},
+  {id: 24, name: 'Coast ride', date: '2026-10-15', indoor: false, ef: 1.26, rolling_ef: 1.26, decoupling: null, decoupling_status: 'pending'},
+  {id: 25, name: 'Hill reps base', date: '2026-11-01', indoor: false, ef: 1.28, rolling_ef: 1.27, decoupling: 4.0, decoupling_status: 'measured'},
+  {id: 26, name: 'Long Sunday ride with a very long name that has to wrap on a phone', date: '2026-11-20', indoor: false, ef: 1.3, rolling_ef: 1.29, decoupling: null, decoupling_status: 'none'},
+  {id: 27, name: 'Lakes', date: '2026-12-08', indoor: false, ef: 1.32, rolling_ef: 1.31, decoupling: 2.9, decoupling_status: 'measured'},
+ ],
+ left_out: [
+  {reason: 'hard', count: 1, rides: [{id: 31, name: 'Crit race', date: '2026-12-06'}]},
+  {reason: 'short', count: 1, rides: [{id: 32, name: 'Commute', date: '2026-12-02'}]},
+ ],
+};
+
+const withAerobic = {
+ athlete_name: 'Rider Lee', today: '2026-12-11',
+ power_model: {date: '2026-12-11', cp_watts: null, w_prime_joules: null, status: 'insufficient_efforts', efforts: []},
+ power_history: [],
+ load: {race_date: null, projected_form: null, power_rides: 0, estimated_rides: 0, days: []},
+ aerobic_progress: aerobicProgress,
+};
+
+test('aerobic progress titles the trend, keeps indoor apart and lists every ride as text, at phone width @smoke', async ({page}) => {
+ await page.setViewportSize({width: 360, height: 800});
+ await install(page, 'athlete', 'Rider Lee', route => route.fulfill({json: withAerobic}));
+ await page.goto(baseURL + '/performance/analysis');
+ const panel = page.getByRole('region', {name: 'Outdoor: more power at the same heart rate since September'});
+ await expect(panel).toBeVisible();
+ await expect(panel.getByText('7 of 9 rides in the last 12 months count as steady endurance rides.', {exact: false})).toBeVisible();
+ await expect(panel.getByText('Outdoor: Efficiency Factor 1.21 → 1.31 (+8.3%), first and latest 28-day averages, from 6 steady rides.')).toBeVisible();
+ await expect(panel.getByText('Indoor: 1 steady ride. A trend needs 6 at least 56 days apart.')).toBeVisible();
+ await expect(panel.getByRole('img', {name: /^Efficiency Factor by ride\. Outdoor: 6 steady rides/})).toBeVisible();
+ await expect(panel.getByRole('img', {name: /^Decoupling by long steady ride: .*Reference line at 5%\.$/})).toBeVisible();
+ await expect(panel.getByText('Working estimate', {exact: false})).toBeHidden();
+
+ await panel.getByText('Steady rides (7)').click();
+ const lakes = panel.getByRole('row', {name: /Lakes/});
+ await expect(lakes.getByRole('cell')).toHaveText(['LakesDec 8 · Outdoor', '1.32', '1.31', '2.9%']);
+ await expect(panel.getByRole('row', {name: /Coast ride/}).getByRole('cell').last()).toHaveText('Not worked out yet');
+ await expect(panel.getByRole('row', {name: /River road/}).getByRole('cell').last()).toHaveText('Under an hour');
+ await expect(panel.getByRole('link', {name: 'Lakes'})).toHaveAttribute('href', '/activities/27');
+
+ await panel.getByText('Left out (2 rides)').click();
+ await expect(panel.getByRole('heading', {name: 'Too hard for a steady ride (1)'})).toBeVisible();
+ await expect(panel.getByRole('link', {name: 'Crit race'})).toHaveAttribute('href', '/activities/31');
+ await panel.getByText('How this is worked out').click();
+ await expect(panel.getByText('Working estimate', {exact: false})).toBeVisible();
+ await expect(panel.getByText(aerobicProgress.how)).toBeVisible();
+ // Nothing sticks out sideways at 360 px.
+ const overflow = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
+ expect(overflow).toBeLessThanOrEqual(0);
+});
+
+test('a coach sees the athlete’s aerobic progress with rides left unlinked', async ({page}) => {
+ await install(page, 'coach', 'Coach Kim', route => route.fulfill({json: {...withAerobic, athlete_name: 'Ann Rider'}}));
+ await page.goto(baseURL + '/coaching/11/analysis');
+ const panel = page.getByRole('region', {name: 'Outdoor: more power at the same heart rate since September'});
+ await panel.getByText('Steady rides (7)').click();
+ await expect(panel.getByRole('row', {name: /Lakes/})).toBeVisible();
+ await expect(panel.getByRole('link')).toHaveCount(0);
+});
+
