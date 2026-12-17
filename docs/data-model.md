@@ -78,6 +78,8 @@ Migration `0085_notification_settings` adds `message_push` (above), `all_emails_
 
 Migration `0086_goal_progress_notices` adds four switches to `training_athlete`, all off until turned on in Profile, Notifications: `goal_notice_email` and `goal_notice_push` for the rider's own goal, and `coach_goal_email` and `coach_goal_push`, which a coach sets for their athletes' goals. `training_messagepushdelivery` accepts kind `goal` and has a nullable `goal_notice` foreign key. The goal tables it adds are described under Performance goals.
 
+Migration `0088_athlete_setup_done` adds `setup_done` to `training_athlete`: a list of the Guides setup steps the rider has finished that stay ticked once done (`goal`, `notifications`, `power_profile`). `GET /api/guides/setup/` adds `goal` while the rider has a goal (set by them or a coach) and `power_profile` while the latest 90 days can be judged; `notifications` is added when the rider changes a notification switch or keeps them with `POST /api/notifications/`. Steps are never removed, so removing the goal later leaves its step ticked. It is read-only on the athlete, goes with the account export with the athlete row, and is deleted with the athlete.
+
 ## Personal access tokens
 
 `training_personalaccesstoken` stores at most one token per athlete. It holds the keyed digest and expiry. Profile shows the plaintext token once, when the rider creates or replaces it. The digest is tied to the account password, and replacing the token invalidates its previous value. Revoking it or deleting the account removes the row.
@@ -217,6 +219,15 @@ Migration `0086_goal_progress_notices` adds two tables for goal progress notices
 
 - `training_goalwatch`, one row per goal (unique, deleted with it): what the daily `send_goal_notices` run last saw, as the goal's `revision` then, its `status` (`reached`, `on_track`, `behind`, `missed` or `too_little_data`) and `month_left` (the month before the target date has been seen for that revision). A run compares the goal with it to find what changed, so each change is noticed once. A goal saved since starts again. Rows for riders without training data consent are deleted, so consent given again starts afresh.
 - `training_goalnotice`, one row per change and recipient (the rider or an active coach who opted in): the goal, the `recipient`, the goal's `revision` when it was seen, `event` (`reached`, `behind` or `month_left`), `created_at`, and the `email_claimed` and `push_queued` claims, each set once. Browser alerts in `training_messagepushdelivery` point to it. A row is only needed while its alert may still be queued, so the same command deletes rows over three days old. Deleting the goal, or the rider's or recipient's account, deletes its rows and their queued alerts.
+
+Migration `0087_coach_explanations` adds `training_coachexplanation`, a coach's short note to the athlete on their goal or power profile limiter (`views/coach_explanations.py`, read through `services/coach_explanations.py`). One row per athlete and `topic` (`goal` or `limiter`, unique together), with:
+
+- the athlete;
+- `body`, up to 500 characters (a blank save deletes the row);
+- `written_by`: the coach who saved it last (set to null if that account is deleted, shown as "A former coach");
+- `updated_at`, which a save must match, so one made from an older copy is refused.
+
+Only a coach with an active link writes it; the `limiter` note also needs the rider's training data consent. The rider and their active coaches read it. Removing the goal, or saving it with a different measure, target or date, deletes the `goal` row in the same transaction, under the athlete row lock; a goal note save carries the goal's revision and is refused if the goal changed since. Rows are deleted with the athlete, and the account export includes them (`coach_notes_on_goal_and_limiter`, with the coach's name).
 
 ## Shared links
 

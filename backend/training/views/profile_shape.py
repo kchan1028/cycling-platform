@@ -5,6 +5,7 @@ from rest_framework.response import Response
 
 from training.auth import current_athlete
 from training.models import Athlete
+from training.services.coach_explanations import explanation
 from training.services.coaching.persist import LIMITER_KEY
 from training.services.coaching.planner import limiter_rule
 from training.services.power_profile import power_profile_shape
@@ -48,4 +49,6 @@ def power_profile_view(request, athlete_id=None):
     return Response({**power_profile_shape(athlete, timezone.now(), ride_type),
                      LIMITER_KEY: athlete.plan_preferences.get(LIMITER_KEY, True),
                      # Which session each limiter's week leans toward, and in which weeks, for the weekly-plan switch.
-                     'limiter_rule': limiter_rule()})
+                     'limiter_rule': limiter_rule(),
+                     # A coach's note on what the limiter sessions are for, with who wrote it and when.
+                     'limiter_note': explanation(athlete, 'limiter', current_athlete(request))})

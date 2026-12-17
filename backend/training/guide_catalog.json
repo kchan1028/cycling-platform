@@ -5,7 +5,10 @@
   "read-today",
   "plan-week",
   "send-to-device",
-  "read-a-ride"
+  "read-a-ride",
+  "see-power-profile",
+  "set-goal",
+  "choose-notifications"
  ],
  "library": [
   "/guides/structured-training/",
