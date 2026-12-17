@@ -44,6 +44,10 @@ def parse(data, today):
         raise BlockError('Choose a new start date within a year of the current one.')
     if new_start < today:
         raise BlockError('Choose a new start date from today on.')
+    try:
+        new_start + (end - start)
+    except OverflowError:
+        raise BlockError('Choose an earlier new start date.') from None
     return mode, start, end, new_start
 
 

@@ -105,7 +105,8 @@ class WorkoutBlockTests(TestCase):
         self.assertEqual(self.post('/api/workout-blocks/', self.body(mode='copy', preview_token=token)).status_code, 409)
 
     def test_bad_requests(self):
-        for body in [self.body(mode='swap'), self.body(new_start=-1), self.body(start=1, end=60), self.body(new_start=1)]:
+        for body in [self.body(mode='swap'), self.body(new_start=-1), self.body(start=1, end=60), self.body(new_start=1),
+                     {'mode': 'move', 'start': '9999-12-30', 'end': '9999-12-31', 'new_start': '9999-12-31'}]:
             self.assertEqual(self.post('/api/workout-blocks/preview/', body).status_code, 400, body)
         self.assertEqual(self.post('/api/workout-blocks/', self.body()).status_code, 400)   # not previewed
 
