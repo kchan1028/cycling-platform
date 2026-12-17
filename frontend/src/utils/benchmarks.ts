@@ -15,21 +15,25 @@ export const metric = (key: MetricKey) => METRICS.find(item => item.key === key)
 export const shortDate = (day: string) =>
  new Date(`${day}T12:00:00`).toLocaleDateString(undefined, {month: 'short', day: 'numeric', year: 'numeric'});
 
-const heartRateGap = (attempt: BenchmarkAttempt) =>
+// A climb keeps an average only when the sensor covered most of it, so its gaps say so.
+const heartRateGap = (attempt: BenchmarkAttempt, progress: BenchmarkProgress) =>
  attempt.hr_unread === 'pending' ? 'Heart rate not read yet'
-  : attempt.hr_unread === 'unavailable' ? 'Heart rate not read: saved before heart rate was kept' : 'No heart rate recorded';
+  : attempt.hr_unread === 'unavailable' ? 'Heart rate not read: saved before heart rate was kept'
+  : progress.benchmark.kind === 'climb' ? 'No heart rate for most of the climb' : 'No heart rate recorded';
+const powerGap = (progress: BenchmarkProgress) =>
+ progress.benchmark.kind === 'climb' ? 'No power for most of the climb' : 'No power recorded';
 
 // Why an attempt has no value for a metric, or null when it has one.
 export function missingReason(attempt: BenchmarkAttempt, key: MetricKey, progress: BenchmarkProgress): string | null {
  if (attempt[key] !== null) return null;
- if (key === 'avg_hr') return heartRateGap(attempt);
+ if (key === 'avg_hr') return heartRateGap(attempt, progress);
  if (key === 'watts_per_kg') {
-  if (attempt.avg_power === null) return 'No power recorded';
+  if (attempt.avg_power === null) return powerGap(progress);
   return progress.benchmark.weight_confirmed ? 'No weight for that day' : 'Weight not confirmed in My profile';
  }
  if (key === 'efficiency_factor') {
-  if (attempt.avg_hr === null) return heartRateGap(attempt);
-  if (attempt.avg_power === null) return 'No power recorded';
+  if (attempt.avg_hr === null) return heartRateGap(attempt, progress);
+  if (attempt.avg_power === null) return powerGap(progress);
   return 'No normalized power';
  }
  return null;

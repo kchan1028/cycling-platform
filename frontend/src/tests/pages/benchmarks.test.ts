@@ -15,12 +15,15 @@ const progress = (attempts: BenchmarkAttempt[], fields: Partial<BenchmarkProgres
 
 test('a missing value says why rather than charting zero', () => {
  const data = progress([attempt('a')]);
- assert.equal(missingReason(attempt('a', {avg_hr: null, efficiency_factor: null}), 'avg_hr', data), 'No heart rate recorded');
+ assert.equal(missingReason(attempt('a', {avg_hr: null, efficiency_factor: null}), 'avg_hr', data), 'No heart rate for most of the climb');
+ const route = progress([attempt('a')], {benchmark: {...data.benchmark, kind: 'route'}});
+ assert.equal(missingReason(attempt('a', {avg_hr: null}), 'avg_hr', route), 'No heart rate recorded');
+ assert.equal(missingReason(attempt('a', {avg_power: null, watts_per_kg: null}), 'watts_per_kg', route), 'No power recorded');
  assert.equal(missingReason(attempt('a', {avg_hr: null, efficiency_factor: null, hr_unread: 'pending'}), 'efficiency_factor', data),
   'Heart rate not read yet');
  assert.equal(missingReason(attempt('a', {avg_hr: null, hr_unread: 'unavailable'}), 'avg_hr', data),
   'Heart rate not read: saved before heart rate was kept');
- assert.equal(missingReason(attempt('a', {avg_power: null, watts_per_kg: null}), 'watts_per_kg', data), 'No power recorded');
+ assert.equal(missingReason(attempt('a', {avg_power: null, watts_per_kg: null}), 'watts_per_kg', data), 'No power for most of the climb');
  assert.equal(missingReason(attempt('a', {watts_per_kg: null}), 'watts_per_kg', data), 'No weight for that day');
  assert.equal(missingReason(attempt('a', {watts_per_kg: null}), 'watts_per_kg',
   progress([attempt('a')], {benchmark: {...data.benchmark, weight_confirmed: false}})), 'Weight not confirmed in My profile');

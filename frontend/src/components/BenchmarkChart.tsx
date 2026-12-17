@@ -61,7 +61,9 @@ function Plot({progress, attempts, metricKey, from}: {progress: BenchmarkProgres
      className="benchmark-point" style={{left: `calc(${x(index)}% + ${offsets[index]}px)`, top: `${y(attempt[metricKey]!)}%`}}
      aria-label={`${shortDate(attempt.date)}, ${attempt.ride_name}: ${format(attempt[metricKey]!)}${details ? `. ${details}` : ''}`}>
      <span className={shape} aria-hidden="true"/>
-     {tagged.length > 0 && <span className={`benchmark-tag${xs[index] > 0.7 ? ' is-end' : ''}`} aria-hidden="true">{tagged.join(' · ')}</span>}
+     {/* Best sits above its point and Latest below, so the two never cover each other. */}
+     {tagged.length > 0 && <span className={`benchmark-tag${tagged.length === 1 && tagged[0] === 'Latest' ? ' is-below' : ''}${xs[index] > 0.7 ? ' is-end' : ''}`}
+      aria-hidden="true">{tagged.join(' · ')}</span>}
     </Link>;
    })}
   </div>

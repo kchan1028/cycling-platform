@@ -138,14 +138,14 @@ test('the most ridden benchmark opens with its finding, points that link to ride
 
  await page.getByRole('button', {name: 'Heart rate'}).click();
  await expect(chart.getByRole('link')).toHaveCount(1);
- await expect(chart.getByText('Not charted: 1 attempt, no heart rate recorded (Jul 2, 2026)')).toBeVisible();
+ await expect(chart.getByText('Not charted: 1 attempt, no heart rate for most of the climb (Jul 2, 2026)')).toBeVisible();
  await expect(chart.getByText('Not charted: 1 attempt, heart rate not read yet (Dec 1, 2026)')).toBeVisible();
 
  const table = page.getByRole('table');
  await expect(table.getByRole('row')).toHaveCount(4);
  await expect(table.getByRole('row').nth(1)).toContainText('Autumn test');
  await expect(table.getByRole('row').nth(1)).toContainText('Heart rate not read yet');
- await expect(table.getByRole('row').nth(2)).toContainText('No power recorded');
+ await expect(table.getByRole('row').nth(2)).toContainText('No power for most of the climb');
 });
 
 test('picking a route shows indoor, partial and estimated attempts', async ({page}) => {
