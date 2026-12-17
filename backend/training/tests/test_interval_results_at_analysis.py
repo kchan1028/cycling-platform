@@ -192,3 +192,34 @@ class IntervalExecutionSeasonTests(TestCase):
     def test_needs_training_data_consent(self):
         Athlete.objects.filter(pk=self.athlete.pk).update(health_data_consent_at=None)
         self.assertEqual(self.client.get(self.url).status_code, 403)
+
+
+class KeptStartTests(TestCase):
+    """A start saved on the ride page survives a refresh with nothing to read, and a recording that now ends before it
+    doesn't stop a corrected-sensor refresh."""
+
+    def setUp(self):
+        user = get_user_model().objects.create_user('start-rider')
+        self.athlete = Athlete.objects.create(user=user, name='Rider', health_data_consent_at=NOW, ftp=250,
+                                              performance_data_confirmed=True)
+        self.ride = Activity.objects.create(athlete=self.athlete, started_at=NOW - timedelta(days=2), duration_seconds=300,
+                                            source='strava', strava_id=90, avg_power_source='measured')
+        self.workout = Workout.objects.create(athlete=self.athlete, completed_activity=self.ride, name='Threshold',
+                                              scheduled_date=self.ride.started_at.date(), workout_type='Threshold',
+                                              duration_minutes=5, structure=STRUCTURE)
+        Workout.objects.filter(pk=self.workout.pk).update(interval_result={
+            'ride_id': self.ride.pk, 'started_at': (NOW - timedelta(days=1)).isoformat(), 'start_seconds': 400,
+            'start_source': 'manual'})
+        self.workout.refresh_from_db()
+
+    def test_no_recording_keeps_the_riders_start(self):
+        self.assertTrue(interval_results.refresh(self.ride, NOW, NOW, streams=[]))
+        self.workout.refresh_from_db()
+        self.assertEqual((self.workout.interval_result['start_seconds'], self.workout.interval_result['start_source']),
+                         (400, 'manual'))
+
+    @patch('training.services.interval_analysis.get_activity_streams', return_value=STREAMS)
+    def test_a_start_past_the_recording_end_falls_back_in_a_corrected_refresh(self, streams):
+        from training.services.correction_refresh import refresh_corrected_strava
+        refresh_corrected_strava(self.ride)   # the 300-second recording ends before the saved start: no error
+        self.assertEqual(streams.call_count, 2)

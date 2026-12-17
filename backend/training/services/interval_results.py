@@ -241,19 +241,21 @@ def refresh(ride, consent_at, began, *, streams=None, data=None):
     if workout is None or not lacking(workout):
         return False
     source = 'strava' if data is None else 'fit'
+    start = kept_start(workout, ride)
+    # Kept with a result that has nothing to compare too, so a later analysis can still use it.
+    unread = {'intervals': [], 'workout_start_seconds': start, 'workout_start_source': 'manual' if start is not None else None}
     if data is None and not streams:
         # No recording to compare: saved without time against a target, so it isn't fetched again.
-        save(workout, ride, [], source, None, consent_at, began)
+        save(workout, ride, [], source, start, consent_at, began, unread['workout_start_source'])
         return True
     try:
         samples, complete, pauses, elapsed = _strava_samples(ride, streams) if data is None else _fit_samples(ride, data)
-        start = kept_start(workout, ride)
         analysis = compare(ride, _timed_steps(workout), samples, complete, pauses, elapsed,
                            start if start is not None and start < elapsed else None, strava=data is None)
     except (FitImportError, IntervalAnalysisError):
         # A recording this can't read (too many samples, say) won't read on a later run either, nor on the ride
         # page: kept without time against a target until it, or the workout, changes.
-        analysis = {'intervals': [], 'workout_start_seconds': None, 'workout_start_source': None}
+        analysis = unread
     save(workout, ride, analysis['intervals'], source, analysis['workout_start_seconds'], consent_at, began,
          analysis['workout_start_source'])
     return True

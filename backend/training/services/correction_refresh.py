@@ -7,6 +7,7 @@ from django.utils import timezone
 from training.models import Activity, Athlete
 
 from . import interval_results
+from .interval_analysis import IntervalAnalysisError
 
 from .best_efforts import MAX_SAMPLE_GAP, pause_check
 from .recorded_intervals import summarize_samples
@@ -60,8 +61,15 @@ def refresh_corrected_strava(ride):
 
     workout = interval_results.matched_workout(ride)
     consent_at, began = ride.athlete.health_data_consent_at, timezone.now()
-    # The start the ride page saved for this ride is kept; otherwise it is found from the power again.
-    timeline = build_timeline(ride, workout, None, interval_results.kept_start(workout, ride) if workout else None)
+    # The start the ride page saved for this ride is kept; otherwise (or when the recording now ends before it) it is
+    # found from the power again.
+    start = interval_results.kept_start(workout, ride) if workout else None
+    try:
+        timeline = build_timeline(ride, workout, None, start)
+    except IntervalAnalysisError:
+        if start is None:
+            raise
+        timeline = build_timeline(ride, workout)
     zones = timeline['time_in_zones']
     records = {
         'power_zones': zones['power'].get('record'),
