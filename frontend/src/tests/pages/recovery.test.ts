@@ -66,9 +66,18 @@ test('HRV, sleep and illness flags have their own titles', () => {
  [0, 1, 2].forEach(ago => log(list, ago, {hrv_ms: 64, sleep_hours: 5}));
  assert.equal(recoveryFinding(data(list, [{kind: 'hrv', message: ''}])), 'HRV 20% below usual on your last 3 readings');
  assert.equal(recoveryFinding(data(list, [{kind: 'sleep', message: ''}])), 'Under 6 hours’ sleep on your last 3 readings');
- log(list, 0, {status: 'sick'});
+ const label = (iso: string) => new Date(`${iso}T12:00:00`).toLocaleDateString(undefined, {day: 'numeric', month: 'short'});
+ // An earlier sick spell whose flag lapsed, with no check-ins since, is not part of today's.
+ log(list, 60, {status: 'sick'});
+ list[83 - 60].flags = [{kind: 'sick', message: ''}];
  log(list, 1, {status: 'sick'});
- assert.equal(recoveryFinding(data(list, [{kind: 'sick', message: ''}])), `Marked sick since ${new Date('2026-12-16T12:00:00').toLocaleDateString(undefined, {day: 'numeric', month: 'short'})}`);
+ log(list, 0, {status: 'sick'});
+ list[83 - 1].flags = [{kind: 'sick', message: ''}];
+ assert.equal(recoveryFinding(data(list, [{kind: 'sick', message: ''}])), `Marked sick since ${label('2026-12-16')}`);
+ // Sick then injured: the injury is its own spell.
+ log(list, 0, {status: 'injured'});
+ list[83].flags = [{kind: 'injured', message: ''}];
+ assert.equal(recoveryFinding(data(list, [{kind: 'injured', message: ''}])), `Marked injured on ${label('2026-12-17')}`);
 });
 
 test('without a flag now the title compares this week with the usual level', () => {

@@ -53,12 +53,10 @@ function afterHardestWeek(data: RecoveryData, start: string, whose: string) {
 function flagFinding(data: RecoveryData, flag: CheckInFlag, whose: string) {
  const today = data.days.at(-1)!;
  if (flag.kind === 'sick' || flag.kind === 'injured') {
-  const marked = [...data.days].reverse().filter(day => day.checked_in);
-  // The latest run of check-ins marked the same way: sick then injured is two spells.
-  const other = marked.findIndex(day => day.status !== flag.kind);
-  const spell = other === -1 ? marked : marked.slice(0, other);
-  const first = spell.at(-1)!.date;
-  return `Marked ${flag.kind} ${first === spell[0].date ? 'on' : 'since'} ${dayLabel(first)}`;
+  // Since the day this flag was last raised: an earlier spell whose flag lapsed is not part of it.
+  const latest = [...data.days].reverse().find(day => day.checked_in)!;
+  const raised = [...data.days].reverse().find(day => day.flags.some(item => item.kind === flag.kind)) ?? latest;
+  return `Marked ${flag.kind} ${raised.date === latest.date ? 'on' : 'since'} ${dayLabel(raised.date)}`;
  }
  const measure = FLAG_MEASURE[flag.kind]!;
  const run = latestRun(data, measure);

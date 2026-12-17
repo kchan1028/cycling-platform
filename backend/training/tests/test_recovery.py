@@ -48,7 +48,7 @@ class RecoveryTrendTests(TestCase):
         today = self.day(result, 0)
         self.assertEqual(today['usual']['resting_hr'], 48)
         self.assertEqual(today['flag_line']['resting_hr'], 53)
-        self.assertEqual(today['flag_line']['hrv_ms'], 68.0)
+        self.assertAlmostEqual(today['flag_line']['hrv_ms'], 68.0)
         self.assertEqual(today['flag_line']['sleep_hours'], 6)
         self.assertEqual(result['current_flags'], check_in_flags(self.rider, TODAY))
         raised = [(d['date'], flag) for d in result['days'] for flag in d['flags']]

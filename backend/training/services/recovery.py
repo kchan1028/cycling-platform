@@ -24,7 +24,7 @@ def _flag_line(measure, usual):
     if measure == 'resting_hr':
         return None if usual is None else usual + flag_rules.RESTING_HR_RISE
     if measure == 'hrv_ms':
-        return None if usual is None else round(usual * (1 - flag_rules.HRV_DROP), 1)
+        return None if usual is None else usual * (1 - flag_rules.HRV_DROP)   # unrounded, as the flag compares it
     return flag_rules.SHORT_SLEEP_HOURS if measure == 'sleep_hours' else flag_rules.HIGH_SORENESS
 
 
