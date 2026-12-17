@@ -2,7 +2,7 @@ from django.urls import include, path
 from rest_framework.routers import DefaultRouter
 
 from training.auth import session
-from training.views import account, athlete_profile, calendar_feed, check_ins, climbs, cp_test, equipment, goals, guides, messaging, recorded_intervals, sensor_corrections, share_links
+from training.views import account, athlete_profile, coach_explanations, calendar_feed, check_ins, climbs, cp_test, equipment, goals, guides, messaging, recorded_intervals, sensor_corrections, share_links
 from training.views import (
     ActivityViewSet,
     AthleteViewSet,
@@ -182,6 +182,7 @@ urlpatterns=[
     path('goal/suggestion/', goals.my_goal_suggestion),
     path('coach/athletes/<int:athlete_id>/goal/', goals.coached_goal),
     path('coach/athletes/<int:athlete_id>/goal/suggestion/', goals.coached_goal_suggestion),
+    path('coach/athletes/<int:athlete_id>/notes/<str:topic>/', coach_explanations.coach_explanation),
     path('climbs/', climbs.climbs),
     path('climbs/<int:climb_id>/', climbs.climb_detail),
     path('coach/athletes/<int:athlete_id>/climbs/', climbs.climbs),
