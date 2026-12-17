@@ -23,7 +23,7 @@
 | `/profile` | `Profile.tsx` | `NotificationsPanel.tsx` (`#notifications`, every email and browser notification switch; `hooks/useBrowserAlerts.ts`), `BikesPanel.tsx`, `DeviceConnection.tsx`, `PrivacyPanel.tsx`, `PersonalAccessPanel.tsx` |
 | `/messages` | `Messages.tsx` | `RideConversation.tsx` (notification settings live in Profile) |
 | `/coaching`, `/coaching/templates`, `/coaching/:athleteId`, `/coaching/:athleteId/rides/:rideId`, `/coaching/:athleteId/climbs` | `Coaching.tsx`, `CoachingTemplates.tsx`, `CoachAthleteCalendar.tsx`, `Climbs.tsx` (coach view) | `CoachRoster.tsx`, `BulkAssignPlan.tsx`, `TeamReport.tsx` (plan completion, recent workout quality, goal status and power profile type, linking to `/coaching/:athleteId#goal` and `#power-profile`), `CoachRideFeedback.tsx`, `AthleteProfilePanel.tsx` (offers the power profile's limiters), `PowerProfile.tsx` |
-| `/lab`, `/learn`, `/learn/:slug` | `Lab.tsx`, `Learn.tsx`, `LearnGuide.tsx` | `pages/learn/guideContent.ts`; steps from `hooks/useGuideProgress.ts` (goal, notification and power profile steps from `/api/guides/setup/`, rechecked on `SETUP_CHANGED` from `GoalProgress` and `NotificationsPanel`) |
+| `/lab`, `/learn`, `/learn/:slug` | `Lab.tsx`, `Learn.tsx`, `LearnGuide.tsx` | Lab's race demands card is `components/RiderProfileComparison.tsx` (also on `CoachAthleteCalendar.tsx`); `pages/learn/guideContent.ts`; steps from `hooks/useGuideProgress.ts` (goal, notification and power profile steps from `/api/guides/setup/`, rechecked on `SETUP_CHANGED` from `GoalProgress` and `NotificationsPanel`) |
 
 ## Data access
 
