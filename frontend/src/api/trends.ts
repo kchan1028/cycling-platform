@@ -95,6 +95,30 @@ export function getWeeklyIntensity(signal?: AbortSignal): Promise<{today: string
  return apiFetch(`${API_BASE}/performance/weekly-intensity/`, {signal}).then(response => response.json());
 }
 
+export type ZoneMetric = 'power' | 'heart_rate';
+export interface Polarization {index: number; polarized: boolean; low_pct: number; middle_pct: number; high_pct: number}
+export interface ZonePeriod {weeks: number; seconds: number[]; pct: number[]; zone3_pct: number | null; polarization: Polarization | null}
+export interface ZoneSeries {
+ zones: string[];
+ rides: number;
+ // Rides left out, by reason: no_power, no_ftp, old_ftp, no_heart_rate, no_zones, old_zones, other_zone_count, not_analysed.
+ left_out: Record<string, number>;
+ // Seconds in each zone, one list per week, in the order of `weeks`.
+ weeks: number[][];
+ periods: ZonePeriod[];
+}
+export interface WeeklyZoneTime {
+ today: string; rides: number; weeks: string[];
+ rule_confirmed: boolean; rule: {polarized_index: number; middle_floor: number; min_hours: number;
+  // Zone positions (from 0) in each polarization band.
+  bands: Record<ZoneMetric, Record<'low' | 'middle' | 'high', number[]>>};
+ power: ZoneSeries; heart_rate: ZoneSeries;
+}
+// Time in each power and heart-rate zone for each of the last `weeks` (12 to 24) weeks, oldest first.
+export function getWeeklyZoneTime(weeks: number, signal?: AbortSignal): Promise<WeeklyZoneTime> {
+ return apiFetch(`${API_BASE}/performance/weekly-zone-time/?weeks=${weeks}`, {signal}).then(response => response.json());
+}
+
 export interface MonthlyRecap {
  month: string; start: string; end: string; complete: boolean;
  rides: number; hours: number; distance_km: number; elevation_m: number | null; previous_hours: number;
