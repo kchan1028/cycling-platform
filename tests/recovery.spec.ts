@@ -218,3 +218,18 @@ test('form shows its sign, and a lone form value on the day of a first ride is s
  await expect(card.getByRole('img', {name: /^Form \(fitness minus fatigue\): latest \+12 on /})).toBeVisible();
  await expect(card.locator('.recovery-dot-line')).toHaveCount(1);
 });
+
+test('a usual level first known today is still drawn', async ({page}) => {
+ const days = recoveryDays().map((day, index) => index < 83
+  ? {...day, usual: empty, flag_line: {...empty, sleep_hours: 6, soreness: 4}, flags: []}
+  : {...day, flags: []});
+ await install(page, 'athlete', {reply: {...recovery, days, current_flags: []}});
+ await page.goto(baseURL + '/lab');
+ const card = page.getByRole('article', {name: 'Recovery/readiness', exact: true});
+ const chart = card.locator('figure').filter({hasText: 'Resting heart rate'});
+ await expect(chart.getByRole('img', {name: /Usual now 48 bpm, flag line 53 bpm\./})).toBeVisible();
+ const usual = chart.locator('polyline.recovery-usual');
+ await expect(usual).toHaveCount(1);
+ expect((await usual.getAttribute('points'))!.split(' ')).toHaveLength(2);
+ await expect(chart.locator('polyline.recovery-flag-line')).toHaveCount(1);
+});

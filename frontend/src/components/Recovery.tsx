@@ -196,7 +196,13 @@ function DayChart({label, unit, days, flagDays, value, usual, line, past, bars, 
    current.push(`${x(index)},${y(amount)}`);
   });
   if (current.length) parts.push(current);
-  return parts;
+  // A lone point (a usual level first known today, say) draws nothing as a line: give it a day's width.
+  return parts.map(points => {
+   if (points.length > 1) return points;
+   const [px, py] = points[0].split(',').map(Number);
+   const half = 50 / count;
+   return [`${px - half},${py}`, `${px + half},${py}`];
+  });
  };
  return <figure className="recovery-chart">
   <figcaption>{label}{unit.trim() ? ` (${unit.trim()})` : ''}</figcaption>

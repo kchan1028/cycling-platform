@@ -497,12 +497,21 @@ test('hides zones and power-to-weight until the rider confirms FTP @smoke', asyn
  const load = page.locator('section').filter({has: page.getByRole('heading', {name: 'Estimated fatigue is above fitness'})});
  await expect(load.getByText('-8', {exact: true})).toBeVisible();
 
+ // Recovery has its own endpoint; it shows form whether or not FTP is confirmed.
+ const recoveryDay = (date: string, form: number) => ({date, checked_in: false, status: null, resting_hr: null, hrv_ms: null,
+  sleep_hours: null, soreness: null, usual: {resting_hr: null, hrv_ms: null, sleep_hours: null, soreness: null},
+  flag_line: {resting_hr: null, hrv_ms: null, sleep_hours: 6, soreness: 4}, flags: [], load: 40, form});
+ await page.route('http://localhost:8000/**/performance/recovery/', route => route.fulfill({status: 200, contentType: 'application/json',
+  body: JSON.stringify({today: '2026-12-17', days: Array.from({length: 84}, (_, index) => recoveryDay(new Date(Date.UTC(2026, 11, index - 66)).toISOString().slice(0, 10), index === 83 ? -8 : -3)), check_ins: 0,
+   current_flags: [], rules: {sustained: 3, recent_days: 5, baseline_days: [6, 35], baseline_min: 5, resting_hr_rise: 5,
+    hrv_drop_pct: 15, short_sleep_hours: 6, high_soreness: 4, illness_days: 2}})}));
  await page.goto(baseURL + '/lab');
  await expect(labCard(page, 'Body composition')).toContainText('Confirm your FTP and weight in Profile to see power-to-weight.');
  await expect(labCard(page, 'Power-duration curve').getByText('912W')).toBeVisible();
  await expect(labCard(page, 'Power-duration curve').getByText('W/kg')).toHaveCount(0);
  await expect(labCard(page, 'Training load').getByText('-8', {exact: true})).toBeVisible();
- await expect(labCard(page, 'Recovery/readiness').getByRole('heading')).toHaveText('Recovery/readiness');
+ await expect(labCard(page, 'Recovery/readiness').getByRole('heading')).toHaveText('No check-ins in the last 12 weeks');
+ await expect(labCard(page, 'Recovery/readiness').getByRole('img', {name: /^Form \(fitness minus fatigue\): latest -8 on /})).toBeVisible();
 });
 
 test('shows durability only for efforts that continued after the work', async ({page}) => {
