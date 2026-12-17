@@ -1,4 +1,4 @@
-"""Every value the power profile, limiter sessions and suggested goals use, kept in one place.
+"""Every value the power profile, limiter sessions, suggested goals and repeatability use, kept in one place.
 
 These are the app's own working values, not published standards. docs/analysis-rules.md lists each one, what it
 does and whether the owner has confirmed it; OWNER_CONFIRMED records the same here, and the screens say "working
@@ -33,14 +33,38 @@ GOAL_MAX_GAIN = 0.10
 # Weeks from today to a suggested goal's date.
 GOAL_WEEKS = 12
 
+# ------------------------------------------------------------ repeatability and time to exhaustion
+# A hard effort ("match") is a stretch above critical power (CP) that either drains W′ balance by at least this
+# share of W′...
+MATCH_W_PRIME_DROP = 0.20
+# ...or averages at least this multiple of CP over its time above CP, for at least MATCH_MIN_SECONDS.
+MATCH_CP_SHARE = 1.5
+MATCH_MIN_SECONDS = 5
+# Seconds at or below CP that end one effort; a shorter easing off belongs to the same effort.
+MATCH_MIN_GAP_SECONDS = 30
+# Fade compares the average power of the first hard effort with this one (the fifth).
+FADE_EFFORT = 5
+# Time to exhaustion: the longest continuous stretch at or above this share of the FTP in force that day
+# (critical power when there is no FTP)...
+TTE_SHARE = 0.95
+# ...where dips below it this long or shorter (seconds) don't end the stretch...
+TTE_MAX_DIP_SECONDS = 10
+# ...and a stretch shorter than this (minutes) isn't charted.
+TTE_MIN_MINUTES = 5
+# Days of rides the repeatability card charts and the backfill fills in, and the most recent days the headline
+# compares with the rest of them.
+REPEATABILITY_DAYS = 365
+REPEATABILITY_RECENT_DAYS = 42
+
 # Which rules' values the owner has confirmed. None yet: each is a working estimate.
 OWNER_CONFIRMED = {
     'power_profile': False,
     'limiter_sessions': False,
     'suggested_goal': False,
+    'repeatability': False,
 }
 
 
 def confirmed(rule):
-    """Whether the owner has confirmed this rule's values ('power_profile', 'limiter_sessions', 'suggested_goal')."""
+    """Whether the owner has confirmed this rule's values (a key of OWNER_CONFIRMED)."""
     return OWNER_CONFIRMED[rule]

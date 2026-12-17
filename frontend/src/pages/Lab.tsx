@@ -3,6 +3,7 @@ import React, {useEffect, useState} from 'react';
 import {Filter, FlaskConical, Sliders} from 'lucide-react';
 import MissingData from '../components/MissingData';
 import DurabilityTable from '../components/DurabilityTable';
+import Repeatability, {repeatabilityTitle, useRepeatability} from '../components/Repeatability';
 import {performanceFindings} from '../utils/performanceFindings';
 import {Link} from 'react-router-dom';
 
@@ -16,6 +17,7 @@ export default function Lab({perfData}: {perfData: Performance | null}) {
  const [simAvgPower, setSimAvgPower] = useState(210);
 
  const findings = perfData ? performanceFindings(perfData) : null;
+ const repeatability = useRepeatability();
  const noData = <MissingData>Your performance data didn't load. Reload the page to try again.</MissingData>;
 
  // Seed the simulator sliders from the athlete's real stats whenever fresh performance data loads.
@@ -221,12 +223,12 @@ export default function Lab({perfData}: {perfData: Performance | null}) {
       id: 'repeatability',
       cat: 'execution',
       question: 'Repeatability',
-      finding: 'Repeated hard efforts haven’t been measured',
-      sub: 'Can the rider repeatedly produce race-winning efforts?',
+      finding: repeatabilityTitle(repeatability),
+      sub: 'How many hard efforts can you repeat in a ride, and how long can you hold threshold?',
       tag: '🎯 Execution',
       tagBg: 'rgba(255,184,77,0.15)',
       tagColor: '#ffb84d',
-      content: <MissingData>Not calculated yet. It needs repeated hard efforts detected across a ride.</MissingData>
+      content: <Repeatability state={repeatability}/>
      },
      {
       id: 'race_demands',

@@ -57,3 +57,31 @@ export function setTrainLimiter(on: boolean, athleteId?: number): Promise<{train
  return apiFetch(API_BASE + path, {method: 'PATCH', headers: {'Content-Type': 'application/json'},
   body: JSON.stringify({train_limiter: on})}).then(r => r.json());
 }
+
+// One ride's hard efforts, their fade from the first to the fifth, and its longest stretch at threshold.
+// Null where the ride had no critical power (hard efforts, fade) or no FTP or critical power (threshold),
+// fewer than five hard efforts (fade), or no stretch of the minimum length (tte_seconds).
+export interface RepeatabilityRide {
+ id: number; name: string; date: string;
+ hard_efforts: number | null; effort_watts: number[]; fade_pct: number | null; cp_watts: number | null;
+ tte_seconds: number | null; threshold_watts: number | null; threshold_basis: 'ftp' | 'cp' | null;
+}
+
+export interface RepeatabilityRules {
+ w_prime_drop_pct: number; cp_share_pct: number; min_seconds: number; gap_seconds: number; fade_effort: number;
+ tte_share_pct: number; tte_dip_seconds: number; tte_min_minutes: number; days: number; recent_days: number;
+ confirmed: boolean;
+}
+
+export interface RepeatabilityData {
+ today: string;
+ rides: RepeatabilityRide[];
+ left_out: {not_worked_out: number; no_cp: number; no_threshold: number};
+ rules: RepeatabilityRules;
+}
+
+// The rider's own repeatability over the season, or, with athleteId, a coached athlete's.
+export function getRepeatability({athleteId, signal}: {athleteId?: number; signal?: AbortSignal} = {}): Promise<RepeatabilityData> {
+ const path = athleteId === undefined ? '/performance/repeatability/' : `/coach/athletes/${athleteId}/repeatability/`;
+ return apiFetch(API_BASE + path, {signal}).then(r => r.json());
+}

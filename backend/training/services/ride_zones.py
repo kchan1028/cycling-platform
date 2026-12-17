@@ -246,7 +246,7 @@ CLEARED_WHEN_MISSING = ('w_prime_low',)
 
 def save_timeline_records(ride, records, consent_at):
     """Keeps records worked out from a ride's own samples (power and heart-rate zone seconds, lowest W′
-    balance) for comparisons with later rides. Only rides already analysed are touched (not a provider's
+    balance, repeatability) for comparisons with later rides. Only rides already analysed are touched (not a provider's
     unavailable or denied marker), so an unanalysed ride stays queued. Empty records are skipped, a zone
     record without zoned time too, and nothing is saved when health-data consent changed since
     `consent_at` (the consent the samples were fetched under)."""

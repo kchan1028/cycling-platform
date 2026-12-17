@@ -14,9 +14,10 @@ from .recorded_intervals import summarize_samples
 from .ride_distance import distance_trace
 from .ride_highlights import ride_highlights
 from .ride_route import RideRoute, route_position
-from .ride_zones import time_in_zones
+from .ride_zones import ride_ftp, time_in_zones
 from .workout_start import find_workout_start
-from .season_analysis import modeled_balance
+from .repeatability import repeatability_record
+from .season_analysis import modeled_balance, power_spans, ride_power_model
 from .sensor_corrections import MAX_ELAPSED, canonical_recording, correction_recording_token, correction_revision, recording_key
 from .suggested_intervals import suggest_intervals
 
@@ -162,11 +163,16 @@ def build_timeline(ride, workout, data=None, workout_start=None):
         snapshot = key, revision, sensor_samples, pauses, corrected
         if corrections:
             corrected_averages = summarize_samples(sensor_samples, pause_check(pauses), 0, elapsed)
-    balance, balance_reason = None, None
+    balance, balance_reason, repeatability = None, None, None
     if not series.get('power'):
         balance_reason = 'no_power'
-    elif ride.is_race or workout:
-        balance, balance_reason = modeled_balance(ride, complete_samples, pauses, interval_seconds, count)
+    else:
+        model = ride_power_model(ride.athlete, ride.started_at)
+        if ride.is_race or workout:
+            balance, balance_reason = modeled_balance(ride, complete_samples, pauses, interval_seconds, count, model)
+        # Saved with the ride's records (popped by the view), for the repeatability chart.
+        repeatability = repeatability_record(power_spans(complete_samples, pauses),
+                                             ride_ftp(ride.athlete, ride.started_at)[0], model)
     lap_starts = sorted(second for second in lap_ends if second < elapsed)
     lap_ranges = []
     for index, start in enumerate(lap_starts):
@@ -208,6 +214,7 @@ def build_timeline(ride, workout, data=None, workout_start=None):
                                       power_index=METRICS.index('power'), heart_rate_index=METRICS.index('heart_rate')),
         'w_prime_balance': balance,
         'w_prime_balance_reason': balance_reason,
+        '_repeatability': repeatability,
         'aerobic_decoupling': aerobic_decoupling(complete_samples, pauses, elapsed),
     }
 

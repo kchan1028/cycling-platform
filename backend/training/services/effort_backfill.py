@@ -10,7 +10,7 @@ from django.db.models import Q
 
 from training.models import Activity, Athlete
 
-from .best_efforts import DENIED, UNAVAILABLE, strava_efforts
+from .best_efforts import DENIED, REPEATABILITY, UNAVAILABLE, strava_efforts
 from .strava import StravaStreamError, get_activity_streams
 from .trends import cycling_rides
 
@@ -58,6 +58,27 @@ def rides_lacking_zone_records(athlete, now, before=None):
             and not any(key in ride.best_efforts for key in ZONE_KEYS)]
 
 
+# Set when a refresh found no recording with power to work repeatability out from (Strava no longer has the
+# ride, or it has no power), so the ride isn't fetched again for it.
+REPEATABILITY_UNAVAILABLE = 'repeatability_unavailable'
+
+
+def rides_lacking_repeatability(athlete, now, before=None):
+    """Analysed Strava rides with power from the last REPEATABILITY_DAYS whose hard efforts and time to exhaustion
+    were never worked out (analysed before they were saved), newest first; only those started before `before` when
+    given. Rides Strava refused wait for a reconnect; rides with sensor exclusions get it from their corrected
+    analysis, never from the raw streams."""
+    from datetime import timedelta
+    from .analysis_rules import REPEATABILITY_DAYS
+    rows = cycling_rides(athlete, 'all').filter(
+        source='strava', strava_id__isnull=False, best_efforts__has_key='power',
+        started_at__gte=now - timedelta(days=REPEATABILITY_DAYS), started_at__lte=now,
+    ).exclude(best_efforts__has_key=REPEATABILITY).exclude(best_efforts__has_key=REPEATABILITY_UNAVAILABLE).exclude(
+        best_efforts__has_key=ZONES_DENIED).exclude(best_efforts__has_key='corrected_sensors').exclude(
+        best_efforts__has_key='sensor_refresh_pending').order_by('-started_at', '-id')
+    return rows.filter(started_at__lt=before) if before is not None else rows
+
+
 def _fetch_efforts(ride):
     """(consent_at, grant, efforts, outcome) from the ride's Strava streams, or (None, None, None, outcome)
     when there's nothing to save this time ('failed'). Raises BackfillStopped as analyse_ride documents."""
@@ -83,9 +104,11 @@ def _fetch_efforts(ride):
         return None, None, None, 'failed'  # An answer without a time stream, such as an error message: retried later.
     # An empty answer is a manual entry with no recording; it is analysed below as no data.
     try:
-        from training.services.ride_zones import heart_rate_zones, ride_ftp
-        efforts = strava_efforts(streams, zone_ftp=ride_ftp(ride.athlete, ride.started_at)[0],
-                                 hr_zones=heart_rate_zones(ride.athlete, ride.started_at))
+        from training.services.repeatability import ride_thresholds
+        from training.services.ride_zones import heart_rate_zones
+        ftp, model = ride_thresholds(ride.athlete, ride.started_at)
+        efforts = strava_efforts(streams, zone_ftp=ftp, hr_zones=heart_rate_zones(ride.athlete, ride.started_at),
+                                 power_model=model)
     except ValueError:
         # No usable time stream: nothing continuous to measure, and nothing to refresh later.
         return consent_at, grant, {ZONES_REFRESHED: True}, 'no_data'
@@ -143,8 +166,10 @@ def analyse_ride(ride):
 
 
 def refresh_zone_records(ride):
-    """Fetch an analysed ride's streams again and add its power and heart-rate zone records, leaving
-    its saved efforts as they are. Returns 'refreshed', 'no_data' (nothing zoned), 'unavailable',
+    """Fetch an analysed ride's streams again and add its power and heart-rate zone records and its repeatability
+    (hard efforts and time to exhaustion), leaving its saved efforts, and any saved repeatability, as they are. A ride
+    whose recording can't give repeatability (gone from Strava, or without power) is marked
+    REPEATABILITY_UNAVAILABLE. Returns 'refreshed', 'no_data' (nothing zoned), 'unavailable',
     'denied', 'failed' or 'skipped' (its analysis changed meanwhile); raises BackfillStopped like
     analyse_ride. Every outcome except 'failed' and 'skipped' marks the ride so it isn't fetched again;
     a denial's marker is cleared when the rider reconnects Strava."""
@@ -163,10 +188,19 @@ def refresh_zone_records(ride):
             return 'skipped'
         # A refusal is kept apart from a refresh: reconnecting clears it, so the ride is tried again.
         marker = ZONES_DENIED if efforts == DENIED else ZONES_REFRESHED
-        match.update(best_efforts={**current, **zones, marker: True})
+        records = dict(zones)
+        # Never over a saved result, and never from the raw streams of a ride with sensor exclusions: its corrected
+        # analysis saves it.
+        if (efforts != DENIED and current.get('power') is not None and REPEATABILITY not in current
+                and not current.get('corrected_sensors')):
+            if efforts.get(REPEATABILITY):
+                records[REPEATABILITY] = efforts[REPEATABILITY]
+            else:
+                records[REPEATABILITY_UNAVAILABLE] = True
+        match.update(best_efforts={**current, **records, marker: True})
     if outcome in ('unavailable', 'denied'):
         return outcome
-    return 'refreshed' if zones else 'no_data'
+    return 'refreshed' if zones or REPEATABILITY in records else 'no_data'
 
 
 CLIMB_KEYS = 'time,distance,altitude,latlng,watts'

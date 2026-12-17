@@ -1,6 +1,6 @@
 # Analysis rule values
 
-The power profile, limiter sessions and suggested goals run on values the app chose itself. None of them is a published standard, and the owner has not confirmed any yet, so each screen's "How this is worked out" note says "Working estimate". This page records each value and whether the owner has confirmed it. The values live in one module, [`backend/training/services/analysis_rules.py`](../backend/training/services/analysis_rules.py); change a value there and here in the same change.
+The power profile, limiter sessions, suggested goals and repeatability run on values the app chose itself. None of them is a published standard, and the owner has not confirmed any yet, so each screen's "How this is worked out" note says "Working estimate". This page records each value and whether the owner has confirmed it. The values live in one module, [`backend/training/services/analysis_rules.py`](../backend/training/services/analysis_rules.py); change a value there and here in the same change.
 
 When the owner confirms a rule's values, set its entry in `OWNER_CONFIRMED` in that module to `True` and replace "not yet" below with the date. The screens then drop the "Working estimate" line for that rule. If the owner changes a value instead, change it in the module and here, and update the numbers in `test_rule_explanations.py` and the rule's own tests.
 
@@ -34,3 +34,20 @@ Used by `services/goal_suggestion.py`; shown in the goal panel on Performance an
 | `GOAL_MIN_GAIN` | 3% | The smallest gain added to the limiter's best in the last 90 days. The rider's own trend replaces it when the trend gains more. | not yet |
 | `GOAL_MAX_GAIN` | 10% | The most a suggested goal adds, however steep the trend. | not yet |
 | `GOAL_WEEKS` | 12 weeks | How far from today the suggested goal is dated, and how far the trend is carried on. | not yet |
+
+## Repeatability and time to exhaustion (`repeatability`)
+
+Used by `services/repeatability.py` when a ride is analysed; shown on Lab's repeatability card and the coach's athlete page. Each ride's result is saved with the values in force when it was worked out, so a changed value applies to rides analysed after the change.
+
+| Value | Current | What it does | Confirmed by owner |
+| --- | --- | --- | --- |
+| `MATCH_W_PRIME_DROP` | 20% of W′ | A stretch above critical power that drains W′ balance by this much is a hard effort. | not yet |
+| `MATCH_CP_SHARE` | 150% of critical power | A stretch that averages this much over its time above critical power is also a hard effort... | not yet |
+| `MATCH_MIN_SECONDS` | 5 seconds | ...when it lasts at least this long above critical power, so a single spike doesn't count. | not yet |
+| `MATCH_MIN_GAP_SECONDS` | 30 seconds | Time at or below critical power (or a gap in the recording) that ends one effort; easing off for less keeps it one effort. | not yet |
+| `FADE_EFFORT` | 5th effort | Fade compares the average power of the first hard effort with this one. | not yet |
+| `TTE_SHARE` | 95% | Time to exhaustion is the longest stretch at or above this share of the FTP in force that day (critical power when there is none). | not yet |
+| `TTE_MAX_DIP_SECONDS` | 10 seconds | Dips below that power this long or shorter don't end the stretch. | not yet |
+| `TTE_MIN_MINUTES` | 5 minutes | Shorter stretches aren't charted. | not yet |
+| `REPEATABILITY_DAYS` | 365 days | The days the card charts and the backfill fills in. | not yet |
+| `REPEATABILITY_RECENT_DAYS` | 42 days | The latest days the card's titles compare with the rest of the season. | not yet |

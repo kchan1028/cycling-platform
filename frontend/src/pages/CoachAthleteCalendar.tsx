@@ -8,6 +8,7 @@ import WorkoutBlockDialog from '../components/WorkoutBlockDialog';
 import {blockResultMessage} from '../utils/workoutBlock';
 import AthleteProfilePanel from '../components/AthleteProfilePanel';
 import PowerProfile from '../components/PowerProfile';
+import {RepeatabilityPanel} from '../components/Repeatability';
 import {limiterNote} from '../utils/powerProfile';
 import CoachRideFeedback from '../components/CoachRideFeedback';
 import GoalProgress from '../components/GoalProgress';
@@ -189,6 +190,7 @@ function AthleteCalendar({athleteId, viewerAthleteId}: {athleteId?: string; view
     <PowerProfile key={`power-profile-${athlete.id}`} athleteId={athlete.id}
      onLoaded={data => { setProfileLimiters(limiterNote(data)); setPowerProfileLoaded(true); }}/>
    </div>}
+   {athlete && panelsShown && <RepeatabilityPanel key={`repeatability-${athlete.id}`} athleteId={athlete.id}/>}
    {/* The goal panel carries id="goal" itself. */}
    {athlete && panelsShown && <GoalProgress key={`goal-${athlete.id}`} athleteId={athlete.id} athleteName={athlete.label ?? athlete.name}/>}
 

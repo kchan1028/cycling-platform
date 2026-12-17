@@ -48,7 +48,7 @@ class BackfillBestEffortsTests(TestCase):
         self.assertEqual([call.args[1] for call in streams.call_args_list], [2])
         new.refresh_from_db()
         self.assertGreater(new.best_efforts['power']['5']['value'], 0)
-        self.assertIn('Done: 1 analysed. 2 left to analyse and 1 recent rides left to refresh.', output)
+        self.assertIn('Done: 1 analysed. 2 left to analyse and 1 rides left to refresh.', output)
         run()
         # Then the recent ride analysed before zone records (3) is refreshed once; fresh analyses aren't.
         self.assertEqual([call.args[1] for call in streams.call_args_list], [2, 4, 1, 3])
@@ -71,7 +71,7 @@ class BackfillBestEffortsTests(TestCase):
             ride.refresh_from_db()
         self.assertEqual((gone.best_efforts, refused.best_efforts, failed.best_efforts, empty.best_efforts),
                          (UNAVAILABLE, DENIED, None, {ZONES_REFRESHED: True}))
-        self.assertIn('Done: 1 no data, 1 unavailable, 1 denied, 1 failed. 1 left to analyse and 0 recent rides left to refresh.', output)
+        self.assertIn('Done: 1 no data, 1 unavailable, 1 denied, 1 failed. 1 left to analyse and 0 rides left to refresh.', output)
         # Even a single failure says how to move past it.
         self.assertIn(f'with --before {failed.started_at:%Y-%m-%d}', output)
 
@@ -214,10 +214,12 @@ class ZoneRefreshTests(TestCase):
                                 'heartrate': {'data': [145, 145, 145]}}
         saved = {'power': {'5': {'value': 999, 'offset_seconds': 0}}, 'after_kj': {}}
         recent = self.ride(10, 1, saved)
-        self.ride(120, 2, {'power': {}})                       # older than 90 days
+        # Each with its repeatability, which the same refresh fills in (test_repeatability).
+        self.ride(120, 2, {'power': {}, 'repeatability': {}})  # older than 90 days
         self.ride(5, 3, UNAVAILABLE)                           # Strava no longer has it
-        done = self.ride(6, 4, {'power': {}, ZONES_REFRESHED: True})
-        self.ride(7, 5, {'power': {}, 'power_zones': {'ftp': 250.0, 'seconds': [1, 0, 0, 0, 0, 0]}})   # analysed since
+        done = self.ride(6, 4, {'power': {}, 'repeatability': {}, ZONES_REFRESHED: True})
+        self.ride(7, 5, {'power': {}, 'repeatability': {},
+                         'power_zones': {'ftp': 250.0, 'seconds': [1, 0, 0, 0, 0, 0]}})   # analysed since
         output = run()
         self.assertEqual([call.args[1] for call in streams.call_args_list], [1])
         recent.refresh_from_db()
@@ -226,7 +228,7 @@ class ZoneRefreshTests(TestCase):
         self.assertEqual(recent.best_efforts['heart_rate_zones']['seconds'], [0, 4.0])
         self.assertTrue(recent.best_efforts[ZONES_REFRESHED])
         self.assertIn('1 refreshed', output)
-        self.assertIn('0 recent rides left to refresh', output)
+        self.assertIn('0 rides left to refresh', output)
         self.assertIn('nothing to analyse', run())                             # not fetched again
         self.assertEqual(streams.call_count, 1)
 
