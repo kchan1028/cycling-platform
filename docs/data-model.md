@@ -233,7 +233,7 @@ Migration `0087_coach_explanations` adds `training_coachexplanation`, a coach's 
 
 Only a coach with an active link writes it; the `limiter` note also needs the rider's training data consent. The rider and their active coaches read it. Removing the goal, or saving it with a different measure, target or date, deletes the `goal` row in the same transaction, under the athlete row lock; a goal note save carries the goal's revision and is refused if the goal changed since. Rows are deleted with the athlete, and the account export includes them (`coach_notes_on_goal_and_limiter`, with the coach's name).
 
-Migration `0089_past_goals` adds `training_pastgoal`, the rider's past goals. `goal/` writes a row in the same transaction when the rider or an active coach removes the goal, or saves one with a different `metric`, `target` or `target_date` (a save with the same values, or a refused stale change, writes none). Each row stores:
+Migration `0090_past_goals` adds `training_pastgoal`, the rider's past goals. `goal/` writes a row in the same transaction when the rider or an active coach removes the goal, or saves one with a different `metric`, `target` or `target_date` (a save with the same values, or a refused stale change, writes none). Each row stores:
 
 - the athlete (deleted with them);
 - `metric`, `target` and `target_date` as the goal had them;
