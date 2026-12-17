@@ -1,5 +1,5 @@
-"""Every value the power profile, limiter sessions, suggested goals, aerobic progress, durability retention and
-repeatability use, kept in one place.
+"""Every value the power profile, limiter sessions, suggested goals, durability retention and fueling fade use,
+kept in one place.
 
 These are the app's own working values, not published standards. docs/analysis-rules.md lists each one, what it
 does and whether the owner has confirmed it; OWNER_CONFIRMED records the same here, and the screens say "working
@@ -117,6 +117,13 @@ TTE_MIN_MINUTES = 5
 # compares with the rest of them.
 REPEATABILITY_DAYS = 365
 REPEATABILITY_RECENT_DAYS = 42
+# ------------------------------------------------------------ fueling and late-ride fade
+# Logged long rides each side of the carbohydrate split (more, and less, an hour) before the average fade of each
+# side is compared; fewer says there are too few rides to see a pattern.
+FUELING_MIN_RIDES_PER_SIDE = 4
+# The effort (seconds) whose power after 2,000 kJ, as a share of that month's fresh best, measures late-ride fade.
+# One of the durability retention durations, so it is the same share the monthly retention line uses.
+FUELING_FADE_SECONDS = 1200
 
 # Which rules' values the owner has confirmed. None yet: each is a working estimate.
 OWNER_CONFIRMED = {
@@ -129,6 +136,7 @@ OWNER_CONFIRMED = {
     'aerobic_progress': False,
     'durability_retention': False,
     'repeatability': False,
+    'fueling_fade': False,
 }
 
 

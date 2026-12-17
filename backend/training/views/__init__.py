@@ -49,6 +49,7 @@ from training.services.gamification import training_progress
 from training.services.interval_analysis import IntervalAnalysisError, compare_fit, compare_strava
 from training.services.challenges import athlete_zone
 from training.services.performance import COMPARISON_DAYS, period_comparison, power_profile
+from training.services.fueling_fade import fueling_fade
 from training.services.trends import RIDE_TYPES, cycling_rides
 from training.services import device_removal
 from training.services.ride_comparison import ride_comparison
@@ -971,6 +972,7 @@ def performance_metrics(request):
         'durability': profile['durability'],
         'durability_trend': profile['durability_trend'],
         'durability_retention': profile['durability_retention'],
+        'fueling_fade': fueling_fade(athlete, now, ride_type),
         'power_zones': power_zones,
         'peak_performances': peak_performances,
         'training_load': {

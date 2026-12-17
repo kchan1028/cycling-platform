@@ -52,7 +52,7 @@ def steady_reason(duration, avg_power, normalized_power, avg_hr, power_source, e
     return None
 
 
-def _decoupling(duration, efforts):
+def saved_decoupling(duration, efforts):
     """(percent or None, status): 'measured'; 'short' (under the steady hour decoupling needs); 'none' (no steady
     hour found); 'unavailable' (the recording couldn't be read again); 'pending' (analysed before decoupling was saved)."""
     if duration < MIN_STEADY_SECONDS:
@@ -112,7 +112,7 @@ def aerobic_progress(athlete, now, zone, ride_type='all'):
             left_out[reason].append(ride)
             continue
         setting = 'indoor' if sport == 'VirtualRide' or is_indoor else 'outdoor'
-        percent, status = _decoupling(duration, efforts)
+        percent, status = saved_decoupling(duration, efforts)
         steady[setting].append({**ride, 'indoor': setting == 'indoor', 'ef': round(normalized / heart, 2),
                                 'decoupling': percent, 'decoupling_status': status, '_at': started,
                                 '_ef': normalized / heart})
