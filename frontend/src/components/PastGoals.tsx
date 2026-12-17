@@ -23,7 +23,7 @@ export default function PastGoals({athleteId, athleteName, refreshKey}: {athlete
   return <p className="goal-progress-note">Past goals show once {athleteName ?? 'the athlete'} gives training data consent.</p>;
  }
  if (!reply.goals.length) return null;
- const removed = (id: number) => setReply({...reply, goals: reply.goals!.filter(past => past.id !== id)});
+ const removed = (id: number) => setReply(latest => latest && latest.goals ? {...latest, goals: latest.goals.filter(past => past.id !== id)} : latest);
  return <details className="past-goals">
   <summary>Past goals ({reply.goals.length})</summary>
   <p className="goal-progress-note">Goals {coachView ? 'removed or replaced' : 'you or your coach removed or replaced'}, as they stood

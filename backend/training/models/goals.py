@@ -25,7 +25,7 @@ class PastGoal(models.Model):
     """A goal the rider or an active coach replaced or removed, kept as it stood when it closed: its target and date,
     the last value recorded then and the outcome (services/goals.py:close). Only the rider and an active coach with
     the rider's training data consent see it; the rider can delete it. Nothing reads it to plan or notify."""
-    # How it stood when it closed. on_track, behind and too_little_data were closed before the target date.
+    # How it stood when it closed. on_track and behind were always closed early; too_little_data may be either.
     OUTCOMES = (('reached', 'Reached'), ('missed', 'Missed'), ('on_track', 'Closed early, on track'),
                 ('behind', 'Closed early, behind'), ('too_little_data', 'Too little data to judge'))
     CLOSINGS = (('replaced', 'Replaced by a new goal'), ('removed', 'Removed'))
@@ -39,6 +39,7 @@ class PastGoal(models.Model):
     closed_by = models.ForeignKey('Athlete', on_delete=models.SET_NULL, null=True, blank=True, related_name='+')
     closing = models.CharField(max_length=8, choices=CLOSINGS)
     outcome = models.CharField(max_length=16, choices=OUTCOMES)
+    closed_early = models.BooleanField(default=False)   # not reached and closed on or before the target date
     last_value = models.FloatField(null=True, blank=True)   # the rider's value on the day it closed, if known
 
     class Meta:

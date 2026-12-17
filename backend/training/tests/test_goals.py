@@ -348,9 +348,19 @@ class PastGoalTests(GoalAccessTests):
 
     def test_closed_early_while_judged(self):
         past = PastGoal(athlete=self.rider, metric='ftp', target=280, target_date=date(2026, 9, 30), set_at=NOW,
-                        closed_at=NOW, closing='removed', outcome='behind', last_value=260)
+                        closed_at=NOW, closing='removed', outcome='behind', closed_early=True, last_value=260)
         row = goals.past_goal_row(past, self.coach)
         self.assertEqual((row['closed_early'], row['outcome'], row['set_by'], row['closed_by']), (True, 'behind', None, None))
+
+    def test_a_goal_removed_after_its_date_without_consent_was_not_closed_early(self):
+        self.put(self.rider_client, '/api/goal/')
+        PerformanceGoal.objects.filter(athlete=self.rider).update(target_date=TODAY.replace(year=2020))
+        self.rider.health_data_consent_at = None
+        self.rider.save(update_fields=['health_data_consent_at'])
+        revision = self.rider_client.get('/api/goal/').json()['goal']['revision']
+        self.rider_client.delete(f'/api/goal/?revision={revision}')
+        [past] = self.rider_client.get(self.history).json()['goals']
+        self.assertEqual((past['outcome'], past['closed_early']), ('too_little_data', False))
 
     def test_rider_deletes_a_past_goal_and_nobody_else_can(self):
         revision = self.put(self.rider_client, '/api/goal/').json()['goal']['revision']

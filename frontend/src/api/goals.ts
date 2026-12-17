@@ -63,8 +63,8 @@ export const getGoalSuggestion = (athleteId?: number): Promise<GoalSuggestionRep
   return reply;
  });
 
-// A goal that was removed or replaced, as it stood when it closed. on_track, behind and too_little_data were
-// closed before the target date.
+// A goal that was removed or replaced, as it stood when it closed. closed_early: not reached and closed on or
+// before the target date (always so for on_track and behind).
 export type PastGoalOutcome = 'reached' | 'missed' | 'on_track' | 'behind' | 'too_little_data';
 export interface PastGoal extends GoalInput {
  id: number;
