@@ -50,6 +50,7 @@ from training.views.workout_templates import (
 from training.views.coach_plans import apply_plan_assignment, preview_plan_assignment
 from training.views import workout_block
 from training.views.coach_rides import coached_ride, coached_ride_timeline
+from training.views.coach_follow_up import follow_up as coach_follow_up
 from training.views.coach import (
     coach_roster,
     decide_ftp_proposal,
@@ -214,6 +215,7 @@ urlpatterns=[
     path('coach/roster/',coach_roster),
     path('coach/athletes/<int:athlete_id>/ftp-proposal/',decide_ftp_proposal),
     path('coach/team/',coach_team),
+    path('coach/follow-up/',coach_follow_up),
     path('coach/plan-assignments/preview/',preview_plan_assignment),
     path('coach/plan-assignments/',apply_plan_assignment),
     path('coach/athletes/<int:athlete_id>/rides/',coached_athlete_rides),
