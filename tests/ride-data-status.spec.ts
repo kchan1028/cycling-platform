@@ -70,7 +70,7 @@ async function startVite(): Promise<void> {
  }
 }
 
-async function install(page: Page, {statusFails = false} = {}) {
+async function install(page: Page, {statusFails = false, refreshFails = false} = {}) {
  const retried: string[] = [];
  let analysed = false;
  await page.route('http://localhost:8000/**', async route => {
@@ -79,7 +79,7 @@ async function install(page: Page, {statusFails = false} = {}) {
   if (url.includes('/auth/session/')) return json({user: {email: 'rider@example.com', username: 'rider', email_verified: true,
    health_consent: true}, csrf_token: 'test'});
   if (url.includes('/activities/data-status/')) {
-   if (statusFails) return json({detail: 'down'}, 500);
+   if (statusFails || (refreshFails && analysed)) return json({detail: 'down'}, 500);
    return json({waiting_to_import: 1, rides: {
     1: {state: 'queued', attempts: 1},
     2: analysed ? {state: 'complete', missing: [], unknown: []} : {state: 'retry', reason: 'not_analysed'},
@@ -148,4 +148,16 @@ test('the list still works when the analysis status fails to load', async ({page
  await expect(log.getByRole('status').filter({hasText: 'Couldn’t load why ride data is missing'})).toBeVisible();
  await expect(log.getByLabel('Analysis status')).toBeDisabled();
  await expect(log.getByRole('heading', {name: 'Activities (6)'})).toBeVisible();
+});
+
+test('a failed refresh drops the earlier statuses and turns the filter off', async ({page}) => {
+ await install(page, {refreshFails: true});
+ await page.goto(baseURL + '/activities');
+ const log = page.getByRole('region', {name: /Activities/});
+ await log.getByLabel('Analysis status').selectOption({label: 'Can be retried'});
+ await log.getByRole('button', {name: 'Retry analysis'}).click();
+ await expect(log.getByRole('status').filter({hasText: 'Couldn’t load why ride data is missing'})).toBeVisible();
+ await expect(log.getByLabel('Analysis status')).toBeDisabled();
+ await expect(log.getByRole('heading', {name: 'Activities (6)'})).toBeVisible();
+ await expect(log.getByText('Waiting for analysis.', {exact: false})).toHaveCount(0);
 });

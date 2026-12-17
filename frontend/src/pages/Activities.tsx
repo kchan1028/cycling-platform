@@ -63,7 +63,12 @@ export default function Activities({activities, workouts, onRideMatch, onActivit
    setDataStatus({rides: body.rides, waiting: Number(body.waiting_to_import) || 0});
    setDataStatusError(false);
   })
-  .catch(error => { if (error?.name !== 'AbortError') setDataStatusError(true); }), []);
+  .catch(error => {
+   if (error?.name === 'AbortError') return;
+   // Statuses from an earlier load may be out of date, so none are shown and the filter is off.
+   setDataStatus(null);
+   setDataStatusError(true);
+  }), []);
  // Again whenever the rides change (a sync, upload or decision), so new rides get a status.
  useEffect(() => {
   const controller = new AbortController();
