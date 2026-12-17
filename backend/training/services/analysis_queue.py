@@ -160,18 +160,16 @@ def analyse_queued(job, imported, now):
 def refresh_after_match(ride):
     """After the rider changed which workout a ride completed: its interval result is worked out at once from a kept
     FIT file, else the ride is queued so the next run works it out from Strava (the backfill catches it otherwise)."""
-    from training.models import SavedRecording
-    from .interval_results import lacking, matched_workout
+    from .interval_results import lacking, matched_workout, refresh
+    from .saved_recordings import data_for
     athlete = ride.athlete
     workout = matched_workout(ride)
     if not athlete.has_health_consent or workout is None or not lacking(workout):
         return
-    if SavedRecording.objects.filter(activity=ride).exists():
-        if rides_lacking_interval_results(athlete, timezone.now(), ride=ride):
-            try:
-                refresh_interval_result(ride)
-            except BackfillStopped:
-                pass   # consent withdrawn meanwhile: nothing to save
+    consent_at, began = athlete.health_data_consent_at, timezone.now()
+    data = data_for(ride)
+    if data is not None:
+        refresh(ride, consent_at, began, data=data)   # any ride with its file, however old
     elif ride.source == 'strava' and ride.strava_id:
         enqueue(athlete, ride.strava_id)   # an unanalysed ride gets its result with its analysis
 

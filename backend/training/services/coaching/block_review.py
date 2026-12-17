@@ -5,7 +5,7 @@ from datetime import date, datetime, time, timedelta
 from django.db.models import Q
 
 from training.services.activity_load import unique_activity_loads
-from training.services.interval_results import held_work_target, up_to_date as interval_results_up_to_date
+from training.services.interval_results import held_work_target, lacking as interval_results_lacking
 from training.services.race_calendar import goal_race
 from training.services.season_analysis import planned_load, positive, rider_zone
 from training.services.trends import cycling_rides
@@ -145,7 +145,8 @@ def _interval_time(workout):
         metric, row = held
         return {'status': 'recorded', 'metric': metric,
                 **{name: round(row[name]) for name in ('below_seconds', 'within_seconds', 'above_seconds')}}
-    return {'status': 'no_usable_time'} if interval_results_up_to_date(workout) else None
+    # Waiting only while an analysis can still give one: a workout without timed steps never has target time.
+    return None if interval_results_lacking(workout) else {'status': 'no_usable_time'}
 
 
 def _execution(workout, zones, zone):

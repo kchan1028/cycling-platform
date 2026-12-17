@@ -316,12 +316,14 @@ def refresh_interval_result(ride):
     (Strava has no recording), 'denied' (held back until Strava is reconnected), 'failed' (Strava failed on it; a
     later run retries it) or 'skipped' (its result was saved meanwhile); raises BackfillStopped like analyse_ride."""
     from .saved_recordings import data_for
+    # Read before the file, so a consent withdrawn (or given again) while it is read stops the save.
+    consent_at = Athlete.objects.filter(pk=ride.athlete_id).values_list('health_data_consent_at', flat=True).first()
+    began = timezone.now()
     data = data_for(ride)
     if data is not None:
-        consent_at = Athlete.objects.filter(pk=ride.athlete_id).values_list('health_data_consent_at', flat=True).first()
         if consent_at is None:
             raise BackfillStopped('Training data consent is required to save interval results.')
-        return 'refreshed' if interval_results.refresh(ride, consent_at, timezone.now(), data=data) else 'skipped'
+        return 'refreshed' if interval_results.refresh(ride, consent_at, began, data=data) else 'skipped'
     consent_at, grant, streams, outcome, began = _fetch_streams(ride)
     if streams is None:
         return outcome

@@ -131,8 +131,12 @@ class BlockReviewTests(TestCase):
 
         key_ride = ride(FIRST, 'Threshold', source='fit', source_file_sha256='a' * 64)
         key = self.workout('Threshold intervals', duration_minutes=60, target_intensity=.9, completed_activity=key_ride)
+        # Timed steps an analysis can compare, so it waits for one (a workout without them never has target time).
+        timed = {'version': 1, 'steps': [{'kind': 'work', 'duration': {'type': 'time', 'seconds': 1200},
+                                          'target': {'type': 'power_watts', 'low': 250, 'high': 270}}]}
         unanalysed = self.workout('Second threshold', day=FIRST + timedelta(days=2), duration_minutes=60,
-                                  target_intensity=.9, completed_activity=ride(FIRST + timedelta(days=2), 'Second'))
+                                  target_intensity=.9, structure=timed,
+                                  completed_activity=ride(FIRST + timedelta(days=2), 'Second'))
         harder = self.workout('Easy spin', day=FIRST + timedelta(days=1), workout_type='Endurance', duration_minutes=60,
                               target_intensity=.6, completed_activity=ride(FIRST + timedelta(days=1), 'Spin', relative_effort=90))
         easy = self.workout('Recovery', day=FIRST + timedelta(days=3), workout_type='Recovery', duration_minutes=60,
@@ -187,6 +191,8 @@ class BlockReviewTests(TestCase):
         Workout.objects.filter(pk=key.pk).update(structure={'version': 1, 'steps': []})
         execution = self.review(end=FIRST).data['weeks'][0]['execution']
         self.assertEqual((execution['key_rides_with_intervals'], execution['within_seconds']), (0, 0))
+        # Without timed steps nothing can be compared, so it isn't left waiting for an analysis.
+        self.assertEqual(execution['key_rides_without_target_time'], 2)
 
     def test_review_is_cycling_only_and_requires_owner_or_active_coach_consent(self):
         coach_user = get_user_model().objects.create_user('block-coach')
