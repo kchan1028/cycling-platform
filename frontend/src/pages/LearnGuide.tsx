@@ -13,7 +13,7 @@ export default function LearnGuide({progress}: {progress: GuideProgress}) {
  useEffect(() => { if (slug && index >= 0) markRead(slug); }, [index, markRead, slug]);
 
  if (index < 0) return <Navigate to="/learn" replace/>;
- const {guide, done} = steps[index];
+ const {guide, done, note} = steps[index];
  const next = steps[index + 1]?.guide;
 
  return (
@@ -28,6 +28,8 @@ export default function LearnGuide({progress}: {progress: GuideProgress}) {
      : <span className="learn-chip">To do</span>}
     <span><Clock size={12} aria-hidden="true"/> {guideMinutes(guide)} min read</span>
    </div>
+
+   {note && <p className="learn-tip">{note}</p>}
 
    <section className="learn-why" aria-label="Why it matters">
     <h2>Why it matters</h2>

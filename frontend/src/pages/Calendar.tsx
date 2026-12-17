@@ -2,7 +2,7 @@ import BusyButton from '../components/BusyButton';
 import AsyncButton from '../components/AsyncButton';
 import type {CalendarEvent, CanonicalStructure, Ride, Workout, WorkoutTemplate, WorkoutTemplateGroup} from '../types/types';
 import React, {useEffect, useState} from 'react';
-import {BookOpen, CalendarPlus, Download, Plus, Sliders, Trash2, XCircle} from 'lucide-react';
+import {BookOpen, CalendarPlus, CopyPlus, Download, Plus, Sliders, Trash2, XCircle} from 'lucide-react';
 import TrainingCalendar from '../sections/TrainingCalendar';
 import CalendarFeedPanel from '../components/CalendarFeedPanel';
 import CalendarImport from '../components/workout/CalendarImport';
@@ -12,6 +12,8 @@ import EventDetailModal from '../components/EventDetailModal';
 import SessionHistory from '../components/SessionHistory';
 import RideDetailModal from '../components/RideDetailModal';
 import BikeComputerPanel from '../components/BikeComputerPanel';
+import WorkoutBlockDialog from '../components/WorkoutBlockDialog';
+import {blockResultMessage} from '../utils/workoutBlock';
 import PlanOverview from '../components/workout/PlanOverview';
 import WorkoutLibraryPicker from '../components/workout/WorkoutLibraryPicker';
 import StructuredWorkoutEditor, {defaultStructure} from '../components/workout/StructuredWorkoutEditor';
@@ -101,6 +103,7 @@ export default function CalendarPage({
  // Dates the rider can't ride or has less time on (set in This Week), marked on their days.
  const [availability, setAvailability] = useState<DateException[]>([]);
  const [showCalendarImport, setShowCalendarImport] = useState(false);
+ const [showBlockDialog, setShowBlockDialog] = useState(false);
  const [showAddEventModal, setShowAddEventModal] = useState(false);
  const [viewEvent, setViewEvent] = useState<CalendarEvent | null>(null);
  const [savingEvent, setSavingEvent] = useState(false);
@@ -484,6 +487,9 @@ export default function CalendarPage({
      }}>
       <BookOpen size={16}/> Workout library
      </button>
+     <button type="button" className="outline" onClick={() => setShowBlockDialog(true)}>
+      <CopyPlus size={16}/> Move or copy workouts
+     </button>
      <button type="button" className="outline" aria-expanded={showCalendarImport} aria-controls="calendar-import"
       onClick={() => setShowCalendarImport(open => !open)}>Import calendar</button>
      {EVENTS_ENABLED && <button onClick={() => setShowAddEventModal(true)} style={{background:'#171e2c', border:'1px solid #252e3e', color:'#f5f7fb', padding:'10px 14px', borderRadius:'10px', fontWeight:600, cursor:'pointer', display:'flex', alignItems:'center', gap:'6px'}}>
@@ -512,6 +518,16 @@ export default function CalendarPage({
     onAdd={date => {setNewWorkout(prev => ({...prev, scheduled_date: date})); setShowAddModal(true);}}
     onOpen={setExportModalWorkout} onToggle={handleToggleWorkoutStatus} onReschedule={handleRescheduleWorkout}
     onOpenEvent={setViewEvent} rides={rides} onOpenRide={setViewRide} availability={availability}/>
+
+   {showBlockDialog && (
+    <WorkoutBlockDialog calendarDate={calendarDate} onClose={() => setShowBlockDialog(false)} onApplied={result => {
+     setShowBlockDialog(false);
+     loadWorkouts();
+     loadDashboard();
+     loadPerformance();
+     setDeviceSyncStatus(blockResultMessage(result));
+    }}/>
+   )}
 
    {viewRide && (
     <RideDetailModal ride={viewRide} workouts={workouts} onClose={() => setViewRide(null)}
