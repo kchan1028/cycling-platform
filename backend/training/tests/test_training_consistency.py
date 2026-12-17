@@ -106,6 +106,12 @@ class TrainingConsistencyTests(TestCase):
         self.assertEqual(big['band'], 'above')
         self.assertEqual(this_week['steep_limit'], rules.RAMP_BAND_HIGH)
 
+    def test_rides_with_time_but_no_load_count_before_any_loaded_ride(self):
+        self.ride(FIRST_RIDE, duration_seconds=5400)
+        days = {day['date']: day for day in self.consistency()['days']}
+        self.assertEqual((days[FIRST_RIDE.isoformat()]['kind'], days[FIRST_RIDE.isoformat()]['hours']), ('trained', 1.5))
+        self.assertEqual(days[(FIRST_RIDE + timedelta(days=1)).isoformat()]['kind'], 'no_data')
+
     def test_planned_days_show_only_for_all_cycling(self):
         self.ride(FIRST_RIDE, training_load=100, avg_power=200, is_indoor=True)
         Workout.objects.create(athlete=self.athlete, name='Endurance', workout_type='Endurance', duration_minutes=60,

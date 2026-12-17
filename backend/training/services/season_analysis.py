@@ -158,11 +158,12 @@ def _ride_load_source(seconds, power, normalized, heart_rate, saved, hr_threshol
     return (saved if positive(saved) else 0), 'power' if positive(power) or positive(normalized) else 'duration'
 
 
-def season_load(athlete, today, now, zone, until=None, start=None, pending_today=False, *, ride_type='all'):
+def season_load(athlete, today, now, zone, until=None, start=None, pending_today=False, *, ride_type='all', hours=False):
     """Daily fitness and fatigue from recorded load, then planned sessions
     projected to the goal race, or to `until` instead when given. `start`: the first
     day returned (default 1 January). `pending_today`: today's sessions not yet
-    ridden count too (a week's projection); `recorded` on each day is what was ridden."""
+    ridden count too (a week's projection); `recorded` on each day is what was ridden. `hours`: also return the
+    hours recorded each day from `start` to today, keyed by date, rides without load included."""
     start = start or today.replace(month=1, day=1)
     # Warm up the 42-day average using the previous year of rides.
     warmup = start - timedelta(days=365)
@@ -244,12 +245,14 @@ def season_load(athlete, today, now, zone, until=None, start=None, pending_today
                 points.append({'date': day.isoformat(), 'fitness': round(fitness, 1), 'fatigue': round(fatigue, 1),
                                'form': round(fitness - fatigue, 1), 'projected': not recorded or pending > 0,
                                'load': round(load, 1), 'recorded': round(actual[day], 1) if recorded else 0,
-                               'hours': round(moving[day] / 3600, 2) if recorded else 0,
                                'load_sources': {source: round(value, 1) for source, value in day_sources.items()}})
             day += DAY
 
+    recorded_hours = {day.isoformat(): round(seconds / 3600, 2) for day, seconds in moving.items()
+                      if start <= day <= today} if hours else None
     return {'days': points, 'race_date': race_date, 'projected_form': points[-1]['form'] if can_project else None,
-            'power_rides': power_rides, 'estimated_rides': estimated_rides, 'strength_sessions': strength_sessions}
+            'power_rides': power_rides, 'estimated_rides': estimated_rides, 'strength_sessions': strength_sessions,
+            **({'hours': recorded_hours} if hours else {})}
 
 
 def modeled_balance(ride, samples, pauses, bucket_seconds, count):

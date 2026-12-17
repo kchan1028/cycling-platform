@@ -19,10 +19,11 @@ def ramp_band(ramp):
     return 'above' if steep_ramp(ramp) else 'below' if ramp < rules.RAMP_BAND_LOW else 'within'
 
 
-def _day_kind(point, paused, planned):
-    # Training wins: a ride on a day marked sick still counts. A day before the rider's first recorded load has no
-    # data; after it, a day without training is a rest day unless it was paused or had a planned session.
-    if point and (point['recorded'] > 0 or point['hours'] > 0):
+def _day_kind(point, hours, paused, planned):
+    # Training wins: a ride on a day marked sick still counts, and so does a ride with time but no load. A day
+    # before the rider's first recorded load has no data; after it, a day without training is a rest day unless it
+    # was paused or had a planned session.
+    if (point and point['recorded'] > 0) or hours > 0:
         return 'trained'
     if paused:
         return 'paused'
@@ -35,7 +36,7 @@ def training_consistency(athlete, today, now, zone, ride_type='all'):
     first = today - timedelta(days=CONSISTENCY_DAYS - 1)
     start = first - timedelta(days=first.weekday())
     # Recorded load only (until today, today's unridden sessions left out); the day before `start` anchors week one.
-    season = season_load(athlete, today, now, zone, until=today, start=start - DAY, ride_type=ride_type)
+    season = season_load(athlete, today, now, zone, until=today, start=start - DAY, ride_type=ride_type, hours=True)
     points = {point['date']: point for point in season['days']}
     paused = dict(athlete.check_ins.filter(date__gte=start, date__lte=today).exclude(status='well')
                   .values_list('date', 'status'))
@@ -46,9 +47,9 @@ def training_consistency(athlete, today, now, zone, ride_type='all'):
     days = []
     day = start
     while day <= today:
-        point = points.get(day.isoformat())
-        days.append({'date': day.isoformat(), 'kind': _day_kind(point, day in paused, day in planned),
-                     'load': point['recorded'] if point else 0, 'hours': point['hours'] if point else 0,
+        point, hours = points.get(day.isoformat()), season['hours'].get(day.isoformat(), 0)
+        days.append({'date': day.isoformat(), 'kind': _day_kind(point, hours, day in paused, day in planned),
+                     'load': point['recorded'] if point else 0, 'hours': hours,
                      'status': paused.get(day)})
         day += DAY
 
