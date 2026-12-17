@@ -63,16 +63,19 @@ def _heart_rate(ride, efforts, bounds_on, count):
     return None, 'old_zones' if saved is not None else 'not_analysed'
 
 
-def weekly_zone_seconds(athlete, first, weeks, zone):
+def weekly_zone_seconds(athlete, first, weeks, zone, ride_type='all', until=None):
     """Seconds in each zone for `weeks` weeks from the Monday `first`, oldest first. Returns
     {'week_starts', 'rides', 'power': {'zones', 'weeks', 'rides', 'left_out'}, 'heart_rate': {...}}: 'weeks' holds one
     list of seconds per zone for each week, 'rides' the rides counted and 'left_out' {reason: rides}. Heart rate uses
     as many zones as are in force today (or on the latest ride with zones); rides zoned with another count are left
-    out as 'other_zone_count'. Block response (training dose against fitness) reads the high share from this."""
+    out as 'other_zone_count'. `ride_type` narrows the rides as on Training Analysis; `until` leaves out
+    rides from that moment on. Block response (training dose
+    against fitness) reads the high share from this."""
     starts = [first + timedelta(weeks=index) for index in range(weeks)]
     end = first + timedelta(weeks=weeks)
-    rides = list(cycling_rides(athlete, 'all').filter(
-        started_at__gte=datetime.combine(first, time.min, zone), started_at__lt=datetime.combine(end, time.min, zone),
+    last = datetime.combine(end, time.min, zone)
+    rides = list(cycling_rides(athlete, ride_type).filter(
+        started_at__gte=datetime.combine(first, time.min, zone), started_at__lt=min(last, until) if until else last,
     ).order_by('started_at').values('started_at', 'avg_power', 'avg_hr', 'best_efforts'))
     # Power zones need a confirmed FTP, as on the ride page.
     ftp_at = athlete.setting_lookup('ftp') if athlete.performance_data_confirmed else (lambda moment: (None, None))

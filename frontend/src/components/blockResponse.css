@@ -1,0 +1,30 @@
+.block-chart{display:block;width:100%;height:auto;margin:10px 0 0;overflow:visible}
+.block-axis{fill:#828d9d;font-size:11.5px;font-variant-numeric:tabular-nums}
+.block-strip-title{fill:#c7cedb;font-weight:600}
+.block-grid{stroke:#252e3e;stroke-width:1}
+.block-edge{stroke:#3a4558;stroke-width:1;stroke-dasharray:2 3}
+.block-run{fill:#1c2433;stroke:#3a4558}
+.block-run-label{fill:#c7cedb}
+.block-recovery{fill:#f5f7fb;font-weight:700}
+.block-hit{fill:transparent}
+.block-week{cursor:pointer}
+.block-week:hover .block-hit{fill:#202837;fill-opacity:.5}
+.block-week:focus-visible{outline:none}
+.block-week:focus-visible .block-hit{stroke:#8ecbff;stroke-width:1.5}
+.block-hit.block-selected{fill:#8ecbff;fill-opacity:.08;stroke:#8ecbff;stroke-opacity:.6}
+.block-legend{display:flex;flex-wrap:wrap;gap:6px 14px;margin:10px 0 0;padding:0;list-style:none;color:#c7cedb;font-size:13px}
+.block-legend li{display:flex;align-items:center;gap:6px}
+.block-swatch{display:inline-block;width:14px;height:12px;border:1px solid #3a4558;border-radius:2px}
+.block-swatch-recovery{background:repeating-linear-gradient(45deg,#3a4558 0 2px,transparent 2px 5px)}
+.block-detail{margin-top:10px;padding:10px 12px;border:1px solid #252e3e;border-radius:10px;color:#c7cedb;font-size:13px}
+.block-detail dl{display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));gap:6px 14px;margin:8px 0 0}
+.block-detail dt{color:#828d9d;font-size:12px}
+.block-detail dd{margin:0;font-variant-numeric:tabular-nums}
+.training-analysis-panel p.block-note{color:#828d9d;font-size:13px}
+.block-table{margin-top:10px;font-size:13px;color:#c7cedb}
+.block-table summary{cursor:pointer;color:#8ecbff}
+.block-table-scroll{overflow-x:auto}
+.block-table table{width:100%;border-collapse:collapse;margin-top:8px;font-variant-numeric:tabular-nums}
+.block-table caption{text-align:left;color:#828d9d;font-size:12px;padding-bottom:4px}
+.block-table th,.block-table td{padding:4px 6px;text-align:right;border-bottom:1px solid #202837;white-space:nowrap}
+.block-table th:first-child,.block-table td:nth-child(2){text-align:left}

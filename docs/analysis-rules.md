@@ -80,6 +80,16 @@ Used by `services/aerobic_progress.py`; shown on Training Analysis and the coach
 | `TREND_CHANGE_PCT` | 2% | A change this large between the first and latest 28-day average Efficiency Factor is named as more or less power at the same heart rate; a smaller one as about the same. | not yet |
 | `DECOUPLING_GOOD_PCT` | 5% | The reference line on the decoupling chart: below it is usually read as a well-built aerobic base. | not yet |
 The 28-day rolling average and the 12-month window come from the requirement, not from this rule. Decoupling itself (an hour or more of steady riding after a 10-minute warm-up, `services/aerobic_decoupling.py`) is the ride page's existing calculation.
+## Block response (`block_response`)
+
+Used by `services/block_response.py`; shown as Training and fitness by week on Training Analysis and the coach's view of it. Efficiency Factor uses the aerobic progress steady-ride rule and its 28-day average, and the high-intensity share the polarization index's high band.
+
+| Value | Current | What it does | Confirmed by owner |
+| --- | --- | --- | --- |
+| `BLOCK_RESPONSE_POWER_DAYS` | 28 days | Days back from the end of each week the rolling best 5 and 20-minute power covers. | not yet |
+| `BLOCK_RESPONSE_MIN_POWER_RIDES` | 3 rides | Rides with a best at that duration in those days before a week's value is shown; with fewer the line has a gap. | not yet |
+| `BLOCK_RESPONSE_MIN_STEADY_RIDES` | 2 rides | Steady rides in the 28 days up to the end of a week before its Efficiency Factor is shown; with fewer the line has a gap. | not yet |
+
 ## Durability retention (`durability_retention`)
 Used by `services/performance.py` (`_durability_retention`); shown as the monthly line under Power after work on Performance.
 | `RETENTION_MONTHS` | 12 months | Calendar months, this one included, the monthly retention line covers. | not yet |
