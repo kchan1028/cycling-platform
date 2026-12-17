@@ -1,0 +1,57 @@
+// What the signed-in app sends with an error report (README, "Monitoring"): the error's type, its message with
+// tokens, emails and query strings taken out, the stack trace, and the page's path with token-like parts taken out.
+// Request headers, users, breadcrumbs (earlier clicks, requests and console lines) and extra data are dropped, so no
+// ride data, message, health check-in or Strava, Wahoo or Garmin token leaves the browser. Mirrors the backend's
+// core/error_reporting.py.
+
+// The SDK's event, loosely typed: only the fields below are read.
+export type ErrorReport = Record<string, any>;
+
+const FILTERED = '[Filtered]';
+const KEPT_FIELDS = new Set(['event_id', 'timestamp', 'level', 'platform', 'logger', 'transaction', 'release',
+ 'environment', 'dist', 'sdk', 'exception', 'message', 'fingerprint', 'tags', 'contexts', 'type']);
+const KEPT_CONTEXTS = new Set(['runtime', 'os', 'trace', 'device', 'browser', 'app']);
+
+const URL_QUERY = /(\b[a-z][a-z0-9+.-]*:\/\/[^\s?#'"<>]*)[?#][^\s'"<>]*/gi;
+const BEARER = /\b(bearer|basic)\s+[A-Za-z0-9._~+/=-]{8,}/gi;
+const SECRET_PAIR = /\b([a-z_]*(?:token|secret|password|passwd|key|signature|session|csrf|cookie)[a-z_]*)(["']?\s*[=:]\s*["']?)[^\s"'&,;}]+/gi;
+const EMAIL = /[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}/g;
+// Long random-looking strings (tokens, share slugs): letters and digits together, 24 characters or more.
+const LONG_TOKEN = /\b(?=[A-Za-z0-9_-]*\d)(?=[A-Za-z0-9_-]*[A-Za-z])[A-Za-z0-9_-]{24,}\b/g;
+
+export function redact(text: unknown): unknown {
+ if (typeof text !== 'string') return text;
+ return text
+  .replace(URL_QUERY, `$1?${FILTERED}`)
+  .replace(BEARER, `$1 ${FILTERED}`)
+  .replace(SECRET_PAIR, `$1$2${FILTERED}`)
+  .replace(EMAIL, FILTERED)
+  .replace(LONG_TOKEN, FILTERED);
+}
+
+// The page's address without its query, hash, or any token-like part of the path.
+export function pagePath(url: string): string {
+ try {
+  const {origin, pathname} = new URL(url);
+  return origin + String(redact(pathname));
+ } catch {
+  return FILTERED;
+ }
+}
+
+// Sentry's beforeSend: a copy of the event cut down to KEPT_FIELDS, with messages redacted.
+export function scrubEvent(event: ErrorReport): ErrorReport {
+ const clean: ErrorReport = Object.fromEntries(Object.entries(event).filter(([key]) => KEPT_FIELDS.has(key)));
+ if (event.request?.url) clean.request = {url: pagePath(event.request.url)};
+ for (const value of clean.exception?.values ?? []) {
+  if ('value' in value) value.value = redact(value.value);
+  for (const frame of value.stacktrace?.frames ?? []) delete frame.vars;
+ }
+ if (typeof clean.message === 'string') clean.message = redact(clean.message);
+ if (clean.transaction) clean.transaction = redact(clean.transaction);
+ if (clean.contexts) {
+  clean.contexts = Object.fromEntries(Object.entries(clean.contexts).filter(([key]) => KEPT_CONTEXTS.has(key)));
+ }
+ if (clean.tags) clean.tags = Object.fromEntries(Object.entries(clean.tags).map(([key, value]) => [key, redact(value)]));
+ return clean;
+}

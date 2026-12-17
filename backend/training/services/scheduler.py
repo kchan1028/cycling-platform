@@ -11,6 +11,10 @@ its own process, stopped after TIMEOUT, or as soon as its run can no longer be m
 then take the job over). A job that fails, or whose last slot has gone `GRACE` without a run, is shown on the admin
 status page and reported to OWNER_EMAIL once until it next succeeds; an email that can't be sent is tried again on
 every pass until it goes.
+
+The scheduler's own heartbeat is its runs: `is_alive` reads it for the public health endpoint, and each pass pings
+HEARTBEAT_URL (a dead-man's-switch service) when it is set, so something outside the app notices when the scheduler
+stops (README, "Monitoring").
 """
 import logging
 import subprocess
@@ -20,6 +24,7 @@ import time
 from dataclasses import dataclass
 from datetime import datetime, timedelta, timezone as dt_timezone
 
+import requests
 from django.conf import settings
 from django.core.cache import cache
 from django.core.mail import send_mail
@@ -45,6 +50,12 @@ GIVE_UP_AFTER = STALE_AFTER - 2 * HEARTBEAT
 TIMEOUT = timedelta(minutes=20)
 KEEP_RUNS_FOR = timedelta(days=30)
 OUTPUT_LIMIT = 4000
+# The scheduler counts as alive when its newest run started, ended or marked itself alive this recently: a job that
+# is always on (analyse_new_rides) starts every 5 minutes, and a running job marks itself every HEARTBEAT.
+ALIVE_WITHIN = timedelta(minutes=10)
+# HEARTBEAT_URL is pinged at most this often, and a ping that takes longer than PING_TIMEOUT is given up.
+PING_EVERY = timedelta(minutes=1)
+PING_TIMEOUT = 5
 EPOCH = datetime(2000, 1, 1, tzinfo=dt_timezone.utc)
 
 
@@ -261,6 +272,36 @@ def run_job(name, now):
         error = lines[-1] if lines else f'Exited with code {process.returncode}'
     _finish(run, JobRun.FAILED if error else JobRun.SUCCEEDED, output, error)
     return run
+
+
+def is_alive(now):
+    """Whether the scheduler has shown a sign of life within ALIVE_WITHIN. Runs follow each other in one process, so
+    the newest-started run (a missed slot's row is dated back to its slot, so it is left out) holds the latest sign."""
+    newest = JobRun.objects.exclude(outcome=JobRun.MISSED).order_by('-started_at', '-id').first()
+    if newest is None:
+        return False
+    latest = max(moment for moment in (newest.started_at, newest.heartbeat_at, newest.finished_at) if moment)
+    return latest >= now - ALIVE_WITHIN
+
+
+_last_ping = None
+
+
+def ping_heartbeat_url():
+    """Tell the outside check the scheduler finished a pass, at most every PING_EVERY. A ping that fails is logged
+    and never stops the scheduler; the outside service notices the missing pings."""
+    global _last_ping
+    if not settings.HEARTBEAT_URL:
+        return False
+    if _last_ping is not None and time.monotonic() - _last_ping < PING_EVERY.total_seconds():
+        return False
+    _last_ping = time.monotonic()
+    try:
+        requests.get(settings.HEARTBEAT_URL, timeout=PING_TIMEOUT)
+    except requests.RequestException as failure:
+        logger.warning('Could not ping HEARTBEAT_URL: %s', failure.__class__.__name__)
+        return False
+    return True
 
 
 def prune(now):

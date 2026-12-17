@@ -21,6 +21,7 @@ class Command(BaseCommand):
     def handle(self, *args, once=False, **options):
         if once:
             self.report(scheduler.tick())
+            scheduler.ping_heartbeat_url()
             return
         stopping = []
         # Docker stops a container with SIGTERM (Ctrl-C sends SIGINT): finish the job in hand, start no other, then
@@ -33,6 +34,7 @@ class Command(BaseCommand):
             close_old_connections()
             try:
                 self.report(scheduler.tick(stopping=lambda: bool(stopping)))
+                scheduler.ping_heartbeat_url()   # only after a pass that worked
             except Exception as error:  # e.g. the database is restarting; try again next tick
                 self.stderr.write(f'Scheduler pass failed: {error.__class__.__name__}: {error}')
             for _ in range(TICK_SECONDS):
