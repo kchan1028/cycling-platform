@@ -310,9 +310,9 @@ Migration `0094_rule_confirmations` adds `training_ruleconfirmation`, the owner'
 
 - `rule`, a key of `analysis_rules.RULE_VALUES` (such as `ramp_band`), unique, so a rule has at most one confirmation;
 - `fingerprint`, the SHA-256 of the rule's values when it was confirmed (`analysis_rules.fingerprint`);
-- `confirmed_by`, the admin account that confirmed it (set to null if that account is deleted), and `confirmed_at`.
+- `confirmed_by`, the admin account that confirmed it (set to null if that account is deleted), and `confirmed_at`, in whole milliseconds.
 
-A rule counts as confirmed only while `fingerprint` matches its current values, so a value changed in code clears the confirmation without touching the row; confirming again updates the row. Withdrawing a confirmation deletes it. Rows hold no rider data, aren't in any account export, and only admin accounts see or change them (`/api/admin/rules/`).
+A rule counts as confirmed only while `fingerprint` matches its current values, so a value changed in code clears the confirmation without touching the row; confirming again updates the row. Withdrawing a confirmation deletes it; the request names the `confirmed_at` the page showed, and is refused if the rule was confirmed again since. Rows hold no rider data, aren't in any account export, and only admin accounts see or change them (`/api/admin/rules/`).
 
 ## Aerobic decoupling on saved ride efforts
 

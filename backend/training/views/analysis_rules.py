@@ -3,6 +3,7 @@ confirmed them, and confirming or withdrawing a confirmation."""
 import json
 
 from django.utils import timezone
+from django.utils.dateparse import parse_datetime
 from rest_framework.decorators import api_view
 from rest_framework.response import Response
 
@@ -54,18 +55,26 @@ def analysis_rules_view(request):
 
 @api_view(['POST', 'DELETE'])
 def rule_confirmation_view(request, rule):
-    """POST confirms the rule at the values the page showed (`fingerprint`); DELETE withdraws the confirmation."""
+    """POST confirms the rule at the values the page showed (`fingerprint`); DELETE withdraws the confirmation the
+    page showed (`confirmed_at`), so a page loaded before someone confirmed again can't withdraw that newer one."""
     if not _admin(request):
         return Response({'detail': ADMIN_ONLY}, status=403)
     if rule not in rules.RULE_VALUES:
         return Response({'detail': 'No such rule.'}, status=404)
     if request.method == 'DELETE':
+        shown = parse_datetime(str(request.data.get('confirmed_at') or ''))
+        confirmation = RuleConfirmation.objects.filter(rule=rule).first()
+        if confirmation and confirmation.confirmed_at != shown:
+            return Response({'detail': 'This rule was confirmed again since the page loaded. Reload to see it.'},
+                            status=409)
         RuleConfirmation.objects.filter(rule=rule).delete()
         return Response(_rule(rule, None))
     if request.data.get('fingerprint') != rules.fingerprint(rule):
         return Response({'detail': "This rule's values have changed since the page loaded. Reload to see them."},
                         status=409)
+    now = timezone.now()
+    # Whole milliseconds, as the reply gives it, so a withdrawal can name this confirmation exactly.
+    now = now.replace(microsecond=now.microsecond // 1000 * 1000)
     confirmation, _ = RuleConfirmation.objects.update_or_create(
-        rule=rule, defaults={'fingerprint': rules.fingerprint(rule), 'confirmed_by': request.user,
-                             'confirmed_at': timezone.now()})
+        rule=rule, defaults={'fingerprint': rules.fingerprint(rule), 'confirmed_by': request.user, 'confirmed_at': now})
     return Response(_rule(rule, confirmation))

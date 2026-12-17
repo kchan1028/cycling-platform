@@ -32,7 +32,10 @@ function RuleSection({rule, section, onChange}: {rule: AnalysisRule; section?: R
  const [error, setError] = useState('');
  const state = ruleState(rule);
  const inCode = Object.fromEntries(rule.values.map(value => [value.name, value.value]));
- const rows = section?.rows ?? rule.values.map(value => ({name: value.name, label: value.name, current: value.value, what: ''}));
+ const described = new Set(section?.rows.map(row => row.name));
+ // A value in code the doc doesn't describe is still shown, and the rule can't be confirmed until the doc has it.
+ const undescribed = rule.values.filter(value => !described.has(value.name));
+ const rows = [...(section?.rows ?? []), ...undescribed.map(value => ({name: value.name, label: value.name, current: value.value, what: ''}))];
  const headingId = `rule-${rule.key}`;
 
  function act(action: (rule: AnalysisRule) => Promise<AnalysisRule>) {
@@ -57,10 +60,11 @@ function RuleSection({rule, section, onChange}: {rule: AnalysisRule; section?: R
      </li>
     ))}
    </ul>
+   {undescribed.length > 0 && <p className="rule-error">{undescribed.map(value => value.name).join(', ')} {undescribed.length === 1 ? 'isn’t' : 'aren’t'} described in docs/analysis-rules.md yet, so this rule can’t be confirmed until the doc says what {undescribed.length === 1 ? 'it does' : 'they do'}.</p>}
    {error && <p role="alert" className="rule-error">{error}</p>}
    {rule.confirmed
     ? <button type="button" className="rule-button quiet" disabled={saving} onClick={() => act(withdrawAnalysisRule)}>Withdraw confirmation</button>
-    : <button type="button" className="rule-button" disabled={saving} onClick={() => act(confirmAnalysisRule)}>{rule.confirmation ? 'Confirm the new values' : 'Confirm these values'}</button>}
+    : <button type="button" className="rule-button" disabled={saving || undescribed.length > 0} onClick={() => act(confirmAnalysisRule)}>{rule.confirmation ? 'Confirm the new values' : 'Confirm these values'}</button>}
   </section>
  );
 }

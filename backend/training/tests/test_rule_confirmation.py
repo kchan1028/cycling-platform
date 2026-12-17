@@ -1,9 +1,11 @@
 """The owner's rule review page: admin accounts see every analysis rule and confirm or withdraw a confirmation, saved
 with who and when; the screens' "working estimate" flag follows it, and a changed value clears it."""
+from datetime import timedelta
 from unittest.mock import patch
 
 from django.contrib.auth import get_user_model
 from django.test import TestCase
+from django.utils import timezone
 
 from training.models import Athlete, RuleConfirmation
 from training.services import analysis_rules as rules
@@ -32,7 +34,8 @@ class RuleReviewTests(TestCase):
             fingerprint = rules.fingerprint('ramp_band')
             self.assertEqual(self.client.post(confirm_url('ramp_band'), {'fingerprint': fingerprint},
                                               content_type='application/json').status_code, 403)
-            self.assertEqual(self.client.delete(confirm_url('ramp_band')).status_code, 403)
+            self.assertEqual(self.client.delete(confirm_url('ramp_band'), {'confirmed_at': ''},
+                                                content_type='application/json').status_code, 403)
         self.assertFalse(RuleConfirmation.objects.exists())
 
     def test_every_rule_is_listed_with_its_values_and_none_confirmed(self):
@@ -66,7 +69,9 @@ class RuleReviewTests(TestCase):
         self.client.post(confirm_url('limiter_sessions'), {'fingerprint': rules.fingerprint('limiter_sessions')},
                          content_type='application/json')
         self.assertIs(rules.confirmed('limiter_sessions'), True)
-        reply = self.client.delete(confirm_url('limiter_sessions'))
+        shown = self.rules()['limiter_sessions']['confirmation']['at']
+        reply = self.client.delete(confirm_url('limiter_sessions'), {'confirmed_at': shown},
+                                   content_type='application/json')
         self.assertEqual(reply.status_code, 200)
         self.assertIsNone(reply.json()['confirmation'])
         self.assertIs(rules.confirmed('limiter_sessions'), False)
@@ -90,6 +95,18 @@ class RuleReviewTests(TestCase):
                              content_type='application/json')
             self.assertIs(rules.confirmed('ramp_band'), True)
         self.assertEqual(RuleConfirmation.objects.count(), 1)
+
+    def test_a_stale_page_cannot_withdraw_a_newer_confirmation(self):
+        self.login('admin')
+        self.client.post(confirm_url('ramp_band'), {'fingerprint': rules.fingerprint('ramp_band')},
+                         content_type='application/json')
+        stale = self.rules()['ramp_band']['confirmation']['at']
+        RuleConfirmation.objects.filter(rule='ramp_band').update(confirmed_at=timezone.now() + timedelta(minutes=1))
+        refused = self.client.delete(confirm_url('ramp_band'), {'confirmed_at': stale}, content_type='application/json')
+        self.assertEqual(refused.status_code, 409)
+        self.assertIs(rules.confirmed('ramp_band'), True)
+        refused = self.client.delete(confirm_url('ramp_band'))   # without saying which confirmation it saw
+        self.assertEqual(refused.status_code, 409)
 
     def test_an_unknown_rule_is_not_found(self):
         self.login('admin')

@@ -29,6 +29,9 @@ export function confirmAnalysisRule(rule: AnalysisRule): Promise<AnalysisRule> {
  }).then(r => r.json());
 }
 
+// Sends the confirmation the page showed, so a newer one made since isn't withdrawn by mistake.
 export function withdrawAnalysisRule(rule: AnalysisRule): Promise<AnalysisRule> {
- return apiFetch(`${API_BASE}/admin/rules/${rule.key}/confirmation/`, {method: 'DELETE'}).then(r => r.json());
+ return apiFetch(`${API_BASE}/admin/rules/${rule.key}/confirmation/`, {
+  method: 'DELETE', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({confirmed_at: rule.confirmation?.at}),
+ }).then(r => r.json());
 }

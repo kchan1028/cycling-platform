@@ -12,6 +12,9 @@ import {spawn, type ChildProcess} from 'node:child_process';
 import net from 'node:net';
 import path from 'node:path';
 
+// The confirmation date is shown in the browser's locale and time zone.
+test.use({locale: 'en-US', timezoneId: 'America/Los_Angeles'});
+
 const frontendDir = path.resolve(process.cwd(), 'frontend');
 const athlete = (role: string) => ({id: 1, name: 'The owner', ftp: 280, weight_kg: 72, weekly_hours: 10, primary_goal: 'Criterium', role});
 const KEYS = ['power_profile', 'ramp_band', 'limiter_sessions', 'suggested_goal', 'polarization', 'rpe_drift',
@@ -117,7 +120,7 @@ test('the owner reads every rule in the doc’s words and confirms one, then wit
 
  await ramp.getByRole('button', {name: 'Withdraw confirmation'}).click();
  await expect(ramp).toContainText('Working estimate: not confirmed yet.');
- expect(sent[1].method).toBe('DELETE');
+ expect(sent[1]).toEqual({method: 'DELETE', path: '/api/admin/rules/ramp_band/confirmation/', body: {confirmed_at: '2026-12-17T18:00:00Z'}});
 
  const overflow = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
  expect(overflow).toBeLessThanOrEqual(0);
@@ -132,6 +135,17 @@ test('a confirmation of values that have since changed asks for the new values, 
  await expect(section).toContainText('but a value has changed since');
  await section.getByRole('button', {name: 'Confirm the new values'}).click();
  await expect(section.getByRole('alert')).toHaveText("This rule's values have changed since the page loaded. Reload to see them.");
+});
+
+test('a value in code the doc does not describe is shown, and the rule cannot be confirmed', async ({page}) => {
+ const list = rules().map(rule => rule.key === 'ramp_band'
+  ? {...rule, values: [...rule.values, {name: 'RAMP_BAND_NEW', value: '5'}]} : rule);
+ await install(page, {list});
+ await page.goto(baseURL + '/admin/rules');
+ const ramp = page.getByRole('region', {name: 'Fitness ramp band'});
+ await expect(ramp.getByText('RAMP_BAND_NEW', {exact: true})).toBeVisible();
+ await expect(ramp).toContainText('RAMP_BAND_NEW isn’t described in docs/analysis-rules.md yet');
+ await expect(ramp.getByRole('button', {name: 'Confirm these values'})).toBeDisabled();
 });
 
 test('only admin accounts get the page and its link', async ({page}) => {
