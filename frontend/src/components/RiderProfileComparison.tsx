@@ -3,7 +3,8 @@ import {Link} from 'react-router-dom';
 import {getRiderProfile, type RiderProfileData, type RiderProfileSeries} from '../api/performance';
 import type {CyclingRideType} from '../api/trends';
 import RuleNote from './RuleNote';
-import {axisDetail, axisReason, axisValue, radarShares, seriesLabel, SERIES_STYLE, weakestLine} from '../utils/riderProfile';
+import {axisDetail, axisReason, axisValue, radarShares, seriesLabel, SERIES_STYLE, untypedLine, weakestLine} from '../utils/riderProfile';
+import {RACE_TYPES, type RaceType} from '../utils/raceTypes';
 import './riderProfile.css';
 
 // The chart's geometry: five axes around a centre, each running 0 to RADIUS.
@@ -18,7 +19,8 @@ const point = (index: number, count: number, share: number) => {
 // onLoaded gets the reply, or undefined when a load fails, so the parent's heading never outlives the data.
 export default function RiderProfileComparison({athleteId, onLoaded}: {athleteId?: number; onLoaded?: (data?: RiderProfileData) => void}) {
  const id = useId();
- const [raceType, setRaceType] = useState<CyclingRideType>('all');
+ const [raceType, setRaceType] = useState<RaceType | 'all'>('all');
+ const [rideType, setRideType] = useState<CyclingRideType>('all');
  const [data, setData] = useState<RiderProfileData>();
  const [error, setError] = useState('');
  const [attempt, setAttempt] = useState(0);
@@ -26,7 +28,7 @@ export default function RiderProfileComparison({athleteId, onLoaded}: {athleteId
  useEffect(() => {
   const controller = new AbortController();
   setError('');
-  getRiderProfile({raceType, athleteId, signal: controller.signal})
+  getRiderProfile({raceType, rideType, athleteId, signal: controller.signal})
    .then(result => {
     if (!Array.isArray(result?.series) || !result.series.length) throw new Error('The reply had no profile.');
     if (!controller.signal.aborted) { setData(result); onLoaded?.(result); }
@@ -39,7 +41,7 @@ export default function RiderProfileComparison({athleteId, onLoaded}: {athleteId
    });
   return () => controller.abort();
   // onLoaded is a callback from the parent; reloading on its identity would refetch every render.
- }, [raceType, athleteId, attempt]);
+ }, [raceType, rideType, athleteId, attempt]);
 
  if (!data) return error
   ? <div><p role="status">Couldn’t load the rider profile. {error}</p>
@@ -48,16 +50,26 @@ export default function RiderProfileComparison({athleteId, onLoaded}: {athleteId
 
  const ridePath = (rideId: number) => athleteId === undefined ? `/activities/${rideId}` : `/coaching/${athleteId}/rides/${rideId}`;
  const coached = athleteId !== undefined;
- const names = data.series.map(series => seriesLabel(series, data.race_type, coached));
+ const names = data.series.map(series => seriesLabel(series, data, coached));
+ const untyped = untypedLine(data, coached);
  return <div className="rider-profile">
   <p className="rider-profile-weakest">{weakestLine(data, coached)}</p>
-  <label className="rider-profile-race">Kind of race
-   <select value={raceType} onChange={event => setRaceType(event.target.value as CyclingRideType)}>
-    <option value="all">All races</option>
-    <option value="indoor">Indoor races</option>
-    <option value="outdoor">Outdoor races</option>
-   </select>
-  </label>
+  <div className="rider-profile-filters">
+   <label className="rider-profile-race">Race type
+    <select value={raceType} onChange={event => setRaceType(event.target.value as RaceType | 'all')}>
+     <option value="all">All race types</option>
+     {RACE_TYPES.map(type => <option key={type.value} value={type.value}>{type.label}</option>)}
+    </select>
+   </label>
+   <label className="rider-profile-race">Indoor or outdoor
+    <select value={rideType} onChange={event => setRideType(event.target.value as CyclingRideType)}>
+     <option value="all">Both</option>
+     <option value="indoor">Indoor</option>
+     <option value="outdoor">Outdoor</option>
+    </select>
+   </label>
+  </div>
+  {untyped && <p className="rider-profile-untyped">{untyped}</p>}
   <Radar data={data} names={names} captionId={`${id}-caption`}/>
   <ul className="rider-profile-legend" aria-label="Chart key">
    {data.series.map((series, index) => <li key={series.key}><Swatch series={series}/>{names[index]}</li>)}
@@ -86,7 +98,7 @@ export default function RiderProfileComparison({athleteId, onLoaded}: {athleteId
    <p>Each axis is the best saved effort in the period: 5 s, 1, 5 and 20-minute power in W/kg from the weight in force
     on that effort’s day, and durability, the best 20 minutes after {data.durability_kj.toLocaleString('en')} kJ of work
     as a share of the best fresh 20 minutes in the same rides, from rides that saved both.</p>
-   <p>Races are rides marked as a race on Strava. On the chart each power axis runs from 0 to the highest value on it,
+   <p>Races are rides marked as a race on Strava, filtered by the race type set on each ride. On the chart each power axis runs from 0 to the highest value on it,
     and durability from 0 to 100%.</p>
    <p>The weakest axis uses the power profile’s rule: over the last {data.window_days} days, each of 5 s, 1, 5 and
     20 minutes is compared with {coached ? 'their' : 'your'} own average across them, and one {data.margin_pct}% or more below it is a limiter.

@@ -102,9 +102,11 @@ def _weakest(recent):
     return {'judged': True, 'axis': str(seconds), 'label': label, 'tests': tests, 'relative': judged['relative'][seconds]}
 
 
-def rider_profile(athlete, now, race_type='all'):
+def rider_profile(athlete, now, race_type='all', ride_type='all'):
     """Each series' five axes (last 90 days, the 90 before, all-time and the rider's races of
-    `race_type`: all, indoor or outdoor) and the weakest axis over the last 90 days."""
+    `race_type`, all or one of RACE_TYPES, and `ride_type`: all, indoor or outdoor) and the weakest
+    axis over the last 90 days. `untyped_races` counts the races of `ride_type` with no race type set,
+    which only "all" includes."""
     span = timedelta(days=WINDOW_DAYS)
     buckets = {key: _bucket() for key, _ in SERIES}
     zone = athlete_zone(athlete)
@@ -118,8 +120,11 @@ def rider_profile(athlete, now, race_type='all'):
             _add(buckets['recent'], weight_on, *ride)
         elif started > now - 2 * span:
             _add(buckets['previous'], weight_on, *ride)
-    races = cycling_rides(athlete, race_type).filter(started_at__lte=now, is_race=True).values_list(*fields)
-    for ride in races.iterator():
+    races = cycling_rides(athlete, ride_type).filter(started_at__lte=now, is_race=True)
+    untyped = races.filter(race_type='').count()
+    if race_type != 'all':
+        races = races.filter(race_type=race_type)
+    for ride in races.values_list(*fields).iterator():
         _add(buckets['races'], weight_on, *ride)
 
     series = []
@@ -136,6 +141,8 @@ def rider_profile(athlete, now, race_type='all'):
         'series': series,
         'weakest': _weakest(buckets['recent']),
         'race_type': race_type,
+        'ride_type': ride_type,
+        'untyped_races': untyped,
         'durability_kj': DURABILITY_KJ,
         'window_days': WINDOW_DAYS,
         'min_rides': rules.PROFILE_MIN_RIDES,

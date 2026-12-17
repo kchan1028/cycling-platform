@@ -38,5 +38,5 @@ export const riderProfile = {
   ]},
  ],
  weakest: {judged: true, axis: '5', label: '5 s', tests: 'sprint', relative: 85},
- race_type: 'all', durability_kj: 2000, window_days: 90, min_rides: 3, margin_pct: 10, rule_confirmed: false, weight_confirmed: true,
+ race_type: 'all', ride_type: 'all', untyped_races: 0, durability_kj: 2000, window_days: 90, min_rides: 3, margin_pct: 10, rule_confirmed: false, weight_confirmed: true,
 };

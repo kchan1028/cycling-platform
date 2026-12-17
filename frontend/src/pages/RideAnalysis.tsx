@@ -27,6 +27,7 @@ import {scanRideClimbs} from '../api/climbs';
 import RideTimeInZones from '../components/RideTimeInZones';
 import RepeatRideComparison from '../components/RepeatRideComparison';
 import RideFueling from '../components/RideFueling';
+import RideRaceType from '../components/RideRaceType';
 import SessionFeel from '../components/SessionFeel';
 import RideConversation from '../components/RideConversation';
 import '../components/rideDetails.css';
@@ -281,6 +282,8 @@ function RideAnalysisPage({rideId, athleteId, back, askedForFit}: {rideId: strin
        {bikes.filter(bike => !bike.retired || bike.id === ride.bike).map(bike => <option key={bike.id} value={bike.id}>{bike.name}</option>)}
       </select></label>
      {bikeError && <span role="alert" className="ride-analysis-error"> {bikeError}</span>}</p>}
+    {ride.is_race && <RideRaceType rideId={rideId} raceType={ride.race_type ?? ''}
+     suggestion={ride.race_type_suggestion ?? null} coachView={coachView}/>}
     {(imported?.manual || imported?.edited) && <p className="ride-import-context">
      {imported.manual && imported.edited ? 'Manually entered and edited in Wahoo' :
       imported.manual ? 'Manually entered in Wahoo' : 'Edited in Wahoo'}
