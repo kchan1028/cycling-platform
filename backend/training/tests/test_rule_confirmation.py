@@ -107,6 +107,10 @@ class RuleReviewTests(TestCase):
         self.assertIs(rules.confirmed('ramp_band'), True)
         refused = self.client.delete(confirm_url('ramp_band'))   # without saying which confirmation it saw
         self.assertEqual(refused.status_code, 409)
+        not_a_date = self.client.delete(confirm_url('ramp_band'), {'confirmed_at': '2026-02-30T12:00:00Z'},
+                                        content_type='application/json')
+        self.assertEqual(not_a_date.status_code, 409)
+        self.assertIs(rules.confirmed('ramp_band'), True)
 
     def test_an_unknown_rule_is_not_found(self):
         self.login('admin')

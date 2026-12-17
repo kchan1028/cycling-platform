@@ -6,7 +6,6 @@
 // @covers frontend/src/components/layout/Sidebar.tsx
 // @covers frontend/vite.config.ts
 // @covers docs/analysis-rules.md
-// @covers backend/training/views/analysis_rules.py
 import {expect, test, type Page} from '@playwright/test';
 import {spawn, type ChildProcess} from 'node:child_process';
 import net from 'node:net';

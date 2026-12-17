@@ -62,12 +62,15 @@ def rule_confirmation_view(request, rule):
     if rule not in rules.RULE_VALUES:
         return Response({'detail': 'No such rule.'}, status=404)
     if request.method == 'DELETE':
-        shown = parse_datetime(str(request.data.get('confirmed_at') or ''))
-        confirmation = RuleConfirmation.objects.filter(rule=rule).first()
-        if confirmation and confirmation.confirmed_at != shown:
+        try:
+            shown = parse_datetime(str(request.data.get('confirmed_at') or ''))
+        except ValueError:   # well formed but not a real date
+            shown = None
+        # One conditional delete, so a confirmation saved since the page loaded is never removed.
+        deleted, _ = RuleConfirmation.objects.filter(rule=rule, confirmed_at=shown).delete() if shown else (0, None)
+        if not deleted and RuleConfirmation.objects.filter(rule=rule).exists():
             return Response({'detail': 'This rule was confirmed again since the page loaded. Reload to see it.'},
                             status=409)
-        RuleConfirmation.objects.filter(rule=rule).delete()
         return Response(_rule(rule, None))
     if request.data.get('fingerprint') != rules.fingerprint(rule):
         return Response({'detail': "This rule's values have changed since the page loaded. Reload to see them."},
