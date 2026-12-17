@@ -3,6 +3,7 @@ import {getGoal, getGoalSuggestion, removeGoal, saveGoal, type GoalInput, type G
 import {formatGoalValue, formatRate, goalFinding, goalLine, isBestPower, METRIC_LABEL, perKg, shortDate, TARGET_LIMITS, valueRange} from '../utils/goalProgress';
 import BusyButton from './BusyButton';
 import ChartHeading from './ChartHeading';
+import CoachExplanationNote from './CoachExplanationNote';
 import MissingData from './MissingData';
 import RuleNote from './RuleNote';
 import './goalProgress.css';
@@ -81,6 +82,9 @@ export default function GoalProgress({athleteId, athleteName}: {athleteId?: numb
   <p className="goal-progress-note">{state.goal ? `${setByText(state.goal.set_by, coachView, athleteName)} ${privacy}` :
    `Set an FTP, W/kg, critical power or best 5 s to 20 min power to reach by a date, and see whether ${coachView ? 'they’re' : 'you’re'} on track. ${privacy}`}</p>
   {state.goal && !draft && <Summary progress={state as Progress} coachView={coachView}/>}
+  {state.goal && !draft && <CoachExplanationNote topic="goal" note={(state as Progress).note} athleteId={athleteId}
+   onChange={note => setState(current => current?.goal ? {...current, note} : current)}
+   onStale={() => getGoal(athleteId).then(setState).catch(() => setLoadFailed(true))}/>}
   {/* Hidden only once the goal is the suggestion itself; any other goal, even for the same measure, can be replaced. */}
   {!draft && suggestion && !(state.goal && state.goal.metric === suggestion.metric && state.goal.target === suggestion.target
    && state.goal.target_date === suggestion.target_date) &&

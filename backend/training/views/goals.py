@@ -8,8 +8,9 @@ from rest_framework.decorators import api_view
 from rest_framework.response import Response
 
 from training.auth import current_athlete
-from training.models import Athlete, PerformanceGoal
+from training.models import Athlete, CoachExplanation, PerformanceGoal
 from training.services import goals
+from training.services.coach_explanations import explanation
 from training.services.goal_suggestion import suggest
 from training.services.challenges import athlete_today
 from training.views.coach import _coach_or_none, _coached_athlete_or_none, _link_still_active
@@ -27,7 +28,8 @@ def _state(athlete, viewer):
     goal = PerformanceGoal.objects.filter(athlete=athlete).select_related('athlete').first()
     if not goal:
         return {'goal': None, 'today': athlete_today(athlete).isoformat()}
-    return goals.progress(goal, viewer, timezone.now())
+    # The coach's note on why this goal was chosen, with who wrote it and when.
+    return {**goals.progress(goal, viewer, timezone.now()), 'note': explanation(athlete, 'goal', viewer)}
 
 
 def _conflict(athlete, viewer):
@@ -52,6 +54,8 @@ def _change(request, athlete_id, viewer, coach):
         if not form:
             if goal:
                 goal.delete()
+                # The coach's note on the goal goes with it.
+                CoachExplanation.objects.filter(athlete=athlete, topic='goal').delete()
             return Response(_state(athlete, viewer))
         values = form.validated_data
         error = goals.validate(values['metric'], values['target'], values['target_date'], athlete_today(athlete))

@@ -218,6 +218,15 @@ Migration `0086_goal_progress_notices` adds two tables for goal progress notices
 - `training_goalwatch`, one row per goal (unique, deleted with it): what the daily `send_goal_notices` run last saw, as the goal's `revision` then, its `status` (`reached`, `on_track`, `behind`, `missed` or `too_little_data`) and `month_left` (the month before the target date has been seen for that revision). A run compares the goal with it to find what changed, so each change is noticed once. A goal saved since starts again. Rows for riders without training data consent are deleted, so consent given again starts afresh.
 - `training_goalnotice`, one row per change and recipient (the rider or an active coach who opted in): the goal, the `recipient`, the goal's `revision` when it was seen, `event` (`reached`, `behind` or `month_left`), `created_at`, and the `email_claimed` and `push_queued` claims, each set once. Browser alerts in `training_messagepushdelivery` point to it. A row is only needed while its alert may still be queued, so the same command deletes rows over three days old. Deleting the goal, or the rider's or recipient's account, deletes its rows and their queued alerts.
 
+Migration `0087_coach_explanations` adds `training_coachexplanation`, a coach's short note to the athlete on their goal or power profile limiter (`views/coach_explanations.py`, read through `services/coach_explanations.py`). One row per athlete and `topic` (`goal` or `limiter`, unique together), with:
+
+- the athlete;
+- `body`, up to 500 characters (a blank save deletes the row);
+- `written_by`: the coach who saved it last (set to null if that account is deleted, shown as "A former coach");
+- `updated_at`, which a save must match, so one made from an older copy is refused.
+
+Only a coach with an active link writes it; the `limiter` note also needs the rider's training data consent. The rider and their active coaches read it. Removing the goal deletes the `goal` row in the same transaction, under the athlete row lock. Rows are deleted with the athlete, and the account export includes them (`coach_notes_on_goal_and_limiter`, with the coach's name).
+
 ## Shared links
 
 Migration `0076_share_links` adds `training_sharelink`, a public link to one ride or one monthly recap. Each row has:
