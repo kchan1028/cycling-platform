@@ -1,0 +1,17 @@
+.admin-jobs section{background:#121823;border:1px solid #202837;border-radius:17px;padding:20px;margin:20px 0}
+.admin-jobs h2{font-size:16px;margin:0 0 12px}
+.admin-jobs .jobs-scroll{overflow-x:auto}
+.admin-jobs table{width:100%;border-collapse:collapse;font-size:13px;color:#c7cedb;font-variant-numeric:tabular-nums}
+.admin-jobs th,.admin-jobs td{padding:8px;text-align:left;vertical-align:top;border-bottom:1px solid #202837}
+.admin-jobs th{color:#828d9d;font-weight:600;white-space:nowrap}
+.admin-jobs code{color:#f5f7fb;font-size:12px}
+.admin-jobs small{display:block;color:#828d9d;margin-top:2px}
+.admin-jobs .job-state{font-weight:700;white-space:nowrap}
+.admin-jobs .job-state.ok{color:#9cff78}
+.admin-jobs .job-state.bad{color:#ff9f5a}
+.admin-jobs .job-state.quiet{color:#828d9d}
+.admin-jobs .job-output{white-space:pre-wrap;word-break:break-word;max-width:420px}
+.admin-jobs .filters{display:flex;flex-wrap:wrap;gap:12px;margin-bottom:12px}
+.admin-jobs .filters label{display:flex;flex-direction:column;gap:4px;font-size:12px;color:#828d9d}
+.admin-jobs select{background:#171e2c;color:#f5f7fb;border:1px solid #252e3e;border-radius:8px;padding:8px;min-height:40px;font:inherit}
+.admin-jobs .notice{color:#ffb84d;margin:12px 0 0}

@@ -64,7 +64,7 @@ push subscriptions) and `models/climbs.py` (`Climb`, `ClimbEffort`) hold the res
 | Race types | `race_types.py` (`RACE_TYPE_KEYS`, the suggestion for an untyped race ride from that day's race event, else the Strava sport type); set through `ActivityViewSet.race_type` and the event serializers. |
 | Coaching comms | `messaging.py`, `message_email.py`, `message_push.py`, `coach_email.py`, `team_report.py` (goal status from `goals.progress`, latest-block profile from `power_profile.team_profile`), `team_workout_quality.py` (shared consent-gated calendar grades and ride links, and `missed_key_sessions`), `check_in_flags.py` (`flag_starts`: the day each flag appeared; `check_ins_for` reads a date range once, `flags_on`, `starts_in` and `usual_level` judge it, and `recovery.py` shares them), `coach_follow_up.py` (the follow-up queue from those same rules; per-coach `FollowUpReview` marks) |
 | RPE drift | `rpe_drift.py` (session RPE against Intensity Factor by band, recent 21 days against the 42 before); its rule values are in `analysis_rules.py`. |
-| Other | `account.py`, `account_export.py`, `equipment.py` (bike wear), `bike_service.py` (service limits and alerts), `goal_notices.py` (goal progress notices), `fueling.py`, `gamification.py`, `safe_xml.py` |
+| Other | `account.py`, `account_export.py`, `equipment.py` (bike wear), `bike_service.py` (service limits and alerts), `goal_notices.py` (goal progress notices), `scheduler.py` (the background jobs' schedule, run records and owner alerts, run by `run_scheduler`), `fueling.py`, `gamification.py`, `safe_xml.py` |
 
 `backend/training/guide_catalog.json` lists in-app guides (shared with the
 frontend guide catalog test). `backend/training/templates/training/coach_digest.html`

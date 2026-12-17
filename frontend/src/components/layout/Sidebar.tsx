@@ -1,6 +1,6 @@
 import React from 'react';
 import {NavLink} from 'react-router-dom';
-import {Activity, Award, BookOpen, BrainCircuit, CalendarDays, ClipboardList, FlaskConical, Gauge, GitCompare, Megaphone, MessageSquare, Search, ShieldCheck, TrendingUp, Users} from 'lucide-react';
+import {Activity, Award, BookOpen, BrainCircuit, CalendarDays, ClipboardList, FlaskConical, Gauge, GitCompare, ListChecks, Megaphone, MessageSquare, Search, ShieldCheck, TrendingUp, Users} from 'lucide-react';
 import BrandMark from '../BrandMark';
 import {AI_COACH_ENABLED, CHALLENGES_ENABLED, EVENTS_ENABLED} from '../../features';
 
@@ -59,6 +59,7 @@ export default function Sidebar({activitiesCount, athleteName, athletePrimaryGoa
       <Megaphone/>Announcements
      </NavLink>
     )}
+    {athleteRole === 'admin' && <NavLink to="/admin/jobs" className={navLinkClass}><ListChecks/>Background jobs</NavLink>}
     {AI_COACH_ENABLED && (
      <NavLink to="/coach" className={navLinkClass}>
       <BrainCircuit/>AI Coach

@@ -12,19 +12,33 @@
 | The rider's past goals (a removed or replaced goal with its target, date, last value and outcome) | The rider deletes it, or the account is deleted | `DELETE` on `goal/history/<id>/`; database cascade from the athlete |
 | A coach's note on the rider's goal or power profile limiter | An active coach clears it, the goal is removed or changed (the goal note), or the rider's account is deleted; a deleted coach account leaves the note without a name | Coach `PUT` with a blank body on `coach/athletes/<id>/notes/<topic>/`; deleted with the goal in `views/goals.py`; database cascade from the athlete |
 | Strava rides waiting for analysis (athlete and Strava activity id) | Analysed, five failed tries, deleted on Strava, Strava disconnected or deauthorized, consent withdrawn, or account deletion | `analyse_new_rides`; `purge_strava_data`; database cascade from the athlete |
+| Scheduled job runs (start, end, outcome, the command's report and error) | 30 days | Deleted by the scheduler (`run_scheduler`) on every pass |
 | Sessions | 2 weeks (Django default) | `clearsessions`, run by the purge command |
 | Rate-limit counters | 15 minutes to 1 hour | `django_cache` table |
 | Database backups | Supabase plan's backup window | Provider-managed |
 
 ## Scheduling
-Run daily from the host's scheduler (not set up yet):
+The scheduler service (`python manage.py run_scheduler`, the `scheduler` service in `docker-compose.yml`) runs every job below with `--execute` on the schedule in `backend/training/services/scheduler.py` (README, "Scheduled jobs"). Times are UTC:
+
+| Job | When |
+|---|---|
+| `analyse_new_rides --execute` | Every 5 minutes |
+| `send_message_push --execute` | Every minute, once Web Push keys are set |
+| `send_workout_reminders --execute` | Hourly |
+| `send_weekly_summaries --execute` | Hourly |
+| `send_coach_email --execute` | Daily at 13:00 (early morning in the Americas) |
+| `send_bike_service_reminders --execute` | Daily at 15:00 |
+| `send_goal_notices --execute` | Daily at 15:00 |
+| `purge_inactive_accounts --execute` | Daily at 10:00 |
+
+Each run is recorded, and a failed or missed run is emailed to `OWNER_EMAIL` and shown on Background jobs (admin accounts). A slot missed while the scheduler was stopped runs once when it's back; each command catches up as described below. The commands can still be run by hand:
 
     python manage.py purge_inactive_accounts --execute
     python manage.py send_coach_email --execute
 
 Without `--execute` each only prints counts (dry run). Both need working email settings. `send_coach_email` (run it early morning) emails each coach what needs attention across their athletes, only on days with something to act on. Each run checks the athlete days that ended since the last one (up to 3 back), so a missed run is caught up; a coach gets at most one email per day of theirs, and only at a verified address.
 
-Run hourly (not set up yet):
+Run hourly:
 
     python manage.py send_workout_reminders --execute
     python manage.py send_weekly_summaries --execute
@@ -33,19 +47,19 @@ It sends riders' opt-in workout reminders (Profile, Notifications): the morning 
 
 `send_weekly_summaries` makes riders' opt-in weekly summaries (Profile) on Sunday between 19:00 and 23:59 in each rider's time zone, for Today and/or by email. Each week's summary is saved before the email goes out, so reruns are safe and a failed email is reported, not retried. Nothing is made during an illness or injury pause or without training data consent, and emails go only to verified addresses. Each email has a signed link that turns the emails off without signing in. Summaries more than eight weeks old are deleted by the same command.
 
-Run daily when production is set up:
+Run daily:
 
     python manage.py send_bike_service_reminders --execute
 
 The worker checks active parts at 90% of their distance or hours limit. It claims each limit once for opted-in message email and once for subscribed browsers. Emails go to verified addresses. Browser deliveries use `send_message_push` and expire after a day. That worker checks the current limit, wear, and part before delivery. Recording a replacement gives the new part its own reminder history. Deleting a part, bike, or account removes the corresponding claims and queued alerts. Omit `--execute` to count due alerts without sending them.
 
-Run daily when production is set up:
+Run daily:
 
     python manage.py send_goal_notices --execute
 
 It works out the progress of each goal whose rider has given training data consent and compares it with what the last run saw (`training_goalwatch`). When a goal is reached, falls from on track to behind, or has a month left before its target date (sent only between 30 and 24 days before it), the opted-in rider and each opted-in active coach get one notice for that change, by email to a verified address and/or a browser alert queued for `send_message_push`. Each change is claimed once per recipient and channel before sending, so reruns are safe and a failed email is reported, not retried. A queued browser alert expires after a day and is dropped if the goal changed, the change no longer holds, the rider withdrew consent or their account was deactivated, or the coach's link ended. Notices over three days old, and what was seen of goals whose rider withdrew consent, are deleted by the same command. Omit `--execute` to count due notices without saving or sending anything.
 
-Run every 5 minutes (not set up yet):
+Run every 5 minutes:
 
     python manage.py analyse_new_rides --execute
 
@@ -58,4 +72,4 @@ Deleting a coaching relationship deletes its private thread and the athlete’s 
 
 The daily coach email includes a count of new private messages from each athlete and links to that conversation. Riders who enable the daily coaching message email in Profile, Notifications receive a count of new messages and team announcements from their coaches, with a link to each conversation and to team announcements. Both emails leave out the message text. The same `send_coach_email --execute` command handles both summaries. A private-thread read cursor is deleted with that coaching relationship. Every read cursor is deleted with the account. None are included in the account export.
 
-To enable browser alerts, set `MESSAGE_PUSH_PUBLIC_KEY` to the base64url VAPID public key and `MESSAGE_PUSH_PRIVATE_KEY` to its private key file path or base64 DER value. Set `MESSAGE_PUSH_SUBJECT` to an operator contact URI such as `mailto:admin@example.com`. Schedule `python manage.py send_message_push --execute` every minute. Read-only dry runs omit `--execute`. The worker retries temporary delivery failures and drops expired subscriptions. Coaching alerts show a generic update and open the signed-in Messages page. Workout reminder alerts name the rider's own planned session (name, duration, targets, carbohydrate target), open that day in Calendar, and are dropped if not delivered within six hours or before the day they're about changes (midnight), or if by then the session is done, moved, on a blocked date or during an illness pause, or the rider turned the reminder off.
+To enable browser alerts, set `MESSAGE_PUSH_PUBLIC_KEY` to the base64url VAPID public key and `MESSAGE_PUSH_PRIVATE_KEY` to its private key file path or base64 DER value. Set `MESSAGE_PUSH_SUBJECT` to an operator contact URI such as `mailto:admin@example.com`. The scheduler runs `python manage.py send_message_push --execute` every minute once the keys are set. Read-only dry runs omit `--execute`. The worker retries temporary delivery failures and drops expired subscriptions. Coaching alerts show a generic update and open the signed-in Messages page. Workout reminder alerts name the rider's own planned session (name, duration, targets, carbohydrate target), open that day in Calendar, and are dropped if not delivered within six hours or before the day they're about changes (midnight), or if by then the session is done, moved, on a blocked date or during an illness pause, or the rider turned the reminder off.

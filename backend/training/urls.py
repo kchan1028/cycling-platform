@@ -2,6 +2,7 @@ from django.urls import include, path
 from rest_framework.routers import DefaultRouter
 
 from training.auth import session
+from training.views import scheduled_jobs
 from training.views import account, athlete_profile, benchmarks, coach_explanations, calendar_feed, check_ins, climbs, cp_test, equipment, goals, guides, messaging, recorded_intervals, sensor_corrections, share_links
 from training.views import (
     ActivityViewSet,
@@ -272,6 +273,7 @@ urlpatterns=[
     path('events/<int:event_id>/course/pacing/',race_pacing),
     path('events/<int:event_id>/course/pacing/workout/',race_pacing_workout),
     path('coach/athletes/<int:athlete_id>/events/',assign_event),
+    path('admin/jobs/',scheduled_jobs.scheduled_jobs_view),
     path('admin/announcements/',announcements),
     path('admin/announcements/<int:event_id>/',announcement_detail),
 ]

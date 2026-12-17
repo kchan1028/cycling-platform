@@ -28,7 +28,7 @@ services:
     depends_on:
       db:
         condition: service_healthy
-    environment:
+    environment: &backend-env
       - PYTHONUNBUFFERED=1
       - DJANGO_DEBUG=${DJANGO_DEBUG:-true}
       # Local Postgres by default; set DATABASE_URL in .env to point at Supabase.
@@ -44,7 +44,40 @@ services:
       - WAHOO_CLIENT_ID=${WAHOO_CLIENT_ID:-}
       - WAHOO_CLIENT_SECRET=${WAHOO_CLIENT_SECRET:-}
       - WAHOO_REDIRECT_URI=http://localhost:8000/api/wahoo/callback/
+      # Email for the jobs' notices and the scheduler's alerts; console output in DEBUG unless set.
+      - EMAIL_HOST=${EMAIL_HOST:-localhost}
+      - EMAIL_PORT=${EMAIL_PORT:-587}
+      - EMAIL_HOST_USER=${EMAIL_HOST_USER:-}
+      - EMAIL_HOST_PASSWORD=${EMAIL_HOST_PASSWORD:-}
+      - EMAIL_USE_TLS=${EMAIL_USE_TLS:-true}
+      - DEFAULT_FROM_EMAIL=${DEFAULT_FROM_EMAIL:-SurgeIQ Lab <no-reply@localhost>}
+      - OWNER_EMAIL=${OWNER_EMAIL:-}
+      - MESSAGE_PUSH_PUBLIC_KEY=${MESSAGE_PUSH_PUBLIC_KEY:-}
+      - MESSAGE_PUSH_PRIVATE_KEY=${MESSAGE_PUSH_PRIVATE_KEY:-}
+      - MESSAGE_PUSH_SUBJECT=${MESSAGE_PUSH_SUBJECT:-}
     command: sh -c "python manage.py migrate && python manage.py createcachetable && python manage.py runserver 0.0.0.0:8000"
+
+  # Runs the background jobs on the schedule in backend/training/services/scheduler.py (README, "Scheduled jobs").
+  # Same image and settings as the backend. Every job sends for real, so it only starts when asked:
+  # docker compose --profile scheduler up -d
+  scheduler:
+    build:
+      context: ./backend
+      dockerfile: Dockerfile
+    container_name: cycling_ai_scheduler
+    profiles: ["scheduler"]
+    volumes:
+      - ./backend:/app
+    depends_on:
+      db:
+        condition: service_healthy
+      backend:
+        condition: service_started
+    environment: *backend-env
+    restart: unless-stopped
+    # Lets a running job finish after `docker compose stop` before Docker kills it (jobs are stopped after 20 minutes).
+    stop_grace_period: 21m
+    command: python manage.py run_scheduler
 
 volumes:
   pgdata:
