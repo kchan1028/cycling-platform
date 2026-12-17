@@ -189,7 +189,7 @@ export default function ExportToGarmin() {
    ]}/>
    <div className="table-scroll" style={{marginTop: 16}}>
     <table>
-     <thead><tr><th>Available now</th><th>With a free account (coming soon)</th><th>Coming later</th></tr></thead>
+     <thead><tr><th>Available now</th><th>With a free account (invite-only for now)</th><th>Coming later</th></tr></thead>
      <tbody>
       <tr>
        <td>Build a workout, download the FIT file and ride it from the Edge’s workout list.</td>

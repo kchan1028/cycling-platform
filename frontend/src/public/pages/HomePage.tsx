@@ -70,7 +70,7 @@ export default function HomePage() {
      <LoadChart/>
      <p className="muted small" style={{marginTop: 20}}>
       Load estimates for single workouts are free in the <Link to="/tools/workout-builder/">workout builder</Link> today. Tracking your own
-      fitness, fatigue and form over time is part of the <Link to="/accounts/">free accounts coming soon</Link>.
+      fitness, fatigue and form over time is part of the <Link to="/accounts/">free accounts</Link>, invite-only for now.
      </p>
     </div>
    </section>

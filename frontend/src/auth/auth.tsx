@@ -1,16 +1,25 @@
 import React, {useEffect, useState} from 'react';
-import {Link} from 'react-router-dom';
-import {apiFetch, API_BASE, setCsrfToken} from '../api';
+import {Link, useNavigate} from 'react-router-dom';
+import {apiFetch, API_BASE, ApiRequestError, setCsrfToken} from '../api';
 import {CHALLENGES_ENABLED} from '../features';
+import RequestInvite from '../public/RequestInvite';
 import {applyAppHead} from '../public/seo';
 import AccountLinks, {isAccountLinkPath} from './AccountLinks';
 
 const THIS_YEAR = new Date().getFullYear();
+// Sign-in and sign-up have no page of their own in the app, so after either one these go to Today.
+const AUTH_PATHS = ['/login', '/signup', '/register'];
 
 export function AuthGate({children}: {children: React.ReactNode}) {
  const [user, setUser] = useState(null);
  const [loading, setLoading] = useState(true);
- const [register, setRegister] = useState(false);
+ const navigate = useNavigate();
+ // The invite email links to /signup?invite=<token>, so that opens on the sign-up form and sends the token.
+ const [register, setRegister] = useState(() => window.location.pathname === '/signup');
+ const [inviteToken] = useState(() => new URLSearchParams(window.location.search).get('invite') || '');
+ const [inviteOnly, setInviteOnly] = useState(false);
+ // Set to the email someone without an invite tried to sign up with: they get the request form, not an error.
+ const [notInvited, setNotInvited] = useState<string | null>(null);
  const [error, setError] = useState('');
  const [busy, setBusy] = useState(false);
  const [hasCsrfToken, setHasCsrfToken] = useState(false);
@@ -26,6 +35,7 @@ export function AuthGate({children}: {children: React.ReactNode}) {
    const data = await apiFetch(API_BASE + '/auth/session/').then(r => r.json());
    setCsrfToken(data.csrf_token);
    setHasCsrfToken(!!data.csrf_token);
+   setInviteOnly(Boolean(data.invite_only));
    setUser(data.user);
   } catch (err) { setError(err.message); }
   finally { setLoading(false); }
@@ -53,6 +63,7 @@ export function AuthGate({children}: {children: React.ReactNode}) {
    ...(register ? {
     name: fields.get('name'), role: fields.get('role'), birth_year: Number(fields.get('birth_year')),
     health_consent: fields.get('health_consent') === 'on', guardian_consent: fields.get('guardian_consent') === 'on',
+    invite_token: inviteToken,
    } : {}),
   });
  }
@@ -76,8 +87,15 @@ export function AuthGate({children}: {children: React.ReactNode}) {
    setCsrfToken(data.csrf_token);
    setHasCsrfToken(!!data.csrf_token);
    setUser(data.user);
-  } catch (err) { setError(err.message); }
+   if (data.user && AUTH_PATHS.includes(window.location.pathname)) navigate('/today', {replace: true});
+  } catch (err) {
+   if (err instanceof ApiRequestError && err.code === 'invite_required') setNotInvited(String(payload.email || '').trim());
+   else setError(err.message);
+  }
   finally { setBusy(false); }
+ }
+ function switchForm(toRegister: boolean) {
+  setRegister(toRegister); setForgot(false); setNotInvited(null); setError(''); setNotice('');
  }
 
  if (isAccountLinkPath(window.location.pathname)) return <AccountLinks hasCsrfToken={hasCsrfToken} />;
@@ -86,11 +104,21 @@ export function AuthGate({children}: {children: React.ReactNode}) {
   <div className="account-bar">{CHALLENGES_ENABLED && <Link to="/challenges">Challenges</Link>}<Link to="/profile">My profile</Link><span>Signed in as <strong>{user.email || user.username}</strong></span>{user.email && user.email_verified === false && <Link to="/profile">Confirm your email</Link>}<button disabled={busy} onClick={() => changeSession({action: 'logout'})}>Log out</button>{error && <span role="alert">{error}</span>}</div>
   {children}
  </>;
+ if (notInvited !== null) return <main className="auth-page">
+  <section className="auth-card">
+   <a href="/" style={{color:'#8ecbff', fontSize:'13px'}}>← SurgeIQ Lab home</a>
+   <h1>Accounts are invite-only for now.</h1>
+   <p>Signing up needs the link from your invite email. If you were invited, open that link and sign up with the address it went to. If not, ask for an invite below.</p>
+   <RequestInvite email={notInvited} submitClass="auth-submit"/>
+   <button className="auth-switch" onClick={() => switchForm(true)}>Back to sign up</button>
+   <button className="auth-switch" onClick={() => switchForm(false)}>Already have an account? Log in</button>
+  </section>
+ </main>;
  return <main className="auth-page">
   <section className="auth-card">
    <a href="/" style={{color:'#8ecbff', fontSize:'13px'}}>← SurgeIQ Lab home</a>
    <h1>{forgot ? 'Reset your password.' : register ? 'Start your next chapter.' : 'Welcome back.'}</h1>
-   <p>{forgot ? 'Enter your login email and we’ll send a reset link.' : register ? 'Create an account to keep your training in one place.' : 'Sign in to your rides, training plan, and progress.'}</p>
+   <p>{forgot ? 'Enter your login email and we’ll send a reset link.' : register ? (inviteOnly ? (inviteToken ? 'Sign up with the email address your invite went to.' : 'Accounts are invite-only for now. Open the link in your invite email to sign up.') : 'Create an account to keep your training in one place.') : 'Sign in to your rides, training plan, and progress.'}</p>
    <form onSubmit={submit}>
     <label htmlFor="email">Email address</label>
     {/* Plain text on login so accounts made before email sign-in can still enter their username. */}
@@ -124,7 +152,7 @@ export function AuthGate({children}: {children: React.ReactNode}) {
    </form>
    {!register && <button className="auth-switch" onClick={() => {setForgot(!forgot); setError(''); setNotice('');}}>{forgot ? 'Back to log in' : 'Forgot your password?'}</button>}
    {!hasCsrfToken && <button onClick={refresh}>Retry connection</button>}
-   <button className="auth-switch" onClick={() => {setRegister(!register); setForgot(false); setError(''); setNotice('');}}>{register ? 'Already have an account? Log in' : 'New here? Create an account'}</button>
+   <button className="auth-switch" onClick={() => switchForm(!register)}>{register ? 'Already have an account? Log in' : 'New here? Create an account'}</button>
    <div className="auth-strava"><strong>Connect your Strava account</strong><p>After signing in, connect Strava from Activities to import rides into your personal training profile.</p></div>
   </section>
  </main>;

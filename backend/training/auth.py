@@ -15,7 +15,7 @@ from django.views.decorators.csrf import csrf_protect
 from django.views.decorators.http import require_http_methods
 
 from .models import Athlete
-from .services import account
+from .services import account, invites
 
 # Sign-up requires 13+ (COPPA); under-16s confirm a parent or guardian agreed
 # (GDPR Art. 8's highest default age of digital consent).
@@ -25,6 +25,13 @@ GUARDIAN_CONSENT_UNDER = 16
 LOGIN_FAILURES_PER_EMAIL = 5
 AUTH_ATTEMPTS_PER_IP = 30
 TOO_MANY = {'detail': 'Too many attempts. Wait a few minutes and try again.'}
+# The sign-up form shows the request-an-invite form on this code instead of an error.
+INVITE_REQUIRED = {'detail': 'Accounts are invite-only for now. Ask for an invite with this email address.',
+                   'code': 'invite_required'}
+
+
+class NotInvited(Exception):
+    pass
 
 
 def clean_birth_year(value):
@@ -158,6 +165,9 @@ def session(request):
                     email = clean_login_email(identifier)
                     if _email_taken(email):
                         raise IntegrityError
+                    invite_id = invites.signup_invite(email, data.get('invite_token'))
+                    if invite_id is None:
+                        raise NotInvited
                     user = get_user_model()(username=email, email=email)
                     # username holds the email, which the username validator
                     # would reject for valid characters like ' or !.
@@ -172,6 +182,10 @@ def session(request):
                             guardian_consent_at=now if age < GUARDIAN_CONSENT_UNDER else None,
                             health_data_consent_at=now, health_data_consent_version=settings.HEALTH_CONSENT_VERSION,
                         )
+                        if not invites.claim(email, invite_id, user, now):
+                            raise NotInvited
+                except NotInvited:
+                    return JsonResponse(INVITE_REQUIRED, status=400)
                 except ValidationError as exc:
                     return JsonResponse({'detail': ' '.join(exc.messages)}, status=400)
                 except IntegrityError:
@@ -223,4 +237,5 @@ def session(request):
         'user': {'id': request.user.pk, 'email': request.user.email, 'username': request.user.username,
                  **privacy_status(request.user)} if request.user.is_authenticated else None,
         'csrf_token': get_token(request),
+        'invite_only': settings.ACCOUNTS_INVITE_ONLY,
     })

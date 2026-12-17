@@ -1,0 +1,21 @@
+.admin-invites section{background:#121823;border:1px solid #202837;border-radius:17px;padding:20px;margin:20px 0}
+.admin-invites h2{font-size:16px;margin:0 0 12px}
+.admin-invites .invites-scroll{overflow-x:auto}
+.admin-invites table{width:100%;border-collapse:collapse;font-size:13px;color:#c7cedb;font-variant-numeric:tabular-nums}
+.admin-invites th,.admin-invites td{padding:8px;text-align:left;vertical-align:top;border-bottom:1px solid #202837}
+.admin-invites th{color:#828d9d;font-weight:600}
+.admin-invites tbody th{color:#f5f7fb;font-weight:600;word-break:break-all}
+.admin-invites small{display:block;color:#828d9d;margin-top:2px}
+.admin-invites .note{white-space:pre-wrap;word-break:break-word;max-width:360px}
+.admin-invites .invite-state{font-weight:700;white-space:nowrap}
+.admin-invites .invite-state.used{color:#9cff78}
+.admin-invites .invite-state.unused{color:#8ecbff}
+.admin-invites .actions{display:flex;flex-wrap:wrap;gap:8px}
+.admin-invites button{cursor:pointer;background:#171e2c;color:#f5f7fb;border:1px solid #252e3e;border-radius:8px;padding:8px 12px;min-height:40px;font:inherit}
+.admin-invites button.primary{background:#9cff78;color:#0c1017;border-color:#9cff78;font-weight:700}
+.admin-invites button:disabled{opacity:.55;cursor:wait}
+.admin-invites form{display:flex;flex-wrap:wrap;gap:8px;align-items:flex-end}
+.admin-invites form label{display:flex;flex-direction:column;gap:4px;font-size:12px;color:#828d9d}
+.admin-invites input{background:#171e2c;color:#f5f7fb;border:1px solid #252e3e;border-radius:8px;padding:8px;min-height:40px;min-width:260px;font:inherit}
+.admin-invites .notice{color:#ffb84d;margin:12px 0 0}
+.admin-invites small.asked-again{color:#ffb84d}

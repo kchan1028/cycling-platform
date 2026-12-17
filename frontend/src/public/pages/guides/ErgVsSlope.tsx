@@ -125,7 +125,7 @@ export default function ErgVsSlope() {
    <ul>
     <li>The free <Link to="/tools/workout-builder/" data-track="guide_to_tool">workout builder</Link> downloads a FIT workout file for a bike computer.</li>
     <li>
-     .ZWO and .ERG export is part of the <Link to="/accounts/">free accounts</Link> that are coming soon. Those exports use the FTP confirmed in
+     .ZWO and .ERG export is part of the <Link to="/accounts/">free accounts</Link> (invite-only for now). Those exports use the FTP confirmed in
      your profile, write power ranges at their midpoint, and flag steps the format can’t hold, such as heart rate targets, rather than
      dropping them silently.
     </li>

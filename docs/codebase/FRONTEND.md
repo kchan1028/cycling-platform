@@ -4,7 +4,7 @@
   `entry-server.tsx` renders public pages with `StaticRouter` for
   `frontend/scripts/prerender.mjs`.
 - **Feature flags.** `features.ts`: `EVENTS_ENABLED`, `CHALLENGES_ENABLED`,
-  `AI_COACH_ENABLED` (all off), `accountsEnabled()` (localhost only).
+  `AI_COACH_ENABLED` (all off), `accountsEnabled()` (localhost, or a build with `VITE_API_BASE_URL`).
 - **Auth.** `auth/auth.tsx` (`AuthGate`, session, CSRF), `auth/AccountLinks.tsx`.
 - **App shell.** `App.tsx` → `components/layout/AppShell.tsx`, `Sidebar.tsx`;
   routes in `routes/AppRoutes.tsx` (coach-only and admin-only routes are gated by

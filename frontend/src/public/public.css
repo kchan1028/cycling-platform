@@ -119,6 +119,11 @@
 .pub .field input,.pub .field select{background:var(--panel-2);border:1px solid var(--line-2);color:var(--text);border-radius:10px;padding:11px 12px;font:inherit;font-variant-numeric:tabular-nums;max-width:220px}
 .pub .field input:focus,.pub .field select:focus{border-color:var(--green);outline:none}.pub .field input:focus-visible,.pub .field select:focus-visible{outline:2px solid var(--green);outline-offset:2px}
 .pub .field small{color:var(--muted);font-size:.82rem}
+.pub .invite-request{position:relative;max-width:440px}
+.pub .invite-request textarea{background:var(--panel-2);border:1px solid var(--line-2);color:var(--text);border-radius:10px;padding:11px 12px;font:inherit;resize:vertical}
+.pub .invite-request .field input{max-width:none}
+.pub .invite-request textarea:focus-visible{outline:2px solid var(--green);outline-offset:2px}
+.pub .invite-request .auth-error{color:#ffb84d}
 .pub .result{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:clamp(14px,2.4vw,22px)}
 .pub .stat-row{display:flex;flex-wrap:wrap;gap:24px;margin:4px 0 16px}
 .pub .stat-row div{display:grid}

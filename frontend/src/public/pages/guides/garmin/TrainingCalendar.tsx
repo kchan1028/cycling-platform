@@ -26,7 +26,7 @@ export default function TrainingCalendar() {
     {id: 'habits', label: 'Making it stick'},
    ]}
    sources={[GARMIN.trainingPlans, GARMIN.trainingCalendar, GARMIN.calendarOverwrite, GARMIN.followFromConnect, GARMIN.fitWorkout, GARMIN.trainingApi]}
-   methodology={<p>Garmin’s behaviour is taken from the Edge 1040 manual (training plans and the training calendar) and the fēnix 7 manual, which spells out that sending scheduled workouts replaces the calendar on the device; the Edge manuals we checked don’t say either way. Checked October 2026. SurgeIQ Lab’s side describes the product as it is, with account features marked as coming soon.</p>}
+   methodology={<p>Garmin’s behaviour is taken from the Edge 1040 manual (training plans and the training calendar) and the fēnix 7 manual, which spells out that sending scheduled workouts replaces the calendar on the device; the Edge manuals we checked don’t say either way. Checked October 2026. SurgeIQ Lab’s side describes the product as it is, with account features marked as invite-only.</p>}
   >
    <SeriesNav current={PATH}/>
 
@@ -84,8 +84,8 @@ export default function TrainingCalendar() {
      <thead><tr><th>Feature</th><th>Status</th></tr></thead>
      <tbody>
       <tr><td>Build a workout and download a FIT file (free, no account)</td><td>Available now</td></tr>
-      <tr><td>Weekly plan with Export to Garmin on each ride, and the whole week as a .zip</td><td>With free accounts, coming soon</td></tr>
-      <tr><td>Each session linked to the Strava ride that completed it</td><td>With free accounts, coming soon</td></tr>
+      <tr><td>Weekly plan with Export to Garmin on each ride, and the whole week as a .zip</td><td>With a free account (invite-only for now)</td></tr>
+      <tr><td>Each session linked to the Strava ride that completed it</td><td>With a free account (invite-only for now)</td></tr>
       <tr><td>Sessions appearing on the Garmin calendar automatically</td><td>Not available: needs Garmin’s Training API approval</td></tr>
       <tr><td>Edits in SurgeIQ Lab updating your Garmin calendar</td><td>Not available, for the same reason</td></tr>
      </tbody>

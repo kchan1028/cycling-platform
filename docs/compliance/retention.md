@@ -13,6 +13,8 @@
 | A coach's note on the rider's goal or power profile limiter | An active coach clears it, the goal is removed or changed (the goal note), or the rider's account is deleted; a deleted coach account leaves the note without a name | Coach `PUT` with a blank body on `coach/athletes/<id>/notes/<topic>/`; deleted with the goal in `views/goals.py`; database cascade from the athlete |
 | Strava rides waiting for analysis (athlete and Strava activity id) | Analysed, five failed tries, deleted on Strava, Strava disconnected or deauthorized, consent withdrawn, or account deletion | `analyse_new_rides`; `purge_strava_data`; database cascade from the athlete |
 | Scheduled job runs (start, end, outcome, the command's report and error) | 30 days | Deleted by the scheduler (`run_scheduler`) on every pass |
+| Invite requests (email, optional note) from the public site | The owner invites the rider (the request is deleted and an invite replaces it) or dismisses it. No time limit yet: owner decision | Admin `POST` / `DELETE` on `admin/invites/` and `admin/invite-requests/<id>/` |
+| Account invites (email, when invited, emailed and used) | Unused: the owner removes it. Used: account deletion | Admin `DELETE` on `admin/invites/<id>/`; database cascade from the account |
 | Sessions | 2 weeks (Django default) | `clearsessions`, run by the purge command |
 | Rate-limit counters | 15 minutes to 1 hour | `django_cache` table |
 | Database backups | Supabase plan's backup window | Provider-managed |

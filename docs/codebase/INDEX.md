@@ -74,6 +74,7 @@ Backend tests are in `backend/training/tests/`; e2e specs in `tests/`.
 | Area | Start here | Shared rules | Tests |
 |---|---|---|---|
 | Auth, account, privacy | `backend/training/auth.py`, `backend/training/views/account.py` | `auth.py:current_athlete`, `privacy_status` | `test_email_login.py`, `test_privacy.py` |
+| Invite-only sign-up (gate, public request form, admin invite list) | `backend/training/views/invites.py` (`public/invite-request/`, `admin/invites/`, `admin/invite-requests/<id>/`), `frontend/src/pages/AdminInvites.tsx` (`/admin/invites`), `frontend/src/public/RequestInvite.tsx` (on `/accounts/` and in `auth/auth.tsx` on the `invite_required` code) | `services/invites.py` (`may_sign_up`, `claim`), `models/invites.py`, `ACCOUNTS_INVITE_ONLY` in `core/settings.py`, `features.ts:accountsEnabled` | `test_invites.py`, `src/tests/auth/accountsAvailability.test.ts`, `tests/invite-only-accounts.spec.ts` |
 | Rides and analysis | `backend/training/views/__init__.py:ActivityViewSet` | `services/best_efforts.py`, `services/ride_timeline.py` | `test_ride_timeline.py`, `test_best_efforts.py` |
 | Weekly planner | `backend/training/services/coaching/planner.py` | `services/coaching/types.py`, `budget.py` | `test_weekly_plan.py`, `test_week_load.py`, `test_limiter_training.py`, `tests/week-budget.spec.ts` |
 | Workouts and devices | `backend/training/services/workout_structure.py` | `services/device_capabilities.py` | `test_workout_export.py`, `test_garmin.py`, `test_wahoo.py` |
@@ -119,9 +120,12 @@ Backend tests are in `backend/training/tests/`; e2e specs in `tests/`.
 - **Health-data consent gates ride analytics.** `Athlete.has_health_consent`;
   coaches see GPS routes only if the athlete opted in (`coach_route_sharing_at`,
   checked in `views/coach_rides.py`).
-- **Accounts only on localhost.** `frontend/src/features.ts:accountsEnabled`
-  hides sign-in on every deployed host; events, challenges and the AI coach are
-  switched off by flags in the same file.
+- **Accounts need an API and, deployed, an invite.** `frontend/src/features.ts:accountsEnabled`
+  offers sign-in only on localhost or in a build with `VITE_API_BASE_URL`; the
+  backend refuses sign-up without an unused invite while `ACCOUNTS_INVITE_ONLY`
+  is on (`services/invites.py`, checked in `auth.py:session`, the only place
+  accounts are made). Events, challenges and the AI coach are switched off by
+  flags in `features.ts`.
 - More in [Concerns](CONCERNS.md).
 
 ## Open questions

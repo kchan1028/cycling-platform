@@ -69,8 +69,10 @@
 .auth-card p{color:#a2adbd;line-height:1.6}
 .auth-card form{display:flex;flex-direction:column;gap:10px;margin-top:26px}
 .auth-card label{font-size:13px;margin-top:8px}
-.auth-card input{width:100%;padding:13px;border:1px solid #354055;border-radius:9px;background:#0c1017;color:#f5f7fb;font:inherit}
-.auth-card input:focus-visible{outline:2px solid #9cff78;outline-offset:2px}
+.auth-card input,.auth-card textarea{width:100%;padding:13px;border:1px solid #354055;border-radius:9px;background:#0c1017;color:#f5f7fb;font:inherit}
+.auth-card textarea{box-sizing:border-box;resize:vertical}
+.auth-card .invite-request .field{display:flex;flex-direction:column;gap:6px}
+.auth-card textarea:focus-visible,.auth-card input:focus-visible{outline:2px solid #9cff78;outline-offset:2px}
 .auth-card button,.account-bar button{cursor:pointer;border-radius:8px;padding:11px 15px;font:inherit}
 .auth-submit{background:#9cff78;color:#0c1017;border:0;font-weight:700!important;margin-top:14px}
 .auth-card button:disabled,.account-bar button:disabled{opacity:.55;cursor:wait}

@@ -27,6 +27,7 @@ import CoachingTemplates from '../pages/CoachingTemplates';
 import CoachAthleteCalendar from '../pages/CoachAthleteCalendar';
 import AdminAnnouncements from '../pages/AdminAnnouncements';
 import AdminJobs from '../pages/AdminJobs';
+import AdminInvites from '../pages/AdminInvites';
 import DiscoverEvents from '../pages/DiscoverEvents';
 import WeeklyPlan from '../pages/WeeklyPlan';
 import Learn from '../pages/Learn';
@@ -181,6 +182,7 @@ export default function AppRoutes({
    </Route>
    {EVENTS_ENABLED && athlete.role === 'admin' && <Route path="/admin/announcements" element={<AdminAnnouncements />} />}
    {athlete.role === 'admin' && <Route path="/admin/jobs" element={<AdminJobs />} />}
+   {athlete.role === 'admin' && <Route path="/admin/invites" element={<AdminInvites />} />}
    {athlete.role === 'admin' && <Route path="/admin/rules" element={<Suspense fallback={<p style={{color: '#828d9d'}}>Loading…</p>}><AdminRules /></Suspense>} />}
   </Routes>
   </DistanceUnitContext.Provider>
