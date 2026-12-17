@@ -32,7 +32,7 @@ const RECOVERY_LOOKBACK = 4;
 
 export function isBlockResponse(data: unknown): data is BlockResponse {
  const value = data as BlockResponse | null;
- return Array.isArray(value?.weeks) && typeof value?.rule === 'object' && value.rule !== null;
+ return Array.isArray(value?.weeks) && value.weeks.length > 0 && typeof value?.rule === 'object' && value.rule !== null;
 }
 
 /** The block a week belongs to on the timeline: its season block, else its objective, else none. */
@@ -62,12 +62,14 @@ export function blockFinding(data: BlockResponse, dayName: (day: string) => stri
  const count = weeks.length;
  if (!weeks.some(week => week.rides > 0)) return `No rides in the last ${count} weeks`;
  for (const duration of DURATIONS) {
-  const bests = weeks.map(week => week.best_power[duration]).filter((best): best is Best => best !== null);
+  // Only rides within the weeks shown: the first weeks' rolling windows reach back before them.
+  const bests = weeks.map(week => week.best_power[duration])
+   .filter((best): best is Best => best !== null && best.date >= weeks[0].start);
   if (!bests.length) continue;
   const top = bests.reduce((best, value) => value.watts > best.watts ? value : best);
   let finding = `Your best ${DURATION_LABEL[duration]} power in these ${count} weeks was ${top.watts} W, on ${dayName(top.date)}`;
   const peak = weekOf(weeks, top.date);
-  for (let back = 1; peak >= 0 && back <= RECOVERY_LOOKBACK && peak - back >= 0; back += 1) {
+  for (let back = 1; back <= RECOVERY_LOOKBACK && peak - back >= 0; back += 1) {
    if (weeks[peak - back].plan?.recovery) {
     finding += `, ${weeksText(back)} after a recovery week`;
     break;

@@ -19,8 +19,9 @@ test('the heading dates the ride that set the best and a recovery week shortly b
  const late = [week('2026-11-02', null), week('2026-11-09', null, {plan: recovery}),
   week('2026-11-16', null, {best_power: {'300': {watts: 340, ride_id: 2, date: '2026-11-04'}, '1200': null}})];
  assert.equal(blockFinding(data(late), name), 'Your best 5-minute power in these 3 weeks was 340 W, on 11-04');
- const early = [week('2026-11-02', null, {best_power: {'300': {watts: 350, ride_id: 3, date: '2026-10-20'}, '1200': null}})];
- assert.equal(blockFinding(data(early), name), 'Your best 5-minute power in these 1 weeks was 350 W, on 10-20');
+ // A best ridden before the weeks shown is left out of the heading.
+ const early = [week('2026-11-02', null, {ef: 1.3, best_power: {'300': {watts: 350, ride_id: 3, date: '2026-10-20'}, '1200': null}})];
+ assert.equal(blockFinding(data(early), name), 'Efficiency Factor on steady outdoor rides held at 1.30');
 });
 
 test('without power the heading falls back to Efficiency Factor, then to hours', () => {
@@ -50,5 +51,6 @@ test('axis ranges round outward and a malformed response is refused', () => {
  assert.deepEqual(axisRange([287, null, 331], 20), [280, 340]);
  assert.deepEqual(axisRange([null], 20), [0, 20]);
  assert.equal(isBlockResponse({}), false);
- assert.equal(isBlockResponse(data([])), true);
+ assert.equal(isBlockResponse(data([])), false);
+ assert.equal(isBlockResponse(data([week('a', null)])), true);
 });
