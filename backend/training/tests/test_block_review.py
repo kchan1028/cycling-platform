@@ -8,6 +8,7 @@ from rest_framework.test import APIClient
 from training.models import Activity, Athlete, CoachAthlete, Event, TrainingWeek, Workout
 from training.services.coaching.block_review import BASELINE, capture_baseline
 from training.services.coaching.persist import generate
+from training.services.interval_results import save as save_interval_result
 
 FIRST = date(2026, 11, 23)
 NEXT = FIRST + timedelta(days=7)
@@ -30,7 +31,7 @@ class BlockReviewTests(TestCase):
 
     def workout(self, title, day=FIRST, **fields):
         return Workout.objects.create(athlete=self.athlete, name=title, scheduled_date=day,
-                                      workout_type='Threshold', **fields)
+                                      **{'workout_type': 'Threshold', **fields})
 
     def ride(self, hour, seconds, load, **fields):
         return Activity.objects.create(
@@ -121,6 +122,71 @@ class BlockReviewTests(TestCase):
         self.assertEqual([row['start'] for row in result.data['weeks']], ['2026-11-16', '2026-11-23', '2026-11-30'])
         self.assertIsNone(result.data['weeks'][0]['planned'])
         self.assertEqual(result.data['weeks'][1]['planned']['seconds'], 0)
+
+    def test_execution_reports_key_interval_time_easy_rides_ridden_harder_and_leaves_out_unlinked_rides(self):
+        def ride(day, name, **fields):
+            return Activity.objects.create(athlete=self.athlete, name=name, duration_seconds=3600, training_load=50,
+                                           started_at=datetime.combine(day, datetime.min.time(), timezone.utc) + timedelta(hours=18),
+                                           **fields)
+
+        key_ride = ride(FIRST, 'Threshold', source='fit', source_file_sha256='a' * 64)
+        key = self.workout('Threshold intervals', duration_minutes=60, target_intensity=.9, completed_activity=key_ride)
+        unanalysed = self.workout('Second threshold', day=FIRST + timedelta(days=2), duration_minutes=60,
+                                  target_intensity=.9, completed_activity=ride(FIRST + timedelta(days=2), 'Second'))
+        harder = self.workout('Easy spin', day=FIRST + timedelta(days=1), workout_type='Endurance', duration_minutes=60,
+                              target_intensity=.6, completed_activity=ride(FIRST + timedelta(days=1), 'Spin', relative_effort=90))
+        easy = self.workout('Recovery', day=FIRST + timedelta(days=3), workout_type='Recovery', duration_minutes=60,
+                            target_intensity=.5, completed_activity=ride(FIRST + timedelta(days=3), 'Recovery', relative_effort=30))
+        unknown = self.workout('Endurance', day=FIRST + timedelta(days=4), workout_type='Endurance', duration_minutes=50,
+                               target_intensity=.6, completed_activity=ride(FIRST + timedelta(days=4), 'Endurance'))
+        ride(FIRST + timedelta(days=5), 'Unplanned spin')
+        week = TrainingWeek.objects.create(athlete=self.athlete, week_start=FIRST, objective='build')
+        week.analysis = {BASELINE: capture_baseline(week, [key, unanalysed, harder, easy, unknown])}
+        week.save(update_fields=['analysis'])
+        intervals = [{'step': {'kind': 'work', 'duration': {'seconds': 1200}}, 'target_bands': {'power': {}},
+                      'target_time': {'power': {'below_seconds': 300, 'within_seconds': 840, 'above_seconds': 60}}}]
+        save_interval_result(key, key_ride, intervals, 'fit', 0, self.athlete.health_data_consent_at, SAVED)
+
+        result = self.review(end=FIRST)
+        self.assertEqual(result.status_code, 200, result.data)
+        row = result.data['weeks'][0]
+        self.assertEqual(row['execution'], {
+            'key_rides': 2, 'key_rides_with_intervals': 1, 'key_rides_without_target_time': 0,
+            'below_seconds': 300, 'within_seconds': 840,
+            'above_seconds': 60, 'easy_rides': 3, 'easy_harder': 1, 'easy_unknown': 1, 'unlinked_rides': 1,
+        })
+        sessions = {item['id']: item for item in row['sessions']}
+        self.assertEqual(sessions[key.pk]['intervals'], {'status': 'recorded', 'metric': 'power', 'below_seconds': 300,
+                                                         'within_seconds': 840, 'above_seconds': 60})
+        self.assertIsNone(sessions[unanalysed.pk]['intervals'])
+        self.assertEqual(sessions[harder.pk]['easy']['level'], 'hard')
+        self.assertTrue(sessions[harder.pk]['easy']['harder'])
+        self.assertFalse(sessions[easy.pk]['easy']['harder'])
+        self.assertNotIn('easy', sessions[key.pk])
+        # Analysed with no time against a target is told apart from not analysed yet.
+        save_interval_result(unanalysed, unanalysed.completed_activity, [], 'fit', 0,
+                             self.athlete.health_data_consent_at, SAVED)
+        row = self.review(end=FIRST).data['weeks'][0]
+        self.assertEqual(row['execution']['key_rides_without_target_time'], 1)
+        self.assertEqual(next(item for item in row['sessions'] if item['id'] == unanalysed.pk)['intervals'],
+                         {'status': 'no_usable_time'})
+        # A session ridden in the next week counts there, whichever weeks are reviewed.
+        Activity.objects.filter(pk=easy.completed_activity_id).update(started_at=SAVED + timedelta(days=8))
+        both = self.review().data['weeks']
+        alone = self.review(start=NEXT).data['weeks'][0]
+        self.assertEqual((both[0]['execution']['easy_rides'], both[1]['execution']['easy_rides']), (2, 1))
+        self.assertEqual(alone['execution'], both[1]['execution'])
+        # A workout linked to another rider's ride shows neither the ride nor how it was ridden.
+        other = Athlete.objects.create(user=get_user_model().objects.create_user('other-rider'), name='Other')
+        Activity.objects.filter(pk=harder.completed_activity_id).update(athlete=other)
+        foreign = next(item for item in self.review(end=FIRST).data['weeks'][0]['sessions'] if item['id'] == harder.pk)
+        self.assertIsNone(foreign['ride'])
+        self.assertNotIn('easy', foreign)
+        Activity.objects.filter(pk=harder.completed_activity_id).update(athlete=self.athlete)
+        # A changed plan makes the saved interval result stale: the session counts as not analysed.
+        Workout.objects.filter(pk=key.pk).update(structure={'version': 1, 'steps': []})
+        execution = self.review(end=FIRST).data['weeks'][0]['execution']
+        self.assertEqual((execution['key_rides_with_intervals'], execution['within_seconds']), (0, 0))
 
     def test_review_is_cycling_only_and_requires_owner_or_active_coach_consent(self):
         coach_user = get_user_model().objects.create_user('block-coach')
