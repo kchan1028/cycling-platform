@@ -18,6 +18,13 @@ PROFILE_MIN_RIDES = 3
 # Durations with a best (20 minutes and at least two shorter ones) before a block is judged.
 PROFILE_MIN_DURATIONS = 3
 
+# ------------------------------------------------------------ fitness ramp band
+# The weekly change in fitness (42-day load) the app treats as sustainable, low and high. A week that raises fitness
+# by more than the high value is a steep ramp, at risk of overreaching: This Week's warning and the training
+# consistency chart both use it.
+RAMP_BAND_LOW = 3
+RAMP_BAND_HIGH = 7
+
 # ------------------------------------------------------------ limiter sessions
 # The midweek hard session that trains each profile duration when it is the rider's limiter.
 LIMITER_SESSION = {5: 'sprint', 60: 'anaerobic', 300: 'vo2', 1200: 'threshold'}
@@ -80,6 +87,7 @@ BLOCK_RESPONSE_MIN_STEADY_RIDES = 2
 # Which rules' values the owner has confirmed. None yet: each is a working estimate.
 OWNER_CONFIRMED = {
     'power_profile': False,
+    'ramp_band': False,
     'limiter_sessions': False,
     'suggested_goal': False,
     'polarization': False,

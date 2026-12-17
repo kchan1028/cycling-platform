@@ -145,7 +145,8 @@ test('a second invitation submit does nothing until the first one settles @smoke
  await email.locator('xpath=ancestor::form').evaluate(form => {
   form.dispatchEvent(new Event('submit', {bubbles: true, cancelable: true}));
  });
- expect(posts).toEqual([{email: 'ada@example.com'}]);
+ // The first request can still be on its way when the form is submitted again; wait for it, then check no second one came.
+ await expect.poll(() => posts).toEqual([{email: 'ada@example.com'}]);
 
  gate.release();
  await expect(page.getByRole('heading', {name: 'Waiting for acceptance (1)'})).toBeVisible();
@@ -160,7 +161,7 @@ test('a second invitation submit does nothing until the first one settles @smoke
  await email.fill('bo@example.com');
  await send.click();
  await expect(send).toBeDisabled();
- expect(posts.map(post => post.email)).toEqual(['ada@example.com', 'bo@example.com']);
+ await expect.poll(() => posts.map(post => post.email)).toEqual(['ada@example.com', 'bo@example.com']);
  gate.release();
  await expect(page.getByRole('heading', {name: 'Waiting for acceptance (2)'})).toBeVisible();
  await expect(page.getByRole('listitem').filter({hasText: 'Bo'})).toBeVisible();
@@ -201,7 +202,7 @@ test('cancel locks only the invitation that was clicked', async ({page}) => {
  await expect(cancelBo).toBeEnabled();
  await expect(cancelBo).toHaveAttribute('aria-busy', 'false');
  await cancelAda.click({force: true});
- expect(deleted).toHaveLength(1);
+ await expect.poll(() => deleted).toHaveLength(1);
  expect(deleted[0]).toContain('/coach/athletes/11/');
 
  gate.release();

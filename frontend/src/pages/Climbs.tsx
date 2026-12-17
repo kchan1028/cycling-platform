@@ -52,6 +52,7 @@ function ClimbDetail({id, view}: {id: number; view: View}) {
    <br/><small>{effortFacts(effort)}</small>
   </li>)}</ol>
   <p>Open a ride to see the climb on its timeline.</p>
+  {!view.athleteId && <p><Link to={`/performance/benchmarks?kind=climb&key=${id}`}>Chart your progress on this climb</Link></p>}
  </section>;
 }
 
