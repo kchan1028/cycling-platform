@@ -86,6 +86,15 @@ class AerobicProgressTests(TestCase):
         self.assertEqual(trend['change_pct'], 8.3)
         self.assertEqual(self.progress()['trends']['indoor']['status'], 'too_few')
 
+    def test_the_trend_uses_unrounded_efficiency(self, _now):
+        # 170 W to 173 W at 140 bpm is a 1.8% gain: rounded to 1.21 and 1.24 first it would read as 2.5%.
+        for days_ago, normalized in ((90, 170), (85, 170), (60, 171), (40, 172), (20, 173), (5, 173)):
+            Activity.objects.create(athlete=self.rider, name='Steady', started_at=NOW - timedelta(days=days_ago),
+                                    duration_seconds=4200, avg_power=normalized - 5, normalized_power=normalized,
+                                    avg_hr=140, best_efforts=efforts())
+        trend = self.progress()['trends']['outdoor']
+        self.assertEqual((trend['status'], trend['change_pct']), ('flat', 1.8))
+
     def test_hard_or_short_rides_are_left_out_with_the_reason(self, _now):
         self.ride(3)
         short = self.ride(2, duration=30 * 60)
@@ -103,9 +112,10 @@ class AerobicProgressTests(TestCase):
         self.ride(3, saved=efforts(decoupling=False))           # worked out: no steady hour
         self.ride(2, saved=efforts())                           # analysed before decoupling was saved
         self.ride(1, duration=50 * 60, saved=efforts(decoupling={'percent': 1.0}))
+        self.ride(0, saved=efforts(decoupling_unavailable=True))  # Strava no longer has the recording
         result = self.progress()
         self.assertEqual([(r['decoupling'], r['decoupling_status']) for r in result['rides']],
-                         [(3.4, 'measured'), (None, 'none'), (None, 'pending'), (None, 'short')])
+                         [(3.4, 'measured'), (None, 'none'), (None, 'pending'), (None, 'short'), (None, 'unavailable')])
 
     def test_training_analysis_carries_it_for_the_rider_and_an_active_coach(self, _now):
         self.ride(3)

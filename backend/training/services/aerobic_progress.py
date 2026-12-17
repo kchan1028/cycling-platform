@@ -14,6 +14,7 @@ from .analysis_rules import (
     TREND_CHANGE_PCT, TREND_MIN_DAYS, TREND_MIN_RIDES, confirmed,
 )
 from .best_efforts import DECOUPLING
+from .effort_backfill import DECOUPLING_UNAVAILABLE
 from .ride_zones import POWER_LEVELS
 from .trends import cycling_rides
 
@@ -55,11 +56,11 @@ def steady_reason(duration, avg_power, normalized_power, avg_hr, power_source, e
 
 def _decoupling(duration, efforts):
     """(percent or None, status): 'measured'; 'short' (under the steady hour decoupling needs); 'none' (no steady
-    hour found); 'pending' (analysed before decoupling was saved)."""
+    hour found); 'unavailable' (the recording couldn't be read again); 'pending' (analysed before decoupling was saved)."""
     if duration < MIN_STEADY_SECONDS:
         return None, 'short'
     if DECOUPLING not in efforts:
-        return None, 'pending'
+        return None, 'unavailable' if efforts.get(DECOUPLING_UNAVAILABLE) else 'pending'
     value = efforts[DECOUPLING]
     if isinstance(value, dict) and isinstance(value.get('percent'), (int, float)):
         return value['percent'], 'measured'
@@ -71,12 +72,13 @@ def _trend(rides):
     if len(rides) < TREND_MIN_RIDES or (rides[-1]['_at'] - rides[0]['_at']).days < TREND_MIN_DAYS:
         return {'status': 'too_few', 'rides': len(rides), 'needed': TREND_MIN_RIDES, 'needed_days': TREND_MIN_DAYS}
     window = timedelta(days=ROLLING_DAYS)
-    first = mean(ride['ef'] for ride in rides if ride['_at'] < rides[0]['_at'] + window)
-    latest = rides[-1]['rolling_ef']
+    # Full precision throughout, so rounding can't tip a change over TREND_CHANGE_PCT; rounded only for display.
+    first = mean(ride['_ef'] for ride in rides if ride['_at'] < rides[0]['_at'] + window)
+    latest = rides[-1]['_rolling']
     change = (latest - first) / first * 100
     status = 'up' if change >= TREND_CHANGE_PCT else 'down' if change <= -TREND_CHANGE_PCT else 'flat'
     return {'status': status, 'rides': len(rides), 'since': rides[0]['date'], 'first': round(first, 2),
-            'latest': latest, 'change_pct': round(change, 1)}
+            'latest': round(latest, 2), 'change_pct': round(change, 1)}
 
 
 def _how(athlete):
@@ -113,18 +115,20 @@ def aerobic_progress(athlete, now, zone, ride_type='all'):
         setting = 'indoor' if sport == 'VirtualRide' or is_indoor else 'outdoor'
         percent, status = _decoupling(duration, efforts)
         steady[setting].append({**ride, 'indoor': setting == 'indoor', 'ef': round(normalized / heart, 2),
-                                'decoupling': percent, 'decoupling_status': status, '_at': started})
+                                'decoupling': percent, 'decoupling_status': status, '_at': started,
+                                '_ef': normalized / heart})
     window = timedelta(days=ROLLING_DAYS)
     trends = {}
     for setting, rides in steady.items():
         for index, ride in enumerate(rides):
-            recent = [other['ef'] for other in rides[:index + 1] if other['_at'] > ride['_at'] - window]
-            ride['rolling_ef'] = round(mean(recent), 2)
+            ride['_rolling'] = mean(other['_ef'] for other in rides[:index + 1] if other['_at'] > ride['_at'] - window)
+            ride['rolling_ef'] = round(ride['_rolling'], 2)
         if ride_type in ('all', setting):
             trends[setting] = _trend(rides)
     rides = sorted((ride for rides in steady.values() for ride in rides), key=lambda ride: ride['_at'])
     for ride in rides:
-        del ride['_at']
+        for key in ('_at', '_ef', '_rolling'):
+            del ride[key]
     return {
         'window_days': WINDOW_DAYS, 'rolling_days': ROLLING_DAYS, 'decoupling_good_pct': DECOUPLING_GOOD_PCT,
         'rides': rides, 'trends': trends, 'considered': len(rides) + sum(len(group) for group in left_out.values()),

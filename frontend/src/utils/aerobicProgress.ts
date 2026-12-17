@@ -12,8 +12,9 @@ export interface SteadyRide {
  ef: number;
  rolling_ef: number;
  decoupling: number | null;
- // 'short': under the steady hour decoupling needs; 'none': no steady hour found; 'pending': not worked out yet.
- decoupling_status: 'measured' | 'short' | 'none' | 'pending';
+ // 'short': under the steady hour decoupling needs; 'none': no steady hour found; 'unavailable': the recording
+ // couldn't be read again; 'pending': not worked out yet.
+ decoupling_status: 'measured' | 'short' | 'none' | 'unavailable' | 'pending';
 }
 
 export type Trend = {status: 'too_few'; rides: number; needed: number; needed_days: number}
@@ -46,6 +47,7 @@ export const REASON_LABEL: Record<LeftOutReason, string> = {
 export const DECOUPLING_STATUS: Record<Exclude<SteadyRide['decoupling_status'], 'measured'>, string> = {
  short: 'Under an hour',
  none: 'No steady hour',
+ unavailable: 'Recording not available',
  pending: 'Not worked out yet',
 };
 

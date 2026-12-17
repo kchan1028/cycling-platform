@@ -60,6 +60,9 @@ def rides_lacking_zone_records(athlete, now, before=None):
 
 # Analysed rides this recent are refreshed for the aerobic progress chart's decoupling, which covers a year.
 DECOUPLING_DAYS = 365
+# Set when a refresh found no recording to work decoupling out from (Strava no longer has it, or it has no power),
+# so the ride isn't fetched again for it and isn't shown as having no steady hour.
+DECOUPLING_UNAVAILABLE = 'decoupling_unavailable'
 
 
 def rides_lacking_decoupling(athlete, now, before=None):
@@ -73,7 +76,8 @@ def rides_lacking_decoupling(athlete, now, before=None):
         source='strava', strava_id__isnull=False, best_efforts__has_key='power', avg_hr__isnull=False,
         duration_seconds__gte=STEADY_MIN_MINUTES * 60, started_at__gte=now - timedelta(days=DECOUPLING_DAYS),
         started_at__lte=now,
-    ).exclude(best_efforts__has_key=DECOUPLING).exclude(best_efforts__has_key=ZONES_DENIED).exclude(
+    ).exclude(best_efforts__has_key=DECOUPLING).exclude(best_efforts__has_key=DECOUPLING_UNAVAILABLE).exclude(
+        best_efforts__has_key=ZONES_DENIED).exclude(
         best_efforts__has_key='corrected_sensors').exclude(best_efforts__has_key='sensor_refresh_pending').exclude(
         avg_power_source='estimated').order_by('-started_at', '-id')
     return rows.filter(started_at__lt=before) if before is not None else rows
@@ -165,7 +169,8 @@ def analyse_ride(ride):
 
 def refresh_zone_records(ride):
     """Fetch an analysed ride's streams again and add its power and heart-rate zone records and its aerobic
-    decoupling (None when it has none, so it isn't fetched again for it), leaving its saved efforts as they are. Returns 'refreshed', 'no_data' (nothing zoned), 'unavailable',
+    decoupling (None when it has no steady hour), leaving its saved efforts, and any saved decoupling, as they are. A
+    ride whose recording can't give decoupling (gone from Strava, or without power) is marked DECOUPLING_UNAVAILABLE. Returns 'refreshed', 'no_data' (nothing zoned), 'unavailable',
     'denied', 'failed' or 'skipped' (its analysis changed meanwhile); raises BackfillStopped like
     analyse_ride. Every outcome except 'failed' and 'skipped' marks the ride so it isn't fetched again;
     a denial's marker is cleared when the rider reconnects Strava."""
@@ -173,10 +178,6 @@ def refresh_zone_records(ride):
     if efforts is None:
         return outcome
     zones = {key: efforts[key] for key in ZONE_KEYS if isinstance(efforts, dict) and efforts.get(key)}
-    records = dict(zones)
-    if efforts != DENIED and not (ride.best_efforts or {}).get('corrected_sensors'):
-        # From the raw streams, so never for a ride with sensor exclusions: its corrected analysis saves it.
-        records[DECOUPLING] = efforts.get(DECOUPLING)
     with transaction.atomic():
         athlete = _locked_athlete(ride, consent_at)
         if efforts == DENIED and athlete.strava_refresh_token != grant:
@@ -188,10 +189,18 @@ def refresh_zone_records(ride):
             return 'skipped'
         # A refusal is kept apart from a refresh: reconnecting clears it, so the ride is tried again.
         marker = ZONES_DENIED if efforts == DENIED else ZONES_REFRESHED
+        records = dict(zones)
+        # Never over a saved decoupling, and never from the raw streams of a ride with sensor exclusions: its
+        # corrected analysis saves it.
+        if efforts != DENIED and DECOUPLING not in current and not current.get('corrected_sensors'):
+            if DECOUPLING in efforts:
+                records[DECOUPLING] = efforts[DECOUPLING]
+            else:
+                records[DECOUPLING_UNAVAILABLE] = True
         match.update(best_efforts={**current, **records, marker: True})
     if outcome in ('unavailable', 'denied'):
         return outcome
-    return 'refreshed' if any(records.values()) else 'no_data'
+    return 'refreshed' if zones or records.get(DECOUPLING) else 'no_data'
 
 
 CLIMB_KEYS = 'time,distance,altitude,latlng,watts'

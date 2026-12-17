@@ -235,8 +235,8 @@ class ZoneRefreshTests(TestCase):
         ride = self.ride(3, 7, {'cadence': {}})
         self.assertIn('1 no data', run())
         ride.refresh_from_db()
-        # No power, so no decoupling either: saved as none, so the ride isn't fetched again for it.
-        self.assertEqual(ride.best_efforts, {'cadence': {}, 'aerobic_decoupling': None, ZONES_REFRESHED: True})
+        # No power, so no decoupling to work out: marked, so the ride isn't fetched again for it.
+        self.assertEqual(ride.best_efforts, {'cadence': {}, 'decoupling_unavailable': True, ZONES_REFRESHED: True})
 
     def test_a_newer_save_or_a_reconnection_during_the_fetch_is_left_alone(self, streams, sleep):
         from training.services.effort_backfill import refresh_zone_records
@@ -317,10 +317,23 @@ class DecouplingBackfillTests(TestCase):
         run()
         self.assertEqual(streams.call_count, 1)                                   # not fetched again
 
-    def test_a_ride_strava_no_longer_serves_is_marked_as_having_none(self, streams, sleep):
+    def test_a_ride_strava_no_longer_serves_is_marked_unavailable_not_as_having_no_steady_hour(self, streams, sleep):
         streams.side_effect = StravaStreamError('gone', 422, unavailable=True)
         ride = self.ride(100, 9, {'power': {}})
         self.assertIn('1 unavailable', run())
         ride.refresh_from_db()
-        self.assertIsNone(ride.best_efforts['aerobic_decoupling'])
+        self.assertNotIn('aerobic_decoupling', ride.best_efforts)
+        self.assertTrue(ride.best_efforts['decoupling_unavailable'])
+        run()
+        self.assertEqual(streams.call_count, 1)                                   # not fetched again
+
+    def test_the_zone_refresh_never_replaces_a_saved_decoupling(self, streams, sleep):
+        from training.services.effort_backfill import refresh_zone_records
+        streams.return_value = {'time': {'data': [0, 2, 4]}, 'watts': {'data': [150, 150, 150]},
+                                'heartrate': {'data': [140, 140, 140]}}
+        saved = {'percent': 3.1, 'start_seconds': 600, 'duration_seconds': 3600, 'first_hr': 140, 'second_hr': 144}
+        ride = self.ride(10, 10, {'power': {}, 'aerobic_decoupling': saved})
+        refresh_zone_records(ride)
+        ride.refresh_from_db()
+        self.assertEqual(ride.best_efforts['aerobic_decoupling'], saved)
 
