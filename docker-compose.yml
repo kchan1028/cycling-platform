@@ -75,8 +75,8 @@ services:
         condition: service_started
     environment: *backend-env
     restart: unless-stopped
-    # Lets a running job finish after `docker compose stop` before Docker kills it.
-    stop_grace_period: 5m
+    # Lets a running job finish after `docker compose stop` before Docker kills it (jobs are stopped after 20 minutes).
+    stop_grace_period: 21m
     command: python manage.py run_scheduler
 
 volumes:

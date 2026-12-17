@@ -191,10 +191,12 @@ The background jobs run from a scheduler process beside the app: `python manage.
 | `purge_inactive_accounts --execute` | Daily at 10:00 | Retention ([retention](docs/compliance/retention.md)) |
 
 Each run is saved with its start, end, outcome, the command's report (its counts) and any error, and kept for
-30 days. A job never runs twice at once, even with two schedulers. A slot missed while the scheduler was
+30 days. Each command runs in its own process and is stopped after 20 minutes, so a hung job can't hold up the
+others. A job never runs twice at once, even with two schedulers. A slot missed while the scheduler was
 stopped runs once when it's back, and each command catches up on what it missed without sending a notice
 twice. When a run fails, or a job hasn't started 15 minutes after its slot, the scheduler emails
-`OWNER_EMAIL` once, and not again until that job succeeds. Admin accounts see each job's last success, last
+`OWNER_EMAIL` once, and not again until that job succeeds; an email that can't be sent is tried again on every
+pass until it goes. Admin accounts see each job's last success, last
 failure, whether it's overdue and the latest runs under **Background jobs** (`/admin/jobs`). If the scheduler
 itself is down, nothing can email: the page then shows the jobs as overdue.
 

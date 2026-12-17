@@ -21,6 +21,7 @@ class JobRun(models.Model):
     output = models.TextField(blank=True)          # the command's own report (its counts), trimmed
     error = models.TextField(blank=True)           # why it failed or was missed
     alerted = models.BooleanField(default=False)   # the owner was emailed about this run
+    alert_due = models.BooleanField(default=False)  # the owner is to be emailed; stays set until an email goes
 
     class Meta:
         ordering = ['-started_at', '-id']

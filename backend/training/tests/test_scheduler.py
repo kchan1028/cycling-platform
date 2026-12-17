@@ -1,5 +1,9 @@
+import io
+import subprocess
+import sys
+from contextlib import contextmanager
 from datetime import datetime, timedelta, timezone as dt_timezone
-from unittest.mock import patch
+from unittest.mock import MagicMock, patch
 
 from django.contrib.auth import get_user_model
 from django.core import mail
@@ -12,6 +16,31 @@ from training.services import scheduler
 
 HOUR = timedelta(hours=1)
 NOON = datetime(2026, 12, 16, 12, 0, tzinfo=dt_timezone.utc)
+
+
+class FakeProcess:
+    """Stands in for a command's process: runs `command` (a mock taking call_command's arguments) at once."""
+    def __init__(self, job, command):
+        out, self.returncode = io.StringIO(), 0
+        try:
+            command(job.command, *job.args, stdout=out, stderr=out)
+        except Exception as error:
+            out.write(f'\nCommandError: {error}\n')
+            self.returncode = 1
+        self.output = out.getvalue()
+
+    def communicate(self, timeout=None):
+        return self.output, None
+
+    def kill(self):
+        pass
+
+
+@contextmanager
+def spawning(side_effect=None):
+    command = MagicMock(side_effect=side_effect)
+    with patch('training.services.scheduler._spawn', side_effect=lambda job: FakeProcess(job, command)):
+        yield command
 
 
 def run(job, started_at, outcome=JobRun.SUCCEEDED, **fields):
@@ -44,7 +73,7 @@ class ScheduleTests(TestCase):
                    MESSAGE_PUSH_PUBLIC_KEY='', FRONTEND_URL='https://app.test')
 class TickTests(TestCase):
     def tick(self, now, side_effect=None):
-        with patch('training.services.scheduler.call_command', side_effect=side_effect) as command, \
+        with spawning(side_effect) as command, \
                 patch('training.services.scheduler.timezone.now', return_value=now):
             ran = scheduler.tick(now)
         return ran, command
@@ -70,8 +99,8 @@ class TickTests(TestCase):
         self.tick(NOON, fail)
         failed = JobRun.objects.get(job='send_weekly_summaries')
         self.assertEqual(failed.outcome, JobRun.FAILED)
-        self.assertEqual(failed.output, 'Sent 3 of 4')
-        self.assertIn('1 weekly summary email(s) failed', failed.error)
+        self.assertTrue(failed.output.startswith('Sent 3 of 4'))
+        self.assertEqual(failed.error, 'CommandError: 1 weekly summary email(s) failed')
         self.assertTrue(failed.alerted)
         self.assertEqual(len(mail.outbox), 1)
         self.assertEqual(mail.outbox[0].to, ['owner@example.test'])
@@ -103,12 +132,12 @@ class TickTests(TestCase):
     def test_two_processes_never_run_a_job_at_once(self):
         JobRun.objects.create(job='analyse_new_rides', started_at=NOON - timedelta(minutes=7),
                               slot=NOON - timedelta(minutes=10), heartbeat_at=NOON - timedelta(minutes=1))
-        with patch('training.services.scheduler.call_command') as command:
+        with spawning() as command:
             self.assertIsNone(scheduler.run_job('analyse_new_rides', NOON))
         command.assert_not_called()
 
     def test_a_slot_runs_once_even_after_its_run_finished(self):
-        with patch('training.services.scheduler.call_command') as command:
+        with spawning() as command:
             self.assertIsNotNone(scheduler.run_job('send_goal_notices', NOON))
             self.assertIsNone(scheduler.run_job('send_goal_notices', NOON + timedelta(minutes=1)))
         self.assertEqual(command.call_count, 1)
@@ -128,7 +157,7 @@ class TickTests(TestCase):
                 clock[0] += timedelta(minutes=30)
         jobs = {name: scheduler.JOBS[name] for name in ('send_weekly_summaries', 'send_workout_reminders')}
         with patch.object(scheduler, 'JOBS', jobs), \
-                patch('training.services.scheduler.call_command', side_effect=slow), \
+                spawning(slow), \
                 patch('training.services.scheduler.timezone.now', side_effect=lambda: clock[0]):
             self.assertEqual(scheduler.tick(), ['send_weekly_summaries', 'send_workout_reminders'])
         missed = JobRun.objects.get(outcome=JobRun.MISSED)
@@ -145,15 +174,49 @@ class TickTests(TestCase):
         self.assertEqual(len(mail.outbox), 1)
 
     def test_a_stop_request_starts_no_more_jobs(self):
-        with patch('training.services.scheduler.call_command') as command:
+        with spawning() as command:
             self.assertEqual(scheduler.tick(NOON, stopping=lambda: command.call_count >= 1), ['analyse_new_rides'])
 
     def test_a_run_closed_as_cut_off_keeps_its_failure(self):
         def closed_meanwhile(command, *args, **kwargs):
             JobRun.objects.filter(job=command).update(outcome=JobRun.FAILED, error='cut off')
-        with patch('training.services.scheduler.call_command', side_effect=closed_meanwhile):
+        with spawning(closed_meanwhile):
             scheduler.run_job('send_goal_notices', NOON)
         self.assertEqual(JobRun.objects.get().error, 'cut off')
+
+    def test_a_hung_command_is_stopped_after_the_timeout(self):
+        sleeper = [sys.executable, '-c', 'import time; print("started", flush=True); time.sleep(30)']
+        with patch.object(scheduler, 'TIMEOUT', timedelta(seconds=1)), \
+                patch('training.services.scheduler._spawn', side_effect=lambda job: subprocess.Popen(
+                    sleeper, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)):
+            run_row = scheduler.run_job('send_goal_notices', NOON)
+        run_row.refresh_from_db()
+        self.assertEqual(run_row.outcome, JobRun.FAILED)
+        self.assertIn('Stopped after', run_row.error)
+        self.assertIn('started', run_row.output)
+
+    def test_a_run_that_cannot_be_marked_alive_stops_its_command(self):
+        process = MagicMock()
+        reasons = []
+        stop = MagicMock()
+        stop.wait.return_value = False
+        with patch('training.services.scheduler.connection'):
+            scheduler._beat(123456, process, stop, reasons)   # no running row: it was closed as cut off
+        process.kill.assert_called_once()
+        self.assertTrue(reasons)
+
+    def test_an_alert_that_could_not_be_sent_goes_on_a_later_pass(self):
+        with patch('training.services.scheduler.send_mail', side_effect=OSError('SMTP down')):
+            self.tick(NOON, CommandError('boom'))
+        self.assertEqual(len(mail.outbox), 0)
+        self.assertTrue(JobRun.objects.filter(alert_due=True).exists())
+        run('analyse_new_rides', NOON + timedelta(minutes=5))   # it recovered before the email could go
+        self.tick(NOON + timedelta(minutes=6))
+        self.assertEqual(len(mail.outbox), JobRun.objects.filter(alerted=True).count())
+        analyse = [m for m in mail.outbox if 'analyse_new_rides' in m.subject]
+        self.assertEqual(len(analyse), 1)
+        self.assertIn('It has succeeded since.', analyse[0].body)
+        self.assertFalse(JobRun.objects.filter(alert_due=True).exists())
 
     def test_old_runs_are_pruned(self):
         run('send_goal_notices', NOON - timedelta(days=31))
@@ -165,9 +228,10 @@ class TickTests(TestCase):
         self.tick(NOON, CommandError('boom'))
         self.assertEqual(len(mail.outbox), 0)
         self.assertFalse(JobRun.objects.filter(alerted=True).exists())
+        self.assertTrue(JobRun.objects.filter(alert_due=True).exists())   # sent once OWNER_EMAIL is set
 
     def test_once_command_runs_a_pass(self):
-        with patch('training.services.scheduler.call_command') as command:
+        with spawning() as command:
             call_command('run_scheduler', '--once')
         self.assertTrue(command.called)
 

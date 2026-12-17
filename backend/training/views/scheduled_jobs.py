@@ -22,5 +22,5 @@ def scheduled_jobs_view(request):
     if request.query_params.get('outcome') in dict(JobRun.OUTCOMES):
         runs = runs.filter(outcome=request.query_params['outcome'])
     data['runs'] = list(runs.values('id', 'job', 'started_at', 'finished_at', 'outcome', 'output', 'error',
-                                    'alerted')[:RECENT_RUNS])
+                                    'alerted', 'alert_due')[:RECENT_RUNS])
     return Response(data)

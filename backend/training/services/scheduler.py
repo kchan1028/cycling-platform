@@ -6,20 +6,25 @@ runs at :00, :05, :10 and so on. A slot that passed while nothing was running (t
 when the scheduler is back; the commands themselves catch up on what they missed and never send a notice twice.
 
 Each run is a JobRun row for one slot. Each slot of a job can be taken by one run, and only one row per job may be
-'running', so two scheduler processes never run the same job at once or the same slot twice. A job that fails, or whose last slot has gone `GRACE` without a run, is shown on the admin status page and
-reported to OWNER_EMAIL once until it next succeeds.
+'running', so two scheduler processes never run the same job at once or the same slot twice. Each command runs in
+its own process, stopped after TIMEOUT, or as soon as its run can no longer be marked alive (another scheduler may
+then take the job over). A job that fails, or whose last slot has gone `GRACE` without a run, is shown on the admin
+status page and reported to OWNER_EMAIL once until it next succeeds; an email that can't be sent is tried again on
+every pass until it goes.
 """
-import io
 import logging
+import subprocess
+import sys
 import threading
+import time
 from dataclasses import dataclass
 from datetime import datetime, timedelta, timezone as dt_timezone
 
 from django.conf import settings
 from django.core.cache import cache
 from django.core.mail import send_mail
-from django.core.management import call_command
 from django.db import IntegrityError, connection, transaction
+from django.db.models import Q
 from django.utils import timezone
 
 from training.models import JobRun
@@ -34,6 +39,10 @@ GRACE = timedelta(minutes=15)
 # was killed mid-run), counts as failed and frees its job.
 HEARTBEAT = timedelta(minutes=1)
 STALE_AFTER = timedelta(minutes=5)
+# A run that can't mark itself alive for this long stops its command, before another scheduler may take the job over.
+GIVE_UP_AFTER = STALE_AFTER - 2 * HEARTBEAT
+# Longest a job may run. A hung command is stopped, so it can't hold up the jobs after it.
+TIMEOUT = timedelta(minutes=20)
 KEEP_RUNS_FOR = timedelta(days=30)
 OUTPUT_LIMIT = 4000
 EPOCH = datetime(2000, 1, 1, tzinfo=dt_timezone.utc)
@@ -107,33 +116,44 @@ def is_due(name, now):
 
 
 def _alert(run):
-    """Email the owner about a failed or missed run, once until the job next succeeds."""
+    """Mark the first failed or missed run of an incident (until the job next succeeds) for the owner, and send it."""
     last_success = _last(run.job, outcome=JobRun.SUCCEEDED)
     incident = JobRun.objects.filter(job=run.job, outcome__in=[JobRun.FAILED, JobRun.MISSED])
     if last_success:
         incident = incident.filter(started_at__gte=last_success.started_at)
-    if incident.filter(alerted=True).exists():
+    if incident.filter(Q(alerted=True) | Q(alert_due=True)).exists():
         return
+    # Claimed in the shared cache, so two schedulers noticing the same incident mark one run.
+    if not cache.add(f'scheduler-alert-{run.job}-{last_success.pk if last_success else 0}', run.pk,
+                     int(KEEP_RUNS_FOR.total_seconds())):
+        return
+    JobRun.objects.filter(pk=run.pk).update(alert_due=True)
+    send_alerts()
+
+
+def send_alerts():
+    """Email the owner each alert not yet sent. One that fails stays due for the next pass."""
     if not settings.OWNER_EMAIL:
-        logger.warning('Scheduled job %s %s; set OWNER_EMAIL to be emailed.', run.job, run.outcome)
+        if JobRun.objects.filter(alert_due=True).exists():
+            logger.warning('Scheduled jobs failed or missed runs; set OWNER_EMAIL to be emailed.')
         return
-    # Claimed in the shared cache first, so two schedulers noticing the same incident send one email.
-    claim = f'scheduler-alert-{run.job}-{last_success.pk if last_success else 0}'
-    if not cache.add(claim, run.pk, int(KEEP_RUNS_FOR.total_seconds())):
-        return
-    word = 'failed' if run.outcome == JobRun.FAILED else 'missed a run'
-    link = f'{settings.FRONTEND_URL}/admin/jobs'
-    try:
-        send_mail(f'SurgeIQ Lab: {run.job} {word}',
-                  f'The scheduled job {run.job} {word} ({run.started_at:%Y-%m-%d %H:%M} UTC).\n\n{run.error}\n\n'
-                  f'You won\'t be emailed about it again until it succeeds. Status: {link}',
-                  None, [settings.OWNER_EMAIL])
-    except Exception:  # the run is still recorded and shown on the status page; the next failure tries again
-        cache.delete(claim)
-        logger.exception('Could not email the owner about %s', run.job)
-        return
-    run.alerted = True
-    run.save(update_fields=['alerted'])
+    for run in JobRun.objects.filter(alert_due=True).order_by('started_at'):
+        if not JobRun.objects.filter(pk=run.pk, alert_due=True).update(alert_due=False):
+            continue   # another scheduler took it
+        word = 'failed' if run.outcome == JobRun.FAILED else 'missed a run'
+        since = ' It has succeeded since.' if JobRun.objects.filter(
+            job=run.job, outcome=JobRun.SUCCEEDED, started_at__gt=run.started_at).exists() else ''
+        try:
+            send_mail(f'SurgeIQ Lab: {run.job} {word}',
+                      f'The scheduled job {run.job} {word} ({run.started_at:%Y-%m-%d %H:%M} UTC).{since}\n\n'
+                      f'{run.error}\n\nYou won\'t be emailed about it again until it succeeds. '
+                      f'Status: {settings.FRONTEND_URL}/admin/jobs',
+                      None, [settings.OWNER_EMAIL])
+        except Exception:
+            JobRun.objects.filter(pk=run.pk).update(alert_due=True)
+            logger.exception('Could not email the owner about %s; trying again next pass', run.job)
+            return
+        JobRun.objects.filter(pk=run.pk).update(alerted=True)
 
 
 def _finish(run, outcome, output='', error=''):
@@ -177,14 +197,31 @@ def record_miss(name, now):
                                       'Its next run catches up.')
 
 
-def _beat(run_id, stop):
-    """Mark a run alive every HEARTBEAT while its command runs, from its own thread and database connection."""
+def _spawn(job):
+    """Start the job's command in its own process, so it can be stopped."""
+    return subprocess.Popen([sys.executable, 'manage.py', job.command, *job.args], cwd=settings.BASE_DIR,
+                            stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
+
+
+def _beat(run_id, process, stop, reasons):
+    """Mark the run alive every HEARTBEAT from its own thread and database connection. Stop the command when the
+    run was closed as cut off, or can't be marked for GIVE_UP_AFTER: another scheduler may take the job over."""
+    last_beat = time.monotonic()
     while not stop.wait(HEARTBEAT.total_seconds()):
         try:
-            JobRun.objects.filter(pk=run_id, outcome=JobRun.RUNNING).update(heartbeat_at=timezone.now())
-        except Exception:  # e.g. the database restarting: keep beating, STALE_AFTER allows a few misses
+            alive = JobRun.objects.filter(pk=run_id, outcome=JobRun.RUNNING).update(heartbeat_at=timezone.now())
+        except Exception:  # e.g. the database restarting
             logger.exception('Heartbeat for run %s failed', run_id)
             connection.close()
+            alive = time.monotonic() - last_beat < GIVE_UP_AFTER.total_seconds()
+        else:
+            last_beat = time.monotonic()
+        if not alive:
+            logger.error('Stopping run %s: it can no longer be marked as running', run_id)
+            reasons.append('Stopped: the run could no longer be marked as running (closed as cut off, or the '
+                           'database was unreachable), so another scheduler may take the job over.')
+            process.kill()
+            break
     connection.close()
 
 
@@ -198,19 +235,31 @@ def run_job(name, now):
                                         heartbeat_at=timezone.now())
     except IntegrityError:
         return None
-    output, stop = io.StringIO(), threading.Event()
-    beat = threading.Thread(target=_beat, args=(run.pk, stop), daemon=True)
+    try:
+        process = _spawn(job)
+    except Exception as failure:
+        _finish(run, JobRun.FAILED, error=f'Could not start: {failure.__class__.__name__}: {failure}')
+        return run
+    stop, reasons = threading.Event(), []
+    beat = threading.Thread(target=_beat, args=(run.pk, process, stop, reasons), daemon=True)
     beat.start()
     try:
-        call_command(job.command, *job.args, stdout=output, stderr=output)
-    except Exception as failure:   # a failed job mustn't stop the others
-        outcome, error = JobRun.FAILED, f'{failure.__class__.__name__}: {failure}'
-    else:
-        outcome, error = JobRun.SUCCEEDED, ''
+        output, _ = process.communicate(timeout=TIMEOUT.total_seconds())
+        error = ''
+    except subprocess.TimeoutExpired:
+        process.kill()
+        output, _ = process.communicate()
+        error = f'Stopped after {TIMEOUT}: the command hung or ran too long.'
     finally:
         stop.set()
         beat.join()
-    _finish(run, outcome, output.getvalue(), error)
+    output = output or ''
+    error = error or ''.join(reasons)
+    if not error and process.returncode:
+        # A command reports its failure as "CommandError: ..." on its last line.
+        lines = [line for line in output.strip().splitlines() if line.strip()]
+        error = lines[-1] if lines else f'Exited with code {process.returncode}'
+    _finish(run, JobRun.FAILED if error else JobRun.SUCCEEDED, output, error)
     return run
 
 
@@ -222,6 +271,7 @@ def tick(now=None, stopping=lambda: False):
     """One pass of the scheduler: close cut-off runs, then for each job in turn record a missed slot and run it if
     due (one job at a time, each checked at the time its turn comes), then prune old runs."""
     close_stale_runs(now or timezone.now())
+    send_alerts()
     ran = []
     for name, job in JOBS.items():
         if stopping():   # asked to stop: start nothing more; the next scheduler catches up

@@ -293,7 +293,7 @@ Migration `0092_job_runs` adds `training_jobrun`, one run of a scheduled backgro
 - `heartbeat_at`, set every minute while the job runs;
 - `outcome`: `running`, `succeeded`, `failed` or `missed`. Partial unique constraints allow one `running` row per job, one run per `(job, slot)` and one missed row per `(job, slot)`, so two scheduler processes never run the same job at once or the same slot twice. A `running` row with no heartbeat for 5 minutes was cut off (the process was killed) and is closed as failed;
 - `output`, the command's own report (its counts), and `error`, why it failed or was missed, each trimmed to the last 4,000 characters. A failed email's error can include the address it was sent to;
-- `alerted`, whether the owner was emailed about it. The owner is emailed once per incident: from the first failed or missed run until the job next succeeds.
+- `alerted`, whether the owner was emailed about it, and `alert_due`, set on the first failed or missed run of an incident (until the job next succeeds) and cleared once the email goes; an email that fails, or waits for `OWNER_EMAIL` to be set, stays due and is tried on every pass.
 
 Indexed on `(job, -started_at)` and `started_at`. The scheduler deletes finished rows over 30 days old on every pass. Rows hold no rider data beyond what a command prints (rider, coach or goal ids, and an address in a mail error), aren't in any account export, and only admin accounts see them (`GET /api/admin/jobs/`).
 
