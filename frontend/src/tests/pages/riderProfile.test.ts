@@ -41,7 +41,6 @@ test('values, details and empty reasons read as text', () => {
  assert.equal(axisReason(allTime.axes[1], allTime, d), 'No 60 s effort saved yet.');
  assert.equal(axisReason(races.axes[0], races, d), 'No rides marked as races.');
  assert.equal(axisReason(previous.axes[4], previous, d), 'No 20-minute effort after 2,000 kJ.');
- assert.equal(axisReason(axis('durability', null, {reason: 'no_fresh'}), recent, d), 'No fresh 20-minute best to compare with.');
  const noWeight = axis('5', null, {reason: 'no_weight', watts: 900, date: '2026-12-11'});
  assert.equal(axisReason(noWeight, recent, data({weight_confirmed: false})), '900 W. Confirm your FTP and weight in Profile to see W/kg.');
  assert.equal(axisReason(noWeight, recent, d), '900 W, but no weight saved for 2026-12-11.');

@@ -62,7 +62,7 @@ export function setTrainLimiter(on: boolean, athleteId?: number): Promise<{train
 // fresh 20-minute power kept after the work. value is null with a reason when the axis has nothing to show.
 export interface RiderProfileAxis {
  axis: string; label: string; tests: string; value: number | null;
- reason: 'no_effort' | 'no_weight' | 'no_fresh' | null;
+ reason: 'no_effort' | 'no_weight' | null;
  watts?: number; weight_kg?: number | null; fresh_watts?: number; ride_id?: number; ride?: string; date?: string;
 }
 

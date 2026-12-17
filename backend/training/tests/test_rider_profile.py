@@ -68,14 +68,20 @@ class RiderProfileTests(TestCase):
         data = self.profile()
         recent = axes(data['series'][0])
         self.assertEqual((recent['60']['value'], recent['60']['reason']), (None, 'no_effort'))
-        # Work done but no fresh 20 minutes to compare it with.
-        self.assertEqual(recent['durability']['reason'], 'no_fresh')
+        # The after-work effort is itself the ride's best 20 minutes when no plain one was saved.
+        self.assertEqual((recent['durability']['value'], recent['durability']['fresh_watts']), (100, 250))
         self.assertEqual(axes(data['series'][3])['durability']['reason'], 'no_effort')
 
         self.rider.performance_data_confirmed = False
         self.rider.save(update_fields=['performance_data_confirmed'])
         five = axes(self.profile()['series'][0])['5']
         self.assertEqual((five['value'], five['reason'], five['watts']), (None, 'no_weight', 900))
+
+    def test_durability_never_passes_100_percent_across_rides(self, _now):
+        self.ride(5, after_2000=250)        # no plain 20-minute best saved on this ride
+        self.ride(10, s1200=200)
+        durability = axes(self.profile()['series'][0])['durability']
+        self.assertEqual((durability['value'], durability['watts'], durability['fresh_watts']), (100, 250, 250))
 
     def test_w_kg_uses_the_weight_on_the_efforts_day(self, _now):
         AthleteSetting.objects.filter(athlete=self.rider, field='weight_kg').update(effective_at=NOW - timedelta(days=30))
