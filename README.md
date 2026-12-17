@@ -198,7 +198,8 @@ twice. When a run fails, or a job hasn't started 15 minutes after its slot, the 
 `OWNER_EMAIL` once, and not again until that job succeeds; an email that can't be sent is tried again on every
 pass until it goes. Admin accounts see each job's last success, last
 failure, whether it's overdue and the latest runs under **Background jobs** (`/admin/jobs`). If the scheduler
-itself is down, nothing can email: the page then shows the jobs as overdue.
+itself is down, it can't email: the outside checks in [Monitoring](#monitoring) notice instead, and the page
+shows the jobs as overdue.
 
 Admin accounts confirm the analysis rules under **Analysis rules** (`/admin/rules`); see
 [docs/analysis-rules.md](docs/analysis-rules.md#how-the-owner-confirms-a-rule).
@@ -212,6 +213,50 @@ python manage.py run_scheduler --once        # one pass of the due jobs, then ex
 Locally (`DJANGO_DEBUG=true`) emails print to the scheduler's log. In production set the email settings and
 `OWNER_EMAIL` in `.env`, run only one scheduler per database (a second is safe, but does nothing useful), and
 stop it with `docker compose stop scheduler`, which lets a running job finish first.
+
+### Monitoring
+Three things tell the owner when the app or its jobs stop working. Each is off until its setting is set, so local
+runs, tests and CI are unchanged. The scheduler's own failure emails ([Scheduled jobs](#scheduled-jobs)) work
+alongside them.
+
+| Setting | Where | What it does |
+|---|---|---|
+| `SENTRY_DSN` | backend `.env` (backend and scheduler) | Reports backend errors, including errors in the scheduler and its jobs, to Sentry |
+| `SENTRY_ENVIRONMENT` | backend `.env` | Optional label on those reports, e.g. `production` |
+| `VITE_SENTRY_DSN` | `frontend/.env`, at build time | Reports errors in the signed-in app to Sentry; the public pages never load the SDK |
+| `VITE_SENTRY_ENVIRONMENT` | `frontend/.env`, at build time | Optional label on those reports |
+| `HEARTBEAT_URL` | backend `.env` (scheduler) | Pinged by the scheduler after each pass, at most once a minute, with a 5-second timeout |
+
+**Error reports (Sentry).** Create a Sentry project for the backend (Python/Django) and one for the browser (React),
+and set their DSNs as above (the browser DSN is public by design). Sentry emails the owner about each new issue and
+when a resolved one comes back. A report carries the error's type, the stack trace (file, function and line), the
+logger's name, the URL pattern or page path and the HTTP method. Before it leaves,
+`backend/core/error_reporting.py:scrub_event` and `frontend/src/utils/errorScrub.ts:scrubEvent` drop the error's
+message and any log message (either can quote whatever the code held), source lines, local variables, request
+bodies, headers, cookies, query strings, the user, breadcrumbs (earlier log lines, SQL, clicks and requests) and
+extra data, and take tokens, secrets, emails, URL query strings and share-link and calendar-feed secrets out of
+paths and stack-frame file names. So no ride data, message, health check-in or Strava, Wahoo or Garmin token is
+sent. Keep the two scrubbers alike when changing either.
+
+**Health endpoint.** `GET /api/health/` needs no account, is rate-limited to 30 a minute per address and says only:
+
+- `200 {"status": "ok", "scheduler": "ok"}`: the API answers and the scheduler has started, finished or marked alive a
+  run in the last 10 minutes (`scheduler.is_alive`; a job that is always on runs every 5 minutes).
+- `503 {"status": "down", "scheduler": "stale"}`: the scheduler has stopped (or never ran on this database).
+- `503 {"status": "down", "database": "down"}`: the database can't be read (the rate limit, kept in the database, is
+  skipped then). If the API itself is down, the request fails.
+
+**Outside checks.** Nothing inside the app can report that the app is down, so two services outside it watch:
+
+1. An uptime monitor (any provider, e.g. UptimeRobot or Better Stack) requests `https://<api-host>/api/health/`
+   every 5 minutes and alerts on anything but a 200. That covers the API, the database and the scheduler.
+2. A dead-man's-switch check (any provider, e.g. healthchecks.io or Cronitor) gives a ping URL; set it as
+   `HEARTBEAT_URL`. Set its period to 1 minute and its grace to 30 minutes, since one job may run for up to
+   20 minutes between pings. It alerts when the pings stop, even if the API can't be reached.
+
+Point both at `OWNER_EMAIL`'s address. These services email once when a check goes down and once when it
+recovers, which is the "once per incident" the owner asked for. A ping that fails is logged and never stops the
+scheduler. Don't use a GitHub Actions schedule for either check: this repo's Actions billing can block it.
 
 ### Analysing a rider's older rides
 A ride's best efforts come from its second-by-second Strava data, which the app
