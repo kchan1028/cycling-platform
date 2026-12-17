@@ -276,6 +276,9 @@ def save_timeline_records(ride, records, consent_at):
         from .best_efforts import DENIED, UNAVAILABLE
         if not isinstance(efforts, dict) or efforts in (UNAVAILABLE, DENIED) or efforts.get('corrected_sensors'):
             return
+        if records.get('repeatability'):
+            from .repeatability import kept_result
+            records = {**records, 'repeatability': kept_result(efforts.get('repeatability'), records['repeatability'])}
         changed = {key: record for key, record in records.items() if efforts.get(key) != record}
         removed = [key for key in cleared if key in efforts]
         if changed or removed:

@@ -234,6 +234,9 @@ def import_activity(athlete, data, filename, force=False):
             elif isinstance(same_file.best_efforts, dict) and efforts and not same_file.best_efforts.get('corrected_sensors'):
                 # The same verified file again: add (or refresh) its zone seconds and repeatability, keeping the
                 # saved efforts.
+                if efforts.get(REPEATABILITY):
+                    from training.services.repeatability import kept_result
+                    efforts[REPEATABILITY] = kept_result(same_file.best_efforts.get(REPEATABILITY), efforts[REPEATABILITY])
                 zones = {key: efforts[key] for key in ('power_zones', 'heart_rate_zones', REPEATABILITY)
                          if efforts.get(key) and same_file.best_efforts.get(key) != efforts[key]}
                 # Its aerobic decoupling too (none is a result), for a ride saved before decoupling was.

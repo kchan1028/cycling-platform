@@ -193,6 +193,19 @@ class BackfillAndViewTests(TestCase):
         self.rider.save(update_fields=['health_data_consent_at'])
         self.assertEqual(self.client.get(path).status_code, 403)
 
+    def test_a_fresh_result_without_critical_power_never_replaces_one_with_it(self):
+        from training.views import timeline_response
+        saved = {'cp_watts': CP, 'hard_efforts': 4, 'tte_seconds': 600}
+        ride = self.ride(5, 1, repeatability=saved)
+        with patch('training.views.build_timeline', return_value={
+                'time_in_zones': {'power': {'record': None}}, 'w_prime_balance': None,
+                '_repeatability': {'cp_watts': None, 'hard_efforts': None, 'tte_seconds': 650}}):
+            timeline_response(ride)
+        ride.refresh_from_db()
+        self.assertEqual(ride.best_efforts['repeatability'], saved)
+        merged = merge_efforts({'power': {}, 'repeatability': saved}, {'repeatability': {'cp_watts': None, 'hard_efforts': None}})
+        self.assertEqual(merged['repeatability'], saved)
+
     def test_opening_the_ride_page_saves_the_result_from_the_rides_own_recording(self):
         from training.views import timeline_response
         ride = self.ride(5, 1)

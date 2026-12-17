@@ -45,9 +45,12 @@ def merge_efforts(previous, new):
                 winners[duration] = effort
         if winners:
             merged[metric] = winners
-    for key in ('after_kj', DECOUPLING, REPEATABILITY):
+    for key in ('after_kj', DECOUPLING):
         if key in new:
             merged[key] = new[key]
+    if REPEATABILITY in new:
+        from .repeatability import kept_result
+        merged[REPEATABILITY] = kept_result(previous.get(REPEATABILITY), new[REPEATABILITY])
     for key in ('power_zones', 'heart_rate_zones'):
         if key in new:
             merged[key] = new[key]

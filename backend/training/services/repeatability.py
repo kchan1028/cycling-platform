@@ -98,6 +98,14 @@ def repeatability_record(spans, ftp=None, model=None):
     return record
 
 
+def kept_result(saved, fresh):
+    """The result to save over `saved`: `fresh`, unless it was worked out without the critical power `saved` had
+    (the model for that date is gone), since that would drop its hard efforts."""
+    if isinstance(saved, dict) and saved.get('cp_watts') is not None and isinstance(fresh, dict) and fresh.get('cp_watts') is None:
+        return saved
+    return fresh
+
+
 def ride_thresholds(athlete, started_at):
     """(FTP, ride_power_model) in force when a ride started, for repeatability_record."""
     from .ride_zones import ride_ftp
