@@ -61,8 +61,9 @@ def _compare(rides, today):
             continue
         recent_rpe, baseline_rpe = mean(r['rpe'] for r in recent), mean(r['rpe'] for r in before)
         recent_if, baseline_if = mean(r['if'] for r in recent), mean(r['if'] for r in before)
-        change = round(recent_rpe - baseline_rpe, 1)
-        if recent_if - baseline_if > RPE_DRIFT_IF_TOLERANCE:
+        # Compared unrounded (rounding only for display), with float noise taken out of the exact boundaries.
+        change = round(recent_rpe - baseline_rpe, 9)
+        if round(recent_if - baseline_if, 9) > RPE_DRIFT_IF_TOLERANCE:
             status = 'harder_rides'
         elif change >= RPE_DRIFT_RISE:
             status = 'harder'
@@ -70,7 +71,7 @@ def _compare(rides, today):
             status = 'easier'
         else:
             status = 'same'
-        comparisons.append({**result, 'status': status, 'change': change,
+        comparisons.append({**result, 'status': status, 'change': round(change, 1),
                             'recent_rpe': round(recent_rpe, 1), 'baseline_rpe': round(baseline_rpe, 1),
                             'recent_if': round(recent_if, 2), 'baseline_if': round(baseline_if, 2)})
     return comparisons
@@ -109,10 +110,12 @@ def rpe_drift(athlete, today, now, zone, ride_type='all'):
             continue
         intensity = normalized / ftp
         rides.append({'id': ride_id, 'name': name, 'day': day, 'rpe': rpe, 'if': intensity, 'band': band_of(intensity)})
-    for ride in rides:
+    # Rides are in start order, so each ride's line takes only the rides up to and including it: a later ride on
+    # the same day doesn't change an earlier one's point.
+    for index, ride in enumerate(rides):
         window_start = ride['day'] - timedelta(days=RPE_DRIFT_WINDOW_DAYS - 1)
-        same = [other['rpe'] for other in rides
-                if other['band'] == ride['band'] and window_start <= other['day'] <= ride['day']]
+        same = [other['rpe'] for other in rides[:index + 1]
+                if other['band'] == ride['band'] and other['day'] >= window_start]
         ride['rolling_rpe'] = round(mean(same), 1)
     return {
         'rides': [{'id': r['id'], 'name': r['name'], 'date': r['day'].isoformat(), 'rpe': r['rpe'],

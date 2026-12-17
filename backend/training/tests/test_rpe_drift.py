@@ -125,3 +125,24 @@ class RpeDriftTests(TestCase):
         self.rider.health_data_consent_at = None
         self.rider.save(update_fields=['health_data_consent_at'])
         self.assertEqual(self.client.get(path).status_code, 403)
+
+    def test_boundaries_are_judged_unrounded_and_the_line_follows_ride_order(self):
+        # 5.25 against 4.29 is a rise of 0.96: it rounds to 1.0 for display but isn't clearly harder.
+        for days_ago, rpe in ((30, 4), (31, 4), (32, 4), (33, 4), (34, 5), (35, 5), (36, 4)):
+            self.ride(days_ago, rpe=rpe)
+        for days_ago, rpe in ((2, 5), (3, 5), (4, 5), (5, 6)):
+            self.ride(days_ago, rpe=rpe)
+        self.assertEqual((self.steady()['status'], self.steady()['change']), ('same', 1.0))
+        Activity.objects.all().delete()
+        # Recent rides exactly 0.03 higher in Intensity Factor (0.73 against 0.70) are still the same intensity.
+        for days_ago in (30, 40):
+            self.ride(days_ago, rpe=4, normalized=175)
+        for days_ago in (2, 9):
+            self.ride(days_ago, rpe=6, normalized=182.5)
+        self.assertEqual(self.steady()['status'], 'harder')
+        Activity.objects.all().delete()
+        first = self.ride(1, rpe=3)
+        Activity.objects.create(athlete=self.rider, started_at=first.started_at + timedelta(hours=1),
+                                duration_seconds=3600, rpe=9, normalized_power=175)
+        self.assertEqual([r['rolling_rpe'] for r in self.drift()['rides']], [3, 6])
+
