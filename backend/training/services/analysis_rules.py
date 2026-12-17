@@ -53,6 +53,23 @@ POLARIZATION_MIDDLE_FLOOR = 0.01
 POLARIZED_INDEX = 2.0
 # Zoned hours a period needs before its index is given.
 POLARIZATION_MIN_HOURS = 3
+# ------------------------------------------------------------ RPE drift (the same effort feeling harder)
+# Intensity Factor (normalized power / the FTP in force that day) where each band starts above the first: rides
+# below 0.65 are easy, 0.65-0.80 steady, 0.80-0.95 hard and 0.95 or more very hard. RPE is compared within a band.
+RPE_DRIFT_IF_EDGES = (0.65, 0.80, 0.95)
+# Days in the recent window (about three weeks) and in the window before it that the recent rides are compared with.
+# The rolling line on the chart is the average RPE at the ride's band over the same recent window.
+RPE_DRIFT_WINDOW_DAYS = 21
+RPE_DRIFT_BASELINE_DAYS = 42
+# The rise in average RPE (points on the 1-10 scale) at the same band that counts as clearly harder.
+RPE_DRIFT_RISE = 1.0
+# Rated rides a band needs in each window before the two are compared.
+RPE_DRIFT_MIN_RIDES = 2
+# The most the recent rides' average Intensity Factor may sit above the earlier rides' for the effort to count as
+# the same: a harder rating of a harder ride isn't drift.
+RPE_DRIFT_IF_TOLERANCE = 0.03
+
+
 # ------------------------------------------------------------ aerobic progress
 # A steady endurance ride, the only kind whose Efficiency Factor and decoupling count, has power and heart rate
 # both measured, at least this much moving time (minutes)...
@@ -91,6 +108,7 @@ OWNER_CONFIRMED = {
     'limiter_sessions': False,
     'suggested_goal': False,
     'polarization': False,
+    'rpe_drift': False,
     'aerobic_progress': False,
     'durability_retention': False,
     'block_response': False,

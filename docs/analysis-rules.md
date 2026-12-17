@@ -56,6 +56,19 @@ Used by `services/weekly_zone_time.py`; shown with the weekly time in each zone 
 | `POLARIZATION_MIDDLE_FLOOR` | 0.01 (1%) | A middle share of 0 counts as this, so the index stays finite. | not yet |
 | `POLARIZED_INDEX` | 2.0 | An index above this, with more low than high time and more high than middle, is called polarized. | not yet |
 | `POLARIZATION_MIN_HOURS` | 3 h | Zoned hours a period needs before its index is shown. | not yet |
+## RPE drift (`rpe_drift`)
+
+Used by `services/rpe_drift.py`; shown on Training Analysis (the rider's and the coach's view) as "Effort against intensity". Intensity Factor is normalized power divided by the FTP confirmed for the ride's day; only rides with an RPE, measured power and a confirmed FTP count.
+
+| Value | Current | What it does | Confirmed by owner |
+| --- | --- | --- | --- |
+| `RPE_DRIFT_IF_EDGES` | 0.65, 0.80, 0.95 | Where the Intensity Factor bands start: easy under 0.65, steady 0.65–0.80, hard 0.80–0.95, very hard 0.95 or more. RPE is compared only within a band. | not yet |
+| `RPE_DRIFT_WINDOW_DAYS` | 21 days | The recent window (about three weeks) whose average RPE is compared, and the span of the rolling line. | not yet |
+| `RPE_DRIFT_BASELINE_DAYS` | 42 days | The window before the recent one that it is compared with. | not yet |
+| `RPE_DRIFT_RISE` | 1.0 point | The rise in average RPE (1–10 scale) at the same band that counts as clearly harder; the same fall counts as easier. | not yet |
+| `RPE_DRIFT_MIN_RIDES` | 2 rides | Rated rides a band needs in each window before the two are compared. | not yet |
+| `RPE_DRIFT_IF_TOLERANCE` | 0.03 | The most the recent rides' average Intensity Factor may sit above the earlier rides' for a rise to count; beyond it the rides were harder, so the band isn't compared. | not yet |
+
 ## Aerobic progress (`aerobic_progress`)
 Used by `services/aerobic_progress.py`; shown on Training Analysis and the coach's view of it.
 | `STEADY_MIN_MINUTES` | 45 minutes | A steady endurance ride has at least this much moving time. Power and heart rate must both be measured. | not yet |

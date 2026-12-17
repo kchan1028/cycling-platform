@@ -22,6 +22,7 @@ from training.views import (
 from training.views.garmin import garmin_callback, garmin_connect, garmin_disconnect, garmin_status, send_workout_to_garmin
 from training.views.wahoo import send_workout_to_wahoo, wahoo_callback, wahoo_connect, wahoo_disconnect, wahoo_status, wahoo_sync
 from training.views.device_export import export_training_plan_fit, export_workouts_fit, workout_device, workout_history
+from training.views.rpe_drift import rpe_drift_view
 from training.views.block_review import training_block_review
 from training.views.notifications import notification_settings
 from training.views.weekly_summary import latest_weekly_summary, turn_off_weekly_summary
@@ -132,9 +133,11 @@ urlpatterns=[
     path('dashboard/',dashboard),
     path('performance/',performance_metrics),
     path('performance/analysis/', training_analysis),
+    path('performance/rpe-drift/', rpe_drift_view),
     path('coach/athletes/<int:athlete_id>/analysis/', training_analysis),
     path('performance/block-response/', block_response_view),
     path('coach/athletes/<int:athlete_id>/block-response/', block_response_view),
+    path('coach/athletes/<int:athlete_id>/rpe-drift/', rpe_drift_view),
     path('performance/power-profile/', power_profile_view),
     path('coach/athletes/<int:athlete_id>/power-profile/', power_profile_view),
     path('performance/rider-profile/', rider_profile_view),
