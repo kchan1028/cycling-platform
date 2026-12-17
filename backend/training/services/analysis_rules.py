@@ -69,6 +69,13 @@ DECOUPLING_GOOD_PCT = 5
 RETENTION_MONTHS = 12
 # Rides with an effort after 2,000 kJ a month needs before its retention is shown; fewer leaves it blank.
 RETENTION_MIN_RIDES = 2
+# ------------------------------------------------------------ block response
+# Days back from the end of each week the rolling best 5 and 20-minute power covers.
+BLOCK_RESPONSE_POWER_DAYS = 28
+# Rides with a best at that duration in those days before a week's rolling best is shown; fewer leaves a gap.
+BLOCK_RESPONSE_MIN_POWER_RIDES = 3
+# Steady rides in the 28 days up to the end of a week before its Efficiency Factor is shown; fewer leaves a gap.
+BLOCK_RESPONSE_MIN_STEADY_RIDES = 2
 
 # Which rules' values the owner has confirmed. None yet: each is a working estimate.
 OWNER_CONFIRMED = {
@@ -78,6 +85,7 @@ OWNER_CONFIRMED = {
     'polarization': False,
     'aerobic_progress': False,
     'durability_retention': False,
+    'block_response': False,
 }
 
 

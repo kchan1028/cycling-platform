@@ -30,7 +30,7 @@ from training.views.personal_data import personal_access_token, personal_data
 from training.views.public_tools import public_fit_workout
 from training.views.fit_archive import continue_fit_archive_import, fit_archive_import, fit_archive_imports
 from training.views.challenges import challenges, leaderboard, registration
-from training.views.season_analysis import training_analysis
+from training.views.season_analysis import block_response_view, training_analysis
 from training.views.profile_shape import power_profile_view
 from training.views.trends import (
     compare_cycling_periods, cycling_history_extremes, monthly_recap_view, performance_trends, weekly_intensity_view,
@@ -133,6 +133,8 @@ urlpatterns=[
     path('performance/',performance_metrics),
     path('performance/analysis/', training_analysis),
     path('coach/athletes/<int:athlete_id>/analysis/', training_analysis),
+    path('performance/block-response/', block_response_view),
+    path('coach/athletes/<int:athlete_id>/block-response/', block_response_view),
     path('performance/power-profile/', power_profile_view),
     path('coach/athletes/<int:athlete_id>/power-profile/', power_profile_view),
     path('performance/trends/',performance_trends),

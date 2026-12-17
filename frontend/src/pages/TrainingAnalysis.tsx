@@ -3,6 +3,7 @@ import {Link, useParams} from 'react-router-dom';
 import CriticalPowerTest from '../components/CriticalPowerTest';
 import GoalProgress from '../components/GoalProgress';
 import AerobicProgress from '../components/AerobicProgress';
+import BlockResponse from '../components/BlockResponse';
 import type {AerobicProgress as AerobicProgressData} from '../utils/aerobicProgress';
 import {API_BASE, apiFetch} from '../api';
 import RideTypeSelect from '../components/RideTypeSelect';
@@ -198,6 +199,7 @@ function TrainingAnalysisPage({athleteId}: {athleteId?: string}) {
    <PowerModel model={analysis.power_model} history={analysis.power_history} isCoach={Boolean(athleteId)}/>
    <CriticalPowerTest athleteId={athleteId}/>
    {analysis.aerobic_progress && <AerobicProgress progress={analysis.aerobic_progress} today={analysis.today} isCoach={Boolean(athleteId)}/>}
+   <BlockResponse athleteId={athleteId} rideType={rideType}/>
   </>}
   {/* The rider's goal; their coach sees it beside the athlete profile on the athlete's calendar. */}
   {!athleteId && <GoalProgress/>}
