@@ -1,6 +1,6 @@
 # Analysis rule values
 
-The power profile, limiter sessions and suggested goals run on values the app chose itself. None of them is a published standard, and the owner has not confirmed any yet, so each screen's "How this is worked out" note says "Working estimate". This page records each value and whether the owner has confirmed it. The values live in one module, [`backend/training/services/analysis_rules.py`](../backend/training/services/analysis_rules.py); change a value there and here in the same change.
+The power profile, limiter sessions, suggested goals and RPE drift run on values the app chose itself. None of them is a published standard, and the owner has not confirmed any yet, so each screen's "How this is worked out" note says "Working estimate". This page records each value and whether the owner has confirmed it. The values live in one module, [`backend/training/services/analysis_rules.py`](../backend/training/services/analysis_rules.py); change a value there and here in the same change.
 
 When the owner confirms a rule's values, set its entry in `OWNER_CONFIRMED` in that module to `True` and replace "not yet" below with the date. The screens then drop the "Working estimate" line for that rule. If the owner changes a value instead, change it in the module and here, and update the numbers in `test_rule_explanations.py` and the rule's own tests.
 
@@ -34,3 +34,16 @@ Used by `services/goal_suggestion.py`; shown in the goal panel on Performance an
 | `GOAL_MIN_GAIN` | 3% | The smallest gain added to the limiter's best in the last 90 days. The rider's own trend replaces it when the trend gains more. | not yet |
 | `GOAL_MAX_GAIN` | 10% | The most a suggested goal adds, however steep the trend. | not yet |
 | `GOAL_WEEKS` | 12 weeks | How far from today the suggested goal is dated, and how far the trend is carried on. | not yet |
+
+## RPE drift (`rpe_drift`)
+
+Used by `services/rpe_drift.py`; shown on Training Analysis (the rider's and the coach's view) as "Effort against intensity". Intensity Factor is normalized power divided by the FTP confirmed for the ride's day; only rides with an RPE, measured power and a confirmed FTP count.
+
+| Value | Current | What it does | Confirmed by owner |
+| --- | --- | --- | --- |
+| `RPE_DRIFT_IF_EDGES` | 0.65, 0.80, 0.95 | Where the Intensity Factor bands start: easy under 0.65, steady 0.65–0.80, hard 0.80–0.95, very hard 0.95 or more. RPE is compared only within a band. | not yet |
+| `RPE_DRIFT_WINDOW_DAYS` | 21 days | The recent window (about three weeks) whose average RPE is compared, and the span of the rolling line. | not yet |
+| `RPE_DRIFT_BASELINE_DAYS` | 42 days | The window before the recent one that it is compared with. | not yet |
+| `RPE_DRIFT_RISE` | 1.0 point | The rise in average RPE (1–10 scale) at the same band that counts as clearly harder; the same fall counts as easier. | not yet |
+| `RPE_DRIFT_MIN_RIDES` | 2 rides | Rated rides a band needs in each window before the two are compared. | not yet |
+| `RPE_DRIFT_IF_TOLERANCE` | 0.03 | The most the recent rides' average Intensity Factor may sit above the earlier rides' for a rise to count; beyond it the rides were harder, so the band isn't compared. | not yet |

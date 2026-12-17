@@ -4,6 +4,7 @@ import CriticalPowerTest from '../components/CriticalPowerTest';
 import GoalProgress from '../components/GoalProgress';
 import {API_BASE, apiFetch} from '../api';
 import RideTypeSelect from '../components/RideTypeSelect';
+import RpeDrift from '../components/RpeDrift';
 import type {CyclingRideType} from '../api/trends';
 import AnalysisLineChart from '../components/AnalysisLineChart';
 import ChartHeading from '../components/ChartHeading';
@@ -194,6 +195,7 @@ function TrainingAnalysisPage({athleteId}: {athleteId?: string}) {
    <LoadChart load={analysis.load} today={analysis.today}/>
    <PowerModel model={analysis.power_model} history={analysis.power_history} isCoach={Boolean(athleteId)}/>
    <CriticalPowerTest athleteId={athleteId}/>
+   <RpeDrift athleteId={athleteId} rideType={rideType}/>
   </>}
   {/* The rider's goal; their coach sees it beside the athlete profile on the athlete's calendar. */}
   {!athleteId && <GoalProgress/>}
