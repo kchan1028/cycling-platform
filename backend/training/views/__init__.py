@@ -123,6 +123,7 @@ def timeline_response(ride, data=None, workout_start=None):
     # Kept only from the ride's own data: its Strava streams, or the very file it was imported from.
     # Another uploaded file may be the wrong recording.
     zone_records = {'power_zones': record, 'heart_rate_zones': heart_record, 'w_prime_low': low,
+                    'aerobic_decoupling': timeline.get('aerobic_decoupling'),
                     'repeatability': timeline.pop('_repeatability', None)}
     correction_analysis = timeline.pop('_correction_analysis', None)
     if correction_analysis:

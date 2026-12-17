@@ -196,7 +196,10 @@ fetches analysed rides from the last year that have no saved hard efforts and ti
 at threshold (Lab's repeatability card), once each, without replacing anything
 already saved. A run with
 `--before` refreshes only rides from before that day. A ride Strava refuses is tried
-again after the rider reconnects Strava.
+again after the rider reconnects Strava. The same refresh works out the aerobic
+decoupling of analysed rides from the last year that are long enough to be a steady
+ride and were analysed before decoupling was saved, for the aerobic progress chart
+on Training Analysis. Each is fetched once.
 
 Last, it scans outdoor rides for climbs (the Climbs page under Performance Trends):
 each ride once, from its kept FIT file when there is one (no Strava request) or

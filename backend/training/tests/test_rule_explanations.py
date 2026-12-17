@@ -31,8 +31,8 @@ class OneSourceTests(TestCase):
         self.assertEqual((rules.RETENTION_MONTHS, rules.RETENTION_MIN_RIDES), (12, 2))
 
     def test_no_rule_is_owner_confirmed_yet(self):
-        self.assertEqual(rules.OWNER_CONFIRMED, {'power_profile': False, 'limiter_sessions': False, 'suggested_goal': False,
-                                                'durability_retention': False, 'repeatability': False})
+        self.assertTrue(rules.OWNER_CONFIRMED)
+        self.assertFalse(any(rules.OWNER_CONFIRMED.values()))
 
     def test_the_limiter_rule_in_words(self):
         rule = planner.limiter_rule()

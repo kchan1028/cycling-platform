@@ -16,7 +16,7 @@ from garmin_fit_sdk import Decoder, Stream
 
 from ..models import Activity, Athlete
 from .activity_matching import nearby_ride
-from .best_efforts import MAX_POINTS, REPEATABILITY, calculate_efforts, pause_intervals
+from .best_efforts import DECOUPLING, MAX_POINTS, REPEATABILITY, calculate_efforts, pause_intervals
 from .strava import calculate_training_load
 
 SPORT_TYPES = {'cycling': 'Ride', 'running': 'Run', 'walking': 'Walk', 'swimming': 'Swim', 'training': 'Workout'}
@@ -236,6 +236,9 @@ def import_activity(athlete, data, filename, force=False):
                 # saved efforts.
                 zones = {key: efforts[key] for key in ('power_zones', 'heart_rate_zones', REPEATABILITY)
                          if efforts.get(key) and same_file.best_efforts.get(key) != efforts[key]}
+                # Its aerobic decoupling too (none is a result), for a ride saved before decoupling was.
+                if DECOUPLING in efforts and same_file.best_efforts.get(DECOUPLING, False) != efforts[DECOUPLING]:
+                    zones[DECOUPLING] = efforts[DECOUPLING]
                 if zones:
                     changes['best_efforts'] = {**same_file.best_efforts, **zones}
             if changes:

@@ -1,6 +1,6 @@
 # Analysis rule values
 
-The power profile, limiter sessions, suggested goals, durability retention and repeatability run on values the app chose itself. None of them is a published standard, and the owner has not confirmed any yet, so each screen's "How this is worked out" note says "Working estimate". This page records each value and whether the owner has confirmed it. The values live in one module, [`backend/training/services/analysis_rules.py`](../backend/training/services/analysis_rules.py); change a value there and here in the same change.
+The power profile, limiter sessions, suggested goals, aerobic progress, durability retention and repeatability run on values the app chose itself. None of them is a published standard, and the owner has not confirmed any yet, so each screen's "How this is worked out" note says "Working estimate". This page records each value and whether the owner has confirmed it. The values live in one module, [`backend/training/services/analysis_rules.py`](../backend/training/services/analysis_rules.py); change a value there and here in the same change.
 
 When the owner confirms a rule's values, set its entry in `OWNER_CONFIRMED` in that module to `True` and replace "not yet" below with the date. The screens then drop the "Working estimate" line for that rule. If the owner changes a value instead, change it in the module and here, and update the numbers in `test_rule_explanations.py` and the rule's own tests.
 
@@ -34,6 +34,23 @@ Used by `services/goal_suggestion.py`; shown in the goal panel on Performance an
 | `GOAL_MIN_GAIN` | 3% | The smallest gain added to the limiter's best in the last 90 days. The rider's own trend replaces it when the trend gains more. | not yet |
 | `GOAL_MAX_GAIN` | 10% | The most a suggested goal adds, however steep the trend. | not yet |
 | `GOAL_WEEKS` | 12 weeks | How far from today the suggested goal is dated, and how far the trend is carried on. | not yet |
+
+## Aerobic progress (`aerobic_progress`)
+
+Used by `services/aerobic_progress.py`; shown on Training Analysis and the coach's view of it.
+
+| Value | Current | What it does | Confirmed by owner |
+| --- | --- | --- | --- |
+| `STEADY_MIN_MINUTES` | 45 minutes | A steady endurance ride has at least this much moving time. Power and heart rate must both be measured. | not yet |
+| `STEADY_INTENSITY_BAND` | 0.55 to 0.80 | Normalized power divided by the FTP in force that day (from the ride's saved power-zone record) must fall in this band. Above it the ride is too hard, below it too easy. | not yet |
+| `STEADY_MAX_VARIABILITY` | 1.10 | Normalized power divided by average power can be at most this, so only rides with smooth power count. | not yet |
+| `STEADY_MAX_ABOVE_ENDURANCE` | 25% | At most this share of the ride's power time can be above the endurance zone (tempo or harder). | not yet |
+| `TREND_MIN_RIDES` | 6 rides | Steady rides in one setting (indoor or outdoor) before the heading names a trend. | not yet |
+| `TREND_MIN_DAYS` | 56 days | Days between the first and latest of those rides, so the first and latest 28-day averages share no ride. | not yet |
+| `TREND_CHANGE_PCT` | 2% | A change this large between the first and latest 28-day average Efficiency Factor is named as more or less power at the same heart rate; a smaller one as about the same. | not yet |
+| `DECOUPLING_GOOD_PCT` | 5% | The reference line on the decoupling chart: below it is usually read as a well-built aerobic base. | not yet |
+
+The 28-day rolling average and the 12-month window come from the requirement, not from this rule. Decoupling itself (an hour or more of steady riding after a 10-minute warm-up, `services/aerobic_decoupling.py`) is the ride page's existing calculation.
 
 ## Durability retention (`durability_retention`)
 
