@@ -13,6 +13,8 @@ DENIED = {'denied': True}
 # Durability: best power once this much work (kJ) is already done in the ride, saved under 'after_kj'.
 DURABILITY_KJ = (1000, 2000, 3000)
 DURABILITY_DURATIONS = (300, 1200, 3600)
+# The ride's aerobic decoupling, saved with its efforts: a dict, or None when worked out with no steady hour.
+DECOUPLING = 'aerobic_decoupling'
 
 
 # Set on efforts saved before durability when a new analysis can never add it
@@ -41,8 +43,9 @@ def merge_efforts(previous, new):
                 winners[duration] = effort
         if winners:
             merged[metric] = winners
-    if 'after_kj' in new:
-        merged['after_kj'] = new['after_kj']
+    for key in ('after_kj', DECOUPLING):
+        if key in new:
+            merged[key] = new[key]
     for key in ('power_zones', 'heart_rate_zones'):
         if key in new:
             merged[key] = new[key]
@@ -116,7 +119,8 @@ def calculate_efforts(samples, pauses=(), zone_ftp=None, hr_zones=None):
     With `zone_ftp` (the FTP in force on the ride's day), seconds in each power zone are saved
     under 'power_zones' with that FTP, so the ride can be compared with later ones. With `hr_zones`
     (the rider's saved heart-rate zones) and a fifth sample column of heart rate (bpm), seconds in each
-    heart-rate zone are saved under 'heart_rate_zones' the same way.
+    heart-rate zone are saved under 'heart_rate_zones' the same way. With power and heart rate recorded, the
+    ride's aerobic decoupling is saved under 'aerobic_decoupling' (None when it has no steady hour to measure).
     """
     paused = pause_check(pauses)
     results = {}
@@ -166,10 +170,21 @@ def calculate_efforts(samples, pauses=(), zone_ftp=None, hr_zones=None):
                 results['heart_rate_zones'] = record
     if 'power' in results:
         results['after_kj'] = efforts_after_work(power_runs)
+        if any(len(row) > 4 and _number(row[4]) and row[4] > 0 for row in samples):
+            # Worked out once here, with the efforts, so the aerobic progress chart never fetches streams.
+            results[DECOUPLING] = ride_decoupling(samples, pauses)
         if zone_ftp:
             from .ride_zones import zone_record
             results['power_zones'] = zone_record(power_pieces, zone_ftp)
     return results
+
+
+def ride_decoupling(samples, pauses=()):
+    """Aerobic decoupling (see aerobic_decoupling.py) from (second, power, cadence, distance, heart rate) samples."""
+    from .aerobic_decoupling import aerobic_decoupling
+    pairs = [(row[0], (row[1] if _number(row[1]) else None, row[4] if _number(row[4]) and row[4] > 0 else None))
+             for row in samples]
+    return aerobic_decoupling(pairs, pauses, pairs[-1][0]) if pairs else None
 
 
 def efforts_after_work(power_runs):

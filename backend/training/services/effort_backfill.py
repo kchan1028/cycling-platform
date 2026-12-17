@@ -10,7 +10,7 @@ from django.db.models import Q
 
 from training.models import Activity, Athlete
 
-from .best_efforts import DENIED, UNAVAILABLE, strava_efforts
+from .best_efforts import DECOUPLING, DENIED, UNAVAILABLE, strava_efforts
 from .strava import StravaStreamError, get_activity_streams
 from .trends import cycling_rides
 
@@ -56,6 +56,31 @@ def rides_lacking_zone_records(athlete, now, before=None):
             # Only rides analysed before zone records existed: a ride with either record was analysed
             # since, so a refresh could only replace a record worked out the same way (or under other settings).
             and not any(key in ride.best_efforts for key in ZONE_KEYS)]
+
+
+# Analysed rides this recent are refreshed for the aerobic progress chart's decoupling, which covers a year.
+DECOUPLING_DAYS = 365
+# Set when a refresh found no recording to work decoupling out from (Strava no longer has it, or it has no power),
+# so the ride isn't fetched again for it and isn't shown as having no steady hour.
+DECOUPLING_UNAVAILABLE = 'decoupling_unavailable'
+
+
+def rides_lacking_decoupling(athlete, now, before=None):
+    """Analysed Strava rides with power from the last DECOUPLING_DAYS, long enough to count as a steady ride, whose
+    aerobic decoupling was never worked out (analysed before it was saved), newest first; only those started before
+    `before` when given. Rides Strava refused wait for a reconnect; rides with sensor exclusions get it from their
+    corrected analysis when opened, never from the raw streams."""
+    from datetime import timedelta
+    from .analysis_rules import STEADY_MIN_MINUTES
+    rows = cycling_rides(athlete, 'all').filter(
+        source='strava', strava_id__isnull=False, best_efforts__has_key='power', avg_hr__isnull=False,
+        duration_seconds__gte=STEADY_MIN_MINUTES * 60, started_at__gte=now - timedelta(days=DECOUPLING_DAYS),
+        started_at__lte=now,
+    ).exclude(best_efforts__has_key=DECOUPLING).exclude(best_efforts__has_key=DECOUPLING_UNAVAILABLE).exclude(
+        best_efforts__has_key=ZONES_DENIED).exclude(
+        best_efforts__has_key='corrected_sensors').exclude(best_efforts__has_key='sensor_refresh_pending').exclude(
+        avg_power_source='estimated').order_by('-started_at', '-id')
+    return rows.filter(started_at__lt=before) if before is not None else rows
 
 
 def _fetch_efforts(ride):
@@ -143,8 +168,9 @@ def analyse_ride(ride):
 
 
 def refresh_zone_records(ride):
-    """Fetch an analysed ride's streams again and add its power and heart-rate zone records, leaving
-    its saved efforts as they are. Returns 'refreshed', 'no_data' (nothing zoned), 'unavailable',
+    """Fetch an analysed ride's streams again and add its power and heart-rate zone records and its aerobic
+    decoupling (None when it has no steady hour), leaving its saved efforts, and any saved decoupling, as they are. A
+    ride whose recording can't give decoupling (gone from Strava, or without power) is marked DECOUPLING_UNAVAILABLE. Returns 'refreshed', 'no_data' (nothing zoned), 'unavailable',
     'denied', 'failed' or 'skipped' (its analysis changed meanwhile); raises BackfillStopped like
     analyse_ride. Every outcome except 'failed' and 'skipped' marks the ride so it isn't fetched again;
     a denial's marker is cleared when the rider reconnects Strava."""
@@ -163,10 +189,18 @@ def refresh_zone_records(ride):
             return 'skipped'
         # A refusal is kept apart from a refresh: reconnecting clears it, so the ride is tried again.
         marker = ZONES_DENIED if efforts == DENIED else ZONES_REFRESHED
-        match.update(best_efforts={**current, **zones, marker: True})
+        records = dict(zones)
+        # Never over a saved decoupling, and never from the raw streams of a ride with sensor exclusions: its
+        # corrected analysis saves it.
+        if efforts != DENIED and DECOUPLING not in current and not current.get('corrected_sensors'):
+            if DECOUPLING in efforts:
+                records[DECOUPLING] = efforts[DECOUPLING]
+            else:
+                records[DECOUPLING_UNAVAILABLE] = True
+        match.update(best_efforts={**current, **records, marker: True})
     if outcome in ('unavailable', 'denied'):
         return outcome
-    return 'refreshed' if zones else 'no_data'
+    return 'refreshed' if zones or records.get(DECOUPLING) else 'no_data'
 
 
 CLIMB_KEYS = 'time,distance,altitude,latlng,watts,heartrate'

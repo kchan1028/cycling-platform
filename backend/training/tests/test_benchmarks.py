@@ -126,7 +126,7 @@ class BenchmarkTests(TestCase):
         kept = self.climb_ride(4)
         SavedRecording.objects.create(activity=kept, filename='a.fit', sha256='x', size_bytes=1, stored_bytes=1, data=b'')
         gone = self.climb_ride(3)   # a FIT file that wasn't kept can't be read again
-        import_module('training.migrations.0089_climb_effort_heart_rate').rescan_climbed_rides(apps, None)
+        import_module('training.migrations.0091_climb_effort_heart_rate').rescan_climbed_rides(apps, None)
         checked = dict(Activity.objects.values_list('pk', 'climbs_checked'))
         self.assertEqual((checked[strava.pk], checked[kept.pk], checked[gone.pk]), (False, False, True))
 

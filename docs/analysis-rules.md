@@ -35,11 +35,24 @@ Used by `services/goal_suggestion.py`; shown in the goal panel on Performance an
 | `GOAL_MAX_GAIN` | 10% | The most a suggested goal adds, however steep the trend. | not yet |
 | `GOAL_WEEKS` | 12 weeks | How far from today the suggested goal is dated, and how far the trend is carried on. | not yet |
 
-## Durability retention (`durability_retention`)
+## Aerobic progress (`aerobic_progress`)
 
-Used by `services/performance.py` (`_durability_retention`); shown as the monthly line under Power after work on Performance.
+Used by `services/aerobic_progress.py`; shown on Training Analysis and the coach's view of it.
 
 | Value | Current | What it does | Confirmed by owner |
 | --- | --- | --- | --- |
+| `STEADY_MIN_MINUTES` | 45 minutes | A steady endurance ride has at least this much moving time. Power and heart rate must both be measured. | not yet |
+| `STEADY_INTENSITY_BAND` | 0.55 to 0.80 | Normalized power divided by the FTP in force that day (from the ride's saved power-zone record) must fall in this band. Above it the ride is too hard, below it too easy. | not yet |
+| `STEADY_MAX_VARIABILITY` | 1.10 | Normalized power divided by average power can be at most this, so only rides with smooth power count. | not yet |
+| `STEADY_MAX_ABOVE_ENDURANCE` | 25% | At most this share of the ride's power time can be above the endurance zone (tempo or harder). | not yet |
+| `TREND_MIN_RIDES` | 6 rides | Steady rides in one setting (indoor or outdoor) before the heading names a trend. | not yet |
+| `TREND_MIN_DAYS` | 56 days | Days between the first and latest of those rides, so the first and latest 28-day averages share no ride. | not yet |
+| `TREND_CHANGE_PCT` | 2% | A change this large between the first and latest 28-day average Efficiency Factor is named as more or less power at the same heart rate; a smaller one as about the same. | not yet |
+| `DECOUPLING_GOOD_PCT` | 5% | The reference line on the decoupling chart: below it is usually read as a well-built aerobic base. | not yet |
+
+The 28-day rolling average and the 12-month window come from the requirement, not from this rule. Decoupling itself (an hour or more of steady riding after a 10-minute warm-up, `services/aerobic_decoupling.py`) is the ride page's existing calculation.
+
+## Durability retention (`durability_retention`)
+Used by `services/performance.py` (`_durability_retention`); shown as the monthly line under Power after work on Performance.
 | `RETENTION_MONTHS` | 12 months | Calendar months, this one included, the monthly retention line covers. | not yet |
 | `RETENTION_MIN_RIDES` | 2 rides | Rides with a 5 or 20-minute effort after 2,000 kJ a month needs before its share of fresh power is shown; with fewer the month is left blank and keeps its ride count. | not yet |

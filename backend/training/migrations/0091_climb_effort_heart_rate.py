@@ -15,7 +15,7 @@ def rescan_climbed_rides(apps, schema_editor):
 class Migration(migrations.Migration):
 
     dependencies = [
-        ('training', '0088_athlete_setup_done'),
+        ('training', '0090_past_goals'),
     ]
 
     operations = [

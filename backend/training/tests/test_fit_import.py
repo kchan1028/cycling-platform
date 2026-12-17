@@ -186,10 +186,12 @@ class FitImportTests(TestCase):
         with patch('training.services.fit_import.calculate_efforts', return_value=saved):
             self.assertEqual(self.upload(fit_file()).status_code, 201)
         zones = {'ftp': 250.0, 'seconds': [60.0, 0, 0, 0, 0, 0]}
-        with patch('training.services.fit_import.calculate_efforts', return_value={'power': {}, 'power_zones': zones}):
+        analysed = {'power': {}, 'power_zones': zones, 'aerobic_decoupling': None}
+        with patch('training.services.fit_import.calculate_efforts', return_value=analysed):
             self.assertEqual(self.upload(fit_file()).json()['reason'], 'same_file')
         ride = Activity.objects.get(athlete=self.athlete)
-        self.assertEqual(ride.best_efforts, {**saved, 'power_zones': zones})
+        # Its decoupling too, saved before decoupling was: none (no steady hour) is a result.
+        self.assertEqual(ride.best_efforts, {**saved, 'power_zones': zones, 'aerobic_decoupling': None})
 
     def test_records_are_not_kept_in_memory(self):
         from training.services.fit_import import _decode
