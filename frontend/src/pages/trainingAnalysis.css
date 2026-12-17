@@ -70,3 +70,8 @@
 .cp-test-schedule label{display:flex;flex-direction:column;gap:4px;font-size:13px}
 .cp-test-proposal{border:1px solid #5a4220;border-radius:8px;padding:8px 12px;margin:8px 0}
 .cp-test-error{color:#ff9090}
+
+.threshold-trend-key { display: flex; flex-wrap: wrap; gap: 6px 14px; margin: 0 0 8px; padding: 0; list-style: none; font-size: 13px; color: #d6deea; }
+.threshold-trend-key li { display: flex; align-items: center; gap: 6px; }
+.threshold-trend-chart { display: block; width: 100%; max-width: 640px; height: auto; }
+.threshold-trend-notes { margin: 10px 0; padding-inline-start: 18px; color: #bdc8d7; font-size: 14px; line-height: 1.5; }

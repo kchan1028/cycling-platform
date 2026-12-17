@@ -53,10 +53,12 @@ export default function RideAnalysis() {
   // The recap passes its own address, month included, so Back returns to the same month.
   typeof from === 'string' && from.startsWith('/performance/recap') ? {path: from, label: 'Monthly recap'} :
    {path: '/activities', label: 'Activities'};
- return <RideAnalysisPage key={`${athleteId}-${rideId}`} rideId={rideId} athleteId={athleteId} back={back}/>;
+ // Activities' "Add FIT file" opens the FIT loader.
+ const askedForFit = new URLSearchParams(location.search).get('fit') === '1';
+ return <RideAnalysisPage key={`${athleteId}-${rideId}`} rideId={rideId} athleteId={athleteId} back={back} askedForFit={askedForFit}/>;
 }
 
-function RideAnalysisPage({rideId, athleteId, back}: {rideId: string; athleteId?: string; back: {path: string; label: string}}) {
+function RideAnalysisPage({rideId, athleteId, back, askedForFit}: {rideId: string; athleteId?: string; back: {path: string; label: string}; askedForFit: boolean}) {
  const coachView = !!athleteId;
  const unit = useDistanceUnit();
  const [ride, setRide] = useState<Ride | null>(null);
@@ -317,7 +319,7 @@ function RideAnalysisPage({rideId, athleteId, back}: {rideId: string; athleteId?
     ))}
     {keepState.msg && <p role={keepState.ok ? 'status' : 'alert'} className={keepState.ok ? 'ride-saved-recording' : 'ride-analysis-error'}>{keepState.msg}</p>}
     {coachView ? !fromStrava && <p>Only rides imported from Strava have a timeline you can open. The athlete can load a FIT file on their own ride page.</p> :
-    <details className="ride-timeline-fit" open={!fromStrava && !recording}>
+    <details className="ride-timeline-fit" open={askedForFit || (!fromStrava && !recording)}>
      <summary>Load route and timeline from a FIT file</summary>
      <form onSubmit={event => {event.preventDefault(); if (file) void loadTimeline(file);}}>
       <label htmlFor="ride-timeline-fit">Original FIT recording</label>

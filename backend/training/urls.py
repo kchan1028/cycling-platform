@@ -22,6 +22,7 @@ from training.views import (
 from training.views.garmin import garmin_callback, garmin_connect, garmin_disconnect, garmin_status, send_workout_to_garmin
 from training.views.wahoo import send_workout_to_wahoo, wahoo_callback, wahoo_connect, wahoo_disconnect, wahoo_status, wahoo_sync
 from training.views.device_export import export_training_plan_fit, export_workouts_fit, workout_device, workout_history
+from training.views.rpe_drift import rpe_drift_view
 from training.views.block_review import training_block_review
 from training.views.notifications import notification_settings
 from training.views.weekly_summary import latest_weekly_summary, turn_off_weekly_summary
@@ -31,7 +32,6 @@ from training.views.public_tools import public_fit_workout
 from training.views.fit_archive import continue_fit_archive_import, fit_archive_import, fit_archive_imports
 from training.views.challenges import challenges, leaderboard, registration
 from training.views.season_analysis import training_analysis
-from training.views.rpe_drift import rpe_drift_view
 from training.views.profile_shape import power_profile_view
 from training.views.trends import (
     compare_cycling_periods, cycling_history_extremes, monthly_recap_view, performance_trends, weekly_intensity_view,
