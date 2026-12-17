@@ -85,7 +85,7 @@ export default function RiderProfileComparison({athleteId, onLoaded}: {athleteId
   <RuleNote confirmed={data.rule_confirmed}>
    <p>Each axis is the best saved effort in the period: 5 s, 1, 5 and 20-minute power in W/kg from the weight in force
     on that effort’s day, and durability, the best 20 minutes after {data.durability_kj.toLocaleString('en')} kJ of work
-    as a share of the best fresh 20 minutes in the same rides.</p>
+    as a share of the best fresh 20 minutes in the same rides, from rides that saved both.</p>
    <p>Races are rides marked as a race on Strava. On the chart each power axis runs from 0 to the highest value on it,
     and durability from 0 to 100%.</p>
    <p>The weakest axis uses the power profile’s rule: over the last {data.window_days} days, each of 5 s, 1, 5 and

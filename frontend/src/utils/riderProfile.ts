@@ -36,7 +36,7 @@ export function axisReason(axis: RiderProfileAxis, series: RiderProfileSeries, d
  if (axis.reason === 'no_weight') {
   return data.weight_confirmed ? `${axis.watts} W, but no weight saved for ${axis.date}.` : coached ? `${axis.watts} W. Their FTP and weight aren’t confirmed, so there’s no W/kg.` : `${axis.watts} W. Confirm your FTP and weight in Profile to see W/kg.`;
  }
- if (axis.axis === 'durability') return `No 20-minute effort after ${data.durability_kj.toLocaleString('en')} kJ.`;
+ if (axis.axis === 'durability') return `No 20-minute effort after ${data.durability_kj.toLocaleString('en')} kJ on a ride with a fresh 20-minute best.`;
  if (series.key === 'races') return `No ${axis.label} effort in a race.`;
  if (series.key === 'all_time') return `No ${axis.label} effort saved yet.`;
  return `No ${axis.label} effort in these ${data.window_days} days.`;

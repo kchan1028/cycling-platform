@@ -2,7 +2,7 @@
 
 Four axes are best 5 s, 1, 5 and 20-minute power in W/kg, each from the weight in force on the
 effort's day. The fifth is durability: the best 20-minute power after 2,000 kJ of work as a share
-of the same set of rides' best fresh 20 minutes. Each axis comes from the best efforts already
+of the same set of rides' best fresh 20 minutes, counting only rides that saved both. Each axis comes from the best efforts already
 saved on each ride; an axis with no effort is left empty with the reason, never estimated.
 
 The weakest axis is named by the power profile's own limiter rule (power_profile.judge_shape),
@@ -33,9 +33,7 @@ SERIES = (
 def _bucket():
     # bests: the highest watts (for the limiter rule and fresh durability); w_kg: the highest W/kg, each
     # from that day's weight, since a higher-watt effort at a heavier weight can be the lower W/kg.
-    # fresh: the durability axis's denominator, the best 20 minutes counting the after-work effort itself,
-    # so the share never passes 100% when that ride saved no plain 20-minute best.
-    return {'bests': {}, 'w_kg': {}, 'after': None, 'fresh': None, 'rides': 0, 'rides_with_power': 0}
+    return {'bests': {}, 'w_kg': {}, 'after': None, 'rides': 0, 'rides_with_power': 0}
 
 
 def _add(bucket, weight_on, ride_id, name, started, efforts, power_bests):
@@ -52,11 +50,12 @@ def _add(bucket, weight_on, ride_id, name, started, efforts, power_bests):
     after_kj = efforts.get('after_kj')
     watts = _power_best(after_kj, DURABILITY_SECONDS, str(DURABILITY_KJ), allow_zero=True) \
         if isinstance(after_kj, dict) else None
-    if watts is not None and (bucket['after'] is None or watts > bucket['after'][0]):
+    # Only from a ride with its own fresh 20-minute best at least as high, so the share of the set's
+    # best fresh 20 minutes is never worked out against a missing or inconsistent baseline.
+    fresh = bests.get(DURABILITY_SECONDS)
+    if watts is not None and fresh is not None and watts <= fresh \
+            and (bucket['after'] is None or watts > bucket['after'][0]):
         bucket['after'] = (watts, ride_id, name, started)
-    fresh = max([w for w in (bests.get(DURABILITY_SECONDS), watts) if w is not None], default=None)
-    if fresh is not None and (bucket['fresh'] is None or fresh > bucket['fresh']):
-        bucket['fresh'] = fresh
 
 
 def _axes(bucket, zone):
@@ -81,7 +80,7 @@ def _axes(bucket, zone):
                      'ride_id': ride_id, 'ride': name, 'date': day(started)})
 
     axis = {'axis': 'durability', 'label': 'Durability', 'tests': f'20 min after {DURABILITY_KJ:,} kJ'}
-    fresh = bucket['fresh']
+    fresh = bucket['bests'].get(DURABILITY_SECONDS, (None,))[0]
     if bucket['after'] is None or not fresh:
         axes.append({**axis, 'value': None, 'reason': 'no_effort'})
     else:

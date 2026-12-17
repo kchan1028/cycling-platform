@@ -151,7 +151,7 @@ test('compares the rider profile with earlier periods and races on a 360 px phon
  await expect(five.getByRole('link', {name: 'Town sign'})).toHaveAttribute('href', '/activities/41');
  const durability = table.getByRole('row', {name: /^Durability/});
  await expect(durability.getByRole('cell')).toHaveText([
-  /^89%280 W of 315 W fresh/, 'No 20-minute effort after 2,000 kJ.', /^92%296 W of 322 W fresh/, 'No 20-minute effort after 2,000 kJ.',
+  /^89%280 W of 315 W fresh/, 'No 20-minute effort after 2,000 kJ on a ride with a fresh 20-minute best.', /^92%296 W of 322 W fresh/, 'No 20-minute effort after 2,000 kJ on a ride with a fresh 20-minute best.',
  ]);
  await expect(table.getByRole('row', {name: /^1 min/}).getByRole('cell').nth(1)).toHaveText('No 1 min effort in these 90 days.');
  await expect(table.getByRole('row', {name: /^20 min/}).getByRole('cell').nth(3)).toHaveText('No 20 min effort in a race.');
