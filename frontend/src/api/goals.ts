@@ -24,10 +24,12 @@ export interface GoalInput {metric: GoalMetric; target: number; target_date: str
 export interface CoachExplanation {body: string; by: string | null; by_you: boolean; updated_at: string}
 export type CoachExplanationTopic = 'goal' | 'limiter';
 
-// An active coach saves the note (a blank body removes it), against the version the form opened on.
-export const saveCoachExplanation = (athleteId: number, topic: CoachExplanationTopic, body: string, expectedUpdatedAt: string | null) =>
+// An active coach saves the note (a blank body removes it), against the version the form opened on and, for the
+// goal note, the goal's revision then.
+export const saveCoachExplanation = (athleteId: number, topic: CoachExplanationTopic, body: string, expectedUpdatedAt: string | null,
+ goalRevision?: string) =>
  apiFetch(`${API_BASE}/coach/athletes/${encodeURIComponent(athleteId)}/notes/${topic}/`, {method: 'PUT',
-  headers: {'Content-Type': 'application/json'}, body: JSON.stringify({body, expected_updated_at: expectedUpdatedAt})})
+  headers: {'Content-Type': 'application/json'}, body: JSON.stringify({body, expected_updated_at: expectedUpdatedAt, goal_revision: goalRevision ?? null})})
   .then(r => r.json()).then((reply: {note?: CoachExplanation | null}) => {
    if (!reply || !('note' in reply)) throw new Error('The server sent an unexpected reply.');
    return reply.note ?? null;

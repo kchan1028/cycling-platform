@@ -11,8 +11,10 @@ const PLACEHOLDER: Record<CoachExplanationTopic, string> = {
 
 // A coach's short note on the goal or the power profile limiter, with who wrote it and when. The rider and their
 // active coaches read it; with athleteId (the coach's view) any active coach can write, change or remove it.
-export default function CoachExplanationNote({topic, note, athleteId, onChange, onStale}: {
+export default function CoachExplanationNote({topic, note, athleteId, goalRevision, onChange, onStale}: {
  topic: CoachExplanationTopic; note: CoachExplanation | null; athleteId?: number;
+ // The goal note is saved against the goal the coach sees, never one set since.
+ goalRevision?: string;
  onChange: (note: CoachExplanation | null) => void;
  // A save refused because another coach changed the note: reload it so the newer note is seen first.
  onStale: () => void;
@@ -21,6 +23,7 @@ export default function CoachExplanationNote({topic, note, athleteId, onChange, 
  const [draft, setDraft] = useState<string | null>(null);
  // The note's version when the form opened: the save is made against it, never a newer one fetched since.
  const [draftVersion, setDraftVersion] = useState<string | null>(null);
+ const [draftGoal, setDraftGoal] = useState<string | undefined>(undefined);
  const [busy, setBusy] = useState(false);
  const [error, setError] = useState('');
  const coachView = athleteId !== undefined;
@@ -28,13 +31,13 @@ export default function CoachExplanationNote({topic, note, athleteId, onChange, 
 
  const save = async (body: string) => {
   setBusy(true); setError('');
-  try { onChange(await saveCoachExplanation(athleteId!, topic, body, draftVersion)); setDraft(null); }
+  try { onChange(await saveCoachExplanation(athleteId!, topic, body, draftVersion, draftGoal)); setDraft(null); }
   catch (err) {
    setError(err.message);
    if (err.status === 409) { setDraft(null); onStale(); }
   } finally { setBusy(false); }
  };
- const edit = () => { setError(''); setDraftVersion(note?.updated_at ?? null); setDraft(note?.body ?? ''); };
+ const edit = () => { setError(''); setDraftVersion(note?.updated_at ?? null); setDraftGoal(goalRevision); setDraft(note?.body ?? ''); };
  const label = topic === 'goal' ? 'Coach’s note on this goal' : 'Coach’s note on the limiter';
 
  return <div className="coach-explanation" role="group" aria-labelledby={`${id}-title`}>

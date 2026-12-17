@@ -133,7 +133,7 @@ test('a coach adds a note on the goal and changes another coach’s limiter note
  await goalNote.getByRole('button', {name: 'Save note'}).click();
  await expect(goalNote.getByText('Chosen for the hill climb.')).toBeVisible();
  await expect(goalNote).toContainText('You, Jun 15, 2026');
- expect(saves[0]).toEqual({topic: 'goal', body: {body: 'Chosen for the hill climb.', expected_updated_at: null}});
+ expect(saves[0]).toEqual({topic: 'goal', body: {body: 'Chosen for the hill climb.', expected_updated_at: null, goal_revision: 'rev-1'}});
 
  const limiter = page.locator('.power-profile').getByRole('group', {name: 'Coach’s note on the limiter'});
  await expect(limiter).toContainText(limiterNote.body);
@@ -142,7 +142,7 @@ test('a coach adds a note on the goal and changes another coach’s limiter note
  await limiter.getByLabel(/Change the note/).fill('Threshold work for the long climbs.');
  await limiter.getByRole('button', {name: 'Save note'}).click();
  await expect(limiter).toContainText('Threshold work for the long climbs.');
- expect(saves[1]).toEqual({topic: 'limiter', body: {body: 'Threshold work for the long climbs.', expected_updated_at: limiterNote.updated_at}});
+ expect(saves[1]).toEqual({topic: 'limiter', body: {body: 'Threshold work for the long climbs.', expected_updated_at: limiterNote.updated_at, goal_revision: null}});
 });
 
 test('a save refused because another coach changed the note shows the latest note', async ({page}) => {

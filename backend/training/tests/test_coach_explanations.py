@@ -8,6 +8,7 @@ from django.test import Client, TestCase
 from django.utils import timezone
 
 from training.models import Athlete, CoachAthlete, CoachExplanation, PerformanceGoal
+from training.services import goals
 from training.services.account_export import download_account_data
 
 
@@ -28,9 +29,13 @@ class CoachExplanationTests(TestCase):
         PerformanceGoal.objects.create(athlete=self.rider, metric='ftp', target=280,
                                        target_date=(timezone.now() + timedelta(days=90)).date(), set_by=self.rider)
 
-    def save(self, who, topic, body, expected=None):
+    def save(self, who, topic, body, expected=None, goal_revision='current'):
+        if goal_revision == 'current':
+            goal = PerformanceGoal.objects.filter(athlete=self.rider).first()
+            goal_revision = goals.revision(goal) if goal else None
         return self.clients[who].put(f'/api/coach/athletes/{self.rider.id}/notes/{topic}/',
-                                     {'body': body, 'expected_updated_at': expected}, content_type='application/json')
+                                     {'body': body, 'expected_updated_at': expected, 'goal_revision': goal_revision},
+                                     content_type='application/json')
 
     def test_rider_and_other_coaches_see_the_goal_note_with_who_wrote_it(self):
         reply = self.save('coach', 'goal', '  Chosen for the June hill climb.  ')
@@ -86,6 +91,16 @@ class CoachExplanationTests(TestCase):
         self.assertEqual(self.clients['rider'].delete(f'/api/goal/?revision={revision}').status_code, 200)
         self.assertEqual(list(CoachExplanation.objects.values_list('topic', flat=True)), ['limiter'])
         self.assertEqual(self.save('coach', 'goal', 'No goal now').status_code, 409)
+
+    def test_a_goal_note_is_not_saved_onto_a_goal_set_since(self):
+        old = goals.revision(PerformanceGoal.objects.get(athlete=self.rider))
+        goal = PerformanceGoal.objects.get(athlete=self.rider)
+        goal.target = 300
+        goal.save()
+        self.assertEqual(self.save('coach', 'goal', 'For the old goal', goal_revision=old).status_code, 409)
+        self.assertEqual(self.save('coach', 'goal', 'No revision', goal_revision=None).status_code, 409)
+        self.assertFalse(CoachExplanation.objects.exists())
+        self.assertEqual(self.save('coach', 'goal', 'For this goal').status_code, 200)
 
     def test_notes_go_with_the_account_export(self):
         self.save('coach', 'goal', 'Why')
