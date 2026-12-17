@@ -34,6 +34,7 @@ push subscriptions) and `models/climbs.py` (`Climb`, `ClimbEffort`) hold the res
 | `repeatability.py` | `performance/repeatability/` and `coach/athletes/<id>/repeatability/` (active link + training data consent): Lab's repeatability card |
 | Threshold trend in `season_analysis.py` | `performance/analysis/` includes `threshold_trend` for riders and in the consent-gated coach view. |
 | `profile_shape.py` | `performance/power-profile/` and `coach/athletes/<id>/power-profile/` (active link + training data consent); `PATCH {train_limiter}` sets the limiter-training switch in `plan_preferences`. `performance/rider-profile/` and `coach/athletes/<id>/rider-profile/` (same checks, `_profile_athlete`; `?race_type=`) serve Lab's five-axis rider profile comparison. Not named `power_profile.py`: a submodule of that name would replace `views.power_profile` (the service function `__init__.py` imports) |
+| `rpe_drift.py` | `performance/rpe-drift/` and `coach/athletes/<id>/rpe-drift/` |
 | `equipment.py` | `bikes/*` (including `bikes/service-reminders/`), `activities/<id>/bike/` |
 | `climbs.py` | `climbs/`, `climbs/<id>/`, the coach's `coach/athletes/<id>/climbs/` (and `<climb_id>/`), `climb_efforts` and `climbs_pending` on ride details, `activities/<id>/climbs/` (scan on first open), and the scan after a FIT upload |
 | `benchmarks.py` | `benchmarks/` (the rider's climbs, route names and saved interval names to pick from) and `benchmarks/<kind>/?key=` (every attempt with time, W/kg, heart rate, Efficiency Factor, best and latest; `services/benchmarks.py`). Rider only, training data consent |
@@ -57,6 +58,7 @@ push subscriptions) and `models/climbs.py` (`Climb`, `ClimbEffort`) hold the res
 | Races | `race_calendar.py`, `race_course.py`, `race_pacing.py`, `race_pacing_review.py`, `race_review.py`, `events.py`, `challenges.py` |
 | Rider profile | `rider_profile.py` (Lab race demands for the last 90 days, the 90 before, all-time and races); `power_profile.judge_shape` is the limiter rule. |
 | Coaching comms | `messaging.py`, `message_email.py`, `message_push.py`, `coach_email.py`, `team_report.py` (goal status from `goals.progress`, latest-block profile from `power_profile.team_profile`), `team_workout_quality.py` (shared consent-gated calendar grades and ride links, and `missed_key_sessions`), `check_in_flags.py` (`flag_starts`: the day each flag appeared), `coach_follow_up.py` (the follow-up queue from those same rules; per-coach `FollowUpReview` marks) |
+| RPE drift | `rpe_drift.py` (session RPE against Intensity Factor by band, recent 21 days against the 42 before); its rule values are in `analysis_rules.py`. |
 | Other | `account.py`, `account_export.py`, `equipment.py` (bike wear), `bike_service.py` (service limits and alerts), `goal_notices.py` (goal progress notices), `fueling.py`, `gamification.py`, `safe_xml.py` |
 
 `backend/training/guide_catalog.json` lists in-app guides (shared with the

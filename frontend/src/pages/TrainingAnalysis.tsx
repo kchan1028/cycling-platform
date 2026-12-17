@@ -10,6 +10,7 @@ import AerobicProgress from '../components/AerobicProgress';
 import type {AerobicProgress as AerobicProgressData} from '../utils/aerobicProgress';
 import {API_BASE, apiFetch} from '../api';
 import RideTypeSelect from '../components/RideTypeSelect';
+import RpeDrift from '../components/RpeDrift';
 import type {CyclingRideType} from '../api/trends';
 import AnalysisLineChart from '../components/AnalysisLineChart';
 import ChartHeading from '../components/ChartHeading';
@@ -193,6 +194,7 @@ function TrainingAnalysisPage({athleteId}: {athleteId?: string}) {
    {analysis.threshold_trend && <ThresholdTrend trend={analysis.threshold_trend} isCoach={Boolean(athleteId)}/>}
    <PowerModel model={analysis.power_model} isCoach={Boolean(athleteId)}/>
    <CriticalPowerTest athleteId={athleteId}/>
+   <RpeDrift athleteId={athleteId} rideType={rideType}/>
    {analysis.aerobic_progress && <AerobicProgress progress={analysis.aerobic_progress} today={analysis.today} isCoach={Boolean(athleteId)}/>}
   </>}
   {/* The rider's goal; their coach sees it beside the athlete profile on the athlete's calendar. */}
