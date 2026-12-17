@@ -157,7 +157,8 @@ export default function ThresholdTrend({trend, isCoach}: {trend: Trend; isCoach:
        </text>
       </g>;
      })}
-     {!values.length && <text x={(LEFT + RIGHT) / 2} y={(top + bottom) / 2 + 4} fill="#8d9bb0" fontSize="11" textAnchor="middle">No values yet</text>}
+     {/* A hatched panel already says why it's empty. */}
+     {!values.length && !(panel.gaps && gapRuns.length) && <text x={(LEFT + RIGHT) / 2} y={(top + bottom) / 2 + 4} fill="#8d9bb0" fontSize="11" textAnchor="middle">No values yet</text>}
      {panel.series.map(series => {
       const runs: [number, number][][] = [[]];
       series.points.forEach(([when, value]) => {
@@ -167,7 +168,9 @@ export default function ThresholdTrend({trend, isCoach}: {trend: Trend; isCoach:
       return <g key={series.key} data-series={series.key}>
        {runs.filter(run => run.length).map((run, index) => <polyline key={index} fill="none" stroke={COLORS[series.key]}
         strokeWidth="2.2" strokeDasharray={STROKES[series.key]} points={run.map(point => point.join(',')).join(' ')}/>)}
-       {!series.step && runs.flat().map(([px, py], index) => <circle key={index} cx={px} cy={py} r="2.6" fill={COLORS[series.key]}/>)}
+       {/* A stepped line shows no points, except a lone value that would otherwise be invisible. */}
+       {runs.filter(run => !series.step || run.length === 1).flat().map(([px, py], index) =>
+        <circle key={index} cx={px} cy={py} r="2.6" fill={COLORS[series.key]}/>)}
       </g>;
      })}
      {panelIndex === 0 && trend.ftp_changes.map(change => {

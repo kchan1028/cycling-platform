@@ -226,6 +226,7 @@ test('shows a poor fit, estimated load, and a race that has no projection yet', 
   power_history: [],
   threshold_trend: {
    months: [
+    {date: '2026-10-31', cp_watts: 248, w_prime_joules: 15000, status: 'estimated', efforts: 4, ftp: 250, wkg: 3.57},
     {date: '2026-11-30', cp_watts: null, w_prime_joules: null, status: 'insufficient_efforts', efforts: 0, ftp: null, wkg: null},
     {date: '2026-12-11', cp_watts: null, w_prime_joules: null, status: 'poor_fit', efforts: 1, ftp: null, wkg: null},
    ],
@@ -263,13 +264,16 @@ test('shows a poor fit, estimated load, and a race that has no projection yet', 
  await expect(model.getByRole('link', {name: '310 W'})).toHaveAttribute('href', '/activities/9');
 
  const trend = page.getByRole('region', {name: 'Threshold and capacity over the season'});
- await expect(trend.getByRole('heading', {level: 2})).toHaveText('No reliable critical power fit in the last 12 months');
+ await expect(trend.getByRole('heading', {level: 2})).toHaveText('Critical power 248 W in October, the only month with a reliable fit');
  await expect(trend).toContainText('No reliable critical power fit (hatched): November (no hard efforts); December (efforts don’t fit a reliable curve).');
- await expect(trend).toContainText('FTP and W/kg show once your FTP and weight are confirmed in Profile.');
  await trend.getByText('Values by month').click();
  const table = trend.getByRole('table');
- await expect(table.getByRole('rowheader')).toHaveText(['Today', 'Nov']);
- await expect(table.getByRole('cell', {name: 'No fit: no hard efforts'})).toBeVisible();
+ await expect(table.getByRole('rowheader')).toHaveText(['Today', 'Nov', 'Oct']);
+ await expect(table.getByRole('cell')).toHaveText([
+  'No fit: efforts don’t fit a reliable curve', '—', '—', '—',
+  'No fit: no hard efforts', '—', '—', '—',
+  '248 W', '15.0 kJ', '250 W', '3.57',
+ ]);
  await expect(page.getByRole('main')).not.toContainText('Hidden Name');
  await expect(page.getByRole('main').getByRole('link', {name: 'Performance Trends'})).toHaveAttribute('href', '/performance/trends');
 });
