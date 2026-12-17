@@ -219,3 +219,25 @@ export function decideFtpProposal(athleteId: number, approve: boolean, proposalI
   method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({approve, proposal_id: proposalId}),
  }).then(r => r.json());
 }
+
+// The coach's follow-up queue: check-in flags and missed or below-target key sessions, by athlete.
+export type FollowUpItem = {
+ key: string;
+ kind: 'check_in' | 'missed' | 'below_target';
+ date: string;
+ text: string;
+ ride_id: number | null;
+ // When this coach marked it reviewed; null while it is open.
+ reviewed_at: string | null;
+};
+export type FollowUpGroup = {athlete: {id: number; label: string}; items: FollowUpItem[]};
+
+export function getFollowUp(): Promise<{days: number; athletes: FollowUpGroup[]}> {
+ return apiFetch(`${API_BASE}/coach/follow-up/`).then(r => r.json());
+}
+
+export function markFollowUp(athleteId: number, key: string, reviewed: boolean): Promise<{key: string; reviewed_at: string | null}> {
+ return apiFetch(`${API_BASE}/coach/follow-up/`, {
+  method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({athlete_id: athleteId, key, reviewed}),
+ }).then(r => r.json());
+}

@@ -126,3 +126,22 @@
  flex-wrap: wrap;
  gap: 4px 12px;
 }
+
+.block-review-execution {
+ border-top: 1px solid #2b3546;
+ padding: 8px 0;
+}
+
+.block-review-execution p {
+ margin: 6px 0 0;
+}
+
+.block-review-note,
+.block-session-execution {
+ color: #c7d2e2;
+ font-size: 13px;
+}
+
+.block-session-execution {
+ grid-column: 1 / -1;
+}

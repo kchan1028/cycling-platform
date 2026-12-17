@@ -40,6 +40,11 @@ def _record(ride, zone):
         description=ride.description or '')
 
 
+def ride_level(ride, zones, zone):
+    """('easy' | 'moderate' | 'hard' | 'unknown', reason) for a recorded ride, by the same rule as the weekly hours."""
+    return classify_ride(_record(ride, zone), zones)
+
+
 def _hours(seconds):
     return round(seconds / 3600, 2)
 
@@ -57,9 +62,8 @@ def weekly_intensity(athlete, today, zone, weeks=WEEKS):
         sport_type__in=set(RIDE_SPORTS) | {'EBikeRide'}, duplicate_of__isnull=True,
         started_at__gte=datetime.combine(first, time.min, zone), started_at__lt=datetime.combine(end, time.min, zone))
     for ride in rides:
-        record = _record(ride, zone)
-        level, _ = classify_ride(record, zones)
-        ridden[week_start_of(record.day)][level] += ride.duration_seconds
+        level, _ = ride_level(ride, zones, zone)
+        ridden[week_start_of(ride.started_at.astimezone(zone).date())][level] += ride.duration_seconds
 
     workouts = athlete.workouts.filter(is_draft=False, scheduled_date__gte=first, scheduled_date__lt=end) \
         .exclude(workout_type__in=NOT_RIDES)
