@@ -290,7 +290,7 @@ A rider has at most one running import. Starting another deletes the previous re
 
 ## Scheduled job runs
 
-Migration `0092_job_runs` adds `training_jobrun`, one run of a scheduled background job (`services/scheduler.py`), or a run it missed. Each row has:
+Migration `0093_job_runs` adds `training_jobrun`, one run of a scheduled background job (`services/scheduler.py`), or a run it missed. Each row has:
 
 - `job`, the job's key in `scheduler.JOBS` (such as `send_coach_email`);
 - `slot`, the scheduled time the run is for; `started_at` and `finished_at`; a missed run's start is its slot and its end is when the scheduler noticed;
