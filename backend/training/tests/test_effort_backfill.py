@@ -289,7 +289,8 @@ class DecouplingBackfillTests(TestCase):
 
     def ride(self, days_ago, strava_id, efforts, **fields):
         fields = {'duration_seconds': 4200, 'avg_hr': 140, 'avg_power': 200, 'normalized_power': 205, **fields}
-        efforts = {**efforts, ZONES_REFRESHED: True}   # the 90-day zone refresh has its own tests above
+        # The 90-day zone refresh has its own tests above, and the repeatability refresh in test_repeatability.
+        efforts = {'repeatability': {}, **efforts, ZONES_REFRESHED: True}
         return Activity.objects.create(athlete=self.athlete, started_at=NOW - timedelta(days=days_ago), source='strava',
                                        strava_id=strava_id, best_efforts=efforts, climbs_checked=True, **fields)
 
