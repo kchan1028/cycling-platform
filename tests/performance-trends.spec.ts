@@ -111,10 +111,20 @@ function stats(overrides: Record<string, unknown> = {}) {
  };
 }
 
+// The weekly zone chart above the comparison, loaded so its own status never mixes with the comparison's.
+const zoneSeries = (zones: number) => ({zones: Array.from({length: zones}, (_, i) => `Z${i + 1}`), rides: 0, left_out: {},
+ weeks: Array.from({length: 12}, () => Array(zones).fill(0)),
+ periods: [4, 8, 12].map(weeks => ({weeks, seconds: Array(zones).fill(0), pct: [], zone3_pct: null, polarization: null}))});
+const weeklyZoneTime = {today: '2024-06-15', rides: 0, weeks: Array.from({length: 12}, (_, i) => `2024-03-${String(25 + i).padStart(2, '0')}`),
+ rule_confirmed: false, rule: {polarized_index: 2, middle_floor: 0.01, min_hours: 3,
+  bands: {power: {low: [0, 1], middle: [2, 3], high: [4, 5]}, heart_rate: {low: [0, 1], middle: [2], high: [3, 4]}}},
+ power: zoneSeries(6), heart_rate: zoneSeries(5)};
+
 async function stubApi(page: Page) {
  await page.route('http://localhost:8000/**', async route => {
   const url = route.request().url();
   const body = url.includes('/power-profile/') ? emptyPowerProfile
+   : url.includes('/performance/weekly-zone-time/') ? weeklyZoneTime
    : url.includes('/auth/session/') ? {user: signedInUser, csrf_token: 'test'}
    : url.endsWith('/recorded-intervals/') ? []
    : url.includes('/activities/') ? [{id: 1, started_at: '2024-06-15T19:00:00Z', distance_km: 20}]
