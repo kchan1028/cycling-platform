@@ -2,6 +2,8 @@ import {useEffect, useState} from 'react';
 import {Link, useParams} from 'react-router-dom';
 import CriticalPowerTest from '../components/CriticalPowerTest';
 import GoalProgress from '../components/GoalProgress';
+import TrainingConsistency from '../components/TrainingConsistency';
+import type {Consistency} from '../utils/trainingConsistency';
 import {API_BASE, apiFetch} from '../api';
 import RideTypeSelect from '../components/RideTypeSelect';
 import type {CyclingRideType} from '../api/trends';
@@ -43,6 +45,7 @@ interface Analysis {
  power_model: Model;
  power_history: Model[];
  load: SeasonLoad;
+ consistency?: Consistency;
 }
 
 const dateLabel = (date: string) => parseDateKey(date).toLocaleDateString(undefined, {month: 'short', day: 'numeric'});
@@ -192,6 +195,7 @@ function TrainingAnalysisPage({athleteId}: {athleteId?: string}) {
   </div>}
   {analysis && <>
    <LoadChart load={analysis.load} today={analysis.today}/>
+   {analysis.consistency && <TrainingConsistency consistency={analysis.consistency} today={analysis.today}/>}
    <PowerModel model={analysis.power_model} history={analysis.power_history} isCoach={Boolean(athleteId)}/>
    <CriticalPowerTest athleteId={athleteId}/>
   </>}

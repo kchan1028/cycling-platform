@@ -1,4 +1,4 @@
-"""Every value the power profile, limiter sessions and suggested goals use, kept in one place.
+"""Every value the power profile, limiter sessions, suggested goals and the fitness ramp band use, kept in one place.
 
 These are the app's own working values, not published standards. docs/analysis-rules.md lists each one, what it
 does and whether the owner has confirmed it; OWNER_CONFIRMED records the same here, and the screens say "working
@@ -33,14 +33,22 @@ GOAL_MAX_GAIN = 0.10
 # Weeks from today to a suggested goal's date.
 GOAL_WEEKS = 12
 
+# ------------------------------------------------------------ fitness ramp band
+# The weekly change in fitness (42-day load) the app treats as sustainable, low and high. A week that raises fitness
+# by more than the high value is a steep ramp, at risk of overreaching: This Week's warning and the training
+# consistency chart both use it.
+RAMP_BAND_LOW = 3
+RAMP_BAND_HIGH = 7
+
 # Which rules' values the owner has confirmed. None yet: each is a working estimate.
 OWNER_CONFIRMED = {
     'power_profile': False,
     'limiter_sessions': False,
     'suggested_goal': False,
+    'ramp_band': False,
 }
 
 
 def confirmed(rule):
-    """Whether the owner has confirmed this rule's values ('power_profile', 'limiter_sessions', 'suggested_goal')."""
+    """Whether the owner has confirmed this rule's values (a key of OWNER_CONFIRMED)."""
     return OWNER_CONFIRMED[rule]

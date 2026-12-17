@@ -86,11 +86,11 @@ class RpeLoadTests(TestCase):
         start = datetime(2027, 3, 1, 8, tzinfo=utc.utc)
         Activity.objects.create(athlete=athlete, name='Gym', sport_type='WeightTraining', duration_seconds=3600,
                                 started_at=start, rpe=8)
-        [(_, load)] = strength_days(athlete, start - timedelta(days=1), start + timedelta(days=1), utc.utc)
+        [(_, load, _)] = strength_days(athlete, start - timedelta(days=1), start + timedelta(days=1), utc.utc)
         self.assertEqual(load, rpe_load(60, 8))
         Activity.objects.filter(athlete=athlete).update(normalized_power=150)   # recorded with power: RPE doesn't override
-        [(_, load)] = strength_days(athlete, start - timedelta(days=1), start + timedelta(days=1), utc.utc)
+        [(_, load, _)] = strength_days(athlete, start - timedelta(days=1), start + timedelta(days=1), utc.utc)
         self.assertNotEqual(load, rpe_load(60, 8))
         Activity.objects.filter(athlete=athlete).update(normalized_power=None, avg_hr=120)   # or with a strap
-        [(_, load)] = strength_days(athlete, start - timedelta(days=1), start + timedelta(days=1), utc.utc)
+        [(_, load, _)] = strength_days(athlete, start - timedelta(days=1), start + timedelta(days=1), utc.utc)
         self.assertNotEqual(load, rpe_load(60, 8))

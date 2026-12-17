@@ -7,6 +7,7 @@ from statistics import mean
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 from training.models import Activity
+from training.services import analysis_rules as rules
 
 from .activity_load import unique_activity_loads
 from .best_efforts import MAX_SAMPLE_GAP, pause_check
@@ -36,14 +37,14 @@ def planned_load(minutes, intensity, workout_type):
 
 
 def strength_days(athlete, first, until, zone):
-    """(day, load) for each recorded strength session from `first` up to `until`."""
+    """(day, load, seconds) for each recorded strength session from `first` up to `until`."""
     rows = athlete.activities.filter(sport_type__in=STRENGTH_SPORTS, started_at__gte=first, started_at__lt=until, duplicate_of__isnull=True)
     for started, seconds, rpe, hr, power, normalized in rows.values_list(
             'started_at', 'duration_seconds', 'rpe', 'avg_hr', 'avg_power', 'normalized_power').iterator():
         if positive(seconds):
             # The rider's RPE sets the effort only for a session recorded without sensors.
             rated = positive(rpe) and not any(positive(value) for value in (hr, power, normalized))
-            yield started.astimezone(zone).date(), strength_load(seconds / 60, rpe / 10 if rated else None)
+            yield started.astimezone(zone).date(), strength_load(seconds / 60, rpe / 10 if rated else None), seconds
 
 
 def positive(value):
@@ -173,13 +174,16 @@ def season_load(athlete, today, now, zone, until=None, start=None, pending_today
         started_at__gte=datetime.combine(warmup, time.min, zone), started_at__lte=now,
     ).values_list('started_at', 'duration_seconds', 'avg_power', 'normalized_power', 'avg_hr', 'training_load', 'rpe', 'avg_power_source', 'source')
     ride_loads = (
-        (started, *_ride_load_source(seconds, power, normalized, hr, saved, threshold, rpe), power_source, provider)
+        (started, *_ride_load_source(seconds, power, normalized, hr, saved, threshold, rpe), power_source, provider, seconds)
         for started, seconds, power, normalized, hr, saved, rpe, power_source, provider in rows.iterator()
     )
-    for started, load, source, power_source, provider in unique_activity_loads(ride_loads):
+    moving = defaultdict(float)   # seconds recorded each day, rides without load included
+    for started, load, source, power_source, provider, seconds in unique_activity_loads(ride_loads):
+        day = started.astimezone(zone).date()
+        if positive(seconds):
+            moving[day] += seconds
         if load <= 0:
             continue
-        day = started.astimezone(zone).date()
         actual[day] += load
         if day >= start:
             power_rides += int(source == 'power')
@@ -194,8 +198,9 @@ def season_load(athlete, today, now, zone, until=None, start=None, pending_today
             sources[day][source] += load
     strength_sessions = 0
     if ride_type == 'all':
-        for day, load in strength_days(athlete, datetime.combine(warmup, time.min, zone), now, zone):
+        for day, load, seconds in strength_days(athlete, datetime.combine(warmup, time.min, zone), now, zone):
             actual[day] += load
+            moving[day] += seconds
             if day >= start:
                 sources[day]['strength'] += load
                 strength_sessions += 1
@@ -239,6 +244,7 @@ def season_load(athlete, today, now, zone, until=None, start=None, pending_today
                 points.append({'date': day.isoformat(), 'fitness': round(fitness, 1), 'fatigue': round(fatigue, 1),
                                'form': round(fitness - fatigue, 1), 'projected': not recorded or pending > 0,
                                'load': round(load, 1), 'recorded': round(actual[day], 1) if recorded else 0,
+                               'hours': round(moving[day] / 3600, 2) if recorded else 0,
                                'load_sources': {source: round(value, 1) for source, value in day_sources.items()}})
             day += DAY
 
@@ -283,8 +289,13 @@ def modeled_balance(ride, samples, pauses, bucket_seconds, count):
             'buckets': buckets}, None
 
 
-# Fitness rising faster than this in a week is a steep ramp.
-STEEP_RAMP = 7
+# Fitness rising faster than this in a week is a steep ramp, at risk of overreaching (the top of the ramp band).
+STEEP_RAMP = rules.RAMP_BAND_HIGH
+
+
+def steep_ramp(ramp):
+    """Whether a week's change in fitness is a steep ramp: This Week's warning and the consistency chart."""
+    return ramp is not None and ramp > STEEP_RAMP
 
 
 def week_load(athlete, week_start, today, now, zone):
@@ -304,6 +315,6 @@ def week_load(athlete, week_start, today, now, zone):
     # Riding that starts this week starts from no fitness.
     start_fitness = before['fitness'] if before else 0.0 if after else None
     ramp = round(after['fitness'] - start_fitness, 1) if after else None
-    return {'planned': round(planned), 'done': round(done), 'ramp': ramp, 'steep': ramp is not None and ramp > STEEP_RAMP,
+    return {'planned': round(planned), 'done': round(done), 'ramp': ramp, 'steep': steep_ramp(ramp), 'steep_limit': STEEP_RAMP,
             'fitness_start': start_fitness, 'fitness_end': after['fitness'] if after else None,
             'projected': any(point['projected'] for point in in_week)}

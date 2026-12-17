@@ -432,7 +432,7 @@ export interface PlanPreferences {rest_days: number[]; ride_days: number[]; stre
 export type DayKind = 'either' | 'hard' | 'easy';
 export interface WeekSuggestion {key: string; workout_id: number; action: string; value: string; title: string; change: string; reason: string; coach_review?: boolean; ride_id?: number | null}
 // This week's training load (TSS) and fitness change; null without training data consent.
-export interface WeekLoad {planned: number; done: number; ramp: number | null; steep: boolean; fitness_start: number | null; fitness_end: number | null; projected: boolean}
+export interface WeekLoad {planned: number; done: number; ramp: number | null; steep: boolean; steep_limit: number; fitness_start: number | null; fitness_end: number | null; projected: boolean}
 // One best effort behind an FTP suggestion, and the ride it came from.
 export interface FtpEffort {seconds: number; watts: number; ride_id: number; ride: string; date: string; indoor: boolean | null}
 // The FTP the rider's critical power, fitted to their best efforts in the last 90 days, points to.
