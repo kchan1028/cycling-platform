@@ -7,6 +7,7 @@ import EventForm from './EventForm';
 import RacePacing from './RacePacing';
 import RaceResult from './RaceResult';
 import {eventDateRange, PRIORITY_LABEL} from '../utils/eventDates';
+import {raceTypeLabel} from '../utils/raceTypes';
 import {useDialog} from '../hooks/useDialog';
 
 const EVENT_TYPE_LABEL: Record<string, string> = {race: 'Bike Race', run: 'Running Event', club: 'Club Event', heat_camp: 'Heat camp', altitude_camp: 'Altitude camp', other: 'Other'};
@@ -37,7 +38,7 @@ export default function EventDetailModal({event, canEdit, canDelete = canEdit, o
    <div ref={dialogRef} role="dialog" aria-modal="true" aria-labelledby="event-detail-title" tabIndex={-1} style={{background:'#121823', border:'1px solid #252e3e', borderRadius:'18px', padding:'28px', maxWidth:'480px', width:'100%', maxHeight:'calc(100vh - 32px)', overflowY:'auto', boxSizing:'border-box'}}>
     <div style={{display:'flex', justifyContent:'space-between', alignItems:'center', marginBottom:'16px'}}>
      <div>
-      <span className="kicker">{EVENT_TYPE_LABEL[event.event_type] || event.event_type}{event.priority && ` · ${PRIORITY_LABEL[event.priority]}`}</span>
+      <span className="kicker">{EVENT_TYPE_LABEL[event.event_type] || event.event_type}{event.race_type && ` · ${raceTypeLabel(event.race_type)}`}{event.priority && ` · ${PRIORITY_LABEL[event.priority]}`}</span>
       <h3 id="event-detail-title" style={{margin:'4px 0 0', fontSize:'20px', color:'#f5f7fb'}}>{editing ? 'Edit Event' : event.title}</h3>
      </div>
      <button type="button" aria-label="Close" onClick={onClose} style={{background:'transparent', border:'none', color:'#828d9d', cursor:'pointer'}}>
@@ -50,7 +51,7 @@ export default function EventDetailModal({event, canEdit, canDelete = canEdit, o
       onSave={onSave}
       saving={saving}
       submitLabel="Save Changes"
-      initial={{title: event.title, description: event.description, event_type: event.event_type, event_date: event.event_date, end_date: event.end_date, priority: event.priority, location: event.location, link: event.link}}
+      initial={{title: event.title, description: event.description, event_type: event.event_type, event_date: event.event_date, end_date: event.end_date, priority: event.priority, race_type: event.race_type, location: event.location, link: event.link}}
       allowPriority={!isAnnouncement}
      />
     ) : (
@@ -69,7 +70,7 @@ export default function EventDetailModal({event, canEdit, canDelete = canEdit, o
       {event.description && <p style={{color:'#c7cedb', fontSize:'13px', margin:0, lineHeight:'1.5'}}>{event.description}</p>}
 
       {event.event_type === 'race' && !isAnnouncement && <RaceResult eventId={event.id}/>}
-      {event.event_type === 'race' && !isAnnouncement && <RacePacing eventId={event.id}/>}
+      {event.event_type === 'race' && !isAnnouncement && <RacePacing eventId={event.id} raceType={event.race_type}/>}
 
       {event.link && (
        <a href={event.link} target="_blank" rel="noopener noreferrer" style={{color:'#8ecbff', fontSize:'13px', overflowWrap:'anywhere'}}>{event.link} ↗</a>

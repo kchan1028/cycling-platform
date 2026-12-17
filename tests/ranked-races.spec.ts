@@ -114,6 +114,7 @@ function event(partial: Partial<CalendarEvent> & Pick<CalendarEvent, 'id' | 'tit
   event_type: 'race',
   end_date: null,
   priority: '',
+  race_type: '',
   location: '',
   link: '',
   visibility: 'personal',
@@ -140,6 +141,7 @@ function applyEvent(existing: CalendarEvent | null, body: Record<string, unknown
   event_date: String(body.event_date ?? existing?.event_date ?? ''),
   end_date: body.end_date === undefined ? (existing?.end_date ?? null) : (body.end_date ? String(body.end_date) : null),
   priority: (body.priority === undefined ? (existing?.priority ?? '') : String(body.priority || '')) as RacePriority,
+  race_type: (body.race_type === undefined ? (existing?.race_type ?? '') : String(body.race_type || '')) as CalendarEvent['race_type'],
   location: String(body.location ?? existing?.location ?? ''),
   link: String(body.link ?? existing?.link ?? ''),
   visibility: existing?.visibility ?? 'personal',
@@ -147,6 +149,7 @@ function applyEvent(existing: CalendarEvent | null, body: Record<string, unknown
   created_by: existing?.created_by ?? 7,
  });
  if (next.event_type !== 'race' || !ranked) next.priority = '';
+ if (next.event_type !== 'race') next.race_type = '';
  if (next.end_date === next.event_date) next.end_date = null;
  if (next.end_date) {
   const toTime = (value: string) => Date.UTC(+value.slice(0, 4), +value.slice(5, 7) - 1, +value.slice(8, 10));
@@ -491,6 +494,35 @@ test('the event detail shows the rank and date range, and editing keeps or drops
  expect(calls[1].body).toMatchObject({event_type: 'club', priority: '', end_date: '2026-12-10'});
  await expect(page.getByLabel('C race')).toHaveCount(0);
  await expect(page.getByRole('button', {name: 'Tour of the Hills'}).first()).toContainText('Day 1 of 3');
+});
+
+test('a race shows its type on the event and its pacing, and editing sets or drops it @smoke', async ({page}) => {
+ const calls: Recorded[] = [];
+ await open(page, '/calendar', {role: 'athlete', calls, events: [{...stageRace, race_type: 'road_race'}]});
+ await page.getByRole('button', {name: 'Tour of the Hills'}).first().click();
+ const dialog = page.getByRole('dialog');
+ await expect(dialog.locator('.kicker')).toHaveText('Bike Race · Road race · A race');
+ await expect(dialog.getByRole('heading', {name: 'Race pacing · Road race'})).toBeVisible();
+
+ await dialog.getByRole('button', {name: 'Edit'}).click();
+ const raceType = dialog.getByLabel('Race type');
+ await expect(raceType).toHaveValue('road_race');
+ await expect(raceType.locator('option')).toHaveText(
+  ['Not set', 'Road race', 'Criterium', 'Time trial', 'Gravel', 'Mountain bike', 'Track', 'Other']);
+ await raceType.selectOption('time_trial');
+ await dialog.getByRole('button', {name: 'Save Changes'}).click();
+ await expect(page.getByText('Updated "Tour of the Hills".')).toBeVisible();
+ expect(calls[0].body).toMatchObject({event_type: 'race', race_type: 'time_trial'});
+
+ await page.getByRole('button', {name: 'Tour of the Hills'}).first().click();
+ const again = page.getByRole('dialog');
+ await expect(again.locator('.kicker')).toHaveText('Bike Race · Time trial · A race');
+ await again.getByRole('button', {name: 'Edit'}).click();
+ await again.getByLabel('Event Type').selectOption('club');
+ await expect(again.getByLabel('Race type')).toHaveCount(0);
+ await again.getByRole('button', {name: 'Save Changes'}).click();
+ await expect.poll(() => calls.length).toBe(2);
+ expect(calls[1].body).toMatchObject({event_type: 'club', race_type: ''});
 });
 
 test('today, discover, and announcements show a date range, and an announcement cannot be ranked', async ({page}) => {

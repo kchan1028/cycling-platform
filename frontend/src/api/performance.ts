@@ -1,5 +1,6 @@
 import {apiFetch, API_BASE} from './index';
 import type {CyclingRideType} from './trends';
+import type {RaceType} from '../utils/raceTypes';
 import type {Performance} from '../types/types';
 import type {CoachExplanation} from './goals';
 
@@ -155,15 +156,19 @@ export interface RiderProfileData {
  // The weakest axis over the last 90 days by the power profile's limiter rule; axis null when none stands out.
  weakest: {judged: true; axis: string | null; label?: string; tests?: string; relative?: number}
   | {judged: false; reason: NonNullable<PowerProfilePeriod['reason']>; rides_with_power: number};
- race_type: CyclingRideType; durability_kj: number; window_days: number; min_rides: number; margin_pct: number;
+ // The races series' filters, and how many races of ride_type have no race type (only 'all' includes them).
+ race_type: RaceType | 'all'; ride_type: CyclingRideType; untyped_races: number; durability_kj: number; window_days: number; min_rides: number; margin_pct: number;
  rule_confirmed: boolean; weight_confirmed: boolean;
 }
 
 // The rider's five-axis profile against earlier periods and their races, or (with athleteId) a coached athlete's.
-export function getRiderProfile({raceType = 'all', athleteId, signal}: {
- raceType?: CyclingRideType; athleteId?: number; signal?: AbortSignal;
+export function getRiderProfile({raceType = 'all', rideType = 'all', athleteId, signal}: {
+ raceType?: RaceType | 'all'; rideType?: CyclingRideType; athleteId?: number; signal?: AbortSignal;
 } = {}): Promise<RiderProfileData> {
- const query = raceType === 'all' ? '' : `?race_type=${raceType}`;
+ const params = new URLSearchParams();
+ if (raceType !== 'all') params.set('race_type', raceType);
+ if (rideType !== 'all') params.set('ride_type', rideType);
+ const query = params.toString() ? `?${params}` : '';
  const path = athleteId === undefined ? '/performance/rider-profile/' : `/coach/athletes/${athleteId}/rider-profile/`;
  return apiFetch(API_BASE + path + query, {signal}).then(r => r.json());
 }

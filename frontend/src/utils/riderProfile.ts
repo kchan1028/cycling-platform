@@ -1,6 +1,7 @@
 import type {PowerProfilePeriod, RiderProfileAxis, RiderProfileData, RiderProfileSeries} from '../api/performance';
 import type {CyclingRideType} from '../api/trends';
 import {notJudgedReason} from './powerProfile';
+import {RACE_TYPES} from './raceTypes';
 
 // Each series gets its own stroke pattern and marker as well as a colour, so none depends on colour alone.
 export const SERIES_STYLE: Record<RiderProfileSeries['key'], {color: string; dash: string; marker: 'circle' | 'square' | 'triangle' | 'diamond'}> = {
@@ -10,11 +11,22 @@ export const SERIES_STYLE: Record<RiderProfileSeries['key'], {color: string; das
  races: {color: '#d170ff', dash: '10 3 2 3', marker: 'diamond'},
 };
 
-const RACE_KIND: Record<CyclingRideType, string> = {all: '', indoor: 'indoor ', outdoor: 'outdoor '};
+const WHERE: Record<CyclingRideType, string> = {all: '', indoor: 'indoor ', outdoor: 'outdoor '};
 
 // coached: a coach reading an athlete's profile, so the copy says "their" instead of "your".
-export function seriesLabel(series: RiderProfileSeries, raceType: CyclingRideType, coached = false) {
- return series.key === 'races' ? `${coached ? 'Their' : 'Your'} ${RACE_KIND[raceType]}races` : series.label;
+export function seriesLabel(series: RiderProfileSeries, data: Pick<RiderProfileData, 'race_type' | 'ride_type'>, coached = false) {
+ if (series.key !== 'races') return series.label;
+ const kind = RACE_TYPES.find(type => type.value === data.race_type)?.plural ?? 'races';
+ return `${coached ? 'Their' : 'Your'} ${WHERE[data.ride_type]}${kind}`;
+}
+
+// How many races have no race type, so a filter by type leaves them out; empty when none.
+export function untypedLine(data: RiderProfileData, coached = false) {
+ const count = data.untyped_races;
+ if (!count) return '';
+ const races = `${count} of ${coached ? 'their' : 'your'} ${WHERE[data.ride_type]}races ${count === 1 ? 'has' : 'have'} no race type`;
+ return coached ? `${races}, so only All race types includes ${count === 1 ? 'it' : 'them'}.`
+  : `${races}, so only All race types includes ${count === 1 ? 'it' : 'them'}. Set the type on the ride page.`;
 }
 
 // The value as shown: W/kg for the power axes, the share kept for durability.
@@ -32,7 +44,9 @@ export function axisDetail(axis: RiderProfileAxis) {
 
 // Why an axis is empty for this series, naming what would fill it.
 export function axisReason(axis: RiderProfileAxis, series: RiderProfileSeries, data: RiderProfileData, coached = false) {
- if (series.key === 'races' && series.rides === 0) return 'No rides marked as races.';
+ if (series.key === 'races' && series.rides === 0) {
+  return data.race_type === 'all' && data.ride_type === 'all' ? 'No rides marked as races.' : 'No races of this kind.';
+ }
  if (axis.reason === 'no_weight') {
   return data.weight_confirmed ? `${axis.watts} W, but no weight saved for ${axis.date}.` : coached ? `${axis.watts} W. Their FTP and weight aren’t confirmed, so there’s no W/kg.` : `${axis.watts} W. Confirm your FTP and weight in Profile to see W/kg.`;
  }

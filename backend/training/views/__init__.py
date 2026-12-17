@@ -50,6 +50,7 @@ from training.services.interval_analysis import IntervalAnalysisError, compare_f
 from training.services.challenges import athlete_zone
 from training.services.performance import COMPARISON_DAYS, period_comparison, power_profile
 from training.services.fueling_fade import fueling_fade
+from training.services.race_types import RACE_TYPE_KEYS, suggested_race_type
 from training.services.trends import RIDE_TYPES, cycling_rides
 from training.services import device_removal
 from training.services.ride_comparison import ride_comparison
@@ -219,6 +220,8 @@ class ActivityViewSet(ReadOnlyModelViewSet):
     def retrieve(self, request, *args, **kwargs):
         ride = self.get_object()
         details = self.get_serializer(ride).data
+        # A race with no type set: the type the app can tell from the race that day or the Strava ride type.
+        details['race_type_suggestion'] = suggested_race_type(ride)
         if ride.athlete.has_health_consent and ride.sport_type in RIDE_SPORTS | {'EBikeRide'}:
             details['highlights'] = ride_highlights(ride)
             details['comparison'] = ride_comparison(ride)
@@ -461,6 +464,20 @@ class ActivityViewSet(ReadOnlyModelViewSet):
         ride.save(update_fields=['carbs_g'])
         # Null once a cleared ride no longer takes a log, as when the ride is read.
         return JsonResponse(ride_fueling(ride), safe=False)
+
+    @action(detail=True, methods=['put'], url_path='race-type')
+    def race_type(self, request, pk=None):
+        """The rider sets the kind of race a ride marked as a race was, or clears it with an empty string."""
+        ride = self.get_object()
+        if not ride.is_race:
+            return Response({'detail': 'Only a ride marked as a race takes a race type.'}, status=400)
+        if not isinstance(request.data, dict) or set(request.data) != {'race_type'} \
+                or request.data['race_type'] not in ('', *RACE_TYPE_KEYS):
+            return Response({'detail': f"Send race_type: one of {', '.join(RACE_TYPE_KEYS)}, or '' to clear it."},
+                            status=400)
+        ride.race_type = request.data['race_type']
+        ride.save(update_fields=['race_type'])
+        return Response({'race_type': ride.race_type, 'race_type_suggestion': suggested_race_type(ride)})
 
     @action(detail=True, methods=['post'], url_path='replies')
     def replies(self, request, pk=None):

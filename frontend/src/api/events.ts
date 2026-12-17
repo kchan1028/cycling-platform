@@ -1,4 +1,5 @@
 import {apiFetch, API_BASE} from './index';
+import type {RaceType} from '../utils/raceTypes';
 
 export interface NewEventInput {
  title: string;
@@ -9,6 +10,8 @@ export interface NewEventInput {
  end_date?: string | null;
  // A, B or C for a race on the rider's own calendar; empty when not ranked.
  priority?: '' | 'A' | 'B' | 'C';
+ // The kind of race, for races only; empty when not set.
+ race_type?: RaceType | '';
  location?: string;
  link?: string;
 }

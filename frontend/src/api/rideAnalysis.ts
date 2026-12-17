@@ -2,6 +2,7 @@ import type {CanonicalStep, RepeatSessions, Ride, RideFeedbackNote, RideFueling,
 import {apiFetch, API_BASE} from './index';
 import {download} from './deviceExport';
 import type {RideDataStatus} from '../utils/rideDataStatus';
+import type {RaceType, RaceTypeSuggestion} from '../utils/raceTypes';
 
 // Where a ride's samples come from: Strava's streams, the FIT file the rider kept with the ride ('saved'),
 // or a FIT file they chose just now.
@@ -242,6 +243,17 @@ export function saveRideCarbs(rideId: string, carbsG: number | null): Promise<Ri
   method: 'PUT',
   headers: {'Content-Type': 'application/json'},
   body: JSON.stringify({carbs_g: carbsG}),
+ }).then(response => response.json());
+}
+
+// The rider sets the kind of race a ride marked as a race was, or clears it with ''.
+export function saveRideRaceType(rideId: string, raceType: RaceType | ''): Promise<{
+ race_type: RaceType | ''; race_type_suggestion: RaceTypeSuggestion | null;
+}> {
+ return apiFetch(`${API_BASE}/activities/${rideId}/race-type/`, {
+  method: 'PUT',
+  headers: {'Content-Type': 'application/json'},
+  body: JSON.stringify({race_type: raceType}),
  }).then(response => response.json());
 }
 

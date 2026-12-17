@@ -1,0 +1,180 @@
+// @covers frontend/src/components/RideRaceType.tsx
+// @covers frontend/src/utils/raceTypes.ts
+// @covers frontend/src/api/rideAnalysis.ts
+// @covers frontend/src/pages/RideAnalysis.tsx
+import {expect, test, type Page} from '@playwright/test';
+import {spawn, type ChildProcess} from 'node:child_process';
+import net from 'node:net';
+import path from 'node:path';
+
+const frontendDir = path.resolve(process.cwd(), 'frontend');
+const dashboard = {
+ athlete: {id: 7, name: 'Demo Athlete', ftp: 250, weekly_hours: 8, primary_goal: 'Criterium', role: 'athlete'},
+ state: {readiness: 76, acute_load: 78, chronic_load: 68, form: -10},
+ recommendation: {workout: {name: 'Aerobic Endurance', workout_type: 'Endurance', duration_minutes: 75, target_intensity: 0.68, notes: ''}, reasons: []},
+ upcoming: [],
+ announcements: [],
+};
+const race = {
+ id: 31, name: 'Unbound', source: 'strava', sport_type: 'GravelRide', started_at: '2026-12-13T18:11:22Z',
+ duration_seconds: 11561, distance_km: 86.6, avg_power: 160, normalized_power: 169, training_load: 147,
+ rpe: null, rider_comment: '', coach_feedback: [], feedback: [], is_race: true, race_type: '',
+ race_type_suggestion: {race_type: 'gravel', source: 'sport_type', event: null} as unknown,
+};
+
+let devServer: ChildProcess | undefined;
+let baseURL = '';
+
+function freePort(): Promise<number> {
+ return new Promise((resolve, reject) => {
+  const server = net.createServer();
+  server.once('error', reject);
+  server.listen(0, '127.0.0.1', () => {
+   const address = server.address();
+   if (!address || typeof address === 'string') {
+    server.close();
+    reject(new Error('Could not reserve a port for the dev server'));
+    return;
+   }
+   const {port} = address;
+   server.close(error => error ? reject(error) : resolve(port));
+  });
+ });
+}
+
+async function startVite(): Promise<void> {
+ const port = await freePort();
+ const url = `http://127.0.0.1:${port}`;
+ let log = '';
+ const child = spawn(process.execPath, [
+  path.join(frontendDir, 'node_modules/vite/bin/vite.js'),
+  '--host', '127.0.0.1',
+  '--port', String(port),
+  '--strictPort',
+ ], {
+  cwd: frontendDir,
+  stdio: ['ignore', 'pipe', 'pipe'],
+  env: {...process.env, BROWSER: 'none'},
+ });
+ child.stdout?.on('data', chunk => { log += chunk; });
+ child.stderr?.on('data', chunk => { log += chunk; });
+ try {
+  const deadline = Date.now() + 20_000;
+  while (Date.now() < deadline) {
+   if (child.exitCode != null) throw new Error(`Vite exited early\n${log}`);
+   try {
+    const response = await fetch(url);
+    if (response.ok) {
+     devServer = child;
+     baseURL = url;
+     return;
+    }
+   } catch {
+    // The server is not accepting connections yet.
+   }
+   await new Promise(resolve => setTimeout(resolve, 200));
+  }
+  throw new Error(`Vite did not start\n${log}`);
+ } catch (error) {
+  child.kill('SIGTERM');
+  throw error;
+ }
+}
+
+type Ride = typeof race;
+
+async function stubRider(page: Page, activity: Ride, saves: string[], fail = false) {
+ await page.route('http://localhost:8000/**', async route => {
+  const request = route.request();
+  const url = request.url();
+  if (url.endsWith('/activities/31/race-type/') && request.method() === 'PUT') {
+   const {race_type: raceType} = request.postDataJSON() as {race_type: string};
+   if (fail) {
+    await route.fulfill({status: 400, json: {detail: 'Only a ride marked as a race takes a race type.'}});
+    return;
+   }
+   saves.push(raceType);
+   await route.fulfill({json: {race_type: raceType, race_type_suggestion: raceType ? null : activity.race_type_suggestion}});
+   return;
+  }
+  if (url.endsWith('/activities/31/timeline/')) {
+   await route.fulfill({status: 404, json: {detail: 'No stream for this ride.'}});
+   return;
+  }
+  const body = url.includes('/auth/session/') ? {user: {email: 'rider@example.com', username: 'rider', email_verified: true}, csrf_token: 'test'}
+   : url.endsWith('/activities/31/') ? activity
+   : url.includes('/dashboard/') ? dashboard
+   : url.includes('/activities/') || url.includes('/workouts/') ? []
+   : url.includes('/strava/status/') ? {connected: false}
+   : {};
+  await route.fulfill({status: 200, contentType: 'application/json', body: JSON.stringify(body)});
+ });
+}
+
+test.beforeAll(async () => { await startVite(); });
+test.afterAll(() => { devServer?.kill('SIGTERM'); });
+
+test('the rider takes the suggested race type, changes it and clears it on a phone @smoke', async ({page}) => {
+ await page.setViewportSize({width: 360, height: 800});
+ const saves: string[] = [];
+ await stubRider(page, race, saves);
+ await page.goto(baseURL + '/activities/31');
+ const select = page.getByLabel('Race type');
+ await expect(select).toHaveValue('');
+ await expect(page.getByText('Suggested: Gravel, from the Strava ride type.')).toBeVisible();
+ // Nothing is saved until the rider chooses.
+ expect(saves).toEqual([]);
+
+ await page.getByRole('button', {name: 'Use Gravel'}).click();
+ await expect(select).toHaveValue('gravel');
+ await expect(page.getByRole('button', {name: 'Use Gravel'})).toHaveCount(0);
+ await select.selectOption('criterium');
+ await expect(select).toHaveValue('criterium');
+ await select.selectOption('');
+ await expect(page.getByText('Suggested: Gravel, from the Strava ride type.')).toBeVisible();
+ expect(saves).toEqual(['gravel', 'criterium', '']);
+ expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBe(0);
+});
+
+test('a suggestion from the race on the calendar names it, and a failed save says why', async ({page}) => {
+ const saves: string[] = [];
+ await stubRider(page, {...race, race_type_suggestion: {race_type: 'road_race', source: 'event', event: 'Tour of the Hills'}}, saves, true);
+ await page.goto(baseURL + '/activities/31');
+ await expect(page.getByText('Suggested: Road race, from Tour of the Hills that day.')).toBeVisible();
+ await page.getByRole('button', {name: 'Use Road race'}).click();
+ await expect(page.getByRole('alert').filter({hasText: 'race type'})).toHaveText('Only a ride marked as a race takes a race type.');
+ await expect(page.getByLabel('Race type')).toHaveValue('');
+});
+
+test('a ride that is not a race has no race type', async ({page}) => {
+ await stubRider(page, {...race, is_race: false, race_type_suggestion: null}, []);
+ await page.goto(baseURL + '/activities/31');
+ await expect(page.getByRole('heading', {name: 'Unbound'})).toBeVisible();
+ await expect(page.getByLabel('Race type')).toHaveCount(0);
+});
+
+test('a coach reads the race type and cannot change it', async ({page}) => {
+ await page.route('http://localhost:8000/**', async route => {
+  const pathname = new URL(route.request().url()).pathname;
+  if (pathname.endsWith('/auth/session/')) {
+   await route.fulfill({json: {user: {email: 'coach@example.com', username: 'coach', email_verified: true}, csrf_token: 'test'}});
+   return;
+  }
+  if (/^\/api\/coach\/athletes\/11\/rides\/31\/?$/.test(pathname)) {
+   await route.fulfill({json: {...race, race_type: 'criterium', race_type_suggestion: undefined}});
+   return;
+  }
+  if (pathname.endsWith('/timeline/')) {
+   await route.fulfill({status: 404, json: {detail: 'No stream for this ride.'}});
+   return;
+  }
+  const body = pathname.includes('/dashboard/') ? {...dashboard, athlete: {...dashboard.athlete, id: 3, name: 'Coach Kim', role: 'coach'}}
+   : pathname.includes('/activities/') || pathname.includes('/workouts/') ? []
+   : pathname.includes('/strava/status/') ? {connected: false}
+   : {};
+  await route.fulfill({status: 200, contentType: 'application/json', body: JSON.stringify(body)});
+ });
+ await page.goto(baseURL + '/coaching/11/rides/31');
+ await expect(page.getByText('Race type Criterium')).toBeVisible();
+ await expect(page.getByRole('combobox', {name: 'Race type'})).toHaveCount(0);
+});

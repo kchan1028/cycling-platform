@@ -4,6 +4,7 @@ import {
  type RaceCourse, type RacePacing as Pacing,
 } from '../api/racePacing';
 import {elapsedTime} from '../utils/rideFormat';
+import {raceTypeLabel, type RaceType} from '../utils/raceTypes';
 import BikeComputerPanel from './BikeComputerPanel';
 
 const box = {background:'#171e2c', border:'1px solid #252e3e', borderRadius:'12px', padding:'14px'};
@@ -18,7 +19,8 @@ const MISSING: Record<string, string> = {
 // A race's course (from a GPX file) and a pacing plan from the rider's own CP and W′: a target
 // power, expected speed and time for each section, and the W′ left at its end. The rider and their
 // coach can upload the course and change the assumptions; every input is shown with the plan.
-export default function RacePacing({eventId}: {eventId: number}) {
+export default function RacePacing({eventId, raceType = ''}: {eventId: number; raceType?: RaceType | ''}) {
+ const heading = raceType ? `Race pacing · ${raceTypeLabel(raceType)}` : 'Race pacing';
  const [course, setCourse] = useState<RaceCourse | null>();
  const [pacing, setPacing] = useState<Pacing | null>(null);
  // Kept apart from an empty course: a failed request never hides a loaded course or offers to replace it.
@@ -84,7 +86,7 @@ export default function RacePacing({eventId}: {eventId: number}) {
 
  if (hidden) return null;
  if (course === undefined) {
-  return loadError ? <section style={{...box, marginTop:'12px'}}><h4 style={{margin:'0 0 8px'}}>Race pacing</h4>
+  return loadError ? <section style={{...box, marginTop:'12px'}}><h4 style={{margin:'0 0 8px'}}>{heading}</h4>
    <p role="alert" style={{fontSize:'13px'}}>{loadError}</p></section> : null;
  }
  const values = {cda: Number(form.cda), crr: Number(form.crr), bike_kg: Number(form.bike_kg)};
@@ -92,7 +94,7 @@ export default function RacePacing({eventId}: {eventId: number}) {
   && values.bike_kg >= 4 && values.bike_kg <= 30;
 
  return <section style={{...box, marginTop:'12px'}} aria-labelledby={`race-pacing-${eventId}`}>
-  <h4 id={`race-pacing-${eventId}`} style={{margin:'0 0 8px'}}>Race pacing</h4>
+  <h4 id={`race-pacing-${eventId}`} style={{margin:'0 0 8px'}}>{heading}</h4>
   <label style={{display:'block', fontSize:'13px', marginBottom:'8px'}}>
    {course ? 'Replace the course (GPX)' : 'Course file (GPX)'}
    <input type="file" accept=".gpx" disabled={busy} style={{display:'block', marginTop:'4px'}}

@@ -1,7 +1,7 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import type {RiderProfileAxis, RiderProfileData, RiderProfileSeries} from '../../api/performance';
-import {axisDetail, axisReason, axisValue, radarShares, riderProfileFinding, seriesLabel, weakestLine} from '../../utils/riderProfile';
+import {axisDetail, axisReason, axisValue, radarShares, riderProfileFinding, seriesLabel, untypedLine, weakestLine} from '../../utils/riderProfile';
 
 const axis = (name: string, value: number | null, fields: Partial<RiderProfileAxis> = {}): RiderProfileAxis =>
  ({axis: name, label: name === 'durability' ? 'Durability' : `${name} s`, tests: 'test', value, reason: value === null ? 'no_effort' : null, ...fields});
@@ -11,7 +11,7 @@ const data = (fields: Partial<RiderProfileData> = {}): RiderProfileData => ({
  series: [series('recent', [14, 8, 5, 4.5, 89]), series('previous', [15.7, null, 5.5, 4.2, null]),
   series('all_time', [16, 9, 6, 4.6, 95]), series('races', [null, null, null, null, null], 0)],
  weakest: {judged: true, axis: '5', label: '5 s', tests: 'sprint', relative: 85},
- race_type: 'all', durability_kj: 2000, window_days: 90, min_rides: 3, margin_pct: 10, rule_confirmed: false, weight_confirmed: true,
+ race_type: 'all', ride_type: 'all', untyped_races: 0, durability_kj: 2000, window_days: 90, min_rides: 3, margin_pct: 10, rule_confirmed: false, weight_confirmed: true,
  ...fields,
 });
 
@@ -44,8 +44,19 @@ test('values, details and empty reasons read as text', () => {
  const noWeight = axis('5', null, {reason: 'no_weight', watts: 900, date: '2026-12-11'});
  assert.equal(axisReason(noWeight, recent, data({weight_confirmed: false})), '900 W. Confirm your FTP and weight in Profile to see W/kg.');
  assert.equal(axisReason(noWeight, recent, d), '900 W, but no weight saved for 2026-12-11.');
- assert.equal(seriesLabel(races, 'outdoor'), 'Your outdoor races');
- assert.equal(seriesLabel(races, 'all', true), 'Their races');
+ assert.equal(seriesLabel(races, {race_type: 'all', ride_type: 'outdoor'}), 'Your outdoor races');
+ assert.equal(seriesLabel(races, {race_type: 'all', ride_type: 'all'}, true), 'Their races');
+ assert.equal(seriesLabel(races, {race_type: 'criterium', ride_type: 'outdoor'}), 'Your outdoor criteriums');
+ assert.equal(seriesLabel(races, {race_type: 'time_trial', ride_type: 'all'}, true), 'Their time trials');
+ assert.equal(axisReason(races.axes[0], races, data({race_type: 'gravel'})), 'No races of this kind.');
+});
+
+test('races with no race type are counted, for the rider or their coach', () => {
+ assert.equal(untypedLine(data()), '');
+ assert.equal(untypedLine(data({untyped_races: 1})),
+  '1 of your races has no race type, so only All race types includes it. Set the type on the ride page.');
+ assert.equal(untypedLine(data({untyped_races: 3, ride_type: 'indoor'}), true),
+  '3 of their indoor races have no race type, so only All race types includes them.');
 });
 
 test('power axes run to the highest value on them and durability to 100%', () => {

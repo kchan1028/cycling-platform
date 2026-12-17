@@ -90,9 +90,10 @@ def event_detail(request, event_id):
         error = apply_event_input(event, serializer.validated_data, ranked=event.visibility != 'announcement')
         if error:
             return Response({'detail': error}, status=400)
-        # Only the fields this edit sets (apply_event_input may also clear the priority
-        # and end date), so a race result saved meanwhile is not written back over.
-        event.save(update_fields=[*serializer.validated_data, 'priority', 'end_date'])
+        # Only the fields this edit sets (apply_event_input may also clear the priority and end date, and
+        # the race type when the type changes), so a race result or race type saved meanwhile is not written back over.
+        cleared = {'race_type'} if 'event_type' in serializer.validated_data else set()
+        event.save(update_fields={*serializer.validated_data, 'priority', 'end_date', *cleared})
     return Response(EventSerializer(event, context={'athlete': athlete}).data)
 
 

@@ -288,6 +288,19 @@ class HeartRateZoneSetting(models.Model):
         ]
 
 
+# The kind of race a ride marked as a race, or a race event, was (blank: not set). Lab's race
+# demands filter by it; rides marked as races before it existed stay blank until the rider sets one.
+RACE_TYPES = [
+    ('road_race', 'Road race'),
+    ('criterium', 'Criterium'),
+    ('time_trial', 'Time trial'),
+    ('gravel', 'Gravel'),
+    ('mountain_bike', 'Mountain bike'),
+    ('track', 'Track'),
+    ('other', 'Other'),
+]
+
+
 class Activity(models.Model):
     class PowerSource(models.TextChoices):
         MEASURED = 'measured', 'Measured'
@@ -317,6 +330,8 @@ class Activity(models.Model):
     sport_type=models.CharField(max_length=32,default='Ride')
     is_indoor = models.BooleanField(null=True, blank=True)
     is_race = models.BooleanField(default=False)
+    # Set by the rider, on races only (services/race_types.py suggests one).
+    race_type = models.CharField(max_length=16, choices=RACE_TYPES, blank=True, default='')
     route_label = models.CharField(max_length=80, blank=True, default='')
     elevation_m=models.FloatField(null=True,blank=True)
     max_hr=models.FloatField(null=True,blank=True)
@@ -708,6 +723,8 @@ class Event(models.Model):
     # The last day of an event that spans several days, such as a stage race; null for one day.
     end_date = models.DateField(null=True, blank=True)
     priority = models.CharField(max_length=1, choices=PRIORITIES, blank=True, default='')
+    # Races only; blank when not set.
+    race_type = models.CharField(max_length=16, choices=RACE_TYPES, blank=True, default='')
     # For 'personal'/'assigned' this is just a free-text venue name; for
     # 'announcement' it's the target home_location athletes are matched on.
     location = models.CharField(max_length=120, blank=True, default='')
