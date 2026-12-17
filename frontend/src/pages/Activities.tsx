@@ -1,6 +1,6 @@
 import AsyncButton from '../components/AsyncButton';
 import type {Ride, Workout} from '../types/types';
-import React, {useEffect, useState} from 'react';
+import React, {useCallback, useEffect, useRef, useState} from 'react';
 import {Activity, Heart, RefreshCw, Zap} from 'lucide-react';
 import {Link} from 'react-router-dom';
 import {isCyclingRide} from '../utils/rideFormat';
@@ -13,6 +13,9 @@ import type {StravaHistoryControls} from '../hooks/useStrava';
 import ActivityDateField, {isActivityDate} from '../components/ActivityDateField';
 import {distanceInKilometers, formatDistance, useDistanceUnit} from '../utils/distance';
 import {dateKey} from '../utils/calendarDates';
+import {getRideDataStatus} from '../api/rideAnalysis';
+import {analyzeStravaEfforts} from '../api/trends';
+import {DATA_STATUS_FILTERS, dataStatusText, matchesDataStatus, type DataStatusFilter, type RideDataStatus} from '../utils/rideDataStatus';
 import './activities.css';
 
 const ACTIVITIES_PER_PAGE = 20;
@@ -44,9 +47,51 @@ export default function Activities({activities, workouts, onRideMatch, onActivit
  const [search, setSearch] = useState('');
  const [startDate, setStartDate] = useState('');
  const [endDate, setEndDate] = useState('');
+ const [dataFilter, setDataFilter] = useState<DataStatusFilter>('');
  const [requestedPage, setPage] = useState(1);
  const [selectedActivityId, setSelectedActivityId] = useState<number | null>(null);
  const selectedActivity = activities.find(ride => ride.id === selectedActivityId);
+ // Why each cycling ride's data is missing; an optional load, so the list works without it.
+ const [dataStatus, setDataStatus] = useState<{rides: Record<string, RideDataStatus>; waiting: number} | null>(null);
+ const [dataStatusError, setDataStatusError] = useState(false);
+ const [retrying, setRetrying] = useState<number | null>(null);
+ const [retryError, setRetryError] = useState<{id: number; msg: string} | null>(null);
+ // Only the latest status request counts, so an older reply (success or failure) can't replace a newer one.
+ const latestStatusRequest = useRef(0);
+ const loadDataStatus = useCallback((signal?: AbortSignal) => {
+  const request = ++latestStatusRequest.current;
+  return getRideDataStatus(signal).then(body => {
+   if (request !== latestStatusRequest.current) return;
+   // A reply of the wrong shape counts as a failed load, so it can't break the list.
+   if (!body || typeof body.rides !== 'object' || body.rides === null || Array.isArray(body.rides)) throw new Error('Unreadable status');
+   setDataStatus({rides: body.rides, waiting: Number(body.waiting_to_import) || 0});
+   setDataStatusError(false);
+  }).catch(error => {
+   if (error?.name === 'AbortError' || request !== latestStatusRequest.current) return;
+   // Statuses from an earlier load may be out of date, so none are shown and the filter is off.
+   setDataStatus(null);
+   setDataStatusError(true);
+  });
+ }, []);
+ // Again whenever the rides change (a sync, upload or decision), so new rides get a status.
+ useEffect(() => {
+  const controller = new AbortController();
+  void loadDataStatus(controller.signal);
+  return () => controller.abort();
+ }, [activities, loadDataStatus]);
+
+ async function retryAnalysis(rideId: number) {
+  setRetrying(rideId);
+  setRetryError(null);
+  try {
+   await analyzeStravaEfforts(rideId, new AbortController().signal);
+   await loadDataStatus();
+  } catch (error) {
+   setRetryError({id: rideId, msg: error instanceof Error ? error.message : 'The analysis didn’t finish. Try again later.'});
+  } finally {
+   setRetrying(null);
+  }
+ }
 
  const hasWahooRides = activities.some(ride => ride.source === 'wahoo');
  const activeFilter = filterSource === 'wahoo' && !hasWahooRides ? 'all' : filterSource;
@@ -61,8 +106,9 @@ export default function Activities({activities, workouts, onRideMatch, onActivit
   || (maxKm !== null && (!Number.isFinite(maxKm) || maxKm < 0))
   || (minKm !== null && maxKm !== null && minKm > maxKm);
  const filterByDistance = minKm !== null || maxKm !== null;
+ const statusFilter = dataStatus ? dataFilter : '';
  const hasFilters = Boolean(query || startDate || endDate || activeType || activeFilter !== 'all'
-  || rideSetting || raceOnly || filterByDistance);
+  || rideSetting || raceOnly || filterByDistance || statusFilter);
  const earliestYear = activities.reduce((earliest, ride) => {
   const year = new Date(ride.started_at).getFullYear();
   return year < earliest ? year : earliest;
@@ -73,6 +119,7 @@ export default function Activities({activities, workouts, onRideMatch, onActivit
   const indoor = activity.is_indoor === true || activityType(activity) === 'VirtualRide';
   if (rideSetting && indoor !== (rideSetting === 'indoor')) return false;
   if (raceOnly && !activity.is_race) return false;
+  if (statusFilter && !matchesDataStatus(dataStatus?.rides[activity.id], statusFilter)) return false;
   if (filterByDistance && (
    activity.distance_km == null || !Number.isFinite(activity.distance_km)
    || (minKm !== null && activity.distance_km < minKm)
@@ -107,6 +154,7 @@ export default function Activities({activities, workouts, onRideMatch, onActivit
   setMaximumDistance('');
   setRideSetting('');
   setRaceOnly(false);
+  setDataFilter('');
   setPage(1);
  };
 
@@ -192,12 +240,22 @@ export default function Activities({activities, workouts, onRideMatch, onActivit
        aria-invalid={invalidDistance} aria-describedby={invalidDistance ? 'ride-distance-error' : undefined}
        onChange={event => { setMaximumDistance(event.target.value); setPage(1); }}/>
      </label>
+     <label>Analysis status
+      <select value={statusFilter} disabled={!dataStatus}
+       onChange={event => { setDataFilter(event.target.value as DataStatusFilter); setPage(1); }}>
+       {DATA_STATUS_FILTERS.map(option => <option key={option.value} value={option.value}>{option.label}</option>)}
+      </select>
+     </label>
      <label className="ride-race-filter">
       <input type="checkbox" checked={raceOnly} onChange={event => { setRaceOnly(event.target.checked); setPage(1); }}/>
       Races only
      </label>
     </div>
     {invalidDistance && <p id="ride-distance-error" role="status">Enter nonnegative distances with the minimum at or below the maximum.</p>}
+    {dataStatusError && <p role="status" className="activity-data-status-note">Couldn’t load why ride data is missing, so the analysis status filter is off.{' '}
+     <button type="button" className="link-button" onClick={() => void loadDataStatus()}>Try again</button></p>}
+    {!!dataStatus?.waiting && <p role="status" className="activity-data-status-note">
+     {dataStatus.waiting === 1 ? '1 new Strava ride is' : `${dataStatus.waiting} new Strava rides are`} waiting to be imported and analysed.</p>}
     <div className="activity-log-controls">
      <div className="activity-log-sources" role="group" aria-label="Activity source">
       {sourceOptions.map(source => (
@@ -245,6 +303,9 @@ export default function Activities({activities, workouts, onRideMatch, onActivit
              <span style={{fontSize:'10px', textTransform:'uppercase', background: act.source==='strava'?'rgba(252,76,2,0.2)':'rgba(142,203,255,0.2)', color: act.source==='strava'?'#fc4c02':'#8ecbff', padding:'2px 6px', borderRadius:'4px', fontWeight:700}}>{act.source}</span>
             </div>
             <span style={{color:'#828d9d', fontSize:'13px'}}>{new Date(act.started_at).toLocaleString()} • {Math.round(act.duration_seconds/60)} mins • {formatDistance(act.distance_km, distanceUnit, 2)}</span>
+            {dataStatus?.rides[act.id] && <RideDataStatusLine rideId={act.id} status={dataStatus.rides[act.id]}
+             retrying={retrying === act.id} disabled={retrying !== null} error={retryError?.id === act.id ? retryError.msg : ''}
+             onRetry={() => void retryAnalysis(act.id)} onConnectStrava={onConnectStrava}/>}
            </div>
           </div>
 
@@ -276,6 +337,30 @@ export default function Activities({activities, workouts, onRideMatch, onActivit
    )}
   </>
  );
+}
+
+// One ride's analysis status and its next action: retry, reconnect Strava, add the FIT file or open the ride.
+function RideDataStatusLine({rideId, status, retrying, disabled, error, onRetry, onConnectStrava}: {
+ rideId: number; status: RideDataStatus; retrying: boolean; disabled: boolean; error: string;
+ onRetry: () => void; onConnectStrava: () => Promise<void>;
+}) {
+ const text = dataStatusText(status);
+ if (!text) return null;
+ let action: React.ReactNode = null;
+ if (status.state === 'retry' && status.reason === 'not_analysed') {
+  action = <button type="button" className="link-button" disabled={disabled} onClick={onRetry}>
+   {retrying ? 'Analysing…' : 'Retry analysis'}</button>;
+ } else if (status.state === 'retry' && status.reason === 'strava_denied') {
+  action = <AsyncButton className="link-button" onClick={onConnectStrava}>Reconnect Strava</AsyncButton>;
+ } else if (status.state === 'needs_fit') {
+  action = <Link to={`/activities/${rideId}?fit=1`}>Add FIT file</Link>;
+ } else if (status.state === 'retry' || (status.state === 'unknown' && status.reason === 'saved_file')) {
+  action = <Link to={`/activities/${rideId}`}>Open ride</Link>;
+ }
+ return <p className={`activity-data-status activity-data-status-${status.state}`}>
+  {text}{action && <> {action}</>}
+  {error && <span role="alert" className="activity-data-status-error"> {error}</span>}
+ </p>;
 }
 
 function Card({label, value, sub}: {label: string; value: string | number; sub: string}) {
