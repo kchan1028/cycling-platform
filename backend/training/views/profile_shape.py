@@ -73,9 +73,12 @@ def rider_profile_view(request, athlete_id=None):
     if refused is not None:
         return refused
     race_type = request.query_params.get('race_type', 'all')
+    ride_type = request.query_params.get('ride_type', 'all')
+    # Before race types, ?race_type=indoor or outdoor chose the setting; older clients still send it.
+    if race_type in ('indoor', 'outdoor') and 'ride_type' not in request.query_params:
+        race_type, ride_type = 'all', race_type
     if race_type not in ('all', *RACE_TYPE_KEYS):
         return Response({'detail': 'Unknown race type.'}, status=400)
-    ride_type = request.query_params.get('ride_type', 'all')
     if ride_type not in RIDE_TYPES:
         return Response({'detail': 'Unknown ride type.'}, status=400)
     return Response(rider_profile(athlete, timezone.now(), race_type, ride_type))

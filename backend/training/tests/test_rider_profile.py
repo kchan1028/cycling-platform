@@ -138,7 +138,10 @@ class RiderProfileTests(TestCase):
         # Both filters together: the untyped count follows indoor or outdoor.
         outdoor = self.profile('?race_type=gravel&ride_type=outdoor')
         self.assertEqual((outdoor['series'][3]['rides'], outdoor['untyped_races']), (1, 1))
-        self.assertEqual(self.client.get(PATH + '?race_type=indoor').status_code, 400)
+        # Older clients sent indoor or outdoor as race_type.
+        legacy = self.profile('?race_type=indoor')
+        self.assertEqual((legacy['race_type'], legacy['ride_type'], legacy['series'][3]['rides']), ('all', 'indoor', 1))
+        self.assertEqual(self.client.get(PATH + '?race_type=indoor&ride_type=outdoor').status_code, 400)
 
     def test_coach_reads_it_only_with_an_active_link_and_consent(self, _now):
         self.ride(3, s5=1170, s1200=300)
