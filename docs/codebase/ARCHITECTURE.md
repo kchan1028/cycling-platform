@@ -34,6 +34,11 @@
   time with `--execute`, records each run as a `JobRun` (one `running` row per job, so runs never overlap), records
   missed slots, emails `OWNER_EMAIL` once per incident and prunes runs over 30 days. Admins see it at `/admin/jobs`
   (`GET /api/admin/jobs/`, `views/scheduled_jobs.py`).
+- **Owner rule review**: admins confirm analysis rules at `/admin/rules` (`views/analysis_rules.py`). A
+  `RuleConfirmation` row holds a fingerprint of the rule's values (`analysis_rules.RULE_VALUES`), and
+  `analysis_rules.confirmed` counts it only while the fingerprint matches, so a changed value clears it. The page
+  takes each value's plain words from `docs/analysis-rules.md`, imported by the frontend (`frontend/vite.config.ts`
+  lets the dev server serve it).
 - **Management commands** in `backend/training/management/commands/`:
   `backfill_best_efforts` (Strava-rate-limited, resumable), `analyse_new_rides` (every 5 minutes; drains the
   `QueuedStravaRide` queue the webhook fills, `services/analysis_queue.py`), `send_coach_email`,

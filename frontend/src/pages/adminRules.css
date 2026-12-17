@@ -1,0 +1,12 @@
+.admin-rules .rule-status{margin:0 0 12px;color:#c7cedb;font-size:14px}
+.admin-rules .rule-values{list-style:none;margin:0 0 16px;padding:0;display:grid;gap:12px}
+.admin-rules .rule-values li{border-top:1px solid #202837;padding-top:10px;color:#c7cedb;font-size:13px;overflow-wrap:anywhere}
+.admin-rules .rule-value-name{display:block;color:#828d9d;font-size:12px;margin-bottom:2px}
+.admin-rules .rule-values strong{display:block;color:#f5f7fb;font-weight:600}
+.admin-rules .rule-values p{margin:4px 0 0;line-height:1.45}
+.admin-rules .rule-button{min-height:44px;padding:10px 16px;border-radius:10px;border:1px solid #9cff78;background:#9cff78;color:#0c1017;font:inherit;font-weight:700;cursor:pointer}
+.admin-rules .rule-button.quiet{background:transparent;color:#f5f7fb;border-color:#252e3e}
+.admin-rules .rule-button:disabled{opacity:.6;cursor:wait}
+.admin-rules .rule-button:focus-visible,.admin-rules a:focus-visible{outline:2px solid #8ecbff;outline-offset:2px}
+.admin-rules a{color:#8ecbff}
+.admin-rules .rule-error{color:#ff9090;margin:0 0 12px}

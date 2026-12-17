@@ -200,6 +200,9 @@ pass until it goes. Admin accounts see each job's last success, last
 failure, whether it's overdue and the latest runs under **Background jobs** (`/admin/jobs`). If the scheduler
 itself is down, nothing can email: the page then shows the jobs as overdue.
 
+Admin accounts confirm the analysis rules under **Analysis rules** (`/admin/rules`); see
+[docs/analysis-rules.md](docs/analysis-rules.md#how-the-owner-confirms-a-rule).
+
 Every job sends real email and browser alerts, so the service only starts when asked:
 ```bash
 docker compose --profile scheduler up -d     # local or production, beside the backend
