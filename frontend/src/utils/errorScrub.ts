@@ -11,6 +11,8 @@ const FILTERED = '[Filtered]';
 const KEPT_FIELDS = new Set(['event_id', 'timestamp', 'level', 'platform', 'logger', 'transaction', 'release',
  'environment', 'dist', 'sdk', 'exception', 'fingerprint', 'tags', 'contexts', 'type']);
 const KEPT_CONTEXTS = new Set(['runtime', 'os', 'trace', 'device', 'browser', 'app']);
+// Stack frame fields kept: where the code is, never what it held or its source lines.
+const KEPT_FRAME_FIELDS = new Set(['function', 'module', 'lineno', 'colno', 'in_app', 'filename', 'abs_path', 'platform']);
 
 const URL_QUERY = /(\b[a-z][a-z0-9+.-]*:\/\/[^\s?#'"<>]*)[?#][^\s'"<>]*/gi;
 const BEARER = /\b(bearer|basic)\s+[A-Za-z0-9._~+/=-]{8,}/gi;
@@ -50,10 +52,10 @@ export function scrubEvent(event: ErrorReport): ErrorReport {
   // The message itself can quote anything the code had in hand (a check-in note, a response body), so only the
   // error's type and where it was thrown are sent.
   delete value.value;
-  for (const frame of value.stacktrace?.frames ?? []) {
-   delete frame.vars;
-   // A frame's file is the page's URL for inline code, with whatever query it had.
-   for (const key of ['filename', 'abs_path']) if (key in frame) frame[key] = redact(frame[key]);
+  // A frame's file is the page's URL for inline code, with whatever query it had, so kept fields are redacted.
+  if (value.stacktrace?.frames) {
+   value.stacktrace.frames = value.stacktrace.frames.map((frame: ErrorReport) => Object.fromEntries(
+    Object.entries(frame).filter(([key]) => KEPT_FRAME_FIELDS.has(key)).map(([key, field]) => [key, redact(field)])));
   }
  }
  if (clean.transaction) clean.transaction = redact(clean.transaction);

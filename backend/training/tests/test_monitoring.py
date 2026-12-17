@@ -6,6 +6,7 @@ from unittest.mock import MagicMock, patch
 
 import requests
 from django.core.cache import cache
+from django.db import DatabaseError
 from django.core.management import call_command
 from django.test import TestCase, override_settings
 from django.utils import timezone
@@ -38,6 +39,7 @@ def sample_event():
                       'r9s8t7u6v5 for rider@example.com, Bearer zyxw98765432, share slug '
                       'Q3x9pK2mL7vN4bR8tY6wZ1aC'),
             'stacktrace': {'frames': [{'function': 'upload_fit', 'lineno': 40,
+                                       'context_line': "    note = 'knee pain'",
                                        'vars': {'ride': {'power': [210, 215]}, 'token': 'abc'}}]},
         }]},
         'logentry': {'message': 'Could not refresh the token for %s', 'params': ['rider@example.com'],
@@ -52,13 +54,12 @@ class ScrubberTests(TestCase):
         self.assertEqual(event['transaction'], '/api/calendar/<str:token>.ics')
         self.assertEqual(event['exception']['values'][0]['type'], 'HTTPError')
         self.assertEqual(event['exception']['values'][0]['stacktrace']['frames'][0]['function'], 'upload_fit')
-        self.assertEqual(event['logentry'], {'message': 'Could not refresh the token for %s'})
         self.assertEqual(event['contexts'], {'runtime': {'name': 'CPython'}})
         self.assertEqual(event['environment'], 'production')
 
     def test_drops_bodies_cookies_headers_users_breadcrumbs_and_extra(self):
         event = error_reporting.scrub_event(sample_event())
-        for field in ('user', 'breadcrumbs', 'extra'):
+        for field in ('user', 'breadcrumbs', 'extra', 'logentry'):   # a log line may be an f-string
             self.assertNotIn(field, event)
         self.assertNotIn('vars', event['exception']['values'][0]['stacktrace']['frames'][0])
         text = repr(event)
@@ -137,6 +138,15 @@ class HealthTests(TestCase):
         self.record_run(timezone.now(), outcome=JobRun.SUCCEEDED, finished_at=timezone.now())
         response = self.client.get('/api/health/')
         self.assertEqual(set(response.json()), {'status', 'scheduler'})
+
+    def test_says_the_database_is_down_when_it_cannot_be_read(self):
+        broken = MagicMock()
+        broken.get.side_effect = DatabaseError('server closed the connection')
+        with patch('training.views.health.HealthThrottle.cache', broken), \
+                patch('training.views.health.scheduler.is_alive', side_effect=DatabaseError('down')):
+            response = self.client.get('/api/health/')
+        self.assertEqual(response.status_code, 503)
+        self.assertEqual(response.json(), {'status': 'down', 'database': 'down'})
 
     def test_is_rate_limited(self):
         statuses = [self.client.get('/api/health/').status_code for _ in range(31)]

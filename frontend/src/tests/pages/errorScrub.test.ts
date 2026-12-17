@@ -13,7 +13,7 @@ const event = () => ({
  tags: {page: 'https://app.example.com/x?refresh_token=r9s8'},
  exception: {values: [{type: 'TypeError',
   value: 'Failed for rider@example.com at https://www.strava.com/api/v3/athlete?access_token=a1b2c3 with Bearer zyxw98765432 and session_id=s3cr3t',
-  stacktrace: {frames: [{function: 'RideAnalysis', lineno: 40, vars: {ride: 'stream'}}]}}]},
+  stacktrace: {frames: [{function: 'RideAnalysis', lineno: 40, context_line: 'const note = "knee pain"', vars: {ride: 'stream'}}]}}]},
 });
 
 test('keeps what finds the cause', () => {

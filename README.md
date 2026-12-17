@@ -226,19 +226,22 @@ alongside them.
 
 **Error reports (Sentry).** Create a Sentry project for the backend (Python/Django) and one for the browser (React),
 and set their DSNs as above (the browser DSN is public by design). Sentry emails the owner about each new issue and
-when a resolved one comes back. A report carries the error's type, the stack trace (file, function and line), the URL
-pattern or page path and the HTTP method; never the error's message, which can quote whatever the code held. Before it leaves, `backend/core/error_reporting.py:scrub_event` and
-`frontend/src/utils/errorScrub.ts:scrubEvent` drop request bodies, headers, cookies, query strings, the user,
-breadcrumbs (earlier log lines, SQL, clicks and requests), local variables, log arguments and extra data, and take tokens, secrets, emails, URL query strings and share-link and calendar-feed secrets out of
-paths, log templates and stack-frame file names. So no ride data, message, health check-in or Strava,
-Wahoo or Garmin token is sent. Keep the two scrubbers alike when changing either.
+when a resolved one comes back. A report carries the error's type, the stack trace (file, function and line), the
+logger's name, the URL pattern or page path and the HTTP method. Before it leaves,
+`backend/core/error_reporting.py:scrub_event` and `frontend/src/utils/errorScrub.ts:scrubEvent` drop the error's
+message and any log message (either can quote whatever the code held), source lines, local variables, request
+bodies, headers, cookies, query strings, the user, breadcrumbs (earlier log lines, SQL, clicks and requests) and
+extra data, and take tokens, secrets, emails, URL query strings and share-link and calendar-feed secrets out of
+paths and stack-frame file names. So no ride data, message, health check-in or Strava, Wahoo or Garmin token is
+sent. Keep the two scrubbers alike when changing either.
 
 **Health endpoint.** `GET /api/health/` needs no account, is rate-limited to 30 a minute per address and says only:
 
 - `200 {"status": "ok", "scheduler": "ok"}`: the API answers and the scheduler has started, finished or marked alive a
   run in the last 10 minutes (`scheduler.is_alive`; a job that is always on runs every 5 minutes).
 - `503 {"status": "down", "scheduler": "stale"}`: the scheduler has stopped (or never ran on this database).
-- `503 {"status": "down", "database": "down"}`: the database can't be read. If the API itself is down, the request fails.
+- `503 {"status": "down", "database": "down"}`: the database can't be read (the rate limit, kept in the database, is
+  skipped then). If the API itself is down, the request fails.
 
 **Outside checks.** Nothing inside the app can report that the app is down, so two services outside it watch:
 

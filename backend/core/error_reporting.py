@@ -2,9 +2,9 @@
 (README, "Monitoring").
 
 What is sent is cut down to what finds the cause: the exception's type, the stack trace (file, function and line,
-without local variables), a log call's own template, the URL pattern that failed and the HTTP method.
-Exception messages, request bodies, headers, cookies, query strings, users, breadcrumbs (earlier log lines and SQL),
-log arguments and any extra data are dropped, and tokens, emails and query strings are taken out of what is kept, so no ride data, message, health check-in or Strava, Wahoo or Garmin token leaves.
+without local variables or source lines), the logger's name, the URL pattern that failed and the HTTP method.
+Exception and log messages, request bodies, headers, cookies, query strings, users, breadcrumbs (earlier log lines
+and SQL) and any extra data are dropped, and tokens, emails and query strings are taken out of what is kept, so no ride data, message, health check-in or Strava, Wahoo or Garmin token leaves.
 """
 import re
 
@@ -12,10 +12,12 @@ FILTERED = '[Filtered]'
 # Top-level event fields the SDK fills with nothing personal. Everything else (request, user, breadcrumbs, extra,
 # spans) is dropped, and the request is rebuilt from its method alone.
 KEPT_FIELDS = {'event_id', 'timestamp', 'level', 'platform', 'logger', 'transaction', 'transaction_info',
-               'server_name', 'release', 'environment', 'dist', 'sdk', 'exception', 'threads', 'logentry',
+               'server_name', 'release', 'environment', 'dist', 'sdk', 'exception', 'threads',
                'fingerprint', 'modules', 'tags', 'contexts', 'type'}
 # Contexts the SDK fills itself (runtime, OS, trace ids).
 KEPT_CONTEXTS = {'runtime', 'os', 'trace', 'device', 'browser', 'app'}
+# Stack frame fields kept: where the code is, never what it held or its source lines.
+KEPT_FRAME_FIELDS = {'function', 'module', 'lineno', 'colno', 'in_app', 'filename', 'abs_path', 'platform'}
 
 _URL_QUERY = re.compile(r'(\b[a-z][a-z0-9+.-]*://[^\s?#\'"<>]*)[?#][^\s\'"<>]*', re.I)
 _BEARER = re.compile(r'\b(bearer|basic)\s+[A-Za-z0-9._~+/=-]{8,}', re.I)
@@ -46,8 +48,11 @@ def _clean_exceptions(section):
         # The message itself can quote anything the code had in hand (a check-in note, a database row), so only
         # the exception's type and where it was raised are sent.
         value.pop('value', None)
-        for frame in (value.get('stacktrace') or {}).get('frames') or []:
-            frame.pop('vars', None)
+        stacktrace = value.get('stacktrace') or {}
+        if 'frames' in stacktrace:
+            stacktrace['frames'] = [
+                {key: redact(field) for key, field in frame.items() if key in KEPT_FRAME_FIELDS}
+                for frame in stacktrace['frames'] or []]
 
 
 def scrub_event(event, hint=None):
@@ -58,9 +63,6 @@ def scrub_event(event, hint=None):
         clean['request'] = {'method': method}
     _clean_exceptions(clean.get('exception'))
     _clean_exceptions(clean.get('threads'))
-    if 'logentry' in clean:
-        # The log call's template only: its arguments and the formatted line can carry anything.
-        clean['logentry'] = {'message': redact((clean['logentry'] or {}).get('message') or '')}
     if 'contexts' in clean:
         clean['contexts'] = {key: value for key, value in (clean['contexts'] or {}).items() if key in KEPT_CONTEXTS}
     if 'tags' in clean:

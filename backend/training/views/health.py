@@ -13,6 +13,12 @@ from training.services import scheduler
 class HealthThrottle(AnonRateThrottle):
     rate = '30/min'
 
+    def allow_request(self, request, view):
+        try:
+            return super().allow_request(request, view)
+        except DatabaseError:   # the count lives in the database cache: let the check through to say it's down
+            return True
+
 
 @api_view(['GET'])
 @authentication_classes([])      # no session: a monitor has no account
