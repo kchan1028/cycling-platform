@@ -8,7 +8,7 @@ from django.test import TestCase
 
 from training.models import Athlete, Workout
 from training.serializers import WorkoutSerializer
-from training.services import analysis_rules as rules, goal_suggestion, power_profile
+from training.services import analysis_rules as rules, goal_suggestion, power_profile, weekly_zone_time
 from training.services.coaching import planner
 from training.services.coaching.persist import adjust, generate
 from training.services.goal_suggestion import suggest
@@ -28,6 +28,9 @@ class OneSourceTests(TestCase):
         self.assertIs(planner.LIMITER_OBJECTIVES, rules.LIMITER_OBJECTIVES)
         self.assertEqual((goal_suggestion.MIN_GAIN, goal_suggestion.MAX_GAIN, goal_suggestion.SUGGESTION_WEEKS),
                          (0.03, 0.10, 12))
+        self.assertIs(weekly_zone_time.BANDS['power'], rules.POLARIZATION_POWER_BANDS)
+        self.assertIs(weekly_zone_time.BANDS['heart_rate'], rules.POLARIZATION_HEART_RATE_BANDS)
+        self.assertEqual((rules.POLARIZED_INDEX, rules.POLARIZATION_MIDDLE_FLOOR, rules.POLARIZATION_MIN_HOURS), (2.0, 0.01, 3))
         self.assertEqual((rules.RETENTION_MONTHS, rules.RETENTION_MIN_RIDES), (12, 2))
         self.assertEqual((rules.FUELING_MIN_RIDES_PER_SIDE, rules.FUELING_FADE_SECONDS), (4, 1200))
 

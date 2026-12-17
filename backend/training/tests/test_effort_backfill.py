@@ -214,7 +214,7 @@ class ZoneRefreshTests(TestCase):
                                 'heartrate': {'data': [145, 145, 145]}}
         saved = {'power': {'5': {'value': 999, 'offset_seconds': 0}}, 'after_kj': {}}
         recent = self.ride(10, 1, saved)
-        self.ride(120, 2, {'power': {}})                       # older than 90 days
+        self.ride(200, 2, {'power': {}})                       # older than 24 weeks
         self.ride(5, 3, UNAVAILABLE)                           # Strava no longer has it
         done = self.ride(6, 4, {'power': {}, ZONES_REFRESHED: True})
         self.ride(7, 5, {'power': {}, 'power_zones': {'ftp': 250.0, 'seconds': [1, 0, 0, 0, 0, 0]}})   # analysed since

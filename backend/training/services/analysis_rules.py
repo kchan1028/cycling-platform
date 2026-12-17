@@ -34,6 +34,19 @@ GOAL_MAX_GAIN = 0.10
 # Weeks from today to a suggested goal's date.
 GOAL_WEEKS = 12
 
+# ------------------------------------------------------------ polarization index
+# The app's zones grouped into the three intensity bands of the polarization index (Treff and others, 2019):
+# low (below the first threshold), middle and high, as zone positions from 0. Power uses the six zones from the
+# FTP in force on each ride's day; heart rate uses Strava's five zones (other zone counts get no index).
+POLARIZATION_POWER_BANDS = {'low': (0, 1), 'middle': (2, 3), 'high': (4, 5)}
+POLARIZATION_HEART_RATE_BANDS = {'low': (0, 1), 'middle': (2,), 'high': (3, 4)}
+# index = log10(low share / middle share x high share x 100), shares as fractions of zoned time. A middle share of 0
+# counts as this, so the index stays finite; no high time gives an index of 0.
+POLARIZATION_MIDDLE_FLOOR = 0.01
+# An index above this, with more low than high time and more high than middle time, is polarized.
+POLARIZED_INDEX = 2.0
+# Zoned hours a period needs before its index is given.
+POLARIZATION_MIN_HOURS = 3
 # ------------------------------------------------------------ aerobic progress
 # A steady endurance ride, the only kind whose Efficiency Factor and decoupling count, has power and heart rate
 # both measured, at least this much moving time (minutes)...
@@ -71,6 +84,7 @@ OWNER_CONFIRMED = {
     'power_profile': False,
     'limiter_sessions': False,
     'suggested_goal': False,
+    'polarization': False,
     'aerobic_progress': False,
     'durability_retention': False,
     'fueling_fade': False,
