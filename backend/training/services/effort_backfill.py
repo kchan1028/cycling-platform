@@ -169,7 +169,7 @@ def refresh_zone_records(ride):
     return 'refreshed' if zones else 'no_data'
 
 
-CLIMB_KEYS = 'time,distance,altitude,latlng,watts'
+CLIMB_KEYS = 'time,distance,altitude,latlng,watts,heartrate'
 # A ride's climb scan from the ride page or the analysis queue holds this long, so the two never fetch the same
 # ride at once, and a failed scan is tried again at most this often.
 SCAN_RETRY_SECONDS = 60

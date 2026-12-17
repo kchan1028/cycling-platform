@@ -1,0 +1,22 @@
+.benchmark-chart{display:grid;gap:8px;font-variant-numeric:tabular-nums}
+.benchmark-plot-wrap{border-block:1px solid #283246;padding:14px 6px 8px 0}
+.benchmark-plot,.benchmark-dates{position:relative;margin-left:58px;margin-right:6px}
+.benchmark-plot{height:clamp(160px,40vw,220px)}
+.benchmark-gridline{position:absolute;inset-inline:0;border-top:1px solid #2a3242}
+.benchmark-gridline span{position:absolute;right:calc(100% + 6px);top:0;transform:translateY(-50%);color:#aeb9c9;font-size:12px;white-space:nowrap}
+.benchmark-line{position:absolute;inset:0;width:100%;height:100%;overflow:visible}
+.benchmark-line polyline{fill:none;stroke:#536279;stroke-width:1.5;vector-effect:non-scaling-stroke}
+.benchmark-point{position:absolute;transform:translate(-50%,-50%);width:24px;height:24px;display:grid;place-items:center;border-radius:50%;z-index:1}
+.benchmark-point:focus-visible{outline:2px solid #8ecbff;outline-offset:1px}
+.benchmark-shape{display:inline-block;width:10px;height:10px;border-radius:50%;background:#8ecbff;border:2px solid #8ecbff;box-sizing:border-box}
+.benchmark-shape.is-indoor{border-radius:2px}
+.benchmark-shape.is-partial{background:transparent;border-style:dashed}
+.benchmark-shape.is-best{width:14px;height:14px;background:#9cff78;border-color:#f5f7fb}
+.benchmark-shape.is-best.is-partial{background:transparent;border-color:#9cff78}
+.benchmark-tag{position:absolute;bottom:calc(100% - 2px);left:50%;transform:translateX(-50%);white-space:nowrap;font-size:11px;font-weight:600;color:#f5f7fb;background:#121823;padding:0 3px;border-radius:4px}
+.benchmark-tag.is-end{left:auto;right:0;transform:none}
+.benchmark-dates{display:flex;justify-content:space-between;color:#aeb9c9;font-size:12px;margin-top:6px}
+.benchmark-axis-name,.benchmark-empty{margin:0;color:#aeb9c9;font-size:12px}
+.benchmark-legend{list-style:none;margin:0;padding:0;display:flex;flex-wrap:wrap;gap:6px 14px;color:#c7cedb;font-size:12px}
+.benchmark-legend li{display:inline-flex;align-items:center;gap:6px}
+.benchmark-left-out{margin:0;padding-left:18px;color:#c7cedb;font-size:13px}

@@ -136,7 +136,8 @@ export default function PerformanceTrends({activities}: {activities: Ride[]}) {
  return <section className="cycling-comparison">
   <header><div><h1>Performance Trends</h1><p>Compare your cycling volume, heart rate, power, and cadence across two periods.</p><Link className="training-analysis-link" to="/performance/analysis">Training Analysis</Link>{' · '}
    <Link className="training-analysis-link" to="/performance/recap">Monthly recap</Link>{' · '}
-   <Link className="training-analysis-link" to="/performance/climbs">Climbs</Link></div></header>
+   <Link className="training-analysis-link" to="/performance/climbs">Climbs</Link>{' · '}
+   <Link className="training-analysis-link" to="/performance/benchmarks">Benchmarks</Link></div></header>
   <WeeklyIntensity className="trends-intensity"/>
   <div className="comparison-controls comparison-toolbar">
    <div className="calendar-controls" role="group" aria-label="Comparison preset">
