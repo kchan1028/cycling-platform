@@ -459,6 +459,7 @@ frontend/src/utils/comparisonPeriods.ts=tests/performance-trends.spec.ts
 frontend/src/utils/distance.ts=tests/calendar-rides.spec.ts
 frontend/src/utils/distance.ts=tests/distance-units.spec.ts
 frontend/src/utils/distance.ts=tests/performance-trends.spec.ts
+frontend/src/utils/durabilityTrend.ts=tests/lab-real-numbers.spec.ts
 frontend/src/utils/eventDates.ts=tests/ranked-races.spec.ts
 frontend/src/utils/goalProgress.ts=tests/power-profile-goals.spec.ts
 frontend/src/utils/goalProgress.ts=tests/team-report.spec.ts

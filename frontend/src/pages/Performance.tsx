@@ -246,7 +246,7 @@ function PerformanceMetrics({perfData, rideType, onEditProfile}: {
     </section>
    </div>
 
-   <DurabilityTrend trend={perfData.durability_trend ?? NO_TREND} windowDays={perfData.power_curve_window_days}/>
+   <DurabilityTrend trend={perfData.durability_trend ?? NO_TREND} retention={perfData.durability_retention} windowDays={perfData.power_curve_window_days}/>
   </>
  );
 }

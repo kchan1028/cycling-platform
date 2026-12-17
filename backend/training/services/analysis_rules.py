@@ -1,4 +1,4 @@
-"""Every value the power profile, limiter sessions, suggested goals and RPE drift use, kept in one place.
+"""Every value the power profile, limiter sessions, suggested goals and durability retention use, kept in one place.
 
 These are the app's own working values, not published standards. docs/analysis-rules.md lists each one, what it
 does and whether the owner has confirmed it; OWNER_CONFIRMED records the same here, and the screens say "working
@@ -48,6 +48,11 @@ RPE_DRIFT_MIN_RIDES = 2
 # The most the recent rides' average Intensity Factor may sit above the earlier rides' for the effort to count as
 # the same: a harder rating of a harder ride isn't drift.
 RPE_DRIFT_IF_TOLERANCE = 0.03
+# ------------------------------------------------------------ durability retention
+# Calendar months (this one included) the monthly retention line covers.
+RETENTION_MONTHS = 12
+# Rides with an effort after 2,000 kJ a month needs before its retention is shown; fewer leaves it blank.
+RETENTION_MIN_RIDES = 2
 
 # Which rules' values the owner has confirmed. None yet: each is a working estimate.
 OWNER_CONFIRMED = {
@@ -55,6 +60,7 @@ OWNER_CONFIRMED = {
     'limiter_sessions': False,
     'suggested_goal': False,
     'rpe_drift': False,
+    'durability_retention': False,
 }
 
 
