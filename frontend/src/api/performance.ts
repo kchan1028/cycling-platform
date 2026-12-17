@@ -76,7 +76,7 @@ export interface RepeatabilityRules {
 export interface RepeatabilityData {
  today: string;
  rides: RepeatabilityRide[];
- left_out: {not_worked_out: number; no_cp: number; no_threshold: number};
+ left_out: {not_worked_out: number; no_recording?: number; no_cp: number; no_threshold: number};
  rules: RepeatabilityRules;
 }
 

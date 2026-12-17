@@ -51,15 +51,17 @@ export default function Repeatability({state, athleteId}: {state: RepeatabilityS
  const counted = data.rides.filter(ride => ride.hard_efforts !== null);
  const fades = data.rides.filter(ride => ride.fade_pct !== null);
  const stretches = data.rides.filter(ride => ride.tte_seconds !== null);
- const latestCp = [...data.rides].reverse().find(ride => ride.cp_watts !== null)?.cp_watts;
+ const latestCp = data.rides.at(-1)?.cp_watts;
  const shown = data.rides.filter(ride => ride.hard_efforts !== null || ride.tte_seconds !== null);
  return <div className="repeatability">
   {!data.rides.length && <MissingData>No rides with power in the last {rules.days} days have been checked. Ride with a power meter, then import from Strava or a FIT file.</MissingData>}
   {data.rides.length > 0 && <>
    <section aria-labelledby={`${id}-efforts`}>
     <h5 id={`${id}-efforts`}>{fadeFinding(data)}</h5>
-    <SeasonChart label="Hard efforts per ride" unit="" rides={counted} value={ride => ride.hard_efforts!} start={start} end={data.today}
-     describe={ride => `${ride.hard_efforts} hard efforts`}/>
+    {counted.length > 0
+     ? <SeasonChart label="Hard efforts per ride" unit="" rides={counted} value={ride => ride.hard_efforts!} start={start} end={data.today}
+      describe={ride => `${ride.hard_efforts} hard efforts`}/>
+     : <MissingData>No ride in the last {rules.days} days had a critical power estimate for its date, so hard efforts weren’t counted. A critical power test or a few hard efforts from 3 to 20 minutes give one.</MissingData>}
     {fades.length > 0 && <SeasonChart label={`Fade from first to ${ordinal(rules.fade_effort)} hard effort (%)`} unit="%" rides={fades}
      value={ride => ride.fade_pct!} start={start} end={data.today} describe={ride => `${ride.fade_pct}% fade`}/>}
    </section>
@@ -131,6 +133,7 @@ function SeasonChart({label, unit, rides, value, start, end, describe}: {
  label: string; unit: string; rides: RepeatabilityRide[]; value: (ride: RepeatabilityRide) => number;
  start: string; end: string; describe: (ride: RepeatabilityRide) => string;
 }) {
+ if (!rides.length) return null;
  const values = rides.map(value);
  const low = Math.min(0, ...values);
  const high = Math.max(1, ...values);

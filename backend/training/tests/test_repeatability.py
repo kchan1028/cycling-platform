@@ -159,12 +159,13 @@ class BackfillAndViewTests(TestCase):
         self.ride(3, 2, repeatability={'hard_efforts': None, 'effort_watts': [], 'fade_pct': None, 'cp_watts': None,
                                        'threshold_basis': 'ftp', 'threshold_watts': 285, 'tte_seconds': 120})
         self.ride(2, 3)
+        self.ride(1, 4, **{REPEATABILITY_UNAVAILABLE: True})
         data = repeatability_season(self.rider, NOW)
         self.assertEqual([ride['id'] for ride in data['rides']], list(
             Activity.objects.filter(strava_id__in=[1, 2]).order_by('started_at').values_list('pk', flat=True)))
         self.assertEqual(data['rides'][0]['tte_seconds'], 1500)
         self.assertIsNone(data['rides'][1]['tte_seconds'])   # under TTE_MIN_MINUTES
-        self.assertEqual(data['left_out'], {'not_worked_out': 1, 'no_cp': 1, 'no_threshold': 0})
+        self.assertEqual(data['left_out'], {'not_worked_out': 1, 'no_recording': 1, 'no_cp': 1, 'no_threshold': 0})
         self.assertEqual(data['rules']['tte_share_pct'], round(100 * rules.TTE_SHARE))
         self.assertFalse(data['rules']['confirmed'])
 

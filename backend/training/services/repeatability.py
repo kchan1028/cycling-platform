@@ -121,11 +121,16 @@ def repeatability_season(athlete, now):
     ).order_by('started_at', 'pk').values_list('pk', 'name', 'started_at', 'best_efforts')
     from .challenges import athlete_zone
     zone = athlete_zone(athlete)
-    rides, waiting, no_cp, no_threshold = [], 0, 0, 0
+    from .effort_backfill import REPEATABILITY_UNAVAILABLE
+    rides, waiting, gone, no_cp, no_threshold = [], 0, 0, 0, 0
     for pk, name, started_at, efforts in rows.iterator():
         record = efforts.get(KEY) if isinstance(efforts, dict) else None
         if not isinstance(record, dict):
-            waiting += 1
+            # A refresh that found no recording left (or none with power) can't be worked out by opening the ride.
+            if isinstance(efforts, dict) and efforts.get(REPEATABILITY_UNAVAILABLE):
+                gone += 1
+            else:
+                waiting += 1
             continue
         no_cp += record.get('hard_efforts') is None
         no_threshold += record.get('tte_seconds') is None
@@ -138,5 +143,5 @@ def repeatability_season(athlete, now):
             'threshold_watts': record.get('threshold_watts'), 'threshold_basis': record.get('threshold_basis'),
         })
     return {'today': now.astimezone(zone).date().isoformat(), 'rides': rides,
-            'left_out': {'not_worked_out': waiting, 'no_cp': no_cp, 'no_threshold': no_threshold},
+            'left_out': {'not_worked_out': waiting, 'no_recording': gone, 'no_cp': no_cp, 'no_threshold': no_threshold},
             'rules': rule_values()}

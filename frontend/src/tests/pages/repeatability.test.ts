@@ -11,7 +11,7 @@ function ride(id: number, date: string, fields: Partial<RepeatabilityRide> = {})
   tte_seconds: null, threshold_watts: 285, threshold_basis: 'ftp', ...fields};
 }
 
-function season(rides: RepeatabilityRide[], leftOut = {not_worked_out: 0, no_cp: 0, no_threshold: 0}): RepeatabilityData {
+function season(rides: RepeatabilityRide[], leftOut: RepeatabilityData['left_out'] = {not_worked_out: 0, no_cp: 0, no_threshold: 0}): RepeatabilityData {
  return {today: '2026-12-17', rides, left_out: leftOut, rules};
 }
 
@@ -49,8 +49,9 @@ test('time at threshold compares the longest stretch lately with earlier in the 
 });
 
 test('rides left out are explained', () => {
- assert.deepEqual(leftOutNotes(season([], {not_worked_out: 2, no_cp: 1, no_threshold: 0})), [
+ assert.deepEqual(leftOutNotes(season([], {not_worked_out: 2, no_recording: 1, no_cp: 1, no_threshold: 0})), [
   '2 rides with power haven’t been checked yet. Opening a ride checks it.',
+  '1 ride with power has no recording left to check, so it isn’t shown.',
   '1 ride had no critical power estimate for its date, so hard efforts weren’t counted.',
  ]);
 });

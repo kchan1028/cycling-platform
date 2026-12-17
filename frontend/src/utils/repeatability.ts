@@ -75,9 +75,10 @@ export function thresholdFinding(data: RepeatabilityData) {
 
 // Notes on rides with power that the charts leave out, in the rider's words.
 export function leftOutNotes(data: RepeatabilityData) {
- const {not_worked_out: waiting, no_cp: noCp, no_threshold: noThreshold} = data.left_out;
+ const {not_worked_out: waiting, no_recording: gone = 0, no_cp: noCp, no_threshold: noThreshold} = data.left_out;
  const notes = [];
  if (waiting) notes.push(`${plural(waiting, 'ride')} with power ${waiting === 1 ? 'hasn’t' : 'haven’t'} been checked yet. Opening a ride checks it.`);
+ if (gone) notes.push(`${plural(gone, 'ride')} with power ${gone === 1 ? 'has' : 'have'} no recording left to check, so ${gone === 1 ? 'it isn’t' : 'they aren’t'} shown.`);
  if (noCp) notes.push(`${plural(noCp, 'ride')} had no critical power estimate for ${noCp === 1 ? 'its' : 'their'} date, so hard efforts weren’t counted.`);
  if (noThreshold) notes.push(`${plural(noThreshold, 'ride')} had no FTP or critical power for ${noThreshold === 1 ? 'its' : 'their'} date, so time at threshold wasn’t measured.`);
  return notes;

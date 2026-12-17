@@ -73,7 +73,7 @@ async function startVite(): Promise<void> {
  throw new Error(`Vite did not start\n${log}`);
 }
 
-async function install(page: Page, role: 'athlete' | 'coach', {failFirst = false} = {}) {
+async function install(page: Page, role: 'athlete' | 'coach', {failFirst = false, reply = repeatability as unknown} = {}) {
  const requests: string[] = [];
  let failed = false;
  const user = role === 'coach'
@@ -86,7 +86,7 @@ async function install(page: Page, role: 'athlete' | 'coach', {failFirst = false
   if (url.pathname.includes('/repeatability/')) {
    requests.push(url.pathname);
    if (failFirst && !failed) { failed = true; return json({detail: 'The service is down.'}, 503); }
-   return json(repeatability);
+   return json(reply);
   }
   if (url.pathname.includes('/power-profile/')) return json(emptyPowerProfile);
   if (url.pathname.endsWith('/coach/athletes/11/workouts/')) {
@@ -165,4 +165,21 @@ test('a coach sees the athlete’s repeatability with links to the coach’s rid
  await panel.locator('details.rule-note summary').click();
  await expect(panel.locator('details.rule-note')).toContainText('uses at least 20% of their W′');
  expect(requests).toEqual(['/api/coach/athletes/11/repeatability/']);
+});
+
+test('a rider with an FTP but no critical power keeps time at threshold and is told why hard efforts are missing', async ({page}) => {
+ const noCp = {...repeatability, left_out: {not_worked_out: 0, no_recording: 1, no_cp: 1, no_threshold: 0}, rides: [
+  {id: 51, name: 'Tempo hour', date: daysAgo(10), hard_efforts: null, effort_watts: [], fade_pct: null, cp_watts: null,
+   tte_seconds: 1800, threshold_watts: 266, threshold_basis: 'ftp'},
+ ]};
+ await install(page, 'athlete', {reply: noCp});
+ await page.goto(baseURL + '/lab');
+ const card = page.getByRole('article', {name: 'Repeatability', exact: true});
+ await expect(card.getByRole('heading', {level: 4})).toHaveText('Hard efforts need a critical power estimate');
+ await expect(card).toContainText('had a critical power estimate for its date, so hard efforts weren’t counted');
+ await expect(card.getByRole('heading', {name: 'Threshold held for 30 min in the last 6 weeks'})).toBeVisible();
+ await expect(card.getByRole('img', {name: /^Longest stretch at threshold/})).toBeVisible();
+ await expect(card.getByText('1 ride with power has no recording left to check, so it isn’t shown.')).toBeVisible();
+ await card.locator('details.rule-note summary').click();
+ await expect(card.locator('details.rule-note')).not.toContainText('critical power on the latest ride');
 });
