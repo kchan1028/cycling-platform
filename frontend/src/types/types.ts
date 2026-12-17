@@ -1,6 +1,7 @@
 import type {RideClimbEffort} from '../api/climbs';
 import type {WorkoutCompliance} from '../utils/workoutCompliance';
 import type {AvailabilityConflict, DateException} from '../api/availability';
+import type {RaceType, RaceTypeSuggestion} from '../utils/raceTypes';
 export interface CategoryEstimate {
  category: string | null;
  watts_per_kg: number | null;
@@ -112,6 +113,7 @@ export interface CalendarEvent {
  event_date: string;
  end_date: string | null;
  priority: '' | 'A' | 'B' | 'C';
+ race_type: RaceType | '';
  location: string;
  link: string;
  visibility: 'personal' | 'assigned' | 'announcement';
@@ -203,6 +205,9 @@ export interface Ride extends RepeatRide {
  sport_type?: string;
  is_indoor?: boolean | null;
  is_race?: boolean;
+ // On a race: the kind of race ('' not set), and on the rider's own ride page what the app suggests when unset.
+ race_type?: RaceType | '';
+ race_type_suggestion?: RaceTypeSuggestion | null;
  description?: string;
  elevation_m?: number | null;
  strava_id?: number | null;

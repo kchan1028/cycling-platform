@@ -1,6 +1,8 @@
 .rider-profile-panel{background:#121823;border:1px solid #202837;border-radius:17px;padding:22px;margin:0 0 20px}
 .rider-profile{display:grid;gap:12px;min-width:0}
 .rider-profile-weakest{margin:0;font-size:13px;color:#c7cedb;line-height:1.45}
+.rider-profile-filters{display:flex;flex-wrap:wrap;gap:10px 18px}
+.rider-profile-untyped{margin:0;font-size:13px;color:#c7cedb}
 .rider-profile-race{display:flex;flex-wrap:wrap;align-items:center;gap:8px;font-size:13px;color:#828d9d}
 .rider-profile-race select{background:#171e2c;color:#f5f7fb;border:1px solid #252e3e;border-radius:8px;padding:6px 10px;min-height:36px;font-size:14px}
 .rider-profile-chart{margin:0}

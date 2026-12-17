@@ -24,6 +24,10 @@ Migration `0069_race_pacing_snapshot` adds course positions and a workout snapsh
 
 The ride timeline compares recorded GPS and measured power against the snapshot. It returns section statistics and the elapsed time range without returning the saved course coordinates. Coaches need ride access and the rider’s route-sharing permission. The account archive includes course and workout snapshots for the rider.
 
+## Race types
+
+Migration `0092_race_type` adds `race_type` to `training_activity` and `training_event`: one of `road_race`, `criterium`, `time_trial`, `gravel`, `mountain_bike`, `track` or `other`, or blank when not set (`RACE_TYPES` in `models/__init__.py`). Existing rows stay blank. On a ride it is set only by the rider (`PUT /api/activities/<id>/race-type/`), only on a ride marked as a race, and a Strava sync never changes it. On an event it is set in the event form and cleared when the event stops being a race. Suggestions (`services/race_types.py`) are worked out when the ride page is read and never saved on their own. Both columns go with the account export (the whole activity and event rows) and are deleted with their row. Public share links don't include it.
+
 ## Saved workouts
 
 Migration `0062_saved_workout` adds `training_savedworkout`. Each row belongs to one athlete and stores the name (160 characters), workout type (80 characters), duration in whole minutes (default 60), target intensity (default 0.65), notes, and optional structured steps. Saving a calendar workout copies those fields into the library. A later edit or deletion on the calendar leaves the saved workout available for reuse.
