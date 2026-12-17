@@ -1,0 +1,22 @@
+.rider-profile-panel{background:#121823;border:1px solid #202837;border-radius:17px;padding:22px;margin:0 0 20px}
+.rider-profile{display:grid;gap:12px;min-width:0}
+.rider-profile-weakest{margin:0;font-size:13px;color:#c7cedb;line-height:1.45}
+.rider-profile-race{display:flex;flex-wrap:wrap;align-items:center;gap:8px;font-size:13px;color:#828d9d}
+.rider-profile-race select{background:#171e2c;color:#f5f7fb;border:1px solid #252e3e;border-radius:8px;padding:6px 10px;min-height:36px;font-size:14px}
+.rider-profile-chart{margin:0}
+.rider-profile-chart svg{display:block;width:100%;max-width:340px;height:auto;margin:0 auto}
+.rider-profile-chart figcaption{font-size:12px;color:#828d9d;text-align:center}
+.rider-profile-legend{list-style:none;margin:0;padding:0;display:flex;flex-wrap:wrap;gap:6px 14px;font-size:13px;color:#c7cedb}
+.rider-profile-legend li{display:flex;align-items:center;gap:6px}
+.rider-profile-table{overflow-x:auto;max-width:100%}
+.rider-profile-table:focus-visible{outline:2px solid #8ecbff;outline-offset:2px}
+.rider-profile-table table{border-collapse:collapse;font-size:12px;min-width:520px;width:100%}
+.rider-profile-table caption{text-align:left;font-size:13px;color:#f5f7fb;font-weight:700;padding:0 0 6px}
+.rider-profile-table th,.rider-profile-table td{border-top:1px solid #252e3e;padding:6px;text-align:left;vertical-align:top;color:#c7cedb}
+.rider-profile-table thead th{color:#828d9d;font-weight:600}
+.rider-profile-table tbody th{color:#f5f7fb}
+.rider-profile-table small{display:block;color:#828d9d;font-weight:400;overflow-wrap:anywhere}
+.rider-profile-table strong{color:#f5f7fb;font-variant-numeric:tabular-nums}
+.rider-profile-table em{font-style:normal;color:#ffb84d;font-weight:700}
+.rider-profile-missing{color:#828d9d}
+.rider-profile-table a{color:#8ecbff}

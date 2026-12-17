@@ -57,3 +57,34 @@ export function setTrainLimiter(on: boolean, athleteId?: number): Promise<{train
  return apiFetch(API_BASE + path, {method: 'PATCH', headers: {'Content-Type': 'application/json'},
   body: JSON.stringify({train_limiter: on})}).then(r => r.json());
 }
+
+// One axis of the rider profile: W/kg for 5 s to 20 min ('5', '60', '300', '1200'), or durability as the % of
+// fresh 20-minute power kept after the work. value is null with a reason when the axis has nothing to show.
+export interface RiderProfileAxis {
+ axis: string; label: string; tests: string; value: number | null;
+ reason: 'no_effort' | 'no_weight' | null;
+ watts?: number; weight_kg?: number | null; fresh_watts?: number; ride_id?: number; ride?: string; date?: string;
+}
+
+export interface RiderProfileSeries {
+ key: 'recent' | 'previous' | 'all_time' | 'races'; label: string; rides: number; rides_with_power: number;
+ start?: string; end?: string; axes: RiderProfileAxis[];
+}
+
+export interface RiderProfileData {
+ series: RiderProfileSeries[];
+ // The weakest axis over the last 90 days by the power profile's limiter rule; axis null when none stands out.
+ weakest: {judged: true; axis: string | null; label?: string; tests?: string; relative?: number}
+  | {judged: false; reason: NonNullable<PowerProfilePeriod['reason']>; rides_with_power: number};
+ race_type: CyclingRideType; durability_kj: number; window_days: number; min_rides: number; margin_pct: number;
+ rule_confirmed: boolean; weight_confirmed: boolean;
+}
+
+// The rider's five-axis profile against earlier periods and their races, or (with athleteId) a coached athlete's.
+export function getRiderProfile({raceType = 'all', athleteId, signal}: {
+ raceType?: CyclingRideType; athleteId?: number; signal?: AbortSignal;
+} = {}): Promise<RiderProfileData> {
+ const query = raceType === 'all' ? '' : `?race_type=${raceType}`;
+ const path = athleteId === undefined ? '/performance/rider-profile/' : `/coach/athletes/${athleteId}/rider-profile/`;
+ return apiFetch(API_BASE + path + query, {signal}).then(r => r.json());
+}
