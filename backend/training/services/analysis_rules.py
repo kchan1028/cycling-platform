@@ -94,6 +94,13 @@ DECOUPLING_GOOD_PCT = 5
 RETENTION_MONTHS = 12
 # Rides with an effort after 2,000 kJ a month needs before its retention is shown; fewer leaves it blank.
 RETENTION_MIN_RIDES = 2
+# ------------------------------------------------------------ block response
+# Days back from the end of each week the rolling best 5 and 20-minute power covers.
+BLOCK_RESPONSE_POWER_DAYS = 28
+# Rides with a best at that duration in those days before a week's rolling best is shown; fewer leaves a gap.
+BLOCK_RESPONSE_MIN_POWER_RIDES = 3
+# Steady rides in the 28 days up to the end of a week before its Efficiency Factor is shown; fewer leaves a gap.
+BLOCK_RESPONSE_MIN_STEADY_RIDES = 2
 
 # ------------------------------------------------------------ repeatability and time to exhaustion
 # A hard effort ("match") is a stretch above critical power (CP) that either drains W′ balance by at least this
@@ -136,6 +143,7 @@ OWNER_CONFIRMED = {
     'aerobic_progress': False,
     'durability_retention': False,
     'repeatability': False,
+    'block_response': False,
     'fueling_fade': False,
 }
 
