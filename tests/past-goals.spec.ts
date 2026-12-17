@@ -36,9 +36,9 @@ const current = {
 
 const pastGoals = [
  {id: 2, metric: 'ftp', target: 280, target_date: '2026-09-30', set_by: 'you', set_at: '2026-02-01T12:00:00Z', closed_by: 'coach',
-  closed_at: '2026-06-01T12:00:00Z', closing: 'replaced', outcome: 'behind', closed_early: true, last_value: 268},
+  closed_at: '2026-06-01T12:00:00Z', closed_on: '2026-06-01', closing: 'replaced', outcome: 'behind', closed_early: true, last_value: 268},
  {id: 1, metric: 'w300', target: 5.5, target_date: '2026-05-31', set_by: 'you', set_at: '2026-01-01T12:00:00Z', closed_by: 'you',
-  closed_at: '2026-02-01T12:00:00Z', closing: 'removed', outcome: 'too_little_data', closed_early: true, last_value: null},
+  closed_at: '2026-02-01T12:00:00Z', closed_on: '2026-02-01', closing: 'removed', outcome: 'too_little_data', closed_early: true, last_value: null},
 ];
 
 let devServer: ChildProcess | undefined;

@@ -1,4 +1,4 @@
-import React, {useEffect, useState} from 'react';
+import React, {useEffect, useRef, useState} from 'react';
 import {deletePastGoal, getPastGoals, type PastGoal, type PastGoalsReply} from '../api/goals';
 import {formatGoalValue, goalLine, pastGoalOutcome, shortDate} from '../utils/goalProgress';
 
@@ -9,11 +9,15 @@ export default function PastGoals({athleteId, athleteName, refreshKey}: {athlete
  const coachView = athleteId !== undefined;
  const [reply, setReply] = useState<PastGoalsReply | null>(null);
  const [loadFailed, setLoadFailed] = useState(false);
+ // Deleted here, so a list fetched before the delete finished never brings one back.
+ const deleted = useRef(new Set<number>());
 
  useEffect(() => {
   let current = true;
   setLoadFailed(false);
-  getPastGoals(athleteId).then(value => { if (current) setReply(value); }).catch(() => { if (current) setLoadFailed(true); });
+  getPastGoals(athleteId).then(value => {
+   if (current) setReply(value.goals ? {...value, goals: value.goals.filter(past => !deleted.current.has(past.id))} : value);
+  }).catch(() => { if (current) setLoadFailed(true); });
   return () => { current = false; };
  }, [athleteId, refreshKey]);
 
@@ -23,7 +27,10 @@ export default function PastGoals({athleteId, athleteName, refreshKey}: {athlete
   return <p className="goal-progress-note">Past goals show once {athleteName ?? 'the athlete'} gives training data consent.</p>;
  }
  if (!reply.goals.length) return null;
- const removed = (id: number) => setReply(latest => latest && latest.goals ? {...latest, goals: latest.goals.filter(past => past.id !== id)} : latest);
+ const removed = (id: number) => {
+  deleted.current.add(id);
+  setReply(latest => latest && latest.goals ? {...latest, goals: latest.goals.filter(past => past.id !== id)} : latest);
+ };
  return <details className="past-goals">
   <summary>Past goals ({reply.goals.length})</summary>
   <p className="goal-progress-note">Goals {coachView ? 'removed or replaced' : 'you or your coach removed or replaced'}, as they stood
@@ -41,7 +48,7 @@ function PastGoalItem({past, coachView, onDeleted}: {past: PastGoal; coachView: 
   try { await deletePastGoal(past.id); onDeleted(); }
   catch (err) { setError(err.message); setBusy(false); }
  };
- const closedOn = shortDate(past.closed_at.slice(0, 10));
+ const closedOn = shortDate(past.closed_on);
  return <li>
   <p className="past-goal-line">{goalLine(past)}</p>
   <p className="past-goal-outcome">{pastGoalOutcome(past)}</p>

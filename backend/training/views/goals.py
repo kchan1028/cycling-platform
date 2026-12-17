@@ -121,8 +121,7 @@ def coached_goal_suggestion(request, athlete_id):
 def my_past_goals(request):
     """The rider's past goals, newest closed first ({goals: [...]})."""
     athlete = current_athlete(request)
-    rows = PastGoal.objects.filter(athlete=athlete)
-    return Response({'goals': [goals.past_goal_row(past, athlete) for past in rows], 'reason': None})
+    return Response({'goals': goals.past_goal_rows(athlete, athlete), 'reason': None})
 
 
 @api_view(['DELETE'])
@@ -144,4 +143,4 @@ def coached_past_goals(request, athlete_id):
         return Response({'detail': 'You do not coach this athlete.'}, status=404)
     if not athlete.has_health_consent:
         return Response({'goals': None, 'reason': 'no_consent'})
-    return Response({'goals': [goals.past_goal_row(past, coach) for past in PastGoal.objects.filter(athlete=athlete)], 'reason': None})
+    return Response({'goals': goals.past_goal_rows(athlete, coach), 'reason': None})

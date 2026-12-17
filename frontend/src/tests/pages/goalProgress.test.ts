@@ -56,7 +56,7 @@ test('a goal reads as one line, for the suggestion and the question before repla
 
 test('a past goal says how it stood when it closed, telling closed early apart from too little data', () => {
  const past = (outcome: PastGoal['outcome']): PastGoal => ({id: 1, metric: 'ftp', target: 280, target_date: '2026-09-30', set_by: 'you',
-  set_at: '', closed_by: 'you', closed_at: '2026-06-15T10:00:00Z', closing: 'removed', outcome,
+  set_at: '', closed_by: 'you', closed_at: '2026-06-15T10:00:00Z', closed_on: '2026-06-15', closing: 'removed', outcome,
   closed_early: outcome !== 'reached' && outcome !== 'missed', last_value: 270});
  assert.equal(pastGoalOutcome(past('reached')), 'Reached');
  assert.equal(pastGoalOutcome(past('missed')), 'Missed');

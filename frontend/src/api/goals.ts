@@ -70,6 +70,7 @@ export interface PastGoal extends GoalInput {
  id: number;
  set_by: Goal['set_by']; set_at: string;
  closed_by: Goal['set_by']; closed_at: string;
+ closed_on: string;   // the rider's local date it closed, which the outcome was judged on
  closing: 'replaced' | 'removed';
  outcome: PastGoalOutcome; closed_early: boolean;
  last_value: number | null;   // the rider's value on the day it closed
