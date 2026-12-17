@@ -1,5 +1,7 @@
 // @covers frontend/src/components/week/TrainingBlockReview.tsx
 // @covers frontend/src/components/week/trainingBlockReview.css
+// @covers frontend/src/components/RideIntervalAnalysis.tsx
+// @covers frontend/src/api/trainingWeek.ts
 // @covers frontend/src/pages/WeeklyPlan.tsx
 // @covers frontend/src/components/week/WeekSuggestions.tsx
 // @covers frontend/src/components/week/SessionCard.tsx
@@ -367,4 +369,104 @@ test('reviews saved and missing weekly baselines and opens the moved workout on 
  await expect(panel.getByRole('heading', {name: /Completed weeks/})).toBeVisible();
  await page.setViewportSize({width: 360, height: 850});
  expect(await panel.evaluate(node => node.scrollWidth - node.clientWidth)).toBe(0);
+});
+
+test('block review tells heart-rate time, unusable targets, and easy rides that stayed easy apart @smoke', async ({page}) => {
+ const execution = (over: Record<string, number>) => ({
+  key_rides: 0, key_rides_with_intervals: 0, key_rides_without_target_time: 0,
+  below_seconds: 0, within_seconds: 0, above_seconds: 0,
+  easy_rides: 0, easy_harder: 0, easy_unknown: 0, unlinked_rides: 0, ...over,
+ });
+ const review = {
+  start: '2026-10-19', end: '2026-11-08', latest_completed_date: '2026-12-06', blocks: [],
+  weeks: [{
+   start: '2026-10-19', end: '2026-10-25',
+   planned: {seconds: 10800, load: 140, saved_at: '2026-10-19T10:00:00Z'},
+   actual: {seconds: 9000, load: 100, rides: 5, rides_with_load: 5},
+   sessions: [
+    {id: 81, title: 'VO2 repeats', date: '2026-10-20', seconds: 3600, key: true, status: 'completed',
+     moved: false, workout_id: 81, scheduled_date: '2026-10-20',
+     ride: {id: 31, title: 'VO2 on the turbo', date: '2026-10-20', seconds: 3600},
+     intervals: {status: 'recorded', metric: 'heart_rate', below_seconds: 100, within_seconds: 300, above_seconds: 100}},
+    {id: 82, title: 'Threshold', date: '2026-10-22', seconds: 3600, key: true, status: 'completed',
+     moved: false, workout_id: 82, scheduled_date: '2026-10-22',
+     ride: {id: 32, title: 'Threshold ride', date: '2026-10-22', seconds: 3500},
+     intervals: null},
+    {id: 83, title: 'Sweet spot', date: '2026-10-24', seconds: 3600, key: true, status: 'completed',
+     moved: false, workout_id: 83, scheduled_date: '2026-10-24',
+     ride: {id: 33, title: 'Sweet spot ride', date: '2026-10-24', seconds: 3400},
+     intervals: {status: 'no_usable_time'}},
+    {id: 84, title: 'Recovery', date: '2026-10-21', seconds: 2400, key: false, status: 'completed',
+     moved: false, workout_id: 84, scheduled_date: '2026-10-21',
+     ride: {id: 34, title: 'Recovery ride', date: '2026-10-21', seconds: 2400},
+     easy: {level: 'easy', reason: 'heart rate in endurance', harder: false}},
+    {id: 85, title: 'Endurance', date: '2026-10-23', seconds: 3000, key: false, status: 'completed',
+     moved: false, workout_id: 85, scheduled_date: '2026-10-23',
+     ride: {id: 35, title: 'Endurance ride', date: '2026-10-23', seconds: 3000},
+     easy: {level: 'unknown', reason: 'no heart rate, power or effort', harder: false}},
+   ],
+   extra_rides: [
+    {status: 'unplanned', ride: {id: 36, title: 'Cafe spin', date: '2026-10-25', seconds: 1800}},
+    {status: 'unplanned', ride: {id: 37, title: 'Commute', date: '2026-10-19', seconds: 1200}},
+   ],
+   execution: execution({
+    key_rides: 3, key_rides_with_intervals: 1, key_rides_without_target_time: 1,
+    below_seconds: 100, within_seconds: 300, above_seconds: 100,
+    easy_rides: 2, easy_unknown: 1, unlinked_rides: 2,
+   }),
+  }, {
+   start: '2026-10-26', end: '2026-11-01',
+   planned: {seconds: 3600, load: 50, saved_at: '2026-10-26T10:00:00Z'},
+   actual: {seconds: 3600, load: 40, rides: 1, rides_with_load: 1},
+   sessions: [{id: 86, title: 'Over-unders', date: '2026-10-28', seconds: 3600, key: true, status: 'completed',
+    moved: false, workout_id: 86, scheduled_date: '2026-10-28',
+    ride: {id: 38, title: 'Over-unders ride', date: '2026-10-28', seconds: 3600},
+    intervals: {status: 'no_usable_time'}}],
+   extra_rides: [],
+   execution: execution({key_rides: 1, key_rides_without_target_time: 1}),
+  }, {
+   start: '2026-11-02', end: '2026-11-08',
+   planned: {seconds: 0, load: 0, saved_at: '2026-11-02T10:00:00Z'},
+   actual: {seconds: 0, load: null, rides: 0, rides_with_load: 0},
+   sessions: [], extra_rides: [], execution: execution({}),
+  }],
+ };
+ await openPlan(page, null, 'Maintain', async () => {
+  await page.route(/\/api\/training-block-review\//, route => route.fulfill({json: review}));
+ });
+ await page.getByText('Training block review', {exact: true}).click();
+ const panel = page.locator('.training-block-review');
+ await expect(panel.getByText(/Interval time in target comes from each key ride's interval analysis/)).toBeVisible();
+ await expect(panel.getByText(/Each ride counts in the week it was ridden/)).toBeVisible();
+
+ const heartWeek = panel.locator('article.block-review-week').filter({has: page.getByRole('heading', {name: 'Oct 19–25'})});
+ const ridden = heartWeek.getByRole('region', {name: 'How the week was ridden'});
+ await expect(ridden).toContainText('60% of interval time in target on key sessions');
+ await expect(ridden.getByText('Below', {exact: true})).toBeVisible();
+ await expect(ridden.getByText('In target', {exact: true})).toBeVisible();
+ await expect(ridden.getByText('Above', {exact: true})).toBeVisible();
+ await expect(ridden.getByText('1:40', {exact: true})).toHaveCount(2);
+ await expect(ridden.getByText('5:00', {exact: true})).toBeVisible();
+ await expect(ridden).toContainText('Not analysed yet for 1 of 3 key rides. Open a ride to analyse it.');
+ await expect(ridden).toContainText('1 of 3 key rides had no usable heart rate or power time against a target.');
+ await expect(ridden).toContainText('No easy rides ridden harder than planned (2 easy rides)');
+ await expect(ridden).toContainText('1 without heart rate, power or effort to judge');
+ await expect(ridden).toContainText('2 rides not linked to a planned workout are left out.');
+ await heartWeek.getByText(/Sessions · 3 of 3 key rides recorded/).click();
+ await expect(heartWeek.getByRole('listitem').filter({hasText: 'VO2 repeats'}).getByText('60% of interval time in heart-rate target', {exact: true})).toBeVisible();
+ await expect(heartWeek.getByRole('listitem').filter({hasText: 'Threshold'}).getByText('Interval time not analysed yet', {exact: true})).toBeVisible();
+ await expect(heartWeek.getByRole('listitem').filter({hasText: 'Sweet spot'}).getByText('Analysed, with no usable time against a target', {exact: true})).toBeVisible();
+ await expect(heartWeek.getByRole('listitem').filter({hasText: 'Recovery'}).locator('.block-session-execution')).toHaveCount(0);
+ await expect(heartWeek.getByRole('listitem').filter({hasText: 'Endurance'}).locator('.block-session-execution')).toHaveCount(0);
+
+ const emptyTarget = panel.locator('article.block-review-week').filter({has: page.getByRole('heading', {name: 'Oct 26 – Nov 1'})});
+ const emptyRidden = emptyTarget.getByRole('region', {name: 'How the week was ridden'});
+ await expect(emptyRidden).toContainText('No interval time in target to show for key sessions.');
+ await expect(emptyRidden).toContainText('1 of 1 key ride had no usable heart rate or power time against a target.');
+ await expect(emptyRidden.locator('.ride-target-time')).toHaveCount(0);
+ await expect(emptyRidden).not.toContainText('Not analysed yet');
+
+ const quiet = panel.locator('article.block-review-week').filter({has: page.getByRole('heading', {name: 'Nov 2–8'})});
+ await expect(quiet.getByRole('heading', {name: 'Cycling time'})).toBeVisible();
+ await expect(quiet.getByRole('region', {name: 'How the week was ridden'})).toHaveCount(0);
 });
