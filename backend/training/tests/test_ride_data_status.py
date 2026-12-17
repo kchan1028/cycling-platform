@@ -65,6 +65,13 @@ class RideDataStatusTests(TestCase):
         excluded = self.ride(strava_id=5, best_efforts={'cadence': ANALYSED['cadence'], 'corrected_sensors': ['power'],
                                                         'heart_rate_zones': {'seconds': [60]}}, import_context={'gps': True})
         run = self.ride(strava_id=6, sport_type='Run')
+        # Samples too sparse for a best effort: the summary's averages show the sensors recorded.
+        sparse = self.ride(strava_id=7, best_efforts={'zones_refreshed': True}, avg_hr=130, avg_cadence=85,
+                           avg_power=180, avg_power_source='measured', import_context={'gps': True})
+        unsure = self.ride(strava_id=8, best_efforts={'zones_refreshed': True}, avg_hr=130, avg_cadence=85,
+                           avg_power=180, import_context={'gps': True})   # power source not reported
+        estimated = self.ride(strava_id=9, best_efforts={'zones_refreshed': True}, avg_hr=130, avg_cadence=85,
+                              avg_power=150, avg_power_source='estimated', import_context={'gps': True})
         statuses, _ = self.statuses()
         self.assertEqual(statuses[complete.id], {'state': 'complete', 'missing': [], 'unknown': []})
         self.assertEqual(statuses[no_power.id], {'state': 'missing', 'missing': ['power', 'gps'], 'unknown': []})
@@ -72,6 +79,9 @@ class RideDataStatusTests(TestCase):
         self.assertEqual(statuses[old.id], {'state': 'unknown', 'missing': [], 'unknown': ['gps']})
         self.assertEqual(statuses[excluded.id], {'state': 'complete', 'missing': [], 'unknown': []})
         self.assertNotIn(run.id, statuses)
+        self.assertEqual(statuses[sparse.id], {'state': 'complete', 'missing': [], 'unknown': []})
+        self.assertEqual(statuses[unsure.id], {'state': 'unknown', 'missing': [], 'unknown': ['power']})
+        self.assertEqual(statuses[estimated.id], {'state': 'missing', 'missing': ['power'], 'unknown': []})
 
     def test_fit_and_wahoo_rides_without_an_analysis_need_their_file(self):
         fit = self.ride(source='fit')

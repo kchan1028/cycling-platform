@@ -15,7 +15,7 @@ Each cycling ride gets one state:
   only the rider's kept FIT file holds the recording, and nothing saved says which sensors it has).
 - 'complete': analysed, and every expected stream was recorded.
 """
-from training.models import QueuedStravaRide, SavedRecording
+from training.models import Activity, QueuedStravaRide, SavedRecording
 
 from .best_efforts import DENIED, UNAVAILABLE
 from .trends import cycling_rides
@@ -24,16 +24,22 @@ STREAMS = ('power', 'heart_rate', 'cadence', 'gps')
 
 
 def _streams(ride, efforts):
-    """(missing, unknown) streams of an analysed ride. A sensor the rider excluded was recorded."""
+    """(missing, unknown) streams of an analysed ride. A stream counts as missing only when neither the saved
+    analysis nor the import summary shows it: samples too short or sparse for a best effort still give the
+    summary an average. A sensor the rider excluded was recorded."""
     excluded = set(efforts.get('corrected_sensors') or ())
-    recorded = {
-        'power': bool(efforts.get('power')),
-        'cadence': bool(efforts.get('cadence')),
-        # Zone seconds need the rider's heart-rate zones; the import's average needs only the stream.
-        'heart_rate': bool(efforts.get('heart_rate_zones')) or ride.avg_hr is not None,
-    }
-    missing = [name for name in ('power', 'heart_rate', 'cadence') if not recorded[name] and name not in excluded]
-    unknown = []
+    missing, unknown = [], []
+    # Power: Strava's estimate (no power meter) is no recording; an average from an unknown source can't tell.
+    if not (efforts.get('power') or 'power' in excluded):
+        if ride.avg_power is None or ride.avg_power_source == Activity.PowerSource.ESTIMATED:
+            missing.append('power')
+        elif ride.avg_power_source != Activity.PowerSource.MEASURED and ride.source != 'fit':
+            unknown.append('power')
+    # Zone seconds need the rider's heart-rate zones; the import's average needs only the stream.
+    if not (efforts.get('heart_rate_zones') or ride.avg_hr is not None or 'heart_rate' in excluded):
+        missing.append('heart_rate')
+    if not (efforts.get('cadence') or ride.avg_cadence is not None or 'cadence' in excluded):
+        missing.append('cadence')
     indoor = ride.is_indoor is True or ride.sport_type == 'VirtualRide'
     if not indoor:   # an indoor ride has no route to record
         gps = (ride.import_context or {}).get('gps')
@@ -85,7 +91,7 @@ def ride_statuses(athlete):
     Strava reported that are queued but not imported yet."""
     queued = {job.strava_id: job for job in QueuedStravaRide.objects.filter(athlete=athlete)}
     rides = list(cycling_rides(athlete, 'all').only(
-        'id', 'source', 'strava_id', 'best_efforts', 'avg_hr', 'is_indoor', 'sport_type', 'import_context'))
+        'id', 'source', 'strava_id', 'best_efforts', 'avg_hr', 'avg_power', 'avg_power_source', 'avg_cadence', 'is_indoor', 'sport_type', 'import_context'))
     saved = set(SavedRecording.objects.filter(activity__athlete=athlete).values_list('activity_id', flat=True))
     imported = {ride.strava_id for ride in athlete.activities.filter(strava_id__in=queued).only('strava_id')}
     return {
