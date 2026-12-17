@@ -208,6 +208,7 @@ def save_ride_climbs(ride, samples, consent_at):
                 'start_lat': climb['start'][0], 'start_lng': climb['start'][1], 'end_lat': climb['end'][0],
                 'end_lng': climb['end'][1], 'distance_m': climb['distance_m'], 'gain_m': climb['gain_m'],
                 'end_seconds': climb['end_seconds'], 'seconds': climb['seconds'], 'avg_power': power, 'avg_hr': climb['avg_hr'],
+                'heart_rate_read': True,
                 'watts_per_kg': round(power / weight, 2) if power is not None and weight and weight > 0 else None,
                 'vam': round(climb['gain_m'] / climb['seconds'] * 3600),
             }

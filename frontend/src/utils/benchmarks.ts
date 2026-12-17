@@ -16,7 +16,8 @@ export const shortDate = (day: string) =>
  new Date(`${day}T12:00:00`).toLocaleDateString(undefined, {month: 'short', day: 'numeric', year: 'numeric'});
 
 const heartRateGap = (attempt: BenchmarkAttempt) =>
- attempt.hr_pending ? 'Heart rate not read yet' : 'No heart rate recorded';
+ attempt.hr_unread === 'pending' ? 'Heart rate not read yet'
+  : attempt.hr_unread === 'unavailable' ? 'Heart rate not read: saved before heart rate was kept' : 'No heart rate recorded';
 
 // Why an attempt has no value for a metric, or null when it has one.
 export function missingReason(attempt: BenchmarkAttempt, key: MetricKey, progress: BenchmarkProgress): string | null {
@@ -46,8 +47,11 @@ export function progressFinding(progress: BenchmarkProgress) {
  const latest = attempts.find(attempt => attempt.id === latest_id)!;
  const best = attempts.find(attempt => attempt.id === best_id);
  if (attempts.length === 1) return `One attempt so far: ${elapsedTime(latest.seconds)} on ${shortDate(latest.date)}`;
- if (!best) return `${attempts.length} attempts, none with power to compare`;
+ if (!best) return attempts.some(attempt => attempt.avg_power !== null)
+  ? 'Only partial attempts have power, so there is no best to compare yet' : `${attempts.length} attempts, none with power to compare`;
  if (best.id === latest.id) return `Your latest attempt is your best: ${benchmark.kind === 'interval' ? `${best.avg_power} W` : elapsedTime(best.seconds)}`;
+ const value = (attempt: BenchmarkAttempt) => benchmark.kind === 'interval' ? attempt.avg_power : attempt.seconds;
+ if (!latest.partial && value(latest) === value(best)) return `Your latest attempt matches your best: ${benchmark.kind === 'interval' ? `${best.avg_power} W` : elapsedTime(best.seconds)}`;
  if (latest.partial) return `Your latest attempt was partial. Your best is ${benchmark.kind === 'interval' ? `${best.avg_power} W` : elapsedTime(best.seconds)}`;
  if (benchmark.kind === 'interval') {
   return latest.avg_power === null ? `Your best is ${best.avg_power} W. The latest attempt has no power`

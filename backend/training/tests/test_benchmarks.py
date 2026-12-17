@@ -55,7 +55,8 @@ class BenchmarkTests(TestCase):
         recent = self.climb_ride(2, watts=250)
         ClimbEffort.objects.filter(activity=old).update(seconds=500)
         ClimbEffort.objects.filter(activity=recent).update(seconds=520)
-        Activity.objects.filter(pk=recent.pk).update(climbs_checked=False)   # saved before heart rate was read
+        ClimbEffort.objects.filter(activity=recent).update(heart_rate_read=False)   # saved before heart rate was read
+        Activity.objects.filter(pk=recent.pk).update(climbs_checked=False)
         data = self.progress('climb', Climb.objects.get().pk).json()
         first, latest = data['attempts']
         self.assertEqual((first['ride_id'], first['avg_hr'], first['efficiency_factor']), (old.pk, 160, 1.75))
@@ -65,7 +66,8 @@ class BenchmarkTests(TestCase):
         Athlete.objects.filter(pk=self.athlete.pk).update(performance_data_confirmed=False)
         self.assertIsNone(self.progress('climb', Climb.objects.get().pk).json()['attempts'][0]['watts_per_kg'])
         Athlete.objects.filter(pk=self.athlete.pk).update(performance_data_confirmed=True)
-        self.assertEqual((latest['avg_hr'], latest['efficiency_factor'], latest['hr_pending']), (None, None, True))
+        self.assertEqual((latest['avg_hr'], latest['efficiency_factor'], latest['hr_unread']), (None, None, 'pending'))
+        self.assertIsNone(first['hr_unread'])
         self.assertEqual((data['best_id'], data['latest_id']), (first['id'], latest['id']))
         self.assertEqual(data['benchmark']['ef_power'], 'average')
 
@@ -127,3 +129,11 @@ class BenchmarkTests(TestCase):
         import_module('training.migrations.0089_climb_effort_heart_rate').rescan_climbed_rides(apps, None)
         checked = dict(Activity.objects.values_list('pk', 'climbs_checked'))
         self.assertEqual((checked[strava.pk], checked[kept.pk], checked[gone.pk]), (False, False, True))
+
+    def test_heart_rate_never_read_is_told_apart_from_none_recorded(self):
+        ride = self.climb_ride(4)   # recorded without heart rate
+        unread = self.climb_ride(3)
+        ClimbEffort.objects.filter(activity=unread).update(heart_rate_read=False)   # its FIT file wasn't kept
+        first, second = self.progress('climb', Climb.objects.get().pk).json()['attempts']
+        self.assertEqual((first['ride_id'], first['hr_unread']), (ride.pk, None))
+        self.assertEqual(second['hr_unread'], 'unavailable')

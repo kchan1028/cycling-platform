@@ -70,7 +70,7 @@ def _ratio(power, divisor, digits):
     return round(power / divisor, digits) if power is not None and divisor and divisor > 0 else None
 
 
-def _attempt(ride, zone, weight_at, *, id, seconds, power, ef_power, hr, size, estimated=False, hr_pending=False):
+def _attempt(ride, zone, weight_at, *, id, seconds, power, ef_power, hr, size, estimated=False, hr_unread=None):
     """One attempt. power is average power, for W/kg on the confirmed weight in force that day; ef_power is the
     power Efficiency Factor divides."""
     watts_per_kg = _ratio(power, weight_at(ride.started_at)[0], 2) if weight_at else None
@@ -83,7 +83,7 @@ def _attempt(ride, zone, weight_at, *, id, seconds, power, ef_power, hr, size, e
         'indoor': ride.sport_type == 'VirtualRide' or ride.is_indoor is True,
         'estimated_power': estimated and power is not None,
         'no_weight': power is not None and watts_per_kg is None,
-        'hr_pending': hr is None and hr_pending,
+        'hr_unread': hr_unread if hr is None else None,
         'size': size,
     }
 
@@ -93,10 +93,12 @@ def _climb_attempts(athlete, key, zone, weight_at):
     if not efforts:
         return None, None
     climb = efforts[0].climb
-    # Efforts saved before heart rate was read wait for their ride's next scan.
+    # Efforts saved before heart rate was read: 'pending' while their ride waits to be scanned again, else
+    # 'unavailable' (the ride can't be read again, such as a FIT file that wasn't kept).
     attempts = [_attempt(effort.activity, zone, weight_at, id=f'climb-{effort.id}', seconds=effort.seconds,
                          power=effort.avg_power, ef_power=effort.avg_power, hr=effort.avg_hr, size=effort.distance_m,
-                         hr_pending=not effort.activity.climbs_checked)
+                         hr_unread=None if effort.heart_rate_read
+                         else 'pending' if not effort.activity.climbs_checked else 'unavailable')
                 for effort in efforts]
     return {'kind': 'climb', 'key': key, 'name': '', 'distance_m': climb.distance_m, 'gain_m': climb.gain_m,
             'avg_grade': climb.avg_grade}, attempts

@@ -22,6 +22,7 @@ export default function BenchmarkChart({progress, metricKey, from}: {progress: B
    <li><span className="benchmark-shape" aria-hidden="true"/> Outdoor</li>
    <li><span className="benchmark-shape is-indoor" aria-hidden="true"/> Indoor</li>
    <li><span className="benchmark-shape is-partial" aria-hidden="true"/> Partial</li>
+   <li><span className="benchmark-shape is-estimated" aria-hidden="true"/> Estimated power</li>
    <li><span className="benchmark-shape is-best" aria-hidden="true"/> Best</li>
   </ul>
   {reasons.size > 0 && <ul className="benchmark-left-out">
@@ -53,7 +54,7 @@ function Plot({progress, attempts, metricKey, from}: {progress: BenchmarkProgres
    </svg>
    {attempts.map((attempt, index) => {
     const tagged = tags(attempt);
-    const shape = ['benchmark-shape', attempt.indoor && 'is-indoor', attempt.partial && 'is-partial',
+    const shape = ['benchmark-shape', attempt.indoor && 'is-indoor', attempt.partial && 'is-partial', attempt.estimated_power && 'is-estimated',
      attempt.id === progress.best_id && 'is-best'].filter(Boolean).join(' ');
     const details = [...tagged, ...conditions(attempt)].join(', ');
     return <Link key={attempt.id} to={`/activities/${attempt.ride_id}`} state={{from}}

@@ -33,14 +33,14 @@ const options = [
 ];
 const attempt = (id: string, fields: Record<string, unknown>) => ({
  id, ride_id: 1, ride_name: 'Ride', date: '2026-05-01', seconds: 600, avg_power: 250, watts_per_kg: 3.5, avg_hr: 150,
- efficiency_factor: 1.67, indoor: false, partial: false, estimated_power: false, no_weight: false, hr_pending: false, ...fields,
+ efficiency_factor: 1.67, indoor: false, partial: false, estimated_power: false, no_weight: false, hr_unread: null, ...fields,
 });
 const climb = {
  benchmark: {kind: 'climb', key: '4', name: '', distance_m: 2400, gain_m: 180, avg_grade: 7.5, ef_power: 'average', weight_confirmed: true},
  attempts: [
   attempt('climb-1', {ride_id: 11, ride_name: 'Spring hills', date: '2026-04-12', seconds: 540, avg_power: 280, watts_per_kg: 4.0, avg_hr: 160, efficiency_factor: 1.75}),
   attempt('climb-2', {ride_id: 12, ride_name: 'Summer climb', date: '2026-07-02', seconds: 600, avg_power: null, watts_per_kg: null, avg_hr: null, efficiency_factor: null}),
-  attempt('climb-3', {ride_id: 13, ride_name: 'Autumn test', date: '2026-12-01', seconds: 570, avg_power: 262, watts_per_kg: 3.74, avg_hr: null, efficiency_factor: null, hr_pending: true}),
+  attempt('climb-3', {ride_id: 13, ride_name: 'Autumn test', date: '2026-12-01', seconds: 570, avg_power: 262, watts_per_kg: 3.74, avg_hr: null, efficiency_factor: null, hr_unread: 'pending'}),
  ],
  best_id: 'climb-1', latest_id: 'climb-3',
 };

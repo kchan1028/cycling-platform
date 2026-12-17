@@ -13,7 +13,9 @@ export interface BenchmarkOption {
 export interface BenchmarkAttempt {
  id: string; ride_id: number; ride_name: string; date: string; seconds: number;
  avg_power: number | null; watts_per_kg: number | null; avg_hr: number | null; efficiency_factor: number | null;
- indoor: boolean; partial: boolean; estimated_power: boolean; no_weight: boolean; hr_pending: boolean;
+ indoor: boolean; partial: boolean; estimated_power: boolean; no_weight: boolean;
+ // A climb effort saved before heart rate was read: waiting for its ride's next scan, or its ride can't be read again.
+ hr_unread: 'pending' | 'unavailable' | null;
 }
 
 export interface BenchmarkProgress {

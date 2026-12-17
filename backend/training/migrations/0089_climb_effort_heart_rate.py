@@ -24,5 +24,10 @@ class Migration(migrations.Migration):
             name='avg_hr',
             field=models.FloatField(blank=True, null=True),
         ),
+        migrations.AddField(
+            model_name='climbeffort',
+            name='heart_rate_read',
+            field=models.BooleanField(default=False),
+        ),
         migrations.RunPython(rescan_climbed_rides, migrations.RunPython.noop),
     ]
