@@ -119,7 +119,7 @@ def calculate_efforts(samples, pauses=(), zone_ftp=None, hr_zones=None):
     With `zone_ftp` (the FTP in force on the ride's day), seconds in each power zone are saved
     under 'power_zones' with that FTP, so the ride can be compared with later ones. With `hr_zones`
     (the rider's saved heart-rate zones) and a fifth sample column of heart rate (bpm), seconds in each
-    heart-rate zone are saved under 'heart_rate_zones' the same way. With power and that heart-rate column, the
+    heart-rate zone are saved under 'heart_rate_zones' the same way. With power and heart rate recorded, the
     ride's aerobic decoupling is saved under 'aerobic_decoupling' (None when it has no steady hour to measure).
     """
     paused = pause_check(pauses)
@@ -170,7 +170,7 @@ def calculate_efforts(samples, pauses=(), zone_ftp=None, hr_zones=None):
                 results['heart_rate_zones'] = record
     if 'power' in results:
         results['after_kj'] = efforts_after_work(power_runs)
-        if len(samples[0]) > 4:
+        if any(len(row) > 4 and _number(row[4]) and row[4] > 0 for row in samples):
             # Worked out once here, with the efforts, so the aerobic progress chart never fetches streams.
             results[DECOUPLING] = ride_decoupling(samples, pauses)
         if zone_ftp:

@@ -20,8 +20,6 @@ from .trends import cycling_rides
 
 ROLLING_DAYS = 28
 WINDOW_DAYS = 365
-# Left-out rides listed per reason (most recent first); the count covers them all.
-LISTED_PER_REASON = 20
 # Why a ride isn't a steady endurance ride, in the order the rule checks them.
 REASONS = ('short', 'no_power_or_heart_rate', 'not_analysed', 'no_zones', 'uneven', 'hard', 'easy')
 
@@ -133,7 +131,7 @@ def aerobic_progress(athlete, now, zone, ride_type='all'):
     return {
         'window_days': WINDOW_DAYS, 'rolling_days': ROLLING_DAYS, 'decoupling_good_pct': DECOUPLING_GOOD_PCT,
         'rides': rides, 'trends': trends, 'considered': len(rides) + sum(len(group) for group in left_out.values()),
-        'left_out': [{'reason': reason, 'count': len(group), 'rides': group[::-1][:LISTED_PER_REASON]}
+        'left_out': [{'reason': reason, 'count': len(group), 'rides': group[::-1]}
                      for reason, group in left_out.items() if group],
         'rule_confirmed': confirmed('aerobic_progress'), 'how': _how(athlete),
     }

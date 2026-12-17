@@ -25,6 +25,8 @@ class BestEffortCalculationTests(SimpleTestCase):
         self.assertIsNone(short['aerobic_decoupling'])
         # Without heart rate, or without power, there's nothing to measure.
         self.assertNotIn('aerobic_decoupling', calculate_efforts([row[:4] for row in rows]))
+        self.assertNotIn('aerobic_decoupling', calculate_efforts([(*row[:4], None) for row in rows]))   # strap not worn
+        self.assertNotIn('aerobic_decoupling', calculate_efforts([(*row[:4], 0) for row in rows]))
         self.assertNotIn('aerobic_decoupling', calculate_efforts([(t, None, 90, t * 8, 140) for t in seconds]))
         # A new analysis replaces the saved decoupling; one without it keeps it.
         saved = {'power': {}, 'aerobic_decoupling': {'percent': 3.0}}

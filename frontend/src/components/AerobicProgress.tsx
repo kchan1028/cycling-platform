@@ -73,7 +73,6 @@ export default function AerobicProgress({progress, today, isCoach}: {progress: P
     <h4>{REASON_LABEL[group.reason]} ({group.count})</h4>
     <ul>
      {group.rides.map(ride => <li key={ride.id}>{shortDate(ride.date)} · {rideName(ride)}</li>)}
-     {group.count > group.rides.length && <li>and {group.count - group.rides.length} older</li>}
     </ul>
    </div>)}
   </details>}
