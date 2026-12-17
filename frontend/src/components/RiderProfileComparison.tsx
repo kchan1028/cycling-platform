@@ -15,7 +15,8 @@ const point = (index: number, count: number, share: number) => {
 
 // Lab's race demands card: the rider's five-axis profile against earlier periods and their races, or a coached
 // athlete's (read-only) with athleteId. Every value is also in the table, which is the chart's text alternative.
-export default function RiderProfileComparison({athleteId, onLoaded}: {athleteId?: number; onLoaded?: (data: RiderProfileData) => void}) {
+// onLoaded gets the reply, or undefined when a load fails, so the parent's heading never outlives the data.
+export default function RiderProfileComparison({athleteId, onLoaded}: {athleteId?: number; onLoaded?: (data?: RiderProfileData) => void}) {
  const id = useId();
  const [raceType, setRaceType] = useState<CyclingRideType>('all');
  const [data, setData] = useState<RiderProfileData>();
@@ -30,7 +31,12 @@ export default function RiderProfileComparison({athleteId, onLoaded}: {athleteId
     if (!Array.isArray(result?.series) || !result.series.length) throw new Error('The reply had no profile.');
     if (!controller.signal.aborted) { setData(result); onLoaded?.(result); }
    })
-   .catch(err => { if (!controller.signal.aborted) setError(err.message || 'Could not load the rider profile.'); });
+   .catch(err => {
+    if (controller.signal.aborted) return;
+    // Earlier data is dropped: a refusal (consent withdrawn, link ended) must not leave it on screen.
+    setData(undefined); onLoaded?.(undefined);
+    setError(err.message || 'Could not load the rider profile.');
+   });
   return () => controller.abort();
   // onLoaded is a callback from the parent; reloading on its identity would refetch every render.
  }, [raceType, athleteId, attempt]);
@@ -52,7 +58,6 @@ export default function RiderProfileComparison({athleteId, onLoaded}: {athleteId
     <option value="outdoor">Outdoor races</option>
    </select>
   </label>
-  {error && <p role="status">Couldn’t load that kind of race. {error}</p>}
   <Radar data={data} names={names} captionId={`${id}-caption`}/>
   <ul className="rider-profile-legend" aria-label="Chart key">
    {data.series.map((series, index) => <li key={series.key}><Swatch series={series}/>{names[index]}</li>)}

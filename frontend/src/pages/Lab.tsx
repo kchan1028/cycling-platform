@@ -240,7 +240,7 @@ export default function Lab({perfData}: {perfData: Performance | null}) {
       tag: '🏁 Target Race',
       tagBg: 'rgba(209,112,255,0.15)',
       tagColor: '#d170ff',
-      content: <RiderProfileComparison onLoaded={data => setRaceFinding(riderProfileFinding(data))}/>
+      content: <RiderProfileComparison onLoaded={data => setRaceFinding(data && riderProfileFinding(data))}/>
      },
      {
       id: 'interval_execution',

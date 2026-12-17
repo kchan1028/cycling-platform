@@ -83,6 +83,10 @@ class RiderProfileTests(TestCase):
         self.ride(40, s1200=320)
         twenty = axes(self.profile()['series'][0])['1200']
         self.assertEqual((twenty['watts'], twenty['weight_kg'], twenty['value']), (320, 80, 4.0))
+        # Fewer watts at a lighter weight is the higher W/kg, so it is the best on that axis.
+        self.ride(10, s1200=315)
+        twenty = axes(self.profile()['series'][0])['1200']
+        self.assertEqual((twenty['watts'], twenty['weight_kg'], twenty['value']), (315, 70, 4.5))
 
     def test_the_weakest_axis_is_the_power_profiles_limiter(self, _now):
         self.ride(3, s5=900, s60=480)

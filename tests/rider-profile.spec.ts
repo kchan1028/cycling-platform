@@ -92,7 +92,7 @@ async function startVite(): Promise<void> {
  }
 }
 
-async function install(page: Page, role: 'athlete' | 'coach', options: {failFirst?: boolean} = {}) {
+async function install(page: Page, role: 'athlete' | 'coach', options: {failFirst?: boolean; refuseOutdoor?: boolean} = {}) {
  const requests: string[] = [];
  let failed = false;
  const user = role === 'coach'
@@ -105,6 +105,9 @@ async function install(page: Page, role: 'athlete' | 'coach', options: {failFirs
   if (url.pathname.includes('/rider-profile/')) {
    requests.push(url.pathname + url.search);
    if (options.failFirst && !failed) { failed = true; return json({detail: 'The profile service is down.'}, 503); }
+   if (options.refuseOutdoor && url.searchParams.get('race_type') === 'outdoor') {
+    return json({detail: 'This athlete hasn’t given training data consent, so their rider profile isn’t shared.'}, 403);
+   }
    return json(url.searchParams.get('race_type') === 'outdoor' ? outdoorProfile : riderProfile);
   }
   if (url.pathname.includes('/power-profile/')) return json(emptyPowerProfile);
@@ -191,4 +194,16 @@ test('a coach reads an athlete’s rider profile from the coach endpoint', async
  await expect(panel.getByRole('columnheader').last()).toHaveText('Their races');
  expect(requests).toEqual(['/api/coach/athletes/11/rider-profile/']);
  expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBe(0);
+});
+
+test('a refused reload drops the athlete’s earlier profile', async ({page}) => {
+ await install(page, 'coach', {refuseOutdoor: true});
+ await page.goto(baseURL + '/coaching/11');
+ const panel = page.locator('#rider-profile');
+ await expect(panel.getByRole('heading', {name: '5 s is their weakest axis'})).toBeVisible();
+ await panel.getByLabel('Kind of race').selectOption('outdoor');
+ await expect(panel.getByRole('status')).toHaveText('Couldn’t load the rider profile. This athlete hasn’t given training data consent, so their rider profile isn’t shared.');
+ await expect(panel.getByRole('heading', {name: 'Their rider profile against earlier periods and their races'})).toBeVisible();
+ await expect(panel.getByRole('table')).toHaveCount(0);
+ await expect(panel.getByRole('link', {name: 'Town sign'})).toHaveCount(0);
 });

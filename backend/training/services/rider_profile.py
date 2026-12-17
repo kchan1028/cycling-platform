@@ -31,10 +31,12 @@ SERIES = (
 
 
 def _bucket():
-    return {'bests': {}, 'after': None, 'rides': 0, 'rides_with_power': 0}
+    # bests: the highest watts (for the limiter rule and fresh durability); w_kg: the highest W/kg, each
+    # from that day's weight, since a higher-watt effort at a heavier weight can be the lower W/kg.
+    return {'bests': {}, 'w_kg': {}, 'after': None, 'rides': 0, 'rides_with_power': 0}
 
 
-def _add(bucket, ride_id, name, started, efforts, power_bests):
+def _add(bucket, weight_on, ride_id, name, started, efforts, power_bests):
     efforts = efforts if isinstance(efforts, dict) else {}
     bests = ride_power_bests(efforts, power_bests, SECONDS)
     bucket['rides'] += 1
@@ -42,6 +44,9 @@ def _add(bucket, ride_id, name, started, efforts, power_bests):
     for seconds, watts in bests.items():
         if seconds not in bucket['bests'] or watts > bucket['bests'][seconds][0]:
             bucket['bests'][seconds] = (watts, ride_id, name, started)
+        weight = weight_on(started)
+        if weight and (seconds not in bucket['w_kg'] or watts / weight > bucket['w_kg'][seconds][0] / bucket['w_kg'][seconds][4]):
+            bucket['w_kg'][seconds] = (watts, ride_id, name, started, weight)
     after_kj = efforts.get('after_kj')
     watts = _power_best(after_kj, DURABILITY_SECONDS, str(DURABILITY_KJ), allow_zero=True) \
         if isinstance(after_kj, dict) else None
@@ -49,7 +54,7 @@ def _add(bucket, ride_id, name, started, efforts, power_bests):
         bucket['after'] = (watts, ride_id, name, started)
 
 
-def _axes(bucket, weight_on, zone):
+def _axes(bucket, zone):
     def day(started):
         return started.astimezone(zone).date().isoformat()
 
@@ -60,10 +65,14 @@ def _axes(bucket, weight_on, zone):
         if best is None:
             axes.append({**axis, 'value': None, 'reason': 'no_effort'})
             continue
+        if seconds in bucket['w_kg']:
+            watts, ride_id, name, started, weight = bucket['w_kg'][seconds]
+            axes.append({**axis, 'value': round(watts / weight, 1), 'reason': None, 'watts': round(watts),
+                         'weight_kg': weight, 'ride_id': ride_id, 'ride': name, 'date': day(started)})
+            continue
+        # No effort for this duration has a weight on its day: show the best watts and say why there's no W/kg.
         watts, ride_id, name, started = best
-        weight = weight_on(started)
-        axes.append({**axis, 'value': round(watts / weight, 1) if weight else None,
-                     'reason': None if weight else 'no_weight', 'watts': round(watts), 'weight_kg': weight,
+        axes.append({**axis, 'value': None, 'reason': 'no_weight', 'watts': round(watts), 'weight_kg': None,
                      'ride_id': ride_id, 'ride': name, 'date': day(started)})
 
     axis = {'axis': 'durability', 'label': 'Durability', 'tests': f'20 min after {DURABILITY_KJ:,} kJ'}
@@ -96,26 +105,26 @@ def rider_profile(athlete, now, race_type='all'):
     `race_type`: all, indoor or outdoor) and the weakest axis over the last 90 days."""
     span = timedelta(days=WINDOW_DAYS)
     buckets = {key: _bucket() for key, _ in SERIES}
+    zone = athlete_zone(athlete)
+    weight_on = effort_weight(athlete)
     fields = ('id', 'name', 'started_at', 'best_efforts', 'power_bests')
     # A ride dated after now (a wrong device clock) is left out, as in the power profile.
     for ride in cycling_rides(athlete, 'all').filter(started_at__lte=now).values_list(*fields).iterator():
         started = ride[2]
-        _add(buckets['all_time'], *ride)
+        _add(buckets['all_time'], weight_on, *ride)
         if started > now - span:
-            _add(buckets['recent'], *ride)
+            _add(buckets['recent'], weight_on, *ride)
         elif started > now - 2 * span:
-            _add(buckets['previous'], *ride)
+            _add(buckets['previous'], weight_on, *ride)
     races = cycling_rides(athlete, race_type).filter(started_at__lte=now, is_race=True).values_list(*fields)
     for ride in races.iterator():
-        _add(buckets['races'], *ride)
+        _add(buckets['races'], weight_on, *ride)
 
-    zone = athlete_zone(athlete)
-    weight_on = effort_weight(athlete)
     series = []
     for key, label in SERIES:
         bucket = buckets[key]
         entry = {'key': key, 'label': label, 'rides': bucket['rides'], 'rides_with_power': bucket['rides_with_power'],
-                 'axes': _axes(bucket, weight_on, zone)}
+                 'axes': _axes(bucket, zone)}
         if key in ('recent', 'previous'):
             end = now if key == 'recent' else now - span
             entry['start'] = (end - span).astimezone(zone).date().isoformat()
