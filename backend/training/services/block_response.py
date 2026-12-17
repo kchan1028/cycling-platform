@@ -98,7 +98,7 @@ def block_response(athlete, today, now, zone, ride_type='all', weeks=WEEKS):
     for day in season_load(athlete, today, now, zone, until=today, start=first, ride_type=ride_type)['days']:
         load[week_start_of(date.fromisoformat(day['date']))] += day['recorded']
 
-    zones = weekly_zone_seconds(athlete, first, weeks, zone, ride_type)
+    zones = weekly_zone_seconds(athlete, first, weeks, zone, ride_type, until=now)
     # High-intensity share from power zone time when any week has it, else from heart-rate zone time.
     metric = 'power' if zones['power']['rides'] else 'heart_rate'
     plans = {week.week_start: week for week in athlete.training_weeks.filter(

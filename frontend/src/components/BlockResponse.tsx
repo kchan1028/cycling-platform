@@ -19,14 +19,15 @@ const LINES: Record<Duration | 'ef', {color: string; dash?: string; marker: 'cir
  '1200': {color: '#8ecbff', dash: '6 4', marker: 'square', name: 'Best 20 min'},
  ef: {color: '#9cff78', dash: '2 3', marker: 'diamond', name: 'Efficiency Factor'},
 };
-// Each strip: its top, height and title. Dose bars sit under the response lines on the same weeks.
+// Each strip: its top, height and title. Block runs sit in the top row, recovery letters in a row of their own
+// below it, and dose bars under the response lines on the same weeks.
 const PLAN = {top: 2, height: 14};
-const POWER = {top: 32, height: 82, title: 'Best 5 and 20 min (W)'};
-const EF = {top: 134, height: 44, title: 'Efficiency Factor'};
-const HOURS = {top: 198, height: 36, title: 'Riding hours'};
-const LOAD = {top: 254, height: 36, title: 'Training load'};
-const HIGH = {top: 310, height: 36, title: 'High-intensity share'};
-const HEIGHT = 366;
+const POWER = {top: 46, height: 82, title: 'Best 5 and 20 min (W)'};
+const EF = {top: 148, height: 44, title: 'Efficiency Factor'};
+const HOURS = {top: 212, height: 36, title: 'Riding hours'};
+const LOAD = {top: 268, height: 36, title: 'Training load'};
+const HIGH = {top: 324, height: 36, title: 'High-intensity share'};
+const HEIGHT = 380;
 
 const shortDate = (iso: string) => new Date(`${iso}T12:00:00`).toLocaleDateString(undefined, {month: 'short', day: 'numeric'});
 

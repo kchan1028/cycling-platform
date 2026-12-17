@@ -134,7 +134,7 @@ test('a rider sees dose under fitness with blocks, gaps and a table, at phone wi
  await page.setViewportSize({width: 360, height: 800});
  const paths = await install(page, 'athlete', route => route.fulfill({json: blockData}));
  await page.goto(baseURL + '/performance/analysis');
- const panel = page.getByRole('region', {name: 'Your best 5-minute power in these 24 weeks was 344 W, on Nov 23, 2 weeks after a recovery week'});
+ const panel = page.getByRole('region', {name: 'Your 28-day best 5-minute power reached 344 W, from a ride on Nov 23, 2 weeks after a recovery week'});
  await expect(panel).toBeVisible();
  await expect(panel.getByText('It shows timing, not proof that one block caused a change', {exact: false})).toBeVisible();
  await expect(panel.getByText('R: recovery week')).toBeVisible();
@@ -171,7 +171,7 @@ test('a coach sees the athlete’s timeline without ride links, and a failure ca
  await expect(status).toBeVisible();
  fail = false;
  await page.getByRole('button', {name: 'Try again'}).click();
- const panel = page.getByRole('region', {name: /Your best 5-minute power in these 24 weeks was 344 W/});
+ const panel = page.getByRole('region', {name: /Your 28-day best 5-minute power reached 344 W/});
  await panel.getByText('Show the numbers').click();
  await expect(panel.getByRole('cell', {name: '344 W'})).toBeVisible();
  await expect(panel.getByRole('link')).toHaveCount(0);

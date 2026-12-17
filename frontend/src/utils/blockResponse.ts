@@ -55,8 +55,9 @@ const weeksText = (count: number) => count === 1 ? 'a week' : `${count} weeks`;
 /** The index of the week shown that holds a day, or -1 when the day is before the first week. */
 export const weekOf = (weeks: BlockWeek[], day: string) => weeks.reduce((found, week, index) => week.start <= day ? index : found, -1);
 
-// The heading names the ride that set the best power of the weeks shown, and a recovery week shortly before that
-// ride's week, as timing only. It dates the ride, not the week the rolling line first showed it.
+// The heading names the highest value the rolling line reaches in the weeks shown and the ride that set it, and a
+// recovery week shortly before that ride's week, as timing only. It is the line's top, not an all-time best: a
+// week whose window has too few rides has no value, even if one of them was harder.
 export function blockFinding(data: BlockResponse, dayName: (day: string) => string): string {
  const {weeks} = data;
  const count = weeks.length;
@@ -67,7 +68,7 @@ export function blockFinding(data: BlockResponse, dayName: (day: string) => stri
    .filter((best): best is Best => best !== null && best.date >= weeks[0].start);
   if (!bests.length) continue;
   const top = bests.reduce((best, value) => value.watts > best.watts ? value : best);
-  let finding = `Your best ${DURATION_LABEL[duration]} power in these ${count} weeks was ${top.watts} W, on ${dayName(top.date)}`;
+  let finding = `Your ${data.rule.power_days}-day best ${DURATION_LABEL[duration]} power reached ${top.watts} W, from a ride on ${dayName(top.date)}`;
   const peak = weekOf(weeks, top.date);
   for (let back = 1; back <= RECOVERY_LOOKBACK && peak - back >= 0; back += 1) {
    if (weeks[peak - back].plan?.recovery) {

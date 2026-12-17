@@ -14,11 +14,11 @@ const recovery = {objective: 'recovery', label: 'Recovery', block: 'Peak', recov
 
 test('the heading dates the ride that set the best and a recovery week shortly before it', () => {
  const weeks = [week('2026-11-02', 300), week('2026-11-09', 305, {plan: recovery}), week('2026-11-16', 320), week('2026-11-23', 330), week('2026-11-30', 310)];
- assert.equal(blockFinding(data(weeks), name), 'Your best 5-minute power in these 5 weeks was 330 W, on 11-23, 2 weeks after a recovery week');
+ assert.equal(blockFinding(data(weeks), name), 'Your 28-day best 5-minute power reached 330 W, from a ride on 11-23, 2 weeks after a recovery week');
  // A best ridden before the recovery week, first shown by the rolling line after it, makes no recovery claim.
  const late = [week('2026-11-02', null), week('2026-11-09', null, {plan: recovery}),
   week('2026-11-16', null, {best_power: {'300': {watts: 340, ride_id: 2, date: '2026-11-04'}, '1200': null}})];
- assert.equal(blockFinding(data(late), name), 'Your best 5-minute power in these 3 weeks was 340 W, on 11-04');
+ assert.equal(blockFinding(data(late), name), 'Your 28-day best 5-minute power reached 340 W, from a ride on 11-04');
  // A best ridden before the weeks shown is left out of the heading.
  const early = [week('2026-11-02', null, {ef: 1.3, best_power: {'300': {watts: 350, ride_id: 3, date: '2026-10-20'}, '1200': null}})];
  assert.equal(blockFinding(data(early), name), 'Efficiency Factor on steady outdoor rides held at 1.30');

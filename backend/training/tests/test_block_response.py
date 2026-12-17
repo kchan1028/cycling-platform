@@ -49,6 +49,7 @@ class BlockResponseTests(TestCase):
         self.ride(MONDAY)
         self.ride(MONDAY + timedelta(days=1), saved=efforts(zones=[0, 1800, 0, 0, 1200, 600]))
         self.ride(MONDAY - timedelta(days=7), duration_seconds=5400)
+        self.ride(NOW + timedelta(hours=2), saved=efforts(zones=[0, 0, 0, 0, 3600, 0]))   # after now: left out
         weeks = self.result()['weeks']
         self.assertEqual(len(weeks), 24)
         self.assertEqual((weeks[0]['start'], weeks[-1]['start']), ('2026-07-06', '2026-12-14'))
