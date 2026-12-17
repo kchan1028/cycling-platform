@@ -48,6 +48,7 @@ from training.views.workout_templates import (
     my_templates,
 )
 from training.views.coach_plans import apply_plan_assignment, preview_plan_assignment
+from training.views import workout_block
 from training.views.coach_rides import coached_ride, coached_ride_timeline
 from training.views.coach import (
     coach_roster,
@@ -91,6 +92,8 @@ urlpatterns=[
     path('calendar/import/', import_calendar, name='calendar-import'),
     path('saved-workouts/import/', import_saved_workouts, name='saved-workout-import'),
     path('workout-library/', SavedWorkoutList.as_view(), name='workout-library'),
+    path('workout-blocks/preview/', workout_block.preview_block),
+    path('workout-blocks/', workout_block.apply_block),
     path('activities/<int:activity_id>/sensor-corrections/', sensor_corrections.collection),
     path('activities/<int:activity_id>/sensor-corrections/<str:exclusion_id>/', sensor_corrections.detail),
     path('activities/<int:activity_id>/recorded-intervals/', recorded_intervals.collection),
@@ -110,6 +113,7 @@ urlpatterns=[
     path('account/health-consent/', account.health_consent),
     path('account/coach-route-sharing/', account.coach_route_sharing),
     path('guides/read/', guides.mark_read),
+    path('guides/setup/', guides.setup_status),
     path('check-ins/', check_ins.check_ins),
     path('check-ins/<str:day>/', check_ins.check_in_detail),
     path('account/timezone/default/', account.default_timezone),
@@ -219,6 +223,8 @@ urlpatterns=[
     path('my-coaches/<int:link_id>/',my_coach_link),
     path('coach/athletes/<int:athlete_id>/',remove_coached_athlete),
     path('coach/athletes/<int:athlete_id>/workouts/',coached_athlete_workouts),
+    path('coach/athletes/<int:athlete_id>/workout-blocks/preview/', workout_block.coached_preview_block),
+    path('coach/athletes/<int:athlete_id>/workout-blocks/', workout_block.coached_apply_block),
     path('coach/athletes/<int:athlete_id>/suggestions/apply/', apply_coached_week_suggestions),
     path('coach/athletes/<int:athlete_id>/season-plan/',coached_season_plan),
     path('coach/athletes/<int:athlete_id>/availability/',coached_availability),

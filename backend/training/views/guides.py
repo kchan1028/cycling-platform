@@ -1,5 +1,5 @@
 """Read marks for the in-app guides, kept on the rider's account so they follow
-the rider to every device."""
+the rider to every device, and the setup steps worked out on the server."""
 import json
 from pathlib import Path
 
@@ -9,6 +9,7 @@ from rest_framework.response import Response
 
 from training.auth import current_athlete
 from training.models import Athlete
+from training.services import setup_steps
 
 # The guides Learn can mark read: the in-app setup guides by slug and the library's
 # public guides by path. Kept in step with frontend/src/pages/learn/guideContent.ts
@@ -34,3 +35,9 @@ def mark_read(request):
             locked.guides_read = marks + added
             locked.save(update_fields=['guides_read'])
     return Response({'guides_read': locked.guides_read or []})
+
+
+@api_view(['GET'])
+def setup_status(request):
+    """The setup steps worked out on the server ({'done', 'power_profile'}, services/setup_steps.py)."""
+    return Response(setup_steps.status(current_athlete(request)))
