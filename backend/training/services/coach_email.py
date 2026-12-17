@@ -19,12 +19,11 @@ from django.db import transaction
 from django.db.models import Count
 from django.template import Context, Engine
 
-from training.models import Athlete, CoachAthlete, CoachNote, Event, RideFeedback, Workout
+from training.models import Athlete, CoachAthlete, CoachNote, Event, RideFeedback
 from training.services.challenges import athlete_zone
-from training.services.check_in_flags import check_in_flags, illness
-from training.services.coaching.adjustments import is_hard
+from training.services.check_in_flags import flag_starts, illness
 from training.services.notifications import settings_link
-from training.services.team_workout_quality import workout_quality
+from training.services.team_workout_quality import missed_key_sessions, workout_quality
 
 # The pause items already say when an athlete marks themselves sick or injured.
 PAUSE_KINDS = ('sick', 'injured')
@@ -35,9 +34,7 @@ EMAIL_TEMPLATES = Engine(app_dirs=True)
 
 
 def _new_flags(athlete, day):
-    before = {flag['kind'] for flag in check_in_flags(athlete, day - timedelta(days=1))}
-    return [flag['message'] for flag in check_in_flags(athlete, day)
-            if flag['kind'] not in before and flag['kind'] not in PAUSE_KINDS]
+    return [flag['message'] for _, flag in flag_starts(athlete, day, day) if flag['kind'] not in PAUSE_KINDS]
 
 
 def _pause(athlete, day):
@@ -50,11 +47,8 @@ def _pause(athlete, day):
 
 
 def _missed_key_sessions(athlete, coach, day):
-    workouts = Workout.objects.filter(athlete=athlete, scheduled_date=day, is_draft=False,
-                                      completed_activity__isnull=True) \
-        .exclude(status='completed').exclude(workout_type__in=('Rest', 'Strength')).order_by('id')
     return [f"Missed {w.name} ({w.duration_minutes} min) on {day.isoformat()}."
-            for w in workouts if w.assigned_by_id == coach.id or is_hard(w)]
+            for w in missed_key_sessions(athlete, coach, day, day)]
 
 
 def _day_bounds(athlete, days):
