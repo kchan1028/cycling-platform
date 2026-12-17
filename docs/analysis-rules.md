@@ -6,7 +6,7 @@ When the owner confirms a rule's values, set its entry in `OWNER_CONFIRMED` in t
 
 ## Power profile (`power_profile`)
 
-Used by `services/power_profile.py`; shown on Performance and the coach's athlete page.
+Used by `services/power_profile.py`; shown on Performance and the coach's athlete page. `services/rider_profile.py` names the weakest axis on Lab's race demands card with the same rule (`judge_shape`), so it uses these values too.
 
 | Value | Current | What it does | Confirmed by owner |
 | --- | --- | --- | --- |

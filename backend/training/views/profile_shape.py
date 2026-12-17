@@ -9,8 +9,27 @@ from training.services.coach_explanations import explanation
 from training.services.coaching.persist import LIMITER_KEY
 from training.services.coaching.planner import limiter_rule
 from training.services.power_profile import power_profile_shape
+from training.services.rider_profile import rider_profile
 from training.services.trends import RIDE_TYPES
 from training.views.coach import _coach_or_none, _coached_athlete_or_none
+
+
+def _profile_athlete(request, athlete_id, what):
+    """The signed-in rider, or a coached athlete for their active coach with the athlete's training
+    data consent: (athlete, None), or (None, the refusal)."""
+    if athlete_id is None:
+        return current_athlete(request), None
+    coach = _coach_or_none(request)
+    if not coach:
+        return None, Response({'detail': f'Only coaches can view an athlete’s {what}.'}, status=403)
+    # Checked on every request, so ending the link or withdrawing consent hides it at once.
+    athlete = _coached_athlete_or_none(coach, athlete_id)
+    if not athlete:
+        return None, Response({'detail': 'You do not coach this athlete.'}, status=404)
+    if not athlete.has_health_consent:
+        return None, Response({'detail': f'This athlete hasn’t given training data consent, so their {what} '
+                                         'isn’t shared.'}, status=403)
+    return athlete, None
 
 
 @api_view(['GET', 'PATCH'])
@@ -18,19 +37,9 @@ def power_profile_view(request, athlete_id=None):
     """The rider's own power profile, or a coached athlete's for their active coach
     (only with the athlete's training data consent). PATCH {'train_limiter': bool}
     turns on or off leaning weekly plans toward the limiter, for the rider or that coach."""
-    if athlete_id is None:
-        athlete = current_athlete(request)
-    else:
-        coach = _coach_or_none(request)
-        if not coach:
-            return Response({'detail': 'Only coaches can view an athlete’s power profile.'}, status=403)
-        # Checked on every request, so ending the link or withdrawing consent hides it at once.
-        athlete = _coached_athlete_or_none(coach, athlete_id)
-        if not athlete:
-            return Response({'detail': 'You do not coach this athlete.'}, status=404)
-        if not athlete.has_health_consent:
-            return Response({'detail': 'This athlete hasn’t given training data consent, so their power profile '
-                                       'isn’t shared.'}, status=403)
+    athlete, refused = _profile_athlete(request, athlete_id, 'power profile')
+    if refused is not None:
+        return refused
 
     if request.method == 'PATCH':
         value = request.data.get(LIMITER_KEY) if isinstance(request.data, dict) else None
@@ -52,3 +61,16 @@ def power_profile_view(request, athlete_id=None):
                      'limiter_rule': limiter_rule(),
                      # A coach's note on what the limiter sessions are for, with who wrote it and when.
                      'limiter_note': explanation(athlete, 'limiter', current_athlete(request))})
+
+
+@api_view(['GET'])
+def rider_profile_view(request, athlete_id=None):
+    """The five-axis rider profile against earlier periods and the rider's races (?race_type=all,
+    indoor or outdoor), for the rider or their active coach with the same checks as the power profile."""
+    athlete, refused = _profile_athlete(request, athlete_id, 'rider profile')
+    if refused is not None:
+        return refused
+    race_type = request.query_params.get('race_type', 'all')
+    if race_type not in RIDE_TYPES:
+        return Response({'detail': 'Unknown race type.'}, status=400)
+    return Response(rider_profile(athlete, timezone.now(), race_type))
