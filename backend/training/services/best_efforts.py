@@ -15,6 +15,8 @@ DURABILITY_KJ = (1000, 2000, 3000)
 DURABILITY_DURATIONS = (300, 1200, 3600)
 # The ride's aerobic decoupling, saved with its efforts: a dict, or None when worked out with no steady hour.
 DECOUPLING = 'aerobic_decoupling'
+# The ride's hard efforts and time to exhaustion (services/repeatability.py), saved with its efforts.
+REPEATABILITY = 'repeatability'
 
 
 # Set on efforts saved before durability when a new analysis can never add it
@@ -46,6 +48,9 @@ def merge_efforts(previous, new):
     for key in ('after_kj', DECOUPLING):
         if key in new:
             merged[key] = new[key]
+    if REPEATABILITY in new:
+        from .repeatability import kept_result
+        merged[REPEATABILITY] = kept_result(previous.get(REPEATABILITY), new[REPEATABILITY])
     for key in ('power_zones', 'heart_rate_zones'):
         if key in new:
             merged[key] = new[key]
@@ -108,7 +113,7 @@ def pause_check(pauses):
     return paused
 
 
-def calculate_efforts(samples, pauses=(), zone_ftp=None, hr_zones=None):
+def calculate_efforts(samples, pauses=(), zone_ftp=None, hr_zones=None, power_model=None):
     """Samples contain elapsed seconds, power (W), cadence (rpm), and distance (m).
 
     Rates are held through the next timestamp. Distance is interpolated between
@@ -120,12 +125,14 @@ def calculate_efforts(samples, pauses=(), zone_ftp=None, hr_zones=None):
     under 'power_zones' with that FTP, so the ride can be compared with later ones. With `hr_zones`
     (the rider's saved heart-rate zones) and a fifth sample column of heart rate (bpm), seconds in each
     heart-rate zone are saved under 'heart_rate_zones' the same way. With power and heart rate recorded, the
-    ride's aerobic decoupling is saved under 'aerobic_decoupling' (None when it has no steady hour to measure).
+    ride's aerobic decoupling is saved under 'aerobic_decoupling' (None when it has no steady hour to measure). With
+    power, the ride's hard efforts and time to exhaustion are saved under 'repeatability', against `zone_ftp` and
+    `power_model` (the CP and W′ in force).
     """
     paused = pause_check(pauses)
     results = {}
     power_runs = []
-    power_pieces = []  # (seconds, watts) for every valid power interval
+    power_spans = []  # (start, end, watts) for every valid power interval
     for index, metric in enumerate(METRICS, start=1):
         best = {}
         times, totals = [], []
@@ -149,7 +156,7 @@ def calculate_efforts(samples, pauses=(), zone_ftp=None, hr_zones=None):
                 times, totals = [start], [0.0]
             amount = right[index] - value if metric == 'distance' else value * (end - start)
             if metric == 'power':
-                power_pieces.append((end - start, value))
+                power_spans.append((start, end, value))
             times.append(end)
             totals.append(totals[-1] + amount)
         finish(times, totals)
@@ -173,9 +180,11 @@ def calculate_efforts(samples, pauses=(), zone_ftp=None, hr_zones=None):
         if any(len(row) > 4 and _number(row[4]) and row[4] > 0 for row in samples):
             # Worked out once here, with the efforts, so the aerobic progress chart never fetches streams.
             results[DECOUPLING] = ride_decoupling(samples, pauses)
+        from .repeatability import repeatability_record
+        results[REPEATABILITY] = repeatability_record(power_spans, zone_ftp, power_model)
         if zone_ftp:
             from .ride_zones import zone_record
-            results['power_zones'] = zone_record(power_pieces, zone_ftp)
+            results['power_zones'] = zone_record([(end - start, watts) for start, end, watts in power_spans], zone_ftp)
     return results
 
 
@@ -257,7 +266,7 @@ def best_windows(times, totals, metric, best, durations=DURATIONS):
                     best[duration] = (value, second - duration)
 
 
-def strava_efforts(streams, zone_ftp=None, hr_zones=None):
+def strava_efforts(streams, zone_ftp=None, hr_zones=None, power_model=None):
     if isinstance(streams, list):
         streams = {item['type']: item for item in streams if isinstance(item, dict) and isinstance(item.get('type'), str)}
     if not isinstance(streams, dict):
@@ -281,4 +290,4 @@ def strava_efforts(streams, zone_ftp=None, hr_zones=None):
             raise ValueError('Strava returned invalid ride timestamps.')
         samples.append((time, power, cadence, distance, heart_rate) if moving is not False
                        else (time, None, None, None, None))
-    return calculate_efforts(samples, zone_ftp=zone_ftp, hr_zones=hr_zones)
+    return calculate_efforts(samples, zone_ftp=zone_ftp, hr_zones=hr_zones, power_model=power_model)

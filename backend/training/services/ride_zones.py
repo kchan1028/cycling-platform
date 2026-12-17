@@ -249,7 +249,7 @@ SAVED_WHEN_EMPTY = ('aerobic_decoupling',)
 
 def save_timeline_records(ride, records, consent_at):
     """Keeps records worked out from a ride's own samples (power and heart-rate zone seconds, lowest W′
-    balance, aerobic decoupling) for comparisons with later rides. Only rides already analysed are touched (not a provider's
+    balance, aerobic decoupling, repeatability) for comparisons with later rides. Only rides already analysed are touched (not a provider's
     unavailable or denied marker), so an unanalysed ride stays queued. Empty records are skipped, a zone
     record without zoned time too, and nothing is saved when health-data consent changed since
     `consent_at` (the consent the samples were fetched under)."""
@@ -276,6 +276,9 @@ def save_timeline_records(ride, records, consent_at):
         from .best_efforts import DENIED, UNAVAILABLE
         if not isinstance(efforts, dict) or efforts in (UNAVAILABLE, DENIED) or efforts.get('corrected_sensors'):
             return
+        if records.get('repeatability'):
+            from .repeatability import kept_result
+            records = {**records, 'repeatability': kept_result(efforts.get('repeatability'), records['repeatability'])}
         changed = {key: record for key, record in records.items() if efforts.get(key) != record}
         removed = [key for key in cleared if key in efforts]
         if changed or removed:

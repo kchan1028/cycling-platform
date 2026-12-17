@@ -255,36 +255,56 @@ def season_load(athlete, today, now, zone, until=None, start=None, pending_today
             **({'hours': recorded_hours} if hours else {})}
 
 
-def modeled_balance(ride, samples, pauses, bucket_seconds, count):
-    """Return the bucketed balance or the reason the recording has no estimate."""
-    paused = pause_check(pauses)
-    spans = [(start, end, values[0]) for (start, values), (end, _) in zip(samples, samples[1:])
-             if 0 < end - start <= MAX_SAMPLE_GAP and values[0] is not None and not paused(start, end)]
-    if not spans:
-        return None, 'no_power'
+def ride_power_model(athlete, started_at):
+    """The CP and W′ in force when a ride started (power_model over the FIT_PERIOD before it), or None without one."""
+    if not started_at:
+        return None
+    estimate = power_model(athlete, started_at - FIT_PERIOD, started_at)
+    return estimate if estimate['status'] in ('estimated', 'tested') else None
 
-    end = ride.started_at
-    start = end - FIT_PERIOD
-    estimate = power_model(ride.athlete, start, end)
-    if estimate['status'] not in ('estimated', 'tested'):
-        return None, 'no_cp_fit'
-    cp, capacity = estimate['cp_watts'], estimate['w_prime_joules']
-    if not any(power > cp for _, _, power in spans):
-        return None, 'never_above_cp'
 
+def w_prime_track(spans, cp, capacity):
+    """W′ balance (joules) at the end of each (start, end, watts) span, from `capacity` joules of W′ above `cp`.
+    Skiba et al. (2012) exponential reconstitution, its time constant set by the ride's average power below CP.
+    Missing spans do not count as recovery. Negative balances are kept as a model deficit."""
     below_seconds = sum(end - start for start, end, power in spans if power < cp)
     below_work = sum(power * (end - start) for start, end, power in spans if power < cp)
     tau = 546 * exp(-0.01 * (cp - below_work / below_seconds)) + 316 if below_seconds else None
-    # Skiba et al. (2012) exponential reconstitution. Missing spans do not
-    # count as recovery. Negative estimates are retained as a model deficit.
     spent = 0
-    buckets = [None] * count
+    balances = []
     for start, end, power in spans:
         seconds = end - start
         if tau:
             spent *= exp(-seconds / tau)
         spent += max(0, power - cp) * seconds
-        balance = round((capacity - spent) / 1000, 2)
+        balances.append(capacity - spent)
+    return balances
+
+
+def power_spans(samples, pauses):
+    """(start, end, watts) for each valid power reading in (second, values) samples, values[0] being power."""
+    paused = pause_check(pauses)
+    return [(start, end, values[0]) for (start, values), (end, _) in zip(samples, samples[1:])
+            if 0 < end - start <= MAX_SAMPLE_GAP and values[0] is not None and not paused(start, end)]
+
+
+def modeled_balance(ride, samples, pauses, bucket_seconds, count, model=False):
+    """Return the bucketed balance or the reason the recording has no estimate. `model` is the ride's
+    ride_power_model when already looked up."""
+    spans = power_spans(samples, pauses)
+    if not spans:
+        return None, 'no_power'
+
+    estimate = ride_power_model(ride.athlete, ride.started_at) if model is False else model
+    if not estimate:
+        return None, 'no_cp_fit'
+    cp, capacity = estimate['cp_watts'], estimate['w_prime_joules']
+    if not any(power > cp for _, _, power in spans):
+        return None, 'never_above_cp'
+
+    buckets = [None] * count
+    for (start, end, power), joules in zip(spans, w_prime_track(spans, cp, capacity)):
+        balance = round(joules / 1000, 2)
         index = min(count - 1, int(end / bucket_seconds))
         buckets[index] = balance if buckets[index] is None else min(buckets[index], balance)
 

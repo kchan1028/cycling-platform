@@ -102,6 +102,28 @@ BLOCK_RESPONSE_MIN_POWER_RIDES = 3
 # Steady rides in the 28 days up to the end of a week before its Efficiency Factor is shown; fewer leaves a gap.
 BLOCK_RESPONSE_MIN_STEADY_RIDES = 2
 
+# ------------------------------------------------------------ repeatability and time to exhaustion
+# A hard effort ("match") is a stretch above critical power (CP) that either drains W′ balance by at least this
+# share of W′...
+MATCH_W_PRIME_DROP = 0.20
+# ...or averages at least this multiple of CP over its time above CP, for at least MATCH_MIN_SECONDS.
+MATCH_CP_SHARE = 1.5
+MATCH_MIN_SECONDS = 5
+# Seconds at or below CP that end one effort; a shorter easing off belongs to the same effort.
+MATCH_MIN_GAP_SECONDS = 30
+# Fade compares the average power of the first hard effort with this one (the fifth).
+FADE_EFFORT = 5
+# Time to exhaustion: the longest continuous stretch at or above this share of the FTP in force that day
+# (critical power when there is no FTP)...
+TTE_SHARE = 0.95
+# ...where dips below it this long or shorter (seconds) don't end the stretch...
+TTE_MAX_DIP_SECONDS = 10
+# ...and a stretch shorter than this (minutes) isn't charted.
+TTE_MIN_MINUTES = 5
+# Days of rides the repeatability card charts and the backfill fills in, and the most recent days the headline
+# compares with the rest of them.
+REPEATABILITY_DAYS = 365
+REPEATABILITY_RECENT_DAYS = 42
 # ------------------------------------------------------------ fueling and late-ride fade
 # Logged long rides each side of the carbohydrate split (more, and less, an hour) before the average fade of each
 # side is compared; fewer says there are too few rides to see a pattern.
@@ -120,6 +142,7 @@ OWNER_CONFIRMED = {
     'rpe_drift': False,
     'aerobic_progress': False,
     'durability_retention': False,
+    'repeatability': False,
     'block_response': False,
     'fueling_fade': False,
 }

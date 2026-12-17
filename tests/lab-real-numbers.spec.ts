@@ -267,7 +267,7 @@ test('shows saved efforts on Performance and Lab instead of estimated watts @smo
  await expect(page.getByText('5 / 6 Successful Reps')).toHaveCount(0);
 
  await expect(labCard(page, 'Durability').getByRole('row', {name: /1,000 kJ/})).toContainText('341 W');
- await expect(labCard(page, 'Repeatability')).toContainText('Not calculated yet. It needs repeated hard efforts detected across a ride.');
+ await expect(labCard(page, 'Repeatability')).toContainText('Couldn’t load repeatability.');   // charted in repeatability.spec.ts
  await expect(labCard(page, 'Race demands').getByRole('table')).toContainText('12.9 W/kg');
  await expect(labCard(page, 'Interval execution')).toContainText('Checked ride by ride: open a ride matched to a structured workout to compare each interval with its target.');
  const load = labCard(page, 'Training load');
@@ -282,7 +282,7 @@ test('shows saved efforts on Performance and Lab instead of estimated watts @smo
  await expect(powerHr.getByRole('link', {name: 'Compare with your earlier rides in Performance Trends'})).toHaveAttribute('href', '/performance/trends');
  await expect(labCard(page, 'Recovery/readiness')).toContainText('Log resting heart rate, HRV and sleep on Today');
  await expect(labCard(page, 'Recovery/readiness').getByRole('link', {name: 'Log resting heart rate, HRV and sleep on Today'})).toHaveAttribute('href', '/today');
- await expect(labCard(page, 'Repeatability').getByRole('heading')).toHaveText('Repeated hard efforts haven’t been measured');
+ await expect(labCard(page, 'Repeatability').getByRole('heading')).toHaveText('Repeatability');
  await expect(labCard(page, 'Race demands').getByRole('heading')).toHaveText('5 s is your weakest axis');
  await expect(labCard(page, 'Interval execution').getByRole('heading')).toHaveText('Compare intervals on the matched ride');
  await expect(labCard(page, 'Fueling').getByRole('heading')).toHaveText('No carbohydrate logged on rides of 90 minutes or more');

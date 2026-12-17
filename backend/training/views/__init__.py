@@ -55,9 +55,10 @@ from training.services import device_removal
 from training.services.ride_comparison import ride_comparison
 from training.services.ride_highlights import ride_highlights
 from training.services.repeat_sessions import repeat_sessions
+from training.services.repeatability import ride_thresholds
 from training.services.ride_timeline import MAX_ELAPSED, build_timeline
 from training.services.ride_zones import (
-    heart_rate_zones, past_heart_rate_shares, past_zone_shares, power_zone_limits, ride_ftp, save_timeline_records,
+    heart_rate_zones, past_heart_rate_shares, past_zone_shares, power_zone_limits, save_timeline_records,
     w_prime_past, w_prime_record,
 )
 from training.services.strava import (
@@ -125,7 +126,8 @@ def timeline_response(ride, data=None, workout_start=None):
     # Kept only from the ride's own data: its Strava streams, or the very file it was imported from.
     # Another uploaded file may be the wrong recording.
     zone_records = {'power_zones': record, 'heart_rate_zones': heart_record, 'w_prime_low': low,
-                    'aerobic_decoupling': timeline.get('aerobic_decoupling')}
+                    'aerobic_decoupling': timeline.get('aerobic_decoupling'),
+                    'repeatability': timeline.pop('_repeatability', None)}
     correction_analysis = timeline.pop('_correction_analysis', None)
     if correction_analysis:
         if not save_corrected_analysis(ride, correction_analysis, zone_records):
@@ -358,8 +360,9 @@ class ActivityViewSet(ReadOnlyModelViewSet):
         consent_at = ride.athlete.health_data_consent_at   # the consent the streams are fetched under
         try:
             streams = get_activity_streams(ride.athlete, ride.strava_id, keys='time,watts,cadence,distance,moving,heartrate')
-            efforts = strava_efforts(streams, zone_ftp=ride_ftp(ride.athlete, ride.started_at)[0],
-                                     hr_zones=heart_rate_zones(ride.athlete, ride.started_at))
+            ftp, model = ride_thresholds(ride.athlete, ride.started_at)
+            efforts = strava_efforts(streams, zone_ftp=ftp, hr_zones=heart_rate_zones(ride.athlete, ride.started_at),
+                                     power_model=model)
             # Its zone records are current, so the backfill's zone refresh never fetches it again.
             efforts[ZONES_REFRESHED] = True
         except StravaStreamError as exc:

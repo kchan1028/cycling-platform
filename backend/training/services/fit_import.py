@@ -16,7 +16,7 @@ from garmin_fit_sdk import Decoder, Stream
 
 from ..models import Activity, Athlete
 from .activity_matching import nearby_ride
-from .best_efforts import DECOUPLING, MAX_POINTS, calculate_efforts, pause_intervals
+from .best_efforts import DECOUPLING, MAX_POINTS, REPEATABILITY, calculate_efforts, pause_intervals
 from .strava import calculate_training_load
 
 SPORT_TYPES = {'cycling': 'Ride', 'running': 'Run', 'walking': 'Walk', 'swimming': 'Swim', 'training': 'Workout'}
@@ -211,9 +211,11 @@ def import_activity(athlete, data, filename, force=False):
         # Records a device keeps writing while the timer is stopped are not riding.
         pauses = pause_intervals([((timestamp - started_at).total_seconds(), stopped)
                                   for timestamp, stopped in timer_events])
-        from training.services.ride_zones import heart_rate_zones, ride_ftp
-        efforts = calculate_efforts(samples, pauses, zone_ftp=ride_ftp(athlete, started_at)[0],
-                                    hr_zones=heart_rate_zones(athlete, started_at))
+        from training.services.repeatability import ride_thresholds
+        from training.services.ride_zones import heart_rate_zones
+        ftp, model = ride_thresholds(athlete, started_at)
+        efforts = calculate_efforts(samples, pauses, zone_ftp=ftp, hr_zones=heart_rate_zones(athlete, started_at),
+                                    power_model=model)
 
     # The athlete row lock serializes concurrent uploads, so the same file sent
     # twice at once can't pass the duplicate check in both requests.
@@ -236,8 +238,12 @@ def import_activity(athlete, data, filename, force=False):
             if same_file.best_efforts is None and efforts is not None:
                 changes['best_efforts'] = efforts
             elif isinstance(same_file.best_efforts, dict) and efforts and not same_file.best_efforts.get('corrected_sensors'):
-                # The same verified file again: add (or refresh) its zone seconds, keeping the saved efforts.
-                zones = {key: efforts[key] for key in ('power_zones', 'heart_rate_zones')
+                # The same verified file again: add (or refresh) its zone seconds and repeatability, keeping the
+                # saved efforts.
+                if efforts.get(REPEATABILITY):
+                    from training.services.repeatability import kept_result
+                    efforts[REPEATABILITY] = kept_result(same_file.best_efforts.get(REPEATABILITY), efforts[REPEATABILITY])
+                zones = {key: efforts[key] for key in ('power_zones', 'heart_rate_zones', REPEATABILITY)
                          if efforts.get(key) and same_file.best_efforts.get(key) != efforts[key]}
                 # Its aerobic decoupling too (none is a result), for a ride saved before decoupling was.
                 if DECOUPLING in efforts and same_file.best_efforts.get(DECOUPLING, False) != efforts[DECOUPLING]:

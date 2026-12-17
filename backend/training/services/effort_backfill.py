@@ -10,7 +10,7 @@ from django.db.models import Q
 
 from training.models import Activity, Athlete
 
-from .best_efforts import DECOUPLING, DENIED, UNAVAILABLE, strava_efforts
+from .best_efforts import DECOUPLING, DENIED, REPEATABILITY, UNAVAILABLE, strava_efforts
 from .strava import StravaStreamError, get_activity_streams
 from .trends import cycling_rides
 
@@ -84,6 +84,38 @@ def rides_lacking_decoupling(athlete, now, before=None):
     return rows.filter(started_at__lt=before) if before is not None else rows
 
 
+# Set when a refresh found no recording with power to work repeatability out from (Strava no longer has the
+# ride, or it has no power), so the ride isn't fetched again for it.
+REPEATABILITY_UNAVAILABLE = 'repeatability_unavailable'
+
+
+def lacks_cp(record):
+    """A saved repeatability result worked out without critical power (so with no hard efforts counted)."""
+    return isinstance(record, dict) and record.get('cp_watts') is None
+
+
+def rides_lacking_repeatability(athlete, now, before=None):
+    """Analysed Strava rides with power from the last REPEATABILITY_DAYS, newest first, whose hard efforts and time to
+    exhaustion were never worked out (analysed before they were saved), or were worked out without critical power that
+    the rider has for that date now (say, once older rides were analysed); only those started before `before` when
+    given. Rides Strava refused wait for a reconnect; rides with sensor exclusions get it from their corrected
+    analysis, never from the raw streams."""
+    from datetime import timedelta
+    from .analysis_rules import REPEATABILITY_DAYS
+    from .season_analysis import ride_power_model
+    rows = cycling_rides(athlete, 'all').filter(
+        source='strava', strava_id__isnull=False, best_efforts__has_key='power',
+        started_at__gte=now - timedelta(days=REPEATABILITY_DAYS), started_at__lte=now,
+    ).filter(Q(best_efforts__repeatability__isnull=True) | Q(best_efforts__repeatability__cp_watts=None)).exclude(
+        best_efforts__has_key=REPEATABILITY_UNAVAILABLE).exclude(
+        best_efforts__has_key=ZONES_DENIED).exclude(best_efforts__has_key='corrected_sensors').exclude(
+        best_efforts__has_key='sensor_refresh_pending').order_by('-started_at', '-id')
+    if before is not None:
+        rows = rows.filter(started_at__lt=before)
+    return [ride for ride in rows if REPEATABILITY not in ride.best_efforts
+            or lacks_cp(ride.best_efforts[REPEATABILITY]) and ride_power_model(athlete, ride.started_at)]
+
+
 def _fetch_efforts(ride):
     """(consent_at, grant, efforts, outcome) from the ride's Strava streams, or (None, None, None, outcome)
     when there's nothing to save this time ('failed'). Raises BackfillStopped as analyse_ride documents."""
@@ -109,9 +141,11 @@ def _fetch_efforts(ride):
         return None, None, None, 'failed'  # An answer without a time stream, such as an error message: retried later.
     # An empty answer is a manual entry with no recording; it is analysed below as no data.
     try:
-        from training.services.ride_zones import heart_rate_zones, ride_ftp
-        efforts = strava_efforts(streams, zone_ftp=ride_ftp(ride.athlete, ride.started_at)[0],
-                                 hr_zones=heart_rate_zones(ride.athlete, ride.started_at))
+        from training.services.repeatability import ride_thresholds
+        from training.services.ride_zones import heart_rate_zones
+        ftp, model = ride_thresholds(ride.athlete, ride.started_at)
+        efforts = strava_efforts(streams, zone_ftp=ftp, hr_zones=heart_rate_zones(ride.athlete, ride.started_at),
+                                 power_model=model)
     except ValueError:
         # No usable time stream: nothing continuous to measure, and nothing to refresh later.
         return consent_at, grant, {ZONES_REFRESHED: True}, 'no_data'
@@ -169,9 +203,11 @@ def analyse_ride(ride):
 
 
 def refresh_zone_records(ride):
-    """Fetch an analysed ride's streams again and add its power and heart-rate zone records and its aerobic
-    decoupling (None when it has no steady hour), leaving its saved efforts, and any saved decoupling, as they are. A
-    ride whose recording can't give decoupling (gone from Strava, or without power) is marked DECOUPLING_UNAVAILABLE. Returns 'refreshed', 'no_data' (nothing zoned), 'unavailable',
+    """Fetch an analysed ride's streams again and add its power and heart-rate zone records, its aerobic decoupling
+    (None when it has no steady hour) and its repeatability (hard efforts and time to exhaustion), leaving its saved
+    efforts, and any saved decoupling or repeatability, as they are. A ride whose recording can't give decoupling (gone
+    from Strava, or without power) is marked DECOUPLING_UNAVAILABLE, and one that can't give repeatability
+    REPEATABILITY_UNAVAILABLE. Returns 'refreshed', 'no_data' (nothing zoned), 'unavailable',
     'denied', 'failed' or 'skipped' (its analysis changed meanwhile); raises BackfillStopped like
     analyse_ride. Every outcome except 'failed' and 'skipped' marks the ride so it isn't fetched again;
     a denial's marker is cleared when the rider reconnects Strava."""
@@ -191,17 +227,31 @@ def refresh_zone_records(ride):
         # A refusal is kept apart from a refresh: reconnecting clears it, so the ride is tried again.
         marker = ZONES_DENIED if efforts == DENIED else ZONES_REFRESHED
         records = dict(zones)
-        # Never over a saved decoupling, and never from the raw streams of a ride with sensor exclusions: its
-        # corrected analysis saves it.
+        # Never over a saved decoupling or a complete repeatability result, and never from the raw streams of a ride
+        # with sensor exclusions: its corrected analysis saves them.
         if efforts != DENIED and DECOUPLING not in current and not current.get('corrected_sensors'):
             if DECOUPLING in efforts:
                 records[DECOUPLING] = efforts[DECOUPLING]
             else:
                 records[DECOUPLING_UNAVAILABLE] = True
+        # A result saved without critical power is replaced by one with it, and kept otherwise: the ride is listed
+        # again only once critical power covers its date.
+        if (efforts != DENIED and current.get('power') is not None and not current.get('corrected_sensors')
+                and (REPEATABILITY not in current or lacks_cp(current[REPEATABILITY]))):
+            fresh = efforts.get(REPEATABILITY)
+            if REPEATABILITY not in current:
+                if fresh:
+                    records[REPEATABILITY] = fresh
+                else:
+                    records[REPEATABILITY_UNAVAILABLE] = True   # no recording with power to work it out from
+            elif fresh and not lacks_cp(fresh):
+                records[REPEATABILITY] = fresh
+            elif not fresh:
+                records[REPEATABILITY_UNAVAILABLE] = True   # the recording is gone: keep the result, stop fetching
         match.update(best_efforts={**current, **records, marker: True})
     if outcome in ('unavailable', 'denied'):
         return outcome
-    return 'refreshed' if zones or records.get(DECOUPLING) else 'no_data'
+    return 'refreshed' if zones or records.get(DECOUPLING) or REPEATABILITY in records else 'no_data'
 
 
 CLIMB_KEYS = 'time,distance,altitude,latlng,watts,heartrate'

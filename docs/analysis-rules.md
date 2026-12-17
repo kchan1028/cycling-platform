@@ -91,16 +91,34 @@ Used by `services/block_response.py`; shown as Training and fitness by week on T
 | `BLOCK_RESPONSE_MIN_STEADY_RIDES` | 2 rides | Steady rides in the 28 days up to the end of a week before its Efficiency Factor is shown; with fewer the line has a gap. | not yet |
 
 ## Durability retention (`durability_retention`)
+
 Used by `services/performance.py` (`_durability_retention`); shown as the monthly line under Power after work on Performance.
+
+| Value | Current | What it does | Confirmed by owner |
+| --- | --- | --- | --- |
 | `RETENTION_MONTHS` | 12 months | Calendar months, this one included, the monthly retention line covers. | not yet |
 | `RETENTION_MIN_RIDES` | 2 rides | Rides with a 5 or 20-minute effort after 2,000 kJ a month needs before its share of fresh power is shown; with fewer the month is left blank and keeps its ride count. | not yet |
 
+## Repeatability and time to exhaustion (`repeatability`)
+
+Used by `services/repeatability.py` when a ride is analysed; shown on Lab's repeatability card and the coach's athlete page. Each ride's result is saved with the values in force when it was worked out, so a changed value applies to rides analysed after the change.
+
+| Value | Current | What it does | Confirmed by owner |
+| --- | --- | --- | --- |
+| `MATCH_W_PRIME_DROP` | 20% of W′ | A stretch above critical power that drains W′ balance by this much is a hard effort. | not yet |
+| `MATCH_CP_SHARE` | 150% of critical power | A stretch that averages this much over its time above critical power is also a hard effort... | not yet |
+| `MATCH_MIN_SECONDS` | 5 seconds | ...when it lasts at least this long above critical power, so a single spike doesn't count. | not yet |
+| `MATCH_MIN_GAP_SECONDS` | 30 seconds | Time at or below critical power (or a gap in the recording) that ends one effort; easing off for less keeps it one effort. | not yet |
+| `FADE_EFFORT` | 5th effort | Fade compares the average power of the first hard effort with this one. | not yet |
+| `TTE_SHARE` | 95% | Time to exhaustion is the longest stretch at or above this share of the FTP in force that day (critical power when there is none). | not yet |
+| `TTE_MAX_DIP_SECONDS` | 10 seconds | Dips below that power this long or shorter don't end the stretch. | not yet |
+| `TTE_MIN_MINUTES` | 5 minutes | Shorter stretches aren't charted. | not yet |
+| `REPEATABILITY_DAYS` | 365 days | The days the card charts and the backfill fills in. | not yet |
+| `REPEATABILITY_RECENT_DAYS` | 42 days | The latest days the card's titles compare with the rest of the season. | not yet |
 ## Fueling and late-ride fade (`fueling_fade`)
 
 Used by `services/fueling_fade.py`; shown in the Fueling card on Lab.
 
-| Value | Current | What it does | Confirmed by owner |
-| --- | --- | --- | --- |
 | `FUELING_MIN_RIDES_PER_SIDE` | 4 rides | Logged long rides each side of the carbohydrate split (at or above it, and below it) before the two sides' average decoupling, or power after 2,000 kJ, is compared. With fewer, or when too many rides were logged at one amount to split, the card says there are too few rides to see a pattern. | not yet |
 | `FUELING_FADE_SECONDS` | 20 minutes | The effort whose best power after 2,000 kJ, as a share of that month's best fresh power for the same length, measures late-ride fade. It is one of the durability retention durations and uses that rule's share. | not yet |
 

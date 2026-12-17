@@ -13,8 +13,9 @@ from django.utils import timezone
 from training.services.analysis_queue import ACTIVE_KEY as QUEUE_ACTIVE_KEY
 from training.services.effort_backfill import (
     DECOUPLING_DAYS, REFRESH_DAYS, BackfillStopped, analyse_ride, refresh_zone_records, rides_lacking_climbs,
-    rides_lacking_decoupling, rides_lacking_zone_records, scan_climbs, unanalysed_rides,
+    rides_lacking_decoupling, rides_lacking_repeatability, rides_lacking_zone_records, scan_climbs, unanalysed_rides,
 )
+from training.services.analysis_rules import REPEATABILITY_DAYS
 
 # Strava's default read limits are 100 requests per 15 minutes and 1,000 a day.
 DEFAULT_INTERVAL = 10  # seconds between rides: 90 per 15 minutes
@@ -32,6 +33,8 @@ class Command(BaseCommand):
     help = ("Analyses a rider's older Strava rides that have no saved best efforts, newest first, then "
             f"refreshes the zone records of analysed rides from the last {REFRESH_DAYS} days that lack them, "
             f"works out aerobic decoupling for analysed rides from the last {DECOUPLING_DAYS} days saved without it, "
+            f"works out hard efforts and time to exhaustion for analysed rides from the last {REPEATABILITY_DAYS} days "
+            "saved without them, "
             "then scans outdoor rides for climbs, pacing requests under Strava's rate limits. Safe to stop and run again; it resumes.")
 
     def add_arguments(self, parser):
@@ -71,14 +74,19 @@ class Command(BaseCommand):
         # Then analysed recent rides without zone records, so the ride page can compare zones with them.
         cutoff = datetime.combine(before, day_start(), dt_timezone.utc) if before else None
         refresh = rides_lacking_zone_records(athlete, timezone.now(), cutoff)
-        # Then analysed rides from the last year without their aerobic decoupling, for the aerobic progress chart.
-        # The same refresh saves both, so a ride already listed for zones isn't listed twice.
+        # Then analysed rides from the last year without their aerobic decoupling (the aerobic progress chart) or their
+        # hard efforts and time to exhaustion (Lab's repeatability card). The same refresh saves all of them, so a ride
+        # is listed once.
         listed = {ride.pk for ride in refresh}
-        refresh += [ride for ride in rides_lacking_decoupling(athlete, timezone.now(), cutoff) if ride.pk not in listed]
+        for lacking in (rides_lacking_decoupling, rides_lacking_repeatability):
+            for ride in lacking(athlete, timezone.now(), cutoff):
+                if ride.pk not in listed:
+                    listed.add(ride.pk)
+                    refresh.append(ride)
         # Then outdoor rides not yet scanned for climbs.
         climbs = rides_lacking_climbs(athlete, cutoff)
         climbs_waiting = climbs.count()
-        self.stdout.write(f'{waiting} rides to analyse, {len(refresh)} rides to refresh zones or decoupling for and '
+        self.stdout.write(f'{waiting} rides to analyse, {len(refresh)} rides to refresh zones, decoupling or repeatability for and '
                           f'{climbs_waiting} rides to scan for climbs; '
                           f'this run does up to {min(limit, waiting + len(refresh) + climbs_waiting)}.')
         work = [(ride, analyse_ride) for ride in queue[:limit]]
@@ -120,7 +128,8 @@ class Command(BaseCommand):
         left = unanalysed_rides(athlete).count()
         now = timezone.now()
         refresh_left = len({ride.pk for ride in rides_lacking_zone_records(athlete, now)}
-                           | set(rides_lacking_decoupling(athlete, now).values_list('pk', flat=True)))
+                           | set(rides_lacking_decoupling(athlete, now).values_list('pk', flat=True))
+                           | {ride.pk for ride in rides_lacking_repeatability(athlete, now)})
         climb_summary = ', '.join(f'{climb_counts[key]} {key}' for key in
                                   ('scanned', 'unavailable', 'denied', 'failed', 'skipped') if climb_counts[key])
         self.stdout.write(f'Done: {summary or "nothing to analyse"}. {left} left to analyse and '
