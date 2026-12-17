@@ -7,6 +7,7 @@ from training.services.aerobic_progress import aerobic_progress
 from training.services.block_response import block_response
 from training.services.trends import RIDE_TYPES
 from training.services.season_analysis import estimates, rider_zone, season_load
+from training.services.threshold_trend import threshold_trend
 from training.views.coach import _coach_or_none, _coached_athlete_or_none
 
 
@@ -44,6 +45,7 @@ def training_analysis(request, athlete_id=None):
     return Response({
         'athlete_name': athlete.name, 'today': today.isoformat(), 'power_model': history[-1],
         'power_history': history, 'load': season_load(athlete, today, now, zone, ride_type=ride_type),
+        'threshold_trend': threshold_trend(athlete, today, now, zone, ride_type),
         'aerobic_progress': aerobic_progress(athlete, now, zone, ride_type),
     })
 
