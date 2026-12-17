@@ -146,8 +146,12 @@ export default function ThresholdTrend({trend, isCoach}: {trend: Trend; isCoach:
       <text x={LEFT - 4} y={bottom} fill="#8d9bb0" fontSize="10" textAnchor="end">{format(low)}</text>
      </>}
      {panel.gaps && gapRuns.map(run => {
-      const from = Math.max(LEFT, x(day(run[0].date)) - spacing / 2);
-      const to = Math.min(RIGHT, x(day(run[run.length - 1].date)) + spacing / 2);
+      // A band reaches halfway to its neighbours, so it never covers a month that has a fit (today can be a day
+      // after the last month end).
+      const first = months.indexOf(run[0]), last = months.indexOf(run[run.length - 1]);
+      const position = (index: number) => x(day(months[index].date));
+      const from = first ? (position(first - 1) + position(first)) / 2 : Math.max(LEFT, position(first) - spacing / 2);
+      const to = last < months.length - 1 ? (position(last) + position(last + 1)) / 2 : Math.min(RIGHT, position(last) + spacing / 2);
       const middle = (from + to) / 2, centre = (top + bottom) / 2;
       return <g key={run[0].date} data-gap={run.map(month => month.date).join(' ')}>
        <rect x={from} y={top} width={to - from} height={bottom - top} fill="url(#threshold-gap)"/>

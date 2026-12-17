@@ -227,7 +227,7 @@ test('shows a poor fit, estimated load, and a race that has no projection yet', 
   threshold_trend: {
    months: [
     {date: '2026-10-31', cp_watts: 248, w_prime_joules: 15000, status: 'estimated', efforts: 4, ftp: 250, wkg: 3.57},
-    {date: '2026-11-30', cp_watts: null, w_prime_joules: null, status: 'insufficient_efforts', efforts: 0, ftp: null, wkg: null},
+    {date: '2026-11-30', cp_watts: null, w_prime_joules: 15200, status: 'insufficient_efforts', efforts: 0, ftp: null, wkg: null},
     {date: '2026-12-11', cp_watts: null, w_prime_joules: null, status: 'poor_fit', efforts: 1, ftp: null, wkg: null},
    ],
    ftp_changes: [], wkg_change: null, a_race: null, goal: null,
@@ -271,7 +271,7 @@ test('shows a poor fit, estimated load, and a race that has no projection yet', 
  await expect(table.getByRole('rowheader')).toHaveText(['Today', 'Nov', 'Oct']);
  await expect(table.getByRole('cell')).toHaveText([
   'No fit: efforts don’t fit a reliable curve', '—', '—', '—',
-  'No fit: no hard efforts', '—', '—', '—',
+  'No fit: no hard efforts', '15.2 kJ', '—', '—',
   '248 W', '15.0 kJ', '250 W', '3.57',
  ]);
  await expect(page.getByRole('main')).not.toContainText('Hidden Name');
