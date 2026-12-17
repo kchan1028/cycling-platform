@@ -193,7 +193,10 @@ Once every ride is analysed, the same command fetches analysed rides from the la
 page compares with. It does this only for rides analysed before those records
 existed, keeps their saved efforts, and fetches each ride once. A run with
 `--before` refreshes only rides from before that day. A ride Strava refuses is tried
-again after the rider reconnects Strava.
+again after the rider reconnects Strava. The same refresh works out the aerobic
+decoupling of analysed rides from the last year that are long enough to be a steady
+ride and were analysed before decoupling was saved, for the aerobic progress chart
+on Training Analysis. Each is fetched once.
 
 Last, it scans outdoor rides for climbs (the Climbs page under Performance Trends):
 each ride once, from its kept FIT file when there is one (no Strava request) or

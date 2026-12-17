@@ -52,6 +52,10 @@ Migration `0064_sensor_corrections` adds `training_activity.sensor_corrections` 
 
 Only a consenting rider can add or restore exclusions on their rides. The original recording and imported ride totals stay intact. Loading the matching recording refreshes saved interval values and the best efforts and zone records for the ride’s primary recording. Corrected Strava rides waiting on a refresh remain in the effort-analysis queue. Exclusions are included in account export and deleted with the ride. Disconnecting Strava removes Strava exclusions from linked FIT rides.
 
+## Coach follow-up
+
+Migration `0089_coach_follow_up_review` adds `training_followupreview`: one coach's "reviewed" mark on an item in their follow-up queue (`services/coach_follow_up.py`). It stores the `CoachAthlete` link, an item key (`check_in:<kind>:<date>`, `missed:<workout id>` or `below_target:<workout id>`) and when it was marked, unique per link and key. The items themselves are worked out on each request and never stored. Reopening deletes the row; it is deleted with the link or either account, and check-in and ride marks are deleted when the athlete withdraws training data consent.
+
 ## Coaching messages
 
 Migration `0065_coach_messaging` adds the following tables. Migration `0066_merge_coach_messaging_and_personal_access` joins the messaging and personal access token migrations.
@@ -229,6 +233,19 @@ Migration `0087_coach_explanations` adds `training_coachexplanation`, a coach's 
 
 Only a coach with an active link writes it; the `limiter` note also needs the rider's training data consent. The rider and their active coaches read it. Removing the goal, or saving it with a different measure, target or date, deletes the `goal` row in the same transaction, under the athlete row lock; a goal note save carries the goal's revision and is refused if the goal changed since. Rows are deleted with the athlete, and the account export includes them (`coach_notes_on_goal_and_limiter`, with the coach's name).
 
+Migration `0090_past_goals` adds `training_pastgoal`, the rider's past goals. `goal/` writes a row in the same transaction when the rider or an active coach removes the goal, or saves one with a different `metric`, `target` or `target_date` (a save with the same values, or a refused stale change, writes none). Each row stores:
+
+- the athlete (deleted with them);
+- `metric`, `target` and `target_date` as the goal had them;
+- `set_by` and `set_at`: who saved the goal last and when (`set_by` null once that account is deleted);
+- `closed_by` and `closed_at`: who removed or replaced it and when (null once that account is deleted); `closed_on`, that moment's date in the rider's time zone then, which the outcome was judged on;
+- `closing`: `replaced` or `removed`;
+- `outcome`: the goal's status at that moment, `reached`, `missed`, `on_track` or `behind` (both closed before the target date) or `too_little_data` (also used without training data consent, when nothing is judged);
+- `closed_early`: not reached and closed on or before the target date, in the rider's time zone;
+- `last_value`: the rider's value on the day it closed, null when unknown or without consent.
+
+The rider lists their rows (`goal/history/`) and deletes one (`goal/history/<id>/`). An active coach lists them (`coach/athletes/<id>/goal/history/`) only while the rider has given training data consent, and can't delete them. Nothing else reads the table: Today, the weekly summary, the team table and goal notices use only `training_performancegoal`. The account export includes the rows, and they go with the account.
+
 ## Shared links
 
 Migration `0076_share_links` adds `training_sharelink`, a public link to one ride or one monthly recap. Each row has:
@@ -265,3 +282,8 @@ Migration `0077_fit_archive_imports` adds two tables for a rider's zip of FIT fi
 - `data`, the file's gzip-compressed bytes while it waits. They are cleared once the file has been handled.
 
 A rider has at most one running import. Starting another deletes the previous report, and so does dismissing it. The zip itself isn't stored. Withdrawing training data consent deletes the rider's imports, waiting files included, and so does deleting the athlete. The account export lists each import and its files' outcomes, without file contents.
+
+## Aerobic decoupling on saved ride efforts
+
+No new table or migration. `Activity.best_efforts` (JSON) gains the key `aerobic_decoupling`: the ride's decoupling as the ride page shows it (`percent`, `start_seconds`, `duration_seconds`, `first_hr`, `second_hr`), or null when it was worked out and the ride has no steady hour. A missing key means it was never worked out. It is saved with the best efforts whenever a ride with power and heart rate is analysed (FIT upload, the Strava queue, the ride page's analysis, a sensor correction), when the ride page is opened from the ride's own recording, and by `backfill_best_efforts` for analysed Strava rides from the last year. That refresh never replaces a saved value; when the recording can't give one (Strava no longer has the ride, or it has no power) it sets `decoupling_unavailable` instead, so the ride isn't fetched again and the chart says the recording isn't available rather than "no steady hour". The aerobic progress chart reads only this value, never streams. It goes with the account export and is deleted with the ride, like the rest of `best_efforts`.
+
