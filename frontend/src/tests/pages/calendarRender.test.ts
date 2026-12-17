@@ -24,7 +24,8 @@ test('the calendar tab renders inside App without undefined handlers', async () 
   platform: 'node',
   format: 'cjs',
   define: {'import.meta.env': '{}'},
-  loader: {'.css': 'empty'},
+  // AdminRules imports docs/analysis-rules.md?raw; text gives the same string.
+  loader: {'.css': 'empty', '.md': 'text'},
  });
  const module = {exports: {} as {markup: string}};
  vm.runInNewContext(result.outputFiles[0].text, {
