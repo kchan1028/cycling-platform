@@ -268,3 +268,35 @@
 .fit-archive-report { margin-top: 10px; font-size: 14px; }
 .fit-archive-report ul { margin: 8px 0 0; padding-left: 18px; display: grid; gap: 4px; overflow-wrap: anywhere; }
 .fit-archive-reason { color: #a2adbd; }
+
+/* Why a ride's data is missing, and its next action. */
+.activity-data-status {
+ margin: 4px 0 0;
+ color: #c7cedb;
+ font-size: 13px;
+}
+
+.activity-data-status-missing,
+.activity-data-status-needs_fit { color: #ffb84d; }
+
+.activity-data-status-note {
+ margin: 0 0 12px;
+ color: #c7cedb;
+ font-size: 13px;
+}
+
+.activity-data-status .link-button,
+.activity-data-status-note .link-button,
+.activity-data-status a {
+ background: none;
+ border: 0;
+ padding: 0;
+ min-height: 0;
+ color: #8ecbff;
+ text-decoration: underline;
+ cursor: pointer;
+ font: inherit;
+}
+
+.activity-data-status .link-button:disabled { color: #5c6675; cursor: default; }
+.activity-data-status-error { color: #ff6b6b; }
