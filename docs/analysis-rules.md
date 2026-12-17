@@ -35,6 +35,19 @@ Used by `services/goal_suggestion.py`; shown in the goal panel on Performance an
 | `GOAL_MAX_GAIN` | 10% | The most a suggested goal adds, however steep the trend. | not yet |
 | `GOAL_WEEKS` | 12 weeks | How far from today the suggested goal is dated, and how far the trend is carried on. | not yet |
 
+## Polarization index (`polarization`)
+
+Used by `services/weekly_zone_time.py`; shown with the weekly time in each zone on Performance Trends. The formula is from Treff and others (2019); the band mapping onto the app's zones and the minimum hours are the app's own.
+
+| Value | Current | What it does | Confirmed by owner |
+| --- | --- | --- | --- |
+| `POLARIZATION_POWER_BANDS` | low Z1–Z2 (below 75% FTP), middle Z3–Z4 (75–105%), high Z5–Z6 (105% and up) | Groups the six power zones, from the FTP in force on each ride's day, into the index's three bands. | not yet |
+| `POLARIZATION_HEART_RATE_BANDS` | low Z1–Z2, middle Z3, high Z4–Z5 | Groups Strava's five heart-rate zones into the three bands. Riders with another number of zones get no heart-rate index. | not yet |
+| Formula | log10(low share ÷ middle share × high share × 100) | The index, with shares as fractions of zoned time in the chosen period. No low or high time gives 0. | not yet |
+| `POLARIZATION_MIDDLE_FLOOR` | 0.01 (1%) | A middle share of 0 counts as this, so the index stays finite. | not yet |
+| `POLARIZED_INDEX` | 2.0 | An index above this, with more low than high time and more high than middle, is called polarized. | not yet |
+| `POLARIZATION_MIN_HOURS` | 3 h | Zoned hours a period needs before its index is shown. | not yet |
+
 ## Fitness ramp band (`ramp_band`)
 
 Used by `services/season_analysis.py` (`steep_ramp`, This Week's steep-ramp warning) and `services/training_consistency.py`; shown on This Week and in the weekly fitness ramp chart on Training analysis (the rider's and the coach's). The owner suggested about +3 to +7 a week; recorded here as a working estimate.

@@ -10,6 +10,7 @@ from training.services.season_analysis import rider_zone
 from training.services.trends import RIDE_TYPES, compute_cycling_comparison, compute_period_stats, cycling_period_extremes, season_bounds
 from training.services.monthly_recap import monthly_recap
 from training.services.weekly_intensity import weekly_intensity
+from training.services.weekly_zone_time import MAX_WEEKS, WEEKS, weekly_zone_time
 
 
 @api_view(['GET'])
@@ -57,6 +58,22 @@ def weekly_intensity_view(request):
         return Response({'detail': 'Turn on training data consent in My profile to see riding by intensity.'}, status=403)
     zone = rider_zone(athlete)
     return Response(weekly_intensity(athlete, django_timezone.now().astimezone(zone).date(), zone))
+
+
+@api_view(['GET'])
+def weekly_zone_time_view(request):
+    """Time in each power and heart-rate zone for each of the last ?weeks= (12 to 24, default 12) weeks."""
+    athlete = current_athlete(request)
+    if not athlete.has_health_consent:
+        return Response({'detail': 'Turn on training data consent in My profile to see your time in each zone.'}, status=403)
+    try:
+        weeks = int(request.query_params.get('weeks', WEEKS))
+    except ValueError:
+        weeks = 0
+    if not WEEKS <= weeks <= MAX_WEEKS:
+        return Response({'detail': f'Choose from {WEEKS} to {MAX_WEEKS} weeks.'}, status=400)
+    zone = rider_zone(athlete)
+    return Response(weekly_zone_time(athlete, django_timezone.now().astimezone(zone).date(), zone, weeks))
 
 
 @api_view(['GET'])
