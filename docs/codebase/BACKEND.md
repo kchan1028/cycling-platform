@@ -44,7 +44,7 @@ push subscriptions) and `models/climbs.py` (`Climb`, `ClimbEffort`) hold the res
 | `events.py`, `challenges.py` | events, race course/pacing/result, announcements, challenges |
 | `messaging.py`, `check_ins.py`, `guides.py` | messages, inbox unread counts and read acknowledgements, check-ins, guide read marks and the server-side setup steps (`/api/guides/setup/`, `services/setup_steps.py`) |
 | `workout_templates.py`, `calendar_import.py` | template library, saved workouts, CSV calendar import |
-| `sensor_corrections.py`, `recorded_intervals.py`, `personal_data.py`, `public_tools.py`, `athlete_profile.py` | per-ride edits, personal access token data, public FIT tool, coach view of a profile |
+| `sensor_corrections.py`, `recorded_intervals.py`, `personal_data.py`, `public_tools.py`, `athlete_profile.py`, `health.py` | per-ride edits, personal access token data, public FIT tool, coach view of a profile, public health check for an uptime monitor |
 
 ## Services (`services/`)
 

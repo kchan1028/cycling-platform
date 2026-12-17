@@ -30,6 +30,7 @@ from training.views.weekly_summary import latest_weekly_summary, turn_off_weekly
 from training.views.calendar_import import import_calendar
 from training.views.personal_data import personal_access_token, personal_data
 from training.views.public_tools import public_fit_workout
+from training.views.health import health
 from training.views.fit_archive import continue_fit_archive_import, fit_archive_import, fit_archive_imports
 from training.views.challenges import challenges, leaderboard, registration
 from training.views.season_analysis import block_response_view, training_analysis
@@ -130,6 +131,7 @@ urlpatterns=[
     path('export-workout/<int:workout_id>/',export_workout),
     path('workouts/export-fit/',export_workouts_fit),
     path('public/fit-workout/',public_fit_workout),
+    path('health/',health),
     path('workouts/<int:workout_id>/device/',workout_device),
     path('workouts/<int:workout_id>/history/',workout_history),
     path('workouts/<int:workout_id>/garmin/',send_workout_to_garmin),
