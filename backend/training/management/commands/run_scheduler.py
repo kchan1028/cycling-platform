@@ -23,8 +23,8 @@ class Command(BaseCommand):
             self.report(scheduler.tick())
             return
         stopping = []
-        # Docker stops a container with SIGTERM (Ctrl-C sends SIGINT): finish the job in hand, then exit, so no run
-        # is cut off. A run cut off anyway (the process killed) blocks its job until scheduler.STALE_AFTER.
+        # Docker stops a container with SIGTERM (Ctrl-C sends SIGINT): finish the job in hand, start no other, then
+        # exit, so no run is cut off. A run cut off anyway (the process killed) blocks its job for scheduler.STALE_AFTER.
         for stop_signal in (signal.SIGTERM, signal.SIGINT):
             signal.signal(stop_signal, lambda *_: stopping.append(True))
         self.stdout.write('Scheduler started: ' + ', '.join(f'{name} ({job.describe()})'
@@ -32,7 +32,7 @@ class Command(BaseCommand):
         while not stopping:
             close_old_connections()
             try:
-                self.report(scheduler.tick())
+                self.report(scheduler.tick(stopping=lambda: bool(stopping)))
             except Exception as error:  # e.g. the database is restarting; try again next tick
                 self.stderr.write(f'Scheduler pass failed: {error.__class__.__name__}: {error}')
             for _ in range(TICK_SECONDS):

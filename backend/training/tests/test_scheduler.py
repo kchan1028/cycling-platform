@@ -144,6 +144,17 @@ class TickTests(TestCase):
                          [JobRun.FAILED, JobRun.MISSED, JobRun.SUCCEEDED])
         self.assertEqual(len(mail.outbox), 1)
 
+    def test_a_stop_request_starts_no_more_jobs(self):
+        with patch('training.services.scheduler.call_command') as command:
+            self.assertEqual(scheduler.tick(NOON, stopping=lambda: command.call_count >= 1), ['analyse_new_rides'])
+
+    def test_a_run_closed_as_cut_off_keeps_its_failure(self):
+        def closed_meanwhile(command, *args, **kwargs):
+            JobRun.objects.filter(job=command).update(outcome=JobRun.FAILED, error='cut off')
+        with patch('training.services.scheduler.call_command', side_effect=closed_meanwhile):
+            scheduler.run_job('send_goal_notices', NOON)
+        self.assertEqual(JobRun.objects.get().error, 'cut off')
+
     def test_old_runs_are_pruned(self):
         run('send_goal_notices', NOON - timedelta(days=31))
         self.tick(NOON)
@@ -186,6 +197,17 @@ class StatusPageTests(TestCase):
         self.assertEqual(len(response.json()['runs']), 2)
         filtered = self.client.get('/api/admin/jobs/?outcome=failed').json()['runs']
         self.assertEqual([r['outcome'] for r in filtered], ['failed'])
+
+    def test_a_cut_off_run_shows_as_stopped_and_overdue(self):
+        self.login('admin')
+        now = datetime.now(dt_timezone.utc)
+        JobRun.objects.create(job='send_goal_notices', started_at=now - timedelta(minutes=20),
+                              slot=scheduler.JOBS['send_goal_notices'].slot(now),
+                              heartbeat_at=now - timedelta(minutes=19))
+        goal = {job['name']: job for job in self.client.get('/api/admin/jobs/').json()['jobs']}['send_goal_notices']
+        self.assertTrue(goal['cut_off'])
+        self.assertFalse(goal['running'])
+        self.assertTrue(goal['overdue'])
 
     def test_riders_and_coaches_cannot_see_it(self):
         for role in ('athlete', 'coach'):

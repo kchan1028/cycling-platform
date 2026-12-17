@@ -137,9 +137,15 @@ def _alert(run):
 
 
 def _finish(run, outcome, output='', error=''):
-    run.outcome, run.finished_at = outcome, timezone.now()
-    run.output, run.error = output[-OUTPUT_LIMIT:], error[-OUTPUT_LIMIT:]
-    run.save(update_fields=['outcome', 'finished_at', 'output', 'error'])
+    """Record how a running (or just-missed) row ended. A run already closed as cut off keeps that outcome, as
+    another run may have started since; what this one printed is logged instead."""
+    output, error, finished_at = output[-OUTPUT_LIMIT:], error[-OUTPUT_LIMIT:], timezone.now()
+    if not JobRun.objects.filter(pk=run.pk, outcome__in=[JobRun.RUNNING, JobRun.MISSED]).update(
+            outcome=outcome, finished_at=finished_at, output=output, error=error):
+        logger.warning('Run %s of %s ended (%s) after it was closed as cut off: %s %s',
+                       run.pk, run.job, outcome, output, error)
+        return
+    run.outcome, run.finished_at, run.output, run.error = outcome, finished_at, output, error
     if outcome != JobRun.SUCCEEDED:
         _alert(run)
 
@@ -173,11 +179,13 @@ def record_miss(name, now):
 
 def _beat(run_id, stop):
     """Mark a run alive every HEARTBEAT while its command runs, from its own thread and database connection."""
-    try:
-        while not stop.wait(HEARTBEAT.total_seconds()):
+    while not stop.wait(HEARTBEAT.total_seconds()):
+        try:
             JobRun.objects.filter(pk=run_id, outcome=JobRun.RUNNING).update(heartbeat_at=timezone.now())
-    finally:
-        connection.close()
+        except Exception:  # e.g. the database restarting: keep beating, STALE_AFTER allows a few misses
+            logger.exception('Heartbeat for run %s failed', run_id)
+            connection.close()
+    connection.close()
 
 
 def run_job(name, now):
@@ -210,12 +218,14 @@ def prune(now):
     return JobRun.objects.filter(started_at__lt=now - KEEP_RUNS_FOR).exclude(outcome=JobRun.RUNNING).delete()[0]
 
 
-def tick(now=None):
+def tick(now=None, stopping=lambda: False):
     """One pass of the scheduler: close cut-off runs, then for each job in turn record a missed slot and run it if
     due (one job at a time, each checked at the time its turn comes), then prune old runs."""
     close_stale_runs(now or timezone.now())
     ran = []
     for name, job in JOBS.items():
+        if stopping():   # asked to stop: start nothing more; the next scheduler catches up
+            break
         if not job.is_enabled():
             continue
         moment = now or timezone.now()
@@ -235,15 +245,19 @@ def status(now):
     for name, job in JOBS.items():
         last = _last_ran(name)
         slot = job.slot(now)
+        # A run with no heartbeat for STALE_AFTER was cut off, even before a scheduler closes it.
+        cut_off = bool(last and last.outcome == JobRun.RUNNING and last.heartbeat_at
+                       and last.heartbeat_at < now - STALE_AFTER)
         jobs.append({
             'name': name, 'command': ' '.join((job.command,) + job.args), 'schedule': job.describe(), 'why': job.why,
             'enabled': job.is_enabled(),
             'last_run': brief(_last(name)),
             'last_success': brief(_last(name, outcome=JobRun.SUCCEEDED)),
             'last_failure': brief(_last(name, outcome__in=[JobRun.FAILED, JobRun.MISSED])),
-            'running': bool(last and last.outcome == JobRun.RUNNING),
+            'running': bool(last and last.outcome == JobRun.RUNNING) and not cut_off,
+            'cut_off': cut_off,
             'never_run': last is None,
-            'overdue': job.is_enabled() and missed_slot(name, now) is not None,
+            'overdue': job.is_enabled() and (cut_off or missed_slot(name, now) is not None),
             'next_run_at': slot + job.every if last and last.started_at >= slot else slot,
         })
     return {'jobs': jobs, 'owner_email_set': bool(settings.OWNER_EMAIL), 'keep_runs_days': KEEP_RUNS_FOR.days}

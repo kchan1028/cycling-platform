@@ -20,6 +20,8 @@ export interface ScheduledJob {
  last_success: JobRunBrief | null;
  last_failure: JobRunBrief | null;
  running: boolean;
+ // Marked running, but its process stopped beating: it was killed mid-run.
+ cut_off: boolean;
  never_run: boolean;
  overdue: boolean;
  next_run_at: string;

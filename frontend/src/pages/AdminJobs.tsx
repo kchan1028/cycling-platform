@@ -11,6 +11,7 @@ function when(value: string | null | undefined) {
 // The job's health in words first; colour only repeats it.
 function jobState(job: ScheduledJob): {label: string; tone: 'ok' | 'bad' | 'quiet'} {
  if (!job.enabled) return {label: 'Off', tone: 'quiet'};
+ if (job.cut_off) return {label: 'Stopped mid-run', tone: 'bad'};
  if (job.overdue) return {label: 'Overdue', tone: 'bad'};
  if (job.running) return {label: 'Running', tone: 'quiet'};
  if (job.never_run) return {label: 'Not run yet', tone: 'quiet'};
