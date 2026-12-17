@@ -5,9 +5,9 @@ from .aerobic_decoupling import aerobic_decoupling
 from .best_efforts import MAX_SAMPLE_GAP, best_windows, calculate_efforts, pause_check, pause_intervals
 from .fit_import import MAX_LAP_STARTS, FitImportError
 from .interval_analysis import (
-    IntervalAnalysisError, _Comparison, _sample_number, _timed_steps, read_fit_samples,
-    read_strava_samples,
+    IntervalAnalysisError, _sample_number, _timed_steps, read_fit_samples, read_strava_samples,
 )
+from .interval_results import compare as compare_intervals
 
 from .race_pacing_review import review_pacing
 from .recorded_intervals import summarize_samples
@@ -15,7 +15,6 @@ from .ride_distance import distance_trace
 from .ride_highlights import ride_highlights
 from .ride_route import RideRoute, route_position
 from .ride_zones import ride_ftp, time_in_zones
-from .workout_start import find_workout_start
 from .repeatability import repeatability_record
 from .season_analysis import modeled_balance, power_spans, ride_power_model
 from .sensor_corrections import MAX_ELAPSED, canonical_recording, correction_recording_token, correction_revision, recording_key
@@ -101,18 +100,10 @@ def build_timeline(ride, workout, data=None, workout_start=None):
             ride, data, add, lambda second, stopped: timer_events.append((second, stopped)),
             add_session_end, lap_listener=add_lap,
         ), MAX_ELAPSED)
-    found = None
-    if workout_start is not None:
-        start_source = 'manual'
-    elif steps and data is None:
-        found = find_workout_start(ride, steps, [(second, values[0]) for second, values in samples], elapsed)
-        start_source = 'found' if found else 'not_found'
-        workout_start = found['start_seconds'] if found else 0
-    else:
-        start_source, workout_start = 'ride_start', 0
-    if workout_start >= elapsed:
-        raise IntervalAnalysisError('Choose a workout start before the recording ends.')
-    comparison = _Comparison(steps, workout_start) if steps else None
+    pauses = pause_intervals(timer_events)
+    complete_samples = samples + session_end
+    analysis = compare_intervals(ride, steps, samples, complete_samples, pauses, elapsed, workout_start,
+                                 strava=data is None)
     interval_seconds = max(1, ceil(elapsed / MAX_BUCKETS))
     count = min(MAX_BUCKETS, max(1, ceil(elapsed / interval_seconds)))
 
@@ -140,15 +131,6 @@ def build_timeline(ride, workout, data=None, workout_start=None):
     if not series and not route_segments and not (revision and samples):
         raise IntervalAnalysisError('This recording has no GPS or sensor samples to display.')
 
-    pauses = pause_intervals(timer_events)
-    complete_samples = samples + session_end
-    intervals = []
-    if comparison:
-        for second, values in samples:
-            comparison.add(second, dict(zip(METRICS, values)))
-        intervals = comparison.with_target_time(
-            ride, complete_samples, pauses, elapsed, require_samples=False, visible_metrics=series,
-        )
     efforts = best_efforts(complete_samples, pauses)
     corrections = ride.sensor_corrections.get(key, {}).get('exclusions', [])
     corrected_sensors = {entry['sensor'] for entry in corrections}
@@ -195,13 +177,11 @@ def build_timeline(ride, workout, data=None, workout_start=None):
         'series': series,
         'distance': distance_trace(distance_samples, pauses, METRICS, MAX_BUCKETS),
         'route': route_segments,
-        'intervals': intervals,
         'interval_note': interval_note,
-        'workout_start_seconds': workout_start,
-        # 'manual' (the rider's), 'found' (matched to the power, with its confidence), 'not_found' (matching was
-        # tried, nothing clear: the ride start) or 'ride_start' (no matching: a FIT ride or no timed workout).
-        'workout_start_source': start_source,
-        'workout_start_found': found,
+        # workout_start_source: 'manual' (the rider's), 'found' (matched to the power, with its confidence),
+        # 'not_found' (matching was tried, nothing clear: the ride start) or 'ride_start' (no matching: a FIT ride
+        # or no timed workout).
+        **analysis,
         'lap_starts': lap_starts,
         'lap_ranges': lap_ranges,
         'workout_name': workout.name if workout else None,

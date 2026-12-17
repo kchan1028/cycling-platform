@@ -5,7 +5,7 @@ from datetime import date, datetime, time, timedelta
 from django.db.models import Q
 
 from training.services.activity_load import unique_activity_loads
-from training.services.interval_results import current as current_interval_result, held_work_target
+from training.services.interval_results import held_work_target, up_to_date as interval_results_up_to_date
 from training.services.race_calendar import goal_race
 from training.services.season_analysis import planned_load, positive, rider_zone
 from training.services.trends import cycling_rides
@@ -135,19 +135,17 @@ def _linked_ride(workout):
     return ride if ride and ride.sport_type in CYCLING_SPORTS and ride.athlete_id == workout.athlete_id else None
 
 
-def _interval_time(workout, ride):
-    """A key session's work-step time below, within and above target from the ride page's saved interval analysis
-    (power first, then heart rate): 'recorded' with the times, 'no_usable_time' when the ride was analysed with too
-    little time against a target, or None when it has not been analysed for the ride as it is now."""
+def _interval_time(workout):
+    """A key session's work-step time below, within and above target from its saved interval result (worked out
+    when the ride is analysed; power first, then heart rate): 'recorded' with the times, 'no_usable_time' when the
+    ride was analysed with too little time against a target, or None while its analysis for the ride as it is now
+    is still waiting (a new ride, or a changed workout, FTP or zones, until the next analysis run)."""
     held = held_work_target(workout)
     if held is not None:
         metric, row = held
         return {'status': 'recorded', 'metric': metric,
                 **{name: round(row[name]) for name in ('below_seconds', 'within_seconds', 'above_seconds')}}
-    result = workout.interval_result or {}
-    if result.get('ride_id') == ride.id and ('targeted_seconds' not in result or current_interval_result(workout)):
-        return {'status': 'no_usable_time'}
-    return None
+    return {'status': 'no_usable_time'} if interval_results_up_to_date(workout) else None
 
 
 def _execution(workout, zones, zone):
@@ -158,7 +156,7 @@ def _execution(workout, zones, zone):
         return {}
     result = {}
     if is_hard(workout):
-        result['intervals'] = _interval_time(workout, ride)
+        result['intervals'] = _interval_time(workout)
     if planned_level(workout.target_intensity, workout.workout_type) == 'easy':
         level, reason = ride_level(ride, zones, zone)
         result['easy'] = {'level': level, 'reason': reason,

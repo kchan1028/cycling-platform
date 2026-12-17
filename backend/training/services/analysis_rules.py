@@ -132,6 +132,12 @@ FUELING_MIN_RIDES_PER_SIDE = 4
 # One of the durability retention durations, so it is the same share the monthly retention line uses.
 FUELING_FADE_SECONDS = 1200
 
+# ------------------------------------------------------------ interval execution
+# Days of key sessions Lab's interval execution card charts (and the backfill works interval results out for), and the
+# most recent days its headline compares with the rest of them.
+INTERVAL_EXECUTION_DAYS = 365
+INTERVAL_EXECUTION_RECENT_DAYS = 42
+
 # Which rules' values the owner has confirmed. None yet: each is a working estimate.
 OWNER_CONFIRMED = {
     'power_profile': False,
@@ -145,6 +151,7 @@ OWNER_CONFIRMED = {
     'repeatability': False,
     'block_response': False,
     'fueling_fade': False,
+    'interval_execution': False,
 }
 
 

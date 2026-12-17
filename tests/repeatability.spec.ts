@@ -1,5 +1,6 @@
 // @covers frontend/src/components/Repeatability.tsx
 // @covers frontend/src/components/repeatability.css
+// @covers frontend/src/components/SeasonChart.tsx
 // @covers frontend/src/utils/repeatability.ts
 // @covers frontend/src/api/performance.ts
 // @covers frontend/src/pages/Lab.tsx

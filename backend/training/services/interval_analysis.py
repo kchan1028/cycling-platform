@@ -316,12 +316,14 @@ def compare_strava(ride, workout):
     return comparison.with_target_time(ride, samples, pause_intervals(timer_events), elapsed)
 
 
-def read_strava_samples(ride, listener, extra_metrics=None):
+def read_strava_samples(ride, listener, extra_metrics=None, streams=None):
+    """Pass each Strava sample, with the rider's sensor exclusions masked, to `listener`. `streams`: ones already
+    fetched (with every stream this reads), else they're fetched here."""
     metric_names = {**STRAVA_METRICS, **(extra_metrics or {})}
-    if extra_metrics:
+    if streams is None and extra_metrics:
         keys = ','.join(('time', *metric_names.values()))
         streams = get_activity_streams(ride.athlete, ride.strava_id, keys=keys)
-    else:
+    elif streams is None:
         streams = get_activity_streams(ride.athlete, ride.strava_id)
     if isinstance(streams, list):
         streams = {

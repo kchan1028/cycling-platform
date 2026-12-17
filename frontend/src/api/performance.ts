@@ -86,6 +86,28 @@ export function getRepeatability({athleteId, signal}: {athleteId?: number; signa
  return apiFetch(API_BASE + path, {signal}).then(r => r.json());
 }
 
+// One key session's work-step time below, within and above target (power when the workout targets it, heart rate
+// otherwise), from the interval result saved when its ride was analysed.
+export interface IntervalExecutionRide {
+ id: number; name: string; workout: string; date: string; metric: 'power' | 'heart_rate'; within_pct: number;
+ targeted_seconds: number; below_seconds: number; within_seconds: number; above_seconds: number; recent: boolean;
+}
+
+export interface IntervalExecutionData {
+ today: string;
+ rides: IntervalExecutionRide[];
+ // The time-weighted share within target over the latest recent_days, and before them; null without rides.
+ recent: {rides: number; within_pct: number} | null;
+ earlier: {rides: number; within_pct: number} | null;
+ left_out: {waiting: number; no_usable_time: number};
+ rules: {days: number; recent_days: number; coverage_pct: number; own_hard_pct: number; confirmed: boolean};
+}
+
+// The rider's time in target on key sessions over the season.
+export function getIntervalExecution({signal}: {signal?: AbortSignal} = {}): Promise<IntervalExecutionData> {
+ return apiFetch(API_BASE + '/performance/interval-execution/', {signal}).then(r => r.json());
+}
+
 // One axis of the rider profile: W/kg for 5 s to 20 min ('5', '60', '300', '1200'), or durability as the % of
 // fresh 20-minute power kept after the work. value is null with a reason when the axis has nothing to show.
 export interface RiderProfileAxis {

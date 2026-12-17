@@ -447,14 +447,14 @@ test('block review tells heart-rate time, unusable targets, and easy rides that 
  await expect(ridden.getByText('Above', {exact: true})).toBeVisible();
  await expect(ridden.getByText('1:40', {exact: true})).toHaveCount(2);
  await expect(ridden.getByText('5:00', {exact: true})).toBeVisible();
- await expect(ridden).toContainText('Not analysed yet for 1 of 3 key rides. Open a ride to analyse it.');
+ await expect(ridden).toContainText('Waiting for analysis: 1 of 3 key rides.');
  await expect(ridden).toContainText('1 of 3 key rides had no usable heart rate or power time against a target.');
  await expect(ridden).toContainText('No easy rides ridden harder than planned (2 easy rides)');
  await expect(ridden).toContainText('1 without heart rate, power or effort to judge');
  await expect(ridden).toContainText('2 rides not linked to a planned workout are left out.');
  await heartWeek.getByText(/Sessions · 3 of 3 key rides recorded/).click();
  await expect(heartWeek.getByRole('listitem').filter({hasText: 'VO2 repeats'}).getByText('60% of interval time in heart-rate target', {exact: true})).toBeVisible();
- await expect(heartWeek.getByRole('listitem').filter({hasText: 'Threshold'}).getByText('Interval time not analysed yet', {exact: true})).toBeVisible();
+ await expect(heartWeek.getByRole('listitem').filter({hasText: 'Threshold'}).getByText('Interval time waiting for analysis', {exact: true})).toBeVisible();
  await expect(heartWeek.getByRole('listitem').filter({hasText: 'Sweet spot'}).getByText('Analysed, with no usable time against a target', {exact: true})).toBeVisible();
  await expect(heartWeek.getByRole('listitem').filter({hasText: 'Recovery'}).locator('.block-session-execution')).toHaveCount(0);
  await expect(heartWeek.getByRole('listitem').filter({hasText: 'Endurance'}).locator('.block-session-execution')).toHaveCount(0);

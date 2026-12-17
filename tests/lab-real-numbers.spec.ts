@@ -272,7 +272,7 @@ test('shows saved efforts on Performance and Lab instead of estimated watts @smo
  await expect(labCard(page, 'Durability').getByRole('row', {name: /1,000 kJ/})).toContainText('341 W');
  await expect(labCard(page, 'Repeatability')).toContainText('Couldn’t load repeatability.');   // charted in repeatability.spec.ts
  await expect(labCard(page, 'Race demands').getByRole('table')).toContainText('12.9 W/kg');
- await expect(labCard(page, 'Interval execution')).toContainText('Checked ride by ride: open a ride matched to a structured workout to compare each interval with its target.');
+ await expect(labCard(page, 'Interval execution')).toContainText('Couldn’t load interval execution.');   // charted in interval-execution.spec.ts
  const load = labCard(page, 'Training load');
  await expect(load.getByText('42', {exact: true})).toBeVisible();
  await expect(load.getByText('55', {exact: true})).toBeVisible();
@@ -287,7 +287,7 @@ test('shows saved efforts on Performance and Lab instead of estimated watts @smo
  await expect(labCard(page, 'Recovery/readiness').getByRole('link', {name: 'Log resting heart rate, HRV and sleep on Today'})).toHaveAttribute('href', '/today');
  await expect(labCard(page, 'Repeatability').getByRole('heading')).toHaveText('Repeatability');
  await expect(labCard(page, 'Race demands').getByRole('heading')).toHaveText('5 s is your weakest axis');
- await expect(labCard(page, 'Interval execution').getByRole('heading')).toHaveText('Compare intervals on the matched ride');
+ await expect(labCard(page, 'Interval execution').getByRole('heading')).toHaveText('Interval execution');
  await expect(labCard(page, 'Fueling').getByRole('heading')).toHaveText('No carbohydrate logged on rides of 90 minutes or more');
  await expect(labCard(page, 'Fueling')).toContainText('0 of 3 rides of 90 minutes or more in the last 12 months have carbohydrate logged and measured power.');
  await expect(labCard(page, 'Fueling')).toContainText('Log the carbohydrate you took in the Fueling section of a ride’s page');

@@ -31,7 +31,7 @@ function executionNote({intervals, easy}: BlockReviewExecution) {
   const total = intervals.below_seconds + intervals.within_seconds + intervals.above_seconds;
   notes.push(`${percent(intervals.within_seconds, total)} of interval time in ${intervals.metric === 'power' ? 'power' : 'heart-rate'} target`);
  } else if (intervals === null) {
-  notes.push('Interval time not analysed yet');
+  notes.push('Interval time waiting for analysis');
  }
  if (easy?.harder) notes.push(`Easy ride ridden harder than planned (${easy.reason})`);
  return notes.join(' · ');
@@ -109,7 +109,7 @@ export default function TrainingBlockReview({athleteId}: {athleteId?: number}) {
     </div>
     <h3>{selected ? `${selected.label} block` : 'Completed weeks'}{lastDay && ` · ${longDate(data.start)}–${longDate(lastDay)}`}</h3>
     <p>Planned values come from the first plan saved for each week. Recorded values use cycling rides on the dates they took place.</p>
-    <p>Interval time in target comes from each key ride's interval analysis, saved when its ride page is opened. Easy rides use the same effort rule as weekly intensity. Each ride counts in the week it was ridden; rides not linked to a planned workout are left out of both.</p>
+    <p>Interval time in target comes from each key ride's interval analysis, worked out when the ride is analysed. Easy rides use the same effort rule as weekly intensity. Each ride counts in the week it was ridden; rides not linked to a planned workout are left out of both.</p>
     <div className="block-review-weeks">
      {data.weeks.map(week => <WeekReview key={week.start} week={week} maxSeconds={maxSeconds} maxLoad={maxLoad} athleteId={athleteId}/>)}
     </div>
@@ -200,7 +200,7 @@ function Execution({execution}: {execution: BlockReviewWeek['execution']}) {
     : <p>No interval time in target to show for key sessions.</p>}
    {targeted > 0 && <TargetTime time={{status: 'recorded', below_seconds, within_seconds, above_seconds}}/>}
    {missing > 0 && <p className="block-review-note">
-    Not analysed yet for {missing} of {plural(key_rides, 'key ride')}. Open a ride to analyse it.
+    Waiting for analysis: {missing} of {plural(key_rides, 'key ride')}.
    </p>}
    {key_rides_without_target_time > 0 && <p className="block-review-note">
     {key_rides_without_target_time} of {plural(key_rides, 'key ride')} had no usable heart rate or power time against a target.

@@ -40,7 +40,7 @@ from training.services.best_efforts import (
     DENIED, NO_DURABILITY, UNAVAILABLE, has_efforts, lacks_durability, merge_efforts, strava_efforts,
 )
 from training.services.coaching.types import RIDE_SPORTS
-from training.services.analysis_queue import enqueue as enqueue_ride_analysis
+from training.services.analysis_queue import enqueue as enqueue_ride_analysis, refresh_after_match
 from training.services.effort_backfill import ZONES_DENIED, ZONES_REFRESHED
 from training.services.fueling import ride_fueling
 from training.services.events import matched_announcements_for
@@ -138,7 +138,8 @@ def timeline_response(ride, data=None, workout_start=None):
     if workout is not None and own_recording:
         # The time in target the page shows, kept for the calendars' compliance (only from the ride's own recording).
         interval_results.save(workout, ride, timeline['intervals'], 'strava' if data is None else 'fit',
-                              timeline['workout_start_seconds'], consent_at, analysis_started)
+                              timeline['workout_start_seconds'], consent_at, analysis_started,
+                              timeline['workout_start_source'])
     # The rider's usual share of time in each power zone, from their rides in the 90 days before this one.
     power['past'] = past_zone_shares(ride, record)
     if heart_rate:
@@ -529,6 +530,9 @@ class ActivityViewSet(ReadOnlyModelViewSet):
         if not ride.workout_match_manual:
             ride.workout_match_manual = True
             ride.save(update_fields=['workout_match_manual'])
+        if target is not None:
+            # The new workout's time in target, without waiting for the ride page to be opened.
+            transaction.on_commit(lambda: refresh_after_match(ride))
         return Response(WorkoutSerializer(changed, many=True).data)
 
 

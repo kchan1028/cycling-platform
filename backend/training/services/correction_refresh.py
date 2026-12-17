@@ -2,8 +2,11 @@
 from bisect import bisect_left, bisect_right
 
 from django.db import transaction
+from django.utils import timezone
 
 from training.models import Activity, Athlete
+
+from . import interval_results
 
 from .best_efforts import MAX_SAMPLE_GAP, pause_check
 from .recorded_intervals import summarize_samples
@@ -55,8 +58,10 @@ def refresh_corrected_strava(ride):
     """Let the existing effort queue refresh a corrected Strava recording."""
     from .ride_timeline import build_timeline
 
-    workout = ride.planned_workouts.filter(athlete_id=ride.athlete_id, is_draft=False).order_by('pk').first()
-    timeline = build_timeline(ride, workout)
+    workout = interval_results.matched_workout(ride)
+    consent_at, began = ride.athlete.health_data_consent_at, timezone.now()
+    # The start the ride page saved for this ride is kept; otherwise it is found from the power again.
+    timeline = build_timeline(ride, workout, None, interval_results.kept_start(workout, ride) if workout else None)
     zones = timeline['time_in_zones']
     records = {
         'power_zones': zones['power'].get('record'),
@@ -65,4 +70,9 @@ def refresh_corrected_strava(ride):
         'repeatability': timeline.get('_repeatability'),
     }
     analysis = timeline.get('_correction_analysis')
-    return bool(analysis and save_corrected_analysis(ride, analysis, records))
+    saved = bool(analysis and save_corrected_analysis(ride, analysis, records))
+    if saved and workout is not None:
+        # The time in target from the corrected recording, as the ride page would save it.
+        interval_results.save(workout, ride, timeline['intervals'], 'strava', timeline['workout_start_seconds'],
+                              consent_at, began, timeline['workout_start_source'])
+    return saved

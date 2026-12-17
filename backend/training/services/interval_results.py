@@ -1,6 +1,8 @@
-"""Time in target from a ride's interval analysis, kept on the planned workout it completed, so the calendars can
-show how closely the intervals were held without fetching the recording again. Saved whenever the ride page
-builds the analysis from the ride's own recording, with the workout start the rider sees."""
+"""Time in target from a ride's interval analysis, kept on the planned workout it completed, so the calendars, block
+review and Lab can show how closely the intervals were held without fetching the recording again. Saved whenever the
+ride page builds the analysis from the ride's own recording, with the workout start the rider sees, and (`refresh`)
+whenever the ride is analysed from Strava or a kept FIT file: by the analysis queue, after a manual workout match and
+by the backfill. One comparison (`compare`) serves all of them."""
 import hashlib
 import json
 
@@ -9,10 +11,21 @@ from django.utils import timezone
 
 from training.models import Workout
 
+from .best_efforts import pause_intervals
+from .fit_import import FitImportError
+from .interval_analysis import (
+    METRICS as SAMPLE_METRICS, IntervalAnalysisError, _append_sample, _Comparison, _timed_steps, read_fit_samples,
+    read_strava_samples,
+)
 from .ride_zones import heart_rate_zones, ride_ftp
-from .sensor_corrections import correction_revision, recording_key
+from .sensor_corrections import MAX_ELAPSED, correction_revision, recording_key
+from .workout_start import find_workout_start
 
 METRICS = ('power', 'heart_rate')   # power when the plan targets it; heart rate otherwise
+# A workout's work steps count only with this share of their planned time recorded against a target, and at least
+# this many seconds.
+MIN_WORK_COVERAGE = .75
+MIN_WORK_SECONDS = 60
 
 
 def summarize(intervals):
@@ -52,7 +65,7 @@ def work_target(workout, metric):
     if not row:
         return None
     recorded = row['below_seconds'] + row['within_seconds'] + row['above_seconds']
-    if recorded < max(60, .75 * row['planned_seconds']) or not current(workout):
+    if recorded < max(MIN_WORK_SECONDS, MIN_WORK_COVERAGE * row['planned_seconds']) or not current(workout):
         return None
     ride = workout.completed_activity
     if metric == 'power' and result.get('source') != 'fit' and not (
@@ -94,16 +107,21 @@ def fingerprint(workout, ride, source):
     return hashlib.sha256(json.dumps(basis, sort_keys=True, default=str).encode()).hexdigest()[:16]
 
 
-def save(workout, ride, intervals, source, start_seconds, consent_at, started_at):
+def save(workout, ride, intervals, source, start_seconds, consent_at, started_at, start_source=None):
     """Keeps the analysis on the workout (one with no time against a target replaces an older result), only
     while this ride is still the one that completed it, the training data consent it was read under still holds,
-    and no analysis started later has been saved already (`started_at`: when this one began)."""
+    and no analysis started later has been saved already (`started_at`: when this one began). `start_source`:
+    how the start was set (compare's workout_start_source); a 'manual' one, from the ride page (the start the rider
+    set or kept), is kept by a later analysis of the same ride."""
     summary = summarize(intervals)
-    # With no targeted time the result holds only its ride and start time: nothing to judge, but an older
-    # analysis finishing later still can't put its result back.
-    result = {'ride_id': ride.id, 'started_at': started_at.isoformat()}
+    # With no targeted time the result holds no times: nothing to judge, but it still says which analysis it came
+    # from, so it isn't worked out again until that changes, and an older analysis finishing later can't put its
+    # result back.
+    result = {'ride_id': ride.id, 'started_at': started_at.isoformat(), 'source': source,
+              'fingerprint': fingerprint(workout, ride, source), 'start_seconds': start_seconds,
+              'start_source': start_source}
     if summary:
-        result.update(summary, source=source, start_seconds=start_seconds, fingerprint=fingerprint(workout, ride, source), work_targets=_work_targets(intervals))
+        result.update(summary, work_targets=_work_targets(intervals))
     with transaction.atomic():
         locked = (Workout.objects.select_for_update()
                   .filter(pk=workout.pk, completed_activity=ride, athlete__health_data_consent_at=consent_at).first())
@@ -115,11 +133,126 @@ def save(workout, ride, intervals, source, start_seconds, consent_at, started_at
         Workout.objects.filter(pk=locked.pk).update(interval_result=result)
 
 
-def current(workout):
-    """The saved result while it still describes the workout's completed ride as it is now (same ride, steps,
-    recording, sensor exclusions, FTP and zones), else None: the ride page saves a fresh one when opened."""
+def up_to_date(workout):
+    """Whether the saved result, with or without time against a target, was worked out from the workout's completed
+    ride as it is now (same ride, steps, recording, sensor exclusions, FTP and zones)."""
     result = workout.interval_result
     ride = workout.completed_activity
-    if not result or 'targeted_seconds' not in result or ride is None or result.get('ride_id') != ride.id:
-        return None
-    return result if result.get('fingerprint') == fingerprint(workout, ride, result.get('source')) else None
+    if not result or ride is None or result.get('ride_id') != ride.id or 'fingerprint' not in result:
+        return False
+    return result['fingerprint'] == fingerprint(workout, ride, result.get('source'))
+
+
+def current(workout):
+    """The saved result with time against a target while it is up to date, else None: the next analysis of the
+    ride (the queue, the backfill or its ride page) saves a fresh one."""
+    result = workout.interval_result
+    return result if result and 'targeted_seconds' in result and up_to_date(workout) else None
+
+
+def matched_workout(ride):
+    """The planned workout the ride completed, as the ride page compares it."""
+    return ride.planned_workouts.filter(athlete_id=ride.athlete_id, is_draft=False).order_by('pk').first()
+
+
+def kept_start(workout, ride):
+    """The workout start the ride page last saved for this ride, which a fresh analysis keeps; None lets it find
+    the start again."""
+    result = workout.interval_result or {}
+    if result.get('ride_id') == ride.id and result.get('start_source') == 'manual':
+        return result.get('start_seconds')
+    return None
+
+
+def compare(ride, steps, samples, complete_samples, pauses, elapsed, start=None, *, strava):
+    """The interval comparison the ride page shows, and where the workout started in the ride: {intervals,
+    workout_start_seconds, workout_start_source, workout_start_found}. `samples`: (second, values) with power,
+    heart rate and cadence first; `complete_samples` adds a FIT session's closing reading. `start`: the rider's
+    ('manual'); None finds it from a Strava ride's power ('found' or 'not_found') and starts a FIT ride, or a
+    ride without timed steps, at its beginning ('ride_start')."""
+    found = None
+    if start is not None:
+        source = 'manual'
+    elif steps and strava:
+        found = find_workout_start(ride, steps, [(second, values[0]) for second, values in samples], elapsed)
+        source = 'found' if found else 'not_found'
+        start = found['start_seconds'] if found else 0
+    else:
+        source, start = 'ride_start', 0
+    if start >= elapsed:
+        raise IntervalAnalysisError('Choose a workout start before the recording ends.')
+    intervals = []
+    if steps:
+        comparison = _Comparison(steps, start)
+        for second, values in samples:
+            comparison.add(second, dict(zip(SAMPLE_METRICS, values)))
+        # Targets are shown only for what the recording has.
+        recorded = {metric for index, metric in enumerate(SAMPLE_METRICS)
+                    if any(values[index] is not None for _, values in samples)}
+        intervals = comparison.with_target_time(ride, complete_samples, pauses, elapsed, require_samples=False,
+                                                visible_metrics=recorded)
+    return {'intervals': intervals, 'workout_start_seconds': start, 'workout_start_source': source,
+            'workout_start_found': found}
+
+
+def _strava_samples(ride, streams):
+    samples, timer_events = [], []
+
+    def add(second, record):
+        if 0 <= second <= MAX_ELAPSED:
+            _append_sample(samples, second, record)
+            if 'moving' in record:
+                timer_events.append((second, record['moving'] is False))
+
+    read_strava_samples(ride, add, extra_metrics={'moving': 'moving'}, streams=streams)
+    return samples, samples, pause_intervals(timer_events), max(1, max((second for second, _ in samples), default=0))
+
+
+def _fit_samples(ride, data):
+    samples, session_end, timer_events = [], [], []
+
+    def add(second, record):
+        if 0 <= second <= MAX_ELAPSED:
+            _append_sample(samples, second, record)
+
+    elapsed = min(read_fit_samples(ride, data, add, lambda second, stopped: timer_events.append((second, stopped)),
+                                   lambda second, record: _append_sample(session_end, second, record)), MAX_ELAPSED)
+    return samples, samples + session_end, pause_intervals(timer_events), elapsed
+
+
+def lacking(workout):
+    """Whether the workout completed a ride and has timed steps to compare, but no up-to-date result."""
+    if workout.completed_activity_id is None or up_to_date(workout):
+        return False
+    try:
+        _timed_steps(workout)
+    except FitImportError:
+        return False
+    return True
+
+
+def refresh(ride, consent_at, began, *, streams=None, data=None):
+    """Work out and save the interval result of the structured workout the ride completed, from Strava `streams`
+    already fetched (empty: Strava has no recording) or the ride's own FIT `data`, unless its saved result is up
+    to date. A result the ride page saved keeps its start. `consent_at`: the consent the recording was read under;
+    `began`: when reading it began. Returns whether a result was saved."""
+    workout = matched_workout(ride)
+    if workout is None or not lacking(workout):
+        return False
+    source = 'strava' if data is None else 'fit'
+    if data is None and not streams:
+        # No recording to compare: saved without time against a target, so it isn't fetched again.
+        save(workout, ride, [], source, None, consent_at, began)
+        return True
+    try:
+        samples, complete, pauses, elapsed = _strava_samples(ride, streams) if data is None else _fit_samples(ride, data)
+        start = kept_start(workout, ride)
+        analysis = compare(ride, _timed_steps(workout), samples, complete, pauses, elapsed,
+                           start if start is not None and start < elapsed else None, strava=data is None)
+    except (FitImportError, IntervalAnalysisError):
+        # A recording this can't read (too many samples, say) won't read on a later run either, nor on the ride
+        # page: kept without time against a target until it, or the workout, changes.
+        analysis = {'intervals': [], 'workout_start_seconds': None, 'workout_start_source': None}
+    save(workout, ride, analysis['intervals'], source, analysis['workout_start_seconds'], consent_at, began,
+         analysis['workout_start_source'])
+    return True

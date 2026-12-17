@@ -5,6 +5,7 @@ import MissingData from '../components/MissingData';
 import DurabilityTable from '../components/DurabilityTable';
 import Repeatability, {repeatabilityTitle, useRepeatability} from '../components/Repeatability';
 import FuelingFade from '../components/FuelingFade';
+import IntervalExecution, {intervalExecutionTitle, useIntervalExecution} from '../components/IntervalExecution';
 import {fuelingFinding} from '../utils/fuelingFade';
 import RiderProfileComparison from '../components/RiderProfileComparison';
 import {riderProfileFinding} from '../utils/riderProfile';
@@ -23,6 +24,7 @@ export default function Lab({perfData}: {perfData: Performance | null}) {
 
  const findings = perfData ? performanceFindings(perfData) : null;
  const repeatability = useRepeatability();
+ const intervalExecution = useIntervalExecution();
  const noData = <MissingData>Your performance data didn't load. Reload the page to try again.</MissingData>;
 
  // Seed the simulator sliders from the athlete's real stats whenever fresh performance data loads.
@@ -250,12 +252,12 @@ export default function Lab({perfData}: {perfData: Performance | null}) {
       id: 'interval_execution',
       cat: 'execution',
       question: 'Interval execution',
-      finding: 'Compare intervals on the matched ride',
-      sub: 'Did the athlete execute the intended physiological stimulus?',
+      finding: intervalExecutionTitle(intervalExecution),
+      sub: 'How much of your key sessions’ interval time was in target, over the season?',
       tag: '🎯 Quality',
       tagBg: 'rgba(156,255,120,0.15)',
       tagColor: '#9cff78',
-      content: <MissingData>Checked ride by ride: open a ride matched to a structured workout to compare each interval with its target.</MissingData>
+      content: <IntervalExecution state={intervalExecution}/>
      },
      {
       id: 'training_load',

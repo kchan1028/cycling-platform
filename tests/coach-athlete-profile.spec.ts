@@ -329,7 +329,7 @@ test('a coach reviews the athlete’s completed weeks and every link stays on th
  const panel = page.locator('.training-block-review');
  await expect(panel.getByRole('heading', {name: /Completed weeks/})).toBeVisible();
  expect(requests).toEqual(['/api/coach/athletes/11/training-block-review/']);
- await expect(panel.getByText('Not analysed yet for 1 of 2 key rides. Open a ride to analyse it.')).toBeVisible();
+ await expect(panel.getByText('Waiting for analysis: 1 of 2 key rides.')).toBeVisible();
  await expect(panel.getByText('1 of 2 key rides had no usable heart rate or power time against a target.')).toBeVisible();
 
  await panel.getByText(/Sessions · 1 of 1 key rides recorded/).click();

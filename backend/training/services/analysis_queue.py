@@ -1,8 +1,9 @@
 """Strava rides analysed soon after they arrive.
 
 The Strava webhook queues a ride (`enqueue`), so it still answers Strava at once. The scheduled
-`analyse_new_rides` command claims due rides one at a time (`claim`) and finds each one's best efforts and
-climbs with the backfill's own steps (`analyse_queued`). A ride that fails waits longer before each retry and,
+`analyse_new_rides` command claims due rides one at a time (`claim`) and finds each one's best efforts, the
+interval result of the structured workout it completed, and its climbs with the backfill's own steps
+(`analyse_queued`). A manual workout match queues its ride too (`refresh_after_match`). A ride that fails waits longer before each retry and,
 after MAX_ATTEMPTS, is left for the backfill. Rides already analysed (say, opened by the rider) cost nothing.
 """
 from datetime import timedelta
@@ -12,8 +13,11 @@ from django.db import transaction
 
 from training.models import Activity, Athlete, QueuedStravaRide
 
+from django.utils import timezone
+
 from .effort_backfill import (
-    BackfillStopped, analyse_ride, claim_climb_scan, rides_lacking_climbs, scan_climbs, unanalysed_rides,
+    BackfillStopped, analyse_ride, claim_climb_scan, refresh_interval_result, rides_lacking_climbs,
+    rides_lacking_interval_results, scan_climbs, unanalysed_rides,
 )
 from .strava import StravaStreamError, StravaUnavailable, sync_athlete_activities
 
@@ -127,7 +131,10 @@ def analyse_queued(job, imported, now):
     outcomes, busy = [], False
     try:
         if unanalysed_rides(athlete).filter(pk=ride.pk).exists():
-            outcomes.append(analyse_ride(ride))
+            outcomes.append(analyse_ride(ride))   # saves the interval result from the same streams
+        # An analysed ride whose workout match changed (or that was analysed before results were saved).
+        if 'failed' not in outcomes and rides_lacking_interval_results(athlete, timezone.now(), ride=ride):
+            outcomes.append(refresh_interval_result(ride))
         if rides_lacking_climbs(athlete).filter(pk=ride.pk).exists():
             busy = not claim_climb_scan(ride)   # the ride page is scanning it, or its scan just failed
             if not busy:
@@ -148,6 +155,25 @@ def analyse_queued(job, imported, now):
         return 'busy'
     _mine(job).delete()
     return 'analysed'
+
+
+def refresh_after_match(ride):
+    """After the rider changed which workout a ride completed: its interval result is worked out at once from a kept
+    FIT file, else the ride is queued so the next run works it out from Strava (the backfill catches it otherwise)."""
+    from training.models import SavedRecording
+    from .interval_results import lacking, matched_workout
+    athlete = ride.athlete
+    workout = matched_workout(ride)
+    if not athlete.has_health_consent or workout is None or not lacking(workout):
+        return
+    if SavedRecording.objects.filter(activity=ride).exists():
+        if rides_lacking_interval_results(athlete, timezone.now(), ride=ride):
+            try:
+                refresh_interval_result(ride)
+            except BackfillStopped:
+                pass   # consent withdrawn meanwhile: nothing to save
+    elif ride.source == 'strava' and ride.strava_id:
+        enqueue(athlete, ride.strava_id)   # an unanalysed ride gets its result with its analysis
 
 
 def _failed(job, now):
