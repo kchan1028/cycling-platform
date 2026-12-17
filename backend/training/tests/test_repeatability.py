@@ -197,3 +197,18 @@ class BackfillAndViewTests(TestCase):
         self.assertNotIn('_repeatability', data)
         ride.refresh_from_db()
         self.assertEqual(ride.best_efforts['repeatability'], record)
+
+    def test_a_result_worked_out_without_critical_power_is_redone_once_there_is_one(self):
+        ride = self.ride(10, 1, repeatability={'cp_watts': None, 'hard_efforts': None, 'tte_seconds': None})
+        self.assertEqual(rides_lacking_repeatability(self.rider, NOW), [ride])   # the CP test now covers its date
+        with patch('training.services.effort_backfill.get_activity_streams', return_value=STREAMS):
+            self.assertEqual(refresh_zone_records(ride), 'refreshed')
+        ride.refresh_from_db()
+        self.assertEqual(ride.best_efforts['repeatability']['hard_efforts'], 1)
+        self.assertEqual(rides_lacking_repeatability(self.rider, NOW), [])
+
+        # Without critical power for its date it isn't fetched again and again.
+        self.rider.tested_power_model = None
+        self.rider.save(update_fields=['tested_power_model'])
+        self.ride(12, 2, repeatability={'cp_watts': None, 'hard_efforts': None})
+        self.assertEqual(rides_lacking_repeatability(self.rider, NOW), [])

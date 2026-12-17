@@ -70,7 +70,9 @@ export default function Repeatability({state, athleteId}: {state: RepeatabilityS
     {stretches.length > 0
      ? <SeasonChart label="Longest stretch at threshold (min)" unit=" min" rides={stretches} value={ride => minutes(ride.tte_seconds!)}
       start={start} end={data.today} describe={ride => `${minutes(ride.tte_seconds!)} min at ${ride.threshold_watts} W or more`}/>
-     : <MissingData>No ride in the last {rules.days} days held {rules.tte_share_pct}% of FTP for {rules.tte_min_minutes} minutes or more.</MissingData>}
+     : <MissingData>{data.rides.some(ride => ride.threshold_watts !== null)
+      ? `No ride in the last ${rules.days} days held ${rules.tte_share_pct}% of its threshold (the FTP for that day, or critical power without one) for ${rules.tte_min_minutes} minutes or more.`
+      : `No ride in the last ${rules.days} days had an FTP or critical power for its date, so time at threshold wasn’t measured.`}</MissingData>}
    </section>
    {shown.length > 0 && <details className="repeatability-rides">
     <summary>View rides ({shown.length})</summary>

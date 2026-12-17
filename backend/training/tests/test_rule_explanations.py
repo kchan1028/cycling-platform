@@ -33,6 +33,7 @@ class OneSourceTests(TestCase):
     def test_no_rule_is_owner_confirmed_yet(self):
         self.assertTrue(rules.OWNER_CONFIRMED)
         self.assertFalse(any(rules.OWNER_CONFIRMED.values()))
+        self.assertIs(rules.OWNER_CONFIRMED['repeatability'], False)
 
     def test_the_limiter_rule_in_words(self):
         rule = planner.limiter_rule()

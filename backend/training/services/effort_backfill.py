@@ -88,20 +88,31 @@ def rides_lacking_decoupling(athlete, now, before=None):
 REPEATABILITY_UNAVAILABLE = 'repeatability_unavailable'
 
 
+def lacks_cp(record):
+    """A saved repeatability result worked out without critical power (so with no hard efforts counted)."""
+    return isinstance(record, dict) and record.get('cp_watts') is None
+
+
 def rides_lacking_repeatability(athlete, now, before=None):
-    """Analysed Strava rides with power from the last REPEATABILITY_DAYS whose hard efforts and time to exhaustion
-    were never worked out (analysed before they were saved), newest first; only those started before `before` when
+    """Analysed Strava rides with power from the last REPEATABILITY_DAYS, newest first, whose hard efforts and time to
+    exhaustion were never worked out (analysed before they were saved), or were worked out without critical power that
+    the rider has for that date now (say, once older rides were analysed); only those started before `before` when
     given. Rides Strava refused wait for a reconnect; rides with sensor exclusions get it from their corrected
     analysis, never from the raw streams."""
     from datetime import timedelta
     from .analysis_rules import REPEATABILITY_DAYS
+    from .season_analysis import ride_power_model
     rows = cycling_rides(athlete, 'all').filter(
         source='strava', strava_id__isnull=False, best_efforts__has_key='power',
         started_at__gte=now - timedelta(days=REPEATABILITY_DAYS), started_at__lte=now,
-    ).exclude(best_efforts__has_key=REPEATABILITY).exclude(best_efforts__has_key=REPEATABILITY_UNAVAILABLE).exclude(
+    ).filter(Q(best_efforts__repeatability__isnull=True) | Q(best_efforts__repeatability__cp_watts=None)).exclude(
+        best_efforts__has_key=REPEATABILITY_UNAVAILABLE).exclude(
         best_efforts__has_key=ZONES_DENIED).exclude(best_efforts__has_key='corrected_sensors').exclude(
         best_efforts__has_key='sensor_refresh_pending').order_by('-started_at', '-id')
-    return rows.filter(started_at__lt=before) if before is not None else rows
+    if before is not None:
+        rows = rows.filter(started_at__lt=before)
+    return [ride for ride in rows if REPEATABILITY not in ride.best_efforts
+            or lacks_cp(ride.best_efforts[REPEATABILITY]) and ride_power_model(athlete, ride.started_at)]
 
 
 def _fetch_efforts(ride):
@@ -215,17 +226,20 @@ def refresh_zone_records(ride):
         # A refusal is kept apart from a refresh: reconnecting clears it, so the ride is tried again.
         marker = ZONES_DENIED if efforts == DENIED else ZONES_REFRESHED
         records = dict(zones)
-        # Never over a saved decoupling or repeatability, and never from the raw streams of a ride with sensor
-        # exclusions: its corrected analysis saves them.
+        # Never over a saved decoupling or a complete repeatability result, and never from the raw streams of a ride
+        # with sensor exclusions: its corrected analysis saves them.
         if efforts != DENIED and DECOUPLING not in current and not current.get('corrected_sensors'):
             if DECOUPLING in efforts:
                 records[DECOUPLING] = efforts[DECOUPLING]
             else:
                 records[DECOUPLING_UNAVAILABLE] = True
-        if (efforts != DENIED and current.get('power') is not None and REPEATABILITY not in current
-                and not current.get('corrected_sensors')):
-            if efforts.get(REPEATABILITY):
-                records[REPEATABILITY] = efforts[REPEATABILITY]
+        # A result saved without critical power is replaced by one with it. When the recording gives nothing better,
+        # the ride is marked so it isn't fetched again.
+        if (efforts != DENIED and current.get('power') is not None and not current.get('corrected_sensors')
+                and (REPEATABILITY not in current or lacks_cp(current[REPEATABILITY]))):
+            fresh = efforts.get(REPEATABILITY)
+            if fresh and not (REPEATABILITY in current and lacks_cp(fresh)):
+                records[REPEATABILITY] = fresh
             else:
                 records[REPEATABILITY_UNAVAILABLE] = True
         match.update(best_efforts={**current, **records, marker: True})

@@ -129,7 +129,7 @@ class Command(BaseCommand):
         now = timezone.now()
         refresh_left = len({ride.pk for ride in rides_lacking_zone_records(athlete, now)}
                            | set(rides_lacking_decoupling(athlete, now).values_list('pk', flat=True))
-                           | set(rides_lacking_repeatability(athlete, now).values_list('pk', flat=True)))
+                           | {ride.pk for ride in rides_lacking_repeatability(athlete, now)})
         climb_summary = ', '.join(f'{climb_counts[key]} {key}' for key in
                                   ('scanned', 'unavailable', 'denied', 'failed', 'skipped') if climb_counts[key])
         self.stdout.write(f'Done: {summary or "nothing to analyse"}. {left} left to analyse and '
