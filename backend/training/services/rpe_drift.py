@@ -93,20 +93,25 @@ def rpe_drift(athlete, today, now, zone, ride_type='all'):
     """{'rides': [{id, name, date, rpe, intensity_factor, band, rolling_rpe}], 'comparisons', 'left_out': [{reason,
     count}], 'considered', 'bands', the rule's values, 'how', 'rule_confirmed'} for the last CHART_DAYS days."""
     start = today - timedelta(days=CHART_DAYS - 1)
+    # The first rides on the chart need the window before it for their rolling line; those earlier rides are read
+    # for the line only, not shown or counted.
+    read_from = start - timedelta(days=RPE_DRIFT_WINDOW_DAYS - 1)
     ftp_at = athlete.setting_lookup('ftp') if athlete.performance_data_confirmed else (lambda moment: (None, None))
     rows = cycling_rides(athlete, ride_type).filter(
-        started_at__gte=now - timedelta(days=CHART_DAYS + 1), started_at__lte=now,
+        started_at__gte=now - timedelta(days=CHART_DAYS + RPE_DRIFT_WINDOW_DAYS), started_at__lte=now,
     ).order_by('started_at', 'id').values_list('id', 'name', 'started_at', 'rpe', 'normalized_power', 'avg_power_source')
     rides, left_out, considered = [], {}, 0
     for ride_id, name, started, rpe, normalized, power_source in rows.iterator():
         day = started.astimezone(zone).date()
-        if not start <= day <= today:
+        if not read_from <= day <= today:
             continue
-        considered += 1
+        shown = day >= start
+        considered += shown
         ftp = ftp_at(started)[0]
         reason = _left_out_reason(rpe, normalized, power_source, ftp)
         if reason:
-            left_out[reason] = left_out.get(reason, 0) + 1
+            if shown:
+                left_out[reason] = left_out.get(reason, 0) + 1
             continue
         intensity = normalized / ftp
         rides.append({'id': ride_id, 'name': name, 'day': day, 'rpe': rpe, 'if': intensity, 'band': band_of(intensity)})
@@ -120,7 +125,7 @@ def rpe_drift(athlete, today, now, zone, ride_type='all'):
     return {
         'rides': [{'id': r['id'], 'name': r['name'], 'date': r['day'].isoformat(), 'rpe': r['rpe'],
                    'intensity_factor': round(r['if'], 2), 'band': r['band'], 'rolling_rpe': r['rolling_rpe']}
-                  for r in rides],
+                  for r in rides if r['day'] >= start],
         'comparisons': _compare(rides, today),
         'left_out': [{'reason': reason, 'count': left_out[reason]}
                      for reason in ('no_rpe', 'no_power', 'estimated_power', 'no_ftp') if reason in left_out],

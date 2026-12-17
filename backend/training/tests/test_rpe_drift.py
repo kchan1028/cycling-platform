@@ -146,3 +146,10 @@ class RpeDriftTests(TestCase):
                                 duration_seconds=3600, rpe=9, normalized_power=175)
         self.assertEqual([r['rolling_rpe'] for r in self.drift()['rides']], [3, 6])
 
+    def test_the_first_rides_on_the_chart_take_their_line_from_rides_before_it(self):
+        self.ride(185, rpe=4)  # before the 182-day chart, inside the first ride's 21-day window
+        self.ride(180, rpe=8)
+        result = self.drift()
+        self.assertEqual([(r['rpe'], r['rolling_rpe']) for r in result['rides']], [(8, 6)])
+        self.assertEqual(result['considered'], 1)
+

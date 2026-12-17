@@ -78,7 +78,7 @@ export function rpeDriftFinding(drift: RpeDrift): string {
  if (!headline) {
   return drift.comparisons.some(item => item.status === 'harder_rides')
    ? `Your last ${recent} of rides were harder, so a higher RPE is expected`
-   : `Not enough rated rides in the last ${recent} to compare yet`;
+   : `Not enough rides at the same intensity to compare the last ${recent} with the ${weeks(drift.baseline_days)} before yet`;
  }
  const label = labelOf(drift, headline.band);
  const numbers = `RPE ${one(headline.recent_rpe!)} in the last ${recent}, ${one(headline.baseline_rpe!)} before`;

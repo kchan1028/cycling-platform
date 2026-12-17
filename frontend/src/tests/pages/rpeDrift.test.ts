@@ -29,7 +29,7 @@ test('the heading names the clearest rise at the same intensity with both averag
 });
 
 test('the heading says when nothing can be compared yet', () => {
- assert.equal(rpeDriftFinding(drift([compare({})])), 'Not enough rated rides in the last 3 weeks to compare yet');
+ assert.equal(rpeDriftFinding(drift([compare({})])), 'Not enough rides at the same intensity to compare the last 3 weeks with the 6 weeks before yet');
  assert.equal(rpeDriftFinding(drift([compare({status: 'harder_rides'})])), 'Your last 3 weeks of rides were harder, so a higher RPE is expected');
  assert.equal(rpeDriftFinding(drift([], {rides: []})), 'No rides with an RPE, power and a confirmed FTP yet');
 });
