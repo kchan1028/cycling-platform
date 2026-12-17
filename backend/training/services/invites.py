@@ -45,6 +45,8 @@ def claim(email, invite_id, user, now):
     was for, so a token for a removed invite can't use a newer one for the same email. False when that invite was
     taken or removed meanwhile, so the caller rolls back. With the gate off, any unused invite for the email is
     marked used."""
+    # A request has done its job once the email has an account, whichever way sign-up was allowed.
+    InviteRequest.objects.filter(email=email).delete()
     unused = AccountInvite.objects.filter(email=email, used_at=None)
     if invite_id == OPEN:
         unused.update(used_at=now, user=user)

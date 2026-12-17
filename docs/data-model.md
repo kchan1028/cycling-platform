@@ -316,7 +316,7 @@ Migration `0094_account_invites` adds two tables for invite-only sign-up (`servi
 - `asked_again_at`, set when a request arrives for this email while the invite is unused (a lost or expired link), so the owner knows to email a fresh one; cleared when the link is emailed;
 - `used_at` and `user`, set together in the sign-up transaction. `user` is one-to-one and cascades, so deleting the account deletes its invite, and the rider would need a new invite to sign up again. An unused invite stays until the owner removes it; a used one can't be removed on its own.
 
-`training_inviterequest` holds a rider's request from the public site: a unique normalised `email`, an optional `note` of up to 500 characters, and `created_at`. No account is linked or created. The row is deleted when the owner invites that email (the invite replaces it) or dismisses the request. A request is not stored for an email that already has an account or an invite (an unused invite gets `asked_again_at` instead).
+`training_inviterequest` holds a rider's request from the public site: a unique normalised `email`, an optional `note` of up to 500 characters, and `created_at`. No account is linked or created. The row is deleted when the owner invites that email (the invite replaces it) or dismisses the request. A request is not stored for an email that already has an account or an invite (an unused invite gets `asked_again_at` instead), and signing up with the email deletes its request.
 
 Only admin accounts see either table (`/api/admin/invites/`). Neither is in an account export: the invite holds only the account's own email and dates, and requests aren't tied to an account.
 

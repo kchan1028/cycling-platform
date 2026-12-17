@@ -90,6 +90,12 @@ class InviteOnlySignUpTests(TestCase):
         self.assertEqual(self.register(client=Client()).status_code, 200)
         self.assertIsNotNone(AccountInvite.objects.get().used_at)
 
+    @override_settings(ACCOUNTS_INVITE_ONLY=False)
+    def test_signing_up_deletes_the_emails_waiting_request(self):
+        InviteRequest.objects.create(email='rider.one@example.com', note='Hi')
+        self.assertEqual(self.register().status_code, 200)
+        self.assertFalse(InviteRequest.objects.exists())
+
 
 class InviteRequestTests(TestCase):
     def setUp(self):
@@ -125,6 +131,9 @@ class InviteRequestTests(TestCase):
         AccountInvite.objects.create(email='invited@example.com')
         for email in ('fresh@example.com', 'invited@example.com'):
             self.assertEqual(self.ask(email=email, note='a\x00b').status_code, 400, email)
+        cache.clear()   # past the hourly limit otherwise
+        self.assertEqual(Client().post('/api/public/invite-request/', '{"email": "x@example.com", "note": "\\ud800"}',
+                                       content_type='application/json').status_code, 400)
         self.assertFalse(InviteRequest.objects.exists())
 
     def test_an_invited_rider_asking_again_flags_the_invite_for_a_fresh_link(self):

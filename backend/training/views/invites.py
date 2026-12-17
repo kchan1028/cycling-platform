@@ -15,6 +15,17 @@ REQUEST_RECEIVED = {'detail': 'Thanks, your request is in. If we invite you, we�
 ADMIN_ONLY = {'detail': 'Only admin accounts can manage invites.'}
 
 
+def _storable(value):
+    """Whether Postgres can store this text: no NUL and no unpaired surrogate (both pass the JSON parser)."""
+    if not isinstance(value, str):
+        return True
+    try:
+        value.encode('utf-8')
+    except UnicodeEncodeError:
+        return False
+    return '\x00' not in value
+
+
 @api_view(['POST'])
 @authentication_classes([])      # public form: no session, so nothing ties a request to an account
 @permission_classes([AllowAny])
@@ -24,15 +35,15 @@ def invite_request(request):
     # A hidden field people never see; a bot filling it gets the usual answer and nothing is kept.
     if request.data.get('website'):
         return Response(REQUEST_RECEIVED)
+    # Turned away before any lookup, so the answer can't depend on whether the email is listed.
+    if not (_storable(request.data.get('email')) and _storable(request.data.get('note'))):
+        return Response({'detail': 'The form has a character we can’t store. Remove it and try again.'}, status=400)
     try:
         email = clean_login_email(request.data.get('email'))
     except ValidationError as exc:
         return Response({'detail': ' '.join(exc.messages)}, status=400)
     note = request.data.get('note', '')
     note = note.strip() if isinstance(note, str) else ''
-    # Postgres refuses NUL in text; turning it away here, before any lookup, keeps one answer for every email.
-    if '\x00' in note:
-        return Response({'detail': 'The note has a character we can’t store. Remove it and try again.'}, status=400)
     if len(note) > invites.NOTE_MAX:
         return Response({'detail': f'Keep the note under {invites.NOTE_MAX} characters.'}, status=400)
     invites.request_invite(email, note)
