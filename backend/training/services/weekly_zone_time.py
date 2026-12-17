@@ -127,8 +127,10 @@ def polarization(seconds, metric):
     if split is None or sum(seconds) < rules.POLARIZATION_MIN_HOURS * 3600:
         return None
     low, middle, high = split['low'], split['middle'], split['high']
-    index = log10(low / max(middle, rules.POLARIZATION_MIDDLE_FLOOR) * high * 100) if low and high else 0.0
-    return {'index': round(index, 2), 'polarized': index > rules.POLARIZED_INDEX and low > high > middle,
+    # The floor stands in only for no middle time; a small middle share keeps its own value.
+    index = round(log10(low / (middle or rules.POLARIZATION_MIDDLE_FLOOR) * high * 100), 2) if low and high else 0.0
+    # Judged on the index as shown, so a shown 2.00 is never called above 2.00.
+    return {'index': index, 'polarized': index > rules.POLARIZED_INDEX and low > high > middle,
             'low_pct': round(100 * low, 1), 'middle_pct': round(100 * middle, 1), 'high_pct': round(100 * high, 1)}
 
 

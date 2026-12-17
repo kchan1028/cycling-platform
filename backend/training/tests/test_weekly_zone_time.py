@@ -132,6 +132,17 @@ class PolarizationRuleTests(TestCase):
         # low 0.9, middle 0 (counted as 0.01), high 0.1: log10(0.9 / 0.01 x 0.1 x 100) = 2.95.
         self.assertEqual(polarization([0, 9 * HOUR, 0, 0, HOUR, 0], 'power')['index'], 2.95)
 
+    def test_an_index_shown_as_the_cut_off_is_not_above_it(self):
+        # low 0.9, middle 0.045, high 0.055: log10(0.9 / 0.045 x 0.055 x 100) = 2.0414 -> 2.04; just under the cut-off it shows 2.00.
+        with patch('training.services.weekly_zone_time.rules.POLARIZED_INDEX', 2.04):
+            self.assertFalse(polarization([0, 900 * 36, 45 * 36, 0, 55 * 36, 0], 'power')['polarized'])
+
+    def test_the_floor_replaces_only_a_middle_share_of_zero(self):
+        # low 98.7%, middle 0.5%, high 0.8%: log10(0.987 / 0.005 x 0.008 x 100) = 2.20, not 1.90 with a 1% floor.
+        result = polarization([0, 98.7 * 360, 0.5 * 360, 0, 0.8 * 360, 0], 'power')
+        self.assertEqual(result['index'], 2.2)
+        self.assertTrue(result['polarized'])
+
     def test_too_little_time_or_unmapped_zones_give_no_index(self):
         self.assertIsNone(polarization([0, 2 * HOUR, 0, 0, 0, 0], 'power'))
         self.assertIsNone(polarization([HOUR] * 4, 'heart_rate'))

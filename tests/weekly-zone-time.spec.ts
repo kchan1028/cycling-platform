@@ -202,3 +202,16 @@ test('the charts fit a 360 px phone without sideways scrolling', async ({page}) 
  expect(box && box.x + box.width).toBeLessThanOrEqual(360);
  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(360);
 });
+
+test('heart rate alone with other than five zones names why there is no index', async ({page}) => {
+ const base = zoneTime();
+ const empty = {...base.power, rides: 0, left_out: {no_power: 41}, weeks: starts.map(() => [0, 0, 0, 0, 0, 0]),
+  periods: base.power.periods.map(period => ({...period, seconds: [0, 0, 0, 0, 0, 0], pct: [], zone3_pct: null, polarization: null}))};
+ const twoZones = {...base.heart_rate, zones: ['Z1', 'Z2'], weeks: starts.map(() => [3 * HOUR, HOUR]),
+  periods: [4, 8, 12].map(length => ({weeks: length, seconds: [3 * length * HOUR, length * HOUR], pct: [75, 25], zone3_pct: null, polarization: null}))};
+ await stub(page, () => ({status: 200, body: {...base, power: empty, heart_rate: twoZones}}));
+ await page.goto(baseURL + '/performance/trends');
+ await expect(page.getByRole('heading', {name: '16 h of heart-rate zone time over the last 4 weeks'})).toBeVisible();
+ await expect(page.getByText('No polarization index: it needs 5 heart-rate zones and you have 2.').first()).toBeVisible();
+ await expect(page.getByText(/Zone 3 \(tempo\)/)).toHaveCount(0);
+});

@@ -43,6 +43,8 @@ function bandZones(positions: number[]) {
  return first === last ? `Z${first}` : `Z${first}–Z${last}`;
 }
 
+// How many zones the polarization bands expect for a metric (six for power, five for heart rate).
+const bandCount = (data: ZoneData, metric: ZoneMetric) => 1 + Math.max(...data.rule.bands[metric].high);
 const periodOf = (data: ZoneSeries, weeks: number) => data.periods.find(period => period.weeks === weeks);
 
 // The section's title says what the chosen period shows: the Zone 3 share of power time, or of heart-rate
@@ -56,9 +58,14 @@ export function zoneFinding(data: ZoneData, weeks: number): {title: string; deta
  if (!metric) return {title: `No zone time in ${span}`,
   detail: 'Rides count once they have power with a confirmed FTP, or heart rate with saved zones.'};
  const period = periodOf(data[metric], weeks)!;
- const title = `${Math.round(period.zone3_pct ?? 0)}% of your ${METRIC_NAME[metric]} time in Zone 3 over ${span}`;
+ // Fewer than three heart-rate zones have no Zone 3 to name.
+ const title = period.zone3_pct == null ? `${duration(sum(period.seconds))} of ${METRIC_NAME[metric]} zone time over ${span}`
+  : `${Math.round(period.zone3_pct)}% of your ${METRIC_NAME[metric]} time in Zone 3 over ${span}`;
  const index = period.polarization;
- const detail = !index ? `Too little ${METRIC_NAME[metric]} zone time for a polarization index.`
+ const needed = bandCount(data, metric);
+ const detail = !index ? (data[metric].zones.length !== needed
+   ? `No polarization index: it needs ${needed} heart-rate zones and you have ${data[metric].zones.length}.`
+   : `Too little ${METRIC_NAME[metric]} zone time for a polarization index.`)
   : index.polarized ? `Polarized: index ${index.index.toFixed(2)}, above ${data.rule.polarized_index.toFixed(2)}.`
    : `Not polarized: index ${index.index.toFixed(2)}.`;
  return {title, detail};
@@ -120,7 +127,7 @@ function Distribution({period, labels, metric, bands}: {period: ZonePeriod; labe
    </li>)}
   </ul>
   <p className="intensity-detail">
-   Zone 3 (tempo): {Math.round(period.zone3_pct ?? 0)}% of zoned time.{' '}
+   {period.zone3_pct != null && <>Zone 3 (tempo): {Math.round(period.zone3_pct)}% of zoned time.{' '}</>}
    {index ? <>Polarization index {index.index.toFixed(2)}, {index.polarized ? 'polarized' : 'not polarized'}: {Math.round(index.low_pct)}% low
     ({bandZones(bands[metric].low)}), {Math.round(index.middle_pct)}% middle ({bandZones(bands[metric].middle)}), {Math.round(index.high_pct)}% high
     ({bandZones(bands[metric].high)}).</>
