@@ -5,19 +5,21 @@ JOBS below is the one place the schedule lives (README, "Scheduled jobs"). Times
 runs at :00, :05, :10 and so on. A slot that passed while nothing was running (the scheduler was stopped) is run once
 when the scheduler is back; the commands themselves catch up on what they missed and never send a notice twice.
 
-Each run is a JobRun row. Only one row per job may be 'running', so two scheduler processes never run the same job
-at once. A job that fails, or whose last slot has gone `GRACE` without a run, is shown on the admin status page and
+Each run is a JobRun row for one slot. Each slot of a job can be taken by one run, and only one row per job may be
+'running', so two scheduler processes never run the same job at once or the same slot twice. A job that fails, or whose last slot has gone `GRACE` without a run, is shown on the admin status page and
 reported to OWNER_EMAIL once until it next succeeds.
 """
 import io
 import logging
+import threading
 from dataclasses import dataclass
 from datetime import datetime, timedelta, timezone as dt_timezone
 
 from django.conf import settings
+from django.core.cache import cache
 from django.core.mail import send_mail
 from django.core.management import call_command
-from django.db import IntegrityError, transaction
+from django.db import IntegrityError, connection, transaction
 from django.utils import timezone
 
 from training.models import JobRun
@@ -28,8 +30,10 @@ logger = logging.getLogger(__name__)
 MINUTE, HOUR, DAY = timedelta(minutes=1), timedelta(hours=1), timedelta(days=1)
 # How long after its slot a job may go without starting before it counts as missed.
 GRACE = timedelta(minutes=15)
-# A run still marked running after this was cut off (the process stopped mid-run) and counts as failed.
-STALE_AFTER = timedelta(hours=1)
+# A running job's process marks it alive every HEARTBEAT; a run with no mark for STALE_AFTER was cut off (the process
+# was killed mid-run), counts as failed and frees its job.
+HEARTBEAT = timedelta(minutes=1)
+STALE_AFTER = timedelta(minutes=5)
 KEEP_RUNS_FOR = timedelta(days=30)
 OUTPUT_LIMIT = 4000
 EPOCH = datetime(2000, 1, 1, tzinfo=dt_timezone.utc)
@@ -94,12 +98,12 @@ def missed_slot(name, now):
     if last is None:
         return None
     slot = JOBS[name].slot(now - GRACE)
-    return slot if last.started_at < slot else None
+    return slot if last.slot < slot else None
 
 
 def is_due(name, now):
     last = _last_ran(name)
-    return last is None or last.started_at < JOBS[name].slot(now)
+    return last is None or last.slot < JOBS[name].slot(now)
 
 
 def _alert(run):
@@ -113,6 +117,10 @@ def _alert(run):
     if not settings.OWNER_EMAIL:
         logger.warning('Scheduled job %s %s; set OWNER_EMAIL to be emailed.', run.job, run.outcome)
         return
+    # Claimed in the shared cache first, so two schedulers noticing the same incident send one email.
+    claim = f'scheduler-alert-{run.job}-{last_success.pk if last_success else 0}'
+    if not cache.add(claim, run.pk, int(KEEP_RUNS_FOR.total_seconds())):
+        return
     word = 'failed' if run.outcome == JobRun.FAILED else 'missed a run'
     link = f'{settings.FRONTEND_URL}/admin/jobs'
     try:
@@ -120,7 +128,8 @@ def _alert(run):
                   f'The scheduled job {run.job} {word} ({run.started_at:%Y-%m-%d %H:%M} UTC).\n\n{run.error}\n\n'
                   f'You won\'t be emailed about it again until it succeeds. Status: {link}',
                   None, [settings.OWNER_EMAIL])
-    except Exception:  # the run is still recorded and shown on the status page
+    except Exception:  # the run is still recorded and shown on the status page; the next failure tries again
+        cache.delete(claim)
         logger.exception('Could not email the owner about %s', run.job)
         return
     run.alerted = True
@@ -136,38 +145,64 @@ def _finish(run, outcome, output='', error=''):
 
 
 def close_stale_runs(now):
-    for run in JobRun.objects.filter(outcome=JobRun.RUNNING, started_at__lt=now - STALE_AFTER):
-        _finish(run, JobRun.FAILED, run.output,
-                f'Still running after {STALE_AFTER}: the scheduler stopped mid-run or the job hung.')
+    """Close runs whose process stopped beating: it was killed mid-run, so the job may run again."""
+    for run in JobRun.objects.filter(outcome=JobRun.RUNNING, heartbeat_at__lt=now - STALE_AFTER):
+        error = f'No sign of life for {STALE_AFTER}: the scheduler was stopped or crashed mid-run.'
+        # Only the process whose update lands closes and reports it.
+        if JobRun.objects.filter(pk=run.pk, outcome=JobRun.RUNNING, heartbeat_at=run.heartbeat_at).update(
+                outcome=JobRun.FAILED, finished_at=now, error=error):
+            run.refresh_from_db()
+            _alert(run)
 
 
-def record_misses(now):
-    for name in JOBS:
-        slot = missed_slot(name, now)
-        if slot is None or not JOBS[name].is_enabled():
-            continue
-        if JobRun.objects.filter(job=name, outcome=JobRun.MISSED, started_at__gt=_last_ran(name).started_at).exists():
-            continue   # already recorded and reported; the next run ends it
-        run = JobRun.objects.create(job=name, started_at=slot, outcome=JobRun.MISSED)
-        _finish(run, JobRun.MISSED, error=f'Nothing ran for {name} after {slot:%Y-%m-%d %H:%M} UTC. '
-                                          'Its next run catches up.')
+def record_miss(name, now):
+    """Record (and report) a slot the job missed, before its catch-up run's start would hide it."""
+    slot = missed_slot(name, now)
+    if slot is None:
+        return
+    if JobRun.objects.filter(job=name, outcome=JobRun.MISSED, slot__gt=_last_ran(name).slot).exists():
+        return   # already recorded and reported; the next run ends it
+    try:
+        with transaction.atomic():
+            run = JobRun.objects.create(job=name, started_at=slot, slot=slot, outcome=JobRun.MISSED)
+    except IntegrityError:   # another scheduler recorded it
+        return
+    _finish(run, JobRun.MISSED, error=f'Nothing ran for {name} after {slot:%Y-%m-%d %H:%M} UTC. '
+                                      'Its next run catches up.')
 
 
-def run_job(name):
-    """Run one job now and record it. Returns the run, or None when another process is already running it."""
+def _beat(run_id, stop):
+    """Mark a run alive every HEARTBEAT while its command runs, from its own thread and database connection."""
+    try:
+        while not stop.wait(HEARTBEAT.total_seconds()):
+            JobRun.objects.filter(pk=run_id, outcome=JobRun.RUNNING).update(heartbeat_at=timezone.now())
+    finally:
+        connection.close()
+
+
+def run_job(name, now):
+    """Run the job for its current slot and record it. Returns the run, or None when another process already
+    runs this job or has taken this slot."""
     job = JOBS[name]
     try:
         with transaction.atomic():
-            run = JobRun.objects.create(job=name, started_at=timezone.now())
+            run = JobRun.objects.create(job=name, slot=job.slot(now), started_at=timezone.now(),
+                                        heartbeat_at=timezone.now())
     except IntegrityError:
         return None
-    output = io.StringIO()
+    output, stop = io.StringIO(), threading.Event()
+    beat = threading.Thread(target=_beat, args=(run.pk, stop), daemon=True)
+    beat.start()
     try:
         call_command(job.command, *job.args, stdout=output, stderr=output)
-    except Exception as error:   # a failed job mustn't stop the others
-        _finish(run, JobRun.FAILED, output.getvalue(), f'{error.__class__.__name__}: {error}')
+    except Exception as failure:   # a failed job mustn't stop the others
+        outcome, error = JobRun.FAILED, f'{failure.__class__.__name__}: {failure}'
     else:
-        _finish(run, JobRun.SUCCEEDED, output.getvalue())
+        outcome, error = JobRun.SUCCEEDED, ''
+    finally:
+        stop.set()
+        beat.join()
+    _finish(run, outcome, output.getvalue(), error)
     return run
 
 
@@ -176,15 +211,18 @@ def prune(now):
 
 
 def tick(now=None):
-    """One pass of the scheduler: close cut-off runs, record misses, run every due job (one at a time), prune."""
-    now = now or timezone.now()
-    close_stale_runs(now)
-    record_misses(now)
+    """One pass of the scheduler: close cut-off runs, then for each job in turn record a missed slot and run it if
+    due (one job at a time, each checked at the time its turn comes), then prune old runs."""
+    close_stale_runs(now or timezone.now())
     ran = []
     for name, job in JOBS.items():
-        if job.is_enabled() and is_due(name, now) and run_job(name):
+        if not job.is_enabled():
+            continue
+        moment = now or timezone.now()
+        record_miss(name, moment)
+        if is_due(name, moment) and run_job(name, moment):
             ran.append(name)
-    prune(now)
+    prune(now or timezone.now())
     return ran
 
 

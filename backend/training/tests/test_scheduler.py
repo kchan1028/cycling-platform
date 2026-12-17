@@ -10,11 +10,13 @@ from django.test import TestCase, override_settings
 from training.models import Athlete, JobRun
 from training.services import scheduler
 
+HOUR = timedelta(hours=1)
 NOON = datetime(2026, 12, 16, 12, 0, tzinfo=dt_timezone.utc)
 
 
 def run(job, started_at, outcome=JobRun.SUCCEEDED, **fields):
-    return JobRun.objects.create(job=job, started_at=started_at, finished_at=started_at, outcome=outcome, **fields)
+    return JobRun.objects.create(job=job, started_at=started_at, slot=scheduler.JOBS[job].slot(started_at),
+                                 finished_at=started_at, outcome=outcome, **fields)
 
 
 class ScheduleTests(TestCase):
@@ -99,14 +101,43 @@ class TickTests(TestCase):
         self.assertIsNone(scheduler.missed_slot('send_goal_notices', NOON))
 
     def test_two_processes_never_run_a_job_at_once(self):
-        JobRun.objects.create(job='analyse_new_rides', started_at=NOON - timedelta(minutes=2))
+        JobRun.objects.create(job='analyse_new_rides', started_at=NOON - timedelta(minutes=7),
+                              slot=NOON - timedelta(minutes=10), heartbeat_at=NOON - timedelta(minutes=1))
         with patch('training.services.scheduler.call_command') as command:
-            self.assertIsNone(scheduler.run_job('analyse_new_rides'))
+            self.assertIsNone(scheduler.run_job('analyse_new_rides', NOON))
         command.assert_not_called()
+
+    def test_a_slot_runs_once_even_after_its_run_finished(self):
+        with patch('training.services.scheduler.call_command') as command:
+            self.assertIsNotNone(scheduler.run_job('send_goal_notices', NOON))
+            self.assertIsNone(scheduler.run_job('send_goal_notices', NOON + timedelta(minutes=1)))
+        self.assertEqual(command.call_count, 1)
+
+    def test_a_running_job_with_a_heartbeat_is_left_alone(self):
+        JobRun.objects.create(job='send_goal_notices', started_at=NOON - timedelta(hours=3),
+                              slot=NOON - timedelta(hours=21), heartbeat_at=NOON - timedelta(minutes=1))
+        scheduler.close_stale_runs(NOON)
+        self.assertTrue(JobRun.objects.filter(outcome=JobRun.RUNNING).exists())
+
+    def test_a_miss_behind_a_long_job_is_still_recorded(self):
+        run('send_workout_reminders', NOON - HOUR)
+        clock = [NOON]
+
+        def slow(command, *args, **kwargs):
+            if command == 'send_weekly_summaries':
+                clock[0] += timedelta(minutes=30)
+        jobs = {name: scheduler.JOBS[name] for name in ('send_weekly_summaries', 'send_workout_reminders')}
+        with patch.object(scheduler, 'JOBS', jobs), \
+                patch('training.services.scheduler.call_command', side_effect=slow), \
+                patch('training.services.scheduler.timezone.now', side_effect=lambda: clock[0]):
+            self.assertEqual(scheduler.tick(), ['send_weekly_summaries', 'send_workout_reminders'])
+        missed = JobRun.objects.get(outcome=JobRun.MISSED)
+        self.assertEqual((missed.job, missed.slot), ('send_workout_reminders', NOON))
 
     def test_a_cut_off_run_is_closed_as_failed(self):
         # Cut off at 10:00, so the 11:00 slot was missed and the 12:00 one runs; one incident, one email.
-        JobRun.objects.create(job='send_workout_reminders', started_at=NOON - timedelta(hours=2))
+        JobRun.objects.create(job='send_workout_reminders', started_at=NOON - timedelta(hours=2),
+                              slot=NOON - timedelta(hours=2), heartbeat_at=NOON - timedelta(hours=2))
         self.tick(NOON)
         runs = JobRun.objects.filter(job='send_workout_reminders')
         self.assertEqual(sorted(runs.values_list('outcome', flat=True)),

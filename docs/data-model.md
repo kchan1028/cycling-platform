@@ -289,8 +289,9 @@ A rider has at most one running import. Starting another deletes the previous re
 Migration `0092_job_runs` adds `training_jobrun`, one run of a scheduled background job (`services/scheduler.py`), or a run it missed. Each row has:
 
 - `job`, the job's key in `scheduler.JOBS` (such as `send_coach_email`);
-- `started_at` and `finished_at`; a missed run's start is the slot it should have started at and its end is when the scheduler noticed;
-- `outcome`: `running`, `succeeded`, `failed` or `missed`. Only one row per job may be `running` (a partial unique constraint), which stops two scheduler processes running the same job at once. A row still `running` after an hour is closed as failed;
+- `slot`, the scheduled time the run is for; `started_at` and `finished_at`; a missed run's start is its slot and its end is when the scheduler noticed;
+- `heartbeat_at`, set every minute while the job runs;
+- `outcome`: `running`, `succeeded`, `failed` or `missed`. Partial unique constraints allow one `running` row per job, one run per `(job, slot)` and one missed row per `(job, slot)`, so two scheduler processes never run the same job at once or the same slot twice. A `running` row with no heartbeat for 5 minutes was cut off (the process was killed) and is closed as failed;
 - `output`, the command's own report (its counts), and `error`, why it failed or was missed, each trimmed to the last 4,000 characters. A failed email's error can include the address it was sent to;
 - `alerted`, whether the owner was emailed about it. The owner is emailed once per incident: from the first failed or missed run until the job next succeeds.
 
