@@ -210,8 +210,10 @@ def block_review(athlete, first, last, now):
         'completed_activity__import_context',
     )}
     for workout in current_workouts.values():
-        if workout.completed_activity_id:
-            workout.completed_activity.athlete = athlete   # the interval result's fingerprint reads the rider's zones
+        # The interval result's fingerprint reads the rider's zones; set only on the rider's own rides, so
+        # _linked_ride still drops a ride that belongs to someone else.
+        if workout.completed_activity_id and workout.completed_activity.athlete_id == athlete.pk:
+            workout.completed_activity.athlete = athlete
     zones = zones_for(athlete)
     linked = {}
     for workout in sorted(current_workouts.values(), key=lambda item: item.pk):

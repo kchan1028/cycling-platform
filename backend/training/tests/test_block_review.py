@@ -165,6 +165,13 @@ class BlockReviewTests(TestCase):
         self.assertTrue(sessions[harder.pk]['easy']['harder'])
         self.assertFalse(sessions[easy.pk]['easy']['harder'])
         self.assertNotIn('easy', sessions[key.pk])
+        # A workout linked to another rider's ride shows neither the ride nor how it was ridden.
+        other = Athlete.objects.create(user=get_user_model().objects.create_user('other-rider'), name='Other')
+        Activity.objects.filter(pk=harder.completed_activity_id).update(athlete=other)
+        foreign = next(item for item in self.review(end=FIRST).data['weeks'][0]['sessions'] if item['id'] == harder.pk)
+        self.assertIsNone(foreign['ride'])
+        self.assertNotIn('easy', foreign)
+        Activity.objects.filter(pk=harder.completed_activity_id).update(athlete=self.athlete)
         # A changed plan makes the saved interval result stale: the session counts as not analysed.
         Workout.objects.filter(pk=key.pk).update(structure={'version': 1, 'steps': []})
         execution = self.review(end=FIRST).data['weeks'][0]['execution']
