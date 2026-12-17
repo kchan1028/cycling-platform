@@ -62,9 +62,11 @@ function RuleSection({rule, section, onChange}: {rule: AnalysisRule; section?: R
    </ul>
    {undescribed.length > 0 && <p className="rule-error">{undescribed.map(value => value.name).join(', ')} {undescribed.length === 1 ? 'isn’t' : 'aren’t'} described in docs/analysis-rules.md yet, so this rule can’t be confirmed until the doc says what {undescribed.length === 1 ? 'it does' : 'they do'}.</p>}
    {error && <p role="alert" className="rule-error">{error}</p>}
-   {rule.confirmed
-    ? <button type="button" className="rule-button quiet" disabled={saving} onClick={() => act(withdrawAnalysisRule)}>Withdraw confirmation</button>
-    : <button type="button" className="rule-button" disabled={saving || undescribed.length > 0} onClick={() => act(confirmAnalysisRule)}>{rule.confirmation ? 'Confirm the new values' : 'Confirm these values'}</button>}
+   <div className="rule-actions">
+    {!rule.confirmed && <button type="button" className="rule-button" disabled={saving || undescribed.length > 0} onClick={() => act(confirmAnalysisRule)}>{rule.confirmation ? 'Confirm the new values' : 'Confirm these values'}</button>}
+    {/* A confirmation of values since changed can be withdrawn too, so putting the old values back doesn't revive it. */}
+    {rule.confirmation && <button type="button" className="rule-button quiet" disabled={saving} onClick={() => act(withdrawAnalysisRule)}>Withdraw confirmation</button>}
+   </div>
   </section>
  );
 }

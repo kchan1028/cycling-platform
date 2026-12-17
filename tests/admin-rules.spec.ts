@@ -20,7 +20,7 @@ const KEYS = ['power_profile', 'ramp_band', 'limiter_sessions', 'suggested_goal'
  'aerobic_progress', 'block_response', 'durability_retention', 'repeatability', 'fueling_fade', 'interval_execution'];
 
 type Rule = {key: string; values: {name: string; value: string}[]; fingerprint: string; confirmed: boolean;
- confirmation: {by: string; at: string; current: boolean} | null};
+ confirmation: {id: number; by: string; at: string; current: boolean} | null};
 
 function rules(): Rule[] {
  return KEYS.map(key => ({key, values: key === 'ramp_band' ? [{name: 'RAMP_BAND_LOW', value: '3'}, {name: 'RAMP_BAND_HIGH', value: '7'}] : [],
@@ -83,7 +83,7 @@ async function install(page: Page, {role = 'admin', list = rules(), refuse = fal
    if (refuse) return json({detail: "This rule's values have changed since the page loaded. Reload to see them."}, 409);
    const rule = list.find(item => item.key === confirming[1])!;
    const changed = request.method() === 'DELETE' ? {...rule, confirmed: false, confirmation: null}
-    : {...rule, confirmed: true, confirmation: {by: 'The owner', at: '2026-12-17T18:00:00Z', current: true}};
+    : {...rule, confirmed: true, confirmation: {id: 41, by: 'The owner', at: '2026-12-17T18:00:00Z', current: true}};
    list = list.map(item => item.key === changed.key ? changed : item);
    return json(changed);
   }
@@ -119,7 +119,7 @@ test('the owner reads every rule in the doc’s words and confirms one, then wit
 
  await ramp.getByRole('button', {name: 'Withdraw confirmation'}).click();
  await expect(ramp).toContainText('Working estimate: not confirmed yet.');
- expect(sent[1]).toEqual({method: 'DELETE', path: '/api/admin/rules/ramp_band/confirmation/', body: {confirmed_at: '2026-12-17T18:00:00Z'}});
+ expect(sent[1]).toEqual({method: 'DELETE', path: '/api/admin/rules/ramp_band/confirmation/', body: {id: 41}});
 
  const overflow = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
  expect(overflow).toBeLessThanOrEqual(0);
@@ -127,11 +127,12 @@ test('the owner reads every rule in the doc’s words and confirms one, then wit
 
 test('a confirmation of values that have since changed asks for the new values, and a refused confirm says why', async ({page}) => {
  const list = rules().map(rule => rule.key === 'repeatability'
-  ? {...rule, confirmation: {by: 'The owner', at: '2026-12-01T18:00:00Z', current: false}} : rule);
+  ? {...rule, confirmation: {id: 40, by: 'The owner', at: '2026-12-01T18:00:00Z', current: false}} : rule);
  await install(page, {list, refuse: true});
  await page.goto(baseURL + '/admin/rules');
  const section = page.getByRole('region', {name: 'Repeatability and time to exhaustion'});
  await expect(section).toContainText('but a value has changed since');
+ await expect(section.getByRole('button', {name: 'Withdraw confirmation'})).toBeVisible();
  await section.getByRole('button', {name: 'Confirm the new values'}).click();
  await expect(section.getByRole('alert')).toHaveText("This rule's values have changed since the page loaded. Reload to see them.");
 });

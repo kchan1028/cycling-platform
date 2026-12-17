@@ -2,8 +2,8 @@
 confirmed them, and confirming or withdrawing a confirmation."""
 import json
 
+from django.db import IntegrityError, transaction
 from django.utils import timezone
-from django.utils.dateparse import parse_datetime
 from rest_framework.decorators import api_view
 from rest_framework.response import Response
 
@@ -38,6 +38,7 @@ def _rule(key, confirmation):
         'fingerprint': fingerprint,
         'confirmed': current,
         'confirmation': confirmation and {
+            'id': confirmation.id,
             'by': _who(confirmation.confirmed_by),
             'at': confirmation.confirmed_at,
             'current': current,
@@ -56,28 +57,29 @@ def analysis_rules_view(request):
 @api_view(['POST', 'DELETE'])
 def rule_confirmation_view(request, rule):
     """POST confirms the rule at the values the page showed (`fingerprint`); DELETE withdraws the confirmation the
-    page showed (`confirmed_at`), so a page loaded before someone confirmed again can't withdraw that newer one."""
+    page showed (`id`), so a page loaded before someone confirmed again can't withdraw that newer one. Each
+    confirmation is a new row, so its id names it exactly."""
     if not _admin(request):
         return Response({'detail': ADMIN_ONLY}, status=403)
     if rule not in rules.RULE_VALUES:
         return Response({'detail': 'No such rule.'}, status=404)
+    data = request.data if isinstance(request.data, dict) else {}
     if request.method == 'DELETE':
-        try:
-            shown = parse_datetime(str(request.data.get('confirmed_at') or ''))
-        except ValueError:   # well formed but not a real date
-            shown = None
         # One conditional delete, so a confirmation saved since the page loaded is never removed.
-        deleted, _ = RuleConfirmation.objects.filter(rule=rule, confirmed_at=shown).delete() if shown else (0, None)
+        shown = data.get('id')
+        deleted = RuleConfirmation.objects.filter(rule=rule, id=shown).delete()[0] if isinstance(shown, int) else 0
         if not deleted and RuleConfirmation.objects.filter(rule=rule).exists():
             return Response({'detail': 'This rule was confirmed again since the page loaded. Reload to see it.'},
                             status=409)
         return Response(_rule(rule, None))
-    if request.data.get('fingerprint') != rules.fingerprint(rule):
+    if data.get('fingerprint') != rules.fingerprint(rule):
         return Response({'detail': "This rule's values have changed since the page loaded. Reload to see them."},
                         status=409)
-    now = timezone.now()
-    # Whole milliseconds, as the reply gives it, so a withdrawal can name this confirmation exactly.
-    now = now.replace(microsecond=now.microsecond // 1000 * 1000)
-    confirmation, _ = RuleConfirmation.objects.update_or_create(
-        rule=rule, defaults={'fingerprint': rules.fingerprint(rule), 'confirmed_by': request.user, 'confirmed_at': now})
+    try:
+        with transaction.atomic():
+            RuleConfirmation.objects.filter(rule=rule).delete()
+            confirmation = RuleConfirmation.objects.create(rule=rule, fingerprint=rules.fingerprint(rule),
+                                                           confirmed_by=request.user, confirmed_at=timezone.now())
+    except IntegrityError:   # another admin confirmed it at the same moment
+        return Response({'detail': 'This rule was confirmed at the same moment. Reload to see it.'}, status=409)
     return Response(_rule(rule, confirmation))

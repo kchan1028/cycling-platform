@@ -1,6 +1,8 @@
 import {apiFetch, API_BASE} from './index';
 
 export interface RuleConfirmation {
+ // Names this confirmation: withdrawing sends it, so a newer one made since is kept.
+ id: number;
  // The confirming account's name; empty once that account is deleted.
  by: string;
  at: string;
@@ -32,6 +34,6 @@ export function confirmAnalysisRule(rule: AnalysisRule): Promise<AnalysisRule> {
 // Sends the confirmation the page showed, so a newer one made since isn't withdrawn by mistake.
 export function withdrawAnalysisRule(rule: AnalysisRule): Promise<AnalysisRule> {
  return apiFetch(`${API_BASE}/admin/rules/${rule.key}/confirmation/`, {
-  method: 'DELETE', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({confirmed_at: rule.confirmation?.at}),
+  method: 'DELETE', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({id: rule.confirmation?.id}),
  }).then(r => r.json());
 }
