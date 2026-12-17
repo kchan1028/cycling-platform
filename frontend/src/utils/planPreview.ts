@@ -43,6 +43,8 @@ export function confirmNotes(changes: PreviewChange[]): string[] {
  if (changes.some(c => c.devices.garmin)) notes.push('Sessions sent to Garmin Connect are updated or removed there too.');
  const wahoo = changes.filter(c => c.devices.wahoo && c.action !== 'skip').length;
  if (wahoo) notes.push(`${plural(wahoo, 'session')} sent to Wahoo will need sending again.`);
+ const wahooSkips = changes.filter(c => c.devices.wahoo && c.action === 'skip').length;
+ if (wahooSkips) notes.push(`${plural(wahooSkips, 'skipped session')} ${wahooSkips === 1 ? 'is' : 'are'} removed from Wahoo too.`);
  return notes;
 }
 

@@ -9,7 +9,6 @@ import json
 from datetime import date, timedelta
 
 from django.db import transaction
-from django.db.models import Count, Max, Sum
 from django.utils import timezone
 
 from training.models import Athlete, Workout
@@ -205,12 +204,13 @@ def fingerprint(athlete, today, data):
     their recorded activities (the projections start from them). Saving refuses if any of it changed."""
     first, last = window(today)
     rows = [[w.pk, w.scheduled_date, w.name, w.workout_type, w.duration_minutes, w.target_intensity, w.structure,
-             w.plan, w.training_week_id, w.status, w.completed_activity_id, w.garmin_workout_id, w.garmin_out_of_date,
-             w.wahoo_workout_id, w.wahoo_scheduled_date]
+             w.plan, w.training_week_id, w.status, w.completed_activity_id, w.garmin_workout_id, w.garmin_schedule_id,
+             w.garmin_out_of_date, w.wahoo_plan_id, w.wahoo_workout_id, w.wahoo_scheduled_date]
             for w in athlete.workouts.filter(is_draft=False, scheduled_date__range=(first, last)).order_by('id')]
-    recorded = athlete.activities.aggregate(count=Count('id'), last=Max('id'), load=Sum('training_load'),
-                                            seconds=Sum('duration_seconds'), rpe=Sum('rpe'),
-                                            duplicates=Count('duplicate_of'))
+    # Every activity the projections read (a year before the window for the warm-up), with its date and load inputs.
+    recorded = list(athlete.activities.filter(started_at__date__gte=first - timedelta(days=PREVIEW_DAYS + 366)).order_by('id')
+                    .values_list('id', 'started_at', 'sport_type', 'duration_seconds', 'training_load', 'avg_power',
+                                 'normalized_power', 'avg_hr', 'rpe', 'avg_power_source', 'duplicate_of_id'))
     state = {'today': today, 'changes': _asked(data), 'workouts': rows, 'recorded': recorded,
              'exceptions': availability.exceptions(athlete.plan_preferences)}
     return hashlib.sha256(json.dumps(state, sort_keys=True, default=str).encode()).hexdigest()

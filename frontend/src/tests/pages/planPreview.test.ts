@@ -36,6 +36,7 @@ test('the confirmation says what happens on the calendar and each bike computer'
   'Skipping removes the session from your calendar.',
   'Sessions sent to Garmin Connect are updated or removed there too.',
   '1 session sent to Wahoo will need sending again.',
+  '1 skipped session is removed from Wahoo too.',
  ]);
  assert.deepEqual(confirmNotes([change({})]), []);
 });

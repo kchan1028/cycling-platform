@@ -191,6 +191,12 @@ class PlanPreviewTests(TestCase):
                                 training_load=90, started_at=NOW - timedelta(hours=2))
         self.assertEqual(self.save(changes, token).status_code, 409)
         self.assertTrue(Workout.objects.filter(pk=ride.pk).exists())
+        token = self.preview(changes).json()['plan_token']
+        Activity.objects.filter(name='New').update(started_at=NOW - timedelta(days=30))   # same totals, another day
+        self.assertEqual(self.save(changes, token).status_code, 409)
+        token = self.preview(changes).json()['plan_token']
+        Workout.objects.filter(pk=ride.pk).update(garmin_schedule_id='s-9')
+        self.assertEqual(self.save(changes, token).status_code, 409)
         with at(NOW):
             missing = self.client.post('/api/plan-preview/save/', {'changes': changes}, content_type='application/json')
         self.assertEqual(missing.status_code, 400)
