@@ -16,7 +16,7 @@ function durationLabel(seconds: number) {
  return `${Math.round(seconds * 10) / 10} s`;
 }
 
-function TargetTime({time}: {time: IntervalTargetTime}) {
+export function TargetTime({time}: {time: IntervalTargetTime}) {
  if (!('within_seconds' in time)) {
   return <small>{time.status === 'missing_settings' ? 'Target settings unavailable' : 'No usable sensor time'}</small>;
  }

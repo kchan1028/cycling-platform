@@ -11,7 +11,7 @@ import {formatDistance, useDistanceUnit} from '../utils/distance';
 import CyclingBestEfforts from '../components/CyclingBestEfforts';
 import CyclingSensorTrends from '../components/CyclingSensorTrends';
 import CyclingDataCoverage from '../components/CyclingDataCoverage';
-import WeeklyIntensity from '../components/WeeklyIntensity';
+import WeeklyZoneTime from '../components/WeeklyZoneTime';
 import './performanceTrends.css';
 
 const PRESETS: {key: ComparisonPreset; label: string}[] = [
@@ -137,7 +137,7 @@ export default function PerformanceTrends({activities}: {activities: Ride[]}) {
   <header><div><h1>Performance Trends</h1><p>Compare your cycling volume, heart rate, power, and cadence across two periods.</p><Link className="training-analysis-link" to="/performance/analysis">Training Analysis</Link>{' · '}
    <Link className="training-analysis-link" to="/performance/recap">Monthly recap</Link>{' · '}
    <Link className="training-analysis-link" to="/performance/climbs">Climbs</Link></div></header>
-  <WeeklyIntensity className="trends-intensity"/>
+  <WeeklyZoneTime className="trends-intensity"/>
   <div className="comparison-controls comparison-toolbar">
    <div className="calendar-controls" role="group" aria-label="Comparison preset">
     {PRESETS.map(option => (
