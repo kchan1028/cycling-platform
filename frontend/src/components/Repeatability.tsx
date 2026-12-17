@@ -1,9 +1,10 @@
 import {useEffect, useId, useState} from 'react';
 import {Link} from 'react-router-dom';
 import {getRepeatability, type RepeatabilityData, type RepeatabilityRide} from '../api/performance';
-import {daysBetween, effortsFinding, fadeFinding, leftOutNotes, minutes, thresholdFinding} from '../utils/repeatability';
+import {effortsFinding, fadeFinding, leftOutNotes, minutes, thresholdFinding} from '../utils/repeatability';
 import MissingData from './MissingData';
 import RuleNote from './RuleNote';
+import SeasonChart, {rideDate} from './SeasonChart';
 import './repeatability.css';
 
 export interface RepeatabilityState {data?: RepeatabilityData; error: string; retry: () => void}
@@ -29,8 +30,6 @@ export function useRepeatability(athleteId?: number): RepeatabilityState {
 
 export const repeatabilityTitle = (state: RepeatabilityState) => state.data ? effortsFinding(state.data) : undefined;
 
-const rideDate = (iso: string) => new Date(`${iso}T12:00:00`).toLocaleDateString(undefined, {month: 'short', day: 'numeric'});
-const monthLabel = (iso: string) => new Date(`${iso}T12:00:00`).toLocaleDateString(undefined, {month: 'short', year: 'numeric'});
 
 // Hard efforts and fade per ride, and the longest stretch at threshold, each charted over the season with
 // every ride in a table. athleteId points ride links to the coach's view of the ride.
@@ -128,36 +127,4 @@ function effortPair(ride: RepeatabilityRide, effort: number) {
  const first = ride.effort_watts[0];
  const last = ride.effort_watts[effort - 1];
  return last === undefined ? `${first} W` : `${first} W, ${last} W`;
-}
-
-// One value per ride as a dot over the season, oldest on the left. The table above carries every value as text.
-function SeasonChart({label, unit, rides, value, start, end, describe}: {
- label: string; unit: string; rides: RepeatabilityRide[]; value: (ride: RepeatabilityRide) => number;
- start: string; end: string; describe: (ride: RepeatabilityRide) => string;
-}) {
- if (!rides.length) return null;
- const values = rides.map(value);
- const low = Math.min(0, ...values);
- const high = Math.max(1, ...values);
- const step = Math.max(1, Math.ceil((high - low) / 4));
- const top = Math.ceil(high / step) * step;
- const bottom = Math.floor(low / step) * step;
- const span = Math.max(1, daysBetween(start, end));
- const x = (ride: RepeatabilityRide) => 100 * Math.min(1, Math.max(0, daysBetween(start, ride.date) / span));
- const y = (amount: number) => 100 * (top - amount) / (top - bottom);
- const ticks = [bottom, (top + bottom) / 2, top].filter((tick, index, all) => all.indexOf(tick) === index);
- const latest = rides[rides.length - 1];
- const summary = `${label}: ${rides.length} rides from ${rideDate(rides[0].date)} to ${rideDate(latest.date)}, `
-  + `lowest ${Math.min(...values)}${unit}, highest ${Math.max(...values)}${unit}, latest ${describe(latest)}.`;
- return <figure className="repeatability-chart">
-  <figcaption>{label}</figcaption>
-  <div className="repeatability-plot" role="img" aria-label={summary}>
-   {ticks.map(tick => <div className="repeatability-gridline" key={tick} style={{top: `${y(tick)}%`}} aria-hidden="true">
-    <span>{Math.round(tick * 10) / 10}</span>
-   </div>)}
-   {rides.map((ride, index) => <span key={ride.id} className="repeatability-dot" aria-hidden="true"
-    style={{left: `${x(ride)}%`, top: `${y(values[index])}%`}}/>)}
-  </div>
-  <div className="repeatability-ticks" aria-hidden="true"><span>{monthLabel(start)}</span><span>{monthLabel(end)}</span></div>
- </figure>;
 }

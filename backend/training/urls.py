@@ -33,6 +33,7 @@ from training.views.fit_archive import continue_fit_archive_import, fit_archive_
 from training.views.challenges import challenges, leaderboard, registration
 from training.views.season_analysis import block_response_view, training_analysis
 from training.views.repeatability import repeatability_view
+from training.views.interval_execution import interval_execution_view
 from training.views.recovery import recovery_view
 from training.views.profile_shape import power_profile_view, rider_profile_view
 from training.views.trends import (
@@ -145,6 +146,7 @@ urlpatterns=[
     path('performance/power-profile/', power_profile_view),
     path('coach/athletes/<int:athlete_id>/power-profile/', power_profile_view),
     path('performance/repeatability/', repeatability_view),
+    path('performance/interval-execution/', interval_execution_view),
     path('coach/athletes/<int:athlete_id>/repeatability/', repeatability_view),
     path('performance/recovery/', recovery_view),
     path('coach/athletes/<int:athlete_id>/recovery/', recovery_view),

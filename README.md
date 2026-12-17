@@ -201,6 +201,15 @@ decoupling of analysed rides from the last year that are long enough to be a ste
 ride and were analysed before decoupling was saved, for the aerobic progress chart
 on Training Analysis. Each is fetched once.
 
+The same pass works out the interval result (time below, within and above each
+target) of analysed rides from the last year that completed a structured workout
+and have no up-to-date result: saved before results were worked out at analysis,
+or since changed (the workout, FTP, heart-rate zones or sensor exclusions). A ride
+already listed above gets it from the same fetch; any other is fetched once, or
+read from its kept FIT file with no Strava request. A start the rider set on the
+ride page is kept. Block review and Lab's Interval execution card read these
+results.
+
 Last, it scans outdoor rides for climbs (the Climbs page under Performance Trends):
 each ride once, from its kept FIT file when there is one (no Strava request) or
 its Strava distance, elevation and GPS streams. New rides are scanned on the next

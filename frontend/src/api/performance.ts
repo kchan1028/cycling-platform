@@ -87,6 +87,28 @@ export function getRepeatability({athleteId, signal}: {athleteId?: number; signa
  return apiFetch(API_BASE + path, {signal}).then(r => r.json());
 }
 
+// One key session's work-step time below, within and above target (power when the workout targets it, heart rate
+// otherwise), from the interval result saved when its ride was analysed.
+export interface IntervalExecutionRide {
+ id: number; name: string; workout: string; date: string; metric: 'power' | 'heart_rate'; within_pct: number;
+ targeted_seconds: number; below_seconds: number; within_seconds: number; above_seconds: number; recent: boolean;
+}
+
+export interface IntervalExecutionData {
+ today: string;
+ rides: IntervalExecutionRide[];
+ // The time-weighted share within target over the latest recent_days, and before them; null without rides.
+ recent: {rides: number; within_pct: number} | null;
+ earlier: {rides: number; within_pct: number} | null;
+ left_out: {waiting: number; no_usable_time: number; needs_file?: number};
+ rules: {days: number; recent_days: number; coverage_pct: number; own_hard_pct: number; confirmed: boolean};
+}
+
+// The rider's time in target on key sessions over the season.
+export function getIntervalExecution({signal}: {signal?: AbortSignal} = {}): Promise<IntervalExecutionData> {
+ return apiFetch(API_BASE + '/performance/interval-execution/', {signal}).then(r => r.json());
+}
+
 export type RecoveryMeasure = 'resting_hr' | 'hrv_ms' | 'sleep_hours' | 'soreness';
 export type RecoveryValues = Record<RecoveryMeasure, number | null>;
 export interface CheckInFlag {kind: 'sick' | 'injured' | 'resting_hr' | 'hrv' | 'sleep' | 'soreness'; message: string}

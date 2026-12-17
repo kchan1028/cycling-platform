@@ -159,8 +159,11 @@ Migration `0071_workout_interval_result` adds `training_workout.interval_result`
 - `intervals`: the number of intervals counted;
 - `source`: Strava or FIT;
 - `start_seconds`: the workout start the rider saw;
-- `fingerprint`: a hash of the workout steps, the recording and its sensor exclusions, and the ride-day FTP and heart-rate zones; a result whose fingerprint no longer matches is ignored until the ride page is opened again;
+- `start_source`: how that start was set (`manual` from the ride page, `found` from the power, `not_found` or `ride_start`); a later analysis of the same ride keeps a `manual` start;
+- `fingerprint`: a hash of the workout steps, the recording and its sensor exclusions, and the ride-day FTP and heart-rate zones; a result whose fingerprint no longer matches is ignored until the ride is analysed again (the analysis queue, `backfill_best_efforts` or its ride page);
 - `started_at`: when the analysis began; a result never replaces one that began later.
+
+A result with no time against a target (no recording, or nothing to compare) keeps `ride_id`, `source`, `start_seconds`, `start_source`, `fingerprint` and `started_at` only, so the backfill doesn't read the ride again until its inputs change. Results are worked out when a ride is analysed, not only when its ride page is opened (`interval_results.refresh`); no migration was needed.
 
 The ride page writes it whenever it builds the timeline from the ride's own recording, meaning its Strava streams or the exact file it was imported from. The write applies only while that ride is still the workout's completed ride. Compliance uses it only while `ride_id` matches the completed ride, so a rematch ignores an old result. The field is read-only through the API. It goes with the workout and is included in the account export with the workout row.
 

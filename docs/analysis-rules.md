@@ -123,3 +123,15 @@ Used by `services/fueling_fade.py`; shown in the Fueling card on Lab.
 | `FUELING_FADE_SECONDS` | 20 minutes | The effort whose best power after 2,000 kJ, as a share of that month's best fresh power for the same length, measures late-ride fade. It is one of the durability retention durations and uses that rule's share. | not yet |
 
 The 90-minute minimum ride length comes from the requirement, and the 12-month window is `RETENTION_MONTHS`. The split is the whole grams an hour that divides the rides most evenly. Decoupling is the per-ride value saved for aerobic progress.
+
+## Interval execution (`interval_execution`)
+
+Used by `services/interval_execution.py`; shown in the Interval execution card on Lab. Each key session's time in target is its saved interval result (`services/interval_results.py`), worked out when its ride is analysed.
+
+| Value | Current | What it does | Confirmed by owner |
+| --- | --- | --- | --- |
+| `INTERVAL_EXECUTION_DAYS` | 365 days | The days of key sessions the card charts and the backfill works interval results out for. | not yet |
+| `INTERVAL_EXECUTION_RECENT_DAYS` | 42 days | The latest days the card's title compares with the rest of the season, each session weighted by its time against target. | not yet |
+| `interval_results.MIN_WORK_COVERAGE` | 75% | A session counts only with this share of its planned work time recorded against a target (and at least `MIN_WORK_SECONDS`, 60 seconds). Block review and the FTP check use the same rule. | not yet |
+
+Key sessions are the plan's hard sessions and the rider's own workouts planned at `MANUAL_HARD_INTENSITY` (88% of FTP) or harder, as in block review.

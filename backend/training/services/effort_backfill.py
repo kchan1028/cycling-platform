@@ -7,9 +7,12 @@ only prove a best since the latest of them. This works through them, newest firs
 from django.core.cache import cache
 from django.db import transaction
 from django.db.models import Q
+from django.utils import timezone
 
-from training.models import Activity, Athlete
+from training.models import Activity, Athlete, Workout
 
+from . import interval_results
+from .analysis_rules import INTERVAL_EXECUTION_DAYS
 from .best_efforts import DECOUPLING, DENIED, REPEATABILITY, UNAVAILABLE, strava_efforts
 from .strava import StravaStreamError, get_activity_streams
 from .trends import cycling_rides
@@ -116,29 +119,50 @@ def rides_lacking_repeatability(athlete, now, before=None):
             or lacks_cp(ride.best_efforts[REPEATABILITY]) and ride_power_model(athlete, ride.started_at)]
 
 
-def _fetch_efforts(ride):
-    """(consent_at, grant, efforts, outcome) from the ride's Strava streams, or (None, None, None, outcome)
-    when there's nothing to save this time ('failed'). Raises BackfillStopped as analyse_ride documents."""
+def _fetch_streams(ride):
+    """(consent_at, grant, streams, outcome, began) from one fetch of the ride's Strava streams: `streams` is
+    UNAVAILABLE or DENIED when Strava has no recording or refused it, and None (with outcome 'failed') when there's
+    nothing to save this time; `began` is when the fetch started. Raises BackfillStopped as analyse_ride documents."""
     # Read fresh: the rider may have withdrawn consent or reconnected Strava since the run began.
     current = Athlete.objects.filter(pk=ride.athlete_id).values_list('health_data_consent_at', 'strava_refresh_token').first()
     if current is None or current[0] is None:
         raise BackfillStopped('Training data consent is required to save best efforts.')
     consent_at, grant = current
+    began = timezone.now()
     try:
         streams = get_activity_streams(ride.athlete, ride.strava_id, keys=STREAM_KEYS)
     except StravaStreamError as exc:
         if exc.unavailable:
-            return consent_at, grant, UNAVAILABLE, 'unavailable'
+            return consent_at, grant, UNAVAILABLE, 'unavailable', began
         if exc.denied:
-            return consent_at, grant, DENIED, 'denied'
+            return consent_at, grant, DENIED, 'denied', began
         if exc.status_code == 502:
-            return None, None, None, 'failed'
+            return None, None, None, 'failed', began
         raise BackfillStopped(str(exc)) from exc
     if not isinstance(streams, (dict, list)):
-        return None, None, None, 'failed'  # Not streams at all (say an error string): Strava may answer properly later.
+        return None, None, None, 'failed', began  # Not streams at all (say an error string): Strava may answer properly later.
     names = streams.keys() if isinstance(streams, dict) else [item.get('type') for item in streams if isinstance(item, dict)]
     if streams and 'time' not in names:
-        return None, None, None, 'failed'  # An answer without a time stream, such as an error message: retried later.
+        return None, None, None, 'failed', began  # An answer without a time stream, such as an error message: retried later.
+    return consent_at, grant, streams, 'analysed', began
+
+
+def _save_interval_result(ride, consent_at, streams, began):
+    """The interval result of the structured workout the ride completed, from the streams just fetched (none when
+    Strava no longer has the recording), so it never needs a fetch of its own."""
+    if streams is DENIED or streams is None:
+        return
+    interval_results.refresh(ride, consent_at, began, streams=[] if streams is UNAVAILABLE else streams)
+
+
+def _fetch_efforts(ride):
+    """(consent_at, grant, efforts, outcome) from the ride's Strava streams, or (None, None, None, outcome)
+    when there's nothing to save this time ('failed'), saving the interval result of the workout it completed
+    from the same streams. Raises BackfillStopped as analyse_ride documents."""
+    consent_at, grant, streams, outcome, began = _fetch_streams(ride)
+    _save_interval_result(ride, consent_at, streams, began)
+    if streams is None or streams is UNAVAILABLE or streams is DENIED:
+        return consent_at, grant, streams, outcome
     # An empty answer is a manual entry with no recording; it is analysed below as no data.
     try:
         from training.services.repeatability import ride_thresholds
@@ -252,6 +276,71 @@ def refresh_zone_records(ride):
     if outcome in ('unavailable', 'denied'):
         return outcome
     return 'refreshed' if zones or records.get(DECOUPLING) or REPEATABILITY in records else 'no_data'
+
+
+# Rides this recent that completed a structured workout get its interval result (time below, within and above each
+# target) worked out, for block review and Lab's interval execution card.
+INTERVAL_RESULT_DAYS = INTERVAL_EXECUTION_DAYS
+
+
+def rides_lacking_interval_results(athlete, now, before=None, ride=None):
+    """Analysed cycling rides from the last INTERVAL_RESULT_DAYS that completed a planned workout with timed steps
+    but have no up-to-date interval result (analysed before results were saved at analysis, or their workout, FTP,
+    zones or sensor exclusions changed since), newest first; only those started before `before` when given. Each can
+    be read again: a kept FIT file, or Strava streams (rides Strava refused wait for a reconnect). Rides not analysed
+    yet, or waiting for a sensor refresh, get theirs from that analysis. `ride`: only that ride, when given."""
+    from datetime import timedelta
+    rides = cycling_rides(athlete, 'all').filter(
+        best_efforts__isnull=False, started_at__gte=now - timedelta(days=INTERVAL_RESULT_DAYS), started_at__lte=now,
+    ).filter(Q(saved_recording__isnull=False) | Q(source='strava', strava_id__isnull=False)).exclude(
+        best_efforts__has_key=ZONES_DENIED).exclude(best_efforts__has_key='sensor_refresh_pending')
+    if before is not None:
+        rides = rides.filter(started_at__lt=before)
+    if ride is not None:
+        rides = rides.filter(pk=ride.pk)
+    workouts = Workout.objects.filter(athlete=athlete, is_draft=False, completed_activity__in=rides).select_related(
+        'completed_activity__athlete').order_by('-completed_activity__started_at', '-completed_activity_id', 'pk')
+    lacking, seen = [], set()
+    for workout in workouts:
+        ride = workout.completed_activity
+        # The ride page compares a ride with the first workout it completed (ordered by pk): only that one counts.
+        if ride.pk not in seen and interval_results.lacking(workout):
+            lacking.append(ride)
+        seen.add(ride.pk)
+    return lacking
+
+
+def refresh_interval_result(ride):
+    """Work out the interval result of the structured workout an analysed ride completed, from its kept FIT file,
+    else from one fetch of its Strava streams, leaving its saved analysis as it is. Returns 'refreshed', 'no_data'
+    (Strava has no recording), 'denied' (held back until Strava is reconnected), 'failed' (Strava failed on it; a
+    later run retries it) or 'skipped' (its result was saved meanwhile); raises BackfillStopped like analyse_ride."""
+    from .saved_recordings import data_for
+    # Read before the file, so a consent withdrawn (or given again) while it is read stops the save.
+    consent_at = Athlete.objects.filter(pk=ride.athlete_id).values_list('health_data_consent_at', flat=True).first()
+    began = timezone.now()
+    data = data_for(ride)
+    if data is not None:
+        if consent_at is None:
+            raise BackfillStopped('Training data consent is required to save interval results.')
+        return 'refreshed' if interval_results.refresh(ride, consent_at, began, data=data) else 'skipped'
+    consent_at, grant, streams, outcome, began = _fetch_streams(ride)
+    if streams is None:
+        return outcome
+    if streams is DENIED:
+        with transaction.atomic():
+            athlete = _locked_athlete(ride, consent_at)
+            if athlete.strava_refresh_token != grant:
+                return 'skipped'  # Strava was reconnected meanwhile; the new grant may share this ride.
+            match = athlete.activities.filter(pk=ride.pk, best_efforts__isnull=False)
+            current = match.values_list('best_efforts', flat=True).first()
+            if isinstance(current, dict):
+                # The same marker a zone refresh leaves: reconnecting Strava clears it, so the ride is tried again.
+                match.update(best_efforts={**current, ZONES_DENIED: True})
+        return 'denied'
+    if not interval_results.refresh(ride, consent_at, began, streams=[] if streams is UNAVAILABLE else streams):
+        return 'skipped'
+    return 'no_data' if streams is UNAVAILABLE or not streams else 'refreshed'
 
 
 CLIMB_KEYS = 'time,distance,altitude,latlng,watts,heartrate'

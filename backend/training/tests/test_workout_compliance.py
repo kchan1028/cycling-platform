@@ -153,4 +153,5 @@ class SavedIntervalResultTests(TestCase):
         Athlete.objects.filter(pk=self.athlete.pk).update(health_data_consent_at=None)
         interval_results.save(self.workout, self.ride, intervals, 'strava', 300, consent, later + td(seconds=20))
         self.workout.refresh_from_db()
-        self.assertNotIn('start_seconds', self.workout.interval_result)
+        self.assertNotIn('targeted_seconds', self.workout.interval_result)
+        self.assertEqual(self.workout.interval_result['start_seconds'], 60)
