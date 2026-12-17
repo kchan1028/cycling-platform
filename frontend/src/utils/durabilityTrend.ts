@@ -1,4 +1,4 @@
-import type {DurabilityTrendPoint} from '../types/types';
+import type {DurabilityRetention, DurabilityTrendPoint} from '../types/types';
 
 export type WorkAxis = 'kj' | 'kj_per_kg';
 
@@ -43,4 +43,30 @@ export function durabilityTrendFinding(points: DurabilityTrendPoint[], seconds: 
  }
  const first = levels[0];
  return `Your ${label} power averages ${first.watts} W after ${kj(first.kj)} kJ`;
+}
+
+export type RetentionMonth = {month: string; name: string; pct: number | null; rides: number; watts: number | null; fresh: number | null};
+
+const monthName = (month: string, style: 'short' | 'long' = 'short') =>
+ new Date(`${month}-15T12:00:00`).toLocaleDateString('en-US', {month: style});
+
+// One effort length's monthly retention, oldest month first.
+export function retentionSeries(retention: DurabilityRetention, seconds: number): RetentionMonth[] {
+ return retention.months.map(({month, durations}) => {
+  const value = durations.find(duration => duration.seconds === seconds);
+  return {month, name: monthName(month), pct: value?.retention_pct ?? null, rides: value?.rides ?? 0,
+   watts: value?.watts ?? null, fresh: value?.fresh_watts ?? null};
+ });
+}
+
+// The retention chart's title: the first shown month against the latest, or what is missing.
+export function retentionFinding(series: RetentionMonth[], seconds: number, kj: number) {
+ const effort = `${seconds / 60}-minute power after ${kj.toLocaleString('en-US')} kJ`;
+ const shown = series.filter(month => month.pct !== null);
+ if (!shown.length) return `Too few rides after ${kj.toLocaleString('en-US')} kJ yet to show ${seconds / 60}-minute power by month`;
+ const first = shown[0], last = shown[shown.length - 1];
+ if (shown.length === 1) return `${effort} was ${last.pct}% of fresh in ${monthName(last.month, 'long')}`;
+ const [from, to] = [first.pct!, last.pct!];
+ if (from === to) return `${effort} held at ${to}% of fresh`;
+ return `${effort} ${to > from ? 'up' : 'down'} from ${from}% to ${to}% of fresh`;
 }

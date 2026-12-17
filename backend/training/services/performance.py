@@ -6,6 +6,7 @@ effort are left out rather than estimated from FTP.
 from datetime import timedelta
 from math import isfinite
 
+from training.services import analysis_rules as rules
 from training.services.best_efforts import DURABILITY_DURATIONS, DURABILITY_KJ
 from training.services.challenges import athlete_zone
 from training.services.trends import cycling_rides
@@ -21,6 +22,10 @@ CURVE_DURATIONS = (
 CURVE_WINDOW_DAYS = 90
 # Effort lengths the durability trend plots against the work done before them.
 TREND_DURATIONS = (300, 1200)
+# The trend marks efforts from this many recent days apart from the same span before them.
+RECENT_DAYS = CURVE_WINDOW_DAYS // 2
+# The monthly retention line: power after this much work as a share of that month's fresh best.
+RETENTION_KJ = 2000
 
 
 def _power_best(efforts, seconds, metric='power', *, allow_zero=False):
@@ -87,6 +92,10 @@ def _point(seconds, label, kind, best, weight_kg, zone):
 def power_profile(athlete, now, ride_type='all'):
     """Best power over the last 90 days (the curve) and over all saved rides (the peaks)."""
     since = now - timedelta(days=CURVE_WINDOW_DAYS)
+    zone = athlete_zone(athlete)
+    months = _retention_months(now.astimezone(zone).date())
+    month_since = months[0]
+    retention = {}  # (month, seconds) -> [best after RETENTION_KJ, rides with one, best fresh]
     recent_best, all_time_best = {}, {}
     recent_rides = recent_with_power = durability_rides = 0
     after_best = {}  # (kJ, seconds) -> (watts, ride name, start)
@@ -107,6 +116,9 @@ def power_profile(athlete, now, ride_type='all'):
                 recent_best[seconds] = (watts, name, started)
         recent_with_power += recent and has_power
         after_kj = efforts.get('after_kj')
+        month = started.astimezone(zone).date().replace(day=1)
+        if has_power and month >= month_since:
+            _add_retention(retention, month, bests, after_kj)
         if recent and has_power and isinstance(after_kj, dict):
             durability_rides += 1
             for kilojoules in DURABILITY_KJ:
@@ -118,7 +130,6 @@ def power_profile(athlete, now, ride_type='all'):
                     if watts is not None and seconds in TREND_DURATIONS:
                         after_points.append((ride_id, name, started, kilojoules, seconds, watts))
 
-    zone = athlete_zone(athlete)
     weight_on = effort_weight(athlete)
 
     return {
@@ -127,15 +138,63 @@ def power_profile(athlete, now, ride_type='all'):
         'peaks': [_point(s, label, kind, all_time_best[s], weight_on(all_time_best[s][2]), zone)
                   for s, label, kind in CURVE_DURATIONS if s in all_time_best],
         'durability': _durability(after_best, recent_best, durability_rides, zone),
-        'durability_trend': _durability_trend(after_points, weight_on, zone),
+        'durability_trend': _durability_trend(after_points, weight_on, zone, now - timedelta(days=RECENT_DAYS)),
+        'durability_retention': _durability_retention(retention, months),
         'window_days': CURVE_WINDOW_DAYS,
         'rides_in_window': recent_rides,
         'rides_with_power': recent_with_power,
     }
 
 
-def _durability_trend(points, weight_on, zone):
-    """Each ride's best 5 and 20-minute power after each level of work, with kJ/kg from that ride's weight."""
+def _retention_months(today):
+    """The first day of each of the last RETENTION_MONTHS calendar months, oldest first."""
+    months = [today.replace(day=1)]
+    while len(months) < rules.RETENTION_MONTHS:
+        months.insert(0, (months[0] - timedelta(days=1)).replace(day=1))
+    return months
+
+
+def _add_retention(retention, month, bests, after_kj):
+    """Count one ride towards its month: its fresh bests, and its power after RETENTION_KJ when it got there."""
+    after = after_kj if isinstance(after_kj, dict) else {}
+    for seconds in TREND_DURATIONS:
+        entry = retention.setdefault((month, seconds), [None, 0, None])
+        if seconds in bests:
+            entry[2] = max(entry[2] or 0, bests[seconds])
+        watts = _power_best(after, seconds, str(RETENTION_KJ), allow_zero=True)
+        if watts is not None:
+            entry[0] = watts if entry[0] is None else max(entry[0], watts)
+            entry[1] += 1
+
+
+def _durability_retention(retention, months):
+    """Each month's best 5 and 20-minute power after RETENTION_KJ as a share of that month's best fresh power.
+
+    A month with fewer than RETENTION_MIN_RIDES rides that reached the work keeps its ride count but no share.
+    """
+    rows = []
+    for month in months:
+        durations = []
+        for seconds in TREND_DURATIONS:
+            after, rides, fresh = retention.get((month, seconds), (None, 0, None))
+            shown = rides >= rules.RETENTION_MIN_RIDES and fresh
+            durations.append({
+                'seconds': seconds,
+                'rides': rides,
+                'watts': round(after) if shown else None,
+                'fresh_watts': round(fresh) if shown else None,
+                'retention_pct': round(100 * after / fresh) if shown else None,
+            })
+        rows.append({'month': month.isoformat()[:7], 'durations': durations})
+    return {'kj': RETENTION_KJ, 'min_rides': rules.RETENTION_MIN_RIDES,
+            'confirmed': rules.confirmed('durability_retention'), 'months': rows}
+
+
+def _durability_trend(points, weight_on, zone, recent_since):
+    """Each ride's best 5 and 20-minute power after each level of work, with kJ/kg from that ride's weight.
+
+    'recent' marks the efforts from the last RECENT_DAYS, apart from the RECENT_DAYS before them.
+    """
     trend = []
     for ride_id, name, started, kilojoules, seconds, watts in sorted(points, key=lambda point: (point[2], point[3])):
         weight = weight_on(started)
@@ -147,6 +206,7 @@ def _durability_trend(points, weight_on, zone):
             'kj': kilojoules,
             'kj_per_kg': round(kilojoules / weight, 1) if weight else None,
             'watts': round(watts),
+            'recent': started >= recent_since,
         })
     return {'rides': len({point['ride_id'] for point in trend}), 'points': trend}
 
