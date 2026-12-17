@@ -17,7 +17,7 @@
 |---|---|---|
 | `/today` | `Today.tsx` | `components/DailyCheckIn.tsx`, `SessionFeel.tsx`, `BikeServiceCard.tsx` (links to the part in Profile) |
 | `/plan` | `WeeklyPlan.tsx` | `components/week/` (plan inputs, season plan, FTP, availability, block review, `WeekSuggestions.tsx` for rider and coach review) |
-| `/calendar` | `Calendar.tsx` | `sections/TrainingCalendar.tsx`, `components/workout/` |
+| `/calendar` | `Calendar.tsx` | `sections/TrainingCalendar.tsx`, `components/workout/`, `WorkoutBlockDialog.tsx` (move or copy a date range; also on `CoachAthleteCalendar.tsx`; `api/workoutBlocks.ts`, `utils/workoutBlock.ts`) |
 | `/activities`, `/activities/:rideId` | `Activities.tsx`, `RideAnalysis.tsx` | `components/Ride*.tsx`, `DuplicateReview.tsx` |
 | `/performance`, `/progression`, `/performance/trends`, `/performance/analysis`, `/performance/recap`, `/performance/climbs` | `Performance.tsx`, `PerformanceTrends.tsx`, `TrainingAnalysis.tsx`, `MonthlyRecap.tsx`, `Climbs.tsx` | `sections/TrainingProgress.tsx`, `CyclingBestEfforts.tsx`, `PowerProfile.tsx` (+ `utils/powerProfile.ts`; holds the limiter-training switch and `CoachExplanationNote.tsx`, the coach's note on the limiter; the goal panel shows the goal note the same way), `DurabilityTrend.tsx` (power after work, averages and ride links) |
 | `/profile` | `Profile.tsx` | `NotificationsPanel.tsx` (`#notifications`, every email and browser notification switch; `hooks/useBrowserAlerts.ts`), `BikesPanel.tsx`, `DeviceConnection.tsx`, `PrivacyPanel.tsx`, `PersonalAccessPanel.tsx` |

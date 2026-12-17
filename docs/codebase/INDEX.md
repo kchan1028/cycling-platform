@@ -77,6 +77,7 @@ Backend tests are in `backend/training/tests/`; e2e specs in `tests/`.
 | Rides and analysis | `backend/training/views/__init__.py:ActivityViewSet` | `services/best_efforts.py`, `services/ride_timeline.py` | `test_ride_timeline.py`, `test_best_efforts.py` |
 | Weekly planner | `backend/training/services/coaching/planner.py` | `services/coaching/types.py`, `budget.py` | `test_weekly_plan.py`, `test_week_load.py`, `test_limiter_training.py`, `tests/week-budget.spec.ts` |
 | Workouts and devices | `backend/training/services/workout_structure.py` | `services/device_capabilities.py` | `test_workout_export.py`, `test_garmin.py`, `test_wahoo.py` |
+| Move or copy a workout block | `backend/training/views/workout_block.py`, `frontend/src/components/WorkoutBlockDialog.tsx` | `services/workout_block.py`, `services/coaching/availability.py:conflict`, `garmin.py:mark_needs_sync`/`sync_change` | `test_workout_block.py`, `src/tests/pages/workoutBlock.test.ts`, `tests/workout-block.spec.ts` |
 | Coaching | `backend/training/views/coach.py`, `coach_plans.py`, `coach_rides.py` | `views/coach.py:visible_to` | `test_coach_*.py`, `tests/coach-*.spec.ts` |
 | Performance and trends | `backend/training/views/trends.py`, `season_analysis.py` | `services/performance.py`, `services/trends.py` | `test_season_analysis.py`, `test_cycling_comparison.py`, `test_power_profile.py` |
 | Climb efforts (scan on upload and first open, coach view) | `backend/training/views/climbs.py` | `services/climbs.py`, `services/effort_backfill.py:scan_climbs` | `test_climbs.py` |
