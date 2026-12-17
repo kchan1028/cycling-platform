@@ -158,12 +158,25 @@ def _ride_load_source(seconds, power, normalized, heart_rate, saved, hr_threshol
     return (saved if positive(saved) else 0), 'power' if positive(power) or positive(normalized) else 'duration'
 
 
-def season_load(athlete, today, now, zone, until=None, start=None, pending_today=False, *, ride_type='all', hours=False):
+def planned_workouts(athlete, today, end, pending_today=False):
+    """The published sessions a projection counts, after today (from today with `pending_today`) and before
+    `end`: still planned, not matched to a ride (that ride is in the recorded load) and not rest days."""
+    after = {'scheduled_date__gte' if pending_today else 'scheduled_date__gt': today}
+    return athlete.workouts.filter(
+        scheduled_date__lt=max(end, today + DAY), is_draft=False, status='planned',
+        completed_activity__isnull=True, **after,
+    ).exclude(workout_type__iexact='Rest')
+
+
+def season_load(athlete, today, now, zone, until=None, start=None, pending_today=False, *, ride_type='all', hours=False,
+                sessions=None):
     """Daily fitness and fatigue from recorded load, then planned sessions
     projected to the goal race, or to `until` instead when given. `start`: the first
     day returned (default 1 January). `pending_today`: today's sessions not yet
     ridden count too (a week's projection); `recorded` on each day is what was ridden. `hours`: also return the
-    hours recorded each day from `start` to today, keyed by date, rides without load included."""
+    hours recorded each day from `start` to today, keyed by date, rides without load included. `sessions`:
+    (date, minutes, intensity, workout_type) rows to project instead of the saved plan (a preview of changes,
+    from `planned_workouts` over the same dates); projected even when none has a load."""
     start = start or today.replace(month=1, day=1)
     # Warm up the 42-day average using the previous year of rides.
     warmup = start - timedelta(days=365)
@@ -211,21 +224,18 @@ def season_load(athlete, today, now, zone, until=None, start=None, pending_today
     if until:
         end = max(today, until)   # a fixed window (a week): later sessions don't change it
     race_date = race.isoformat() if race and start <= race <= end else None
-    if end > today or pending_today:
-        after = {'scheduled_date__gte' if pending_today else 'scheduled_date__gt': today}
-        for day, minutes, intensity, workout_type in athlete.workouts.filter(
-            scheduled_date__lt=max(end, today + DAY), is_draft=False, status='planned',
-            completed_activity__isnull=True, **after,   # a session matched to a ride is in the recorded load
-        ).exclude(workout_type__iexact='Rest').values_list(
-            'scheduled_date', 'duration_minutes', 'target_intensity', 'workout_type'
-        ):
-            load = planned_load(minutes, intensity, workout_type)
-            if load > 0:   # a session with no load doesn't make a projection
-                planned[day] += load
+    previewing = sessions is not None
+    if not previewing and (end > today or pending_today):
+        sessions = planned_workouts(athlete, today, end, pending_today).values_list(
+            'scheduled_date', 'duration_minutes', 'target_intensity', 'workout_type')
+    for day, minutes, intensity, workout_type in sessions or ():
+        load = planned_load(minutes, intensity, workout_type)
+        if load > 0:   # a session with no load doesn't make a projection
+            planned[day] += load
 
     # Race-morning form excludes the race itself. Without a starting load or
-    # future published sessions there's no plan-based projection.
-    can_project = bool(actual and planned)
+    # future published sessions there's no plan-based projection (a preview's sessions always project).
+    can_project = bool(actual and (planned or previewing and end > today))
     fitness = fatigue = 0
     points = []
     if actual:

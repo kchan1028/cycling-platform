@@ -51,7 +51,7 @@ from training.views.workout_templates import (
     my_templates,
 )
 from training.views.coach_plans import apply_plan_assignment, preview_plan_assignment
-from training.views import workout_block
+from training.views import plan_preview, workout_block
 from training.views.coach_rides import coached_ride, coached_ride_timeline
 from training.views.coach_follow_up import follow_up as coach_follow_up
 from training.views.coach import (
@@ -98,6 +98,7 @@ urlpatterns=[
     path('workout-library/', SavedWorkoutList.as_view(), name='workout-library'),
     path('workout-blocks/preview/', workout_block.preview_block),
     path('workout-blocks/', workout_block.apply_block),
+    path('plan-preview/', plan_preview.preview_plan_changes),
     path('activities/<int:activity_id>/sensor-corrections/', sensor_corrections.collection),
     path('activities/<int:activity_id>/sensor-corrections/<str:exclusion_id>/', sensor_corrections.detail),
     path('activities/<int:activity_id>/recorded-intervals/', recorded_intervals.collection),
