@@ -34,8 +34,9 @@ def unanalysed_rides(athlete):
 ZONES_REFRESHED = 'zones_refreshed'
 # Set instead when Strava refused the refresh; reconnecting Strava clears it, so the ride is queued again.
 ZONES_DENIED = 'zones_refresh_denied'
-# Analysed rides this recent are refreshed for the zone comparisons on the ride page.
-REFRESH_DAYS = 90
+# Analysed rides this recent are refreshed for the zone comparisons on the ride page (90 days) and the weekly
+# time in zone, which goes back up to 24 weeks.
+REFRESH_DAYS = 24 * 7
 ZONE_KEYS = ('power_zones', 'heart_rate_zones')
 
 

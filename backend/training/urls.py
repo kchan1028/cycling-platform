@@ -34,6 +34,7 @@ from training.views.season_analysis import training_analysis
 from training.views.profile_shape import power_profile_view
 from training.views.trends import (
     compare_cycling_periods, cycling_history_extremes, monthly_recap_view, performance_trends, weekly_intensity_view,
+    weekly_zone_time_view,
 )
 from training.views.training_week import (
     adjust_training_session, apply_suggestions, generate_training_week, season_plan_view, set_plan_ftp, propose_plan_ftp, training_week,
@@ -133,6 +134,7 @@ urlpatterns=[
     path('performance/trends/compare/', compare_cycling_periods),
     path('performance/trends/extremes/', cycling_history_extremes),
     path('performance/weekly-intensity/', weekly_intensity_view),
+    path('performance/weekly-zone-time/', weekly_zone_time_view),
     path('performance/monthly-recap/', monthly_recap_view),
     path('training-week/',training_week),
     path('season-plan/',season_plan_view),
