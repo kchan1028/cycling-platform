@@ -9,9 +9,10 @@ Each coach marks items reviewed for themselves (FollowUpReview); nothing else ch
 """
 from datetime import timedelta
 
+from django.db import transaction
 from django.db.models import Q
 
-from training.models import CoachAthlete, FollowUpReview
+from training.models import Athlete, CoachAthlete, FollowUpReview
 from .challenges import athlete_today
 from .check_in_flags import flag_starts
 from .team_workout_quality import missed_key_sessions, workout_quality
@@ -66,9 +67,13 @@ def mark(link, key, reviewed):
     if not reviewed:
         link.follow_up_reviews.filter(key=key).delete()
         return {'key': key, 'reviewed_at': None}
-    if key not in {item['key'] for item in athlete_items(link.athlete, link.coach)}:
-        return None
-    review, _ = link.follow_up_reviews.get_or_create(key=key)
+    with transaction.atomic():
+        # Locked as consent withdrawal locks it, so a mark checked against data that is being
+        # deleted can't be saved after that deletion's clean-up (forget_health_reviews).
+        athlete = Athlete.objects.select_for_update().get(pk=link.athlete_id)
+        if key not in {item['key'] for item in athlete_items(athlete, link.coach)}:
+            return None
+        review, _ = link.follow_up_reviews.get_or_create(key=key)
     return {'key': key, 'reviewed_at': review.reviewed_at.isoformat()}
 
 
