@@ -39,10 +39,12 @@ export function blockResultMessage(result: BlockResult): string {
  if (result.skipped.length) parts.push(`Left ${plural(result.skipped.length, 'done or ride-linked workout')} in place.`);
  const outcomes = Object.values(result.garmin_sync);
  const updated = outcomes.filter(o => o === 'updated' || o === 'superseded').length;
- const removed = outcomes.filter(o => o === 'removed' || o === 'removal_pending').length;
+ const removed = outcomes.filter(o => o === 'removed').length;
+ const removing = outcomes.filter(o => o === 'removal_pending').length;
  const notUpdated = outcomes.filter(o => o === 'failed' || o === 'disconnected').length;
  if (updated) parts.push(`Updated ${updated} on Garmin Connect.`);
  if (removed) parts.push(`Removed ${removed} from Garmin Connect, because ${removed === 1 ? 'it' : 'they'} can no longer be sent there.`);
+ if (removing) parts.push(`${removing} can no longer be sent to Garmin Connect, and ${removing === 1 ? 'its copy' : 'their copies'} there couldn’t be removed yet. We’ll keep trying.`);
  if (notUpdated) parts.push(`Couldn’t update ${notUpdated} on Garmin Connect. Open ${notUpdated === 1 ? 'it' : 'each one'} and send again.`);
  if (result.wahoo_resend) parts.push(`${plural(result.wahoo_resend, 'workout')} on Wahoo still ${result.wahoo_resend === 1 ? 'has' : 'have'} the old date. Send ${result.wahoo_resend === 1 ? 'it' : 'them'} again.`);
  return parts.join(' ');

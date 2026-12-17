@@ -68,6 +68,8 @@ export default function WorkoutBlockDialog({calendarDate, athleteId, onClose, on
     </div>
 
     <form onSubmit={handlePreview}>
+     {/* Locked while a request is out, so a reply always matches the choices on screen. */}
+     <fieldset disabled={busy} style={{border:'none', padding:0, margin:0, minWidth:0}}>
      <fieldset style={{border:'none', padding:0, margin:'0 0 12px', display:'flex', gap:'16px'}}>
       <legend style={label}>What to do</legend>
       {(['move', 'copy'] as const).map(value => (
@@ -83,6 +85,7 @@ export default function WorkoutBlockDialog({calendarDate, athleteId, onClose, on
       <label><span style={label}>To</span><input type="date" required value={end} min={start} onChange={change(setEnd)} style={field}/></label>
       <label><span style={label}>New start date</span><input type="date" required value={newStart} onChange={change(setNewStart)} style={field}/></label>
      </div>
+     </fieldset>
      {newEnd && <p style={{color:'#828d9d', fontSize:'13px', margin:'10px 0 0'}}>New dates: {blockDay(newStart)} to {blockDay(newEnd)}.</p>}
      {!preview && (
       <div style={{display:'flex', justifyContent:'flex-end', gap:'10px', marginTop:'18px'}}>

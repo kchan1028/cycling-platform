@@ -98,6 +98,12 @@ class WorkoutBlockTests(TestCase):
         self.assertEqual(response.status_code, 409)
         self.assertEqual(Workout.objects.get(pk=a.pk).scheduled_date, self.day(1))
 
+    def test_a_plan_edit_after_the_preview_is_refused(self):
+        a = self.workout(1, 'A', plan={'session_type': 'tempo'})
+        token = self.preview(mode='copy').json()['preview_token']
+        Workout.objects.filter(pk=a.pk).update(plan={'session_type': 'threshold'})
+        self.assertEqual(self.post('/api/workout-blocks/', self.body(mode='copy', preview_token=token)).status_code, 409)
+
     def test_bad_requests(self):
         for body in [self.body(mode='swap'), self.body(new_start=-1), self.body(start=1, end=60), self.body(new_start=1)]:
             self.assertEqual(self.post('/api/workout-blocks/preview/', body).status_code, 400, body)

@@ -30,3 +30,8 @@ test('the result covers skipped workouts and each bike computer', () => {
   'Moved 2 workouts. Updated 1 on Garmin Connect. Couldn’t update 1 on Garmin Connect. Open it and send again. ' +
   '1 workout on Wahoo still has the old date. Send it again.');
 });
+
+test('a Garmin copy still being removed is not reported as removed', () => {
+ assert.equal(blockResultMessage(result({workouts: [{id: 1}] as BlockResult['workouts'], garmin_sync: {1: 'removal_pending'}})),
+  'Moved 1 workout. 1 can no longer be sent to Garmin Connect, and its copy there couldn’t be removed yet. We’ll keep trying.');
+});

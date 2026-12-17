@@ -125,7 +125,7 @@ def fingerprint(viewer_id, mode, start, end, new_start, workouts, prefs):
     rider's date exceptions. Applying refuses if any of it changed."""
     def row(w):
         return [w.id, w.scheduled_date, w.name, w.workout_type, w.duration_minutes, w.target_intensity, w.notes,
-                w.structure, w.status, w.completed_activity_id, w.is_draft, w.assigned_by_id]
+                w.structure, w.plan, w.status, w.completed_activity_id, w.is_draft, w.assigned_by_id]
     state = {'viewer': viewer_id, 'mode': mode, 'range': [start, end, new_start], 'workouts': [row(w) for w in workouts],
              'exceptions': availability.exceptions(prefs)}
     return hashlib.sha256(json.dumps(state, sort_keys=True, default=str).encode()).hexdigest()
