@@ -184,6 +184,13 @@ class PlanPreviewTests(TestCase):
         self.assertEqual(response.status_code, 409)
         self.assertTrue(Workout.objects.filter(pk=ride.pk).exists())
         self.assertEqual(self.save([], self.preview().json()['plan_token']).status_code, 400)
+        # A token is good only for the changes it was previewed with, and only while the rides behind it stand.
+        self.assertEqual(self.save(changes, self.preview().json()['plan_token']).status_code, 409)
+        token = self.preview(changes).json()['plan_token']
+        Activity.objects.create(athlete=self.athlete, name='New', sport_type='Ride', duration_seconds=3600, distance_km=30,
+                                training_load=90, started_at=NOW - timedelta(hours=2))
+        self.assertEqual(self.save(changes, token).status_code, 409)
+        self.assertTrue(Workout.objects.filter(pk=ride.pk).exists())
         with at(NOW):
             missing = self.client.post('/api/plan-preview/save/', {'changes': changes}, content_type='application/json')
         self.assertEqual(missing.status_code, 400)

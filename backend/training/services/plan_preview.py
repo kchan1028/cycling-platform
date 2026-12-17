@@ -9,6 +9,7 @@ import json
 from datetime import date, timedelta
 
 from django.db import transaction
+from django.db.models import Count, Max, Sum
 from django.utils import timezone
 
 from training.models import Athlete, Workout
@@ -189,15 +190,29 @@ def _projection(season, rows, today):
             'end': state(today + timedelta(days=PREVIEW_DAYS - 1)), 'weeks': weeks}
 
 
-def fingerprint(athlete, today):
-    """Identifies everything the preview was worked out from: every workout in the four weeks (done ones count in
-    a move's day total), with where it was sent, and the rider's date exceptions. Saving refuses if any changed."""
+def _asked(data):
+    """The changes as asked for, in a fixed order, so the token can tell a different set of changes."""
+    changes = data.get('changes') if isinstance(data, dict) else None
+    if not isinstance(changes, list):
+        return []
+    rows = [[c.get(key) for key in ('workout_id', 'action', 'date', 'option')] for c in changes if isinstance(c, dict)]
+    return sorted(rows, key=lambda row: json.dumps(row, default=str))
+
+
+def fingerprint(athlete, today, data):
+    """Identifies everything the preview was worked out from: the day, the changes asked for, every workout in the
+    four weeks (done ones count in a move's day total) with where it was sent, the rider's date exceptions and
+    their recorded activities (the projections start from them). Saving refuses if any of it changed."""
     first, last = window(today)
     rows = [[w.pk, w.scheduled_date, w.name, w.workout_type, w.duration_minutes, w.target_intensity, w.structure,
              w.plan, w.training_week_id, w.status, w.completed_activity_id, w.garmin_workout_id, w.garmin_out_of_date,
              w.wahoo_workout_id, w.wahoo_scheduled_date]
             for w in athlete.workouts.filter(is_draft=False, scheduled_date__range=(first, last)).order_by('id')]
-    state = {'workouts': rows, 'exceptions': availability.exceptions(athlete.plan_preferences)}
+    recorded = athlete.activities.aggregate(count=Count('id'), last=Max('id'), load=Sum('training_load'),
+                                            seconds=Sum('duration_seconds'), rpe=Sum('rpe'),
+                                            duplicates=Count('duplicate_of'))
+    state = {'today': today, 'changes': _asked(data), 'workouts': rows, 'recorded': recorded,
+             'exceptions': availability.exceptions(athlete.plan_preferences)}
     return hashlib.sha256(json.dumps(state, sort_keys=True, default=str).encode()).hexdigest()
 
 
@@ -210,6 +225,8 @@ def preview(athlete, today, now, zone, data):
     proposed projections over the next four weeks, from the same recorded history."""
     first, last = window(today)
     end = last + DAY   # season_load leaves out the last day's planned load, so it runs one day further
+    # Taken before anything is read, so an edit made while the preview is worked out makes saving refuse it.
+    token = fingerprint(athlete, today, data)
     sessions = list(_sessions(athlete, today).select_related('training_week').order_by('scheduled_date', 'id'))
     changes = _parse(data, {w.pk: w for w in sessions}, today, last)
     saved_rows = [(w.scheduled_date, w.duration_minutes, w.target_intensity, w.workout_type) for w in sessions]
@@ -233,7 +250,7 @@ def preview(athlete, today, now, zone, data):
         'changes': [_change_json(w, changes[w.pk], prefs, day_totals) for w in sessions if w.pk in changes],
         'saved': _projection(saved, saved_rows, today),
         'proposed': _projection(proposed, proposed_rows, today),
-        'plan_token': fingerprint(athlete, today),
+        'plan_token': token,
     }
 
 
@@ -255,9 +272,9 @@ def save(athlete, today, data):
     edited, removed = [], 0
     with transaction.atomic():
         # Athlete row first, then the workouts: the order every calendar edit and device send locks in.
-        Athlete.objects.select_for_update().get(pk=athlete.pk)
+        athlete = Athlete.objects.select_for_update().get(pk=athlete.pk)   # as it is now, under the lock
         sessions = list(_sessions(athlete, today).select_for_update().order_by('scheduled_date', 'id'))
-        if fingerprint(athlete, today) != token:
+        if fingerprint(athlete, today, data) != token:
             raise PlanChanged('Your plan changed since this preview. Check the numbers again, then confirm.')
         by_id = {w.pk: Workout.objects.select_related('training_week', 'athlete').get(pk=w.pk) for w in sessions}
         changes = _parse(data, by_id, today, window(today)[1])
