@@ -305,14 +305,23 @@ test('reviews saved and missing weekly baselines and opens the moved workout on 
    sessions: [
     {id: 64, title: 'Threshold repeats', date: '2026-10-28', seconds: 3600, key: true, status: 'completed',
      moved: true, workout_id: 64, scheduled_date: '2026-11-03',
-     ride: {id: 18, title: 'On the rollers', date: '2026-11-03', seconds: 3900}},
+     ride: {id: 18, title: 'On the rollers', date: '2026-11-03', seconds: 3900},
+     intervals: {metric: 'power', below_seconds: 300, within_seconds: 840, above_seconds: 60}},
     {id: 65, title: 'Missed tempo', date: '2026-10-31', seconds: 3600, key: true, status: 'missed',
      moved: false, workout_id: 65, scheduled_date: '2026-10-31', ride: null},
    ],
-   extra_rides: [{status: 'unplanned', ride: {id: 19, title: 'Cafe spin', date: '2026-10-30', seconds: 1800}}],
+   extra_rides: [
+    {status: 'unplanned', ride: {id: 19, title: 'Cafe spin', date: '2026-10-30', seconds: 1800}},
+    {status: 'added', ride: {id: 20, title: 'Recovery spin', date: '2026-10-29', seconds: 2400},
+     easy: {level: 'hard', reason: 'relative effort 95 per hour', harder: true}},
+   ],
+   execution: {key_rides: 1, key_rides_with_intervals: 1, below_seconds: 300, within_seconds: 840, above_seconds: 60,
+    easy_rides: 1, easy_harder: 1, easy_unknown: 0, unlinked_rides: 1},
   }, {
    start: '2026-11-02', end: '2026-11-08', planned: null,
    actual: {seconds: 3900, load: 85, rides: 1, rides_with_load: 1}, sessions: [], extra_rides: [],
+   execution: {key_rides: 0, key_rides_with_intervals: 0, below_seconds: 0, within_seconds: 0, above_seconds: 0,
+    easy_rides: 0, easy_harder: 0, easy_unknown: 0, unlinked_rides: 1},
   }],
  };
  await openPlan(page, null, 'Maintain', async () => {
@@ -332,10 +341,17 @@ test('reviews saved and missing weekly baselines and opens the moved workout on 
  await expect(panel.getByText('1h 30m', {exact: true})).toBeVisible();
  await expect(panel.getByText('Load available for 1 of 2 recorded rides.')).toBeVisible();
  await expect(panel.getByText('No saved baseline', {exact: true})).toBeVisible();
+ const ridden = panel.getByRole('region', {name: 'How the week was ridden'}).first();
+ await expect(ridden).toContainText('70% of interval time in target on key sessions');
+ await expect(ridden.getByText('14:00', {exact: true})).toBeVisible();   // in target, as text beside the bar
+ await expect(ridden).toContainText('1 of 1 easy ride ridden harder than planned');
+ await expect(ridden).toContainText('1 ride not linked to a planned workout is left out.');
  await panel.getByText(/Sessions · 1 of 2 key rides recorded/).click();
  await expect(panel.getByText('Moved · Completed', {exact: true})).toBeVisible();
  await expect(panel.getByText('Missed', {exact: true})).toBeVisible();
  await expect(panel.getByText('Unplanned', {exact: true})).toBeVisible();
+ await expect(panel.getByText('70% of interval time in power target', {exact: true})).toBeVisible();
+ await expect(panel.getByText('Easy ride ridden harder than planned (relative effort 95 per hour)', {exact: true})).toBeVisible();
  const moved = panel.getByRole('listitem').filter({hasText: 'Threshold repeats'});
  await expect(moved.getByRole('link', {name: /Ride ·/})).toHaveAttribute('href', '/activities/18');
  await moved.getByRole('link', {name: 'Show Threshold repeats on calendar'}).click();

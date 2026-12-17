@@ -1,9 +1,11 @@
 import {useEffect, useState, type FormEvent} from 'react';
 import {Link} from 'react-router-dom';
-import {getTrainingBlockReview, type BlockReviewData, type BlockReviewRange, type BlockReviewSession,
- type BlockReviewWeek} from '../../api/trainingWeek';
+import {getTrainingBlockReview, type BlockReviewData, type BlockReviewExecution, type BlockReviewRange,
+ type BlockReviewSession, type BlockReviewWeek} from '../../api/trainingWeek';
+import {TargetTime} from '../RideIntervalAnalysis';
 import {parseDateKey} from '../../utils/calendarDates';
 import {formatMinutes, shortDate, weekRange} from './weekFormat';
+import '../rideDetails.css';
 import './trainingBlockReview.css';
 
 const SESSION_STATUS: Record<BlockReviewSession['status'], string> = {
@@ -18,6 +20,20 @@ const longDate = (key: string) => parseDateKey(key).toLocaleDateString(undefined
 });
 const duration = (seconds: number) => formatMinutes(Math.round(seconds / 60));
 const blockValue = ({start, end}: BlockReviewRange) => `${start}/${end}`;
+const plural = (count: number, word: string) => `${count} ${word}${count === 1 ? '' : 's'}`;
+const percent = (part: number, whole: number) => `${Math.round(100 * part / whole)}%`;
+
+function executionNote({intervals, easy}: BlockReviewExecution) {
+ const notes = [];
+ if (intervals) {
+  const total = intervals.below_seconds + intervals.within_seconds + intervals.above_seconds;
+  notes.push(`${percent(intervals.within_seconds, total)} of interval time in ${intervals.metric === 'power' ? 'power' : 'heart-rate'} target`);
+ } else if (intervals === null) {
+  notes.push('Interval time not analysed yet');
+ }
+ if (easy?.harder) notes.push(`Easy ride ridden harder than planned (${easy.reason})`);
+ return notes.join(' · ');
+}
 
 export default function TrainingBlockReview({athleteId}: {athleteId?: number}) {
  const [open, setOpen] = useState(false);
@@ -91,6 +107,7 @@ export default function TrainingBlockReview({athleteId}: {athleteId?: number}) {
     </div>
     <h3>{selected ? `${selected.label} block` : 'Completed weeks'}{lastDay && ` · ${longDate(data.start)}–${longDate(lastDay)}`}</h3>
     <p>Planned values come from the first plan saved for each week. Recorded values use cycling rides on the dates they took place.</p>
+    <p>Interval time in target comes from each key ride's interval analysis, saved when its ride page is opened. Easy rides use the same effort rule as weekly intensity. Rides not linked to a planned workout are left out of both.</p>
     <div className="block-review-weeks">
      {data.weeks.map(week => <WeekReview key={week.start} week={week} maxSeconds={maxSeconds} maxLoad={maxLoad} athleteId={athleteId}/>)}
     </div>
@@ -136,6 +153,7 @@ function WeekReview({week, maxSeconds, maxLoad, athleteId}: {
    <Comparison label="Cycling load" planned={week.planned?.load ?? null} actual={week.actual.load}
     maximum={maxLoad} format={value => value.toLocaleString()}/>
   </div>
+  <Execution execution={week.execution}/>
   {week.actual.rides_with_load < week.actual.rides &&
    <p>Load available for {week.actual.rides_with_load} of {week.actual.rides} recorded rides.</p>}
   {!!(sessions.length || week.extra_rides.length) && <details className="block-review-sessions">
@@ -147,6 +165,7 @@ function WeekReview({week, maxSeconds, maxLoad, athleteId}: {
       <span>{shortDate(item.date)} · {duration(item.seconds)} planned{item.key && ' · Key session'}</span>
      </div>
      <span className="block-session-status">{item.moved && 'Moved · '}{SESSION_STATUS[item.status]}</span>
+     {executionNote(item) && <span className="block-session-execution">{executionNote(item)}</span>}
      <div className="block-session-links">
       {item.workout_id !== null && item.scheduled_date &&
        <Link to={`${calendar}?date=${item.scheduled_date}#calendar-workout-${item.workout_id}`}
@@ -154,12 +173,41 @@ function WeekReview({week, maxSeconds, maxLoad, athleteId}: {
       {item.ride && <Link to={ridePath(item.ride.id)} state={rideState}>Ride · {shortDate(item.ride.date)} · {duration(item.ride.seconds)}</Link>}
      </div>
     </li>)}
-    {week.extra_rides.map(({ride, status}) => <li key={`ride-${ride.id}`}>
+    {week.extra_rides.map(({ride, status, ...executed}) => <li key={`ride-${ride.id}`}>
      <div><strong>{ride.title}</strong><span>{shortDate(ride.date)} · {duration(ride.seconds)}</span></div>
      <span className="block-session-status">{EXTRA_STATUS[status]}</span>
+     {executionNote(executed) && <span className="block-session-execution">{executionNote(executed)}</span>}
      <div className="block-session-links"><Link to={ridePath(ride.id)} state={rideState}>Open ride</Link></div>
     </li>)}
    </ul>
   </details>}
  </article>;
+}
+
+function Execution({execution}: {execution: BlockReviewWeek['execution']}) {
+ const {key_rides, key_rides_with_intervals, below_seconds, within_seconds, above_seconds,
+  easy_rides, easy_harder, easy_unknown, unlinked_rides} = execution;
+ if (!key_rides && !easy_rides && !unlinked_rides) return null;
+ const targeted = below_seconds + within_seconds + above_seconds;
+ const missing = key_rides - key_rides_with_intervals;
+ return <section className="block-review-execution" aria-label="How the week was ridden">
+  <h5>How it was ridden</h5>
+  {!!key_rides && <div>
+   {targeted > 0
+    ? <p><strong>{percent(within_seconds, targeted)}</strong> of interval time in target on key sessions</p>
+    : <p>No interval time in target to show for key sessions.</p>}
+   {targeted > 0 && <TargetTime time={{status: 'recorded', below_seconds, within_seconds, above_seconds}}/>}
+   {missing > 0 && <p className="block-review-note">
+    Not analysed yet for {missing} of {plural(key_rides, 'key ride')}. Open a ride to analyse it.
+   </p>}
+  </div>}
+  {!!easy_rides && <p>
+   {easy_harder ? <strong>{easy_harder} of {plural(easy_rides, 'easy ride')} ridden harder than planned</strong>
+    : `No easy rides ridden harder than planned (${plural(easy_rides, 'easy ride')})`}
+   {!!easy_unknown && ` · ${easy_unknown} without heart rate, power or effort to judge`}
+  </p>}
+  {!!unlinked_rides && <p className="block-review-note">
+   {plural(unlinked_rides, 'ride')} not linked to a planned workout {unlinked_rides === 1 ? 'is' : 'are'} left out.
+  </p>}
+ </section>;
 }
