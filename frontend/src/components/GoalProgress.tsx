@@ -1,6 +1,7 @@
 import React, {useEffect, useId, useRef, useState} from 'react';
 import {getGoal, getGoalSuggestion, removeGoal, saveGoal, type GoalInput, type GoalSuggestion, type GoalMetric, type GoalProgress as Progress, type GoalState} from '../api/goals';
 import {formatGoalValue, formatRate, goalFinding, goalLine, isBestPower, METRIC_LABEL, perKg, shortDate, TARGET_LIMITS, valueRange} from '../utils/goalProgress';
+import {announceSetupChanged} from '../api/guides';
 import BusyButton from './BusyButton';
 import ChartHeading from './ChartHeading';
 import MissingData from './MissingData';
@@ -54,7 +55,11 @@ export default function GoalProgress({athleteId, athleteName}: {athleteId?: numb
 
  const change = async (request: () => Promise<GoalState>) => {
   setBusy(true); setError('');
-  try { setState(await request()); setDraft(null); }
+  try {
+   setState(await request()); setDraft(null);
+   // A saved goal finishes the rider's Guides setup step.
+   if (!coachView) announceSetupChanged();
+  }
   catch (err) {
    setError(err.message);
    // A refused change (a newer goal saved elsewhere) closes the form and shows the goal as it is now; editing

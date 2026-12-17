@@ -1,16 +1,20 @@
 import {useCallback, useEffect, useMemo, useRef, useState} from 'react';
-import type {Athlete, Workout} from '../types/types';
+import type {Athlete, SetupStepKey, Workout} from '../types/types';
 import {DEVICE_CONNECTION_CHANGED, getProviderStatus} from '../api/deviceExport';
-import {isGuideKey, MAX_GUIDE_MARKS, saveGuidesRead} from '../api/guides';
+import {getSetupStatus, isGuideKey, MAX_GUIDE_MARKS, saveGuidesRead, SETUP_CHANGED, type SetupStatus} from '../api/guides';
 import {SETUP_GUIDES, type SetupGuide} from '../pages/learn/guideContent';
+import {profileGapNote} from '../utils/powerProfile';
 
-export interface SetupStep {guide: SetupGuide; done: boolean}
+// note: what would finish a step the rider can't finish yet (the power profile's missing rides).
+export interface SetupStep {guide: SetupGuide; done: boolean; note?: string}
 
 export interface GuideProgress {
  // False until the real rider has loaded; nothing personal is shown before then.
  loaded: boolean;
  steps: SetupStep[];
  remaining: number;
+ // The goal, notification and power profile steps couldn't be checked; the ones already done still show.
+ setupCheckFailed: boolean;
  // In-app guide slugs and public guide paths the rider has opened.
  read: ReadonlySet<string>;
  markRead: (key: string) => void;
@@ -55,6 +59,8 @@ export function useGuideProgress({athlete, loaded, stravaConnected, ridesCount, 
   setRead(new Set([...loadRead(key), ...(accountMarks ?? [])]));
  }
  const [deviceConnected, setDeviceConnected] = useState(false);
+ const [setup, setSetup] = useState<SetupStatus | null>(null);
+ const [setupCheckFailed, setSetupCheckFailed] = useState(false);
  // A different rider signed in on this browser: the account's marks are theirs.
  useEffect(() => { onAccount.current = new Set(); }, [key]);
  const latestRefresh = useRef(0);
@@ -81,6 +87,22 @@ export function useGuideProgress({athlete, loaded, stravaConnected, ridesCount, 
   refresh();
   window.addEventListener(DEVICE_CONNECTION_CHANGED, refresh);
   return () => { latestRefresh.current++; window.removeEventListener(DEVICE_CONNECTION_CHANGED, refresh); };
+ }, [athlete.id, loaded]);
+
+ // The steps worked out on the server; checked again when the rider saves a goal or a notification setting.
+ const latestSetup = useRef(0);
+ useEffect(() => {
+  setSetup(null); setSetupCheckFailed(false);
+  if (!loaded) return;
+  const refresh = () => {
+   const request = ++latestSetup.current;
+   getSetupStatus().then(status => {
+    if (request === latestSetup.current) { setSetup(status); setSetupCheckFailed(false); }
+   }).catch(() => { if (request === latestSetup.current) setSetupCheckFailed(true); });
+  };
+  refresh();
+  window.addEventListener(SETUP_CHANGED, refresh);
+  return () => { latestSetup.current++; window.removeEventListener(SETUP_CHANGED, refresh); };
  }, [athlete.id, loaded]);
 
  // Adds marks from the account; the account answers with every mark it has.
@@ -133,6 +155,8 @@ export function useGuideProgress({athlete, loaded, stravaConnected, ridesCount, 
 
  const steps = useMemo(() => {
   const saved = [...workouts, ...upcoming];
+  // Done steps stay done: those saved on the account, plus any the latest check found.
+  const setupDone = new Set<SetupStepKey>([...(athlete.setup_done ?? []), ...(setup?.done ?? [])]);
   const done: Record<SetupGuide['doneWhen'], (guide: SetupGuide) => boolean> = {
    rides: () => stravaConnected || ridesCount > 0,
    ftp: () => Boolean(athlete.performance_data_confirmed),
@@ -140,9 +164,16 @@ export function useGuideProgress({athlete, loaded, stravaConnected, ridesCount, 
    // A live connection only: a workout sent before a disconnect doesn't count.
    device: () => deviceConnected,
    read: guide => read.has(guide.slug),
+   goal: () => setupDone.has('goal'),
+   notifications: () => setupDone.has('notifications'),
+   power_profile: () => setupDone.has('power_profile'),
   };
-  return SETUP_GUIDES.map(guide => ({guide, done: done[guide.doneWhen](guide)}));
- }, [athlete.performance_data_confirmed, deviceConnected, read, ridesCount, stravaConnected, upcoming, workouts]);
+  return SETUP_GUIDES.map(guide => {
+   const stepDone = done[guide.doneWhen](guide);
+   const gap = guide.doneWhen === 'power_profile' && !stepDone ? setup?.power_profile : null;
+   return gap ? {guide, done: stepDone, note: profileGapNote(gap)} : {guide, done: stepDone};
+  });
+ }, [athlete.performance_data_confirmed, athlete.setup_done, deviceConnected, read, ridesCount, setup, stravaConnected, upcoming, workouts]);
 
- return {loaded, steps, remaining: loaded ? steps.filter(step => !step.done).length : 0, read, markRead};
+ return {loaded, steps, remaining: loaded ? steps.filter(step => !step.done).length : 0, setupCheckFailed: loaded && setupCheckFailed, read, markRead};
 }

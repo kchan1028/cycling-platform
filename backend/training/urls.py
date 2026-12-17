@@ -110,6 +110,7 @@ urlpatterns=[
     path('account/health-consent/', account.health_consent),
     path('account/coach-route-sharing/', account.coach_route_sharing),
     path('guides/read/', guides.mark_read),
+    path('guides/setup/', guides.setup_status),
     path('check-ins/', check_ins.check_ins),
     path('check-ins/<str:day>/', check_ins.check_in_detail),
     path('account/timezone/default/', account.default_timezone),

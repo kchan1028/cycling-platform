@@ -33,7 +33,7 @@ push subscriptions) and `models/climbs.py` (`Climb`, `ClimbEffort`) hold the res
 | `equipment.py` | `bikes/*` (including `bikes/service-reminders/`), `activities/<id>/bike/` |
 | `climbs.py` | `climbs/`, `climbs/<id>/`, the coach's `coach/athletes/<id>/climbs/` (and `<climb_id>/`), `climb_efforts` and `climbs_pending` on ride details, `activities/<id>/climbs/` (scan on first open), and the scan after a FIT upload |
 | `events.py`, `challenges.py` | events, race course/pacing/result, announcements, challenges |
-| `messaging.py`, `check_ins.py`, `guides.py` | messages, inbox unread counts and read acknowledgements, check-ins, guide read marks |
+| `messaging.py`, `check_ins.py`, `guides.py` | messages, inbox unread counts and read acknowledgements, check-ins, guide read marks and the server-side setup steps (`/api/guides/setup/`, `services/setup_steps.py`) |
 | `workout_templates.py`, `calendar_import.py` | template library, saved workouts, CSV calendar import |
 | `sensor_corrections.py`, `recorded_intervals.py`, `personal_data.py`, `public_tools.py`, `athlete_profile.py` | per-ride edits, personal access token data, public FIT tool, coach view of a profile |
 
