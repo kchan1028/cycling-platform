@@ -3,6 +3,7 @@ import {Link} from 'react-router-dom';
 import {getPowerProfile, setTrainLimiter, type PowerProfileData, type PowerProfilePeriod} from '../api/performance';
 import type {CyclingRideType} from '../api/trends';
 import ChartHeading from './ChartHeading';
+import CoachExplanationNote from './CoachExplanationNote';
 import MissingData from './MissingData';
 import {limiterRuleText, notJudgedReason, powerProfileFinding, profileChange, profileHow, relativeLabel} from '../utils/powerProfile';
 import RuleNote from './RuleNote';
@@ -43,6 +44,9 @@ export default function PowerProfile({rideType = 'all', athleteId, onLoaded}: {
    : <p role="status">Loading the power profile…</p>
    : <>
     <Profile data={data} titleId={`${id}-title`} ridePath={ridePath} coached={athleteId !== undefined}/>
+    <CoachExplanationNote topic="limiter" note={data.limiter_note ?? null} athleteId={athleteId}
+     onChange={note => setData(current => current && {...current, limiter_note: note})}
+     onStale={() => setAttempt(value => value + 1)}/>
     <LimiterSwitch initial={data.train_limiter ?? true} athleteId={athleteId} rule={data.limiter_rule} days={data.window_days}/>
    </>}
  </section>;
