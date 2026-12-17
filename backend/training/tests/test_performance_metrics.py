@@ -1,10 +1,12 @@
-from datetime import timedelta
+from datetime import datetime, timedelta, timezone as dt_timezone
+from unittest.mock import patch
 
 from django.contrib.auth import get_user_model
 from django.test import TestCase
 from django.utils import timezone
 
 from training.models import Activity, Athlete
+from training.services import analysis_rules as rules
 
 
 def efforts(after_kj=None, **watts_by_seconds):
@@ -246,6 +248,12 @@ class DurabilityTrendTests(TestCase):
             (late.id, 300, 1000, 370, 13.3),
         ])   # 60-minute efforts are left to the table; kJ/kg uses 80 kg before the change and 75 kg after
 
+    def test_efforts_from_the_last_45_days_are_marked_apart_from_the_45_before(self):
+        self.ride(44, 'Recent', best_efforts=efforts(s300=390, after_kj={'1000': {300: 370}}))
+        self.ride(46, 'Earlier', best_efforts=efforts(s300=380, after_kj={'1000': {300: 360}}))
+        self.assertEqual([(p['ride'], p['recent']) for p in self.trend()['points']],
+                         [('Earlier', False), ('Recent', True)])
+
     def test_no_kj_per_kg_without_a_confirmed_weight(self):
         Athlete.objects.filter(pk=self.athlete.pk).update(performance_data_confirmed=False)
         self.ride(2, 'Long race', best_efforts=efforts(s300=390, after_kj={'1000': {300: 370}}))
@@ -262,6 +270,65 @@ class DurabilityTrendTests(TestCase):
         with CaptureQueriesContext(connection) as queries:
             self.trend()
         self.assertLessEqual(sum('training_athletesetting' in q['sql'] for q in queries.captured_queries), 1)
+
+
+class DurabilityRetentionTests(TestCase):
+    """Each month's best 5 and 20-minute power after 2,000 kJ as a share of that month's best fresh power."""
+    NOW = datetime(2026, 7, 20, 12, tzinfo=dt_timezone.utc)
+
+    def setUp(self):
+        user = get_user_model().objects.create_user('retention-rider')
+        self.athlete = Athlete.objects.create(user=user, name='Rider', ftp=300, weight_kg=75,
+                                              health_data_consent_at=self.NOW, performance_data_confirmed=True)
+        self.client.force_login(user)
+
+    def ride(self, day, name, **fields):
+        return Activity.objects.create(athlete=self.athlete, name=name, sport_type='Ride', started_at=day,
+                                       duration_seconds=3600, **fields)
+
+    def retention(self, **params):
+        with patch('django.utils.timezone.now', return_value=self.NOW):
+            return self.client.get('/api/performance/', params).json()['durability_retention']
+
+    @staticmethod
+    def month(retention, month, seconds=300):
+        row = next(row for row in retention['months'] if row['month'] == month)
+        return next(d for d in row['durations'] if d['seconds'] == seconds)
+
+    def test_a_month_shows_its_best_power_after_2000_kj_against_its_best_fresh_power(self):
+        self.ride(datetime(2026, 7, 4, tzinfo=dt_timezone.utc), 'Fondo',
+                  best_efforts=efforts(s300=300, s1200=280, after_kj={'2000': {300: 270, 1200: 250}}))
+        self.ride(datetime(2026, 7, 11, tzinfo=dt_timezone.utc), 'Long ride',
+                  best_efforts=efforts(s300=310, after_kj={'1000': {300: 300}, '2000': {300: 260}}))
+        self.ride(datetime(2026, 7, 15, tzinfo=dt_timezone.utc), 'Short and hard',   # fresh best, no long work
+                  best_efforts=efforts(s300=320, after_kj={}))
+        retention = self.retention()
+        self.assertEqual((retention['kj'], retention['min_rides'], retention['confirmed']), (2000, 2, False))
+        self.assertEqual([row['month'] for row in retention['months']][::11], ['2025-08', '2026-07'])
+        self.assertEqual(len(retention['months']), 12)
+        self.assertEqual(self.month(retention, '2026-07'),
+                         {'seconds': 300, 'rides': 2, 'watts': 270, 'fresh_watts': 320, 'retention_pct': 84})
+        # Only one ride reached 2,000 kJ with a 20-minute effort: counted, left blank.
+        self.assertEqual(self.month(retention, '2026-07', 1200),
+                         {'seconds': 1200, 'rides': 1, 'watts': None, 'fresh_watts': None, 'retention_pct': None})
+        self.assertEqual(self.month(retention, '2026-06')['rides'], 0)
+
+    def test_the_minimum_rides_comes_from_the_analysis_rules(self):
+        self.ride(datetime(2026, 6, 4, tzinfo=dt_timezone.utc), 'Fondo',
+                  best_efforts=efforts(s300=300, after_kj={'2000': {300: 270}}))
+        with patch.object(rules, 'RETENTION_MIN_RIDES', 1):
+            self.assertEqual(self.month(self.retention(), '2026-06')['retention_pct'], 90)
+        self.assertIsNone(self.month(self.retention(), '2026-06')['retention_pct'])
+
+    def test_older_rides_and_the_other_ride_type_are_left_out(self):
+        for day in (3, 10):
+            self.ride(datetime(2025, 7, day, tzinfo=dt_timezone.utc), 'Last summer',   # before the 12 months
+                      best_efforts=efforts(s300=300, after_kj={'2000': {300: 270}}))
+            self.ride(datetime(2026, 5, day, tzinfo=dt_timezone.utc), 'Trainer', is_indoor=True,
+                      best_efforts=efforts(s300=300, after_kj={'2000': {300: 240}}))
+        self.assertNotIn('2025-07', [row['month'] for row in self.retention()['months']])
+        self.assertEqual(self.month(self.retention(), '2026-05')['retention_pct'], 80)
+        self.assertEqual(self.month(self.retention(ride_type='outdoor'), '2026-05')['rides'], 0)
 
 
 class OnePassFormTests(TestCase):
