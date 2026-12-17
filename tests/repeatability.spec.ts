@@ -180,6 +180,53 @@ test('a rider with an FTP but no critical power keeps time at threshold and is t
  await expect(card.getByRole('heading', {name: 'Threshold held for 30 min in the last 6 weeks'})).toBeVisible();
  await expect(card.getByRole('img', {name: /^Longest stretch at threshold/})).toBeVisible();
  await expect(card.getByText('1 ride with power has no recording left to check, so it isn’t shown.')).toBeVisible();
+ await card.getByText('View rides (1)').click();
+ const row = card.getByRole('table').getByRole('row').nth(1);
+ await expect(row).toContainText('Tempo hour');
+ await expect(row).toContainText('No critical power');
+ await expect(row).toContainText('30 min at 266 W (FTP)');
  await card.locator('details.rule-note summary').click();
  await expect(card.locator('details.rule-note')).not.toContainText('critical power on the latest ride');
+});
+
+test('a short stretch says threshold was never held, and the newest ride does not borrow an older critical power', async ({page}) => {
+ const mixed = {...repeatability, left_out: {not_worked_out: 0, no_recording: 0, no_cp: 1, no_threshold: 0}, rides: [
+  {id: 61, name: 'Old hills', date: daysAgo(30), hard_efforts: 3, effort_watts: [420, 410, 400], fade_pct: null,
+   cp_watts: 255, tte_seconds: null, threshold_watts: 266, threshold_basis: 'ftp'},
+  {id: 62, name: 'New tempo', date: daysAgo(4), hard_efforts: null, effort_watts: [], fade_pct: null, cp_watts: null,
+   tte_seconds: null, threshold_watts: 250, threshold_basis: 'ftp'},
+ ]};
+ await install(page, 'athlete', {reply: mixed});
+ await page.goto(baseURL + '/lab');
+ const card = page.getByRole('article', {name: 'Repeatability', exact: true});
+ await expect(card.getByRole('heading', {level: 4})).toHaveText('Up to 3 hard efforts a ride in the last 6 weeks');
+ await expect(card.getByRole('img', {name: /^Hard efforts per ride/})).toBeVisible();
+ await expect(card.getByRole('heading', {name: 'No stretch of 5 minutes or more at threshold yet'})).toBeVisible();
+ await expect(card).toContainText('held 95% of its threshold (the FTP for that day, or critical power without one) for 5 minutes or more.');
+ await expect(card.getByRole('img', {name: /^Longest stretch at threshold/})).toHaveCount(0);
+ await card.getByText('View rides (1)').click();
+ await expect(card.getByRole('link', {name: 'Old hills'})).toBeVisible();
+ await expect(card.getByRole('link', {name: 'New tempo'})).toHaveCount(0);
+ const note = card.locator('details.rule-note');
+ await note.locator('summary').click();
+ await expect(note).toContainText('uses at least 20% of your W′');
+ await expect(note).not.toContainText('critical power on the latest ride');
+ await expect(note).not.toContainText('255 W');
+});
+
+test('rides with power but no FTP or critical power say time at threshold was not measured', async ({page}) => {
+ const none = {...repeatability, left_out: {not_worked_out: 0, no_recording: 2, no_cp: 1, no_threshold: 1}, rides: [
+  {id: 71, name: 'Spin', date: daysAgo(8), hard_efforts: null, effort_watts: [], fade_pct: null, cp_watts: null,
+   tte_seconds: null, threshold_watts: null, threshold_basis: null},
+ ]};
+ await install(page, 'athlete', {reply: none});
+ await page.goto(baseURL + '/lab');
+ const card = page.getByRole('article', {name: 'Repeatability', exact: true});
+ await expect(card.getByRole('heading', {level: 4})).toHaveText('Hard efforts need a critical power estimate');
+ await expect(card.getByRole('heading', {name: 'No ride had 5 hard efforts to compare yet'})).toBeVisible();
+ await expect(card.getByRole('heading', {name: 'No stretch of 5 minutes or more at threshold yet'})).toBeVisible();
+ await expect(card).toContainText('had an FTP or critical power for its date, so time at threshold wasn’t measured.');
+ await expect(card.getByText('1 ride had no FTP or critical power for its date, so time at threshold wasn’t measured.')).toBeVisible();
+ await expect(card.getByText('2 rides with power have no recording left to check, so they aren’t shown.')).toBeVisible();
+ await expect(card.getByText(/View rides/)).toHaveCount(0);
 });
