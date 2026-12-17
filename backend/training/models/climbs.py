@@ -37,6 +37,8 @@ class ClimbEffort(models.Model):
     gain_m = models.FloatField()
     avg_power = models.FloatField(null=True, blank=True)       # only from measured power over the climb
     watts_per_kg = models.FloatField(null=True, blank=True)    # needs the rider's weight on the ride's day
+    avg_hr = models.FloatField(null=True, blank=True)          # only from heart rate recorded over the climb
+    heart_rate_read = models.BooleanField(default=False)       # false on efforts saved before heart rate was read
     vam = models.FloatField()                                  # metres climbed per hour
     created_at = models.DateTimeField(auto_now_add=True)
 

@@ -34,7 +34,7 @@ def _fitness(athlete, start, last_day, zone):
         load, _ = ride_load(seconds, power, normalized, hr, saved, threshold, rpe)
         if load > 0:
             loads[started.astimezone(zone).date()] += load
-    for day, load in strength_days(athlete, first, until, zone):
+    for day, load, _ in strength_days(athlete, first, until, zone):
         loads[day] += load
     if not loads:
         return None

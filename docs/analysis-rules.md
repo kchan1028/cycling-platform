@@ -6,7 +6,7 @@ When the owner confirms a rule's values, set its entry in `OWNER_CONFIRMED` in t
 
 ## Power profile (`power_profile`)
 
-Used by `services/power_profile.py`; shown on Performance and the coach's athlete page.
+Used by `services/power_profile.py`; shown on Performance and the coach's athlete page. `services/rider_profile.py` names the weakest axis on Lab's race demands card with the same rule (`judge_shape`), so it uses these values too.
 
 | Value | Current | What it does | Confirmed by owner |
 | --- | --- | --- | --- |
@@ -15,6 +15,15 @@ Used by `services/power_profile.py`; shown on Performance and the coach's athlet
 | `PROFILE_WINDOW_DAYS` | 90 days | The length of each block of the profile (four blocks cover the last 360 days). | not yet |
 | `PROFILE_MIN_RIDES` | 3 rides | Rides with power a block needs before its shape is judged. | not yet |
 | `PROFILE_MIN_DURATIONS` | 3 durations | Durations with a best (20 minutes and at least two shorter ones) a block needs before it is judged. | not yet |
+
+## Fitness ramp band (`ramp_band`)
+
+Used by `services/season_analysis.py` (`steep_ramp`, This Week's steep-ramp warning) and `services/training_consistency.py`; shown on This Week and in the weekly fitness ramp chart on Training analysis (the rider's and the coach's). The owner suggested about +3 to +7 a week; recorded here as a working estimate.
+
+| Value | Current | What it does | Confirmed by owner |
+| --- | --- | --- | --- |
+| `RAMP_BAND_LOW` | +3 a week | The bottom of the sustainable band: a week that raises fitness (the 42-day load average) by less is shown below the band, which suits recovery weeks. | not yet |
+| `RAMP_BAND_HIGH` | +7 a week | The top of the band. A week that raises fitness by more is a steep ramp, at risk of overreaching: This Week warns about it and the ramp chart names the week. | not yet |
 
 ## Limiter sessions (`limiter_sessions`)
 

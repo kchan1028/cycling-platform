@@ -2,7 +2,7 @@ from django.urls import include, path
 from rest_framework.routers import DefaultRouter
 
 from training.auth import session
-from training.views import account, athlete_profile, coach_explanations, calendar_feed, check_ins, climbs, cp_test, equipment, goals, guides, messaging, recorded_intervals, sensor_corrections, share_links
+from training.views import account, athlete_profile, benchmarks, coach_explanations, calendar_feed, check_ins, climbs, cp_test, equipment, goals, guides, messaging, recorded_intervals, sensor_corrections, share_links
 from training.views import (
     ActivityViewSet,
     AthleteViewSet,
@@ -31,8 +31,8 @@ from training.views.public_tools import public_fit_workout
 from training.views.fit_archive import continue_fit_archive_import, fit_archive_import, fit_archive_imports
 from training.views.challenges import challenges, leaderboard, registration
 from training.views.season_analysis import training_analysis
-from training.views.profile_shape import power_profile_view
 from training.views.repeatability import repeatability_view
+from training.views.profile_shape import power_profile_view, rider_profile_view
 from training.views.trends import (
     compare_cycling_periods, cycling_history_extremes, monthly_recap_view, performance_trends, weekly_intensity_view,
     weekly_zone_time_view,
@@ -138,6 +138,8 @@ urlpatterns=[
     path('coach/athletes/<int:athlete_id>/power-profile/', power_profile_view),
     path('performance/repeatability/', repeatability_view),
     path('coach/athletes/<int:athlete_id>/repeatability/', repeatability_view),
+    path('performance/rider-profile/', rider_profile_view),
+    path('coach/athletes/<int:athlete_id>/rider-profile/', rider_profile_view),
     path('performance/trends/',performance_trends),
     path('performance/trends/compare/', compare_cycling_periods),
     path('performance/trends/extremes/', cycling_history_extremes),
@@ -194,6 +196,8 @@ urlpatterns=[
     path('coach/athletes/<int:athlete_id>/goal/suggestion/', goals.coached_goal_suggestion),
     path('coach/athletes/<int:athlete_id>/goal/history/', goals.coached_past_goals),
     path('coach/athletes/<int:athlete_id>/notes/<str:topic>/', coach_explanations.coach_explanation),
+    path('benchmarks/', benchmarks.benchmarks),
+    path('benchmarks/<str:kind>/', benchmarks.benchmark_detail),
     path('climbs/', climbs.climbs),
     path('climbs/<int:climb_id>/', climbs.climb_detail),
     path('coach/athletes/<int:athlete_id>/climbs/', climbs.climbs),

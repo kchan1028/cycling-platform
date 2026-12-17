@@ -39,7 +39,7 @@ PROFILE_TYPES = {
 }
 
 
-def _shape(bests, rides_with_power):
+def judge_shape(bests, rides_with_power):
     """Each duration relative to the rider's own average (100), the strengths and
     limiters, and a profile type; or why the block can't be judged."""
     if rides_with_power < MIN_RIDES:
@@ -105,7 +105,7 @@ def power_profile_shape(athlete, now, ride_type='all', windows=WINDOWS):
             'rides': block['rides'],
             'rides_with_power': block['rides_with_power'],
             'efforts': [effort(s, block['bests'][s]) for s in seconds_list if s in block['bests']],
-            **_shape(block['bests'], block['rides_with_power']),
+            **judge_shape(block['bests'], block['rides_with_power']),
         })
     return {
         'durations': [{'seconds': s, 'duration': label, 'tests': tests} for s, label, tests in DURATIONS],

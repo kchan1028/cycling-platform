@@ -24,7 +24,7 @@ MAX_FLAT_M = 500          # so does this much distance without rising above it
 MAX_GAP_SECONDS = 30      # a longer gap between samples splits the recording
 SMOOTHING_M = 100         # altitude is averaged over this much distance, centred on each sample
 START_TOLERANCE_M = 1     # a climb starts where it last left its lowest altitude
-MIN_POWER_SHARE = 0.8     # average power only when power was recorded for this share of the climb
+MIN_POWER_SHARE = 0.8     # average power (or heart rate) only when it was recorded for this share of the climb
 TRIM_M = 100            # a too-gentle rise is shortened this much at a time
 MATCH_RADIUS_M = 100
 MATCH_LENGTH_SHARE = 0.1
@@ -36,11 +36,11 @@ def _number(value):
 
 
 def _segments(samples):
-    """Runs of complete samples (second, distance, altitude, lat, lng, watts), split at a missing distance,
+    """Runs of complete samples (second, distance, altitude, lat, lng, watts, heart rate), split at a missing distance,
     altitude or position, a time gap over MAX_GAP_SECONDS, or distance going backwards."""
     segment = []
     for sample in samples:
-        second, distance, altitude, lat, lng, _ = sample
+        second, distance, altitude, lat, lng = sample[:5]
         complete = all(_number(value) for value in (second, distance, altitude, lat, lng))
         if segment and (not complete or not 0 <= second - segment[-1][0] <= MAX_GAP_SECONDS
                         or distance < segment[-1][1]):
@@ -102,25 +102,33 @@ def _climb(segment, distances, altitudes, start, end):
     seconds = segment[end][0] - segment[start][0]
     if seconds <= 0:
         return None
-    work = powered = 0.0
-    for index in range(start + 1, end + 1):
-        watts = segment[index][5]
-        if _number(watts) and watts >= 0:
-            step = segment[index][0] - segment[index - 1][0]
-            work += watts * step
-            powered += step
     return {
         'start_seconds': segment[start][0], 'end_seconds': segment[end][0], 'seconds': seconds,
         'start': (round(segment[start][3], 5), round(segment[start][4], 5)),
         'end': (round(segment[end][3], 5), round(segment[end][4], 5)),
         'distance_m': round(distance, 1), 'gain_m': round(gain, 1), 'avg_grade': round(gain / distance * 100, 1),
-        'avg_power': round(work / powered) if powered >= MIN_POWER_SHARE * seconds else None,
+        'avg_power': _average(segment, start, end, 5, minimum=0),
+        'avg_hr': _average(segment, start, end, 6, minimum=1),
     }
 
 
+def _average(segment, start, end, column, minimum):
+    """The time-weighted average of a sample column from sample start to end, or None when it was recorded for
+    less than MIN_POWER_SHARE of the time."""
+    total = recorded = 0.0
+    for index in range(start + 1, end + 1):
+        value = segment[index][column]
+        if _number(value) and value >= minimum:
+            step = segment[index][0] - segment[index - 1][0]
+            total += value * step
+            recorded += step
+    seconds = segment[end][0] - segment[start][0]
+    return round(total / recorded) if recorded and recorded >= MIN_POWER_SHARE * seconds else None
+
+
 def find_climbs(samples):
-    """Climbs in a recording, in ride order. samples are (second, distance_m, altitude_m, lat, lng, watts)
-    tuples in time order; any value but the second may be None."""
+    """Climbs in a recording, in ride order. samples are (second, distance_m, altitude_m, lat, lng, watts,
+    heart_rate) tuples in time order; any value but the second may be None."""
     climbs = []
     for segment in _segments(samples):
         distances = [sample[1] for sample in segment]
@@ -199,7 +207,8 @@ def save_ride_climbs(ride, samples, consent_at):
             values = {
                 'start_lat': climb['start'][0], 'start_lng': climb['start'][1], 'end_lat': climb['end'][0],
                 'end_lng': climb['end'][1], 'distance_m': climb['distance_m'], 'gain_m': climb['gain_m'],
-                'end_seconds': climb['end_seconds'], 'seconds': climb['seconds'], 'avg_power': power,
+                'end_seconds': climb['end_seconds'], 'seconds': climb['seconds'], 'avg_power': power, 'avg_hr': climb['avg_hr'],
+                'heart_rate_read': True,
                 'watts_per_kg': round(power / weight, 2) if power is not None and weight and weight > 0 else None,
                 'vam': round(climb['gain_m'] / climb['seconds'] * 3600),
             }
@@ -220,12 +229,13 @@ def _sample(second, record, *, from_fit):
     altitude = record.get('enhanced_altitude') if from_fit else record.get('altitude')
     if from_fit and not _number(altitude):
         altitude = record.get('altitude')
-    return (second, record.get('distance'), altitude, *(position or (None, None)), record.get('power'))
+    return (second, record.get('distance'), altitude, *(position or (None, None)), record.get('power'),
+            record.get('heart_rate'))
 
 
 def strava_samples(ride, streams):
-    """Climb samples from Strava streams (keys time, distance, altitude, latlng, watts), with the rider's
-    power corrections applied. Raises ValueError when there is no time stream."""
+    """Climb samples from Strava streams (keys time, distance, altitude, latlng, watts, heartrate), with the
+    rider's power and heart-rate corrections applied. Raises ValueError when there is no time stream."""
     if isinstance(streams, list):
         streams = {item['type']: item for item in streams if isinstance(item, dict) and isinstance(item.get('type'), str)}
     if not isinstance(streams, dict):
@@ -240,7 +250,8 @@ def strava_samples(ride, streams):
     if not times:
         raise ValueError('Strava did not provide elapsed time samples for this ride.')
     aligned = {key: values for key, name in (('distance', 'distance'), ('altitude', 'altitude'),
-                                             ('position', 'latlng'), ('power', 'watts'))
+                                             ('position', 'latlng'), ('power', 'watts'),
+                                             ('heart_rate', 'heartrate'))
                if (values := data(name)) is not None and len(values) == len(times)}
     samples = []
     masked, flush = masked_listener(ride, recording_key(ride), lambda second, record: samples.append(
@@ -253,7 +264,7 @@ def strava_samples(ride, streams):
 
 
 def fit_samples(ride, data):
-    """Climb samples from the ride's FIT file, with the rider's power corrections applied.
+    """Climb samples from the ride's FIT file, with the rider's power and heart-rate corrections applied.
     Raises FitImportError when the file can't be read as this ride."""
     from .interval_analysis import read_fit_samples
     samples = []

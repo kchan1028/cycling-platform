@@ -61,7 +61,7 @@ function RampWarning({load}: {load?: WeekLoad | null}) {
  if (!load?.steep || load.ramp === null) return null;
  return (
   <p className="wk-warn" role="status" style={{marginTop: 8}}>
-   This week would raise your fitness by {load.ramp.toFixed(1)}. More than about 7 a week is a steep ramp: think about an easier day.
+   This week would raise your fitness by {load.ramp.toFixed(1)}. More than about {load.steep_limit} a week is a steep ramp: think about an easier day.
   </p>
  );
 }

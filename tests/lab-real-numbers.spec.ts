@@ -7,11 +7,13 @@
 // @covers frontend/src/components/durabilityTrend.css
 // @covers frontend/src/utils/durabilityTrend.ts
 // @covers frontend/src/types/types.ts
+// @covers frontend/src/components/RiderProfileComparison.tsx
 import {expect, test, type Page} from '@playwright/test';
 import {spawn, type ChildProcess} from 'node:child_process';
 import net from 'node:net';
 import path from 'node:path';
 import {emptyPowerProfile} from './support/emptyPowerProfile';
+import {riderProfile} from './support/riderProfile';
 
 const frontendDir = path.resolve(process.cwd(), 'frontend');
 const signedInUser = {email: 'rider@example.com', username: 'rider', email_verified: true};
@@ -135,6 +137,10 @@ async function stubApi(page: Page, performance: unknown, status = 200) {
    await route.fulfill({status: 200, contentType: 'application/json', body: JSON.stringify(emptyPowerProfile)});
    return;
   }
+  if (url.includes('/rider-profile/')) {
+   await route.fulfill({status: 200, contentType: 'application/json', body: JSON.stringify(riderProfile)});
+   return;
+  }
   if (url.includes('/api/performance/')) {
    await route.fulfill({status, contentType: 'application/json', body: JSON.stringify(status === 200 ? performance : {detail: 'unavailable'})});
    return;
@@ -249,7 +255,7 @@ test('shows saved efforts on Performance and Lab instead of estimated watts @smo
 
  await expect(labCard(page, 'Durability').getByRole('row', {name: /1,000 kJ/})).toContainText('341 W');
  await expect(labCard(page, 'Repeatability')).toContainText('Couldn’t load repeatability.');   // charted in repeatability.spec.ts
- await expect(labCard(page, 'Race demands')).toContainText('Not calculated yet. It needs race results linked to the rides they were raced on.');
+ await expect(labCard(page, 'Race demands').getByRole('table')).toContainText('12.9 W/kg');
  await expect(labCard(page, 'Interval execution')).toContainText('Checked ride by ride: open a ride matched to a structured workout to compare each interval with its target.');
  const load = labCard(page, 'Training load');
  await expect(load.getByText('42', {exact: true})).toBeVisible();
@@ -264,7 +270,7 @@ test('shows saved efforts on Performance and Lab instead of estimated watts @smo
  await expect(labCard(page, 'Recovery/readiness')).toContainText('Log resting heart rate, HRV and sleep on Today');
  await expect(labCard(page, 'Recovery/readiness').getByRole('link', {name: 'Log resting heart rate, HRV and sleep on Today'})).toHaveAttribute('href', '/today');
  await expect(labCard(page, 'Repeatability').getByRole('heading')).toHaveText('Repeatability');
- await expect(labCard(page, 'Race demands').getByRole('heading')).toHaveText('Race power demands haven’t been measured');
+ await expect(labCard(page, 'Race demands').getByRole('heading')).toHaveText('5 s is your weakest axis');
  await expect(labCard(page, 'Interval execution').getByRole('heading')).toHaveText('Compare intervals on the matched ride');
  await expect(labCard(page, 'Fueling').getByRole('heading')).toHaveText('No fueling records to compare');
  await expect(labCard(page, 'Fueling')).toContainText('Not calculated yet. Fuelling isn\'t logged, so there\'s nothing to compare performance against.');

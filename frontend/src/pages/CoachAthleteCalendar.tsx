@@ -10,6 +10,9 @@ import AthleteProfilePanel from '../components/AthleteProfilePanel';
 import PowerProfile from '../components/PowerProfile';
 import {RepeatabilityPanel} from '../components/Repeatability';
 import {limiterNote} from '../utils/powerProfile';
+import RiderProfileComparison from '../components/RiderProfileComparison';
+import ChartHeading from '../components/ChartHeading';
+import {riderProfileFinding} from '../utils/riderProfile';
 import CoachRideFeedback from '../components/CoachRideFeedback';
 import GoalProgress from '../components/GoalProgress';
 import WeekSuggestions from '../components/week/WeekSuggestions';
@@ -51,6 +54,8 @@ function AthleteCalendar({athleteId, viewerAthleteId}: {athleteId?: string; view
  // The power profile's relative limiters, offered to the coach when they edit the athlete's limiters.
  const [profileLimiters, setProfileLimiters] = useState('');
  const [powerProfileLoaded, setPowerProfileLoaded] = useState(false);
+ // The rider profile heading, kept with the athlete it was worked out for so another athlete's never shows.
+ const [riderFinding, setRiderFinding] = useState<{athleteId: number; text: string}>();
  const {hash} = useLocation();
  const panelsShown = athlete?.id === Number(athleteId);
 
@@ -191,6 +196,11 @@ function AthleteCalendar({athleteId, viewerAthleteId}: {athleteId?: string; view
      onLoaded={data => { setProfileLimiters(limiterNote(data)); setPowerProfileLoaded(true); }}/>
    </div>}
    {athlete && panelsShown && <RepeatabilityPanel key={`repeatability-${athlete.id}`} athleteId={athlete.id}/>}
+   {athlete && panelsShown && <section id="rider-profile" className="rider-profile-panel" aria-labelledby="rider-profile-title">
+    <ChartHeading id="rider-profile-title" kind="Rider profile" finding={riderFinding?.athleteId === athlete.id ? riderFinding.text : 'Their rider profile against earlier periods and their races'} level={3}/>
+    <RiderProfileComparison key={`rider-profile-${athlete.id}`} athleteId={athlete.id}
+     onLoaded={data => setRiderFinding(data && {athleteId: athlete.id, text: riderProfileFinding(data, true)})}/>
+   </section>}
    {/* The goal panel carries id="goal" itself. */}
    {athlete && panelsShown && <GoalProgress key={`goal-${athlete.id}`} athleteId={athlete.id} athleteName={athlete.label ?? athlete.name}/>}
 
