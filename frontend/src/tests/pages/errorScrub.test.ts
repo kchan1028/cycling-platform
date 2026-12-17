@@ -36,6 +36,15 @@ test('drops users, headers, breadcrumbs, extra data, tokens, emails and query st
  }
 });
 
+test('frame files lose their query, and share links their slug whatever its characters', () => {
+ const report = event();
+ report.exception.values[0].stacktrace.frames[0] = {function: 'x', filename: 'https://app.example.com/strava?code=oauth-999', abs_path: 'https://app.example.com/strava?code=oauth-999'} as any;
+ const frame = scrubEvent(report).exception.values[0].stacktrace.frames[0];
+ assert.equal(frame.filename, 'https://app.example.com/strava?[Filtered]');
+ assert.equal(frame.abs_path, 'https://app.example.com/strava?[Filtered]');
+ assert.equal(pagePath('https://app.example.com/s/abcdefghijkl'), 'https://app.example.com/s/[Filtered]');
+});
+
 test('plain messages and paths are left alone', () => {
  assert.equal(redact('Request failed with status 500 for activity 123'), 'Request failed with status 500 for activity 123');
  assert.equal(pagePath('https://app.example.com/rides/123?tab=laps'), 'https://app.example.com/rides/123');

@@ -297,7 +297,7 @@ def ping_heartbeat_url():
         return False
     _last_ping = time.monotonic()
     try:
-        requests.get(settings.HEARTBEAT_URL, timeout=PING_TIMEOUT)
+        requests.get(settings.HEARTBEAT_URL, timeout=PING_TIMEOUT).raise_for_status()
     except requests.RequestException as failure:
         logger.warning('Could not ping HEARTBEAT_URL: %s', failure.__class__.__name__)
         return False

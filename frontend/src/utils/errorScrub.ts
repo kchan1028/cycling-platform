@@ -15,6 +15,8 @@ const KEPT_CONTEXTS = new Set(['runtime', 'os', 'trace', 'device', 'browser', 'a
 const URL_QUERY = /(\b[a-z][a-z0-9+.-]*:\/\/[^\s?#'"<>]*)[?#][^\s'"<>]*/gi;
 const BEARER = /\b(bearer|basic)\s+[A-Za-z0-9._~+/=-]{8,}/gi;
 const SECRET_PAIR = /\b([a-z_]*(?:token|secret|password|passwd|key|signature|session|csrf|cookie)[a-z_]*)(["']?\s*[=:]\s*["']?)[^\s"'&,;}]+/gi;
+// Share links and calendar feeds carry their secret in the path, whatever its characters.
+const SECRET_PATH = /(\/(?:s|shared|calendar)\/)[^/\s?#'"<>]+/g;
 const EMAIL = /[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}/g;
 // Long random-looking strings (tokens, share slugs): letters and digits together, 24 characters or more.
 const LONG_TOKEN = /\b(?=[A-Za-z0-9_-]*\d)(?=[A-Za-z0-9_-]*[A-Za-z])[A-Za-z0-9_-]{24,}\b/g;
@@ -23,6 +25,7 @@ export function redact(text: unknown): unknown {
  if (typeof text !== 'string') return text;
  return text
   .replace(URL_QUERY, `$1?${FILTERED}`)
+  .replace(SECRET_PATH, `$1${FILTERED}`)
   .replace(BEARER, `$1 ${FILTERED}`)
   .replace(SECRET_PAIR, `$1$2${FILTERED}`)
   .replace(EMAIL, FILTERED)
@@ -45,7 +48,11 @@ export function scrubEvent(event: ErrorReport): ErrorReport {
  if (event.request?.url) clean.request = {url: pagePath(event.request.url)};
  for (const value of clean.exception?.values ?? []) {
   if ('value' in value) value.value = redact(value.value);
-  for (const frame of value.stacktrace?.frames ?? []) delete frame.vars;
+  for (const frame of value.stacktrace?.frames ?? []) {
+   delete frame.vars;
+   // A frame's file is the page's URL for inline code, with whatever query it had.
+   for (const key of ['filename', 'abs_path']) if (key in frame) frame[key] = redact(frame[key]);
+  }
  }
  if (typeof clean.message === 'string') clean.message = redact(clean.message);
  if (clean.transaction) clean.transaction = redact(clean.transaction);

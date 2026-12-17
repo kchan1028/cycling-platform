@@ -229,8 +229,9 @@ and set their DSNs as above (the browser DSN is public by design). Sentry emails
 when a resolved one comes back. A report carries the error's type, its message, the stack trace, the URL pattern or
 page path and the HTTP method. Before it leaves, `backend/core/error_reporting.py:scrub_event` and
 `frontend/src/utils/errorScrub.ts:scrubEvent` drop request bodies, headers, cookies, query strings, the user,
-breadcrumbs (earlier log lines, SQL, clicks and requests), local variables, log arguments and extra data, and take
-tokens, secrets, emails and URL query strings out of messages. So no ride data, message, health check-in or Strava,
+breadcrumbs (earlier log lines, SQL, clicks and requests), local variables, log arguments and extra data. They keep
+only an exception message's first line, drop the values a database error quotes, and take tokens, secrets, emails,
+URL query strings and share-link and calendar-feed secrets out of messages, paths and stack-frame file names. So no ride data, message, health check-in or Strava,
 Wahoo or Garmin token is sent. Keep the two scrubbers alike when changing either.
 
 **Health endpoint.** `GET /api/health/` needs no account, is rate-limited to 30 a minute per address and says only:

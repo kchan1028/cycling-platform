@@ -68,6 +68,20 @@ class ScrubberTests(TestCase):
                        'a1b2c3d4e5', 'r9s8t7u6v5', 'zyxw98765432', 'Q3x9pK2mL7vN4bR8tY6wZ1aC', 'power'):
             self.assertNotIn(secret, text)
 
+    def test_database_errors_lose_the_rows_and_values_they_quote(self):
+        failing_row = ('null value in column "athlete_id" of relation "training_checkin" violates not-null constraint\n'
+                       'DETAIL:  Failing row contains (5, 2026-12-16, knee pain after the crash, null).')
+        self.assertEqual(error_reporting.exception_message(failing_row, 'psycopg.errors'),
+                         'null value in column "athlete_id" of relation "training_checkin" violates not-null constraint')
+        self.assertEqual(error_reporting.exception_message('invalid input syntax for type integer: "felt awful"',
+                                                           'django.db.utils'),
+                         'invalid input syntax for type integer: [Filtered]')
+        self.assertLessEqual(len(error_reporting.exception_message('x' * 1000)), error_reporting.MESSAGE_LIMIT)
+
+    def test_share_and_calendar_secrets_in_paths_are_taken_out_whatever_their_characters(self):
+        self.assertEqual(error_reporting.redact('GET /api/shared/abcdefghijkl/ and /api/calendar/qwertyuiopas.ics'),
+                         'GET /api/shared/[Filtered]/ and /api/calendar/[Filtered]')
+
     def test_plain_messages_are_left_alone(self):
         message = 'Strava returned 500 while importing activity 123 (status_code 500)'
         self.assertEqual(error_reporting.redact(message), message)
@@ -151,6 +165,14 @@ class HeartbeatPingTests(TestCase):
     @override_settings(HEARTBEAT_URL='https://ping.example.com/abc')
     def test_a_failed_ping_never_stops_the_scheduler(self):
         with patch('training.services.scheduler.requests.get', side_effect=requests.ConnectionError), \
+                self.assertLogs('training.services.scheduler', 'WARNING'):
+            self.assertFalse(scheduler.ping_heartbeat_url())
+
+    @override_settings(HEARTBEAT_URL='https://ping.example.com/abc')
+    def test_a_rejected_ping_is_logged_as_failed(self):
+        rejected = requests.Response()
+        rejected.status_code = 404
+        with patch('training.services.scheduler.requests.get', return_value=rejected), \
                 self.assertLogs('training.services.scheduler', 'WARNING'):
             self.assertFalse(scheduler.ping_heartbeat_url())
 
