@@ -1,6 +1,6 @@
 import AsyncButton from '../components/AsyncButton';
 import type {Ride, Workout} from '../types/types';
-import React, {useCallback, useEffect, useState} from 'react';
+import React, {useCallback, useEffect, useRef, useState} from 'react';
 import {Activity, Heart, RefreshCw, Zap} from 'lucide-react';
 import {Link} from 'react-router-dom';
 import {isCyclingRide} from '../utils/rideFormat';
@@ -56,19 +56,23 @@ export default function Activities({activities, workouts, onRideMatch, onActivit
  const [dataStatusError, setDataStatusError] = useState(false);
  const [retrying, setRetrying] = useState<number | null>(null);
  const [retryError, setRetryError] = useState<{id: number; msg: string} | null>(null);
- const loadDataStatus = useCallback((signal?: AbortSignal) => getRideDataStatus(signal)
-  .then(body => {
+ // Only the latest status request counts, so an older reply (success or failure) can't replace a newer one.
+ const latestStatusRequest = useRef(0);
+ const loadDataStatus = useCallback((signal?: AbortSignal) => {
+  const request = ++latestStatusRequest.current;
+  return getRideDataStatus(signal).then(body => {
+   if (request !== latestStatusRequest.current) return;
    // A reply of the wrong shape counts as a failed load, so it can't break the list.
    if (!body || typeof body.rides !== 'object' || body.rides === null || Array.isArray(body.rides)) throw new Error('Unreadable status');
    setDataStatus({rides: body.rides, waiting: Number(body.waiting_to_import) || 0});
    setDataStatusError(false);
-  })
-  .catch(error => {
-   if (error?.name === 'AbortError') return;
+  }).catch(error => {
+   if (error?.name === 'AbortError' || request !== latestStatusRequest.current) return;
    // Statuses from an earlier load may be out of date, so none are shown and the filter is off.
    setDataStatus(null);
    setDataStatusError(true);
-  }), []);
+  });
+ }, []);
  // Again whenever the rides change (a sync, upload or decision), so new rides get a status.
  useEffect(() => {
   const controller = new AbortController();
