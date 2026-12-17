@@ -8,6 +8,9 @@
 // @covers frontend/src/utils/durabilityTrend.ts
 // @covers frontend/src/types/types.ts
 // @covers frontend/src/components/RiderProfileComparison.tsx
+// @covers frontend/src/components/FuelingFade.tsx
+// @covers frontend/src/components/fuelingFade.css
+// @covers frontend/src/utils/fuelingFade.ts
 import {expect, test, type Page} from '@playwright/test';
 import {spawn, type ChildProcess} from 'node:child_process';
 import net from 'node:net';

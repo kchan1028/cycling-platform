@@ -26,7 +26,7 @@ def _week(workout, margin=0):
 
 
 def swap_options(workout, today):
-    """[{kind, action, value, title, minutes, detail, week_load_before, week_load_after}] for an
+    """[{kind, action, value, title, minutes, detail, intensity, load, week_load_before, week_load_after}] for an
     upcoming generated session; [] for one already ridden, past, or that has nothing to swap."""
     plan = workout.plan or {}
     session_type = plan.get('session_type')
@@ -44,8 +44,11 @@ def swap_options(workout, today):
     def option(kind, action, value, new_params, detail):
         structure, title, workout_type, _, _ = lib.build(session_type, new_params, ctx)
         minutes = round(lib_seconds(structure) / 60) if structure else 0
-        after = before - current + planned_load(minutes, _intensity(session_type, structure), workout_type)
+        intensity = _intensity(session_type, structure)   # the session's, after
+        load = planned_load(minutes, intensity, workout_type)
+        after = before - current + load
         swap = {'kind': kind, 'action': action, 'value': value, 'title': title, 'minutes': minutes, 'detail': detail,
+                'intensity': intensity, 'load': round(load, 1),
                 'week_load_before': round(before), 'week_load_after': round(after)}
         # What the swap was worked out from: the session as it is now and the week's load. Applied only while
         # both still match, so a retried "one interval fewer" can't take a second one off.

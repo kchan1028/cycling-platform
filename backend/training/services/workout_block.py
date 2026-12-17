@@ -104,11 +104,11 @@ def plan(mode, start, end, new_start, workouts, prefs):
         existing = [o for o in staying if o.scheduled_date == to]
         day_total = sum(o.duration_minutes or 0 for o in existing + arriving[to] if o.workout_type != 'Rest')
         placements.append({'workout': w, 'to': to, 'existing': existing,
-                           'conflict': availability.conflict(prefs, _at(w, to), day_total)})
+                           'conflict': availability.conflict(prefs, stand_in(w, to), day_total)})
     return {'placements': placements, 'skipped': skipped}
 
 
-def _at(workout, day):
+def stand_in(workout, day):
     """An unsaved stand-in for `workout` on `day`, for the availability check."""
     return Workout(scheduled_date=day, workout_type=workout.workout_type, duration_minutes=workout.duration_minutes,
                    status='planned')

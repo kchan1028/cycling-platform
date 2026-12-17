@@ -2,7 +2,7 @@ import BusyButton from '../components/BusyButton';
 import AsyncButton from '../components/AsyncButton';
 import type {CalendarEvent, CanonicalStructure, Ride, Workout, WorkoutTemplate, WorkoutTemplateGroup} from '../types/types';
 import React, {useEffect, useState} from 'react';
-import {BookOpen, CalendarPlus, CopyPlus, Download, Plus, Sliders, Trash2, XCircle} from 'lucide-react';
+import {BookOpen, CalendarPlus, CopyPlus, Download, Plus, Sliders, SlidersHorizontal, Trash2, XCircle} from 'lucide-react';
 import TrainingCalendar from '../sections/TrainingCalendar';
 import CalendarFeedPanel from '../components/CalendarFeedPanel';
 import CalendarImport from '../components/workout/CalendarImport';
@@ -13,6 +13,7 @@ import SessionHistory from '../components/SessionHistory';
 import RideDetailModal from '../components/RideDetailModal';
 import BikeComputerPanel from '../components/BikeComputerPanel';
 import WorkoutBlockDialog from '../components/WorkoutBlockDialog';
+import PlanPreviewDialog from '../components/PlanPreviewDialog';
 import {blockResultMessage} from '../utils/workoutBlock';
 import PlanOverview from '../components/workout/PlanOverview';
 import WorkoutLibraryPicker from '../components/workout/WorkoutLibraryPicker';
@@ -104,6 +105,7 @@ export default function CalendarPage({
  const [availability, setAvailability] = useState<DateException[]>([]);
  const [showCalendarImport, setShowCalendarImport] = useState(false);
  const [showBlockDialog, setShowBlockDialog] = useState(false);
+ const [showPlanPreview, setShowPlanPreview] = useState(false);
  const [showAddEventModal, setShowAddEventModal] = useState(false);
  const [viewEvent, setViewEvent] = useState<CalendarEvent | null>(null);
  const [savingEvent, setSavingEvent] = useState(false);
@@ -490,6 +492,9 @@ export default function CalendarPage({
      <button type="button" className="outline" onClick={() => setShowBlockDialog(true)}>
       <CopyPlus size={16}/> Move or copy workouts
      </button>
+     <button type="button" className="outline" onClick={() => setShowPlanPreview(true)}>
+      <SlidersHorizontal size={16}/> Preview changes
+     </button>
      <button type="button" className="outline" aria-expanded={showCalendarImport} aria-controls="calendar-import"
       onClick={() => setShowCalendarImport(open => !open)}>Import calendar</button>
      {EVENTS_ENABLED && <button onClick={() => setShowAddEventModal(true)} style={{background:'#171e2c', border:'1px solid #252e3e', color:'#f5f7fb', padding:'10px 14px', borderRadius:'10px', fontWeight:600, cursor:'pointer', display:'flex', alignItems:'center', gap:'6px'}}>
@@ -526,6 +531,16 @@ export default function CalendarPage({
      loadDashboard();
      loadPerformance();
      setDeviceSyncStatus(blockResultMessage(result));
+    }}/>
+   )}
+
+   {showPlanPreview && (
+    <PlanPreviewDialog onClose={() => setShowPlanPreview(false)} onApplied={message => {
+     setShowPlanPreview(false);
+     loadWorkouts();
+     loadDashboard();
+     loadPerformance();
+     setDeviceSyncStatus(message);
     }}/>
    )}
 

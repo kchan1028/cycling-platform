@@ -2,7 +2,7 @@ import AsyncButton from '../components/AsyncButton';
 import type {PlanPreferences, SourcedValue, TrainingWeek, TrainingWeekResponse, WeekLoad} from '../types/types';
 import React, {useEffect, useState} from 'react';
 import {Link} from 'react-router-dom';
-import {ChevronLeft, ChevronRight, Download, RefreshCw} from 'lucide-react';
+import {ChevronLeft, ChevronRight, Download, RefreshCw, SlidersHorizontal} from 'lucide-react';
 import {applySuggestions, generateTrainingWeek, getTrainingWeek} from '../api/trainingWeek';
 import {downloadWorkoutsFitZip} from '../api/deviceExport';
 import {availabilityLabel} from '../utils/dateAvailability';
@@ -15,6 +15,7 @@ import TrainingBlockReview from '../components/week/TrainingBlockReview';
 import WeekSuggestions from '../components/week/WeekSuggestions';
 import SessionCard from '../components/week/SessionCard';
 import WeeklyIntensity from '../components/WeeklyIntensity';
+import PlanPreviewDialog from '../components/PlanPreviewDialog';
 import {addDays, formatMinutes, PROVENANCE, shiftWeek, shortDate, weekRange} from '../components/week/weekFormat';
 
 function Source({source}: {source: SourcedValue['source']}) {
@@ -203,6 +204,8 @@ export default function WeeklyPlan() {
  const [error, setError] = useState('');
  const [busy, setBusy] = useState(false);
  const [asking, setAsking] = useState(false);
+ const [previewing, setPreviewing] = useState(false);
+ const [previewMessage, setPreviewMessage] = useState('');
 
  useEffect(() => {
   setError('');
@@ -251,6 +254,9 @@ export default function WeeklyPlan() {
     <div className="wk-toolbar">
      <button type="button" className="outline" aria-label="Previous week" disabled={busy} onClick={() => go(-1)}><ChevronLeft size={16}/></button>
      <button type="button" className="outline" aria-label="Next week" disabled={busy} onClick={() => go(1)}><ChevronRight size={16}/></button>
+     <button type="button" className="outline" disabled={busy} onClick={() => { setPreviewMessage(''); setPreviewing(true); }}>
+      <SlidersHorizontal size={16}/> Preview changes
+     </button>
      {(data.has_activities || data.needs_starting_point) && (
       <button type="button" className={week ? 'outline' : undefined} disabled={busy || asking || loading} aria-expanded={asking} onClick={() => setAsking(true)}>
        <RefreshCw size={16} className={busy ? 'spin' : undefined}/> {week ? 'Rebuild' : 'Generate this week'}
@@ -259,6 +265,12 @@ export default function WeeklyPlan() {
     </div>
    </header>
    {error && <p role="alert" style={{color:'#ff9090'}}>{error}</p>}
+   {previewMessage && <p role="status" className="wk-hint">{previewMessage}</p>}
+   {previewing && <PlanPreviewDialog onClose={() => setPreviewing(false)} onApplied={message => {
+    setPreviewing(false);
+    setPreviewMessage(message);
+    setRequest(r => ({...r, n: r.n + 1}));   // the week as saved now
+   }}/>}
    {asking && !loading && <PlanInputs key={data.week_start} data={data} busy={busy} onSubmit={generate} onCancel={() => setAsking(false)}/>}
    {!week && data.load && (data.load.planned > 0 || data.load.done > 0) && (
     <>
