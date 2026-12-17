@@ -167,6 +167,8 @@ test('the rider reads the coach’s notes with who wrote them and when, on a pho
  await expect(goalNote).toContainText('Cora Coach, Jun 10, 2026');
  await expect(goalNote.getByRole('button')).toHaveCount(0);
  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(360);
+ await page.locator('.goal-progress').getByRole('button', {name: 'Change goal'}).click();
+ await expect(page.locator('.goal-progress')).toContainText('Changing the goal removes the coach’s note on it.');
 
  await page.goto(baseURL + '/performance');
  const limiter = page.locator('.power-profile').getByRole('group', {name: 'Coach’s note on the limiter'});

@@ -92,6 +92,18 @@ class CoachExplanationTests(TestCase):
         self.assertEqual(list(CoachExplanation.objects.values_list('topic', flat=True)), ['limiter'])
         self.assertEqual(self.save('coach', 'goal', 'No goal now').status_code, 409)
 
+    def test_changing_the_goal_clears_its_note_but_saving_it_unchanged_keeps_it(self):
+        self.save('coach', 'goal', 'Why')
+        goal = PerformanceGoal.objects.get(athlete=self.rider)
+        body = {'metric': 'ftp', 'target': 280, 'target_date': goal.target_date.isoformat(), 'revision': goals.revision(goal)}
+        reply = self.clients['rider'].put('/api/goal/', body, content_type='application/json')
+        self.assertEqual(reply.json()['note']['body'], 'Why')
+        body = {**body, 'metric': 'p5', 'target': 900, 'revision': reply.json()['goal']['revision']}
+        reply = self.clients['rider'].put('/api/goal/', body, content_type='application/json')
+        self.assertEqual(reply.status_code, 200)
+        self.assertIsNone(reply.json()['note'])
+        self.assertFalse(CoachExplanation.objects.filter(topic='goal').exists())
+
     def test_a_goal_note_is_not_saved_onto_a_goal_set_since(self):
         old = goals.revision(PerformanceGoal.objects.get(athlete=self.rider))
         goal = PerformanceGoal.objects.get(athlete=self.rider)

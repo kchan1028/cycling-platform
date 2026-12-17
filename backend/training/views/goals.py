@@ -61,6 +61,9 @@ def _change(request, athlete_id, viewer, coach):
         error = goals.validate(values['metric'], values['target'], values['target_date'], athlete_today(athlete))
         if error:
             return Response({'detail': error}, status=400)
+        if not goal or (goal.metric, goal.target, goal.target_date) != (values['metric'], values['target'], values['target_date']):
+            # A changed goal is a new goal: the coach's note explained the old one.
+            CoachExplanation.objects.filter(athlete=athlete, topic='goal').delete()
         goal = goal or PerformanceGoal(athlete=athlete)
         goal.metric, goal.target, goal.target_date, goal.set_by = values['metric'], values['target'], values['target_date'], viewer
         goal.save()

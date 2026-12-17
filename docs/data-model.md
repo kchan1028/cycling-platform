@@ -225,7 +225,7 @@ Migration `0087_coach_explanations` adds `training_coachexplanation`, a coach's 
 - `written_by`: the coach who saved it last (set to null if that account is deleted, shown as "A former coach");
 - `updated_at`, which a save must match, so one made from an older copy is refused.
 
-Only a coach with an active link writes it; the `limiter` note also needs the rider's training data consent. The rider and their active coaches read it. Removing the goal deletes the `goal` row in the same transaction, under the athlete row lock. Rows are deleted with the athlete, and the account export includes them (`coach_notes_on_goal_and_limiter`, with the coach's name).
+Only a coach with an active link writes it; the `limiter` note also needs the rider's training data consent. The rider and their active coaches read it. Removing the goal, or saving it with a different measure, target or date, deletes the `goal` row in the same transaction, under the athlete row lock; a goal note save carries the goal's revision and is refused if the goal changed since. Rows are deleted with the athlete, and the account export includes them (`coach_notes_on_goal_and_limiter`, with the coach's name).
 
 ## Shared links
 

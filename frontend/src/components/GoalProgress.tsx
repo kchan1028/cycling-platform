@@ -91,6 +91,7 @@ export default function GoalProgress({athleteId, athleteName}: {athleteId?: numb
    && state.goal.target_date === suggestion.target_date) &&
    <SuggestedGoal suggestion={suggestion} current={state.goal} busy={busy} onUse={startEditing}/>}
   {!draft && suggestionFailed && <p role="status" className="goal-progress-note">The suggested goal couldn’t be loaded.</p>}
+  {draft && (state as Progress).note && <p className="goal-progress-note">Changing the goal removes the coach’s note on it.</p>}
   {draft && fromSuggestion && <p className="goal-progress-note">Filled in from the suggestion. Change the target or date as you like before saving.</p>}
   {draft ? <GoalForm draft={draft} today={state.today} busy={busy} onChange={setDraft}
    onSave={() => change(() => saveGoal(draft, draftRevision, athleteId))}
