@@ -29,6 +29,11 @@
 
 - **Strava webhook** `views/__init__.py:strava_webhook`, rate-limited through the
   database cache (`cache.add` cooldown keys; cache table from `createcachetable`).
+- **Scheduler**: `run_scheduler` (the `scheduler` service in `docker-compose.yml`, same image and env as `backend`,
+  started with `--profile scheduler`) runs the jobs in `services/scheduler.py:JOBS` (the one schedule, UTC) one at a
+  time with `--execute`, records each run as a `JobRun` (one `running` row per job, so runs never overlap), records
+  missed slots, emails `OWNER_EMAIL` once per incident and prunes runs over 30 days. Admins see it at `/admin/jobs`
+  (`GET /api/admin/jobs/`, `views/scheduled_jobs.py`).
 - **Management commands** in `backend/training/management/commands/`:
   `backfill_best_efforts` (Strava-rate-limited, resumable), `analyse_new_rides` (every 5 minutes; drains the
   `QueuedStravaRide` queue the webhook fills, `services/analysis_queue.py`), `send_coach_email`,

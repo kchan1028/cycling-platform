@@ -25,6 +25,7 @@ import Coaching from '../pages/Coaching';
 import CoachingTemplates from '../pages/CoachingTemplates';
 import CoachAthleteCalendar from '../pages/CoachAthleteCalendar';
 import AdminAnnouncements from '../pages/AdminAnnouncements';
+import AdminJobs from '../pages/AdminJobs';
 import DiscoverEvents from '../pages/DiscoverEvents';
 import WeeklyPlan from '../pages/WeeklyPlan';
 import Learn from '../pages/Learn';
@@ -175,6 +176,7 @@ export default function AppRoutes({
     <Route path=":athleteId/rides/:rideId" element={<RideAnalysis />} />
    </Route>
    {EVENTS_ENABLED && athlete.role === 'admin' && <Route path="/admin/announcements" element={<AdminAnnouncements />} />}
+   {athlete.role === 'admin' && <Route path="/admin/jobs" element={<AdminJobs />} />}
   </Routes>
   </DistanceUnitContext.Provider>
  );

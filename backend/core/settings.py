@@ -68,6 +68,8 @@ EMAIL_HOST_USER=os.environ.get('EMAIL_HOST_USER', '')
 EMAIL_HOST_PASSWORD=os.environ.get('EMAIL_HOST_PASSWORD', '')
 EMAIL_USE_TLS=os.environ.get('EMAIL_USE_TLS', 'true').lower()=='true'
 DEFAULT_FROM_EMAIL=os.environ.get('DEFAULT_FROM_EMAIL', 'SurgeIQ Lab <no-reply@localhost>')
+# Where the scheduler reports a failed or missed background job (training/services/scheduler.py).
+OWNER_EMAIL=os.environ.get('OWNER_EMAIL', '')
 MESSAGE_PUSH_PUBLIC_KEY=os.environ.get('MESSAGE_PUSH_PUBLIC_KEY', '')
 MESSAGE_PUSH_PRIVATE_KEY=os.environ.get('MESSAGE_PUSH_PRIVATE_KEY', '')
 MESSAGE_PUSH_SUBJECT=os.environ.get('MESSAGE_PUSH_SUBJECT', '')

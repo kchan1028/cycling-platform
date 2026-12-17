@@ -173,6 +173,41 @@ export DATABASE_URL=postgres://postgres:postgres@localhost:5432/cycling_ai
 export DJANGO_DEBUG=true
 ```
 
+### Scheduled jobs
+The background jobs run from a scheduler process beside the app: `python manage.py run_scheduler`, the
+`scheduler` service in `docker-compose.yml` (same image and settings as `backend`). It runs each job with
+`--execute`, one at a time, on this schedule. The schedule lives only in `JOBS` in
+`backend/training/services/scheduler.py`; times are UTC.
+
+| Job | When | What it does |
+|---|---|---|
+| `analyse_new_rides --execute` | Every 5 minutes | Best efforts and climbs of Strava rides the webhook queued |
+| `send_message_push --execute` | Every minute | Delivers queued browser alerts; off until the Web Push keys are set |
+| `send_workout_reminders --execute` | Hourly | Morning and evening workout reminders in each rider's time zone |
+| `send_weekly_summaries --execute` | Hourly | Sunday-evening weekly summaries in each rider's time zone |
+| `send_coach_email --execute` | Daily at 13:00 | The daily coach email (early morning in the Americas) |
+| `send_bike_service_reminders --execute` | Daily at 15:00 | Bike service reminders |
+| `send_goal_notices --execute` | Daily at 15:00 | Goal progress notices |
+| `purge_inactive_accounts --execute` | Daily at 10:00 | Retention ([retention](docs/compliance/retention.md)) |
+
+Each run is saved with its start, end, outcome, the command's report (its counts) and any error, and kept for
+30 days. A job never runs twice at once, even with two schedulers. A slot missed while the scheduler was
+stopped runs once when it's back, and each command catches up on what it missed without sending a notice
+twice. When a run fails, or a job hasn't started 15 minutes after its slot, the scheduler emails
+`OWNER_EMAIL` once, and not again until that job succeeds. Admin accounts see each job's last success, last
+failure, whether it's overdue and the latest runs under **Background jobs** (`/admin/jobs`). If the scheduler
+itself is down, nothing can email: the page then shows the jobs as overdue.
+
+Every job sends real email and browser alerts, so the service only starts when asked:
+```bash
+docker compose --profile scheduler up -d     # local or production, beside the backend
+docker compose logs -f scheduler
+python manage.py run_scheduler --once        # one pass of the due jobs, then exit
+```
+Locally (`DJANGO_DEBUG=true`) emails print to the scheduler's log. In production set the email settings and
+`OWNER_EMAIL` in `.env`, run only one scheduler per database (a second is safe, but does nothing useful), and
+stop it with `docker compose stop scheduler`, which lets a running job finish first.
+
 ### Analysing a rider's older rides
 A ride's best efforts come from its second-by-second Strava data, which the app
 fetches only when the rider opens the ride or compares periods in Trends. Until
