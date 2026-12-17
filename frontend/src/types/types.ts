@@ -357,13 +357,14 @@ export interface DurabilityTrend {
 // Carbohydrate an hour on long rides against late-ride fade (backend: training.services.fueling_fade).
 export type FuelingRideReason = 'no_log' | 'no_power' | 'not_analysed';
 export type FuelingDecouplingReason = 'no_heart_rate' | 'no_steady_hour' | 'not_worked_out';
-export type FuelingRetentionReason = 'under_kj';
+export type FuelingRetentionReason = 'under_kj' | 'no_fresh';
 export interface FuelingRideRef {id: number; name: string; date: string}
 export interface FuelingFadeRide extends FuelingRideRef {
  carbs_per_hour: number;
  decoupling: number | null;
  decoupling_missing: FuelingDecouplingReason | null;
  retention_pct: number | null;
+ retention_missing: FuelingRetentionReason | null;
 }
 export type FuelingPattern<Reason extends string> = {
  rides: number;

@@ -1,10 +1,10 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import type {FuelingFade, FuelingFadeRide} from '../../types/types';
-import {carbsRange, fuelingFinding, measureBasis, measureFinding, valueRange} from '../../utils/fuelingFade';
+import {carbsRange, fuelingFinding, measureBasis, measureFinding, spreadPoints, valueRange} from '../../utils/fuelingFade';
 
 const ride: FuelingFadeRide = {id: 1, name: 'Long ride', date: '2026-06-01', carbs_per_hour: 60, decoupling: 4,
- decoupling_missing: null, retention_pct: 90};
+ decoupling_missing: null, retention_pct: 90, retention_missing: null};
 const shown = {status: 'shown' as const, rides: 8, needed_per_side: 4, split_g_per_hour: 70, left_out: []};
 const tooFew = {status: 'too_few' as const, rides: 3, needed_per_side: 4, left_out: []};
 const fade = (overrides: Partial<FuelingFade> = {}): FuelingFade => ({
@@ -45,4 +45,15 @@ test('axes keep round ends and the usual reference points in view', () => {
  assert.deepEqual(valueRange('retention', [72, 96]), {low: 70, high: 100});
  assert.equal(carbsRange([45, 75]), 90);
  assert.equal(carbsRange([0]), 30);
+});
+
+test('rides with the same values are spread apart so each point stays visible and tappable', () => {
+ const spread = spreadPoints([[100, 50], [100, 50], [100, 50], [104, 50], [200, 80]], 10);
+ assert.deepEqual(spread[4], [200, 80]);
+ for (const [index, [x, y]] of spread.entries()) {
+  for (const [other, [ox, oy]] of spread.entries()) {
+   if (other !== index) assert.ok(Math.hypot(x - ox, y - oy) >= 10, `${index} and ${other} overlap`);
+  }
+ }
+ assert.deepEqual(spread.slice(0, 3), [[100, 50], [110, 50], [90, 50]]);
 });

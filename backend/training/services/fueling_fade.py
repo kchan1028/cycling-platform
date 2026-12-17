@@ -24,7 +24,7 @@ MIN_MINUTES = 90
 REASONS = ('no_log', 'no_power', 'not_analysed')
 # Why a logged, analysed ride is left out of one comparison.
 DECOUPLING_REASONS = ('no_heart_rate', 'no_steady_hour', 'not_worked_out')
-RETENTION_REASONS = ('under_kj',)
+RETENTION_REASONS = ('under_kj', 'no_fresh')
 
 
 def _number(value):
@@ -138,13 +138,17 @@ def fueling_fade(athlete, now, ride_type='all'):
         else:
             decoupling_points.append((per_hour, decoupling))
         after = power_after_retention_kj(efforts.get('after_kj'), FUELING_FADE_SECONDS)
-        share = retention_pct(after, month_fresh(retention, month, FUELING_FADE_SECONDS)) if after is not None else None
-        if share is None:
-            left_out['under_kj'].append(ride)
+        fresh = month_fresh(retention, month, FUELING_FADE_SECONDS)
+        share = retention_pct(after, fresh) if after is not None else None
+        # No effort that long after the work, or (rarely) no fresh best that month to compare it with.
+        share_missing = None if share is not None else 'under_kj' if after is None else 'no_fresh'
+        if share_missing:
+            left_out[share_missing].append(ride)
         else:
             retention_points.append((per_hour, share))
         rides.append({**ride, 'carbs_per_hour': per_hour, 'decoupling': decoupling, 'decoupling_missing': missing,
-                      'retention_pct': share})
+                      'retention_pct': share,
+                      'retention_missing': share_missing})
     return {
         'min_minutes': MIN_MINUTES, 'months': RETENTION_MONTHS, 'kj': RETENTION_KJ, 'seconds': FUELING_FADE_SECONDS,
         'considered': len(long_rides), 'rides': rides[::-1],

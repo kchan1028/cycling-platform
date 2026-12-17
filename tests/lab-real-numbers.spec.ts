@@ -760,6 +760,7 @@ test('Fueling compares carbohydrate an hour with late-ride fade, ride by ride, o
  const ride = (id: number, grams: number, decoupling: number | null, retention: number | null) => ({
   id, name: `Long ride ${id}`, date: `2026-10-${String(id).padStart(2, '0')}`, carbs_per_hour: grams, decoupling,
   decoupling_missing: decoupling === null ? 'no_heart_rate' : null, retention_pct: retention,
+  retention_missing: retention === null ? 'under_kj' : null,
  });
  const rides = [ride(1, 30, 8, 80), ride(2, 40, 7, 82), ride(3, 50, 6.5, 84), ride(4, 60, 6, 86),
   ride(5, 70, 4, 90), ride(6, 80, 3.5, 92), ride(7, 90, 3, 94), ride(8, 90, 2.5, 96), ride(9, 75, null, null)];

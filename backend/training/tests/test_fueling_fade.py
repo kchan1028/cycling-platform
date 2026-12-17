@@ -69,7 +69,15 @@ class FuelingFadeTests(TestCase):
         self.assertEqual(reasons(result['retention']['left_out']), {'under_kj': ['Ride 5']})
         self.assertEqual([r['decoupling_missing'] for r in result['rides']],
                          ['no_heart_rate', 'no_steady_hour', 'not_worked_out'])
+        self.assertEqual([r['retention_missing'] for r in result['rides']], [None, 'under_kj', None])
         self.assertEqual(result['retention']['rides'], 2)
+
+    @patch('training.services.fueling_fade.month_fresh', return_value=None)
+    def test_an_effort_after_the_work_without_a_fresh_best_says_so(self, _fresh):
+        self.ride(1, carbs=100, saved=efforts(after=270, decoupling=4))
+        result = self.fade()
+        self.assertEqual(result['rides'][0]['retention_missing'], 'no_fresh')
+        self.assertEqual([g['reason'] for g in result['retention']['left_out']], ['no_fresh'])
 
     def test_too_few_rides_to_see_a_pattern(self):
         for day in range(1, 2 * rules.FUELING_MIN_RIDES_PER_SIDE):

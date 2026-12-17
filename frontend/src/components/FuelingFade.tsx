@@ -1,7 +1,7 @@
 import {Link, useNavigate} from 'react-router-dom';
 import type {FuelingFade as Fade, FuelingFadeRide} from '../types/types';
 import {
- carbsRange, DECOUPLING_REASON, loggedButLeftOut, measureBasis, measureFinding, measureName, measureValue, RETENTION_REASON, RIDE_REASON,
+ carbsRange, DECOUPLING_REASON, loggedButLeftOut, measureBasis, measureFinding, measureName, measureValue, RETENTION_REASON, RIDE_REASON, spreadPoints,
  valueRange, type Measure,
 } from '../utils/fuelingFade';
 import MissingData from './MissingData';
@@ -15,9 +15,9 @@ const PAD = {left: 48, right: 14, top: 24, bottom: 34};
 const POINT_RADIUS = 5;
 const MAX_HIT_RADIUS = 14;
 
-// A point's tap area grows up to MAX_HIT_RADIUS but stops halfway to its nearest neighbour, so a larger area never
-// covers another ride's point and opens the wrong ride.
-function hitRadius(points: number[][], index: number): number {
+// A point's tap area grows up to MAX_HIT_RADIUS but stops halfway to its nearest neighbour. Points are spread at
+// least two radii apart first, so no tap area covers another ride's point and opens the wrong ride.
+function hitRadius(points: [number, number][], index: number): number {
  const [cx, cy] = points[index];
  const nearest = Math.min(Infinity, ...points.filter((_, other) => other !== index).map(([ox, oy]) => Math.hypot(ox - cx, oy - cy)));
  return Math.max(POINT_RADIUS, Math.min(MAX_HIT_RADIUS, nearest / 2));
@@ -52,7 +52,7 @@ export default function FuelingFade({fade}: {fade: Fade}) {
         <td><Link to={`/activities/${ride.id}`}>{ride.name}</Link><span>{shortDate(ride.date)}</span></td>
         <td>{ride.carbs_per_hour} g</td>
         <td>{ride.decoupling !== null ? `${ride.decoupling}%` : DECOUPLING_REASON[ride.decoupling_missing!]}</td>
-        <td>{ride.retention_pct !== null ? measureValue('retention', ride.retention_pct) : RETENTION_REASON.under_kj}</td>
+        <td>{ride.retention_pct !== null ? measureValue('retention', ride.retention_pct) : RETENTION_REASON[ride.retention_missing!]}</td>
        </tr>)}</tbody>
       </table>
      </div>
@@ -92,7 +92,7 @@ function Chart({fade, measure}: {fade: Fade; measure: Measure}) {
  const pattern = fade[measure];
  const split = pattern.status === 'shown' ? pattern.split_g_per_hour : null;
  const unit = measure === 'decoupling' ? 'Decoupling %' : '% of fresh';
- const points = rides.map(ride => [x(ride.carbs_per_hour), y(value(ride, measure)!)]);
+ const points = spreadPoints(rides.map(ride => [x(ride.carbs_per_hour), y(value(ride, measure)!)]), 2 * POINT_RADIUS);
  return <svg className="fueling-fade-chart" viewBox={`0 0 ${WIDTH} ${HEIGHT}`} width="100%" role="group"
   aria-label={`${measureName(fade, measure)} against carbohydrate an hour, one link per ride`}>
   <text x={PAD.left} y={14} fontSize="13" fill="#9eacbd">{unit}</text>

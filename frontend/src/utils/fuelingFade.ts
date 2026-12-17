@@ -20,6 +20,7 @@ export const DECOUPLING_REASON: Record<FuelingDecouplingReason, string> = {
 
 export const RETENTION_REASON: Record<FuelingRetentionReason, string> = {
  under_kj: 'Not 20 minutes past 2,000 kJ',
+ no_fresh: 'No fresh best that month',
 };
 
 const count = (number: number, word: string) => `${number} ${word}${number === 1 ? '' : 's'}`;
@@ -93,4 +94,18 @@ export function valueRange(measure: Measure, values: number[]): {low: number; hi
 
 export function carbsRange(values: number[]): number {
  return Math.max(30, Math.ceil(Math.max(...values) / 30) * 30);
+}
+
+// Points closer than `gap` are nudged sideways (right, left, further right, ...) until every pair is at least `gap`
+// apart, so two rides with the same values both show and each keeps its own tap area. Values in labels stay exact.
+export function spreadPoints(points: [number, number][], gap: number): [number, number][] {
+ const placed: [number, number][] = [];
+ for (const [x, y] of points) {
+  let candidate: [number, number] = [x, y];
+  for (let step = 1; placed.some(([px, py]) => Math.hypot(px - candidate[0], py - candidate[1]) < gap); step += 1) {
+   candidate = [x + Math.ceil(step / 2) * (gap / 2) * (step % 2 ? 1 : -1), y];
+  }
+  placed.push(candidate);
+ }
+ return placed;
 }
