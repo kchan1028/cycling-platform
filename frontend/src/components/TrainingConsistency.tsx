@@ -2,7 +2,7 @@ import {useState} from 'react';
 import ChartHeading from './ChartHeading';
 import RuleNote from './RuleNote';
 import {
- type Consistency, type ConsistencyMetric, consistencyFinding, dayLabel, levels, monthTotal, months, rampFinding,
+ type Consistency, type ConsistencyMetric, consistencyFinding, dayLabel, lastYear, levels, monthTotal, months, rampFinding,
  weekLabel, weekStart, weekText,
 } from '../utils/trainingConsistency';
 import './trainingConsistency.css';
@@ -18,13 +18,15 @@ const KEY = [
 
 function Heatmap({consistency, today}: {consistency: Consistency; today: string}) {
  const [metric, setMetric] = useState<ConsistencyMetric>('load');
- const [picked, setPicked] = useState(consistency.days.length - 1);
- const level = levels(consistency.days, metric);
- const selected = consistency.days[picked];
- const index = new Map(consistency.days.map((day, position) => [day.date, position]));
+ // The last 365 days, the same window as the heading (the reply starts a few days earlier, on a Monday, for the weeks).
+ const days = lastYear(consistency.days);
+ const [picked, setPicked] = useState(days.length - 1);
+ const level = levels(days, metric);
+ const selected = days[picked];
+ const index = new Map(days.map((day, position) => [day.date, position]));
 
  return <section className="training-analysis-panel" aria-label="Training consistency">
-  <ChartHeading kind="Training consistency" finding={consistencyFinding(consistency.days, metric)}/>
+  <ChartHeading kind="Training consistency" finding={consistencyFinding(days, metric)}/>
   <fieldset className="consistency-metric">
    <legend>Shade days by</legend>
    {(['load', 'hours'] as const).map(value => <label key={value}>
@@ -34,7 +36,7 @@ function Heatmap({consistency, today}: {consistency: Consistency; today: string}
   </fieldset>
   {selected && <p className="consistency-readout" role="status">{dayLabel(selected, today)}</p>}
   <div className="consistency-months">
-   {months(consistency.days).map(month => {
+   {months(days).map(month => {
     const cells = [...Array(month.offset).fill(null), ...month.days];
     const rows = Array.from({length: Math.ceil(cells.length / 7)}, (_, row) => cells.slice(row * 7, row * 7 + 7));
     return <table key={month.key} className="consistency-month">

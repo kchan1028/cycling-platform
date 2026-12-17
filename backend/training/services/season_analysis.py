@@ -248,7 +248,7 @@ def season_load(athlete, today, now, zone, until=None, start=None, pending_today
                                'load_sources': {source: round(value, 1) for source, value in day_sources.items()}})
             day += DAY
 
-    recorded_hours = {day.isoformat(): round(seconds / 3600, 2) for day, seconds in moving.items()
+    recorded_hours = {day.isoformat(): round(seconds / 3600, 4) for day, seconds in moving.items()
                       if start <= day <= today} if hours else None
     return {'days': points, 'race_date': race_date, 'projected_form': points[-1]['form'] if can_project else None,
             'power_rides': power_rides, 'estimated_rides': estimated_rides, 'strength_sessions': strength_sessions,

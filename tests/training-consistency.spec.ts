@@ -154,11 +154,13 @@ test('a rider reads a year of training days and weekly ramps at 360 px, every va
  // Each kind of day reads differently, in words as well as by its mark.
  await expect(heatmap.getByText('Tue, Jun 2, 2026: Marked sick: paused, no training', {exact: true})).toBeAttached();
  await expect(heatmap.getByText('Wed, Jun 10, 2026: Session planned, not ridden', {exact: true})).toBeAttached();
- await expect(heatmap.getByText('Mon, Dec 8, 2025: No data: before the first recorded ride', {exact: true})).toBeAttached();
+ await expect(heatmap.getByText('Mon, Jan 5, 2026: No data recorded', {exact: true})).toBeAttached();
+ await expect(page.locator('td[data-date="2025-12-11"]')).toHaveCount(0);   // before the 365 days
+ await expect(page.locator('td[data-date="2025-12-12"]')).toHaveCount(1);
  const restDay = analysis.consistency.days.find(day => day.kind === 'rest')!;
  const paused = page.locator('td[data-date="2026-06-02"] .consistency-day');
  const rest = page.locator(`td[data-date="${restDay.date}"] .consistency-day`);
- const missing = page.locator('td[data-date="2025-12-08"] .consistency-day');
+ const missing = page.locator('td[data-date="2026-01-05"] .consistency-day');
  const styles = await Promise.all([paused, rest, missing].map(cell => cell.evaluate(element => {
   const style = getComputedStyle(element);
   return `${style.backgroundImage}|${style.borderStyle}`;

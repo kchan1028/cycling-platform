@@ -20,7 +20,7 @@ test('every kind of day has its own text, so colour is never the only signal', (
  assert.equal(dayText(day('2026-10-03', {kind: 'planned'}), today), 'Session planned, not ridden');
  assert.equal(dayText(day(today, {kind: 'planned'}), today), 'Session planned, not ridden yet');
  assert.equal(dayText(day('2026-10-04'), today), 'Rest day');
- assert.equal(dayText(day('2025-10-04', {kind: 'no_data'}), today), 'No data: before the first recorded ride');
+ assert.equal(dayText(day('2025-10-04', {kind: 'no_data'}), today), 'No data recorded');
 });
 
 test('shade levels are quarters of the rider’s own trained days, by the chosen measure', () => {

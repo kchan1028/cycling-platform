@@ -29,7 +29,7 @@ export function dayText(day: ConsistencyDay, today: string): string {
   case 'paused': return `Marked ${day.status}: paused, no training`;
   case 'planned': return day.date === today ? 'Session planned, not ridden yet' : 'Session planned, not ridden';
   case 'rest': return 'Rest day';
-  default: return 'No data: before the first recorded ride';
+  default: return 'No data recorded';
  }
 }
 
