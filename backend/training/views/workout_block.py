@@ -30,7 +30,10 @@ def _preview(request, athlete, coach):
         parsed = block.parse(request.data, athlete_today(athlete))
     except block.BlockError as exc:
         return Response({'detail': str(exc)}, status=400)
-    workouts = block.workouts_in(_visible(athlete, coach), *parsed[1:])
+    try:
+        workouts = block.workouts_in(_visible(athlete, coach), *parsed[1:])
+    except block.BlockError as exc:
+        return Response({'detail': str(exc)}, status=400)
     prefs = athlete.plan_preferences
     result = block.plan(*parsed, workouts, prefs)
     viewer = coach or athlete
@@ -54,7 +57,10 @@ def _apply(request, athlete, coach):
         if coach and not CoachAthlete.objects.select_for_update().filter(
                 coach=coach, athlete=athlete, status='active').exists():
             return Response({'detail': 'You do not coach this athlete.'}, status=404)
-        workouts = block.workouts_in(_visible(athlete, coach).select_for_update(), start, end, new_start)
+        try:
+            workouts = block.workouts_in(_visible(athlete, coach).select_for_update(), start, end, new_start)
+        except block.BlockError as exc:
+            return Response({'detail': str(exc)}, status=400)
         prefs = locked_athlete.plan_preferences
         if block.fingerprint(viewer.id, *parsed, workouts, prefs) != token:
             return Response({'detail': 'This calendar changed after the preview. Preview again.'}, status=409)
@@ -88,8 +94,10 @@ def _apply(request, athlete, coach):
     deadline = timezone.now() + timedelta(seconds=GARMIN_BUDGET_SECONDS)
     for workout in Workout.objects.filter(pk__in=moved_ids, garmin_out_of_date=True).select_related('athlete'):
         garmin_sync[workout.pk] = garmin_service.sync_change(workout) if timezone.now() < deadline else 'failed'
-    changed = list(Workout.objects.filter(pk__in=moved_ids + created).select_related('completed_activity', 'athlete')
-                   .order_by('scheduled_date', 'id'))
+    # Read again with the viewer's access as it is now: a coach whose link ended meanwhile gets nothing back.
+    still_allowed = not coach or CoachAthlete.objects.filter(coach=coach, athlete=athlete, status='active').exists()
+    changed = list(_visible(athlete, coach).filter(pk__in=moved_ids + created)
+                   .select_related('completed_activity', 'athlete').order_by('scheduled_date', 'id')) if still_allowed else []
     return Response({
         'mode': mode,
         'workouts': WorkoutSerializer(changed, many=True).data,

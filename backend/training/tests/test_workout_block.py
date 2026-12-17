@@ -110,6 +110,13 @@ class WorkoutBlockTests(TestCase):
             self.assertEqual(self.post('/api/workout-blocks/preview/', body).status_code, 400, body)
         self.assertEqual(self.post('/api/workout-blocks/', self.body()).status_code, 400)   # not previewed
 
+    def test_too_many_workouts_is_refused(self):
+        Workout.objects.bulk_create([Workout(athlete=self.rider, scheduled_date=self.day(1), name=f'W{n}',
+                                             workout_type='Endurance') for n in range(121)])
+        response = self.preview()
+        self.assertEqual(response.status_code, 400)
+        self.assertIn('more than 120 workouts', response.json()['detail'])
+
     def test_moved_workout_follows_the_single_move_device_path(self):
         sent = self.workout(1, 'Sent', garmin_workout_id='55', garmin_schedule_id='77',
                             wahoo_workout_id='9', wahoo_scheduled_date=self.day(1))
