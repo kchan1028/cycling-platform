@@ -193,8 +193,8 @@ Once every ride is analysed, the same command fetches analysed rides from the la
 page and the weekly time in each zone on Performance Trends use. It does this only for rides analysed before those records
 existed, keeps their saved efforts, and fetches each ride once. In the same pass it
 fetches analysed rides from the last year that have no saved hard efforts and time
-at threshold (Lab's repeatability card), once each, without replacing anything
-already saved. A run with
+at threshold (Lab's repeatability card), once each, and again any worked out
+without critical power once the rider has one for that date. A run with
 `--before` refreshes only rides from before that day. A ride Strava refuses is tried
 again after the rider reconnects Strava. The same refresh works out the aerobic
 decoupling of analysed rides from the last year that are long enough to be a steady

@@ -4,6 +4,7 @@ Each ride's result is worked out from its power when it is analysed and saved un
 so the season chart never fetches recordings. The values that decide what counts live in analysis_rules.py.
 """
 from datetime import timedelta
+from math import ceil
 
 from . import analysis_rules as rules
 from .best_efforts import REPEATABILITY as KEY
@@ -90,8 +91,9 @@ def repeatability_record(spans, ftp=None, model=None):
             first, last = efforts[0], efforts[rules.FADE_EFFORT - 1]
             record['fade_pct'] = round(100 * (first - last) / first, 1)
     base, basis = (ftp, 'ftp') if ftp else (cp, 'cp') if cp else (None, None)
-    threshold = rules.TTE_SHARE * base if base else None
-    record.update({'threshold_basis': basis, 'threshold_watts': round(threshold) if threshold else None,
+    # Whole watts, rounded up, so the watts shown are exactly the cutoff the stretch was timed against.
+    threshold = ceil(round(rules.TTE_SHARE * base, 6)) if base else None   # round off float noise first
+    record.update({'threshold_basis': basis, 'threshold_watts': threshold,
                    'tte_seconds': longest_stretch(spans, threshold) if threshold else None})
     return record
 

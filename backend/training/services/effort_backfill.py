@@ -246,6 +246,8 @@ def refresh_zone_records(ride):
                     records[REPEATABILITY_UNAVAILABLE] = True   # no recording with power to work it out from
             elif fresh and not lacks_cp(fresh):
                 records[REPEATABILITY] = fresh
+            elif not fresh:
+                records[REPEATABILITY_UNAVAILABLE] = True   # the recording is gone: keep the result, stop fetching
         match.update(best_efforts={**current, **records, marker: True})
     if outcome in ('unavailable', 'denied'):
         return outcome

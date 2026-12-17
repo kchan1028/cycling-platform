@@ -81,12 +81,18 @@ class TimeToExhaustionTests(TestCase):
         # A stretch ends at its last second at or above the threshold, not after the dip.
         self.assertEqual(longest_stretch(spans((100, 290), (8, 100)), threshold), 100)
 
+    def test_the_cutoff_is_whole_watts_rounded_up(self):
+        # 95% of 259 W is 246.05 W: the cutoff is 247 W, the same number the ride table shows.
+        record = repeatability_record(spans((300, 247)), ftp=259)
+        self.assertEqual((record['threshold_watts'], record['tte_seconds']), (247, 300))
+        self.assertEqual(repeatability_record(spans((300, 246)), ftp=259)['tte_seconds'], 0)
+
     def test_uses_the_ftp_in_force_and_falls_back_to_cp(self):
         ride = spans((600, 290))
         record = repeatability_record(ride, ftp=300, model=MODEL)
         self.assertEqual((record['threshold_basis'], record['threshold_watts'], record['tte_seconds']), ('ftp', 285, 600))
         record = repeatability_record(ride, ftp=None, model=MODEL)
-        self.assertEqual((record['threshold_basis'], record['threshold_watts']), ('cp', round(rules.TTE_SHARE * CP)))
+        self.assertEqual((record['threshold_basis'], record['threshold_watts']), ('cp', 238))
         record = repeatability_record(ride, ftp=None, model=None)
         self.assertEqual((record['hard_efforts'], record['tte_seconds'], record['threshold_basis']), (None, None, None))
         self.assertIsNone(repeatability_record([], ftp=300, model=MODEL))
@@ -205,6 +211,17 @@ class BackfillAndViewTests(TestCase):
             self.assertEqual(refresh_zone_records(ride), 'refreshed')
         ride.refresh_from_db()
         self.assertEqual(ride.best_efforts['repeatability']['hard_efforts'], 1)
+        self.assertEqual(rides_lacking_repeatability(self.rider, NOW), [])
+
+        # A ride whose recording is gone keeps its result and isn't fetched again.
+        from training.services.strava import StravaStreamError
+        gone = self.ride(11, 3, repeatability={'cp_watts': None, 'hard_efforts': None})
+        with patch('training.services.effort_backfill.get_activity_streams',
+                   side_effect=StravaStreamError('gone', status_code=404, unavailable=True)):
+            refresh_zone_records(gone)
+        gone.refresh_from_db()
+        self.assertTrue(gone.best_efforts[REPEATABILITY_UNAVAILABLE])
+        self.assertEqual(gone.best_efforts['repeatability'], {'cp_watts': None, 'hard_efforts': None})
         self.assertEqual(rides_lacking_repeatability(self.rider, NOW), [])
 
         # Without critical power for its date it isn't fetched again and again.
