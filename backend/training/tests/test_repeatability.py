@@ -210,5 +210,11 @@ class BackfillAndViewTests(TestCase):
         # Without critical power for its date it isn't fetched again and again.
         self.rider.tested_power_model = None
         self.rider.save(update_fields=['tested_power_model'])
-        self.ride(12, 2, repeatability={'cp_watts': None, 'hard_efforts': None})
+        other = self.ride(12, 2, repeatability={'cp_watts': None, 'hard_efforts': None})
         self.assertEqual(rides_lacking_repeatability(self.rider, NOW), [])
+        # A zone refresh then keeps its result unmarked, so it is redone once critical power covers its date.
+        with patch('training.services.effort_backfill.get_activity_streams', return_value=STREAMS):
+            refresh_zone_records(other)
+        other.refresh_from_db()
+        self.assertNotIn(REPEATABILITY_UNAVAILABLE, other.best_efforts)
+        self.assertEqual(other.best_efforts['repeatability'], {'cp_watts': None, 'hard_efforts': None})

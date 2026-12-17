@@ -234,15 +234,18 @@ def refresh_zone_records(ride):
                 records[DECOUPLING] = efforts[DECOUPLING]
             else:
                 records[DECOUPLING_UNAVAILABLE] = True
-        # A result saved without critical power is replaced by one with it. When the recording gives nothing better,
-        # the ride is marked so it isn't fetched again.
+        # A result saved without critical power is replaced by one with it, and kept otherwise: the ride is listed
+        # again only once critical power covers its date.
         if (efforts != DENIED and current.get('power') is not None and not current.get('corrected_sensors')
                 and (REPEATABILITY not in current or lacks_cp(current[REPEATABILITY]))):
             fresh = efforts.get(REPEATABILITY)
-            if fresh and not (REPEATABILITY in current and lacks_cp(fresh)):
+            if REPEATABILITY not in current:
+                if fresh:
+                    records[REPEATABILITY] = fresh
+                else:
+                    records[REPEATABILITY_UNAVAILABLE] = True   # no recording with power to work it out from
+            elif fresh and not lacks_cp(fresh):
                 records[REPEATABILITY] = fresh
-            else:
-                records[REPEATABILITY_UNAVAILABLE] = True
         match.update(best_efforts={**current, **records, marker: True})
     if outcome in ('unavailable', 'denied'):
         return outcome
