@@ -16,6 +16,7 @@
 | Route | Page | Main pieces |
 |---|---|---|
 | `/today` | `Today.tsx` | `components/DailyCheckIn.tsx`, `SessionFeel.tsx`, `BikeServiceCard.tsx` (links to the part in Profile) |
+| Training consistency on `/performance/analysis` | `TrainingAnalysis.tsx` | `TrainingConsistency.tsx` (12-month heatmap and weekly ramp chart, `utils/trainingConsistency.ts`) |
 | `/plan` | `WeeklyPlan.tsx` | `components/week/` (plan inputs, season plan, FTP, availability, block review, `WeekSuggestions.tsx` for rider and coach review) |
 | `/calendar` | `Calendar.tsx` | `sections/TrainingCalendar.tsx`, `components/workout/`, `WorkoutBlockDialog.tsx` (move or copy a date range; also on `CoachAthleteCalendar.tsx`; `api/workoutBlocks.ts`, `utils/workoutBlock.ts`) |
 | `/activities`, `/activities/:rideId` | `Activities.tsx`, `RideAnalysis.tsx` | `components/Ride*.tsx`, `DuplicateReview.tsx` |

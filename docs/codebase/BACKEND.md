@@ -44,6 +44,7 @@ push subscriptions) and `models/climbs.py` (`Climb`, `ClimbEffort`) hold the res
 
 | Group | Files |
 |---|---|
+| Training consistency | `training_consistency.py` (12-month day kinds and weekly fitness ramp against the `RAMP_BAND_*` band, from `season_analysis.season_load`); `season_analysis.steep_ramp` is the warning rule. |
 | Weekly planner (`coaching/`) | `planner.py` (objective → layout → sessions → load checks; `limiter_lean` picks the midweek hard session for the power-profile limiter, fed by `power_profile.plan_limiter` in `persist.py`), `sessions.py` (session → canonical structure), `budget.py`, `state.py`, `metrics.py`, `adjustments.py` (reviewed week changes using recent work-step targets), `swaps.py`, `availability.py`, `season.py`, `season_plan.py`, `block_review.py`, `persist.py` (DB side), `types.py` |
 | Ride data status | `ride_data_status.py` (each ride's read-only analysis status for the Activities filter) |
 | Canonical workouts | `workout_block.py` (move or copy a date range: placements, skips, availability conflicts, preview fingerprint), `workout_structure.py` (the single normalization layer), `workout_import.py`, `calendar_import.py`, `exporters/fit.py`, `exporters/trainer.py` |

@@ -4,6 +4,8 @@ import CriticalPowerTest from '../components/CriticalPowerTest';
 import GoalProgress from '../components/GoalProgress';
 import ThresholdTrend from '../components/ThresholdTrend';
 import type {ThresholdTrend as Trend} from '../utils/thresholdTrend';
+import TrainingConsistency from '../components/TrainingConsistency';
+import type {Consistency} from '../utils/trainingConsistency';
 import AerobicProgress from '../components/AerobicProgress';
 import type {AerobicProgress as AerobicProgressData} from '../utils/aerobicProgress';
 import {API_BASE, apiFetch} from '../api';
@@ -47,6 +49,7 @@ interface Analysis {
  power_model: Model;
  load: SeasonLoad;
  threshold_trend: Trend;
+ consistency?: Consistency;
  aerobic_progress?: AerobicProgressData;
 }
 
@@ -186,6 +189,7 @@ function TrainingAnalysisPage({athleteId}: {athleteId?: string}) {
   </div>}
   {analysis && <>
    <LoadChart load={analysis.load} today={analysis.today}/>
+   {analysis.consistency && <TrainingConsistency consistency={analysis.consistency} today={analysis.today}/>}
    {analysis.threshold_trend && <ThresholdTrend trend={analysis.threshold_trend} isCoach={Boolean(athleteId)}/>}
    <PowerModel model={analysis.power_model} isCoach={Boolean(athleteId)}/>
    <CriticalPowerTest athleteId={athleteId}/>
