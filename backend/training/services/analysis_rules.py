@@ -1,4 +1,5 @@
-"""Every value the power profile, limiter sessions, suggested goals and repeatability use, kept in one place.
+"""Every value the power profile, limiter sessions, suggested goals, durability retention and repeatability use, kept
+in one place.
 
 These are the app's own working values, not published standards. docs/analysis-rules.md lists each one, what it
 does and whether the owner has confirmed it; OWNER_CONFIRMED records the same here, and the screens say "working
@@ -33,6 +34,12 @@ GOAL_MAX_GAIN = 0.10
 # Weeks from today to a suggested goal's date.
 GOAL_WEEKS = 12
 
+# ------------------------------------------------------------ durability retention
+# Calendar months (this one included) the monthly retention line covers.
+RETENTION_MONTHS = 12
+# Rides with an effort after 2,000 kJ a month needs before its retention is shown; fewer leaves it blank.
+RETENTION_MIN_RIDES = 2
+
 # ------------------------------------------------------------ repeatability and time to exhaustion
 # A hard effort ("match") is a stretch above critical power (CP) that either drains W′ balance by at least this
 # share of W′...
@@ -61,6 +68,7 @@ OWNER_CONFIRMED = {
     'power_profile': False,
     'limiter_sessions': False,
     'suggested_goal': False,
+    'durability_retention': False,
     'repeatability': False,
 }
 

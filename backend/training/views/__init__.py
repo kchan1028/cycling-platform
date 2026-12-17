@@ -958,6 +958,7 @@ def performance_metrics(request):
         'power_curve_rides': {'in_window': profile['rides_in_window'], 'with_power': profile['rides_with_power']},
         'durability': profile['durability'],
         'durability_trend': profile['durability_trend'],
+        'durability_retention': profile['durability_retention'],
         'power_zones': power_zones,
         'peak_performances': peak_performances,
         'training_load': {
