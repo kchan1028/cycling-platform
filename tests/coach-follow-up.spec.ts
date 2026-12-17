@@ -104,7 +104,11 @@ test('a coach works through the follow-up queue by athlete @smoke', async ({page
   if (route.request().method() === 'POST') {
    const body = route.request().postDataJSON();
    posts.push(body);
-   return json(route, 200, {key: body.key, reviewed_at: body.reviewed ? '2026-12-17T17:00:00Z' : null});
+   const reviewed_at = body.reviewed ? '2026-12-17T17:00:00Z' : null;
+   // Kept as the server keeps it, so the reload after each mark shows it.
+   const item = data.athletes.find(group => group.athlete.id === body.athlete_id)?.items.find(i => i.key === body.key);
+   if (item) item.reviewed_at = reviewed_at;
+   return json(route, 200, {key: body.key, reviewed_at});
   }
   return json(route, 200, data);
  });

@@ -44,6 +44,8 @@ export default function FollowUpQueue({reloadKey}: {reloadKey: string}) {
    setData(d => d && {...d, athletes: d.athletes.map(group => group.athlete.id !== athleteId ? group : {
     ...group, items: group.items.map(i => i.key === item.key ? {...i, reviewed_at} : i),
    })});
+   // Read the queue again: this answer follows the mark, and any older reload still in flight is dropped.
+   setAttempt(n => n + 1);
   } catch (err) { setMarkError(err.message); }
   finally { setBusy(''); }
  };
