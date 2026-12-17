@@ -1,0 +1,76 @@
+/* Training consistency: month heatmap and weekly fitness ramp. Each kind of day differs by border, pattern or
+   mark as well as colour, and trained days grow a bigger square with more load or time. */
+.consistency-metric { display: flex; flex-wrap: wrap; gap: 6px 16px; margin: 0 0 10px; padding: 0; border: 0; font-size: 14px; }
+.consistency-metric legend { padding: 0; margin-bottom: 4px; color: #bdc8d7; font-size: 13px; }
+.consistency-metric label { display: inline-flex; align-items: center; gap: 6px; min-height: 32px; }
+.consistency-readout {
+ margin: 0 0 12px;
+ padding: 8px 10px;
+ border-radius: 9px;
+ background: #171e2c;
+ color: #e8eef7 !important;
+ font-variant-numeric: tabular-nums;
+}
+
+.consistency-months { display: grid; grid-template-columns: repeat(auto-fill, minmax(132px, 1fr)); gap: 12px 14px; }
+.training-analysis-panel table.consistency-month { width: 100%; margin: 0; border-collapse: separate; border-spacing: 2px; table-layout: fixed; }
+.consistency-month caption { text-align: left; font-size: 13px; padding-bottom: 2px; }
+.consistency-month caption span { display: block; color: #bdc8d7; font-size: 12px; }
+.training-analysis-panel .consistency-month th { padding: 0; border: 0; text-align: center; color: #8d99aa; font-size: 10px; font-weight: 600; }
+.consistency-month abbr { text-decoration: none; }
+.training-analysis-panel .consistency-month td { padding: 0; border-bottom: 0; cursor: pointer; }
+
+.consistency-day {
+ position: relative;
+ display: block;
+ aspect-ratio: 1;
+ border-radius: 3px;
+ box-sizing: border-box;
+}
+.consistency-key .consistency-day { width: 16px; height: 16px; display: inline-block; flex: none; }
+.consistency-day.is-no_data { border: 1px dotted #4a5568; background: transparent; }
+.consistency-day.is-rest { background: #2a3547; border: 1px solid #2a3547; }
+.consistency-day.is-planned { border: 1.5px dashed #8ecbff; background: #141b27; }
+.consistency-day.is-paused {
+ border: 1px solid #c58a3a;
+ background: repeating-linear-gradient(45deg, #3d2a12 0 2px, #141b27 2px 5px);
+}
+.consistency-day.is-trained { background: #173450; border: 1px solid #2c5b86; }
+.consistency-day.is-trained[data-level="3"], .consistency-day.is-trained[data-level="4"] { background: #1f4f7c; }
+.consistency-day.is-trained::after {
+ content: '';
+ position: absolute;
+ inset: 0;
+ margin: auto;
+ width: calc(var(--size) * 100%);
+ height: calc(var(--size) * 100%);
+ border-radius: 2px;
+ background: #8ecbff;
+}
+.consistency-day.is-trained[data-level="1"] { --size: 0.3; }
+.consistency-day.is-trained[data-level="2"] { --size: 0.5; }
+.consistency-day.is-trained[data-level="3"] { --size: 0.7; }
+.consistency-day.is-trained[data-level="4"] { --size: 0.9; }
+.consistency-day.is-today { box-shadow: inset 0 0 0 1px #e8eef7; }
+.consistency-day.is-selected { outline: 2px solid #ffca80; outline-offset: 1px; }
+
+.consistency-key { display: flex; flex-wrap: wrap; gap: 6px 14px; margin: 12px 0 0; padding: 0; list-style: none; font-size: 13px; color: #bdc8d7; }
+.consistency-key li { display: inline-flex; align-items: center; gap: 6px; }
+
+.consistency-ramp { display: block; width: 100%; height: 180px; overflow: visible; }
+.consistency-band { fill: rgba(156, 255, 120, 0.12); }
+.consistency-band-edge { stroke: #9cff78; stroke-dasharray: 4 3; stroke-width: 1; vector-effect: non-scaling-stroke; }
+.consistency-zero { stroke: #5a6577; stroke-width: 1; vector-effect: non-scaling-stroke; }
+.consistency-bar { cursor: pointer; }
+.consistency-bar.is-within { fill: #8ecbff; }
+.consistency-bar.is-below { fill: #55657c; }
+.consistency-bar.is-partial { fill: transparent; stroke: #8ecbff; stroke-width: 1.5; vector-effect: non-scaling-stroke; }
+.consistency-bar.is-above.is-partial { stroke: #ffb84d; }
+.consistency-bar.is-selected { stroke: #ffca80; stroke-width: 2; vector-effect: non-scaling-stroke; }
+.training-analysis-panel p.consistency-axis { margin: 4px 0 10px; font-size: 13px; }
+.consistency-swatch { display: inline-block; width: 14px; height: 14px; border-radius: 2px; flex: none; }
+.consistency-swatch.is-within { background: #8ecbff; }
+.consistency-swatch.is-below { background: #55657c; }
+.consistency-swatch.is-above { background: repeating-linear-gradient(45deg, #ffb84d 0 3px, #7a4a10 3px 5px); }
+.consistency-swatch.is-partial { border: 1.5px solid #8ecbff; }
+.consistency-risk-row td { color: #ffca80; }

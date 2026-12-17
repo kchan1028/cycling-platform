@@ -17,14 +17,14 @@ SPEED = 5   # metres a second
 METRES_PER_DEGREE = 111_000
 
 
-def ride_samples(profile, *, length, watts=250, start=(45.0, 6.0), gap_at=None, missing_at=None):
+def ride_samples(profile, *, length, watts=250, hr=None, start=(45.0, 6.0), gap_at=None, missing_at=None):
     """One sample a second riding north at SPEED, with altitude profile(distance)."""
     samples = []
     for second in range(int(length / SPEED) + 1):
         distance = second * SPEED
         time = second + (60 if gap_at is not None and distance >= gap_at else 0)
         altitude = None if missing_at is not None and abs(distance - missing_at) < 20 else profile(distance)
-        samples.append((time, distance, altitude, start[0] + distance / METRES_PER_DEGREE, start[1], watts))
+        samples.append((time, distance, altitude, start[0] + distance / METRES_PER_DEGREE, start[1], watts, hr))
     return samples
 
 
@@ -74,9 +74,15 @@ class FindClimbsTests(TestCase):
         self.assertEqual(len(find_climbs(whole)), 1)
         self.assertEqual(find_climbs(ride_samples(climb_profile(climb=800), length=2500, gap_at=1400)), [])
         self.assertEqual(find_climbs(ride_samples(climb_profile(climb=800), length=2500, missing_at=1400)), [])
-        no_position = [(t, d, a, None, None, w) if 1380 < d < 1420 else (t, d, a, lat, lng, w)
-                       for t, d, a, lat, lng, w in whole]
+        no_position = [(t, d, a, None, None, w, h) if 1380 < d < 1420 else (t, d, a, lat, lng, w, h)
+                       for t, d, a, lat, lng, w, h in whole]
         self.assertEqual(find_climbs(no_position), [])
+
+    def test_heart_rate_only_when_recorded(self):
+        climb, = find_climbs(ride_samples(climb_profile(), length=3000, hr=150))
+        self.assertEqual(climb['avg_hr'], 150)
+        climb, = find_climbs(ride_samples(climb_profile(), length=3000))
+        self.assertIsNone(climb['avg_hr'])
 
     def test_power_only_when_measured(self):
         climb, = find_climbs(ride_samples(climb_profile(), length=3000, watts=None))
@@ -167,8 +173,9 @@ class ClimbStorageTests(TestCase):
             {'type': 'time', 'data': [0, 1]}, {'type': 'distance', 'data': [0, 5]},
             {'type': 'altitude', 'data': [100, 100.5]}, {'type': 'latlng', 'data': [[45, 6], [45.00005, 6]]},
             {'type': 'watts', 'data': [200]},   # misaligned: left out
+            {'type': 'heartrate', 'data': [140, 142]},
         ])
-        self.assertEqual(samples, [(0, 0, 100, 45, 6, None), (1, 5, 100.5, 45.00005, 6, None)])
+        self.assertEqual(samples, [(0, 0, 100, 45, 6, None, 140), (1, 5, 100.5, 45.00005, 6, None, 142)])
 
     def test_api_lists_best_latest_and_change_without_duplicates(self):
         old, recent = self.ride(20), self.ride(2)
