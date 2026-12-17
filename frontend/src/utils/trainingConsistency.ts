@@ -25,7 +25,7 @@ export const lastYear = (days: ConsistencyDay[]) => days.slice(-DAYS_SHOWN);
 export function dayText(day: ConsistencyDay, today: string): string {
  const status = day.status ? `marked ${day.status}` : '';
  switch (day.kind) {
-  case 'trained': return `Load ${day.load}, ${hoursText(day.hours)}${status ? `, ${status}` : ''}`;
+  case 'trained': return `Load ${Math.round(day.load)}, ${hoursText(day.hours)}${status ? `, ${status}` : ''}`;
   case 'paused': return `Marked ${day.status}: paused, no training`;
   case 'planned': return day.date === today ? 'Session planned, not ridden yet' : 'Session planned, not ridden';
   case 'rest': return 'Rest day';

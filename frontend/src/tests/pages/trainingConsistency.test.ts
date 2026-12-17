@@ -13,7 +13,8 @@ const week = (start: string, ramp: number | null, fields: Partial<ConsistencyWee
 
 test('every kind of day has its own text, so colour is never the only signal', () => {
  const today = '2026-10-07';
- assert.equal(dayText(day('2026-10-01', {kind: 'trained', load: 121, hours: 1.5}), today), 'Load 121, 1.5 h');
+ assert.equal(dayText(day('2026-10-01', {kind: 'trained', load: 121.4, hours: 1.5}), today), 'Load 121, 1.5 h');
+ assert.equal(monthTotal(Array.from({length: 100}, (_, index) => day(`d${index}`, {kind: 'trained', load: 50.4, hours: 1})), 'load'), '100 days, load 5040');
  assert.equal(dayText(day('2026-10-01', {kind: 'trained', load: 80, hours: 1, status: 'injured'}), today), 'Load 80, 1.0 h, marked injured');
  assert.equal(dayText(day('2026-10-02', {kind: 'paused', status: 'sick'}), today), 'Marked sick: paused, no training');
  assert.equal(dayText(day('2026-10-03', {kind: 'planned'}), today), 'Session planned, not ridden');

@@ -109,7 +109,7 @@ function RampChart({consistency}: {consistency: Consistency}) {
   <RuleNote confirmed={consistency.band_confirmed}>
    <p>Each bar is how much fitness (the 42-day average of daily training load) changed from the Sunday before to the week’s Sunday.
     A rise of {band.low} to {band.high} a week counts as sustainable. A week that raises fitness by more than {band.high} is a steep ramp,
-    at risk of overreaching: This Week warns about the same thing before it happens. Weeks below {band.low} hold or lower fitness, which suits recovery weeks.</p>
+    at risk of overreaching: This Week warns about the same thing before it happens. Weeks below {band.low} add little fitness or lose some, which suits recovery weeks.</p>
   </RuleNote>
   <details>
    <summary>Every week</summary>

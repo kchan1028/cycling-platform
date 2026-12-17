@@ -39,15 +39,16 @@ def training_consistency(athlete, today, now, zone, ride_type='all'):
     points = {point['date']: point for point in season['days']}
     paused = dict(athlete.check_ins.filter(date__gte=start, date__lte=today).exclude(status='well')
                   .values_list('date', 'status'))
+    # Planned sessions aren't split by ride type, so as in season_load they show only for all cycling.
     planned = set(athlete.workouts.filter(scheduled_date__gte=start, scheduled_date__lte=today, is_draft=False)
-                  .exclude(workout_type__iexact='Rest').values_list('scheduled_date', flat=True))
+                  .exclude(workout_type__iexact='Rest').values_list('scheduled_date', flat=True)) if ride_type == 'all' else set()
 
     days = []
     day = start
     while day <= today:
         point = points.get(day.isoformat())
         days.append({'date': day.isoformat(), 'kind': _day_kind(point, day in paused, day in planned),
-                     'load': round(point['recorded']) if point else 0, 'hours': point['hours'] if point else 0,
+                     'load': point['recorded'] if point else 0, 'hours': point['hours'] if point else 0,
                      'status': paused.get(day)})
         day += DAY
 

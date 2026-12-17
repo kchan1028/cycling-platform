@@ -78,7 +78,7 @@ class TrainingConsistencyTests(TestCase):
             return days[(base + timedelta(days=offset)).isoformat()]
 
         self.assertEqual(day(-1)['kind'], 'no_data')
-        self.assertEqual(day(0), {'date': FIRST_RIDE.isoformat(), 'kind': 'trained', 'load': round(100 + strength_load(30)),
+        self.assertEqual(day(0), {'date': FIRST_RIDE.isoformat(), 'kind': 'trained', 'load': round(100 + strength_load(30), 1),
                                   'hours': 1.5, 'status': None})
         self.assertEqual(day(1)['kind'], 'rest')
         self.assertEqual((day(2)['kind'], day(2)['status']), ('paused', 'sick'))
@@ -105,6 +105,16 @@ class TrainingConsistencyTests(TestCase):
         self.assertTrue(big['at_risk'])
         self.assertEqual(big['band'], 'above')
         self.assertEqual(this_week['steep_limit'], rules.RAMP_BAND_HIGH)
+
+    def test_planned_days_show_only_for_all_cycling(self):
+        self.ride(FIRST_RIDE, training_load=100, avg_power=200, is_indoor=True)
+        Workout.objects.create(athlete=self.athlete, name='Endurance', workout_type='Endurance', duration_minutes=60,
+                               scheduled_date=FIRST_RIDE + timedelta(days=1))
+        def kind(ride_type):
+            days = {day['date']: day for day in training_consistency(self.athlete, TODAY, NOW, UTC, ride_type)['days']}
+            return days[(FIRST_RIDE + timedelta(days=1)).isoformat()]['kind']
+        self.assertEqual(kind('all'), 'planned')
+        self.assertEqual(kind('indoor'), 'rest')
 
     @patch('training.views.season_analysis.timezone.now', return_value=NOW)
     def test_the_analysis_reply_carries_consistency_only_with_consent(self, _now):
