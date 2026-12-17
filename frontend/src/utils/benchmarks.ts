@@ -73,3 +73,15 @@ export function datePositions(dates: string[]) {
  const span = Math.max(...times) - first;
  return times.map(time => span ? (time - first) / span : 0.5);
 }
+
+// For points at the same spot, pixel offsets centred on it (0 for a point alone).
+export function sameSpotOffsets(spots: string[]) {
+ const counts = new Map<string, number>();
+ for (const spot of spots) counts.set(spot, (counts.get(spot) ?? 0) + 1);
+ const seen = new Map<string, number>();
+ return spots.map(spot => {
+  const index = seen.get(spot) ?? 0;
+  seen.set(spot, index + 1);
+  return (index - (counts.get(spot)! - 1) / 2) * 14;
+ });
+}

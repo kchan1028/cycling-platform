@@ -60,6 +60,11 @@ class BenchmarkTests(TestCase):
         first, latest = data['attempts']
         self.assertEqual((first['ride_id'], first['avg_hr'], first['efficiency_factor']), (old.pk, 160, 1.75))
         self.assertEqual(first['watts_per_kg'], 3.5)   # 280 W on the 80 kg in force that day
+        AthleteSetting.objects.create(athlete=self.athlete, field='weight_kg', value=56, effective_at=NOW - timedelta(days=30))
+        self.assertEqual(self.progress('climb', Climb.objects.get().pk).json()['attempts'][0]['watts_per_kg'], 5.0)
+        Athlete.objects.filter(pk=self.athlete.pk).update(performance_data_confirmed=False)
+        self.assertIsNone(self.progress('climb', Climb.objects.get().pk).json()['attempts'][0]['watts_per_kg'])
+        Athlete.objects.filter(pk=self.athlete.pk).update(performance_data_confirmed=True)
         self.assertEqual((latest['avg_hr'], latest['efficiency_factor'], latest['hr_pending']), (None, None, True))
         self.assertEqual((data['best_id'], data['latest_id']), (first['id'], latest['id']))
         self.assertEqual(data['benchmark']['ef_power'], 'average')
@@ -101,6 +106,8 @@ class BenchmarkTests(TestCase):
         self.assertEqual(self.progress('segment', 'x').status_code, 400)
         self.assertEqual(self.progress('route', 'nowhere').status_code, 404)
         self.assertEqual(self.progress('climb', 'abc').status_code, 404)
+        self.assertEqual(self.progress('climb', '²').status_code, 404)
+        self.assertEqual(self.progress('climb', '9' * 40).status_code, 404)
         other = get_user_model().objects.create_user('other')
         Athlete.objects.create(user=other, name='Other', health_data_consent_at=NOW)
         self.climb_ride(3)

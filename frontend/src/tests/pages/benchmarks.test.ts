@@ -1,7 +1,7 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import type {BenchmarkAttempt, BenchmarkProgress} from '../../api/benchmarks';
-import {axisRange, conditions, datePositions, missingReason, progressFinding} from '../../utils/benchmarks';
+import {axisRange, conditions, datePositions, missingReason, progressFinding, sameSpotOffsets} from '../../utils/benchmarks';
 
 const attempt = (id: string, fields: Partial<BenchmarkAttempt> = {}): BenchmarkAttempt => ({
  id, ride_id: 1, ride_name: 'Ride', date: '2026-05-01', seconds: 600, avg_power: 250, watts_per_kg: 3.5, avg_hr: 150,
@@ -50,4 +50,9 @@ test('axis and date positions', () => {
  assert.deepEqual(axisRange([5]).top > 5, true);
  assert.deepEqual(datePositions(['2026-01-01', '2026-01-11', '2026-01-21']), [0, 0.5, 1]);
  assert.deepEqual(datePositions(['2026-01-01']), [0.5]);
+});
+
+test('attempts at the same spot are spread apart so each can be opened', () => {
+ assert.deepEqual(sameSpotOffsets(['a', 'b', 'a', 'a']), [-14, 0, 0, 14]);
+ assert.deepEqual(sameSpotOffsets(['a', 'a']), [-7, 7]);
 });

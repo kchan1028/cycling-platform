@@ -33,7 +33,8 @@ export default function Benchmarks() {
   return () => controller.abort();
  }, [attempt]);
 
- const kind = search.get('kind') as BenchmarkKind | null;
+ const kindParam = search.get('kind');
+ const kind = GROUPS.some(group => group.kind === kindParam) ? kindParam as BenchmarkKind : null;
  const key = search.get('key');
  // With none chosen, start with the benchmark ridden most often.
  const fallback = options?.length ? options.reduce((most, option) => option.attempts > most.attempts ? option : most) : null;

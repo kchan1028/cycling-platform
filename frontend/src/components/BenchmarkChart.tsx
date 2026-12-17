@@ -1,6 +1,6 @@
 import {Link} from 'react-router-dom';
 import type {BenchmarkAttempt, BenchmarkProgress} from '../api/benchmarks';
-import {axisRange, conditions, datePositions, metric, missingReason, shortDate, type MetricKey} from '../utils/benchmarks';
+import {axisRange, conditions, datePositions, metric, missingReason, sameSpotOffsets, shortDate, type MetricKey} from '../utils/benchmarks';
 import './benchmarkChart.css';
 
 // Every attempt with a value for the metric, by date. Each point is a link to its ride; the best and latest
@@ -39,6 +39,8 @@ function Plot({progress, attempts, metricKey, from}: {progress: BenchmarkProgres
  const xs = datePositions(attempts.map(attempt => attempt.date));
  const x = (index: number) => 4 + 92 * xs[index];
  const y = (value: number) => 100 * (top - value) / (top - bottom);
+ // Attempts on the same day at the same value would cover each other: spread them 14 px apart.
+ const offsets = sameSpotOffsets(attempts.map((attempt, index) => `${xs[index]}:${attempt[metricKey]}`));
  const tags = (attempt: BenchmarkAttempt) => [attempt.id === progress.best_id && 'Best', attempt.id === progress.latest_id && 'Latest']
   .filter((text): text is string => Boolean(text));
  return <div className="benchmark-plot-wrap">
@@ -55,7 +57,7 @@ function Plot({progress, attempts, metricKey, from}: {progress: BenchmarkProgres
      attempt.id === progress.best_id && 'is-best'].filter(Boolean).join(' ');
     const details = [...tagged, ...conditions(attempt)].join(', ');
     return <Link key={attempt.id} to={`/activities/${attempt.ride_id}`} state={{from}}
-     className="benchmark-point" style={{left: `${x(index)}%`, top: `${y(attempt[metricKey]!)}%`}}
+     className="benchmark-point" style={{left: `calc(${x(index)}% + ${offsets[index]}px)`, top: `${y(attempt[metricKey]!)}%`}}
      aria-label={`${shortDate(attempt.date)}, ${attempt.ride_name}: ${format(attempt[metricKey]!)}${details ? `. ${details}` : ''}`}>
      <span className={shape} aria-hidden="true"/>
      {tagged.length > 0 && <span className={`benchmark-tag${xs[index] > 0.7 ? ' is-end' : ''}`} aria-hidden="true">{tagged.join(' · ')}</span>}

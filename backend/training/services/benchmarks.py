@@ -7,6 +7,7 @@ is partial when it is under PARTIAL_SHARE of the benchmark's usual (median) dist
 attempt is the fastest on a climb or a route and the highest average power on a saved interval, which
 usually has a set length. Rides confirmed as duplicates don't count; climbs count only on outdoor rides,
 as on the Climbs page."""
+import re
 from statistics import median
 
 from training.models import ClimbEffort, RecordedInterval
@@ -16,6 +17,7 @@ from .trends import cycling_rides
 
 KINDS = ('climb', 'route', 'interval')
 PARTIAL_SHARE = 0.9
+CLIMB_ID = re.compile(r'[0-9]{1,18}')
 
 
 def name_key(name):
@@ -68,11 +70,10 @@ def _ratio(power, divisor, digits):
     return round(power / divisor, digits) if power is not None and divisor and divisor > 0 else None
 
 
-def _attempt(ride, zone, weight_at, *, id, seconds, power, ef_power, hr, size, estimated=False, watts_per_kg=None,
-             hr_pending=False):
-    """One attempt. power is average power, for W/kg; ef_power is the power Efficiency Factor divides."""
-    if watts_per_kg is None and weight_at:
-        watts_per_kg = _ratio(power, weight_at(ride.started_at)[0], 2)
+def _attempt(ride, zone, weight_at, *, id, seconds, power, ef_power, hr, size, estimated=False, hr_pending=False):
+    """One attempt. power is average power, for W/kg on the confirmed weight in force that day; ef_power is the
+    power Efficiency Factor divides."""
+    watts_per_kg = _ratio(power, weight_at(ride.started_at)[0], 2) if weight_at else None
     return {
         'id': id, 'ride_id': ride.id, 'ride_name': ride.name,
         'date': ride.started_at.astimezone(zone).date().isoformat(),
@@ -88,14 +89,14 @@ def _attempt(ride, zone, weight_at, *, id, seconds, power, ef_power, hr, size, e
 
 
 def _climb_attempts(athlete, key, zone, weight_at):
-    efforts = list(_climb_efforts(athlete).filter(climb_id=int(key))) if key.isdigit() else []
+    efforts = list(_climb_efforts(athlete).filter(climb_id=int(key))) if CLIMB_ID.fullmatch(key) else []
     if not efforts:
         return None, None
     climb = efforts[0].climb
     # Efforts saved before heart rate was read wait for their ride's next scan.
     attempts = [_attempt(effort.activity, zone, weight_at, id=f'climb-{effort.id}', seconds=effort.seconds,
                          power=effort.avg_power, ef_power=effort.avg_power, hr=effort.avg_hr, size=effort.distance_m,
-                         watts_per_kg=effort.watts_per_kg, hr_pending=not effort.activity.climbs_checked)
+                         hr_pending=not effort.activity.climbs_checked)
                 for effort in efforts]
     return {'kind': 'climb', 'key': key, 'name': '', 'distance_m': climb.distance_m, 'gain_m': climb.gain_m,
             'avg_grade': climb.avg_grade}, attempts
