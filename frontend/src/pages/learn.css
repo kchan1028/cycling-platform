@@ -39,6 +39,7 @@
 .learn-step.is-done .learn-step-number{background:#9cff78;color:#0c1017}
 .learn-step-body{display:grid;gap:6px}
 .learn-step-body strong{font-size:16px}
+.learn-step-note{font-size:13px;color:#cfd6df}
 
 /* Your numbers */
 .learn-numbers{background:#121823;border:1px solid #202837;border-radius:17px;padding:24px}

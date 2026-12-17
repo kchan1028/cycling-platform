@@ -1,5 +1,6 @@
 import type {PowerProfileData, PowerProfilePeriod} from '../api/performance';
 import type {TeamPowerProfile} from '../api/coach';
+import type {PowerProfileGap} from '../api/guides';
 
 type Durations = PowerProfileData['durations'];
 
@@ -116,4 +117,16 @@ export function teamProfileLine(profile: TeamPowerProfile) {
  if (!profile.judged) return 'Too little data';
  const limiter = profile.limiters.length ? `limiter ${join(profile.limiters.map(limiter => limiter.duration))}` : 'no limiter';
  return `${profile.type_label} · ${limiter}`;
+}
+
+// The Guides setup step's note while the profile can't be judged: what rides would fill it in.
+export function profileGapNote({reason, rides_with_power: rides, min_rides: needed, window_days: days}: PowerProfileGap) {
+ const fill = 'fill in your power profile';
+ if (reason === 'few_rides') {
+  if (!rides) return `No rides with power in the last ${days} days. ${needed} rides with a power meter or smart trainer ${fill}.`;
+  const more = needed - rides;
+  return `Only ${rides} ride${rides === 1 ? '' : 's'} with power in the last ${days} days. ${more} more ${more === 1 ? 'fills' : 'fill'} in your power profile.`;
+ }
+ if (reason === 'no_20_min') return `No 20-minute power best in the last ${days} days. A ride with a hard 20 minutes fills in your power profile.`;
+ return `Too few short bests in the last ${days} days. Rides with a sprint, a hard minute or a hard 5 minutes ${fill}.`;
 }

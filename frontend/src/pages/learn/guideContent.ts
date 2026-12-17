@@ -1,8 +1,10 @@
 // In-app guides for signed-in riders. "Setup" guides walk through the app
 // itself and tick off from real account state; the library links to the
 // public training guides, grouped into reading tracks.
+import type {SetupStepKey} from '../../types/types';
 
-export type SetupSlug = 'bring-in-rides' | 'set-ftp' | 'read-today' | 'plan-week' | 'send-to-device' | 'read-a-ride';
+export type SetupSlug = 'bring-in-rides' | 'set-ftp' | 'read-today' | 'plan-week' | 'send-to-device' | 'read-a-ride'
+ | 'see-power-profile' | 'set-goal' | 'choose-notifications';
 
 export interface SetupGuide {
  slug: SetupSlug;
@@ -11,8 +13,9 @@ export interface SetupGuide {
  payoff: string;
  // Shown when the guide's action is done.
  doneLabel: string;
- // Done is worked out from account state; read-only guides are done once opened.
- doneWhen: 'rides' | 'ftp' | 'plan' | 'device' | 'read';
+ // Done is worked out from account state; read-only guides are done once opened. The goal,
+ // notifications and power profile steps are worked out on the server and stay done.
+ doneWhen: 'rides' | 'ftp' | 'plan' | 'device' | 'read' | SetupStepKey;
  why: string;
  steps: string[];
  tip?: string;
@@ -117,6 +120,52 @@ export const SETUP_GUIDES: SetupGuide[] = [
   ],
   cta: {label: 'Open Activities', to: '/activities'},
   next: {path: '/guides/cycling-durability/', label: 'Durability: holding power late in a ride'},
+ },
+ {
+  slug: 'see-power-profile',
+  title: 'See your power profile',
+  payoff: 'Find your strongest efforts and the one holding you back.',
+  doneLabel: 'Power profile ready',
+  doneWhen: 'power_profile',
+  why: 'Your power profile sets your best 5-second, 1, 5 and 20-minute power from the last 90 days against each other. It names your relative strengths and your limiter, which the weekly plan and the suggested goal can aim at.',
+  steps: [
+   'Ride with a power meter or smart trainer, and bring the rides in.',
+   'Within 90 days, it needs at least 3 rides with power that between them include a hard 20 minutes and two of these: a sprint, a hard minute, a hard 5 minutes.',
+   'Open Performance and find Power profile.',
+  ],
+  cta: {label: 'Open Performance', to: '/performance'},
+  next: {path: '/guides/critical-power-w-prime/', label: 'Critical power and W′: what your best efforts say'},
+ },
+ {
+  slug: 'set-goal',
+  title: 'Set a goal',
+  payoff: 'One number to reach by a date, and whether you’re on track.',
+  doneLabel: 'Goal set',
+  doneWhen: 'goal',
+  why: 'A goal turns training into a target you can measure: FTP, W/kg, critical power or a best power from 5 seconds to 20 minutes, by a date. The app tracks your value month by month and says whether you’re on track or behind.',
+  steps: [
+   'Open Training Analysis and find Goal.',
+   'Choose Set a goal, or Use this suggestion to start from the goal suggested for your limiter.',
+   'Pick what to measure, the target and the date, then choose Save goal.',
+  ],
+  tip: 'Your coach can set or change the goal too. Only you and your coaches see it.',
+  cta: {label: 'Open Goal', to: '/performance/analysis#goal'},
+  next: {path: '/guides/season-periodization/', label: 'Build towards a goal in blocks'},
+ },
+ {
+  slug: 'choose-notifications',
+  title: 'Choose your notifications',
+  payoff: 'Reminders and goal news where you want them, and nothing else.',
+  doneLabel: 'Notifications chosen',
+  doneWhen: 'notifications',
+  why: 'The app can remind you of the day’s workout, send a weekly summary, and tell you when your goal is reached or falls behind. Most of these are off until you turn them on.',
+  steps: [
+   'Open My profile and find Notifications.',
+   'Turn on the reminders and summaries you want, by email or browser notification.',
+   'Happy with them as they are? Choose Keep these settings.',
+  ],
+  cta: {label: 'Open Notifications', to: '/profile#notifications'},
+  next: {path: '/guides/recovery-in-training-plans/', label: 'Why recovery is part of the plan'},
  },
 ];
 

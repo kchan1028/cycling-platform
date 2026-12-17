@@ -1,5 +1,6 @@
 import {useEffect, useRef, useState} from 'react';
-import {getNotificationSettings, setNotificationSwitch, type NotificationSettings, type NotificationSwitch} from '../api/notifications';
+import {confirmNotificationSettings, getNotificationSettings, setNotificationSwitch, type NotificationSettings, type NotificationSwitch} from '../api/notifications';
+import {announceSetupChanged} from '../api/guides';
 import {useBrowserAlerts} from '../hooks/useBrowserAlerts';
 
 type Group = {legend: string; about: string; switches: [NotificationSwitch, string][]};
@@ -79,8 +80,10 @@ export default function NotificationsPanel() {
   finally { setBusy(false); }
  }
 
- const flip = (name: NotificationSwitch, enabled: boolean) =>
-  void change(async () => { setSettings(await setNotificationSwitch(name, enabled)); return 'Notification settings saved.'; });
+ // Either finishes the Guides step, so its checklist checks again.
+ const save = (request: () => Promise<NotificationSettings>) =>
+  void change(async () => { setSettings(await request()); announceSetupChanged(); return 'Notification settings saved.'; });
+ const flip = (name: NotificationSwitch, enabled: boolean) => save(() => setNotificationSwitch(name, enabled));
 
  const heading = <h2 id="notifications-heading">Notifications</h2>;
  if (loadError) return <section id="notifications" className="profile-panel" aria-labelledby="notifications-heading">
@@ -125,6 +128,9 @@ export default function NotificationsPanel() {
     {subscription ? 'Turn off browser notifications here' : 'Turn on browser notifications here'}
    </button>
   </> : <p>{settings.push_public_key ? 'Browser notifications are unavailable in this browser.' : 'Browser notifications are unavailable on this server.'}</p>}
+  {!settings.confirmed && <p>
+   <button type="button" className="outline" disabled={busy} onClick={() => save(confirmNotificationSettings)}>Keep these settings</button>
+  </p>}
   {error && <p role="alert" className="profile-error">{error}</p>}
   {status && <p role="status">{status}</p>}
  </section>;
