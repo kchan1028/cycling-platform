@@ -482,6 +482,22 @@ Riders can give a ride marked as a race, and an event, a race type: road race, c
 
 Save each ride's average temperature and altitude when it is analysed, from the recording, and fill Lab's Environment card with Efficiency Factor and power at the same heart rate against temperature and against altitude, on steady rides only. Say plainly that it shows a pattern in the rider's own rides, not cause and effect, and say when too few rides cover a range. Deferred until the items above ship.
 
+## Monitoring, invite-only launch and rule review
+
+Start with error and uptime monitoring, because nobody is told today when the app or the scheduler stops. Then open accounts on the deployed site to invited riders. The owner's rule review can ship at any point.
+
+### The owner is told when the app or its jobs stop working
+
+Errors in the backend and the signed-in app are reported to the owner with enough detail to find the cause, and without ride data, messages, health check-ins or tokens. A check from outside the app requests the API's health endpoint and reads the scheduler's heartbeat, and emails the owner when either fails, once per incident until it recovers. The scheduler's own failure emails (roadmap item 104) stay as they are. The error service, the outside check and their settings are documented in one place.
+
+### Invited riders can create an account on the deployed site
+
+Sign-in and sign-up are offered on the deployed site, not only on localhost, to riders whose email is on an invite list the owner manages. The owner can add riders, invite riders who joined the "coming soon" list, and remove an unused invite. Sign-up still verifies the email address. The public pages say accounts are invite-only and let a rider request an invite, in place of "coming soon". Riders who are not invited see the request form, never an error. Events, challenges and the AI coach stay switched off. This needs the monitoring above first.
+
+### The owner can confirm analysis rules without a code change
+
+An admin page lists every analysis rule (the rules in `docs/analysis-rules.md`) with its values in plain words and whether the owner has confirmed it. The owner confirms a rule there, and the confirmation is saved with who confirmed it and when; screens then drop "working estimate" for that rule. Changing a value still means a code change, and a changed value clears its confirmation until the owner confirms it again.
+
 ## Signed-in riders can learn the app and their own numbers
 
 Guides in the app walk a new rider through six setup steps: import rides, set FTP and weight, read Today, plan your week, send workouts to a bike computer, and read a ride. Each step ticks off from the rider's own account (Strava connected, FTP confirmed, workouts planned, a device connected), or once the guide is opened. The same page shows the rider's power zones and sweet spot in watts from their FTP, picks up to three public guides from their situation (unconfirmed FTP, deep fatigue, a goal race, their main goal), and groups the public guides into reading tracks with a read count. Read marks are kept on the rider's account, so they follow the rider to every device.
