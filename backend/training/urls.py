@@ -99,6 +99,7 @@ urlpatterns=[
     path('workout-blocks/preview/', workout_block.preview_block),
     path('workout-blocks/', workout_block.apply_block),
     path('plan-preview/', plan_preview.preview_plan_changes),
+    path('plan-preview/save/', plan_preview.save_plan_changes),
     path('activities/<int:activity_id>/sensor-corrections/', sensor_corrections.collection),
     path('activities/<int:activity_id>/sensor-corrections/<str:exclusion_id>/', sensor_corrections.detail),
     path('activities/<int:activity_id>/recorded-intervals/', recorded_intervals.collection),

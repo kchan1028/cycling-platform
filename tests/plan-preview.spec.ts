@@ -95,22 +95,27 @@ async function startVite(): Promise<void> {
 type Write = {method: string; path: string; body: unknown};
 
 // tokens: the plan token each preview request returns in turn (the last one repeats).
-async function stub(page: Page, {tokens = ['tok-1'], consent = true} = {}) {
+async function stub(page: Page, {tokens = ['tok-1'], consent = true, saveStatus = 200} = {}) {
  const writes: Write[] = [];
  const previews: unknown[] = [];
  await page.route('http://localhost:8000/**', async route => {
   const request = route.request();
   const url = new URL(request.url());
   const reply = (body: unknown, status = 200) => route.fulfill({status, contentType: 'application/json', body: JSON.stringify(body)});
+  if (url.pathname === '/api/plan-preview/save/') {
+   writes.push({method: request.method(), path: url.pathname, body: request.postDataJSON()});
+   if (saveStatus === 409) return reply({detail: 'Your plan changed since this preview. Check the numbers again, then confirm.'}, 409);
+   return reply({saved: 2, garmin_sync: {}, garmin_removal: 'removed', wahoo_removal: 'unchanged', wahoo_resend: 1});
+  }
   if (url.pathname === '/api/plan-preview/') {
    if (!consent) return reply({detail: 'Turn on training data consent in My profile to preview your training load.'}, 403);
    const body = request.postDataJSON();
    previews.push(body);
    return reply(previewFor(body.changes, tokens[Math.min(previews.length - 1, tokens.length - 1)]));
   }
-  if (/\/api\/workouts\/\d+\/$/.test(url.pathname)) {
+  if (request.method() !== 'GET' && /\/api\/(workouts|training-week\/sessions)\/\d+\/$/.test(url.pathname)) {
    writes.push({method: request.method(), path: url.pathname, body: request.postDataJSON()});
-   return reply(request.method() === 'DELETE' ? {garmin_sync: 'removed', wahoo_sync: 'unchanged'} : {id: 2, garmin_sync: 'unchanged'});
+   return reply({});
   }
   if (url.pathname.endsWith('/workouts/')) return reply([]);
   if (url.pathname.includes('/dashboard/')) return reply(dashboard);
@@ -177,21 +182,21 @@ test('tries a skip and a move, compares load, fitness, fatigue and form, then sa
  await expect(confirm).toContainText('1 session sent to Wahoo will need sending again.');
  await confirm.getByRole('button', {name: 'Save 2 changes'}).click();
  await expect(dialog).toHaveCount(0);
- expect(writes).toEqual([
-  {method: 'PATCH', path: '/api/workouts/2/', body: {scheduled_date: '2026-12-14'}},
-  {method: 'DELETE', path: '/api/workouts/1/', body: null},
- ]);
+ expect(writes).toEqual([{method: 'POST', path: '/api/plan-preview/save/', body: {
+  changes: [{workout_id: 1, action: 'skip'}, {workout_id: 2, action: 'move', date: '2026-12-14'}], plan_token: 'tok-1'}}]);
  await expect(page.getByText('Saved 2 changes. 1 session on Wahoo still has the old version. Send it again.')).toBeVisible();
 });
 
-test('a plan changed since the preview shows the new numbers before anything is saved', async ({page}) => {
- const {writes} = await stub(page, {tokens: ['tok-1', 'tok-1', 'tok-2']});
+test('a plan changed since the preview is refused and shows the numbers as they are now', async ({page}) => {
+ const {writes, previews} = await stub(page, {saveStatus: 409});
  const dialog = await openDialog(page);
  await dialog.getByLabel('Change for Tempo, Thu 10 Dec').selectOption('skip');
  await dialog.getByRole('button', {name: 'Review 1 change'}).click();
  await dialog.getByRole('button', {name: 'Save 1 change'}).click();
  await expect(dialog.getByRole('alert')).toHaveText('Your plan changed since this preview. Check the numbers again, then confirm.');
- expect(writes).toEqual([]);
+ await expect(dialog.getByRole('button', {name: 'Review 1 change'})).toBeEnabled();
+ expect(writes.map(w => w.path)).toEqual(['/api/plan-preview/save/']);
+ expect(previews.length).toBe(3);   // opened, the skip, and again after the refusal
 });
 
 test('discarding saves nothing, and without consent the reason is given', async ({page}) => {

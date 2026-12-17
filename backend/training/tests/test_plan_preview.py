@@ -141,12 +141,60 @@ class PlanPreviewTests(TestCase):
         self.assertEqual(body['proposed']['planned_load'], 0)
         self.assertGreater(body['saved']['planned_load'], 0)
 
-    def test_the_token_changes_when_the_saved_plan_does(self):
+    def save(self, changes, token=None, now=NOW):
+        token = token or self.preview(changes, now).json()['plan_token']
+        with at(now):
+            return self.client.post('/api/plan-preview/save/', {'changes': list(changes), 'plan_token': token},
+                                    content_type='application/json')
+
+    def test_the_token_changes_with_the_plan_availability_or_where_a_session_was_sent(self):
         ride = self.workout(1)
         token = self.preview().json()['plan_token']
         self.assertEqual(self.preview().json()['plan_token'], token)
-        Workout.objects.filter(pk=ride.pk).update(duration_minutes=90)
+        for update in ({'duration_minutes': 90}, {'garmin_workout_id': 'g-1'}):
+            Workout.objects.filter(pk=ride.pk).update(**update)
+            changed = self.preview().json()['plan_token']
+            self.assertNotEqual(changed, token)
+            token = changed
+        Athlete.objects.filter(pk=self.athlete.pk).update(plan_preferences={'date_exceptions': [
+            {'id': 'x', 'start': TODAY.isoformat(), 'end': TODAY.isoformat(), 'hours': 1, 'note': ''}]})
         self.assertNotEqual(self.preview().json()['plan_token'], token)
+
+    def test_saving_makes_every_change_together(self):
+        skip, move, shorten = self.workout(1, 'Skip'), self.workout(2, 'Move'), self.workout(3, 'Shorten', duration_minutes=80)
+        target = TODAY + timedelta(days=9)
+        changes = [{'workout_id': skip.pk, 'action': 'skip'},
+                   {'workout_id': move.pk, 'action': 'move', 'date': target.isoformat()},
+                   {'workout_id': shorten.pk, 'action': 'shorten', 'option': 'shorter'}]
+        proposed = self.preview(changes).json()['proposed']
+        response = self.save(changes)
+        self.assertEqual(response.status_code, 200, response.content)
+        self.assertEqual(response.json()['saved'], 3)
+        self.assertFalse(Workout.objects.filter(pk=skip.pk).exists())
+        move.refresh_from_db(); shorten.refresh_from_db()
+        self.assertEqual((move.scheduled_date, shorten.duration_minutes), (target, 60))
+        self.assertEqual(self.preview().json()['saved'], proposed)   # what was previewed is now the plan
+
+    def test_a_plan_changed_since_the_preview_saves_nothing(self):
+        ride, other = self.workout(1), self.workout(2)
+        changes = [{'workout_id': ride.pk, 'action': 'skip'}]
+        token = self.preview(changes).json()['plan_token']
+        Workout.objects.filter(pk=other.pk).update(duration_minutes=30)
+        response = self.save(changes, token)
+        self.assertEqual(response.status_code, 409)
+        self.assertTrue(Workout.objects.filter(pk=ride.pk).exists())
+        self.assertEqual(self.save([], self.preview().json()['plan_token']).status_code, 400)
+        with at(NOW):
+            missing = self.client.post('/api/plan-preview/save/', {'changes': changes}, content_type='application/json')
+        self.assertEqual(missing.status_code, 400)
+
+    def test_a_moved_workout_sent_to_garmin_is_marked_for_a_resend(self):
+        ride = self.workout(1, garmin_workout_id='g-1', garmin_schedule_id='s-1')
+        changes = [{'workout_id': ride.pk, 'action': 'move', 'date': (TODAY + timedelta(days=4)).isoformat()}]
+        with patch('training.services.plan_preview.garmin.sync_change', return_value='updated') as sync:
+            body = self.save(changes).json()
+        self.assertEqual(body['garmin_sync'], {str(ride.pk): 'updated'})
+        self.assertEqual(sync.call_args[0][0].pk, ride.pk)
 
     def test_needs_consent_and_a_signed_in_rider(self):
         Athlete.objects.filter(pk=self.athlete.pk).update(health_data_consent_at=None)
@@ -176,10 +224,10 @@ class GeneratedSessionPreviewTests(WeekApiTests):
         self.assertEqual(change['apply']['kind'], 'session')
         self.assertEqual(preview['proposed']['planned_load'],
                          round(body['saved']['planned_load'] - (session['load'] or 0) + (option['load'] or 0)))
-        apply = change['apply']
-        with patch('training.views.training_week.timezone.localdate', return_value=WEEK):
-            response = self.client.post(f"/api/training-week/sessions/{session['id']}/",
-                                        {'action': apply['action'], 'value': apply['value']}, content_type='application/json')
+        changes = [{'workout_id': session['id'], 'action': 'shorten', 'option': option['key']}]
+        with at(datetime.combine(WEEK, time(6), UTC)):
+            response = self.client.post('/api/plan-preview/save/', {'changes': changes, 'plan_token': preview['plan_token']},
+                                        content_type='application/json')
         self.assertEqual(response.status_code, 200, response.content)
         self.assertEqual(Workout.objects.get(pk=session['id']).duration_minutes, option['minutes'])
         self.assertEqual(self.preview().json()['saved']['planned_load'], preview['proposed']['planned_load'])

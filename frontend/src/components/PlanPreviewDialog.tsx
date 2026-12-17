@@ -4,9 +4,9 @@ import BusyButton from './BusyButton';
 import {useDialog} from '../hooks/useDialog';
 import {dateKey, parseDateKey, shiftDays} from '../utils/calendarDates';
 import {blockDay} from '../utils/workoutBlock';
-import {applyPlanChange, previewPlanChanges, type AppliedChange, type PlanEdit, type PlanPreview, type PreviewChange,
+import {previewPlanChanges, savePlanChanges, type PlanEdit, type PlanPreview, type PreviewChange,
  type PreviewSession, type PreviewWeek} from '../api/planPreview';
-import {appliedMessage, applyOrder, changeText, confirmNotes, conflictText, difference, editList, sessionLine} from '../utils/planPreview';
+import {changeText, confirmNotes, conflictText, difference, editList, savedMessage, sessionLine} from '../utils/planPreview';
 
 const field = {background: '#171e2c', border: '1px solid #252e3e', color: '#f5f7fb', padding: '8px 10px', borderRadius: '10px',
  boxSizing: 'border-box' as const, maxWidth: '100%'};
@@ -150,7 +150,7 @@ function ChangeList({changes}: {changes: PreviewChange[]}) {
 }
 
 // Try moving, skipping or shortening the next four weeks' sessions and compare the training load with the saved
-// plan. Nothing is saved until the rider confirms; each change is then saved through its usual edit.
+// plan. Nothing is saved until the rider confirms; the changes are then saved together, each as its usual edit makes it.
 export default function PlanPreviewDialog({onClose, onApplied}: {onClose: () => void; onApplied: (message: string) => void}) {
  const [edits, setEdits] = useState<Record<number, PlanEdit>>({});
  const [preview, setPreview] = useState<{key: string; data: PlanPreview} | null>(null);
@@ -188,24 +188,16 @@ export default function PlanPreviewDialog({onClose, onApplied}: {onClose: () => 
   if (!current) return;
   setBusy(true); setError(''); setNotice('');
   try {
-   // Worked out again first: if the saved plan changed since, the rider sees the new numbers before anything is saved.
-   const fresh = await previewPlanChanges(list);
-   if (fresh.plan_token !== current.plan_token) {
-    setPreview({key, data: fresh});
-    setConfirming(false);
-    setNotice('Your plan changed since this preview. Check the numbers again, then confirm.');
-    return;
-   }
-   const applied: {change: PreviewChange; result: AppliedChange}[] = [];
-   let failed: {change: PreviewChange; error: string} | undefined;
-   for (const change of applyOrder(fresh.changes)) {
-    try { applied.push({change, result: await applyPlanChange(change)}); }
-    catch (err) { failed = {change, error: err.message}; break; }
-   }
-   onApplied(appliedMessage(applied, failed));
+   onApplied(savedMessage(await savePlanChanges(list, current.plan_token)));
   } catch (err) {
-   setError(err.message);
    setConfirming(false);
+   if (err.status === 409) {
+    // The plan changed since the preview: nothing was saved, so show the numbers as they are now.
+    setNotice(err.message);
+    try { setPreview({key, data: await previewPlanChanges(list)}); } catch (again) { setError(again.message); }
+   } else {
+    setError(err.message);
+   }
   } finally {
    setBusy(false);
   }

@@ -1,5 +1,5 @@
 import {apiFetch, API_BASE} from './index';
-import {adjustSession, type SessionAction} from './trainingWeek';
+import type {SessionAction} from './trainingWeek';
 
 export type PlanEditAction = 'move' | 'skip' | 'shorten';
 
@@ -55,18 +55,18 @@ export function previewPlanChanges(changes: PlanEdit[], signal?: AbortSignal): P
  }).then(r => r.json());
 }
 
-// What happened on the bike computers when one change was saved.
-export interface AppliedChange {garmin_sync?: string; wahoo_sync?: string}
+// What happened when the changes were saved: Garmin per edited session, queued removals, and Wahoo copies to resend.
+export interface SavedChanges {
+ saved: number;
+ garmin_sync: Record<string, string>;
+ garmin_removal: string;
+ wahoo_removal: string;
+ wahoo_resend: number;
+}
 
-// Saves one previewed change through the edit it names.
-export async function applyPlanChange(change: PreviewChange): Promise<AppliedChange> {
- const url = `${API_BASE}/workouts/${change.workout_id}/`;
- const {apply} = change;
- if (apply.kind === 'remove') return apiFetch(url, {method: 'DELETE'}).then(r => r.json());
- if (apply.kind === 'workout') {
-  return apiFetch(url, {method: 'PATCH', headers: {'Content-Type': 'application/json'}, body: JSON.stringify(apply.fields)})
-   .then(r => r.json());
- }
- await adjustSession(change.workout_id, apply.action, apply.value);   // syncs Garmin itself
- return {};
+// Saves the previewed changes together; refused (409) when the plan changed since the preview.
+export function savePlanChanges(changes: PlanEdit[], planToken: string): Promise<SavedChanges> {
+ return apiFetch(API_BASE + '/plan-preview/save/', {
+  method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({changes, plan_token: planToken}),
+ }).then(r => r.json());
 }

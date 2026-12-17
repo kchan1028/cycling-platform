@@ -1,4 +1,4 @@
-"""The rider's preview of changes to the next four weeks (services/plan_preview.py). Nothing is saved here."""
+"""The rider's preview of changes to the next four weeks, and saving them once confirmed (services/plan_preview.py)."""
 from django.utils import timezone
 from rest_framework.decorators import api_view
 from rest_framework.response import Response
@@ -21,5 +21,20 @@ def preview_plan_changes(request):
     now = timezone.now()
     try:
         return Response(plan_preview.preview(athlete, now.astimezone(zone).date(), now, zone, request.data))
+    except plan_preview.PreviewError as exc:
+        return Response({'detail': str(exc)}, status=400)
+
+
+@api_view(['POST'])
+def save_plan_changes(request):
+    """{changes, plan_token}: saves the previewed changes together; 409 when the plan changed since the preview."""
+    athlete = current_athlete(request)
+    if not athlete.has_health_consent:
+        return Response({'detail': CONSENT_NEEDED}, status=403)
+    today = timezone.now().astimezone(rider_zone(athlete)).date()
+    try:
+        return Response(plan_preview.save(athlete, today, request.data))
+    except plan_preview.PlanChanged as exc:
+        return Response({'detail': str(exc)}, status=409)
     except plan_preview.PreviewError as exc:
         return Response({'detail': str(exc)}, status=400)
