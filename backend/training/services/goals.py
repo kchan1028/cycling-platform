@@ -234,25 +234,25 @@ def close(goal, closed_by, closing, now):
     date, the value today and the outcome. Without training data consent nothing is judged, so it's too little data."""
     state = progress(goal, goal.athlete, now)
     outcome = 'too_little_data' if state['status'] == 'no_consent' else state['status']
-    closed_early = outcome != 'reached' and goal.target_date >= date.fromisoformat(state['today'])
+    today = date.fromisoformat(state['today'])
+    closed_early = outcome != 'reached' and goal.target_date >= today
     return PastGoal.objects.create(athlete=goal.athlete, metric=goal.metric, target=goal.target, target_date=goal.target_date,
-                                   set_by_id=goal.set_by_id, set_at=goal.updated_at, closed_at=now, closed_by=closed_by,
+                                   set_by_id=goal.set_by_id, set_at=goal.updated_at, closed_at=now, closed_on=today, closed_by=closed_by,
                                    closing=closing, outcome=outcome, closed_early=closed_early, last_value=state['current'])
 
 
 def past_goal_rows(athlete, viewer):
     """The rider's past goals for the API, newest closed first."""
-    zone = rider_zone(athlete)
-    return [past_goal_row(past, viewer, zone) for past in PastGoal.objects.filter(athlete=athlete)]
+    return [past_goal_row(past, viewer) for past in PastGoal.objects.filter(athlete=athlete)]
 
 
-def past_goal_row(past, viewer, zone):
+def past_goal_row(past, viewer):
     """A past goal for the API, with who set and closed it from the viewer's side (as _setter)."""
     metric = past.metric
     return {'id': past.pk, 'metric': metric, 'target': rounded(metric, past.target), 'target_date': past.target_date.isoformat(),
             'set_by': _who(past.set_by_id, past.athlete_id, viewer), 'set_at': past.set_at.isoformat(),
             'closed_by': _who(past.closed_by_id, past.athlete_id, viewer), 'closed_at': past.closed_at.isoformat(),
-            'closed_on': past.closed_at.astimezone(zone).date().isoformat(),   # in the rider's time zone, as the outcome
+            'closed_on': past.closed_on.isoformat(),
             'closing': past.closing, 'outcome': past.outcome,
             'closed_early': past.closed_early,
             'last_value': rounded(metric, past.last_value)}

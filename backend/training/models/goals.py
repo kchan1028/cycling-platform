@@ -36,6 +36,7 @@ class PastGoal(models.Model):
     set_by = models.ForeignKey('Athlete', on_delete=models.SET_NULL, null=True, blank=True, related_name='+')
     set_at = models.DateTimeField()     # the goal's last save before it closed
     closed_at = models.DateTimeField()
+    closed_on = models.DateField()      # closed_at's date in the rider's time zone then, which the outcome was judged on
     closed_by = models.ForeignKey('Athlete', on_delete=models.SET_NULL, null=True, blank=True, related_name='+')
     closing = models.CharField(max_length=8, choices=CLOSINGS)
     outcome = models.CharField(max_length=16, choices=OUTCOMES)

@@ -348,8 +348,8 @@ class PastGoalTests(GoalAccessTests):
 
     def test_closed_early_while_judged(self):
         past = PastGoal(athlete=self.rider, metric='ftp', target=280, target_date=date(2026, 9, 30), set_at=NOW,
-                        closed_at=NOW, closing='removed', outcome='behind', closed_early=True, last_value=260)
-        row = goals.past_goal_row(past, self.coach, dt_timezone.utc)
+                        closed_at=NOW, closed_on=TODAY, closing='removed', outcome='behind', closed_early=True, last_value=260)
+        row = goals.past_goal_row(past, self.coach)
         self.assertEqual((row['closed_early'], row['outcome'], row['set_by'], row['closed_by']), (True, 'behind', None, None))
 
     def test_a_goal_removed_after_its_date_without_consent_was_not_closed_early(self):
@@ -362,11 +362,14 @@ class PastGoalTests(GoalAccessTests):
         [past] = self.rider_client.get(self.history).json()['goals']
         self.assertEqual((past['outcome'], past['closed_early']), ('too_little_data', False))
 
-    def test_closed_on_is_the_riders_local_date(self):
-        past = PastGoal(athlete=self.rider, metric='ftp', target=280, target_date=date(2026, 9, 30), set_at=NOW,
-                        closed_at=datetime(2026, 6, 16, 3, tzinfo=dt_timezone.utc), closing='removed', outcome='behind')
-        from zoneinfo import ZoneInfo
-        self.assertEqual(goals.past_goal_row(past, self.rider, ZoneInfo('America/Los_Angeles'))['closed_on'], '2026-06-15')
+    def test_closed_on_is_the_riders_local_date_then(self):
+        self.rider.timezone = 'America/Los_Angeles'
+        self.rider.save(update_fields=['timezone'])
+        goal = PerformanceGoal.objects.create(athlete=self.rider, metric='ftp', target=280, target_date=date(2026, 9, 30))
+        past = goals.close(goal, self.rider, 'removed', datetime(2026, 6, 16, 3, tzinfo=dt_timezone.utc))
+        self.rider.timezone = 'Asia/Tokyo'
+        self.rider.save(update_fields=['timezone'])
+        self.assertEqual(goals.past_goal_row(past, self.rider)['closed_on'], '2026-06-15')
 
     def test_rider_deletes_a_past_goal_and_nobody_else_can(self):
         revision = self.put(self.rider_client, '/api/goal/').json()['goal']['revision']

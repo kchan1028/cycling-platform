@@ -232,7 +232,7 @@ Migration `0088_past_goals` adds `training_pastgoal`, the rider's past goals. `g
 - the athlete (deleted with them);
 - `metric`, `target` and `target_date` as the goal had them;
 - `set_by` and `set_at`: who saved the goal last and when (`set_by` null once that account is deleted);
-- `closed_by` and `closed_at`: who removed or replaced it and when (null once that account is deleted); the API also gives `closed_on`, that moment's date in the rider's time zone;
+- `closed_by` and `closed_at`: who removed or replaced it and when (null once that account is deleted); `closed_on`, that moment's date in the rider's time zone then, which the outcome was judged on;
 - `closing`: `replaced` or `removed`;
 - `outcome`: the goal's status at that moment, `reached`, `missed`, `on_track` or `behind` (both closed before the target date) or `too_little_data` (also used without training data consent, when nothing is judged);
 - `closed_early`: not reached and closed on or before the target date, in the rider's time zone;
