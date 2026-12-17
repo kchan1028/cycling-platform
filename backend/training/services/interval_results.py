@@ -157,9 +157,10 @@ def matched_workout(ride):
 
 def kept_start(workout, ride):
     """The workout start the ride page last saved for this ride, which a fresh analysis keeps; None lets it find
-    the start again."""
+    the start again. A result saved before starts were labelled came only from the ride page, so its start is kept
+    too."""
     result = workout.interval_result or {}
-    if result.get('ride_id') == ride.id and result.get('start_source') == 'manual':
+    if result.get('ride_id') == ride.id and result.get('start_source', 'manual') == 'manual':
         return result.get('start_seconds')
     return None
 

@@ -99,7 +99,7 @@ export interface IntervalExecutionData {
  // The time-weighted share within target over the latest recent_days, and before them; null without rides.
  recent: {rides: number; within_pct: number} | null;
  earlier: {rides: number; within_pct: number} | null;
- left_out: {waiting: number; no_usable_time: number};
+ left_out: {waiting: number; no_usable_time: number; needs_file?: number};
  rules: {days: number; recent_days: number; coverage_pct: number; own_hard_pct: number; confirmed: boolean};
 }
 

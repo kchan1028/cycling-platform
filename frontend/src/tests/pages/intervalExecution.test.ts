@@ -19,7 +19,7 @@ test('the title compares recent time in target with earlier in the season', () =
  assert.equal(intervalExecutionFinding(season({rides: 1, within_pct: 90}, null)),
   '90% of interval time in target in the last 6 weeks (1 key session)');
  assert.equal(intervalExecutionFinding(season(null, {rides: 4, within_pct: 75})),
-  '75% of interval time in target this season, no key sessions in the last 6 weeks');
+  '75% of interval time in target earlier in the season, none counted in the last 6 weeks');
  assert.equal(intervalExecutionFinding(season(null, null)), 'No key sessions with interval time in target yet');
 });
 
@@ -27,6 +27,9 @@ test('left-out key sessions are explained', () => {
  assert.deepEqual(intervalLeftOutNotes(season(null, null, {waiting: 1, no_usable_time: 2})), [
   '1 key session is waiting for analysis.',
   '2 key sessions had too little power or heart-rate time against a target to count.',
+ ]);
+ assert.deepEqual(intervalLeftOutNotes(season(null, null, {waiting: 0, no_usable_time: 0, needs_file: 1})), [
+  '1 key session needs its FIT file: open the ride and add the file to check it.',
  ]);
  assert.deepEqual(intervalLeftOutNotes(season(null, null)), []);
 });

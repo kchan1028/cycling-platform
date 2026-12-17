@@ -95,7 +95,11 @@ class IntervalResultsAtAnalysisTests(TestCase):
                                                                       'start_source': 'manual'})
         backfill()
         self.assertEqual(streams.call_count, 1)
-        # ...and is kept when its inputs change (here the workout's targets).
+        # ...and is kept when its inputs change (here the workout's targets), as is one saved before starts were
+        # labelled, which only the ride page saved.
+        workout.refresh_from_db()
+        legacy = {key: value for key, value in workout.interval_result.items() if key != 'start_source'}
+        Workout.objects.filter(pk=workout.pk).update(interval_result=legacy)
         changed = {'version': 1, 'steps': [STRUCTURE['steps'][0], step('work', 180, type='power_watts', low=230, high=270)]}
         Workout.objects.filter(pk=workout.pk).update(structure=changed)
         workout.refresh_from_db()
@@ -152,19 +156,20 @@ class IntervalExecutionSeasonTests(TestCase):
         self.athlete = Athlete.objects.create(user=user, name='Rider', health_data_consent_at=NOW)
         self.url = '/api/performance/interval-execution/'
 
-    def key_session(self, days_ago, within, name='Threshold', intensity=.95, structure=STRUCTURE):
+    def key_session(self, days_ago, within, name='Threshold', intensity=.95, structure=STRUCTURE, **ride_fields):
+        ride_fields = {'source': 'strava', 'strava_id': days_ago, 'avg_power_source': 'measured', **ride_fields}
         ride = Activity.objects.create(athlete=self.athlete, name=f'{name} ride', started_at=NOW - timedelta(days=days_ago),
-                                       duration_seconds=3600, source='fit', source_file_sha256=f'{days_ago:064d}')
+                                       duration_seconds=3600, source_file_sha256=f'{days_ago:064d}', **ride_fields)
         workout = Workout.objects.create(athlete=self.athlete, completed_activity=ride, scheduled_date=ride.started_at.date(),
                                          name=name, workout_type='Threshold', duration_minutes=60,
                                          target_intensity=intensity, structure=structure)
         if within == 'no time':
-            interval_results.save(workout, ride, [], 'fit', 0, NOW, NOW)
+            interval_results.save(workout, ride, [], 'strava', 0, NOW, NOW)
         elif within is not None:
             intervals = [{'step': {'kind': 'work', 'duration': {'seconds': 600}}, 'target_bands': {'power': {}},
                           'target_time': {'power': {'below_seconds': 600 - within, 'within_seconds': within,
                                                     'above_seconds': 0}}}]
-            interval_results.save(workout, ride, intervals, 'fit', 0, NOW, NOW)
+            interval_results.save(workout, ride, intervals, 'strava', 0, NOW, NOW)
         return ride
 
     def test_the_season_trend_of_time_in_target_on_key_sessions(self):
@@ -174,13 +179,14 @@ class IntervalExecutionSeasonTests(TestCase):
         self.key_session(14, None)                                     # waiting for analysis
         self.key_session(16, 'no time')                                # analysed, nothing against a target
         self.key_session(18, None, structure=None)                     # no timed steps to compare
+        self.key_session(20, None, source='fit', strava_id=None)       # a FIT ride whose file wasn't kept
         self.key_session(500, 600)                                     # before the season
         data = self.client.get(self.url).json()
         self.assertEqual([(ride['id'], ride['within_pct']) for ride in data['rides']], [(earlier.pk, 50), (recent.pk, 90)])
         self.assertEqual(data['rides'][1]['workout'], 'Threshold')
         self.assertEqual(data['recent'], {'rides': 1, 'within_pct': 90})
         self.assertEqual(data['earlier'], {'rides': 1, 'within_pct': 50})
-        self.assertEqual(data['left_out'], {'waiting': 1, 'no_usable_time': 1})
+        self.assertEqual(data['left_out'], {'waiting': 1, 'no_usable_time': 1, 'needs_file': 1})
         self.assertEqual((data['rules']['days'], data['rules']['recent_days'], data['rules']['confirmed']), (365, 42, False))
 
     def test_needs_training_data_consent(self):
