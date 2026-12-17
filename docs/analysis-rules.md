@@ -47,6 +47,17 @@ Used by `services/weekly_zone_time.py`; shown with the weekly time in each zone 
 | `POLARIZATION_MIDDLE_FLOOR` | 0.01 (1%) | A middle share of 0 counts as this, so the index stays finite. | not yet |
 | `POLARIZED_INDEX` | 2.0 | An index above this, with more low than high time and more high than middle, is called polarized. | not yet |
 | `POLARIZATION_MIN_HOURS` | 3 h | Zoned hours a period needs before its index is shown. | not yet |
+## Aerobic progress (`aerobic_progress`)
+Used by `services/aerobic_progress.py`; shown on Training Analysis and the coach's view of it.
+| `STEADY_MIN_MINUTES` | 45 minutes | A steady endurance ride has at least this much moving time. Power and heart rate must both be measured. | not yet |
+| `STEADY_INTENSITY_BAND` | 0.55 to 0.80 | Normalized power divided by the FTP in force that day (from the ride's saved power-zone record) must fall in this band. Above it the ride is too hard, below it too easy. | not yet |
+| `STEADY_MAX_VARIABILITY` | 1.10 | Normalized power divided by average power can be at most this, so only rides with smooth power count. | not yet |
+| `STEADY_MAX_ABOVE_ENDURANCE` | 25% | At most this share of the ride's power time can be above the endurance zone (tempo or harder). | not yet |
+| `TREND_MIN_RIDES` | 6 rides | Steady rides in one setting (indoor or outdoor) before the heading names a trend. | not yet |
+| `TREND_MIN_DAYS` | 56 days | Days between the first and latest of those rides, so the first and latest 28-day averages share no ride. | not yet |
+| `TREND_CHANGE_PCT` | 2% | A change this large between the first and latest 28-day average Efficiency Factor is named as more or less power at the same heart rate; a smaller one as about the same. | not yet |
+| `DECOUPLING_GOOD_PCT` | 5% | The reference line on the decoupling chart: below it is usually read as a well-built aerobic base. | not yet |
+The 28-day rolling average and the 12-month window come from the requirement, not from this rule. Decoupling itself (an hour or more of steady riding after a 10-minute warm-up, `services/aerobic_decoupling.py`) is the ride page's existing calculation.
 ## Durability retention (`durability_retention`)
 Used by `services/performance.py` (`_durability_retention`); shown as the monthly line under Power after work on Performance.
 | `RETENTION_MONTHS` | 12 months | Calendar months, this one included, the monthly retention line covers. | not yet |

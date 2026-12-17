@@ -57,6 +57,7 @@ def download_account_data(athlete):
         'check_ins': _rows(athlete.check_ins.all()),
         'settings_history': _rows(athlete.settings_history.all()),
         'performance_goal': _rows(PerformanceGoal.objects.filter(athlete=athlete)),
+        'past_goals': _rows(athlete.past_goals.all()),
         'coach_notes_on_goal_and_limiter': [
             {'topic': note.topic, 'body': note.body, 'coach': note.written_by.name if note.written_by else None,
              'updated_at': note.updated_at}

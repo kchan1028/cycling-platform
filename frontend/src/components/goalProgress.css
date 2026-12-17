@@ -16,3 +16,9 @@
 .goal-suggestion{margin:12px 0;padding:12px;background:#171e2c;border:1px dashed #3a4a63;border-radius:10px}
 .goal-suggestion .chart-kind{margin:0}
 .goal-suggestion-line{margin:4px 0;font-size:17px;font-weight:800}
+.past-goals{margin-top:16px;border-top:1px solid #293446;padding-top:12px}
+.past-goals summary{cursor:pointer;color:#8ecbff;font-size:14px}
+.past-goals ul{list-style:none;margin:8px 0 0;padding:0;display:grid;gap:8px}
+.past-goals li{background:#171e2c;border-radius:9px;padding:10px}
+.past-goal-line{margin:0;font-weight:800}
+.past-goal-outcome{margin:4px 0 0;color:#f5f7fb}
