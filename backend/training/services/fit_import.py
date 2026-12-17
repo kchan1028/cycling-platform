@@ -157,9 +157,12 @@ def import_activity(athlete, data, filename, force=False):
     is never imported twice, forced or not."""
     digest = hashlib.sha256(data).hexdigest()
     records = []
+    positions = []   # one entry once a record carries a GPS position
 
     def collect(record):
         timestamp = record.get('timestamp')
+        if not positions and record.get('position_lat') is not None and record.get('position_long') is not None:
+            positions.append(True)
         if timestamp is not None and len(records) < MAX_POINTS:
             records.append((timestamp, record.get('power'), record.get('cadence'), record.get('distance'),
                             record.get('heart_rate')))
@@ -196,6 +199,9 @@ def import_activity(athlete, data, filename, force=False):
     efforts = None
     elapsed = _number(first.get('total_elapsed_time'))
     context = _fit_context(file_id, creator, laps, started_at, elapsed)
+    if records:
+        # Whether the ride has a route, for the Activities analysis filter (services/ride_data_status.py).
+        context['gps'] = bool(positions)
     if first.get('sport') == 'cycling' and elapsed and len(records) < MAX_POINTS:
         samples = []
         for timestamp, *metrics in records:

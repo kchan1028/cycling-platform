@@ -35,6 +35,14 @@ Used by `services/goal_suggestion.py`; shown in the goal panel on Performance an
 | `GOAL_MAX_GAIN` | 10% | The most a suggested goal adds, however steep the trend. | not yet |
 | `GOAL_WEEKS` | 12 weeks | How far from today the suggested goal is dated, and how far the trend is carried on. | not yet |
 
+## Fitness ramp band (`ramp_band`)
+
+Used by `services/season_analysis.py` (`steep_ramp`, This Week's steep-ramp warning) and `services/training_consistency.py`; shown on This Week and in the weekly fitness ramp chart on Training analysis (the rider's and the coach's). The owner suggested about +3 to +7 a week; recorded here as a working estimate.
+
+| Value | Current | What it does | Confirmed by owner |
+| --- | --- | --- | --- |
+| `RAMP_BAND_LOW` | +3 a week | The bottom of the sustainable band: a week that raises fitness (the 42-day load average) by less is shown below the band, which suits recovery weeks. | not yet |
+| `RAMP_BAND_HIGH` | +7 a week | The top of the band. A week that raises fitness by more is a steep ramp, at risk of overreaching: This Week warns about it and the ramp chart names the week. | not yet |
 ## Polarization index (`polarization`)
 
 Used by `services/weekly_zone_time.py`; shown with the weekly time in each zone on Performance Trends. The formula is from Treff and others (2019); the band mapping onto the app's zones and the minimum hours are the app's own.
@@ -48,14 +56,6 @@ Used by `services/weekly_zone_time.py`; shown with the weekly time in each zone 
 | `POLARIZED_INDEX` | 2.0 | An index above this, with more low than high time and more high than middle, is called polarized. | not yet |
 | `POLARIZATION_MIN_HOURS` | 3 h | Zoned hours a period needs before its index is shown. | not yet |
 
-## Fitness ramp band (`ramp_band`)
-
-Used by `services/season_analysis.py` (`steep_ramp`, This Week's steep-ramp warning) and `services/training_consistency.py`; shown on This Week and in the weekly fitness ramp chart on Training analysis (the rider's and the coach's). The owner suggested about +3 to +7 a week; recorded here as a working estimate.
-
-| Value | Current | What it does | Confirmed by owner |
-| --- | --- | --- | --- |
-| `RAMP_BAND_LOW` | +3 a week | The bottom of the sustainable band: a week that raises fitness (the 42-day load average) by less is shown below the band, which suits recovery weeks. | not yet |
-| `RAMP_BAND_HIGH` | +7 a week | The top of the band. A week that raises fitness by more is a steep ramp, at risk of overreaching: This Week warns about it and the ramp chart names the week. | not yet |
 ## Aerobic progress (`aerobic_progress`)
 Used by `services/aerobic_progress.py`; shown on Training Analysis and the coach's view of it.
 | `STEADY_MIN_MINUTES` | 45 minutes | A steady endurance ride has at least this much moving time. Power and heart rate must both be measured. | not yet |

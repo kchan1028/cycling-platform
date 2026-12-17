@@ -33,20 +33,6 @@ GOAL_MAX_GAIN = 0.10
 # Weeks from today to a suggested goal's date.
 GOAL_WEEKS = 12
 
-# ------------------------------------------------------------ polarization index
-# The app's zones grouped into the three intensity bands of the polarization index (Treff and others, 2019):
-# low (below the first threshold), middle and high, as zone positions from 0. Power uses the six zones from the
-# FTP in force on each ride's day; heart rate uses Strava's five zones (other zone counts get no index).
-POLARIZATION_POWER_BANDS = {'low': (0, 1), 'middle': (2, 3), 'high': (4, 5)}
-POLARIZATION_HEART_RATE_BANDS = {'low': (0, 1), 'middle': (2,), 'high': (3, 4)}
-# index = log10(low share / middle share x high share x 100), shares as fractions of zoned time. A middle share of 0
-# counts as this, so the index stays finite; no high time gives an index of 0.
-POLARIZATION_MIDDLE_FLOOR = 0.01
-# An index above this, with more low than high time and more high than middle time, is polarized.
-POLARIZED_INDEX = 2.0
-# Zoned hours a period needs before its index is given.
-POLARIZATION_MIN_HOURS = 3
-
 # ------------------------------------------------------------ fitness ramp band
 # The weekly change in fitness (42-day load) the app treats as sustainable, low and high. A week that raises fitness
 # by more than the high value is a steep ramp, at risk of overreaching: This Week's warning and the training
@@ -77,13 +63,27 @@ RETENTION_MONTHS = 12
 # Rides with an effort after 2,000 kJ a month needs before its retention is shown; fewer leaves it blank.
 RETENTION_MIN_RIDES = 2
 
+# ------------------------------------------------------------ polarization index
+# The app's zones grouped into the three intensity bands of the polarization index (Treff and others, 2019):
+# low (below the first threshold), middle and high, as zone positions from 0. Power uses the six zones from the
+# FTP in force on each ride's day; heart rate uses Strava's five zones (other zone counts get no index).
+POLARIZATION_POWER_BANDS = {'low': (0, 1), 'middle': (2, 3), 'high': (4, 5)}
+POLARIZATION_HEART_RATE_BANDS = {'low': (0, 1), 'middle': (2,), 'high': (3, 4)}
+# index = log10(low share / middle share x high share x 100), shares as fractions of zoned time. A middle share of 0
+# counts as this, so the index stays finite; no high time gives an index of 0.
+POLARIZATION_MIDDLE_FLOOR = 0.01
+# An index above this, with more low than high time and more high than middle time, is polarized.
+POLARIZED_INDEX = 2.0
+# Zoned hours a period needs before its index is given.
+POLARIZATION_MIN_HOURS = 3
+
 # Which rules' values the owner has confirmed. None yet: each is a working estimate.
 OWNER_CONFIRMED = {
     'power_profile': False,
     'limiter_sessions': False,
     'suggested_goal': False,
-    'polarization': False,
     'ramp_band': False,
+    'polarization': False,
     'aerobic_progress': False,
     'durability_retention': False,
 }

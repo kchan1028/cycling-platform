@@ -1,6 +1,8 @@
 // @covers frontend/src/pages/TrainingAnalysis.tsx
 // @covers frontend/src/pages/trainingAnalysis.css
 // @covers frontend/src/components/AnalysisLineChart.tsx
+// @covers frontend/src/components/ThresholdTrend.tsx
+// @covers frontend/src/utils/thresholdTrend.ts
 // @covers frontend/src/components/analysisLineChart.css
 // @covers frontend/src/components/RideTypeSelect.tsx
 // @covers frontend/src/components/rideTypeSelect.css
@@ -225,10 +227,15 @@ test('shows a poor fit, estimated load, and a race that has no projection yet', 
    date: '2026-12-11', cp_watts: null, w_prime_joules: null, status: 'poor_fit',
    efforts: [{seconds: 300, watts: 310, ride_id: 9}],
   },
-  power_history: [
-   {date: '2026-11-30', cp_watts: null, w_prime_joules: 15000, status: 'estimated', efforts: []},
-   {date: '2026-12-11', cp_watts: null, w_prime_joules: null, status: 'poor_fit', efforts: []},
-  ],
+  power_history: [],
+  threshold_trend: {
+   months: [
+    {date: '2026-10-31', cp_watts: 248, w_prime_joules: 15000, status: 'estimated', efforts: 4, ftp: 250, wkg: 3.57},
+    {date: '2026-11-30', cp_watts: null, w_prime_joules: 15200, status: 'insufficient_efforts', efforts: 0, ftp: null, wkg: null},
+    {date: '2026-12-11', cp_watts: null, w_prime_joules: null, status: 'poor_fit', efforts: 1, ftp: null, wkg: null},
+   ],
+   ftp_changes: [], wkg_change: null, a_race: null, goal: null,
+  },
   load: {
    race_date: '2026-12-20', projected_form: null, power_rides: 1, estimated_rides: 2,
    days: [{date: '2026-12-11', fitness: 12.5, fatigue: 18, form: -5.5, projected: false}],
@@ -259,12 +266,94 @@ test('shows a poor fit, estimated load, and a race that has no projection yet', 
  await expect(model.getByRole('heading', {level: 2})).toHaveText('Recent efforts don’t give a reliable critical power fit');
  await expect(model).toContainText('Estimates use the best recorded averages from the last 90 days. Easy rides alone can underestimate your capacity.');
  await expect(model.getByRole('link', {name: '310 W'})).toHaveAttribute('href', '/activities/9');
- await model.getByText('Power estimates by month').click();
- const table = model.getByRole('table');
- await expect(table.getByRole('rowheader')).toHaveText(['Dec 11', 'Nov 30']);
- await expect(table.getByRole('cell')).toHaveText(['—', '—', '—', '15.0 kJ']);
+
+ const trend = page.getByRole('region', {name: 'Threshold and capacity over the season'});
+ await expect(trend.getByRole('heading', {level: 2})).toHaveText('Critical power 248 W in October, the only month with a reliable fit');
+ await expect(trend.getByTestId('threshold-trend-chart').getByText('CP 248')).toContainText('in Oct');
+ await expect(trend).toContainText('No reliable critical power fit (hatched): November (no hard efforts); December (efforts don’t fit a reliable curve).');
+ await trend.getByText('Values by month').click();
+ const table = trend.getByRole('table');
+ await expect(table.getByRole('rowheader')).toHaveText(['Today', 'Nov', 'Oct']);
+ await expect(table.getByRole('cell')).toHaveText([
+  'No fit: efforts don’t fit a reliable curve', '—', '—', '—',
+  'No fit: no hard efforts', '15.2 kJ', '—', '—',
+  '248 W', '15.0 kJ', '250 W', '3.57',
+ ]);
  await expect(page.getByRole('main')).not.toContainText('Hidden Name');
  await expect(page.getByRole('main').getByRole('link', {name: 'Performance Trends'})).toHaveAttribute('href', '/performance/trends');
+});
+
+function seasonTrend() {
+ const ends = ['2026-01-31', '2026-02-28', '2026-03-31', '2026-04-30', '2026-05-31', '2026-06-30', '2026-07-31',
+  '2026-08-31', '2026-09-30', '2026-10-31', '2026-11-30', '2026-12-11'];
+ return {
+  months: ends.map((date, index) => {
+   const gap = index === 3 || index === 4;
+   return {date, status: gap ? (index === 3 ? 'insufficient_efforts' : 'poor_fit') : 'estimated', efforts: gap ? (index === 3 ? 0 : 4) : 4,
+    cp_watts: gap ? null : 262 + index, w_prime_joules: gap ? null : 19500 + index * 30,
+    ftp: index < 6 ? 250 : 265, wkg: index < 6 ? 3.57 : 3.9};
+  }),
+  ftp_changes: [{date: '2026-07-04', from: 250, to: 265}],
+  wkg_change: {since: '2026-01-31', from: 3.57, to: 3.9, watts_part: 0.21, weight_part: 0.12, driver: 'both'},
+  a_race: {date: '2027-02-14', title: 'Valley Classic'},
+  goal: {metric: 'wkg', target: 4.1, target_date: '2027-03-31'},
+ };
+}
+
+function trendAnalysis(name: string) {
+ return {
+  athlete_name: name, today: '2026-12-11',
+  power_model: {date: '2026-12-11', cp_watts: 273, w_prime_joules: 19830, status: 'estimated', efforts: []},
+  power_history: [],
+  load: {race_date: null, projected_form: null, power_rides: 0, estimated_rides: 0, days: []},
+  threshold_trend: seasonTrend(),
+ };
+}
+
+test('charts critical power, FTP, W/kg and W′ over the season, readable on a phone @smoke', async ({page}) => {
+ await page.setViewportSize({width: 360, height: 820});
+ await install(page, 'athlete', 'Rider Lee', route => route.fulfill({json: trendAnalysis('Rider Lee')}));
+ await page.goto(baseURL + '/performance/analysis');
+
+ const trend = page.getByRole('region', {name: 'Threshold and capacity over the season'});
+ await expect(trend.getByRole('heading', {level: 2})).toHaveText('Critical power up 11 W since January; W′ flat');
+ await expect(trend.getByRole('list', {name: 'Lines'}).getByRole('listitem')).toHaveText(['Critical power', 'FTP as set', 'W/kg', 'W′']);
+ await expect(trend).toContainText('W/kg up 0.33 since January (3.57 to 3.90), from more watts and lower weight.');
+ await expect(trend).toContainText('FTP changes (diamonds): 4 Jul, 250 to 265 W.');
+ await expect(trend).toContainText('No reliable critical power fit (hatched): April (no hard efforts); May (efforts don’t fit a reliable curve).');
+ await expect(trend).toContainText('Next A race, Valley Classic: 14 Feb.');
+ await expect(trend).toContainText('Goal (ringed): W/kg 4.10 by 31 Mar.');
+
+ const chart = trend.getByTestId('threshold-trend-chart');
+ await expect(chart).toHaveAttribute('aria-hidden', 'true');
+ for (const series of ['cp', 'ftp', 'wkg', 'wPrime']) await expect(chart.locator(`[data-series="${series}"] polyline`).first()).toBeAttached();
+ // CP and W′ break at the two months without a fit: one labelled band in each of their panels.
+ await expect(chart.locator('[data-series="cp"] polyline')).toHaveCount(2);
+ await expect(chart.locator('[data-gap="2026-04-30 2026-05-31"]')).toHaveCount(2);
+ await expect(chart.locator('[data-gap="2026-04-30 2026-05-31"]').first()).toContainText(/no ?fit/);
+ await expect(chart.locator('[data-ftp-change="2026-07-04"]')).toHaveCount(1);
+ await expect(chart.locator('[data-goal]')).toHaveCount(1);
+ await expect(chart.getByText('A race, goal', {exact: true})).toBeAttached();
+ await expect(chart.getByText('CP 273', {exact: true})).toBeAttached();
+ await expect(chart.getByText('FTP 265', {exact: true})).toBeAttached();
+ const box = await chart.boundingBox();
+ expect(box!.width).toBeLessThanOrEqual(330);
+ expect(box!.width).toBeGreaterThanOrEqual(270);
+ expect(await page.getByRole('main').evaluate(element => element.scrollWidth - element.clientWidth)).toBe(0);
+
+ await trend.getByText('Values by month').click();
+ const table = trend.getByRole('table');
+ await expect(table.getByRole('row').nth(1)).toHaveText(['Today', '273 W', '19.8 kJ', '265 W', '3.90'].join(''));
+ await expect(table.getByRole('cell', {name: 'No fit: efforts don’t fit a reliable curve'})).toBeVisible();
+});
+
+test('a coach sees the same season chart on the athlete’s analysis', async ({page}) => {
+ const paths = await install(page, 'coach', 'Coach Kim', route => route.fulfill({json: trendAnalysis('Ann Rider')}));
+ await page.goto(baseURL + '/coaching/11/analysis');
+ const trend = page.getByRole('region', {name: 'Threshold and capacity over the season'});
+ await expect(trend.getByRole('heading', {level: 2})).toHaveText('Critical power up 11 W since January; W′ flat');
+ await expect(trend).toContainText('Goal (ringed): W/kg 4.10 by 31 Mar.');
+ expect(paths).toEqual(['/api/coach/athletes/11/analysis/']);
 });
 
 test('a season that includes strength names how many sessions counted @smoke', async ({page}) => {

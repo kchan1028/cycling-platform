@@ -171,6 +171,7 @@ async function stubApi(page: Page, activities: unknown[], workouts: unknown[]) {
   const url = route.request().url();
   const body = url.includes('/auth/session/') ? {user: signedInUser, csrf_token: 'test'}
    : url.endsWith('/recorded-intervals/') ? []
+   : url.includes('/activities/data-status/') ? {rides: {}, waiting_to_import: 0}
    : url.includes('/activities/') ? activities
    : url.includes('/workouts/') ? workouts
    : url.includes('/dashboard/') ? dashboard
