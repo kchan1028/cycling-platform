@@ -1,0 +1,18 @@
+.fueling-fade{color:#c8d3e2;font-size:13px;line-height:1.45}
+.fueling-fade p{margin:0 0 8px}
+.fueling-fade-caveat{background:#121823;border:1px solid #202837;border-radius:8px;padding:8px 10px}
+.fueling-fade-measure{margin-top:14px}
+.fueling-fade-measure h5{margin:0 0 4px;font-size:14px;color:#f5f7fb}
+.fueling-fade-missing{color:#9eacbd}
+.fueling-fade-chart{display:block;max-width:100%;height:auto;margin:6px 0}
+.fueling-fade-chart a:focus{outline:none}
+.fueling-fade-chart a:focus-visible .fueling-fade-point{stroke:#f5f7fb;stroke-width:3}
+.fueling-fade-details{margin-top:10px}
+.fueling-fade-details summary{cursor:pointer;color:#8ecbff;min-height:24px}
+.fueling-fade-details h5{margin:10px 0 4px;font-size:13px}
+.fueling-fade-details ul{margin:0;padding-inline-start:18px;overflow-wrap:anywhere}
+.fueling-fade-table{overflow-x:auto}
+.fueling-fade-table table{width:100%;border-collapse:collapse;margin-top:8px;font-size:13px;font-variant-numeric:tabular-nums}
+.fueling-fade-table th,.fueling-fade-table td{text-align:left;padding:6px 4px;border-bottom:1px solid #293446;vertical-align:top}
+.fueling-fade-table td:first-child{overflow-wrap:anywhere}
+.fueling-fade-table td span{display:block;color:#9eacbd;font-size:12px}

@@ -1,4 +1,5 @@
-"""Every value the power profile, limiter sessions, suggested goals and durability retention use, kept in one place.
+"""Every value the power profile, limiter sessions, suggested goals, durability retention and fueling fade use,
+kept in one place.
 
 These are the app's own working values, not published standards. docs/analysis-rules.md lists each one, what it
 does and whether the owner has confirmed it; OWNER_CONFIRMED records the same here, and the screens say "working
@@ -101,6 +102,14 @@ BLOCK_RESPONSE_MIN_POWER_RIDES = 3
 # Steady rides in the 28 days up to the end of a week before its Efficiency Factor is shown; fewer leaves a gap.
 BLOCK_RESPONSE_MIN_STEADY_RIDES = 2
 
+# ------------------------------------------------------------ fueling and late-ride fade
+# Logged long rides each side of the carbohydrate split (more, and less, an hour) before the average fade of each
+# side is compared; fewer says there are too few rides to see a pattern.
+FUELING_MIN_RIDES_PER_SIDE = 4
+# The effort (seconds) whose power after 2,000 kJ, as a share of that month's fresh best, measures late-ride fade.
+# One of the durability retention durations, so it is the same share the monthly retention line uses.
+FUELING_FADE_SECONDS = 1200
+
 # Which rules' values the owner has confirmed. None yet: each is a working estimate.
 OWNER_CONFIRMED = {
     'power_profile': False,
@@ -112,6 +121,7 @@ OWNER_CONFIRMED = {
     'aerobic_progress': False,
     'durability_retention': False,
     'block_response': False,
+    'fueling_fade': False,
 }
 
 

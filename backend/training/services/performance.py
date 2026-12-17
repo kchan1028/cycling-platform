@@ -93,7 +93,7 @@ def power_profile(athlete, now, ride_type='all'):
     """Best power over the last 90 days (the curve) and over all saved rides (the peaks)."""
     since = now - timedelta(days=CURVE_WINDOW_DAYS)
     zone = athlete_zone(athlete)
-    months = _retention_months(now.astimezone(zone).date())
+    months = retention_months(now.astimezone(zone).date())
     month_since = months[0]
     retention = {}  # (month, seconds) -> [best after RETENTION_KJ, rides with one, best fresh]
     recent_best, all_time_best = {}, {}
@@ -118,7 +118,7 @@ def power_profile(athlete, now, ride_type='all'):
         after_kj = efforts.get('after_kj')
         month = started.astimezone(zone).date().replace(day=1)
         if has_power and month >= month_since:
-            _add_retention(retention, month, bests, after_kj)
+            add_retention(retention, month, bests, after_kj)
         if recent and has_power and isinstance(after_kj, dict):
             durability_rides += 1
             for kilojoules in DURABILITY_KJ:
@@ -146,7 +146,7 @@ def power_profile(athlete, now, ride_type='all'):
     }
 
 
-def _retention_months(today):
+def retention_months(today):
     """The first day of each of the last RETENTION_MONTHS calendar months, oldest first."""
     months = [today.replace(day=1)]
     while len(months) < rules.RETENTION_MONTHS:
@@ -154,17 +154,32 @@ def _retention_months(today):
     return months
 
 
-def _add_retention(retention, month, bests, after_kj):
+def add_retention(retention, month, bests, after_kj):
     """Count one ride towards its month: its fresh bests, and its power after RETENTION_KJ when it got there."""
     after = after_kj if isinstance(after_kj, dict) else {}
     for seconds in TREND_DURATIONS:
         entry = retention.setdefault((month, seconds), [None, 0, None])
         if seconds in bests:
             entry[2] = max(entry[2] or 0, bests[seconds])
-        watts = _power_best(after, seconds, str(RETENTION_KJ), allow_zero=True)
+        watts = power_after_retention_kj(after, seconds)
         if watts is not None:
             entry[0] = watts if entry[0] is None else max(entry[0], watts)
             entry[1] += 1
+
+
+def power_after_retention_kj(after_kj, seconds):
+    """A ride's best power (W) for the duration after RETENTION_KJ of work, from its saved after_kj, or None."""
+    return _power_best(after_kj if isinstance(after_kj, dict) else {}, seconds, str(RETENTION_KJ), allow_zero=True)
+
+
+def month_fresh(retention, month, seconds):
+    """The month's best fresh power for the duration, from add_retention's tally, or None."""
+    return retention.get((month, seconds), (None, 0, None))[2]
+
+
+def retention_pct(watts, fresh):
+    """Power after work as a whole-number share of fresh power, or None without a fresh best."""
+    return round(100 * watts / fresh) if fresh else None
 
 
 def _durability_retention(retention, months):
@@ -183,7 +198,7 @@ def _durability_retention(retention, months):
                 'rides': rides,
                 'watts': round(after) if shown else None,
                 'fresh_watts': round(fresh) if shown else None,
-                'retention_pct': round(100 * after / fresh) if shown else None,
+                'retention_pct': retention_pct(after, fresh) if shown else None,
             })
         rows.append({'month': month.isoformat()[:7], 'durations': durations})
     return {'kj': RETENTION_KJ, 'min_rides': rules.RETENTION_MIN_RIDES,
@@ -227,7 +242,7 @@ def _durability(after_best, fresh_best, rides_analysed, zone):
                 'seconds': seconds,
                 'watts': round(watts),
                 'fresh_watts': round(fresh) if fresh else None,
-                'retention_pct': round(100 * watts / fresh) if fresh else None,
+                'retention_pct': retention_pct(watts, fresh),
                 'ride': name,
                 'date': started.astimezone(zone).date().isoformat(),
             })
