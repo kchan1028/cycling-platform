@@ -1,7 +1,7 @@
 import {Link, useNavigate} from 'react-router-dom';
 import type {FuelingFade as Fade, FuelingFadeRide} from '../types/types';
 import {
- carbsRange, DECOUPLING_REASON, measureBasis, measureFinding, measureName, measureValue, RETENTION_REASON, RIDE_REASON,
+ carbsRange, DECOUPLING_REASON, loggedButLeftOut, measureBasis, measureFinding, measureName, measureValue, RETENTION_REASON, RIDE_REASON,
  valueRange, type Measure,
 } from '../utils/fuelingFade';
 import MissingData from './MissingData';
@@ -11,6 +11,17 @@ import './fuelingFade.css';
 const WIDTH = 420;
 const HEIGHT = 230;
 const PAD = {left: 48, right: 14, top: 24, bottom: 34};
+
+const POINT_RADIUS = 5;
+const MAX_HIT_RADIUS = 14;
+
+// A point's tap area grows up to MAX_HIT_RADIUS but stops halfway to its nearest neighbour, so a larger area never
+// covers another ride's point and opens the wrong ride.
+function hitRadius(points: number[][], index: number): number {
+ const [cx, cy] = points[index];
+ const nearest = Math.min(Infinity, ...points.filter((_, other) => other !== index).map(([ox, oy]) => Math.hypot(ox - cx, oy - cy)));
+ return Math.max(POINT_RADIUS, Math.min(MAX_HIT_RADIUS, nearest / 2));
+}
 
 const shortDate = (iso: string) => new Date(`${iso}T12:00:00`).toLocaleDateString(undefined, {month: 'short', day: 'numeric'});
 const value = (ride: FuelingFadeRide, measure: Measure) => measure === 'decoupling' ? ride.decoupling : ride.retention_pct;
@@ -26,7 +37,9 @@ export default function FuelingFade({fade}: {fade: Fade}) {
   <p className="fueling-fade-caveat"><strong>A pattern, not a cause.</strong> This compares your own rides. Rides with more
    carbohydrate may also differ in pace, weather or how rested you were, so it can’t show that fueling made the difference.</p>
   {fade.rides.length === 0
-   ? <MissingData>Log the carbohydrate you took in the Fueling section of a ride’s page after rides of {fade.min_minutes} minutes or more.</MissingData>
+   ? <MissingData>{loggedButLeftOut(fade)
+    ? 'Your rides with carbohydrate logged need measured power and an analysed recording to compare. Left out, below, says what each is missing.'
+    : `Log the carbohydrate you took in the Fueling section of a ride’s page after rides of ${fade.min_minutes} minutes or more.`}</MissingData>
    : <>
     {(['decoupling', 'retention'] as Measure[]).map(measure => <Comparison key={measure} fade={fade} measure={measure}/>)}
     <details className="fueling-fade-details">
@@ -79,6 +92,7 @@ function Chart({fade, measure}: {fade: Fade; measure: Measure}) {
  const pattern = fade[measure];
  const split = pattern.status === 'shown' ? pattern.split_g_per_hour : null;
  const unit = measure === 'decoupling' ? 'Decoupling %' : '% of fresh';
+ const points = rides.map(ride => [x(ride.carbs_per_hour), y(value(ride, measure)!)]);
  return <svg className="fueling-fade-chart" viewBox={`0 0 ${WIDTH} ${HEIGHT}`} width="100%" role="group"
   aria-label={`${measureName(fade, measure)} against carbohydrate an hour, one link per ride`}>
   <text x={PAD.left} y={14} fontSize="13" fill="#9eacbd">{unit}</text>
@@ -93,7 +107,8 @@ function Chart({fade, measure}: {fade: Fade; measure: Measure}) {
    <line x1={x(split)} x2={x(split)} y1={PAD.top} y2={HEIGHT - PAD.bottom} stroke="#ffca80" strokeWidth="1.5" strokeDasharray="4 4"/>
    <text x={x(split) + 4} y={PAD.top + 12} fontSize="13" fill="#ffca80">{split} g</text>
   </g>}
-  {rides.map(ride => {
+  {rides.map((ride, index) => {
+   const [cx, cy] = points[index];
    const href = `/activities/${ride.id}`;
    const label = `${ride.name}, ${shortDate(ride.date)}: ${ride.carbs_per_hour} g an hour, ${measureValue(measure, value(ride, measure)!)}`;
    return <a key={ride.id} href={href} aria-label={label} onClick={event => {
@@ -102,8 +117,8 @@ function Chart({fade, measure}: {fade: Fade; measure: Measure}) {
     event.preventDefault();
     navigate(href);
    }}>
-    <circle cx={x(ride.carbs_per_hour)} cy={y(value(ride, measure)!)} r="14" fill="transparent"/>
-    <circle className="fueling-fade-point" cx={x(ride.carbs_per_hour)} cy={y(value(ride, measure)!)} r="5" fill="#8ecbff"/>
+    <circle cx={cx} cy={cy} r={hitRadius(points, index)} fill="transparent"/>
+    <circle className="fueling-fade-point" cx={cx} cy={cy} r={POINT_RADIUS} fill="#8ecbff"/>
    </a>;
   })}
  </svg>;

@@ -63,12 +63,24 @@ export function measureBasis(fade: FuelingFade, measure: Measure): string {
   + `${needed * 2}: ${needed} with more carbohydrate an hour and ${needed} with less.`;
 }
 
+// Whether some long rides had carbohydrate logged but were left out for missing power or analysis.
+export function loggedButLeftOut(fade: FuelingFade): boolean {
+ return fade.left_out.some(group => group.reason !== 'no_log');
+}
+
 // The card's heading: the decoupling finding, or the power one, or why there is nothing to compare yet.
 export function fuelingFinding(fade: FuelingFade): string {
  if (!fade.considered) return `No rides of ${fade.min_minutes} minutes or more in the last ${fade.months} months`;
- if (!fade.rides.length) return `No carbohydrate logged on rides of ${fade.min_minutes} minutes or more`;
- const shown = (['decoupling', 'retention'] as Measure[]).find(measure => fade[measure].status === 'shown');
- return shown ? measureFinding(fade, shown) : 'Too few fueled long rides to see a pattern yet';
+ if (!fade.rides.length) {
+  return loggedButLeftOut(fade) ? 'No fueled long rides with measured power to compare yet'
+   : `No carbohydrate logged on rides of ${fade.min_minutes} minutes or more`;
+ }
+ const measures: Measure[] = ['decoupling', 'retention'];
+ const shown = measures.find(measure => fade[measure].status === 'shown');
+ if (shown) return measureFinding(fade, shown);
+ // Enough rides for a comparison, but logged at much the same amount: more rides won't help until the amounts vary.
+ if (measures.some(measure => fade[measure].status === 'too_alike')) return 'Your long rides were fueled too alike to compare';
+ return 'Too few fueled long rides to see a pattern yet';
 }
 
 // A padded axis range with round ends: decoupling from 0 (or below), power as a share of fresh up to at least 100%.

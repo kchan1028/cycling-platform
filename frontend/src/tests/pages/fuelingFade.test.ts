@@ -26,6 +26,10 @@ test('the card heading leads with decoupling, then power, then says why there is
  assert.equal(fuelingFinding(fade({decoupling: tooFew, retention: tooFew})), 'Too few fueled long rides to see a pattern yet');
  assert.equal(fuelingFinding(fade({rides: []})), 'No carbohydrate logged on rides of 90 minutes or more');
  assert.equal(fuelingFinding(fade({rides: [], considered: 0})), 'No rides of 90 minutes or more in the last 12 months');
+ const unanalysed = {reason: 'not_analysed' as const, count: 1, rides: [{id: 2, name: 'Fondo', date: '2026-06-02'}]};
+ assert.equal(fuelingFinding(fade({rides: [], left_out: [unanalysed]})), 'No fueled long rides with measured power to compare yet');
+ const alike = {...tooFew, status: 'too_alike' as const, rides: 9};
+ assert.equal(fuelingFinding(fade({decoupling: alike, retention: tooFew})), 'Your long rides were fueled too alike to compare');
 });
 
 test('too few or too alike rides say what a pattern needs', () => {

@@ -805,6 +805,9 @@ test('Fueling compares carbohydrate an hour with late-ride fade, ride by ride, o
  expect(await card.evaluate(element => element.scrollWidth - element.clientWidth)).toBeLessThanOrEqual(0);
  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(360);
 
- await decouplingChart.getByRole('link', {name: /Long ride 5,/}).click();
- await expect(page).toHaveURL(/\/activities\/5$/);
+ // Rides 7 and 8 sit close together: a tap on ride 7's point opens ride 7, not its neighbour.
+ await decouplingChart.scrollIntoViewIfNeeded();
+ const point7 = await decouplingChart.getByRole('link', {name: /Long ride 7,/}).locator('.fueling-fade-point').boundingBox();
+ await page.mouse.click(point7!.x + point7!.width / 2, point7!.y + point7!.height / 2);
+ await expect(page).toHaveURL(/\/activities\/7$/);
 });
