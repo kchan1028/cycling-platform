@@ -1,7 +1,6 @@
 // @covers frontend/src/components/WeeklyIntensity.tsx
 // @covers frontend/src/components/weeklyIntensity.css
 // @covers frontend/src/api/trends.ts
-// @covers frontend/src/pages/PerformanceTrends.tsx
 // @covers frontend/src/pages/WeeklyPlan.tsx
 import {expect, test, type Page} from '@playwright/test';
 import {spawn, type ChildProcess} from 'node:child_process';
@@ -122,9 +121,9 @@ async function stub(page: Page, weekly: {status: number; body: unknown}, week: u
 test.beforeAll(async () => { await startVite(); });
 test.afterAll(() => { devServer?.kill('SIGTERM'); });
 
-test('Trends titles the chart with the finding and offers the numbers @smoke', async ({page}) => {
+test('This Week titles the chart with the finding and offers the numbers @smoke', async ({page}) => {
  await stub(page, {status: 200, body: intensity});
- await page.goto(baseURL + '/performance/trends');
+ await page.goto(baseURL + '/plan');
  const region = page.getByRole('region', {name: '8 h a week over the last 4 weeks, 19% of it hard'});
  await expect(region).toBeVisible();
  await expect(region.getByText('Up 2.5 h a week from the 4 weeks before. This week: 2 h of 7 h planned.')).toBeVisible();
@@ -155,7 +154,7 @@ test('Trends titles the chart with the finding and offers the numbers @smoke', a
 test('the chart fits a 360 px phone without sideways scrolling', async ({page}) => {
  await page.setViewportSize({width: 360, height: 780});
  await stub(page, {status: 200, body: intensity});
- await page.goto(baseURL + '/performance/trends');
+ await page.goto(baseURL + '/plan');
  const chart = page.getByRole('img', {name: /Hours ridden each week by intensity/});
  await expect(chart).toBeVisible();
  const box = await chart.boundingBox();
@@ -167,17 +166,17 @@ test('the chart fits a 360 px phone without sideways scrolling', async ({page}) 
 
 test('no rides says what would fill the chart', async ({page}) => {
  await stub(page, {status: 200, body: {today: '2026-12-16', weeks: starts.map(start => week(start, [0, 0, 0, 0]))}});
- await page.goto(baseURL + '/performance/trends');
+ await page.goto(baseURL + '/plan');
  await expect(page.getByRole('heading', {name: 'No rides in the last 12 weeks'})).toBeVisible();
  await expect(page.getByText(/Import rides from Strava or upload FIT files/)).toBeVisible();
 });
 
-test('without consent the chart shows the reason and the rest of Trends still loads', async ({page}) => {
+test('without consent the chart shows the reason and the rest of This Week still loads', async ({page}) => {
  await stub(page, {status: 403, body: {detail: 'Turn on training data consent in My profile to see riding by intensity.'}});
- await page.goto(baseURL + '/performance/trends');
+ await page.goto(baseURL + '/plan');
  const region = page.getByRole('region', {name: 'Riding by intensity'});
  await expect(region.getByText('Turn on training data consent in My profile to see riding by intensity.')).toBeVisible();
- await expect(page.getByRole('heading', {name: 'Performance Trends'})).toBeVisible();
+ await expect(page.getByRole('region', {name: 'This week at a glance'})).toBeVisible();
 });
 
 test('This Week shows the same weeks beside the plan', async ({page}) => {
@@ -199,20 +198,20 @@ test('This Week shows the chart before a plan is generated, and reloads it when 
 test('the title never claims a hard share it can’t measure', async ({page}) => {
  const unrated = {today: '2026-12-16', weeks: starts.map((start, i) => week(start, i < 7 ? [3, 0, 1, 0] : [0, 0, 0, 2]))};
  await stub(page, {status: 200, body: unrated});
- await page.goto(baseURL + '/performance/trends');
+ await page.goto(baseURL + '/plan');
  await expect(page.getByRole('heading', {name: '2 h a week over the last 4 weeks, none of it rated by intensity'})).toBeVisible();
 
  await page.unrouteAll({behavior: 'ignoreErrors'});
  const idle = {today: '2026-12-16', weeks: starts.map((start, i) => week(start, i < 7 ? [3, 0, 1, 0] : [0, 0, 0, 0]))};
  await stub(page, {status: 200, body: idle});
- await page.goto(baseURL + '/performance/trends');
+ await page.goto(baseURL + '/plan');
  await expect(page.getByRole('heading', {name: 'No rides in the last 4 complete weeks'})).toBeVisible();
 });
 
 test('a hard share beside unrated riding names its base', async ({page}) => {
  const mixed = {today: '2026-12-16', weeks: starts.map((start, i) => week(start, i < 7 ? [3, 0, 1, 0] : [0, 0, 1, 7]))};
  await stub(page, {status: 200, body: mixed});
- await page.goto(baseURL + '/performance/trends');
+ await page.goto(baseURL + '/plan');
  await expect(page.getByRole('heading', {name: '8 h a week over the last 4 weeks, 100% of rated riding hard'})).toBeVisible();
 });
 
@@ -248,7 +247,7 @@ test('an earlier plan week is labelled under its own bar', async ({page}) => {
 
 test('a focused week is outlined for keyboard users', async ({page}) => {
  await stub(page, {status: 200, body: intensity});
- await page.goto(baseURL + '/performance/trends');
+ await page.goto(baseURL + '/plan');
  const week = page.locator('.intensity-week').first();
  await week.waitFor();
  // Hover only fills the bar. The stroke is there so keyboard focus is visible.
@@ -279,7 +278,7 @@ test('the date beside a highlighted week is left off so the labels do not overla
 
 test('this week keeps its short label, and the date two weeks back still shows @smoke', async ({page}) => {
  await stub(page, {status: 200, body: intensity});
- await page.goto(baseURL + '/performance/trends');
+ await page.goto(baseURL + '/plan');
  const chart = page.locator('.intensity-chart');
  const dates = chart.locator('.intensity-axis');
  await expect(chart.locator('.intensity-current')).toHaveText('This wk');
