@@ -1,6 +1,6 @@
 # Analysis rule values
 
-The power profile, limiter sessions, suggested goals and aerobic progress run on values the app chose itself. None of them is a published standard, and the owner has not confirmed any yet, so each screen's "How this is worked out" note says "Working estimate". This page records each value and whether the owner has confirmed it. The values live in one module, [`backend/training/services/analysis_rules.py`](../backend/training/services/analysis_rules.py); change a value there and here in the same change.
+The power profile, limiter sessions, suggested goals and durability retention run on values the app chose itself. None of them is a published standard, and the owner has not confirmed any yet, so each screen's "How this is worked out" note says "Working estimate". This page records each value and whether the owner has confirmed it. The values live in one module, [`backend/training/services/analysis_rules.py`](../backend/training/services/analysis_rules.py); change a value there and here in the same change.
 
 When the owner confirms a rule's values, set its entry in `OWNER_CONFIRMED` in that module to `True` and replace "not yet" below with the date. The screens then drop the "Working estimate" line for that rule. If the owner changes a value instead, change it in the module and here, and update the numbers in `test_rule_explanations.py` and the rule's own tests.
 
@@ -52,3 +52,7 @@ Used by `services/aerobic_progress.py`; shown on Training Analysis and the coach
 
 The 28-day rolling average and the 12-month window come from the requirement, not from this rule. Decoupling itself (an hour or more of steady riding after a 10-minute warm-up, `services/aerobic_decoupling.py`) is the ride page's existing calculation.
 
+## Durability retention (`durability_retention`)
+Used by `services/performance.py` (`_durability_retention`); shown as the monthly line under Power after work on Performance.
+| `RETENTION_MONTHS` | 12 months | Calendar months, this one included, the monthly retention line covers. | not yet |
+| `RETENTION_MIN_RIDES` | 2 rides | Rides with a 5 or 20-minute effort after 2,000 kJ a month needs before its share of fresh power is shown; with fewer the month is left blank and keeps its ride count. | not yet |

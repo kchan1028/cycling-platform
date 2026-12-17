@@ -1,4 +1,4 @@
-"""Every value the power profile, limiter sessions, suggested goals and aerobic progress use, kept in one place.
+"""Every value the power profile, limiter sessions, suggested goals and durability retention use, kept in one place.
 
 These are the app's own working values, not published standards. docs/analysis-rules.md lists each one, what it
 does and whether the owner has confirmed it; OWNER_CONFIRMED records the same here, and the screens say "working
@@ -51,6 +51,11 @@ TREND_MIN_DAYS = 56
 TREND_CHANGE_PCT = 2
 # Decoupling below this (percent) is usually read as a well-built aerobic base; drawn as a reference line.
 DECOUPLING_GOOD_PCT = 5
+# ------------------------------------------------------------ durability retention
+# Calendar months (this one included) the monthly retention line covers.
+RETENTION_MONTHS = 12
+# Rides with an effort after 2,000 kJ a month needs before its retention is shown; fewer leaves it blank.
+RETENTION_MIN_RIDES = 2
 
 # Which rules' values the owner has confirmed. None yet: each is a working estimate.
 OWNER_CONFIRMED = {
@@ -58,6 +63,7 @@ OWNER_CONFIRMED = {
     'limiter_sessions': False,
     'suggested_goal': False,
     'aerobic_progress': False,
+    'durability_retention': False,
 }
 
 
