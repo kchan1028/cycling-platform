@@ -1,9 +1,11 @@
 import type {Athlete, CalendarEvent, WeekSuggestion, Workout, WorkoutTemplateGroup} from '../types/types';
 import React, {useEffect, useState} from 'react';
 import {Link, useLocation, useParams} from 'react-router-dom';
-import {CalendarPlus, ChevronLeft, Send, XCircle} from 'lucide-react';
+import {CalendarPlus, ChevronLeft, CopyPlus, Send, XCircle} from 'lucide-react';
 import TrainingCalendar from '../sections/TrainingCalendar';
 import AssignPlanControl from '../components/AssignPlanControl';
+import WorkoutBlockDialog from '../components/WorkoutBlockDialog';
+import {blockResultMessage} from '../utils/workoutBlock';
 import AthleteProfilePanel from '../components/AthleteProfilePanel';
 import PowerProfile from '../components/PowerProfile';
 import {limiterNote} from '../utils/powerProfile';
@@ -44,6 +46,7 @@ function AthleteCalendar({athleteId, viewerAthleteId}: {athleteId?: string; view
  const [viewEvent, setViewEvent] = useState<CalendarEvent | null>(null);
  const [savingEvent, setSavingEvent] = useState(false);
  const [availability, setAvailability] = useState<Availability | null>(null);
+ const [showBlockDialog, setShowBlockDialog] = useState(false);
  // The power profile's relative limiters, offered to the coach when they edit the athlete's limiters.
  const [profileLimiters, setProfileLimiters] = useState('');
  const [powerProfileLoaded, setPowerProfileLoaded] = useState(false);
@@ -156,6 +159,9 @@ function AthleteCalendar({athleteId, viewerAthleteId}: {athleteId?: string; view
        }}
       />
      )}
+     {athlete && <button type="button" className="outline" onClick={() => setShowBlockDialog(true)}>
+      <CopyPlus size={16}/> Move or copy workouts
+     </button>}
      {EVENTS_ENABLED && <button
       onClick={() => setShowAddEventModal(true)}
       style={{background:'transparent', border:'1px solid #252e3e', color:'#f5f7fb', padding:'10px 14px', borderRadius:'10px', fontWeight:600, cursor:'pointer', display:'flex', alignItems:'center', gap:'6px', whiteSpace:'nowrap'}}>
@@ -216,6 +222,19 @@ function AthleteCalendar({athleteId, viewerAthleteId}: {athleteId?: string; view
    {athlete?.id === Number(athleteId) && <TrainingBlockReview key={`block-review-${athlete.id}`} athleteId={athlete.id}/>}
    {athlete?.id === Number(athleteId) && (
     <CoachRideFeedback key={athlete.id} athleteId={athlete.id} athleteName={athlete.label ?? athlete.name} viewerId={viewerAthleteId}/>
+   )}
+
+   {showBlockDialog && athlete && (
+    <WorkoutBlockDialog calendarDate={calendarDate} athleteId={athlete.id} onClose={() => setShowBlockDialog(false)}
+     onApplied={result => {
+      setShowBlockDialog(false);
+      setError('');
+      // Moved workouts are replaced, copies are added.
+      const changed = new Map(result.workouts.map(w => [w.id, w]));
+      setWorkouts(previous => [...previous.map(w => changed.get(w.id) ?? w),
+       ...result.workouts.filter(w => !previous.some(p => p.id === w.id))]);
+      setMessage(blockResultMessage(result));
+     }}/>
    )}
 
    {showAddEventModal && (

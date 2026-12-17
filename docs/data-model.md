@@ -54,7 +54,7 @@ Only a consenting rider can add or restore exclusions on their rides. The origin
 
 ## Coach follow-up
 
-Migration `0088_coach_follow_up_review` adds `training_followupreview`: one coach's "reviewed" mark on an item in their follow-up queue (`services/coach_follow_up.py`). It stores the `CoachAthlete` link, an item key (`check_in:<kind>:<date>`, `missed:<workout id>` or `below_target:<workout id>`) and when it was marked, unique per link and key. The items themselves are worked out on each request and never stored. Reopening deletes the row; it is deleted with the link or either account, and check-in and ride marks are deleted when the athlete withdraws training data consent.
+Migration `0089_coach_follow_up_review` adds `training_followupreview`: one coach's "reviewed" mark on an item in their follow-up queue (`services/coach_follow_up.py`). It stores the `CoachAthlete` link, an item key (`check_in:<kind>:<date>`, `missed:<workout id>` or `below_target:<workout id>`) and when it was marked, unique per link and key. The items themselves are worked out on each request and never stored. Reopening deletes the row; it is deleted with the link or either account, and check-in and ride marks are deleted when the athlete withdraws training data consent.
 
 ## Coaching messages
 
@@ -81,6 +81,8 @@ Migration `0080_weekly_summary` adds the weekly summary settings to `training_at
 Migration `0085_notification_settings` adds `message_push` (above), `all_emails_off` (default off), `bike_service_email` (default off) and `bike_service_push` (default on) to `training_athlete`. Bike service reminders used the coaching message email setting before this, so riders with `message_daily_email` on start with `bike_service_email` on. While `all_emails_off` is on, no workout reminder, weekly summary, coaching message or coach daily email is sent, and each email's own field is left as it was, so turning it off again restores them. Browser alerts, the weekly summary on Today and account emails (email confirmation, password reset and deletion notices) are not affected. Every notification setting is read and changed through `/api/notifications/` (Profile, Notifications).
 
 Migration `0086_goal_progress_notices` adds four switches to `training_athlete`, all off until turned on in Profile, Notifications: `goal_notice_email` and `goal_notice_push` for the rider's own goal, and `coach_goal_email` and `coach_goal_push`, which a coach sets for their athletes' goals. `training_messagepushdelivery` accepts kind `goal` and has a nullable `goal_notice` foreign key. The goal tables it adds are described under Performance goals.
+
+Migration `0088_athlete_setup_done` adds `setup_done` to `training_athlete`: a list of the Guides setup steps the rider has finished that stay ticked once done (`goal`, `notifications`, `power_profile`). `GET /api/guides/setup/` adds `goal` while the rider has a goal (set by them or a coach) and `power_profile` while the latest 90 days can be judged; `notifications` is added when the rider changes a notification switch or keeps them with `POST /api/notifications/`. Steps are never removed, so removing the goal later leaves its step ticked. It is read-only on the athlete, goes with the account export with the athlete row, and is deleted with the athlete.
 
 ## Personal access tokens
 

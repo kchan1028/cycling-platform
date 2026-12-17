@@ -40,6 +40,9 @@ class Athlete(models.Model):
     timezone=models.CharField(max_length=64,blank=True,default='')
     # Guide slugs and public guide paths the rider has opened (Learn), so read marks follow them across devices.
     guides_read=models.JSONField(default=list,blank=True)
+    # Guides setup steps the rider has finished that stay ticked once done: 'goal', 'notifications' and
+    # 'power_profile' (services/setup_steps.py), so removing a goal later doesn't untick its step.
+    setup_done=models.JSONField(default=list,blank=True)
     # Standing This Week choices that carry from week to week: ride_days,
     # rest_days, long_day, strength_per_week, starting_point, and per weekday
     # (Monday first) day_hours (hours or null) and day_kinds (hard, easy or either).
