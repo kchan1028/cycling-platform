@@ -10,6 +10,8 @@
 // @covers frontend/src/components/DeviceConnection.tsx
 // @covers frontend/src/api/deviceExport.ts
 // @covers frontend/src/api/guides.ts
+// @covers frontend/src/utils/powerProfile.ts
+// @covers frontend/src/components/NotificationsPanel.tsx
 import {expect, test, type Page} from '@playwright/test';
 import {spawn, type ChildProcess} from 'node:child_process';
 import net from 'node:net';
@@ -31,12 +33,17 @@ type Rider = {
  // or answer with this list even when it contains values that are not guide names.
  readFails?: number; malformedReplies?: number; ignoreNewMarks?: boolean; extraMarks?: string[]; replyMarks?: unknown[];
  raceDate?: string; ftp?: number; dashboardFails?: number; confirmed: boolean; strava: boolean; planned: boolean; garmin: boolean; form?: number;
+ // Setup steps done on the account (all three unless set), why the power profile can't be judged, and
+ // how many setup checks fail.
+ setupDone?: string[]; profileGap?: Record<string, unknown> | null; setupFails?: number;
 };
+
+const ALL_SETUP = ['goal', 'notifications', 'power_profile'];
 
 function dashboard(rider: Rider) {
  return {
   athlete: {id: 7, name: 'Demo Athlete', ftp: rider.ftp ?? 250, weight_kg: 70, weight_unit: 'kg', weekly_hours: 8, primary_goal: 'Criterium', role: 'athlete', performance_data_confirmed: rider.confirmed, a_race_date: rider.raceDate ?? null,
-   guides_read: rider.guidesRead ?? []},
+   guides_read: rider.guidesRead ?? [], setup_done: rider.setupDone ?? ALL_SETUP},
   state: {readiness: 76, acute_load: 78, chronic_load: 68, form: rider.form ?? -10},
   recommendation: {workout: {name: 'Aerobic Endurance', workout_type: 'Endurance', duration_minutes: 75, target_intensity: 0.68, notes: ''}, reasons: []},
   upcoming: rider.planned ? [PLANNED] : [], announcements: [],
@@ -136,6 +143,26 @@ async function stubApi(page: Page, rider: Rider) {
    await route.fulfill({status: 200, contentType: 'application/json', body: JSON.stringify({guides_read: rider.guidesRead ?? []})});
    return;
   }
+  if (url.includes('/guides/setup/')) {
+   if (rider.setupFails) {
+    rider.setupFails--;
+    await route.fulfill({status: 500, contentType: 'application/json', body: '{}'});
+    return;
+   }
+   const done = rider.setupDone ?? ALL_SETUP;
+   await route.fulfill({status: 200, contentType: 'application/json', body: JSON.stringify({done,
+    power_profile: done.includes('power_profile') ? null : rider.profileGap ?? null})});
+   return;
+  }
+  if (url.includes('/notifications/')) {
+   const confirmed = (rider.setupDone ?? ALL_SETUP).includes('notifications') || route.request().method() === 'POST';
+   if (confirmed && rider.setupDone && !rider.setupDone.includes('notifications')) rider.setupDone.push('notifications');
+   await route.fulfill({status: 200, contentType: 'application/json', body: JSON.stringify({
+    workout_morning: false, workout_evening: false, workout_email: true, workout_push: false, summary_today: false,
+    summary_email: false, message_email: false, message_push: true, bike_email: false, bike_push: true, goal_email: false,
+    goal_push: false, all_emails_off: false, email_verified: true, health_consent: true, push_public_key: '', confirmed})});
+   return;
+  }
   const body = url.includes('/auth/session/') ? {user: signedInUser, csrf_token: 'test'}
    : url.includes('/garmin/disconnect/') ? (rider.garmin = false, {})
    : url.includes('/garmin/status/') ? {configured: true, connected: rider.garmin}
@@ -143,6 +170,10 @@ async function stubApi(page: Page, rider: Rider) {
    : url.includes('/workouts/') ? (rider.planned ? [PLANNED] : [])
    : url.includes('/activities/') ? []
    : url.includes('/dashboard/') ? dashboard(rider)
+   // My profile, for the notification settings.
+   : url.includes('/athletes/') ? [{...dashboard(rider).athlete, distance_unit: 'km', timezone: 'UTC', home_location: ''}]
+   : url.includes('/my-coaches/') ? {invitations: [], coaches: []}
+   : url.includes('/account/timezones/') ? ['UTC']
    : url.includes('/strava/status/') ? {connected: rider.strava}
    : url.includes('/training-plans/') || url.includes('/workout-templates/') || url.includes('/events/') ? []
    : {};
@@ -160,11 +191,11 @@ async function openGuides(page: Page, rider: Rider) {
 test.beforeAll(async () => { await startVite(); });
 test.afterAll(() => { devServer?.kill('SIGTERM'); });
 
-test('a new rider sees six setup steps, their own zones and picks for their situation @smoke', async ({page}) => {
- await openGuides(page, {confirmed: false, strava: false, planned: false, garmin: false, form: -22});
+test('a new rider sees nine setup steps, their own zones and picks for their situation @smoke', async ({page}) => {
+ await openGuides(page, {confirmed: false, strava: false, planned: false, garmin: false, form: -22, setupDone: []});
 
- await expect(page.getByRole('heading', {name: '6 steps to a fully set-up app'})).toBeVisible();
- await expect(page.getByRole('navigation', {name: 'App'}).getByRole('link', {name: /Guides \(6 setup steps left\)/})).toBeVisible();
+ await expect(page.getByRole('heading', {name: '9 steps to a fully set-up app'})).toBeVisible();
+ await expect(page.getByRole('navigation', {name: 'App'}).getByRole('link', {name: /Guides \(9 setup steps left\)/})).toBeVisible();
  const upNext = page.locator('.learn-upnext');
  await expect(upNext).toContainText('Bring in your rides');
  await upNext.getByRole('link', {name: 'Show me how'}).click();
@@ -188,7 +219,7 @@ test('steps tick off from account state, and opened guides count as read', async
  await openGuides(page, {confirmed: true, strava: true, planned: true, garmin: true});
 
  await expect(page.getByRole('heading', {name: '2 steps to a fully set-up app'})).toBeVisible();
- await expect(page.locator('.learn-step.is-done')).toHaveCount(4);
+ await expect(page.locator('.learn-step.is-done')).toHaveCount(7);
  await expect(page.locator('.learn-upnext')).toContainText('Read Today in a minute');
 
  await page.locator('.learn-step', {hasText: 'Read Today in a minute'}).click();
@@ -240,11 +271,13 @@ test('disconnecting a bike computer puts its setup step back without a reload', 
 
 test('an unknown guide goes back to the hub, and the page fits a phone', async ({page}) => {
  await page.setViewportSize({width: 360, height: 800});
- await stubApi(page, {confirmed: false, strava: false, planned: false, garmin: false});
+ await stubApi(page, {confirmed: false, strava: false, planned: false, garmin: false, setupDone: [],
+  profileGap: {reason: 'few_rides', rides_with_power: 0, min_rides: 3, window_days: 90}});
  await page.clock.setFixedTime(FIXED_NOW);
  await page.goto(baseURL + '/learn/not-a-guide');
  await expect(page).toHaveURL(/\/learn$/);
- await expect(page.getByRole('heading', {name: '6 steps to a fully set-up app'})).toBeVisible();
+ await expect(page.getByRole('heading', {name: '9 steps to a fully set-up app'})).toBeVisible();
+ await expect(page.locator('.learn-step', {hasText: 'See your power profile'})).toContainText('No rides with power in the last 90 days');
  const overflow = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
  expect(overflow).toBeLessThanOrEqual(0);
 });
@@ -294,7 +327,7 @@ test('read marks follow the rider to a new browser, and new ones are saved to th
  await openGuides(page, rider);
 
  // Read on another device: this browser has never opened them.
- await expect(page.locator('.learn-step.is-done')).toHaveCount(5);
+ await expect(page.locator('.learn-step.is-done')).toHaveCount(8);
  await expect(page.locator('.learn-upnext')).toContainText('Get more from a ride');
  expect(rider.sent ?? []).toEqual([]);
 
@@ -316,7 +349,7 @@ test('marks made in this browser before the account kept them are sent once it l
  await page.addInitScript(() => window.localStorage.setItem('surgeiq.guides.read.7', JSON.stringify(['read-today', 'plan-week'])));
  await openGuides(page, rider);
  await expect.poll(() => rider.sent).toEqual([['plan-week']]);
- await expect(page.locator('.learn-step.is-done')).toHaveCount(5);
+ await expect(page.locator('.learn-step.is-done')).toHaveCount(8);
 });
 
 test('a failed save still marks the guide read, and the next visit sends it again @smoke', async ({page}) => {
@@ -383,7 +416,7 @@ test('a full account keeps its marks, and this browser sends the new one again',
  const rider: Rider = {confirmed: true, strava: true, planned: true, garmin: true,
   guidesRead: ['read-today', '/guides/ftp-test/'], ignoreNewMarks: true};
  await openGuides(page, rider);
- await expect(page.locator('.learn-step.is-done')).toHaveCount(5);
+ await expect(page.locator('.learn-step.is-done')).toHaveCount(8);
  await expect(page.locator('.learn-track', {hasText: 'Train smarter'})).toContainText('1 of 8 read');
 
  await page.locator('.learn-step', {hasText: 'Get more from a ride'}).click();
@@ -428,7 +461,7 @@ test('a mark this tab could not store survives another tab updating read marks',
  // The account refuses the save too, so only this tab's memory holds the mark.
  const rider: Rider = {confirmed: true, strava: true, planned: true, garmin: true, guidesRead: ['read-today'], readFails: 99};
  await openGuides(page, rider);
- await expect(page.locator('.learn-step.is-done')).toHaveCount(5);
+ await expect(page.locator('.learn-step.is-done')).toHaveCount(8);
 
  await page.locator('.learn-step', {hasText: 'Get more from a ride'}).click();
  await expect(page.getByRole('heading', {level: 1, name: 'Get more from a ride'})).toBeVisible();
@@ -538,4 +571,43 @@ test('a save answer keeps the guide names and drops anything else', async ({page
  // What this browser kept from the answer: guide names only, never 1 or null.
  const kept = await page.evaluate(() => JSON.parse(localStorage.getItem('surgeiq.guides.read.7') || '[]'));
  expect(new Set(kept)).toEqual(new Set(['read-today', 'read-a-ride', '/guides/ftp-test/']));
+});
+
+test('the goal, notification and power profile steps tick off from the rider’s data and link to where each is done @smoke', async ({page}) => {
+ const rider: Rider = {confirmed: true, strava: true, planned: true, garmin: true, guidesRead: ['read-today', 'read-a-ride'],
+  setupDone: ['goal'], profileGap: {reason: 'few_rides', rides_with_power: 1, min_rides: 3, window_days: 90}};
+ await openGuides(page, rider);
+
+ // A goal set once stays ticked; the power profile says what rides would fill it in.
+ await expect(page.getByRole('heading', {name: '2 steps to a fully set-up app'})).toBeVisible();
+ await expect(page.locator('.learn-step', {hasText: 'Set a goal'})).toContainText('Goal set');
+ const profile = page.locator('.learn-step', {hasText: 'See your power profile'});
+ await expect(profile).toContainText('To do');
+ await expect(profile).toContainText('Only 1 ride with power in the last 90 days. 2 more fill in your power profile.');
+ await expect(page.locator('.learn-upnext')).toContainText('See your power profile');
+
+ await profile.click();
+ await expect(page.getByRole('heading', {level: 1, name: 'See your power profile'})).toBeVisible();
+ await expect(page.locator('.learn-guide')).toContainText('2 more fill in your power profile');
+ await expect(page.getByRole('link', {name: /Open Performance/})).toHaveAttribute('href', '/performance');
+ await page.getByRole('link', {name: /Next: Set a goal/}).click();
+ await expect(page.getByRole('link', {name: /Open Goal/})).toHaveAttribute('href', '/performance/analysis#goal');
+ await page.getByRole('link', {name: /Next: Choose your notifications/}).click();
+ await expect(page.getByRole('link', {name: /Open Notifications/})).toHaveAttribute('href', '/profile#notifications');
+
+ // Keeping the settings as they are ticks the step off, without a reload.
+ await page.getByRole('link', {name: /Open Notifications/}).click();
+ await page.getByRole('button', {name: 'Keep these settings'}).click();
+ await expect(page.getByRole('button', {name: 'Keep these settings'})).toHaveCount(0);
+ await page.getByRole('navigation', {name: 'App'}).getByRole('link', {name: /Guides/}).click();
+ await expect(page.locator('.learn-step', {hasText: 'Choose your notifications'})).toContainText('Notifications chosen');
+ await expect(page.getByRole('heading', {name: '1 step to a fully set-up app'})).toBeVisible();
+});
+
+test('when the setup check fails, steps already done stay ticked and the page says so', async ({page}) => {
+ await openGuides(page, {confirmed: true, strava: true, planned: true, garmin: true, setupDone: ['goal', 'notifications'], setupFails: 1});
+ await expect(page.getByRole('status').filter({hasText: 'couldn’t check your goal, notifications and power profile'})).toBeVisible();
+ await expect(page.locator('.learn-step', {hasText: 'Set a goal'})).toContainText('Goal set');
+ await expect(page.locator('.learn-step', {hasText: 'Choose your notifications'})).toContainText('Notifications chosen');
+ await expect(page.locator('.learn-step', {hasText: 'See your power profile'})).toContainText('To do');
 });

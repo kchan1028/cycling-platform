@@ -59,7 +59,7 @@ function ProgressRing({done, total}: {done: number; total: number}) {
 export default function Learn({athlete, state, progress, loadFailed, onRetry}: {
  athlete: Athlete; state: Dashboard['state']; progress: GuideProgress; loadFailed: boolean; onRetry: () => void;
 }) {
- const {loaded, steps, remaining, read, markRead} = progress;
+ const {loaded, steps, remaining, setupCheckFailed, read, markRead} = progress;
  const done = steps.length - remaining;
  const upNext = steps.find(step => !step.done)?.guide;
  const ftp = athlete.ftp > 0 ? athlete.ftp : null;
@@ -107,13 +107,14 @@ export default function Learn({athlete, state, progress, loadFailed, onRetry}: {
    <section aria-labelledby="learn-start-heading">
     <h2 className="learn-section-title" id="learn-start-heading">Start here</h2>
     <ol className="learn-steps">
-     {steps.map(({guide, done: stepDone}, index) => (
+     {steps.map(({guide, done: stepDone, note}, index) => (
       <li key={guide.slug}>
        <Link to={`/learn/${guide.slug}`} className={`learn-step${stepDone ? ' is-done' : ''}`}>
         <span className="learn-step-number" aria-hidden="true">{stepDone ? <Check size={16}/> : index + 1}</span>
         <span className="learn-step-body">
          <strong>{guide.title}</strong>
          <span className="learn-muted">{guide.payoff}</span>
+         {note && <span className="learn-step-note">{note}</span>}
          <span className="learn-meta">
           {stepDone
            ? <span className="learn-chip is-done"><Check size={12} aria-hidden="true"/> {guide.doneLabel}</span>
@@ -125,6 +126,7 @@ export default function Learn({athlete, state, progress, loadFailed, onRetry}: {
       </li>
      ))}
     </ol>
+    {setupCheckFailed && <p role="status" className="learn-muted">We couldn’t check your goal, notifications and power profile just now, so those steps may not show as done yet.</p>}
    </section>
 
    {ftp && (

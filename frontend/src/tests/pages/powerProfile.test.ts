@@ -1,7 +1,7 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import type {PowerProfileData, PowerProfilePeriod} from '../../api/performance';
-import {limiterNote, limiterRuleText, notJudgedReason, powerProfileFinding, profileChange, profileHow, relativeLabel, teamProfileLine} from '../../utils/powerProfile';
+import {limiterNote, limiterRuleText, notJudgedReason, powerProfileFinding, profileChange, profileGapNote, profileHow, relativeLabel, teamProfileLine} from '../../utils/powerProfile';
 
 const durations = [
  {seconds: 5, duration: '5 s', tests: 'sprint'}, {seconds: 60, duration: '1 min', tests: 'anaerobic capacity'},
@@ -86,4 +86,16 @@ test('the team table names the type and limiters, or says there is too little da
   'Time trial or climbing · limiter 5 s and 1 min');
  assert.equal(teamProfileLine({...profile, type: 'all_rounder', type_label: 'All-rounder', limiters: []}), 'All-rounder · no limiter');
  assert.equal(teamProfileLine({judged: false, reason: 'few_rides'}), 'Too little data');
+});
+
+test('the setup step says what rides would fill in the power profile', () => {
+ const gap = {rides_with_power: 0, min_rides: 3, window_days: 90};
+ assert.equal(profileGapNote({...gap, reason: 'few_rides'}),
+  'No rides with power in the last 90 days. 3 rides with a power meter or smart trainer fill in your power profile.');
+ assert.equal(profileGapNote({...gap, reason: 'few_rides', rides_with_power: 1}),
+  'Only 1 ride with power in the last 90 days. 2 more fill in your power profile.');
+ assert.equal(profileGapNote({...gap, reason: 'few_rides', rides_with_power: 2}),
+  'Only 2 rides with power in the last 90 days. 1 more fills in your power profile.');
+ assert.match(profileGapNote({...gap, reason: 'no_20_min', rides_with_power: 4}), /hard 20 minutes/);
+ assert.match(profileGapNote({...gap, reason: 'few_durations', rides_with_power: 4}), /sprint, a hard minute or a hard 5 minutes/);
 });
