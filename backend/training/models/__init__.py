@@ -785,3 +785,4 @@ from .weekly_summary import WeeklySummary  # noqa: E402
 from .follow_up import FollowUpReview  # noqa: E402
 from .scheduled_jobs import JobRun  # noqa: E402
 from .invites import AccountInvite, InviteRequest  # noqa: E402
+from .rule_confirmations import RuleConfirmation  # noqa: E402

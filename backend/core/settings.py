@@ -115,3 +115,13 @@ AUTH_PASSWORD_VALIDATORS = [
     {'NAME': 'django.contrib.auth.password_validation.CommonPasswordValidator'},
     {'NAME': 'django.contrib.auth.password_validation.NumericPasswordValidator'},
 ]
+
+# Monitoring (README, "Monitoring"). Both are off unless set, so local runs, tests and CI are unchanged.
+# SENTRY_DSN: where backend errors are reported, scrubbed of personal data (core/error_reporting.py);
+# SENTRY_ENVIRONMENT optionally labels them (e.g. production).
+SENTRY_DSN=os.environ.get('SENTRY_DSN', '')
+# HEARTBEAT_URL: pinged by the scheduler after each pass, at most once a minute (services/scheduler.py).
+HEARTBEAT_URL=os.environ.get('HEARTBEAT_URL', '')
+
+from core import error_reporting  # noqa: E402
+error_reporting.start(SENTRY_DSN, environment=os.environ.get('SENTRY_ENVIRONMENT', ''))

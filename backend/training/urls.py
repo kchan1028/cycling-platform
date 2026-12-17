@@ -2,7 +2,7 @@ from django.urls import include, path
 from rest_framework.routers import DefaultRouter
 
 from training.auth import session
-from training.views import invites, scheduled_jobs
+from training.views import analysis_rules, invites, scheduled_jobs
 from training.views import account, athlete_profile, benchmarks, coach_explanations, calendar_feed, check_ins, climbs, cp_test, equipment, goals, guides, messaging, recorded_intervals, sensor_corrections, share_links
 from training.views import (
     ActivityViewSet,
@@ -30,6 +30,7 @@ from training.views.weekly_summary import latest_weekly_summary, turn_off_weekly
 from training.views.calendar_import import import_calendar
 from training.views.personal_data import personal_access_token, personal_data
 from training.views.public_tools import public_fit_workout
+from training.views.health import health
 from training.views.fit_archive import continue_fit_archive_import, fit_archive_import, fit_archive_imports
 from training.views.challenges import challenges, leaderboard, registration
 from training.views.season_analysis import block_response_view, training_analysis
@@ -131,6 +132,7 @@ urlpatterns=[
     path('workouts/export-fit/',export_workouts_fit),
     path('public/fit-workout/',public_fit_workout),
     path('public/invite-request/',invites.invite_request),
+    path('health/',health),
     path('workouts/<int:workout_id>/device/',workout_device),
     path('workouts/<int:workout_id>/history/',workout_history),
     path('workouts/<int:workout_id>/garmin/',send_workout_to_garmin),
@@ -279,6 +281,8 @@ urlpatterns=[
     path('admin/invites/<int:invite_id>/',invites.admin_invite_detail),
     path('admin/invites/<int:invite_id>/email/',invites.admin_invite_email),
     path('admin/invite-requests/<int:request_id>/',invites.admin_invite_request_detail),
+    path('admin/rules/',analysis_rules.analysis_rules_view),
+    path('admin/rules/<str:rule>/confirmation/',analysis_rules.rule_confirmation_view),
     path('admin/announcements/',announcements),
     path('admin/announcements/<int:event_id>/',announcement_detail),
 ]

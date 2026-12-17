@@ -1,12 +1,16 @@
 """How the power profile, limiter sessions and suggested goals are worked out: each rule's values come from
-analysis_rules, the replies carry the rider's numbers and say the rule isn't owner-confirmed yet."""
+analysis_rules, the replies carry the rider's numbers and say whether the owner has confirmed the rule."""
+import re
 from datetime import datetime, timezone as dt_timezone
+from pathlib import Path
 from unittest.mock import patch
 
+from django.conf import settings
 from django.contrib.auth import get_user_model
 from django.test import TestCase
+from django.utils import timezone
 
-from training.models import Athlete, Workout
+from training.models import Athlete, RuleConfirmation, Workout
 from training.serializers import WorkoutSerializer
 from training.services import analysis_rules as rules, goal_suggestion, power_profile, weekly_zone_time
 from training.services.coaching import planner
@@ -34,10 +38,36 @@ class OneSourceTests(TestCase):
         self.assertEqual((rules.RETENTION_MONTHS, rules.RETENTION_MIN_RIDES), (12, 2))
         self.assertEqual((rules.FUELING_MIN_RIDES_PER_SIDE, rules.FUELING_FADE_SECONDS), (4, 1200))
 
-    def test_no_rule_is_owner_confirmed_yet(self):
-        self.assertTrue(rules.OWNER_CONFIRMED)
-        self.assertFalse(any(rules.OWNER_CONFIRMED.values()))
-        self.assertIs(rules.OWNER_CONFIRMED['repeatability'], False)
+    def test_every_value_belongs_to_one_rule(self):
+        own = {name for name, value in vars(rules).items() if name.isupper() and name != 'RULE_VALUES'}
+        listed = [name for names in rules.RULE_VALUES.values() for name in names]
+        self.assertEqual(len(listed), len(set(listed)))
+        self.assertEqual({name for name in listed if '.' not in name}, own)
+        self.assertEqual(rules.values('interval_execution')['interval_results.MIN_WORK_COVERAGE'], .75)
+
+    def test_each_rule_has_a_section_in_the_doc_naming_exactly_its_values(self):
+        text = (Path(settings.BASE_DIR).parent / 'docs' / 'analysis-rules.md').read_text()
+        sections = {}
+        for section in re.split(r'^## ', text, flags=re.M)[1:]:
+            key = re.match(r'.*\(`(\w+)`\)$', section.splitlines()[0])
+            if key:
+                sections[key[1]] = set(re.findall(r'^\| `([\w.]+)` \|', section, flags=re.M))
+        self.assertEqual(set(sections), set(rules.RULE_VALUES))
+        for key, names in rules.RULE_VALUES.items():
+            self.assertEqual(sections[key], set(names), key)
+
+    def test_no_rule_is_confirmed_until_the_owner_confirms_it_at_its_current_values(self):
+        self.assertTrue(rules.RULE_VALUES)
+        self.assertFalse(any(rules.confirmed(rule) for rule in rules.RULE_VALUES))
+        RuleConfirmation.objects.create(rule='repeatability', fingerprint=rules.fingerprint('repeatability'),
+                                        confirmed_at=timezone.now())
+        self.assertIs(rules.confirmed('repeatability'), True)
+        self.assertIs(rules.confirmed('fueling_fade'), False)
+        with patch.object(rules, 'FADE_EFFORT', 6):
+            self.assertIs(rules.confirmed('repeatability'), False)
+        with patch('training.services.interval_results.MIN_WORK_SECONDS', 90):
+            fingerprint = rules.fingerprint('interval_execution')
+        self.assertNotEqual(fingerprint, rules.fingerprint('interval_execution'))
 
     def test_the_limiter_rule_in_words(self):
         rule = planner.limiter_rule()

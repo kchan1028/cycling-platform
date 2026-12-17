@@ -9,6 +9,9 @@
 - **App shell.** `App.tsx` → `components/layout/AppShell.tsx`, `Sidebar.tsx`;
   routes in `routes/AppRoutes.tsx` (coach-only and admin-only routes are gated by
   `athlete.role`). The `/coaching` route group gives other accounts a coach-account message and a link to This Week.
+- **Error reporting.** `App.tsx` calls `errorReporting.ts:startErrorReporting`, which loads the Sentry SDK as its
+  own chunk only when `VITE_SENTRY_DSN` is set at build time (public pages never load it); reports pass through
+  `utils/errorScrub.ts:scrubEvent` (README, "Monitoring").
 - **Shared types.** `types/types.ts`.
 
 ## Screens (`pages/`)

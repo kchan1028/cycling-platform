@@ -26,7 +26,8 @@ const bundle = build({
  // Production React, as in the real pre-render: no dev-only SSR warnings from the router.
  // The Vite env is a global each render context sets, so a test can build with e.g. VITE_API_BASE_URL.
  define: {'import.meta.env': '__VITE_ENV__', 'process.env.NODE_ENV': '"production"'},
- loader: {'.css': 'empty'},
+ // The admin rule page imports docs/analysis-rules.md?raw; text gives the same string.
+ loader: {'.css': 'empty', '.md': 'text'},
  logLevel: 'silent',
 }).then(result => result.outputFiles[0].text);
 

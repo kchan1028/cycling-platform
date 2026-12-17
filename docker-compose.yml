@@ -56,6 +56,10 @@ services:
       - MESSAGE_PUSH_PUBLIC_KEY=${MESSAGE_PUSH_PUBLIC_KEY:-}
       - MESSAGE_PUSH_PRIVATE_KEY=${MESSAGE_PUSH_PRIVATE_KEY:-}
       - MESSAGE_PUSH_SUBJECT=${MESSAGE_PUSH_SUBJECT:-}
+      # Monitoring (README, "Monitoring"); each is off while unset.
+      - SENTRY_DSN=${SENTRY_DSN:-}
+      - SENTRY_ENVIRONMENT=${SENTRY_ENVIRONMENT:-}
+      - HEARTBEAT_URL=${HEARTBEAT_URL:-}
     command: sh -c "python manage.py migrate && python manage.py createcachetable && python manage.py runserver 0.0.0.0:8000"
 
   # Runs the background jobs on the schedule in backend/training/services/scheduler.py (README, "Scheduled jobs").
