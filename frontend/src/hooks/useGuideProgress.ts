@@ -104,7 +104,7 @@ export function useGuideProgress({athlete, loaded, stravaConnected, ridesCount, 
     if (request === latestSetup.current) setSetupFor({athleteId, status, failed: false});
    }).catch(() => {
     if (request === latestSetup.current) setSetupFor(previous => ({athleteId, failed: true,
-     status: previous?.athleteId === athleteId ? previous.status : null}));
+     status: previous && previous.athleteId === athleteId ? previous.status : null}));
    });
   };
   refresh();

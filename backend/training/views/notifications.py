@@ -1,3 +1,4 @@
+from django.db import transaction
 from rest_framework.decorators import api_view
 from rest_framework.exceptions import ValidationError
 from rest_framework.response import Response
@@ -38,9 +39,11 @@ def notification_settings(request):
         if not isinstance(request.data, dict) or not request.data or set(request.data) - set(fields) \
                 or not all(isinstance(value, bool) for value in request.data.values()):
             raise ValidationError(f"Send any of {', '.join(fields)} as true or false.")
-        Athlete.objects.filter(pk=viewer.pk).update(**{fields[key]: value for key, value in request.data.items()})
+        # One transaction, so a saved setting always finishes the Guides step too.
+        with transaction.atomic():
+            Athlete.objects.filter(pk=viewer.pk).update(**{fields[key]: value for key, value in request.data.items()})
+            setup_steps.mark_done(viewer, ['notifications'])
         viewer.refresh_from_db(fields=list(fields.values()))
-        setup_steps.mark_done(viewer, ['notifications'])
     return Response({**{key: getattr(viewer, field) for key, field in fields.items()},
                      'email_verified': bool(viewer.email_verified_at and viewer.user and viewer.user.email),
                      'health_consent': viewer.has_health_consent,
