@@ -5,6 +5,8 @@ import MissingData from '../components/MissingData';
 import DurabilityTable from '../components/DurabilityTable';
 import FuelingFade from '../components/FuelingFade';
 import {fuelingFinding} from '../utils/fuelingFade';
+import RiderProfileComparison from '../components/RiderProfileComparison';
+import {riderProfileFinding} from '../utils/riderProfile';
 import {performanceFindings} from '../utils/performanceFindings';
 import {Link} from 'react-router-dom';
 
@@ -16,6 +18,7 @@ export default function Lab({perfData}: {perfData: Performance | null}) {
  const [simWeeklyHours, setSimWeeklyHours] = useState(8);
  const [simRideDuration, setSimRideDuration] = useState(90);
  const [simAvgPower, setSimAvgPower] = useState(210);
+ const [raceFinding, setRaceFinding] = useState<string>();
 
  const findings = perfData ? performanceFindings(perfData) : null;
  const noData = <MissingData>Your performance data didn't load. Reload the page to try again.</MissingData>;
@@ -234,12 +237,12 @@ export default function Lab({perfData}: {perfData: Performance | null}) {
       id: 'race_demands',
       cat: 'execution',
       question: 'Race demands',
-      finding: 'Race power demands haven’t been measured',
-      sub: 'What power is actually required in target races?',
+      finding: raceFinding ?? 'Your rider profile against earlier periods and your races',
+      sub: 'Your best 5 s, 1, 5 and 20-minute W/kg and durability against the 90 days before, your all-time best and your races',
       tag: '🏁 Target Race',
       tagBg: 'rgba(209,112,255,0.15)',
       tagColor: '#d170ff',
-      content: <MissingData>Not calculated yet. It needs race results linked to the rides they were raced on.</MissingData>
+      content: <RiderProfileComparison onLoaded={data => setRaceFinding(data && riderProfileFinding(data))}/>
      },
      {
       id: 'interval_execution',
