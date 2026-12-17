@@ -354,6 +354,37 @@ export interface DurabilityTrend {
  rides: number;
  points: DurabilityTrendPoint[];
 }
+// Carbohydrate an hour on long rides against late-ride fade (backend: training.services.fueling_fade).
+export type FuelingRideReason = 'no_log' | 'no_power' | 'not_analysed';
+export type FuelingDecouplingReason = 'no_heart_rate' | 'no_steady_hour' | 'not_worked_out';
+export type FuelingRetentionReason = 'under_kj' | 'no_fresh';
+export interface FuelingRideRef {id: number; name: string; date: string}
+export interface FuelingFadeRide extends FuelingRideRef {
+ carbs_per_hour: number;
+ decoupling: number | null;
+ decoupling_missing: FuelingDecouplingReason | null;
+ retention_pct: number | null;
+ retention_missing: FuelingRetentionReason | null;
+}
+export type FuelingPattern<Reason extends string> = {
+ rides: number;
+ needed_per_side: number;
+ left_out: {reason: Reason; count: number; rides: FuelingRideRef[]}[];
+} & ({status: 'too_few' | 'too_alike'}
+ | {status: 'shown'; split_g_per_hour: number; more: {rides: number; average: number}; less: {rides: number; average: number}});
+export interface FuelingFade {
+ min_minutes: number;
+ months: number;
+ kj: number;
+ seconds: number;
+ considered: number;
+ rides: FuelingFadeRide[];
+ left_out: {reason: FuelingRideReason; count: number; rides: FuelingRideRef[]}[];
+ decoupling: FuelingPattern<FuelingDecouplingReason>;
+ retention: FuelingPattern<FuelingRetentionReason>;
+ confirmed: boolean;
+ how: string;
+}
 export interface Performance {
  athlete: Athlete;
  w_kg: number | null;
@@ -373,6 +404,8 @@ export interface Performance {
  cadence: {avg_rpm: number | null; rides: number};
  // Absent from an older backend.
  period_comparison?: PeriodComparison;
+ // Absent from an older backend.
+ fueling_fade?: FuelingFade;
 }
 
 // ---- Weekly plan (backend: training.services.coaching) ----

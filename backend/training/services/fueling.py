@@ -73,6 +73,12 @@ def linked_workout(ride):
     return min(workouts, key=lambda workout: workout.pk, default=None)
 
 
+def carbs_per_hour(carbs_g, duration_seconds):
+    """Logged carbohydrate as whole grams an hour of the ride's moving time, or None without a log or a duration."""
+    hours = (duration_seconds or 0) / 3600
+    return round(carbs_g / hours) if carbs_g is not None and hours else None
+
+
 def ride_fueling(ride, logged=None):
     """What the rider took on a ride beside its planned target, or None for a ride too short to fuel.
 
@@ -89,7 +95,6 @@ def ride_fueling(ride, logged=None):
     long_ride = (ride.duration_seconds or 0) >= SHORTEST_FUELED_MINUTES * 60
     if not (long_ride or target or (logged is None and carbs_g is not None)):
         return None
-    hours = (ride.duration_seconds or 0) / 3600
-    per_hour = round(carbs_g / hours) if carbs_g is not None and hours else None
+    per_hour = carbs_per_hour(carbs_g, ride.duration_seconds)
     # Estimated from the ride's measured power and labelled as an estimate; None without power.
     return {'target': target, 'carbs_g': carbs_g, 'per_hour': per_hour, 'burned': carbs_burned(ride)}

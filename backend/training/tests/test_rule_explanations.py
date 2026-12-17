@@ -32,6 +32,7 @@ class OneSourceTests(TestCase):
         self.assertIs(weekly_zone_time.BANDS['heart_rate'], rules.POLARIZATION_HEART_RATE_BANDS)
         self.assertEqual((rules.POLARIZED_INDEX, rules.POLARIZATION_MIDDLE_FLOOR, rules.POLARIZATION_MIN_HOURS), (2.0, 0.01, 3))
         self.assertEqual((rules.RETENTION_MONTHS, rules.RETENTION_MIN_RIDES), (12, 2))
+        self.assertEqual((rules.FUELING_MIN_RIDES_PER_SIDE, rules.FUELING_FADE_SECONDS), (4, 1200))
 
     def test_no_rule_is_owner_confirmed_yet(self):
         self.assertTrue(rules.OWNER_CONFIRMED)

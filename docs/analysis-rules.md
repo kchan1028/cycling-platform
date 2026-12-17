@@ -1,6 +1,6 @@
 # Analysis rule values
 
-The power profile, limiter sessions, suggested goals and durability retention run on values the app chose itself. None of them is a published standard, and the owner has not confirmed any yet, so each screen's "How this is worked out" note says "Working estimate". This page records each value and whether the owner has confirmed it. The values live in one module, [`backend/training/services/analysis_rules.py`](../backend/training/services/analysis_rules.py); change a value there and here in the same change.
+The power profile, limiter sessions, suggested goals, durability retention and fueling fade run on values the app chose itself. None of them is a published standard, and the owner has not confirmed any yet, so each screen's "How this is worked out" note says "Working estimate". This page records each value and whether the owner has confirmed it. The values live in one module, [`backend/training/services/analysis_rules.py`](../backend/training/services/analysis_rules.py); change a value there and here in the same change.
 
 When the owner confirms a rule's values, set its entry in `OWNER_CONFIRMED` in that module to `True` and replace "not yet" below with the date. The screens then drop the "Working estimate" line for that rule. If the owner changes a value instead, change it in the module and here, and update the numbers in `test_rule_explanations.py` and the rule's own tests.
 
@@ -84,3 +84,14 @@ The 28-day rolling average and the 12-month window come from the requirement, no
 Used by `services/performance.py` (`_durability_retention`); shown as the monthly line under Power after work on Performance.
 | `RETENTION_MONTHS` | 12 months | Calendar months, this one included, the monthly retention line covers. | not yet |
 | `RETENTION_MIN_RIDES` | 2 rides | Rides with a 5 or 20-minute effort after 2,000 kJ a month needs before its share of fresh power is shown; with fewer the month is left blank and keeps its ride count. | not yet |
+
+## Fueling and late-ride fade (`fueling_fade`)
+
+Used by `services/fueling_fade.py`; shown in the Fueling card on Lab.
+
+| Value | Current | What it does | Confirmed by owner |
+| --- | --- | --- | --- |
+| `FUELING_MIN_RIDES_PER_SIDE` | 4 rides | Logged long rides each side of the carbohydrate split (at or above it, and below it) before the two sides' average decoupling, or power after 2,000 kJ, is compared. With fewer, or when too many rides were logged at one amount to split, the card says there are too few rides to see a pattern. | not yet |
+| `FUELING_FADE_SECONDS` | 20 minutes | The effort whose best power after 2,000 kJ, as a share of that month's best fresh power for the same length, measures late-ride fade. It is one of the durability retention durations and uses that rule's share. | not yet |
+
+The 90-minute minimum ride length comes from the requirement, and the 12-month window is `RETENTION_MONTHS`. The split is the whole grams an hour that divides the rides most evenly. Decoupling is the per-ride value saved for aerobic progress.

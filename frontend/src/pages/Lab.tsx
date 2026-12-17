@@ -3,6 +3,8 @@ import React, {useEffect, useState} from 'react';
 import {Filter, FlaskConical, Sliders} from 'lucide-react';
 import MissingData from '../components/MissingData';
 import DurabilityTable from '../components/DurabilityTable';
+import FuelingFade from '../components/FuelingFade';
+import {fuelingFinding} from '../utils/fuelingFade';
 import RiderProfileComparison from '../components/RiderProfileComparison';
 import {riderProfileFinding} from '../utils/riderProfile';
 import {performanceFindings} from '../utils/performanceFindings';
@@ -317,12 +319,12 @@ export default function Lab({perfData}: {perfData: Performance | null}) {
       id: 'fueling',
       cat: 'readiness',
       question: 'Fueling',
-      finding: 'No fueling records to compare',
-      sub: 'Does performance deteriorate when carbohydrate availability is inadequate?',
+      finding: perfData?.fueling_fade ? fuelingFinding(perfData.fueling_fade) : undefined,
+      sub: 'Do you fade less late in long rides when you take more carbohydrate?',
       tag: '🍌 Fueling',
       tagBg: 'rgba(255,184,77,0.15)',
       tagColor: '#ffb84d',
-      content: <MissingData>Not calculated yet. Fuelling isn't logged, so there's nothing to compare performance against.</MissingData>
+      content: !perfData?.fueling_fade ? noData : <FuelingFade fade={perfData.fueling_fade}/>
      },
      {
       id: 'environment',
