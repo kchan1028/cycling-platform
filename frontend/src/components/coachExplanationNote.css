@@ -1,0 +1,9 @@
+.coach-explanation{margin:12px 0;padding:12px;background:#171e2c;border-left:3px solid #8ecbff;border-radius:10px;min-width:0}
+.coach-explanation .chart-kind{margin:0}
+.coach-explanation-body{margin:6px 0 4px;white-space:pre-wrap;overflow-wrap:anywhere;line-height:1.5}
+.coach-explanation-by{margin:0 0 8px;color:#bdc8d7;font-size:13px}
+.coach-explanation form{display:grid;gap:6px;margin-top:6px}
+.coach-explanation label{font-size:13px;color:#bdc8d7}
+.coach-explanation textarea{width:100%;box-sizing:border-box;padding:8px;border:1px solid #313b4c;border-radius:8px;background:#121823;color:#f5f7fb;font:inherit;font-size:14px}
+.coach-explanation-actions{display:flex;flex-wrap:wrap;gap:8px}
+.coach-explanation-error{color:#ff9090;margin:6px 0 0}

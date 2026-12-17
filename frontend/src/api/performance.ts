@@ -1,6 +1,7 @@
 import {apiFetch, API_BASE} from './index';
 import type {CyclingRideType} from './trends';
 import type {Performance} from '../types/types';
+import type {CoachExplanation} from './goals';
 
 export function getPerformance(rideType: CyclingRideType = 'all', signal?: AbortSignal): Promise<Performance> {
  const query = rideType === 'all' ? '' : `?ride_type=${rideType}`;
@@ -37,6 +38,8 @@ export interface PowerProfileData {
  limiter_rule?: LimiterRule;
  // Whether weekly generation leans the hard session toward the limiter (on unless turned off).
  train_limiter?: boolean;
+ // A coach's note on what the limiter sessions are for.
+ limiter_note?: CoachExplanation | null;
 }
 
 // The rider's own power profile, or, with athleteId, a coached athlete's (read-only).
