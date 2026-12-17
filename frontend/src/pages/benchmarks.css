@@ -1,0 +1,16 @@
+.benchmarks-page h1{font-size:clamp(20px,4vw,26px);margin:0 0 6px}
+.benchmark-picker{display:grid;gap:6px;color:#c7cedb;font-size:14px;max-width:100%}
+.benchmark-picker select{max-width:100%;min-height:44px}
+.benchmark-progress{display:grid;gap:10px}
+.benchmark-metrics{display:flex;flex-wrap:wrap;gap:6px}
+.benchmark-metrics button{min-height:40px;background:#171e2c;color:#bec8d8;border:1px solid #303d50;cursor:pointer}
+.benchmark-metrics button[aria-pressed=true]{background:#9cff78;color:#0c1017;border-color:#9cff78}
+.benchmark-table-wrap{overflow-x:auto}
+.benchmark-table{border-collapse:collapse;width:100%;font-size:13px;color:#c7cedb;font-variant-numeric:tabular-nums}
+.benchmark-table caption{text-align:left;color:#aeb9c9;font-size:12px;padding-bottom:6px}
+.benchmark-table th,.benchmark-table td{padding:6px 8px;border-top:1px solid #202837;text-align:left;vertical-align:top}
+.benchmark-table td{white-space:nowrap}
+.benchmark-table thead th{color:#aeb9c9;font-weight:600;white-space:nowrap}
+.benchmark-table tbody th{font-weight:500;min-width:120px}
+.benchmark-table tbody th small{display:block;color:#828d9d}
+.benchmark-missing{color:#828d9d;font-size:12px;white-space:normal;display:inline-block;min-width:96px}
