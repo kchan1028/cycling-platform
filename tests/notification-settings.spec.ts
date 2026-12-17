@@ -18,7 +18,7 @@ const riderSettings = {
  workout_morning: true, workout_evening: false, workout_email: true, workout_push: false,
  summary_today: false, summary_email: true, message_email: false, message_push: true,
  bike_email: false, bike_push: true, goal_email: false, goal_push: false, all_emails_off: false,
- email_verified: true, health_consent: true, push_public_key: '',
+ email_verified: true, health_consent: true, push_public_key: '', confirmed: false,
 };
 let devServer: ChildProcess | undefined;
 let baseURL = '';
@@ -100,7 +100,11 @@ async function install(page: Page, settings: Settings, {role = 'athlete', failSe
     if (failPatch) return json({detail: 'down'}, 500);
     const body = request.postDataJSON();
     patches.push(body);
-    Object.assign(settings, body);
+    Object.assign(settings, body, {confirmed: true});
+   }
+   if (request.method() === 'POST') {
+    patches.push('keep');
+    settings.confirmed = true;
    }
    return json(settings);
   }
@@ -522,4 +526,19 @@ test('a rejected signup removes a subscription this browser just created', async
  await expect(section.getByRole('button', {name: 'Turn on browser notifications here'})).toBeEnabled();
  expect(pushCalls).toEqual(['POST']);
  expect(await page.evaluate(() => (window as unknown as {unsubscribed: number}).unsubscribed)).toBe(1);
+});
+
+test('keeping the settings as they are is saved once, and the button goes', async ({page}) => {
+ const {patches} = await install(page, {...riderSettings});
+ await page.goto(baseURL + '/profile');
+ const section = page.getByRole('region', {name: 'Notifications'});
+ await section.getByRole('button', {name: 'Keep these settings'}).click();
+ await expect(section.getByRole('status')).toHaveText('Notification settings saved.');
+ await expect(section.getByRole('button', {name: 'Keep these settings'})).toHaveCount(0);
+ expect(patches).toEqual(['keep']);
+
+ // Changing a setting counts as choosing them too.
+ await page.goto(baseURL + '/profile');
+ await expect(section.getByRole('checkbox', {name: 'Email it to me'})).toBeVisible();
+ await expect(section.getByRole('button', {name: 'Keep these settings'})).toHaveCount(0);
 });

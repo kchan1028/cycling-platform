@@ -5,7 +5,7 @@ import {formatGoalValue, formatRate, goalFinding, goalLine, valueRange} from '..
 
 const progress = (changes: Partial<GoalProgress>, metric: GoalMetric = 'ftp', target = 280): GoalProgress => ({
  goal: {metric, target, target_date: '2026-09-30', set_by: 'you', updated_at: '', revision: 'r'},
- today: '2026-06-15', status: 'on_track', reason: null, points: [], current: 270,
+ today: '2026-06-15', note: null, status: 'on_track', reason: null, points: [], current: 270,
  trend: {per_month: 5.4, projected: 288, since: '2025-12-31', points: 7}, needed_per_month: 2.8, ...changes,
 });
 const day = (iso: string) => iso;

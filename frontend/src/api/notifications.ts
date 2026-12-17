@@ -27,6 +27,8 @@ export interface NotificationSettings extends NotificationSwitches {
  email_verified: boolean;
  health_consent: boolean;
  push_public_key: string;
+ // Changed or kept at least once: the Guides step "Choose your notifications" is done.
+ confirmed: boolean;
 }
 
 const url = `${API_BASE}/notifications/`;
@@ -39,4 +41,9 @@ export async function setNotificationSwitch(name: NotificationSwitch, enabled: b
  const response = await apiFetch(url, {method: 'PATCH', headers: {'Content-Type': 'application/json'},
   body: JSON.stringify({[name]: enabled})});
  return response.json();
+}
+
+// Keeps the settings as they are, finishing the Guides step without changing a switch.
+export async function confirmNotificationSettings(): Promise<NotificationSettings> {
+ return (await apiFetch(url, {method: 'POST'})).json();
 }
