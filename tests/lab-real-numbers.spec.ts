@@ -5,6 +5,7 @@
 // @covers frontend/src/components/DurabilityTable.tsx
 // @covers frontend/src/components/DurabilityTrend.tsx
 // @covers frontend/src/components/durabilityTrend.css
+// @covers frontend/src/utils/durabilityTrend.ts
 // @covers frontend/src/types/types.ts
 import {expect, test, type Page} from '@playwright/test';
 import {spawn, type ChildProcess} from 'node:child_process';
@@ -690,4 +691,48 @@ test('Power after work keeps one dot style when an older backend sends no recenc
  await expect(card.getByRole('list', {name: 'Chart legend'})).toHaveText(/Ride effort/);
  const dot = card.getByRole('button', {name: 'Hill repeats, Nov 2, 240 W after 1,000 kJ'});
  await expect(dot).not.toHaveClass(/is-recent|is-earlier/);
+ // An older payload has no monthly series, so the retention heading and its rule note stay absent.
+ await expect(card.getByRole('heading', {level: 4})).toHaveCount(0);
+ await expect(card.getByText('How this is worked out')).toHaveCount(0);
+});
+
+test('Power after work charts a falling monthly retention when the last 90 days have no efforts @smoke', async ({page}) => {
+ await page.setViewportSize({width: 360, height: 800});
+ const row = (seconds: number, pct: number | null, rides: number) => ({
+  seconds, rides, watts: pct === null ? null : pct * 3, fresh_watts: pct === null ? null : 300, retention_pct: pct,
+ });
+ const month = (name: string, five: [number | null, number], twenty: [number | null, number]) => ({
+  month: name, durations: [row(300, five[0], five[1]), row(1200, twenty[0], twenty[1])],
+ });
+ const durability_retention = {kj: 2000, min_rides: 2, confirmed: true, months: [
+  month('2026-01', [null, 0], [95, 2]),
+  month('2026-02', [92, 2], [91, 2]),
+  month('2026-03', [null, 1], [null, 1]),
+  month('2026-04', [null, 0], [88, 2]),
+ ]};
+ await stubApi(page, {...filledPerformance, durability_trend: {rides: 0, points: []}, durability_retention});
+ await page.goto(baseURL + '/performance');
+
+ const card = page.getByRole('region', {name: 'Power after work'});
+ await expect(card.getByText('No rides in the last 90 days have 5 or 20 minutes of power after 1,000 kJ of work.')).toBeVisible();
+ await expect(card.getByRole('list', {name: 'Chart legend'})).toHaveCount(0);
+ await expect(card.getByRole('heading', {name: '5-minute power after 2,000 kJ was 92% of fresh in February'})).toBeVisible();
+ await expect(card.getByText(/Months with fewer than 2 rides past 2,000 kJ are left blank/)).toBeVisible();
+ await expect(card.locator('.retention-plot polyline')).toHaveCount(0);
+ await expect(card.locator('.retention-point')).toHaveCount(1);
+
+ await card.getByRole('button', {name: '20 min', exact: true}).click();
+ await expect(card.getByRole('heading', {name: '20-minute power after 2,000 kJ down from 95% to 88% of fresh'})).toBeVisible();
+ // January joins February. March is blank, so April does not continue that line.
+ await expect(card.locator('.retention-plot polyline')).toHaveCount(1);
+ const months = card.getByRole('list', {name: '20-minute power after 2,000 kJ by month'});
+ await expect(months.getByRole('listitem')).toHaveCount(4);
+ await expect(months.getByRole('listitem').nth(0)).toHaveText(/Jan 2026\s*95%\s*285 of 300 W · 2 rides/);
+ await expect(months.getByRole('listitem').nth(2)).toHaveClass(/is-blank/);
+ await expect(months.getByRole('listitem').nth(2)).toHaveText(/Mar 2026\s*Blank\s*1 ride/);
+ await card.getByText('How this is worked out').click();
+ await expect(card.getByText(/Working estimate/)).toHaveCount(0);
+ await expect(card.getByText(/best 20-minute power that started after 2,000 kJ/)).toBeVisible();
+ expect(await card.evaluate(element => element.scrollWidth)).toBeLessThanOrEqual(360);
+ expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(360);
 });
