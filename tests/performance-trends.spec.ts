@@ -1025,6 +1025,10 @@ test('opens training analysis from Trends and explores race-day form on a phone 
  await page.route('http://localhost:8000/api/performance/analysis/', route => route.fulfill({json: {
   athlete_name: 'Demo Athlete', today: model.date, power_model: model,
   power_history: [{...model, date: '2026-11-30', cp_watts: 231}, model],
+  threshold_trend: {months: [
+   {date: '2026-11-30', status: 'estimated', efforts: 4, cp_watts: 231, w_prime_joules: 18000, ftp: 230, wkg: 3.29},
+   {date: model.date, status: 'estimated', efforts: 4, cp_watts: 240, w_prime_joules: 18000, ftp: 230, wkg: 3.29},
+  ], ftp_changes: [], wkg_change: null, a_race: null, goal: null},
   load: {race_date: '2026-12-10', projected_form: 3.2, power_rides: 8, estimated_rides: 1,
    days: [{date: model.date, fitness: 20, fatigue: 23, form: -3, projected: false},
     {date: '2026-12-10', fitness: 19.5, fatigue: 16.3, form: 3.2, projected: true}]},
@@ -1041,8 +1045,10 @@ test('opens training analysis from Trends and explores race-day form on a phone 
  await expect(modelPanel.getByRole('definition').filter({hasText: '240 W'})).toBeVisible();
  await expect(modelPanel.getByRole('definition').filter({hasText: '18.0 kJ'})).toBeVisible();
  await expect(modelPanel.getByRole('link', {name: '300 W'})).toHaveAttribute('href', '/activities/8');
- await modelPanel.getByText('Power estimates by month').click();
- await expect(modelPanel.getByRole('cell', {name: '231 W'})).toBeVisible();
+ const trendPanel = page.getByRole('region', {name: 'Threshold and capacity over the season'});
+ await expect(trendPanel.getByRole('heading', {level: 2})).toHaveText('Critical power up 9 W since November; W′ flat');
+ await trendPanel.getByText('Values by month').click();
+ await expect(trendPanel.getByRole('cell', {name: '231 W'})).toBeVisible();
  expect(await page.getByRole('main').evaluate(element => element.scrollWidth - element.clientWidth)).toBe(0);
 });
 

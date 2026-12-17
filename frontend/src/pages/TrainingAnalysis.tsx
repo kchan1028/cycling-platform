@@ -2,6 +2,8 @@ import {useEffect, useState} from 'react';
 import {Link, useParams} from 'react-router-dom';
 import CriticalPowerTest from '../components/CriticalPowerTest';
 import GoalProgress from '../components/GoalProgress';
+import ThresholdTrend from '../components/ThresholdTrend';
+import type {ThresholdTrend as Trend} from '../utils/thresholdTrend';
 import {API_BASE, apiFetch} from '../api';
 import RideTypeSelect from '../components/RideTypeSelect';
 import type {CyclingRideType} from '../api/trends';
@@ -41,8 +43,8 @@ interface Analysis {
  athlete_name: string;
  today: string;
  power_model: Model;
- power_history: Model[];
  load: SeasonLoad;
+ threshold_trend: Trend;
 }
 
 const dateLabel = (date: string) => parseDateKey(date).toLocaleDateString(undefined, {month: 'short', day: 'numeric'});
@@ -118,7 +120,7 @@ function LoadChart({load, today}: {load: SeasonLoad; today: string}) {
  </section>;
 }
 
-function PowerModel({model, history, isCoach}: {model: Model; history: Model[]; isCoach: boolean}) {
+function PowerModel({model, isCoach}: {model: Model; isCoach: boolean}) {
  return <section className="training-analysis-panel" aria-label="Critical power and W′">
   <ChartHeading kind="Critical power and W′" finding={model.status === 'estimated'
    ? `Critical power ${Math.round(model.cp_watts!)} W, with ${kilojoules(model.w_prime_joules)} above it`
@@ -137,17 +139,6 @@ function PowerModel({model, history, isCoach}: {model: Model; history: Model[]; 
     <dd>{isCoach ? `${Math.round(effort.watts)} W` : <Link to={`/activities/${effort.ride_id}`}>{Math.round(effort.watts)} W</Link>}</dd>
    </div>)}
   </dl>}
-  {history.some(point => point.status === 'estimated' && point.date !== model.date) && <details>
-   <summary>Power estimates by month</summary>
-   <table>
-    <thead><tr><th scope="col">Date</th><th scope="col">Critical power</th><th scope="col">W′</th></tr></thead>
-    <tbody>{[...history].reverse().map(point => <tr key={point.date}>
-     <th scope="row">{dateLabel(point.date)}</th>
-     <td>{point.cp_watts === null ? '—' : `${Math.round(point.cp_watts)} W`}</td>
-     <td>{kilojoules(point.w_prime_joules)}</td>
-    </tr>)}</tbody>
-   </table>
-  </details>}
  </section>;
 }
 
@@ -192,7 +183,8 @@ function TrainingAnalysisPage({athleteId}: {athleteId?: string}) {
   </div>}
   {analysis && <>
    <LoadChart load={analysis.load} today={analysis.today}/>
-   <PowerModel model={analysis.power_model} history={analysis.power_history} isCoach={Boolean(athleteId)}/>
+   {analysis.threshold_trend && <ThresholdTrend trend={analysis.threshold_trend} isCoach={Boolean(athleteId)}/>}
+   <PowerModel model={analysis.power_model} isCoach={Boolean(athleteId)}/>
    <CriticalPowerTest athleteId={athleteId}/>
   </>}
   {/* The rider's goal; their coach sees it beside the athlete profile on the athlete's calendar. */}
