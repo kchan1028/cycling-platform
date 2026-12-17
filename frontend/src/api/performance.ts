@@ -87,6 +87,35 @@ export function getRepeatability({athleteId, signal}: {athleteId?: number; signa
  return apiFetch(API_BASE + path, {signal}).then(r => r.json());
 }
 
+export type RecoveryMeasure = 'resting_hr' | 'hrv_ms' | 'sleep_hours' | 'soreness';
+export type RecoveryValues = Record<RecoveryMeasure, number | null>;
+export interface CheckInFlag {kind: 'sick' | 'injured' | 'resting_hr' | 'hrv' | 'sleep' | 'soreness'; message: string}
+
+// One day of the recovery chart. Readings and status are null on a day without a check-in (a gap, not zero);
+// usual is the rider's usual level that day (null until there are enough earlier check-ins) and flag_line the
+// value past which a run of readings raises the measure's flag. flags: the check-in flags raised that day.
+// load and form are null before the rider's first ride.
+export interface RecoveryDay extends RecoveryValues {
+ date: string; checked_in: boolean; status: 'well' | 'sick' | 'injured' | null;
+ usual: RecoveryValues; flag_line: RecoveryValues; flags: CheckInFlag[];
+ load: number | null; form: number | null;
+}
+
+export interface RecoveryRules {
+ sustained: number; recent_days: number; baseline_days: [number, number]; baseline_min: number;
+ resting_hr_rise: number; hrv_drop_pct: number; short_sleep_hours: number; high_soreness: number; illness_days: number;
+}
+
+export interface RecoveryData {
+ today: string; days: RecoveryDay[]; check_ins: number; current_flags: CheckInFlag[]; rules: RecoveryRules;
+}
+
+// The rider's own last 12 weeks of check-ins, load and form, or, with athleteId, a coached athlete's.
+export function getRecovery({athleteId, signal}: {athleteId?: number; signal?: AbortSignal} = {}): Promise<RecoveryData> {
+ const path = athleteId === undefined ? '/performance/recovery/' : `/coach/athletes/${athleteId}/recovery/`;
+ return apiFetch(API_BASE + path, {signal}).then(r => r.json());
+}
+
 // One axis of the rider profile: W/kg for 5 s to 20 min ('5', '60', '300', '1200'), or durability as the % of
 // fresh 20-minute power kept after the work. value is null with a reason when the axis has nothing to show.
 export interface RiderProfileAxis {

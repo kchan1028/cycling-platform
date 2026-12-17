@@ -45,7 +45,7 @@ export function comparisonFindings(comparison: PeriodComparison | undefined) {
 
 export function performanceFindings(data: Performance) {
  const effort = data.power_curve.find(point => point.seconds === 1200) ?? data.power_curve[0];
- const {atl, ctl, tsb} = data.training_load;
+ const {atl, ctl} = data.training_load;
  const efficiency = data.hr_vs_power.efficiency_factor;
  const recent = comparisonFindings(data.period_comparison);
  return {
@@ -54,7 +54,6 @@ export function performanceFindings(data: Performance) {
   load: atl === ctl && atl === 0 ? 'No training load in the current model'
    : atl === ctl ? 'Estimated fitness and fatigue are level'
    : `Estimated ${atl > ctl ? 'fatigue is above fitness' : 'fitness is above fatigue'}`,
-  form: `Estimated form is ${signed(tsb)}`,
   efficiency: recent.efficiency ?? (efficiency === null ? 'No rides with power and heart rate'
    : `Your average efficiency factor is ${efficiency}`),
   cadence: recent.cadence ?? (data.cadence.avg_rpm === null ? 'No cadence recorded yet' : `You averaged ${data.cadence.avg_rpm} RPM`),
