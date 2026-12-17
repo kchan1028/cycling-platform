@@ -74,11 +74,14 @@ def rider_profile_view(request, athlete_id=None):
         return refused
     race_type = request.query_params.get('race_type', 'all')
     ride_type = request.query_params.get('ride_type', 'all')
-    # Before race types, ?race_type=indoor or outdoor chose the setting; older clients still send it.
-    if race_type in ('indoor', 'outdoor') and 'ride_type' not in request.query_params:
-        race_type, ride_type = 'all', race_type
+    # Before race types, ?race_type=indoor or outdoor chose the setting; older clients still send it and
+    # label the series from the race_type they get back, so it is echoed to them unchanged.
+    legacy = race_type if race_type in ('indoor', 'outdoor') and 'ride_type' not in request.query_params else None
+    if legacy:
+        race_type, ride_type = 'all', legacy
     if race_type not in ('all', *RACE_TYPE_KEYS):
         return Response({'detail': 'Unknown race type.'}, status=400)
     if ride_type not in RIDE_TYPES:
         return Response({'detail': 'Unknown ride type.'}, status=400)
-    return Response(rider_profile(athlete, timezone.now(), race_type, ride_type))
+    profile = rider_profile(athlete, timezone.now(), race_type, ride_type)
+    return Response({**profile, 'race_type': legacy} if legacy else profile)
