@@ -59,8 +59,11 @@ export function useGuideProgress({athlete, loaded, stravaConnected, ridesCount, 
   setRead(new Set([...loadRead(key), ...(accountMarks ?? [])]));
  }
  const [deviceConnected, setDeviceConnected] = useState(false);
- const [setup, setSetup] = useState<SetupStatus | null>(null);
- const [setupCheckFailed, setSetupCheckFailed] = useState(false);
+ // Each answer is kept with the rider it belongs to, so another rider's steps never show, even for one render.
+ const [setupFor, setSetupFor] = useState<{athleteId: number | undefined; status: SetupStatus | null; failed: boolean} | null>(null);
+ const current = setupFor?.athleteId === athlete.id ? setupFor : null;
+ const setup = current?.status ?? null;
+ const setupCheckFailed = current?.failed ?? false;
  // A different rider signed in on this browser: the account's marks are theirs.
  useEffect(() => { onAccount.current = new Set(); }, [key]);
  const latestRefresh = useRef(0);
@@ -91,16 +94,18 @@ export function useGuideProgress({athlete, loaded, stravaConnected, ridesCount, 
 
  // The steps worked out on the server; checked again when the rider saves a goal or a notification setting.
  const latestSetup = useRef(0);
- // Another rider starts from their own steps only.
- useEffect(() => { setSetup(null); setSetupCheckFailed(false); }, [athlete.id]);
  // Also checked again when rides come in, which can fill in the power profile.
  useEffect(() => {
   if (!loaded) return;
+  const athleteId = athlete.id;
   const refresh = () => {
    const request = ++latestSetup.current;
    getSetupStatus().then(status => {
-    if (request === latestSetup.current) { setSetup(status); setSetupCheckFailed(false); }
-   }).catch(() => { if (request === latestSetup.current) setSetupCheckFailed(true); });
+    if (request === latestSetup.current) setSetupFor({athleteId, status, failed: false});
+   }).catch(() => {
+    if (request === latestSetup.current) setSetupFor(previous => ({athleteId, failed: true,
+     status: previous?.athleteId === athleteId ? previous.status : null}));
+   });
   };
   refresh();
   window.addEventListener(SETUP_CHANGED, refresh);
