@@ -1,0 +1,15 @@
+.rpe-drift .chart-finding{margin:0 0 6px;font-size:19px;line-height:1.3}
+.rpe-drift-flag{border-left:3px solid #ffb84d;padding-left:10px}
+.rpe-drift-filter{display:inline-flex;align-items:center;gap:8px;color:#c8d3e2;font-size:14px;margin-top:4px}
+.rpe-drift-filter select{min-height:32px;max-width:100%}
+.rpe-drift-chart{display:block;max-width:100%;height:auto;margin:8px 0}
+.rpe-drift-legend{display:flex;flex-wrap:wrap;gap:6px 18px;list-style:none;margin:8px 0 0;padding:0}
+.rpe-drift-legend li{display:flex;align-items:center;gap:6px;color:#c8d3e2;font-size:13px}
+.rpe-drift-details{margin-top:10px;color:#c8d3e2;font-size:14px}
+.rpe-drift-details summary{cursor:pointer;color:#8ecbff;min-height:24px}
+.rpe-drift-table{overflow-x:auto}
+.rpe-drift-table table{width:100%;border-collapse:collapse;margin-top:8px;font-size:13px;font-variant-numeric:tabular-nums}
+.rpe-drift-table caption{text-align:left;color:#c8d3e2;font-size:13px;padding-bottom:4px}
+.rpe-drift-table th,.rpe-drift-table td{text-align:left;padding:6px 4px;border-bottom:1px solid #293446;vertical-align:top}
+.rpe-drift-table td:first-child,.rpe-drift-table th[scope=row]{overflow-wrap:anywhere}
+.rpe-drift-table td span,.rpe-drift-table th span{display:block;color:#9eacbd;font-size:12px;font-weight:400}
