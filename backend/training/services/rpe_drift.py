@@ -114,7 +114,9 @@ def rpe_drift(athlete, today, now, zone, ride_type='all'):
                 left_out[reason] = left_out.get(reason, 0) + 1
             continue
         intensity = normalized / ftp
-        rides.append({'id': ride_id, 'name': name, 'day': day, 'rpe': rpe, 'if': intensity, 'band': band_of(intensity)})
+        # Banded on the Intensity Factor as shown (two places), so a ride never shows a value outside its band.
+        rides.append({'id': ride_id, 'name': name, 'day': day, 'rpe': rpe, 'if': intensity,
+                      'band': band_of(round(intensity, 2))})
     # Rides are in start order, so each ride's line takes only the rides up to and including it: a later ride on
     # the same day doesn't change an earlier one's point.
     for index, ride in enumerate(rides):

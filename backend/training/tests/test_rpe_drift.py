@@ -153,3 +153,7 @@ class RpeDriftTests(TestCase):
         self.assertEqual([(r['rpe'], r['rolling_rpe']) for r in result['rides']], [(8, 6)])
         self.assertEqual(result['considered'], 1)
 
+    def test_a_ride_is_banded_on_the_intensity_factor_it_shows(self):
+        self.ride(1, rpe=5, normalized=162)  # 162 / 250 = 0.648, shown as 0.65
+        self.assertEqual([(r['intensity_factor'], r['band']) for r in self.drift()['rides']], [(0.65, 'steady')])
+
