@@ -6,7 +6,7 @@ from django.contrib.auth import get_user_model
 from django.test import Client, TestCase
 from django.utils import timezone
 
-from training.models import Activity, Athlete, AthleteSetting, CoachAthlete, PerformanceGoal
+from training.models import Activity, Athlete, AthleteSetting, CoachAthlete, PastGoal, PerformanceGoal
 from training.services import goals
 
 NOW = datetime(2026, 6, 15, 12, tzinfo=dt_timezone.utc)
@@ -300,3 +300,89 @@ class GoalAccessTests(TestCase):
         from training.services.account_export import download_account_data
         data = json.loads(download_account_data(self.rider).content)
         self.assertEqual(data['performance_goal'][0]['target'], 280)
+
+
+class PastGoalTests(GoalAccessTests):
+    """A removed or replaced goal is kept as it stood; the rider sees and deletes it, an active coach sees it with
+    the rider's training data consent, and only the current goal is the goal."""
+
+    history = '/api/goal/history/'
+
+    def coach_history(self):
+        return f'/api/coach/athletes/{self.rider.id}/goal/history/'
+
+    def test_removing_a_goal_keeps_it_in_the_past_goals(self):
+        revision = self.put(self.rider_client, '/api/goal/').json()['goal']['revision']
+        self.rider_client.delete(f'/api/goal/?revision={revision}')
+        [past] = self.rider_client.get(self.history).json()['goals']
+        self.assertEqual((past['metric'], past['target'], past['target_date']), ('ftp', 280, self.target_date))
+        self.assertEqual((past['closing'], past['closed_by'], past['set_by']), ('removed', 'you', 'you'))
+        # No FTP history yet: closed before its date with too little data to judge.
+        self.assertEqual((past['outcome'], past['closed_early'], past['last_value']), ('too_little_data', True, None))
+        self.assertIsNone(self.rider_client.get('/api/goal/').json()['goal'])
+
+    def test_a_changed_target_or_date_closes_the_old_goal_but_a_resave_does_not(self):
+        revision = self.put(self.rider_client, '/api/goal/').json()['goal']['revision']
+        revision = self.put(self.rider_client, '/api/goal/', revision=revision).json()['goal']['revision']
+        self.assertFalse(PastGoal.objects.exists())
+        self.put(self.coach_client, self.coach_url(), revision=revision, target=300)
+        [past] = self.rider_client.get(self.history).json()['goals']
+        self.assertEqual((past['target'], past['closing'], past['closed_by']), (280, 'replaced', 'coach'))
+        self.assertEqual(PerformanceGoal.objects.get(athlete=self.rider).target, 300)
+
+    def test_a_refused_change_keeps_nothing(self):
+        first = self.put(self.rider_client, '/api/goal/').json()['goal']['revision']
+        self.put(self.coach_client, self.coach_url(), revision=first, target=290)
+        self.put(self.rider_client, '/api/goal/', revision=first, target=300)
+        self.rider_client.delete(f'/api/goal/?revision={first}')
+        self.assertEqual(PastGoal.objects.count(), 1)   # only the coach's replacement of the first goal
+
+    def test_outcome_and_last_value_as_it_stood_when_closed(self):
+        self.rider.performance_data_confirmed = True
+        self.rider.save(update_fields=['performance_data_confirmed'])
+        AthleteSetting.objects.create(athlete=self.rider, field='ftp', value=285, effective_at=timezone.now())
+        revision = self.put(self.rider_client, '/api/goal/').json()['goal']['revision']
+        self.rider_client.delete(f'/api/goal/?revision={revision}')
+        [past] = self.rider_client.get(self.history).json()['goals']
+        self.assertEqual((past['outcome'], past['closed_early'], past['last_value']), ('reached', False, 285))
+
+    def test_closed_early_while_judged(self):
+        past = PastGoal(athlete=self.rider, metric='ftp', target=280, target_date=date(2026, 9, 30), set_at=NOW,
+                        closed_at=NOW, closing='removed', outcome='behind', last_value=260)
+        row = goals.past_goal_row(past, self.coach)
+        self.assertEqual((row['closed_early'], row['outcome'], row['set_by'], row['closed_by']), (True, 'behind', None, None))
+
+    def test_rider_deletes_a_past_goal_and_nobody_else_can(self):
+        revision = self.put(self.rider_client, '/api/goal/').json()['goal']['revision']
+        self.rider_client.delete(f'/api/goal/?revision={revision}')
+        past_id = PastGoal.objects.get().pk
+        self.assertEqual(self.coach_client.delete(f'{self.history}{past_id}/').status_code, 404)
+        self.assertEqual(self.coach_client.delete(f'{self.coach_history()}{past_id}/').status_code, 404)
+        self.assertEqual(self.rider_client.delete(f'{self.history}{past_id}/').status_code, 204)
+        self.assertEqual(self.rider_client.get(self.history).json()['goals'], [])
+
+    def test_active_coach_sees_them_only_with_consent(self):
+        revision = self.put(self.rider_client, '/api/goal/').json()['goal']['revision']
+        self.rider_client.delete(f'/api/goal/?revision={revision}')
+        [past] = self.coach_client.get(self.coach_history()).json()['goals']
+        self.assertEqual((past['set_by'], past['closed_by']), ('athlete', 'athlete'))
+        self.assertEqual(self.outsider_client.get(self.coach_history()).status_code, 404)
+        self.assertEqual(self.rider_client.get(self.coach_history()).status_code, 403)
+        self.rider.health_data_consent_at = None
+        self.rider.save(update_fields=['health_data_consent_at'])
+        self.assertEqual(self.coach_client.get(self.coach_history()).json(), {'goals': None, 'reason': 'no_consent'})
+        self.assertEqual(len(self.rider_client.get(self.history).json()['goals']), 1)
+        self.link.status = 'ended'
+        self.link.save(update_fields=['status'])
+        self.assertEqual(self.coach_client.get(self.coach_history()).status_code, 404)
+
+    def test_past_goals_go_with_the_account_export_and_deletion(self):
+        revision = self.put(self.rider_client, '/api/goal/').json()['goal']['revision']
+        self.rider_client.delete(f'/api/goal/?revision={revision}')
+        import json
+        from training.services.account_export import download_account_data
+        data = json.loads(download_account_data(self.rider).content)
+        self.assertEqual(data['past_goals'][0]['target'], 280)
+        self.coach.delete()
+        self.rider.delete()
+        self.assertFalse(PastGoal.objects.exists())

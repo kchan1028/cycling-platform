@@ -1,7 +1,7 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
-import type {GoalMetric, GoalProgress} from '../../api/goals';
-import {formatGoalValue, formatRate, goalFinding, goalLine, valueRange} from '../../utils/goalProgress';
+import type {GoalMetric, GoalProgress, PastGoal} from '../../api/goals';
+import {formatGoalValue, formatRate, goalFinding, goalLine, pastGoalOutcome, valueRange} from '../../utils/goalProgress';
 
 const progress = (changes: Partial<GoalProgress>, metric: GoalMetric = 'ftp', target = 280): GoalProgress => ({
  goal: {metric, target, target_date: '2026-09-30', set_by: 'you', updated_at: '', revision: 'r'},
@@ -52,4 +52,15 @@ test('best power goals name their duration and use W/kg only for the W/kg measur
 test('a goal reads as one line, for the suggestion and the question before replacing a goal', () => {
  assert.equal(goalLine({metric: 'w5', target: 13.24, target_date: '2027-03-10'}, day), 'Best 5 s W/kg of 13.24 W/kg by 2027-03-10');
  assert.equal(goalLine({metric: 'p300', target: 351, target_date: '2027-03-10'}, day), 'Best 5 min power of 351 W by 2027-03-10');
+});
+
+test('a past goal says how it stood when it closed, telling closed early apart from too little data', () => {
+ const past = (outcome: PastGoal['outcome']): PastGoal => ({id: 1, metric: 'ftp', target: 280, target_date: '2026-09-30', set_by: 'you',
+  set_at: '', closed_by: 'you', closed_at: '2026-06-15T10:00:00Z', closing: 'removed', outcome,
+  closed_early: outcome !== 'reached' && outcome !== 'missed', last_value: 270});
+ assert.equal(pastGoalOutcome(past('reached')), 'Reached');
+ assert.equal(pastGoalOutcome(past('missed')), 'Missed');
+ assert.equal(pastGoalOutcome(past('on_track')), 'Closed early, on track');
+ assert.equal(pastGoalOutcome(past('behind')), 'Closed early, behind');
+ assert.equal(pastGoalOutcome(past('too_little_data')), 'Too little data to judge');
 });

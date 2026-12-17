@@ -8,6 +8,7 @@
 | Coach feedback on rides | The coach deletes it, or the ride, the athlete's account or the coach's account is deleted | Author `DELETE`; database cascade from the ride and both accounts |
 | A coach's private athlete profile (goals, limiters, injury history, notes) | The coach clears it, either side ends the coaching link, or either account is deleted | Coach `PUT` with empty fields; stored on the coach-athlete link, so removing the link or an account deletes it |
 | The rider's performance goal (FTP, W/kg or critical power by a date) | The rider or an active coach removes it, or the account is deleted | `DELETE` on `goal/` or `coach/athletes/<id>/goal/`; database cascade from the athlete |
+| The rider's past goals (a removed or replaced goal with its target, date, last value and outcome) | The rider deletes it, or the account is deleted | `DELETE` on `goal/history/<id>/`; database cascade from the athlete |
 | Strava rides waiting for analysis (athlete and Strava activity id) | Analysed, five failed tries, deleted on Strava, Strava disconnected or deauthorized, consent withdrawn, or account deletion | `analyse_new_rides`; `purge_strava_data`; database cascade from the athlete |
 | Sessions | 2 weeks (Django default) | `clearsessions`, run by the purge command |
 | Rate-limit counters | 15 minutes to 1 hour | `django_cache` table |

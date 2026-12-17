@@ -1,6 +1,7 @@
 """The rider's measurable goal and progress toward it. The rider and each active coach can read, set and remove
 it; nobody else sees it. A save or removal carries the revision it was made from, so one from an older copy
-(the rider and coach editing at once) is refused instead of overwriting the other's change."""
+(the rider and coach editing at once) is refused instead of overwriting the other's change. A goal that is removed, or
+replaced by one with another measure, target or date, is kept in the rider's past goals (goal/history/)."""
 from django.db import transaction
 from django.utils import timezone
 from rest_framework import serializers
@@ -8,7 +9,7 @@ from rest_framework.decorators import api_view
 from rest_framework.response import Response
 
 from training.auth import current_athlete
-from training.models import Athlete, PerformanceGoal
+from training.models import Athlete, PastGoal, PerformanceGoal
 from training.services import goals
 from training.services.goal_suggestion import suggest
 from training.services.challenges import athlete_today
@@ -51,12 +52,15 @@ def _change(request, athlete_id, viewer, coach):
             return _conflict(athlete, viewer)
         if not form:
             if goal:
+                goals.close(goal, viewer, 'removed', timezone.now())
                 goal.delete()
             return Response(_state(athlete, viewer))
         values = form.validated_data
         error = goals.validate(values['metric'], values['target'], values['target_date'], athlete_today(athlete))
         if error:
             return Response({'detail': error}, status=400)
+        if goal and (goal.metric, goal.target, goal.target_date) != (values['metric'], values['target'], values['target_date']):
+            goals.close(goal, viewer, 'replaced', timezone.now())
         goal = goal or PerformanceGoal(athlete=athlete)
         goal.metric, goal.target, goal.target_date, goal.set_by = values['metric'], values['target'], values['target_date'], viewer
         goal.save()
@@ -103,3 +107,33 @@ def coached_goal_suggestion(request, athlete_id):
     if not athlete:
         return Response({'detail': 'You do not coach this athlete.'}, status=404)
     return Response(suggest(athlete, timezone.now()))
+
+
+@api_view(['GET'])
+def my_past_goals(request):
+    """The rider's past goals, newest closed first ({goals: [...]})."""
+    athlete = current_athlete(request)
+    rows = PastGoal.objects.filter(athlete=athlete)
+    return Response({'goals': [goals.past_goal_row(past, athlete) for past in rows], 'reason': None})
+
+
+@api_view(['DELETE'])
+def delete_past_goal(request, past_goal_id):
+    """Deletes one of the rider's past goals for good (204; 404 if it isn't theirs)."""
+    deleted, _ = PastGoal.objects.filter(athlete=current_athlete(request), pk=past_goal_id).delete()
+    return Response(status=204 if deleted else 404)
+
+
+@api_view(['GET'])
+def coached_past_goals(request, athlete_id):
+    """The same list for an athlete's active coach, only with the athlete's training data consent
+    ({goals: null, reason: 'no_consent'} without it)."""
+    coach = _coach_or_none(request)
+    if not coach:
+        return Response({'detail': 'Coach access required.'}, status=403)
+    athlete = _coached_athlete_or_none(coach, athlete_id)
+    if not athlete:
+        return Response({'detail': 'You do not coach this athlete.'}, status=404)
+    if not athlete.has_health_consent:
+        return Response({'goals': None, 'reason': 'no_consent'})
+    return Response({'goals': [goals.past_goal_row(past, coach) for past in PastGoal.objects.filter(athlete=athlete)], 'reason': None})

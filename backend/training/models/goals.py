@@ -20,6 +20,31 @@ class PerformanceGoal(models.Model):
     updated_at = models.DateTimeField(auto_now=True)
 
 
+
+class PastGoal(models.Model):
+    """A goal the rider or an active coach replaced or removed, kept as it stood when it closed: its target and date,
+    the last value recorded then and the outcome (services/goals.py:close). Only the rider and an active coach with
+    the rider's training data consent see it; the rider can delete it. Nothing reads it to plan or notify."""
+    # How it stood when it closed. on_track, behind and too_little_data were closed before the target date.
+    OUTCOMES = (('reached', 'Reached'), ('missed', 'Missed'), ('on_track', 'Closed early, on track'),
+                ('behind', 'Closed early, behind'), ('too_little_data', 'Too little data to judge'))
+    CLOSINGS = (('replaced', 'Replaced by a new goal'), ('removed', 'Removed'))
+    athlete = models.ForeignKey('Athlete', on_delete=models.CASCADE, related_name='past_goals')
+    metric = models.CharField(max_length=5, choices=PerformanceGoal.METRICS)
+    target = models.FloatField()
+    target_date = models.DateField()
+    set_by = models.ForeignKey('Athlete', on_delete=models.SET_NULL, null=True, blank=True, related_name='+')
+    set_at = models.DateTimeField()     # the goal's last save before it closed
+    closed_at = models.DateTimeField()
+    closed_by = models.ForeignKey('Athlete', on_delete=models.SET_NULL, null=True, blank=True, related_name='+')
+    closing = models.CharField(max_length=8, choices=CLOSINGS)
+    outcome = models.CharField(max_length=16, choices=OUTCOMES)
+    last_value = models.FloatField(null=True, blank=True)   # the rider's value on the day it closed, if known
+
+    class Meta:
+        ordering = ['-closed_at', '-id']
+
+
 class GoalWatch(models.Model):
     """What the goal progress job (services/goal_notices.py) last saw of a goal, so each change is noticed once:
     the goal's revision then, its status, and whether the month-left mark has been noticed for that revision."""

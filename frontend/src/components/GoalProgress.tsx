@@ -4,6 +4,7 @@ import {formatGoalValue, formatRate, goalFinding, goalLine, isBestPower, METRIC_
 import BusyButton from './BusyButton';
 import ChartHeading from './ChartHeading';
 import MissingData from './MissingData';
+import PastGoals from './PastGoals';
 import RuleNote from './RuleNote';
 import './goalProgress.css';
 
@@ -93,6 +94,7 @@ export default function GoalProgress({athleteId, athleteName}: {athleteId?: numb
    onCancel={() => { setDraft(null); setError(''); }}/>
    : <button type="button" className="outline" disabled={busy} onClick={() => startEditing()}>{state.goal ? 'Change goal' : 'Set a goal'}</button>}
   {error && <p role="alert" className="goal-progress-error">{error}</p>}
+  <PastGoals athleteId={athleteId} athleteName={athleteName} refreshKey={state.goal?.revision ?? 'none'}/>
  </section>;
 }
 

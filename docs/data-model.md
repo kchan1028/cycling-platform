@@ -218,6 +218,18 @@ Migration `0086_goal_progress_notices` adds two tables for goal progress notices
 - `training_goalwatch`, one row per goal (unique, deleted with it): what the daily `send_goal_notices` run last saw, as the goal's `revision` then, its `status` (`reached`, `on_track`, `behind`, `missed` or `too_little_data`) and `month_left` (the month before the target date has been seen for that revision). A run compares the goal with it to find what changed, so each change is noticed once. A goal saved since starts again. Rows for riders without training data consent are deleted, so consent given again starts afresh.
 - `training_goalnotice`, one row per change and recipient (the rider or an active coach who opted in): the goal, the `recipient`, the goal's `revision` when it was seen, `event` (`reached`, `behind` or `month_left`), `created_at`, and the `email_claimed` and `push_queued` claims, each set once. Browser alerts in `training_messagepushdelivery` point to it. A row is only needed while its alert may still be queued, so the same command deletes rows over three days old. Deleting the goal, or the rider's or recipient's account, deletes its rows and their queued alerts.
 
+Migration `0087_past_goals` adds `training_pastgoal`, the rider's past goals. `goal/` writes a row in the same transaction when the rider or an active coach removes the goal, or saves one with a different `metric`, `target` or `target_date` (a save with the same values, or a refused stale change, writes none). Each row stores:
+
+- the athlete (deleted with them);
+- `metric`, `target` and `target_date` as the goal had them;
+- `set_by` and `set_at`: who saved the goal last and when (`set_by` null once that account is deleted);
+- `closed_by` and `closed_at`: who removed or replaced it and when (null once that account is deleted);
+- `closing`: `replaced` or `removed`;
+- `outcome`: the goal's status at that moment, `reached`, `missed`, `on_track` or `behind` (both closed before the target date) or `too_little_data` (also used without training data consent, when nothing is judged);
+- `last_value`: the rider's value on the day it closed, null when unknown or without consent.
+
+The rider lists their rows (`goal/history/`) and deletes one (`goal/history/<id>/`). An active coach lists them (`coach/athletes/<id>/goal/history/`) only while the rider has given training data consent, and can't delete them. Nothing else reads the table: Today, the weekly summary, the team table and goal notices use only `training_performancegoal`. The account export includes the rows, and they go with the account.
+
 ## Shared links
 
 Migration `0076_share_links` adds `training_sharelink`, a public link to one ride or one monthly recap. Each row has:

@@ -57,6 +57,7 @@ def download_account_data(athlete):
         'check_ins': _rows(athlete.check_ins.all()),
         'settings_history': _rows(athlete.settings_history.all()),
         'performance_goal': _rows(PerformanceGoal.objects.filter(athlete=athlete)),
+        'past_goals': _rows(athlete.past_goals.all()),
         'heart_rate_zone_history': _rows(athlete.heart_rate_zone_history.all()),
         'training_plans': [{**_row(plan), 'items': _rows(plan.items.all())} for plan in plans],
         'coaches': [{'coach': link.coach.name, 'status': link.status, 'created_at': link.created_at}
