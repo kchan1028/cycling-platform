@@ -61,14 +61,24 @@ def work_target(workout, metric):
     return {**row, 'targeted_seconds': recorded}
 
 
-def below_work_target(workout):
-    """Identify usable power or HR work steps with at least 60% of their time below target."""
+def held_work_target(workout):
+    """(metric, work_target row) for the first metric with usable work-step time against target: power when the
+    plan targets it, heart rate otherwise. None when neither has enough."""
     for metric in METRICS:
         row = work_target(workout, metric)
         if row is not None:
-            share = row['below_seconds'] / row['targeted_seconds']
-            return (metric, round(share * 100)) if share >= .60 else None
+            return metric, row
     return None
+
+
+def below_work_target(workout):
+    """Identify usable power or HR work steps with at least 60% of their time below target."""
+    held = held_work_target(workout)
+    if held is None:
+        return None
+    metric, row = held
+    share = row['below_seconds'] / row['targeted_seconds']
+    return (metric, round(share * 100)) if share >= .60 else None
 
 
 def _recording(ride, source):

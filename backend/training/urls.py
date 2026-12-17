@@ -35,6 +35,7 @@ from training.views.profile_shape import power_profile_view
 from training.views.repeatability import repeatability_view
 from training.views.trends import (
     compare_cycling_periods, cycling_history_extremes, monthly_recap_view, performance_trends, weekly_intensity_view,
+    weekly_zone_time_view,
 )
 from training.views.training_week import (
     adjust_training_session, apply_suggestions, generate_training_week, season_plan_view, set_plan_ftp, propose_plan_ftp, training_week,
@@ -141,6 +142,7 @@ urlpatterns=[
     path('performance/trends/compare/', compare_cycling_periods),
     path('performance/trends/extremes/', cycling_history_extremes),
     path('performance/weekly-intensity/', weekly_intensity_view),
+    path('performance/weekly-zone-time/', weekly_zone_time_view),
     path('performance/monthly-recap/', monthly_recap_view),
     path('training-week/',training_week),
     path('season-plan/',season_plan_view),
@@ -186,8 +188,11 @@ urlpatterns=[
     path('coach/athletes/<int:athlete_id>/cp-proposal/', cp_test.decide_cp_proposal),
     path('goal/', goals.my_goal),
     path('goal/suggestion/', goals.my_goal_suggestion),
+    path('goal/history/', goals.my_past_goals),
+    path('goal/history/<int:past_goal_id>/', goals.delete_past_goal),
     path('coach/athletes/<int:athlete_id>/goal/', goals.coached_goal),
     path('coach/athletes/<int:athlete_id>/goal/suggestion/', goals.coached_goal_suggestion),
+    path('coach/athletes/<int:athlete_id>/goal/history/', goals.coached_past_goals),
     path('coach/athletes/<int:athlete_id>/notes/<str:topic>/', coach_explanations.coach_explanation),
     path('climbs/', climbs.climbs),
     path('climbs/<int:climb_id>/', climbs.climb_detail),

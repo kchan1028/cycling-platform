@@ -62,3 +62,26 @@ export const getGoalSuggestion = (athleteId?: number): Promise<GoalSuggestionRep
   if (!reply || !('suggestion' in reply)) throw new Error('The server sent an unexpected reply.');
   return reply;
  });
+
+// A goal that was removed or replaced, as it stood when it closed. closed_early: not reached and closed on or
+// before the target date (always so for on_track and behind).
+export type PastGoalOutcome = 'reached' | 'missed' | 'on_track' | 'behind' | 'too_little_data';
+export interface PastGoal extends GoalInput {
+ id: number;
+ set_by: Goal['set_by']; set_at: string;
+ closed_by: Goal['set_by']; closed_at: string;
+ closed_on: string;   // the rider's local date it closed, which the outcome was judged on
+ closing: 'replaced' | 'removed';
+ outcome: PastGoalOutcome; closed_early: boolean;
+ last_value: number | null;   // the rider's value on the day it closed
+}
+// goals is null, with reason 'no_consent', for a coach whose athlete hasn't given training data consent.
+export interface PastGoalsReply {goals: PastGoal[] | null; reason: 'no_consent' | null}
+
+export const getPastGoals = (athleteId?: number): Promise<PastGoalsReply> =>
+ apiFetch(`${url(athleteId)}history/`).then(r => r.json()).then(reply => {
+  if (!reply || !('goals' in reply)) throw new Error('The server sent an unexpected reply.');
+  return reply;
+ });
+export const deletePastGoal = (id: number) =>
+ apiFetch(`${API_BASE}/goal/history/${encodeURIComponent(id)}/`, {method: 'DELETE'}).then(() => undefined);

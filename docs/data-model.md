@@ -233,6 +233,19 @@ Migration `0087_coach_explanations` adds `training_coachexplanation`, a coach's 
 
 Only a coach with an active link writes it; the `limiter` note also needs the rider's training data consent. The rider and their active coaches read it. Removing the goal, or saving it with a different measure, target or date, deletes the `goal` row in the same transaction, under the athlete row lock; a goal note save carries the goal's revision and is refused if the goal changed since. Rows are deleted with the athlete, and the account export includes them (`coach_notes_on_goal_and_limiter`, with the coach's name).
 
+Migration `0090_past_goals` adds `training_pastgoal`, the rider's past goals. `goal/` writes a row in the same transaction when the rider or an active coach removes the goal, or saves one with a different `metric`, `target` or `target_date` (a save with the same values, or a refused stale change, writes none). Each row stores:
+
+- the athlete (deleted with them);
+- `metric`, `target` and `target_date` as the goal had them;
+- `set_by` and `set_at`: who saved the goal last and when (`set_by` null once that account is deleted);
+- `closed_by` and `closed_at`: who removed or replaced it and when (null once that account is deleted); `closed_on`, that moment's date in the rider's time zone then, which the outcome was judged on;
+- `closing`: `replaced` or `removed`;
+- `outcome`: the goal's status at that moment, `reached`, `missed`, `on_track` or `behind` (both closed before the target date) or `too_little_data` (also used without training data consent, when nothing is judged);
+- `closed_early`: not reached and closed on or before the target date, in the rider's time zone;
+- `last_value`: the rider's value on the day it closed, null when unknown or without consent.
+
+The rider lists their rows (`goal/history/`) and deletes one (`goal/history/<id>/`). An active coach lists them (`coach/athletes/<id>/goal/history/`) only while the rider has given training data consent, and can't delete them. Nothing else reads the table: Today, the weekly summary, the team table and goal notices use only `training_performancegoal`. The account export includes the rows, and they go with the account.
+
 ## Shared links
 
 Migration `0076_share_links` adds `training_sharelink`, a public link to one ride or one monthly recap. Each row has:

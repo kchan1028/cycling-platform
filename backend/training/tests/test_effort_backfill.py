@@ -215,7 +215,7 @@ class ZoneRefreshTests(TestCase):
         saved = {'power': {'5': {'value': 999, 'offset_seconds': 0}}, 'after_kj': {}}
         recent = self.ride(10, 1, saved)
         # Each with its repeatability, which the same refresh fills in (test_repeatability).
-        self.ride(120, 2, {'power': {}, 'repeatability': {}})  # older than 90 days
+        self.ride(200, 2, {'power': {}, 'repeatability': {}})  # older than 24 weeks
         self.ride(5, 3, UNAVAILABLE)                           # Strava no longer has it
         done = self.ride(6, 4, {'power': {}, 'repeatability': {}, ZONES_REFRESHED: True})
         self.ride(7, 5, {'power': {}, 'repeatability': {},

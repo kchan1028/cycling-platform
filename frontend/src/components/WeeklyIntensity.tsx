@@ -1,45 +1,18 @@
 import React, {useEffect, useId, useState} from 'react';
 import {getWeeklyIntensity, type IntensityLevel, type IntensityWeek} from '../api/trends';
+import {TexturePatterns, textureFill as fill, textureSwatch as swatch, type Textured} from './chartTextures';
 import './weeklyIntensity.css';
 
 // Validated for the dark panel (#121823): lightness band, chroma, colour-blind and normal-vision separation, 3:1 contrast.
-const LEVELS: {key: IntensityLevel | 'unknown'; label: string; color: string}[] = [
- {key: 'easy', label: 'Easy', color: '#00a888'},
- {key: 'moderate', label: 'Moderate', color: '#d28e05'},
- {key: 'hard', label: 'Hard', color: '#e24d8b'},
- {key: 'unknown', label: 'Not rated', color: '#5b6676'},
-];
-const PLANNED_LEVELS = LEVELS.slice(0, 3);
 // Each level has its own texture as well as its colour (easy solid, moderate striped, hard
 // cross-hatched, not rated dotted), so the segments never differ by colour alone.
-type Texture = 'solid' | 'lines' | 'cross' | 'dots';
-const TEXTURE: Record<string, Texture> = {easy: 'solid', moderate: 'lines', hard: 'cross', unknown: 'dots'};
-const INK = '#0d131c';
-
-function Patterns({prefix}: {prefix: string}) {
- return <defs>{LEVELS.filter(level => TEXTURE[level.key] !== 'solid').map(level => {
-  const texture = TEXTURE[level.key];
-  return <pattern key={level.key} id={`${prefix}-${level.key}`} width={6} height={6} patternUnits="userSpaceOnUse"
-   patternTransform={texture === 'dots' ? undefined : 'rotate(45)'}>
-   <rect width={6} height={6} fill={level.color}/>
-   {texture === 'dots' ? <circle cx={3} cy={3} r={1.3} fill={INK}/> : <line x1={0} y1={0} x2={0} y2={6} stroke={INK} strokeWidth={2}/>}
-   {texture === 'cross' && <line x1={0} y1={3} x2={6} y2={3} stroke={INK} strokeWidth={2}/>}
-  </pattern>;
- })}</defs>;
-}
-
-const fill = (prefix: string, level: typeof LEVELS[number]) =>
- TEXTURE[level.key] === 'solid' ? level.color : `url(#${prefix}-${level.key})`;
-
-/** The legend swatch in the same texture as the bars. */
-function swatch(level: typeof LEVELS[number]): React.CSSProperties {
- const texture = TEXTURE[level.key];
- const stripes = (angle: number) => `repeating-linear-gradient(${angle}deg, ${level.color} 0 3px, ${INK} 3px 4.5px)`;
- if (texture === 'lines') return {background: stripes(45)};
- if (texture === 'cross') return {background: `${stripes(45)}, ${stripes(-45)}`, backgroundBlendMode: 'darken'};
- if (texture === 'dots') return {background: `radial-gradient(${INK} 1.2px, transparent 1.4px) 0 0 / 4px 4px, ${level.color}`};
- return {background: level.color};
-}
+const LEVELS: (Textured & {key: IntensityLevel | 'unknown'; label: string})[] = [
+ {key: 'easy', label: 'Easy', color: '#00a888', texture: 'solid'},
+ {key: 'moderate', label: 'Moderate', color: '#d28e05', texture: 'lines'},
+ {key: 'hard', label: 'Hard', color: '#e24d8b', texture: 'cross'},
+ {key: 'unknown', label: 'Not rated', color: '#5b6676', texture: 'dots'},
+];
+const PLANNED_LEVELS = LEVELS.slice(0, 3);
 const W = 360, H = 170, LEFT = 30, BOTTOM = 22, TOP = 8;
 
 const total = (values: Record<string, number>) => Object.values(values).reduce((sum, value) => sum + value, 0);
@@ -83,7 +56,7 @@ export function IntensityChart({weeks, current, currentLabel}: {weeks: Intensity
  const prefix = `intensity${useId().replace(/:/g, '')}`;
  return <svg className="intensity-chart" viewBox={`0 0 ${W} ${H}`} role="img"
   aria-label="Hours ridden each week by intensity, with planned hours outlined beside each week">
-  <Patterns prefix={prefix}/>
+  <TexturePatterns prefix={prefix} series={LEVELS}/>
   {[0, max / 2, max].map(tick => <g key={tick}>
    <line x1={LEFT} x2={W} y1={y(tick)} y2={y(tick)} className="intensity-grid"/>
    <text x={LEFT - 4} y={y(tick) + 3} textAnchor="end" className="intensity-axis">{tick} h</text>

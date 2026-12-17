@@ -189,8 +189,8 @@ Strava keeps failing on the same rides, it stops and names a date: pass it as
 `--before YYYY-MM-DD` to carry on with older rides (the failed ones stay queued).
 
 Once every ride is analysed, the same command fetches analysed rides from the last
-90 days once more for their power and heart-rate zone records, which the ride
-page compares with. It does this only for rides analysed before those records
+24 weeks once more for their power and heart-rate zone records, which the ride
+page and the weekly time in each zone on Performance Trends use. It does this only for rides analysed before those records
 existed, keeps their saved efforts, and fetches each ride once. In the same pass it
 fetches analysed rides from the last year that have no saved hard efforts and time
 at threshold (Lab's repeatability card), once each, without replacing anything

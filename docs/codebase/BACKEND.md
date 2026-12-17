@@ -30,7 +30,7 @@ push subscriptions) and `models/climbs.py` (`Climb`, `ClimbEffort`) hold the res
 | `coach.py`, `coach_plans.py`, `coach_rides.py`, `coach_follow_up.py` | `coach/*`, `my-coaches/`; `coach/follow-up/` (GET queue, POST mark reviewed or reopen) |
 | `workout_block.py` | `workout-blocks/preview/` and `workout-blocks/` (rider), `coach/athletes/<id>/workout-blocks/*` (active coach): move or copy a date range of workouts, preview token checked under lock; Garmin follows like a single move |
 | `device_export.py`, `garmin.py`, `wahoo.py` | FIT/zip export, device status, send to Garmin/Wahoo, OAuth |
-| `trends.py`, `season_analysis.py`, `block_review.py` | `performance/trends/*`, weekly intensity, monthly recap, analysis, block review |
+| `trends.py`, `season_analysis.py`, `block_review.py` | `performance/trends/*`, weekly intensity, monthly recap, analysis, block review (its weekly execution reads `interval_results.held_work_target` and `weekly_intensity.ride_level`) |
 | `repeatability.py` | `performance/repeatability/` and `coach/athletes/<id>/repeatability/` (active link + training data consent): Lab's repeatability card |
 | `profile_shape.py` | `performance/power-profile/` and `coach/athletes/<id>/power-profile/` (active link + training data consent); `PATCH {train_limiter}` sets the limiter-training switch in `plan_preferences`. Not named `power_profile.py`: a submodule of that name would replace `views.power_profile` (the service function `__init__.py` imports) |
 | `equipment.py` | `bikes/*` (including `bikes/service-reminders/`), `activities/<id>/bike/` |

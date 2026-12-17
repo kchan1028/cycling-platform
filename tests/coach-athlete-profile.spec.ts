@@ -319,6 +319,8 @@ test('a coach reviews the athlete’s completed weeks and every link stays on th
      moved: false, workout_id: 64, scheduled_date: '2026-11-25',
      ride: {id: 18, title: 'Sweet spot ride', date: '2026-11-25', seconds: 3600}}],
     extra_rides: [{status: 'unplanned', ride: {id: 19, title: 'Cafe spin', date: '2026-11-28', seconds: 1800}}],
+    execution: {key_rides: 2, key_rides_with_intervals: 0, key_rides_without_target_time: 1, below_seconds: 0, within_seconds: 0, above_seconds: 0,
+     easy_rides: 0, easy_harder: 0, easy_unknown: 0, unlinked_rides: 1},
    }],
   }});
  });
@@ -327,6 +329,8 @@ test('a coach reviews the athlete’s completed weeks and every link stays on th
  const panel = page.locator('.training-block-review');
  await expect(panel.getByRole('heading', {name: /Completed weeks/})).toBeVisible();
  expect(requests).toEqual(['/api/coach/athletes/11/training-block-review/']);
+ await expect(panel.getByText('Not analysed yet for 1 of 2 key rides. Open a ride to analyse it.')).toBeVisible();
+ await expect(panel.getByText('1 of 2 key rides had no usable heart rate or power time against a target.')).toBeVisible();
 
  await panel.getByText(/Sessions · 1 of 1 key rides recorded/).click();
  const session = panel.getByRole('listitem').filter({hasText: 'Sweet spot'}).first();
