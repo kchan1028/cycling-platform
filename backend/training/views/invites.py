@@ -30,6 +30,9 @@ def invite_request(request):
         return Response({'detail': ' '.join(exc.messages)}, status=400)
     note = request.data.get('note', '')
     note = note.strip() if isinstance(note, str) else ''
+    # Postgres refuses NUL in text; turning it away here, before any lookup, keeps one answer for every email.
+    if '\x00' in note:
+        return Response({'detail': 'The note has a character we can’t store. Remove it and try again.'}, status=400)
     if len(note) > invites.NOTE_MAX:
         return Response({'detail': f'Keep the note under {invites.NOTE_MAX} characters.'}, status=400)
     invites.request_invite(email, note)
@@ -42,7 +45,7 @@ def _is_admin(request):
 
 def _invite_row(item):
     return {'id': item.id, 'email': item.email, 'created_at': item.created_at, 'emailed_at': item.emailed_at,
-            'used_at': item.used_at, 'status': 'used' if item.used_at else 'unused'}
+            'asked_again_at': item.asked_again_at, 'used_at': item.used_at, 'status': 'used' if item.used_at else 'unused'}
 
 
 @api_view(['GET', 'POST'])

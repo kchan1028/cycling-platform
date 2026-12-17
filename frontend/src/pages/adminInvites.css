@@ -18,3 +18,4 @@
 .admin-invites form label{display:flex;flex-direction:column;gap:4px;font-size:12px;color:#828d9d}
 .admin-invites input{background:#171e2c;color:#f5f7fb;border:1px solid #252e3e;border-radius:8px;padding:8px;min-height:40px;min-width:260px;font:inherit}
 .admin-invites .notice{color:#ffb84d;margin:12px 0 0}
+.admin-invites small.asked-again{color:#ffb84d}

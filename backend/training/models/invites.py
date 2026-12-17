@@ -12,6 +12,8 @@ class AccountInvite(models.Model):
     invited_by = models.ForeignKey(settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.SET_NULL,
                                    related_name='+')
     emailed_at = models.DateTimeField(null=True, blank=True)  # when the owner last emailed the sign-up link
+    # The rider asked for an invite again while this one was unused (a lost or expired link); cleared by a new email.
+    asked_again_at = models.DateTimeField(null=True, blank=True)
     used_at = models.DateTimeField(null=True, blank=True)
     user = models.OneToOneField(settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.CASCADE,
                                 related_name='account_invite')

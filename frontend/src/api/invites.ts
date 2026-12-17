@@ -5,6 +5,8 @@ export interface AccountInvite {
  email: string;
  created_at: string;
  emailed_at: string | null;
+ // The rider asked for an invite again while this one was unused: the link was lost or expired.
+ asked_again_at: string | null;
  used_at: string | null;
  status: 'unused' | 'used';
 }

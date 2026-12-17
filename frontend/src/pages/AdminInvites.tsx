@@ -85,6 +85,7 @@ export default function AdminInvites() {
             <td>
              <span className={`invite-state ${item.status}`}>{item.status === 'used' ? 'Signed up' : 'Not used yet'}</span>
              {item.used_at ? <small>{when(item.used_at)}</small> : item.emailed_at && <small>Link emailed {when(item.emailed_at)}</small>}
+             {!item.used_at && item.asked_again_at && <small className="asked-again">Asked again {when(item.asked_again_at)}: email a fresh link</small>}
             </td>
             <td>{when(item.created_at)}</td>
             <td>{item.status === 'unused' && <div className="actions">

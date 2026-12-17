@@ -39,6 +39,13 @@ class InviteOnlySignUpTests(TestCase):
         self.assertFalse(get_user_model().objects.exists())
         self.assertEqual(self.register(token=token).status_code, 200)
 
+    def test_a_link_for_a_removed_invite_does_not_use_a_newer_one(self):
+        old = self.invited()
+        AccountInvite.objects.all().delete()
+        self.invited()
+        self.assertEqual(self.register(token=old).json().get('code'), 'invite_required')
+        self.assertIsNone(AccountInvite.objects.get().used_at)
+
     def test_an_invite_matches_case_insensitively_and_is_used_once(self):
         response = self.register(token=self.invited())
         self.assertEqual(response.status_code, 200)
@@ -114,6 +121,18 @@ class InviteRequestTests(TestCase):
         self.assertFalse(InviteRequest.objects.exists())
         self.assertEqual(self.ask(email='not-an-email').status_code, 400)
         self.assertEqual(self.ask(email='long@example.com', note='x' * 501).status_code, 400)
+        # Refused before any lookup, so the answer can't depend on whether the email is listed.
+        AccountInvite.objects.create(email='invited@example.com')
+        for email in ('fresh@example.com', 'invited@example.com'):
+            self.assertEqual(self.ask(email=email, note='a\x00b').status_code, 400, email)
+        self.assertFalse(InviteRequest.objects.exists())
+
+    def test_an_invited_rider_asking_again_flags_the_invite_for_a_fresh_link(self):
+        invite = AccountInvite.objects.create(email='invited@example.com', emailed_at='2026-11-01T00:00Z')
+        self.assertEqual(self.ask(email='Invited@example.com').json(), self.ask(email='new@example.com').json())
+        invite.refresh_from_db()
+        self.assertIsNotNone(invite.asked_again_at)
+        self.assertFalse(InviteRequest.objects.filter(email='invited@example.com').exists())
 
     def test_requests_are_throttled_per_client(self):
         statuses = [self.ask(email=f'rider{i}@example.com').status_code for i in range(6)]
@@ -178,6 +197,7 @@ class OwnerInviteListTests(TestCase):
         response = self.client.post(f"/api/admin/invites/{created['id']}/email/")
         self.assertEqual(response.status_code, 200)
         self.assertIsNotNone(response.json()['emailed_at'])
+        self.assertIsNone(response.json()['asked_again_at'])
         self.assertEqual(mail.outbox[0].to, ['friend@example.com'])
         link = next(line for line in mail.outbox[0].body.splitlines() if '/signup?invite=' in line)
         # The link's token is what lets the invited rider sign up with the gate on.

@@ -32,6 +32,7 @@ class Migration(migrations.Migration):
                 ('email', models.EmailField(max_length=150, unique=True)),
                 ('created_at', models.DateTimeField(auto_now_add=True)),
                 ('emailed_at', models.DateTimeField(blank=True, null=True)),
+                ('asked_again_at', models.DateTimeField(blank=True, null=True)),
                 ('used_at', models.DateTimeField(blank=True, null=True)),
                 ('invited_by', models.ForeignKey(blank=True, null=True, on_delete=django.db.models.deletion.SET_NULL, related_name='+', to=settings.AUTH_USER_MODEL)),
                 ('user', models.OneToOneField(blank=True, null=True, on_delete=django.db.models.deletion.CASCADE, related_name='account_invite', to=settings.AUTH_USER_MODEL)),

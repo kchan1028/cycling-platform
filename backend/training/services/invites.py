@@ -21,24 +21,35 @@ def invite_token(account_invite):
     return signing.dumps({'i': account_invite.pk, 'e': account_invite.email}, salt=TOKEN_SALT)
 
 
-def may_sign_up(email, token):
-    """Whether this (normalised) email may create an account now: with the gate on, `token` must come from the
-    link emailed for this email's unused invite, which proves the rider reads that inbox."""
+# signup_invite's answer when the gate is off and no invite is needed.
+OPEN = 'open'
+
+
+def signup_invite(email, token):
+    """Which invite lets this (normalised) email create an account now: its id, OPEN when the gate is off, or None
+    when sign-up is refused. With the gate on, `token` must come from the link emailed for this email's unused
+    invite, which proves the rider reads that inbox."""
     if not settings.ACCOUNTS_INVITE_ONLY:
-        return True
+        return OPEN
     try:
         data = signing.loads(token, salt=TOKEN_SALT, max_age=TOKEN_MAX_AGE) if isinstance(token, str) and token else None
     except signing.BadSignature:
         data = None
-    return bool(data) and data.get('e') == email and \
-        AccountInvite.objects.filter(pk=data.get('i'), email=email, used_at=None).exists()
+    if not data or data.get('e') != email:
+        return None
+    return AccountInvite.objects.filter(pk=data.get('i'), email=email, used_at=None).values_list('pk', flat=True).first()
 
 
-def claim(email, user, now):
-    """Marks the email's unused invite used by `user`; call inside the sign-up transaction. False when invites are
-    required and none was left (another sign-up took it first), so the caller rolls back."""
-    used = AccountInvite.objects.filter(email=email, used_at=None).update(used_at=now, user=user)
-    return bool(used) or not settings.ACCOUNTS_INVITE_ONLY
+def claim(email, invite_id, user, now):
+    """Marks the invite used by `user`; call inside the sign-up transaction. The update names the invite the token
+    was for, so a token for a removed invite can't use a newer one for the same email. False when that invite was
+    taken or removed meanwhile, so the caller rolls back. With the gate off, any unused invite for the email is
+    marked used."""
+    unused = AccountInvite.objects.filter(email=email, used_at=None)
+    if invite_id == OPEN:
+        unused.update(used_at=now, user=user)
+        return True
+    return unused.filter(pk=invite_id).update(used_at=now, user=user) == 1
 
 
 def has_account(email):
@@ -62,7 +73,11 @@ def invite(email, by):
 def request_invite(email, note):
     """Keeps a rider's request unless the email is already listed, invited or has an account. The caller answers
     the same way either way, so the form never reveals which."""
-    if has_account(email) or AccountInvite.objects.filter(email=email).exists():
+    if has_account(email):
+        return
+    # An invited rider asking again has lost the link or let it expire: flag it so the owner sends a fresh one.
+    if AccountInvite.objects.filter(email=email).exists():
+        AccountInvite.objects.filter(email=email, used_at=None).update(asked_again_at=timezone.now())
         return
     InviteRequest.objects.get_or_create(email=email, defaults={'note': note[:NOTE_MAX]})
 
@@ -77,4 +92,5 @@ def send_invite_email(account_invite):
         None, [account_invite.email], fail_silently=False,
     )
     account_invite.emailed_at = timezone.now()
-    account_invite.save(update_fields=['emailed_at'])
+    account_invite.asked_again_at = None
+    account_invite.save(update_fields=['emailed_at', 'asked_again_at'])

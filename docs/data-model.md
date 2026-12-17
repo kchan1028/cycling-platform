@@ -312,10 +312,11 @@ Migration `0094_account_invites` adds two tables for invite-only sign-up (`servi
 
 - `email`, unique, stored trimmed and lower-cased (`auth.normalize_email`), so a match is case-insensitive;
 - `created_at` and `invited_by` (the admin's user; set to null if that account is deleted);
-- `emailed_at`, when the owner last emailed the sign-up link, or null if never. The link carries a signed token (invite id and email, 30 days; not stored) that sign-up needs while the gate is on;
+- `emailed_at`, when the owner last emailed the sign-up link, or null if never. The link carries a signed token (invite id and email, 30 days; not stored) that sign-up needs while the gate is on, and names the invite, so a link for a removed invite can't use a newer one;
+- `asked_again_at`, set when a request arrives for this email while the invite is unused (a lost or expired link), so the owner knows to email a fresh one; cleared when the link is emailed;
 - `used_at` and `user`, set together in the sign-up transaction. `user` is one-to-one and cascades, so deleting the account deletes its invite, and the rider would need a new invite to sign up again. An unused invite stays until the owner removes it; a used one can't be removed on its own.
 
-`training_inviterequest` holds a rider's request from the public site: a unique normalised `email`, an optional `note` of up to 500 characters, and `created_at`. No account is linked or created. The row is deleted when the owner invites that email (the invite replaces it) or dismisses the request. A request is not stored for an email that already has an account or an invite.
+`training_inviterequest` holds a rider's request from the public site: a unique normalised `email`, an optional `note` of up to 500 characters, and `created_at`. No account is linked or created. The row is deleted when the owner invites that email (the invite replaces it) or dismisses the request. A request is not stored for an email that already has an account or an invite (an unused invite gets `asked_again_at` instead).
 
 Only admin accounts see either table (`/api/admin/invites/`). Neither is in an account export: the invite holds only the account's own email and dates, and requests aren't tied to an account.
 
