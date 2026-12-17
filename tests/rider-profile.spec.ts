@@ -1,6 +1,7 @@
 // @covers frontend/src/components/RiderProfileComparison.tsx
 // @covers frontend/src/components/riderProfile.css
 // @covers frontend/src/utils/riderProfile.ts
+// @covers frontend/src/utils/raceTypes.ts
 // @covers frontend/src/api/performance.ts
 // @covers frontend/src/pages/Lab.tsx
 // @covers frontend/src/pages/CoachAthleteCalendar.tsx
@@ -39,11 +40,14 @@ const dashboardFor = (role: 'athlete' | 'coach') => ({
 // No races of the outdoor kind, and a last 90 days too thin to judge.
 const outdoorProfile = {
  ...riderProfile,
- race_type: 'outdoor',
+ ride_type: 'outdoor',
  series: riderProfile.series.map(series => series.key !== 'races' ? series
   : {...series, rides: 0, rides_with_power: 0, axes: series.axes.map(axis => ({axis: axis.axis, label: axis.label, tests: axis.tests, value: null, reason: 'no_effort'}))}),
  weakest: {judged: false, reason: 'few_rides', rides_with_power: 2},
 };
+
+// Outdoor criteriums only, with two outdoor races that have no race type yet.
+const criteriumProfile = {...outdoorProfile, race_type: 'criterium', untyped_races: 2};
 
 let devServer: ChildProcess | undefined;
 let baseURL = '';
@@ -105,10 +109,11 @@ async function install(page: Page, role: 'athlete' | 'coach', options: {failFirs
   if (url.pathname.includes('/rider-profile/')) {
    requests.push(url.pathname + url.search);
    if (options.failFirst && !failed) { failed = true; return json({detail: 'The profile service is down.'}, 503); }
-   if (options.refuseOutdoor && url.searchParams.get('race_type') === 'outdoor') {
+   if (options.refuseOutdoor && url.searchParams.get('ride_type') === 'outdoor') {
     return json({detail: 'This athlete hasn’t given training data consent, so their rider profile isn’t shared.'}, 403);
    }
-   return json(url.searchParams.get('race_type') === 'outdoor' ? outdoorProfile : riderProfile);
+   if (url.searchParams.get('race_type') === 'criterium') return json(criteriumProfile);
+   return json(url.searchParams.get('ride_type') === 'outdoor' ? outdoorProfile : riderProfile);
   }
   if (url.pathname.includes('/power-profile/')) return json(emptyPowerProfile);
   if (url.pathname.includes('/performance/')) return json(metrics);
@@ -160,13 +165,23 @@ test('compares the rider profile with earlier periods and races on a 360 px phon
  await expect(demands.getByRole('region', {name: 'Every value on the chart'})).toBeVisible();
  expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBe(0);
 
- await demands.getByLabel('Kind of race').selectOption('outdoor');
+ await expect(demands.locator('.rider-profile-untyped')).toHaveCount(0);
+ await demands.getByLabel('Indoor or outdoor').selectOption('outdoor');
  await expect(demands.getByRole('heading')).toHaveText('Not enough efforts to name your weakest axis yet');
  await expect(demands).toContainText('Over the last 90 days: Only 2 rides with power in this period; at least 3 are needed to judge the shape.');
  await expect(table.getByRole('columnheader').last()).toHaveText('Your outdoor races');
- await expect(table.getByRole('row', {name: /^5 s/}).getByRole('cell').last()).toHaveText('No rides marked as races.');
+ await expect(table.getByRole('row', {name: /^5 s/}).getByRole('cell').last()).toHaveText('No races of this kind.');
  await expect(five.getByRole('rowheader')).not.toContainText('Weakest');
- expect(requests).toEqual(['/api/performance/rider-profile/', '/api/performance/rider-profile/?race_type=outdoor']);
+ expect(requests).toEqual(['/api/performance/rider-profile/', '/api/performance/rider-profile/?ride_type=outdoor']);
+
+ // Filtered by race type too: the series is named for it, and races with no type are counted.
+ await demands.getByLabel('Race type').selectOption('criterium');
+ await expect(table.getByRole('columnheader').last()).toHaveText('Your outdoor criteriums');
+ await expect(table.getByRole('row', {name: /^5 s/}).getByRole('cell').last()).toHaveText('No races of this kind.');
+ await expect(demands.locator('.rider-profile-untyped')).toHaveText(
+  '2 of your outdoor races have no race type, so only All race types includes them. Set the type on the ride page.');
+ expect(requests.at(-1)).toBe('/api/performance/rider-profile/?race_type=criterium&ride_type=outdoor');
+ expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBe(0);
 
  const how = demands.locator('details.rule-note');
  await how.locator('summary').click();
@@ -201,7 +216,7 @@ test('a refused reload drops the athlete’s earlier profile', async ({page}) =>
  await page.goto(baseURL + '/coaching/11');
  const panel = page.locator('#rider-profile');
  await expect(panel.getByRole('heading', {name: '5 s is their weakest axis'})).toBeVisible();
- await panel.getByLabel('Kind of race').selectOption('outdoor');
+ await panel.getByLabel('Indoor or outdoor').selectOption('outdoor');
  await expect(panel.getByRole('status')).toHaveText('Couldn’t load the rider profile. This athlete hasn’t given training data consent, so their rider profile isn’t shared.');
  await expect(panel.getByRole('heading', {name: 'Their rider profile against earlier periods and their races'})).toBeVisible();
  await expect(panel.getByRole('table')).toHaveCount(0);

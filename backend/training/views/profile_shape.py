@@ -9,6 +9,7 @@ from training.services.coach_explanations import explanation
 from training.services.coaching.persist import LIMITER_KEY
 from training.services.coaching.planner import limiter_rule
 from training.services.power_profile import power_profile_shape
+from training.services.race_types import RACE_TYPE_KEYS
 from training.services.rider_profile import rider_profile
 from training.services.trends import RIDE_TYPES
 from training.views.coach import _coach_or_none, _coached_athlete_or_none
@@ -65,12 +66,16 @@ def power_profile_view(request, athlete_id=None):
 
 @api_view(['GET'])
 def rider_profile_view(request, athlete_id=None):
-    """The five-axis rider profile against earlier periods and the rider's races (?race_type=all,
-    indoor or outdoor), for the rider or their active coach with the same checks as the power profile."""
+    """The five-axis rider profile against earlier periods and the rider's races (?race_type=all or a race
+    type, ?ride_type=all, indoor or outdoor), for the rider or their active coach with the same checks as the
+    power profile."""
     athlete, refused = _profile_athlete(request, athlete_id, 'rider profile')
     if refused is not None:
         return refused
     race_type = request.query_params.get('race_type', 'all')
-    if race_type not in RIDE_TYPES:
+    if race_type not in ('all', *RACE_TYPE_KEYS):
         return Response({'detail': 'Unknown race type.'}, status=400)
-    return Response(rider_profile(athlete, timezone.now(), race_type))
+    ride_type = request.query_params.get('ride_type', 'all')
+    if ride_type not in RIDE_TYPES:
+        return Response({'detail': 'Unknown ride type.'}, status=400)
+    return Response(rider_profile(athlete, timezone.now(), race_type, ride_type))

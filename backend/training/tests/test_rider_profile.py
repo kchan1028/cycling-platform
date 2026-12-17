@@ -29,9 +29,10 @@ class RiderProfileTests(TestCase):
                                             health_data_consent_at=NOW, user=get_user_model().objects.create_user('rider'))
         self.coach = Athlete.objects.create(name='Coach', role='coach', user=get_user_model().objects.create_user('coach'))
 
-    def ride(self, days_ago, name='Ride', sport='Ride', race=False, after_2000=None, **watts):
+    def ride(self, days_ago, name='Ride', sport='Ride', race=False, after_2000=None, race_type='', **watts):
         return Activity.objects.create(athlete=self.rider, name=name, sport_type=sport, duration_seconds=3600, is_race=race,
-                                       started_at=NOW - timedelta(days=days_ago), best_efforts=efforts(after_2000, **watts))
+                                       race_type=race_type, started_at=NOW - timedelta(days=days_ago),
+                                       best_efforts=efforts(after_2000, **watts))
 
     def profile(self, query=''):
         self.client.force_login(self.rider.user)
@@ -117,10 +118,27 @@ class RiderProfileTests(TestCase):
         self.ride(-2, 'Wrong clock', race=True, s5=3000)
         races = lambda query: axes(self.profile(query)['series'][3])['5']['ride']
         self.assertEqual(races(''), 'Crit')
-        self.assertEqual(races('?race_type=indoor'), 'Zwift race')
-        self.assertEqual(races('?race_type=outdoor'), 'Crit')
-        self.assertEqual(self.profile('?race_type=indoor')['race_type'], 'indoor')
-        self.assertEqual(self.client.get(PATH + '?race_type=gravel').status_code, 400)
+        self.assertEqual(races('?ride_type=indoor'), 'Zwift race')
+        self.assertEqual(races('?ride_type=outdoor'), 'Crit')
+        self.assertEqual(self.profile('?ride_type=indoor')['ride_type'], 'indoor')
+        self.assertEqual(self.client.get(PATH + '?ride_type=gravel').status_code, 400)
+
+    def test_races_filter_by_race_type_and_count_the_untyped(self, _now):
+        self.ride(10, 'Crit', race=True, race_type='criterium', s5=1200)
+        self.ride(12, 'Gravel race', sport='GravelRide', race=True, race_type='gravel', s5=1100)
+        self.ride(14, 'Old race', race=True, s5=1300)
+        self.ride(16, 'Zwift race', sport='VirtualRide', race=True, s5=900)
+        races = lambda query: self.profile(query)['series'][3]
+        everything = self.profile('')
+        self.assertEqual((everything['series'][3]['rides'], everything['untyped_races']), (4, 2))
+        crits = self.profile('?race_type=criterium')
+        self.assertEqual((crits['race_type'], crits['series'][3]['rides'], crits['untyped_races']), ('criterium', 1, 2))
+        self.assertEqual(axes(crits['series'][3])['5']['ride'], 'Crit')
+        self.assertEqual(races('?race_type=track')['rides'], 0)
+        # Both filters together: the untyped count follows indoor or outdoor.
+        outdoor = self.profile('?race_type=gravel&ride_type=outdoor')
+        self.assertEqual((outdoor['series'][3]['rides'], outdoor['untyped_races']), (1, 1))
+        self.assertEqual(self.client.get(PATH + '?race_type=indoor').status_code, 400)
 
     def test_coach_reads_it_only_with_an_active_link_and_consent(self, _now):
         self.ride(3, s5=1170, s1200=300)

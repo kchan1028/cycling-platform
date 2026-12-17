@@ -2,6 +2,7 @@ import BusyButton from './BusyButton';
 import type {NewEventInput} from '../api/events';
 import React, {useId, useState} from 'react';
 import {PRIORITY_LABEL, type RacePriority} from '../utils/eventDates';
+import {RACE_TYPES, type RaceType} from '../utils/raceTypes';
 
 const EVENT_TYPES: {value: NewEventInput['event_type']; label: string}[] = [
  {value: 'race', label: 'Bike Race'},
@@ -36,6 +37,7 @@ export default function EventForm({onSave, saving, initial, allowPriority = true
  const [eventDate, setEventDate] = useState(initial?.event_date || '');
  const [endDate, setEndDate] = useState(initial?.end_date || '');
  const [priority, setPriority] = useState<RacePriority>(initial?.priority || '');
+ const [raceType, setRaceType] = useState<RaceType | ''>(initial?.race_type || '');
  const [location, setLocation] = useState(initial?.location || '');
  const [link, setLink] = useState(initial?.link || '');
  const uid = useId();
@@ -44,7 +46,7 @@ export default function EventForm({onSave, saving, initial, allowPriority = true
  const handleSubmit = (event: React.FormEvent) => {
   event.preventDefault();
   onSave({title: title.trim(), description: description.trim(), event_type: eventType, event_date: eventDate, end_date: endDate && endDate !== eventDate ? endDate : null,
-   priority: eventType === 'race' && allowPriority ? priority : '', location: location.trim(), link: link.trim()});
+   priority: eventType === 'race' && allowPriority ? priority : '', race_type: eventType === 'race' ? raceType : '', location: location.trim(), link: link.trim()});
  };
 
  return (
@@ -116,6 +118,20 @@ export default function EventForm({onSave, saving, initial, allowPriority = true
      </div>
     )}
    </div>
+
+   {eventType === 'race' && (
+    <div>
+     <label htmlFor={fid('race-type')} style={{fontSize:'12px', color:'#828d9d', display:'block', marginBottom:'4px'}}>Race type</label>
+     <select
+      id={fid('race-type')}
+      value={raceType}
+      onChange={e => setRaceType(e.target.value as RaceType | '')}
+      style={{width:'100%', background:'#171e2c', border:'1px solid #252e3e', color:'#f5f7fb', padding:'10px 12px', borderRadius:'10px'}}>
+      <option value="">Not set</option>
+      {RACE_TYPES.map(type => <option key={type.value} value={type.value}>{type.label}</option>)}
+     </select>
+    </div>
+   )}
 
    <div>
     <label htmlFor={fid('location')} style={{fontSize:'12px', color:'#828d9d', display:'block', marginBottom:'4px'}}>{locationLabel}</label>
