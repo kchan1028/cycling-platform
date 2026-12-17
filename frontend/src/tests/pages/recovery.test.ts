@@ -32,12 +32,15 @@ test('the flag line is crossed on the side that raises the flag', () => {
  assert.equal(pastFlagLine('soreness', 4, 4), true);
 });
 
-test('the latest run skips days without the reading and stops at a normal one', () => {
+test('the latest run skips days without the reading and stops at a normal one or the recent window', () => {
  const list = days();
- [0, 2, 3, 5].forEach(ago => log(list, ago, {resting_hr: 55}));
+ [0, 2, 3].forEach(ago => log(list, ago, {resting_hr: 55}));
  log(list, 1, {sleep_hours: 7});
- log(list, 6, {resting_hr: 49});
- assert.deepEqual(latestRun(data(list), 'resting_hr').map(day => day.date), ['2026-12-17', '2026-12-15', '2026-12-14', '2026-12-12']);
+ log(list, 4, {resting_hr: 49});
+ assert.deepEqual(latestRun(data(list), 'resting_hr').map(day => day.date), ['2026-12-17', '2026-12-15', '2026-12-14']);
+ log(list, 4, {resting_hr: 55});
+ log(list, 5, {resting_hr: 55});   // outside the 5-day window the flags look at
+ assert.equal(latestRun(data(list), 'resting_hr').length, 4);
 });
 
 test('the hardest week is the 7-day block with the most load', () => {
@@ -53,16 +56,16 @@ test('a raised resting heart rate flag titles the card, after the hardest week',
  [0, 1, 2, 3].forEach(ago => log(list, ago, {resting_hr: 54}));
  log(list, 4, {resting_hr: 56});
  const flag = {kind: 'resting_hr' as const, message: 'Resting heart rate 54, 54, 54 bpm on the last 3 readings, against a usual 48 bpm.'};
- assert.equal(recoveryFinding(data(list, [flag])), 'Resting heart rate 6 bpm above usual on your last 5 check-ins after your hardest week');
+ assert.equal(recoveryFinding(data(list, [flag])), 'Resting heart rate 6 bpm above usual on your last 5 readings after your hardest week');
  log(list, 4, {resting_hr: 48});
- assert.equal(recoveryFinding(data(list, [flag]), true), 'Resting heart rate 6 bpm above usual on their last 4 check-ins after their hardest week');
+ assert.equal(recoveryFinding(data(list, [flag]), true), 'Resting heart rate 6 bpm above usual on their last 4 readings after their hardest week');
 });
 
 test('HRV, sleep and illness flags have their own titles', () => {
  const list = days();
  [0, 1, 2].forEach(ago => log(list, ago, {hrv_ms: 64, sleep_hours: 5}));
- assert.equal(recoveryFinding(data(list, [{kind: 'hrv', message: ''}])), 'HRV 20% below usual on your last 3 check-ins');
- assert.equal(recoveryFinding(data(list, [{kind: 'sleep', message: ''}])), 'Under 6 hours’ sleep on your last 3 check-ins');
+ assert.equal(recoveryFinding(data(list, [{kind: 'hrv', message: ''}])), 'HRV 20% below usual on your last 3 readings');
+ assert.equal(recoveryFinding(data(list, [{kind: 'sleep', message: ''}])), 'Under 6 hours’ sleep on your last 3 readings');
  log(list, 0, {status: 'sick'});
  log(list, 1, {status: 'sick'});
  assert.equal(recoveryFinding(data(list, [{kind: 'sick', message: ''}])), `Marked sick since ${new Date('2026-12-16T12:00:00').toLocaleDateString(undefined, {day: 'numeric', month: 'short'})}`);

@@ -119,7 +119,7 @@ test('Lab charts 12 weeks of check-ins against the usual range beside load and f
  const requests = await install(page, 'athlete');
  await page.goto(baseURL + '/lab');
  const card = page.getByRole('article', {name: 'Recovery/readiness', exact: true});
- await expect(card.getByRole('heading', {level: 4})).toHaveText('Resting heart rate 6 bpm above usual on your last 4 check-ins after your hardest week');
+ await expect(card.getByRole('heading', {level: 4})).toHaveText('Resting heart rate 6 bpm above usual on your last 4 readings after your hardest week');
  await expect(card.getByRole('img', {name: /^Resting heart rate: 44 readings .*Usual now 48 bpm, flag line 53 bpm\. 4 of 44 past the flag line\.$/})).toBeVisible();
  await expect(card.getByRole('img', {name: /^HRV: 44 readings/})).toBeVisible();
  await expect(card.getByRole('img', {name: /^Sleep: /})).toBeVisible();
@@ -180,7 +180,7 @@ test('a coach sees the athlete’s recovery on the athlete page @smoke', async (
  const requests = await install(page, 'coach');
  await page.goto(baseURL + '/coaching/11');
  const panel = page.locator('.recovery-panel');
- await expect(panel.getByRole('heading', {level: 2})).toHaveText('Resting heart rate 6 bpm above usual on their last 4 check-ins after their hardest week');
+ await expect(panel.getByRole('heading', {level: 2})).toHaveText('Resting heart rate 6 bpm above usual on their last 4 readings after their hardest week');
  await expect(panel.getByRole('link', {name: /on Today/})).toHaveCount(0);
  await panel.locator('details.rule-note summary').click();
  await expect(panel.locator('details.rule-note')).toContainText('the median of their check-ins');
@@ -196,4 +196,25 @@ test('without consent the coach is told why and the page carries on', async ({pa
  const panel = page.locator('.recovery-panel');
  await expect(panel.getByRole('status')).toContainText('their check-ins aren’t shared');
  await expect(panel.getByRole('heading', {level: 2})).toHaveText('Recovery');
+});
+
+test('form shows its sign, and a lone form value on the day of a first ride is still marked', async ({page}) => {
+ const days = recoveryDays().map((day, index) => ({...day, load: index === 83 ? 60 : index >= 81 ? 0 : null,
+  form: index === 81 ? 20 : index === 82 ? 0 : index === 83 ? -8 : null}));
+ await install(page, 'athlete', {reply: {...recovery, days}});
+ await page.goto(baseURL + '/lab');
+ const card = page.getByRole('article', {name: 'Recovery/readiness', exact: true});
+ await expect(card.getByRole('img', {name: /^Form \(fitness minus fatigue\): latest -8 on .*, lowest -8 on /})).toBeVisible();
+ await card.getByText('View days (84)').click();
+ const rows = card.getByRole('table').getByRole('row');
+ await expect(rows.nth(1).getByRole('cell').nth(6)).toHaveText('-8');
+ await expect(rows.nth(2).getByRole('cell').nth(6)).toHaveText('0');
+ await expect(rows.nth(3).getByRole('cell').nth(6)).toHaveText('+20');
+ await expect(rows.nth(4).getByRole('cell').nth(6)).toHaveText('–');
+
+ const lone = recoveryDays().map((day, index) => ({...day, load: index === 83 ? 60 : null, form: index === 83 ? 12 : null}));
+ await install(page, 'athlete', {reply: {...recovery, days: lone}});
+ await page.goto(baseURL + '/lab');
+ await expect(card.getByRole('img', {name: /^Form \(fitness minus fatigue\): latest \+12 on /})).toBeVisible();
+ await expect(card.locator('.recovery-dot-line')).toHaveCount(1);
 });

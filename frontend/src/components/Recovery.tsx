@@ -37,6 +37,8 @@ const MEASURES: {measure: RecoveryMeasure; label: string; unit: string}[] = [
 ];
 
 const show = (value: number | null, unit = '') => value === null ? '–' : `${Math.round(value * 10) / 10}${unit}`;
+// Form with its sign, as elsewhere in the app: +4, 0, -8.
+const signedForm = (value: number | null) => value === null || value <= 0 ? show(value) : `+${show(value)}`;
 
 // Twelve weeks of check-ins against the usual level, then load and form, with the flag days listed and every
 // day in a table. athleteId: a coach's view of that athlete.
@@ -94,7 +96,7 @@ export default function Recovery({state, athleteId}: {state: RecoveryState; athl
        <td>{show(day.soreness)}</td>
        <td>{day.checked_in ? day.status : 'No check-in'}</td>
        <td>{show(day.load)}</td>
-       <td>{show(day.form)}</td>
+       <td>{signedForm(day.form)}</td>
        <td>{day.flags.length ? day.flags.map(flag => flag.message).join(' ') : '–'}</td>
       </tr>)}
      </tbody>
@@ -162,8 +164,8 @@ function formSummary(days: RecoveryDay[]) {
  if (!forms.length) return 'Form: no values yet.';
  const lowest = forms.reduce((low, item) => item.amount < low.amount ? item : low);
  const latest = forms[forms.length - 1];
- return `Form (fitness minus fatigue): latest ${show(latest.amount)} on ${dayLabel(latest.day.date)}, `
-  + `lowest ${show(lowest.amount)} on ${dayLabel(lowest.day.date)}.`;
+ return `Form (fitness minus fatigue): latest ${signedForm(latest.amount)} on ${dayLabel(latest.day.date)}, `
+  + `lowest ${signedForm(lowest.amount)} on ${dayLabel(lowest.day.date)}.`;
 }
 
 // One value per day over the 12 weeks, oldest on the left: dots (a reading past its flag line is a hollow
@@ -212,6 +214,12 @@ function DayChart({label, unit, days, flagDays, value, usual, line, past, bars, 
     {line && segments(line).map((points, index) => <polyline key={`line-${index}`} className="recovery-flag-line" points={points.join(' ')} vectorEffect="non-scaling-stroke"/>)}
     {!bars && !usual && segments(value).map((points, index) => <polyline key={`value-${index}`} className="recovery-line" points={points.join(' ')} vectorEffect="non-scaling-stroke"/>)}
    </svg>
+   {/* A lone value on a line chart (say, form on the day of a first ride) has no stroke to draw: mark it. */}
+   {!bars && !usual && days.map((day, index) => {
+    const amount = value(day);
+    const alone = amount !== null && (index === 0 || value(days[index - 1]) === null) && (index === count - 1 || value(days[index + 1]) === null);
+    return alone ? <span key={day.date} className="recovery-dot recovery-dot-line" aria-hidden="true" style={{left: `${x(index)}%`, top: `${y(amount)}%`}}/> : null;
+   })}
    {usual && days.map((day, index) => {
     const amount = value(day);
     if (amount === null) return null;

@@ -15,13 +15,13 @@ export function pastFlagLine(measure: RecoveryMeasure, value: number, line: numb
  return value >= line;
 }
 
-// The latest readings of a measure, newest first, that are all past today's flag line (days without the reading
-// are skipped, as the flag rules skip them).
+// The latest readings of a measure within the flag rules' recent window, newest first, that are all past today's
+// flag line (days without the reading are skipped, as the flag rules skip them).
 export function latestRun(data: RecoveryData, measure: RecoveryMeasure) {
  const line = data.days.at(-1)?.flag_line[measure];
  const run: RecoveryDay[] = [];
  if (line === null || line === undefined) return run;
- for (const day of [...data.days].reverse()) {
+ for (const day of data.days.slice(-data.rules.recent_days).reverse()) {
   const value = day[measure];
   if (value === null) continue;
   if (!pastFlagLine(measure, value, line)) break;
@@ -54,8 +54,9 @@ function flagFinding(data: RecoveryData, flag: CheckInFlag, whose: string) {
  const today = data.days.at(-1)!;
  if (flag.kind === 'sick' || flag.kind === 'injured') {
   const marked = [...data.days].reverse().filter(day => day.checked_in);
-  const well = marked.findIndex(day => day.status === 'well');
-  const spell = well === -1 ? marked : marked.slice(0, well);
+  // The latest run of check-ins marked the same way: sick then injured is two spells.
+  const other = marked.findIndex(day => day.status !== flag.kind);
+  const spell = other === -1 ? marked : marked.slice(0, other);
   const first = spell.at(-1)!.date;
   return `Marked ${flag.kind} ${first === spell[0].date ? 'on' : 'since'} ${dayLabel(first)}`;
  }
@@ -63,7 +64,7 @@ function flagFinding(data: RecoveryData, flag: CheckInFlag, whose: string) {
  const run = latestRun(data, measure);
  if (!run.length) return flag.message.replace(/\.$/, '');
  const values = run.map(day => day[measure]!);
- const tail = ` on ${whose} last ${plural(run.length, 'check-in')}${afterHardestWeek(data, run.at(-1)!.date, whose)}`;
+ const tail = ` on ${whose} last ${plural(run.length, 'reading')}${afterHardestWeek(data, run.at(-1)!.date, whose)}`;
  if (measure === 'resting_hr') {
   return `Resting heart rate ${Math.round(average(values) - today.usual.resting_hr!)} bpm above usual${tail}`;
  }
