@@ -6,6 +6,7 @@ import BusyButton from './BusyButton';
 import ChartHeading from './ChartHeading';
 import CoachExplanationNote from './CoachExplanationNote';
 import MissingData from './MissingData';
+import PastGoals from './PastGoals';
 import RuleNote from './RuleNote';
 import './goalProgress.css';
 
@@ -104,6 +105,8 @@ export default function GoalProgress({athleteId, athleteName}: {athleteId?: numb
    onCancel={() => { setDraft(null); setError(''); }}/>
    : <button type="button" className="outline" disabled={busy} onClick={() => startEditing()}>{state.goal ? 'Change goal' : 'Set a goal'}</button>}
   {error && <p role="alert" className="goal-progress-error">{error}</p>}
+  {/* Keyed by athlete, so one athlete's past goals never show while another's load. */}
+  <PastGoals key={athleteId ?? 'me'} athleteId={athleteId} athleteName={athleteName} refreshKey={state.goal?.revision ?? 'none'}/>
  </section>;
 }
 

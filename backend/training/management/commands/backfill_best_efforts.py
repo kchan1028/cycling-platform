@@ -12,8 +12,8 @@ from django.utils import timezone
 
 from training.services.analysis_queue import ACTIVE_KEY as QUEUE_ACTIVE_KEY
 from training.services.effort_backfill import (
-    REFRESH_DAYS, BackfillStopped, analyse_ride, refresh_zone_records, rides_lacking_climbs, rides_lacking_zone_records,
-    scan_climbs, unanalysed_rides,
+    DECOUPLING_DAYS, REFRESH_DAYS, BackfillStopped, analyse_ride, refresh_zone_records, rides_lacking_climbs,
+    rides_lacking_decoupling, rides_lacking_zone_records, scan_climbs, unanalysed_rides,
 )
 
 # Strava's default read limits are 100 requests per 15 minutes and 1,000 a day.
@@ -31,6 +31,7 @@ MAX_FAILURES_IN_A_ROW = 5  # Strava failing ride after ride: stop rather than sp
 class Command(BaseCommand):
     help = ("Analyses a rider's older Strava rides that have no saved best efforts, newest first, then "
             f"refreshes the zone records of analysed rides from the last {REFRESH_DAYS} days that lack them, "
+            f"works out aerobic decoupling for analysed rides from the last {DECOUPLING_DAYS} days saved without it, "
             "then scans outdoor rides for climbs, pacing requests under Strava's rate limits. Safe to stop and run again; it resumes.")
 
     def add_arguments(self, parser):
@@ -70,10 +71,14 @@ class Command(BaseCommand):
         # Then analysed recent rides without zone records, so the ride page can compare zones with them.
         cutoff = datetime.combine(before, day_start(), dt_timezone.utc) if before else None
         refresh = rides_lacking_zone_records(athlete, timezone.now(), cutoff)
+        # Then analysed rides from the last year without their aerobic decoupling, for the aerobic progress chart.
+        # The same refresh saves both, so a ride already listed for zones isn't listed twice.
+        listed = {ride.pk for ride in refresh}
+        refresh += [ride for ride in rides_lacking_decoupling(athlete, timezone.now(), cutoff) if ride.pk not in listed]
         # Then outdoor rides not yet scanned for climbs.
         climbs = rides_lacking_climbs(athlete, cutoff)
         climbs_waiting = climbs.count()
-        self.stdout.write(f'{waiting} rides to analyse, {len(refresh)} recent rides to refresh zones for and '
+        self.stdout.write(f'{waiting} rides to analyse, {len(refresh)} rides to refresh zones or decoupling for and '
                           f'{climbs_waiting} rides to scan for climbs; '
                           f'this run does up to {min(limit, waiting + len(refresh) + climbs_waiting)}.')
         work = [(ride, analyse_ride) for ride in queue[:limit]]
@@ -113,11 +118,13 @@ class Command(BaseCommand):
         summary = ', '.join(f'{counts[key]} {key.replace("_", " ")}' for key in
                             ('analysed', 'refreshed', 'no_data', 'unavailable', 'denied', 'failed', 'skipped') if counts[key])
         left = unanalysed_rides(athlete).count()
-        refresh_left = len(rides_lacking_zone_records(athlete, timezone.now()))
+        now = timezone.now()
+        refresh_left = len({ride.pk for ride in rides_lacking_zone_records(athlete, now)}
+                           | set(rides_lacking_decoupling(athlete, now).values_list('pk', flat=True)))
         climb_summary = ', '.join(f'{climb_counts[key]} {key}' for key in
                                   ('scanned', 'unavailable', 'denied', 'failed', 'skipped') if climb_counts[key])
         self.stdout.write(f'Done: {summary or "nothing to analyse"}. {left} left to analyse and '
-                          f'{refresh_left} recent rides left to refresh.')
+                          f'{refresh_left} rides left to refresh.')
         self.stdout.write(f'Climbs: {climb_summary or "no rides scanned"}. '
                           f'{rides_lacking_climbs(athlete).count()} rides left to scan for climbs.')
         if stopped:

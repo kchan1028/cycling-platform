@@ -138,6 +138,7 @@ async function install(
    const reply = suggestionFor();
    return json(reply.body, reply.status ?? 200);
   }
+  if (pathname === '/api/goal/history/' || pathname === '/api/coach/athletes/11/goal/history/') return json({goals: [], reason: null});
   if (pathname === '/api/goal/' && route.request().method() === 'PUT') {
    saved.push(route.request().postDataJSON());
    return json(onTrack);
