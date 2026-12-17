@@ -25,7 +25,8 @@ const bundle = build({
  format: 'cjs',
  // Production React, as in the real pre-render: no dev-only SSR warnings from the router.
  define: {'import.meta.env': '{}', 'process.env.NODE_ENV': '"production"'},
- loader: {'.css': 'empty'},
+ // The admin rule page imports docs/analysis-rules.md?raw; text gives the same string.
+ loader: {'.css': 'empty', '.md': 'text'},
  logLevel: 'silent',
 }).then(result => result.outputFiles[0].text);
 

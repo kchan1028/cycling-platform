@@ -304,6 +304,16 @@ Migration `0093_job_runs` adds `training_jobrun`, one run of a scheduled backgro
 
 Indexed on `(job, -started_at)` and `started_at`. The scheduler deletes finished rows over 30 days old on every pass. Rows hold no rider data beyond what a command prints (rider, coach or goal ids, and an address in a mail error), aren't in any account export, and only admin accounts see them (`GET /api/admin/jobs/`).
 
+## Analysis rule confirmations
+
+Migration `0094_rule_confirmations` adds `training_ruleconfirmation`, the owner's confirmation of one analysis rule (`docs/analysis-rules.md`). Each row has:
+
+- `rule`, a key of `analysis_rules.RULE_VALUES` (such as `ramp_band`), unique, so a rule has at most one confirmation;
+- `fingerprint`, the SHA-256 of the rule's values when it was confirmed (`analysis_rules.fingerprint`);
+- `confirmed_by`, the admin account that confirmed it (set to null if that account is deleted), and `confirmed_at`.
+
+A rule counts as confirmed only while `fingerprint` matches its current values, so a value changed in code clears the confirmation without touching the row; confirming again replaces the row with a new one. Withdrawing a confirmation deletes it; the request names the row id the page showed, and is refused if the rule was confirmed again since. A confirmation of values since changed can be withdrawn too, so putting the old values back doesn't revive it. Rows hold no rider data, aren't in any account export, and only admin accounts see or change them (`/api/admin/rules/`).
+
 ## Aerobic decoupling on saved ride efforts
 
 No new table or migration. `Activity.best_efforts` (JSON) gains the key `aerobic_decoupling`: the ride's decoupling as the ride page shows it (`percent`, `start_seconds`, `duration_seconds`, `first_hr`, `second_hr`), or null when it was worked out and the ride has no steady hour. A missing key means it was never worked out. It is saved with the best efforts whenever a ride with power and heart rate is analysed (FIT upload, the Strava queue, the ride page's analysis, a sensor correction), when the ride page is opened from the ride's own recording, and by `backfill_best_efforts` for analysed Strava rides from the last year. That refresh never replaces a saved value; when the recording can't give one (Strava no longer has the ride, or it has no power) it sets `decoupling_unavailable` instead, so the ride isn't fetched again and the chart says the recording isn't available rather than "no steady hour". The aerobic progress chart reads only this value, never streams. It goes with the account export and is deleted with the ride, like the rest of `best_efforts`.

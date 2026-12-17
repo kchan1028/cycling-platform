@@ -1,4 +1,5 @@
 import type React from 'react';
+import {lazy, Suspense} from 'react';
 import {Link, Navigate, Outlet, Route, Routes, useNavigate} from 'react-router-dom';
 import type {Athlete, Dashboard, Performance, Ride, Workout} from '../types/types';
 import type {WorkoutScheduler} from '../hooks/useWorkoutScheduler';
@@ -35,6 +36,9 @@ import {AI_COACH_ENABLED, CHALLENGES_ENABLED, EVENTS_ENABLED} from '../features'
 import {setRideWorkoutMatch} from '../api/workouts';
 import type {StravaHistoryControls} from '../hooks/useStrava';
 import type {FitArchiveControls} from '../hooks/useFitArchiveImport';
+
+// Loaded on demand: it carries docs/analysis-rules.md, which only admin accounts need.
+const AdminRules = lazy(() => import('../pages/AdminRules'));
 
 interface StravaStatus {connected: boolean; loading: boolean; syncing: boolean; msg: string}
 
@@ -177,6 +181,7 @@ export default function AppRoutes({
    </Route>
    {EVENTS_ENABLED && athlete.role === 'admin' && <Route path="/admin/announcements" element={<AdminAnnouncements />} />}
    {athlete.role === 'admin' && <Route path="/admin/jobs" element={<AdminJobs />} />}
+   {athlete.role === 'admin' && <Route path="/admin/rules" element={<Suspense fallback={<p style={{color: '#828d9d'}}>Loading…</p>}><AdminRules /></Suspense>} />}
   </Routes>
   </DistanceUnitContext.Provider>
  );

@@ -1,10 +1,13 @@
 """Every value the power profile, limiter sessions, suggested goals, durability retention and fueling fade use,
 kept in one place.
 
-These are the app's own working values, not published standards. docs/analysis-rules.md lists each one, what it
-does and whether the owner has confirmed it; OWNER_CONFIRMED records the same here, and the screens say "working
-estimate" for a rule until it is True. Change a value here and in that document together.
+These are the app's own working values, not published standards. docs/analysis-rules.md lists each one and what it
+does; change a value here and in that document together. The owner confirms a rule on the admin rule page, and the
+screens say "working estimate" for a rule until then (RULE_VALUES, confirmed).
 """
+import hashlib
+import importlib
+import json
 
 # ------------------------------------------------------------ power profile
 # Power at each duration (seconds) as a multiple of 20-minute power for a rider with no clear strength:
@@ -138,23 +141,56 @@ FUELING_FADE_SECONDS = 1200
 INTERVAL_EXECUTION_DAYS = 365
 INTERVAL_EXECUTION_RECENT_DAYS = 42
 
-# Which rules' values the owner has confirmed. None yet: each is a working estimate.
-OWNER_CONFIRMED = {
-    'power_profile': False,
-    'ramp_band': False,
-    'limiter_sessions': False,
-    'suggested_goal': False,
-    'polarization': False,
-    'rpe_drift': False,
-    'aerobic_progress': False,
-    'durability_retention': False,
-    'repeatability': False,
-    'block_response': False,
-    'fueling_fade': False,
-    'interval_execution': False,
+# ------------------------------------------------------------ the rules and their confirmation
+# Each rule (a section of docs/analysis-rules.md, by its key) and the values it runs on ('module.NAME' for one kept
+# in the services module that uses it). The owner confirms a rule on the admin rule page (views/analysis_rules.py);
+# the confirmation is saved with a fingerprint of these values, so changing one clears it until the owner confirms
+# the rule again.
+RULE_VALUES = {
+    'power_profile': ('PROFILE_REFERENCE_SHAPE', 'PROFILE_MARGIN_PCT', 'PROFILE_WINDOW_DAYS', 'PROFILE_MIN_RIDES',
+                      'PROFILE_MIN_DURATIONS'),
+    'ramp_band': ('RAMP_BAND_LOW', 'RAMP_BAND_HIGH'),
+    'limiter_sessions': ('LIMITER_SESSION', 'LIMITER_OBJECTIVES'),
+    'suggested_goal': ('GOAL_MIN_GAIN', 'GOAL_MAX_GAIN', 'GOAL_WEEKS'),
+    'polarization': ('POLARIZATION_POWER_BANDS', 'POLARIZATION_HEART_RATE_BANDS', 'POLARIZATION_MIDDLE_FLOOR',
+                     'POLARIZED_INDEX', 'POLARIZATION_MIN_HOURS'),
+    'rpe_drift': ('RPE_DRIFT_IF_EDGES', 'RPE_DRIFT_WINDOW_DAYS', 'RPE_DRIFT_BASELINE_DAYS', 'RPE_DRIFT_RISE',
+                  'RPE_DRIFT_MIN_RIDES', 'RPE_DRIFT_IF_TOLERANCE'),
+    'aerobic_progress': ('STEADY_MIN_MINUTES', 'STEADY_INTENSITY_BAND', 'STEADY_MAX_VARIABILITY',
+                         'STEADY_MAX_ABOVE_ENDURANCE', 'TREND_MIN_RIDES', 'TREND_MIN_DAYS', 'TREND_CHANGE_PCT',
+                         'DECOUPLING_GOOD_PCT'),
+    'block_response': ('BLOCK_RESPONSE_POWER_DAYS', 'BLOCK_RESPONSE_MIN_POWER_RIDES', 'BLOCK_RESPONSE_MIN_STEADY_RIDES'),
+    'durability_retention': ('RETENTION_MONTHS', 'RETENTION_MIN_RIDES'),
+    'repeatability': ('MATCH_W_PRIME_DROP', 'MATCH_CP_SHARE', 'MATCH_MIN_SECONDS', 'MATCH_MIN_GAP_SECONDS',
+                      'FADE_EFFORT', 'TTE_SHARE', 'TTE_MAX_DIP_SECONDS', 'TTE_MIN_MINUTES', 'REPEATABILITY_DAYS',
+                      'REPEATABILITY_RECENT_DAYS'),
+    'fueling_fade': ('FUELING_MIN_RIDES_PER_SIDE', 'FUELING_FADE_SECONDS'),
+    'interval_execution': ('INTERVAL_EXECUTION_DAYS', 'INTERVAL_EXECUTION_RECENT_DAYS',
+                           'interval_results.MIN_WORK_COVERAGE', 'interval_results.MIN_WORK_SECONDS'),
 }
 
 
+def _value(name):
+    """A value of this module, or 'module.NAME' for one kept in the services module that uses it."""
+    if '.' not in name:
+        return globals()[name]
+    module, constant = name.split('.')
+    return getattr(importlib.import_module(f'training.services.{module}'), constant)
+
+
+def values(rule):
+    """{name: value} of the values a rule runs on, in RULE_VALUES order."""
+    return {name: _value(name) for name in RULE_VALUES[rule]}
+
+
+def fingerprint(rule):
+    """A hash of the rule's current values: a confirmation counts only while it matches."""
+    text = json.dumps([[name, value] for name, value in values(rule).items()], sort_keys=True)
+    return hashlib.sha256(text.encode()).hexdigest()
+
+
 def confirmed(rule):
-    """Whether the owner has confirmed this rule's values (a key of OWNER_CONFIRMED)."""
-    return OWNER_CONFIRMED[rule]
+    """Whether the owner has confirmed this rule (a key of RULE_VALUES) at its current values. Screens say "working
+    estimate" until then."""
+    from training.models import RuleConfirmation
+    return RuleConfirmation.objects.filter(rule=rule, fingerprint=fingerprint(rule)).exists()
