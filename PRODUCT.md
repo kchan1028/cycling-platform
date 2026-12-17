@@ -458,6 +458,30 @@ On This Week or Calendar, let the rider try moving, skipping or shortening upcom
 
 Keep a goal in a private history when the rider or their active coach replaces or archives it. Show its original target and date, the last recorded progress and the outcome at the time it closed. Distinguish goals that were closed early and goals with too little data to judge. Only the current goal feeds Today, the weekly summary and progress notices. The rider can see and delete past goals. An active coach can see them with the rider's training data consent.
 
+## Background jobs, recovery and race context
+
+Start by running the background jobs on a schedule, since six shipped features depend on them. Then work out interval results without opening each ride, chart recovery from daily check-ins, and add race types so race comparisons are like for like. Heat and altitude come later.
+
+### The app's background jobs run on a schedule
+
+Production runs each background job on its own schedule instead of by hand: the daily coach email (`send_coach_email`), workout reminders (`send_workout_reminders`), weekly summaries (`send_weekly_summaries`), the Strava analysis queue (`analyse_new_rides`, every few minutes), bike service reminders (`send_bike_service_reminders`) and goal progress notices (`send_goal_notices`), plus the account purge already documented. Each run is recorded with its start, end, counts and outcome. A job that fails, or has not run when it should have, is shown to the owner on an admin status page and reported by email. A run never sends the same notice twice when it overlaps or repeats a missed run, which the commands already guard against. The schedule for each job lives in one documented place. Open question for the owner: where the backend runs in production, which decides whether the schedule uses the host's scheduler or a scheduler process beside the app.
+
+### Riders can see how they are recovering
+
+Fill Lab's Recovery/readiness card with 12 weeks of the rider's daily check-ins: resting heart rate, HRV, sleep hours and soreness, each against the rider's own usual range, beside daily training load and form. Mark the days that raised a check-in flag, using the existing flag rules (one rule, not a copy). Days without a check-in leave gaps rather than zeros. Title the chart with the finding (for example, "Resting heart rate 6 bpm above usual for 4 days after your hardest week"). Every value has a text alternative, colour is never the only signal, and it reads at 360 px. An active coach sees it with the athlete's training data consent.
+
+### Interval results are ready without opening each ride
+
+Work out a ride's interval results (time below, within and above each target) when the ride is analysed and matched to a structured workout, not only when its ride page is opened. Rides analysed before this are filled in by the existing backfill without a full reanalysis. Training block review then counts every analysed key ride, and Lab's Interval execution card shows the season trend of time in target on key sessions, with a link to each ride. A manual change to a ride's workout match or start refreshes its result.
+
+### Races have a type
+
+Riders can give a ride marked as a race, and an event, a race type: road race, criterium, time trial, gravel, mountain bike, track or other. The race type is suggested from the Strava ride type and the event where the app can tell, and the rider can change it. Lab's race demands comparison filters by race type, and pacing and event pages show it. Rides marked as races before this have no type until the rider sets one, and comparisons say how many races are untyped.
+
+### Riders can see how heat and altitude affect them (deferred)
+
+Save each ride's average temperature and altitude when it is analysed, from the recording, and fill Lab's Environment card with Efficiency Factor and power at the same heart rate against temperature and against altitude, on steady rides only. Say plainly that it shows a pattern in the rider's own rides, not cause and effect, and say when too few rides cover a range. Deferred until the items above ship.
+
 ## Signed-in riders can learn the app and their own numbers
 
 Guides in the app walk a new rider through six setup steps: import rides, set FTP and weight, read Today, plan your week, send workouts to a bike computer, and read a ride. Each step ticks off from the rider's own account (Strava connected, FTP confirmed, workouts planned, a device connected), or once the guide is opened. The same page shows the rider's power zones and sweet spot in watts from their FTP, picks up to three public guides from their situation (unconfirmed FTP, deep fatigue, a goal race, their main goal), and groups the public guides into reading tracks with a read count. Read marks are kept on the rider's account, so they follow the rider to every device.
