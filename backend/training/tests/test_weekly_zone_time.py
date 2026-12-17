@@ -6,7 +6,7 @@ from unittest.mock import patch
 from django.contrib.auth import get_user_model
 from django.test import TestCase
 
-from training.models import Activity, Athlete, AthleteSetting
+from training.models import Activity, Athlete, AthleteSetting, HeartRateZoneSetting
 from training.services.weekly_zone_time import polarization, zone_split
 
 # Wednesday 16 Dec 2026, 18:00 UTC: 10:00 in Los Angeles.
@@ -90,14 +90,20 @@ class WeeklyZoneTimeTests(TestCase):
 
     def test_heart_rate_zone_time_with_the_zones_of_each_rides_day(self, *_):
         self.ride(datetime(2026, 12, 15, 17, tzinfo=dt_timezone.utc), {'heart_rate_zones': heart(600, 2400, 300, 0, 0)})
-        self.ride(datetime(2026, 12, 15, 18, tzinfo=dt_timezone.utc), {'heart_rate_zones': heart(60, 0, bounds=[[0, 150], [150, None]])})
+        self.ride(datetime(2026, 12, 15, 18, tzinfo=dt_timezone.utc), {'heart_rate_zones': heart(60, 0, 0, 0, 0, bounds=[[0, 151], [151, 161], [161, 171], [171, 181], [181, None]])})
+        # Two zones on its day, correctly zoned with them, but not comparable with today's five.
+        HeartRateZoneSetting.objects.create(athlete=self.athlete, zones=[[0, 149], [150, -1]],
+                                            effective_at=datetime(2026, 11, 1, tzinfo=dt_timezone.utc))
+        HeartRateZoneSetting.objects.create(athlete=self.athlete, zones=HR_ZONES,
+                                            effective_at=datetime(2026, 12, 1, tzinfo=dt_timezone.utc))
+        self.ride(datetime(2026, 11, 10, 18, tzinfo=dt_timezone.utc), {'heart_rate_zones': heart(60, 0, bounds=[[0, 150], [150, None]])})
         self.ride(datetime(2026, 12, 15, 19, tzinfo=dt_timezone.utc), {'power': {}}, avg_hr=None)
         self.ride(datetime(2026, 12, 15, 20, tzinfo=dt_timezone.utc), {'power': {}})
         data = self.get()['heart_rate']
         self.assertEqual(data['zones'], ['Z1', 'Z2', 'Z3', 'Z4', 'Z5'])
         self.assertEqual(data['weeks'][-1], [600, 2400, 300, 0, 0])
         self.assertEqual(data['rides'], 1)
-        self.assertEqual(data['left_out'], {'old_zones': 1, 'no_heart_rate': 1, 'not_analysed': 1})
+        self.assertEqual(data['left_out'], {'old_zones': 1, 'other_zone_count': 1, 'no_heart_rate': 1, 'not_analysed': 1})
 
     def test_heart_rate_without_saved_zones_is_left_out(self, *_):
         # As after a Strava disconnect: the zones and their history go.

@@ -17,6 +17,7 @@ const LEFT_OUT: Record<string, string> = {
  no_heart_rate: 'without heart rate',
  no_zones: 'with no heart-rate zones for their day',
  old_zones: 'zoned with heart-rate zones since changed (open the ride to update it)',
+ other_zone_count: 'from days with a different number of heart-rate zones',
  not_analysed: 'not analysed yet',
 };
 

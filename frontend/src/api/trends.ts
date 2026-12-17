@@ -101,7 +101,7 @@ export interface ZonePeriod {weeks: number; seconds: number[]; pct: number[]; zo
 export interface ZoneSeries {
  zones: string[];
  rides: number;
- // Rides left out, by reason: no_power, no_ftp, old_ftp, no_heart_rate, no_zones, old_zones, not_analysed.
+ // Rides left out, by reason: no_power, no_ftp, old_ftp, no_heart_rate, no_zones, old_zones, other_zone_count, not_analysed.
  left_out: Record<string, number>;
  // Seconds in each zone, one list per week, in the order of `weeks`.
  weeks: number[][];

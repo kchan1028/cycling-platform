@@ -57,6 +57,9 @@ def _heart_rate(ride, efforts, bounds_on, count):
         return None, 'no_heart_rate'
     if not bounds:
         return None, 'no_zones'
+    if len(bounds) != count:
+        # Zoned correctly for its day, but on a scale with another number of zones: reopening won't change it.
+        return None, 'other_zone_count'
     return None, 'old_zones' if saved is not None else 'not_analysed'
 
 
@@ -65,7 +68,7 @@ def weekly_zone_seconds(athlete, first, weeks, zone):
     {'week_starts', 'rides', 'power': {'zones', 'weeks', 'rides', 'left_out'}, 'heart_rate': {...}}: 'weeks' holds one
     list of seconds per zone for each week, 'rides' the rides counted and 'left_out' {reason: rides}. Heart rate uses
     as many zones as are in force today (or on the latest ride with zones); rides zoned with another count are left
-    out as 'old_zones'. Block response (training dose against fitness) reads the high share from this."""
+    out as 'other_zone_count'. Block response (training dose against fitness) reads the high share from this."""
     starts = [first + timedelta(weeks=index) for index in range(weeks)]
     end = first + timedelta(weeks=weeks)
     rides = list(cycling_rides(athlete, 'all').filter(
