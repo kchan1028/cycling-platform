@@ -4,6 +4,7 @@ import {Filter, FlaskConical, Sliders} from 'lucide-react';
 import MissingData from '../components/MissingData';
 import DurabilityTable from '../components/DurabilityTable';
 import Repeatability, {repeatabilityTitle, useRepeatability} from '../components/Repeatability';
+import Recovery, {recoveryTitle, useRecovery} from '../components/Recovery';
 import FuelingFade from '../components/FuelingFade';
 import IntervalExecution, {intervalExecutionTitle, useIntervalExecution} from '../components/IntervalExecution';
 import {fuelingFinding} from '../utils/fuelingFade';
@@ -25,6 +26,7 @@ export default function Lab({perfData}: {perfData: Performance | null}) {
  const findings = perfData ? performanceFindings(perfData) : null;
  const repeatability = useRepeatability();
  const intervalExecution = useIntervalExecution();
+ const recovery = useRecovery();
  const noData = <MissingData>Your performance data didn't load. Reload the page to try again.</MissingData>;
 
  // Seed the simulator sliders from the athlete's real stats whenever fresh performance data loads.
@@ -304,20 +306,12 @@ export default function Lab({perfData}: {perfData: Performance | null}) {
       id: 'recovery',
       cat: 'readiness',
       question: 'Recovery/readiness',
-      finding: findings?.form,
-      sub: 'Is the athlete ready for another quality session?',
+      finding: recoveryTitle(recovery),
+      sub: 'Resting heart rate, HRV, sleep and soreness against your usual range over 12 weeks, beside training load and form',
       tag: '❤️ Recovery',
       tagBg: 'rgba(156,255,120,0.15)',
       tagColor: '#9cff78',
-      content: !perfData ? noData : (
-       <div>
-        <div style={{display:'flex', justifyContent:'space-between', background:'#121823', padding:'10px', borderRadius:'8px', border:'1px solid #202837'}}>
-         <span style={{fontSize:'12px', color:'#828d9d'}}>Form (TSB):</span>
-         <strong style={{fontSize:'14px', color:'#9cff78'}}>{perfData.training_load.tsb}</strong>
-        </div>
-        <MissingData>Form estimates training load balance. <Link to="/today" className="training-analysis-link">Log resting heart rate, HRV and sleep on Today</Link> to track recovery.</MissingData>
-       </div>
-      )
+      content: <Recovery state={recovery}/>
      },
      {
       id: 'fueling',

@@ -33,30 +33,41 @@ def _sustained(rows, field, past):
     return values if len(values) == SUSTAINED and all(past(value) for value in values) else None
 
 
-def check_in_flags(athlete, today):
-    """Flags for the coach, newest concern first, each {'kind', 'message'}."""
-    since = today - timedelta(days=BASELINE_DAYS[1])
-    rows = list(athlete.check_ins.filter(date__gt=since, date__lte=today).order_by('-date'))
-    recent = [row for row in rows if row.date > today - timedelta(days=RECENT_DAYS)]
-    earlier = [row for row in rows if row.date <= today - timedelta(days=BASELINE_DAYS[0])]
+def check_ins_for(athlete, first, last):
+    """The check-ins that judging every day from first to last needs, newest first: those days plus the
+    baseline before the first."""
+    since = first - timedelta(days=BASELINE_DAYS[1])
+    return list(athlete.check_ins.filter(date__gt=since, date__lte=last).order_by('-date'))
+
+
+def usual_level(rows, field, today):
+    """The rider's usual level of a measure as known on a day: the median of their check-ins BASELINE_DAYS back,
+    or None with fewer than BASELINE_MIN. rows: check-ins newest first, as from check_ins_for."""
+    values = _values([row for row in rows if today - timedelta(days=BASELINE_DAYS[1]) < row.date
+                      <= today - timedelta(days=BASELINE_DAYS[0])], field)
+    return median(values) if len(values) >= BASELINE_MIN else None
+
+
+def flags_on(rows, today):
+    """Flags for the coach on a day, newest concern first, each {'kind', 'message'}. rows: check-ins newest
+    first covering that day and its baseline, as from check_ins_for."""
+    recent = [row for row in rows if today - timedelta(days=RECENT_DAYS) < row.date <= today]
     flags = []
 
     latest = recent[0] if recent else None
     if latest and latest.status != 'well' and latest.date > today - timedelta(days=ILLNESS_DAYS):
         flags.append({'kind': latest.status, 'message': f"Marked {latest.status} on {latest.date.isoformat()}."})
 
-    usual_hr = _values(earlier, 'resting_hr')
-    if len(usual_hr) >= BASELINE_MIN:
-        usual = median(usual_hr)
+    usual = usual_level(rows, 'resting_hr', today)
+    if usual is not None:
         values = _sustained(recent, 'resting_hr', lambda value: value >= usual + RESTING_HR_RISE)
         if values:
             flags.append({'kind': 'resting_hr', 'message': (
                 f"Resting heart rate {', '.join(map(str, values))} bpm on the last {SUSTAINED} readings, "
                 f"against a usual {usual:g} bpm.")})
 
-    usual_hrv = _values(earlier, 'hrv_ms')
-    if len(usual_hrv) >= BASELINE_MIN:
-        usual = median(usual_hrv)
+    usual = usual_level(rows, 'hrv_ms', today)
+    if usual is not None:
         values = _sustained(recent, 'hrv_ms', lambda value: value <= usual * (1 - HRV_DROP))
         if values:
             flags.append({'kind': 'hrv', 'message': (
@@ -70,17 +81,27 @@ def check_in_flags(athlete, today):
     return flags
 
 
-def flag_starts(athlete, first, last):
-    """Flags that appeared on each day from first to last, oldest first, as [(day, flag)]:
-    raised that day and not the day before, so a sustained change counts once."""
-    before = {flag['kind'] for flag in check_in_flags(athlete, first - timedelta(days=1))}
+def check_in_flags(athlete, today):
+    """Flags for the coach, newest concern first, each {'kind', 'message'}."""
+    return flags_on(check_ins_for(athlete, today, today), today)
+
+
+def starts_in(rows, first, last):
+    """Flags that appeared on each day from first to last, oldest first, as [(day, flag)]: raised that day and
+    not the day before, so a sustained change counts once. rows: as from check_ins_for(first - 1 day, last)."""
+    before = {flag['kind'] for flag in flags_on(rows, first - timedelta(days=1))}
     starts = []
     for n in range((last - first).days + 1):
         day = first + timedelta(days=n)
-        flags = check_in_flags(athlete, day)
+        flags = flags_on(rows, day)
         starts += [(day, flag) for flag in flags if flag['kind'] not in before]
         before = {flag['kind'] for flag in flags}
     return starts
+
+
+def flag_starts(athlete, first, last):
+    """Flags that appeared on each day from first to last, oldest first, as [(day, flag)] (see starts_in)."""
+    return starts_in(check_ins_for(athlete, first - timedelta(days=1), last), first, last)
 
 
 def illness(athlete, today):
