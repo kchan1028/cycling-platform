@@ -18,7 +18,7 @@ from rest_framework.throttling import AnonRateThrottle, UserRateThrottle
 
 from training.auth import current_athlete, normalize_email
 from training.models import Athlete, PersonalAccessToken
-from training.services import account
+from training.services import account, coach_follow_up
 from training.services.account_export import download_account_data
 from training.services.challenges import athlete_today
 from training.services import garmin, wahoo
@@ -98,6 +98,7 @@ def health_consent(request):
             athlete.activities.all().delete()
             athlete.daily_states.all().delete()
             athlete.check_ins.all().delete()
+            coach_follow_up.forget_health_reviews(athlete)
             athlete.health_data_consent_at = None
             athlete.health_data_consent_version = ''
             athlete.coach_route_sharing_at = None
