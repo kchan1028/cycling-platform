@@ -95,6 +95,16 @@ class AerobicProgressTests(TestCase):
         trend = self.progress()['trends']['outdoor']
         self.assertEqual((trend['status'], trend['change_pct']), ('flat', 1.8))
 
+    def test_an_exact_threshold_change_counts_both_ways(self, _now):
+        for later, status in ((153, 'up'), (147, 'down')):   # exactly +2% and -2% from 150 W at 140 bpm
+            Activity.objects.all().delete()
+            for days_ago, normalized in ((90, 150), (85, 150), (80, 150), (20, later), (10, later), (5, later)):
+                Activity.objects.create(athlete=self.rider, name='Steady', started_at=NOW - timedelta(days=days_ago),
+                                        duration_seconds=4200, avg_power=normalized - 5, normalized_power=normalized,
+                                        avg_hr=140, best_efforts=efforts())
+            trend = self.progress()['trends']['outdoor']
+            self.assertEqual((trend['status'], abs(trend['change_pct'])), (status, 2.0))
+
     def test_hard_or_short_rides_are_left_out_with_the_reason(self, _now):
         self.ride(3)
         short = self.ride(2, duration=30 * 60)
