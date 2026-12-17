@@ -60,6 +60,11 @@ SESSION_COOKIE_HTTPONLY=True
 # bump it when that wording changes (see training.views.account).
 HEALTH_CONSENT_VERSION='2026-10'
 
+# Sign-up needs an unused invite for the email (training/services/invites.py). On by default outside DEBUG,
+# so a deployed backend never opens sign-up by accident; off by default in DEBUG so local dev and tests can sign up.
+# An empty value (docker-compose passes one when unset) counts as unset.
+ACCOUNTS_INVITE_ONLY=(os.environ.get('ACCOUNTS_INVITE_ONLY') or ('false' if DEBUG else 'true')).lower()=='true'
+
 # Email (verification, password reset, retention notices). Console in DEBUG.
 EMAIL_BACKEND=os.environ.get('EMAIL_BACKEND', 'django.core.mail.backends.console.EmailBackend' if DEBUG else 'django.core.mail.backends.smtp.EmailBackend')
 EMAIL_HOST=os.environ.get('EMAIL_HOST', 'localhost')

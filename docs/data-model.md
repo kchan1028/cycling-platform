@@ -304,6 +304,21 @@ Migration `0093_job_runs` adds `training_jobrun`, one run of a scheduled backgro
 
 Indexed on `(job, -started_at)` and `started_at`. The scheduler deletes finished rows over 30 days old on every pass. Rows hold no rider data beyond what a command prints (rider, coach or goal ids, and an address in a mail error), aren't in any account export, and only admin accounts see them (`GET /api/admin/jobs/`).
 
+## Account invites and invite requests
+
+Migration `0094_account_invites` adds two tables for invite-only sign-up (`services/invites.py`, gated by the `ACCOUNTS_INVITE_ONLY` setting).
+
+`training_accountinvite` is the owner's invite list, one row per email:
+
+- `email`, unique, stored trimmed and lower-cased (`auth.normalize_email`), so a match is case-insensitive;
+- `created_at` and `invited_by` (the admin's user; set to null if that account is deleted);
+- `emailed_at`, when the owner last emailed the sign-up link, or null if never;
+- `used_at` and `user`, set together in the sign-up transaction. `user` is one-to-one and cascades, so deleting the account deletes its invite, and the rider would need a new invite to sign up again. An unused invite stays until the owner removes it; a used one can't be removed on its own.
+
+`training_inviterequest` holds a rider's request from the public site: a unique normalised `email`, an optional `note` of up to 500 characters, and `created_at`. No account is linked or created. The row is deleted when the owner invites that email (the invite replaces it) or dismisses the request. A request is not stored for an email that already has an account or an invite.
+
+Only admin accounts see either table (`/api/admin/invites/`). Neither is in an account export: the invite holds only the account's own email and dates, and requests aren't tied to an account.
+
 ## Aerobic decoupling on saved ride efforts
 
 No new table or migration. `Activity.best_efforts` (JSON) gains the key `aerobic_decoupling`: the ride's decoupling as the ride page shows it (`percent`, `start_seconds`, `duration_seconds`, `first_hr`, `second_hr`), or null when it was worked out and the ride has no steady hour. A missing key means it was never worked out. It is saved with the best efforts whenever a ride with power and heart rate is analysed (FIT upload, the Strava queue, the ride page's analysis, a sensor correction), when the ride page is opened from the ride's own recording, and by `backfill_best_efforts` for analysed Strava rides from the last year. That refresh never replaces a saved value; when the recording can't give one (Strava no longer has the ride, or it has no power) it sets `decoupling_unavailable` instead, so the ride isn't fetched again and the chart says the recording isn't available rather than "no steady hour". The aerobic progress chart reads only this value, never streams. It goes with the account export and is deleted with the ride, like the rest of `best_efforts`.

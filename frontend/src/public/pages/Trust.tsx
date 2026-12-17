@@ -39,7 +39,7 @@ export function AboutPage() {
     <li>If you connect Garmin or Wahoo, a workout can go straight to your Garmin Connect calendar or Wahoo account and sync to your watch, Edge or ELEMNT.</li>
     <li>Coaches author plans once and assign them to athletes as drafts before publishing.</li>
     <li>Imported rides sit next to the plan, with load, zones and trends.</li>
-    <li>The public tools and guides are free with no subscription, and accounts are planned to be free as well.</li>
+    <li>The public tools and guides are free with no subscription, and accounts are free too, by invite for now.</li>
    </ul>
    <h2>What it doesn’t do (yet)</h2>
    <ul>
@@ -95,6 +95,11 @@ export function PrivacyPage() {
     the file and is not stored.{GA_ENABLED
      ? ' We use Google Analytics on the public pages to count visits and see which guides and tools are used. It records the pages you view and which tool you open, never the values you type, and it isn’t loaded in the signed-in app.'
      : ' We don’t use analytics cookies.'}{ADS_ENABLED ? ' Advertising is described under “Advertising” below.' : GA_ENABLED ? '' : ' We don’t show advertising.'}
+   </p>
+
+   <p>
+    Accounts are invite-only for now. If you ask for an invite, we keep the email address and the optional note you send, only to decide on
+    and send your invite. Asking doesn’t create an account, and only the site owner sees the request.
    </p>
 
    <h2>Your account</h2>
@@ -215,6 +220,7 @@ export function PrivacyPage() {
    <ul>
     <li>Your account and training data: until you delete your account. Accounts not signed in to for 24 months are deleted, after an email warning 30 days beforehand.</li>
     <li>Strava data: until you disconnect Strava, revoke access, delete the activity on Strava, or withdraw consent.</li>
+    <li>Invite requests: until we invite you (the request is then replaced by your invite) or turn the request down. An invite you haven’t used stays until we remove it; once you sign up, it’s deleted with your account.</li>
     <li>Sign-in sessions expire after two weeks.</li>
     <li>Database backups kept by our hosting provider expire on their own schedule; deleted data disappears from them as they expire.</li>
    </ul>

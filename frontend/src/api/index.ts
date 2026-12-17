@@ -4,7 +4,8 @@ export const API_BASE = import.meta.env.VITE_API_BASE_URL || 'http://localhost:8
 let csrfToken = '';
 
 export class ApiRequestError extends Error {
- constructor(message: string, readonly status: number) {
+ // `code` names a case the caller handles itself, e.g. 'invite_required' at sign-up.
+ constructor(message: string, readonly status: number, readonly code?: string) {
   super(message);
  }
 }
@@ -31,7 +32,7 @@ async function fetchWithSession(url: string, options: RequestInit) {
  if (!response.ok) {
   const data = await response.json().catch(() => ({}));
   // The status travels with the message, so a caller can react to e.g. a 409 conflict.
-  throw new ApiRequestError(data.detail || Object.entries(data).map(([field, errors]) => field + ': ' + (Array.isArray(errors) ? errors.join(' ') : errors)).join(' ') || 'Request failed. Please try again.', response.status);
+  throw new ApiRequestError(data.detail || Object.entries(data).map(([field, errors]) => field + ': ' + (Array.isArray(errors) ? errors.join(' ') : errors)).join(' ') || 'Request failed. Please try again.', response.status, typeof data.code === 'string' ? data.code : undefined);
  }
  return response;
 }

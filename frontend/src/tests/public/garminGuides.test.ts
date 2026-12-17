@@ -76,13 +76,22 @@ test('the export guide is linked from the hubs, the workout builder and the FIT 
  for (const path of GUIDES) assert.ok(hub.includes(`href="${path}"`), `/guides/ doesn't list ${path}`);
 });
 
-test('deployed hosts show account features as coming soon, with no sign-in links', async () => {
+test('a deployed build without an API shows accounts as invite-only, with no sign-in links', async () => {
  for (const host of ['surgeiqlab.com', undefined]) {
   const render = await renderer(host);
   for (const path of GUIDES) {
    const page = render(path);
    for (const cta of ['href="/today"', 'Log in', 'Create an account']) assert.ok(!page.includes(cta), `${host ?? 'pre-render'} ${path} shows ${cta}`);
+   assert.ok(!page.includes('coming soon'), `${host ?? 'pre-render'} ${path} still says coming soon`);
   }
-  assert.ok(render(MAIN).includes('Account features coming soon'));
+  assert.ok(render(MAIN).includes('Accounts are invite-only for now. <a href="/accounts/">Request an invite</a>'));
+ }
+});
+
+test('a deployed build with an API links the export guide into the weekly plan', async () => {
+ for (const host of ['surgeiqlab.com', undefined]) {
+  const page = (await renderer(host, {VITE_API_BASE_URL: 'https://api.surgeiqlab.com/api'}))(MAIN);
+  assert.ok(page.includes('href="/today"'), `${host ?? 'pre-render'} missing the plan link`);
+  assert.ok(page.includes('Open your weekly plan'));
  }
 });

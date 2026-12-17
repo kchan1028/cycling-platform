@@ -368,7 +368,7 @@ The recommendation engine intentionally does not ask an LLM to decide safe train
 ## Login and personal Strava connections
 
 Open the frontend and choose **Create an account**, or log in with an existing
-Django username and password. In **Activities**, select **Connect Strava** and
+email and password (see "Invite-only accounts" below for who may sign up). In **Activities**, select **Connect Strava** and
 authorize access. The connection and imported rides belong to that signed-in
 account. Logging out keeps the Strava connection saved for your next login.
 
@@ -392,6 +392,27 @@ URL. Set frontend `VITE_API_BASE_URL` to change the API base URL (default
 credentials and does not accept mock authorization codes.
 
 Verification: `python manage.py test training` and `cd frontend && npm run build`.
+
+### Invite-only accounts
+
+Sign-up is open only to emails on the owner's invite list while `ACCOUNTS_INVITE_ONLY` is on. It defaults to
+on when `DJANGO_DEBUG` is off, so a deployed backend never opens sign-up by accident, and to off in DEBUG, so
+local development and the tests can sign up freely; set `ACCOUNTS_INVITE_ONLY=true` to try the gate locally.
+The email must match an unused invite (case-insensitive); signing up uses the invite and still sends the
+verification email. Existing accounts sign in as before. Someone without an invite who tries to sign up gets
+the request-an-invite form instead of an error, and the public `/accounts/` page has the same form
+(`POST /api/public/invite-request/`: email, optional note, a hidden field for bots, 5 requests an hour per
+client IP; the answer is the same whether or not the email was already listed).
+
+An admin account manages the list at `/admin/invites` in the app (`GET/POST /api/admin/invites/`,
+`DELETE /api/admin/invites/<id>/`, `POST /api/admin/invites/<id>/email/`,
+`DELETE /api/admin/invite-requests/<id>/`): add an invite by email, invite a rider from the request list in
+one step (the request is then deleted), dismiss a request, remove an unused invite, and email the sign-up link
+(`FRONTEND_URL/signup`) to an invited rider. Nothing is emailed unless the owner presses that button.
+
+The deployed frontend offers sign-in, sign-up and the request form only when it is built with
+`VITE_API_BASE_URL` (or opened on localhost). A build without it keeps the public site tools-only, so turning
+accounts on for the production host is a matter of building the frontend with the production API's URL.
 
 ## Frontend TypeScript
 

@@ -1,11 +1,9 @@
 import type {CanonicalStructure, ExportIssue} from '../types/types';
 import {trackRequest} from '../api/requestActivity';
 import {API_BASE} from '../api';
-import {isLocalhost} from '../features';
+import {apiAvailable} from '../features';
 
 const UNAVAILABLE = 'FIT download is temporarily unavailable. Please try again later.';
-// Without a configured API (public site deployed on its own), only local dev has a server to call.
-const apiConfigured = () => Boolean((import.meta as any).env?.VITE_API_BASE_URL) || isLocalhost();
 
 // Public, no-account endpoints: turn a structured workout into a FIT workout
 // file (or its message preview). Nothing is stored server-side.
@@ -15,7 +13,7 @@ export interface FitPreview {
 }
 
 async function post(body: object) {
- if (!apiConfigured()) throw new Error(UNAVAILABLE);
+ if (!apiAvailable()) throw new Error(UNAVAILABLE);
  const response = await fetch(API_BASE + '/public/fit-workout/', {
   method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify(body),
  }).catch(() => { throw new Error(UNAVAILABLE); });
@@ -40,4 +38,16 @@ export async function downloadPublicFit(name: string, structure: CanonicalStruct
  a.click();
  a.remove();
  URL.revokeObjectURL(url);
+}
+
+// Public, no-account: asks the owner for an invite. The answer is the same
+// whether or not the email was already listed, invited or signed up.
+export async function requestInvite(fields: {email: string; note: string; website: string}): Promise<string> {
+ if (!apiAvailable()) throw new Error('Invite requests can’t be sent from this page right now. Please try again later.');
+ const response = await trackRequest(fetch(API_BASE + '/public/invite-request/', {
+  method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify(fields),
+ })).catch(() => { throw new Error('Your request didn’t send. Check your connection and try again.'); });
+ const data = await response.json().catch(() => ({}));
+ if (!response.ok) throw new Error(data.detail || 'Your request didn’t send. Please try again.');
+ return data.detail;
 }

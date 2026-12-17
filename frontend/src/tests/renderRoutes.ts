@@ -24,16 +24,17 @@ const bundle = build({
  platform: 'node',
  format: 'cjs',
  // Production React, as in the real pre-render: no dev-only SSR warnings from the router.
- define: {'import.meta.env': '{}', 'process.env.NODE_ENV': '"production"'},
+ // The Vite env is a global each render context sets, so a test can build with e.g. VITE_API_BASE_URL.
+ define: {'import.meta.env': '__VITE_ENV__', 'process.env.NODE_ENV': '"production"'},
  loader: {'.css': 'empty'},
  logLevel: 'silent',
 }).then(result => result.outputFiles[0].text);
 
-export async function renderer(hostname?: string) {
+export async function renderer(hostname?: string, env: Record<string, string> = {}) {
  const module = {exports: {} as {render: (path: string) => string}};
  vm.runInNewContext(await bundle, {
   module, exports: module.exports, require: createRequire(import.meta.url),
-  process, console, TextEncoder, TextDecoder, setTimeout, clearTimeout, URL, URLSearchParams, structuredClone,
+  __VITE_ENV__: env, process, console, TextEncoder, TextDecoder, setTimeout, clearTimeout, URL, URLSearchParams, structuredClone,
   ...(hostname ? {window: {location: {hostname, origin: 'https://' + hostname}}} : {}),
  });
  return module.exports.render;

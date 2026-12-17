@@ -56,8 +56,8 @@ export function PublicLayout({meta, children}: {meta: PageMeta; children: React.
   <div className="pub" onClick={onClick}>
    <a href="#content" className="btn btn-primary btn-sm" style={{position: 'absolute', left: '-9999px'}} onFocus={e => (e.currentTarget.style.left = '12px')} onBlur={e => (e.currentTarget.style.left = '-9999px')}>Skip to content</a>
    <p className="site-note">
-    <strong>Free today. More features coming soon.</strong>
-    {meta.path !== '/accounts/' && <Link to="/accounts/" data-track="related_resource_selected">See what’s coming</Link>}
+    <strong>Free to use. Accounts are invite-only for now.</strong>
+    {meta.path !== '/accounts/' && <Link to="/accounts/" data-track="related_resource_selected">Request an invite</Link>}
    </p>
    <header className="site-header" data-session={session}>
     <div className="wrap">
@@ -83,10 +83,10 @@ export function PublicLayout({meta, children}: {meta: PageMeta; children: React.
  );
 }
 
-// A link into sign-in / sign-up while accounts are local-only (see features.ts).
-// Elsewhere it renders nothing, or the "coming soon" note when `soon` is set.
+// A link into sign-in / sign-up where accounts are offered (see features.ts).
+// Elsewhere it renders nothing, or the invite note when `soon` is set.
 export function AccountCta({className, event, soon, children}: {className: string; event: 'tool_to_signup' | 'training_plan_cta'; soon?: boolean; children: React.ReactNode}) {
- if (!accountsEnabled()) return soon ? <p className="small muted" style={{margin: 0}}>Account features coming soon — <Link to="/accounts/">see what’s planned</Link>.</p> : null;
+ if (!accountsEnabled()) return soon ? <p className="small muted" style={{margin: 0}}>Accounts are invite-only for now. <Link to="/accounts/">Request an invite</Link>.</p> : null;
  return <Link className={className} to="/today" data-track={event}>{children}</Link>;
 }
 
@@ -218,7 +218,7 @@ function Footer() {
  const columns = [
   {title: 'Learn', links: [['/training/', 'Structured training'], ['/cycling/', 'Cycling training'], ['/guides/', 'All guides'], ['/guides/fit-workout-files/', 'FIT workout files']]},
   {title: 'Tools', links: [['/tools/power-zones/', 'Power zone calculator'], ['/tools/climb-calculator/', 'Climb calculator'], ['/tools/workout-builder/', 'Workout builder'], ['/tools/heart-rate-zones/', 'Heart rate zone calculator'], ['/tools/gear-calculator/', 'Gear calculator'], ['/tools/training-load-planner/', 'Training load planner'], ['/tools/', 'All tools']]},
-  {title: 'Product', links: [['/athletes/', 'For athletes'], ['/coaches/', 'For coaches'], ['/accounts/', 'Free accounts, coming soon'], ...(accountsEnabled() ? [['/today', 'Log in']] : [])]},
+  {title: 'Product', links: [['/athletes/', 'For athletes'], ['/coaches/', 'For coaches'], ['/accounts/', 'Free accounts (invite-only)'], ...(accountsEnabled() ? [['/today', 'Log in']] : [])]},
   {title: 'Racing', links: [['/guides/berkeley-omnium/', 'Racing the Berkeley Omnium'], ['/guides/road-race-vs-criterium/', 'Road race vs criterium'], ['https://berkeleyomnium.com', 'Berkeley Omnium']]},
   {title: 'Company', links: [['/about/', 'About'], ['/contact/', 'Contact'], ['/privacy/', 'Privacy'], ['/health-data-privacy/', 'Health data privacy'], ['/accessibility/', 'Accessibility'], ['/terms/', 'Terms']]},
  ];

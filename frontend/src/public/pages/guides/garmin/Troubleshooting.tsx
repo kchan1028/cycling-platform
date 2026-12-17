@@ -70,7 +70,7 @@ const DETAIL: Record<string, React.ReactNode> = {
     Garmin Connect overwrites the training calendar on the device, so re-send the week rather than a single day if things look wrong.
    </p>
    <p>
-    In SurgeIQ Lab accounts (coming soon), editing a session rebuilds its workout, but the Edge only gets the new version when you download and copy
+    In SurgeIQ Lab accounts (invite-only for now), editing a session rebuilds its workout, but the Edge only gets the new version when you download and copy
     it again.
    </p>
   </>

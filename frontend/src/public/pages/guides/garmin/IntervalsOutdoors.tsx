@@ -97,7 +97,7 @@ export default function IntervalsOutdoors() {
    </ul>
    <p>
     A modified session still counts toward your training, and it costs far less than a crash or two weeks spent digging out of a hole. With a SurgeIQ Lab
-    account (coming soon), the ride you did is matched to the session you planned, so a shortened workout shows up as what it was.
+    account (invite-only for now), the ride you did is matched to the session you planned, so a shortened workout shows up as what it was.
     See <Link to="/guides/recovery-in-training-plans/">how recovery fits into a training plan</Link> for adjusting the days after.
    </p>
 
