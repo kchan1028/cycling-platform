@@ -91,8 +91,10 @@ export function useGuideProgress({athlete, loaded, stravaConnected, ridesCount, 
 
  // The steps worked out on the server; checked again when the rider saves a goal or a notification setting.
  const latestSetup = useRef(0);
+ // Another rider starts from their own steps only.
+ useEffect(() => { setSetup(null); setSetupCheckFailed(false); }, [athlete.id]);
+ // Also checked again when rides come in, which can fill in the power profile.
  useEffect(() => {
-  setSetup(null); setSetupCheckFailed(false);
   if (!loaded) return;
   const refresh = () => {
    const request = ++latestSetup.current;
@@ -103,7 +105,7 @@ export function useGuideProgress({athlete, loaded, stravaConnected, ridesCount, 
   refresh();
   window.addEventListener(SETUP_CHANGED, refresh);
   return () => { latestSetup.current++; window.removeEventListener(SETUP_CHANGED, refresh); };
- }, [athlete.id, loaded]);
+ }, [athlete.id, loaded, ridesCount]);
 
  // Adds marks from the account; the account answers with every mark it has.
  const merge = useCallback((marks: string[]) => {

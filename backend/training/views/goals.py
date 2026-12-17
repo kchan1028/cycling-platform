@@ -9,7 +9,7 @@ from rest_framework.response import Response
 
 from training.auth import current_athlete
 from training.models import Athlete, PerformanceGoal
-from training.services import goals
+from training.services import goals, setup_steps
 from training.services.goal_suggestion import suggest
 from training.services.challenges import athlete_today
 from training.views.coach import _coach_or_none, _coached_athlete_or_none, _link_still_active
@@ -60,6 +60,8 @@ def _change(request, athlete_id, viewer, coach):
         goal = goal or PerformanceGoal(athlete=athlete)
         goal.metric, goal.target, goal.target_date, goal.set_by = values['metric'], values['target'], values['target_date'], viewer
         goal.save()
+        # Saved with the goal, so its Guides step stays ticked even if the goal is removed before the rider looks.
+        setup_steps.mark_done(athlete, ['goal'])
     return Response(_state(athlete, viewer))
 
 

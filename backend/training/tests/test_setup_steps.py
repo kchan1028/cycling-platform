@@ -6,7 +6,7 @@ from unittest.mock import patch
 from django.contrib.auth import get_user_model
 from django.test import TestCase
 
-from training.models import Activity, Athlete, PerformanceGoal
+from training.models import Activity, Athlete, CoachAthlete, PerformanceGoal
 from training.tests.test_power_profile import efforts
 
 NOW = datetime(2026, 12, 16, 18, tzinfo=dt_timezone.utc)
@@ -40,6 +40,19 @@ class SetupStepTests(TestCase):
         self.assertIn('goal', self.status()['done'])
         self.rider.refresh_from_db()
         self.assertEqual(self.rider.setup_done, ['goal'])
+
+    def test_a_goal_saved_and_removed_before_any_check_stays_ticked(self, _now):
+        coach = Athlete.objects.create(name='Coach', role='coach', user=get_user_model().objects.create_user('setup-coach'))
+        CoachAthlete.objects.create(coach=coach, athlete=self.rider, status='active')
+        self.client.force_login(coach.user)
+        url = f'/api/coach/athletes/{self.rider.pk}/goal/'
+        saved = self.client.put(url, {'metric': 'ftp', 'target': 300, 'target_date': '2027-06-01', 'revision': None},
+                                content_type='application/json')
+        self.assertEqual(saved.status_code, 200, saved.content)
+        self.client.delete(f"{url}?revision={saved.json()['goal']['revision']}")
+        self.assertFalse(PerformanceGoal.objects.filter(athlete=self.rider).exists())
+        self.client.force_login(self.rider.user)
+        self.assertIn('goal', self.status()['done'])
 
     def test_a_judged_power_profile_ticks_off_and_stays_ticked_when_the_rides_age_out(self, _now):
         for days in (1, 2, 3):
