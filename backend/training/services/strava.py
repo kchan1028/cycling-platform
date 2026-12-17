@@ -394,6 +394,16 @@ def strava_ride_flags(activity):
     return fields
 
 
+def strava_recorded_gps(activity):
+    """Whether a Strava activity summary shows a recorded route: True, False, or None when it doesn't say."""
+    start = activity.get('start_latlng')
+    route = activity.get('map')
+    polyline = route.get('summary_polyline') if isinstance(route, dict) else None
+    if start is None and polyline is None:
+        return None
+    return bool(start) or bool(polyline)
+
+
 @transaction.atomic
 def _save_synced_activities(athlete, activities_data):
     locked = Athlete.objects.select_for_update().filter(pk=athlete.pk).first()
@@ -481,13 +491,17 @@ def _save_synced_activities(athlete, activities_data):
         elevation = act.get('total_elevation_gain')
         if type(elevation) in (int, float) and isfinite(elevation) and elevation >= 0:
             fields['elevation_m'] = elevation
+        gps = strava_recorded_gps(act)
+        if gps is not None:
+            # Whether the ride has a route, for the Activities analysis filter (services/ride_data_status.py).
+            fields['import_context'] = {**(existing.import_context if existing else {}), 'gps': gps}
         if wahoo_copy:
             # Retain the activity id and workout match. Replace Wahoo's summary
             # with Strava data so revoking Wahoo access can remove its data.
             fields.setdefault('elevation_m', None)
             fields['strava_id'] = strava_id
             fields['best_efforts'] = None
-            fields['import_context'] = {}
+            fields['import_context'] = {'gps': gps} if gps is not None else {}
             Activity.objects.filter(pk=wahoo_copy.pk).update(**fields)
             updated_count += 1
         elif existing:

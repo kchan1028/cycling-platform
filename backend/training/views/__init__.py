@@ -31,7 +31,9 @@ from training.serializers import (
 )
 from training.serializers.events import EventSerializer
 from training.serializers.workout_templates import SavedWorkoutSerializer
-from training.services import duplicate_rides, garmin as garmin_service, interval_results, saved_recordings
+from training.services import (
+    duplicate_rides, garmin as garmin_service, interval_results, ride_data_status, saved_recordings,
+)
 from training.services.correction_refresh import save_corrected_analysis
 from training.services.best_efforts import (
     DURABILITY_DENIED,
@@ -176,6 +178,15 @@ class ActivityViewSet(ReadOnlyModelViewSet):
     def duplicates(self, request):
         """Probable duplicates to review, side by side, and the decisions already made (each can be undone)."""
         return Response(duplicate_rides.review(current_athlete(request)))
+
+    @action(detail=False, methods=['get'], url_path='data-status')
+    def data_status(self, request):
+        """Each of the rider's cycling rides: waiting for analysis, can be retried, needs its FIT file, or which
+        recording streams are missing (services/ride_data_status.py). The rider's own rides only."""
+        athlete = current_athlete(request)
+        if not athlete.has_health_consent:
+            return Response({'rides': {}, 'waiting_to_import': 0})
+        return Response(ride_data_status.ride_statuses(athlete))
 
     @action(detail=True, methods=['put', 'delete'], url_path='duplicate-of')
     def duplicate_of(self, request, pk=None):

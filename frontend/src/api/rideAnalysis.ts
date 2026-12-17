@@ -1,6 +1,7 @@
 import type {CanonicalStep, RepeatSessions, Ride, RideFeedbackNote, RideFueling, RideHighlight} from '../types/types';
 import {apiFetch, API_BASE} from './index';
 import {download} from './deviceExport';
+import type {RideDataStatus} from '../utils/rideDataStatus';
 
 // Where a ride's samples come from: Strava's streams, the FIT file the rider kept with the ride ('saved'),
 // or a FIT file they chose just now.
@@ -267,4 +268,10 @@ export function getPastRides(rideId: string, signal: AbortSignal, sameRoute = fa
   .then((rides: unknown) => Array.isArray(rides) ? rides.filter((ride): ride is PastRide =>
    typeof ride?.id === 'number' && typeof ride.name === 'string' && typeof ride.duration_seconds === 'number'
    && typeof ride.date === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(ride.date)) : []);
+}
+
+// Each of the rider's cycling rides by id: waiting for analysis, can be retried, needs its FIT file, or which
+// recording streams are missing; and how many Strava rides are queued but not imported yet.
+export function getRideDataStatus(signal?: AbortSignal): Promise<{rides: Record<string, RideDataStatus>; waiting_to_import: number}> {
+ return apiFetch(`${API_BASE}/activities/data-status/`, {signal}).then(response => response.json());
 }
