@@ -48,7 +48,7 @@ class BackfillBestEffortsTests(TestCase):
         self.assertEqual([call.args[1] for call in streams.call_args_list], [2])
         new.refresh_from_db()
         self.assertGreater(new.best_efforts['power']['5']['value'], 0)
-        self.assertIn('Done: 1 analysed. 2 left to analyse and 1 recent rides left to refresh.', output)
+        self.assertIn('Done: 1 analysed. 2 left to analyse and 1 rides left to refresh.', output)
         run()
         # Then the recent ride analysed before zone records (3) is refreshed once; fresh analyses aren't.
         self.assertEqual([call.args[1] for call in streams.call_args_list], [2, 4, 1, 3])
@@ -71,7 +71,7 @@ class BackfillBestEffortsTests(TestCase):
             ride.refresh_from_db()
         self.assertEqual((gone.best_efforts, refused.best_efforts, failed.best_efforts, empty.best_efforts),
                          (UNAVAILABLE, DENIED, None, {ZONES_REFRESHED: True}))
-        self.assertIn('Done: 1 no data, 1 unavailable, 1 denied, 1 failed. 1 left to analyse and 0 recent rides left to refresh.', output)
+        self.assertIn('Done: 1 no data, 1 unavailable, 1 denied, 1 failed. 1 left to analyse and 0 rides left to refresh.', output)
         # Even a single failure says how to move past it.
         self.assertIn(f'with --before {failed.started_at:%Y-%m-%d}', output)
 
@@ -226,7 +226,7 @@ class ZoneRefreshTests(TestCase):
         self.assertEqual(recent.best_efforts['heart_rate_zones']['seconds'], [0, 4.0])
         self.assertTrue(recent.best_efforts[ZONES_REFRESHED])
         self.assertIn('1 refreshed', output)
-        self.assertIn('0 recent rides left to refresh', output)
+        self.assertIn('0 rides left to refresh', output)
         self.assertIn('nothing to analyse', run())                             # not fetched again
         self.assertEqual(streams.call_count, 1)
 
@@ -235,7 +235,8 @@ class ZoneRefreshTests(TestCase):
         ride = self.ride(3, 7, {'cadence': {}})
         self.assertIn('1 no data', run())
         ride.refresh_from_db()
-        self.assertEqual(ride.best_efforts, {'cadence': {}, ZONES_REFRESHED: True})
+        # No power, so no decoupling either: saved as none, so the ride isn't fetched again for it.
+        self.assertEqual(ride.best_efforts, {'cadence': {}, 'aerobic_decoupling': None, ZONES_REFRESHED: True})
 
     def test_a_newer_save_or_a_reconnection_during_the_fetch_is_left_alone(self, streams, sleep):
         from training.services.effort_backfill import refresh_zone_records
@@ -271,3 +272,55 @@ class ZoneRefreshTests(TestCase):
         self.assertNotIn(ZONES_DENIED, ride.best_efforts)
         self.assertTrue(older.best_efforts[ZONES_DENIED])
         self.assertEqual([r.pk for r in rides_lacking_zone_records(self.athlete, timezone.now())], [ride.pk])
+
+
+@patch('training.management.commands.backfill_best_efforts.time.sleep')
+@patch('training.services.effort_backfill.get_activity_streams')
+class DecouplingBackfillTests(TestCase):
+    """Rides from the last year analysed before decoupling was saved are fetched once more for it (and any missing
+    zone records); their efforts stay."""
+
+    def setUp(self):
+        user = get_user_model().objects.create_user('decoupling-rider', email='rider@example.com')
+        self.athlete = Athlete.objects.create(user=user, name='Rider', health_data_consent_at=NOW, ftp=250,
+                                              performance_data_confirmed=True, strava_refresh_token='refresh')
+
+    def ride(self, days_ago, strava_id, efforts, **fields):
+        fields = {'duration_seconds': 4200, 'avg_hr': 140, 'avg_power': 200, 'normalized_power': 205, **fields}
+        efforts = {**efforts, ZONES_REFRESHED: True}   # the 90-day zone refresh has its own tests above
+        return Activity.objects.create(athlete=self.athlete, started_at=NOW - timedelta(days=days_ago), source='strava',
+                                       strava_id=strava_id, best_efforts=efforts, climbs_checked=True, **fields)
+
+    def test_works_out_decoupling_once_for_older_steady_candidates(self, streams, sleep):
+        from training.services.effort_backfill import rides_lacking_decoupling
+        seconds = list(range(0, 4201))
+        streams.return_value = {'time': {'data': seconds}, 'watts': {'data': [200] * len(seconds)},
+                                'heartrate': {'data': [140 if t < 2400 else 150 for t in seconds]}}
+        saved = {'power': {'5': {'value': 999, 'offset_seconds': 0}}}
+        old = self.ride(200, 1, saved)
+        self.ride(400, 2, {'power': {}})                                          # older than a year
+        self.ride(30, 3, {'power': {}}, duration_seconds=1800)                    # too short to be a steady ride
+        self.ride(31, 4, {'power': {}}, avg_hr=None)                              # no heart rate
+        self.ride(32, 5, {'power': {}, 'aerobic_decoupling': None})               # already worked out
+        self.ride(33, 6, {'power': {}, 'corrected_sensors': ['power']})           # from its corrected analysis instead
+        self.ride(34, 7, {'cadence': {}})                                         # no power
+        self.ride(35, 8, {'power': {}}, avg_power_source='estimated')
+        self.assertEqual([ride.pk for ride in rides_lacking_decoupling(self.athlete, timezone.now())], [old.pk])
+        output = run()
+        self.assertEqual([call.args[1] for call in streams.call_args_list], [1])
+        old.refresh_from_db()
+        self.assertEqual(old.best_efforts['power'], saved['power'])               # efforts untouched
+        self.assertEqual(old.best_efforts['aerobic_decoupling']['percent'], 6.7)
+        self.assertEqual(old.best_efforts['power_zones']['ftp'], 250)             # its missing zone record too
+        self.assertIn('1 refreshed', output)
+        self.assertIn('0 rides left to refresh', output)
+        run()
+        self.assertEqual(streams.call_count, 1)                                   # not fetched again
+
+    def test_a_ride_strava_no_longer_serves_is_marked_as_having_none(self, streams, sleep):
+        streams.side_effect = StravaStreamError('gone', 422, unavailable=True)
+        ride = self.ride(100, 9, {'power': {}})
+        self.assertIn('1 unavailable', run())
+        ride.refresh_from_db()
+        self.assertIsNone(ride.best_efforts['aerobic_decoupling'])
+

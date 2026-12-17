@@ -159,6 +159,17 @@ class WPrimeComparisonTests(TestCase):
         self.ride.refresh_from_db()
         self.assertEqual(self.ride.best_efforts['w_prime_low'], {'low_pct': 10.0, 'cp_watts': 280, 'capacity_kj': 20.0})
 
+    def test_the_timeline_saves_the_ride_s_decoupling_even_when_it_has_none(self):
+        from training.views import timeline_response
+        Activity.objects.filter(pk=self.ride.pk).update(best_efforts={'power': {'5': {}}})
+        for decoupling in ({'percent': 4.2, 'start_seconds': 600, 'duration_seconds': 3600, 'first_hr': 140, 'second_hr': 146},
+                           None):
+            with patch('training.views.build_timeline', return_value={
+                    'time_in_zones': {'power': {'record': None}}, 'aerobic_decoupling': decoupling}):
+                timeline_response(self.ride)
+            self.ride.refresh_from_db()
+            self.assertEqual(self.ride.best_efforts['aerobic_decoupling'], decoupling)
+
     def test_a_fresh_timeline_without_an_estimate_clears_the_saved_low_point(self):
         from training.views import timeline_response
         Activity.objects.filter(pk=self.ride.pk).update(best_efforts={

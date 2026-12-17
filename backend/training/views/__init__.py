@@ -121,7 +121,8 @@ def timeline_response(ride, data=None, workout_start=None):
     low = w_prime_record(timeline.get('w_prime_balance'))
     # Kept only from the ride's own data: its Strava streams, or the very file it was imported from.
     # Another uploaded file may be the wrong recording.
-    zone_records = {'power_zones': record, 'heart_rate_zones': heart_record, 'w_prime_low': low}
+    zone_records = {'power_zones': record, 'heart_rate_zones': heart_record, 'w_prime_low': low,
+                    'aerobic_decoupling': timeline.get('aerobic_decoupling')}
     correction_analysis = timeline.pop('_correction_analysis', None)
     if correction_analysis:
         if not save_corrected_analysis(ride, correction_analysis, zone_records):

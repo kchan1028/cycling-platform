@@ -1,4 +1,4 @@
-"""Every value the power profile, limiter sessions and suggested goals use, kept in one place.
+"""Every value the power profile, limiter sessions, suggested goals and aerobic progress use, kept in one place.
 
 These are the app's own working values, not published standards. docs/analysis-rules.md lists each one, what it
 does and whether the owner has confirmed it; OWNER_CONFIRMED records the same here, and the screens say "working
@@ -33,14 +33,34 @@ GOAL_MAX_GAIN = 0.10
 # Weeks from today to a suggested goal's date.
 GOAL_WEEKS = 12
 
+# ------------------------------------------------------------ aerobic progress
+# A steady endurance ride, the only kind whose Efficiency Factor and decoupling count, has power and heart rate
+# both measured, at least this much moving time (minutes)...
+STEADY_MIN_MINUTES = 45
+# ...an intensity factor (normalized power / the FTP in force that day) within this band...
+STEADY_INTENSITY_BAND = (0.55, 0.80)
+# ...a variability index (normalized power / average power) no higher than this, for smooth power...
+STEADY_MAX_VARIABILITY = 1.10
+# ...and at most this share of its time with power above the endurance zone (tempo or harder).
+STEADY_MAX_ABOVE_ENDURANCE = 0.25
+# Steady rides in one setting (indoor or outdoor) before a trend is named, and days between the first and the
+# latest of them, so the first and latest 28-day averages don't share a ride.
+TREND_MIN_RIDES = 6
+TREND_MIN_DAYS = 56
+# A change in the 28-day average Efficiency Factor this large (percent) is named as a rise or a fall.
+TREND_CHANGE_PCT = 2
+# Decoupling below this (percent) is usually read as a well-built aerobic base; drawn as a reference line.
+DECOUPLING_GOOD_PCT = 5
+
 # Which rules' values the owner has confirmed. None yet: each is a working estimate.
 OWNER_CONFIRMED = {
     'power_profile': False,
     'limiter_sessions': False,
     'suggested_goal': False,
+    'aerobic_progress': False,
 }
 
 
 def confirmed(rule):
-    """Whether the owner has confirmed this rule's values ('power_profile', 'limiter_sessions', 'suggested_goal')."""
+    """Whether the owner has confirmed this rule's values (a key of OWNER_CONFIRMED)."""
     return OWNER_CONFIRMED[rule]

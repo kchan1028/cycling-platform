@@ -8,12 +8,29 @@ from django.test import TestCase, SimpleTestCase, override_settings
 from django.utils import timezone
 
 from training.models import Activity, Athlete
-from training.services.best_efforts import calculate_efforts, strava_efforts
+from training.services.best_efforts import calculate_efforts, merge_efforts, strava_efforts
 from training.services.strava import StravaStreamError
 from training.tests.test_interval_analysis import START, recording
 
 
 class BestEffortCalculationTests(SimpleTestCase):
+    def test_decoupling_is_saved_with_the_efforts_when_power_and_heart_rate_were_recorded(self):
+        seconds = range(0, 4201)
+        rows = [(t, 200, 90, t * 8, 140 if t < 2400 else 150) for t in seconds]
+        self.assertEqual(calculate_efforts(rows)['aerobic_decoupling'],
+                         {'percent': 6.7, 'start_seconds': 600, 'duration_seconds': 3600, 'first_hr': 140, 'second_hr': 150})
+        # Worked out with no steady hour: saved as none, so it isn't worked out again.
+        short = calculate_efforts(rows[:1800])
+        self.assertIn('aerobic_decoupling', short)
+        self.assertIsNone(short['aerobic_decoupling'])
+        # Without heart rate, or without power, there's nothing to measure.
+        self.assertNotIn('aerobic_decoupling', calculate_efforts([row[:4] for row in rows]))
+        self.assertNotIn('aerobic_decoupling', calculate_efforts([(t, None, 90, t * 8, 140) for t in seconds]))
+        # A new analysis replaces the saved decoupling; one without it keeps it.
+        saved = {'power': {}, 'aerobic_decoupling': {'percent': 3.0}}
+        self.assertEqual(merge_efforts(saved, {'aerobic_decoupling': None})['aerobic_decoupling'], None)
+        self.assertEqual(merge_efforts(saved, {'power': {}})['aerobic_decoupling'], {'percent': 3.0})
+
     def test_rolling_windows_use_time_and_linear_distance(self):
         rows = [(0, 0, 65, 0), (2, 300, 95, 10), (5, 200, 70, 40),
                 (8, 0, 60, 70), (12, 100, 80, 90), (15, 100, 80, 120)]

@@ -254,3 +254,8 @@ Migration `0077_fit_archive_imports` adds two tables for a rider's zip of FIT fi
 - `data`, the file's gzip-compressed bytes while it waits. They are cleared once the file has been handled.
 
 A rider has at most one running import. Starting another deletes the previous report, and so does dismissing it. The zip itself isn't stored. Withdrawing training data consent deletes the rider's imports, waiting files included, and so does deleting the athlete. The account export lists each import and its files' outcomes, without file contents.
+
+## Aerobic decoupling on saved ride efforts
+
+No new table or migration. `Activity.best_efforts` (JSON) gains the key `aerobic_decoupling`: the ride's decoupling as the ride page shows it (`percent`, `start_seconds`, `duration_seconds`, `first_hr`, `second_hr`), or null when it was worked out and the ride has no steady hour. A missing key means it was never worked out. It is saved with the best efforts whenever a ride with power and heart rate is analysed (FIT upload, the Strava queue, the ride page's analysis, a sensor correction), when the ride page is opened from the ride's own recording, and by `backfill_best_efforts` for analysed Strava rides from the last year (null when Strava no longer has the ride). The aerobic progress chart reads only this value, never streams. It goes with the account export and is deleted with the ride, like the rest of `best_efforts`.
+
