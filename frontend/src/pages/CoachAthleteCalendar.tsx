@@ -9,6 +9,7 @@ import {blockResultMessage} from '../utils/workoutBlock';
 import AthleteProfilePanel from '../components/AthleteProfilePanel';
 import PowerProfile from '../components/PowerProfile';
 import {RepeatabilityPanel} from '../components/Repeatability';
+import {RecoveryPanel} from '../components/Recovery';
 import {limiterNote} from '../utils/powerProfile';
 import RiderProfileComparison from '../components/RiderProfileComparison';
 import ChartHeading from '../components/ChartHeading';
@@ -196,6 +197,7 @@ function AthleteCalendar({athleteId, viewerAthleteId}: {athleteId?: string; view
      onLoaded={data => { setProfileLimiters(limiterNote(data)); setPowerProfileLoaded(true); }}/>
    </div>}
    {athlete && panelsShown && <RepeatabilityPanel key={`repeatability-${athlete.id}`} athleteId={athlete.id}/>}
+   {athlete && panelsShown && <RecoveryPanel key={`recovery-${athlete.id}`} athleteId={athlete.id}/>}
    {athlete && panelsShown && <section id="rider-profile" className="rider-profile-panel" aria-labelledby="rider-profile-title">
     <ChartHeading id="rider-profile-title" kind="Rider profile" finding={riderFinding?.athleteId === athlete.id ? riderFinding.text : 'Their rider profile against earlier periods and their races'} level={3}/>
     <RiderProfileComparison key={`rider-profile-${athlete.id}`} athleteId={athlete.id}

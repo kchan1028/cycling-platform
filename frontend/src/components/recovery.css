@@ -1,0 +1,58 @@
+.recovery { display: flex; flex-direction: column; gap: 14px; min-width: 0; color: #f5f7fb; }
+.recovery h5 { margin: 0 0 8px; font-size: 14px; line-height: 1.35; }
+.recovery-chart { margin: 0; font-variant-numeric: tabular-nums; }
+.recovery-chart figcaption { margin: 0 0 8px; color: #c8d3e2; font-size: 12px; }
+.recovery-plot, .recovery-ticks { position: relative; margin-left: 30px; margin-right: 6px; }
+.recovery-plot { height: 90px; border-bottom: 1px solid #354459; }
+.recovery-plot svg { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; }
+.recovery-gridline { position: absolute; inset-inline: 0; border-top: 1px solid #2a3242; }
+.recovery-gridline span { position: absolute; right: calc(100% + 6px); transform: translateY(-50%); color: #aeb9c9; font-size: 11px; }
+.recovery-flag-day { stroke: #ff9f5a; stroke-width: 1.5; stroke-dasharray: 3 3; }
+.recovery-zero { stroke: #5b6b82; stroke-width: 1; }
+.recovery-bar { fill: #8ecbff; opacity: 0.7; }
+.recovery-usual { fill: none; stroke: #9cff78; stroke-width: 2; }
+.recovery-flag-line { fill: none; stroke: #ffb84d; stroke-width: 1.5; stroke-dasharray: 5 4; }
+.recovery-line { fill: none; stroke: #8ecbff; stroke-width: 2; }
+.recovery-dot {
+ position: absolute;
+ width: 7px;
+ height: 7px;
+ margin: -3.5px 0 0 -3.5px;
+ background: #c7cedb;
+ border-radius: 50%;
+}
+/* Past the flag line: a hollow triangle, so the shape says it as well as the colour. */
+.recovery-dot-past {
+ width: 0;
+ height: 0;
+ margin: -6px 0 0 -5px;
+ background: none;
+ border-radius: 0;
+ border-left: 5px solid transparent;
+ border-right: 5px solid transparent;
+ border-bottom: 9px solid #ff9f5a;
+}
+.recovery-ticks { display: flex; justify-content: space-between; margin-top: 4px; color: #aeb9c9; font-size: 11px; }
+.recovery-key { display: flex; flex-wrap: wrap; gap: 4px 12px; margin: 6px 0 0; color: #aeb9c9; font-size: 11px; }
+.recovery-key span::before { content: ''; display: inline-block; width: 14px; margin-right: 4px; vertical-align: middle; }
+.recovery-key-usual::before { border-top: 2px solid #9cff78; }
+.recovery-key-line::before { border-top: 2px dashed #ffb84d; }
+.recovery-key-past::before { width: 0 !important; border-left: 5px solid transparent; border-right: 5px solid transparent; border-bottom: 9px solid #ff9f5a; }
+.recovery-legend, .recovery-note { margin: 0; color: #aeb9c9; font-size: 12px; line-height: 1.45; }
+.recovery-flags { margin: 0; padding-left: 18px; font-size: 12px; line-height: 1.5; color: #c7cedb; }
+.recovery-days summary { cursor: pointer; color: #8ecbff; font-size: 13px; min-height: 32px; }
+.recovery-table-wrap { overflow-x: auto; max-width: 100%; }
+.recovery-days table { width: 100%; border-collapse: collapse; font-size: 12px; font-variant-numeric: tabular-nums; }
+.recovery-days caption { text-align: left; color: #aeb9c9; padding: 6px 0; }
+.recovery-days th, .recovery-days td { text-align: left; padding: 6px 8px 6px 0; border-top: 1px solid #283246; vertical-align: top; }
+.recovery-days thead th { color: #aeb9c9; font-weight: 600; }
+.recovery-days tbody th { font-weight: 500; white-space: nowrap; }
+.recovery-days td:last-child { min-width: 180px; }
+.recovery-panel {
+ background: #121823;
+ border: 1px solid #283246;
+ border-radius: 16px;
+ padding: clamp(14px, 2.5vw, 24px);
+ margin-top: 20px;
+}
+.recovery-panel h2 { margin: 0 0 12px; font-size: 20px; }
