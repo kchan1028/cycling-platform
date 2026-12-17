@@ -1,3 +1,4 @@
+import logging
 import signal
 import time
 
@@ -7,6 +8,7 @@ from django.db import close_old_connections
 from training.services import scheduler
 
 TICK_SECONDS = 20
+logger = logging.getLogger(__name__)
 
 
 class Command(BaseCommand):
@@ -35,8 +37,8 @@ class Command(BaseCommand):
             try:
                 self.report(scheduler.tick(stopping=lambda: bool(stopping)))
                 scheduler.ping_heartbeat_url()   # only after a pass that worked
-            except Exception as error:  # e.g. the database is restarting; try again next tick
-                self.stderr.write(f'Scheduler pass failed: {error.__class__.__name__}: {error}')
+            except Exception:  # e.g. the database is restarting; try again next tick
+                logger.exception('Scheduler pass failed')   # to stderr, and to the error service when set up
             for _ in range(TICK_SECONDS):
                 if stopping:
                     break

@@ -20,7 +20,7 @@ test('keeps what finds the cause', () => {
  const clean = scrubEvent(event());
  assert.equal(clean.exception.values[0].type, 'TypeError');
  assert.equal(clean.exception.values[0].stacktrace.frames[0].function, 'RideAnalysis');
- assert.match(clean.exception.values[0].value, /^Failed for \[Filtered\] at https:\/\/www\.strava\.com\/api\/v3\/athlete\?/);
+ assert.equal('value' in clean.exception.values[0], false);   // a message can quote anything the code held
  assert.deepEqual(clean.request, {url: 'https://app.example.com/shared/[Filtered]'});
  assert.deepEqual(clean.contexts, {browser: {name: 'Firefox'}});
  assert.equal(clean.environment, 'production');
@@ -43,6 +43,10 @@ test('frame files lose their query, and share links their slug whatever its char
  assert.equal(frame.filename, 'https://app.example.com/strava?[Filtered]');
  assert.equal(frame.abs_path, 'https://app.example.com/strava?[Filtered]');
  assert.equal(pagePath('https://app.example.com/s/abcdefghijkl'), 'https://app.example.com/s/[Filtered]');
+});
+
+test('a captured message is dropped', () => {
+ assert.equal('message' in scrubEvent({...event(), message: 'Check-in note: felt awful'}), false);
 });
 
 test('plain messages and paths are left alone', () => {

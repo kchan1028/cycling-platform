@@ -1,10 +1,10 @@
 """Reports backend errors to the owner's error service (Sentry) when SENTRY_DSN is set; does nothing otherwise
 (README, "Monitoring").
 
-What is sent is cut down to what finds the cause: the exception's type, the first line of its message with tokens,
-emails, query strings and quoted database values taken out, the stack trace without local variables, the URL pattern that failed and the HTTP method.
-Request bodies, headers, cookies, query strings, users, breadcrumbs (earlier log lines and SQL), log arguments and
-any extra data are dropped, so no ride data, message, health check-in or Strava, Wahoo or Garmin token leaves.
+What is sent is cut down to what finds the cause: the exception's type, the stack trace (file, function and line,
+without local variables), a log call's own template, the URL pattern that failed and the HTTP method.
+Exception messages, request bodies, headers, cookies, query strings, users, breadcrumbs (earlier log lines and SQL),
+log arguments and any extra data are dropped, and tokens, emails and query strings are taken out of what is kept, so no ride data, message, health check-in or Strava, Wahoo or Garmin token leaves.
 """
 import re
 
@@ -41,26 +41,11 @@ def redact(text):
     return _LONG_TOKEN.sub(FILTERED, text)
 
 
-# Longest exception message kept, and the modules whose errors quote the database's rows and values.
-MESSAGE_LIMIT = 300
-DATABASE_MODULES = ('psycopg', 'django.db', 'sqlite3')
-
-
-def exception_message(value, module=''):
-    """An exception's message as sent: its first line only (a database error's later lines quote the failing row),
-    redacted and trimmed. A database error also loses what follows its first colon, where it quotes a value."""
-    if not isinstance(value, str):
-        return value
-    line = value.strip().split('\n', 1)[0]
-    if (module or '').startswith(DATABASE_MODULES) and ': ' in line:
-        line = line.split(': ', 1)[0] + ': ' + FILTERED
-    return redact(line)[:MESSAGE_LIMIT]
-
-
 def _clean_exceptions(section):
     for value in (section or {}).get('values') or []:
-        if 'value' in value:
-            value['value'] = exception_message(value['value'], value.get('module'))
+        # The message itself can quote anything the code had in hand (a check-in note, a database row), so only
+        # the exception's type and where it was raised are sent.
+        value.pop('value', None)
         for frame in (value.get('stacktrace') or {}).get('frames') or []:
             frame.pop('vars', None)
 

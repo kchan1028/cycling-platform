@@ -52,7 +52,6 @@ class ScrubberTests(TestCase):
         self.assertEqual(event['transaction'], '/api/calendar/<str:token>.ics')
         self.assertEqual(event['exception']['values'][0]['type'], 'HTTPError')
         self.assertEqual(event['exception']['values'][0]['stacktrace']['frames'][0]['function'], 'upload_fit')
-        self.assertIn('401 for https://www.strava.com/api/v3/athlete?', event['exception']['values'][0]['value'])
         self.assertEqual(event['logentry'], {'message': 'Could not refresh the token for %s'})
         self.assertEqual(event['contexts'], {'runtime': {'name': 'CPython'}})
         self.assertEqual(event['environment'], 'production')
@@ -68,15 +67,14 @@ class ScrubberTests(TestCase):
                        'a1b2c3d4e5', 'r9s8t7u6v5', 'zyxw98765432', 'Q3x9pK2mL7vN4bR8tY6wZ1aC', 'power'):
             self.assertNotIn(secret, text)
 
-    def test_database_errors_lose_the_rows_and_values_they_quote(self):
-        failing_row = ('null value in column "athlete_id" of relation "training_checkin" violates not-null constraint\n'
-                       'DETAIL:  Failing row contains (5, 2026-12-16, knee pain after the crash, null).')
-        self.assertEqual(error_reporting.exception_message(failing_row, 'psycopg.errors'),
-                         'null value in column "athlete_id" of relation "training_checkin" violates not-null constraint')
-        self.assertEqual(error_reporting.exception_message('invalid input syntax for type integer: "felt awful"',
-                                                           'django.db.utils'),
-                         'invalid input syntax for type integer: [Filtered]')
-        self.assertLessEqual(len(error_reporting.exception_message('x' * 1000)), error_reporting.MESSAGE_LIMIT)
+    def test_exception_messages_are_never_sent(self):
+        report = sample_event()
+        report['exception']['values'][0]['value'] = ('null value in column "athlete_id" violates not-null constraint\n'
+                                                     'DETAIL:  Failing row contains (5, knee pain after the crash).')
+        report['exception']['values'].append({'type': 'ValueError', 'value': 'Invalid check-in: felt awful'})
+        values = error_reporting.scrub_event(report)['exception']['values']
+        self.assertEqual([value['type'] for value in values], ['HTTPError', 'ValueError'])
+        self.assertTrue(all('value' not in value for value in values))
 
     def test_share_and_calendar_secrets_in_paths_are_taken_out_whatever_their_characters(self):
         self.assertEqual(error_reporting.redact('GET /api/shared/abcdefghijkl/ and /api/calendar/qwertyuiopas.ics'),

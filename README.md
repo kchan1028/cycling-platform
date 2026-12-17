@@ -226,12 +226,11 @@ alongside them.
 
 **Error reports (Sentry).** Create a Sentry project for the backend (Python/Django) and one for the browser (React),
 and set their DSNs as above (the browser DSN is public by design). Sentry emails the owner about each new issue and
-when a resolved one comes back. A report carries the error's type, its message, the stack trace, the URL pattern or
-page path and the HTTP method. Before it leaves, `backend/core/error_reporting.py:scrub_event` and
+when a resolved one comes back. A report carries the error's type, the stack trace (file, function and line), the URL
+pattern or page path and the HTTP method; never the error's message, which can quote whatever the code held. Before it leaves, `backend/core/error_reporting.py:scrub_event` and
 `frontend/src/utils/errorScrub.ts:scrubEvent` drop request bodies, headers, cookies, query strings, the user,
-breadcrumbs (earlier log lines, SQL, clicks and requests), local variables, log arguments and extra data. They keep
-only an exception message's first line, drop the values a database error quotes, and take tokens, secrets, emails,
-URL query strings and share-link and calendar-feed secrets out of messages, paths and stack-frame file names. So no ride data, message, health check-in or Strava,
+breadcrumbs (earlier log lines, SQL, clicks and requests), local variables, log arguments and extra data, and take tokens, secrets, emails, URL query strings and share-link and calendar-feed secrets out of
+paths, log templates and stack-frame file names. So no ride data, message, health check-in or Strava,
 Wahoo or Garmin token is sent. Keep the two scrubbers alike when changing either.
 
 **Health endpoint.** `GET /api/health/` needs no account, is rate-limited to 30 a minute per address and says only:

@@ -1,6 +1,6 @@
-// What the signed-in app sends with an error report (README, "Monitoring"): the error's type, its message with
-// tokens, emails and query strings taken out, the stack trace, and the page's path with token-like parts taken out.
-// Request headers, users, breadcrumbs (earlier clicks, requests and console lines) and extra data are dropped, so no
+// What the signed-in app sends with an error report (README, "Monitoring"): the error's type, the stack trace, and
+// the page's path with token-like parts taken out. Error messages, request headers, users, breadcrumbs (earlier
+// clicks, requests and console lines) and extra data are dropped, so no
 // ride data, message, health check-in or Strava, Wahoo or Garmin token leaves the browser. Mirrors the backend's
 // core/error_reporting.py.
 
@@ -9,7 +9,7 @@ export type ErrorReport = Record<string, any>;
 
 const FILTERED = '[Filtered]';
 const KEPT_FIELDS = new Set(['event_id', 'timestamp', 'level', 'platform', 'logger', 'transaction', 'release',
- 'environment', 'dist', 'sdk', 'exception', 'message', 'fingerprint', 'tags', 'contexts', 'type']);
+ 'environment', 'dist', 'sdk', 'exception', 'fingerprint', 'tags', 'contexts', 'type']);
 const KEPT_CONTEXTS = new Set(['runtime', 'os', 'trace', 'device', 'browser', 'app']);
 
 const URL_QUERY = /(\b[a-z][a-z0-9+.-]*:\/\/[^\s?#'"<>]*)[?#][^\s'"<>]*/gi;
@@ -47,14 +47,15 @@ export function scrubEvent(event: ErrorReport): ErrorReport {
  const clean: ErrorReport = Object.fromEntries(Object.entries(event).filter(([key]) => KEPT_FIELDS.has(key)));
  if (event.request?.url) clean.request = {url: pagePath(event.request.url)};
  for (const value of clean.exception?.values ?? []) {
-  if ('value' in value) value.value = redact(value.value);
+  // The message itself can quote anything the code had in hand (a check-in note, a response body), so only the
+  // error's type and where it was thrown are sent.
+  delete value.value;
   for (const frame of value.stacktrace?.frames ?? []) {
    delete frame.vars;
    // A frame's file is the page's URL for inline code, with whatever query it had.
    for (const key of ['filename', 'abs_path']) if (key in frame) frame[key] = redact(frame[key]);
   }
  }
- if (typeof clean.message === 'string') clean.message = redact(clean.message);
  if (clean.transaction) clean.transaction = redact(clean.transaction);
  if (clean.contexts) {
   clean.contexts = Object.fromEntries(Object.entries(clean.contexts).filter(([key]) => KEPT_CONTEXTS.has(key)));
