@@ -333,6 +333,22 @@ export interface DurabilityTrendPoint {
  kj: number;
  kj_per_kg: number | null;
  watts: number;
+ // From the last 45 days, rather than the 45 before. Absent from an older backend.
+ recent?: boolean;
+}
+// One month's best effort after `kj` as a share of that month's best fresh power; null when too few rides.
+export interface RetentionValue {
+ seconds: number;
+ rides: number;
+ watts: number | null;
+ fresh_watts: number | null;
+ retention_pct: number | null;
+}
+export interface DurabilityRetention {
+ kj: number;
+ min_rides: number;
+ confirmed: boolean;
+ months: {month: string; durations: RetentionValue[]}[];
 }
 export interface DurabilityTrend {
  rides: number;
@@ -348,6 +364,8 @@ export interface Performance {
  power_curve_rides: {in_window: number; with_power: number};
  durability: Durability;
  durability_trend?: DurabilityTrend;
+ // Absent from an older backend.
+ durability_retention?: DurabilityRetention;
  power_zones: {zone: string; min: number; max: number | null; color: string}[];
  peak_performances: {title: string; value: string; sub: string; detail: string; tag: string}[];
  training_load: {ctl: number; atl: number; tsb: number};
