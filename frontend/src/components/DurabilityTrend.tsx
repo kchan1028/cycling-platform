@@ -19,7 +19,10 @@ const rideDate = (iso: string) => new Date(`${iso}T12:00:00`)
  .toLocaleDateString(undefined, {month: 'short', day: 'numeric'});
 const countRides = (count: number) => `${count} ${count === 1 ? 'ride' : 'rides'}`;
 // Efforts from the last half of the window are drawn apart from the half before it.
-const when = (point: Point, half: number) => point.recent ? `last ${half} days` : `${half} days before`;
+// Without the backend's recency flag the effort's period is left out rather than guessed.
+const when = (point: Point, half: number) => point.recent === undefined ? ''
+ : ` (${point.recent ? `last ${half} days` : `${half} days before`})`;
+const recencyClass = (point: Point) => point.recent === undefined ? '' : point.recent ? ' is-recent' : ' is-earlier';
 
 export default function DurabilityTrend({trend, retention, windowDays}: {
  trend: Trend; retention?: DurabilityRetention; windowDays: number;
@@ -38,6 +41,7 @@ export default function DurabilityTrend({trend, retention, windowDays}: {
  const plottedRides = new Set(points.map(point => point.ride_id)).size;
  const half = windowDays / 2;
  const recentCount = points.filter(point => point.recent).length;
+ const hasRecency = points.some(point => point.recent !== undefined);
  const series = retention ? retentionSeries(retention, seconds) : [];
  // Shown for both effort lengths once either has a ride past the work, so switching length doesn't hide it.
  const hasRetention = !!retention?.months.some(month => month.durations.some(duration => duration.rides > 0));
@@ -72,8 +76,10 @@ export default function DurabilityTrend({trend, retention, windowDays}: {
       <span>{countRides(plottedRides)} in the last {windowDays} days</span>
      </p>
      <ul className="power-after-work-legend" aria-label="Chart legend">
-      <li><span className="power-after-work-key-dot is-recent" aria-hidden="true"/> Last {half} days ({recentCount})</li>
-      <li><span className="power-after-work-key-dot is-earlier" aria-hidden="true"/> {half} days before ({points.length - recentCount})</li>
+      {hasRecency ? <>
+       <li><span className="power-after-work-key-dot is-recent" aria-hidden="true"/> Last {half} days ({recentCount})</li>
+       <li><span className="power-after-work-key-dot is-earlier" aria-hidden="true"/> {half} days before ({points.length - recentCount})</li>
+      </> : <li><span className="power-after-work-key-dot" aria-hidden="true"/> Ride effort</li>}
       {averages.length > 0 && <li><span className="power-after-work-key-average" aria-hidden="true"/> Average at that work level</li>}
      </ul>
      <EffortPlot points={points} label={label} unit={unit} half={half} averages={averages} selectedKey={selectedKey}
@@ -90,7 +96,7 @@ export default function DurabilityTrend({trend, retention, windowDays}: {
      </p>}
      <div className="power-after-work-selection" aria-live="polite">
       {selected ? <>
-       <div><strong>{selected.ride}</strong><span>{rideDate(selected.date)} ({when(selected, half)}) · {selected.watts} W after {selected.work.toLocaleString()} {unit}</span></div>
+       <div><strong>{selected.ride}</strong><span>{rideDate(selected.date)}{when(selected, half)} · {selected.watts} W after {selected.work.toLocaleString()} {unit}</span></div>
        <Link to={ridePath(selected)}>Open ride</Link>
       </> : <p>Select a dot to see the ride and its power.</p>}
      </div>
@@ -99,7 +105,7 @@ export default function DurabilityTrend({trend, retention, windowDays}: {
       <ul>
        {points.map(point => <li key={pointKey(point)}>
         <Link to={ridePath(point)}>{point.ride}</Link>
-        {' · '}{rideDate(point.date)} ({when(point, half)}) · {point.watts} W after {point.work.toLocaleString()} {unit}
+        {' · '}{rideDate(point.date)}{when(point, half)} · {point.watts} W after {point.work.toLocaleString()} {unit}
        </li>)}
       </ul>
      </details>
@@ -147,8 +153,8 @@ function EffortPlot({points, label, unit, half, averages, selectedKey, onSelect}
      aria-hidden="true"/>
    ))}
    {points.map((point, index) => (
-    <button type="button" key={pointKey(point)} className={`power-after-work-point ${point.recent ? 'is-recent' : 'is-earlier'}`}
-     aria-label={`${point.ride}, ${rideDate(point.date)} (${when(point, half)}), ${point.watts} W after ${point.work.toLocaleString()} ${unit}`}
+    <button type="button" key={pointKey(point)} className={`power-after-work-point${recencyClass(point)}`}
+     aria-label={`${point.ride}, ${rideDate(point.date)}${when(point, half)}, ${point.watts} W after ${point.work.toLocaleString()} ${unit}`}
      aria-pressed={pointKey(point) === selectedKey}
      style={{
       left: singleLevel ? `${powerX(point.watts)}%` : `calc(${workX(point.work)}% + ${offsets[index]}px)`,

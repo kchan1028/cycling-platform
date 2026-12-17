@@ -329,8 +329,8 @@ export interface DurabilityTrendPoint {
  kj: number;
  kj_per_kg: number | null;
  watts: number;
- // From the last 45 days, rather than the 45 before.
- recent: boolean;
+ // From the last 45 days, rather than the 45 before. Absent from an older backend.
+ recent?: boolean;
 }
 // One month's best effort after `kj` as a share of that month's best fresh power; null when too few rides.
 export interface RetentionValue {

@@ -666,6 +666,7 @@ test('Power after work marks recent efforts and charts monthly retention after 2
  await expect(card.getByRole('button', {name: /Late fondo.*\(last 45 days\)/})).toHaveClass(/is-recent/);
  await expect(card.getByRole('button', {name: /Early fondo.*\(45 days before\)/})).toHaveClass(/is-earlier/);
  await expect(card.getByRole('heading', {name: '20-minute power after 2,000 kJ up from 88% to 93% of fresh'})).toBeVisible();
+ await expect(card.getByText(/Late fondo.*\(last 45 days\) · 255 W after 2,000 kJ/)).toBeAttached();
  const months = card.getByRole('list', {name: '20-minute power after 2,000 kJ by month'});
  await expect(months.getByRole('listitem')).toHaveCount(4);
  await expect(months.getByRole('listitem').nth(1)).toHaveText(/Sep 2026\s*Blank\s*1 ride/);
@@ -678,4 +679,15 @@ test('Power after work marks recent efforts and charts monthly retention after 2
  await expect(card.locator('.retention-point')).toHaveCount(0);
  expect(await card.evaluate(element => element.scrollWidth)).toBeLessThanOrEqual(360);
  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(360);
+});
+
+test('Power after work keeps one dot style when an older backend sends no recency', async ({page}) => {
+ await page.setViewportSize({width: 360, height: 800});
+ const points = [{ride_id: 91, ride: 'Hill repeats', date: '2026-11-02', seconds: 300, kj: 1000, kj_per_kg: null, watts: 240}];
+ await stubApi(page, {...filledPerformance, durability_trend: {rides: 1, points}});
+ await page.goto(baseURL + '/performance');
+ const card = page.getByRole('region', {name: 'Power after work'});
+ await expect(card.getByRole('list', {name: 'Chart legend'})).toHaveText(/Ride effort/);
+ const dot = card.getByRole('button', {name: 'Hill repeats, Nov 2, 240 W after 1,000 kJ'});
+ await expect(dot).not.toHaveClass(/is-recent|is-earlier/);
 });
