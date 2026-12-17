@@ -65,3 +65,20 @@ class GoalNotice(models.Model):
     created_at = models.DateTimeField(auto_now_add=True)
     email_claimed = models.BooleanField(default=False)
     push_queued = models.BooleanField(default=False)
+
+
+class CoachExplanation(models.Model):
+    """An active coach's short note to the athlete on their goal ('goal': why the target was chosen) or their power
+    profile limiter ('limiter': what the limiter sessions are for). One of each per athlete; any active coach may
+    write or clear it. The rider and their active coaches see it. The goal note is removed with the goal."""
+    TOPICS = (('goal', 'Goal'), ('limiter', 'Limiter'))
+    MAX_LENGTH = 500
+    athlete = models.ForeignKey('Athlete', on_delete=models.CASCADE, related_name='coach_explanations')
+    topic = models.CharField(max_length=7, choices=TOPICS)
+    body = models.CharField(max_length=MAX_LENGTH)
+    # The coach who wrote it last (null once that account is deleted).
+    written_by = models.ForeignKey('Athlete', on_delete=models.SET_NULL, null=True, blank=True, related_name='+')
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        constraints = [models.UniqueConstraint(fields=['athlete', 'topic'], name='coach_explanation_topic')]

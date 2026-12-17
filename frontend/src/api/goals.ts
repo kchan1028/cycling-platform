@@ -14,11 +14,26 @@ export interface Goal {
 export interface GoalPoint {date: string; value: number | null}
 export interface GoalTrend {per_month: number; projected: number; since: string; points: number}
 export type GoalState = {goal: null; today: string} | {
- goal: Goal; today: string; status: GoalStatus; reason: 'unconfirmed' | 'few_points' | null;
+ goal: Goal; today: string; note: CoachExplanation | null; status: GoalStatus; reason: 'unconfirmed' | 'few_points' | null;
  points: GoalPoint[]; current: number | null; trend: GoalTrend | null; needed_per_month: number | null;
 };
 export type GoalProgress = Extract<GoalState, {status: GoalStatus}>;
 export interface GoalInput {metric: GoalMetric; target: number; target_date: string}
+
+// A coach's short note on the goal or the power profile limiter, with who wrote it (null once that account is gone) and when.
+export interface CoachExplanation {body: string; by: string | null; by_you: boolean; updated_at: string}
+export type CoachExplanationTopic = 'goal' | 'limiter';
+
+// An active coach saves the note (a blank body removes it), against the version the form opened on and, for the
+// goal note, the goal's revision then.
+export const saveCoachExplanation = (athleteId: number, topic: CoachExplanationTopic, body: string, expectedUpdatedAt: string | null,
+ goalRevision?: string) =>
+ apiFetch(`${API_BASE}/coach/athletes/${encodeURIComponent(athleteId)}/notes/${topic}/`, {method: 'PUT',
+  headers: {'Content-Type': 'application/json'}, body: JSON.stringify({body, expected_updated_at: expectedUpdatedAt, goal_revision: goalRevision ?? null})})
+  .then(r => r.json()).then((reply: {note?: CoachExplanation | null}) => {
+   if (!reply || !('note' in reply)) throw new Error('The server sent an unexpected reply.');
+   return reply.note ?? null;
+  });
 
 const url = (athleteId?: number) => athleteId === undefined ? `${API_BASE}/goal/`
  : `${API_BASE}/coach/athletes/${encodeURIComponent(athleteId)}/goal/`;

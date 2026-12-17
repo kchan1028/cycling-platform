@@ -58,6 +58,11 @@ def download_account_data(athlete):
         'settings_history': _rows(athlete.settings_history.all()),
         'performance_goal': _rows(PerformanceGoal.objects.filter(athlete=athlete)),
         'past_goals': _rows(athlete.past_goals.all()),
+        'coach_notes_on_goal_and_limiter': [
+            {'topic': note.topic, 'body': note.body, 'coach': note.written_by.name if note.written_by else None,
+             'updated_at': note.updated_at}
+            for note in athlete.coach_explanations.select_related('written_by')
+        ],
         'heart_rate_zone_history': _rows(athlete.heart_rate_zone_history.all()),
         'training_plans': [{**_row(plan), 'items': _rows(plan.items.all())} for plan in plans],
         'coaches': [{'coach': link.coach.name, 'status': link.status, 'created_at': link.created_at}
