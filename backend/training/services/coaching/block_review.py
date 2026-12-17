@@ -5,7 +5,7 @@ from datetime import date, datetime, time, timedelta
 from django.db.models import Q
 
 from training.services.activity_load import unique_activity_loads
-from training.services.interval_results import held_work_target
+from training.services.interval_results import current as current_interval_result, held_work_target
 from training.services.race_calendar import goal_race
 from training.services.season_analysis import planned_load, positive, rider_zone
 from training.services.trends import cycling_rides
@@ -135,18 +135,30 @@ def _linked_ride(workout):
     return ride if ride and ride.sport_type in CYCLING_SPORTS and ride.athlete_id == workout.athlete_id else None
 
 
-def _execution(workout, key, zones, zone):
-    """How a ridden planned session was executed: a key session's work-step time below, within and above its
-    target (the ride page's saved interval analysis), and an easy session's recorded intensity against the easy
-    level it was planned at (the weekly intensity rule)."""
+def _interval_time(workout, ride):
+    """A key session's work-step time below, within and above target from the ride page's saved interval analysis
+    (power first, then heart rate): 'recorded' with the times, 'no_usable_time' when the ride was analysed with too
+    little time against a target, or None when it has not been analysed for the ride as it is now."""
+    held = held_work_target(workout)
+    if held is not None:
+        metric, row = held
+        return {'status': 'recorded', 'metric': metric,
+                **{name: round(row[name]) for name in ('below_seconds', 'within_seconds', 'above_seconds')}}
+    result = workout.interval_result or {}
+    if result.get('ride_id') == ride.id and ('targeted_seconds' not in result or current_interval_result(workout)):
+        return {'status': 'no_usable_time'}
+    return None
+
+
+def _execution(workout, zones, zone):
+    """How a ridden planned session was executed: a key session's (is_hard) interval time in target, and an easy
+    session's recorded intensity against the easy level it was planned at (the weekly intensity rule)."""
     ride = _linked_ride(workout)
     if ride is None:
         return {}
     result = {}
-    if key:
-        held = held_work_target(workout)
-        result['intervals'] = None if held is None else {
-            'metric': held[0], **{name: round(held[1][name]) for name in ('below_seconds', 'within_seconds', 'above_seconds')}}
+    if is_hard(workout):
+        result['intervals'] = _interval_time(workout, ride)
     if planned_level(workout.target_intensity, workout.workout_type) == 'easy':
         level, reason = ride_level(ride, zones, zone)
         result['easy'] = {'level': level, 'reason': reason,
@@ -155,11 +167,13 @@ def _execution(workout, key, zones, zone):
 
 
 def _week_execution(rows, unlinked):
+    """Totals over the planned sessions ridden in the week (each counted in the week its ride was recorded)."""
     key = [row['intervals'] for row in rows if 'intervals' in row]
-    held = [row for row in key if row]
+    held = [row for row in key if row and row['status'] == 'recorded']
     easy = [row['easy'] for row in rows if 'easy' in row]
     return {
         'key_rides': len(key), 'key_rides_with_intervals': len(held),
+        'key_rides_without_target_time': sum(bool(row) and row['status'] == 'no_usable_time' for row in key),
         **{name: sum(row[name] for row in held) for name in ('below_seconds', 'within_seconds', 'above_seconds')},
         'easy_rides': len(easy), 'easy_harder': sum(row['harder'] for row in easy),
         'easy_unknown': sum(row['level'] == 'unknown' for row in easy),
@@ -215,6 +229,14 @@ def block_review(athlete, first, last, now):
         if workout.completed_activity_id and workout.completed_activity.athlete_id == athlete.pk:
             workout.completed_activity.athlete = athlete
     zones = zones_for(athlete)
+    executions = {}
+
+    def executed(workout):
+        if workout is None:
+            return {}
+        if workout.pk not in executions:
+            executions[workout.pk] = _execution(workout, zones, zone)
+        return executions[workout.pk]
     linked = {}
     for workout in sorted(current_workouts.values(), key=lambda item: item.pk):
         if workout.completed_activity_id:
@@ -237,14 +259,15 @@ def block_review(athlete, first, last, now):
         sessions = []
         for item in baseline['sessions'] if baseline is not None else []:
             workout = current_workouts.get(current_id(baseline, item))
-            sessions.append({**_review_session(item, workout, zone, today), **_execution(workout, item['key'], zones, zone)})
+            sessions.append({**_review_session(item, workout, zone, today), **executed(workout)})
         extra = []
+        ridden = []   # how each planned session ridden this week went, by the week of its ride
         for ride in recorded:
             workout = linked.get(ride.started_at)
+            ridden.append(executed(workout))
             if not workout or workout.pk not in saved_ids:
                 status = 'unplanned' if not workout else 'added' if baseline is not None else 'linked'
-                executed = _execution(workout, is_hard(workout), zones, zone) if workout else {}
-                extra.append({'ride': _ride_json(ride, zone), 'status': status, **executed})
+                extra.append({'ride': _ride_json(ride, zone), 'status': status, **executed(workout)})
         reviewed.append({
             'start': day.isoformat(), 'end': (day + WEEK - timedelta(days=1)).isoformat(),
             'planned': {'seconds': sum(item['seconds'] for item in sessions),
@@ -254,7 +277,7 @@ def block_review(athlete, first, last, now):
                        'load': round(sum(loads), 1) if loads or not recorded else None,
                        'rides': len(recorded), 'rides_with_load': len(loads)},
             'sessions': sessions, 'extra_rides': extra,
-            'execution': _week_execution([*sessions, *extra], sum(item['status'] == 'unplanned' for item in extra)),
+            'execution': _week_execution(ridden, sum(item['status'] == 'unplanned' for item in extra)),
         })
         day += WEEK
     return {'start': start.isoformat(), 'end': end.isoformat(),

@@ -306,7 +306,7 @@ test('reviews saved and missing weekly baselines and opens the moved workout on 
     {id: 64, title: 'Threshold repeats', date: '2026-10-28', seconds: 3600, key: true, status: 'completed',
      moved: true, workout_id: 64, scheduled_date: '2026-11-03',
      ride: {id: 18, title: 'On the rollers', date: '2026-11-03', seconds: 3900},
-     intervals: {metric: 'power', below_seconds: 300, within_seconds: 840, above_seconds: 60}},
+     intervals: {status: 'recorded', metric: 'power', below_seconds: 300, within_seconds: 840, above_seconds: 60}},
     {id: 65, title: 'Missed tempo', date: '2026-10-31', seconds: 3600, key: true, status: 'missed',
      moved: false, workout_id: 65, scheduled_date: '2026-10-31', ride: null},
    ],
@@ -315,12 +315,12 @@ test('reviews saved and missing weekly baselines and opens the moved workout on 
     {status: 'added', ride: {id: 20, title: 'Recovery spin', date: '2026-10-29', seconds: 2400},
      easy: {level: 'hard', reason: 'relative effort 95 per hour', harder: true}},
    ],
-   execution: {key_rides: 1, key_rides_with_intervals: 1, below_seconds: 300, within_seconds: 840, above_seconds: 60,
+   execution: {key_rides: 1, key_rides_with_intervals: 1, key_rides_without_target_time: 0, below_seconds: 300, within_seconds: 840, above_seconds: 60,
     easy_rides: 1, easy_harder: 1, easy_unknown: 0, unlinked_rides: 1},
   }, {
    start: '2026-11-02', end: '2026-11-08', planned: null,
    actual: {seconds: 3900, load: 85, rides: 1, rides_with_load: 1}, sessions: [], extra_rides: [],
-   execution: {key_rides: 0, key_rides_with_intervals: 0, below_seconds: 0, within_seconds: 0, above_seconds: 0,
+   execution: {key_rides: 0, key_rides_with_intervals: 0, key_rides_without_target_time: 0, below_seconds: 0, within_seconds: 0, above_seconds: 0,
     easy_rides: 0, easy_harder: 0, easy_unknown: 0, unlinked_rides: 1},
   }],
  };

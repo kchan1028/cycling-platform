@@ -141,10 +141,7 @@ class BlockReviewTests(TestCase):
                                target_intensity=.6, completed_activity=ride(FIRST + timedelta(days=4), 'Endurance'))
         ride(FIRST + timedelta(days=5), 'Unplanned spin')
         week = TrainingWeek.objects.create(athlete=self.athlete, week_start=FIRST, objective='build')
-        baseline = capture_baseline(week, [key, unanalysed, harder, easy, unknown])
-        for item in baseline['sessions']:   # the plan's hard sessions are its key ones
-            item['key'] = item['id'] in (key.pk, unanalysed.pk)
-        week.analysis = {BASELINE: baseline}
+        week.analysis = {BASELINE: capture_baseline(week, [key, unanalysed, harder, easy, unknown])}
         week.save(update_fields=['analysis'])
         intervals = [{'step': {'kind': 'work', 'duration': {'seconds': 1200}}, 'target_bands': {'power': {}},
                       'target_time': {'power': {'below_seconds': 300, 'within_seconds': 840, 'above_seconds': 60}}}]
@@ -154,17 +151,31 @@ class BlockReviewTests(TestCase):
         self.assertEqual(result.status_code, 200, result.data)
         row = result.data['weeks'][0]
         self.assertEqual(row['execution'], {
-            'key_rides': 2, 'key_rides_with_intervals': 1, 'below_seconds': 300, 'within_seconds': 840,
+            'key_rides': 2, 'key_rides_with_intervals': 1, 'key_rides_without_target_time': 0,
+            'below_seconds': 300, 'within_seconds': 840,
             'above_seconds': 60, 'easy_rides': 3, 'easy_harder': 1, 'easy_unknown': 1, 'unlinked_rides': 1,
         })
         sessions = {item['id']: item for item in row['sessions']}
-        self.assertEqual(sessions[key.pk]['intervals'], {'metric': 'power', 'below_seconds': 300,
+        self.assertEqual(sessions[key.pk]['intervals'], {'status': 'recorded', 'metric': 'power', 'below_seconds': 300,
                                                          'within_seconds': 840, 'above_seconds': 60})
         self.assertIsNone(sessions[unanalysed.pk]['intervals'])
         self.assertEqual(sessions[harder.pk]['easy']['level'], 'hard')
         self.assertTrue(sessions[harder.pk]['easy']['harder'])
         self.assertFalse(sessions[easy.pk]['easy']['harder'])
         self.assertNotIn('easy', sessions[key.pk])
+        # Analysed with no time against a target is told apart from not analysed yet.
+        save_interval_result(unanalysed, unanalysed.completed_activity, [], 'fit', 0,
+                             self.athlete.health_data_consent_at, SAVED)
+        row = self.review(end=FIRST).data['weeks'][0]
+        self.assertEqual(row['execution']['key_rides_without_target_time'], 1)
+        self.assertEqual(next(item for item in row['sessions'] if item['id'] == unanalysed.pk)['intervals'],
+                         {'status': 'no_usable_time'})
+        # A session ridden in the next week counts there, whichever weeks are reviewed.
+        Activity.objects.filter(pk=easy.completed_activity_id).update(started_at=SAVED + timedelta(days=8))
+        both = self.review().data['weeks']
+        alone = self.review(start=NEXT).data['weeks'][0]
+        self.assertEqual((both[0]['execution']['easy_rides'], both[1]['execution']['easy_rides']), (2, 1))
+        self.assertEqual(alone['execution'], both[1]['execution'])
         # A workout linked to another rider's ride shows neither the ride nor how it was ridden.
         other = Athlete.objects.create(user=get_user_model().objects.create_user('other-rider'), name='Other')
         Activity.objects.filter(pk=harder.completed_activity_id).update(athlete=other)

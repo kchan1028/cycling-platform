@@ -25,7 +25,9 @@ const percent = (part: number, whole: number) => `${Math.round(100 * part / whol
 
 function executionNote({intervals, easy}: BlockReviewExecution) {
  const notes = [];
- if (intervals) {
+ if (intervals?.status === 'no_usable_time') {
+  notes.push('Analysed, with no usable time against a target');
+ } else if (intervals) {
   const total = intervals.below_seconds + intervals.within_seconds + intervals.above_seconds;
   notes.push(`${percent(intervals.within_seconds, total)} of interval time in ${intervals.metric === 'power' ? 'power' : 'heart-rate'} target`);
  } else if (intervals === null) {
@@ -107,7 +109,7 @@ export default function TrainingBlockReview({athleteId}: {athleteId?: number}) {
     </div>
     <h3>{selected ? `${selected.label} block` : 'Completed weeks'}{lastDay && ` · ${longDate(data.start)}–${longDate(lastDay)}`}</h3>
     <p>Planned values come from the first plan saved for each week. Recorded values use cycling rides on the dates they took place.</p>
-    <p>Interval time in target comes from each key ride's interval analysis, saved when its ride page is opened. Easy rides use the same effort rule as weekly intensity. Rides not linked to a planned workout are left out of both.</p>
+    <p>Interval time in target comes from each key ride's interval analysis, saved when its ride page is opened. Easy rides use the same effort rule as weekly intensity. Each ride counts in the week it was ridden; rides not linked to a planned workout are left out of both.</p>
     <div className="block-review-weeks">
      {data.weeks.map(week => <WeekReview key={week.start} week={week} maxSeconds={maxSeconds} maxLoad={maxLoad} athleteId={athleteId}/>)}
     </div>
@@ -185,11 +187,11 @@ function WeekReview({week, maxSeconds, maxLoad, athleteId}: {
 }
 
 function Execution({execution}: {execution: BlockReviewWeek['execution']}) {
- const {key_rides, key_rides_with_intervals, below_seconds, within_seconds, above_seconds,
+ const {key_rides, key_rides_with_intervals, key_rides_without_target_time, below_seconds, within_seconds, above_seconds,
   easy_rides, easy_harder, easy_unknown, unlinked_rides} = execution;
  if (!key_rides && !easy_rides && !unlinked_rides) return null;
  const targeted = below_seconds + within_seconds + above_seconds;
- const missing = key_rides - key_rides_with_intervals;
+ const missing = key_rides - key_rides_with_intervals - key_rides_without_target_time;
  return <section className="block-review-execution" aria-label="How the week was ridden">
   <h5>How it was ridden</h5>
   {!!key_rides && <div>
@@ -199,6 +201,9 @@ function Execution({execution}: {execution: BlockReviewWeek['execution']}) {
    {targeted > 0 && <TargetTime time={{status: 'recorded', below_seconds, within_seconds, above_seconds}}/>}
    {missing > 0 && <p className="block-review-note">
     Not analysed yet for {missing} of {plural(key_rides, 'key ride')}. Open a ride to analyse it.
+   </p>}
+   {key_rides_without_target_time > 0 && <p className="block-review-note">
+    {key_rides_without_target_time} of {plural(key_rides, 'key ride')} had no usable heart rate or power time against a target.
    </p>}
   </div>}
   {!!easy_rides && <p>

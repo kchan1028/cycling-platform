@@ -73,8 +73,10 @@ export function getSeasonPlan(): Promise<SeasonPlan> {
 
 export type BlockReviewRange = {start: string; end: string};
 export type BlockReviewRide = {id: number; title: string; date: string; seconds: number};
-export type BlockReviewIntervals = {metric: 'power' | 'heart_rate'; below_seconds: number; within_seconds: number; above_seconds: number};
-/** Set on a ridden session: `intervals` for a key session (null until the ride page has analysed it), `easy` for one planned easy. */
+export type BlockReviewIntervals =
+ | {status: 'recorded'; metric: 'power' | 'heart_rate'; below_seconds: number; within_seconds: number; above_seconds: number}
+ | {status: 'no_usable_time'};
+/** Set on a ridden session: `intervals` for a key session (null until the ride page has analysed the ride), `easy` for one planned easy. */
 export type BlockReviewExecution = {
  intervals?: BlockReviewIntervals | null;
  easy?: {level: 'easy' | 'moderate' | 'hard' | 'unknown'; reason: string; harder: boolean};
@@ -97,7 +99,7 @@ export type BlockReviewWeek = BlockReviewRange & {
  sessions: BlockReviewSession[];
  extra_rides: (BlockReviewExecution & {ride: BlockReviewRide; status: 'unplanned' | 'added' | 'linked'})[];
  execution: {
-  key_rides: number; key_rides_with_intervals: number;
+  key_rides: number; key_rides_with_intervals: number; key_rides_without_target_time: number;
   below_seconds: number; within_seconds: number; above_seconds: number;
   easy_rides: number; easy_harder: number; easy_unknown: number;
   unlinked_rides: number;
