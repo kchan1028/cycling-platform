@@ -31,10 +31,11 @@ class OneSourceTests(TestCase):
         self.assertIs(weekly_zone_time.BANDS['power'], rules.POLARIZATION_POWER_BANDS)
         self.assertIs(weekly_zone_time.BANDS['heart_rate'], rules.POLARIZATION_HEART_RATE_BANDS)
         self.assertEqual((rules.POLARIZED_INDEX, rules.POLARIZATION_MIDDLE_FLOOR, rules.POLARIZATION_MIN_HOURS), (2.0, 0.01, 3))
+        self.assertEqual((rules.RETENTION_MONTHS, rules.RETENTION_MIN_RIDES), (12, 2))
 
     def test_no_rule_is_owner_confirmed_yet(self):
-        self.assertEqual(rules.OWNER_CONFIRMED, {'power_profile': False, 'limiter_sessions': False, 'suggested_goal': False,
-                                                 'polarization': False})
+        self.assertTrue(rules.OWNER_CONFIRMED)
+        self.assertFalse(any(rules.OWNER_CONFIRMED.values()))
 
     def test_the_limiter_rule_in_words(self):
         rule = planner.limiter_rule()

@@ -1,4 +1,4 @@
-"""Every value the power profile, limiter sessions, suggested goals and polarization index use, kept in one place.
+"""Every value the power profile, limiter sessions, suggested goals and durability retention use, kept in one place.
 
 These are the app's own working values, not published standards. docs/analysis-rules.md lists each one, what it
 does and whether the owner has confirmed it; OWNER_CONFIRMED records the same here, and the screens say "working
@@ -46,6 +46,11 @@ POLARIZATION_MIDDLE_FLOOR = 0.01
 POLARIZED_INDEX = 2.0
 # Zoned hours a period needs before its index is given.
 POLARIZATION_MIN_HOURS = 3
+# ------------------------------------------------------------ durability retention
+# Calendar months (this one included) the monthly retention line covers.
+RETENTION_MONTHS = 12
+# Rides with an effort after 2,000 kJ a month needs before its retention is shown; fewer leaves it blank.
+RETENTION_MIN_RIDES = 2
 
 # Which rules' values the owner has confirmed. None yet: each is a working estimate.
 OWNER_CONFIRMED = {
@@ -53,10 +58,10 @@ OWNER_CONFIRMED = {
     'limiter_sessions': False,
     'suggested_goal': False,
     'polarization': False,
+    'durability_retention': False,
 }
 
 
 def confirmed(rule):
-    """Whether the owner has confirmed this rule's values ('power_profile', 'limiter_sessions', 'suggested_goal',
-    'polarization')."""
+    """Whether the owner has confirmed this rule's values (a key of OWNER_CONFIRMED)."""
     return OWNER_CONFIRMED[rule]
