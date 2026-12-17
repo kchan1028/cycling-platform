@@ -8,7 +8,7 @@ from django.db import migrations, models
 class Migration(migrations.Migration):
 
     dependencies = [
-        ('training', '0093_job_runs'),
+        ('training', '0094_rule_confirmations'),
         migrations.swappable_dependency(settings.AUTH_USER_MODEL),
     ]
 
