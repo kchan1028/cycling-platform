@@ -22,13 +22,17 @@ export default function FollowUpQueue({reloadKey}: {reloadKey: string}) {
  const [attempt, setAttempt] = useState(0);
  const [busy, setBusy] = useState('');
  const [markError, setMarkError] = useState('');
+ // While a reload is in flight, marks wait: its answer could predate them and undo them on screen.
+ const [reloading, setReloading] = useState(true);
 
  useEffect(() => {
   let current = true;
   setError('');
+  setReloading(true);
   getFollowUp()
    .then(d => { if (current) setData(d); })
-   .catch(err => { if (current) { setData(null); setError(err.message); } });
+   .catch(err => { if (current) { setData(null); setError(err.message); } })
+   .finally(() => { if (current) setReloading(false); });
   return () => { current = false; };
  }, [reloadKey, attempt]);
 
@@ -69,7 +73,7 @@ export default function FollowUpQueue({reloadKey}: {reloadKey: string}) {
           {shortDate(item.date)} · {item.text} <SourceLink item={item} athleteId={athlete.id}/>
           {item.reviewed_at && ` · Reviewed ${new Date(item.reviewed_at).toLocaleDateString('en-US', {month: 'short', day: 'numeric'})}`}
          </span>
-         <button type="button" style={button} disabled={busy === `${athlete.id}:${item.key}`}
+         <button type="button" style={button} disabled={reloading || busy === `${athlete.id}:${item.key}`}
           aria-label={`${item.reviewed_at ? 'Reopen' : 'Mark reviewed'}: ${athlete.label}, ${item.text}`}
           onClick={() => mark(athlete.id, item)}>
           {item.reviewed_at ? 'Reopen' : 'Mark reviewed'}
