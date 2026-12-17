@@ -1,0 +1,44 @@
+import {test} from 'node:test';
+import assert from 'node:assert/strict';
+import type {FuelingFade, FuelingFadeRide} from '../../types/types';
+import {carbsRange, fuelingFinding, measureBasis, measureFinding, valueRange} from '../../utils/fuelingFade';
+
+const ride: FuelingFadeRide = {id: 1, name: 'Long ride', date: '2026-06-01', carbs_per_hour: 60, decoupling: 4,
+ decoupling_missing: null, retention_pct: 90};
+const shown = {status: 'shown' as const, rides: 8, needed_per_side: 4, split_g_per_hour: 70, left_out: []};
+const tooFew = {status: 'too_few' as const, rides: 3, needed_per_side: 4, left_out: []};
+const fade = (overrides: Partial<FuelingFade> = {}): FuelingFade => ({
+ min_minutes: 90, months: 12, kj: 2000, seconds: 1200, considered: 10, rides: [ride], left_out: [],
+ decoupling: {...shown, more: {rides: 4, average: 3.2}, less: {rides: 4, average: 6.9}},
+ retention: {...shown, more: {rides: 4, average: 93}, less: {rides: 4, average: 83}},
+ confirmed: false, how: '', ...overrides,
+});
+
+test('each finding gives both sides of the split, without claiming a cause', () => {
+ assert.equal(measureFinding(fade(), 'decoupling'), 'Decoupling: 3.2% at 70 g an hour or more, 6.9% below');
+ assert.equal(measureFinding(fade(), 'retention'), '20-minute power after 2,000 kJ: 93% of fresh at 70 g an hour or more, 83% below');
+ assert.equal(measureBasis(fade(), 'decoupling'), 'From 8 rides: 4 at 70 g an hour or more and 4 below. Lower means less heart-rate drift.');
+});
+
+test('the card heading leads with decoupling, then power, then says why there is nothing yet', () => {
+ assert.equal(fuelingFinding(fade()), 'Decoupling: 3.2% at 70 g an hour or more, 6.9% below');
+ assert.equal(fuelingFinding(fade({decoupling: tooFew})), '20-minute power after 2,000 kJ: 93% of fresh at 70 g an hour or more, 83% below');
+ assert.equal(fuelingFinding(fade({decoupling: tooFew, retention: tooFew})), 'Too few fueled long rides to see a pattern yet');
+ assert.equal(fuelingFinding(fade({rides: []})), 'No carbohydrate logged on rides of 90 minutes or more');
+ assert.equal(fuelingFinding(fade({rides: [], considered: 0})), 'No rides of 90 minutes or more in the last 12 months');
+});
+
+test('too few or too alike rides say what a pattern needs', () => {
+ assert.equal(measureFinding(fade({decoupling: tooFew}), 'decoupling'), 'Decoupling: too few rides to see a pattern yet');
+ assert.equal(measureBasis(fade({decoupling: tooFew}), 'decoupling'), '3 rides have a value. A pattern needs at least 8: 4 with more carbohydrate an hour and 4 with less.');
+ assert.equal(measureFinding(fade({decoupling: {...tooFew, status: 'too_alike', rides: 9}}), 'decoupling'),
+  'Decoupling: your long rides were fueled too alike to compare');
+});
+
+test('axes keep round ends and the usual reference points in view', () => {
+ assert.deepEqual(valueRange('decoupling', [2.4, 7.1]), {low: 0, high: 9});
+ assert.deepEqual(valueRange('decoupling', [-1.5, 2]), {low: -2, high: 5});
+ assert.deepEqual(valueRange('retention', [72, 96]), {low: 70, high: 100});
+ assert.equal(carbsRange([45, 75]), 90);
+ assert.equal(carbsRange([0]), 30);
+});

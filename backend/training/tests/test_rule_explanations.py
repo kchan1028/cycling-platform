@@ -29,6 +29,7 @@ class OneSourceTests(TestCase):
         self.assertEqual((goal_suggestion.MIN_GAIN, goal_suggestion.MAX_GAIN, goal_suggestion.SUGGESTION_WEEKS),
                          (0.03, 0.10, 12))
         self.assertEqual((rules.RETENTION_MONTHS, rules.RETENTION_MIN_RIDES), (12, 2))
+        self.assertEqual((rules.FUELING_MIN_RIDES_PER_SIDE, rules.FUELING_FADE_SECONDS), (4, 1200))
 
     def test_no_rule_is_owner_confirmed_yet(self):
         self.assertTrue(rules.OWNER_CONFIRMED)

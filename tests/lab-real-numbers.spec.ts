@@ -7,6 +7,9 @@
 // @covers frontend/src/components/durabilityTrend.css
 // @covers frontend/src/utils/durabilityTrend.ts
 // @covers frontend/src/types/types.ts
+// @covers frontend/src/components/FuelingFade.tsx
+// @covers frontend/src/components/fuelingFade.css
+// @covers frontend/src/utils/fuelingFade.ts
 import {expect, test, type Page} from '@playwright/test';
 import {spawn, type ChildProcess} from 'node:child_process';
 import net from 'node:net';
@@ -21,6 +24,18 @@ const dashboard = {
  recommendation: {workout: {name: 'Aerobic Endurance', workout_type: 'Endurance', duration_minutes: 75, target_intensity: 0.68, notes: ''}, reasons: []},
  upcoming: [],
  announcements: [],
+};
+
+// Three long rides, none with carbohydrate logged.
+const noFuelLogged = {
+ min_minutes: 90, months: 12, kj: 2000, seconds: 1200, considered: 3, rides: [],
+ left_out: [{reason: 'no_log', count: 3, rides: [
+  {id: 31, name: 'Sunday loop', date: '2026-11-08'}, {id: 32, name: 'Gran fondo', date: '2026-11-01'},
+  {id: 33, name: 'Club ride', date: '2026-10-25'},
+ ]}],
+ decoupling: {status: 'too_few', rides: 0, needed_per_side: 4, left_out: []},
+ retention: {status: 'too_few', rides: 0, needed_per_side: 4, left_out: []},
+ confirmed: false, how: 'Rides of 90 minutes or more from the last 12 months count when you logged carbohydrate on them.',
 };
 
 // Watts that are not FTP multiples, so a regression back to the estimated curve fails.
@@ -44,6 +59,7 @@ const filledPerformance = {
  training_load: {ctl: 42, atl: 55, tsb: 4},
  hr_vs_power: {efficiency_factor: 1.43, avg_hr: 150, avg_np: 214.5, rides: 4},
  cadence: {avg_rpm: 88.4, rides: 6},
+ fueling_fade: noFuelLogged,
  durability: {rides_analysed: 3, levels: [
   {kj: 1000, efforts: [
    {duration: '5m', seconds: 300, watts: 341, fresh_watts: 372, retention_pct: 92, ride: 'Long race', date: '2026-11-08'},
@@ -266,8 +282,10 @@ test('shows saved efforts on Performance and Lab instead of estimated watts @smo
  await expect(labCard(page, 'Repeatability').getByRole('heading')).toHaveText('Repeated hard efforts haven’t been measured');
  await expect(labCard(page, 'Race demands').getByRole('heading')).toHaveText('Race power demands haven’t been measured');
  await expect(labCard(page, 'Interval execution').getByRole('heading')).toHaveText('Compare intervals on the matched ride');
- await expect(labCard(page, 'Fueling').getByRole('heading')).toHaveText('No fueling records to compare');
- await expect(labCard(page, 'Fueling')).toContainText('Not calculated yet. Fuelling isn\'t logged, so there\'s nothing to compare performance against.');
+ await expect(labCard(page, 'Fueling').getByRole('heading')).toHaveText('No carbohydrate logged on rides of 90 minutes or more');
+ await expect(labCard(page, 'Fueling')).toContainText('0 of 3 rides of 90 minutes or more in the last 12 months have carbohydrate logged and measured power.');
+ await expect(labCard(page, 'Fueling')).toContainText('Log the carbohydrate you took in the Fueling section of a ride’s page');
+ await expect(labCard(page, 'Fueling')).not.toContainText('Fuelling isn\'t logged');
  await expect(labCard(page, 'Heat/altitude').getByRole('heading')).toHaveText('No heat or altitude comparison yet');
  await expect(labCard(page, 'Heat/altitude')).toContainText('Not calculated yet. It needs ride temperature and altitude compared with power at the same heart rate.');
  await expect(labCard(page, 'Aerodynamics').getByRole('heading')).toHaveText('No aerodynamic estimate yet');
@@ -735,4 +753,58 @@ test('Power after work charts a falling monthly retention when the last 90 days 
  await expect(card.getByText(/best 20-minute power that started after 2,000 kJ/)).toBeVisible();
  expect(await card.evaluate(element => element.scrollWidth)).toBeLessThanOrEqual(360);
  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(360);
+});
+
+test('Fueling compares carbohydrate an hour with late-ride fade, ride by ride, on a phone @smoke', async ({page}) => {
+ await page.setViewportSize({width: 360, height: 800});
+ const ride = (id: number, grams: number, decoupling: number | null, retention: number | null) => ({
+  id, name: `Long ride ${id}`, date: `2026-10-${String(id).padStart(2, '0')}`, carbs_per_hour: grams, decoupling,
+  decoupling_missing: decoupling === null ? 'no_heart_rate' : null, retention_pct: retention,
+ });
+ const rides = [ride(1, 30, 8, 80), ride(2, 40, 7, 82), ride(3, 50, 6.5, 84), ride(4, 60, 6, 86),
+  ride(5, 70, 4, 90), ride(6, 80, 3.5, 92), ride(7, 90, 3, 94), ride(8, 90, 2.5, 96), ride(9, 75, null, null)];
+ const fueling_fade = {
+  min_minutes: 90, months: 12, kj: 2000, seconds: 1200, considered: 11, rides,
+  left_out: [{reason: 'no_log', count: 2, rides: [{id: 41, name: 'Unlogged epic', date: '2026-11-08'}, {id: 42, name: 'Club ride', date: '2026-11-01'}]}],
+  decoupling: {status: 'shown', rides: 8, needed_per_side: 4, split_g_per_hour: 70, more: {rides: 4, average: 3.2}, less: {rides: 4, average: 6.9},
+   left_out: [{reason: 'no_heart_rate', count: 1, rides: [{id: 9, name: 'Long ride 9', date: '2026-10-09'}]}]},
+  retention: {status: 'too_alike', rides: 8, needed_per_side: 4,
+   left_out: [{reason: 'under_kj', count: 1, rides: [{id: 9, name: 'Long ride 9', date: '2026-10-09'}]}]},
+  confirmed: false, how: 'Rides of 90 minutes or more from the last 12 months count when you logged carbohydrate on them.',
+ };
+ await stubApi(page, {...filledPerformance, fueling_fade});
+ await page.goto(baseURL + '/lab');
+
+ const card = labCard(page, 'Fueling');
+ await expect(card.getByRole('heading', {level: 4})).toHaveText('Decoupling: 3.2% at 70 g an hour or more, 6.9% below');
+ await expect(card).toContainText('9 of 11 rides of 90 minutes or more in the last 12 months have carbohydrate logged and measured power.');
+ await expect(card).toContainText('A pattern, not a cause.');
+ await expect(card).toContainText('can’t show that fueling made the difference');
+ await expect(card).toContainText('From 8 rides: 4 at 70 g an hour or more and 4 below. Lower means less heart-rate drift.');
+ await expect(card.getByRole('heading', {name: '20-minute power after 2,000 kJ: your long rides were fueled too alike to compare'})).toBeVisible();
+ await expect(card).toContainText('Left out: No heart rate (1)');
+ await expect(card).toContainText('Left out: Not 20 minutes past 2,000 kJ (1)');
+
+ // Each point is a link to its ride, named with its values, so nothing needs hover.
+ const decouplingChart = card.getByRole('group', {name: /Decoupling against carbohydrate an hour/});
+ await expect(decouplingChart.getByRole('link')).toHaveCount(8);
+ await expect(decouplingChart.getByRole('link', {name: 'Long ride 5, Oct 5: 70 g an hour, 4%'})).toHaveAttribute('href', '/activities/5');
+ await expect(card.getByRole('group', {name: /20-minute power after 2,000 kJ against/}).getByRole('link')).toHaveCount(8);
+
+ // The table is the text alternative, with the reason in place of a missing value.
+ await card.getByText('Fueled long rides (9)').click();
+ const row = card.getByRole('row', {name: /Long ride 9/});
+ await expect(row.getByRole('cell')).toHaveText([/Long ride 9/, '75 g', 'No heart rate', 'Not 20 minutes past 2,000 kJ']);
+ await expect(card.getByRole('row', {name: /Long ride 5/}).getByRole('cell')).toHaveText([/Long ride 5/, '70 g', '4%', '90% of fresh']);
+ await card.getByText('Left out (2 rides)').click();
+ await expect(card.getByRole('heading', {name: 'No carbohydrate logged (2)'})).toBeVisible();
+ await expect(card.getByRole('link', {name: 'Unlogged epic'})).toHaveAttribute('href', '/activities/41');
+ await card.getByText('How this is worked out').click();
+ await expect(card.getByText(/Working estimate/)).toBeVisible();
+
+ expect(await card.evaluate(element => element.scrollWidth - element.clientWidth)).toBeLessThanOrEqual(0);
+ expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(360);
+
+ await decouplingChart.getByRole('link', {name: /Long ride 5,/}).click();
+ await expect(page).toHaveURL(/\/activities\/5$/);
 });

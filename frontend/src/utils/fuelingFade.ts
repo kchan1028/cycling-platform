@@ -1,0 +1,84 @@
+// Fueling and late-ride fade (Lab): the backend picks the rides, splits them by carbohydrate an hour and works out
+// every average; this only words and scales them. The words describe a pattern and never claim a cause.
+import type {
+ FuelingDecouplingReason, FuelingFade, FuelingPattern, FuelingRetentionReason, FuelingRideReason,
+} from '../types/types';
+
+export type Measure = 'decoupling' | 'retention';
+
+export const RIDE_REASON: Record<FuelingRideReason, string> = {
+ no_log: 'No carbohydrate logged',
+ no_power: 'No measured power',
+ not_analysed: 'Not analysed yet',
+};
+
+export const DECOUPLING_REASON: Record<FuelingDecouplingReason, string> = {
+ no_heart_rate: 'No heart rate',
+ no_steady_hour: 'No steady hour',
+ not_worked_out: 'Not worked out yet',
+};
+
+export const RETENTION_REASON: Record<FuelingRetentionReason, string> = {
+ under_kj: 'Not 20 minutes past 2,000 kJ',
+};
+
+const count = (number: number, word: string) => `${number} ${word}${number === 1 ? '' : 's'}`;
+const minutes = (fade: FuelingFade) => `${fade.seconds / 60}-minute`;
+const kj = (fade: FuelingFade) => fade.kj.toLocaleString('en-US');
+
+// The measure's name as a heading starts it, and its value with its unit.
+export function measureName(fade: FuelingFade, measure: Measure): string {
+ return measure === 'decoupling' ? 'Decoupling' : `${minutes(fade)} power after ${kj(fade)} kJ`;
+}
+
+export function measureValue(measure: Measure, value: number): string {
+ return measure === 'decoupling' ? `${value}%` : `${value}% of fresh`;
+}
+
+// The finding for one measure: both sides' averages when there is a pattern, else why there isn't one yet.
+export function measureFinding(fade: FuelingFade, measure: Measure): string {
+ const pattern = fade[measure] as FuelingPattern<string>;
+ const name = measureName(fade, measure);
+ if (pattern.status === 'shown') {
+  return `${name}: ${measureValue(measure, pattern.more.average)} at ${pattern.split_g_per_hour} g an hour or more, `
+   + `${pattern.less.average}% below`;
+ }
+ if (pattern.status === 'too_alike') return `${name}: your long rides were fueled too alike to compare`;
+ return `${name}: too few rides to see a pattern yet`;
+}
+
+// What a measure's pattern rests on, or what it still needs.
+export function measureBasis(fade: FuelingFade, measure: Measure): string {
+ const pattern = fade[measure] as FuelingPattern<string>;
+ const needed = pattern.needed_per_side;
+ if (pattern.status === 'shown') {
+  return `From ${count(pattern.rides, 'ride')}: ${pattern.more.rides} at ${pattern.split_g_per_hour} g an hour or more `
+   + `and ${pattern.less.rides} below. ${measure === 'decoupling' ? 'Lower means less heart-rate drift.' : 'Higher means less fade.'}`;
+ }
+ if (pattern.status === 'too_alike') {
+  return `${count(pattern.rides, 'ride')} have a value, but most were logged at the same carbohydrate an hour. A pattern `
+   + `needs at least ${needed} rides above and ${needed} below one amount.`;
+ }
+ return `${count(pattern.rides, 'ride')} ${pattern.rides === 1 ? 'has' : 'have'} a value. A pattern needs at least `
+  + `${needed * 2}: ${needed} with more carbohydrate an hour and ${needed} with less.`;
+}
+
+// The card's heading: the decoupling finding, or the power one, or why there is nothing to compare yet.
+export function fuelingFinding(fade: FuelingFade): string {
+ if (!fade.considered) return `No rides of ${fade.min_minutes} minutes or more in the last ${fade.months} months`;
+ if (!fade.rides.length) return `No carbohydrate logged on rides of ${fade.min_minutes} minutes or more`;
+ const shown = (['decoupling', 'retention'] as Measure[]).find(measure => fade[measure].status === 'shown');
+ return shown ? measureFinding(fade, shown) : 'Too few fueled long rides to see a pattern yet';
+}
+
+// A padded axis range with round ends: decoupling from 0 (or below), power as a share of fresh up to at least 100%.
+export function valueRange(measure: Measure, values: number[]): {low: number; high: number} {
+ if (measure === 'decoupling') {
+  return {low: Math.min(0, Math.floor(Math.min(...values))), high: Math.max(5, Math.ceil(Math.max(...values)) + 1)};
+ }
+ return {low: Math.min(80, Math.floor(Math.min(...values) / 10) * 10), high: Math.max(100, Math.ceil(Math.max(...values) / 10) * 10)};
+}
+
+export function carbsRange(values: number[]): number {
+ return Math.max(30, Math.ceil(Math.max(...values) / 30) * 30);
+}
