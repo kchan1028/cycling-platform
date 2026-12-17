@@ -54,7 +54,7 @@ Only a consenting rider can add or restore exclusions on their rides. The origin
 
 ## Coach follow-up
 
-Migration `0087_coach_follow_up_review` adds `training_followupreview`: one coach's "reviewed" mark on an item in their follow-up queue (`services/coach_follow_up.py`). It stores the `CoachAthlete` link, an item key (`check_in:<kind>:<date>`, `missed:<workout id>` or `below_target:<workout id>`) and when it was marked, unique per link and key. The items themselves are worked out on each request and never stored. Reopening deletes the row; it is deleted with the link or either account, and check-in and ride marks are deleted when the athlete withdraws training data consent.
+Migration `0088_coach_follow_up_review` adds `training_followupreview`: one coach's "reviewed" mark on an item in their follow-up queue (`services/coach_follow_up.py`). It stores the `CoachAthlete` link, an item key (`check_in:<kind>:<date>`, `missed:<workout id>` or `below_target:<workout id>`) and when it was marked, unique per link and key. The items themselves are worked out on each request and never stored. Reopening deletes the row; it is deleted with the link or either account, and check-in and ride marks are deleted when the athlete withdraws training data consent.
 
 ## Coaching messages
 
