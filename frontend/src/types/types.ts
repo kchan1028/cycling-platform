@@ -10,6 +10,9 @@ export interface CategoryEstimate {
 export type DistanceUnit = 'km' | 'mi';
 export type WeightUnit = 'kg' | 'lb';
 
+// Guides setup steps worked out on the server.
+export type SetupStepKey = 'goal' | 'notifications' | 'power_profile';
+
 export interface Athlete {
  distance_unit?: DistanceUnit;
  id?: number;
@@ -25,6 +28,7 @@ export interface Athlete {
  home_location?: string;
  timezone?: string;          // IANA zone; '' means not set (treated as UTC)
  guides_read?: string[];     // Guides opened on Learn, kept on the account
+ setup_done?: SetupStepKey[];  // Setup steps that stay ticked once done (backend services/setup_steps.py)
  // Coach views only: the name, plus the invite date (and #id if needed) when two athletes share a name.
  label?: string;
  performance_data_confirmed?: boolean;
