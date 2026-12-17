@@ -398,8 +398,10 @@ Verification: `python manage.py test training` and `cd frontend && npm run build
 Sign-up is open only to emails on the owner's invite list while `ACCOUNTS_INVITE_ONLY` is on. It defaults to
 on when `DJANGO_DEBUG` is off, so a deployed backend never opens sign-up by accident, and to off in DEBUG, so
 local development and the tests can sign up freely; set `ACCOUNTS_INVITE_ONLY=true` to try the gate locally.
-The email must match an unused invite (case-insensitive); signing up uses the invite and still sends the
-verification email. Existing accounts sign in as before. Someone without an invite who tries to sign up gets
+The email must match an unused invite (case-insensitive) and the sign-up must carry the signed token from the
+link the owner emailed (`/signup?invite=<token>`, valid 30 days), so knowing an invited address isn't enough;
+signing up uses the invite and still sends the verification email. Any value other than `true` or `false`
+stops the backend starting. Existing accounts sign in as before. Someone without an invite who tries to sign up gets
 the request-an-invite form instead of an error, and the public `/accounts/` page has the same form
 (`POST /api/public/invite-request/`: email, optional note, a hidden field for bots, 5 requests an hour per
 client IP; the answer is the same whether or not the email was already listed).
@@ -408,7 +410,8 @@ An admin account manages the list at `/admin/invites` in the app (`GET/POST /api
 `DELETE /api/admin/invites/<id>/`, `POST /api/admin/invites/<id>/email/`,
 `DELETE /api/admin/invite-requests/<id>/`): add an invite by email, invite a rider from the request list in
 one step (the request is then deleted), dismiss a request, remove an unused invite, and email the sign-up link
-(`FRONTEND_URL/signup`) to an invited rider. Nothing is emailed unless the owner presses that button.
+(`FRONTEND_URL/signup?invite=<token>`) to an invited rider. Nothing is emailed unless the owner presses that
+button, and an invited rider can't sign up until it has been sent.
 
 The deployed frontend offers sign-in, sign-up and the request form only when it is built with
 `VITE_API_BASE_URL` (or opened on localhost). A build without it keeps the public site tools-only, so turning

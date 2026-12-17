@@ -29,7 +29,7 @@ export default function AdminInvites() {
    <header>
     <span className="kicker">Admin Tools</span>
     <h1>Invites</h1>
-    <p>Only emails on this list can create an account. An invite is used when the rider signs up with that email address; nothing is emailed unless you choose to send the sign-up link.</p>
+    <p>Only emails on this list can create an account, through the sign-up link you email them; knowing the address alone isn’t enough. Nothing is emailed until you press Email sign-up link. A link works for 30 days, and the invite is used when the rider signs up.</p>
    </header>
    {error && <p role="alert" style={{color: '#ff9090', margin: '16px 0 0'}}>{error}</p>}
    {notice && <p role="status" style={{color: '#9cff78', margin: '16px 0 0'}}>{notice}</p>}

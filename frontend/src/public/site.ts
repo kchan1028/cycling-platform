@@ -86,7 +86,7 @@ const ACCOUNT_FAQ = [
  {q: 'Will I need a subscription to see my cycling stats?',
   a: 'No. Power zones and workout load estimates are free without an account, and fitness, fatigue, form and ride history are free with one.'},
  {q: 'Can anyone create an account?',
-  a: 'Not yet. Accounts are invite-only while we open them up a few riders at a time. Request an invite on this page, and sign up with the email address the invite goes to.'},
+  a: 'Not yet. Accounts are invite-only while we open them up a few riders at a time. Request an invite on this page. If you are invited, we email you a link to sign up with.'},
  {q: 'Do I need an account to use the tools?',
   a: 'No. The public tools work without an account and will keep working without one.'},
  {q: 'What does an account add?',

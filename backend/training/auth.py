@@ -165,7 +165,7 @@ def session(request):
                     email = clean_login_email(identifier)
                     if _email_taken(email):
                         raise IntegrityError
-                    if not invites.may_sign_up(email):
+                    if not invites.may_sign_up(email, data.get('invite_token')):
                         raise NotInvited
                     user = get_user_model()(username=email, email=email)
                     # username holds the email, which the username validator

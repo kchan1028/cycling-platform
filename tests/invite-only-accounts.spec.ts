@@ -123,7 +123,7 @@ test('someone without an invite who tries to sign up gets the request form, not 
  await stubApi(page, calls);
  await page.goto(baseURL + '/signup');
  await expect(page.getByRole('heading', {name: 'Start your next chapter.'})).toBeVisible();
- await expect(page.getByText('Sign up with the email address your invite went to.')).toBeVisible();
+ await expect(page.getByText('Open the link in your invite email to sign up.')).toBeVisible();
  await page.getByLabel('Email address').fill('new.rider@example.com');
  await page.getByLabel('Your name').fill('New Rider');
  await page.getByLabel('Password').fill('Unique-Ride-734!');
@@ -139,6 +139,20 @@ test('someone without an invite who tries to sign up gets the request form, not 
  await expect(page.getByRole('status')).toHaveText(RECEIVED);
  expect(calls.find(call => call.path.endsWith('/public/invite-request/'))?.body)
   .toEqual({email: 'new.rider@example.com', note: 'Gravel races in spring.', website: ''});
+});
+
+test('the sign-up link from an invite email sends its token with the sign-up', async ({page}) => {
+ const calls: Recorded[] = [];
+ await stubApi(page, calls);
+ await page.goto(baseURL + '/signup?invite=signed-token');
+ await expect(page.getByText('Sign up with the email address your invite went to.')).toBeVisible();
+ await page.getByLabel('Email address').fill('friend@example.com');
+ await page.getByLabel('Your name').fill('Friend');
+ await page.getByLabel('Password').fill('Unique-Ride-734!');
+ await page.getByLabel('Year of birth').fill('1990');
+ await page.getByRole('checkbox', {name: /I agree to SurgeIQ Lab processing/}).check();
+ await page.getByRole('button', {name: 'Create account'}).click();
+ await expect.poll(() => calls.find(call => call.body?.action === 'register')?.body?.invite_token).toBe('signed-token');
 });
 
 test('the accounts page takes an invite request', async ({page}) => {

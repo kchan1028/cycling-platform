@@ -5,6 +5,7 @@ from django.core.cache import cache
 from django.test import Client, TestCase, override_settings
 
 from training.models import AccountInvite, Athlete, InviteRequest
+from training.services.invites import invite_token
 
 PASSWORD = 'Unique-Ride-734!'
 
@@ -14,11 +15,14 @@ class InviteOnlySignUpTests(TestCase):
     def setUp(self):
         cache.clear()
 
-    def register(self, email='Rider.One@Example.COM ', client=None):
+    def register(self, email='Rider.One@Example.COM ', client=None, token=''):
         return (client or self.client).post('/api/auth/session/', {
             'action': 'register', 'email': email, 'name': 'Rider One', 'password': PASSWORD,
-            'birth_year': 1990, 'health_consent': True,
+            'birth_year': 1990, 'health_consent': True, 'invite_token': token,
         }, content_type='application/json')
+
+    def invited(self, email='rider.one@example.com'):
+        return invite_token(AccountInvite.objects.create(email=email))
 
     def test_sign_up_without_an_invite_is_refused_with_the_request_form_code(self):
         response = self.register()
@@ -26,9 +30,17 @@ class InviteOnlySignUpTests(TestCase):
         self.assertEqual(response.json()['code'], 'invite_required')
         self.assertFalse(get_user_model().objects.exists())
 
+    def test_knowing_an_invited_address_is_not_enough(self):
+        token = self.invited()
+        other = invite_token(AccountInvite.objects.create(email='other@example.com'))
+        for attempt in ('', 'forged', other):
+            response = self.register(client=Client(), token=attempt)
+            self.assertEqual(response.json().get('code'), 'invite_required', attempt)
+        self.assertFalse(get_user_model().objects.exists())
+        self.assertEqual(self.register(token=token).status_code, 200)
+
     def test_an_invite_matches_case_insensitively_and_is_used_once(self):
-        AccountInvite.objects.create(email='rider.one@example.com')
-        response = self.register()
+        response = self.register(token=self.invited())
         self.assertEqual(response.status_code, 200)
         self.assertEqual(response.json()['user']['email'], 'rider.one@example.com')
         user = get_user_model().objects.get()
@@ -41,12 +53,12 @@ class InviteOnlySignUpTests(TestCase):
         self.assertIsNone(user.athlete.email_verified_at)
 
     def test_a_used_invite_does_not_let_another_account_sign_up(self):
-        AccountInvite.objects.create(email='rider.one@example.com')
-        self.assertEqual(self.register().status_code, 200)
+        token = self.invited()
+        self.assertEqual(self.register(token=token).status_code, 200)
         user = get_user_model().objects.get()
         user.email = user.username = 'moved@example.com'
         user.save()
-        response = self.register(client=Client())
+        response = self.register(client=Client(), token=token)
         self.assertEqual(response.json().get('code'), 'invite_required')
         self.assertEqual(get_user_model().objects.count(), 1)
 
@@ -60,8 +72,7 @@ class InviteOnlySignUpTests(TestCase):
         self.assertTrue(response.json()['invite_only'])
 
     def test_deleting_the_account_deletes_its_invite(self):
-        AccountInvite.objects.create(email='rider.one@example.com')
-        self.register()
+        self.register(token=self.invited())
         get_user_model().objects.get().delete()
         self.assertFalse(AccountInvite.objects.exists())
 
@@ -168,4 +179,11 @@ class OwnerInviteListTests(TestCase):
         self.assertEqual(response.status_code, 200)
         self.assertIsNotNone(response.json()['emailed_at'])
         self.assertEqual(mail.outbox[0].to, ['friend@example.com'])
-        self.assertIn('/signup', mail.outbox[0].body)
+        link = next(line for line in mail.outbox[0].body.splitlines() if '/signup?invite=' in line)
+        # The link's token is what lets the invited rider sign up with the gate on.
+        with self.settings(ACCOUNTS_INVITE_ONLY=True):
+            response = Client().post('/api/auth/session/', {
+                'action': 'register', 'email': 'friend@example.com', 'name': 'Friend', 'password': PASSWORD,
+                'birth_year': 1990, 'health_consent': True, 'invite_token': link.split('invite=')[1]},
+                content_type='application/json')
+        self.assertEqual(response.status_code, 200)

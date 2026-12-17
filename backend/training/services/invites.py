@@ -1,9 +1,11 @@
 """Invite-only sign-up: who may create an account, the owner's invite list and riders' requests for an invite.
 
 While settings.ACCOUNTS_INVITE_ONLY is on, sign-up (training.auth.session, the only place accounts are made)
-needs an unused AccountInvite for the email. Existing accounts sign in as before."""
+needs an unused AccountInvite for the email and the signed token from the sign-up link the owner emailed, so
+knowing an invited address isn't enough to take its invite. Existing accounts sign in as before."""
 from django.conf import settings
 from django.contrib.auth import get_user_model
+from django.core import signing
 from django.core.mail import send_mail
 from django.db import IntegrityError, transaction
 from django.utils import timezone
@@ -11,11 +13,25 @@ from django.utils import timezone
 from training.models import AccountInvite, InviteRequest
 
 NOTE_MAX = InviteRequest._meta.get_field('note').max_length
+TOKEN_SALT = 'training.account-invite'
+TOKEN_MAX_AGE = 30 * 24 * 3600   # the owner can email a fresh link from the invite list
 
 
-def may_sign_up(email):
-    """Whether this (normalised) email may create an account now."""
-    return not settings.ACCOUNTS_INVITE_ONLY or AccountInvite.objects.filter(email=email, used_at=None).exists()
+def invite_token(account_invite):
+    return signing.dumps({'i': account_invite.pk, 'e': account_invite.email}, salt=TOKEN_SALT)
+
+
+def may_sign_up(email, token):
+    """Whether this (normalised) email may create an account now: with the gate on, `token` must come from the
+    link emailed for this email's unused invite, which proves the rider reads that inbox."""
+    if not settings.ACCOUNTS_INVITE_ONLY:
+        return True
+    try:
+        data = signing.loads(token, salt=TOKEN_SALT, max_age=TOKEN_MAX_AGE) if isinstance(token, str) and token else None
+    except signing.BadSignature:
+        data = None
+    return bool(data) and data.get('e') == email and \
+        AccountInvite.objects.filter(pk=data.get('i'), email=email, used_at=None).exists()
 
 
 def claim(email, user, now):
@@ -52,12 +68,12 @@ def request_invite(email, note):
 
 
 def send_invite_email(account_invite):
-    """The owner's explicit choice: emails the invited rider a link to sign up."""
-    link = f'{settings.FRONTEND_URL}/signup'
+    """The owner's explicit choice: emails the invited rider the sign-up link, which carries the invite token."""
+    link = f'{settings.FRONTEND_URL}/signup?invite={invite_token(account_invite)}'
     send_mail(
         'Your SurgeIQ Lab invite',
-        'You’re invited to create a SurgeIQ Lab account. Sign up with this email address here:\n\n'
-        f'{link}\n\nIf you didn’t ask for an invite, ignore this email and nothing happens.',
+        'You’re invited to create a SurgeIQ Lab account. Sign up with this email address using this link:\n\n'
+        f'{link}\n\nThe link works for 30 days. If you didn’t ask for an invite, ignore this email and nothing happens.',
         None, [account_invite.email], fail_silently=False,
     )
     account_invite.emailed_at = timezone.now()

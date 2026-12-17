@@ -43,7 +43,7 @@ export default function AccountsPage() {
     </p>
     <h2 id="request" style={{marginTop: 28}}>Request an invite</h2>
     {accountsEnabled()
-     ? <><p className="muted">Asking doesn’t create an account. If we invite you, sign up with the same email address.</p><RequestInvite/></>
+     ? <><p className="muted">Asking doesn’t create an account. If we invite you, we’ll email you a link to sign up.</p><RequestInvite/></>
      : <p>Invite requests open on this page soon. Until then, <Link to="/contact/">contact us</Link> to ask for one.</p>}
    </div>
 

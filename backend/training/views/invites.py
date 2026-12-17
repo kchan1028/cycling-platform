@@ -79,13 +79,13 @@ def admin_invite_detail(request, invite_id):
     """Removes an unused invite. A used one belongs to its account and goes when that account is deleted."""
     if not _is_admin(request):
         return Response(ADMIN_ONLY, status=403)
-    item = AccountInvite.objects.filter(pk=invite_id).first()
-    if not item:
-        return Response({'detail': 'That invite no longer exists.'}, status=404)
-    if item.used_at:
+    # One conditional delete, so a sign-up claiming the invite at the same moment can't lose its link.
+    deleted, _ = AccountInvite.objects.filter(pk=invite_id, used_at=None).delete()
+    if deleted:
+        return Response(status=204)
+    if AccountInvite.objects.filter(pk=invite_id).exists():
         return Response({'detail': 'This invite was used to create an account, so it stays.'}, status=400)
-    item.delete()
-    return Response(status=204)
+    return Response({'detail': 'That invite no longer exists.'}, status=404)
 
 
 @api_view(['POST'])

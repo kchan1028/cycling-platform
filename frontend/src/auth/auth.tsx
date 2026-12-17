@@ -1,5 +1,5 @@
 import React, {useEffect, useState} from 'react';
-import {Link} from 'react-router-dom';
+import {Link, useNavigate} from 'react-router-dom';
 import {apiFetch, API_BASE, ApiRequestError, setCsrfToken} from '../api';
 import {CHALLENGES_ENABLED} from '../features';
 import RequestInvite from '../public/RequestInvite';
@@ -7,12 +7,16 @@ import {applyAppHead} from '../public/seo';
 import AccountLinks, {isAccountLinkPath} from './AccountLinks';
 
 const THIS_YEAR = new Date().getFullYear();
+// Sign-in and sign-up have no page of their own in the app, so after either one these go to Today.
+const AUTH_PATHS = ['/login', '/signup', '/register'];
 
 export function AuthGate({children}: {children: React.ReactNode}) {
  const [user, setUser] = useState(null);
  const [loading, setLoading] = useState(true);
- // The invite email links to /signup, so that opens on the sign-up form.
+ const navigate = useNavigate();
+ // The invite email links to /signup?invite=<token>, so that opens on the sign-up form and sends the token.
  const [register, setRegister] = useState(() => window.location.pathname === '/signup');
+ const [inviteToken] = useState(() => new URLSearchParams(window.location.search).get('invite') || '');
  const [inviteOnly, setInviteOnly] = useState(false);
  // Set to the email someone without an invite tried to sign up with: they get the request form, not an error.
  const [notInvited, setNotInvited] = useState<string | null>(null);
@@ -59,6 +63,7 @@ export function AuthGate({children}: {children: React.ReactNode}) {
    ...(register ? {
     name: fields.get('name'), role: fields.get('role'), birth_year: Number(fields.get('birth_year')),
     health_consent: fields.get('health_consent') === 'on', guardian_consent: fields.get('guardian_consent') === 'on',
+    invite_token: inviteToken,
    } : {}),
   });
  }
@@ -82,6 +87,7 @@ export function AuthGate({children}: {children: React.ReactNode}) {
    setCsrfToken(data.csrf_token);
    setHasCsrfToken(!!data.csrf_token);
    setUser(data.user);
+   if (data.user && AUTH_PATHS.includes(window.location.pathname)) navigate('/today', {replace: true});
   } catch (err) {
    if (err instanceof ApiRequestError && err.code === 'invite_required') setNotInvited(String(payload.email || '').trim());
    else setError(err.message);
@@ -102,7 +108,7 @@ export function AuthGate({children}: {children: React.ReactNode}) {
   <section className="auth-card">
    <a href="/" style={{color:'#8ecbff', fontSize:'13px'}}>← SurgeIQ Lab home</a>
    <h1>Accounts are invite-only for now.</h1>
-   <p>There’s no invite for that email address yet. Ask for one below. If you were invited at another address, sign up with that one.</p>
+   <p>Signing up needs the link from your invite email. If you were invited, open that link and sign up with the address it went to. If not, ask for an invite below.</p>
    <RequestInvite email={notInvited} submitClass="auth-submit"/>
    <button className="auth-switch" onClick={() => switchForm(true)}>Back to sign up</button>
    <button className="auth-switch" onClick={() => switchForm(false)}>Already have an account? Log in</button>
@@ -112,7 +118,7 @@ export function AuthGate({children}: {children: React.ReactNode}) {
   <section className="auth-card">
    <a href="/" style={{color:'#8ecbff', fontSize:'13px'}}>← SurgeIQ Lab home</a>
    <h1>{forgot ? 'Reset your password.' : register ? 'Start your next chapter.' : 'Welcome back.'}</h1>
-   <p>{forgot ? 'Enter your login email and we’ll send a reset link.' : register ? (inviteOnly ? 'Accounts are invite-only for now. Sign up with the email address your invite went to.' : 'Create an account to keep your training in one place.') : 'Sign in to your rides, training plan, and progress.'}</p>
+   <p>{forgot ? 'Enter your login email and we’ll send a reset link.' : register ? (inviteOnly ? (inviteToken ? 'Sign up with the email address your invite went to.' : 'Accounts are invite-only for now. Open the link in your invite email to sign up.') : 'Create an account to keep your training in one place.') : 'Sign in to your rides, training plan, and progress.'}</p>
    <form onSubmit={submit}>
     <label htmlFor="email">Email address</label>
     {/* Plain text on login so accounts made before email sign-in can still enter their username. */}

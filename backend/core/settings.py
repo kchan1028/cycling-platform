@@ -62,8 +62,12 @@ HEALTH_CONSENT_VERSION='2026-10'
 
 # Sign-up needs an unused invite for the email (training/services/invites.py). On by default outside DEBUG,
 # so a deployed backend never opens sign-up by accident; off by default in DEBUG so local dev and tests can sign up.
-# An empty value (docker-compose passes one when unset) counts as unset.
-ACCOUNTS_INVITE_ONLY=(os.environ.get('ACCOUNTS_INVITE_ONLY') or ('false' if DEBUG else 'true')).lower()=='true'
+# An empty value (docker-compose passes one when unset) counts as unset; anything but true or false stops start-up,
+# so a typo can't open sign-up.
+_invite_only=(os.environ.get('ACCOUNTS_INVITE_ONLY') or ('false' if DEBUG else 'true')).strip().lower()
+if _invite_only not in ('true', 'false'):
+    raise ImproperlyConfigured('ACCOUNTS_INVITE_ONLY must be true or false.')
+ACCOUNTS_INVITE_ONLY=_invite_only=='true'
 
 # Email (verification, password reset, retention notices). Console in DEBUG.
 EMAIL_BACKEND=os.environ.get('EMAIL_BACKEND', 'django.core.mail.backends.console.EmailBackend' if DEBUG else 'django.core.mail.backends.smtp.EmailBackend')
