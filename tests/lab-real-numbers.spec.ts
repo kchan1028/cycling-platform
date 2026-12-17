@@ -614,20 +614,20 @@ test('keeps a five-point lab power curve inside a phone viewport', async ({page}
 test('Power after work explains the chart and exposes ride details on a phone @smoke', async ({page}) => {
  await page.setViewportSize({width: 360, height: 800});
  const points = [
-  {ride_id: 91, ride: 'Hill repeats', date: '2026-11-02', seconds: 300, kj: 1000, kj_per_kg: 14.2, watts: 240},
-  {ride_id: 92, ride: 'Long ride', date: '2026-11-08', seconds: 300, kj: 1000, kj_per_kg: null, watts: 200},
-  {ride_id: 92, ride: 'Long ride', date: '2026-11-08', seconds: 1200, kj: 1000, kj_per_kg: null, watts: 180},
-  {ride_id: 92, ride: 'Long ride', date: '2026-11-08', seconds: 1200, kj: 2000, kj_per_kg: null, watts: 162},
+  {ride_id: 91, ride: 'Hill repeats', date: '2026-11-02', seconds: 300, kj: 1000, kj_per_kg: 14.2, watts: 240, recent: false},
+  {ride_id: 92, ride: 'Long ride', date: '2026-11-08', seconds: 300, kj: 1000, kj_per_kg: null, watts: 200, recent: true},
+  {ride_id: 92, ride: 'Long ride', date: '2026-11-08', seconds: 1200, kj: 1000, kj_per_kg: null, watts: 180, recent: true},
+  {ride_id: 92, ride: 'Long ride', date: '2026-11-08', seconds: 1200, kj: 2000, kj_per_kg: null, watts: 162, recent: true},
  ];
  await stubApi(page, {...filledPerformance, durability_trend: {rides: 2, points}});
  await page.goto(baseURL + '/performance');
 
  const card = page.getByRole('region', {name: 'Power after work'});
- await expect(card.getByRole('list', {name: 'Chart legend'})).toHaveText(/Ride effort.*Average at that work level/);
+ await expect(card.getByRole('list', {name: 'Chart legend'})).toHaveText(/Last 45 days \(1\).*45 days before \(1\).*Average at that work level/);
  await expect(card.getByText('Your 5 min power averages 220 W after 1,000 kJ', {exact: true})).toBeVisible();
  await expect(card.getByText('Efforts after 1,000 kJ', {exact: true})).toBeVisible();
  await expect(card.getByText('Best 5 min power (W)', {exact: true})).toBeVisible();
- const dot = card.getByRole('button', {name: /Hill repeats.*240 W after 1,000 kJ/});
+ const dot = card.getByRole('button', {name: /Hill repeats.*\(45 days before\), 240 W after 1,000 kJ/});
  await dot.focus();
  await page.keyboard.press('Enter');
  await expect(dot).toHaveAttribute('aria-pressed', 'true');
@@ -643,4 +643,39 @@ test('Power after work explains the chart and exposes ride details on a phone @s
  await expect(card.getByText('180 W average', {exact: true})).toBeVisible();
  await expect(card.getByText('162 W average', {exact: true})).toBeVisible();
  expect(await card.evaluate(element => element.scrollWidth)).toBeLessThanOrEqual(360);
+});
+
+test('Power after work marks recent efforts and charts monthly retention after 2,000 kJ on a phone', async ({page}) => {
+ await page.setViewportSize({width: 360, height: 800});
+ const points = [
+  {ride_id: 91, ride: 'Early fondo', date: '2026-09-30', seconds: 1200, kj: 2000, kj_per_kg: null, watts: 240, recent: false},
+  {ride_id: 92, ride: 'Late fondo', date: '2026-11-20', seconds: 1200, kj: 2000, kj_per_kg: null, watts: 255, recent: true},
+ ];
+ const month = (month: string, pct: number | null, rides: number) => ({month, durations: [
+  {seconds: 300, rides: 0, watts: null, fresh_watts: null, retention_pct: null},
+  {seconds: 1200, rides, watts: pct === null ? null : pct * 3, fresh_watts: pct === null ? null : 300, retention_pct: pct},
+ ]});
+ const durability_retention = {kj: 2000, min_rides: 2, confirmed: false, months: [
+  month('2026-08', 88, 2), month('2026-09', null, 1), month('2026-10', 90, 3), month('2026-11', 93, 2),
+ ]};
+ await stubApi(page, {...filledPerformance, durability_trend: {rides: 2, points}, durability_retention});
+ await page.goto(baseURL + '/performance');
+
+ const card = page.getByRole('region', {name: 'Power after work'});
+ await card.getByRole('button', {name: '20 min', exact: true}).click();
+ await expect(card.getByRole('button', {name: /Late fondo.*\(last 45 days\)/})).toHaveClass(/is-recent/);
+ await expect(card.getByRole('button', {name: /Early fondo.*\(45 days before\)/})).toHaveClass(/is-earlier/);
+ await expect(card.getByRole('heading', {name: '20-minute power after 2,000 kJ up from 88% to 93% of fresh'})).toBeVisible();
+ const months = card.getByRole('list', {name: '20-minute power after 2,000 kJ by month'});
+ await expect(months.getByRole('listitem')).toHaveCount(4);
+ await expect(months.getByRole('listitem').nth(1)).toHaveText(/Sep 2026\s*Blank\s*1 ride/);
+ await expect(months.getByRole('listitem').nth(3)).toHaveText(/Nov 2026\s*93%\s*279 of 300 W · 2 rides/);
+ await card.getByText('How this is worked out').click();
+ await expect(card.getByText(/Working estimate/)).toBeVisible();
+ // The 5-minute effort has no month with enough rides, so its title says so and no line is drawn.
+ await card.getByRole('button', {name: '5 min', exact: true}).click();
+ await expect(card.getByRole('heading', {name: 'Too few rides after 2,000 kJ yet to show 5-minute power by month'})).toBeVisible();
+ await expect(card.locator('.retention-point')).toHaveCount(0);
+ expect(await card.evaluate(element => element.scrollWidth)).toBeLessThanOrEqual(360);
+ expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(360);
 });

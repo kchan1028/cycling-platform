@@ -1,4 +1,4 @@
-"""Every value the power profile, limiter sessions and suggested goals use, kept in one place.
+"""Every value the power profile, limiter sessions, suggested goals and durability retention use, kept in one place.
 
 These are the app's own working values, not published standards. docs/analysis-rules.md lists each one, what it
 does and whether the owner has confirmed it; OWNER_CONFIRMED records the same here, and the screens say "working
@@ -33,14 +33,21 @@ GOAL_MAX_GAIN = 0.10
 # Weeks from today to a suggested goal's date.
 GOAL_WEEKS = 12
 
+# ------------------------------------------------------------ durability retention
+# Calendar months (this one included) the monthly retention line covers.
+RETENTION_MONTHS = 12
+# Rides with an effort after 2,000 kJ a month needs before its retention is shown; fewer leaves it blank.
+RETENTION_MIN_RIDES = 2
+
 # Which rules' values the owner has confirmed. None yet: each is a working estimate.
 OWNER_CONFIRMED = {
     'power_profile': False,
     'limiter_sessions': False,
     'suggested_goal': False,
+    'durability_retention': False,
 }
 
 
 def confirmed(rule):
-    """Whether the owner has confirmed this rule's values ('power_profile', 'limiter_sessions', 'suggested_goal')."""
+    """Whether the owner has confirmed this rule's values (a key of OWNER_CONFIRMED)."""
     return OWNER_CONFIRMED[rule]
