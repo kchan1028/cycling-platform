@@ -49,16 +49,17 @@ function Line({values, x, y, style}: {values: (number | null)[]; x: (index: numb
  </g>;
 }
 
-function Bars({values, strip, x, slot, color, label}: {
- values: number[]; strip: {top: number; height: number}; x: (index: number) => number; slot: number; color: string; label: (value: number) => string;
+// Bars scale to the round top their axis is labelled with, so a label never overstates a bar.
+function Bars({values, strip, x, slot, color, step, unit = ''}: {
+ values: number[]; strip: {top: number; height: number}; x: (index: number) => number; slot: number; color: string; step: number; unit?: string;
 }) {
- const max = Math.max(...values, 0) || 1;
+ const max = axisRange([0, ...values], step)[1];
  return <g>
   {values.map((value, index) => {
    const height = value / max * strip.height;
    return value > 0 ? <rect key={index} x={x(index) - slot * 0.32} y={strip.top + strip.height - height} width={slot * 0.64} height={Math.max(height, 1)} rx={1} fill={color}/> : null;
   })}
-  <text x={LEFT - 4} y={strip.top + 8} textAnchor="end" className="block-axis">{label(max)}</text>
+  <text x={LEFT - 4} y={strip.top + 8} textAnchor="end" className="block-axis">{max}{unit}</text>
   <text x={LEFT - 4} y={strip.top + strip.height} textAnchor="end" className="block-axis">0</text>
  </g>;
 }
@@ -106,9 +107,9 @@ function Timeline({data, selected, onSelect}: {data: Data; selected: number; onS
   <text x={LEFT - 4} y={EF.top + 8} textAnchor="end" className="block-axis">{efHigh.toFixed(1)}</text>
   <text x={LEFT - 4} y={EF.top + EF.height} textAnchor="end" className="block-axis">{efLow.toFixed(1)}</text>
   <Line values={weeks.map(week => week.ef)} x={x} y={scale(EF, efLow, efHigh)} style={LINES.ef}/>
-  <Bars values={weeks.map(week => week.hours)} strip={HOURS} x={x} slot={slot} color="#758092" label={value => `${Math.ceil(value)} h`}/>
-  <Bars values={weeks.map(week => week.load)} strip={LOAD} x={x} slot={slot} color="#8ecbff" label={value => String(Math.round(value))}/>
-  <Bars values={weeks.map(week => week.high_pct ?? 0)} strip={HIGH} x={x} slot={slot} color="#ff7070" label={value => `${Math.round(value)}%`}/>
+  <Bars values={weeks.map(week => week.hours)} strip={HOURS} x={x} slot={slot} color="#758092" step={1} unit=" h"/>
+  <Bars values={weeks.map(week => week.load)} strip={LOAD} x={x} slot={slot} color="#8ecbff" step={50}/>
+  <Bars values={weeks.map(week => week.high_pct ?? 0)} strip={HIGH} x={x} slot={slot} color="#ff7070" step={10} unit="%"/>
   {weeks.map((week, index) => <g key={week.start} className="block-week" tabIndex={0}
    aria-label={`${index === last ? 'This week' : `Week of ${shortDate(week.start)}`}: ${hoursText(week.hours)}, load ${week.load}`}
    onClick={() => onSelect(index)} onFocus={() => onSelect(index)}>

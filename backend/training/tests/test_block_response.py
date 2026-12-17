@@ -70,8 +70,17 @@ class BlockResponseTests(TestCase):
         # Estimated power never sets a best.
         self.ride(MONDAY + timedelta(hours=4), saved=efforts(five=500), avg_power_source='estimated')
         latest = self.result()['weeks'][-1]
-        self.assertEqual(latest['best_power']['300'], {'watts': 330, 'ride_id': first.pk})
+        self.assertEqual(latest['best_power']['300'], {'watts': 330, 'ride_id': first.pk, 'date': '2026-11-24'})
         self.assertIsNone(latest['best_power']['1200'])
+
+    def test_a_ride_at_monday_midnight_counts_in_the_new_week_only(self, _now):
+        for days in (20, 10, 5):
+            self.ride(MONDAY - timedelta(days=days), saved=efforts(five=300))
+        midnight = MONDAY.replace(hour=0)
+        self.ride(midnight, saved=efforts(five=400))
+        weeks = self.result()['weeks']
+        self.assertEqual((weeks[-2]['best_power']['300']['watts'], weeks[-2]['power_rides']['300']), (300, 3))
+        self.assertEqual((weeks[-1]['best_power']['300']['watts'], weeks[-1]['rides']), (400, 1))
 
     def test_efficiency_factor_from_steady_rides_in_one_setting(self, _now):
         self.ride(MONDAY - timedelta(days=3))                                    # EF 175 / 140 = 1.25

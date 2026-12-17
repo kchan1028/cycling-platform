@@ -36,18 +36,18 @@ def _plan(week):
 
 
 def _best(rides, seconds, start, end):
-    """The best average power for `seconds` in rides from `start` up to `end`, with its ride, or None when fewer than
-    BLOCK_RESPONSE_MIN_POWER_RIDES rides in that window have one."""
-    window = [ride for ride in rides if start < ride['at'] <= end and seconds in ride['power']]
+    """The best average power for `seconds` in rides from `start` up to (not including) `end`, with its ride and the
+    ride's day, or None when fewer than BLOCK_RESPONSE_MIN_POWER_RIDES rides in that window have one."""
+    window = [ride for ride in rides if start <= ride['at'] < end and seconds in ride['power']]
     if len(window) < rules.BLOCK_RESPONSE_MIN_POWER_RIDES:
         return None, len(window)
     best = max(window, key=lambda ride: ride['power'][seconds])
-    return {'watts': round(best['power'][seconds]), 'ride_id': best['id']}, len(window)
+    return {'watts': round(best['power'][seconds]), 'ride_id': best['id'], 'date': best['date']}, len(window)
 
 
 def _efficiency(rides, start, end):
-    """The average Efficiency Factor of steady rides from `start` up to `end`, or None with too few of them."""
-    window = [ride['ef'] for ride in rides if start < ride['at'] <= end]
+    """The average Efficiency Factor of steady rides from `start` up to (not including) `end`, or None with too few."""
+    window = [ride['ef'] for ride in rides if start <= ride['at'] < end]
     if len(window) < rules.BLOCK_RESPONSE_MIN_STEADY_RIDES:
         return None, len(window)
     return round(mean(window), 2), len(window)
@@ -82,7 +82,8 @@ def block_response(athlete, today, now, zone, ride_type='all', weeks=WEEKS):
                       if isinstance(bests.get(str(seconds)), dict)}
             values = {seconds: watts for seconds, watts in values.items() if _number(watts)}
             if values:
-                powered.append({'id': pk, 'at': started, 'power': values})
+                powered.append({'id': pk, 'at': started, 'date': started.astimezone(zone).date().isoformat(),
+                                'power': values})
         if not steady_reason(duration, power, normalized, heart, source, efforts):
             setting = 'indoor' if sport == 'VirtualRide' or indoor else 'outdoor'
             steady[setting].append({'at': started, 'ef': normalized / heart})
@@ -105,7 +106,8 @@ def block_response(athlete, today, now, zone, ride_type='all', weeks=WEEKS):
 
     result = []
     for index, start in enumerate(starts):
-        end = min(datetime.combine(start + timedelta(weeks=1), time.min, zone), now)
+        # Each week's windows end at the next Monday's midnight, the same boundary its hours use.
+        end = datetime.combine(start + timedelta(weeks=1), time.min, zone)
         split = zone_split(zones[metric]['weeks'][index], metric)
         best, power_rides = {}, {}
         for seconds in POWER_DURATIONS:

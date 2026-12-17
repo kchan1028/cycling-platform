@@ -2,7 +2,7 @@
 // the plan's blocks and recovery weeks. The backend works out every value; this only words and scales them.
 
 export type Duration = '300' | '1200';
-export interface Best {watts: number; ride_id: number}
+export interface Best {watts: number; ride_id: number; date: string}
 export interface PlanMark {objective: string; label: string; block: string | null; recovery: boolean}
 export interface BlockWeek {
  start: string;
@@ -52,20 +52,22 @@ export function blockRuns(weeks: BlockWeek[]): {name: string; first: number; las
 
 const weeksText = (count: number) => count === 1 ? 'a week' : `${count} weeks`;
 
-// The heading names when power peaked, and a recovery week shortly before it, as timing only.
-export function blockFinding(data: BlockResponse, weekName: (start: string) => string): string {
+/** The index of the week shown that holds a day, or -1 when the day is before the first week. */
+export const weekOf = (weeks: BlockWeek[], day: string) => weeks.reduce((found, week, index) => week.start <= day ? index : found, -1);
+
+// The heading names the ride that set the best power of the weeks shown, and a recovery week shortly before that
+// ride's week, as timing only. It dates the ride, not the week the rolling line first showed it.
+export function blockFinding(data: BlockResponse, dayName: (day: string) => string): string {
  const {weeks} = data;
  const count = weeks.length;
  if (!weeks.some(week => week.rides > 0)) return `No rides in the last ${count} weeks`;
  for (const duration of DURATIONS) {
-  const values = weeks.map(week => week.best_power[duration]?.watts ?? null);
-  if (values.every(value => value === null)) continue;
-  const peak = values.reduce<number>((best, value, index) => value !== null && value > (values[best] ?? -1) ? index : best, 0);
-  const watts = values[peak]!;
-  let finding = peak === count - 1
-   ? `Your ${DURATION_LABEL[duration]} power is at its best of these ${count} weeks: ${watts} W`
-   : `Your ${DURATION_LABEL[duration]} power peaked at ${watts} W in the week of ${weekName(weeks[peak].start)}`;
-  for (let back = 1; back <= RECOVERY_LOOKBACK && peak - back >= 0; back += 1) {
+  const bests = weeks.map(week => week.best_power[duration]).filter((best): best is Best => best !== null);
+  if (!bests.length) continue;
+  const top = bests.reduce((best, value) => value.watts > best.watts ? value : best);
+  let finding = `Your best ${DURATION_LABEL[duration]} power in these ${count} weeks was ${top.watts} W, on ${dayName(top.date)}`;
+  const peak = weekOf(weeks, top.date);
+  for (let back = 1; peak >= 0 && back <= RECOVERY_LOOKBACK && peak - back >= 0; back += 1) {
    if (weeks[peak - back].plan?.recovery) {
     finding += `, ${weeksText(back)} after a recovery week`;
     break;

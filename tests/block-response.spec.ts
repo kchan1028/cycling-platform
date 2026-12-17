@@ -100,7 +100,7 @@ const blockData = {
  weeks: starts.map((start, i) => ({
   start, rides: i === 0 ? 1 : 4, hours: i === 18 ? 3.5 : 7.25, load: i === 18 ? 180 : 420, high_pct: i === 0 ? null : 8 + (i % 5),
   // The first two weeks have too few rides with a 5-minute best: a gap in the line.
-  best_power: {'300': i < 2 ? null : {watts: i === 20 ? 344 : 300 + i, ride_id: 900 + i}, '1200': i < 4 ? null : {watts: 260 + i, ride_id: 800 + i}},
+  best_power: {'300': i < 2 ? null : {watts: i === 20 ? 344 : 300 + i, ride_id: 900 + i, date: start}, '1200': i < 4 ? null : {watts: 260 + i, ride_id: 800 + i, date: start}},
   power_rides: {'300': i < 2 ? 2 : 5, '1200': i < 4 ? 1 : 4},
   ef: i < 3 ? null : 1.2 + i / 100, ef_rides: i < 3 ? 1 : 3,
   plan: i >= 10 && i < 18 ? build : i === 18 ? recovery : i > 18 ? peak : null,
@@ -134,7 +134,7 @@ test('a rider sees dose under fitness with blocks, gaps and a table, at phone wi
  await page.setViewportSize({width: 360, height: 800});
  const paths = await install(page, 'athlete', route => route.fulfill({json: blockData}));
  await page.goto(baseURL + '/performance/analysis');
- const panel = page.getByRole('region', {name: 'Your 5-minute power peaked at 344 W in the week of Nov 23, 2 weeks after a recovery week'});
+ const panel = page.getByRole('region', {name: 'Your best 5-minute power in these 24 weeks was 344 W, on Nov 23, 2 weeks after a recovery week'});
  await expect(panel).toBeVisible();
  await expect(panel.getByText('It shows timing, not proof that one block caused a change', {exact: false})).toBeVisible();
  await expect(panel.getByText('R: recovery week')).toBeVisible();
@@ -171,7 +171,7 @@ test('a coach sees the athlete’s timeline without ride links, and a failure ca
  await expect(status).toBeVisible();
  fail = false;
  await page.getByRole('button', {name: 'Try again'}).click();
- const panel = page.getByRole('region', {name: /Your 5-minute power peaked at 344 W/});
+ const panel = page.getByRole('region', {name: /Your best 5-minute power in these 24 weeks was 344 W/});
  await panel.getByText('Show the numbers').click();
  await expect(panel.getByRole('cell', {name: '344 W'})).toBeVisible();
  await expect(panel.getByRole('link')).toHaveCount(0);

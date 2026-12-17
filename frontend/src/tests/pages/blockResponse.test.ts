@@ -5,18 +5,22 @@ import {axisRange, blockFinding, blockRuns, efText, isBlockResponse, planText, p
 const rule = {power_days: 28, ef_days: 28, min_power_rides: 3, min_steady_rides: 2, high_zones: [5, 6]};
 const week = (start: string, five: number | null, extra: Partial<BlockWeek> = {}): BlockWeek => ({
  start, rides: 3, hours: 6, load: 300, high_pct: 10, ef: null, ef_rides: 0, plan: null,
- best_power: {'300': five === null ? null : {watts: five, ride_id: 1}, '1200': null}, power_rides: {'300': five === null ? 1 : 4, '1200': 0},
+ best_power: {'300': five === null ? null : {watts: five, ride_id: 1, date: start}, '1200': null}, power_rides: {'300': five === null ? 1 : 4, '1200': 0},
  ...extra,
 });
 const data = (weeks: BlockWeek[]): BlockResponse => ({today: '2026-12-16', weeks, ef_setting: 'outdoor', high_metric: 'power', rule_confirmed: false, rule});
 const name = (start: string) => start.slice(5);
 const recovery = {objective: 'recovery', label: 'Recovery', block: 'Peak', recovery: true};
 
-test('the heading names when 5-minute power peaked and a recovery week shortly before it', () => {
+test('the heading dates the ride that set the best and a recovery week shortly before it', () => {
  const weeks = [week('2026-11-02', 300), week('2026-11-09', 305, {plan: recovery}), week('2026-11-16', 320), week('2026-11-23', 330), week('2026-11-30', 310)];
- assert.equal(blockFinding(data(weeks), name), 'Your 5-minute power peaked at 330 W in the week of 11-23, 2 weeks after a recovery week');
- assert.equal(blockFinding(data(weeks.slice(0, 4)), name), 'Your 5-minute power is at its best of these 4 weeks: 330 W, 2 weeks after a recovery week');
- assert.equal(blockFinding(data([week('2026-11-02', 300), week('2026-11-09', 290)]), name), 'Your 5-minute power peaked at 300 W in the week of 11-02');
+ assert.equal(blockFinding(data(weeks), name), 'Your best 5-minute power in these 5 weeks was 330 W, on 11-23, 2 weeks after a recovery week');
+ // A best ridden before the recovery week, first shown by the rolling line after it, makes no recovery claim.
+ const late = [week('2026-11-02', null), week('2026-11-09', null, {plan: recovery}),
+  week('2026-11-16', null, {best_power: {'300': {watts: 340, ride_id: 2, date: '2026-11-04'}, '1200': null}})];
+ assert.equal(blockFinding(data(late), name), 'Your best 5-minute power in these 3 weeks was 340 W, on 11-04');
+ const early = [week('2026-11-02', null, {best_power: {'300': {watts: 350, ride_id: 3, date: '2026-10-20'}, '1200': null}})];
+ assert.equal(blockFinding(data(early), name), 'Your best 5-minute power in these 1 weeks was 350 W, on 10-20');
 });
 
 test('without power the heading falls back to Efficiency Factor, then to hours', () => {
