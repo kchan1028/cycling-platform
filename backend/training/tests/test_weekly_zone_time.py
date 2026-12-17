@@ -110,8 +110,9 @@ class WeeklyZoneTimeTests(TestCase):
         Athlete.objects.filter(pk=self.athlete.pk).update(training_zones=None)
         self.athlete.heart_rate_zone_history.all().delete()
         self.ride(datetime(2026, 12, 15, 17, tzinfo=dt_timezone.utc), {'power': {}})
+        self.ride(datetime(2026, 12, 15, 18, tzinfo=dt_timezone.utc), {'power': {}}, avg_hr=None)
         data = self.get()['heart_rate']
-        self.assertEqual((data['zones'], data['rides'], data['left_out']), ([], 0, {'no_zones': 1}))
+        self.assertEqual((data['zones'], data['rides'], data['left_out']), ([], 0, {'no_zones': 1, 'no_heart_rate': 1}))
         self.assertEqual(data['periods'][-1]['polarization'], None)
 
     def test_period_distribution_zone_3_share_and_polarization(self, *_):

@@ -215,3 +215,13 @@ test('heart rate alone with other than five zones names why there is no index', 
  await expect(page.getByText('No polarization index: it needs 5 heart-rate zones and you have 2.').first()).toBeVisible();
  await expect(page.getByText(/Zone 3 \(tempo\)/)).toHaveCount(0);
 });
+
+test('after a failed load the rider can pick another range and the chart loads', async ({page}) => {
+ let fail = true;
+ await stub(page, weeks => fail ? {status: 500, body: {detail: 'Time in each zone isn’t available right now.'}} : {status: 200, body: zoneTime(weeks)});
+ await page.goto(baseURL + '/performance/trends');
+ await expect(page.getByRole('status').filter({hasText: 'Time in each zone isn’t available right now.'})).toBeVisible();
+ fail = false;
+ await page.getByLabel('Weeks shown').selectOption('16');
+ await expect(page.getByRole('button', {name: 'Last 16 weeks'})).toBeVisible();
+});

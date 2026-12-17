@@ -117,7 +117,8 @@ function ZoneChart({data, metric, labels}: {data: ZoneData; metric: ZoneMetric; 
  </svg>;
 }
 
-function Distribution({period, labels, metric, bands}: {period: ZonePeriod; labels: ReturnType<typeof series>; metric: ZoneMetric; bands: ZoneData['rule']['bands']}) {
+function Distribution({data, period, labels, metric}: {data: ZoneData; period: ZonePeriod; labels: ReturnType<typeof series>; metric: ZoneMetric}) {
+ const bands = data.rule.bands;
  const index = period.polarization;
  return <div className="zone-distribution">
   <ul aria-label={`Share of ${METRIC_NAME[metric]} time in each zone over the last ${period.weeks} weeks`}>
@@ -128,7 +129,8 @@ function Distribution({period, labels, metric, bands}: {period: ZonePeriod; labe
    </li>)}
   </ul>
   <p className="intensity-detail">
-   {period.zone3_pct != null && <>Zone 3 (tempo): {Math.round(period.zone3_pct)}% of zoned time.{' '}</>}
+   {/* Zone 3 is tempo on the power scale and Strava's five heart-rate zones; on other heart-rate scales it is just the third zone. */}
+   {period.zone3_pct != null && <>Zone 3{labels.length === bandCount(data, metric) ? ' (tempo)' : ''}: {Math.round(period.zone3_pct)}% of zoned time.{' '}</>}
    {index ? <>Polarization index {index.index.toFixed(2)}, {index.polarized ? 'polarized' : 'not polarized'}: {Math.round(index.low_pct)}% low
     ({bandZones(bands[metric].low)}), {Math.round(index.middle_pct)}% middle ({bandZones(bands[metric].middle)}), {Math.round(index.high_pct)}% high
     ({bandZones(bands[metric].high)}).</>
@@ -154,7 +156,7 @@ function ZoneSection({data, metric, weeks}: {data: ZoneData; metric: ZoneMetric;
     {labels.map(zone => <li key={zone.key}><span style={textureSwatch(zone)} aria-hidden="true"/>{zone.label}</li>)}
    </ul>
    <ZoneChart data={data} metric={metric} labels={labels}/>
-   {period && sum(period.seconds) > 0 && <Distribution period={period} labels={labels} metric={metric} bands={data.rule.bands}/>}
+   {period && sum(period.seconds) > 0 && <Distribution data={data} period={period} labels={labels} metric={metric}/>}
    <details className="intensity-table">
     <summary>Show the numbers</summary>
     <table>
@@ -180,7 +182,9 @@ export default function WeeklyZoneTime({className = ''}: {className?: string}) {
  const [error, setError] = useState('');
  useEffect(() => {
   const controller = new AbortController();
+  // A new range clears the old chart, so weeks from the previous range are never shown under the new choice.
   setError('');
+  setData(null);
   getWeeklyZoneTime(weeks, controller.signal).then(result => {
    if (!Array.isArray(result?.weeks) || !result.power || !result.heart_rate) throw new Error('Time in each zone isn’t available right now.');
    setData(result);
@@ -188,8 +192,13 @@ export default function WeeklyZoneTime({className = ''}: {className?: string}) {
   return () => controller.abort();
  }, [weeks]);
 
+ const weekChoice = <label>Weeks shown <select value={weeks} onChange={event => setWeeks(Number(event.target.value))}>
+  {WEEK_CHOICES.map(choice => <option key={choice} value={choice}>{choice} weeks</option>)}
+ </select></label>;
+ // The range stays choosable after a failed load, so the rider can try again without reloading.
  if (error) return <section className={`weekly-intensity ${className}`} aria-labelledby="zone-time-title">
   <h2 id="zone-time-title">Time in each zone</h2><p className="intensity-detail" role="status">{error}</p>
+  <div className="zone-controls">{weekChoice}</div>
  </section>;
  if (!data) return <section className={`weekly-intensity ${className}`} aria-busy="true">
   <p className="intensity-detail">Loading time in each zone…</p></section>;
@@ -203,9 +212,7 @@ export default function WeeklyZoneTime({className = ''}: {className?: string}) {
   <h2 id="zone-time-title">{title}</h2>
   <p className="intensity-detail">{detail}</p>
   <div className="zone-controls">
-   <label>Weeks shown <select value={weeks} onChange={event => setWeeks(Number(event.target.value))}>
-    {WEEK_CHOICES.map(choice => <option key={choice} value={choice}>{choice} weeks</option>)}
-   </select></label>
+   {weekChoice}
    <div role="group" aria-label="Zone split period">
     {periods.map(length => <button key={length} type="button" aria-pressed={length === chosen} onClick={() => setPeriod(length)}>
      Last {length} weeks</button>)}

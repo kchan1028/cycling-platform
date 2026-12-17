@@ -96,7 +96,7 @@ def weekly_zone_seconds(athlete, first, weeks, zone):
         week = week_start_of(ride['started_at'].astimezone(zone).date())
         for metric, (seconds, reason), totals in (
                 ('power', _power(ride, efforts, ftp_at), power),
-                ('heart_rate', _heart_rate(ride, efforts, bounds_on, count) if count else (None, 'no_zones'), heart)):
+                ('heart_rate', _heart_rate(ride, efforts, bounds_on, count), heart)):
             if seconds is None:
                 left_out[metric][reason] += 1
                 continue
