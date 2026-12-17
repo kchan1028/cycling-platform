@@ -16,6 +16,8 @@ test('the heading says how critical power and W′ moved since the first month w
   'Critical power steady at 279 W since June; W′ up 2.5 kJ');
  assert.equal(thresholdFinding(trend([month('2026-06-30', 290, 21000), month('2026-07-31', 280, 18000)])),
   'Critical power down 10 W since June; W′ down 3.0 kJ');
+ assert.equal(thresholdFinding(trend([month('2026-06-30', 268, 18000), month('2026-07-31', 280, 18000), month('2026-12-11', null, null)])),
+  'Critical power up 12 W from June to July; W′ flat');
  assert.equal(thresholdFinding(trend([month('2026-06-30', null, null), month('2026-07-31', 280, 18000)])),
   'Critical power 280 W in July, the only month with a reliable fit');
  assert.equal(thresholdFinding(trend([month('2026-06-30', null, null)])), 'No reliable critical power fit in the last 12 months');

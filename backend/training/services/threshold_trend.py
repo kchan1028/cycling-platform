@@ -31,7 +31,7 @@ def wkg_change(months):
     watts_part = (last['_ftp'] - first['_ftp']) / first_weight
     weight_part = last['_ftp'] / last_weight - last['_ftp'] / first_weight
     total = watts_part + weight_part
-    if abs(total) < WKG_STEADY:
+    if abs(total) < WKG_STEADY - 1e-9:   # a change of exactly WKG_STEADY isn't lost to float error
         driver = 'steady'
     else:
         # Only a part moving W/kg the same way as the total explains it.

@@ -132,10 +132,14 @@ export default function ThresholdTrend({trend, isCoach}: {trend: Trend; isCoach:
     // End labels sit beside each line's last value, nudged apart when they would overlap.
     const ends = panel.series.map(series => {
      const last = [...series.points].reverse().find(point => point[1] !== null);
-     return last ? {series, value: last[1]!, y: y(last[1]!)} : null;
-    }).filter(Boolean) as {series: Series; value: number; y: number}[];
+     if (!last) return null;
+     // A value older than today's says which month it's from.
+     const from = last[0] < today ? months.find(month => day(month.date) === last[0]) : undefined;
+     return {series, value: last[1]!, y: y(last[1]!), month: from && monthName(from.date).slice(0, 3)};
+    }).filter(Boolean) as {series: Series; value: number; y: number; month?: string}[];
     ends.sort((a, b) => a.y - b.y).forEach((label, index) => {
-     if (index && label.y - ends[index - 1].y < 12) label.y = ends[index - 1].y + 12;
+     const room = ends[index - 1]?.month ? 23 : 12;   // a label with its month takes two lines
+     if (index && label.y - ends[index - 1].y < room) label.y = ends[index - 1].y + room;
     });
     return <g key={panel.title}>
      <text x={LEFT} y={top - 6} fill="#bdc8d7" fontSize="11">{panel.title}</text>
@@ -186,7 +190,8 @@ export default function ThresholdTrend({trend, isCoach}: {trend: Trend; isCoach:
       <circle cx={x(day(goal.target_date))} cy={y(panel.goal)} r="1.5" fill={COLORS.goal}/>
      </g>}
      {ends.map(label => <text key={label.series.key} x={RIGHT + 5} y={label.y + 4} fill={COLORS[label.series.key]}
-      fontSize="11" fontWeight="700">{label.series.label(label.value)}</text>)}
+      fontSize="11" fontWeight="700">{label.series.label(label.value)}
+      {label.month && <tspan x={RIGHT + 5} dy="11" fontSize="10" fontWeight="400">in {label.month}</tspan>}</text>)}
     </g>;
    })}
    {xLabels.map(label => <text key={label.text} x={label.at} y={height + 12} fill="#bdc8d7" fontSize="11"

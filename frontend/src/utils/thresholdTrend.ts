@@ -44,10 +44,12 @@ export function thresholdFinding(trend: ThresholdTrend): string {
  if (!fits.length) return 'No reliable critical power fit in the last 12 months';
  const first = fits[0], last = fits[fits.length - 1];
  if (fits.length === 1) return `Critical power ${Math.round(first.cp_watts!)} W in ${monthName(first.date)}, the only month with a reliable fit`;
- const since = monthName(first.date);
+ // "since June" only when the last fit is today's; otherwise name the span the fits cover.
+ const current = last === trend.months[trend.months.length - 1];
+ const span = current ? `since ${monthName(first.date)}` : `from ${monthName(first.date)} to ${monthName(last.date)}`;
  const cp = Math.round(last.cp_watts! - first.cp_watts!);
- const cpText = Math.abs(cp) < CP_STEADY_WATTS ? `Critical power steady at ${Math.round(last.cp_watts!)} W since ${since}`
-  : `Critical power ${cp > 0 ? 'up' : 'down'} ${Math.abs(cp)} W since ${since}`;
+ const cpText = Math.abs(cp) < CP_STEADY_WATTS ? `Critical power steady at ${Math.round(last.cp_watts!)} W ${span}`
+  : `Critical power ${cp > 0 ? 'up' : 'down'} ${Math.abs(cp)} W ${span}`;
  const capacity = (last.w_prime_joules! - first.w_prime_joules!) / 1000;
  const capacityText = Math.abs(capacity) < W_PRIME_STEADY_KJ ? 'W′ flat'
   : `W′ ${capacity > 0 ? 'up' : 'down'} ${Math.abs(capacity).toFixed(1)} kJ`;

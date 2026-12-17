@@ -83,6 +83,8 @@ class ThresholdTrendTests(TestCase):
         # Watts up, but weight up more: weight explains the fall.
         self.assertEqual(wkg_change([month(250, 70), month(255, 75)])['driver'], 'weight')
         self.assertIsNone(wkg_change([month(250, 70)]))
+        # Exactly 0.05 W/kg (3.00 to 3.05) is a change, not steady.
+        self.assertEqual(wkg_change([month(183, 61), month(183, 60)])['driver'], 'weight')
 
     def test_marks_the_next_a_race_and_the_goal(self, _now):
         self.assertIsNone(self.trend()['a_race'])

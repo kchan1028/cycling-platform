@@ -265,6 +265,7 @@ test('shows a poor fit, estimated load, and a race that has no projection yet', 
 
  const trend = page.getByRole('region', {name: 'Threshold and capacity over the season'});
  await expect(trend.getByRole('heading', {level: 2})).toHaveText('Critical power 248 W in October, the only month with a reliable fit');
+ await expect(trend.getByTestId('threshold-trend-chart').getByText('CP 248')).toContainText('in Oct');
  await expect(trend).toContainText('No reliable critical power fit (hatched): November (no hard efforts); December (efforts don’t fit a reliable curve).');
  await trend.getByText('Values by month').click();
  const table = trend.getByRole('table');
