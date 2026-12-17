@@ -84,7 +84,7 @@ export default function GoalProgress({athleteId, athleteName}: {athleteId?: numb
   {state.goal && !draft && <Summary progress={state as Progress} coachView={coachView}/>}
   {state.goal && !draft && <CoachExplanationNote topic="goal" note={(state as Progress).note} athleteId={athleteId}
    goalRevision={state.goal.revision}
-   onChange={note => setState(current => current?.goal ? {...current, note} : current)}
+   onChange={(note, revision) => setState(current => current?.goal && current.goal.revision === revision ? {...current, note} : current)}
    onStale={() => getGoal(athleteId).then(setState).catch(() => setLoadFailed(true))}/>}
   {/* Hidden only once the goal is the suggestion itself; any other goal, even for the same measure, can be replaced. */}
   {!draft && suggestion && !(state.goal && state.goal.metric === suggestion.metric && state.goal.target === suggestion.target

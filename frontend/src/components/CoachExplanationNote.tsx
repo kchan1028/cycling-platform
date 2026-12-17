@@ -15,7 +15,8 @@ export default function CoachExplanationNote({topic, note, athleteId, goalRevisi
  topic: CoachExplanationTopic; note: CoachExplanation | null; athleteId?: number;
  // The goal note is saved against the goal the coach sees, never one set since.
  goalRevision?: string;
- onChange: (note: CoachExplanation | null) => void;
+ // goalRevision is the goal the save was made against, so a late reply never lands on a goal set since.
+ onChange: (note: CoachExplanation | null, goalRevision?: string) => void;
  // A save refused because another coach changed the note: reload it so the newer note is seen first.
  onStale: () => void;
 }) {
@@ -31,7 +32,7 @@ export default function CoachExplanationNote({topic, note, athleteId, goalRevisi
 
  const save = async (body: string) => {
   setBusy(true); setError('');
-  try { onChange(await saveCoachExplanation(athleteId!, topic, body, draftVersion, draftGoal)); setDraft(null); }
+  try { onChange(await saveCoachExplanation(athleteId!, topic, body, draftVersion, draftGoal), draftGoal); setDraft(null); }
   catch (err) {
    setError(err.message);
    if (err.status === 409) { setDraft(null); onStale(); }
