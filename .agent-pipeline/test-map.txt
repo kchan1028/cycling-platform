@@ -115,7 +115,6 @@ backend/training/views/__init__.py=tests/week-boundary.spec.ts
 backend/training/views/__init__.py=tests/workout-compliance-api.spec.ts
 backend/training/views/account.py=tests/personal-data-api.spec.ts
 backend/training/views/account.py=tests/week-boundary.spec.ts
-backend/training/views/analysis_rules.py=tests/admin-rules.spec.ts
 backend/training/views/athlete_profile.py=tests/coach-athlete-profile-api.spec.ts
 backend/training/views/calendar_import.py=tests/calendar-import-api.spec.ts
 backend/training/views/coach.py=tests/check-in-flags.spec.ts
