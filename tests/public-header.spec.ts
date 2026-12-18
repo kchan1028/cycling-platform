@@ -1,4 +1,6 @@
 // @covers frontend/src/public/components.tsx
+// @covers frontend/src/public/pages/HomePage.tsx
+// @covers frontend/src/public/public.css
 // @covers frontend/src/features.ts
 import {expect, test, type Page} from '@playwright/test';
 import {spawn, type ChildProcess} from 'node:child_process';
@@ -275,4 +277,66 @@ test('a host where accounts are off ignores a signed-in session', async ({page})
  await expect(page).toHaveURL(offAccountsURL + '/');
  await expect(publicHeader(page).getByRole('link', {name: 'Dashboard'})).toHaveCount(0);
  await expect(publicHeader(page).getByRole('link', {name: 'Log in'})).toHaveCount(0);
+});
+
+test('the phone homepage brings the demo before the secondary actions @smoke', async ({page}) => {
+ await page.setViewportSize({width: 390, height: 844});
+ await page.emulateMedia({reducedMotion: 'reduce'});
+ await stubApi(page, {status: 200, body: {user: null, csrf_token: 'test'}});
+
+ await page.goto(baseURL + '/');
+ const hero = page.locator('.home-hero');
+ const primary = hero.getByRole('link', {name: 'Get your cycling stats — free'});
+ const demo = hero.getByRole('region', {name: /from FTP to a workout/i});
+ const secondary = hero.getByRole('link', {name: 'Build a workout'});
+ const account = hero.getByRole('link', {name: 'Create an account'});
+
+ await expect(hero.getByText('Find your power zones and build workouts for your bike computer.')).toBeVisible();
+ await expect(primary).toHaveAttribute('href', '/tools/power-zones/');
+ await expect(account).toHaveAttribute('href', '/today');
+ await expect(demo.getByRole('button', {name: 'Play', exact: true})).toBeVisible();
+ const [primaryBox, demoBox, secondaryBox, accountBox] = await Promise.all([
+  primary.boundingBox(), demo.boundingBox(), secondary.boundingBox(), account.boundingBox(),
+ ]);
+ expect(primaryBox).not.toBeNull();
+ expect(demoBox).not.toBeNull();
+ expect(secondaryBox).not.toBeNull();
+ expect(accountBox).not.toBeNull();
+ expect(primaryBox!.y + primaryBox!.height).toBeLessThan(demoBox!.y);
+ expect(demoBox!.y).toBeLessThan(844 / 2);
+ expect(demoBox!.y + demoBox!.height).toBeLessThan(secondaryBox!.y);
+ expect(demoBox!.y + demoBox!.height).toBeLessThan(accountBox!.y);
+ expect(primaryBox!.width).toBeCloseTo(demoBox!.width, 0);
+ expect(primaryBox!.height).toBeGreaterThanOrEqual(48);
+ expect(secondaryBox!.height).toBeGreaterThanOrEqual(44);
+ expect(accountBox!.height).toBeGreaterThanOrEqual(44);
+});
+
+test('a wide homepage keeps the demo beside the intro', async ({page}) => {
+ await page.setViewportSize({width: 1280, height: 800});
+ await page.emulateMedia({reducedMotion: 'reduce'});
+ await stubApi(page, {status: 200, body: {user: null, csrf_token: 'test'}});
+
+ await page.goto(baseURL + '/');
+ const hero = page.locator('.home-hero');
+ const primary = hero.getByRole('link', {name: 'Get your cycling stats — free'});
+ const demo = hero.getByRole('region', {name: /from FTP to a workout/i});
+ const workout = hero.getByRole('link', {name: 'Build a workout'});
+ const account = hero.getByRole('link', {name: 'Create an account'});
+
+ await expect(demo.getByRole('button', {name: 'Play', exact: true})).toBeVisible();
+ const [primaryBox, demoBox, workoutBox, accountBox] = await Promise.all([
+  primary.boundingBox(), demo.boundingBox(), workout.boundingBox(), account.boundingBox(),
+ ]);
+ expect(primaryBox).not.toBeNull();
+ expect(demoBox).not.toBeNull();
+ expect(workoutBox).not.toBeNull();
+ expect(accountBox).not.toBeNull();
+ expect(demoBox!.x).toBeGreaterThan(primaryBox!.x + primaryBox!.width);
+ expect(demoBox!.y).toBeLessThan(primaryBox!.y + primaryBox!.height);
+ expect(primaryBox!.y + primaryBox!.height).toBeLessThan(workoutBox!.y);
+ expect(workoutBox!.x + workoutBox!.width).toBeLessThan(demoBox!.x);
+ expect(primaryBox!.y + primaryBox!.height).toBeLessThan(accountBox!.y);
+ expect(accountBox!.x).toBeGreaterThan(workoutBox!.x);
+ expect(primaryBox!.width).toBeLessThan(demoBox!.width);
 });

@@ -19,22 +19,20 @@ const PLAN_WEEK = [
 export default function HomePage() {
  return (
   <PublicLayout meta={meta}>
-   <section className="band" style={{paddingTop: 'clamp(36px,6vw,72px)'}}>
-    <div className="wrap split" style={{alignItems: 'center'}}>
-     <div>
+   <section className="band home-hero">
+    <div className="wrap home-hero-layout">
+     <div className="home-hero-intro">
       <h1>Your cycling stats. Free.</h1>
-      <p className="lede" style={{marginTop: 20}}>
-       Understand your ride without another subscription. Work out your power zones in watts, estimate how long a climb will take,
-       see what a workout will ask of you, and learn what the numbers mean — then turn them into structured workouts for your bike computer.
+      <p className="lede">
+       Find your power zones and build workouts for your bike computer.
       </p>
-      <div style={{display: 'flex', gap: 12, flexWrap: 'wrap', marginTop: 28}}>
-       <Link className="btn btn-primary" to="/tools/power-zones/" data-track="related_resource_selected">Get your cycling stats — free</Link>
-       <Link className="btn btn-ghost" to="/tools/workout-builder/" data-track="related_resource_selected">Build a workout</Link>
-       <AccountCta className="btn btn-ghost" event="tool_to_signup">Create an account</AccountCta>
-      </div>
-      <p className="small muted" style={{marginTop: 14}}>No subscription. No complicated setup. Just useful cycling insights.</p>
+      <Link className="btn btn-primary home-hero-primary" to="/tools/power-zones/" data-track="related_resource_selected">Get your cycling stats — free</Link>
      </div>
-     <StatsDemo/>
+     <div className="home-hero-demo"><StatsDemo/></div>
+     <div className="home-hero-secondary">
+      <Link className="home-hero-secondary-link" to="/tools/workout-builder/" data-track="related_resource_selected">Build a workout</Link>
+      <AccountCta className="home-hero-secondary-link" event="tool_to_signup">Create an account</AccountCta>
+     </div>
     </div>
    </section>
 
