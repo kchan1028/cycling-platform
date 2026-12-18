@@ -109,7 +109,7 @@ export default function SweetSpot() {
      session type is for.
     </li>
     <li>
-     It doesn’t train the top end. Short climbs, attacks and sprints need harder work above threshold, which sweet spot never reaches. Some coaches
+     It doesn’t train the top end. Short climbs, attacks and sprints need harder work above threshold, which sweet spot never reaches; <Link to="/guides/over-under-intervals/">over-under intervals</Link> are a common next step at threshold. Some coaches
      argue that riders who do mostly sweet spot eventually plateau and need a change of stimulus;
      see <Link to="/guides/polarized-vs-pyramidal-training/">polarized vs pyramidal training</Link> for how the two approaches compare.
     </li>
