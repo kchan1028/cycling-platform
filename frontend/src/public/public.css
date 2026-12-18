@@ -76,6 +76,26 @@
 .pub .cols>div h3{margin-bottom:6px}
 .pub .cols>div p{margin:0;font-size:.97rem}
 
+/* Homepage hero */
+.pub section.home-hero{padding-block:clamp(36px,6vw,72px)}
+.pub .home-hero-layout{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.1fr);grid-template-rows:1fr auto;column-gap:clamp(28px,5vw,64px);row-gap:12px}
+.pub .home-hero-intro{align-self:end}
+.pub .home-hero-intro .lede{margin:14px 0 18px}
+.pub .home-hero-primary{min-height:48px;justify-content:center;padding-inline:22px;font-size:1rem;font-weight:800;text-align:center}
+.pub .home-hero-demo{grid-column:2;grid-row:1 / span 2;align-self:center;min-width:0}
+.pub .home-hero-secondary{display:flex;flex-wrap:wrap;gap:0 20px}
+.pub .home-hero-secondary-link{display:inline-flex;align-items:center;min-height:44px;color:var(--body);font-size:.95rem}
+.pub .home-hero-secondary-link:hover{color:var(--text)}
+@media(max-width:900px){
+ .pub section.home-hero{padding-block:24px 36px}
+ .pub .home-hero-layout{grid-template-columns:minmax(0,1fr);grid-template-rows:auto;row-gap:16px}
+ .pub .home-hero-demo{grid-column:auto;grid-row:auto}
+}
+@media(max-width:600px){
+ .pub .home-hero-intro .lede{margin:12px 0 16px}
+ .pub .home-hero-primary{display:flex;width:100%}
+}
+
 /* Prose (guides, hubs) */
 .pub .prose{max-width:var(--measure)}
 .pub .prose h2{margin:2.4em 0 .5em;font-size:clamp(1.35rem,2.2vw,1.8rem)}

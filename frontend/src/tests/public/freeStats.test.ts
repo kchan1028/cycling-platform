@@ -30,8 +30,7 @@ test('the homepage leads with free stats and pre-renders the demo and the load c
  const home = (await renderer())('/');
  assert.ok(home.includes('<h1>Your cycling stats. Free.</h1>'));
  for (const text of [
-  'Understand your ride without another subscription.',
-  'No subscription. No complicated setup. Just useful cycling insights.',
+  'Find your power zones and build workouts for your bike computer.',
   'Other cycling platforms may reserve advanced analytics for paid plans.',
   'See what your numbers mean',
  ]) assert.ok(home.includes(escapeHtml(text)), `homepage missing: ${text}`);

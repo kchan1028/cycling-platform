@@ -58,7 +58,8 @@ breadcrumbs and dates; it drives `<head>` (`public/seo.ts`), JSON-LD, the
 sitemap and prerendering. Routes in `public/routes.tsx`; pages in
 `public/pages/` (`guides/`, `tools/`, hubs, trust pages); calculators are plain
 `.ts` modules beside them (`criticalPower.ts`, `normalizedPower.ts`, …) with
-charts in `*Charts.tsx`. Build env: `SITE_URL`/`VITE_SITE_URL`,
+charts in `*Charts.tsx`. The homepage opens with `pages/HomePage.tsx` and
+`StatsDemo.tsx`. Build env: `SITE_URL`/`VITE_SITE_URL`,
 `VITE_CONTACT_EMAIL`, `VITE_ADSENSE_*`, set in a frontend .env file (template:
 the "Public site" section of the root `.env.example`). Static assets (favicons,
 OG image, the push service worker `message-notifications.js`) are in `frontend/public/`.
