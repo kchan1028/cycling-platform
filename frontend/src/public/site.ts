@@ -210,7 +210,7 @@ const EF_FAQ = [
 
 const OVER_UNDER_FAQ = [
  {q: 'Are over-unders threshold or VO2max training?',
-  a: 'They are threshold work. At 95% and 105% of an accurate FTP, the whole block averages about FTP, and the overs are short enough to sit in the threshold zone. Versions that go above about 110%, or that use an FTP set too high, push the overs into VO2max territory.'},
+  a: 'They are threshold work. At 95% and 105% of an accurate FTP, the whole block averages about FTP. The overs sit at the top edge of the threshold zone, where it meets VO2max, but each lasts only a couple of minutes. Longer or harder overs, or an FTP set too high, shift more of the session into VO2max work.'},
  {q: 'What is the difference between over-unders and sweet spot intervals?',
   a: 'Sweet spot intervals are steady efforts a little below FTP, usually around 88–94%. Over-unders sit at FTP and alternate above and below it. Many plans use sweet spot first and over-unders later, once steady threshold efforts feel controlled.'},
  {q: 'How often should I do over-under intervals?',
