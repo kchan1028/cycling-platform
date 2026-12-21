@@ -136,7 +136,8 @@ export default function Durability() {
     </li>
     <li>
      <strong>A planned test.</strong> Ride a known effort fresh, such as a 20-minute climb or time trial, and repeat it on another day at
-     the end of a long ride once you’ve done a set amount of work. Keep the course, conditions and food the same. This is the design of the
+     the end of a long ride once you’ve done a set amount of work. Keep the course, conditions and food the same (<Link to="/guides/carbs-per-hour-cycling/">how many carbs per hour</Link> covers
+     what to eat on the long ride). This is the design of the
      time-trial study above.
     </li>
    </ol>

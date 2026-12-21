@@ -53,6 +53,7 @@ const DECOUPLING_PUBLISHED = '2026-12-14';
 const POWER_CURVE_PUBLISHED = '2026-12-15';
 const EF_PUBLISHED = '2026-12-16';
 const OVER_UNDER_PUBLISHED = '2026-12-18';
+const CARBS_PUBLISHED = '2026-12-21';
 const CALENDAR_PUBLISHED = '2026-12-13';
 const INDOOR_PUBLISHED = '2026-11-24';
 
@@ -215,6 +216,15 @@ const OVER_UNDER_FAQ = [
   a: 'Sweet spot intervals are steady efforts a little below FTP, usually around 88–94%. Over-unders sit at FTP and alternate above and below it. Many plans use sweet spot first and over-unders later, once steady threshold efforts feel controlled.'},
  {q: 'How often should I do over-under intervals?',
   a: 'Most plans use them at most once a week, as one of one or two hard sessions, with easy riding around them. They are tiring and need recovery like any threshold session.'},
+];
+
+const CARBS_FAQ = [
+ {q: 'Do I need to eat on a one-hour ride?',
+  a: 'Usually not. Your stored glycogen covers an hour of riding. On a hard hour, such as a race or a hard interval session, a small amount of carbohydrate or a sports-drink mouth rinse may help, but a full feeding plan isn’t needed.'},
+ {q: 'Should heavier riders eat more carbohydrate per hour?',
+  a: 'Not much. The limit on carbohydrate during a ride is how fast your gut can absorb it, which doesn’t scale with body weight, so the per-hour guidance is the same for most riders. A heavier rider may burn more in total, which makes eating enough more important on long rides.'},
+ {q: 'Can I eat real food instead of gels?',
+  a: 'Yes. Rice cakes, bananas, sandwiches and sweets all supply carbohydrate. They are bulkier and slower to eat, so they suit easier riding and the early hours. Gels and drink mixes make higher amounts, above about 60 g an hour, easier to reach because they are easy to eat while riding hard and often combine glucose and fructose.'},
 ];
 
 const POWER_CURVE_FAQ = [
@@ -431,6 +441,10 @@ export const PAGES: PageMeta[] = [
   published: OVER_UNDER_PUBLISHED, updated: OVER_UNDER_PUBLISHED, faq: OVER_UNDER_FAQ,
   title: 'Over-Under Intervals: How Hard and Why Cyclists Do Them',
   description: 'Over-unders alternate just below and just above FTP with no rest between. Targets for any FTP, why coaches use them, and how to build and progress them.'},
+ {path: '/guides/carbs-per-hour-cycling/', kind: 'article', sitemap: true, crumbs: [GUIDES, crumb('Carbs per hour', '/guides/carbs-per-hour-cycling/')],
+  published: CARBS_PUBLISHED, updated: CARBS_PUBLISHED, faq: CARBS_FAQ,
+  title: 'How Many Carbs per Hour Should You Eat on a Bike Ride?',
+  description: 'Nothing under an hour, 30–60 g of carbohydrate an hour on 1–2.5 h rides, 60–90 g on longer or harder ones, and how to eat that much comfortably.'},
  {path: '/guides/gearing-for-climbs/', kind: 'article', sitemap: true, crumbs: [GUIDES, crumb('Gearing for climbs', '/guides/gearing-for-climbs/')],
   published: GEARING_PUBLISHED, updated: GEARING_PUBLISHED, faq: GEARING_FAQ,
   title: 'Gearing for Climbs: How Low Do Your Gears Need to Go?',

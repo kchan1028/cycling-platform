@@ -36,6 +36,7 @@ import AerobicDecoupling from './pages/guides/AerobicDecoupling';
 import PowerCurve from './pages/guides/PowerCurve';
 import EfficiencyFactor from './pages/guides/EfficiencyFactor';
 import OverUnderIntervals from './pages/guides/OverUnderIntervals';
+import CarbsPerHour from './pages/guides/CarbsPerHour';
 import TrainingLoad from './pages/guides/TrainingLoad';
 import Cadence from './pages/guides/Cadence';
 import ClimbPacing from './pages/guides/ClimbPacing';
@@ -92,6 +93,7 @@ export const PUBLIC_COMPONENTS: Record<string, React.ComponentType> = {
  '/guides/power-curve/': PowerCurve,
  '/guides/efficiency-factor/': EfficiencyFactor,
  '/guides/over-under-intervals/': OverUnderIntervals,
+ '/guides/carbs-per-hour-cycling/': CarbsPerHour,
  '/guides/training-load-fitness-fatigue/': TrainingLoad,
  '/guides/cycling-cadence/': Cadence,
  '/guides/pacing-a-climb/': ClimbPacing,
