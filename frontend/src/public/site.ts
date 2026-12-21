@@ -52,6 +52,7 @@ const DURABILITY_PUBLISHED = '2026-12-12';
 const DECOUPLING_PUBLISHED = '2026-12-14';
 const POWER_CURVE_PUBLISHED = '2026-12-15';
 const EF_PUBLISHED = '2026-12-16';
+const OVER_UNDER_PUBLISHED = '2026-12-18';
 const CALENDAR_PUBLISHED = '2026-12-13';
 const INDOOR_PUBLISHED = '2026-11-24';
 
@@ -205,6 +206,15 @@ const EF_FAQ = [
   a: 'Normalized power is the usual choice, because it accounts for surges that cost more than their average. On a steady ride the two are nearly the same, so either works as long as you always use the same one.'},
  {q: 'How is Efficiency Factor different from aerobic decoupling?',
   a: 'Efficiency Factor compares whole rides over weeks. Aerobic decoupling compares the first and second halves of one ride, to see how much your power per heartbeat fades as the ride goes on.'},
+];
+
+const OVER_UNDER_FAQ = [
+ {q: 'Are over-unders threshold or VO2max training?',
+  a: 'They are threshold work. At 95% and 105% of an accurate FTP, the whole block averages about FTP. The overs sit at the top edge of the threshold zone, where it meets VO2max, but each lasts only a couple of minutes. Longer or harder overs, or an FTP set too high, shift more of the session into VO2max work.'},
+ {q: 'What is the difference between over-unders and sweet spot intervals?',
+  a: 'Sweet spot intervals are steady efforts a little below FTP, usually around 88–94%. Over-unders sit at FTP and alternate above and below it. Many plans use sweet spot first and over-unders later, once steady threshold efforts feel controlled.'},
+ {q: 'How often should I do over-under intervals?',
+  a: 'Most plans use them at most once a week, as one of one or two hard sessions, with easy riding around them. They are tiring and need recovery like any threshold session.'},
 ];
 
 const POWER_CURVE_FAQ = [
@@ -417,6 +427,10 @@ export const PAGES: PageMeta[] = [
   published: EF_PUBLISHED, updated: EF_PUBLISHED, faq: EF_FAQ,
   title: 'What Is Efficiency Factor in Cycling? Power per Heartbeat',
   description: 'Efficiency Factor is normalized power divided by average heart rate. How to track it on similar easy rides, and why heat, intensity and fatigue move it.'},
+ {path: '/guides/over-under-intervals/', kind: 'article', sitemap: true, crumbs: [GUIDES, crumb('Over-under intervals', '/guides/over-under-intervals/')],
+  published: OVER_UNDER_PUBLISHED, updated: OVER_UNDER_PUBLISHED, faq: OVER_UNDER_FAQ,
+  title: 'Over-Under Intervals: How Hard and Why Cyclists Do Them',
+  description: 'Over-unders alternate just below and just above FTP with no rest between. Targets for any FTP, why coaches use them, and how to build and progress them.'},
  {path: '/guides/gearing-for-climbs/', kind: 'article', sitemap: true, crumbs: [GUIDES, crumb('Gearing for climbs', '/guides/gearing-for-climbs/')],
   published: GEARING_PUBLISHED, updated: GEARING_PUBLISHED, faq: GEARING_FAQ,
   title: 'Gearing for Climbs: How Low Do Your Gears Need to Go?',
