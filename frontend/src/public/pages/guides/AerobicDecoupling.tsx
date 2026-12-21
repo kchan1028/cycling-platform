@@ -196,7 +196,8 @@ export default function AerobicDecoupling() {
      first half and can push the number up or down.</li>
     <li>Keep power steady: no hard climbs, sprints or long stops in the stretch you measure. An indoor trainer in
      {' '}<Link to="/guides/erg-vs-slope-mode/">ERG mode</Link> makes this easy, with a fan to keep heat drift out.</li>
-    <li>Drink as you normally would, and repeat the test in similar conditions: the same route or trainer setup, similar temperature,
+    <li>Eat and drink as you normally would (<Link to="/guides/carbs-per-hour-cycling/">how many carbs per hour</Link> covers
+     the eating), and repeat the test in similar conditions: the same route or trainer setup, similar temperature,
      similar fatigue.</li>
     <li>Compare the number with your earlier tests at the same power. A falling number at the same power, or the same number at a higher
      power, suggests your aerobic endurance is improving.</li>

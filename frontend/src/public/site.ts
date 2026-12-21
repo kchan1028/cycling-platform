@@ -52,6 +52,7 @@ const DURABILITY_PUBLISHED = '2026-12-12';
 const DECOUPLING_PUBLISHED = '2026-12-14';
 const POWER_CURVE_PUBLISHED = '2026-12-15';
 const EF_PUBLISHED = '2026-12-16';
+const CARBS_PUBLISHED = '2026-12-21';
 const CALENDAR_PUBLISHED = '2026-12-13';
 const INDOOR_PUBLISHED = '2026-11-24';
 
@@ -205,6 +206,15 @@ const EF_FAQ = [
   a: 'Normalized power is the usual choice, because it accounts for surges that cost more than their average. On a steady ride the two are nearly the same, so either works as long as you always use the same one.'},
  {q: 'How is Efficiency Factor different from aerobic decoupling?',
   a: 'Efficiency Factor compares whole rides over weeks. Aerobic decoupling compares the first and second halves of one ride, to see how much your power per heartbeat fades as the ride goes on.'},
+];
+
+const CARBS_FAQ = [
+ {q: 'Do I need to eat on a one-hour ride?',
+  a: 'Usually not. Your stored glycogen covers an hour of riding. On a hard hour, such as a race or a hard interval session, a small amount of carbohydrate or a sports-drink mouth rinse may help, but a full feeding plan isn’t needed.'},
+ {q: 'Should heavier riders eat more carbohydrate per hour?',
+  a: 'Not much. The limit on carbohydrate during a ride is how fast your gut can absorb it, which doesn’t scale with body weight, so the per-hour guidance is the same for most riders. A heavier rider may burn more in total, which makes eating enough more important on long rides.'},
+ {q: 'Can I eat real food instead of gels?',
+  a: 'Yes. Rice cakes, bananas, sandwiches and sweets all supply carbohydrate. They are bulkier and slower to eat, so they suit easier riding and the early hours. Gels and drink mixes make higher amounts, above about 60 g an hour, easier to reach because they are easy to eat while riding hard and often combine glucose and fructose.'},
 ];
 
 const POWER_CURVE_FAQ = [
@@ -417,6 +427,10 @@ export const PAGES: PageMeta[] = [
   published: EF_PUBLISHED, updated: EF_PUBLISHED, faq: EF_FAQ,
   title: 'What Is Efficiency Factor in Cycling? Power per Heartbeat',
   description: 'Efficiency Factor is normalized power divided by average heart rate. How to track it on similar easy rides, and why heat, intensity and fatigue move it.'},
+ {path: '/guides/carbs-per-hour-cycling/', kind: 'article', sitemap: true, crumbs: [GUIDES, crumb('Carbs per hour', '/guides/carbs-per-hour-cycling/')],
+  published: CARBS_PUBLISHED, updated: CARBS_PUBLISHED, faq: CARBS_FAQ,
+  title: 'How Many Carbs per Hour Should You Eat on a Bike Ride?',
+  description: 'Nothing under an hour, 30–60 g of carbohydrate an hour on 1–2.5 h rides, 60–90 g on longer or harder ones, and how to eat that much comfortably.'},
  {path: '/guides/gearing-for-climbs/', kind: 'article', sitemap: true, crumbs: [GUIDES, crumb('Gearing for climbs', '/guides/gearing-for-climbs/')],
   published: GEARING_PUBLISHED, updated: GEARING_PUBLISHED, faq: GEARING_FAQ,
   title: 'Gearing for Climbs: How Low Do Your Gears Need to Go?',
