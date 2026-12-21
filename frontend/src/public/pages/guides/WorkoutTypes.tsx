@@ -54,7 +54,8 @@ export default function WorkoutTypes() {
    <p>
     Threshold work sits around FTP. Sessions split the time into a few long blocks so you can hold a controlled, near-FTP effort
     with short recoveries. Even pacing matters more than the exact number: the last block should look like the first. Just below it,
-    <Link to="/guides/sweet-spot-training/"> sweet spot training</Link> trades a little intensity for longer, more repeatable blocks.
+    <Link to="/guides/sweet-spot-training/"> sweet spot training</Link> trades a little intensity for longer, more repeatable blocks, and
+    <Link to="/guides/over-under-intervals/"> over-under intervals</Link> alternate just below and just above FTP within each block.
    </p>
    <WorkoutFigure structure={EXAMPLES.threshold.structure} caption="Threshold 3 × 10: 3 × 10 min at 95–100% FTP with 5 min recovery."/>
 

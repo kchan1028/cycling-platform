@@ -43,7 +43,7 @@ export default function ReadWorkout() {
    <p>
     A repeat block is a group of steps with a count. It is not the same as writing the steps out eight times: the workout knows
     the steps belong together, so a bike computer can show “interval 2 of 4” and a coach can change the count in one place.
-    Blocks can contain more than two steps — for example over-unders alternating 95% and 105% FTP.
+    Blocks can contain more than two steps — for example <Link to="/guides/over-under-intervals/">over-unders</Link> alternating 95% and 105% FTP.
    </p>
    <WorkoutFigure structure={EXAMPLES.sprints.structure}
     caption="10 × 30 s hard / 30 s easy: a repeat block of short efforts, followed by easy spinning and a cooldown."/>
