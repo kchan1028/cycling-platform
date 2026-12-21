@@ -190,8 +190,8 @@ export default function CarbsPerHour() {
    </p>
    <p>
     <strong>In SurgeIQ Lab.</strong> Planned rides of an hour or more show a carbohydrate target in grams an hour and in total, and the
-    target also appears in the calendar feed. After the ride you can log what you ate; the ride page compares it with the target and with
-    an estimate of what you burned, made only from measured power. The Fueling card looks for a pattern between carbohydrate an hour and
+    target also appears in the calendar feed. After the ride you can log what you ate; the ride page compares it with the planned target, when the
+    ride completed a planned workout, and with an estimate of what you burned, made only from measured power. The Fueling card looks for a pattern between carbohydrate an hour and
     late-ride fade across your rides of 90 minutes or more, and says plainly that a pattern isn’t cause and effect. That is part of
     SurgeIQ Lab <Link to="/accounts/">accounts</Link>; that page says what’s available.
    </p>
