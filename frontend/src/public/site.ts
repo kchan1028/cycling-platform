@@ -54,6 +54,7 @@ const POWER_CURVE_PUBLISHED = '2026-12-15';
 const EF_PUBLISHED = '2026-12-16';
 const OVER_UNDER_PUBLISHED = '2026-12-18';
 const CARBS_PUBLISHED = '2026-12-21';
+const RPE_PUBLISHED = '2026-12-22';
 const CALENDAR_PUBLISHED = '2026-12-13';
 const INDOOR_PUBLISHED = '2026-11-24';
 
@@ -225,6 +226,15 @@ const CARBS_FAQ = [
   a: 'Not much. The limit on carbohydrate during a ride is how fast your gut can absorb it, which doesn’t scale with body weight, so the per-hour guidance is the same for most riders. A heavier rider may burn more in total, which makes eating enough more important on long rides.'},
  {q: 'Can I eat real food instead of gels?',
   a: 'Yes. Rice cakes, bananas, sandwiches and sweets all supply carbohydrate. They are bulkier and slower to eat, so they suit easier riding and the early hours. Gels and drink mixes make higher amounts, above about 60 g an hour, easier to reach because they are easy to eat while riding hard and often combine glucose and fructose.'},
+];
+
+const RPE_FAQ = [
+ {q: 'What RPE should an easy ride be?',
+  a: 'About 3 to 4 out of 10 for an endurance ride, and 1 to 2 for a recovery spin. You should be able to speak in full sentences the whole way. If you can only manage short phrases, slow down.'},
+ {q: 'Do I still need RPE if I have a power meter?',
+  a: 'Yes. Power tells you what you produced, and RPE tells you what it took. The same 200 watts can feel like a 4 one week and a 6 the next, and only the rating shows that difference.'},
+ {q: 'Is RPE the same as the Borg scale?',
+  a: 'RPE is the idea of rating effort, and the Borg scale is one way to do it. Borg’s original runs from 6 to 20, and a later version runs from 0 to 10. Most cyclists use a simpler 1 to 10, so don’t mix scores from different scales.'},
 ];
 
 const POWER_CURVE_FAQ = [
@@ -441,6 +451,10 @@ export const PAGES: PageMeta[] = [
   published: OVER_UNDER_PUBLISHED, updated: OVER_UNDER_PUBLISHED, faq: OVER_UNDER_FAQ,
   title: 'Over-Under Intervals: How Hard and Why Cyclists Do Them',
   description: 'Over-unders alternate just below and just above FTP with no rest between. Targets for any FTP, why coaches use them, and how to build and progress them.'},
+ {path: '/guides/rpe-cycling/', kind: 'article', sitemap: true, crumbs: [GUIDES, crumb('RPE', '/guides/rpe-cycling/')],
+  published: RPE_PUBLISHED, updated: RPE_PUBLISHED, faq: RPE_FAQ,
+  title: 'RPE in Cycling: How to Rate Effort From 1 to 10',
+  description: 'RPE rates how hard a ride feels from 1 to 10. See what each number means by power zone, how to rate a ride, and what a rising RPE can tell you.'},
  {path: '/guides/carbs-per-hour-cycling/', kind: 'article', sitemap: true, crumbs: [GUIDES, crumb('Carbs per hour', '/guides/carbs-per-hour-cycling/')],
   published: CARBS_PUBLISHED, updated: CARBS_PUBLISHED, faq: CARBS_FAQ,
   title: 'How Many Carbs per Hour Should You Eat on a Bike Ride?',

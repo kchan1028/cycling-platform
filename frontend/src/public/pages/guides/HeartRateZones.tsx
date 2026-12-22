@@ -149,7 +149,7 @@ export default function HeartRateZones() {
     If you have a power meter, using both tells you more than either alone. If your heart rate is unusually high at a power that normally
     feels easy, you may be tired, hot, dehydrated or getting ill, and that is a reason to ride easier that day.
     The <Link to="/guides/recovery-in-training-plans/">recovery guide</Link> covers what to do when you aren’t absorbing training. Without a
-    power meter, heart rate plus perceived effort is a sound way to train; <Link to="/guides/structured-training/">structured training</Link> explains
+    power meter, heart rate plus <Link to="/guides/rpe-cycling/">perceived effort (RPE)</Link> is a sound way to train; <Link to="/guides/structured-training/">structured training</Link> explains
     how targets fit into a session.
    </p>
 
