@@ -65,7 +65,7 @@ export default function Recovery() {
    <p>Consider swapping a hard session for an easy one, or resting, when:</p>
    <ul>
     <li>you can’t reach the targets that were achievable recently, especially early in a session;</li>
-    <li>easy rides feel unusually hard, or heart rate is unusually high for a given power;</li>
+    <li>easy rides feel unusually hard (<Link to="/guides/rpe-cycling/">rating them by RPE</Link> makes this easier to spot), or heart rate is unusually high for a given power;</li>
     <li>sleep, illness or stress has been poor.</li>
    </ul>
    <p>Moving one workout is rarely a problem; pushing through repeatedly is where plans go wrong. If symptoms persist, speak to a professional.</p>

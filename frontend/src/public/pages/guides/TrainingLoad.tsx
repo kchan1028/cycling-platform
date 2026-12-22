@@ -123,7 +123,8 @@ export default function TrainingLoad() {
     </li>
     <li>
      Trust how you feel. The model only sees the training it is given. It doesn’t know about poor sleep, heat, illness or work stress. If
-     the numbers say fresh and you feel flat, believe your body.
+     the numbers say fresh and you feel flat, believe your body. <Link to="/guides/rpe-cycling/">Rating each ride from 1 to 10</Link> gives
+     you a record of it.
     </li>
    </ul>
    <p>
