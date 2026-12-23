@@ -47,8 +47,8 @@ test('the guide pre-renders with one h1, answers first and its FAQ matches FAQPa
   '11% higher means 144 bpm', 'part of SurgeIQ Lab']) {
   assert.ok(body.includes(s), `page doesn't show "${s}"`);
  }
- const faq = jsonLd(meta).find(block => (block as {'@type': string})['@type'] === 'FAQPage') as {mainEntity: unknown[]};
- assert.equal(faq.mainEntity.length, meta.faq!.length);
+ const faq = jsonLd(meta).find(block => (block as {'@type': string})['@type'] === 'FAQPage') as {mainEntity: {name: string; acceptedAnswer: {text: string}}[]};
+ assert.deepEqual(faq.mainEntity.map(e => ({q: e.name, a: e.acceptedAnswer.text})), meta.faq);
  for (const {q, a} of meta.faq!) {
   assert.ok(page.includes(escapeHtml(q)), `doesn't show "${q}"`);
   assert.ok(page.includes(escapeHtml(a)), `doesn't show the answer to "${q}"`);
@@ -67,6 +67,8 @@ test('no promised gains, dated wording or account call to action, and a health c
 test('the guide is listed on /guides/ and linked from related guides', async () => {
  const render = await renderer();
  for (const path of ['/guides/', '/guides/training-load-fitness-fatigue/', '/guides/recovery-in-training-plans/', '/guides/season-periodization/', '/guides/rpe-cycling/']) {
-  assert.ok(render(path).split('<footer')[0].includes(`href="${PATH}"`), `${path} doesn't link to the time-off guide`);
+  const main = render(path).split('<footer')[0];
+  assert.ok(main.includes(`href="${PATH}"`), `${path} doesn't link to the time-off guide`);
+  assert.ok(!new RegExp(`[\\w.,;:]<a [^>]*href="${PATH}"`).test(main), `${path} is missing a space before the link`);
  }
 });
