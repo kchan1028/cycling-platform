@@ -217,6 +217,10 @@ test('recovery, RPE, season and training load link into the time-off guide', asy
   await openPublic(page, pathName);
   const link = page.locator('main').getByRole('link', {name, exact: true});
   await expect(link).toHaveAttribute('href', GUIDE);
+  if (pathName === '/guides/training-load-fitness-fatigue/') {
+   const around = await link.evaluate(node => node.parentElement?.textContent ?? '');
+   expect(around).toContain('; time off the bike');
+  }
   await link.click();
   await expect(page).toHaveURL(new RegExp(`${GUIDE}$`));
   await expect(page.getByRole('heading', {level: 1})).toHaveText(TITLE);
