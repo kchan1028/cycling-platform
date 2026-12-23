@@ -142,7 +142,7 @@ export default function SeasonPeriodization() {
    <p>
     Every phase needs lighter weeks. A common pattern is two or three harder weeks followed by one easier week, with volume cut by roughly a
     third to a half. The <Link to="/guides/recovery-in-training-plans/">recovery guide</Link> covers how to use them. Plan an easier few days
-    after a hard race, too.
+    after a hard race, too. For a longer break, such as the off-season, see <Link to="/guides/time-off-cycling/">how much fitness you lose</Link>.
    </p>
    <p>
     A season plan is a hypothesis about how you’ll respond. Sport scientists have questioned how rigidly traditional periodization should be

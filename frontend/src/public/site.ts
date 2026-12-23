@@ -55,6 +55,7 @@ const EF_PUBLISHED = '2026-12-16';
 const OVER_UNDER_PUBLISHED = '2026-12-18';
 const CARBS_PUBLISHED = '2026-12-21';
 const RPE_PUBLISHED = '2026-12-22';
+const TIME_OFF_PUBLISHED = '2026-12-23';
 const CALENDAR_PUBLISHED = '2026-12-13';
 const INDOOR_PUBLISHED = '2026-11-24';
 
@@ -226,6 +227,15 @@ const CARBS_FAQ = [
   a: 'Not much. The limit on carbohydrate during a ride is how fast your gut can absorb it, which doesn’t scale with body weight, so the per-hour guidance is the same for most riders. A heavier rider may burn more in total, which makes eating enough more important on long rides.'},
  {q: 'Can I eat real food instead of gels?',
   a: 'Yes. Rice cakes, bananas, sandwiches and sweets all supply carbohydrate. They are bulkier and slower to eat, so they suit easier riding and the early hours. Gels and drink mixes make higher amounts, above about 60 g an hour, easier to reach because they are easy to eat while riding hard and often combine glucose and fructose.'},
+];
+
+const TIME_OFF_FAQ = [
+ {q: 'Will I lose fitness if I take a week off cycling?',
+  a: 'Probably very little. The best-known studies of trained people take their first measurements after 12 days or more, and VO2max was only about 6 to 7% lower after two to four weeks. A week off also clears fatigue, so you may feel fresher after it.'},
+ {q: 'How long does it take to get fitness back?',
+  a: 'It depends on how long you stopped, how fit you were and why you stopped, so no single number fits everyone. A practical plan is to reach your usual load by the third week after two weeks off, and by the fifth week after a month off.'},
+ {q: 'Should I take an off-season break?',
+  a: 'Many riders benefit from a lighter spell after a long season. It doesn’t have to mean no riding. A few weeks of short, easy, unstructured rides with an occasional hard effort gives you a rest and keeps more fitness than stopping completely.'},
 ];
 
 const RPE_FAQ = [
@@ -451,6 +461,10 @@ export const PAGES: PageMeta[] = [
   published: OVER_UNDER_PUBLISHED, updated: OVER_UNDER_PUBLISHED, faq: OVER_UNDER_FAQ,
   title: 'Over-Under Intervals: How Hard and Why Cyclists Do Them',
   description: 'Over-unders alternate just below and just above FTP with no rest between. Targets for any FTP, why coaches use them, and how to build and progress them.'},
+ {path: '/guides/time-off-cycling/', kind: 'article', sitemap: true, crumbs: [GUIDES, crumb('Time off the bike', '/guides/time-off-cycling/')],
+  published: TIME_OFF_PUBLISHED, updated: TIME_OFF_PUBLISHED, faq: TIME_OFF_FAQ,
+  title: 'How Much Cycling Fitness Do You Lose in a Break?',
+  description: 'VO2max fell about 7% after three weeks off in one study, far less than a fitness chart suggests. What fades first, what lasts and how to return.'},
  {path: '/guides/rpe-cycling/', kind: 'article', sitemap: true, crumbs: [GUIDES, crumb('RPE', '/guides/rpe-cycling/')],
   published: RPE_PUBLISHED, updated: RPE_PUBLISHED, faq: RPE_FAQ,
   title: 'RPE in Cycling: How to Rate Effort From 1 to 10',

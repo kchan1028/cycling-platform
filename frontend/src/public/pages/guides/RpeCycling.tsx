@@ -218,7 +218,8 @@ export default function RpeCycling() {
     <li>See whether the ratings come back down. If they don’t after a proper rest, look beyond training.</li>
    </ol>
    <p>
-    A falling RPE at the same power is the good version. It often means you’re getting fitter, and it may be time to test your FTP again.
+    A falling RPE at the same power is the good version. It often means you’re getting fitter, and it may be time to test your FTP again. RPE is
+    also a useful guide when you’re <Link to="/guides/time-off-cycling/">coming back from time off</Link>.
    </p>
 
    <h2 id="limits">RPE can mislead you, so read it beside power and heart rate</h2>
