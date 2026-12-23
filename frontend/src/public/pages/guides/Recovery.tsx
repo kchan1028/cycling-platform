@@ -68,7 +68,8 @@ export default function Recovery() {
     <li>easy rides feel unusually hard (<Link to="/guides/rpe-cycling/">rating them by RPE</Link> makes this easier to spot), or heart rate is unusually high for a given power;</li>
     <li>sleep, illness or stress has been poor.</li>
    </ul>
-   <p>Moving one workout is rarely a problem; pushing through repeatedly is where plans go wrong. If symptoms persist, speak to a professional.</p>
+   <p>Moving one workout is rarely a problem; pushing through repeatedly is where plans go wrong. If symptoms persist, speak to a professional.
+    After a week or more off, <Link to="/guides/time-off-cycling/">coming back from time off</Link> covers how to rebuild.</p>
 
    <h2 id="app">How SurgeIQ Lab uses it</h2>
    <p>
