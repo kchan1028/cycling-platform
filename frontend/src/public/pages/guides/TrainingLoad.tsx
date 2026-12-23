@@ -105,7 +105,7 @@ export default function TrainingLoad() {
    <LoadChart/>
    <p>
     Notice that fitness dips a little in each easy week. That is expected: less training means a lower 42-day average. The easy week is where
-    fatigue clears, not where fitness is lost. After a longer break the line falls much faster than your body does;
+    fatigue clears, not where fitness is lost. After a longer break the line falls much faster than your body does;{' '}
     <Link to="/guides/time-off-cycling/">time off the bike</Link> compares the two.
    </p>
 
