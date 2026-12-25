@@ -36,13 +36,14 @@ def _left_out_reason(average, normalized, power_source, ftp, is_race):
 
 
 def _typical(rides):
-    """The median, so one very uneven ride doesn't move it."""
-    return round(median(ride['vi'] for ride in rides), 2)
+    """The median of [(variability index, date)], so one very uneven ride doesn't move it. Rides go in unrounded; only
+    the median is rounded."""
+    return round(median(value for value, _ in rides), 2)
 
 
 def _compare(rides):
     """The typical value of the latest VARIABILITY_TYPICAL_RIDES rides against all the earlier ones, once there are as
-    many earlier ones. Compared as shown (two places), so the words always match the numbers."""
+    many earlier ones. The two medians are compared as shown (two places), so the words always match the numbers."""
     size = VARIABILITY_TYPICAL_RIDES
     result = {'rides': len(rides), 'typical': _typical(rides) if rides else None, 'status': 'too_few',
               'recent': None, 'before': None, 'since': None}
@@ -51,7 +52,7 @@ def _compare(rides):
     recent, before = _typical(rides[-size:]), _typical(rides[:-size])
     change = round(recent - before, 2)
     status = 'less_even' if change >= VARIABILITY_CHANGE else 'more_even' if change <= -VARIABILITY_CHANGE else 'same'
-    return {**result, 'status': status, 'recent': recent, 'before': before, 'since': rides[-size]['date']}
+    return {**result, 'status': status, 'recent': recent, 'before': before, 'since': rides[-size][1]}
 
 
 def _how():
@@ -91,7 +92,7 @@ def variability(athlete, today, now, zone, ride_type='all'):
         ride = {'id': ride_id, 'name': name, 'date': day.isoformat(), 'kind': kind, 'vi': round(normalized / average, 2),
                 'avg_power': round(average), 'normalized_power': round(normalized), 'typical': None}
         group = groups[kind]
-        group.append(ride)
+        group.append((normalized / average, ride['date']))
         if kind != 'race' and len(group) >= VARIABILITY_TYPICAL_RIDES:
             ride['typical'] = _typical(group[-VARIABILITY_TYPICAL_RIDES:])
         rides.append(ride)

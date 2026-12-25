@@ -55,13 +55,23 @@ class VariabilityTests(TestCase):
         for days_ago in range(30, 40):
             self.ride(days_ago, average=160, normalized=176)  # 1.10
         for days_ago in range(1, 10):
-            self.ride(days_ago, average=160, normalized=180.8)  # 1.13
+            self.ride(days_ago, average=160, normalized=182.4)  # 1.14
         few = self.result()['settings']['outdoor']
         self.assertEqual((few['status'], few['rides'], few['typical'], few['recent']), ('too_few', 19, 1.1, None))
         self.ride(10, average=100, normalized=190)  # one very uneven ride doesn't move the median
         self.assertEqual(self.result()['settings']['outdoor'], {
-            'rides': 20, 'typical': 1.11, 'status': 'less_even', 'recent': 1.13, 'before': 1.1, 'since': '2026-04-23'})
+            'rides': 20, 'typical': 1.12, 'status': 'less_even', 'recent': 1.14, 'before': 1.1, 'since': '2026-04-23'})
         self.assertEqual([r['typical'] for r in self.result()['rides']][8:10], [None, 1.1])
+
+    def test_medians_are_taken_before_rounding(self):
+        for days_ago in range(30, 40):
+            self.ride(days_ago, average=1000, normalized=1080)
+        for days_ago in range(1, 11):  # 1.104 and 1.114 show as 1.10 and 1.11, but their median is 1.109
+            self.ride(days_ago, average=1000, normalized=1104 if days_ago % 2 else 1114)
+        AthleteSetting.objects.filter(athlete=self.rider).delete()
+        AthleteSetting.objects.create(athlete=self.rider, field='ftp', value=1600, effective_at=None)
+        outdoor = self.result()['settings']['outdoor']
+        self.assertEqual((outdoor['recent'], outdoor['before'], outdoor['status']), (1.11, 1.08, 'less_even'))
 
     def test_a_smaller_difference_is_the_same_and_a_fall_is_more_even(self):
         for normalized, status in ((179.2, 'same'), (171.2, 'more_even')):  # 1.12 and 1.07 against 1.10

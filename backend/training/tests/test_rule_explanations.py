@@ -41,7 +41,10 @@ class OneSourceTests(TestCase):
     def test_every_value_belongs_to_one_rule_unless_it_is_shared(self):
         own = {name for name, value in vars(rules).items() if name.isupper() and name != 'RULE_VALUES'}
         listed = [name for names in rules.RULE_VALUES.values() for name in names]
-        self.assertEqual({name for name in listed if listed.count(name) > 1}, {'STEADY_INTENSITY_BAND'})
+        listed.remove('STEADY_INTENSITY_BAND')  # listed twice: once by each rule it is shared by
+        self.assertEqual([rule for rule, names in rules.RULE_VALUES.items() if 'STEADY_INTENSITY_BAND' in names],
+                         ['aerobic_progress', 'variability'])
+        self.assertEqual(len(listed), len(set(listed)))
         self.assertEqual({name for name in listed if '.' not in name}, own)
         self.assertEqual(rules.values('interval_execution')['interval_results.MIN_WORK_COVERAGE'], .75)
 
