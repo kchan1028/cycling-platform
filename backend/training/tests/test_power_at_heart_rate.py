@@ -252,6 +252,15 @@ class MonthsTests(TestCase):
         later(20)
         self.assertEqual(self.months()['rides'], 2)                            # a ride of its own
 
+    def test_a_copy_that_can_still_be_worked_out_speaks_for_the_ride(self):
+        fit = {'source': 'fit', 'strava_id': None}                             # its file was never kept
+        for first, second in ((fit, {}), ({}, fit)):
+            Activity.objects.all().delete()
+            self.ride('2026-03-01', **first)
+            self.ride('2026-03-01', **second)
+            data = self.months()
+            self.assertEqual((data['left_out']['waiting'], data['left_out']['unavailable']), (1, 0))
+
     def test_excluding_cadence_alone_leaves_a_ride_usable(self):
         done = {'aerobic_decoupling': None, 'repeatability': {}, 'zones_refreshed': True}
         cadence = self.ride('2026-03-01', efforts={**done, 'corrected_sensors': ['cadence']})
