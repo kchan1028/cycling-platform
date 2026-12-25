@@ -8,6 +8,7 @@ import TrainingConsistency from '../components/TrainingConsistency';
 import type {Consistency} from '../utils/trainingConsistency';
 import AerobicProgress from '../components/AerobicProgress';
 import BlockResponse from '../components/BlockResponse';
+import PowerAtHeartRate from '../components/PowerAtHeartRate';
 import SeasonComparison from '../components/SeasonComparison';
 import type {AerobicProgress as AerobicProgressData} from '../utils/aerobicProgress';
 import {API_BASE, apiFetch} from '../api';
@@ -199,6 +200,7 @@ function TrainingAnalysisPage({athleteId}: {athleteId?: string}) {
    <CriticalPowerTest athleteId={athleteId}/>
    <RpeDrift athleteId={athleteId} rideType={rideType}/>
    {analysis.aerobic_progress && <AerobicProgress progress={analysis.aerobic_progress} today={analysis.today} isCoach={Boolean(athleteId)}/>}
+   <PowerAtHeartRate athleteId={athleteId} rideType={rideType}/>
    <BlockResponse athleteId={athleteId} rideType={rideType}/>
   </>}
   {/* The rider's goal; their coach sees it beside the athlete profile on the athlete's calendar. */}

@@ -237,8 +237,9 @@ class ZoneRefreshTests(TestCase):
         ride = self.ride(3, 7, {'cadence': {}})
         self.assertIn('1 no data', run())
         ride.refresh_from_db()
-        # No power, so no decoupling to work out: marked, so the ride isn't fetched again for it.
-        self.assertEqual(ride.best_efforts, {'cadence': {}, 'decoupling_unavailable': True, ZONES_REFRESHED: True})
+        # No power, so no decoupling or watts at each heart rate to work out: marked, so the ride isn't fetched again for it.
+        self.assertEqual(ride.best_efforts, {'cadence': {}, 'decoupling_unavailable': True,
+                                             'power_at_heart_rate_unavailable': True, ZONES_REFRESHED: True})
 
     def test_a_newer_save_or_a_reconnection_during_the_fetch_is_left_alone(self, streams, sleep):
         from training.services.effort_backfill import refresh_zone_records
@@ -349,8 +350,9 @@ class DecouplingBackfillTests(TestCase):
 
     def ride(self, days_ago, strava_id, efforts, **fields):
         fields = {'duration_seconds': 4200, 'avg_hr': 140, 'avg_power': 200, 'normalized_power': 205, **fields}
-        # The 90-day zone refresh has its own tests above, and the repeatability refresh in test_repeatability.
-        efforts = {'repeatability': {}, **efforts, ZONES_REFRESHED: True}
+        # The 90-day zone refresh has its own tests above, the repeatability refresh in test_repeatability
+        # and watts at each heart rate in test_power_at_heart_rate.
+        efforts = {'repeatability': {}, 'power_at_heart_rate': {}, **efforts, ZONES_REFRESHED: True}
         return Activity.objects.create(athlete=self.athlete, started_at=NOW - timedelta(days=days_ago), source='strava',
                                        strava_id=strava_id, best_efforts=efforts, climbs_checked=True, **fields)
 
