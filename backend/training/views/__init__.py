@@ -41,7 +41,7 @@ from training.services.best_efforts import (
 )
 from training.services.coaching.types import RIDE_SPORTS
 from training.services.analysis_queue import enqueue as enqueue_ride_analysis, refresh_after_match
-from training.services.effort_backfill import ZONES_DENIED, ZONES_REFRESHED
+from training.services.effort_backfill import STREAM_KEYS, ZONES_DENIED, ZONES_REFRESHED
 from training.services.fueling import ride_fueling
 from training.services.events import matched_announcements_for
 from training.services.fit_import import ConsentRequired, FitImportError, import_activity
@@ -129,7 +129,9 @@ def timeline_response(ride, data=None, workout_start=None):
     zone_records = {'power_zones': record, 'heart_rate_zones': heart_record, 'w_prime_low': low,
                     'aerobic_decoupling': timeline.get('aerobic_decoupling'),
                     'repeatability': timeline.pop('_repeatability', None),
-                    'power_at_heart_rate': timeline.pop('_power_at_heart_rate', None)}
+                    'power_at_heart_rate': timeline.pop('_power_at_heart_rate', None),
+                    'ride_conditions': timeline.pop('_ride_conditions', None),
+                    'pedalling': timeline.pop('_pedalling', None)}
     correction_analysis = timeline.pop('_correction_analysis', None)
     if correction_analysis:
         if not save_corrected_analysis(ride, correction_analysis, zone_records):
@@ -364,7 +366,7 @@ class ActivityViewSet(ReadOnlyModelViewSet):
         grant = ride.athlete.strava_refresh_token
         consent_at = ride.athlete.health_data_consent_at   # the consent the streams are fetched under
         try:
-            streams = get_activity_streams(ride.athlete, ride.strava_id, keys='time,watts,cadence,distance,moving,heartrate')
+            streams = get_activity_streams(ride.athlete, ride.strava_id, keys=STREAM_KEYS)
             ftp, model = ride_thresholds(ride.athlete, ride.started_at)
             efforts = strava_efforts(streams, zone_ftp=ftp, hr_zones=heart_rate_zones(ride.athlete, ride.started_at),
                                      power_model=model)

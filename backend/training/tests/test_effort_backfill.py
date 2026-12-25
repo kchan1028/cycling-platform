@@ -214,11 +214,11 @@ class ZoneRefreshTests(TestCase):
                                 'heartrate': {'data': [145, 145, 145]}}
         saved = {'power': {'5': {'value': 999, 'offset_seconds': 0}}, 'after_kj': {}}
         recent = self.ride(10, 1, saved)
-        # Each with its repeatability, which the same refresh fills in (test_repeatability).
-        self.ride(200, 2, {'power': {}, 'repeatability': {}})  # older than 24 weeks
+        # Each with its repeatability and conditions, which the same refresh fills in (tested on their own).
+        self.ride(200, 2, {'power': {}, 'repeatability': {}, 'ride_conditions': {}})  # older than 24 weeks
         self.ride(5, 3, UNAVAILABLE)                           # Strava no longer has it
-        done = self.ride(6, 4, {'power': {}, 'repeatability': {}, ZONES_REFRESHED: True})
-        self.ride(7, 5, {'power': {}, 'repeatability': {},
+        done = self.ride(6, 4, {'power': {}, 'repeatability': {}, 'ride_conditions': {}, ZONES_REFRESHED: True})
+        self.ride(7, 5, {'power': {}, 'repeatability': {}, 'ride_conditions': {},
                          'power_zones': {'ftp': 250.0, 'seconds': [1, 0, 0, 0, 0, 0]}})   # analysed since
         output = run()
         self.assertEqual([call.args[1] for call in streams.call_args_list], [1])
@@ -351,8 +351,8 @@ class DecouplingBackfillTests(TestCase):
     def ride(self, days_ago, strava_id, efforts, **fields):
         fields = {'duration_seconds': 4200, 'avg_hr': 140, 'avg_power': 200, 'normalized_power': 205, **fields}
         # The 90-day zone refresh has its own tests above, the repeatability refresh in test_repeatability
-        # and watts at each heart rate in test_power_at_heart_rate.
-        efforts = {'repeatability': {}, 'power_at_heart_rate': {}, **efforts, ZONES_REFRESHED: True}
+        # watts at each heart rate in test_power_at_heart_rate and conditions in test_ride_conditions.
+        efforts = {'repeatability': {}, 'power_at_heart_rate': {}, 'ride_conditions': {}, **efforts, ZONES_REFRESHED: True}
         return Activity.objects.create(athlete=self.athlete, started_at=NOW - timedelta(days=days_ago), source='strava',
                                        strava_id=strava_id, best_efforts=efforts, climbs_checked=True, **fields)
 

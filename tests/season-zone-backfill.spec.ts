@@ -30,8 +30,9 @@ let streamLog = '';
 let serverEnv: NodeJS.ProcessEnv = {};
 const contexts: APIRequestContext[] = [];
 
-// Decoupling, repeatability and watts at each heart rate are already saved, so only missing zones can get a ride fetched.
-const analysed = {power: {'5': {value: 200, offset_seconds: 0}}, repeatability: {}, aerobic_decoupling: null, power_at_heart_rate: {}};
+// Decoupling, repeatability, watts at each heart rate and conditions are already saved, so only missing zones can get a ride fetched.
+const analysed = {power: {'5': {value: 200, offset_seconds: 0}}, repeatability: {}, aerobic_decoupling: null, power_at_heart_rate: {},
+ ride_conditions: {}};
 
 function mondayOf(day: string): string {
  const date = new Date(`${day}T00:00:00Z`);

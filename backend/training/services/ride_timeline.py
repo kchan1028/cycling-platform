@@ -11,10 +11,12 @@ from .interval_results import compare as compare_intervals
 
 from .race_pacing_review import review_pacing
 from .recorded_intervals import summarize_samples
+from .ride_conditions import ride_conditions
 from .ride_distance import distance_trace
 from .ride_highlights import ride_highlights
 from .ride_route import RideRoute, route_position
 from .ride_zones import ride_ftp, time_in_zones
+from .pedalling import pedalling
 from .power_at_heart_rate import power_at_heart_rate
 from .repeatability import repeatability_record
 from .season_analysis import modeled_balance, power_spans, ride_power_model
@@ -47,6 +49,7 @@ def build_timeline(ride, workout, data=None, workout_start=None):
 
     samples = []
     distance_samples = []
+    condition_samples = []  # (second, temperature, altitude)
     lap_ends = {}
     route = RideRoute()
     pacing_samples = []
@@ -74,6 +77,7 @@ def build_timeline(ride, workout, data=None, workout_start=None):
         if pacing_snapshot:
             pacing_samples.append((second, point, values[0]))
         samples.append((second, values))
+        condition_samples.append((second, record.get('temperature'), values[METRICS.index('elevation')]))
         distance_samples.append((second, _metric_value('distance', record.get('distance')), values))
         if data is None and 'moving' in record:
             timer_events.append((second, record['moving'] is False))
@@ -81,6 +85,7 @@ def build_timeline(ride, workout, data=None, workout_start=None):
     def add_session_end(second, record):
         values = metric_values(record)
         session_end.append((second, values))
+        condition_samples.append((second, record.get('temperature'), values[METRICS.index('elevation')]))
         if second <= MAX_ELAPSED:
             distance_samples.append((second, _metric_value('distance', record.get('distance')), values))
             if pacing_snapshot:
@@ -94,6 +99,7 @@ def build_timeline(ride, workout, data=None, workout_start=None):
     if data is None:
         read_strava_samples(ride, add, extra_metrics={
             'speed': 'velocity_smooth', 'elevation': 'altitude', 'position': 'latlng', 'moving': 'moving', 'distance': 'distance',
+            'temperature': 'temp',
         })
         elapsed = max(1, max((second for second, _ in samples), default=0))
     else:
@@ -200,6 +206,10 @@ def build_timeline(ride, workout, data=None, workout_start=None):
         '_power_at_heart_rate': power_at_heart_rate(
             [(second, values[METRICS.index('power')], values[METRICS.index('heart_rate')])
              for second, values in complete_samples], pauses),
+        # And the ride's average temperature and altitude, and its seconds at each torque and cadence.
+        '_ride_conditions': ride_conditions(condition_samples, pauses),
+        '_pedalling': pedalling([(second, values[METRICS.index('power')], values[METRICS.index('cadence')])
+                                 for second, values in complete_samples], pauses),
         'aerobic_decoupling': aerobic_decoupling(complete_samples, pauses, elapsed),
     }
 

@@ -20,6 +20,10 @@ REPEATABILITY = 'repeatability'
 # The ride's minutes and average watts at each heart rate (services/power_at_heart_rate.py), saved with its efforts:
 # {} when it was worked out and no minute counts.
 POWER_AT_HEART_RATE = 'power_at_heart_rate'
+# The ride's average temperature and altitude (services/ride_conditions.py) and its seconds at each torque and cadence
+# (services/pedalling.py; None when worked out without the two sensors together), saved with its efforts.
+RIDE_CONDITIONS = 'ride_conditions'
+PEDALLING = 'pedalling'
 
 
 # Set on efforts saved before durability when a new analysis can never add it
@@ -48,7 +52,7 @@ def merge_efforts(previous, new):
                 winners[duration] = effort
         if winners:
             merged[metric] = winners
-    for key in ('after_kj', DECOUPLING, POWER_AT_HEART_RATE):
+    for key in ('after_kj', DECOUPLING, POWER_AT_HEART_RATE, RIDE_CONDITIONS, PEDALLING):
         if key in new:
             merged[key] = new[key]
     if REPEATABILITY in new:
@@ -130,7 +134,9 @@ def calculate_efforts(samples, pauses=(), zone_ftp=None, hr_zones=None, power_mo
     heart-rate zone are saved under 'heart_rate_zones' the same way. With power and heart rate recorded, the
     ride's aerobic decoupling is saved under 'aerobic_decoupling' (None when it has no steady hour to measure) and its
     watts at each heart rate under 'power_at_heart_rate'. With power, the ride's hard efforts and time to exhaustion are
-    saved under 'repeatability', against `zone_ftp` and `power_model` (the CP and W′ in force).
+    saved under 'repeatability', against `zone_ftp` and `power_model` (the CP and W′ in force), and its seconds at each
+    torque and cadence under 'pedalling'. With sixth and seventh sample columns of temperature (°C) and altitude (m), a
+    ride with power saves their averages under 'ride_conditions'.
     """
     paused = pause_check(pauses)
     results = {}
@@ -187,6 +193,12 @@ def calculate_efforts(samples, pauses=(), zone_ftp=None, hr_zones=None, power_mo
             results[DECOUPLING] = ride_decoupling(full, pauses)
             from .power_at_heart_rate import power_at_heart_rate
             results[POWER_AT_HEART_RATE] = power_at_heart_rate([(row[0], row[1], row[4]) for row in full], pauses)
+        from .pedalling import pedalling
+        results[PEDALLING] = pedalling([row[:3] for row in samples], pauses)
+        if any(len(row) > 6 for row in samples):
+            from .ride_conditions import ride_conditions
+            results[RIDE_CONDITIONS] = ride_conditions(
+                [(row[0], *row[5:7]) if len(row) > 6 else (row[0], None, None) for row in samples], pauses)
         from .repeatability import repeatability_record
         results[REPEATABILITY] = repeatability_record(power_spans, zone_ftp, power_model)
         if zone_ftp:
@@ -286,15 +298,15 @@ def strava_efforts(streams, zone_ftp=None, hr_zones=None, power_model=None):
     times = read('time')
     if not isinstance(times, list) or len(times) > MAX_POINTS:
         raise ValueError('Strava did not provide a usable time stream for this ride.')
-    keys = ('watts', 'cadence', 'distance', 'moving', 'heartrate')
+    keys = ('watts', 'cadence', 'distance', 'moving', 'heartrate', 'temp', 'altitude')
     columns = []
     for key in keys:
         values = read(key)
         columns.append(values if isinstance(values, list) and len(values) == len(times) else [None] * len(times))
     samples = []
-    for time, power, cadence, distance, moving, heart_rate in zip(times, *columns):
+    for time, power, cadence, distance, moving, *others in zip(times, *columns):
         if not _number(time) or samples and time <= samples[-1][0]:
             raise ValueError('Strava returned invalid ride timestamps.')
-        samples.append((time, power, cadence, distance, heart_rate) if moving is not False
-                       else (time, None, None, None, None))
+        samples.append((time, power, cadence, distance, *others) if moving is not False
+                       else (time, *[None] * 6))
     return calculate_efforts(samples, zone_ftp=zone_ftp, hr_zones=hr_zones, power_model=power_model)
