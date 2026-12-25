@@ -228,8 +228,9 @@ class ClimbStorageTests(TestCase):
             'altitude': {'data': [s[2] for s in samples]}, 'latlng': {'data': [[s[3], s[4]] for s in samples]},
             'watts': {'data': [s[5] for s in samples]},
         }
-        # Marked as having no recording for repeatability, so the backfill fetches these rides only for climbs.
-        analysed = {'power': {}, 'zones_refreshed': True, 'repeatability_unavailable': True}
+        # Marked as having no recording for repeatability or conditions, so the backfill fetches these rides only for climbs.
+        analysed = {'power': {}, 'zones_refreshed': True, 'repeatability_unavailable': True,
+                    'ride_conditions_unavailable': True}
         outdoor = self.ride(1, source='strava', strava_id=1, best_efforts=analysed)
         gone = self.ride(2, source='strava', strava_id=2, best_efforts=analysed)
         self.ride(3, source='strava', strava_id=3, best_efforts=analysed, is_indoor=True)

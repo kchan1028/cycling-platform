@@ -92,9 +92,10 @@ def masked_listener(ride, key, listener):
 
 
 CACHE_KEYS = {
-    'power': ('power', 'power_zones', 'after_kj', 'w_prime_low', 'repeatability', 'power_at_heart_rate'),
+    'power': ('power', 'power_zones', 'after_kj', 'w_prime_low', 'repeatability', 'power_at_heart_rate',
+              'pedalling'),
     'heart_rate': ('heart_rate_zones', 'power_at_heart_rate'),
-    'cadence': ('cadence',),
+    'cadence': ('cadence', 'pedalling'),
 }
 
 

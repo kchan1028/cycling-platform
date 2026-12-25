@@ -76,7 +76,7 @@ class IntervalResultsAtAnalysisTests(TestCase):
 
     def test_backfill_fills_older_matched_rides_once_and_keeps_the_riders_start(self, streams, sleep):
         older = self.ride(2, days_ago=30, best_efforts={'power': {}, 'zones_refreshed': True, 'aerobic_decoupling': None,
-                                                         'repeatability': {'cp_watts': 300}})
+                                                         'repeatability': {'cp_watts': 300}, 'ride_conditions': {}})
         workout = self.workout(older)
         unstructured = self.ride(3, days_ago=31, best_efforts=dict(older.best_efforts))
         self.workout(unstructured, structure=None)
@@ -112,7 +112,7 @@ class IntervalResultsAtAnalysisTests(TestCase):
 
     def test_a_ride_strava_no_longer_has_or_refused_is_not_fetched_again(self, streams, sleep):
         gone = self.ride(5, best_efforts={'power': {}, 'zones_refreshed': True, 'aerobic_decoupling': None,
-                                          'repeatability': {'cp_watts': 300}})
+                                          'repeatability': {'cp_watts': 300}, 'ride_conditions': {}})
         gone_workout = self.workout(gone)
         refused = self.ride(6, days_ago=3, best_efforts=dict(gone.best_efforts))
         self.workout(refused)

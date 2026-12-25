@@ -16,7 +16,10 @@ from garmin_fit_sdk import Decoder, Stream
 
 from ..models import Activity, Athlete
 from .activity_matching import nearby_ride
-from .best_efforts import DECOUPLING, MAX_POINTS, POWER_AT_HEART_RATE, REPEATABILITY, calculate_efforts, pause_intervals
+from .best_efforts import (
+    DECOUPLING, MAX_POINTS, PEDALLING, POWER_AT_HEART_RATE, REPEATABILITY, RIDE_CONDITIONS, calculate_efforts,
+    pause_intervals,
+)
 from .strava import calculate_training_load
 
 SPORT_TYPES = {'cycling': 'Ride', 'running': 'Run', 'walking': 'Walk', 'swimming': 'Swim', 'training': 'Workout'}
@@ -164,8 +167,10 @@ def import_activity(athlete, data, filename, force=False):
         if not positions and record.get('position_lat') is not None and record.get('position_long') is not None:
             positions.append(True)
         if timestamp is not None and len(records) < MAX_POINTS:
+            altitude = record.get('enhanced_altitude')
             records.append((timestamp, record.get('power'), record.get('cadence'), record.get('distance'),
-                            record.get('heart_rate')))
+                            record.get('heart_rate'), record.get('temperature'),
+                            altitude if altitude is not None else record.get('altitude')))
 
     timer_events = []
 
@@ -245,9 +250,9 @@ def import_activity(athlete, data, filename, force=False):
                     efforts[REPEATABILITY] = kept_result(same_file.best_efforts.get(REPEATABILITY), efforts[REPEATABILITY])
                 zones = {key: efforts[key] for key in ('power_zones', 'heart_rate_zones', REPEATABILITY)
                          if efforts.get(key) and same_file.best_efforts.get(key) != efforts[key]}
-                # Its aerobic decoupling and watts at each heart rate too (none is a result), for a ride saved
-                # before those were.
-                for key in (DECOUPLING, POWER_AT_HEART_RATE):
+                # Its aerobic decoupling, watts at each heart rate, conditions and pedalling too (none is a result),
+                # for a ride saved before those were.
+                for key in (DECOUPLING, POWER_AT_HEART_RATE, RIDE_CONDITIONS, PEDALLING):
                     if key in efforts and same_file.best_efforts.get(key, False) != efforts[key]:
                         zones[key] = efforts[key]
                 if zones:

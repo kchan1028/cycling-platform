@@ -77,6 +77,8 @@ def refresh_corrected_strava(ride):
         'w_prime_low': w_prime_record(timeline.get('w_prime_balance')),
         'repeatability': timeline.get('_repeatability'),
         'power_at_heart_rate': timeline.get('_power_at_heart_rate'),
+        'ride_conditions': timeline.get('_ride_conditions'),
+        'pedalling': timeline.get('_pedalling'),
     }
     analysis = timeline.get('_correction_analysis')
     saved = bool(analysis and save_corrected_analysis(ride, analysis, records))

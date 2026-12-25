@@ -267,7 +267,7 @@ class MonthsTests(TestCase):
         self.assertEqual([self.months(kind)['rides'] for kind in ('all', 'indoor', 'outdoor')], [1, 1, 0])
 
     def test_excluding_cadence_alone_leaves_a_ride_usable(self):
-        done = {'aerobic_decoupling': None, 'repeatability': {}, 'zones_refreshed': True}
+        done = {'aerobic_decoupling': None, 'repeatability': {}, 'ride_conditions': {}, 'zones_refreshed': True}
         cadence = self.ride('2026-03-01', efforts={**done, 'corrected_sensors': ['cadence']})
         self.ride('2026-03-02', efforts={**done, 'corrected_sensors': ['cadence', 'heart_rate']})
         self.ride('2026-03-03', efforts={**done, 'corrected_sensors': ['cadence'], 'sensor_refresh_pending': True})
@@ -305,7 +305,7 @@ class MonthsTests(TestCase):
 
     def test_the_backfill_works_it_out_once_for_older_rides(self):
         # Everything else is already saved, so only the watts at each heart rate can be missing.
-        done = {'aerobic_decoupling': None, 'repeatability': {}, 'zones_refreshed': True}
+        done = {'aerobic_decoupling': None, 'repeatability': {}, 'ride_conditions': {}, 'zones_refreshed': True}
         ride = self.ride('2026-03-01', efforts=done)
         gone = self.ride('2026-02-01', efforts=done)
         self.ride('2025-12-31', efforts=done)

@@ -284,7 +284,9 @@ without critical power once the rider has one for that date. A run with
 again after the rider reconnects Strava. The same refresh works out the aerobic
 decoupling of analysed rides from the last year that are long enough to be a steady
 ride and were analysed before decoupling was saved, for the aerobic progress chart
-on Training Analysis. Each is fetched once.
+on Training Analysis. Each is fetched once. It also works out the average temperature
+and altitude, and the time at each pedal torque and cadence, of analysed rides with
+power from the last year saved without them.
 
 The same pass works out the interval result (time below, within and above each
 target) of analysed rides from the last year that completed a structured workout
