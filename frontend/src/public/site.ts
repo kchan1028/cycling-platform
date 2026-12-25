@@ -604,6 +604,13 @@ export const PAGES: PageMeta[] = [
   title: 'Terms of Use', description: 'The terms for using SurgeIQ Lab, including the fitness disclaimer, accounts, your content and third-party services.'},
 ];
 
+// The page for an address that doesn't exist. Not in PAGES: it has no URL of its own, so it's never in the sitemap or
+// given a canonical URL.
+export const NOT_FOUND: PageMeta = {
+ path: '/404.html', kind: 'website', sitemap: false, noindex: true, crumbs: [],
+ title: 'Page not found', description: 'There’s no page at this address.',
+};
+
 export function pageMeta(path: string): PageMeta {
  const normalized = path.endsWith('/') ? path : path + '/';
  const meta = PAGES.find(p => p.path === normalized);

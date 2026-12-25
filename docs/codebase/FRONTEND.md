@@ -55,7 +55,9 @@ skip the indicator. See `tests/slow-request-indicator.spec.ts`.
 
 `public/site.ts` is the single registry of public URLs, titles, descriptions,
 breadcrumbs and dates; it drives `<head>` (`public/seo.ts`), JSON-LD, the
-sitemap and prerendering. Routes in `public/routes.tsx`; pages in
+sitemap and prerendering. `NOT_FOUND` there is the 404 page (`pages/NotFound.tsx`,
+prerendered as 404.html in the build output), shown for unknown paths when accounts are off.
+Routes in `public/routes.tsx`; pages in
 `public/pages/` (`guides/`, `tools/`, hubs, trust pages); calculators are plain
 `.ts` modules beside them (`criticalPower.ts`, `normalizedPower.ts`, …) with
 charts in `*Charts.tsx`. The homepage opens with `pages/HomePage.tsx` and

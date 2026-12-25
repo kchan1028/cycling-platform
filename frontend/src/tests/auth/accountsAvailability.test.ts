@@ -75,12 +75,13 @@ test('a deployed build without an API hides every auth CTA and keeps public tool
  }
 });
 
-test('a deployed build without an API never renders the sign-in form for auth or app routes', async () => {
+test('a deployed build without an API shows Page not found, never the sign-in form, for auth and app routes', async () => {
  for (const host of [...DEPLOYED, undefined]) {
   const render = await renderer(host);
   for (const path of AUTH_ROUTES) {
    const markup = render(path);
-   assert.equal(markup, '', `${host ?? 'pre-render'} ${path} rendered ${markup.slice(0, 80)}`);
+   assert.ok(markup.includes('<h1>Page not found</h1>'), `${host ?? 'pre-render'} ${path} rendered ${markup.slice(0, 80)}`);
+   for (const cta of [...AUTH_CTAS, 'Loading your account', 'type="password"']) assert.ok(!markup.includes(cta), `${host ?? 'pre-render'} ${path} shows ${cta}`);
   }
  }
 });

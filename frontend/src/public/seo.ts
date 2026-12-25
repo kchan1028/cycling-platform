@@ -1,4 +1,4 @@
-import {DEFAULT_DESCRIPTION, fullTitle, OG_IMAGE, PageMeta, SITE_NAME, siteUrl} from './site';
+import {DEFAULT_DESCRIPTION, fullTitle, NOT_FOUND, OG_IMAGE, PageMeta, SITE_NAME, siteUrl} from './site';
 
 // Head tags + JSON-LD for a public page. Rendered to strings by the
 // pre-renderer and applied to document.head by the client, so both agree.
@@ -34,6 +34,8 @@ export function headTags(meta: PageMeta): HeadTag[] {
   tags.push({tag: 'meta', attrs: {property: 'article:published_time', content: meta.published}});
   if (meta.updated) tags.push({tag: 'meta', attrs: {property: 'article:modified_time', content: meta.updated}});
  }
+ // The 404 page answers for any address, so it claims none.
+ if (meta === NOT_FOUND) return tags.filter(({attrs}) => attrs.rel !== 'canonical' && attrs.property !== 'og:url');
  return tags;
 }
 
@@ -99,7 +101,8 @@ export function headHtml(meta: PageMeta): string {
 // Client: apply the same tags when navigating between public pages.
 export function applyHead(meta: PageMeta) {
  document.title = fullTitle(meta);
- document.head.querySelectorAll('[data-seo]').forEach(node => node.remove());
+ // Canonical and og:url go first: the 404 page has neither, so it must not keep the last page's.
+ document.head.querySelectorAll('[data-seo], link[rel="canonical"], meta[property="og:url"]').forEach(node => node.remove());
  for (const {tag, attrs} of headTags(meta)) {
   const key = attrs.name ? `meta[name="${attrs.name}"]` : attrs.property ? `meta[property="${attrs.property}"]` : `link[rel="${attrs.rel}"]`;
   document.head.querySelectorAll(key).forEach(node => node.remove());

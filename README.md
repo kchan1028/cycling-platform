@@ -361,10 +361,12 @@ page `<head>`, the JSON-LD structured data, the sitemap and pre-rendering.
   auth gate. App screens and the sign-in screen set `noindex`.
 - **Build:** `npm run build` builds the client, then an SSR bundle, then runs
   `scripts/prerender.mjs`. That writes static HTML for every public page, plus
-  `dist/sitemap.xml`, `dist/robots.txt` and `dist/app.html`.
-- **Hosting:** serve the static files as they are, and use **`app.html`** as
-  the SPA fallback for every other path, so app routes are never served with
-  homepage content or indexed.
+  `dist/sitemap.xml`, `dist/robots.txt`, `dist/404.html` and `dist/app.html`.
+- **Hosting:** serve the static files as they are. A site without accounts sets
+  **`404.html`** as the host's error document (on S3, the bucket's website
+  setting; deploys don't change it). Once accounts are on, use **`app.html`** as
+  the SPA fallback for app paths, so they are never served with public page
+  content or indexed.
 - **Environment:** set these in `frontend/.env` (see the "Public site" section of the root `.env.example`):
   `SITE_URL`/`VITE_SITE_URL` (required for correct canonical and sitemap URLs)
   and `VITE_CONTACT_EMAIL`. Leave the `VITE_ADSENSE_*` variables unset until
