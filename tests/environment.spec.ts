@@ -138,21 +138,18 @@ test('Lab compares warmer and cooler rides at the same heart rate, with a link a
  await expect(page).toHaveURL(/\/activities\/1$/);
 });
 
-test('a split at the end of the axis has no warmer ride left of it', async ({page}) => {
- const rides = [10, 12, 13, 14, 15, 20, 20, 20, 20, 20, 20, 20, 20].map((temperature, index) => ride(index + 1, temperature, 100, temperature === 20 ? 178 : 158));
- const pattern = {status: 'higher', rides: 13, split: 20, change_pct: 9, more: {rides: 8, average: 178}, less: {rides: 5, average: 158}};
+test('dots show their group by shape, and rides with the same values stay apart', async ({page}) => {
+ // Eight cooler rides a hair from the split, and eight alike at the end of the axis.
+ const rides = [...Array(8).fill(19), ...Array(8).fill(20)].map((temperature, index) => ride(index + 1, temperature, 100, 160));
+ const pattern = {status: 'same', rides: 16, split: 20, change_pct: 0, more: {rides: 8, average: 160}, less: {rides: 8, average: 160}};
  await install(page, {reply: {...comparison, rides, patterns: {...comparison.patterns, temperature: {...comparison.patterns.temperature, watts: pattern}}}});
  await page.goto(baseURL + '/lab');
- const chart = cardOf(page).getByRole('region', {name: 'Temperature'}).locator('svg.ride-scatter');
- const line = Number(await chart.locator('line[stroke-dasharray]').getAttribute('x1'));
- const spots = new Set<string>();
- for (const name of [6, 7, 8, 9, 10, 11, 12, 13]) {
-  const point = chart.getByRole('link', {name: new RegExp(`^Ride ${name},`)}).locator('.ride-scatter-point');
-  const cx = await point.getAttribute('cx');
-  expect(Number(cx)).toBeGreaterThanOrEqual(line);
-  spots.add(`${cx},${await point.getAttribute('cy')}`);
- }
- expect(spots.size).toBe(8);
+ const temperature = cardOf(page).getByRole('region', {name: 'Temperature'});
+ await expect(temperature.getByRole('list', {name: 'Chart key'}).getByRole('listitem')).toHaveText(['20 °C or more', 'Cooler']);
+ const dots = await temperature.locator('svg.ride-scatter .ride-scatter-point').evaluateAll(nodes =>
+  nodes.map(node => ({x: Number(node.getAttribute('cx')), y: Number(node.getAttribute('cy')), filled: node.getAttribute('fill') === node.getAttribute('stroke')})));
+ expect(dots.map(dot => dot.filled)).toEqual([...Array(8).fill(false), ...Array(8).fill(true)]);
+ dots.forEach((dot, index) => dots.slice(index + 1).forEach(other => expect(Math.hypot(dot.x - other.x, dot.y - other.y)).toBeGreaterThanOrEqual(9.99)));
 });
 
 test('without comparable rides the card says what a ride needs', async ({page}) => {

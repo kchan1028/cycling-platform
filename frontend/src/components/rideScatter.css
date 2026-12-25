@@ -1,3 +1,5 @@
 .ride-scatter{display:block;max-width:100%;height:auto;margin:6px 0}
 .ride-scatter a:focus{outline:none}
 .ride-scatter a:focus-visible .ride-scatter-point{stroke:#f5f7fb;stroke-width:3}
+.ride-scatter-key{display:flex;flex-wrap:wrap;gap:4px 16px;margin:6px 0 0;padding:0;list-style:none;color:#c8d3e2;font-size:13px}
+.ride-scatter-key li{display:flex;align-items:center;gap:6px}

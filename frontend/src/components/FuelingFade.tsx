@@ -1,7 +1,7 @@
 import {Link} from 'react-router-dom';
 import type {FuelingFade as Fade, FuelingFadeRide} from '../types/types';
 import {
- carbsRange, DECOUPLING_REASON, loggedButLeftOut, measureBasis, measureFinding, measureName, measureValue, RETENTION_REASON, RIDE_REASON, roomForSplit,
+ carbsRange, DECOUPLING_REASON, loggedButLeftOut, measureBasis, measureFinding, measureName, measureValue, RETENTION_REASON, RIDE_REASON,
  valueRange, type Measure,
 } from '../utils/fuelingFade';
 import MissingData from './MissingData';
@@ -72,11 +72,10 @@ function Chart({fade, measure}: {fade: Fade; measure: Measure}) {
  const rides = fade.rides.filter(ride => value(ride, measure) !== null);
  const {low, high} = valueRange(measure, rides.map(ride => value(ride, measure)!));
  const pattern = fade[measure];
- const split = pattern.status === 'shown' ? pattern.split_g_per_hour : undefined;
  return <RideScatter label={`${measureName(fade, measure)} against carbohydrate an hour, one link per ride`}
   points={rides.map(ride => ({id: ride.id, x: ride.carbs_per_hour, y: value(ride, measure)!,
    label: `${ride.name}, ${shortDate(ride.date)}: ${ride.carbs_per_hour} g an hour, ${measureValue(measure, value(ride, measure)!)}`}))}
-  x={{...roomForSplit({low: 0, high: carbsRange(rides.map(ride => ride.carbs_per_hour))}, split, 30), title: 'g carbohydrate an hour', tick: String}}
+  x={{low: 0, high: carbsRange(rides.map(ride => ride.carbs_per_hour)), title: 'g carbohydrate an hour', tick: String}}
   y={{low, high, title: measure === 'decoupling' ? 'Decoupling %' : '% of fresh', tick: tick => `${tick}%`}}
-  split={split === undefined ? undefined : {at: split, label: `${split} g`}}/>;
+  split={pattern.status === 'shown' ? {at: pattern.split_g_per_hour, more: `${pattern.split_g_per_hour} g an hour or more`, less: 'Less'} : undefined}/>;
 }
