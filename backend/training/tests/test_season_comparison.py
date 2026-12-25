@@ -124,6 +124,13 @@ class SeasonComparisonTests(TestCase):
                     pair = result['weeks'][result['current']]
                     self.assertEqual((pair['this']['hours'], pair['last']['hours']), (now.weekday() + 1,) * 2)
 
+    def test_a_first_ride_by_7_january_counts_as_a_full_season(self):
+        ride = self.ride(datetime(2025, 1, 7, 9, tzinfo=dt_timezone.utc))
+        self.assertEqual(self.result()['to_date']['last']['hours'], 1)
+        ride.started_at += timedelta(days=1)
+        ride.save()
+        self.assertIsNone(self.result()['to_date']['last']['hours'])
+
     def test_no_rides(self):
         result = self.result()
         self.assertIsNone(result['rides_from'])

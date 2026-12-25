@@ -30,7 +30,12 @@ export const METRICS: {key: SeasonMetric; title: string; step: number; fromZero:
 ];
 
 const isNumberOrNull = (value: unknown) => value === null || Number.isFinite(value);
-const isDay = (value: unknown): value is string => typeof value === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(value);
+// A real calendar day: 2026-13-01 doesn't parse, and 2026-02-30 comes back as another day.
+const isDay = (value: unknown): value is string => {
+ if (typeof value !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(value)) return false;
+ const parsed = new Date(`${value}T00:00:00Z`);
+ return !Number.isNaN(parsed.getTime()) && parsed.toISOString().slice(0, 10) === value;
+};
 
 function isSide(value: unknown): value is SeasonValues | null {
  if (value === null) return true;
@@ -94,8 +99,8 @@ const addDays = (iso: string, days: number) => new Date(Date.parse(`${iso}T00:00
 /** What a history that starts partway through these two seasons leaves blank or reading low. */
 export function historyNotes(data: SeasonComparison, dayName: (day: string) => string): string[] {
  const notes: string[] = [];
- // A first ride in last season's opening week counts as a full season.
- if (data.rides_from && data.rides_from >= data.weeks[1].last_start) {
+ // The backend's cutoff: a first ride by 7 January counts as a full season, and a later one drops the hours comparison.
+ if (data.rides_from && data.rides_from > `${data.season - 1}-01-07`) {
   notes.push(`Your rides here start on ${dayName(data.rides_from)}, so riding hours, power and Efficiency Factor are blank before then.`);
  }
  const settled = data.load_from && addDays(data.load_from, SETTLE_DAYS);

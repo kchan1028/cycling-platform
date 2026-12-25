@@ -32,7 +32,9 @@ test('the heading says when seasons can’t be compared', () => {
 test('notes say what a short history leaves out', () => {
  const day = (iso: string) => iso;
  assert.deepEqual(historyNotes(data(60, 50), day), []);
- assert.deepEqual(historyNotes(data(60, 50, {rides_from: '2025-01-05'}), day), []);
+ assert.deepEqual(historyNotes(data(60, 50, {rides_from: '2025-01-07'}), day), []);
+ // The hours comparison stops at a first ride after 7 January, so the note starts there, whatever day the weeks begin.
+ assert.equal(historyNotes(data(60, 50, {season: 2024, rides_from: '2023-01-08'}), day).length, 1);
  assert.deepEqual(historyNotes(data(60, null, {rides_from: '2025-03-03', load_from: '2025-02-01'}), day), [
   'Your rides here start on 2025-03-03, so riding hours, power and Efficiency Factor are blank before then.',
   'Fitness reads low until about 2025-03-15, six weeks after your first recorded training.',
@@ -63,6 +65,7 @@ test('an unexpected response is refused', () => {
  assert.equal(isSeasonComparison(null), false);
  assert.equal(isSeasonComparison(data(1, 1, {weeks: weeks.slice(0, 1), current: 0})), false);
  for (const current of [-1, 1.5, 52]) assert.equal(isSeasonComparison(data(1, 1, {current})), false);
+ for (const load_from of ['2026-13-01', '2026-02-30', 'soon']) assert.equal(isSeasonComparison(data(1, 1, {load_from})), false);
  const broken = (week: unknown) => data(1, 1, {weeks: [week as SeasonWeek, ...weeks.slice(1)]});
  for (const week of [null, {...weeks[0], last_start: undefined}, {...weeks[0], this: undefined}, {...weeks[0], last: {hours: 1}},
   {...weeks[0], this: values({hours: '3' as unknown as number})}]) assert.equal(isSeasonComparison(broken(week)), false);
