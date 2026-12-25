@@ -56,6 +56,8 @@ test('the axis is at least 40 W tall and holds every value', () => {
 test('a response missing what the chart reads is refused', () => {
  assert.ok(isPowerAtHeartRate(data(up)));
  assert.ok(isPowerAtHeartRate(data()));
+ assert.ok(isPowerAtHeartRate(data(series('outdoor', 150, [null, 200, null, null], change('too_few', '2026-02', null)))));
  for (const broken of [null, {}, {...data(up), months: ['2026-13', '2026-02']}, {...data(up), rule: {}}, {...data(up), left_out: undefined},
+  data({...up, change: {...up.change, first: null}}), data({...up, change: {...up.change, latest: '2026-02'}}), data({...up, change: {...up.change, latest: '2027-01'}}),
   data({...up, months: up.months.slice(1)}), data({...up, change: undefined as never})]) assert.equal(isPowerAtHeartRate(broken), false);
 });

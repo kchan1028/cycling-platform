@@ -167,8 +167,9 @@ class MonthsTests(TestCase):
         self.assertEqual(band['change']['status'], 'flat')                   # 4.98%
 
     def test_the_more_useful_copy_of_a_ride_imported_twice_counts(self):
-        usable, empty, estimated = {'140': [30, 200.0]}, {}, {'140': [30, 150.0]}
-        for first, second in ((empty, usable), (usable, empty), (None, usable), (usable, None)):
+        usable, empty, estimated = {'140': [30, 200.0]}, {}, {'140': [90, 150.0]}
+        short = {'140': [1, 180.0]}   # a recording cut short
+        for first, second in ((empty, usable), (usable, empty), (None, usable), (usable, None), (short, usable), (usable, short)):
             Activity.objects.all().delete()
             self.ride('2026-03-01', first)
             self.ride('2026-03-01', second, source='fit', strava_id=None)

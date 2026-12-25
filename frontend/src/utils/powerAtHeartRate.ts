@@ -17,12 +17,19 @@ export interface PowerAtHeartRate {
 const isMonth = (value: unknown): value is string => typeof value === 'string' && /^\d{4}-(0[1-9]|1[0-2])$/.test(value);
 const numbers = (value: unknown, keys: string[]) => Boolean(value) && keys.every(key => Number.isFinite((value as Record<string, unknown>)[key]));
 
+// The months a change names must have watts, or the heading would have none to state.
+function isChange({change, months}: BandSeries): boolean {
+ const named = (month: unknown) => months.some(value => value.month === month && value.watts !== null);
+ if (change?.status === 'too_few') return named(change.first) && change.latest === null;
+ return ['up', 'down', 'flat'].includes(change?.status) && named(change.first) && named(change.latest);
+}
+
 function isSeries(value: BandSeries, months: string[]): boolean {
  return numbers(value, ['bpm', 'low', 'high']) && (value.setting === 'outdoor' || value.setting === 'indoor')
   && Array.isArray(value.months) && value.months.length === months.length
   && value.months.every((month, index) => month?.month === months[index] && numbers(month, ['minutes', 'rides'])
    && (month.watts === null || Number.isFinite(month.watts)))
-  && ['too_few', 'up', 'down', 'flat'].includes(value.change?.status);
+  && isChange(value);
 }
 
 /** Whether a response has everything the chart reads, so anything else shows the reload state instead of failing to draw. */
@@ -58,7 +65,7 @@ export const monthShort = (month: string) => monthDate(month).toLocaleDateString
 export function seriesSentence({setting, bpm, months, change}: BandSeries): string {
  const watts = (month: string | null) => months.find(value => value.month === month)?.watts;
  const where = `At ${bpm} bpm ${setting === 'outdoor' ? 'outdoors' : 'indoors'}`;
- if (change.status === 'too_few' || !change.first || !change.latest) {
+ if (!change.first || !change.latest) {
   return `${where}: ${watts(change.first)} W in ${monthName(change.first ?? months[0].month)}, the only month with enough riding so far`;
  }
  const from = `${watts(change.first)} W in ${monthName(change.first)}`;

@@ -119,8 +119,9 @@ def power_at_heart_rate_months(athlete, now, zone, ride_type='all'):
         'avg_power_source', 'best_efforts')
 
     def usefulness(row):
-        """How much a copy of a ride can tell: measured power first, then minutes that count, then having been worked out."""
-        return row[-2] != 'estimated', bool(row[-1].get(KEY)), KEY in row[-1]
+        """How much a copy of a ride can tell: measured power first, then the most minutes that count, then having
+        been worked out."""
+        return row[-2] != 'estimated', sum(minutes for minutes, _ in (row[-1].get(KEY) or {}).values()), KEY in row[-1]
 
     # A ride imported twice (Strava and a FIT file) counts once, from the more useful copy.
     rides = {}
