@@ -71,3 +71,19 @@ test('an unexpected response is refused', () => {
   {...weeks[0], this: values({hours: '3' as unknown as number})}]) assert.equal(isSeasonComparison(broken(week)), false);
  assert.equal(isSeasonComparison(data(1, 1)), true);
 });
+
+test('a response with any one field missing or of the wrong kind is refused', () => {
+ // Every path to a value in a small valid response, so a field added later is covered too.
+ const valid = () => JSON.parse(JSON.stringify(data(1, 1, {weeks: weeks.slice(0, 2), current: 0})));
+ assert.equal(isSeasonComparison(valid()), true);
+ const paths = (value: unknown, path: string[] = []): string[][] => value !== null && typeof value === 'object'
+  ? Object.entries(value).flatMap(([key, child]) => [[...path, key], ...paths(child, [...path, key])]) : [];
+ const all = paths(valid());
+ assert.ok(all.length > 40);
+ for (const path of all) for (const bad of [undefined, {}, 'x']) {
+  const response = valid();
+  const parent = path.slice(0, -1).reduce((value, key) => value[key], response);
+  parent[path[path.length - 1]] = bad;
+  assert.equal(isSeasonComparison(response), false, `${path.join('.')} = ${JSON.stringify(bad)}`);
+ }
+});

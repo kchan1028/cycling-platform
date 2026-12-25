@@ -51,7 +51,9 @@ export function isSeasonComparison(data: unknown): data is SeasonComparison {
   && [value.rides_from, value.load_from].every(day => day === null || isDay(day))
   && value.weeks.every(week => isDay(week?.start) && isDay(week.last_start) && isSide(week.this) && isSide(week.last))
   && [value.to_date?.this, value.to_date?.last].every(side => Boolean(side) && isNumberOrNull(side.hours) && isNumberOrNull(side.fitness))
-  && typeof value.rule === 'object' && value.rule !== null;
+  && [value.to_date.this.date, value.to_date.last.date, value.today].every(isDay)
+  && (value.ef_setting === 'outdoor' || value.ef_setting === 'indoor') && typeof value.rule_confirmed === 'boolean'
+  && [value.rule?.power_days, value.rule?.ef_days, value.rule?.min_power_rides, value.rule?.min_steady_rides].every(Number.isFinite);
 }
 
 export function metricValue(values: SeasonValues | null, metric: SeasonMetric): number | null {
