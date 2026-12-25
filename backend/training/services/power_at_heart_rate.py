@@ -62,16 +62,16 @@ def band_of(bpm):
     return (bpm + width // 2) // width * width
 
 
-def _change(months):
-    """How the first and latest months with a value compare."""
-    known = [month for month in months if month['watts'] is not None]
+def _change(averages):
+    """How the first and latest months with a value compare, from {month: average watts} in order, unrounded."""
+    known = [(month, watts) for month, watts in averages.items() if watts is not None]
     if len(known) < 2:
-        return {'status': 'too_few', 'first': known[0]['month'] if known else None, 'latest': None, 'pct': None}
-    first, latest = known[0], known[-1]
+        return {'status': 'too_few', 'first': known[0][0] if known else None, 'latest': None, 'pct': None}
+    (first, before), (latest, after) = known[0], known[-1]
     # Rounded only for display (and past float noise), so 4.98% isn't named as a 5% change.
-    pct = round((latest['watts'] - first['watts']) / first['watts'] * 100, 9)
+    pct = round((after - before) / before * 100, 9) if before else 0.0
     status = 'up' if pct >= rules.HR_POWER_CHANGE_PCT else 'down' if pct <= -rules.HR_POWER_CHANGE_PCT else 'flat'
-    return {'status': status, 'first': first['month'], 'latest': latest['month'], 'pct': round(pct, 1)}
+    return {'status': status, 'first': first, 'latest': latest, 'pct': round(pct, 1)}
 
 
 def power_at_heart_rate_months(athlete, now, zone, ride_type='all'):
@@ -101,10 +101,12 @@ def power_at_heart_rate_months(athlete, now, zone, ride_type='all'):
     left_out = {'no_power_or_heart_rate': 0, 'waiting': 0, 'unavailable': 0, 'no_minutes': 0}
     counted = 0
     for started, sport, is_indoor, power, heart, source, efforts in rides.values():
-        if source == 'estimated' or (KEY not in efforts and not (_number(power) and power and _number(heart) and heart)):
+        record = efforts.get(KEY)
+        # Worked out as None: the recording never has the two together.
+        recorded = record is not None if KEY in efforts else _number(power) and power and _number(heart) and heart
+        if source == 'estimated' or not recorded:
             left_out['no_power_or_heart_rate'] += 1
             continue
-        record = efforts.get(KEY)
         if KEY not in efforts:
             # A ride whose excluded sensor left no power or heart rate has nothing to wait for either.
             gone = efforts.get(POWER_AT_HEART_RATE_UNAVAILABLE) or (
@@ -128,19 +130,24 @@ def power_at_heart_rate_months(athlete, now, zone, ride_type='all'):
             total[1] += work
             total[2] += 1
 
-    def month_value(setting, bpm, month):
+    def average(setting, bpm, month):
         minutes, work, ridden = totals.get((setting, bpm, month), (0, 0.0, 0))
         enough = minutes >= rules.HR_POWER_MIN_MINUTES and ridden >= rules.HR_POWER_MIN_RIDES
-        return {'month': month, 'watts': round(work / minutes) if enough else None, 'minutes': minutes, 'rides': ridden}
+        return work / minutes if enough else None
+
+    def month_value(setting, bpm, month, watts):
+        minutes, _, ridden = totals.get((setting, bpm, month), (0, 0.0, 0))
+        return {'month': month, 'watts': None if watts is None else round(watts), 'minutes': minutes, 'rides': ridden}
 
     series = []
     for setting in SETTINGS:
         for bpm in sorted({band for kept, band, _ in totals if kept == setting}):
-            months = [month_value(setting, bpm, month) for month in names]
-            if any(month['watts'] is not None for month in months):
+            averages = {month: average(setting, bpm, month) for month in names}
+            if any(watts is not None for watts in averages.values()):
+                months = [month_value(setting, bpm, month, watts) for month, watts in averages.items()]
                 series.append({'setting': setting, 'bpm': bpm, 'low': bpm - rules.HR_POWER_BAND_BPM // 2,
                                'high': bpm + (rules.HR_POWER_BAND_BPM - 1) // 2, 'months': months,
-                               'change': _change(months)})
+                               'change': _change(averages)})
     return {'today': today.isoformat(), 'months': names, 'series': series, 'rides': counted, 'left_out': left_out,
             'rule_confirmed': rules.confirmed('power_at_heart_rate'),
             'rule': {'warmup_minutes': rules.HR_POWER_WARMUP_MINUTES, 'window_minutes': rules.HR_POWER_WINDOW_MINUTES,

@@ -131,7 +131,7 @@ Used by `services/power_at_heart_rate.py`; shown on Training Analysis and the co
 
 | Value | Current | What it does |
 | --- | --- | --- |
-| `HR_POWER_WARMUP_MINUTES` | 10 minutes | The start of each ride that doesn't count, while heart rate is still rising to match the effort. |
+| `HR_POWER_WARMUP_MINUTES` | 10 minutes | The start of each ride that doesn't count, while heart rate is still rising to match the effort. The first minutes after it still use the power just before them. |
 | `HR_POWER_WINDOW_MINUTES` | 3 minutes | Heart rate follows power late, so each minute's heart rate is paired with the average power of this many minutes: itself and those just before it. This also evens out short surges. |
 | `HR_POWER_MAX_COASTING_SECONDS` | 15 seconds | A minute doesn't count when the rider coasted (0 W) for longer than this in those minutes. |
 | `HR_POWER_BAND_BPM` | 10 bpm | The width of a heart-rate band: the 140 bpm band is 135 to 144. |

@@ -129,6 +129,13 @@ class MonthsTests(TestCase):
             self.ride(day, {'140': [10, value]})
         self.assertEqual(self.one(self.months())['change'], {'status': 'flat', 'first': '2026-03', 'latest': '2026-04', 'pct': 5.0})
 
+    def test_the_change_is_worked_out_before_the_watts_are_rounded(self):
+        for day, value in (('2026-03-01', 200.4), ('2026-03-02', 200.4), ('2026-04-01', 210.0), ('2026-04-02', 210.0)):
+            self.ride(day, {'140': [10, value]})
+        band = self.one(self.months())
+        self.assertEqual([month['watts'] for month in band['months'][2:4]], [200, 210])
+        self.assertEqual((band['change']['status'], band['change']['pct']), ('flat', 4.8))
+
     def test_the_more_useful_copy_of_a_ride_imported_twice_counts(self):
         usable, empty, estimated = {'140': [30, 200.0]}, {}, {'140': [30, 150.0]}
         for first, second in ((empty, usable), (usable, empty), (None, usable), (usable, None)):
@@ -163,9 +170,10 @@ class MonthsTests(TestCase):
         self.ride('2026-03-06', efforts={POWER_AT_HEART_RATE_UNAVAILABLE: True})
         self.ride('2026-03-07', efforts={'corrected_sensors': ['heart_rate']})
         self.ride('2025-12-31', {'140': [30, 200.0]})                       # before the first month
+        self.ride('2026-03-08', efforts={'power_at_heart_rate': None}, avg_hr=None)   # opened: no heart rate recorded
         data = self.months()
         self.assertEqual(data['rides'], 1)
-        self.assertEqual(data['left_out'], {'no_power_or_heart_rate': 2, 'waiting': 1, 'unavailable': 2, 'no_minutes': 1})
+        self.assertEqual(data['left_out'], {'no_power_or_heart_rate': 3, 'waiting': 1, 'unavailable': 2, 'no_minutes': 1})
 
     def test_months_follow_the_riders_time_zone(self):
         for hour in (2, 3):

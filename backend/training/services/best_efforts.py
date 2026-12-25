@@ -129,8 +129,8 @@ def calculate_efforts(samples, pauses=(), zone_ftp=None, hr_zones=None, power_mo
     (the rider's saved heart-rate zones) and a fifth sample column of heart rate (bpm), seconds in each
     heart-rate zone are saved under 'heart_rate_zones' the same way. With power and heart rate recorded, the
     ride's aerobic decoupling is saved under 'aerobic_decoupling' (None when it has no steady hour to measure) and its
-    watts at each heart rate under 'power_at_heart_rate'. With power, the ride's hard efforts and time to exhaustion are saved under 'repeatability', against `zone_ftp` and
-    `power_model` (the CP and W′ in force).
+    watts at each heart rate under 'power_at_heart_rate'. With power, the ride's hard efforts and time to exhaustion are
+    saved under 'repeatability', against `zone_ftp` and `power_model` (the CP and W′ in force).
     """
     paused = pause_check(pauses)
     results = {}
