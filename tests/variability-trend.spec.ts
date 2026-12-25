@@ -219,7 +219,7 @@ test('a median line is named only once its points fall on two days, and a confir
  await expect(legend.nth(0).locator('line')).toHaveCount(0);
  await expect(legend.nth(1).locator('line')).toHaveCount(1);
  const chart = panel.locator('svg.variability-trend-chart');
- await expect(chart.locator('path[stroke="#9cff78"]')).toHaveAttribute('d', /^M\d+\.\d,\d+\.\d$/);
+ await expect(chart.locator('path[stroke="#9cff78"]')).toHaveCount(0);
  await expect(chart.locator('path[stroke="#8ecbff"]')).toHaveAttribute('d', /^M\d+\.\d,\d+\.\d L\d+\.\d,\d+\.\d$/);
 
  await panel.getByText('How this is worked out').click();
@@ -237,4 +237,18 @@ test('an athlete with nothing to chart is sent to confirm an FTP', async ({page}
  const panel = page.getByRole('region', {name: 'No endurance rides with power and a confirmed FTP yet'});
  await expect(panel.getByRole('link', {name: 'confirmed FTP'})).toHaveAttribute('href', '/profile');
  await expect(panel).toContainText('Endurance rides with a power meter and a confirmed FTP fill this in.');
+});
+
+test('medians that all fall on one day draw no line, in the legend or on the chart', async ({page}) => {
+ const sameDay = {...trend, rides: [ride(1, '2026-11-02', 'outdoor', 1.1), ride(2, '2026-12-14', 'outdoor', 1.1, 1.1), ride(3, '2026-12-14', 'outdoor', 1.3, 1.2)]};
+ let reply = trend;
+ await install(page, 'athlete', route => route.fulfill({json: reply}));
+ await page.goto(baseURL + '/performance/analysis');
+ const panel = page.getByRole('region', {name: /Outdoor endurance rides are less even lately/});
+ await expect(panel.getByRole('img')).toBeVisible();
+ await expect(panel.locator('.variability-trend-line')).toHaveCount(1);
+ reply = sameDay;
+ await page.reload();
+ await expect(panel.getByRole('list', {name: 'Chart legend'}).getByRole('listitem')).toHaveText(['Outdoor']);
+ await expect(panel.locator('.variability-trend-line')).toHaveCount(0);
 });

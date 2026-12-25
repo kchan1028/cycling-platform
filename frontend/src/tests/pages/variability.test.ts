@@ -47,5 +47,6 @@ test('a line is promised only once its medians span two days', () => {
   ({id: 1, name: '', date, kind: 'outdoor', vi: 1.1, avg_power: 160, normalized_power: 176, typical});
  assert.equal(hasTypicalLine([ride('2026-01-01', null), ride('2026-01-02', 1.1)], 'outdoor'), false);
  assert.equal(hasTypicalLine([ride('2026-01-02', 1.1), ride('2026-01-03', 1.1)], 'outdoor'), true);
+ assert.equal(hasTypicalLine([ride('2026-01-02', 1.1), ride('2026-01-02', 1.2)], 'outdoor'), false);
  assert.equal(hasTypicalLine([ride('2026-01-02', 1.1), ride('2026-01-03', 1.1)], 'indoor'), false);
 });

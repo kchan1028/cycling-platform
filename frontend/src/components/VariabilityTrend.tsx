@@ -138,7 +138,7 @@ function Chart({data, kinds}: {data: Variability; kinds: Kind[]}) {
   {kinds.map(kind => <g key={kind}>{of(kind).map(ride => <Marker key={ride.id} kind={kind} x={x(ride.date)} y={y(ride.vi)}
    title={`${ride.name}, ${shortDate(ride.date)}: ${ride.vi.toFixed(2)}`}/>)}</g>)}
   {/* Lines last, over a dark edge, so they stay readable through a year of markers. */}
-  {kinds.map(kind => <g key={kind} fill="none" pointerEvents="none">
+  {kinds.filter(kind => hasTypicalLine(rides, kind)).map(kind => <g key={kind} className="variability-trend-line" fill="none" pointerEvents="none">
    <path d={line(of(kind))} stroke="#121823" strokeWidth="5"/>
    <path d={line(of(kind))} stroke={STYLE[kind].color} strokeWidth="2.5" strokeDasharray={STYLE[kind].dash}/>
   </g>)}
