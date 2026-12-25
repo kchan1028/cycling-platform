@@ -92,6 +92,11 @@ export function leftOutSummary(data: Variability): string | null {
  return `${total} of ${count(data.considered, 'ride')} in the last 12 months ${total === 1 ? 'is' : 'are'} left out: ${parts.join(', ')}.`;
 }
 
+// Whether a kind has a line to draw: medians on at least two days, since one point draws nothing.
+export function hasTypicalLine(rides: VariabilityRide[], kind: Kind): boolean {
+ return new Set(rides.filter(ride => ride.kind === kind && ride.typical !== null).map(ride => ride.date)).size > 1;
+}
+
 // Most rides sit between 1.0 and 1.3, so the axis stops at 1.5: a rare stop-start ride above it is drawn at the top
 // edge and counted, instead of flattening every other ride.
 export const AXIS_TOP = 1.5;

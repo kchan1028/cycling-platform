@@ -1,6 +1,9 @@
 import assert from 'node:assert/strict';
 import {test} from 'node:test';
-import {axisRange, comparisonLine, leftOutSummary, racesLine, variabilityFinding, type Comparison, type Variability} from '../../utils/variability';
+import {
+ axisRange, comparisonLine, hasTypicalLine, leftOutSummary, racesLine, variabilityFinding,
+ type Comparison, type Variability, type VariabilityRide,
+} from '../../utils/variability';
 
 const few = (rides: number): Comparison => ({rides, typical: rides ? 1.16 : null, status: 'too_few', recent: null, before: null, since: null});
 const compared = (status: 'less_even' | 'more_even' | 'same', recent: number, rides = 30): Comparison =>
@@ -37,4 +40,12 @@ test('the axis stops at 1.50 and counts the rides above it', () => {
  assert.deepEqual(axisRange([1.05, 1.12]), {low: 1, high: 1.2, above: 0});
  assert.deepEqual(axisRange([1.05, 1.84]), {low: 1, high: 1.5, above: 1});
  assert.deepEqual(axisRange([0.99, 1.31]), {low: 0.9, high: 1.4, above: 0});
+});
+
+test('a line is promised only once its medians span two days', () => {
+ const ride = (date: string, typical: number | null): VariabilityRide =>
+  ({id: 1, name: '', date, kind: 'outdoor', vi: 1.1, avg_power: 160, normalized_power: 176, typical});
+ assert.equal(hasTypicalLine([ride('2026-01-01', null), ride('2026-01-02', 1.1)], 'outdoor'), false);
+ assert.equal(hasTypicalLine([ride('2026-01-02', 1.1), ride('2026-01-03', 1.1)], 'outdoor'), true);
+ assert.equal(hasTypicalLine([ride('2026-01-02', 1.1), ride('2026-01-03', 1.1)], 'indoor'), false);
 });

@@ -96,6 +96,7 @@ Used by `services/variability.py`; shown on Training Analysis (the rider's and t
 
 | Value | Current | What it does |
 | --- | --- | --- |
+| `STEADY_INTENSITY_BAND` | 0.55 to 0.80 | Shared with aerobic progress: normalized power divided by the FTP confirmed for the ride's day must fall in this band for a ride to count as endurance. Changing it clears the confirmation of both rules. |
 | `VARIABILITY_DAYS` | 365 days | How far back the chart and the comparison go. |
 | `VARIABILITY_TYPICAL_RIDES` | 10 rides | The typical value is the median of this many rides in one setting (indoor or outdoor): the chart's line, and the latest rides compared with all the earlier ones. A comparison needs at least this many of each. |
 | `VARIABILITY_CHANGE` | 0.03 | A difference this large between the latest and earlier typical values is named as riding more or less evenly; a smaller one as about the same. |

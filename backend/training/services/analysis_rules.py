@@ -167,7 +167,8 @@ RULE_VALUES = {
     'aerobic_progress': ('STEADY_MIN_MINUTES', 'STEADY_INTENSITY_BAND', 'STEADY_MAX_VARIABILITY',
                          'STEADY_MAX_ABOVE_ENDURANCE', 'TREND_MIN_RIDES', 'TREND_MIN_DAYS', 'TREND_CHANGE_PCT',
                          'DECOUPLING_GOOD_PCT'),
-    'variability': ('VARIABILITY_DAYS', 'VARIABILITY_TYPICAL_RIDES', 'VARIABILITY_CHANGE'),
+    # The band is shared with aerobic_progress: changing it changes which rides count here too, so it clears both.
+    'variability': ('STEADY_INTENSITY_BAND', 'VARIABILITY_DAYS', 'VARIABILITY_TYPICAL_RIDES', 'VARIABILITY_CHANGE'),
     'block_response': ('BLOCK_RESPONSE_POWER_DAYS', 'BLOCK_RESPONSE_MIN_POWER_RIDES', 'BLOCK_RESPONSE_MIN_STEADY_RIDES'),
     'durability_retention': ('RETENTION_MONTHS', 'RETENTION_MIN_RIDES'),
     'repeatability': ('MATCH_W_PRIME_DROP', 'MATCH_CP_SHARE', 'MATCH_MIN_SECONDS', 'MATCH_MIN_GAP_SECONDS',

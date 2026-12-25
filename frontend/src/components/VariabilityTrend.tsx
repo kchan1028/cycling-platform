@@ -3,7 +3,7 @@ import {Link} from 'react-router-dom';
 import {API_BASE, apiFetch} from '../api';
 import type {CyclingRideType} from '../api/trends';
 import {
- axisRange, comparisonLine, KIND_LABEL, leftOutSummary, racesLine, variabilityFinding,
+ axisRange, comparisonLine, hasTypicalLine, KIND_LABEL, leftOutSummary, racesLine, variabilityFinding,
  type Kind, type Setting, type Variability, type VariabilityRide,
 } from '../utils/variability';
 import ChartHeading from './ChartHeading';
@@ -71,7 +71,7 @@ function VariabilityPanel({data, isCoach}: {data: Variability; isCoach: boolean}
    </ul>
    <ul className="variability-trend-legend" aria-label="Chart legend">
     {kinds.map(kind => {
-     const hasLine = rides.some(ride => ride.kind === kind && ride.typical !== null);
+     const hasLine = hasTypicalLine(rides, kind);
      return <li key={kind}>
       <svg width="34" height="14" aria-hidden="true">
        {hasLine && <line x1="2" x2="22" y1="7" y2="7" stroke={STYLE[kind].color} strokeWidth="2.5" strokeDasharray={STYLE[kind].dash}/>}

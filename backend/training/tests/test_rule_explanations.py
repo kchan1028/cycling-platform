@@ -38,10 +38,10 @@ class OneSourceTests(TestCase):
         self.assertEqual((rules.RETENTION_MONTHS, rules.RETENTION_MIN_RIDES), (12, 2))
         self.assertEqual((rules.FUELING_MIN_RIDES_PER_SIDE, rules.FUELING_FADE_SECONDS), (4, 1200))
 
-    def test_every_value_belongs_to_one_rule(self):
+    def test_every_value_belongs_to_one_rule_unless_it_is_shared(self):
         own = {name for name, value in vars(rules).items() if name.isupper() and name != 'RULE_VALUES'}
         listed = [name for names in rules.RULE_VALUES.values() for name in names]
-        self.assertEqual(len(listed), len(set(listed)))
+        self.assertEqual({name for name in listed if listed.count(name) > 1}, {'STEADY_INTENSITY_BAND'})
         self.assertEqual({name for name in listed if '.' not in name}, own)
         self.assertEqual(rules.values('interval_execution')['interval_results.MIN_WORK_COVERAGE'], .75)
 
@@ -65,6 +65,10 @@ class OneSourceTests(TestCase):
         self.assertIs(rules.confirmed('fueling_fade'), False)
         with patch.object(rules, 'FADE_EFFORT', 6):
             self.assertIs(rules.confirmed('repeatability'), False)
+        before = {rule: rules.fingerprint(rule) for rule in ('aerobic_progress', 'variability')}
+        with patch.object(rules, 'STEADY_INTENSITY_BAND', (0.55, 0.75)):
+            for rule, fingerprint in before.items():
+                self.assertNotEqual(rules.fingerprint(rule), fingerprint, rule)
         with patch('training.services.interval_results.MIN_WORK_SECONDS', 90):
             fingerprint = rules.fingerprint('interval_execution')
         self.assertNotEqual(fingerprint, rules.fingerprint('interval_execution'))
