@@ -17,7 +17,7 @@ test.use({locale: 'en-US', timezoneId: 'America/Los_Angeles'});
 const frontendDir = path.resolve(process.cwd(), 'frontend');
 const athlete = (role: string) => ({id: 1, name: 'The owner', ftp: 280, weight_kg: 72, weekly_hours: 10, primary_goal: 'Criterium', role});
 const KEYS = ['power_profile', 'ramp_band', 'limiter_sessions', 'suggested_goal', 'polarization', 'rpe_drift',
- 'aerobic_progress', 'variability', 'block_response', 'durability_retention', 'repeatability', 'power_at_heart_rate', 'fueling_fade', 'interval_execution'];
+ 'aerobic_progress', 'variability', 'block_response', 'durability_retention', 'repeatability', 'power_at_heart_rate', 'fueling_fade', 'ride_environment', 'interval_execution'];
 
 type Rule = {key: string; values: {name: string; value: string}[]; fingerprint: string; confirmed: boolean;
  confirmation: {id: number; by: string; at: string; current: boolean} | null};
@@ -117,6 +117,21 @@ test('the owner reads every rule in the doc’s words and confirms one, then wit
  await expect(heartRate).toContainText('Working estimate: not confirmed yet.');
  await expect(heartRate).toContainText('135 to 144');
  await expect(heartRate).toContainText('while heart rate is still rising');
+ await expect(overview.getByRole('rowheader', {name: 'Heat and altitude'})).toBeVisible();
+ const heat = page.getByRole('region', {name: 'Heat and altitude'});
+ await expect(heat).toContainText('ENVIRONMENT_DAYS');
+ await expect(heat).toContainText('365 days');
+ await expect(heat).toContainText('ENVIRONMENT_MIN_MINUTES');
+ await expect(heat).toContainText('10 minutes');
+ await expect(heat).toContainText('ENVIRONMENT_MIN_RIDES_PER_SIDE');
+ await expect(heat).toContainText('5 rides');
+ await expect(heat).toContainText('ENVIRONMENT_MIN_TEMPERATURE_GAP');
+ await expect(heat).toContainText('5 °C');
+ await expect(heat).toContainText('ENVIRONMENT_MIN_ALTITUDE_GAP');
+ await expect(heat).toContainText('300 m');
+ await expect(heat).toContainText('ENVIRONMENT_CHANGE_PCT');
+ await expect(heat).toContainText('3%');
+ await expect(heat).toContainText('A difference this large between the sides is named');
 
  const ramp = page.getByRole('region', {name: 'Fitness ramp band'});
  await expect(ramp).toContainText('Working estimate: not confirmed yet.');

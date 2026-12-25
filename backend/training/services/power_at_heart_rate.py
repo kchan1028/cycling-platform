@@ -115,13 +115,25 @@ def _efforts(ride):
     return ride.best_efforts if isinstance(ride.best_efforts, dict) else {}
 
 
-def _setting(ride):
+def ride_setting(ride):
     return 'indoor' if ride.sport_type == 'VirtualRide' or ride.is_indoor else 'outdoor'
 
 
-def _outcome(ride):
+def why_missing(ride, unavailable):
+    """Why a value worked out from a ride's recording isn't saved yet: 'waiting' only when opening the ride (or the
+    backfill) can work it out, 'unavailable' once its recording is gone or was never kept (or was marked `unavailable`),
+    and 'denied' when Strava refused it, so the rider needs to reconnect."""
+    from .effort_backfill import ZONES_DENIED
+    efforts = _efforts(ride)
+    if efforts == DENIED or efforts.get(ZONES_DENIED):
+        return 'denied'
+    readable = ride.strava_id if ride.source == 'strava' else ride.saved_recording
+    return 'unavailable' if not readable or efforts == UNAVAILABLE or efforts.get(unavailable) else 'waiting'
+
+
+def ride_outcome(ride):
     """'counted', or why the ride is left out."""
-    from .effort_backfill import POWER_AT_HEART_RATE_UNAVAILABLE, ZONES_DENIED
+    from .effort_backfill import POWER_AT_HEART_RATE_UNAVAILABLE
     efforts = _efforts(ride)
     record = efforts.get(KEY)
     # Worked out as None: the recording never has the two together.
@@ -130,27 +142,30 @@ def _outcome(ride):
         return 'no_power_or_heart_rate'
     if KEY in efforts:
         return 'counted' if record else 'no_minutes'
-    # Waiting only when opening the ride (or the backfill) can work it out: not once its recording is gone or was
-    # never kept, nor when an excluded sensor left no power or heart rate. A ride Strava refused needs a reconnect.
-    if efforts == DENIED or efforts.get(ZONES_DENIED):
-        return 'denied'
-    readable = ride.strava_id if ride.source == 'strava' else ride.saved_recording
-    gone = (not readable or efforts == UNAVAILABLE or efforts.get(POWER_AT_HEART_RATE_UNAVAILABLE)
-            or excludes_power_or_heart_rate(efforts) and not efforts.get('sensor_refresh_pending'))
-    if gone:
-        return 'unavailable'
-    # Analysed, and its recording had no power (the ride's average came from the import), so fetching it again won't help.
-    if efforts and 'power' not in efforts and not efforts.get('sensor_refresh_pending'):
-        return 'no_power_or_heart_rate'
-    return 'waiting'
+    missing = why_missing(ride, POWER_AT_HEART_RATE_UNAVAILABLE)
+    if missing == 'waiting' and not efforts.get('sensor_refresh_pending'):
+        # An excluded sensor left no power or heart rate to work it out from.
+        if excludes_power_or_heart_rate(efforts):
+            return 'unavailable'
+        # Analysed, and its recording had no power (the ride's average came from the import), so fetching it again won't help.
+        if efforts and 'power' not in efforts:
+            return 'no_power_or_heart_rate'
+    return missing
 
 
 # Which copy of a ride speaks for it, best first: one that counts, then one that still could.
 COPY_PREFERENCE = ('counted', 'waiting', 'denied', 'no_minutes', 'unavailable', 'no_power_or_heart_rate')
 
 
-def _one_copy_of_each(rides, records):
-    """Each of `rides` once: of the copies of one ride (Strava and a FIT file, say), the one that can tell most.
+def copy_rank(ride):
+    """Sorts the copies of one ride, the one that can tell most about power at the same heart rate first."""
+    outcome = ride_outcome(ride)
+    minutes = sum(minutes for minutes, _ in _efforts(ride)[KEY].values()) if outcome == 'counted' else 0
+    return COPY_PREFERENCE.index(outcome), -minutes
+
+
+def copies_of_each(rides, records):
+    """[(the copies of one ride among `rides`, every record linked to it)], for a ride from Strava and a FIT file, say.
     `records` are all the rider's records around then, in start order, with the duplicates they confirmed: two are
     copies when they match as on import or the rider confirmed it, also through another copy."""
     parent = {}
@@ -160,8 +175,10 @@ def _one_copy_of_each(rides, records):
             pk = parent[pk]
         return pk
 
+    everything = []
     recent = []   # earlier records that could still match the next one
     for record in records:
+        everything.append(record)
         recent = [other for other in recent if record.started_at - other.started_at <= DUPLICATE_WINDOW]
         linked = [other.pk for other in recent if same_ride(other, record.started_at, record.sport_type)]
         if record.duplicate_of is not None:
@@ -172,12 +189,15 @@ def _one_copy_of_each(rides, records):
     copies = defaultdict(list)
     for ride in rides:
         copies[root(ride.pk)].append(ride)
+    linked_records = defaultdict(list)
+    for record in everything:
+        linked_records[root(record.pk)].append(record)
+    return [(group, linked_records[key]) for key, group in copies.items()]
 
-    def rank(ride):
-        outcome = _outcome(ride)
-        minutes = sum(minutes for minutes, _ in _efforts(ride)[KEY].values()) if outcome == 'counted' else 0
-        return COPY_PREFERENCE.index(outcome), -minutes
-    return [min(group, key=rank) for group in copies.values()]
+
+def one_copy_of_each(rides, records):
+    """Each of `rides` once: of the copies of one ride, the one that can tell most."""
+    return [min(group, key=copy_rank) for group, _ in copies_of_each(rides, records)]
 
 
 def power_at_heart_rate_months(athlete, now, zone, ride_type='all'):
@@ -201,11 +221,11 @@ def power_at_heart_rate_months(athlete, now, zone, ride_type='all'):
     totals = defaultdict(lambda: [0, 0.0, 0])   # (setting, band, month): [minutes, watts x minutes, rides]
     left_out = {'no_power_or_heart_rate': 0, 'waiting': 0, 'denied': 0, 'unavailable': 0, 'no_minutes': 0}
     counted = 0
-    for ride in _one_copy_of_each(rows.iterator(), records.iterator()):
-        setting = _setting(ride)
+    for ride in one_copy_of_each(rows.iterator(), records.iterator()):
+        setting = ride_setting(ride)
         if ride_type not in ('all', setting):
             continue
-        outcome = _outcome(ride)
+        outcome = ride_outcome(ride)
         if outcome != 'counted':
             left_out[outcome] += 1
             continue

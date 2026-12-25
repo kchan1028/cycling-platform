@@ -162,6 +162,19 @@ FUELING_MIN_RIDES_PER_SIDE = 4
 # One of the durability retention durations, so it is the same share the monthly retention line uses.
 FUELING_FADE_SECONDS = 1200
 
+# ------------------------------------------------------------ heat and altitude
+# Days of outdoor rides compared.
+ENVIRONMENT_DAYS = 365
+# Minutes a ride needs in the compared heart-rate band for its power there to count.
+ENVIRONMENT_MIN_MINUTES = 10
+# Rides on each side of the split (warmer and cooler, or higher and lower) before the sides are compared...
+ENVIRONMENT_MIN_RIDES_PER_SIDE = 5
+# ...and how far apart the two sides' average temperature (°C) and altitude (metres) must be.
+ENVIRONMENT_MIN_TEMPERATURE_GAP = 5
+ENVIRONMENT_MIN_ALTITUDE_GAP = 300
+# The difference between the sides (percent) that is named; a smaller one is about the same.
+ENVIRONMENT_CHANGE_PCT = 3
+
 # ------------------------------------------------------------ interval execution
 # Days of key sessions Lab's interval execution card charts (and the backfill works interval results out for), and the
 # most recent days its headline compares with the rest of them.
@@ -198,6 +211,8 @@ RULE_VALUES = {
                             'HR_POWER_MIN_RIDES', 'HR_POWER_CHANGE_PCT', 'HR_POWER_MONTHS',
                             'power_at_heart_rate.MIN_RECORDED_SECONDS', 'power_at_heart_rate.BPM_RANGE'),
     'fueling_fade': ('FUELING_MIN_RIDES_PER_SIDE', 'FUELING_FADE_SECONDS'),
+    'ride_environment': ('ENVIRONMENT_DAYS', 'ENVIRONMENT_MIN_MINUTES', 'ENVIRONMENT_MIN_RIDES_PER_SIDE',
+                         'ENVIRONMENT_MIN_TEMPERATURE_GAP', 'ENVIRONMENT_MIN_ALTITUDE_GAP', 'ENVIRONMENT_CHANGE_PCT'),
     'interval_execution': ('INTERVAL_EXECUTION_DAYS', 'INTERVAL_EXECUTION_RECENT_DAYS',
                            'interval_results.MIN_WORK_COVERAGE', 'interval_results.MIN_WORK_SECONDS'),
 }
