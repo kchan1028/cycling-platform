@@ -193,7 +193,7 @@ test('a coach sees the athlete’s rides unlinked, and a failed load says so qui
 
  fail = true;
  await page.reload();
- await expect(page.getByRole('status').filter({hasText: 'didn’t load'})).toHaveText(
+ await expect(page.getByRole('status').filter({hasText: 'How hard rides felt'})).toHaveText(
   'How hard rides felt against their intensity didn’t load. Reload the page to try again.');
  await expect(page.getByRole('heading', {name: 'Training Analysis'})).toBeVisible();
 });
