@@ -137,7 +137,12 @@ def _outcome(ride):
     readable = ride.strava_id if ride.source == 'strava' else ride.saved_recording
     gone = (not readable or efforts == UNAVAILABLE or efforts.get(POWER_AT_HEART_RATE_UNAVAILABLE)
             or excludes_power_or_heart_rate(efforts) and not efforts.get('sensor_refresh_pending'))
-    return 'unavailable' if gone else 'waiting'
+    if gone:
+        return 'unavailable'
+    # Analysed, and its recording had no power (the ride's average came from the import), so fetching it again won't help.
+    if efforts and 'power' not in efforts and not efforts.get('sensor_refresh_pending'):
+        return 'no_power_or_heart_rate'
+    return 'waiting'
 
 
 # Which copy of a ride speaks for it, best first: one that counts, then one that still could.
