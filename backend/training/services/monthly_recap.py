@@ -35,7 +35,8 @@ def _fitness(athlete, start, last_day, zone):
         if load > 0:
             loads[started.astimezone(zone).date()] += load
     for day, load, _ in strength_days(athlete, first, until, zone):
-        loads[day] += load
+        if load > 0:
+            loads[day] += load
     if not loads:
         return None
     fitness, before, day = 0.0, 0.0, start - WARMUP

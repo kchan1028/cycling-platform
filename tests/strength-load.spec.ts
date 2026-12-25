@@ -107,7 +107,7 @@ function decay(fitness: number, fatigue: number, load: number) {
 
 // Recorded strength uses duration, not the saved training load. Planned strength
 // counts even at intensity 0. Drafts, completed sessions, rests, zero-duration
-// logs and non-strength sports stay out.
+// logs, yoga (recorded, but no load) and non-strength sports stay out.
 function seed(email: string, today: string): string {
  const output = runManage(djangoPython(), ['shell', '-c', [
   'import os',
@@ -216,7 +216,7 @@ test('recorded and planned strength sessions raise fitness, fatigue and the mont
  const today = seed(rider.email, before.body.today);
  const tomorrow = shift(today, 1);
  const race = shift(today, 2);
- const recorded = 84 + STRENGTH_HOUR + STRENGTH_HOUR / 2;
+ const recorded = 84 + STRENGTH_HOUR;
  const planned = STRENGTH_HOUR + (45 / 60) * 0.8 ** 2 * 100;
  const [fitnessToday, fatigueToday] = decay(0, 0, recorded);
  const [fitnessNext, fatigueNext] = decay(fitnessToday, fatigueToday, planned);
@@ -225,7 +225,7 @@ test('recorded and planned strength sessions raise fitness, fatigue and the mont
  expect(analysis.status, analysis.text).toBe(200);
  expect(analysis.body.today).toBe(today);
  const load = analysis.body.load;
- expect(load.strength_sessions).toBe(2);
+ expect(load.strength_sessions).toBe(1);
  expect(load.power_rides).toBe(1);
  expect(load.estimated_rides).toBe(0);
  expect(load.race_date).toBe(race);

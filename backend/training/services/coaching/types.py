@@ -9,6 +9,8 @@ Source = Literal['strava', 'calculated', 'coach']
 RIDE_SPORTS = {'Ride', 'VirtualRide', 'GravelRide', 'MountainBikeRide', 'EMountainBikeRide', 'Velomobile', 'Handcycle'}
 RUN_SPORTS = {'Run', 'TrailRun', 'VirtualRun'}
 STRENGTH_SPORTS = {'WeightTraining', 'Workout', 'Crossfit', 'Yoga', 'Pilates'}
+# Recorded and shown, but too light to add training load, so they never raise fitness or fatigue.
+NO_LOAD_SPORTS = {'Yoga'}
 
 # Planned-session kinds the generator and the editor understand.
 SessionType = Literal['rest', 'recovery', 'endurance', 'endurance_cadence', 'long_controlled',

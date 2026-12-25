@@ -12,7 +12,7 @@ from training.services import analysis_rules as rules
 from .activity_load import unique_activity_loads
 from .best_efforts import MAX_SAMPLE_GAP, pause_check
 from .trends import cycling_rides
-from training.services.coaching.types import STRENGTH_SPORTS
+from training.services.coaching.types import NO_LOAD_SPORTS, STRENGTH_SPORTS
 from training.services.race_calendar import goal_race_date
 
 FIT_DURATIONS = (180, 300, 600, 1200)
@@ -37,14 +37,16 @@ def planned_load(minutes, intensity, workout_type):
 
 
 def strength_days(athlete, first, until, zone):
-    """(day, load, seconds) for each recorded strength session from `first` up to `until`."""
+    """(day, load, seconds) for each recorded strength session from `first` up to `until`; load is 0 for
+    NO_LOAD_SPORTS, whose time still counts."""
     rows = athlete.activities.filter(sport_type__in=STRENGTH_SPORTS, started_at__gte=first, started_at__lt=until, duplicate_of__isnull=True)
-    for started, seconds, rpe, hr, power, normalized in rows.values_list(
-            'started_at', 'duration_seconds', 'rpe', 'avg_hr', 'avg_power', 'normalized_power').iterator():
+    for sport, started, seconds, rpe, hr, power, normalized in rows.values_list(
+            'sport_type', 'started_at', 'duration_seconds', 'rpe', 'avg_hr', 'avg_power', 'normalized_power').iterator():
         if positive(seconds):
             # The rider's RPE sets the effort only for a session recorded without sensors.
             rated = positive(rpe) and not any(positive(value) for value in (hr, power, normalized))
-            yield started.astimezone(zone).date(), strength_load(seconds / 60, rpe / 10 if rated else None), seconds
+            load = 0 if sport in NO_LOAD_SPORTS else strength_load(seconds / 60, rpe / 10 if rated else None)
+            yield started.astimezone(zone).date(), load, seconds
 
 
 def positive(value):
@@ -213,8 +215,10 @@ def season_load(athlete, today, now, zone, until=None, start=None, pending_today
     strength_sessions = 0
     if ride_type == 'all':
         for day, load, seconds in strength_days(athlete, datetime.combine(warmup, time.min, zone), now, zone):
-            actual[day] += load
             moving[day] += seconds
+            if load <= 0:
+                continue
+            actual[day] += load
             if day >= start:
                 sources[day]['strength'] += load
                 strength_sessions += 1

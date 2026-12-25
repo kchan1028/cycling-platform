@@ -8,6 +8,7 @@ from django.utils import timezone as django_timezone
 
 from ..models import Activity, Athlete
 from .activity_matching import nearby_ride, nearby_rides
+from .coaching.types import NO_LOAD_SPORTS
 
 
 def get_strava_auth_url(state):
@@ -469,7 +470,7 @@ def _save_synced_activities(athlete, activities_data):
         avg_hr = act.get('average_heartrate')
         avg_cadence = act.get('average_cadence')
 
-        load = calculate_training_load(duration, avg_power, norm_power, ftp=athlete.ftp)
+        load = 0 if sport_type in NO_LOAD_SPORTS else calculate_training_load(duration, avg_power, norm_power, ftp=athlete.ftp)
 
         fields = {
             'name': name,
