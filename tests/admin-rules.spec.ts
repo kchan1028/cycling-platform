@@ -117,6 +117,21 @@ test('the owner reads every rule in the doc’s words and confirms one, then wit
  await expect(heartRate).toContainText('Working estimate: not confirmed yet.');
  await expect(heartRate).toContainText('135 to 144');
  await expect(heartRate).toContainText('while heart rate is still rising');
+ await expect(overview.getByRole('rowheader', {name: 'Heat and altitude'})).toBeVisible();
+ const heat = page.getByRole('region', {name: 'Heat and altitude'});
+ await expect(heat).toContainText('ENVIRONMENT_DAYS');
+ await expect(heat).toContainText('365 days');
+ await expect(heat).toContainText('ENVIRONMENT_MIN_MINUTES');
+ await expect(heat).toContainText('10 minutes');
+ await expect(heat).toContainText('ENVIRONMENT_MIN_RIDES_PER_SIDE');
+ await expect(heat).toContainText('5 rides');
+ await expect(heat).toContainText('ENVIRONMENT_MIN_TEMPERATURE_GAP');
+ await expect(heat).toContainText('5 °C');
+ await expect(heat).toContainText('ENVIRONMENT_MIN_ALTITUDE_GAP');
+ await expect(heat).toContainText('300 m');
+ await expect(heat).toContainText('ENVIRONMENT_CHANGE_PCT');
+ await expect(heat).toContainText('3%');
+ await expect(heat).toContainText('A difference this large between the sides is named');
 
  const ramp = page.getByRole('region', {name: 'Fitness ramp band'});
  await expect(ramp).toContainText('Working estimate: not confirmed yet.');

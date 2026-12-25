@@ -74,7 +74,7 @@ async function startVite(): Promise<void> {
  throw new Error(`Vite did not start\n${log}`);
 }
 
-async function install(page: Page, {failFirst = false, reply = comparison as unknown} = {}) {
+async function install(page: Page, {failFirst = false, reply = comparison as unknown, consent = true} = {}) {
  const requests: string[] = [];
  let failed = false;
  await page.route('http://localhost:8000/**', async route => {
@@ -84,6 +84,7 @@ async function install(page: Page, {failFirst = false, reply = comparison as unk
   if (url.pathname.endsWith('/performance/environment/')) {
    requests.push(url.pathname);
    if (failFirst && !failed) { failed = true; return json({detail: 'The service is down.'}, 503); }
+   if (!consent) return json({detail: 'Turn on training data consent in My profile first.'}, 403);
    return json(reply);
   }
   if (url.pathname.includes('/power-profile/')) return json(emptyPowerProfile);
@@ -107,6 +108,7 @@ test('Lab compares warmer and cooler rides at the same heart rate, with a link a
  await page.goto(baseURL + '/lab');
  const card = cardOf(page);
  await expect(card.getByRole('heading', {level: 4})).toHaveText('Power at 135–144 bpm: 152 W at 24 °C or more, 162 W on cooler rides');
+ await expect(card).toContainText('Is your power different at the same heart rate on warmer or higher rides?');
  expect(requests).toEqual(['/api/performance/environment/']);
  await expect(card).toContainText('11 of 15 outdoor rides in the last 365 days can be compared.');
  await expect(card).toContainText('A pattern, not a cause.');
@@ -193,6 +195,68 @@ test('without comparable rides the card says what a ride needs', async ({page}) 
  await expect(cardOf(page).getByRole('heading', {level: 4})).toHaveText('No rides to compare by heat or altitude yet');
  await expect(cardOf(page)).toContainText('A ride counts once it has power, heart rate and a recorded temperature or altitude');
  await expect(cardOf(page).locator('svg.ride-scatter')).toHaveCount(0);
+});
+
+test('higher rides, a confirmed rule, and every reason a ride is left out', async ({page}) => {
+ const same = {status: 'same' as const, rides: 10, split: 22, change_pct: 0.8, more: {rides: 5, average: 160}, less: {rides: 5, average: 161}};
+ const higher = {status: 'higher' as const, rides: 10, split: 1200, change_pct: 4.1, more: {rides: 5, average: 158}, less: {rides: 5, average: 152}};
+ const rides = [
+  ...[8, 9, 10, 11, 12].map((temperature, index) => ride(index + 1, temperature, 800, 152, 1.2)),
+  ...[24, 25, 26, 27, 28].map((temperature, index) => ride(index + 6, temperature, 1600, 158, 1.21)),
+ ];
+ await install(page, {reply: {...comparison, rides, considered: 16, indoor: 2,
+  patterns: {temperature: {watts: same, efficiency: {...same, more: {rides: 5, average: 1.21}, less: {rides: 5, average: 1.2}}},
+   altitude: {watts: higher, efficiency: {status: 'too_few', rides: 0}}},
+  left_out: [
+   {reason: 'no_power_or_heart_rate', count: 1}, {reason: 'waiting', count: 1}, {reason: 'denied', count: 1},
+   {reason: 'unavailable', count: 1}, {reason: 'no_conditions', count: 1}, {reason: 'no_steady_time', count: 1},
+  ],
+  rules: {...comparison.rules, confirmed: true}}});
+ await page.goto(baseURL + '/lab');
+ const card = cardOf(page);
+ await expect(card.getByRole('heading', {level: 4})).toHaveText('Power at 135–144 bpm: 158 W at 1,200 m or more, 152 W on lower rides');
+ const altitude = card.getByRole('region', {name: 'Altitude'});
+ await expect(altitude).toContainText('From 5 rides at 1,200 m or more and 5 lower. That is 4.1% higher.');
+ await expect(altitude.getByRole('list', {name: 'Chart key'})).toHaveCount(1);
+ await expect(altitude.getByRole('list', {name: 'Chart key'}).getByRole('listitem')).toHaveText(['1,200 m or more', 'Lower']);
+ // Efficiency has rides to plot but no split, so those dots are not grouped.
+ const altitudeDots = await altitude.locator('svg.ride-scatter').first().locator('.ride-scatter-point').evaluateAll(nodes =>
+  nodes.map(node => node.getAttribute('fill') === node.getAttribute('stroke')));
+ expect(altitudeDots).toEqual([...Array(5).fill(false), ...Array(5).fill(true)]);
+ const temperature = card.getByRole('region', {name: 'Temperature'});
+ await expect(temperature).toContainText('Efficiency Factor on steady rides: about the same at 22 °C or more as on cooler rides');
+ await expect(temperature).toContainText('They averaged 1.21 and 1.20.');
+ await expect(card).toContainText('Left out: no measured power with heart rate (1), not worked out yet (1), Strava refused access (1), recording no longer available (1), no temperature or altitude recorded (1), too little steady time (1), indoor (2).');
+ await card.getByText('How this is worked out').click();
+ await expect(card).not.toContainText('Working estimate');
+ await expect(card).toContainText('Indoor rides are left out');
+});
+
+test('no outdoor rides names the year, and one ride is singular with power named without a band', async ({page}) => {
+ const none = {status: 'too_few' as const, rides: 0};
+ await install(page, {reply: {...comparison, rides: [], considered: 0, indoor: 0, left_out: [], band: null,
+  patterns: {temperature: {watts: none, efficiency: none}, altitude: {watts: none, efficiency: none}}}});
+ await page.goto(baseURL + '/lab');
+ const card = cardOf(page);
+ await expect(card.getByRole('heading', {level: 4})).toHaveText('No outdoor rides in the last 365 days');
+ await expect(card).toContainText('0 of 0 outdoor rides in the last 365 days can be compared.');
+
+ await page.unrouteAll({behavior: 'ignoreErrors'});
+ const one = {status: 'too_few' as const, rides: 1};
+ await install(page, {reply: {...comparison, considered: 1, indoor: 0, left_out: [], band: null, rides: [ride(1, 18, 400, 150)],
+  patterns: {temperature: {watts: one, efficiency: none}, altitude: {watts: one, efficiency: none}}}});
+ await page.goto(baseURL + '/lab');
+ await expect(cardOf(page)).toContainText('1 of 1 outdoor ride in the last 365 days can be compared.');
+ await cardOf(page).getByText('View compared rides (1)').click();
+ await expect(cardOf(page).getByRole('columnheader', {name: 'Power at the same heart rate'})).toBeVisible();
+});
+
+test('a refusal without training-data consent stays on Lab', async ({page}) => {
+ await install(page, {consent: false});
+ await page.goto(baseURL + '/lab');
+ await expect(cardOf(page).getByRole('status')).toContainText('Couldn’t load the heat and altitude comparison. Turn on training data consent in My profile first.');
+ await expect(page.getByRole('article', {name: 'Durability', exact: true})).toBeVisible();
+ await expect(page).toHaveURL(/\/lab$/);
 });
 
 test('a failed load says so without breaking Lab, and tries again', async ({page}) => {
