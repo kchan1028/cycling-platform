@@ -87,23 +87,23 @@ class AerobicProgressTests(TestCase):
         self.assertEqual(self.progress()['trends']['indoor']['status'], 'too_few')
 
     def test_the_trend_uses_unrounded_efficiency(self, _now):
-        # 170 W to 173 W at 140 bpm is a 1.8% gain: rounded to 1.21 and 1.24 first it would read as 2.5%.
-        for days_ago, normalized in ((90, 170), (85, 170), (60, 171), (40, 172), (20, 173), (5, 173)):
+        # 170 W to 174.5 W at 140 bpm is a 2.6% gain: rounded to 1.21 and 1.25 first it would read as 3.3%.
+        for days_ago, normalized in ((90, 170), (85, 170), (60, 171), (40, 172), (20, 174.5), (5, 174.5)):
             Activity.objects.create(athlete=self.rider, name='Steady', started_at=NOW - timedelta(days=days_ago),
                                     duration_seconds=4200, avg_power=normalized - 5, normalized_power=normalized,
                                     avg_hr=140, best_efforts=efforts())
         trend = self.progress()['trends']['outdoor']
-        self.assertEqual((trend['status'], trend['change_pct']), ('flat', 1.8))
+        self.assertEqual((trend['status'], trend['change_pct']), ('flat', 2.6))
 
     def test_an_exact_threshold_change_counts_both_ways(self, _now):
-        for later, status in ((153, 'up'), (147, 'down')):   # exactly +2% and -2% from 150 W at 140 bpm
+        for later, status in ((154.5, 'up'), (145.5, 'down')):   # exactly +3% and -3% from 150 W at 140 bpm
             Activity.objects.all().delete()
             for days_ago, normalized in ((90, 150), (85, 150), (80, 150), (20, later), (10, later), (5, later)):
                 Activity.objects.create(athlete=self.rider, name='Steady', started_at=NOW - timedelta(days=days_ago),
                                         duration_seconds=4200, avg_power=normalized - 5, normalized_power=normalized,
                                         avg_hr=140, best_efforts=efforts())
             trend = self.progress()['trends']['outdoor']
-            self.assertEqual((trend['status'], abs(trend['change_pct'])), (status, 2.0))
+            self.assertEqual((trend['status'], abs(trend['change_pct'])), (status, 3.0))
 
     def test_hard_or_short_rides_are_left_out_with_the_reason(self, _now):
         self.ride(3)

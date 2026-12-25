@@ -83,7 +83,7 @@ def _trend(rides):
     # Full precision throughout, so rounding can't tip a change over TREND_CHANGE_PCT; rounded only for display.
     first = mean(ride['_ef'] for ride in rides if ride['_at'] < rides[0]['_at'] + window)
     latest = rides[-1]['_rolling']
-    # Rounded well below display precision first, so float error can't make an exact 2% change read as flat.
+    # Rounded well below display precision first, so float error can't make a change of exactly the threshold read as flat.
     change = round((latest - first) / first * 100, 9)
     status = 'up' if change >= TREND_CHANGE_PCT else 'down' if change <= -TREND_CHANGE_PCT else 'flat'
     return {'status': status, 'rides': len(rides), 'since': rides[0]['date'], 'first': round(first, 2),

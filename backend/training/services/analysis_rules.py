@@ -68,7 +68,7 @@ RPE_DRIFT_BASELINE_DAYS = 42
 # The rise in average RPE (points on the 1-10 scale) at the same band that counts as clearly harder.
 RPE_DRIFT_RISE = 1.0
 # Rated rides a band needs in each window before the two are compared.
-RPE_DRIFT_MIN_RIDES = 2
+RPE_DRIFT_MIN_RIDES = 3
 # The most the recent rides' average Intensity Factor may sit above the earlier rides' for the effort to count as
 # the same: a harder rating of a harder ride isn't drift.
 RPE_DRIFT_IF_TOLERANCE = 0.03
@@ -89,7 +89,7 @@ STEADY_MAX_ABOVE_ENDURANCE = 0.25
 TREND_MIN_RIDES = 6
 TREND_MIN_DAYS = 56
 # A change in the 28-day average Efficiency Factor this large (percent) is named as a rise or a fall.
-TREND_CHANGE_PCT = 2
+TREND_CHANGE_PCT = 3
 # Decoupling below this (percent) is usually read as a well-built aerobic base; drawn as a reference line.
 DECOUPLING_GOOD_PCT = 5
 # ------------------------------------------------------------ durability retention
@@ -111,7 +111,7 @@ BLOCK_RESPONSE_MIN_STEADY_RIDES = 2
 MATCH_W_PRIME_DROP = 0.20
 # ...or averages at least this multiple of CP over its time above CP, for at least MATCH_MIN_SECONDS.
 MATCH_CP_SHARE = 1.5
-MATCH_MIN_SECONDS = 5
+MATCH_MIN_SECONDS = 10
 # Seconds at or below CP that end one effort; a shorter easing off belongs to the same effort.
 MATCH_MIN_GAP_SECONDS = 30
 # Fade compares the average power of the first hard effort with this one (the fifth).
