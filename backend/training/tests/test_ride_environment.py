@@ -73,6 +73,17 @@ class RideEnvironmentTests(TestCase):
         self.ride(20)
         self.assertEqual(self.result()['patterns']['temperature']['watts'], {'status': 'too_alike', 'rides': 10})
 
+    def test_a_copy_with_enough_minutes_in_one_band_beats_one_with_more_spread_out(self):
+        first = self.ride(efforts={'power_at_heart_rate': {'130': [6, 150], '140': [6, 150]}})
+        kept = self.ride(minutes=10, started_at=first.started_at, source='fit', strava_id=None)
+        self.assertEqual([ride['id'] for ride in self.result()['rides']], [kept.pk])
+
+    def test_the_gap_between_the_sides_uses_recorded_values_not_rounded_ones(self):
+        for temperature in (10.4, 14.6):   # shown as 10 and 15 °C, but 4.2 °C apart
+            for _ in range(5):
+                self.ride(temperature)
+        self.assertEqual(self.result()['patterns']['temperature']['watts'], {'status': 'too_alike', 'rides': 10})
+
     def test_a_split_far_enough_apart_with_too_few_rides_on_one_side_is_one_sided(self):
         for temperature in [10] * 9 + [35]:
             self.ride(temperature)

@@ -52,17 +52,18 @@ def _mean(values):
 
 
 def _pattern(points, min_gap, digits):
-    """The average on each side of the split that divides (condition, value) points most evenly, or why there is none:
-    too few rides; too few on one side of every split that is far enough apart ('one_sided'); or none far enough apart."""
+    """The average on each side of the split that divides (condition as shown, condition, value) points most evenly, or why
+    there is none: too few rides; too few on one side of every split that is far enough apart ('one_sided'); or none far enough apart."""
     needed = rules.ENVIRONMENT_MIN_RIDES_PER_SIDE
     base = {'rides': len(points)}
     if len(points) < 2 * needed:
         return {'status': 'too_few', **base}
     best, apart = None, False
-    for split in sorted({condition for condition, _ in points})[1:]:
+    for split in sorted({shown for shown, _, _ in points})[1:]:
         more = [point for point in points if point[0] >= split]
         less = [point for point in points if point[0] < split]
-        gap = _mean([condition for condition, _ in more]) - _mean([condition for condition, _ in less])
+        # The recorded values, not the rounded ones, rounded only past float noise.
+        gap = round(_mean([condition for _, condition, _ in more]) - _mean([condition for _, condition, _ in less]), 9)
         uneven = abs(len(more) - len(less))
         apart = apart or gap >= min_gap
         if min(len(more), len(less)) >= needed and gap >= min_gap and (best is None or uneven < best[0]):
@@ -70,7 +71,7 @@ def _pattern(points, min_gap, digits):
     if best is None:
         return {'status': 'one_sided' if apart else 'too_alike', **base}
     _, split, more, less = best
-    high, low = (_mean([value for _, value in side]) for side in (more, less))
+    high, low = (_mean([value for _, _, value in side]) for side in (more, less))
     # Rounded only past float noise, so 2.98% isn't named as a 3% difference.
     change = round((high - low) / low * 100, 9)
     status = ('higher' if change >= rules.ENVIRONMENT_CHANGE_PCT else
@@ -97,9 +98,19 @@ def _reason(ride):
     return None if any(conditions.get(key) is not None for key, _, _ in CONDITIONS.values()) else 'no_conditions'
 
 
+def _efficiency(ride):
+    """The ride's Efficiency Factor when it passes the steady-ride rule, else None."""
+    steady = steady_reason(ride.duration_seconds, ride.avg_power, ride.normalized_power, ride.avg_hr,
+                           ride.avg_power_source, ride.best_efforts) is None
+    return ride.normalized_power / ride.avg_hr if steady else None
+
+
 def _copy_rank(ride):
-    """A copy with temperature or altitude comes before one without, however many minutes that one has."""
-    return _reason(ride) is not None, *copy_rank(ride)
+    """A copy with temperature or altitude comes first, then one with more of the measures, then the usual order."""
+    if _reason(ride):
+        return 1, 0, *copy_rank(ride)
+    enough = any(minutes >= rules.ENVIRONMENT_MIN_MINUTES for minutes, _ in _bands(ride.best_efforts.get(KEY)).values())
+    return 0, -(enough + (_efficiency(ride) is not None)), *copy_rank(ride)
 
 
 def ride_environment(athlete, now, zone):
@@ -122,15 +133,11 @@ def ride_environment(athlete, now, zone):
             indoor += 1
             continue
         considered += 1
-        efforts = ride.best_efforts if isinstance(ride.best_efforts, dict) else {}
         reason = _reason(ride)
         if reason:
             counts[reason] += 1
             continue
-        steady = steady_reason(ride.duration_seconds, ride.avg_power, ride.normalized_power, ride.avg_hr,
-                               ride.avg_power_source, efforts) is None
-        found.append((ride, _conditions(ride), _bands(efforts.get(KEY)),
-                      ride.normalized_power / ride.avg_hr if steady else None))
+        found.append((ride, _conditions(ride), _bands(ride.best_efforts.get(KEY)), _efficiency(ride)))
     band = _common_band(bands for _, _, bands, _ in found)
     rides, points = [], {(condition, measure): [] for condition in CONDITIONS for measure in MEASURES}
     for ride, conditions, bands, efficiency in found:
@@ -147,7 +154,7 @@ def ride_environment(athlete, now, zone):
             if value is not None:
                 for measure in MEASURES:
                     if values[measure] is not None:
-                        points[condition, measure].append((shown[condition], values[measure]))
+                        points[condition, measure].append((shown[condition], value, values[measure]))
         rides.append({'id': ride.pk, 'name': ride.name, 'date': ride.started_at.astimezone(zone).date().isoformat(),
                       **shown, 'watts': None if values['watts'] is None else round(values['watts']),
                       'efficiency': None if efficiency is None else round(efficiency, 2)})
