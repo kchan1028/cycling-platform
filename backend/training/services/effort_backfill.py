@@ -14,6 +14,7 @@ from training.models import Activity, Athlete, Workout
 from . import interval_results
 from .analysis_rules import INTERVAL_EXECUTION_DAYS
 from .best_efforts import DECOUPLING, DENIED, POWER_AT_HEART_RATE, REPEATABILITY, UNAVAILABLE, strava_efforts
+from .power_at_heart_rate import excludes_power_or_heart_rate, first_day
 from .strava import StravaStreamError, get_activity_streams
 from .trends import cycling_rides
 
@@ -121,18 +122,18 @@ POWER_AT_HEART_RATE_UNAVAILABLE = 'power_at_heart_rate_unavailable'
 def rides_lacking_power_at_heart_rate(athlete, now, before=None):
     """Analysed Strava rides with power and heart rate from the months the power at the same heart rate chart covers,
     newest first, whose watts at each heart rate were never worked out (analysed before they were saved); only those
-    started before `before` when given. Rides Strava refused wait for a reconnect; rides with sensor exclusions get it
-    from their corrected analysis, never from the raw streams."""
+    started before `before` when given. Rides Strava refused wait for a reconnect; rides with power or heart rate
+    excluded get it from their corrected analysis, never from the raw streams (excluding cadence alone changes nothing
+    here)."""
     from datetime import datetime, time
-    from .power_at_heart_rate import first_day
     from .season_analysis import rider_zone
     zone = rider_zone(athlete)
     rows = cycling_rides(athlete, 'all').filter(
         source='strava', strava_id__isnull=False, best_efforts__has_key='power', avg_hr__isnull=False,
         started_at__gte=datetime.combine(first_day(now.astimezone(zone).date()), time.min, zone), started_at__lte=now,
     ).exclude(best_efforts__has_key=POWER_AT_HEART_RATE).exclude(
-        best_efforts__has_key=POWER_AT_HEART_RATE_UNAVAILABLE).exclude(best_efforts__has_key=ZONES_DENIED).exclude(
-        best_efforts__has_key='corrected_sensors').exclude(best_efforts__has_key='sensor_refresh_pending').exclude(
+        best_efforts__has_key=POWER_AT_HEART_RATE_UNAVAILABLE).exclude(best_efforts__has_key=ZONES_DENIED).filter(
+        Q(best_efforts__corrected_sensors__isnull=True) | Q(best_efforts__corrected_sensors=['cadence'])).exclude(best_efforts__has_key='sensor_refresh_pending').exclude(
         avg_power_source='estimated').order_by('-started_at', '-id')
     return rows.filter(started_at__lt=before) if before is not None else rows
 
@@ -309,7 +310,7 @@ def refresh_zone_records(ride):
             else:
                 records[DECOUPLING_UNAVAILABLE] = True
         # The same for its watts at each heart rate.
-        if efforts != DENIED and POWER_AT_HEART_RATE not in current and not current.get('corrected_sensors'):
+        if efforts != DENIED and POWER_AT_HEART_RATE not in current and not excludes_power_or_heart_rate(current):
             if efforts.get(POWER_AT_HEART_RATE) is not None:
                 records[POWER_AT_HEART_RATE] = efforts[POWER_AT_HEART_RATE]
             else:

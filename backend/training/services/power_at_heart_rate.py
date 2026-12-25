@@ -9,6 +9,7 @@ from collections import defaultdict
 from datetime import date, datetime, time
 
 from . import analysis_rules as rules
+from .activity_matching import same_ride
 from .best_efforts import (
     DENIED, MAX_SAMPLE_GAP, POWER_AT_HEART_RATE as KEY, UNAVAILABLE, _number, best_windows, pause_check,
 )
@@ -104,6 +105,39 @@ def _change(averages):
     return {'status': status, 'first': first, 'latest': latest, 'pct': round(pct, 1)}
 
 
+def excludes_power_or_heart_rate(efforts):
+    """Whether the rider excluded a sensor this needs, so only the corrected recording can be used. Excluding cadence
+    changes nothing here."""
+    return bool({'power', 'heart_rate'} & set(efforts.get('corrected_sensors') or ()))
+
+
+def _efforts(ride):
+    return ride.best_efforts if isinstance(ride.best_efforts, dict) else {}
+
+
+def _one_copy_of_each(rows):
+    """Each ride once, from rows in start order: of the copies of one ride (Strava and a FIT file, say), matched as on
+    import or confirmed by the rider, the one that can tell most."""
+    copies = []       # one list of rows for each ride
+    copies_of = {}    # an original's pk: its list, whichever copy comes first
+    for row in rows:
+        original = row.duplicate_of or row.pk
+        group = copies_of.get(original)
+        if group is None and copies and same_ride(copies[-1][0], row.started_at, row.sport_type):
+            group = copies[-1]
+        if group is None:
+            group = []
+            copies.append(group)
+        copies_of[original] = group
+        group.append(row)
+
+    def usefulness(row):
+        """Measured power first, then the most minutes that count, then having been worked out."""
+        record = _efforts(row).get(KEY) or {}
+        return row.avg_power_source != 'estimated', sum(minutes for minutes, _ in record.values()), KEY in _efforts(row)
+    return [max(group, key=usefulness) for group in copies]
+
+
 def power_at_heart_rate_months(athlete, now, zone, ride_type='all'):
     """Average watts in each heart-rate band for each of the last HR_POWER_MONTHS calendar months, indoor and outdoor
     apart, how the first and latest months compare, and how many rides were left out and why."""
@@ -115,36 +149,25 @@ def power_at_heart_rate_months(athlete, now, zone, ride_type='all'):
     rows = cycling_rides(athlete, ride_type).filter(
         started_at__gte=datetime.combine(begin, time.min, zone), started_at__lte=now,
     ).order_by('started_at', 'pk').values_list(
-        'started_at', 'sport_type', 'is_indoor', 'avg_power', 'avg_hr', 'source', 'strava_id', 'saved_recording',
-        'avg_power_source', 'best_efforts')
-
-    def usefulness(row):
-        """How much a copy of a ride can tell: measured power first, then the most minutes that count, then having
-        been worked out."""
-        return row[-2] != 'estimated', sum(minutes for minutes, _ in (row[-1].get(KEY) or {}).values()), KEY in row[-1]
-
-    # A ride imported twice (Strava and a FIT file) counts once, from the more useful copy.
-    rides = {}
-    for *fields, efforts in rows.iterator():
-        row = (*fields, efforts if isinstance(efforts, dict) else {})
-        if row[0] not in rides or usefulness(row) > usefulness(rides[row[0]]):
-            rides[row[0]] = row
+        'pk', 'duplicate_of', 'started_at', 'sport_type', 'is_indoor', 'avg_power', 'avg_hr', 'source', 'strava_id',
+        'saved_recording', 'avg_power_source', 'best_efforts', named=True)
     totals = defaultdict(lambda: [0, 0.0, 0])   # (setting, band, month): [minutes, watts x minutes, rides]
     left_out = {'no_power_or_heart_rate': 0, 'waiting': 0, 'denied': 0, 'unavailable': 0, 'no_minutes': 0}
     counted = 0
-    for started, sport, is_indoor, power, heart, source, strava_id, recording, power_source, efforts in rides.values():
+    for ride in _one_copy_of_each(rows.iterator()):
+        efforts = _efforts(ride)
         record = efforts.get(KEY)
         # Worked out as None: the recording never has the two together.
-        recorded = record is not None if KEY in efforts else _number(power) and power and _number(heart) and heart
-        if power_source == 'estimated' or not recorded:
+        recorded = record is not None if KEY in efforts else ride.avg_power and ride.avg_hr
+        if ride.avg_power_source == 'estimated' or not recorded:
             left_out['no_power_or_heart_rate'] += 1
             continue
         if KEY not in efforts:
             # Waiting only when opening the ride (or the backfill) can work it out: not once its recording is gone or was
             # never kept, nor when an excluded sensor left no power or heart rate. A ride Strava refused needs a reconnect.
-            readable = strava_id if source == 'strava' else recording
+            readable = ride.strava_id if ride.source == 'strava' else ride.saved_recording
             gone = (not readable or efforts == UNAVAILABLE or efforts.get(POWER_AT_HEART_RATE_UNAVAILABLE)
-                    or efforts.get('corrected_sensors') and not efforts.get('sensor_refresh_pending'))
+                    or excludes_power_or_heart_rate(efforts) and not efforts.get('sensor_refresh_pending'))
             refused = efforts == DENIED or efforts.get(ZONES_DENIED)
             left_out['denied' if refused else 'unavailable' if gone else 'waiting'] += 1
             continue
@@ -152,8 +175,8 @@ def power_at_heart_rate_months(athlete, now, zone, ride_type='all'):
             left_out['no_minutes'] += 1
             continue
         counted += 1
-        setting = 'indoor' if sport == 'VirtualRide' or is_indoor else 'outdoor'
-        month = started.astimezone(zone).strftime('%Y-%m')
+        setting = 'indoor' if ride.sport_type == 'VirtualRide' or ride.is_indoor else 'outdoor'
+        month = ride.started_at.astimezone(zone).strftime('%Y-%m')
         bands = defaultdict(lambda: [0, 0.0])
         for bpm, (minutes, watts) in record.items():
             band = bands[band_of(int(bpm))]

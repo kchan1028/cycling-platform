@@ -1,5 +1,5 @@
 """Average watts at the same heart rate: which minutes of a ride count, and the monthly chart built from them."""
-from datetime import datetime, timezone as dt_timezone
+from datetime import datetime, timedelta, timezone as dt_timezone
 from io import StringIO
 from unittest.mock import patch
 from zoneinfo import ZoneInfo
@@ -10,7 +10,9 @@ from django.test import SimpleTestCase, TestCase
 
 from training.models import Activity, Athlete, CoachAthlete
 from training.services.best_efforts import DENIED, UNAVAILABLE, calculate_efforts, merge_efforts, strava_efforts
-from training.services.effort_backfill import POWER_AT_HEART_RATE_UNAVAILABLE, rides_lacking_power_at_heart_rate
+from training.services.effort_backfill import (
+    POWER_AT_HEART_RATE_UNAVAILABLE, refresh_zone_records, rides_lacking_power_at_heart_rate,
+)
 from training.services.power_at_heart_rate import band_of, first_day, power_at_heart_rate, power_at_heart_rate_months
 from training.services.strava import StravaStreamError
 
@@ -213,6 +215,40 @@ class MonthsTests(TestCase):
         data = self.months()
         self.assertEqual(data['rides'], 1)
         self.assertEqual(data['left_out'], {'no_power_or_heart_rate': 3, 'waiting': 2, 'denied': 3, 'unavailable': 4, 'no_minutes': 1})
+
+    def test_copies_starting_a_little_apart_or_confirmed_by_the_rider_are_one_ride(self):
+        def copy(seconds, record, **fields):
+            ride = self.ride('2026-03-01', record, source='fit', strava_id=None, **fields)
+            Activity.objects.filter(pk=ride.pk).update(started_at=ride.started_at + timedelta(seconds=seconds))
+            return ride
+        for seconds in (-120, -1, 1, 120):
+            Activity.objects.all().delete()
+            self.ride('2026-03-01', {'140': [30, 200.0]})
+            copy(seconds, {'140': [25, 200.0]})
+            data = self.months()
+            self.assertEqual((data['rides'], data['series']), (1, []), seconds)      # one workout isn't two rides
+        for seconds in (-600, 600):
+            Activity.objects.all().delete()
+            original = self.ride('2026-03-01', {'140': [30, 200.0]})
+            other = copy(seconds, {'140': [25, 200.0]})
+            self.assertEqual(self.months()['rides'], 2)                              # another ride, until the rider says so
+            Activity.objects.filter(pk=other.pk).update(duplicate_of=original)
+            self.assertEqual(self.months()['rides'], 1)
+
+    def test_excluding_cadence_alone_leaves_a_ride_usable(self):
+        done = {'aerobic_decoupling': None, 'repeatability': {}, 'zones_refreshed': True}
+        cadence = self.ride('2026-03-01', efforts={**done, 'corrected_sensors': ['cadence']})
+        self.ride('2026-03-02', efforts={**done, 'corrected_sensors': ['cadence', 'heart_rate']})
+        self.ride('2026-03-03', efforts={**done, 'corrected_sensors': ['cadence'], 'sensor_refresh_pending': True})
+        self.assertEqual([ride.pk for ride in rides_lacking_power_at_heart_rate(self.athlete, NOW)], [cadence.pk])
+        self.assertEqual((self.months()['left_out']['waiting'], self.months()['left_out']['unavailable']), (2, 1))
+        streams = {'time': {'data': list(range(1801))}, 'watts': {'data': [200] * 1801}, 'heartrate': {'data': [140] * 1801}}
+        with patch('training.services.effort_backfill.get_activity_streams', return_value=streams):
+            self.assertEqual(refresh_zone_records(cadence), 'refreshed')
+        cadence.refresh_from_db()
+        self.assertEqual(cadence.best_efforts['power_at_heart_rate'], {'140': [20, 200.0]})
+        self.assertEqual(cadence.best_efforts['corrected_sensors'], ['cadence'])
+        self.assertFalse(rides_lacking_power_at_heart_rate(self.athlete, NOW).exists())
 
     def test_months_follow_the_riders_time_zone(self):
         for hour in (2, 3):

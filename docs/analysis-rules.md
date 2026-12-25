@@ -141,6 +141,8 @@ Used by `services/power_at_heart_rate.py`; shown on Training Analysis and the co
 | `HR_POWER_MIN_RIDES` | 2 rides | Rides that time has to come from, so one unusual day can't set a month. |
 | `HR_POWER_CHANGE_PCT` | 5% | A change this large between the first and latest month is named as more or less power; a smaller one as about the same. |
 | `HR_POWER_MONTHS` | 12 months | Calendar months, this one included, that the chart covers and the backfill fills in. |
+| `power_at_heart_rate.MIN_RECORDED_SECONDS` | 55 seconds | The part of a minute that must be recorded for it to count. |
+| `power_at_heart_rate.BPM_RANGE` | 40 to 230 bpm | Heart rates outside this range are read as sensor errors. |
 
 ## Fueling and late-ride fade (`fueling_fade`)
 
