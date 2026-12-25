@@ -47,7 +47,8 @@ def power_at_heart_rate(samples, pauses=()):
             continue
         seconds, _, beats, _ = window[0]
         found[int(beats / seconds + 0.5)].append(sum(row[1] for row in window) / sum(row[0] for row in window))
-    return {str(bpm): [len(watts), round(sum(watts) / len(watts), 1)] for bpm, watts in sorted(found.items())}
+    # Unrounded: rounding here could tip a month's change over the threshold it is named by.
+    return {str(bpm): [len(watts), sum(watts) / len(watts)] for bpm, watts in sorted(found.items())}
 
 
 def first_day(today):

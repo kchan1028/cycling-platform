@@ -31,7 +31,8 @@ class CountedMinutesTests(SimpleTestCase):
     def test_heart_rate_is_paired_with_the_power_leading_up_to_it(self):
         # Power steps up at 20 minutes and heart rate follows a minute later.
         found = power_at_heart_rate(recording(21, watts=lambda s: 260 if s >= 1200 else 200))
-        self.assertEqual(found, {'140': [11, round((10 * 200 + 220) / 11, 1)]})
+        self.assertEqual(found['140'][0], 11)
+        self.assertAlmostEqual(found['140'][1], (10 * 200 + 220) / 11)
 
     def test_minutes_after_much_coasting_do_not_count(self):
         def coasting(seconds):
@@ -135,6 +136,13 @@ class MonthsTests(TestCase):
         band = self.one(self.months())
         self.assertEqual([month['watts'] for month in band['months'][2:4]], [200, 210])
         self.assertEqual((band['change']['status'], band['change']['pct']), ('flat', 4.8))
+
+    def test_no_rounding_from_the_recording_to_the_change_it_is_named_by(self):
+        for day, watts in (('2026-03-01', 200), ('2026-03-02', 200), ('2026-04-01', 209.96), ('2026-04-02', 209.96)):
+            self.ride(day, power_at_heart_rate(recording(30, watts=lambda second: watts)))
+        band = self.one(self.months())
+        self.assertEqual([month['watts'] for month in band['months'][2:4]], [200, 210])
+        self.assertEqual(band['change']['status'], 'flat')                   # 4.98%
 
     def test_the_more_useful_copy_of_a_ride_imported_twice_counts(self):
         usable, empty, estimated = {'140': [30, 200.0]}, {}, {'140': [30, 150.0]}
