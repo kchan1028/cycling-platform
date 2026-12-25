@@ -78,7 +78,7 @@ Each planned ride of an hour or more shows how many grams of carbohydrate to tak
 
 ### Strength sessions count in fitness and fatigue
 
-Recorded and planned strength sessions add to training load, so fitness, fatigue and form reflect the whole week, not only the bike. A session without power counts as time at a moderate effort, or at its planned RPE. A rider who lifts twice a week carries fatigue the chart must show, or race-day form reads too high.
+Recorded and planned strength sessions add to training load, so fitness, fatigue and form reflect the whole week, not only the bike. A session without power counts as time at a moderate effort, or at its planned RPE. Yoga is recorded and shown but adds no load (owner's decision, 2026-12-25). A rider who lifts twice a week carries fatigue the chart must show, or race-day form reads too high.
 
 ### A coach approves every FTP change for their athlete
 
