@@ -1,13 +1,19 @@
 // @covers backend/training/services/season_analysis.py
 // @covers backend/training/services/monthly_recap.py
+// @covers backend/training/services/training_consistency.py
+// @covers backend/training/services/coaching/types.py
+// @covers backend/training/services/strava.py
+// @covers backend/training/migrations/0096_yoga_adds_no_load.py
 import {expect, request, test, type APIRequestContext, type APIResponse} from '@playwright/test';
 import {spawn, spawnSync, type ChildProcess} from 'node:child_process';
 import {createHash} from 'node:crypto';
-import {existsSync, mkdirSync, readFileSync, renameSync, rmSync} from 'node:fs';
+import {existsSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync} from 'node:fs';
 import net from 'node:net';
 import path from 'node:path';
 
 const backendDir = path.resolve(process.cwd(), 'backend');
+const stubDir = path.resolve(process.cwd(), 'tests/support/strava-elevation');
+const linkScript = path.join(stubDir, 'link_account.py');
 const PASSWORD = 'Cycle-strength-load-9';
 // An hour of strength with no power scores as time at a moderate effort (RPE 6.5).
 const STRENGTH_HOUR = 0.65 ** 2 * 100;
@@ -18,8 +24,10 @@ type Read = {status: number; text: string; body: any};
 let server: ChildProcess | undefined;
 let baseURL = '';
 let dbFile = '';
+let fixtureFile = '';
 let serverEnv: NodeJS.ProcessEnv = {};
 const contexts: APIRequestContext[] = [];
+let nextStravaAthleteId = 94001;
 
 function freePort(): Promise<number> {
  return new Promise((resolve, reject) => {
@@ -107,7 +115,8 @@ function decay(fitness: number, fatigue: number, load: number) {
 
 // Recorded strength uses duration, not the saved training load. Planned strength
 // counts even at intensity 0. Drafts, completed sessions, rests, zero-duration
-// logs, yoga (recorded, but no load) and non-strength sports stay out.
+// logs and non-strength sports stay out of load. Yoga is recorded (its time
+// counts) but adds no load, including when the rider rated it or a meter reported power.
 function seed(email: string, today: string): string {
  const output = runManage(djangoPython(), ['shell', '-c', [
   'import os',
@@ -128,7 +137,7 @@ function seed(email: string, today: string): string {
   '    Activity.objects.create(athlete=athlete, name=sport, sport_type=sport, started_at=stamp, duration_seconds=seconds, **fields)',
   'add("Ride", 3600, avg_power=200, training_load=84)',
   'add("WeightTraining", 3600, training_load=500)',
-  'add("Yoga", 1800)',
+  'add("Yoga", 1800, rpe=8, avg_power=120)',
   'add("WeightTraining", 0, training_load=900)',
   'add("Run", 3600, training_load=1000)',
   'tomorrow = today + timedelta(days=1)',
@@ -152,9 +161,15 @@ test.beforeAll(async () => {
  const port = await freePort();
  baseURL = `http://127.0.0.1:${port}`;
  dbFile = path.join('/tmp', `strength-load-${process.pid}.sqlite3`);
+ fixtureFile = path.join('/tmp', `strength-load-strava-${process.pid}.json`);
+ writeFileSync(fixtureFile, '[]');
  const python = djangoPython();
  serverEnv = {
   ...process.env,
+  PYTHONPATH: [stubDir, process.env.PYTHONPATH].filter(Boolean).join(path.delimiter),
+  STRAVA_ACTIVITIES_FIXTURE: fixtureFile,
+  STRAVA_CLIENT_ID: '',
+  STRAVA_CLIENT_SECRET: '',
   DJANGO_DEBUG: 'true',
   DJANGO_SSL_REDIRECT: 'false',
   DJANGO_ALLOWED_HOSTS: '127.0.0.1,localhost',
@@ -191,6 +206,7 @@ test.afterAll(() => {
  if (dbFile) {
   for (const suffix of ['', '-journal', '-wal', '-shm']) rmSync(dbFile + suffix, {force: true});
  }
+ if (fixtureFile) rmSync(fixtureFile, {force: true});
 });
 
 test.afterEach(async () => {
@@ -200,7 +216,7 @@ test.afterEach(async () => {
 const DAY_MS = 86_400_000;
 const MIDNIGHT_MARGIN_MS = 120_000;
 
-test('recorded and planned strength sessions raise fitness, fatigue and the monthly recap', async () => {
+test('recorded and planned strength sessions raise fitness, fatigue and the monthly recap @smoke', async () => {
  test.setTimeout(200_000);
  // The live server's clock can't be frozen, so the test never runs across UTC
  // midnight: near it, wait until just after. The whole test takes seconds.
@@ -234,6 +250,11 @@ test('recorded and planned strength sessions raise fitness, fatigue and the mont
  expect(point(today)).toMatchObject({
   fitness: round1(fitnessToday), fatigue: round1(fatigueToday), form: round1(fitnessToday - fatigueToday), projected: false,
  });
+ // 42.3 is the one-hour strength session only. 2.5 hours is that session, the ride, and the 30-minute yoga.
+ expect(point(today).recorded).toBe(126.2);
+ expect(point(today).load_sources.strength).toBe(42.3);
+ const trained = analysis.body.consistency.days.find((day: {date: string}) => day.date === today);
+ expect(trained).toMatchObject({kind: 'trained', hours: 2.5, load: 126.2});
  expect(point(tomorrow)).toMatchObject({
   fitness: round1(fitnessNext), fatigue: round1(fatigueNext), form: round1(fitnessNext - fatigueNext), projected: true,
  });
@@ -256,4 +277,67 @@ test('recorded and planned strength sessions raise fitness, fatigue and the mont
  expect(otherRecap.status, otherRecap.text).toBe(200);
  expect(otherRecap.body.fitness).toBeNull();
  expect(otherRecap.body.rides).toBe(0);
+});
+
+function connect(account: Account) {
+ runManage(djangoPython(), ['shell', '-c', 'import os; exec(compile(open(os.environ["LINK_SCRIPT"], encoding="utf-8").read(), os.environ["LINK_SCRIPT"], "exec"))'], {
+  ...serverEnv,
+  STRAVA_LINK_EMAIL: account.email,
+  STRAVA_LINK_ATHLETE_ID: String(nextStravaAthleteId++),
+  LINK_SCRIPT: linkScript,
+ });
+}
+
+function publish(activities: unknown[]) {
+ writeFileSync(fixtureFile, JSON.stringify(activities));
+}
+
+test('an imported yoga session keeps its duration and saves no training load @smoke', async () => {
+ const rider = await register('Cara');
+ connect(rider);
+ publish([
+  {id: 9101, name: 'Morning yoga', sport_type: 'Yoga', start_date: '2026-06-10T08:00:00Z', moving_time: 3600, distance: 0, average_watts: 80, weighted_average_watts: 90},
+  {id: 9102, name: 'Gym hour', sport_type: 'WeightTraining', start_date: '2026-06-11T08:00:00Z', moving_time: 3600, distance: 0},
+ ]);
+ const synced = await send(rider.ctx, '/api/strava/sync/');
+ expect(synced.status, synced.text).toBe(200);
+ expect(synced.body.status).toBe('success');
+ const rows = await read(await rider.ctx.get('/api/activities/'));
+ expect(rows.status, rows.text).toBe(200);
+ const bySport = Object.fromEntries(rows.body.map((row: {sport_type: string}) => [row.sport_type, row]));
+ expect(bySport.Yoga).toMatchObject({name: 'Morning yoga', duration_seconds: 3600, training_load: 0});
+ expect(bySport.WeightTraining).toMatchObject({name: 'Gym hour', duration_seconds: 3600, training_load: 50});
+});
+
+test('clearing a stored yoga load leaves the load on every other sport', async () => {
+ const rider = await register('Dee');
+ runManage(djangoPython(), ['shell', '-c', [
+  'import os',
+  'from django.contrib.auth import get_user_model',
+  'from django.utils import timezone',
+  'from training.models import Activity',
+  'athlete = get_user_model().objects.get(email=os.environ["RIDER_EMAIL"]).athlete',
+  'def add(name, sport, load):',
+  '    Activity.objects.create(athlete=athlete, name=name, sport_type=sport, started_at=timezone.now(), duration_seconds=3600, training_load=load)',
+  'add("Morning yoga", "Yoga", 50)',
+  'add("Gym hour", "WeightTraining", 40)',
+  'add("Spin", "Ride", 80)',
+ ].join('\n')], {...serverEnv, RIDER_EMAIL: rider.email});
+ const before = await read(await rider.ctx.get('/api/activities/'));
+ expect(before.status, before.text).toBe(200);
+ const stored = Object.fromEntries(before.body.map((row: {sport_type: string; training_load: number}) => [row.sport_type, row.training_load]));
+ expect(stored).toEqual({Yoga: 50, WeightTraining: 40, Ride: 80});
+
+ runManage(djangoPython(), ['shell', '-c', [
+  'from django.apps import apps',
+  'from importlib import import_module',
+  'import_module("training.migrations.0096_yoga_adds_no_load").clear_yoga_load(apps, None)',
+ ].join('\n')], serverEnv);
+
+ const after = await read(await rider.ctx.get('/api/activities/'));
+ expect(after.status, after.text).toBe(200);
+ const cleared = Object.fromEntries(after.body.map((row: {sport_type: string; training_load: number; duration_seconds: number}) => [row.sport_type, row]));
+ expect(cleared.Yoga).toMatchObject({duration_seconds: 3600, training_load: 0});
+ expect(cleared.WeightTraining.training_load).toBe(40);
+ expect(cleared.Ride.training_load).toBe(80);
 });
