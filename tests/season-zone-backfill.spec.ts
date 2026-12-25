@@ -12,8 +12,11 @@ import path from 'node:path';
 const backendDir = path.resolve(process.cwd(), 'backend');
 const stubDir = path.resolve(process.cwd(), 'tests/support/season-zone-backfill');
 const PASSWORD = 'Cycle-season-zones-9';
-// Monday of the week that holds both steady rides (10 Aug and 17 Aug 2025).
-const PAIRED_WEEK = '2025-08-11';
+// A season is a calendar year. Rides sit in last season's spring: always older than the 24 weeks another stage covers.
+const LAST_SEASON = new Date().getUTCFullYear() - 1;
+const lastSeason = (monthAndDay: string) => `${LAST_SEASON}-${monthAndDay}`;
+// Monday of the week with the later steady ride (17 March); the earlier one is a week before it.
+const PAIRED_WEEK = mondayOf(lastSeason('03-17'));
 
 type Account = {ctx: APIRequestContext; email: string};
 type Read = {status: number; text: string; body: any};
@@ -25,7 +28,14 @@ let streamLog = '';
 let serverEnv: NodeJS.ProcessEnv = {};
 const contexts: APIRequestContext[] = [];
 
-const analysed = {power: {'5': {value: 200, offset_seconds: 0}}, repeatability: {}};
+// Decoupling and repeatability are already saved, so only missing zones can get a ride fetched.
+const analysed = {power: {'5': {value: 200, offset_seconds: 0}}, repeatability: {}, aerobic_decoupling: null};
+
+function mondayOf(day: string): string {
+ const date = new Date(`${day}T00:00:00Z`);
+ date.setUTCDate(date.getUTCDate() - (date.getUTCDay() + 6) % 7);
+ return date.toISOString().slice(0, 10);
+}
 
 function freePort(): Promise<number> {
  return new Promise((resolve, reject) => {
@@ -240,11 +250,11 @@ test('older steady rides gain zone time once and then count towards Efficiency F
  const rider = await register('Ada');
  connectStrava(rider.email);
  seedRides(rider.email, [
-  ride('2025-08-10', 88001),
-  ride('2025-08-17', 88002),
-  ride('2025-08-12', 88003, {normalized_power: 160}),
-  ride('2025-08-13', 88004, {best_efforts: {power_zones: {ftp: 200, seconds: [0, 9, 0, 0, 0, 0]}}}),
-  ride('2024-11-20', 88005),
+  ride(lastSeason('03-10'), 88001),
+  ride(lastSeason('03-17'), 88002),
+  ride(lastSeason('03-12'), 88003, {normalized_power: 160}),
+  ride(lastSeason('03-13'), 88004, {best_efforts: {power_zones: {ftp: 200, seconds: [0, 9, 0, 0, 0, 0]}}}),
+  ride(`${LAST_SEASON - 1}-11-20`, 88005),
  ]);
 
  const before = await comparison(rider);
@@ -268,12 +278,12 @@ test('a cutoff leaves later rides that still need zones unfetched', async () => 
  const rider = await register('Bea');
  connectStrava(rider.email);
  seedRides(rider.email, [
-  ride('2025-03-23', 88011),
-  ride('2025-08-10', 88012),
-  ride('2025-08-17', 88013),
+  ride(lastSeason('02-01'), 88011),
+  ride(lastSeason('03-10'), 88012),
+  ride(lastSeason('03-17'), 88013),
  ]);
 
- const ran = backfill(rider.email, ['--before', '2025-05-01']);
+ const ran = backfill(rider.email, ['--before', lastSeason('03-01')]);
  expect(ran.ids).toEqual(['88011']);
  expect(ran.stdout).toContain('1 refreshed');
  expect(pairedEfficiency(await comparison(rider))).toBeNull();
