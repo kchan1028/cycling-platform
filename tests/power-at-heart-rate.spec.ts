@@ -172,3 +172,18 @@ test('a coach sees the athlete\'s chart, a failed load can be retried, and an em
  await expect(panel.getByText(/at least 20 minutes\s+at a similar heart rate, over 2 rides in one month/)).toBeVisible();
  await expect(panel.getByRole('img')).toHaveCount(0);
 });
+
+test('both markers show in a month with the same watts indoors and outdoors', async ({page}) => {
+ const only = (setting: 'outdoor' | 'indoor') => series(setting, 140, MONTHS.map((_, index) => index === 6 ? 200 : null),
+  {status: 'too_few', first: '2026-01', latest: null, pct: null});
+ await install(page, 'athlete', () => ({json: {...filled, series: [only('outdoor'), only('indoor')]}}));
+ await page.goto(baseURL + '/performance/analysis');
+ const chart = page.locator('.heart-rate-power-chart');
+ await chart.scrollIntoViewIfNeeded();
+ const [circle, square] = [(await chart.locator('circle').boundingBox())!, (await chart.locator('rect').boundingBox())!];
+ // The circle is on top, and the square is wide enough to show all round it.
+ const top = await page.evaluate(([x, y]) => document.elementFromPoint(x, y)?.tagName, [circle.x + circle.width / 2, circle.y + circle.height / 2]);
+ expect(top).toBe('circle');
+ expect(square.x).toBeLessThan(circle.x);
+ expect(square.x + square.width).toBeGreaterThan(circle.x + circle.width);
+});

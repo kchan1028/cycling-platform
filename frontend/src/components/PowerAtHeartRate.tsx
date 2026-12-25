@@ -23,7 +23,7 @@ function Marker({setting, x, y, title}: {setting: Setting; x: number; y: number;
  const {color} = STYLE[setting];
  return <g>{title && <title>{title}</title>}
   {setting === 'outdoor' ? <circle cx={x} cy={y} r="4" fill={color}/>
-   : <rect x={x - 4} y={y - 4} width="8" height="8" fill="#121823" stroke={color} strokeWidth="2"/>}
+   : <rect x={x - 5} y={y - 5} width="10" height="10" fill="#121823" stroke={color} strokeWidth="2"/>}
  </g>;
 }
 
@@ -44,12 +44,12 @@ function Chart({series, months, label}: {series: BandSeries[]; months: string[];
    // The line breaks where a month has too little riding.
    const path = values.map(({watts}, index) => watts === null ? ''
     : `${index && values[index - 1].watts !== null ? 'L' : 'M'}${x(index).toFixed(1)} ${y(watts).toFixed(1)}`).join('');
-   return <g key={setting}>
-    <path d={path} fill="none" stroke={STYLE[setting].color} strokeWidth="2.2" strokeDasharray={STYLE[setting].dash}/>
-    {values.map(({month, watts}, index) => watts !== null && <Marker key={month} setting={setting} x={x(index)} y={y(watts)}
-     title={`${monthName(month)}, ${STYLE[setting].label.toLowerCase()}: ${watts} W`}/>)}
-   </g>;
+   return <path key={setting} d={path} fill="none" stroke={STYLE[setting].color} strokeWidth="2.2" strokeDasharray={STYLE[setting].dash}/>;
   })}
+  {/* Outdoor circles last: they fit inside the indoor squares, so both show when the two settings have the same watts. */}
+  {(['indoor', 'outdoor'] as const).flatMap(setting => series.filter(item => item.setting === setting)).map(({setting, months: values}) =>
+   <g key={setting}>{values.map(({month, watts}, index) => watts !== null && <Marker key={month} setting={setting} x={x(index)} y={y(watts)}
+    title={`${monthName(month)}, ${STYLE[setting].label.toLowerCase()}: ${watts} W`}/>)}</g>)}
  </svg>;
 }
 
