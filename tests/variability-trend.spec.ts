@@ -181,8 +181,9 @@ test('a coach sees the athlete’s rides unlinked, and a failed load says so qui
  reply = {...trend, rides: [], races: {rides: 0, typical: null}, left_out: [], considered: 0,
   settings: {outdoor: {rides: 0, typical: null, status: 'too_few', recent: null, before: null, since: null}}};
  await page.reload();
- await expect(page.getByRole('region', {name: 'No endurance rides with power and a confirmed FTP yet'}))
-  .toContainText('Endurance rides with a power meter and a confirmed FTP fill this in.');
+ const empty = page.getByRole('region', {name: 'No endurance rides with power and a confirmed FTP yet'});
+ await expect(empty).toContainText('Endurance rides with a power meter and a confirmed FTP fill this in.');
+ await expect(empty.getByRole('link')).toHaveCount(0);
 
  reply = null;
  await page.reload();
@@ -251,4 +252,88 @@ test('medians that all fall on one day draw no line, in the legend or on the cha
  await page.reload();
  await expect(panel.getByRole('list', {name: 'Chart legend'}).getByRole('listitem')).toHaveText(['Outdoor']);
  await expect(panel.locator('.variability-trend-line')).toHaveCount(0);
+});
+
+test('a steady comparison says about the same, and names rides clipped by the axis @smoke', async ({page}) => {
+ const steady = {
+  ...trend,
+  rides: [
+   ride(1, '2026-06-01', 'outdoor', 1.12, 1.16), ride(2, '2026-09-01', 'outdoor', 1.18, 1.16),
+   ride(4, '2026-11-01', 'outdoor', 1.84), ride(5, '2026-11-20', 'outdoor', 1.62),
+  ],
+  settings: {
+   outdoor: {rides: 24, typical: 1.16, status: 'same', recent: 1.16, before: 1.13, since: '2026-09-01'},
+   indoor: {rides: 0, typical: null, status: 'too_few', recent: null, before: null, since: null},
+  },
+  races: {rides: 0, typical: null},
+  left_out: [{reason: 'no_power', count: 1}],
+  considered: 5,
+ };
+ await install(page, 'athlete', route => route.fulfill({json: steady}));
+ await page.goto(baseURL + '/performance/analysis');
+
+ const panel = page.getByRole('region', {name: 'Outdoor endurance rides are about as even as before: Variability Index 1.16, 1.13 before'});
+ await expect(panel).toContainText('Outdoor: 1.16 over the last 10 rides (since Sep 1), 1.13 over the 14 before.');
+ await expect(panel).toContainText('Indoor: no endurance rides in the last 12 months.');
+ await expect(panel).toContainText('2 rides above 1.50 are drawn at the top edge.');
+ await expect(panel).toContainText('1 of 5 rides in the last 12 months is left out: 1 with no power recorded.');
+ await expect(panel.getByRole('list', {name: 'Chart legend'}).getByRole('listitem'))
+  .toHaveText(['Outdoor: each ride, and the median of the last 10']);
+ await expect(panel.locator('.variability-trend-line')).toHaveCount(1);
+ await expect(panel.locator('svg.variability-trend-chart').locator('path[stroke="#9cff78"]')).toHaveCount(1);
+});
+
+test('races still chart when no endurance ride qualifies', async ({page}) => {
+ const racesOnly = {
+  ...trend,
+  rides: [ride(3, '2026-04-12', 'race', 1.25)],
+  settings: {
+   outdoor: {rides: 0, typical: null, status: 'too_few', recent: null, before: null, since: null},
+   indoor: {rides: 0, typical: null, status: 'too_few', recent: null, before: null, since: null},
+  },
+  races: {rides: 1, typical: 1.25},
+  left_out: [{reason: 'no_ftp', count: 1}],
+  considered: 2,
+ };
+ await install(page, 'athlete', route => route.fulfill({json: racesOnly}));
+ await page.goto(baseURL + '/performance/analysis');
+
+ const panel = page.getByRole('region', {name: 'No endurance rides with power and a confirmed FTP yet'});
+ await expect(panel).toContainText('Outdoor: no endurance rides in the last 12 months.');
+ await expect(panel).toContainText('Indoor: no endurance rides in the last 12 months.');
+ await expect(panel).toContainText('Races: typically 1.25 over 1 race, at any intensity and not part of the comparison.');
+ await expect(panel).toContainText('1 of 2 rides in the last 12 months is left out: 1 with no confirmed FTP.');
+ await expect(panel.getByRole('list', {name: 'Chart legend'}).getByRole('listitem')).toHaveText(['Race']);
+ await expect(panel.locator('.variability-trend-line')).toHaveCount(0);
+ await expect(panel.getByRole('link', {name: 'confirmed FTP'})).toHaveCount(0);
+ await panel.getByText('Rides on the chart (1)').click();
+ await expect(panel.getByRole('link', {name: 'Ride 3'})).toHaveAttribute('href', '/activities/3');
+ await expect(panel.getByRole('row').nth(1)).toContainText('Apr 12 · Race');
+});
+
+test('the chart follows the ride type, and a short history gives the typical index @smoke', async ({page}) => {
+ const indoor = {
+  ...trend,
+  rides: [ride(8, '2026-11-01', 'indoor', 1.06, 1.05), ride(9, '2026-12-01', 'indoor', 1.04, 1.05)],
+  settings: {indoor: {rides: 2, typical: 1.05, status: 'too_few', recent: null, before: null, since: null}},
+  races: {rides: 0, typical: null},
+  left_out: [],
+  considered: 2,
+ };
+ await install(page, 'athlete', route => {
+  const indoorOnly = new URL(route.request().url()).searchParams.get('ride_type') === 'indoor';
+  return route.fulfill({json: indoorOnly ? indoor : trend});
+ });
+ await page.goto(baseURL + '/performance/analysis');
+ await expect(page.getByRole('region', {name: /Outdoor endurance rides are less even lately/})).toBeVisible();
+
+ await page.getByLabel('Ride type').selectOption('indoor');
+ const panel = page.getByRole('region', {name: 'Indoor endurance rides: typical Variability Index 1.05'});
+ await expect(panel).toContainText('Indoor: typically 1.05 over 2 rides. A comparison needs 20.');
+ await expect(panel.locator('.variability-trend-summary')).not.toContainText('Outdoor');
+ await expect(panel.getByRole('list', {name: 'Chart legend'}).getByRole('listitem'))
+  .toHaveText(['Indoor: each ride, and the median of the last 10']);
+ const chart = panel.locator('svg.variability-trend-chart');
+ await expect(chart.locator('path[stroke="#8ecbff"]')).toHaveCount(1);
+ await expect(chart.locator('path[stroke="#9cff78"]')).toHaveCount(0);
 });
