@@ -101,7 +101,7 @@ Start where steady threshold intervals already feel controlled. If you can't yet
 
 1. Start short: 3 × 8 minutes (two rounds of 2 min under / 2 min over) with 5 minutes easy between.
 2. Lengthen the blocks: Move to 3 × 12, then 2 × 16 or 3 × 16.
-3. Lengthen the overs: Try 3 min under / 1 min over, then 2 min under / 2 min over, then 1 min under / 2 min over. That raises the share of time above FTP without raising any target.
+3. Give the overs a bigger share: Go from 2 min under / 2 min over to 1 min under / 2 min over. That raises the share of time above FTP from half to two-thirds without raising any target.
 4. Then, if you need it, widen the gap to 90% and 110%.
 
 Change one thing at a time, and stop the session if your power on the overs drops more than a few percent. A failed over-under is usually a sign that FTP is set too high, or that you're tired, not that you need to try harder. Over-unders are hard sessions: most plans use one a week at most and put easy days around them (see the recovery guide).
