@@ -171,6 +171,18 @@ test('a ride page shows that ride’s pedalling once its recording is read @smok
  expect(paths).toEqual(['/api/performance/pedalling/?activity=55']);
 });
 
+test('a ride page says why a recording could not be read, and leaves the panel out without sensors', async ({page}) => {
+ let reason = 'unavailable';
+ const paths = await install(page, 'athlete', route => route.fulfill({json: {...base, weeks: null, rides: 0, considered: 1, status: 'no_pedalling', left_out: [{reason, count: 1}]}}));
+ await page.goto(baseURL + '/activities/55');
+ await expect(page.getByRole('region', {name: 'Torque and cadence can’t be shown yet'})).toContainText('This ride’s recording is no longer available');
+ reason = 'no_power_or_cadence';
+ await page.reload();
+ await expect.poll(() => paths.length).toBe(2);
+ await expect(page.getByRole('heading', {name: 'Hill repeats'})).toBeVisible();
+ await expect(page.getByText('Torque and cadence')).toHaveCount(0);
+});
+
 test('a coach is told what is missing, and a failed load can be tried again', async ({page}) => {
  let reply: unknown = {...base, status: 'no_ftp'};
  const paths = await install(page, 'coach', route => reply ? route.fulfill({json: reply}) : route.fulfill({status: 500, json: {detail: 'Server error'}}));

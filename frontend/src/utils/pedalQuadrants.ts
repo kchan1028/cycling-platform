@@ -47,11 +47,18 @@ const NO_SPLIT = {
  no_usual_cadence: 'Too few rides to know the usual cadence yet',
 };
 
+// Why nothing can be shown when some recording may have power and cadence but couldn't be read; undefined when none has them.
+const unread = (data: PedalQuadrants) => data.left_out.find(({reason}) => reason !== 'no_power_or_cadence')?.reason;
+
+// A ride recorded without a power meter or cadence sensor: its page leaves the panel out.
+export const withoutSensors = (data: PedalQuadrants) => data.status === 'no_pedalling' && !unread(data);
+
 export function quadrantFinding(data: PedalQuadrants, isCoach = false): string {
  if (data.status === 'shown') {
   const top = data.quadrants.reduce((best, quadrant) => quadrant.seconds > best.seconds ? quadrant : best);
   return `${top.pct}% of pedalling time was at ${QUADRANT[top.key].name.toLowerCase().replace(', ', ' and ')}`;
  }
+ if (data.status === 'no_pedalling' && unread(data)) return 'Torque and cadence can’t be shown yet';
  return isCoach && data.status === 'no_ftp' ? 'No confirmed FTP to split torque and cadence' : NO_SPLIT[data.status];
 }
 
@@ -64,6 +71,13 @@ export function quadrantNeeds(data: PedalQuadrants, isCoach: boolean): string {
  }
  if (data.status === 'no_usual_cadence') {
   return `The split is drawn around the usual cadence, which needs at least ${rides} rides with power and cadence in the ${days} days up to ${data.weeks === null ? 'this ride' : 'today'}.`;
+ }
+ const what = data.weeks === null ? 'This ride’s recording' : 'Some of these rides’ recordings';
+ switch (unread(data)) {
+  case 'waiting': return `${what} ${data.weeks === null ? 'hasn’t' : 'haven’t'} been read for torque and cadence yet. Opening a ride reads its recording.`;
+  case 'denied': return `Strava refused access to ${data.weeks === null ? 'this ride’s recording' : 'some of these rides’ recordings'}. ${
+   isCoach ? 'The athlete can reconnect Strava in their profile.' : 'Reconnect Strava in your profile.'}`;
+  case 'unavailable': return `${what} ${data.weeks === null ? 'is' : 'are'} no longer available, so torque and cadence can’t be worked out.`;
  }
  return 'This needs rides recorded with both a power meter and a cadence sensor.';
 }

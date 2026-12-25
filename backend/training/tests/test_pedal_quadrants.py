@@ -118,7 +118,7 @@ class PedalQuadrantsTests(TestCase):
         self.assertEqual(self.client.get(PATH, {'weeks': 12, 'ride_type': 'indoor'}).json()['rides'], 1)
         self.assertEqual(self.client.get(PATH, {'activity': rides[1].pk}).json()['rides'], 1)
         self.assertEqual(self.client.get(PATH, {'weeks': 5}).status_code, 400)
-        for wrong in (stranger.pk, 'x', '', '²'):
+        for wrong in (stranger.pk, 'x', '', '²', '9' * 18, '9' * 5000):
             self.assertEqual(self.client.get(PATH, {'activity': wrong}).status_code, 404, wrong)
         coached = f'/api/coach/athletes/{self.athlete.pk}/pedalling/'
         self.client.force_login(coach_user)

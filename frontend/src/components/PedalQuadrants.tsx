@@ -1,7 +1,7 @@
 import {useEffect, useId, useState} from 'react';
 import {getPedalQuadrants, type CyclingRideType} from '../api/trends';
 import {
- isPedalQuadrants, pedallingTime, QUADRANT, quadrantChart, quadrantFinding, quadrantLeftOut, quadrantNeeds, thresholdCurve,
+ isPedalQuadrants, pedallingTime, QUADRANT, quadrantChart, quadrantFinding, quadrantLeftOut, quadrantNeeds, thresholdCurve, withoutSensors,
  type PedalQuadrants as Data, type QuadrantKey, type ShownQuadrants,
 } from '../utils/pedalQuadrants';
 import ChartHeading from './ChartHeading';
@@ -90,6 +90,8 @@ export default function PedalQuadrants({athleteId, activityId, rideType = 'all'}
   <p role="status">Torque and cadence isn’t available right now.</p>
   <button type="button" className="outline" onClick={() => setAttempt(previous => previous + 1)}>Reload torque and cadence</button>
  </section>;
+ // A ride's page may have nothing to show here, so it waits quietly.
+ if (activityId && (!data || withoutSensors(data))) return null;
  if (!data) return <section className={panel} aria-label={KIND} aria-busy="true">{picker}<p role="status">Loading torque and cadence…</p></section>;
 
  const leftOut = activityId ? '' : quadrantLeftOut(data);

@@ -341,8 +341,9 @@ function RideAnalysisPage({rideId, athleteId, back, askedForFit}: {rideId: strin
 
    {zones && <RideTimeInZones power={zones.power} heartRate={zones.heart_rate} coachView={coachView}/>}
 
-   {/* After the recording is read: opening a ride is what saves its torque and cadence when they are missing. */}
-   {analysis && !!ride.avg_power && !!ride.avg_cadence && ride.avg_power_source !== 'estimated' &&
+   {/* After the recording is read: opening a ride is what saves its torque and cadence when they are missing.
+       The panel shows nothing for a ride recorded without both. */}
+   {analysis && ride.avg_power_source !== 'estimated' &&
     <PedalQuadrants key={refreshRevision} athleteId={athleteId} activityId={rideId}/>}
 
    {decoupling && <section className="ride-analysis-panel" aria-labelledby="ride-decoupling">

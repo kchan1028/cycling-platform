@@ -1,7 +1,7 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {
- isPedalQuadrants, pedallingTime, quadrantChart, quadrantFinding, quadrantLeftOut, quadrantNeeds, thresholdCurve, type PedalQuadrants, type ShownQuadrants,
+ isPedalQuadrants, pedallingTime, quadrantChart, quadrantFinding, quadrantLeftOut, quadrantNeeds, thresholdCurve, withoutSensors, type PedalQuadrants, type ShownQuadrants,
 } from '../../utils/pedalQuadrants';
 
 const base = {weeks: 4, rides: 5, considered: 7, left_out: [], rules: {cadence_days: 90, cadence_min_rides: 5, confirmed: false}};
@@ -19,6 +19,18 @@ test('the heading names the quadrant with the most time, or what is missing', ()
  assert.match(quadrantNeeds(without('no_ftp'), false), /Confirm your FTP in your profile/);
  assert.match(quadrantNeeds(without('no_ftp'), true), /the athlete needs to confirm their FTP/);
  assert.match(quadrantNeeds(without('no_usual_cadence', null), false), /at least 5 rides .* in the 90 days up to this ride\./);
+});
+
+test('a recording that could not be read says why, not to buy sensors', () => {
+ const missing = (reason: 'waiting' | 'denied' | 'unavailable' | 'no_power_or_cadence', weeks: number | null = null): PedalQuadrants =>
+  ({...base, status: 'no_pedalling', weeks, left_out: [{reason, count: 1}]});
+ assert.equal(quadrantFinding(missing('waiting')), 'Torque and cadence can’t be shown yet');
+ assert.match(quadrantNeeds(missing('waiting'), false), /^This ride’s recording hasn’t been read/);
+ assert.match(quadrantNeeds(missing('denied'), false), /Reconnect Strava in your profile\.$/);
+ assert.match(quadrantNeeds(missing('denied', 4), true), /some of these rides’ recordings\. The athlete can reconnect/);
+ assert.match(quadrantNeeds(missing('unavailable'), false), /is no longer available/);
+ assert.match(quadrantNeeds(missing('no_power_or_cadence', 4), false), /both a power meter and a cadence sensor/);
+ assert.deepEqual([withoutSensors(missing('waiting')), withoutSensors(missing('no_power_or_cadence')), withoutSensors(shown)], [false, true, false]);
 });
 
 test('left-out rides and times read in plain words', () => {

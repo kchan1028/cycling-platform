@@ -107,7 +107,9 @@ def pedal_quadrants_view(request, athlete_id=None):
     now, zone = timezone.now(), rider_zone(athlete)
     if 'activity' in request.query_params:
         number = request.query_params['activity']
-        ride = athlete.activities.filter(pk=number).first() if number.isascii() and number.isdigit() else None
+        # Longer than any id: a huge number can't be converted.
+        valid = number.isascii() and number.isdigit() and len(number) <= 18
+        ride = athlete.activities.filter(pk=number).first() if valid else None
         if ride is None:
             return Response({'detail': 'Ride not found.'}, status=404)
         return Response(pedal_quadrants(athlete, now, zone, activity=ride))
