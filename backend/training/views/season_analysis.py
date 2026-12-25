@@ -11,6 +11,7 @@ from training.services.season_analysis import estimates, rider_zone, season_load
 from training.services.season_comparison import season_comparison
 from training.services.threshold_trend import threshold_trend
 from training.services.training_consistency import training_consistency
+from training.services.variability import variability
 from training.views.coach import _coach_or_none, _coached_athlete_or_none
 
 
@@ -74,6 +75,17 @@ def season_comparison_view(request, athlete_id=None):
     now = timezone.now()
     zone = rider_zone(athlete)
     return Response(season_comparison(athlete, now.astimezone(zone).date(), now, zone, ride_type))
+
+
+@api_view(['GET'])
+def variability_view(request, athlete_id=None):
+    """Each endurance ride's Variability Index over the last year, races apart."""
+    athlete, ride_type, error = _analysed(request, athlete_id)
+    if error:
+        return error
+    now = timezone.now()
+    zone = rider_zone(athlete)
+    return Response(variability(athlete, now.astimezone(zone).date(), now, zone, ride_type))
 
 
 @api_view(['GET'])

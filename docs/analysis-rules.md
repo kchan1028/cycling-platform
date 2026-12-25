@@ -89,6 +89,18 @@ Used by `services/aerobic_progress.py`; shown on Training Analysis and the coach
 | `DECOUPLING_GOOD_PCT` | 5% | The reference line on the decoupling chart: below it is usually read as a well-built aerobic base. |
 
 The 28-day rolling average and the 12-month window come from the requirement, not from this rule. Decoupling itself (an hour or more of steady riding after a 10-minute warm-up, `services/aerobic_decoupling.py`) is the ride page's existing calculation.
+
+## Variability Index over time (`variability`)
+
+Used by `services/variability.py`; shown on Training Analysis (the rider's and the coach's view) as "How evenly you ride". Variability Index is normalized power divided by average power. Rides count by intensity alone, in the aerobic progress rule's `STEADY_INTENSITY_BAND` of the FTP confirmed for the ride's day, however uneven they were. Races are shown apart at any intensity and never compared.
+
+| Value | Current | What it does |
+| --- | --- | --- |
+| `STEADY_INTENSITY_BAND` | 0.55 to 0.80 | Shared with aerobic progress: normalized power divided by the FTP confirmed for the ride's day must fall in this band for a ride to count as endurance. Changing it clears the confirmation of both rules. |
+| `VARIABILITY_DAYS` | 365 days | How far back the chart and the comparison go. |
+| `VARIABILITY_TYPICAL_RIDES` | 10 rides | The typical value is the median of this many rides in one setting (indoor or outdoor): the chart's line, and the latest rides compared with all the earlier ones. A comparison needs at least this many of each. |
+| `VARIABILITY_CHANGE` | 0.03 | A difference this large between the latest and earlier typical values is named as riding more or less evenly; a smaller one as about the same. |
+
 ## Block response (`block_response`)
 
 Used by `services/block_response.py`; shown as Training and fitness by week on Training Analysis and the coach's view of it. Efficiency Factor uses the aerobic progress steady-ride rule and its 28-day average, and the high-intensity share the polarization index's high band. The season comparison (`services/season_comparison.py`, This season and last on the same page) uses the same three values.

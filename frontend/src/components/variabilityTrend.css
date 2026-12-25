@@ -1,0 +1,13 @@
+.variability-trend .chart-finding{margin:0 0 6px;font-size:19px;line-height:1.3}
+.variability-trend-chart{display:block;max-width:100%;height:auto;margin:8px 0}
+.variability-trend-legend{display:flex;flex-wrap:wrap;gap:6px 18px;list-style:none;margin:8px 0 0;padding:0}
+.variability-trend-legend li{display:flex;align-items:center;gap:6px;color:#c8d3e2;font-size:13px}
+.variability-trend-details{margin-top:10px;color:#c8d3e2;font-size:14px}
+.variability-trend-details summary{cursor:pointer;color:#8ecbff;min-height:24px}
+.variability-trend-table{overflow-x:auto}
+.variability-trend-table table{width:100%;border-collapse:collapse;margin-top:8px;font-size:13px;font-variant-numeric:tabular-nums}
+.variability-trend-table th,.variability-trend-table td{text-align:left;padding:6px 4px;border-bottom:1px solid #293446;vertical-align:top}
+.variability-trend-table td:first-child{overflow-wrap:anywhere}
+.variability-trend-table td span{display:block;color:#9eacbd;font-size:12px;font-weight:400}
+.variability-trend-legend svg{flex:none}
+.variability-trend-summary{margin:8px 0;padding-inline-start:18px;color:#c8d3e2;font-size:14px;line-height:1.5}
