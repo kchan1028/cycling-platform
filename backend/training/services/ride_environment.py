@@ -37,13 +37,13 @@ def _bands(record):
 
 
 def _common_band(rides):
-    """The heart-rate band that the most rides, each given as its comparable copies, spent enough minutes in, then the
+    """The heart-rate band that the most rides, each given as its copies, spent enough minutes in, then the
     most minutes; None without one."""
     totals = defaultdict(lambda: [0, 0])
     for copies in rides:
         longest = defaultdict(int)   # so a ride counts once in a band, however many of its copies reach it
         for copy in copies:
-            for bpm, (minutes, _) in _bands(copy.best_efforts.get(KEY)).items():
+            for bpm, (minutes, _) in _usable_bands(copy).items():
                 longest[bpm] = max(longest[bpm], minutes)
         for bpm, minutes in longest.items():
             if minutes >= rules.ENVIRONMENT_MIN_MINUTES:
@@ -92,17 +92,6 @@ def _conditions(ride):
     return ride.best_efforts.get(RIDE_CONDITIONS) if isinstance(ride.best_efforts, dict) else None
 
 
-def _reason(ride):
-    """Why the ride can't be compared whatever its heart rates, or None."""
-    from .effort_backfill import CONDITIONS_UNAVAILABLE
-    conditions = _conditions(ride)
-    if ride_outcome(ride) == 'no_power_or_heart_rate':
-        return 'no_power_or_heart_rate'
-    if conditions is None:
-        return why_missing(ride, CONDITIONS_UNAVAILABLE)
-    return None if any(conditions.get(key) is not None for key, _, _ in CONDITIONS.values()) else 'no_conditions'
-
-
 def _efficiency(ride):
     """The ride's Efficiency Factor when it passes the steady-ride rule, else None."""
     steady = steady_reason(ride.duration_seconds, ride.avg_power, ride.normalized_power, ride.avg_hr,
@@ -110,13 +99,37 @@ def _efficiency(ride):
     return ride.normalized_power / ride.avg_hr if steady else None
 
 
-def _copy_rank(ride, band):
-    """A copy with temperature or altitude comes first, then one with more of the measures, then the usual order.
-    Its power counts with enough minutes in the compared band."""
-    if _reason(ride):
-        return 1, 0, *copy_rank(ride)
-    enough = _bands(ride.best_efforts.get(KEY))[band][0] >= rules.ENVIRONMENT_MIN_MINUTES
-    return 0, -(enough + (_efficiency(ride) is not None)), *copy_rank(ride)
+def _combined(copies, band):
+    """(the copy to link to, {condition: value}, watts, Efficiency Factor) of one ride, each value from a copy that has
+    it: the power from the one with the most minutes in the band. None for a value no copy has."""
+    copies = sorted(copies, key=copy_rank)
+    conditions = {condition: next((found[key] for found in map(_conditions, copies) if found and found.get(key) is not None), None)
+                  for condition, (key, _, _) in CONDITIONS.items()}
+    powered = max(copies, key=lambda copy: _usable_bands(copy).get(band, (0, 0))[0])
+    minutes, work = _usable_bands(powered).get(band, (0, 0.0))
+    watts = work / minutes if minutes >= rules.ENVIRONMENT_MIN_MINUTES else None
+    steady = next((copy for copy in copies if _efficiency(copy) is not None), None)
+    return (powered if watts is not None else steady or copies[0], conditions, watts,
+            None if steady is None else _efficiency(steady))
+
+
+def _usable_bands(ride):
+    return _bands(ride.best_efforts[KEY]) if ride_outcome(ride) == 'counted' else {}
+
+
+def _reason(copies, conditions, compared):
+    """Why a ride can't be compared, from the copy that comes closest, or None. `compared` is whether it has a measure."""
+    from .effort_backfill import CONDITIONS_UNAVAILABLE
+    outcome = ride_outcome(min(copies, key=copy_rank))
+    if outcome == 'no_power_or_heart_rate':
+        return outcome
+    if all(value is None for value in conditions.values()):
+        missing = {'no_conditions' if _conditions(copy) is not None else why_missing(copy, CONDITIONS_UNAVAILABLE)
+                   for copy in copies}
+        return next(reason for reason in REASONS if reason in missing)
+    if compared:
+        return None
+    return 'no_steady_time' if outcome in ('counted', 'no_minutes') else outcome
 
 
 def ride_environment(athlete, now, zone):
@@ -132,38 +145,34 @@ def ride_environment(athlete, now, zone):
     # cycling_rides leaves out confirmed duplicates, but another copy may be linked to the ride through one.
     records = athlete.activities.filter(
         started_at__gte=start - timedelta(days=1), started_at__lte=now + timedelta(days=1),
-    ).order_by('started_at', 'pk').values_list('pk', 'duplicate_of', 'started_at', 'sport_type', named=True)
+    ).order_by('started_at', 'pk').values_list('pk', 'duplicate_of', 'started_at', 'sport_type', 'is_indoor', named=True)
     groups = copies_of_each(rows.iterator(), records.iterator())
-    # A ride is indoor when any copy says so: a FIT file of a virtual ride may not.
-    outdoor = [copies for copies in groups if all(ride_setting(copy) == 'outdoor' for copy in copies)]
+    # A ride is indoor when any record of it says so, even a duplicate the rider set aside: a FIT file of a virtual ride
+    # may not.
+    outdoor = [copies for copies, linked in groups if all(ride_setting(record) == 'outdoor' for record in (*copies, *linked))]
     indoor = len(groups) - len(outdoor)
-    band = _common_band([copy for copy in copies if not _reason(copy)] for copies in outdoor)
-    counts, found = defaultdict(int), []
+    # Rides that lack a temperature and altitude can't be compared, so they don't choose the heart rates.
+    band = _common_band(copies for copies in outdoor if any(
+        value is not None for copy in copies for value in (_conditions(copy) or {}).values()))
+    counts, rides = defaultdict(int), []
+    points = {(condition, measure): [] for condition in CONDITIONS for measure in MEASURES}
     for copies in outdoor:
-        ride = min(copies, key=lambda copy: _copy_rank(copy, band))
-        reason = _reason(ride)
+        ride, conditions, watts, efficiency = _combined(copies, band)
+        values = {'watts': watts, 'efficiency': efficiency}
+        reason = _reason(copies, conditions, watts is not None or efficiency is not None)
         if reason:
             counts[reason] += 1
             continue
-        found.append((ride, _conditions(ride), _bands(ride.best_efforts.get(KEY)), _efficiency(ride)))
-    rides, points = [], {(condition, measure): [] for condition in CONDITIONS for measure in MEASURES}
-    for ride, conditions, bands, efficiency in found:
-        minutes, work = bands[band] if band in bands else (0, 0.0)
-        values = {'watts': work / minutes if minutes >= rules.ENVIRONMENT_MIN_MINUTES else None, 'efficiency': efficiency}
-        if values['watts'] is None and efficiency is None:
-            outcome = ride_outcome(ride)
-            counts['no_steady_time' if outcome in ('counted', 'no_minutes') else outcome] += 1
-            continue
         shown = {}
-        for condition, (key, step, _) in CONDITIONS.items():
-            value = conditions.get(key)
+        for condition, (_, step, _) in CONDITIONS.items():
+            value = conditions[condition]
             shown[condition] = None if value is None else round(value / step) * step
             if value is not None:
                 for measure in MEASURES:
                     if values[measure] is not None:
                         points[condition, measure].append((shown[condition], value, values[measure]))
         rides.append({'id': ride.pk, 'name': ride.name, 'date': ride.started_at.astimezone(zone).date().isoformat(),
-                      **shown, 'watts': None if values['watts'] is None else round(values['watts']),
+                      **shown, 'watts': None if watts is None else round(watts),
                       'efficiency': None if efficiency is None else round(efficiency, 2)})
     return {
         'today': today.isoformat(), 'considered': len(outdoor), 'indoor': indoor, 'rides': rides,

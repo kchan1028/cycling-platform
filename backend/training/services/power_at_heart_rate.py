@@ -161,7 +161,7 @@ def copy_rank(ride):
 
 
 def copies_of_each(rides, records):
-    """`rides` grouped so each list holds the copies of one ride (from Strava and a FIT file, say).
+    """[(the copies of one ride among `rides`, every record linked to it)], for a ride from Strava and a FIT file, say.
     `records` are all the rider's records around then, in start order, with the duplicates they confirmed: two are
     copies when they match as on import or the rider confirmed it, also through another copy."""
     parent = {}
@@ -171,8 +171,10 @@ def copies_of_each(rides, records):
             pk = parent[pk]
         return pk
 
+    everything = []
     recent = []   # earlier records that could still match the next one
     for record in records:
+        everything.append(record)
         recent = [other for other in recent if record.started_at - other.started_at <= DUPLICATE_WINDOW]
         linked = [other.pk for other in recent if same_ride(other, record.started_at, record.sport_type)]
         if record.duplicate_of is not None:
@@ -183,12 +185,15 @@ def copies_of_each(rides, records):
     copies = defaultdict(list)
     for ride in rides:
         copies[root(ride.pk)].append(ride)
-    return list(copies.values())
+    linked_records = defaultdict(list)
+    for record in everything:
+        linked_records[root(record.pk)].append(record)
+    return [(group, linked_records[key]) for key, group in copies.items()]
 
 
 def one_copy_of_each(rides, records):
     """Each of `rides` once: of the copies of one ride, the one that can tell most."""
-    return [min(group, key=copy_rank) for group in copies_of_each(rides, records)]
+    return [min(group, key=copy_rank) for group, _ in copies_of_each(rides, records)]
 
 
 def power_at_heart_rate_months(athlete, now, zone, ride_type='all'):

@@ -103,6 +103,20 @@ class RideEnvironmentTests(TestCase):
         result = self.result()
         self.assertEqual((result['considered'], result['indoor'], result['band']), (0, 1, None))
 
+    def test_a_virtual_ride_set_aside_as_a_duplicate_still_makes_the_ride_indoor(self):
+        kept = self.ride(altitude=1500, source='fit', strava_id=None)
+        self.ride(altitude=1500, sport_type='VirtualRide', started_at=kept.started_at, duplicate_of=kept)
+        result = self.result()
+        self.assertEqual((result['considered'], result['indoor'], result['rides']), (0, 1, []))
+
+    def test_each_value_comes_from_a_copy_that_recorded_it(self):
+        first = self.ride(None, 400, minutes=90, watts=160)
+        self.ride(21, None, minutes=20, watts=150, started_at=first.started_at, source='fit', strava_id=None,
+                  normalized_power=160, efforts={'power_zones': STEADY_ZONES})
+        ride, = self.result()['rides']
+        self.assertEqual((ride['id'], ride['temperature'], ride['altitude'], ride['watts'], ride['efficiency']),
+                         (first.pk, 21, 400, 160, 1.14))
+
     def test_the_gap_between_the_sides_uses_recorded_values_not_rounded_ones(self):
         for temperature in (10.4, 14.6):   # shown as 10 and 15 °C, but 4.2 °C apart
             for _ in range(5):
@@ -155,11 +169,12 @@ class RideEnvironmentTests(TestCase):
         self.ride(started_at=first.started_at, source='fit', strava_id=None)
         self.assertEqual(self.result()['considered'], 1)
 
-    def test_a_copy_with_conditions_speaks_for_the_ride_over_one_with_more_minutes(self):
+    def test_a_copy_without_conditions_takes_them_from_the_other_copy(self):
         first = self.ride(None, None, minutes=90)
-        kept = self.ride(18, minutes=30, started_at=first.started_at, source='fit', strava_id=None)
+        self.ride(18, minutes=30, started_at=first.started_at, source='fit', strava_id=None)
         result = self.result()
-        self.assertEqual(([ride['id'] for ride in result['rides']], result['left_out']), ([kept.pk], []))
+        self.assertEqual([(ride['id'], ride['temperature']) for ride in result['rides']], [(first.pk, 18)])
+        self.assertEqual(result['left_out'], [])
 
     def test_a_rider_without_rides(self):
         result = self.result()
