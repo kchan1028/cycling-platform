@@ -139,16 +139,20 @@ test('Lab compares warmer and cooler rides at the same heart rate, with a link a
 });
 
 test('a split at the end of the axis has no warmer ride left of it', async ({page}) => {
- const rides = [10, 12, 13, 14, 15, 20, 20, 20, 20, 20].map((temperature, index) => ride(index + 1, temperature, 100, temperature === 20 ? 178 : 158));
- const pattern = {status: 'higher', rides: 10, split: 20, change_pct: 9, more: {rides: 5, average: 178}, less: {rides: 5, average: 158}};
+ const rides = [10, 12, 13, 14, 15, 20, 20, 20, 20, 20, 20, 20, 20].map((temperature, index) => ride(index + 1, temperature, 100, temperature === 20 ? 178 : 158));
+ const pattern = {status: 'higher', rides: 13, split: 20, change_pct: 9, more: {rides: 8, average: 178}, less: {rides: 5, average: 158}};
  await install(page, {reply: {...comparison, rides, patterns: {...comparison.patterns, temperature: {...comparison.patterns.temperature, watts: pattern}}}});
  await page.goto(baseURL + '/lab');
  const chart = cardOf(page).getByRole('region', {name: 'Temperature'}).locator('svg.ride-scatter');
  const line = Number(await chart.locator('line[stroke-dasharray]').getAttribute('x1'));
- for (const name of [6, 7, 8, 9, 10]) {
-  const cx = await chart.getByRole('link', {name: new RegExp(`^Ride ${name},`)}).locator('.ride-scatter-point').getAttribute('cx');
+ const spots = new Set<string>();
+ for (const name of [6, 7, 8, 9, 10, 11, 12, 13]) {
+  const point = chart.getByRole('link', {name: new RegExp(`^Ride ${name},`)}).locator('.ride-scatter-point');
+  const cx = await point.getAttribute('cx');
   expect(Number(cx)).toBeGreaterThanOrEqual(line);
+  spots.add(`${cx},${await point.getAttribute('cy')}`);
  }
+ expect(spots.size).toBe(8);
 });
 
 test('without comparable rides the card says what a ride needs', async ({page}) => {

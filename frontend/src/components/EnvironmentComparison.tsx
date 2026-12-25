@@ -5,6 +5,7 @@ import {
  CONDITIONS, conditionValue, environmentFinding, leftOutSummary, measureName, MEASURES, measureValue, patternBasis,
  patternFinding, roundRange,
 } from '../utils/environment';
+import {roomForSplit} from '../utils/fuelingFade';
 import MissingData from './MissingData';
 import RideScatter from './RideScatter';
 import RuleNote from './RuleNote';
@@ -101,13 +102,15 @@ function Comparison({data, condition, measure}: {data: EnvironmentData; conditio
   return x === null || y === null ? [] : [{id: ride.id, x, y,
    label: `${ride.name}, ${rideDate(ride.date)}: ${conditionValue(condition, x)}, ${measureValue(measure, y)}`}];
  });
+ const split = 'split' in pattern ? pattern.split : undefined;
+ const {step, title} = AXIS[condition];
  return <div>
   <p><strong>{patternFinding(data, condition, measure)}</strong><br/>{patternBasis(data, condition, measure)}</p>
   {points.length > 0 && <RideScatter points={points}
    label={`${measureName(data, measure)} against average ${condition}, one link per ride`}
-   x={{...roundRange(points.map(point => point.x), AXIS[condition].step), title: AXIS[condition].title, tick: tick => tick.toLocaleString('en-US')}}
+   x={{...roomForSplit(roundRange(points.map(point => point.x), step), split, step), title, tick: tick => tick.toLocaleString('en-US')}}
    y={{...roundRange(points.map(point => point.y), measure === 'watts' ? 20 : 0.1),
     title: measure === 'watts' ? 'Watts' : 'Efficiency Factor', tick: tick => measure === 'watts' ? String(tick) : tick.toFixed(1)}}
-   split={'split' in pattern ? {at: pattern.split, label: conditionValue(condition, pattern.split)} : undefined}/>}
+   split={split === undefined ? undefined : {at: split, label: conditionValue(condition, split)}}/>}
  </div>;
 }
