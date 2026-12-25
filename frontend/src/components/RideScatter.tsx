@@ -27,7 +27,8 @@ export default function RideScatter({label, points, x: xAxis, y: yAxis, split}: 
  const navigate = useNavigate();
  const right = WIDTH - PAD.right;
  const bottom = HEIGHT - PAD.bottom;
- const x = (value: number) => PAD.left + (value - xAxis.low) / (xAxis.high - xAxis.low) * (right - PAD.left);
+ // The axis starts and ends a dot's radius inside the plot, so a dot at either end isn't moved off its value (or across the split).
+ const x = (value: number) => PAD.left + POINT_RADIUS + (value - xAxis.low) / (xAxis.high - xAxis.low) * (right - PAD.left - 2 * POINT_RADIUS);
  const y = (value: number) => bottom - (value - yAxis.low) / (yAxis.high - yAxis.low) * (bottom - PAD.top);
  const spots = spreadPoints(points.map(point => [x(point.x), y(point.y)]), 2 * POINT_RADIUS,
   {left: PAD.left + POINT_RADIUS, right: right - POINT_RADIUS, top: PAD.top, bottom});

@@ -105,11 +105,13 @@ def _efficiency(ride):
     return ride.normalized_power / ride.avg_hr if steady else None
 
 
-def _copy_rank(ride):
-    """A copy with temperature or altitude comes first, then one with more of the measures, then the usual order."""
+def _copy_rank(ride, band=None):
+    """A copy with temperature or altitude comes first, then one with more of the measures, then the usual order.
+    Its power counts with enough minutes in `band`, or in any band before the compared one is chosen."""
     if _reason(ride):
         return 1, 0, *copy_rank(ride)
-    enough = any(minutes >= rules.ENVIRONMENT_MIN_MINUTES for minutes, _ in _bands(ride.best_efforts.get(KEY)).values())
+    enough = any(minutes >= rules.ENVIRONMENT_MIN_MINUTES for bpm, (minutes, _) in _bands(ride.best_efforts.get(KEY)).items()
+                 if band in (None, bpm))
     return 0, -(enough + (_efficiency(ride) is not None)), *copy_rank(ride)
 
 
@@ -127,8 +129,12 @@ def ride_environment(athlete, now, zone):
     records = athlete.activities.filter(
         started_at__gte=start - timedelta(days=1), started_at__lte=now + timedelta(days=1),
     ).order_by('started_at', 'pk').values_list('pk', 'duplicate_of', 'started_at', 'sport_type', named=True)
+    rows, records = list(rows), list(records)
+    # The copies that can be compared settle the band, then the band settles which copy speaks for each ride.
+    band = _common_band(_bands(ride.best_efforts.get(KEY)) for ride in one_copy_of_each(rows, records, _copy_rank)
+                        if ride_setting(ride) == 'outdoor' and not _reason(ride))
     counts, considered, indoor, found = defaultdict(int), 0, 0, []
-    for ride in one_copy_of_each(rows.iterator(), records.iterator(), _copy_rank):
+    for ride in one_copy_of_each(rows, records, lambda ride: _copy_rank(ride, band)):
         if ride_setting(ride) == 'indoor':
             indoor += 1
             continue
@@ -138,7 +144,6 @@ def ride_environment(athlete, now, zone):
             counts[reason] += 1
             continue
         found.append((ride, _conditions(ride), _bands(ride.best_efforts.get(KEY)), _efficiency(ride)))
-    band = _common_band(bands for _, _, bands, _ in found)
     rides, points = [], {(condition, measure): [] for condition in CONDITIONS for measure in MEASURES}
     for ride, conditions, bands, efficiency in found:
         minutes, work = bands[band] if band in bands else (0, 0.0)

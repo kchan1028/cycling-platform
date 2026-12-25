@@ -78,6 +78,16 @@ class RideEnvironmentTests(TestCase):
         kept = self.ride(minutes=10, started_at=first.started_at, source='fit', strava_id=None)
         self.assertEqual([ride['id'] for ride in self.result()['rides']], [kept.pk])
 
+    def test_the_copy_with_enough_minutes_in_the_compared_band_speaks_for_the_ride(self):
+        for _ in range(2):
+            self.ride(bpm=140)
+        kept = self.ride(bpm=140, minutes=10)
+        self.ride(bpm=150, minutes=30, started_at=kept.started_at, source='fit', strava_id=None)
+        result = self.result()
+        self.assertEqual(result['band'], {'low': 135, 'high': 144})
+        self.assertIn(kept.pk, [ride['id'] for ride in result['rides']])
+        self.assertEqual((result['considered'], result['left_out']), (3, []))
+
     def test_the_gap_between_the_sides_uses_recorded_values_not_rounded_ones(self):
         for temperature in (10.4, 14.6):   # shown as 10 and 15 °C, but 4.2 °C apart
             for _ in range(5):

@@ -138,6 +138,19 @@ test('Lab compares warmer and cooler rides at the same heart rate, with a link a
  await expect(page).toHaveURL(/\/activities\/1$/);
 });
 
+test('a split at the end of the axis has no warmer ride left of it', async ({page}) => {
+ const rides = [10, 12, 13, 14, 15, 20, 20, 20, 20, 20].map((temperature, index) => ride(index + 1, temperature, 100, 150 + index * 4));
+ const pattern = {status: 'higher', rides: 10, split: 20, change_pct: 9, more: {rides: 5, average: 178}, less: {rides: 5, average: 158}};
+ await install(page, {reply: {...comparison, rides, patterns: {...comparison.patterns, temperature: {...comparison.patterns.temperature, watts: pattern}}}});
+ await page.goto(baseURL + '/lab');
+ const chart = cardOf(page).getByRole('region', {name: 'Temperature'}).locator('svg.ride-scatter');
+ const line = Number(await chart.locator('line[stroke-dasharray]').getAttribute('x1'));
+ for (const name of [6, 7, 8, 9, 10]) {
+  const cx = await chart.getByRole('link', {name: new RegExp(`^Ride ${name},`)}).locator('.ride-scatter-point').getAttribute('cx');
+  expect(Number(cx)).toBeGreaterThanOrEqual(line);
+ }
+});
+
 test('without comparable rides the card says what a ride needs', async ({page}) => {
  const none = {status: 'too_few', rides: 0};
  await install(page, {reply: {...comparison, rides: [], band: null,
