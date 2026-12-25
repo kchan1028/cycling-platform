@@ -137,7 +137,8 @@ export default function PowerAtHeartRate({athleteId, rideType}: {athleteId?: str
   <RuleNote confirmed={data.rule_confirmed}>
    <p>Heart rate follows power late, so each minute’s heart rate is paired with the average power of {rule.window_minutes} minutes:
     that minute and the ones just before it. The first {rule.warmup_minutes} minutes of a ride don’t count, and neither do minutes
-    after more than {rule.max_coasting_seconds} seconds of coasting.</p>
+    after more than {rule.max_coasting_seconds} seconds of coasting, or after a surge of {rule.surge_seconds} seconds or more
+    above {rule.surge_share} times those minutes’ average power.</p>
    <p>A month shows a value once it has {rule.min_minutes} minutes in the band from at least {rule.min_rides} rides, and the line has a
     gap otherwise. A change under {rule.change_pct}% between the first and latest month is called about the same. Indoor and outdoor
     rides are kept apart, because heat and airflow change heart rate.</p>

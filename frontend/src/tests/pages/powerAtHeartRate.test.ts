@@ -14,7 +14,7 @@ const series = (setting: Setting, bpm: number, watts: (number | null)[], how: Ba
 const data = (...items: BandSeries[]): PowerAtHeartRate => ({
  today: '2026-04-20', months: MONTHS, series: items, rides: 8, rule_confirmed: false,
  left_out: {no_power_or_heart_rate: 0, waiting: 0, unavailable: 0, no_minutes: 0},
- rule: {warmup_minutes: 10, window_minutes: 3, max_coasting_seconds: 15, min_minutes: 20, min_rides: 2, change_pct: 5},
+ rule: {warmup_minutes: 10, window_minutes: 3, max_coasting_seconds: 15, surge_share: 2, surge_seconds: 5, min_minutes: 20, min_rides: 2, change_pct: 5},
 });
 const up = series('outdoor', 140, [195, null, 205, 218], change('up', '2026-01', '2026-04'));
 

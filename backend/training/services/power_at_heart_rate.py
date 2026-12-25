@@ -2,14 +2,14 @@
 
 Each ride's minutes and average watts at each heart rate are worked out when it is analysed and saved under
 best_efforts['power_at_heart_rate'], so the chart never fetches recordings. Heart rate follows power late, so each
-minute's heart rate is paired with the average power of the minutes leading up to it, which also evens out short
-surges; minutes after much coasting, and the warm-up, don't count. The values live in analysis_rules.py.
+minute's heart rate is paired with the average power of the minutes leading up to it; minutes after much coasting or a
+short surge, and the warm-up, don't count. The values live in analysis_rules.py.
 """
 from collections import defaultdict
 from datetime import date, datetime, time
 
 from . import analysis_rules as rules
-from .best_efforts import MAX_SAMPLE_GAP, POWER_AT_HEART_RATE as KEY, _number, pause_check
+from .best_efforts import MAX_SAMPLE_GAP, POWER_AT_HEART_RATE as KEY, _number, best_windows, pause_check
 from .trends import cycling_rides
 
 SETTINGS = ('outdoor', 'indoor')
@@ -19,11 +19,26 @@ MIN_RECORDED_SECONDS = 55
 BPM_RANGE = (40, 230)
 
 
+def _surged(pieces, average):
+    """Whether power over any HR_POWER_SURGE_SECONDS in a row of these (start, end, watts) pieces averaged more than
+    HR_POWER_SURGE_SHARE of `average`."""
+    best, times, totals = {}, [], []
+    for start, end, watts in pieces:
+        if not times or start != times[-1]:   # a gap: a stretch never spans it
+            best_windows(times, totals, 'power', best, (rules.HR_POWER_SURGE_SECONDS,))
+            times, totals = [start], [0.0]
+        times.append(end)
+        totals.append(totals[-1] + watts * (end - start))
+    best_windows(times, totals, 'power', best, (rules.HR_POWER_SURGE_SECONDS,))
+    return bool(best) and best[rules.HR_POWER_SURGE_SECONDS][0] > rules.HR_POWER_SURGE_SHARE * average
+
+
 def power_at_heart_rate(samples, pauses=()):
     """{bpm: [minutes, average watts]} from (second, watts, bpm) samples, with the bpm as text (a JSON key). {} when no
     minute counts, and None when the recording never has power and heart rate together."""
     paused = pause_check(pauses)
-    minutes = defaultdict(lambda: [0.0, 0.0, 0.0, 0.0])   # minute: [seconds, joules, beats x 60, coasting seconds]
+    # minute: [seconds, joules, beats x 60, coasting seconds, (start, end, watts) pieces]
+    minutes = defaultdict(lambda: [0.0, 0.0, 0.0, 0.0, []])
     for (start, watts, bpm), (end, _, _) in zip(samples, samples[1:]):
         if (not 0 < end - start <= MAX_SAMPLE_GAP or not _number(watts) or not _number(bpm)
                 or not BPM_RANGE[0] <= bpm <= BPM_RANGE[1] or paused(start, end)):
@@ -36,7 +51,9 @@ def power_at_heart_rate(samples, pauses=()):
             total[1] += watts * seconds
             total[2] += bpm * seconds
             total[3] += seconds if watts == 0 else 0
-            start += seconds
+            stop = min(end, (minute + 1) * 60)
+            total[4].append((start, stop, watts))
+            start = stop
     if not minutes:
         return None
     found = defaultdict(list)
@@ -45,8 +62,11 @@ def power_at_heart_rate(samples, pauses=()):
         if (minute < rules.HR_POWER_WARMUP_MINUTES or any(not row or row[0] < MIN_RECORDED_SECONDS for row in window)
                 or sum(row[3] for row in window) > rules.HR_POWER_MAX_COASTING_SECONDS):
             continue
-        seconds, _, beats, _ = window[0]
-        found[int(beats / seconds + 0.5)].append(sum(row[1] for row in window) / sum(row[0] for row in window))
+        average = sum(row[1] for row in window) / sum(row[0] for row in window)
+        if _surged([piece for row in reversed(window) for piece in row[4]], average):
+            continue
+        seconds, _, beats, *_ = window[0]
+        found[int(beats / seconds + 0.5)].append(average)
     # Unrounded: rounding here could tip a month's change over the threshold it is named by.
     return {str(bpm): [len(watts), sum(watts) / len(watts)] for bpm, watts in sorted(found.items())}
 
@@ -152,5 +172,7 @@ def power_at_heart_rate_months(athlete, now, zone, ride_type='all'):
     return {'today': today.isoformat(), 'months': names, 'series': series, 'rides': counted, 'left_out': left_out,
             'rule_confirmed': rules.confirmed('power_at_heart_rate'),
             'rule': {'warmup_minutes': rules.HR_POWER_WARMUP_MINUTES, 'window_minutes': rules.HR_POWER_WINDOW_MINUTES,
-                     'max_coasting_seconds': rules.HR_POWER_MAX_COASTING_SECONDS, 'min_minutes': rules.HR_POWER_MIN_MINUTES,
+                     'max_coasting_seconds': rules.HR_POWER_MAX_COASTING_SECONDS,
+                     'surge_share': rules.HR_POWER_SURGE_SHARE, 'surge_seconds': rules.HR_POWER_SURGE_SECONDS,
+                     'min_minutes': rules.HR_POWER_MIN_MINUTES,
                      'min_rides': rules.HR_POWER_MIN_RIDES, 'change_pct': rules.HR_POWER_CHANGE_PCT}}

@@ -134,6 +134,9 @@ HR_POWER_WARMUP_MINUTES = 10
 HR_POWER_WINDOW_MINUTES = 3
 # ...and doesn't count when the rider coasted for longer than this (seconds) in them.
 HR_POWER_MAX_COASTING_SECONDS = 15
+# ...or surged: averaged more than this multiple of those minutes' power over any stretch this long (seconds).
+HR_POWER_SURGE_SHARE = 2.0
+HR_POWER_SURGE_SECONDS = 5
 # Width of a heart-rate band (bpm): the 140 band is 135 to 144.
 HR_POWER_BAND_BPM = 10
 # Minutes, and rides, a month needs in a band before its average watts are shown; fewer leaves a gap.
@@ -181,8 +184,8 @@ RULE_VALUES = {
                       'FADE_EFFORT', 'TTE_SHARE', 'TTE_MAX_DIP_SECONDS', 'TTE_MIN_MINUTES', 'REPEATABILITY_DAYS',
                       'REPEATABILITY_RECENT_DAYS'),
     'power_at_heart_rate': ('HR_POWER_WARMUP_MINUTES', 'HR_POWER_WINDOW_MINUTES', 'HR_POWER_MAX_COASTING_SECONDS',
-                            'HR_POWER_BAND_BPM', 'HR_POWER_MIN_MINUTES', 'HR_POWER_MIN_RIDES', 'HR_POWER_CHANGE_PCT',
-                            'HR_POWER_MONTHS'),
+                            'HR_POWER_SURGE_SHARE', 'HR_POWER_SURGE_SECONDS', 'HR_POWER_BAND_BPM', 'HR_POWER_MIN_MINUTES',
+                            'HR_POWER_MIN_RIDES', 'HR_POWER_CHANGE_PCT', 'HR_POWER_MONTHS'),
     'fueling_fade': ('FUELING_MIN_RIDES_PER_SIDE', 'FUELING_FADE_SECONDS'),
     'interval_execution': ('INTERVAL_EXECUTION_DAYS', 'INTERVAL_EXECUTION_RECENT_DAYS',
                            'interval_results.MIN_WORK_COVERAGE', 'interval_results.MIN_WORK_SECONDS'),

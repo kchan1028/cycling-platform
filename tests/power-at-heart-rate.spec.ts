@@ -102,7 +102,7 @@ const filled = {
   series('indoor', 140, [null, null, null, null, null, 184, 186, 188, null, null, null, null], {status: 'flat', first: '2025-12', latest: '2026-02', pct: 2.2}),
  ],
  left_out: {no_power_or_heart_rate: 14, waiting: 1, unavailable: 0, no_minutes: 2},
- rule: {warmup_minutes: 10, window_minutes: 3, max_coasting_seconds: 15, min_minutes: 20, min_rides: 2, change_pct: 5},
+ rule: {warmup_minutes: 10, window_minutes: 3, max_coasting_seconds: 15, surge_share: 2, surge_seconds: 5, min_minutes: 20, min_rides: 2, change_pct: 5},
 };
 
 async function install(page: Page, role: 'coach' | 'athlete', reply: () => {status?: number; json: unknown}) {

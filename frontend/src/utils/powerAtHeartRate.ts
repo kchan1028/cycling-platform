@@ -11,7 +11,7 @@ export interface PowerAtHeartRate {
  rides: number;
  left_out: {no_power_or_heart_rate: number; waiting: number; unavailable: number; no_minutes: number};
  rule_confirmed: boolean;
- rule: {warmup_minutes: number; window_minutes: number; max_coasting_seconds: number; min_minutes: number; min_rides: number; change_pct: number};
+ rule: {warmup_minutes: number; window_minutes: number; max_coasting_seconds: number; surge_share: number; surge_seconds: number; min_minutes: number; min_rides: number; change_pct: number};
 }
 
 const isMonth = (value: unknown): value is string => typeof value === 'string' && /^\d{4}-(0[1-9]|1[0-2])$/.test(value);
@@ -32,7 +32,7 @@ export function isPowerAtHeartRate(data: unknown): data is PowerAtHeartRate {
   && Array.isArray(value!.series) && value!.series.every(series => isSeries(series, value!.months))
   && Number.isFinite(value!.rides) && typeof value!.rule_confirmed === 'boolean'
   && numbers(value!.left_out, ['no_power_or_heart_rate', 'waiting', 'unavailable', 'no_minutes'])
-  && numbers(value!.rule, ['warmup_minutes', 'window_minutes', 'max_coasting_seconds', 'min_minutes', 'min_rides', 'change_pct']);
+  && numbers(value!.rule, ['warmup_minutes', 'window_minutes', 'max_coasting_seconds', 'surge_share', 'surge_seconds', 'min_minutes', 'min_rides', 'change_pct']);
 }
 
 const shown = (series: BandSeries) => series.months.filter(month => month.watts !== null);

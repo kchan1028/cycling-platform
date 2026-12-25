@@ -40,6 +40,17 @@ class CountedMinutesTests(SimpleTestCase):
         self.assertEqual(coasting(15)['140'][0], 20)
         self.assertEqual(coasting(16)['140'][0], 17)   # that minute and the two after it
 
+    def test_minutes_after_a_short_surge_do_not_count_and_a_steady_climb_does(self):
+        def with_power(watts, start, end, step=1):
+            return power_at_heart_rate(recording(30, watts=lambda s: watts if start <= s < end else 200, step=step))
+        self.assertEqual(with_power(1000, 1230, 1240), {'140': [17, 200.0]})             # that minute and the two after it
+        self.assertEqual(with_power(1000, 1230, 1240, step=2), {'140': [17, 200.0]})
+        self.assertEqual(with_power(1000, 1257, 1263)['140'], [16, 200.0])               # across two minutes: four windows
+        self.assertEqual(with_power(420, 1230, 1235)['140'][0], 17)                      # 5 s just over twice the average (206 W with it)
+        self.assertEqual(with_power(400, 1230, 1235)['140'][0], 20)                      # 5 s just under it
+        self.assertEqual(with_power(1000, 1230, 1231)['140'][0], 20)                     # one second, 360 W over five
+        self.assertEqual(with_power(300, 1200, 1800)['140'][0], 20)                      # a sustained effort, not a surge
+
     def test_pauses_gaps_and_missing_or_impossible_readings_break_the_minutes(self):
         samples = recording(30)
         self.assertEqual(power_at_heart_rate(samples, [(1200, 1230)])['140'][0], 17)
