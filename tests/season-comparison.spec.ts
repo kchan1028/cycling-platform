@@ -338,3 +338,57 @@ test('no rides yet hides the chart, and six weeks of training are named before a
  await expect(waiting.getByText('You’ve ridden 12 h so far this season, against 10 h by the same point last season.')).toBeVisible();
  await expect.poll(() => paths).toContain('/api/performance/season-comparison/?ride_type=indoor');
 });
+
+test('an impossible date or a non-numeric week is not drawn, and equal fitness is named', async ({page}) => {
+ let mode: 'date' | 'number' | 'same' = 'date';
+ await install(page, 'athlete', route => {
+  if (mode === 'number') {
+   const weeks = season.weeks.map((week, index) => index === 0 && week.this
+    ? {...week, this: {...week.this, hours: '3' as unknown as number}} : week);
+   return route.fulfill({json: {...season, weeks}});
+  }
+  if (mode === 'same') return route.fulfill({json: {...season, to_date: {
+   this: {...season.to_date.this, fitness: 55},
+   last: {...season.to_date.last, fitness: 54.6},
+  }}});
+  return route.fulfill({json: {...season, today: '2026-02-30'}});
+ });
+ await page.goto(baseURL + '/performance/analysis');
+ const failed = page.getByRole('region', {name: 'Couldn’t load this chart'}).filter({hasText: 'season comparison'});
+ await expect(failed.getByRole('status')).toHaveText('The season comparison isn’t available right now.');
+ await expect(failed.getByRole('img')).toHaveCount(0);
+ await expect(failed.getByRole('slider')).toHaveCount(0);
+
+ mode = 'number';
+ await failed.getByRole('button', {name: 'Reload season comparison'}).click();
+ await expect(failed.getByRole('status')).toHaveText('The season comparison isn’t available right now.');
+ await expect(page.getByRole('img', {name: /This season and last season by week/})).toHaveCount(0);
+
+ mode = 'same';
+ await failed.getByRole('button', {name: 'Reload season comparison'}).click();
+ const panel = page.getByRole('region', {name: 'Fitness is 55, the same as at this point last season'});
+ await expect(panel.getByText('You’ve ridden 185 h so far this season, against 160 h by the same point last season.')).toBeVisible();
+ await expect(panel.getByRole('slider', {name: 'Week to compare'})).toBeVisible();
+});
+
+test('a first ride on 7 January still compares hours, and 8 January explains the gap', async ({page}) => {
+ await install(page, 'athlete', route => {
+  const type = new URL(route.request().url()).searchParams.get('ride_type');
+  if (type === 'outdoor') return route.fulfill({json: {...season, rides_from: '2025-01-08', to_date: {
+   this: {...season.to_date.this, hours: null},
+   last: {...season.to_date.last, hours: null},
+  }}});
+  return route.fulfill({json: {...season, rides_from: '2025-01-07'}});
+ });
+ await page.goto(baseURL + '/performance/analysis');
+ const compared = page.getByRole('region', {name: 'Fitness is 62, 7 above this point last season'});
+ await expect(compared.locator('.season-compare-note')).toHaveCount(0);
+ await expect(compared.getByText('You’ve ridden 185 h so far this season, against 160 h by the same point last season.')).toBeVisible();
+
+ await page.getByLabel('Ride type').selectOption('outdoor');
+ const explained = page.getByRole('region', {name: 'Fitness is 62, 7 above this point last season'});
+ await expect(explained.getByText(/ridden/)).toHaveCount(0);
+ await expect(explained.locator('.season-compare-note')).toHaveText([
+  'Your rides here start on Jan 8, 2025, so riding hours, power and Efficiency Factor are blank before then.',
+ ]);
+});
