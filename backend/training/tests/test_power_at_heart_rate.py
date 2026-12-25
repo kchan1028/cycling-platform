@@ -53,6 +53,9 @@ class CountedMinutesTests(SimpleTestCase):
         rows = [(second, watts, 90, None, bpm) for second, watts, bpm in recording(30)]
         self.assertEqual(calculate_efforts(rows)['power_at_heart_rate'], {'140': [20, 200.0]})
         self.assertNotIn('power_at_heart_rate', calculate_efforts([row[:4] for row in rows]))
+        # Rows without the heart-rate column read as no heart rate, not as an error.
+        mixed = [row[:4] if 1200 <= row[0] < 1230 else row for row in rows]
+        self.assertEqual(calculate_efforts(mixed)['power_at_heart_rate'], {'140': [17, 200.0]})
         streams = {'time': {'data': [row[0] for row in rows]}, 'watts': {'data': [200] * len(rows)},
                    'heartrate': {'data': [140] * len(rows)}, 'moving': {'data': [not 1200 <= row[0] < 1230 for row in rows]}}
         self.assertEqual(strava_efforts(streams)['power_at_heart_rate'], {'140': [17, 200.0]})
@@ -120,6 +123,27 @@ class MonthsTests(TestCase):
             for day, value in (('2026-03-01', 200.0), ('2026-03-02', 200.0), ('2026-04-01', watts), ('2026-04-02', watts)):
                 self.ride(day, {'140': [10, value]})
             self.assertEqual(self.one(self.months())['change']['status'], status, watts)
+
+    def test_a_change_just_under_the_threshold_is_not_rounded_up_to_it(self):
+        for day, value in (('2026-03-01', 201.0), ('2026-03-02', 201.0), ('2026-04-01', 211.0), ('2026-04-02', 211.0)):
+            self.ride(day, {'140': [10, value]})
+        self.assertEqual(self.one(self.months())['change'], {'status': 'flat', 'first': '2026-03', 'latest': '2026-04', 'pct': 5.0})
+
+    def test_the_more_useful_copy_of_a_ride_imported_twice_counts(self):
+        usable, empty, estimated = {'140': [30, 200.0]}, {}, {'140': [30, 150.0]}
+        for first, second in ((empty, usable), (usable, empty), (None, usable), (usable, None)):
+            Activity.objects.all().delete()
+            self.ride('2026-03-01', first)
+            self.ride('2026-03-01', second, source='fit', strava_id=None)
+            self.ride('2026-03-02', usable)
+            data = self.months()
+            self.assertEqual((data['rides'], self.one(data)['months'][2]['watts'], sum(data['left_out'].values())), (2, 200, 0))
+        for sources in (('estimated', 'measured'), ('measured', 'estimated')):
+            Activity.objects.all().delete()
+            for source in sources:
+                self.ride('2026-03-01', estimated if source == 'estimated' else usable, avg_power_source=source)
+            self.ride('2026-03-02', usable)
+            self.assertEqual(self.one(self.months())['months'][2]['watts'], 200)
 
     def test_indoor_and_outdoor_are_apart_and_the_ride_type_filters(self):
         for day in ('2026-03-01', '2026-03-02'):

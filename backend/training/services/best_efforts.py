@@ -182,9 +182,11 @@ def calculate_efforts(samples, pauses=(), zone_ftp=None, hr_zones=None, power_mo
         results['after_kj'] = efforts_after_work(power_runs)
         if any(len(row) > 4 and _number(row[4]) and row[4] > 0 for row in samples):
             # Worked out once here, with the efforts, so the aerobic progress chart never fetches streams.
-            results[DECOUPLING] = ride_decoupling(samples, pauses)
+            # A row may come without the heart-rate column.
+            full = [row if len(row) > 4 else (*row, None) for row in samples]
+            results[DECOUPLING] = ride_decoupling(full, pauses)
             from .power_at_heart_rate import power_at_heart_rate
-            results[POWER_AT_HEART_RATE] = power_at_heart_rate([(row[0], row[1], row[4]) for row in samples], pauses)
+            results[POWER_AT_HEART_RATE] = power_at_heart_rate([(row[0], row[1], row[4]) for row in full], pauses)
         from .repeatability import repeatability_record
         results[REPEATABILITY] = repeatability_record(power_spans, zone_ftp, power_model)
         if zone_ftp:

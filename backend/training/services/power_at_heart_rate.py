@@ -68,9 +68,10 @@ def _change(months):
     if len(known) < 2:
         return {'status': 'too_few', 'first': known[0]['month'] if known else None, 'latest': None, 'pct': None}
     first, latest = known[0], known[-1]
-    pct = round((latest['watts'] - first['watts']) / first['watts'] * 100, 1)
+    # Rounded only for display (and past float noise), so 4.98% isn't named as a 5% change.
+    pct = round((latest['watts'] - first['watts']) / first['watts'] * 100, 9)
     status = 'up' if pct >= rules.HR_POWER_CHANGE_PCT else 'down' if pct <= -rules.HR_POWER_CHANGE_PCT else 'flat'
-    return {'status': status, 'first': first['month'], 'latest': latest['month'], 'pct': pct}
+    return {'status': status, 'first': first['month'], 'latest': latest['month'], 'pct': round(pct, 1)}
 
 
 def power_at_heart_rate_months(athlete, now, zone, ride_type='all'):
@@ -85,12 +86,17 @@ def power_at_heart_rate_months(athlete, now, zone, ride_type='all'):
         started_at__gte=datetime.combine(begin, time.min, zone), started_at__lte=now,
     ).order_by('started_at', 'pk').values_list(
         'started_at', 'sport_type', 'is_indoor', 'avg_power', 'avg_hr', 'avg_power_source', 'best_efforts')
-    # A ride imported twice (Strava and a FIT file) counts once, from the copy that has its record.
+
+    def usefulness(row):
+        """How much a copy of a ride can tell: measured power first, then minutes that count, then having been worked out."""
+        return row[-2] != 'estimated', bool(row[-1].get(KEY)), KEY in row[-1]
+
+    # A ride imported twice (Strava and a FIT file) counts once, from the more useful copy.
     rides = {}
-    for row in rows.iterator():
-        efforts = row[-1] if isinstance(row[-1], dict) else {}
-        if row[0] not in rides or (KEY in efforts and KEY not in rides[row[0]][-1]):
-            rides[row[0]] = (*row[:-1], efforts)
+    for *fields, efforts in rows.iterator():
+        row = (*fields, efforts if isinstance(efforts, dict) else {})
+        if row[0] not in rides or usefulness(row) > usefulness(rides[row[0]]):
+            rides[row[0]] = row
     totals = defaultdict(lambda: [0, 0.0, 0])   # (setting, band, month): [minutes, watts x minutes, rides]
     left_out = {'no_power_or_heart_rate': 0, 'waiting': 0, 'unavailable': 0, 'no_minutes': 0}
     counted = 0
