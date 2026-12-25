@@ -51,6 +51,11 @@ const weeks = Array.from({length: 12}, (_, index) => ({date: daysAgo(83 - index 
 const recovery = {today: daysAgo(0), days: recoveryDays(), weeks, weight_unit: 'kg', check_ins: 0, current_flags: [flag], rules};
 recovery.check_ins = recovery.days.filter(day => day.checked_in).length;
 
+const todayDashboard = {
+  athlete, state: {readiness: 76, acute_load: 78, chronic_load: 68, form: -10}, upcoming: [], announcements: [],
+  recommendation: {workout: {name: 'Aerobic Endurance', workout_type: 'Endurance', duration_minutes: 75, target_intensity: 0.68, notes: ''}, reasons: []},
+ };
+
 let devServer: ChildProcess | undefined;
 let baseURL = '';
 
@@ -275,10 +280,7 @@ test('without a logged weight, confirmed FTP or power meter each says what is mi
 test('the daily check-in takes an optional weight in the rider’s unit and shows it back unchanged', async ({page}) => {
  await install(page, 'athlete');
  const saves: Record<string, unknown>[] = [];
- await page.route('http://localhost:8000/**/dashboard/', route => route.fulfill({contentType: 'application/json', body: JSON.stringify({
-  athlete, state: {readiness: 76, acute_load: 78, chronic_load: 68, form: -10}, upcoming: [], announcements: [],
-  recommendation: {workout: {name: 'Aerobic Endurance', workout_type: 'Endurance', duration_minutes: 75, target_intensity: 0.68, notes: ''}, reasons: []},
- })}));
+ await page.route('http://localhost:8000/**/dashboard/', route => route.fulfill({contentType: 'application/json', body: JSON.stringify(todayDashboard)}));
  await page.route('http://localhost:8000/**/check-ins/**', async route => {
   const json = (body: unknown) => route.fulfill({contentType: 'application/json', body: JSON.stringify(body)});
   if (route.request().method() !== 'PUT') return json({today: daysAgo(0), weight_unit: 'lb', check_ins: []});
@@ -294,4 +296,26 @@ test('the daily check-in takes an optional weight in the rider’s unit and show
  await form.getByLabel('Weight (lb)').fill('');
  await form.getByRole('button', {name: 'Save check-in'}).click();
  await expect.poll(() => saves.map(save => save.weight_kg)).toEqual([68.17, null]);
+});
+
+test('editing another field after a unit change keeps the saved weight, also at the limits', async ({page}) => {
+ const saves: Record<string, unknown>[] = [];
+ for (const [unit, kilograms, shown] of [['kg', 68.17, '68.2'], ['lb', 25, '55.1'], ['lb', 250, '551.2']] as const) {
+  await install(page, 'athlete');
+  await page.route('http://localhost:8000/**/dashboard/', route => route.fulfill({contentType: 'application/json', body: JSON.stringify(todayDashboard)}));
+  await page.route('http://localhost:8000/**/check-ins/**', async route => {
+   const json = (body: unknown) => route.fulfill({contentType: 'application/json', body: JSON.stringify(body)});
+   const saved = {...empty, date: daysAgo(0), weight_kg: kilograms, status: 'well', note: '', updated_at: 'then'};
+   if (route.request().method() !== 'PUT') return json({today: daysAgo(0), weight_unit: unit, check_ins: [saved]});
+   saves.push(route.request().postDataJSON());
+   return json({...saves.at(-1), date: daysAgo(0), updated_at: 'now'});
+  });
+  await page.goto(baseURL + '/today');
+  const form = page.getByRole('region', {name: 'Daily check-in'});
+  await expect(form.getByLabel(`Weight (${unit})`)).toHaveValue(shown);
+  await form.getByLabel('Sleep (hours)').fill('8');
+  await form.getByRole('button', {name: 'Save check-in'}).click();
+  await expect(form.getByText('Check-in saved.')).toBeVisible();
+ }
+ expect(saves.map(save => [save.sleep_hours, save.weight_kg])).toEqual([[8, 68.17], [8, 25], [8, 250]]);
 });

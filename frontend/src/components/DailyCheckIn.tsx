@@ -24,10 +24,15 @@ const describe = (entry: CheckIn, unit: WeightUnit) => [
  STATUS_LABEL[entry.status].toLowerCase(), entry.note && `note "${entry.note}"`,
 ].filter(Boolean).join(', ');
 
-// The limits the server accepts (25 to 250 kg), on the 0.1 steps of the field.
+// The limits the server accepts, in kg. In the field they are rounded outwards to its 0.1 steps, so a saved weight at a
+// limit still fits in either unit, and what is sent is held to the limits.
+const [LIGHTEST_KG, HEAVIEST_KG] = [25, 250];
 const weightLimits = (unit: WeightUnit) => ({
- min: Math.ceil(displayWeight(25, unit) * 10) / 10, max: Math.floor(displayWeight(250, unit) * 10) / 10, step: 0.1,
+ min: Math.floor(displayWeight(LIGHTEST_KG, unit) * 10) / 10, max: Math.ceil(displayWeight(HEAVIEST_KG, unit) * 10) / 10, step: 0.1,
 });
+
+const typedKilograms = (value: string, unit: WeightUnit) => value.trim() === '' ? null
+ : Math.min(HEAVIEST_KG, Math.max(LIGHTEST_KG, Math.round(weightInKilograms(Number(value), unit) * 100) / 100));
 
 // Today's check-in: the rider logs only what they track, and sees the last week beside it.
 export default function DailyCheckIn() {
@@ -71,12 +76,14 @@ export default function DailyCheckIn() {
  const submit = async (event: React.FormEvent) => {
   event.preventDefault();
   setSaving(true);
+  // An untouched weight is sent as saved: the field rounds it, so converting it back could change it.
+  const savedKilograms = history.find(entry => entry.date === today)?.weight_kg ?? null;
   setMessage('');
   try {
    const saved = await saveCheckIn(today, {
     resting_hr: number(draft.resting_hr), hrv_ms: number(draft.hrv_ms), sleep_hours: number(draft.sleep_hours),
     soreness: number(draft.soreness),
-    weight_kg: draft.weight.trim() === '' ? null : Math.round(weightInKilograms(Number(draft.weight), unit) * 100) / 100,
+    weight_kg: draft.weight === loaded.weight ? savedKilograms : typedKilograms(draft.weight, unit),
     status: draft.status, note: draft.note.trim(), expected_updated_at: version,
     for_today: true,
    });
