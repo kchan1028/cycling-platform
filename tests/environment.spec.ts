@@ -16,7 +16,7 @@ const frontendDir = path.resolve(process.cwd(), 'frontend');
 const athlete = {id: 7, name: 'Demo Athlete', ftp: 280, weight_kg: 72, weekly_hours: 10, primary_goal: 'Criterium', role: 'athlete'};
 
 const daysAgo = (days: number) => new Date(Date.now() - days * 86_400_000).toISOString().slice(0, 10);
-const ride = (id: number, temperature: number | null, altitude: number, watts: number | null, efficiency: number | null = null) =>
+const ride = (id: number, temperature: number | null, altitude: number | null, watts: number | null, efficiency: number | null = null) =>
  ({id, name: `Ride ${id}`, date: daysAgo(120 - id), temperature, altitude, watts, efficiency});
 
 const comparison = {
@@ -130,6 +130,12 @@ test('Lab compares warmer and cooler rides at the same heart rate, with a link a
  await expect(rows.nth(1).getByRole('cell').nth(3)).toHaveText('Not available');
  await expect(rows.nth(1).getByRole('cell').nth(4)).toHaveText('1.24');
  await expect(rows.nth(2).getByRole('cell').nth(4)).toHaveText('Not a steady ride');
+ await expect(card.getByRole('table').locator('caption')).toHaveText('Compared rides, newest first');
+
+ await card.getByText('How this is worked out').click();
+ await expect(card).toContainText('Working estimate: the app’s own values, not a published standard.');
+ await expect(card).toContainText('Indoor rides are left out');
+ await expect(card).toContainText('at least 5 °C or 300 m apart. A difference under 3% is called about the same.');
 
  const overflow = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
  expect(overflow).toBeLessThanOrEqual(0);
@@ -150,6 +156,33 @@ test('dots show their group by shape, and rides with the same values stay apart'
   nodes.map(node => ({x: Number(node.getAttribute('cx')), y: Number(node.getAttribute('cy')), filled: node.getAttribute('fill') === node.getAttribute('stroke')})));
  expect(dots.map(dot => dot.filled)).toEqual([...Array(8).fill(false), ...Array(8).fill(true)]);
  dots.forEach((dot, index) => dots.slice(index + 1).forEach(other => expect(Math.hypot(dot.x - other.x, dot.y - other.y)).toBeGreaterThanOrEqual(9.99)));
+ // The split is the right end of the axis. Each dot still sits fully inside the plot.
+ dots.forEach(dot => {
+  expect(dot.x).toBeGreaterThanOrEqual(53);
+  expect(dot.x).toBeLessThanOrEqual(401);
+  expect(dot.y).toBeGreaterThanOrEqual(24);
+  expect(dot.y).toBeLessThanOrEqual(196);
+ });
+});
+
+test('rides nearly all on one side are not called alike, and a missing altitude stays unrecorded', async ({page}) => {
+ const pattern = {status: 'one_sided' as const, rides: 10};
+ const alike = {status: 'too_alike' as const, rides: 12};
+ await install(page, {reply: {...comparison, rides: [ride(1, 28, null, 160)], considered: 10, indoor: 0, left_out: [],
+  patterns: {temperature: {watts: pattern, efficiency: {status: 'too_few', rides: 0}},
+   altitude: {watts: alike, efficiency: {status: 'too_few', rides: 0}}}}});
+ await page.goto(baseURL + '/lab');
+ const card = cardOf(page);
+ await expect(card.getByRole('heading', {level: 4})).toHaveText('Too few rides to compare heat or altitude yet');
+ await expect(card).toContainText('1 of 10 outdoor rides in the last 365 days can be compared.');
+ const temperature = card.getByRole('region', {name: 'Temperature'});
+ await expect(temperature).toContainText('Power at 135–144 bpm: too few warmer or cooler rides to compare yet');
+ await expect(temperature).toContainText('10 rides, nearly all on one side. A comparison needs 5 on each side.');
+ await expect(temperature).not.toContainText('much the same temperature');
+ await expect(temperature.getByRole('list', {name: 'Chart key'})).toHaveCount(0);
+ await expect(card.getByRole('region', {name: 'Altitude'})).toContainText('your rides were at much the same altitude');
+ await card.getByText('View compared rides (1)').click();
+ await expect(card.getByRole('row').nth(1).getByRole('cell').nth(2)).toHaveText('Not recorded');
 });
 
 test('without comparable rides the card says what a ride needs', async ({page}) => {

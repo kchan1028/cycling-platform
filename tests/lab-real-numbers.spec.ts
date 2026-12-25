@@ -9,6 +9,7 @@
 // @covers frontend/src/types/types.ts
 // @covers frontend/src/components/RiderProfileComparison.tsx
 // @covers frontend/src/components/FuelingFade.tsx
+// @covers frontend/src/components/RideScatter.tsx
 // @covers frontend/src/components/fuelingFade.css
 // @covers frontend/src/utils/fuelingFade.ts
 import {expect, test, type Page} from '@playwright/test';
@@ -803,6 +804,14 @@ test('Fueling compares carbohydrate an hour with late-ride fade, ride by ride, o
  const decouplingChart = card.getByRole('group', {name: /Decoupling against carbohydrate an hour/});
  await expect(decouplingChart.getByRole('link')).toHaveCount(8);
  await expect(decouplingChart.getByRole('link', {name: 'Long ride 5, Oct 5: 70 g an hour, 4%'})).toHaveAttribute('href', '/activities/5');
+ // The two sides are the dots and the key. There is no line that a nudged dot can cross.
+ await expect(card.getByRole('list', {name: 'Chart key'}).getByRole('listitem')).toHaveText(['70 g an hour or more', 'Less']);
+ const fuelingDots = await decouplingChart.locator('.ride-scatter-point').evaluateAll(nodes =>
+  nodes.map(node => node.getAttribute('fill') === node.getAttribute('stroke')));
+ expect(fuelingDots).toEqual([false, false, false, false, true, true, true, true]);
+ const verticalLines = await decouplingChart.locator('line').evaluateAll(nodes =>
+  nodes.filter(node => node.getAttribute('x1') === node.getAttribute('x2')).length);
+ expect(verticalLines).toBe(0);
  await expect(card.getByRole('group', {name: /20-minute power after 2,000 kJ against/}).getByRole('link')).toHaveCount(8);
 
  // The table is the text alternative, with the reason in place of a missing value.
