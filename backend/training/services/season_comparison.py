@@ -22,12 +22,18 @@ YEAR_BACK = timedelta(weeks=52)
 FITNESS_SETTLES = timedelta(days=42)
 
 
+def compared_from(today, zone):
+    """When last season's side of the comparison starts."""
+    last_first = week_start_of(date(today.year, 1, 1)) - YEAR_BACK
+    # In some years the first paired Monday is after 1 January, where last season's total starts.
+    return datetime.combine(min(last_first, date(today.year - 1, 1, 1)), time.min, zone)
+
+
 def season_comparison(athlete, today, now, zone, ride_type='all'):
     first = week_start_of(date(today.year, 1, 1))
     current = (week_start_of(today) - first).days // 7
     last_first = first - YEAR_BACK
-    # In some years the first paired Monday is after 1 January, where last season's total starts.
-    begin = datetime.combine(min(last_first, date(today.year - 1, 1, 1)), time.min, zone)
+    begin = compared_from(today, zone)
     ridden, powered, steady = read_rides(athlete, begin, now, zone, ride_type)
     setting = efficiency_setting(steady, begin, ride_type)
     first_ride = cycling_rides(athlete, ride_type).filter(started_at__lte=now).order_by('started_at').values_list(

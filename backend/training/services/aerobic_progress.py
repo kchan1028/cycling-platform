@@ -52,6 +52,16 @@ def steady_reason(duration, avg_power, normalized_power, avg_hr, power_source, e
     return None
 
 
+def lacks_only_zones(duration, avg_power, normalized_power, avg_hr, power_source, efforts, ftp):
+    """Whether a ride has no saved power zones but passes every other part of the steady-ride rule at this FTP, so
+    working its zones out could make it count."""
+    ride = (duration, avg_power, normalized_power, avg_hr, power_source)
+    if not _number(ftp) or steady_reason(*ride, efforts) != 'no_zones':
+        return False
+    all_endurance = {'ftp': ftp, 'seconds': [0, 1] + [0] * (len(POWER_LEVELS) - 2)}
+    return steady_reason(*ride, {**efforts, 'power_zones': all_endurance}) is None
+
+
 def saved_decoupling(duration, efforts):
     """(percent or None, status): 'measured'; 'short' (under the steady hour decoupling needs); 'none' (no steady
     hour found); 'unavailable' (the recording couldn't be read again); 'pending' (analysed before decoupling was saved)."""
