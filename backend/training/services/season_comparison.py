@@ -1,7 +1,8 @@
 """This season over last season, week by week, so a rider can see whether they are ahead of the same point last year.
 
 A season is a calendar year, as on Performance Trends. Each week from the one holding 1 January is paired with the
-week exactly 52 weeks earlier, so weekdays line up and no year needs a 53rd week matched. A side of a week is None
+week exactly 52 weeks earlier, so weekdays line up and no year needs a 53rd week matched. The current week and its
+pair both stop at today's weekday. A side of a week is None
 when it hasn't started yet or falls before the rider's first ride here, and a value is None when too few rides
 support it (the block response rule).
 """
@@ -36,11 +37,14 @@ def season_comparison(athlete, today, now, zone, ride_type='all'):
     def hours(start, end):
         return round(sum(seconds for day, seconds in ridden if start <= day <= end) / 3600, 2)
 
-    def week(start):
-        last_day = min(start + timedelta(days=6), today)
-        if start > today or rides_from is None or last_day < rides_from:
+    def week(start, until):
+        """A week's values up to `until`: today for this season's weeks, the same weekday 52 weeks ago for the
+        current week's pair."""
+        last_day = min(start + timedelta(days=6), until)
+        if start > until or rides_from is None or last_day < rides_from:
             return None
-        end = datetime.combine(start + timedelta(weeks=1), time.min, zone)
+        # Rolling windows end with the last day counted, so a part-finished week still has its full 28 days.
+        end = datetime.combine(last_day + timedelta(days=1), time.min, zone)
         best = {}
         for seconds in POWER_DURATIONS:
             effort, _ = rolling_best(powered, seconds, end - POWER_WINDOW, end)
@@ -60,7 +64,9 @@ def season_comparison(athlete, today, now, zone, ride_type='all'):
         'today': today.isoformat(), 'season': today.year, 'current': current,
         'rides_from': rides_from.isoformat() if rides_from else None,
         'weeks': [{'start': start.isoformat(), 'last_start': (start - YEAR_BACK).isoformat(),
-                   'this': week(start), 'last': week(start - YEAR_BACK)} for start in starts],
+                   'this': week(start, today),
+                   'last': week(start - YEAR_BACK, today - YEAR_BACK if index == current else today)}
+                  for index, start in enumerate(starts)],
         'to_date': {'this': to_date(first, today), 'last': to_date(last_first, today - YEAR_BACK)},
         'ef_setting': setting, 'rule_confirmed': rules.confirmed('block_response'),
         'rule': {'power_days': rules.BLOCK_RESPONSE_POWER_DAYS, 'ef_days': ROLLING_DAYS,

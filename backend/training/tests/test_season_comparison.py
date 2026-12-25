@@ -34,12 +34,12 @@ class SeasonComparisonTests(TestCase):
     def test_weeks_pair_with_the_week_52_earlier(self):
         self.ride(NOW - timedelta(hours=8))
         self.ride(NOW - YEAR - timedelta(hours=8), duration_seconds=7200)
-        self.ride(NOW - YEAR + timedelta(days=3), duration_seconds=1800)   # later in the same week last year
+        self.ride(NOW - YEAR + timedelta(days=3), duration_seconds=1800)   # later that week last year: left out until then
         result = self.result()
         self.assertEqual((len(result['weeks']), result['current'], result['season']), (52, 24, 2026))
         week = result['weeks'][24]
         self.assertEqual((week['start'], week['last_start']), ('2026-06-15', '2025-06-16'))
-        self.assertEqual((week['this']['hours'], week['last']['hours']), (1, 2.5))
+        self.assertEqual((week['this']['hours'], week['last']['hours']), (1, 2))
         self.assertIsNone(result['weeks'][25]['this'])                 # not ridden yet
         self.assertEqual(result['weeks'][25]['last']['hours'], 0)      # last season runs on past today
 
@@ -74,6 +74,14 @@ class SeasonComparisonTests(TestCase):
         week = self.result()['weeks'][24]
         self.assertEqual((week['this']['best_power'], week['this']['ef']), ({'300': 309, '1200': None}, 1.25))
         self.assertEqual((week['last']['best_power'], week['last']['ef']), ({'300': None, '1200': None}, None))
+
+    def test_a_part_finished_week_keeps_its_full_rolling_window(self):
+        for back in (timedelta(0), YEAR):
+            for days in (1, 10, 26):   # 26 days back is outside 28 days counted from the end of the week
+                self.ride(NOW - back - timedelta(days=days), saved=efforts(five=300 + days))
+        self.ride(NOW - YEAR + timedelta(days=2), saved=efforts(five=500))   # after this weekday last season
+        week = self.result()['weeks'][24]
+        self.assertEqual((week['this']['best_power']['300'], week['last']['best_power']['300']), (326, 326))
 
     def test_the_last_days_of_december_keep_a_week(self):
         now = datetime(2026, 12, 30, 18, tzinfo=dt_timezone.utc)
