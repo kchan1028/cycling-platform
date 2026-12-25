@@ -62,6 +62,30 @@ class SeasonComparisonTests(TestCase):
         # Ten days of rides: the 42-day average hasn't settled, and the season's hours are incomplete.
         self.assertEqual(result['to_date']['last'], {'date': '2025-06-18', 'hours': None, 'fitness': None})
 
+    def test_strength_only_history_gives_fitness_but_no_riding_hours(self):
+        Activity.objects.create(athlete=self.rider, name='Gym', started_at=NOW - YEAR - timedelta(days=100),
+                                duration_seconds=3600, training_load=0, sport_type='WeightTraining', rpe=6)
+        self.ride(NOW - timedelta(days=10))
+        result = self.result()
+        self.assertEqual((result['rides_from'], result['load_from']), ('2026-06-07', '2025-03-10'))
+        last = result['weeks'][24]['last']
+        self.assertIsNone(last['hours'])
+        self.assertIsNotNone(last['fitness'])
+        self.assertIsNone(result['to_date']['last']['hours'])
+        self.assertIsNotNone(result['to_date']['last']['fitness'])
+
+    def test_rides_without_load_do_not_settle_fitness(self):
+        self.ride(NOW - YEAR - timedelta(days=300), load=0, avg_power=None, normalized_power=None, avg_hr=None)
+        self.ride(NOW - YEAR - timedelta(days=5))
+        last = self.result()['to_date']['last']
+        self.assertEqual((last['hours'], last['fitness']), (1, None))
+
+    def test_a_first_ride_after_the_compared_day_is_not_zero_hours(self):
+        now = datetime(2026, 1, 1, 18, tzinfo=dt_timezone.utc)
+        self.ride(datetime(2025, 1, 5, 9, tzinfo=dt_timezone.utc))   # the same week as the compared 2 Jan 2025, later
+        result = self.result(now)
+        self.assertEqual(result['to_date']['last'], {'date': '2025-01-02', 'hours': None, 'fitness': None})
+
     def test_no_rides(self):
         result = self.result()
         self.assertIsNone(result['rides_from'])

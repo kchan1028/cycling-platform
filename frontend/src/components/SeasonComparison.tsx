@@ -1,7 +1,7 @@
 import {useEffect, useId, useState, type MouseEvent} from 'react';
 import {getSeasonComparison, type CyclingRideType} from '../api/trends';
 import {
- hoursSentence, isSeasonComparison, METRICS, metricRange, metricText, metricValue, quarterTicks, seasonFinding,
+ historyNotes, hoursSentence, isSeasonComparison, METRICS, metricRange, metricText, metricValue, quarterTicks, seasonFinding,
  type SeasonComparison as Data, type SeasonMetric, type SeasonWeek, type Side,
 } from '../utils/seasonComparison';
 import ChartHeading from './ChartHeading';
@@ -115,13 +115,11 @@ export default function SeasonComparison({athleteId, rideType}: {athleteId?: str
  const {weeks, rule, current} = data;
  const selected = picked ?? current;
  const hours = hoursSentence(data);
- const startsLate = data.rides_from !== null && data.rides_from >= weeks[1].last_start;
  return <section className="training-analysis-panel season-compare" aria-labelledby={heading}>
   <ChartHeading id={heading} kind="This season and last" finding={seasonFinding(data)}/>
   {hours && <p>{hours}</p>}
-  {startsLate && <p className="season-compare-note">Rides here start on {longDate(data.rides_from!)}. Earlier weeks are blank, and fitness
-   reads low for about six weeks after that date.</p>}
-  {data.rides_from && <>
+  {historyNotes(data, longDate).map(note => <p key={note} className="season-compare-note">{note}</p>)}
+  {(data.rides_from || data.load_from) && <>
    <ul className="season-compare-legend" aria-label="Chart key">
     {(['this', 'last'] as const).map(side => <li key={side}>
      <svg width="26" height="10" aria-hidden="true"><line x1="1" x2="25" y1="5" y2="5" stroke={LINES[side].color}

@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import {
- hoursSentence, isSeasonComparison, metricRange, metricText, quarterTicks, seasonFinding,
+ historyNotes, hoursSentence, isSeasonComparison, metricRange, metricText, quarterTicks, seasonFinding,
  type SeasonComparison, type SeasonValues, type SeasonWeek,
 } from '../../utils/seasonComparison';
 
@@ -12,7 +12,7 @@ const weeks: SeasonWeek[] = Array.from({length: 52}, (_, index) => ({
  this: index <= 24 ? values() : null, last: values({fitness: 48, ef: null}),
 }));
 const data = (now: number | null, last: number | null, over: Partial<SeasonComparison> = {}): SeasonComparison => ({
- today: '2026-06-17', season: 2026, current: 24, rides_from: '2024-01-02', weeks,
+ today: '2026-06-17', season: 2026, current: 24, rides_from: '2024-01-02', load_from: '2024-11-18', weeks,
  to_date: {this: {date: '2026-06-17', hours: 184.6, fitness: now}, last: {date: '2025-06-18', hours: 160.2, fitness: last}},
  ef_setting: 'outdoor', rule_confirmed: false, rule: {power_days: 28, ef_days: 28, min_power_rides: 3, min_steady_rides: 2}, ...over,
 });
@@ -24,9 +24,19 @@ test('the heading compares fitness with the same point last season', () => {
 });
 
 test('the heading says when seasons can’t be compared', () => {
- assert.match(seasonFinding(data(61.6, null)), /don’t go back far enough/);
- assert.match(seasonFinding(data(null, null)), /needs six weeks of rides/);
- assert.equal(seasonFinding(data(null, null, {rides_from: null})), 'No rides to compare yet');
+ assert.match(seasonFinding(data(61.6, null)), /doesn’t go back far enough/);
+ assert.match(seasonFinding(data(null, null)), /needs six weeks of training/);
+ assert.equal(seasonFinding(data(null, null, {rides_from: null, load_from: null})), 'No rides to compare yet');
+});
+
+test('notes say what a short history leaves out', () => {
+ const day = (iso: string) => iso;
+ assert.deepEqual(historyNotes(data(60, 50), day), []);
+ assert.deepEqual(historyNotes(data(60, 50, {rides_from: '2025-01-05'}), day), []);
+ assert.deepEqual(historyNotes(data(60, null, {rides_from: '2025-03-03', load_from: '2025-02-01'}), day), [
+  'Your rides here start on 2025-03-03, so riding hours, power and Efficiency Factor are blank before then.',
+  'Fitness reads low until about 2025-03-15, six weeks after your first recorded training.',
+ ]);
 });
 
 test('hours so far need both seasons complete', () => {

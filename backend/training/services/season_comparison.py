@@ -3,8 +3,9 @@
 A season is a calendar year, as on Performance Trends. Each week from the one holding 1 January is paired with the
 week exactly 52 weeks earlier, so weekdays line up and no year needs a 53rd week matched. The current week and its
 pair both stop at today's weekday. A side of a week is None
-when it hasn't started yet or falls before the rider's first ride here, and a value is None when too few rides
-support it (the block response rule).
+when it hasn't started yet or nothing was recorded by then. Riding values start with the first ride and fitness with
+the first training load (strength included), which can differ, and a value is None when too few rides support it (the
+block response rule).
 """
 from datetime import date, datetime, time, timedelta
 
@@ -15,10 +16,11 @@ from training.services.block_response import (
 )
 from training.services.coaching.metrics import week_start_of
 from training.services.season_analysis import season_load
+from training.services.trends import cycling_rides
 
 SEASON_WEEKS = 52
 YEAR_BACK = timedelta(weeks=SEASON_WEEKS)
-# Fitness is a 42-day average that starts from zero, so it reads low until this many days after the first ride.
+# Fitness is a 42-day average that starts from zero, so it reads low until this many days after the first load.
 FITNESS_SETTLES = timedelta(days=42)
 
 
@@ -29,19 +31,26 @@ def season_comparison(athlete, today, now, zone, ride_type='all'):
     begin = datetime.combine(last_first, time.min, zone)
     ridden, powered, steady = read_rides(athlete, begin, now, zone, ride_type)
     setting = efficiency_setting(steady, begin, ride_type)
-    # Starts early enough to tell a first ride just before last season from one long before it.
+    first_ride = cycling_rides(athlete, ride_type).filter(started_at__lte=now).order_by('started_at').values_list(
+        'started_at', flat=True).first()
+    rides_from = first_ride.astimezone(zone).date() if first_ride else None
+    # Starts early enough to tell a first load just before last season from one long before it.
     load = season_load(athlete, today, now, zone, until=today, start=last_first - FITNESS_SETTLES, ride_type=ride_type)
     fitness = {date.fromisoformat(day['date']): day['fitness'] for day in load['days']}
-    rides_from = min([*fitness, *(day for day, _ in ridden)], default=None)
+    load_from = min(fitness, default=None)
+    history_from = min((day for day in (rides_from, load_from) if day), default=None)
 
     def hours(start, end):
+        """Riding hours from `start` to `end`, or None when the first ride came later, so none isn't read as zero."""
+        if rides_from is None or end < rides_from:
+            return None
         return round(sum(seconds for day, seconds in ridden if start <= day <= end) / 3600, 2)
 
     def week(start, until):
         """A week's values up to `until`: today for this season's weeks, the same weekday 52 weeks ago for the
         current week's pair."""
         last_day = min(start + timedelta(days=6), until)
-        if start > until or rides_from is None or last_day < rides_from:
+        if start > until or history_from is None or last_day < history_from:
             return None
         # Rolling windows end with the last day counted, so a part-finished week still has its full 28 days.
         end = datetime.combine(last_day + timedelta(days=1), time.min, zone)
@@ -53,16 +62,17 @@ def season_comparison(athlete, today, now, zone, ride_type='all'):
                 'ef': rolling_efficiency(steady[setting], end - EF_WINDOW, end)[0]}
 
     def to_date(start, day):
-        """Hours from the season's first week to `day`, and fitness that day; None where the rides don't reach back
-        far enough for a fair comparison."""
+        """Hours from the season's first week to `day`, and fitness that day; None where the rides, or the training
+        load, don't reach back far enough for a fair comparison. A first ride in the first week counts as a full season."""
         return {'date': day.isoformat(),
                 'hours': hours(start, day) if rides_from and rides_from <= start + timedelta(days=6) else None,
-                'fitness': fitness.get(day) if rides_from and day - rides_from >= FITNESS_SETTLES else None}
+                'fitness': fitness.get(day) if load_from and day - load_from >= FITNESS_SETTLES else None}
 
     starts = [first + timedelta(weeks=index) for index in range(max(SEASON_WEEKS, current + 1))]
     return {
         'today': today.isoformat(), 'season': today.year, 'current': current,
         'rides_from': rides_from.isoformat() if rides_from else None,
+        'load_from': load_from.isoformat() if load_from else None,
         'weeks': [{'start': start.isoformat(), 'last_start': (start - YEAR_BACK).isoformat(),
                    'this': week(start, today),
                    'last': week(start - YEAR_BACK, today - YEAR_BACK if index == current else today)}

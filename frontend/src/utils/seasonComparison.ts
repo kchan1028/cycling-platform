@@ -4,7 +4,7 @@ import {axisRange, hoursText} from './blockResponse';
 
 export type SeasonMetric = 'fitness' | 'hours' | 'best5' | 'best20' | 'ef';
 export type Side = 'this' | 'last';
-export interface SeasonValues {hours: number; fitness: number | null; best_power: Record<'300' | '1200', number | null>; ef: number | null}
+export interface SeasonValues {hours: number | null; fitness: number | null; best_power: Record<'300' | '1200', number | null>; ef: number | null}
 export interface SeasonWeek {start: string; last_start: string; this: SeasonValues | null; last: SeasonValues | null}
 export interface ToDate {date: string; hours: number | null; fitness: number | null}
 export interface SeasonComparison {
@@ -12,6 +12,7 @@ export interface SeasonComparison {
  season: number;
  current: number;
  rides_from: string | null;
+ load_from: string | null;
  weeks: SeasonWeek[];
  to_date: Record<Side, ToDate>;
  ef_setting: 'outdoor' | 'indoor';
@@ -56,10 +57,10 @@ export function metricRange(weeks: SeasonWeek[], metric: SeasonMetric): [number,
 /** The heading: today's fitness against the same weekday 52 weeks ago, or why that can't be said yet. */
 export function seasonFinding(data: SeasonComparison): string {
  const {this: now, last} = data.to_date;
- if (!data.rides_from) return 'No rides to compare yet';
- if (now.fitness === null) return 'Fitness needs six weeks of rides before seasons can be compared';
+ if (!data.rides_from && !data.load_from) return 'No rides to compare yet';
+ if (now.fitness === null) return 'Fitness needs six weeks of training before seasons can be compared';
  const fitness = Math.round(now.fitness);
- if (last.fitness === null) return `Fitness is ${fitness}; your rides don’t go back far enough to compare it with this point last season`;
+ if (last.fitness === null) return `Fitness is ${fitness}; your training doesn’t go back far enough to compare it with this point last season`;
  // From the rounded values, so the difference always matches the two numbers shown.
  const change = fitness - Math.round(last.fitness);
  if (change === 0) return `Fitness is ${fitness}, the same as at this point last season`;
@@ -70,6 +71,21 @@ export function seasonFinding(data: SeasonComparison): string {
 export function hoursSentence({to_date: {this: now, last}}: SeasonComparison): string | null {
  if (now.hours === null || last.hours === null) return null;
  return `You’ve ridden ${Math.round(now.hours)} h so far this season, against ${Math.round(last.hours)} h by the same point last season.`;
+}
+
+const SETTLE_DAYS = 42;
+const addDays = (iso: string, days: number) => new Date(Date.parse(`${iso}T00:00:00Z`) + days * 86_400_000).toISOString().slice(0, 10);
+
+/** What a history that starts partway through these two seasons leaves blank or reading low. */
+export function historyNotes(data: SeasonComparison, dayName: (day: string) => string): string[] {
+ const notes: string[] = [];
+ // A first ride in last season's opening week counts as a full season.
+ if (data.rides_from && data.rides_from >= data.weeks[1].last_start) {
+  notes.push(`Your rides here start on ${dayName(data.rides_from)}, so riding hours, power and Efficiency Factor are blank before then.`);
+ }
+ const settled = data.load_from && addDays(data.load_from, SETTLE_DAYS);
+ if (settled && settled > data.weeks[0].last_start) notes.push(`Fitness reads low until about ${dayName(settled)}, six weeks after your first recorded training.`);
+ return notes;
 }
 
 /** Week positions where a new quarter starts, for the axis: the first week, then the week holding 1 Apr, Jul and Oct. */
