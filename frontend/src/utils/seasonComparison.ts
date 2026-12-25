@@ -29,9 +29,24 @@ export const METRICS: {key: SeasonMetric; title: string; step: number; fromZero:
  {key: 'ef', title: 'Efficiency Factor', step: 0.1, fromZero: false},
 ];
 
+const isNumberOrNull = (value: unknown) => value === null || Number.isFinite(value);
+const isDay = (value: unknown): value is string => typeof value === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(value);
+
+function isSide(value: unknown): value is SeasonValues | null {
+ if (value === null) return true;
+ const side = value as SeasonValues | undefined;
+ return Boolean(side?.best_power) && [side!.hours, side!.fitness, side!.ef, side!.best_power['300'], side!.best_power['1200']].every(isNumberOrNull);
+}
+
+/** Whether a response has everything the chart reads, so anything else shows the reload state instead of failing to draw. */
 export function isSeasonComparison(data: unknown): data is SeasonComparison {
- const value = data as SeasonComparison | null;
- return Array.isArray(value?.weeks) && value.weeks.length > value.current && Boolean(value.to_date?.this && value.to_date.last && value.rule);
+ const value = data as SeasonComparison | null | undefined;
+ if (!value || !Array.isArray(value.weeks) || value.weeks.length < 2) return false;
+ return Number.isInteger(value.season) && Number.isInteger(value.current) && value.current >= 0 && value.current < value.weeks.length
+  && [value.rides_from, value.load_from].every(day => day === null || isDay(day))
+  && value.weeks.every(week => isDay(week?.start) && isDay(week.last_start) && isSide(week.this) && isSide(week.last))
+  && [value.to_date?.this, value.to_date?.last].every(side => Boolean(side) && isNumberOrNull(side.hours) && isNumberOrNull(side.fitness))
+  && typeof value.rule === 'object' && value.rule !== null;
 }
 
 export function metricValue(values: SeasonValues | null, metric: SeasonMetric): number | null {

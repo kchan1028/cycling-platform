@@ -60,5 +60,11 @@ test('quarter labels sit on the week holding the first of the month', () => {
 test('an unexpected response is refused', () => {
  assert.equal(isSeasonComparison({}), false);
  assert.equal(isSeasonComparison(data(1, 1, {weeks: []})), false);
+ assert.equal(isSeasonComparison(null), false);
+ assert.equal(isSeasonComparison(data(1, 1, {weeks: weeks.slice(0, 1), current: 0})), false);
+ for (const current of [-1, 1.5, 52]) assert.equal(isSeasonComparison(data(1, 1, {current})), false);
+ const broken = (week: unknown) => data(1, 1, {weeks: [week as SeasonWeek, ...weeks.slice(1)]});
+ for (const week of [null, {...weeks[0], last_start: undefined}, {...weeks[0], this: undefined}, {...weeks[0], last: {hours: 1}},
+  {...weeks[0], this: values({hours: '3' as unknown as number})}]) assert.equal(isSeasonComparison(broken(week)), false);
  assert.equal(isSeasonComparison(data(1, 1)), true);
 });
