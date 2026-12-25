@@ -105,7 +105,12 @@ test('the owner reads every rule in the doc’s words and confirms one, then wit
  const overview = page.getByRole('table');
  await expect(overview.getByRole('row')).toHaveCount(14);
  await expect(overview.getByRole('rowheader', {name: 'Fitness ramp band'})).toBeVisible();
+ await expect(overview.getByRole('rowheader', {name: 'Power at the same heart rate'})).toBeVisible();
  await expect(overview.getByRole('row', {name: /Interval execution/})).toContainText('Working estimate');
+ const heartRate = page.getByRole('region', {name: 'Power at the same heart rate'});
+ await expect(heartRate).toContainText('Working estimate: not confirmed yet.');
+ await expect(heartRate).toContainText('135 to 144');
+ await expect(heartRate).toContainText('while heart rate is still rising');
 
  const ramp = page.getByRole('region', {name: 'Fitness ramp band'});
  await expect(ramp).toContainText('Working estimate: not confirmed yet.');

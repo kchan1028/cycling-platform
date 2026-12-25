@@ -187,3 +187,66 @@ test('both markers show in a month with the same watts indoors and outdoors', as
  expect(square.x).toBeLessThan(circle.x);
  expect(square.x + square.width).toBeGreaterThan(circle.x + circle.width);
 });
+
+test('a drop and a lone month are named, and the working is shown as an estimate', async ({page}) => {
+ const down = series('outdoor', 140, [220, 218, 210, 205, null, null, null, 200, 198, 195, 192, 190],
+  {status: 'down', first: '2025-07', latest: '2026-06', pct: -13.6});
+ const only = series('indoor', 150, MONTHS.map((_, index) => index === 11 ? 160 : null),
+  {status: 'too_few', first: '2026-06', latest: null, pct: null});
+ await install(page, 'athlete', () => ({json: {...filled, series: [down, only]}}));
+ await page.goto(baseURL + '/performance/analysis');
+ const panel = page.locator('.heart-rate-power');
+ await expect(panel.getByRole('heading', {name: 'At 140 bpm outdoors, power went down from 220 W in July 2025 to 190 W in June 2026'})).toBeVisible();
+
+ await panel.getByLabel('Heart rate').selectOption({label: '150 bpm'});
+ await expect(panel.getByRole('heading', {name: 'At 150 bpm indoors: 160 W in June 2026, the only month with enough riding so far'})).toBeVisible();
+ const chart = panel.getByRole('img', {name: /^Average watts at 145 to 154 bpm by month/});
+ await expect(chart.locator('rect')).toHaveCount(1);
+ expect(await chart.locator('path').getAttribute('stroke-dasharray')).toMatch(/^7[\s,]5$/);
+
+ await panel.getByText('How this is worked out').click();
+ await expect(panel.getByText(/Working estimate: the app.s own values, not a published standard/)).toBeVisible();
+ await expect(panel.getByText(/first 10 minutes/)).toBeVisible();
+ await expect(panel.getByText(/average power of 3 minutes/)).toBeVisible();
+ await expect(panel.getByText(/15 seconds of coasting/)).toBeVisible();
+ await expect(panel.getByText(/surge of 5 seconds or more/)).toBeVisible();
+ await expect(panel.getByText(/above 2 times/)).toBeVisible();
+ await expect(panel.getByText(/under 5%/)).toBeVisible();
+});
+
+test('rides still to work out, and the other reasons a ride was left out, are named', async ({page}) => {
+ const empty = {...filled, series: [], rides: 0, rule_confirmed: true, left_out: {
+  no_power_or_heart_rate: 0, waiting: 1, denied: 1, unavailable: 2, no_minutes: 3,
+ }};
+ await install(page, 'athlete', () => ({json: empty}));
+ await page.goto(baseURL + '/performance/analysis');
+ const panel = page.locator('.heart-rate-power');
+ await expect(panel.getByRole('heading', {name: 'Older rides still need their watts at each heart rate worked out'})).toBeVisible();
+ await expect(panel.getByRole('img')).toHaveCount(0);
+ await panel.getByText('Rides left out').click();
+ await expect(panel.getByText('Open a ride to add it now.')).toBeVisible();
+ await expect(panel.getByText('3 rides with no steady enough minutes after the warm-up.')).toBeVisible();
+ await expect(panel.getByText('Reconnecting Strava lets the app try again.')).toBeVisible();
+ await expect(panel.getByText(/2 rides whose recording can.t be used/)).toBeVisible();
+ await expect(panel.getByText(/without measured power/)).toHaveCount(0);
+ await panel.getByText('How this is worked out').click();
+ await expect(panel.getByText(/Working estimate: the app.s own values/)).toHaveCount(0);
+ await expect(panel.getByText(/first 10 minutes/)).toBeVisible();
+});
+
+test('a reply the chart cannot read can be retried, and a new ride type clears the heart rate that was picked', async ({page}) => {
+ let reply: {status?: number; json: unknown} = {json: {today: '2026-06-17'}};
+ const paths = await install(page, 'athlete', () => reply);
+ await page.goto(baseURL + '/performance/analysis');
+ const panel = page.locator('.heart-rate-power');
+ await expect(panel.getByRole('heading', {name: 'Couldn’t load this chart'})).toBeVisible();
+ reply = {json: filled};
+ await panel.getByRole('button', {name: 'Reload power at the same heart rate'}).click();
+ await expect(panel.getByRole('heading', {name: /At 140 bpm outdoors, power went up/})).toBeVisible();
+ await panel.getByLabel('Heart rate').selectOption({label: '130 bpm'});
+ await expect(panel.getByRole('heading', {name: /At 130 bpm outdoors/})).toBeVisible();
+ await page.getByRole('combobox', {name: 'Ride type'}).selectOption('indoor');
+ await expect(panel.getByLabel('Heart rate')).toHaveValue('140');
+ await expect(panel.getByRole('heading', {name: /At 140 bpm outdoors, power went up/})).toBeVisible();
+ await expect.poll(() => paths.at(-1)).toBe('/api/performance/power-at-heart-rate/?ride_type=indoor');
+});
