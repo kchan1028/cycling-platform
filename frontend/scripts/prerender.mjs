@@ -2,6 +2,7 @@
 //  - dist/<path>/index.html for every public page (real HTML + per-page <head>)
 //  - dist/app.html: the unrendered, noindex shell for signed-in app routes
 //    (configure the host's SPA fallback to serve app.html, not index.html)
+//  - dist/404.html: the noindex "Page not found" page; set it as the host's error document
 //  - dist/sitemap.xml and dist/robots.txt from the same page registry
 // Requires SITE_URL (e.g. https://example.com) for canonical and sitemap URLs.
 import {mkdirSync, readFileSync, writeFileSync} from 'node:fs';
@@ -17,7 +18,7 @@ if (!process.env.SITE_URL) {
 }
 const site = process.env.SITE_URL.replace(/\/$/, '');
 
-const {render, PAGES} = await import(pathToFileURL(join(root, 'dist-ssr', 'entry-server.js')).href);
+const {render, renderNotFound, PAGES} = await import(pathToFileURL(join(root, 'dist-ssr', 'entry-server.js')).href);
 const template = readFileSync(join(dist, 'index.html'), 'utf8');
 const SEO_BLOCK = /<!--seo-->[\s\S]*?<!--\/seo-->/;
 
@@ -45,6 +46,11 @@ const GA_TAG = GA_ID ? `
 writeFileSync(join(dist, 'app.html'), template.replace(SEO_BLOCK,
  '<title>SurgeIQ Lab</title>\n    <meta name="robots" content="noindex, nofollow">'));
 
+// No analytics here: the host can serve this page for app addresses too (a shared ride, an invite link), and
+// those addresses must not be sent to Google.
+const notFound = renderNotFound();
+writeFileSync(join(dist, '404.html'), template.replace(SEO_BLOCK, notFound.head).replace('<!--app-->', notFound.html));
+
 for (const page of PAGES) {
  const {html, head} = render(page.path);
  // The privacy policy and contact page are the channel for data requests and
@@ -67,4 +73,4 @@ writeFileSync(join(dist, 'sitemap.xml'),
 // App screens carry noindex themselves; robots.txt only keeps crawlers out of the API.
 writeFileSync(join(dist, 'robots.txt'), `User-agent: *\nAllow: /\nDisallow: /api/\n\nSitemap: ${site}/sitemap.xml\n`);
 
-console.log(`[prerender] ${PAGES.length} public pages, sitemap with ${urls.length} URLs, app.html shell${GA_ID ? `, Google Analytics ${GA_ID} on public pages` : ', no analytics'}.`);
+console.log(`[prerender] ${PAGES.length} public pages, sitemap with ${urls.length} URLs, app.html shell, 404.html${GA_ID ? `, Google Analytics ${GA_ID} on public pages` : ', no analytics'}.`);
