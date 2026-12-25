@@ -33,7 +33,7 @@ from training.views.public_tools import public_fit_workout
 from training.views.health import health
 from training.views.fit_archive import continue_fit_archive_import, fit_archive_import, fit_archive_imports
 from training.views.challenges import challenges, leaderboard, registration
-from training.views.season_analysis import block_response_view, season_comparison_view, training_analysis
+from training.views.season_analysis import block_response_view, season_comparison_view, training_analysis, variability_view
 from training.views.repeatability import repeatability_view
 from training.views.interval_execution import interval_execution_view
 from training.views.recovery import recovery_view
@@ -147,6 +147,8 @@ urlpatterns=[
     path('performance/block-response/', block_response_view),
     path('coach/athletes/<int:athlete_id>/block-response/', block_response_view),
     path('performance/season-comparison/', season_comparison_view),
+    path('performance/variability/', variability_view),
+    path('coach/athletes/<int:athlete_id>/variability/', variability_view),
     path('coach/athletes/<int:athlete_id>/season-comparison/', season_comparison_view),
     path('coach/athletes/<int:athlete_id>/rpe-drift/', rpe_drift_view),
     path('performance/power-profile/', power_profile_view),

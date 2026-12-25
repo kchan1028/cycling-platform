@@ -92,6 +92,14 @@ TREND_MIN_DAYS = 56
 TREND_CHANGE_PCT = 3
 # Decoupling below this (percent) is usually read as a well-built aerobic base; drawn as a reference line.
 DECOUPLING_GOOD_PCT = 5
+# ------------------------------------------------------------ variability index over time
+# Days of rides charted. A ride counts by intensity alone (STEADY_INTENSITY_BAND), however uneven it was.
+VARIABILITY_DAYS = 365
+# Rides whose median is the typical value: the chart's line, and the latest rides compared with all the earlier ones
+# (which must be at least as many).
+VARIABILITY_TYPICAL_RIDES = 10
+# The difference in typical Variability Index that counts as riding more or less evenly.
+VARIABILITY_CHANGE = 0.03
 # ------------------------------------------------------------ durability retention
 # Calendar months (this one included) the monthly retention line covers.
 RETENTION_MONTHS = 12
@@ -159,6 +167,7 @@ RULE_VALUES = {
     'aerobic_progress': ('STEADY_MIN_MINUTES', 'STEADY_INTENSITY_BAND', 'STEADY_MAX_VARIABILITY',
                          'STEADY_MAX_ABOVE_ENDURANCE', 'TREND_MIN_RIDES', 'TREND_MIN_DAYS', 'TREND_CHANGE_PCT',
                          'DECOUPLING_GOOD_PCT'),
+    'variability': ('VARIABILITY_DAYS', 'VARIABILITY_TYPICAL_RIDES', 'VARIABILITY_CHANGE'),
     'block_response': ('BLOCK_RESPONSE_POWER_DAYS', 'BLOCK_RESPONSE_MIN_POWER_RIDES', 'BLOCK_RESPONSE_MIN_STEADY_RIDES'),
     'durability_retention': ('RETENTION_MONTHS', 'RETENTION_MIN_RIDES'),
     'repeatability': ('MATCH_W_PRIME_DROP', 'MATCH_CP_SHARE', 'MATCH_MIN_SECONDS', 'MATCH_MIN_GAP_SECONDS',
