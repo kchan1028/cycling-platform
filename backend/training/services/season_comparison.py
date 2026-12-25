@@ -1,11 +1,10 @@
 """This season over last season, week by week, so a rider can see whether they are ahead of the same point last year.
 
-A season is a calendar year, as on Performance Trends. Each week from the one holding 1 January is paired with the
-week exactly 52 weeks earlier, so weekdays line up and no year needs a 53rd week matched. The current week and its
-pair both stop at today's weekday. A side of a week is None
-when it hasn't started yet or nothing was recorded by then. Riding values start with the first ride and fitness with
-the first training load (strength included), which can differ, and a value is None when too few rides support it (the
-block response rule).
+A season is a calendar year, as on Performance Trends. Each week from the one holding 1 January to the one holding
+31 December is paired with the week exactly 52 weeks earlier, so weekdays line up. The current week and its pair both
+stop at today's weekday. A side of a week is None when it hasn't started yet or nothing was recorded by then. Riding
+values start with the first ride and fitness with the first training load (strength included), which can differ, and a
+value is None when too few rides support it (the block response rule).
 """
 from datetime import date, datetime, time, timedelta
 
@@ -18,8 +17,7 @@ from training.services.coaching.metrics import week_start_of
 from training.services.season_analysis import season_load
 from training.services.trends import cycling_rides
 
-SEASON_WEEKS = 52
-YEAR_BACK = timedelta(weeks=SEASON_WEEKS)
+YEAR_BACK = timedelta(weeks=52)
 # Fitness is a 42-day average that starts from zero, so it reads low until this many days after the first load.
 FITNESS_SETTLES = timedelta(days=42)
 
@@ -72,7 +70,9 @@ def season_comparison(athlete, today, now, zone, ride_type='all'):
                 if rides_from and rides_from <= start + timedelta(days=6) else None,
                 'fitness': fitness.get(day) if load_from and day - load_from >= FITNESS_SETTLES else None}
 
-    starts = [first + timedelta(weeks=index) for index in range(max(SEASON_WEEKS, current + 1))]
+    # Every week that touches the calendar year (53, rarely 54), so last season keeps its final days in January too.
+    count = (week_start_of(date(today.year, 12, 31)) - first).days // 7 + 1
+    starts = [first + timedelta(weeks=index) for index in range(count)]
     return {
         'today': today.isoformat(), 'season': today.year, 'current': current,
         'rides_from': rides_from.isoformat() if rides_from else None,

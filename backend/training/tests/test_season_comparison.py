@@ -36,7 +36,7 @@ class SeasonComparisonTests(TestCase):
         self.ride(NOW - YEAR - timedelta(hours=8), duration_seconds=7200)
         self.ride(NOW - YEAR + timedelta(days=3), duration_seconds=1800)   # later that week last year: left out until then
         result = self.result()
-        self.assertEqual((len(result['weeks']), result['current'], result['season']), (52, 24, 2026))
+        self.assertEqual((len(result['weeks']), result['current'], result['season']), (53, 24, 2026))
         week = result['weeks'][24]
         self.assertEqual((week['start'], week['last_start']), ('2026-06-15', '2025-06-16'))
         self.assertEqual((week['this']['hours'], week['last']['hours']), (1, 2))
@@ -112,8 +112,15 @@ class SeasonComparisonTests(TestCase):
                     paired = min((now - YEAR).date(), now.date().replace(year=year - 1, month=12, day=31))
                     self.assertEqual(result['to_date']['this']['hours'], now.timetuple().tm_yday)
                     self.assertEqual(result['to_date']['last']['hours'], paired.timetuple().tm_yday)
-                    self.assertTrue(all(week['last']['hours'] == 7 for index, week in enumerate(result['weeks'])
-                                        if index != result['current']))
+                    weeks = result['weeks']
+                    self.assertLessEqual(weeks[0]['last_start'], f'{year - 1}-01-07')
+                    self.assertGreaterEqual(weeks[-1]['start'], f'{year}-12-25')
+                    self.assertGreaterEqual(weeks[-1]['last_start'], f'{year - 1}-12-25')
+                    for index, week in enumerate(weeks):
+                        if index != result['current']:
+                            began = datetime.fromisoformat(week['last_start']).date()
+                            ridden = min(7, (now.date() - began).days + 1)   # a week still under way in January
+                            self.assertEqual(week['last'] and week['last']['hours'], ridden if ridden > 0 else None)
                     pair = result['weeks'][result['current']]
                     self.assertEqual((pair['this']['hours'], pair['last']['hours']), (now.weekday() + 1,) * 2)
 
@@ -150,8 +157,10 @@ class SeasonComparisonTests(TestCase):
         now = datetime(2027, 1, 1, 18, tzinfo=dt_timezone.utc)
         self.ride(now - timedelta(days=200))
         result = self.result(now)
-        self.assertEqual((result['season'], result['current'], len(result['weeks'])), (2027, 0, 52))
+        self.assertEqual((result['season'], result['current'], len(result['weeks'])), (2027, 0, 53))
         self.assertIsNotNone(result['weeks'][51]['last'])
+        self.assertEqual(result['weeks'][52]['last_start'], '2026-12-28')   # holds 28 to 31 December
+        self.assertIsNotNone(result['weeks'][52]['last'])
 
     @patch('training.views.season_analysis.timezone.now', return_value=NOW)
     def test_the_rider_and_an_active_coach_see_it_with_consent(self, _now):
