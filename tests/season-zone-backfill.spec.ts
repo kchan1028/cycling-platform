@@ -103,6 +103,14 @@ function connectStrava(email: string) {
  ].join('\n'));
 }
 
+function withholdFtp(email: string) {
+ shell(email, [
+  'import os',
+  'from training.models import Athlete',
+  'Athlete.objects.filter(user__email=os.environ["SEED_EMAIL"]).update(performance_data_confirmed=False)',
+ ].join('\n'));
+}
+
 function seedRides(email: string, rides: Record<string, unknown>[]) {
  shell(email, [
   'import json, os',
@@ -191,6 +199,10 @@ function pairedEfficiency(body: {weeks: {last_start: string; last: {ef: number |
  const week = body.weeks.find(item => item.last_start === PAIRED_WEEK);
  expect(week, `week paired with ${PAIRED_WEEK}`).toBeTruthy();
  return week!.last?.ef ?? null;
+}
+
+function efficiencyValues(body: {weeks: {last: {ef: number | null} | null}[]}) {
+ return body.weeks.map(week => week.last?.ef ?? null);
 }
 
 test.beforeAll(async () => {
@@ -286,5 +298,68 @@ test('a cutoff leaves later rides that still need zones unfetched', async () => 
  const ran = backfill(rider.email, ['--before', lastSeason('03-01')]);
  expect(ran.ids).toEqual(['88011']);
  expect(ran.stdout).toContain('1 refreshed');
+ expect(pairedEfficiency(await comparison(rider))).toBeNull();
+});
+
+test('rides that cannot count, and rides read from a corrected file, are not fetched from Strava @smoke', async () => {
+ test.setTimeout(120_000);
+ const rider = await register('Cara');
+ connectStrava(rider.email);
+ const yearBefore = LAST_SEASON - 1;
+ seedRides(rider.email, [
+  ride(lastSeason('03-02'), 88202, {avg_power: 180, normalized_power: 185}),
+  ride(lastSeason('03-03'), 88203, {avg_power: 90, normalized_power: 95}),
+  ride(lastSeason('03-04'), 88204, {duration_seconds: 1800}),
+  ride(lastSeason('03-05'), 88205, {avg_hr: null}),
+  ride(lastSeason('03-06'), 88206, {avg_power_source: 'estimated'}),
+  ride(lastSeason('03-07'), 88207, {best_efforts: {zones_refreshed: true}}),
+  ride(lastSeason('03-08'), 88208, {best_efforts: {zones_refresh_denied: true}}),
+  ride(lastSeason('03-09'), 88209, {best_efforts: {corrected_sensors: ['power']}}),
+  ride(lastSeason('03-11'), 88211, {source: 'fit'}),
+  {...ride(`${yearBefore}-12-20`, 88212), best_efforts: {repeatability: {}}},
+ ]);
+
+ const ran = backfill(rider.email);
+ expect(ran.ids).toEqual([]);
+ expect(ran.stdout).toContain('nothing to analyse');
+ expect(efficiencyValues(await comparison(rider)).every(value => value === null)).toBe(true);
+});
+
+test('steady rides in the month before last season are fetched and then count towards Efficiency Factor', async () => {
+ test.setTimeout(120_000);
+ const rider = await register('Dina');
+ connectStrava(rider.email);
+ const yearBefore = `${LAST_SEASON - 1}`;
+ seedRides(rider.email, [
+  ride(`${yearBefore}-10-01`, 88301),
+  ride(`${yearBefore}-12-15`, 88302),
+  ride(`${yearBefore}-12-22`, 88303),
+ ]);
+
+ expect(efficiencyValues(await comparison(rider)).every(value => value === null)).toBe(true);
+
+ const ran = backfill(rider.email);
+ expect(ran.ids).toEqual(['88303', '88302']);
+ expect(ran.stdout).toContain('2 refreshed');
+
+ const counted = efficiencyValues(await comparison(rider)).filter(value => value !== null);
+ expect(counted.length).toBeGreaterThan(0);
+ expect(counted.every(value => value === 1)).toBe(true);
+
+ const again = backfill(rider.email);
+ expect(again.ids).toEqual([]);
+ expect(again.stdout).toContain('nothing to analyse');
+});
+
+test('a steady ride is left unfetched when the rider has not confirmed an FTP @smoke', async () => {
+ test.setTimeout(120_000);
+ const rider = await register('Eve');
+ connectStrava(rider.email);
+ withholdFtp(rider.email);
+ seedRides(rider.email, [ride(lastSeason('03-17'), 88401), ride(lastSeason('03-10'), 88402)]);
+
+ const ran = backfill(rider.email);
+ expect(ran.ids).toEqual([]);
+ expect(ran.stdout).toContain('nothing to analyse');
  expect(pairedEfficiency(await comparison(rider))).toBeNull();
 });
