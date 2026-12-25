@@ -53,21 +53,29 @@ class RpeDriftTests(TestCase):
         self.assertEqual([r['rolling_rpe'] for r in rides], [4, 4, 4, 5, 6, 6])
 
     def test_small_rise_harder_rides_and_too_few_are_not_flagged(self):
-        for days_ago in (30, 40):
+        for days_ago in (30, 40, 50):
             self.ride(days_ago, rpe=5)
-        self.ride(2, rpe=6)
-        self.ride(9, rpe=5)
-        self.assertEqual((self.steady()['status'], self.steady()['change']), ('same', 0.5))
+        for days_ago, rpe in ((2, 6), (9, 6), (16, 5)):
+            self.ride(days_ago, rpe=rpe)
+        self.assertEqual((self.steady()['status'], self.steady()['change']), ('same', 0.7))
         Activity.objects.all().delete()
-        for days_ago in (30, 40):
+        for days_ago in (30, 40, 50):
             self.ride(days_ago, rpe=4, normalized=165)  # 0.66
-        for days_ago in (2, 9):
+        for days_ago in (2, 9, 16):
             self.ride(days_ago, rpe=7, normalized=195)  # 0.78: same band, but a harder ride
         self.assertEqual(self.steady()['status'], 'harder_rides')
         Activity.objects.all().delete()
-        self.ride(2, rpe=8)
+        for days_ago in (2, 9, 16):
+            self.ride(days_ago, rpe=8)
         self.ride(30, rpe=4)
+        self.ride(40, rpe=4)
         self.ride(70, rpe=4)  # before the 42-day comparison window
+        self.assertEqual(self.steady()['status'], 'too_few')
+        Activity.objects.all().delete()
+        for days_ago in (30, 40, 50):
+            self.ride(days_ago, rpe=4)
+        self.ride(2, rpe=8)
+        self.ride(9, rpe=8)
         self.assertEqual(self.steady()['status'], 'too_few')
 
     def test_rides_without_rpe_power_or_confirmed_ftp_are_counted_with_reasons(self):
@@ -100,7 +108,7 @@ class RpeDriftTests(TestCase):
         result = self.drift()
         self.assertIs(result['rule_confirmed'], False)
         self.assertEqual((result['window_days'], result['baseline_days'], result['rise'], result['min_rides']),
-                         (21, 42, 1.0, 2))
+                         (21, 42, 1.0, 3))
         self.assertIn('steady 0.65 to 0.80', result['how'])
         self.assertIn('last 21 days is compared with the 42 days before', result['how'])
 
@@ -135,9 +143,9 @@ class RpeDriftTests(TestCase):
         self.assertEqual((self.steady()['status'], self.steady()['change']), ('same', 1.0))
         Activity.objects.all().delete()
         # Recent rides exactly 0.03 higher in Intensity Factor (0.73 against 0.70) are still the same intensity.
-        for days_ago in (30, 40):
+        for days_ago in (30, 40, 50):
             self.ride(days_ago, rpe=4, normalized=175)
-        for days_ago in (2, 9):
+        for days_ago in (2, 9, 16):
             self.ride(days_ago, rpe=6, normalized=182.5)
         self.assertEqual(self.steady()['status'], 'harder')
         Activity.objects.all().delete()

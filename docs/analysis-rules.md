@@ -70,7 +70,7 @@ Used by `services/rpe_drift.py`; shown on Training Analysis (the rider's and the
 | `RPE_DRIFT_WINDOW_DAYS` | 21 days | The recent window (about three weeks) whose average RPE is compared, and the span of the rolling line. |
 | `RPE_DRIFT_BASELINE_DAYS` | 42 days | The window before the recent one that it is compared with. |
 | `RPE_DRIFT_RISE` | 1.0 point | The rise in average RPE (1–10 scale) at the same band that counts as clearly harder; the same fall counts as easier. |
-| `RPE_DRIFT_MIN_RIDES` | 2 rides | Rated rides a band needs in each window before the two are compared. |
+| `RPE_DRIFT_MIN_RIDES` | 3 rides | Rated rides a band needs in each window before the two are compared. |
 | `RPE_DRIFT_IF_TOLERANCE` | 0.03 | The most the recent rides' average Intensity Factor may sit above the earlier rides' for a rise to count; beyond it the rides were harder, so the band isn't compared. |
 
 ## Aerobic progress (`aerobic_progress`)
@@ -85,7 +85,7 @@ Used by `services/aerobic_progress.py`; shown on Training Analysis and the coach
 | `STEADY_MAX_ABOVE_ENDURANCE` | 25% | At most this share of the ride's power time can be above the endurance zone (tempo or harder). |
 | `TREND_MIN_RIDES` | 6 rides | Steady rides in one setting (indoor or outdoor) before the heading names a trend. |
 | `TREND_MIN_DAYS` | 56 days | Days between the first and latest of those rides, so the first and latest 28-day averages share no ride. |
-| `TREND_CHANGE_PCT` | 2% | A change this large between the first and latest 28-day average Efficiency Factor is named as more or less power at the same heart rate; a smaller one as about the same. |
+| `TREND_CHANGE_PCT` | 3% | A change this large between the first and latest 28-day average Efficiency Factor is named as more or less power at the same heart rate; a smaller one as about the same. |
 | `DECOUPLING_GOOD_PCT` | 5% | The reference line on the decoupling chart: below it is usually read as a well-built aerobic base. |
 
 The 28-day rolling average and the 12-month window come from the requirement, not from this rule. Decoupling itself (an hour or more of steady riding after a 10-minute warm-up, `services/aerobic_decoupling.py`) is the ride page's existing calculation.
@@ -116,7 +116,7 @@ Used by `services/repeatability.py` when a ride is analysed; shown on Lab's repe
 | --- | --- | --- |
 | `MATCH_W_PRIME_DROP` | 20% of W′ | A stretch above critical power that drains W′ balance by this much is a hard effort. |
 | `MATCH_CP_SHARE` | 150% of critical power | A stretch that averages this much over its time above critical power is also a hard effort... |
-| `MATCH_MIN_SECONDS` | 5 seconds | ...when it lasts at least this long above critical power, so a single spike doesn't count. |
+| `MATCH_MIN_SECONDS` | 10 seconds | ...when it lasts at least this long above critical power, so a single spike doesn't count. |
 | `MATCH_MIN_GAP_SECONDS` | 30 seconds | Time at or below critical power (or a gap in the recording) that ends one effort; easing off for less keeps it one effort. |
 | `FADE_EFFORT` | 5th effort | Fade compares the average power of the first hard effort with this one. |
 | `TTE_SHARE` | 95% | Time to exhaustion is the longest stretch at or above this share of the FTP in force that day (critical power when there is none). |

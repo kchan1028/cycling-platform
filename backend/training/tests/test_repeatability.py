@@ -49,11 +49,11 @@ class HardEffortTests(TestCase):
         self.assertEqual(record['fade_pct'], round(100 * 40 / 450, 1))
 
     def test_a_small_surge_is_not_a_hard_effort_unless_its_power_is_well_above_cp(self):
-        # 20 s at 300 W drains 1 kJ (5%): not hard. 6 s at 400 W (1.6 × CP) drains 0.9 kJ but counts by power.
+        # 20 s at 300 W drains 1 kJ (5%): not hard. 10 s at 400 W (1.6 × CP) drains 1.5 kJ but counts by power.
         self.assertEqual(hard_efforts(spans((60, 150), (20, 300), (60, 150)), CP, W_PRIME), [])
-        self.assertEqual(len(hard_efforts(spans((60, 150), (6, 400), (60, 150)), CP, W_PRIME)), 1)
+        self.assertEqual(len(hard_efforts(spans((60, 150), (10, 400), (60, 150)), CP, W_PRIME)), 1)
         # A spike shorter than MATCH_MIN_SECONDS isn't one.
-        self.assertEqual(hard_efforts(spans((60, 150), (2, 600), (60, 150)), CP, W_PRIME), [])
+        self.assertEqual(hard_efforts(spans((60, 150), (9, 600), (60, 150)), CP, W_PRIME), [])
 
     def test_easing_off_briefly_keeps_one_effort_and_a_recording_gap_counts_toward_the_rest(self):
         brief = spans((60, 150), (20, 450), (10, 200), (20, 450), (60, 150))
