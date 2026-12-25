@@ -134,8 +134,8 @@ export default function OverUnderIntervals() {
    <ol>
     <li>Start short: 3 × 8 minutes (two rounds of 2 min under / 2 min over) with 5 minutes easy between.</li>
     <li>Lengthen the blocks: move to 3 × 12, then 2 × 16 or 3 × 16.</li>
-    <li>Lengthen the overs: try 3 min under / 1 min over, then 2 min under / 2 min over, then 1 min under / 2 min over. That raises the
-     share of time above FTP without raising any target.</li>
+    <li>Give the overs a bigger share: go from 2 min under / 2 min over to 1 min under / 2 min over. That raises the share of time above
+     FTP from half to two-thirds without raising any target.</li>
     <li>Then, if you need it, widen the gap to {WIDE_UNDER}% and {WIDE_OVER}%.</li>
    </ol>
    <p>
