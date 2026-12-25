@@ -91,7 +91,7 @@ Used by `services/aerobic_progress.py`; shown on Training Analysis and the coach
 The 28-day rolling average and the 12-month window come from the requirement, not from this rule. Decoupling itself (an hour or more of steady riding after a 10-minute warm-up, `services/aerobic_decoupling.py`) is the ride page's existing calculation.
 ## Block response (`block_response`)
 
-Used by `services/block_response.py`; shown as Training and fitness by week on Training Analysis and the coach's view of it. Efficiency Factor uses the aerobic progress steady-ride rule and its 28-day average, and the high-intensity share the polarization index's high band.
+Used by `services/block_response.py`; shown as Training and fitness by week on Training Analysis and the coach's view of it. Efficiency Factor uses the aerobic progress steady-ride rule and its 28-day average, and the high-intensity share the polarization index's high band. The season comparison (`services/season_comparison.py`, This season and last on the same page) uses the same three values.
 
 | Value | Current | What it does |
 | --- | --- | --- |

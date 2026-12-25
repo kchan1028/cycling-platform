@@ -1,0 +1,69 @@
+"""This season over last season, week by week, so a rider can see whether they are ahead of the same point last year.
+
+A season is a calendar year, as on Performance Trends. Each week from the one holding 1 January is paired with the
+week exactly 52 weeks earlier, so weekdays line up and no year needs a 53rd week matched. A side of a week is None
+when it hasn't started yet or falls before the rider's first ride here, and a value is None when too few rides
+support it (the block response rule).
+"""
+from datetime import date, datetime, time, timedelta
+
+from training.services import analysis_rules as rules
+from training.services.aerobic_progress import ROLLING_DAYS
+from training.services.block_response import (
+    EF_WINDOW, POWER_DURATIONS, POWER_WINDOW, efficiency_setting, read_rides, rolling_best, rolling_efficiency,
+)
+from training.services.coaching.metrics import week_start_of
+from training.services.season_analysis import season_load
+
+SEASON_WEEKS = 52
+YEAR_BACK = timedelta(weeks=SEASON_WEEKS)
+# Fitness is a 42-day average that starts from zero, so it reads low until this many days after the first ride.
+FITNESS_SETTLES = timedelta(days=42)
+
+
+def season_comparison(athlete, today, now, zone, ride_type='all'):
+    first = week_start_of(date(today.year, 1, 1))
+    current = (week_start_of(today) - first).days // 7
+    last_first = first - YEAR_BACK
+    begin = datetime.combine(last_first, time.min, zone)
+    ridden, powered, steady = read_rides(athlete, begin, now, zone, ride_type)
+    setting = efficiency_setting(steady, begin, ride_type)
+    # Starts early enough to tell a first ride just before last season from one long before it.
+    load = season_load(athlete, today, now, zone, until=today, start=last_first - FITNESS_SETTLES, ride_type=ride_type)
+    fitness = {date.fromisoformat(day['date']): day['fitness'] for day in load['days']}
+    rides_from = min([*fitness, *(day for day, _ in ridden)], default=None)
+
+    def hours(start, end):
+        return round(sum(seconds for day, seconds in ridden if start <= day <= end) / 3600, 2)
+
+    def week(start):
+        last_day = min(start + timedelta(days=6), today)
+        if start > today or rides_from is None or last_day < rides_from:
+            return None
+        end = datetime.combine(start + timedelta(weeks=1), time.min, zone)
+        best = {}
+        for seconds in POWER_DURATIONS:
+            effort, _ = rolling_best(powered, seconds, end - POWER_WINDOW, end)
+            best[str(seconds)] = effort['watts'] if effort else None
+        return {'hours': hours(start, last_day), 'fitness': fitness.get(last_day), 'best_power': best,
+                'ef': rolling_efficiency(steady[setting], end - EF_WINDOW, end)[0]}
+
+    def to_date(start, day):
+        """Hours from the season's first week to `day`, and fitness that day; None where the rides don't reach back
+        far enough for a fair comparison."""
+        return {'date': day.isoformat(),
+                'hours': hours(start, day) if rides_from and rides_from <= start + timedelta(days=6) else None,
+                'fitness': fitness.get(day) if rides_from and day - rides_from >= FITNESS_SETTLES else None}
+
+    starts = [first + timedelta(weeks=index) for index in range(max(SEASON_WEEKS, current + 1))]
+    return {
+        'today': today.isoformat(), 'season': today.year, 'current': current,
+        'rides_from': rides_from.isoformat() if rides_from else None,
+        'weeks': [{'start': start.isoformat(), 'last_start': (start - YEAR_BACK).isoformat(),
+                   'this': week(start), 'last': week(start - YEAR_BACK)} for start in starts],
+        'to_date': {'this': to_date(first, today), 'last': to_date(last_first, today - YEAR_BACK)},
+        'ef_setting': setting, 'rule_confirmed': rules.confirmed('block_response'),
+        'rule': {'power_days': rules.BLOCK_RESPONSE_POWER_DAYS, 'ef_days': ROLLING_DAYS,
+                 'min_power_rides': rules.BLOCK_RESPONSE_MIN_POWER_RIDES,
+                 'min_steady_rides': rules.BLOCK_RESPONSE_MIN_STEADY_RIDES},
+    }
