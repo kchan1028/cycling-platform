@@ -73,7 +73,7 @@ export default function EnvironmentComparison({state}: {state: EnvironmentState}
         <td><Link to={`/activities/${ride.id}`}>{ride.name}</Link><span>{rideDate(ride.date)}</span></td>
         <td>{ride.temperature === null ? 'Not recorded' : conditionValue('temperature', ride.temperature)}</td>
         <td>{ride.altitude === null ? 'Not recorded' : conditionValue('altitude', ride.altitude)}</td>
-        <td>{ride.watts === null ? 'Too little time' : measureValue('watts', ride.watts)}</td>
+        <td>{ride.watts === null ? 'Not available' : measureValue('watts', ride.watts)}</td>
         <td>{ride.efficiency === null ? 'Not a steady ride' : measureValue('efficiency', ride.efficiency)}</td>
        </tr>)}</tbody>
       </table>

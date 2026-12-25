@@ -47,6 +47,15 @@ test('axes keep round ends and the usual reference points in view', () => {
  assert.equal(carbsRange([0]), 30);
 });
 
+test('points on either side of a split are never spread across it', () => {
+ const bounds = {left: 50, right: 400, top: 20, bottom: 200};
+ const sideOf = (x: number) => x >= 200 ? {left: 200, right: 400} : {left: 50, right: 195};
+ const spread = spreadPoints([...Array(6).fill([200, 50]), ...Array(6).fill([194, 50])] as [number, number][], 10, bounds, sideOf);
+ assert.ok(spread.slice(0, 6).every(([x]) => x >= 200));
+ assert.ok(spread.slice(6).every(([x]) => x <= 195));
+ spread.forEach(([x, y], index) => spread.forEach(([ox, oy], other) => assert.ok(index === other || Math.hypot(x - ox, y - oy) >= 10)));
+});
+
 test('rides with the same values are spread apart inside the plot so each point stays visible and tappable', () => {
  const bounds = {left: 50, right: 400, top: 20, bottom: 200};
  const apart = (spread: [number, number][]) => spread.forEach(([x, y], index) => {

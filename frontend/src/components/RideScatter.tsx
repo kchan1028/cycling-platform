@@ -30,8 +30,14 @@ export default function RideScatter({label, points, x: xAxis, y: yAxis, split}: 
  // The axis starts and ends a dot's radius inside the plot, so a dot at either end isn't moved off its value (or across the split).
  const x = (value: number) => PAD.left + POINT_RADIUS + (value - xAxis.low) / (xAxis.high - xAxis.low) * (right - PAD.left - 2 * POINT_RADIUS);
  const y = (value: number) => bottom - (value - yAxis.low) / (yAxis.high - yAxis.low) * (bottom - PAD.top);
+ const left = PAD.left + POINT_RADIUS;
+ const last = right - POINT_RADIUS;
+ // Points nudged apart stay on their own side of the split: at or right of the line, or left of it.
+ const line = split && x(split.at);
+ const sideOf = (cx: number) => line === undefined ? {left, right: last} : cx >= line ? {left: line, right: last}
+  : {left, right: Math.max(cx, line - POINT_RADIUS)};
  const spots = spreadPoints(points.map(point => [x(point.x), y(point.y)]), 2 * POINT_RADIUS,
-  {left: PAD.left + POINT_RADIUS, right: right - POINT_RADIUS, top: PAD.top, bottom});
+  {left, right: last, top: PAD.top, bottom}, sideOf);
  // The split's label sits left of its line when there is no room on the right.
  const flipped = split !== undefined && x(split.at) > right - 70;
  return <svg className="ride-scatter" viewBox={`0 0 ${WIDTH} ${HEIGHT}`} width="100%" role="group" aria-label={label}>

@@ -98,15 +98,17 @@ export function carbsRange(values: number[]): number {
 
 // Points closer than `gap` are nudged to the nearest free spot on a half-gap grid around them (sideways first), inside
 // the plot bounds, so two rides with the same values both show and each keeps its own tap area. Values in labels stay
-// exact. A point with no free spot within MAX_RINGS half-gaps keeps its own place.
+// exact. sideOf, where given, keeps each point between its own left and right limits (its side of a split). A point with no free spot within MAX_RINGS half-gaps keeps its own place.
 const MAX_RINGS = 12;
 export function spreadPoints(points: [number, number][], gap: number,
- bounds: {left: number; right: number; top: number; bottom: number}): [number, number][] {
+ bounds: {left: number; right: number; top: number; bottom: number},
+ sideOf: (x: number) => {left: number; right: number} = () => bounds): [number, number][] {
  const placed: [number, number][] = [];
- const free = ([cx, cy]: [number, number]) => cx >= bounds.left && cx <= bounds.right && cy >= bounds.top
+ const free = ([cx, cy]: [number, number], side: {left: number; right: number}) => cx >= side.left && cx <= side.right && cy >= bounds.top
   && cy <= bounds.bottom && !placed.some(([px, py]) => Math.hypot(px - cx, py - cy) < gap);
  for (const point of points) {
-  let spot: [number, number] | undefined = free(point) ? point : undefined;
+  const side = sideOf(point[0]);
+  let spot: [number, number] | undefined = free(point, side) ? point : undefined;
   for (let ring = 1; !spot && ring <= MAX_RINGS; ring += 1) {
    const candidates: [number, number][] = [];
    for (let dx = -ring; dx <= ring; dx += 1) {
@@ -117,7 +119,7 @@ export function spreadPoints(points: [number, number][], gap: number,
    // Nearest first; on a tie, sideways before up or down, then right before left.
    candidates.sort((a, b) => Math.hypot(a[0] - point[0], a[1] - point[1]) - Math.hypot(b[0] - point[0], b[1] - point[1])
     || Math.abs(a[1] - point[1]) - Math.abs(b[1] - point[1]) || b[0] - a[0]);
-   spot = candidates.find(free);
+   spot = candidates.find(candidate => free(candidate, side));
   }
   placed.push(spot ?? point);
  }

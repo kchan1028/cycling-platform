@@ -127,7 +127,7 @@ test('Lab compares warmer and cooler rides at the same heart rate, with a link a
  const rows = card.getByRole('table').getByRole('row');
  await expect(rows).toHaveCount(12);
  await expect(rows.nth(1).getByRole('cell').nth(1)).toHaveText('Not recorded');
- await expect(rows.nth(1).getByRole('cell').nth(3)).toHaveText('Too little time');
+ await expect(rows.nth(1).getByRole('cell').nth(3)).toHaveText('Not available');
  await expect(rows.nth(1).getByRole('cell').nth(4)).toHaveText('1.24');
  await expect(rows.nth(2).getByRole('cell').nth(4)).toHaveText('Not a steady ride');
 
@@ -139,7 +139,7 @@ test('Lab compares warmer and cooler rides at the same heart rate, with a link a
 });
 
 test('a split at the end of the axis has no warmer ride left of it', async ({page}) => {
- const rides = [10, 12, 13, 14, 15, 20, 20, 20, 20, 20].map((temperature, index) => ride(index + 1, temperature, 100, 150 + index * 4));
+ const rides = [10, 12, 13, 14, 15, 20, 20, 20, 20, 20].map((temperature, index) => ride(index + 1, temperature, 100, temperature === 20 ? 178 : 158));
  const pattern = {status: 'higher', rides: 10, split: 20, change_pct: 9, more: {rides: 5, average: 178}, less: {rides: 5, average: 158}};
  await install(page, {reply: {...comparison, rides, patterns: {...comparison.patterns, temperature: {...comparison.patterns.temperature, watts: pattern}}}});
  await page.goto(baseURL + '/lab');
