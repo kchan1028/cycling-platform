@@ -319,3 +319,31 @@ test('editing another field after a unit change keeps the saved weight, also at 
  }
  expect(saves.map(save => [save.sleep_hours, save.weight_kg])).toEqual([[8, 68.17], [8, 25], [8, 250]]);
 });
+
+test('a saved weight is not carried into the next day as an unsaved change', async ({page}) => {
+ await install(page, 'athlete');
+ await page.route('http://localhost:8000/**/dashboard/', route => route.fulfill({contentType: 'application/json', body: JSON.stringify(todayDashboard)}));
+ let day = daysAgo(1);
+ const saves: Record<string, unknown>[] = [];
+ await page.route('http://localhost:8000/**/check-ins/**', async route => {
+  const json = (body: unknown, status = 200) => route.fulfill({status, contentType: 'application/json', body: JSON.stringify(body)});
+  const nextDay = {...empty, date: daysAgo(0), weight_kg: 67, status: 'well', note: '', updated_at: 'phone'};
+  if (route.request().method() !== 'PUT') return json({today: day, weight_unit: 'lb', check_ins: day === daysAgo(0) ? [nextDay] : []});
+  if (!route.request().url().includes(day)) return json({detail: 'It is a new day.'}, 409);
+  saves.push(route.request().postDataJSON());
+  return json({...saves.at(-1), date: day, updated_at: 'now'});
+ });
+ await page.goto(baseURL + '/today');
+ const form = page.getByRole('region', {name: 'Daily check-in'});
+ await form.getByLabel('Weight (lb)').fill('150.0');
+ await form.getByRole('button', {name: 'Save check-in'}).click();
+ await expect(form.getByText('Check-in saved.')).toBeVisible();
+ await expect(form.getByLabel('Weight (lb)')).toHaveValue('150');
+ day = daysAgo(0);
+ await form.getByLabel('Sleep (hours)').fill('8');
+ await form.getByRole('button', {name: 'Save check-in'}).click();
+ await expect(form.getByText(/The fields you changed are kept for today/)).toBeVisible();
+ await expect(form.getByLabel('Weight (lb)')).toHaveValue('147.7');
+ await form.getByRole('button', {name: 'Save check-in'}).click();
+ await expect.poll(() => saves.map(save => [save.sleep_hours, save.weight_kg])).toEqual([[null, 68.04], [8, 67]]);
+});

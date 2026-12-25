@@ -89,7 +89,11 @@ export default function DailyCheckIn() {
    });
    setHistory(current => [saved, ...current.filter(entry => entry.date !== saved.date)]);
    setVersion(saved.updated_at);
-   setLoaded(toDraft(saved, unit));
+   const fresh = toDraft(saved, unit);
+   setLoaded(fresh);
+   // Shown as saved ("150.0" becomes "150"), so it doesn't count as an unsaved change; anything typed meanwhile stays.
+   setDraft(current => (Object.keys(fresh) as (keyof Draft)[]).reduce(
+    (next, field) => current[field] === draft[field] ? {...next, [field]: fresh[field]} : next, current));
    setMessage('Check-in saved.');
   } catch (error) {
    if (error instanceof ApiRequestError && error.status === 409) {
