@@ -150,13 +150,14 @@ CONDITIONS_UNAVAILABLE = 'ride_conditions_unavailable'
 def rides_lacking_conditions(athlete, now, before=None):
     """Analysed Strava rides with power from the last CONDITIONS_DAYS, newest first, whose average temperature and
     altitude were never worked out (analysed before they were saved, which is also when pedalling was); only those
-    started before `before` when given. Rides Strava refused wait for a reconnect; rides with power or heart rate
-    excluded get both from their corrected analysis, never from the raw streams."""
+    started before `before` when given. Rides Strava refused wait for a reconnect. Rides with sensor exclusions
+    count too: temperature and altitude depend on none of those sensors, and refresh_zone_records leaves out whatever
+    does."""
     from datetime import timedelta
     rows = cycling_rides(athlete, 'all').filter(
         source='strava', strava_id__isnull=False, best_efforts__has_key='power',
         started_at__gte=now - timedelta(days=CONDITIONS_DAYS), started_at__lte=now,
-    ).filter(Q(best_efforts__corrected_sensors__isnull=True) | Q(best_efforts__corrected_sensors=['cadence'])).exclude(
+    ).exclude(
         best_efforts__has_key=RIDE_CONDITIONS).exclude(best_efforts__has_key=CONDITIONS_UNAVAILABLE).exclude(
         best_efforts__has_key=ZONES_DENIED).exclude(best_efforts__has_key='sensor_refresh_pending').exclude(
         avg_power_source='estimated').order_by('-started_at', '-id')
@@ -327,7 +328,9 @@ def refresh_zone_records(ride):
             return 'skipped'
         # A refusal is kept apart from a refresh: reconnecting clears it, so the ride is tried again.
         marker = ZONES_DENIED if efforts == DENIED else ZONES_REFRESHED
-        records = dict(zones)
+        excluded = set(current.get('corrected_sensors') or ())
+        # Zones from the raw streams would bring back a sensor the rider excluded.
+        records = {key: record for key, record in zones.items() if key.removesuffix('_zones') not in excluded}
         # Never over a saved decoupling or a complete repeatability result, and never from the raw streams of a ride
         # with sensor exclusions: its corrected analysis saves them.
         if efforts != DENIED and DECOUPLING not in current and not current.get('corrected_sensors'):
@@ -347,8 +350,7 @@ def refresh_zone_records(ride):
                 records[RIDE_CONDITIONS] = efforts[RIDE_CONDITIONS]
             else:
                 records[CONDITIONS_UNAVAILABLE] = True
-        if (PEDALLING in efforts and PEDALLING not in current
-                and not {'power', 'cadence'} & set(current.get('corrected_sensors') or ())):
+        if PEDALLING in efforts and PEDALLING not in current and not {'power', 'cadence'} & excluded:
             records[PEDALLING] = efforts[PEDALLING]
         # A result saved without critical power is replaced by one with it, and kept otherwise: the ride is listed
         # again only once critical power covers its date.
@@ -367,7 +369,7 @@ def refresh_zone_records(ride):
         match.update(best_efforts={**current, **records, marker: True})
     if outcome in ('unavailable', 'denied'):
         return outcome
-    saved = zones or records.get(DECOUPLING) or records.get(POWER_AT_HEART_RATE) or RIDE_CONDITIONS in records
+    saved = any(key in records for key in ZONE_KEYS) or records.get(DECOUPLING) or records.get(POWER_AT_HEART_RATE) or RIDE_CONDITIONS in records
     return 'refreshed' if saved or REPEATABILITY in records else 'no_data'
 
 

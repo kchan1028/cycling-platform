@@ -78,7 +78,9 @@ class AnalysisTests(SimpleTestCase):
 class BackfillTests(TestCase):
     def setUp(self):
         user = get_user_model().objects.create_user('rider', email='rider@example.com')
-        self.athlete = Athlete.objects.create(user=user, name='Rider', health_data_consent_at=NOW, strava_refresh_token='r')
+        self.athlete = Athlete.objects.create(user=user, name='Rider', health_data_consent_at=NOW, ftp=250,
+                                              performance_data_confirmed=True, strava_refresh_token='r',
+                                              training_zones={'hr_zones': [[100, 139], [140, -1]]})
 
     def ride(self, days_ago, efforts=None, **fields):
         # Everything saved before conditions were, so only they can be missing.
@@ -94,11 +96,12 @@ class BackfillTests(TestCase):
         self.ride(366)
         self.ride(30, {'ride_conditions': {'temperature_c': None, 'altitude_m': None}})
         self.ride(31, avg_power_source='estimated')
-        self.ride(32, {'corrected_sensors': ['power']})
+        pending = self.ride(32, {'sensor_refresh_pending': True})        # its corrected analysis saves them
         self.ride(33, {'zones_refresh_denied': True})
         self.ride(34, source='fit', strava_id=None)
         self.assertEqual([r.pk for r in rides_lacking_conditions(self.athlete, NOW)], [ride.pk, gone.pk])
         self.assertEqual([r.pk for r in rides_lacking_conditions(self.athlete, NOW, NOW - timedelta(days=15))], [gone.pk])
+        pending.delete()
         fetch.side_effect = [streams(), StravaStreamError('gone', 422, unavailable=True)]
         out = StringIO()
         with patch('django.utils.timezone.now', return_value=NOW):
@@ -116,10 +119,15 @@ class BackfillTests(TestCase):
         self.assertEqual(ride.best_efforts['power']['5']['value'], 300)      # saved efforts untouched
         self.assertTrue(gone.best_efforts[CONDITIONS_UNAVAILABLE])
 
-    def test_a_ride_with_cadence_excluded_gets_conditions_but_no_raw_pedalling(self, fetch, sleep):
-        ride = self.ride(10, {'corrected_sensors': ['cadence']})
-        fetch.return_value = streams()
-        self.assertEqual(refresh_zone_records(ride), 'refreshed')
-        ride.refresh_from_db()
-        self.assertEqual(ride.best_efforts['ride_conditions']['temperature_c'], 28.0)
-        self.assertNotIn('pedalling', ride.best_efforts)
+    def test_corrected_rides_gain_only_what_their_excluded_sensor_does_not_touch(self, fetch, sleep):
+        fetch.return_value = streams(heartrate=[145] * 61)
+        for sensor, added in (('heart_rate', {'ride_conditions', 'pedalling', 'power_zones'}),
+                              ('cadence', {'ride_conditions', 'power_zones', 'heart_rate_zones'}),
+                              ('power', {'ride_conditions', 'heart_rate_zones'})):
+            ride = self.ride(10, {'corrected_sensors': [sensor]})
+            self.assertIn(ride, rides_lacking_conditions(self.athlete, NOW))
+            before = set(ride.best_efforts)
+            self.assertEqual(refresh_zone_records(ride), 'refreshed')
+            ride.refresh_from_db()
+            self.assertEqual(set(ride.best_efforts) - before, added, sensor)
+            self.assertNotIn(ride, rides_lacking_conditions(self.athlete, NOW))
