@@ -480,7 +480,7 @@ Riders can give a ride marked as a race, and an event, a race type: road race, c
 
 ### Riders can see how heat and altitude affect them
 
-Save each ride's average temperature and altitude when it is analysed, from the recording, and fill Lab's Environment card with Efficiency Factor and power at the same heart rate against temperature and against altitude, on steady rides only. Say plainly that it shows a pattern in the rider's own rides, not cause and effect, and say when too few rides cover a range.
+Save each ride's average temperature and altitude when it is analysed, from the recording, and fill Lab's Environment card with Efficiency Factor and power at the same heart rate against temperature and against altitude. Efficiency Factor uses steady rides only; power at the same heart rate already picks steady minutes, so it uses every outdoor ride that has enough of them, and a rider with few steady rides still gets an answer. Leave indoor rides out: virtual altitude isn't real, and a room with a fan isn't comparable with the road. Say plainly that it shows a pattern in the rider's own rides, not cause and effect, and say when too few rides cover a range.
 
 ## Season progress and riding style
 

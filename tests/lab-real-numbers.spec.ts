@@ -292,8 +292,8 @@ test('shows saved efforts on Performance and Lab instead of estimated watts @smo
  await expect(labCard(page, 'Fueling')).toContainText('0 of 3 rides of 90 minutes or more in the last 12 months have carbohydrate logged and measured power.');
  await expect(labCard(page, 'Fueling')).toContainText('Log the carbohydrate you took in the Fueling section of a ride’s page');
  await expect(labCard(page, 'Fueling')).not.toContainText('Fuelling isn\'t logged');
- await expect(labCard(page, 'Heat/altitude').getByRole('heading')).toHaveText('No heat or altitude comparison yet');
- await expect(labCard(page, 'Heat/altitude')).toContainText('Not calculated yet. It needs ride temperature and altitude compared with power at the same heart rate.');
+ await expect(labCard(page, 'Heat/altitude').getByRole('heading')).toHaveText('Heat/altitude');
+ await expect(labCard(page, 'Heat/altitude')).toContainText('Couldn’t load the heat and altitude comparison.');   // charted in environment.spec.ts
  await expect(labCard(page, 'Aerodynamics').getByRole('heading')).toHaveText('No aerodynamic estimate yet');
  await expect(labCard(page, 'Aerodynamics')).toContainText('Not calculated yet. Estimating CdA needs steady efforts on flat roads with speed, power and wind.');
  await expect(labCard(page, 'Body composition').getByRole('heading')).toHaveText('Your threshold power is 3.89 W/kg');
@@ -821,7 +821,7 @@ test('Fueling compares carbohydrate an hour with late-ride fade, ride by ride, o
 
  // Rides 7 and 8 sit close together: a tap on ride 7's point opens ride 7, not its neighbour.
  await decouplingChart.scrollIntoViewIfNeeded();
- const point7 = await decouplingChart.getByRole('link', {name: /Long ride 7,/}).locator('.fueling-fade-point').boundingBox();
+ const point7 = await decouplingChart.getByRole('link', {name: /Long ride 7,/}).locator('.ride-scatter-point').boundingBox();
  await page.mouse.click(point7!.x + point7!.width / 2, point7!.y + point7!.height / 2);
  await expect(page).toHaveURL(/\/activities\/7$/);
 });

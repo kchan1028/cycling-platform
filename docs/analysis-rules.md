@@ -167,6 +167,21 @@ Used by `services/fueling_fade.py`; shown in the Fueling card on Lab.
 
 The 90-minute minimum ride length comes from the requirement, and the 12-month window is `RETENTION_MONTHS`. The split is the whole grams an hour that divides the rides most evenly. Decoupling is the per-ride value saved for aerobic progress.
 
+## Heat and altitude (`ride_environment`)
+
+Used by `services/ride_environment.py`; shown in the Environment card on Lab. Outdoor rides are split into warmer and cooler, and into higher and lower, and each side's average power at the same heart rate, and Efficiency Factor, is compared.
+
+| Value | Current | What it does |
+| --- | --- | --- |
+| `ENVIRONMENT_DAYS` | 365 days | How far back outdoor rides are compared. |
+| `ENVIRONMENT_MIN_MINUTES` | 10 minutes | Minutes a ride needs in the compared heart-rate band for its power there to count. The band is the one most rides reach this in. |
+| `ENVIRONMENT_MIN_RIDES_PER_SIDE` | 5 rides | Rides needed on each side of the split. With fewer, the card says there are too few rides to compare. |
+| `ENVIRONMENT_MIN_TEMPERATURE_GAP` | 5 °C | How far apart the two sides' average temperatures must be. When no split gets there, the card says the rides were at much the same temperature. |
+| `ENVIRONMENT_MIN_ALTITUDE_GAP` | 300 m | The same for the two sides' average altitudes. |
+| `ENVIRONMENT_CHANGE_PCT` | 3% | A difference this large between the sides is named; a smaller one is called about the same. |
+
+The split is the one that divides the rides most evenly. Which minutes count, and the 10 bpm bands, come from power at the same heart rate; Efficiency Factor counts only rides that pass the aerobic progress steady-ride rule. Indoor rides are left out.
+
 ## Interval execution (`interval_execution`)
 
 Used by `services/interval_execution.py`; shown in the Interval execution card on Lab. Each key session's time in target is its saved interval result (`services/interval_results.py`), worked out when its ride is analysed.

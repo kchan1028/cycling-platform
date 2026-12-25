@@ -1,0 +1,158 @@
+"""Heat and altitude: power at the same heart rate, and Efficiency Factor, on warmer against cooler rides and on higher
+against lower ones.
+
+Outdoor rides only: a virtual ride's altitude isn't real, and a room with a fan isn't comparable with the road. Power at
+the same heart rate comes from each ride's steady minutes (power_at_heart_rate.py), so an uneven ride counts too;
+Efficiency Factor uses the steady-ride rule. Every value was saved with the ride, so nothing here reads recordings. It
+is a pattern in the rider's own rides, not cause and effect.
+"""
+from collections import defaultdict
+from datetime import timedelta
+
+from . import analysis_rules as rules
+from .aerobic_progress import steady_reason
+from .best_efforts import RIDE_CONDITIONS
+from .power_at_heart_rate import KEY, band_of, one_copy_of_each, ride_outcome, ride_setting, why_missing
+from .trends import cycling_rides
+
+MEASURES = ('watts', 'efficiency')
+# Each condition: its saved key, the step it is rounded to for the split and the card, and the rule naming the least
+# difference between the two sides' averages.
+CONDITIONS = {
+    'temperature': ('temperature_c', 1, 'ENVIRONMENT_MIN_TEMPERATURE_GAP'),
+    'altitude': ('altitude_m', 10, 'ENVIRONMENT_MIN_ALTITUDE_GAP'),
+}
+# Why an outdoor ride isn't compared, in the order they are checked.
+REASONS = ('no_power_or_heart_rate', 'waiting', 'denied', 'unavailable', 'no_conditions', 'no_steady_time')
+
+
+def _bands(record):
+    """{band: [minutes, watts x minutes]} from a ride's saved {bpm: [minutes, average watts]}."""
+    bands = defaultdict(lambda: [0, 0.0])
+    for bpm, (minutes, watts) in (record or {}).items():
+        band = bands[band_of(int(bpm))]
+        band[0] += minutes
+        band[1] += minutes * watts
+    return bands
+
+
+def _common_band(rides):
+    """The heart-rate band that the most rides spent enough minutes in, then the most minutes; None without one."""
+    totals = defaultdict(lambda: [0, 0])
+    for bands in rides:
+        for bpm, (minutes, _) in bands.items():
+            if minutes >= rules.ENVIRONMENT_MIN_MINUTES:
+                totals[bpm][0] += 1
+                totals[bpm][1] += minutes
+    return max(totals, key=lambda bpm: (*totals[bpm], -bpm), default=None)
+
+
+def _mean(values):
+    return sum(values) / len(values)
+
+
+def _pattern(points, min_gap, digits):
+    """The average on each side of the split that divides (condition, value) points most evenly, or why there is none:
+    too few rides, or none that leaves enough rides on both sides far enough apart."""
+    needed = rules.ENVIRONMENT_MIN_RIDES_PER_SIDE
+    base = {'rides': len(points)}
+    if len(points) < 2 * needed:
+        return {'status': 'too_few', **base}
+    best = None
+    for split in sorted({condition for condition, _ in points})[1:]:
+        more = [point for point in points if point[0] >= split]
+        less = [point for point in points if point[0] < split]
+        gap = _mean([condition for condition, _ in more]) - _mean([condition for condition, _ in less])
+        uneven = abs(len(more) - len(less))
+        if min(len(more), len(less)) >= needed and gap >= min_gap and (best is None or uneven < best[0]):
+            best = uneven, split, more, less
+    if best is None:
+        return {'status': 'too_alike', **base}
+    _, split, more, less = best
+    high, low = (_mean([value for _, value in side]) for side in (more, less))
+    # Rounded only past float noise, so 2.98% isn't named as a 3% difference.
+    change = round((high - low) / low * 100, 9)
+    status = ('higher' if change >= rules.ENVIRONMENT_CHANGE_PCT else
+              'lower' if change <= -rules.ENVIRONMENT_CHANGE_PCT else 'same')
+
+    def side(rides, average):
+        return {'rides': len(rides), 'average': round(average, digits) if digits else round(average)}
+    return {'status': status, **base, 'split': split, 'change_pct': round(change, 1),
+            'more': side(more, high), 'less': side(less, low)}
+
+
+def _reason(ride, conditions):
+    """Why the ride can't be compared whatever its heart rates, or None."""
+    from .effort_backfill import CONDITIONS_UNAVAILABLE
+    if ride_outcome(ride) == 'no_power_or_heart_rate':
+        return 'no_power_or_heart_rate'
+    if conditions is None:
+        return why_missing(ride, CONDITIONS_UNAVAILABLE)
+    return None if any(conditions.get(key) is not None for key, _, _ in CONDITIONS.values()) else 'no_conditions'
+
+
+def ride_environment(athlete, now, zone):
+    """{'rides': [{id, name, date, temperature, altitude, watts, efficiency}] oldest first, 'patterns': {condition:
+    {measure: the comparison}}, 'band': the heart rates power is compared at, 'left_out': [{reason, count}], ...}."""
+    today = now.astimezone(zone).date()
+    start = now - timedelta(days=rules.ENVIRONMENT_DAYS)
+    rows = cycling_rides(athlete, 'all').filter(
+        started_at__gte=start, started_at__lte=now,
+    ).order_by('started_at', 'pk').values_list(
+        'pk', 'name', 'started_at', 'sport_type', 'is_indoor', 'duration_seconds', 'avg_power', 'normalized_power',
+        'avg_hr', 'source', 'strava_id', 'saved_recording', 'avg_power_source', 'best_efforts', named=True)
+    # cycling_rides leaves out confirmed duplicates, but another copy may be linked to the ride through one.
+    records = athlete.activities.filter(
+        started_at__gte=start - timedelta(days=1), started_at__lte=now + timedelta(days=1),
+    ).order_by('started_at', 'pk').values_list('pk', 'duplicate_of', 'started_at', 'sport_type', named=True)
+    counts, considered, indoor, found = defaultdict(int), 0, 0, []
+    for ride in one_copy_of_each(rows.iterator(), records.iterator()):
+        if ride_setting(ride) == 'indoor':
+            indoor += 1
+            continue
+        considered += 1
+        efforts = ride.best_efforts if isinstance(ride.best_efforts, dict) else {}
+        conditions = efforts.get(RIDE_CONDITIONS)
+        reason = _reason(ride, conditions)
+        if reason:
+            counts[reason] += 1
+            continue
+        steady = steady_reason(ride.duration_seconds, ride.avg_power, ride.normalized_power, ride.avg_hr,
+                               ride.avg_power_source, efforts) is None
+        found.append((ride, conditions, _bands(efforts.get(KEY)),
+                      ride.normalized_power / ride.avg_hr if steady else None))
+    band = _common_band(bands for _, _, bands, _ in found)
+    rides, points = [], {(condition, measure): [] for condition in CONDITIONS for measure in MEASURES}
+    for ride, conditions, bands, efficiency in found:
+        minutes, work = bands[band] if band in bands else (0, 0.0)
+        values = {'watts': work / minutes if minutes >= rules.ENVIRONMENT_MIN_MINUTES else None, 'efficiency': efficiency}
+        if values['watts'] is None and efficiency is None:
+            outcome = ride_outcome(ride)
+            counts['no_steady_time' if outcome in ('counted', 'no_minutes') else outcome] += 1
+            continue
+        shown = {}
+        for condition, (key, step, _) in CONDITIONS.items():
+            value = conditions.get(key)
+            shown[condition] = None if value is None else round(value / step) * step
+            if value is not None:
+                for measure in MEASURES:
+                    if values[measure] is not None:
+                        points[condition, measure].append((shown[condition], values[measure]))
+        rides.append({'id': ride.pk, 'name': ride.name, 'date': ride.started_at.astimezone(zone).date().isoformat(),
+                      **shown, 'watts': None if values['watts'] is None else round(values['watts']),
+                      'efficiency': None if efficiency is None else round(efficiency, 2)})
+    return {
+        'today': today.isoformat(), 'considered': considered, 'indoor': indoor, 'rides': rides,
+        'band': None if band is None else {'low': band - rules.HR_POWER_BAND_BPM // 2,
+                                           'high': band + (rules.HR_POWER_BAND_BPM - 1) // 2},
+        'patterns': {condition: {
+            'watts': _pattern(points[condition, 'watts'], getattr(rules, gap), 0),
+            'efficiency': _pattern(points[condition, 'efficiency'], getattr(rules, gap), 2),
+        } for condition, (_, _, gap) in CONDITIONS.items()},
+        'left_out': [{'reason': reason, 'count': counts[reason]} for reason in REASONS if counts[reason]],
+        'rules': {'days': rules.ENVIRONMENT_DAYS, 'min_minutes': rules.ENVIRONMENT_MIN_MINUTES,
+                  'per_side': rules.ENVIRONMENT_MIN_RIDES_PER_SIDE,
+                  'temperature_gap': rules.ENVIRONMENT_MIN_TEMPERATURE_GAP,
+                  'altitude_gap': rules.ENVIRONMENT_MIN_ALTITUDE_GAP, 'change_pct': rules.ENVIRONMENT_CHANGE_PCT,
+                  'confirmed': rules.confirmed('ride_environment')},
+    }

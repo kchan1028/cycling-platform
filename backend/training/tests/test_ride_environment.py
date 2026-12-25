@@ -1,0 +1,129 @@
+"""Heat and altitude: which rides are compared, how they are split, and when a difference is named."""
+from datetime import datetime, timedelta, timezone as dt_timezone
+from zoneinfo import ZoneInfo
+
+from django.contrib.auth import get_user_model
+from django.test import TestCase
+
+from training.models import Activity, Athlete
+from training.services.aerobic_progress import POWER_LEVELS
+from training.services.best_efforts import DENIED
+from training.services.effort_backfill import CONDITIONS_UNAVAILABLE
+from training.services.ride_environment import ride_environment
+
+UTC = ZoneInfo('UTC')
+NOW = datetime(2026, 12, 25, 12, tzinfo=dt_timezone.utc)
+PATH = '/api/performance/environment/'
+STEADY_ZONES = {'ftp': 250, 'seconds': [600, 3000] + [0] * (len(POWER_LEVELS) - 2)}
+
+
+class RideEnvironmentTests(TestCase):
+    def setUp(self):
+        self.user = get_user_model().objects.create_user('rider', email='rider@example.com')
+        self.athlete = Athlete.objects.create(user=self.user, name='Rider', health_data_consent_at=NOW, timezone='UTC')
+        self.number = 0
+
+    def ride(self, temperature=20, altitude=100, watts=150, minutes=30, bpm=140, efforts=None, **fields):
+        self.number += 1
+        saved = {'power': {'5': {'value': 300, 'offset_seconds': 0}},
+                 'power_at_heart_rate': {str(bpm): [minutes, watts]} if minutes else {},
+                 'ride_conditions': {'temperature_c': temperature, 'altitude_m': altitude}, **(efforts or {})}
+        fields = {'sport_type': 'Ride', 'avg_power': 150, 'normalized_power': 200, 'avg_hr': 140, 'source': 'strava',
+                  'avg_power_source': 'measured', 'strava_id': self.number, 'duration_seconds': 3600,
+                  'started_at': NOW - timedelta(days=self.number), **fields}
+        saved = {key: value for key, value in saved.items() if value != 'missing'}
+        return Activity.objects.create(athlete=self.athlete, name=f'Ride {self.number}', best_efforts=saved, **fields)
+
+    def result(self):
+        return ride_environment(self.athlete, NOW, UTC)
+
+    def test_warmer_rides_against_cooler_ones_at_the_same_heart_rate(self):
+        for temperature in (8, 9, 10, 11, 12):
+            self.ride(temperature, watts=160)
+        for temperature in (24, 25, 26, 27, 28):
+            self.ride(temperature, watts=150)
+        result = self.result()
+        self.assertEqual(result['patterns']['temperature']['watts'], {
+            'status': 'lower', 'rides': 10, 'split': 24, 'change_pct': -6.2,
+            'more': {'rides': 5, 'average': 150}, 'less': {'rides': 5, 'average': 160}})
+        self.assertEqual(result['band'], {'low': 135, 'high': 144})
+        self.assertEqual(result['patterns']['altitude']['watts'], {'status': 'too_alike', 'rides': 10})
+        # Uneven rides (200 / 150 = 1.33) count for power at the same heart rate, not for Efficiency Factor.
+        self.assertEqual(result['patterns']['temperature']['efficiency'], {'status': 'too_few', 'rides': 0})
+        self.assertEqual(result['rides'][-1], {'id': Activity.objects.get(name='Ride 1').pk, 'name': 'Ride 1', 'date': '2026-12-24',
+                                               'temperature': 8, 'altitude': 100, 'watts': 160, 'efficiency': None})
+
+    def test_efficiency_factor_and_altitude_on_steady_rides(self):
+        for altitude, normalized in ((100, 160), (1500, 150)):
+            for _ in range(5):
+                self.ride(None, altitude, minutes=0, normalized_power=normalized, avg_hr=125,
+                          efforts={'power_zones': STEADY_ZONES})
+        result = self.result()
+        self.assertEqual(result['patterns']['altitude']['efficiency'], {
+            'status': 'lower', 'rides': 10, 'split': 1500, 'change_pct': -6.2,
+            'more': {'rides': 5, 'average': 1.2}, 'less': {'rides': 5, 'average': 1.28}})
+        self.assertEqual(result['patterns']['temperature']['efficiency'], {'status': 'too_few', 'rides': 0})
+        self.assertIsNone(result['band'])
+        self.assertEqual({ride['watts'] for ride in result['rides']}, {None})
+
+    def test_a_split_needs_enough_rides_far_enough_apart(self):
+        for temperature in (20, 20, 20, 20, 22, 22, 22, 22, 22):
+            self.ride(temperature)
+        self.assertEqual(self.result()['patterns']['temperature']['watts'], {'status': 'too_few', 'rides': 9})
+        self.ride(20)
+        self.assertEqual(self.result()['patterns']['temperature']['watts'], {'status': 'too_alike', 'rides': 10})
+
+    def test_a_small_difference_is_the_same_and_is_judged_before_rounding(self):
+        for watts, status in ((103, 'higher'), (102.9, 'same'), (97, 'lower'), (97.1, 'same')):
+            Activity.objects.all().delete()
+            for _ in range(5):
+                self.ride(10, watts=100)
+                self.ride(20, watts=watts)
+            self.assertEqual(self.result()['patterns']['temperature']['watts']['status'], status, watts)
+
+    def test_the_band_is_the_one_most_rides_have_enough_minutes_in(self):
+        self.ride(bpm=150, minutes=300)
+        self.ride(bpm=130, minutes=10)
+        self.ride(bpm=130, minutes=10)
+        for _ in range(3):
+            self.ride(bpm=160, minutes=9)
+        result = self.result()
+        self.assertEqual(result['band'], {'low': 125, 'high': 134})
+        self.assertEqual(len(result['rides']), 2)
+        self.assertEqual(result['left_out'], [{'reason': 'no_steady_time', 'count': 4}])
+
+    def test_indoor_rides_are_counted_apart_and_other_rides_left_out_with_the_reason(self):
+        self.ride()
+        self.ride(is_indoor=True)
+        self.ride(sport_type='VirtualRide', altitude=2000)
+        self.ride(avg_power_source='estimated')
+        self.ride(efforts={'ride_conditions': 'missing'})
+        self.ride(efforts={'ride_conditions': 'missing', CONDITIONS_UNAVAILABLE: True})
+        self.ride(efforts={'power_at_heart_rate': 'missing'})
+        denied = self.ride()
+        Activity.objects.filter(pk=denied.pk).update(best_efforts=DENIED)
+        self.ride(None, None)
+        self.ride(started_at=NOW - timedelta(days=366))
+        result = self.result()
+        self.assertEqual((result['considered'], result['indoor'], len(result['rides'])), (7, 2, 1))
+        self.assertEqual({row['reason']: row['count'] for row in result['left_out']}, {
+            'no_power_or_heart_rate': 1, 'waiting': 2, 'denied': 1, 'unavailable': 1, 'no_conditions': 1})
+
+    def test_two_copies_of_one_ride_count_once(self):
+        first = self.ride()
+        self.ride(started_at=first.started_at, source='fit', strava_id=None)
+        self.assertEqual(self.result()['considered'], 1)
+
+    def test_a_rider_without_rides(self):
+        result = self.result()
+        self.assertEqual((result['considered'], result['rides'], result['band'], result['left_out']), (0, [], None, []))
+
+    def test_the_endpoint_needs_a_signed_in_rider_with_consent(self):
+        self.assertIn(self.client.get(PATH).status_code, (401, 403))
+        self.client.force_login(self.user)
+        self.ride()
+        response = self.client.get(PATH)
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(len(response.json()['rides']), 1)
+        Athlete.objects.filter(pk=self.athlete.pk).update(health_data_consent_at=None)
+        self.assertEqual(self.client.get(PATH).status_code, 403)

@@ -37,6 +37,9 @@ class OneSourceTests(TestCase):
         self.assertEqual((rules.POLARIZED_INDEX, rules.POLARIZATION_MIDDLE_FLOOR, rules.POLARIZATION_MIN_HOURS), (2.0, 0.01, 3))
         self.assertEqual((rules.RETENTION_MONTHS, rules.RETENTION_MIN_RIDES), (12, 2))
         self.assertEqual((rules.FUELING_MIN_RIDES_PER_SIDE, rules.FUELING_FADE_SECONDS), (4, 1200))
+        self.assertEqual((rules.ENVIRONMENT_DAYS, rules.ENVIRONMENT_MIN_MINUTES, rules.ENVIRONMENT_MIN_RIDES_PER_SIDE,
+                          rules.ENVIRONMENT_MIN_TEMPERATURE_GAP, rules.ENVIRONMENT_MIN_ALTITUDE_GAP,
+                          rules.ENVIRONMENT_CHANGE_PCT), (365, 10, 5, 5, 300, 3))
 
     def test_every_value_belongs_to_one_rule_unless_it_is_shared(self):
         own = {name for name, value in vars(rules).items() if name.isupper() and name != 'RULE_VALUES'}

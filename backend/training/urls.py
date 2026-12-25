@@ -39,6 +39,7 @@ from training.views.season_analysis import (
 )
 from training.views.repeatability import repeatability_view
 from training.views.interval_execution import interval_execution_view
+from training.views.ride_environment import ride_environment_view
 from training.views.recovery import recovery_view
 from training.views.profile_shape import power_profile_view, rider_profile_view
 from training.views.trends import (
@@ -160,6 +161,7 @@ urlpatterns=[
     path('coach/athletes/<int:athlete_id>/power-profile/', power_profile_view),
     path('performance/repeatability/', repeatability_view),
     path('performance/interval-execution/', interval_execution_view),
+    path('performance/environment/', ride_environment_view),
     path('coach/athletes/<int:athlete_id>/repeatability/', repeatability_view),
     path('performance/recovery/', recovery_view),
     path('coach/athletes/<int:athlete_id>/recovery/', recovery_view),

@@ -109,6 +109,35 @@ export function getIntervalExecution({signal}: {signal?: AbortSignal} = {}): Pro
  return apiFetch(API_BASE + '/performance/interval-execution/', {signal}).then(r => r.json());
 }
 
+export type EnvironmentCondition = 'temperature' | 'altitude';
+export type EnvironmentMeasure = 'watts' | 'efficiency';
+
+// One outdoor ride: its average temperature (°C) and altitude (m), its watts in the compared heart-rate band, and its
+// Efficiency Factor. watts is null with too little steady time there, efficiency on a ride that wasn't steady.
+export interface EnvironmentRide {
+ id: number; name: string; date: string; temperature: number | null; altitude: number | null;
+ watts: number | null; efficiency: number | null;
+}
+
+// Rides at or above split against those below. status says how `more` compares with `less`, or why nothing does.
+export type EnvironmentPattern = {status: 'too_few'; rides: number} | {status: 'too_alike'; rides: number}
+ | {status: 'higher' | 'lower' | 'same'; rides: number; split: number; change_pct: number;
+    more: {rides: number; average: number}; less: {rides: number; average: number}};
+
+export interface EnvironmentData {
+ today: string; considered: number; indoor: number; rides: EnvironmentRide[];
+ band: {low: number; high: number} | null;
+ patterns: Record<EnvironmentCondition, Record<EnvironmentMeasure, EnvironmentPattern>>;
+ left_out: {reason: 'no_power_or_heart_rate' | 'waiting' | 'denied' | 'unavailable' | 'no_conditions' | 'no_steady_time'; count: number}[];
+ rules: {days: number; min_minutes: number; per_side: number; temperature_gap: number; altitude_gap: number;
+  change_pct: number; confirmed: boolean};
+}
+
+// The rider's outdoor rides compared by temperature and by altitude.
+export function getEnvironment({signal}: {signal?: AbortSignal} = {}): Promise<EnvironmentData> {
+ return apiFetch(API_BASE + '/performance/environment/', {signal}).then(r => r.json());
+}
+
 export type RecoveryMeasure = 'resting_hr' | 'hrv_ms' | 'sleep_hours' | 'soreness';
 export type RecoveryValues = Record<RecoveryMeasure, number | null>;
 export interface CheckInFlag {kind: 'sick' | 'injured' | 'resting_hr' | 'hrv' | 'sleep' | 'soreness'; message: string}

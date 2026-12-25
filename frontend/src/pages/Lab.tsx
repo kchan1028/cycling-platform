@@ -7,6 +7,7 @@ import Repeatability, {repeatabilityTitle, useRepeatability} from '../components
 import Recovery, {recoveryTitle, useRecovery} from '../components/Recovery';
 import FuelingFade from '../components/FuelingFade';
 import IntervalExecution, {intervalExecutionTitle, useIntervalExecution} from '../components/IntervalExecution';
+import EnvironmentComparison, {environmentTitle, useEnvironment} from '../components/EnvironmentComparison';
 import {fuelingFinding} from '../utils/fuelingFade';
 import RiderProfileComparison from '../components/RiderProfileComparison';
 import {riderProfileFinding} from '../utils/riderProfile';
@@ -26,6 +27,7 @@ export default function Lab({perfData}: {perfData: Performance | null}) {
  const findings = perfData ? performanceFindings(perfData) : null;
  const repeatability = useRepeatability();
  const intervalExecution = useIntervalExecution();
+ const environment = useEnvironment();
  const recovery = useRecovery();
  const noData = <MissingData>Your performance data didn't load. Reload the page to try again.</MissingData>;
 
@@ -328,12 +330,12 @@ export default function Lab({perfData}: {perfData: Performance | null}) {
       id: 'environment',
       cat: 'execution',
       question: 'Heat/altitude',
-      finding: 'No heat or altitude comparison yet',
-      sub: 'How does environment affect performance?',
+      finding: environmentTitle(environment),
+      sub: 'Is your power different at the same heart rate on warmer or higher rides?',
       tag: '🌡️ Environment',
       tagBg: 'rgba(142,203,255,0.15)',
       tagColor: '#8ecbff',
-      content: <MissingData>Not calculated yet. It needs ride temperature and altitude compared with power at the same heart rate.</MissingData>
+      content: <EnvironmentComparison state={environment}/>
      },
      {
       id: 'aerodynamics',
