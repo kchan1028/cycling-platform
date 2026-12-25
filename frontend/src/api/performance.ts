@@ -121,6 +121,7 @@ export interface EnvironmentRide {
 
 // Rides at or above split against those below. status says how `more` compares with `less`, or why nothing does.
 export type EnvironmentPattern = {status: 'too_few'; rides: number} | {status: 'too_alike'; rides: number}
+ | {status: 'one_sided'; rides: number}
  | {status: 'higher' | 'lower' | 'same'; rides: number; split: number; change_pct: number;
     more: {rides: number; average: number}; less: {rides: number; average: number}};
 

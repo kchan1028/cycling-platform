@@ -153,8 +153,15 @@ def ride_outcome(ride):
 COPY_PREFERENCE = ('counted', 'waiting', 'denied', 'no_minutes', 'unavailable', 'no_power_or_heart_rate')
 
 
-def one_copy_of_each(rides, records):
-    """Each of `rides` once: of the copies of one ride (Strava and a FIT file, say), the one that can tell most.
+def copy_rank(ride):
+    """Sorts the copies of one ride, the one that can tell most about power at the same heart rate first."""
+    outcome = ride_outcome(ride)
+    minutes = sum(minutes for minutes, _ in _efforts(ride)[KEY].values()) if outcome == 'counted' else 0
+    return COPY_PREFERENCE.index(outcome), -minutes
+
+
+def one_copy_of_each(rides, records, rank=copy_rank):
+    """Each of `rides` once: of the copies of one ride (Strava and a FIT file, say), the one `rank` puts first.
     `records` are all the rider's records around then, in start order, with the duplicates they confirmed: two are
     copies when they match as on import or the rider confirmed it, also through another copy."""
     parent = {}
@@ -176,11 +183,6 @@ def one_copy_of_each(rides, records):
     copies = defaultdict(list)
     for ride in rides:
         copies[root(ride.pk)].append(ride)
-
-    def rank(ride):
-        outcome = ride_outcome(ride)
-        minutes = sum(minutes for minutes, _ in _efforts(ride)[KEY].values()) if outcome == 'counted' else 0
-        return COPY_PREFERENCE.index(outcome), -minutes
     return [min(group, key=rank) for group in copies.values()]
 
 

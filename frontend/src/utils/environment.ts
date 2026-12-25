@@ -22,11 +22,14 @@ export function measureName(data: EnvironmentData, measure: EnvironmentMeasure):
 
 const LESS_WORD: Record<EnvironmentCondition, string> = {temperature: 'cooler', altitude: 'lower'};
 
+const lopsided: Record<EnvironmentCondition, string> = {temperature: 'warmer or cooler', altitude: 'higher or lower'};
+
 // The finding for one measure: both sides' averages when they differ, that they don't, or why there is no comparison.
 export function patternFinding(data: EnvironmentData, condition: EnvironmentCondition, measure: EnvironmentMeasure): string {
  const pattern = data.patterns[condition][measure];
  const name = measureName(data, measure);
  if (pattern.status === 'too_few') return `${name}: too few rides to compare yet`;
+ if (pattern.status === 'one_sided') return `${name}: too few ${lopsided[condition]} rides to compare yet`;
  if (pattern.status === 'too_alike') {
   return `${name}: ${condition === 'temperature' ? 'your rides were at much the same temperature' : 'your rides were at much the same altitude'}`;
  }
@@ -47,6 +50,9 @@ export function patternBasis(data: EnvironmentData, condition: EnvironmentCondit
   return `${pattern.rides ? count(pattern.rides, 'ride') : 'No rides'} so far. A comparison needs at least ${needed * 2}: `
    + `${needed} ${condition === 'temperature' ? 'warmer and' : 'higher and'} ${needed} ${LESS_WORD[condition]}.`;
  }
+ if (pattern.status === 'one_sided') {
+  return `${count(pattern.rides, 'ride')}, nearly all on one side. A comparison needs ${needed} on each side.`;
+ }
  if (pattern.status === 'too_alike') {
   return `${count(pattern.rides, 'ride')}, but a comparison needs ${needed} on each side averaging at least ${gap} apart.`;
  }
@@ -57,7 +63,7 @@ export function patternBasis(data: EnvironmentData, condition: EnvironmentCondit
  return `From ${more.rides} rides at ${conditionValue(condition, pattern.split)} or more and ${less.rides} ${LESS_WORD[condition]}.${averages}`;
 }
 
-const compared = (pattern: EnvironmentPattern) => pattern.status !== 'too_few' && pattern.status !== 'too_alike';
+const compared = (pattern: EnvironmentPattern) => 'split' in pattern;
 
 // The card's heading: the first difference found, else the first comparison, else why there is none.
 export function environmentFinding(data: EnvironmentData): string {
@@ -66,7 +72,7 @@ export function environmentFinding(data: EnvironmentData): string {
  if (best) return patternFinding(data, best.condition, best.measure);
  if (!data.considered) return `No outdoor rides in the last ${data.rules.days} days`;
  if (!data.rides.length) return 'No rides to compare by heat or altitude yet';
- if (pairs.some(({pattern}) => pattern.status === 'too_alike')) return 'Your rides were in conditions too alike to compare';
+ if (pairs.some(({pattern}) => pattern.status === 'too_alike') && !pairs.some(({pattern}) => pattern.status === 'one_sided')) return 'Your rides were in conditions too alike to compare';
  return 'Too few rides to compare heat or altitude yet';
 }
 

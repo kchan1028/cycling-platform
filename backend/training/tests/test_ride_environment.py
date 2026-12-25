@@ -73,6 +73,11 @@ class RideEnvironmentTests(TestCase):
         self.ride(20)
         self.assertEqual(self.result()['patterns']['temperature']['watts'], {'status': 'too_alike', 'rides': 10})
 
+    def test_a_split_far_enough_apart_with_too_few_rides_on_one_side_is_one_sided(self):
+        for temperature in [10] * 9 + [35]:
+            self.ride(temperature)
+        self.assertEqual(self.result()['patterns']['temperature']['watts'], {'status': 'one_sided', 'rides': 10})
+
     def test_a_small_difference_is_the_same_and_is_judged_before_rounding(self):
         for watts, status in ((103, 'higher'), (102.9, 'same'), (97, 'lower'), (97.1, 'same')):
             Activity.objects.all().delete()
@@ -114,6 +119,12 @@ class RideEnvironmentTests(TestCase):
         self.ride(started_at=first.started_at, source='fit', strava_id=None)
         self.assertEqual(self.result()['considered'], 1)
 
+    def test_a_copy_with_conditions_speaks_for_the_ride_over_one_with_more_minutes(self):
+        first = self.ride(None, None, minutes=90)
+        kept = self.ride(18, minutes=30, started_at=first.started_at, source='fit', strava_id=None)
+        result = self.result()
+        self.assertEqual(([ride['id'] for ride in result['rides']], result['left_out']), ([kept.pk], []))
+
     def test_a_rider_without_rides(self):
         result = self.result()
         self.assertEqual((result['considered'], result['rides'], result['band'], result['left_out']), (0, [], None, []))
@@ -121,7 +132,7 @@ class RideEnvironmentTests(TestCase):
     def test_the_endpoint_needs_a_signed_in_rider_with_consent(self):
         self.assertIn(self.client.get(PATH).status_code, (401, 403))
         self.client.force_login(self.user)
-        self.ride()
+        self.ride(started_at=datetime.now(dt_timezone.utc) - timedelta(days=1))
         response = self.client.get(PATH)
         self.assertEqual(response.status_code, 200)
         self.assertEqual(len(response.json()['rides']), 1)

@@ -12,7 +12,7 @@ from datetime import timedelta
 from . import analysis_rules as rules
 from .aerobic_progress import steady_reason
 from .best_efforts import RIDE_CONDITIONS
-from .power_at_heart_rate import KEY, band_of, one_copy_of_each, ride_outcome, ride_setting, why_missing
+from .power_at_heart_rate import KEY, band_of, copy_rank, one_copy_of_each, ride_outcome, ride_setting, why_missing
 from .trends import cycling_rides
 
 MEASURES = ('watts', 'efficiency')
@@ -53,21 +53,22 @@ def _mean(values):
 
 def _pattern(points, min_gap, digits):
     """The average on each side of the split that divides (condition, value) points most evenly, or why there is none:
-    too few rides, or none that leaves enough rides on both sides far enough apart."""
+    too few rides; too few on one side of every split that is far enough apart ('one_sided'); or none far enough apart."""
     needed = rules.ENVIRONMENT_MIN_RIDES_PER_SIDE
     base = {'rides': len(points)}
     if len(points) < 2 * needed:
         return {'status': 'too_few', **base}
-    best = None
+    best, apart = None, False
     for split in sorted({condition for condition, _ in points})[1:]:
         more = [point for point in points if point[0] >= split]
         less = [point for point in points if point[0] < split]
         gap = _mean([condition for condition, _ in more]) - _mean([condition for condition, _ in less])
         uneven = abs(len(more) - len(less))
+        apart = apart or gap >= min_gap
         if min(len(more), len(less)) >= needed and gap >= min_gap and (best is None or uneven < best[0]):
             best = uneven, split, more, less
     if best is None:
-        return {'status': 'too_alike', **base}
+        return {'status': 'one_sided' if apart else 'too_alike', **base}
     _, split, more, less = best
     high, low = (_mean([value for _, value in side]) for side in (more, less))
     # Rounded only past float noise, so 2.98% isn't named as a 3% difference.
@@ -81,14 +82,24 @@ def _pattern(points, min_gap, digits):
             'more': side(more, high), 'less': side(less, low)}
 
 
-def _reason(ride, conditions):
+def _conditions(ride):
+    return ride.best_efforts.get(RIDE_CONDITIONS) if isinstance(ride.best_efforts, dict) else None
+
+
+def _reason(ride):
     """Why the ride can't be compared whatever its heart rates, or None."""
     from .effort_backfill import CONDITIONS_UNAVAILABLE
+    conditions = _conditions(ride)
     if ride_outcome(ride) == 'no_power_or_heart_rate':
         return 'no_power_or_heart_rate'
     if conditions is None:
         return why_missing(ride, CONDITIONS_UNAVAILABLE)
     return None if any(conditions.get(key) is not None for key, _, _ in CONDITIONS.values()) else 'no_conditions'
+
+
+def _copy_rank(ride):
+    """A copy with temperature or altitude comes before one without, however many minutes that one has."""
+    return _reason(ride) is not None, *copy_rank(ride)
 
 
 def ride_environment(athlete, now, zone):
@@ -106,20 +117,19 @@ def ride_environment(athlete, now, zone):
         started_at__gte=start - timedelta(days=1), started_at__lte=now + timedelta(days=1),
     ).order_by('started_at', 'pk').values_list('pk', 'duplicate_of', 'started_at', 'sport_type', named=True)
     counts, considered, indoor, found = defaultdict(int), 0, 0, []
-    for ride in one_copy_of_each(rows.iterator(), records.iterator()):
+    for ride in one_copy_of_each(rows.iterator(), records.iterator(), _copy_rank):
         if ride_setting(ride) == 'indoor':
             indoor += 1
             continue
         considered += 1
         efforts = ride.best_efforts if isinstance(ride.best_efforts, dict) else {}
-        conditions = efforts.get(RIDE_CONDITIONS)
-        reason = _reason(ride, conditions)
+        reason = _reason(ride)
         if reason:
             counts[reason] += 1
             continue
         steady = steady_reason(ride.duration_seconds, ride.avg_power, ride.normalized_power, ride.avg_hr,
                                ride.avg_power_source, efforts) is None
-        found.append((ride, conditions, _bands(efforts.get(KEY)),
+        found.append((ride, _conditions(ride), _bands(efforts.get(KEY)),
                       ride.normalized_power / ride.avg_hr if steady else None))
     band = _common_band(bands for _, _, bands, _ in found)
     rides, points = [], {(condition, measure): [] for condition in CONDITIONS for measure in MEASURES}

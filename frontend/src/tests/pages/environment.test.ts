@@ -32,6 +32,13 @@ test('too few or too alike rides say what a comparison needs', () => {
  assert.equal(patternBasis(none, 'altitude', 'watts'), '12 rides, but a comparison needs 5 on each side averaging at least 300 m apart.');
 });
 
+test('enough rides but nearly all on one side is not called too alike', () => {
+ const found = data([{status: 'one_sided', rides: 10}, few], [alike, few]);
+ assert.equal(patternFinding(found, 'temperature', 'watts'), 'Power at 135–144 bpm: too few warmer or cooler rides to compare yet');
+ assert.equal(patternBasis(found, 'temperature', 'watts'), '10 rides, nearly all on one side. A comparison needs 5 on each side.');
+ assert.equal(environmentFinding(found), 'Too few rides to compare heat or altitude yet');
+});
+
 test('the card heading leads with a difference, then a comparison, then why there is none', () => {
  const same: EnvironmentPattern = {...lower, status: 'same'};
  assert.match(environmentFinding(data([same, few], [lower, few])), /150 W at 22 m or more, 160 W on lower rides/);
