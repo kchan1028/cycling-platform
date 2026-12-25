@@ -86,6 +86,18 @@ class SeasonComparisonTests(TestCase):
         result = self.result(now)
         self.assertEqual(result['to_date']['last'], {'date': '2025-01-02', 'hours': None, 'fitness': None})
 
+    def test_season_totals_start_on_1_january(self):
+        self.ride(datetime(2024, 12, 31, 9, tzinfo=dt_timezone.utc))    # in each season's first week,
+        self.ride(datetime(2025, 12, 30, 9, tzinfo=dt_timezone.utc))    # but in the year before it
+        self.ride(datetime(2025, 1, 1, 9, tzinfo=dt_timezone.utc), duration_seconds=7200)
+        result = self.result()
+        self.assertEqual((result['to_date']['this']['hours'], result['to_date']['last']['hours']), (0, 2))
+        self.assertEqual((result['weeks'][0]['this']['hours'], result['weeks'][0]['last']['hours']), (1, 3))
+        # 31 Dec 2026 pairs with 1 Jan 2026, whose rides belong to this season's total, not last season's.
+        self.ride(datetime(2026, 1, 1, 9, tzinfo=dt_timezone.utc))
+        to_date = self.result(datetime(2026, 12, 31, 18, tzinfo=dt_timezone.utc))['to_date']
+        self.assertEqual((to_date['this']['hours'], to_date['last']['hours']), (1, 3))
+
     def test_no_rides(self):
         result = self.result()
         self.assertIsNone(result['rides_from'])

@@ -151,7 +151,8 @@ export default function SeasonComparison({athleteId, rideType}: {athleteId?: str
   </>}
   <RuleNote confirmed={data.rule_confirmed}>
    <p>A season is a calendar year. Each week is compared with the week exactly 52 weeks earlier, so the weekdays line up and dates
-    differ by a day or two. This week and its pair last season both count only up to today’s weekday.</p>
+    differ by a day or two. Season totals start on 1 January.
+    This week and its pair last season both count only up to today’s weekday.</p>
    <p>Fitness is the 42-day average load from the fitness chart, at the end of each week (or today). Best 5 and 20-minute power is the highest
     measured in the {rule.power_days} days up to the end of the week, and needs {rule.min_power_rides} rides with that effort.
     Efficiency Factor (normalized power ÷ average heart rate) averages steady {data.ef_setting} rides over {rule.ef_days} days, and needs {rule.min_steady_rides}.

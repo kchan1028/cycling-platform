@@ -61,11 +61,13 @@ def season_comparison(athlete, today, now, zone, ride_type='all'):
         return {'hours': hours(start, last_day), 'fitness': fitness.get(last_day), 'best_power': best,
                 'ef': rolling_efficiency(steady[setting], end - EF_WINDOW, end)[0]}
 
-    def to_date(start, day):
-        """Hours from the season's first week to `day`, and fitness that day; None where the rides, or the training
+    def to_date(year, day):
+        """Hours from 1 January of `year` to `day` (never past that year), and fitness that day; None where the rides, or the training
         load, don't reach back far enough for a fair comparison. A first ride in the first week counts as a full season."""
+        start = date(year, 1, 1)
         return {'date': day.isoformat(),
-                'hours': hours(start, day) if rides_from and rides_from <= start + timedelta(days=6) else None,
+                'hours': hours(start, min(day, date(year, 12, 31)))
+                if rides_from and rides_from <= start + timedelta(days=6) else None,
                 'fitness': fitness.get(day) if load_from and day - load_from >= FITNESS_SETTLES else None}
 
     starts = [first + timedelta(weeks=index) for index in range(max(SEASON_WEEKS, current + 1))]
@@ -77,7 +79,7 @@ def season_comparison(athlete, today, now, zone, ride_type='all'):
                    'this': week(start, today),
                    'last': week(start - YEAR_BACK, today - YEAR_BACK if index == current else today)}
                   for index, start in enumerate(starts)],
-        'to_date': {'this': to_date(first, today), 'last': to_date(last_first, today - YEAR_BACK)},
+        'to_date': {'this': to_date(today.year, today), 'last': to_date(today.year - 1, today - YEAR_BACK)},
         'ef_setting': setting, 'rule_confirmed': rules.confirmed('block_response'),
         'rule': {'power_days': rules.BLOCK_RESPONSE_POWER_DAYS, 'ef_days': ROLLING_DAYS,
                  'min_power_rides': rules.BLOCK_RESPONSE_MIN_POWER_RIDES,
