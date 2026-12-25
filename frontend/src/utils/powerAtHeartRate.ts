@@ -9,7 +9,7 @@ export interface PowerAtHeartRate {
  months: string[];
  series: BandSeries[];
  rides: number;
- left_out: {no_power_or_heart_rate: number; waiting: number; unavailable: number; no_minutes: number};
+ left_out: {no_power_or_heart_rate: number; waiting: number; denied: number; unavailable: number; no_minutes: number};
  rule_confirmed: boolean;
  rule: {warmup_minutes: number; window_minutes: number; max_coasting_seconds: number; surge_share: number; surge_seconds: number; min_minutes: number; min_rides: number; change_pct: number};
 }
@@ -31,7 +31,7 @@ export function isPowerAtHeartRate(data: unknown): data is PowerAtHeartRate {
  return Boolean(value) && Array.isArray(value!.months) && value!.months.length > 1 && value!.months.every(isMonth)
   && Array.isArray(value!.series) && value!.series.every(series => isSeries(series, value!.months))
   && Number.isFinite(value!.rides) && typeof value!.rule_confirmed === 'boolean'
-  && numbers(value!.left_out, ['no_power_or_heart_rate', 'waiting', 'unavailable', 'no_minutes'])
+  && numbers(value!.left_out, ['no_power_or_heart_rate', 'waiting', 'denied', 'unavailable', 'no_minutes'])
   && numbers(value!.rule, ['warmup_minutes', 'window_minutes', 'max_coasting_seconds', 'surge_share', 'surge_seconds', 'min_minutes', 'min_rides', 'change_pct']);
 }
 
@@ -82,6 +82,7 @@ export function leftOutNotes({left_out: out}: PowerAtHeartRate): string[] {
  if (out.waiting) notes.push(`${count(out.waiting, 'ride')} not worked out yet. Open a ride to add it now.`);
  if (out.no_power_or_heart_rate) notes.push(`${count(out.no_power_or_heart_rate, 'ride')} without measured power and heart rate.`);
  if (out.no_minutes) notes.push(`${count(out.no_minutes, 'ride')} with no steady enough minutes after the warm-up.`);
+ if (out.denied) notes.push(`${count(out.denied, 'ride')} Strava didn’t share. Reconnecting Strava lets the app try again.`);
  if (out.unavailable) notes.push(`${count(out.unavailable, 'ride')} whose recording can’t be used.`);
  return notes;
 }

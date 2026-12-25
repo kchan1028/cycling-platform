@@ -9,7 +9,7 @@ from django.core.management import call_command
 from django.test import SimpleTestCase, TestCase
 
 from training.models import Activity, Athlete, CoachAthlete
-from training.services.best_efforts import calculate_efforts, merge_efforts, strava_efforts
+from training.services.best_efforts import DENIED, UNAVAILABLE, calculate_efforts, merge_efforts, strava_efforts
 from training.services.effort_backfill import POWER_AT_HEART_RATE_UNAVAILABLE, rides_lacking_power_at_heart_rate
 from training.services.power_at_heart_rate import band_of, first_day, power_at_heart_rate, power_at_heart_rate_months
 from training.services.strava import StravaStreamError
@@ -51,12 +51,23 @@ class CountedMinutesTests(SimpleTestCase):
         self.assertEqual(with_power(1000, 1230, 1231)['140'][0], 20)                     # one second, 360 W over five
         self.assertEqual(with_power(300, 1200, 1800)['140'][0], 20)                      # a sustained effort, not a surge
 
+    def test_a_heart_rate_dropout_does_not_hide_a_surge_or_coasting(self):
+        def dropout(watts, seconds):
+            during = range(1230, 1230 + seconds)
+            return power_at_heart_rate(recording(30, watts=lambda s: watts if s in during else 200,
+                                                 bpm=lambda s: None if s in during else 140))['140']
+        self.assertEqual(dropout(1000, 5), [17, 200.0])
+        self.assertEqual(dropout(0, 16)[0], 17)
+        self.assertEqual(dropout(200, 5), [20, 200.0])
+
     def test_pauses_gaps_and_missing_or_impossible_readings_break_the_minutes(self):
         samples = recording(30)
         self.assertEqual(power_at_heart_rate(samples, [(1200, 1230)])['140'][0], 17)
         self.assertEqual(power_at_heart_rate([row for row in samples if not 1200 < row[0] < 1230])['140'][0], 17)
-        self.assertEqual(power_at_heart_rate(recording(30, bpm=lambda s: None if 1200 <= s < 1230 else 140))['140'][0], 17)
-        self.assertEqual(power_at_heart_rate(recording(30, bpm=lambda s: 250 if 1200 <= s < 1230 else 140))['140'][0], 17)
+        self.assertEqual(power_at_heart_rate(recording(30, watts=lambda s: None if 1200 <= s < 1230 else 200))['140'][0], 17)
+        # Heart rate is only needed in the minute itself, power in the ones before it too.
+        self.assertEqual(power_at_heart_rate(recording(30, bpm=lambda s: None if 1200 <= s < 1230 else 140))['140'][0], 19)
+        self.assertEqual(power_at_heart_rate(recording(30, bpm=lambda s: 250 if 1200 <= s < 1230 else 140))['140'][0], 19)
         self.assertIsNone(power_at_heart_rate(recording(30, bpm=lambda s: None)))
         self.assertIsNone(power_at_heart_rate(recording(30, watts=lambda s: None)))
         self.assertIsNone(power_at_heart_rate([]))
@@ -67,7 +78,7 @@ class CountedMinutesTests(SimpleTestCase):
         self.assertNotIn('power_at_heart_rate', calculate_efforts([row[:4] for row in rows]))
         # Rows without the heart-rate column read as no heart rate, not as an error.
         mixed = [row[:4] if 1200 <= row[0] < 1230 else row for row in rows]
-        self.assertEqual(calculate_efforts(mixed)['power_at_heart_rate'], {'140': [17, 200.0]})
+        self.assertEqual(calculate_efforts(mixed)['power_at_heart_rate'], {'140': [19, 200.0]})
         streams = {'time': {'data': [row[0] for row in rows]}, 'watts': {'data': [200] * len(rows)},
                    'heartrate': {'data': [140] * len(rows)}, 'moving': {'data': [not 1200 <= row[0] < 1230 for row in rows]}}
         self.assertEqual(strava_efforts(streams)['power_at_heart_rate'], {'140': [17, 200.0]})
@@ -190,9 +201,17 @@ class MonthsTests(TestCase):
         self.ride('2026-03-07', efforts={'corrected_sensors': ['heart_rate']})
         self.ride('2025-12-31', {'140': [30, 200.0]})                       # before the first month
         self.ride('2026-03-08', efforts={'power_at_heart_rate': None}, avg_hr=None)   # opened: no heart rate recorded
+        for hour, efforts in enumerate(({'zones_refresh_denied': True}, {'power_at_heart_rate_unavailable': True, 'zones_refresh_denied': True})):
+            self.ride('2026-03-09', efforts=efforts, hour=hour)              # refused until Strava is reconnected
+        self.ride('2026-03-10', source='fit', strava_id=None)               # its file wasn't kept, so opening it can't help
+        refused, gone = self.ride('2026-03-11'), self.ride('2026-03-12')
+        Activity.objects.filter(pk=refused.pk).update(best_efforts=DENIED)
+        Activity.objects.filter(pk=gone.pk).update(best_efforts=UNAVAILABLE)
+        fresh = self.ride('2026-03-13')
+        Activity.objects.filter(pk=fresh.pk).update(best_efforts=None)      # never analysed: opening it adds it
         data = self.months()
         self.assertEqual(data['rides'], 1)
-        self.assertEqual(data['left_out'], {'no_power_or_heart_rate': 3, 'waiting': 1, 'unavailable': 2, 'no_minutes': 1})
+        self.assertEqual(data['left_out'], {'no_power_or_heart_rate': 3, 'waiting': 2, 'denied': 3, 'unavailable': 4, 'no_minutes': 1})
 
     def test_months_follow_the_riders_time_zone(self):
         for hour in (2, 3):

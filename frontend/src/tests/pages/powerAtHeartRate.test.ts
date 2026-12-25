@@ -13,7 +13,7 @@ const series = (setting: Setting, bpm: number, watts: (number | null)[], how: Ba
 });
 const data = (...items: BandSeries[]): PowerAtHeartRate => ({
  today: '2026-04-20', months: MONTHS, series: items, rides: 8, rule_confirmed: false,
- left_out: {no_power_or_heart_rate: 0, waiting: 0, unavailable: 0, no_minutes: 0},
+ left_out: {no_power_or_heart_rate: 0, waiting: 0, denied: 0, unavailable: 0, no_minutes: 0},
  rule: {warmup_minutes: 10, window_minutes: 3, max_coasting_seconds: 15, surge_share: 2, surge_seconds: 5, min_minutes: 20, min_rides: 2, change_pct: 5},
 });
 const up = series('outdoor', 140, [195, null, 205, 218], change('up', '2026-01', '2026-04'));
@@ -41,9 +41,10 @@ test('with nothing to show, the heading says whether rides are waiting', () => {
  const empty = data();
  assert.equal(defaultBand(empty), undefined);
  assert.equal(heartRateFinding(empty, undefined), 'Not enough riding with power and heart rate yet');
- const waiting = {...empty, left_out: {...empty.left_out, waiting: 1, no_minutes: 2}};
+ const waiting = {...empty, left_out: {...empty.left_out, waiting: 1, denied: 1, no_minutes: 2}};
  assert.equal(heartRateFinding(waiting, undefined), 'Older rides still need their watts at each heart rate worked out');
- assert.deepEqual(leftOutNotes(waiting), ['1 ride not worked out yet. Open a ride to add it now.', '2 rides with no steady enough minutes after the warm-up.']);
+ assert.deepEqual(leftOutNotes(waiting), ['1 ride not worked out yet. Open a ride to add it now.', '2 rides with no steady enough minutes after the warm-up.',
+  '1 ride Strava didn’t share. Reconnecting Strava lets the app try again.']);
 });
 
 test('the axis is at least 40 W tall and holds every value', () => {
