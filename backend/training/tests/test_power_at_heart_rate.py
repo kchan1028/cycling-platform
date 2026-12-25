@@ -261,6 +261,11 @@ class MonthsTests(TestCase):
             data = self.months()
             self.assertEqual((data['left_out']['waiting'], data['left_out']['unavailable']), (1, 0))
 
+    def test_copies_that_disagree_on_indoor_count_under_one_setting(self):
+        self.ride('2026-03-01', {'140': [30, 200.0]}, is_indoor=True)
+        self.ride('2026-03-01', {'140': [25, 200.0]}, is_indoor=False, source='fit', strava_id=None)
+        self.assertEqual([self.months(kind)['rides'] for kind in ('all', 'indoor', 'outdoor')], [1, 1, 0])
+
     def test_excluding_cadence_alone_leaves_a_ride_usable(self):
         done = {'aerobic_decoupling': None, 'repeatability': {}, 'zones_refreshed': True}
         cadence = self.ride('2026-03-01', efforts={**done, 'corrected_sensors': ['cadence']})

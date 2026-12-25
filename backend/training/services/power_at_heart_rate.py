@@ -115,6 +115,10 @@ def _efforts(ride):
     return ride.best_efforts if isinstance(ride.best_efforts, dict) else {}
 
 
+def _setting(ride):
+    return 'indoor' if ride.sport_type == 'VirtualRide' or ride.is_indoor else 'outdoor'
+
+
 def _outcome(ride):
     """'counted', or why the ride is left out."""
     from .effort_backfill import POWER_AT_HEART_RATE_UNAVAILABLE, ZONES_DENIED
@@ -179,7 +183,8 @@ def power_at_heart_rate_months(athlete, now, zone, ride_type='all'):
     names = [f'{(begin.year * 12 + begin.month - 1 + index) // 12}-{(begin.month - 1 + index) % 12 + 1:02d}'
              for index in range(rules.HR_POWER_MONTHS)]
     start = datetime.combine(begin, time.min, zone)
-    rows = cycling_rides(athlete, ride_type).filter(
+    # Every ride, so a copy recorded as the other setting can't stand in for the one chosen when `ride_type` narrows them.
+    rows = cycling_rides(athlete, 'all').filter(
         started_at__gte=start, started_at__lte=now,
     ).order_by('started_at', 'pk').values_list(
         'pk', 'started_at', 'sport_type', 'is_indoor', 'avg_power', 'avg_hr', 'source', 'strava_id',
@@ -192,12 +197,14 @@ def power_at_heart_rate_months(athlete, now, zone, ride_type='all'):
     left_out = {'no_power_or_heart_rate': 0, 'waiting': 0, 'denied': 0, 'unavailable': 0, 'no_minutes': 0}
     counted = 0
     for ride in _one_copy_of_each(rows.iterator(), records.iterator()):
+        setting = _setting(ride)
+        if ride_type not in ('all', setting):
+            continue
         outcome = _outcome(ride)
         if outcome != 'counted':
             left_out[outcome] += 1
             continue
         counted += 1
-        setting = 'indoor' if ride.sport_type == 'VirtualRide' or ride.is_indoor else 'outdoor'
         month = ride.started_at.astimezone(zone).strftime('%Y-%m')
         bands = defaultdict(lambda: [0, 0.0])
         for bpm, (minutes, watts) in _efforts(ride)[KEY].items():
