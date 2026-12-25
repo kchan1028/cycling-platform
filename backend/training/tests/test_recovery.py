@@ -1,5 +1,5 @@
 """Recovery trends: 12 weeks of check-ins against the rider's usual level, beside load and form, with flag days."""
-from datetime import datetime, timedelta, timezone
+from datetime import datetime, time, timedelta, timezone
 from unittest.mock import patch
 
 from django.contrib.auth import get_user_model
@@ -8,6 +8,7 @@ from django.test import TestCase
 from training.models import Activity, Athlete, CoachAthlete, DailyCheckIn
 from training.services.check_in_flags import check_in_flags, flag_starts
 from training.services.recovery import RECOVERY_DAYS, recovery_trends
+from training.services.season_analysis import rider_zone
 
 NOW = datetime(2027, 3, 15, 19, tzinfo=timezone.utc)
 TODAY = NOW.date()
@@ -87,6 +88,12 @@ class RecoveryTrendTests(TestCase):
         result = recovery_trends(self.rider, NOW)
         self.assertEqual([self.day(result, ago)['w_per_kg'] for ago in (3, 2, 0)], [3.0, None, 4.0])
         self.assertIsNone(self.day(result, 2)['weight_kg'])
+        # An FTP that starts at the next midnight, or later today, isn't used yet.
+        midnight = datetime.combine(TODAY - timedelta(days=2), time.min, rider_zone(self.rider))
+        for effective_at in (midnight, NOW + timedelta(minutes=5)):
+            self.rider.settings_history.create(field='ftp', value=350, effective_at=effective_at)
+        result = recovery_trends(self.rider, NOW)
+        self.assertEqual([self.day(result, ago)['w_per_kg'] for ago in (3, 0)], [3.0, 4.0])
 
     def test_weekly_work_counts_each_ride_with_measured_power_once(self):
         self.ride(1)                                                    # 720 kJ

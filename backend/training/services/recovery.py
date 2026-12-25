@@ -106,7 +106,8 @@ def recovery_trends(athlete, now):
         usual = {measure: _number(flag_rules.usual_level(rows, measure, day)) for measure in MEASURES}
         point = load.get(day.isoformat())
         weight = _number(check_in.weight_kg) if check_in else None
-        ftp = ftp_at(datetime.combine(day + timedelta(days=1), time.min, zone))[0] if weight else None
+        # The FTP at the end of that day (now, for today): a change at the next midnight belongs to the next day.
+        ftp = ftp_at(min(now, datetime.combine(day, time.max, zone)))[0] if weight else None
         days.append({
             'date': day.isoformat(),
             'checked_in': check_in is not None,
