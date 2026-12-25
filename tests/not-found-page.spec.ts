@@ -2,14 +2,20 @@
 // @covers frontend/src/routes/RootRoutes.tsx
 // @covers frontend/src/public/seo.ts
 // @covers frontend/src/public/site.ts
+// @covers frontend/src/entry-server.tsx
+// @covers frontend/scripts/prerender.mjs
 import {expect, test, type Page} from '@playwright/test';
 import {spawn, type ChildProcess} from 'node:child_process';
+import {createReadStream, existsSync, statSync} from 'node:fs';
+import {createServer, type Server} from 'node:http';
 import net from 'node:net';
 import path from 'node:path';
 
 const frontendDir = path.resolve(process.cwd(), 'frontend');
 const MISSING = '/guides/no-such-guide/';
-const LEDE = 'There\u2019s no page at this address. The link may be out of date, or the address may have a typo.';
+const DESCRIPTION = 'There\u2019s no page at this address.';
+const LEDE = DESCRIPTION + ' The link may be out of date, or the address may have a typo.';
+const GA_ID = 'G-TEST4040';
 
 let accountsOn: ChildProcess | undefined;
 let accountsOnURL = '';
@@ -100,14 +106,20 @@ async function expectNotFound(page: Page) {
  await expect(steps.getByRole('link', {name: 'Home'})).toBeVisible();
  await expect(steps.getByRole('link', {name: 'Free tools'})).toBeVisible();
  await expect(steps.getByRole('link', {name: 'Guides'})).toBeVisible();
+ await expect(steps.getByText('See what SurgeIQ Lab does.')).toBeVisible();
+ await expect(steps.getByText('Work out your zones, plan a climb or build a workout.')).toBeVisible();
+ await expect(steps.getByText('Read about power, pacing and training.')).toBeVisible();
+ await expect(page.getByRole('navigation', {name: 'Breadcrumb'})).toHaveCount(0);
 }
 
 async function head(page: Page) {
  return page.evaluate(() => ({
   title: document.title,
   robots: document.querySelector('meta[name="robots"]')?.getAttribute('content') ?? '',
+  description: document.querySelector('meta[name="description"]')?.getAttribute('content') ?? '',
   canonical: document.querySelector('link[rel="canonical"]')?.getAttribute('href') ?? '',
   ogUrl: document.querySelector('meta[property="og:url"]')?.getAttribute('content') ?? '',
+  jsonLd: document.querySelectorAll('script[type="application/ld+json"]').length,
  }));
 }
 
@@ -117,8 +129,10 @@ test('an unknown address shows Page not found and links onward, never sign-in @s
  await expect(page).toHaveTitle('Page not found | SurgeIQ Lab');
  const tags = await head(page);
  expect(tags.robots).toBe('noindex, follow');
+ expect(tags.description).toBe(DESCRIPTION);
  expect(tags.canonical).toBe('');
  expect(tags.ogUrl).toBe('');
+ expect(tags.jsonLd).toBe(0);
 
  await onward(page).getByRole('link', {name: 'Home'}).click();
  await expect(page.getByRole('heading', {name: 'Your cycling stats. Free.'})).toBeVisible();
@@ -149,6 +163,8 @@ test('opening a missing address from a real page drops that page\u2019s canonica
   canonical: expect.stringMatching(/\/guides\/$/),
   ogUrl: expect.stringMatching(/\/guides\/$/),
  });
+ await expect.poll(async () => (await head(page)).jsonLd).toBeGreaterThan(0);
+ await expect.poll(async () => (await head(page)).description).not.toBe(DESCRIPTION);
 
  await page.evaluate(path => {
   window.history.pushState(null, '', path);
@@ -160,8 +176,10 @@ test('opening a missing address from a real page drops that page\u2019s canonica
  const tags = await head(page);
  expect(tags.title).toBe('Page not found | SurgeIQ Lab');
  expect(tags.robots).toBe('noindex, follow');
+ expect(tags.description).toBe(DESCRIPTION);
  expect(tags.canonical).toBe('');
  expect(tags.ogUrl).toBe('');
+ expect(tags.jsonLd).toBe(0);
  await expect(page.getByRole('heading', {level: 1, name: 'Cycling Training Guides'})).toHaveCount(0);
 });
 
@@ -184,4 +202,102 @@ test('with accounts on, a missing address opens sign-in and a real guide stays i
  await page.goto(accountsOnURL + '/guides/');
  await expect(page.getByRole('heading', {level: 1, name: 'Cycling Training Guides'})).toBeVisible();
  await expect(page.getByRole('heading', {name: 'Page not found'})).toHaveCount(0);
+});
+
+function runNode(args: string[], env: NodeJS.ProcessEnv): Promise<void> {
+ return new Promise((resolve, reject) => {
+  const child = spawn(process.execPath, args, {cwd: frontendDir, env, stdio: ['ignore', 'pipe', 'pipe']});
+  let log = '';
+  const keep = (chunk: Buffer | string) => {
+   log += chunk.toString();
+   if (log.length > 8000) log = log.slice(-8000);
+  };
+  child.stdout?.on('data', keep);
+  child.stderr?.on('data', keep);
+  child.once('error', reject);
+  child.once('exit', code => {
+   if (code === 0) resolve();
+   else reject(new Error(`node ${args.join(' ')} exited ${code}\n${log}`));
+  });
+ });
+}
+
+// Serves the production build so the test can read the host's error document, not the dev shell.
+function startDistServer(root: string): Promise<{url: string; close: () => Promise<void>}> {
+ const server: Server = createServer((req, res) => {
+  const pathname = decodeURIComponent(new URL(req.url || '/', 'http://127.0.0.1').pathname);
+  const relative = pathname.endsWith('/') ? pathname + 'index.html' : pathname;
+  const file = path.normalize(path.join(root, relative));
+  const rootWithSep = path.normalize(root + path.sep);
+  if (!file.startsWith(rootWithSep) && file !== path.normalize(root) || !existsSync(file) || !statSync(file).isFile()) {
+   res.writeHead(404).end('missing');
+   return;
+  }
+  const type = file.endsWith('.xml') ? 'application/xml; charset=utf-8' : 'text/html; charset=utf-8';
+  res.writeHead(200, {'content-type': type});
+  createReadStream(file).pipe(res);
+ });
+ return new Promise((resolve, reject) => {
+  server.once('error', reject);
+  server.listen(0, '127.0.0.1', () => {
+   const address = server.address();
+   if (!address || typeof address === 'string') {
+    reject(new Error('Could not start the built-file server'));
+    return;
+   }
+   resolve({
+    url: `http://127.0.0.1:${address.port}`,
+    close: () => new Promise(done => server.close(() => done())),
+   });
+  });
+ });
+}
+
+test('the built error page is Page not found, omits analytics, and stays out of the sitemap', async ({browser}) => {
+ test.setTimeout(240_000);
+ const viteBin = path.join(frontendDir, 'node_modules/vite/bin/vite.js');
+ const buildEnv = {
+  ...process.env,
+  BROWSER: 'none',
+  VITE_API_BASE_URL: '',
+  VITE_GA_MEASUREMENT_ID: GA_ID,
+  SITE_URL: 'http://localhost:4173',
+  ALLOW_NO_CONTACT_EMAIL: '1',
+ };
+ await runNode([viteBin, 'build'], buildEnv);
+ await runNode([viteBin, 'build', '--ssr', 'src/entry-server.tsx', '--outDir', 'dist-ssr'], buildEnv);
+ await runNode([path.join(frontendDir, 'scripts/prerender.mjs')], buildEnv);
+
+ const dist = await startDistServer(path.join(frontendDir, 'dist'));
+ const context = await browser.newContext({javaScriptEnabled: false});
+ const page = await context.newPage();
+ try {
+  await page.goto(dist.url + '/404.html');
+  await expectNotFound(page);
+  await expect(page).toHaveTitle('Page not found | SurgeIQ Lab');
+  const tags = await head(page);
+  expect(tags.robots).toBe('noindex, follow');
+  expect(tags.description).toBe(DESCRIPTION);
+  expect(tags.canonical).toBe('');
+  expect(tags.ogUrl).toBe('');
+  expect(tags.jsonLd).toBe(0);
+  const html = await page.content();
+  expect(html).not.toContain('googletagmanager');
+  expect(html).not.toContain(GA_ID);
+
+  await page.goto(dist.url + '/');
+  const home = await page.content();
+  expect(home).toContain(GA_ID);
+  expect(home).toContain('googletagmanager.com/gtag/js');
+  expect(home).not.toContain('<h1>Page not found</h1>');
+
+  const sitemap = await page.request.get(dist.url + '/sitemap.xml');
+  expect(sitemap.ok()).toBe(true);
+  const xml = await sitemap.text();
+  expect(xml).toContain('/guides/');
+  expect(xml).not.toContain('404.html');
+ } finally {
+  await context.close();
+  await dist.close();
+ }
 });
