@@ -49,7 +49,8 @@ async function startVite(listenHost: string, pageHost = listenHost): Promise<{ch
  ], {
   cwd: frontendDir,
   stdio: ['ignore', 'pipe', 'pipe'],
-  env: {...process.env, BROWSER: 'none'},
+  // A configured API would turn accounts on for every host, and send requests past the mock below.
+  env: {...process.env, BROWSER: 'none', VITE_API_BASE_URL: ''},
  });
  child.stdout?.on('data', chunk => { log += chunk; });
  child.stderr?.on('data', chunk => { log += chunk; });
