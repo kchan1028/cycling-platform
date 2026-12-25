@@ -1,0 +1,13 @@
+.pedal-quadrants-chart{display:block;width:100%;max-width:640px;height:auto;margin:10px 0 0}
+.pedal-quadrants-axis{fill:#9eacbd;font-size:12px;font-variant-numeric:tabular-nums}
+.pedal-quadrants-share{fill:#f5f7fb;font-size:16px;font-weight:700;paint-order:stroke;stroke:#0d131d;stroke-width:4px;stroke-linejoin:round}
+.pedal-quadrants-pick{display:flex;align-items:center;gap:8px;margin-top:10px;color:#c7cedb;font-size:14px}
+.pedal-quadrants-pick select{width:auto;min-height:40px;margin:0}
+.pedal-quadrants-key{color:#9eacbd;font-size:13px}
+.pedal-quadrants-scroll{overflow-x:auto}
+.pedal-quadrants table{width:100%;max-width:640px;border-collapse:collapse;color:#c7cedb;font-size:13px;font-variant-numeric:tabular-nums}
+.pedal-quadrants caption{padding:6px 0 4px;text-align:left}
+.pedal-quadrants th,.pedal-quadrants td{padding:6px;text-align:left;border-bottom:1px solid #202837;vertical-align:top}
+.pedal-quadrants tbody th{font-weight:400}
+.pedal-quadrants th span{display:block;color:#9eacbd;font-size:12px}
+.pedal-quadrants td{white-space:nowrap}

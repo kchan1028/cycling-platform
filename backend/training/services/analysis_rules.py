@@ -175,6 +175,12 @@ ENVIRONMENT_MIN_ALTITUDE_GAP = 300
 # The difference between the sides (percent) that is named; a smaller one is about the same.
 ENVIRONMENT_CHANGE_PCT = 3
 
+# ------------------------------------------------------------ torque and cadence
+# The usual cadence is the median, by time, of pedalling in this many days up to the ride or the block's end...
+QUADRANT_CADENCE_DAYS = 90
+# ...and needs at least this many rides, so a ride is never judged only against itself.
+QUADRANT_CADENCE_MIN_RIDES = 5
+
 # ------------------------------------------------------------ interval execution
 # Days of key sessions Lab's interval execution card charts (and the backfill works interval results out for), and the
 # most recent days its headline compares with the rest of them.
@@ -211,6 +217,7 @@ RULE_VALUES = {
                             'HR_POWER_MIN_RIDES', 'HR_POWER_CHANGE_PCT', 'HR_POWER_MONTHS',
                             'power_at_heart_rate.MIN_RECORDED_SECONDS', 'power_at_heart_rate.BPM_RANGE'),
     'fueling_fade': ('FUELING_MIN_RIDES_PER_SIDE', 'FUELING_FADE_SECONDS'),
+    'pedal_quadrants': ('QUADRANT_CADENCE_DAYS', 'QUADRANT_CADENCE_MIN_RIDES'),
     'ride_environment': ('ENVIRONMENT_DAYS', 'ENVIRONMENT_MIN_MINUTES', 'ENVIRONMENT_MIN_RIDES_PER_SIDE',
                          'ENVIRONMENT_MIN_TEMPERATURE_GAP', 'ENVIRONMENT_MIN_ALTITUDE_GAP', 'ENVIRONMENT_CHANGE_PCT'),
     'interval_execution': ('INTERVAL_EXECUTION_DAYS', 'INTERVAL_EXECUTION_RECENT_DAYS',
