@@ -105,7 +105,13 @@ test('the owner reads every rule in the doc’s words and confirms one, then wit
  const overview = page.getByRole('table');
  await expect(overview.getByRole('row')).toHaveCount(KEYS.length + 1);
  await expect(overview.getByRole('rowheader', {name: 'Fitness ramp band'})).toBeVisible();
+ await expect(overview.getByRole('rowheader', {name: 'Variability Index over time'})).toBeVisible();
  await expect(overview.getByRole('row', {name: /Interval execution/})).toContainText('Working estimate');
+ const variability = page.getByRole('region', {name: 'Variability Index over time'});
+ await expect(variability).toContainText('STEADY_INTENSITY_BAND');
+ await expect(variability).toContainText('Changing it clears the confirmation of both rules.');
+ await expect(page.getByRole('region', {name: 'Aerobic progress'})).toContainText('STEADY_INTENSITY_BAND');
+ await expect(page.getByRole('region', {name: 'Aerobic progress'})).not.toContainText('clears the confirmation of both rules');
 
  const ramp = page.getByRole('region', {name: 'Fitness ramp band'});
  await expect(ramp).toContainText('Working estimate: not confirmed yet.');

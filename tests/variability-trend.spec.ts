@@ -190,3 +190,51 @@ test('a coach sees the athlete’s rides unlinked, and a failed load says so qui
   .toHaveText('How evenly rides were ridden didn’t load. Reload the page to try again.');
  await expect(page.getByRole('heading', {name: 'Training Analysis'})).toBeVisible();
 });
+
+test('a median line is named only once its points fall on two days, and a confirmed rule drops the estimate @smoke', async ({page}) => {
+ const uneven = {
+  ...trend, rule_confirmed: true, considered: 9,
+  how: 'The line is the median of the last 10 rides, indoor and outdoor apart.',
+  rides: [
+   ride(1, '2026-06-01', 'outdoor', 1.11, 1.1),
+   ride(3, '2026-07-01', 'indoor', 1.04, 1.04), ride(4, '2026-08-01', 'indoor', 1.06, 1.05),
+  ],
+  settings: {
+   outdoor: {rides: 22, typical: 1.11, status: 'more_even', recent: 1.08, before: 1.14, since: '2026-06-01'},
+   indoor: {rides: 2, typical: 1.05, status: 'too_few', recent: null, before: null, since: null},
+  },
+  races: {rides: 0, typical: null},
+  left_out: [{reason: 'estimated_power', count: 2}, {reason: 'no_ftp', count: 1}, {reason: 'hard', count: 4}],
+ };
+ await install(page, 'athlete', route => route.fulfill({json: uneven}));
+ await page.goto(baseURL + '/performance/analysis');
+
+ const panel = page.getByRole('region', {name: 'Outdoor endurance rides are more even lately: Variability Index 1.08, 1.14 before'});
+ await expect(panel).toContainText('Outdoor: 1.08 over the last 10 rides (since Jun 1), 1.14 over the 12 before.');
+ await expect(panel).toContainText('Indoor: typically 1.05 over 2 rides. A comparison needs 20.');
+ await expect(panel).toContainText('7 of 9 rides in the last 12 months are left out: 2 with power estimated, not measured, 1 with no confirmed FTP, 4 harder than endurance.');
+
+ const legend = panel.getByRole('list', {name: 'Chart legend'}).getByRole('listitem');
+ await expect(legend).toHaveText(['Outdoor', 'Indoor: each ride, and the median of the last 10']);
+ await expect(legend.nth(0).locator('line')).toHaveCount(0);
+ await expect(legend.nth(1).locator('line')).toHaveCount(1);
+ const chart = panel.locator('svg.variability-trend-chart');
+ await expect(chart.locator('path[stroke="#9cff78"]')).toHaveAttribute('d', /^M\d+\.\d,\d+\.\d$/);
+ await expect(chart.locator('path[stroke="#8ecbff"]')).toHaveAttribute('d', /^M\d+\.\d,\d+\.\d L\d+\.\d,\d+\.\d$/);
+
+ await panel.getByText('How this is worked out').click();
+ await expect(panel).toContainText('The line is the median of the last 10 rides, indoor and outdoor apart.');
+ await expect(panel.getByText('Working estimate')).toHaveCount(0);
+});
+
+test('an athlete with nothing to chart is sent to confirm an FTP', async ({page}) => {
+ const empty = {
+  ...trend, rides: [], considered: 0, left_out: [], races: {rides: 0, typical: null},
+  settings: {outdoor: {rides: 0, typical: null, status: 'too_few', recent: null, before: null, since: null}},
+ };
+ await install(page, 'athlete', route => route.fulfill({json: empty}));
+ await page.goto(baseURL + '/performance/analysis');
+ const panel = page.getByRole('region', {name: 'No endurance rides with power and a confirmed FTP yet'});
+ await expect(panel.getByRole('link', {name: 'confirmed FTP'})).toHaveAttribute('href', '/profile');
+ await expect(panel).toContainText('Endurance rides with a power meter and a confirmed FTP fill this in.');
+});
