@@ -13,7 +13,6 @@ const WIDTH = 420;
 const HEIGHT = 300;
 const PAD = {left: 36, right: 12, top: 22, bottom: 40};
 const WEEKS = [4, 8, 12];
-const KIND = 'Torque and cadence';
 
 function Chart({data, id}: {data: ShownQuadrants; id: string}) {
  const {cells, most, cadence, torque} = quadrantChart(data);
@@ -78,34 +77,39 @@ export default function PedalQuadrants({athleteId, activityId, rideType = 'all'}
   return () => controller.abort();
  }, [athleteId, activityId, weeks, rideType, attempt]);
 
- const heading = `${id}-title`;
- const panel = `${activityId ? 'ride-analysis-panel' : 'training-analysis-panel'} pedal-quadrants`;
- const picker = !activityId && <label className="pedal-quadrants-pick">Period
-  <select value={weeks} onChange={event => setWeeks(Number(event.target.value))}>
-   {WEEKS.map(choice => <option key={choice} value={choice}>Last {choice} weeks</option>)}
-  </select>
- </label>;
- if (failed) return <section className={panel} aria-labelledby={heading}>
-  <ChartHeading id={heading} kind={KIND} finding="Couldn’t load this chart"/>
-  <p role="status">Torque and cadence isn’t available right now.</p>
-  <button type="button" className="outline" onClick={() => setAttempt(previous => previous + 1)}>Reload torque and cadence</button>
- </section>;
  // A ride's page may have nothing to show here, so it waits quietly.
- if (activityId && (!data || withoutSensors(data))) return null;
- if (!data) return <section className={panel} aria-label={KIND} aria-busy="true">{picker}<p role="status">Loading torque and cadence…</p></section>;
-
- const leftOut = activityId ? '' : quadrantLeftOut(data);
- return <section className={panel} aria-labelledby={heading}>
-  <ChartHeading id={heading} kind={KIND} finding={quadrantFinding(data, Boolean(athleteId))}/>
+ if (activityId && !failed && (!data || withoutSensors(data))) return null;
+ const heading = `${id}-title`;
+ const leftOut = activityId || !data ? '' : quadrantLeftOut(data);
+ // One layout for every state, so the period menu stays in place and keeps keyboard focus while it loads.
+ return <section className={`${activityId ? 'ride-analysis-panel' : 'training-analysis-panel'} pedal-quadrants`} aria-labelledby={heading}
+  aria-busy={!data && !failed}>
+  <ChartHeading id={heading} kind="Torque and cadence"
+   finding={failed ? 'Couldn’t load this chart' : data ? quadrantFinding(data, Boolean(athleteId)) : 'Loading torque and cadence…'}/>
   <p>How the power was made: pushing harder (torque) or pedalling faster (cadence). It describes the riding, and doesn’t show what limits it.</p>
-  {picker}
-  {data.status === 'shown' ? <>
+  {!activityId && <label className="pedal-quadrants-pick">Period
+   <select value={weeks} onChange={event => setWeeks(Number(event.target.value))}>
+    {WEEKS.map(choice => <option key={choice} value={choice}>Last {choice} weeks</option>)}
+   </select>
+  </label>}
+  {failed && <>
+   <p role="status">Torque and cadence isn’t available right now.</p>
+   <button type="button" className="outline" onClick={() => setAttempt(previous => previous + 1)}>Reload torque and cadence</button>
+  </>}
+  {data && <Details data={data} id={id} isCoach={Boolean(athleteId)} oneRide={Boolean(activityId)}/>}
+  {leftOut && <p className="pedal-quadrants-key">{leftOut}</p>}
+  {data && <Working data={data} oneRide={Boolean(activityId)}/>}
+ </section>;
+}
+
+function Details({data, id, isCoach, oneRide}: {data: Data; id: string; isCoach: boolean; oneRide: boolean}) {
+ return data.status === 'shown' ? <>
    <Chart data={data} id={id}/>
    <p className="pedal-quadrants-key">Brighter means more time. The lines cross at {data.ftp} W ridden at {data.usual_cadence} rpm, the usual
     cadence; the dashed curve is {data.ftp} W at every cadence.</p>
    <div className="pedal-quadrants-scroll">
     <table>
-     <caption>{pedallingTime(data.seconds)} of pedalling{activityId ? '' : ` over ${data.rides} ${data.rides === 1 ? 'ride' : 'rides'}`}</caption>
+     <caption>{pedallingTime(data.seconds)} of pedalling{oneRide ? '' : ` over ${data.rides} ${data.rides === 1 ? 'ride' : 'rides'}`}</caption>
      <thead><tr><th scope="col">Pedalling</th><th scope="col">Share</th><th scope="col">Time</th></tr></thead>
      <tbody>{data.quadrants.map(({key, pct, seconds}) => <tr key={key}>
       <th scope="row">{QUADRANT[key].name}<span>{QUADRANT[key].typical}</span></th>
@@ -113,13 +117,14 @@ export default function PedalQuadrants({athleteId, activityId, rideType = 'all'}
      </tr>)}</tbody>
     </table>
    </div>
-  </> : <MissingData>{quadrantNeeds(data, Boolean(athleteId))}</MissingData>}
-  {leftOut && <p className="pedal-quadrants-key">{leftOut}</p>}
-  <RuleNote confirmed={data.rules.confirmed}>
+  </> : <MissingData>{quadrantNeeds(data, isCoach)}</MissingData>;
+}
+
+function Working({data, oneRide}: {data: Data; oneRide: boolean}) {
+ return <RuleNote confirmed={data.rules.confirmed}>
    <p>Torque is power divided by pedalling speed. Coasting doesn’t count. The usual cadence is the middle value, by time, of all
-    pedalling in the {data.rules.cadence_days} days up to {activityId ? 'this ride' : 'today'}, from at least {data.rules.cadence_min_rides} rides
-    with power and cadence. Threshold power is the FTP confirmed for {activityId ? 'the ride’s day' : 'today'}.</p>
+    pedalling in the {data.rules.cadence_days} days up to {oneRide ? 'this ride' : 'today'}, from at least {data.rules.cadence_min_rides} rides
+    with power and cadence. Threshold power is the FTP confirmed for {oneRide ? 'the ride’s day' : 'today'}.</p>
    <p>The chart leaves out squares with under 0.05% of the time; the shares count all of it.</p>
-  </RuleNote>
- </section>;
+  </RuleNote>;
 }

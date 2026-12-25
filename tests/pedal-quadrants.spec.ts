@@ -157,7 +157,10 @@ test('splits the last weeks of pedalling into four, with every share in a table,
  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(360);
 
  await page.getByLabel('Ride type').selectOption('outdoor');
+ await panel.getByLabel('Period').focus();
  await panel.getByLabel('Period').selectOption('12');
+ await expect(panel).toBeVisible();
+ await expect(panel.getByLabel('Period')).toBeFocused();
  await expect.poll(() => paths).toEqual(['/api/performance/pedalling/?weeks=4', '/api/performance/pedalling/?weeks=4&ride_type=outdoor',
   '/api/performance/pedalling/?weeks=12&ride_type=outdoor']);
 });

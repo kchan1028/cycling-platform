@@ -2,7 +2,7 @@
 // cadence and splits the time; this words and scales it. It says what the rider did, never what limits them.
 
 export type QuadrantKey = 'high_torque_high_cadence' | 'high_torque_low_cadence' | 'low_torque_low_cadence' | 'low_torque_high_cadence';
-type LeftOutReason = 'no_power_or_cadence' | 'waiting' | 'denied' | 'sensor_excluded' | 'unavailable';
+type LeftOutReason = 'no_power_or_cadence' | 'never_pedalled' | 'waiting' | 'denied' | 'sensor_excluded' | 'unavailable';
 
 interface Base {
  weeks: number | null;   // null for one ride
@@ -47,7 +47,7 @@ const NO_SPLIT = {
  no_usual_cadence: 'Too few rides to know the usual cadence yet',
 };
 
-// Why nothing can be shown when some recording may have power and cadence but couldn't be read; undefined when none has them.
+// Why nothing can be shown when it isn't for want of a power meter or cadence sensor; undefined when it is.
 const unread = (data: PedalQuadrants) => data.left_out.find(({reason}) => reason !== 'no_power_or_cadence')?.reason;
 
 // A ride recorded without a power meter or cadence sensor: its page leaves the panel out.
@@ -58,6 +58,7 @@ export function quadrantFinding(data: PedalQuadrants, isCoach = false): string {
   const top = data.quadrants.reduce((best, quadrant) => quadrant.seconds > best.seconds ? quadrant : best);
   return `${top.pct}% of pedalling time was at ${QUADRANT[top.key].name.toLowerCase().replace(', ', ' and ')}`;
  }
+ if (data.status === 'no_pedalling' && unread(data) === 'never_pedalled') return 'No pedalling was recorded';
  if (data.status === 'no_pedalling' && unread(data)) return 'Torque and cadence can’t be shown';
  return isCoach && data.status === 'no_ftp' ? 'No confirmed FTP to split torque and cadence' : NO_SPLIT[data.status];
 }
@@ -74,6 +75,7 @@ export function quadrantNeeds(data: PedalQuadrants, isCoach: boolean): string {
  }
  const what = data.weeks === null ? 'This ride’s recording' : 'Some of these rides’ recordings';
  switch (unread(data)) {
+  case 'never_pedalled': return `Power and cadence were recorded, but no pedalling${data.weeks === null ? ' on this ride' : ''}, so there is nothing to split.`;
   case 'waiting': return `${what} ${data.weeks === null ? 'hasn’t' : 'haven’t'} been read for torque and cadence yet. Opening a ride reads its recording.`;
   case 'denied': return `Strava refused access to ${data.weeks === null ? 'this ride’s recording' : 'some of these rides’ recordings'}. ${
    isCoach ? 'The athlete can reconnect Strava in their profile.' : 'Reconnect Strava in your profile.'}`;
@@ -85,6 +87,7 @@ export function quadrantNeeds(data: PedalQuadrants, isCoach: boolean): string {
 
 const LEFT_OUT: Record<LeftOutReason, string> = {
  no_power_or_cadence: 'no measured power with cadence',
+ never_pedalled: 'no pedalling recorded',
  waiting: 'not worked out yet',
  denied: 'Strava refused access',
  sensor_excluded: 'power or cadence excluded in Sensor corrections',

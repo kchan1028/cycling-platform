@@ -90,6 +90,7 @@ class PedalQuadrantsTests(TestCase):
         self.ride()
         self.ride(avg_power_source='estimated')
         self.ride(efforts={'pedalling': None})
+        self.ride(efforts={'pedalling': {}})
         self.ride(efforts={'pedalling': 'missing'}, avg_cadence=None)
         self.ride(efforts={'pedalling': 'missing'})
         self.ride(efforts={'pedalling': 'missing', CONDITIONS_UNAVAILABLE: True})
@@ -101,9 +102,9 @@ class PedalQuadrantsTests(TestCase):
         Activity.objects.filter(pk=denied.pk).update(best_efforts=DENIED)
         self.ride(days_ago=28)
         result = pedal_quadrants(self.athlete, NOW, UTC, weeks=4)
-        self.assertEqual((result['rides'], result['considered']), (1, 11))
+        self.assertEqual((result['rides'], result['considered']), (1, 12))
         self.assertEqual({row['reason']: row['count'] for row in result['left_out']},
-                         {'no_power_or_cadence': 4, 'waiting': 2, 'denied': 1, 'unavailable': 1, 'sensor_excluded': 2})
+                         {'no_power_or_cadence': 4, 'never_pedalled': 1, 'waiting': 2, 'denied': 1, 'unavailable': 1, 'sensor_excluded': 2})
 
     def test_the_endpoint_serves_a_block_a_ride_and_an_active_coach(self):
         rides = [self.ride(is_indoor=index == 0) for index in range(5)]
