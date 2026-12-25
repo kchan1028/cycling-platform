@@ -175,7 +175,7 @@ test('a ride page says why a recording could not be read, and leaves the panel o
  let reason = 'unavailable';
  const paths = await install(page, 'athlete', route => route.fulfill({json: {...base, weeks: null, rides: 0, considered: 1, status: 'no_pedalling', left_out: [{reason, count: 1}]}}));
  await page.goto(baseURL + '/activities/55');
- await expect(page.getByRole('region', {name: 'Torque and cadence can’t be shown yet'})).toContainText('This ride’s recording is no longer available');
+ await expect(page.getByRole('region', {name: 'Torque and cadence can’t be shown'})).toContainText('This ride’s recording is no longer available');
  reason = 'no_power_or_cadence';
  await page.reload();
  await expect.poll(() => paths.length).toBe(2);

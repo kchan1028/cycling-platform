@@ -2,7 +2,7 @@
 // cadence and splits the time; this words and scales it. It says what the rider did, never what limits them.
 
 export type QuadrantKey = 'high_torque_high_cadence' | 'high_torque_low_cadence' | 'low_torque_low_cadence' | 'low_torque_high_cadence';
-type LeftOutReason = 'no_power_or_cadence' | 'waiting' | 'denied' | 'unavailable';
+type LeftOutReason = 'no_power_or_cadence' | 'waiting' | 'denied' | 'sensor_excluded' | 'unavailable';
 
 interface Base {
  weeks: number | null;   // null for one ride
@@ -58,7 +58,7 @@ export function quadrantFinding(data: PedalQuadrants, isCoach = false): string {
   const top = data.quadrants.reduce((best, quadrant) => quadrant.seconds > best.seconds ? quadrant : best);
   return `${top.pct}% of pedalling time was at ${QUADRANT[top.key].name.toLowerCase().replace(', ', ' and ')}`;
  }
- if (data.status === 'no_pedalling' && unread(data)) return 'Torque and cadence can’t be shown yet';
+ if (data.status === 'no_pedalling' && unread(data)) return 'Torque and cadence can’t be shown';
  return isCoach && data.status === 'no_ftp' ? 'No confirmed FTP to split torque and cadence' : NO_SPLIT[data.status];
 }
 
@@ -77,6 +77,7 @@ export function quadrantNeeds(data: PedalQuadrants, isCoach: boolean): string {
   case 'waiting': return `${what} ${data.weeks === null ? 'hasn’t' : 'haven’t'} been read for torque and cadence yet. Opening a ride reads its recording.`;
   case 'denied': return `Strava refused access to ${data.weeks === null ? 'this ride’s recording' : 'some of these rides’ recordings'}. ${
    isCoach ? 'The athlete can reconnect Strava in their profile.' : 'Reconnect Strava in your profile.'}`;
+  case 'sensor_excluded': return `Power or cadence was excluded from ${data.weeks === null ? 'this ride' : 'these rides'} in Sensor corrections, and torque and cadence needs both.`;
   case 'unavailable': return `${what} ${data.weeks === null ? 'is' : 'are'} no longer available, so torque and cadence can’t be worked out.`;
  }
  return 'This needs rides recorded with both a power meter and a cadence sensor.';
@@ -86,6 +87,7 @@ const LEFT_OUT: Record<LeftOutReason, string> = {
  no_power_or_cadence: 'no measured power with cadence',
  waiting: 'not worked out yet',
  denied: 'Strava refused access',
+ sensor_excluded: 'power or cadence excluded in Sensor corrections',
  unavailable: 'recording no longer available',
 };
 

@@ -22,13 +22,14 @@ test('the heading names the quadrant with the most time, or what is missing', ()
 });
 
 test('a recording that could not be read says why, not to buy sensors', () => {
- const missing = (reason: 'waiting' | 'denied' | 'unavailable' | 'no_power_or_cadence', weeks: number | null = null): PedalQuadrants =>
+ const missing = (reason: 'waiting' | 'denied' | 'sensor_excluded' | 'unavailable' | 'no_power_or_cadence', weeks: number | null = null): PedalQuadrants =>
   ({...base, status: 'no_pedalling', weeks, left_out: [{reason, count: 1}]});
- assert.equal(quadrantFinding(missing('waiting')), 'Torque and cadence can’t be shown yet');
+ assert.equal(quadrantFinding(missing('waiting')), 'Torque and cadence can’t be shown');
  assert.match(quadrantNeeds(missing('waiting'), false), /^This ride’s recording hasn’t been read/);
  assert.match(quadrantNeeds(missing('denied'), false), /Reconnect Strava in your profile\.$/);
  assert.match(quadrantNeeds(missing('denied', 4), true), /some of these rides’ recordings\. The athlete can reconnect/);
  assert.match(quadrantNeeds(missing('unavailable'), false), /is no longer available/);
+ assert.match(quadrantNeeds(missing('sensor_excluded'), false), /^Power or cadence was excluded from this ride in Sensor corrections/);
  assert.match(quadrantNeeds(missing('no_power_or_cadence', 4), false), /both a power meter and a cadence sensor/);
  assert.deepEqual([withoutSensors(missing('waiting')), withoutSensors(missing('no_power_or_cadence')), withoutSensors(shown)], [false, true, false]);
 });

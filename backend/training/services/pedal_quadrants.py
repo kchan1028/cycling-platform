@@ -17,7 +17,7 @@ BLOCK_WEEKS = (4, 8, 12)
 # N·m in one drawn cell: two saved ones, so the chart stays readable.
 CHART_TORQUE_STEP = 2 * TORQUE_STEP
 QUADRANTS = ('high_torque_high_cadence', 'high_torque_low_cadence', 'low_torque_low_cadence', 'low_torque_high_cadence')
-REASONS = ('no_power_or_cadence', 'waiting', 'denied', 'unavailable')
+REASONS = ('no_power_or_cadence', 'waiting', 'denied', 'sensor_excluded', 'unavailable')
 FIELDS = ('pk', 'started_at', 'sport_type', 'is_indoor', 'avg_power', 'avg_cadence', 'avg_power_source', 'source',
           'strava_id', 'saved_recording', 'best_efforts')
 
@@ -32,15 +32,16 @@ def _reason(ride):
     efforts = _efforts(ride)
     if ride.avg_power_source == 'estimated':
         return 'no_power_or_cadence'
+    # The rider excluded the power or cadence sensor's data, so what is left may not have both.
+    excluded = {'power', 'cadence'} & set(efforts.get('corrected_sensors') or ())
     if PEDALLING in efforts:
-        return None if efforts[PEDALLING] else 'no_power_or_cadence'
+        return None if efforts[PEDALLING] else 'sensor_excluded' if excluded else 'no_power_or_cadence'
     if not ride.avg_power or not ride.avg_cadence:
         return 'no_power_or_cadence'
     missing = why_missing(ride, CONDITIONS_UNAVAILABLE)
     if missing == 'waiting' and not efforts.get('sensor_refresh_pending'):
-        # An excluded sensor left no power or cadence.
-        if {'power', 'cadence'} & set(efforts.get('corrected_sensors') or ()):
-            return 'unavailable'
+        if excluded:
+            return 'sensor_excluded'
         # Analysed, and its recording had no power (the ride's average came from the import).
         if efforts and 'power' not in efforts:
             return 'no_power_or_cadence'
@@ -51,7 +52,7 @@ def _copy_rank(ride):
     """The copy with pedalling time first, then the most of it, then the one closest to having some."""
     reason = _reason(ride)
     if reason:
-        return 1, 0, ('waiting', 'denied', 'unavailable', 'no_power_or_cadence').index(reason)
+        return 1, 0, ('waiting', 'denied', 'sensor_excluded', 'unavailable', 'no_power_or_cadence').index(reason)
     return 0, -sum(sum(seconds) for _, *seconds in _efforts(ride)[PEDALLING].values()), 0
 
 
