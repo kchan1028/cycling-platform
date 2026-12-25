@@ -1,7 +1,9 @@
 // @covers backend/training/management/commands/backfill_best_efforts.py
 // @covers backend/training/services/aerobic_progress.py
 // @covers backend/training/services/effort_backfill.py
+// @covers backend/training/services/power_at_heart_rate.py
 // @covers backend/training/services/season_comparison.py
+// @covers backend/training/views/season_analysis.py
 import {expect, request, test, type APIRequestContext, type APIResponse} from '@playwright/test';
 import {spawn, spawnSync, type ChildProcess} from 'node:child_process';
 import {createHash} from 'node:crypto';
@@ -28,8 +30,8 @@ let streamLog = '';
 let serverEnv: NodeJS.ProcessEnv = {};
 const contexts: APIRequestContext[] = [];
 
-// Decoupling and repeatability are already saved, so only missing zones can get a ride fetched.
-const analysed = {power: {'5': {value: 200, offset_seconds: 0}}, repeatability: {}, aerobic_decoupling: null};
+// Decoupling, repeatability and watts at each heart rate are already saved, so only missing zones can get a ride fetched.
+const analysed = {power: {'5': {value: 200, offset_seconds: 0}}, repeatability: {}, aerobic_decoupling: null, power_at_heart_rate: {}};
 
 function mondayOf(day: string): string {
  const date = new Date(`${day}T00:00:00Z`);
@@ -140,6 +142,27 @@ function ride(day: string, stravaId: number, extra: Record<string, unknown> = {}
   best_efforts: {...analysed, ...(more as object || {})},
   ...fields,
  };
+}
+
+function utcDay(daysAgo: number): string {
+ const date = new Date();
+ date.setUTCHours(12, 0, 0, 0);
+ date.setUTCDate(date.getUTCDate() - daysAgo);
+ return date.toISOString().slice(0, 10);
+}
+
+// Zones, decoupling and repeatability are already saved. Dropping the heart-rate watts leaves only that reason to fetch.
+function withoutHeartRateWatts(day: string, stravaId: number, extra: Record<string, unknown> = {}) {
+ const {best_efforts: more, ...fields} = extra;
+ return ride(day, stravaId, {
+  ...fields,
+  best_efforts: {
+   power_zones: {ftp: 200, seconds: [0, 9, 0, 0, 0, 0]},
+   repeatability: {cp_watts: 250},
+   ...(more as object || {}),
+   power_at_heart_rate: undefined,
+  },
+ });
 }
 
 function backfill(email: string, args: string[] = []) {
@@ -362,4 +385,43 @@ test('a steady ride is left unfetched when the rider has not confirmed an FTP @s
  expect(ran.ids).toEqual([]);
  expect(ran.stdout).toContain('nothing to analyse');
  expect(pairedEfficiency(await comparison(rider))).toBeNull();
+});
+
+test('recent rides missing watts at each heart rate are fetched once, and the chart says why the rest are out', async () => {
+ test.setTimeout(120_000);
+ const rider = await register('Fay');
+ connectStrava(rider.email);
+ seedRides(rider.email, [
+  withoutHeartRateWatts(utcDay(30), 89101),
+  withoutHeartRateWatts(utcDay(40), 89102, {sport_type: 'VirtualRide'}),
+  ride(utcDay(50), 89103, {best_efforts: {power_zones: {ftp: 200, seconds: [0, 9, 0, 0, 0, 0]}, repeatability: {cp_watts: 250}}}),
+  withoutHeartRateWatts(utcDay(60), 89104, {best_efforts: {power_at_heart_rate_unavailable: true}}),
+  withoutHeartRateWatts(utcDay(70), 89105, {best_efforts: {corrected_sensors: ['power']}}),
+  withoutHeartRateWatts(utcDay(80), 89106, {avg_power_source: 'estimated'}),
+  withoutHeartRateWatts(utcDay(90), 89107, {avg_hr: null}),
+  withoutHeartRateWatts(utcDay(400), 89109),
+ ]);
+
+ const before = await read(await rider.ctx.get('/api/performance/power-at-heart-rate/'));
+ expect(before.status, before.text).toBe(200);
+ expect(before.body.months).toHaveLength(12);
+ expect(before.body.series).toEqual([]);
+ expect(before.body.left_out).toEqual({no_power_or_heart_rate: 2, waiting: 2, denied: 0, unavailable: 2, no_minutes: 1});
+ expect(before.body.rule).toMatchObject({warmup_minutes: 10, window_minutes: 3, min_minutes: 20, min_rides: 2, change_pct: 5});
+ expect(before.body.rule_confirmed).toBe(false);
+ const indoor = await read(await rider.ctx.get('/api/performance/power-at-heart-rate/?ride_type=indoor'));
+ expect(indoor.status, indoor.text).toBe(200);
+ expect(indoor.body.left_out.waiting).toBe(1);
+ expect(indoor.body.left_out.no_minutes).toBe(0);
+ const unknown = await read(await rider.ctx.get('/api/performance/power-at-heart-rate/?ride_type=gravel'));
+ expect(unknown.status, unknown.text).toBe(400);
+
+ const ran = backfill(rider.email);
+ expect(ran.ids).toEqual(['89101', '89102']);
+ const after = await read(await rider.ctx.get('/api/performance/power-at-heart-rate/'));
+ expect(after.status, after.text).toBe(200);
+ expect(after.body.left_out).toEqual({no_power_or_heart_rate: 2, waiting: 0, denied: 0, unavailable: 2, no_minutes: 3});
+ const again = backfill(rider.email);
+ expect(again.ids).toEqual([]);
+ expect(again.stdout).toContain('nothing to analyse');
 });

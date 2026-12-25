@@ -1,0 +1,16 @@
+.heart-rate-power-chart{display:block;width:100%;max-width:640px;height:auto;margin:10px 0 0}
+.heart-rate-power-axis{fill:#9eacbd;font-size:11.5px;font-variant-numeric:tabular-nums}
+.heart-rate-power-grid{stroke:#252e3e;stroke-width:1}
+.heart-rate-power-pick{display:flex;align-items:center;gap:8px;margin-top:10px;color:#c7cedb;font-size:14px}
+.heart-rate-power-pick select{width:auto;min-height:40px;margin:0}
+.heart-rate-power-legend{display:flex;flex-wrap:wrap;gap:6px 16px;margin:10px 0 0;padding:0;list-style:none;color:#c7cedb;font-size:13px}
+.heart-rate-power-legend li{display:flex;align-items:center;gap:6px}
+.heart-rate-power-table{margin-top:10px;color:#c7cedb;font-size:13px}
+.heart-rate-power-table summary{cursor:pointer;color:#8ecbff;min-height:24px}
+.heart-rate-power-table ul{margin:6px 0 0;padding-inline-start:18px}
+.heart-rate-power-scroll{overflow-x:auto}
+.heart-rate-power table{width:100%;max-width:640px;border-collapse:collapse;font-variant-numeric:tabular-nums}
+.heart-rate-power caption{padding:6px 0 4px;text-align:left}
+.heart-rate-power th,.heart-rate-power td{padding:5px 6px;text-align:left;border-bottom:1px solid #202837;vertical-align:top}
+.heart-rate-power tbody th{font-weight:400}
+.heart-rate-power td span{display:block;color:#9eacbd;font-size:12px}

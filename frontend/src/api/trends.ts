@@ -133,6 +133,12 @@ export function getSeasonComparison(athleteId: string | undefined, rideType: Cyc
  return apiFetch(`${API_BASE}${path}${rideType === 'all' ? '' : `?ride_type=${rideType}`}`, {signal}).then(response => response.json());
 }
 
+// Average watts in each heart-rate band for each of the last 12 months, for the rider or a coached athlete (athleteId).
+export function getPowerAtHeartRate(athleteId: string | undefined, rideType: CyclingRideType, signal?: AbortSignal): Promise<unknown> {
+ const path = athleteId ? `/coach/athletes/${encodeURIComponent(athleteId)}/power-at-heart-rate/` : '/performance/power-at-heart-rate/';
+ return apiFetch(`${API_BASE}${path}${rideType === 'all' ? '' : `?ride_type=${rideType}`}`, {signal}).then(response => response.json());
+}
+
 export interface MonthlyRecap {
  month: string; start: string; end: string; complete: boolean;
  rides: number; hours: number; distance_km: number; elevation_m: number | null; previous_hours: number;

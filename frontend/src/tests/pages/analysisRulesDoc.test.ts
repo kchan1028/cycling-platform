@@ -8,7 +8,7 @@ const doc = readFileSync(new URL('../../../../docs/analysis-rules.md', import.me
 test('every rule section of the doc is read with its title and values in plain words', () => {
  const sections = parseRuleSections(doc);
  assert.deepEqual(Object.keys(sections), ['power_profile', 'ramp_band', 'limiter_sessions', 'suggested_goal', 'polarization',
-  'rpe_drift', 'aerobic_progress', 'variability', 'block_response', 'durability_retention', 'repeatability', 'fueling_fade', 'interval_execution']);
+  'rpe_drift', 'aerobic_progress', 'variability', 'block_response', 'durability_retention', 'repeatability', 'power_at_heart_rate', 'fueling_fade', 'interval_execution']);
  assert.equal(sections.ramp_band.title, 'Fitness ramp band');
  assert.deepEqual(sections.ramp_band.rows[0], {name: 'RAMP_BAND_LOW', label: 'RAMP_BAND_LOW', current: '+3 a week',
   what: 'The bottom of the sustainable band: a week that raises fitness (the 42-day load average) by less is shown below the band, which suits recovery weeks.'});

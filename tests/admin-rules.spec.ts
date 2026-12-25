@@ -17,7 +17,7 @@ test.use({locale: 'en-US', timezoneId: 'America/Los_Angeles'});
 const frontendDir = path.resolve(process.cwd(), 'frontend');
 const athlete = (role: string) => ({id: 1, name: 'The owner', ftp: 280, weight_kg: 72, weekly_hours: 10, primary_goal: 'Criterium', role});
 const KEYS = ['power_profile', 'ramp_band', 'limiter_sessions', 'suggested_goal', 'polarization', 'rpe_drift',
- 'aerobic_progress', 'variability', 'block_response', 'durability_retention', 'repeatability', 'fueling_fade', 'interval_execution'];
+ 'aerobic_progress', 'variability', 'block_response', 'durability_retention', 'repeatability', 'power_at_heart_rate', 'fueling_fade', 'interval_execution'];
 
 type Rule = {key: string; values: {name: string; value: string}[]; fingerprint: string; confirmed: boolean;
  confirmation: {id: number; by: string; at: string; current: boolean} | null};
@@ -112,6 +112,11 @@ test('the owner reads every rule in the doc’s words and confirms one, then wit
  await expect(variability).toContainText('Changing it clears the confirmation of both rules.');
  await expect(page.getByRole('region', {name: 'Aerobic progress'})).toContainText('STEADY_INTENSITY_BAND');
  await expect(page.getByRole('region', {name: 'Aerobic progress'})).not.toContainText('clears the confirmation of both rules');
+ await expect(overview.getByRole('rowheader', {name: 'Power at the same heart rate'})).toBeVisible();
+ const heartRate = page.getByRole('region', {name: 'Power at the same heart rate'});
+ await expect(heartRate).toContainText('Working estimate: not confirmed yet.');
+ await expect(heartRate).toContainText('135 to 144');
+ await expect(heartRate).toContainText('while heart rate is still rising');
 
  const ramp = page.getByRole('region', {name: 'Fitness ramp band'});
  await expect(ramp).toContainText('Working estimate: not confirmed yet.');

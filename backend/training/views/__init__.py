@@ -128,7 +128,8 @@ def timeline_response(ride, data=None, workout_start=None):
     # Another uploaded file may be the wrong recording.
     zone_records = {'power_zones': record, 'heart_rate_zones': heart_record, 'w_prime_low': low,
                     'aerobic_decoupling': timeline.get('aerobic_decoupling'),
-                    'repeatability': timeline.pop('_repeatability', None)}
+                    'repeatability': timeline.pop('_repeatability', None),
+                    'power_at_heart_rate': timeline.pop('_power_at_heart_rate', None)}
     correction_analysis = timeline.pop('_correction_analysis', None)
     if correction_analysis:
         if not save_corrected_analysis(ride, correction_analysis, zone_records):

@@ -243,13 +243,13 @@ def w_prime_past(ride, record):
 # record is only skipped, since a recording without zoned power says nothing new about the zones.
 CLEARED_WHEN_MISSING = ('w_prime_low',)
 # Records saved even when empty: no aerobic decoupling (no steady hour) is itself the result, so the ride isn't
-# fetched again to work it out.
-SAVED_WHEN_EMPTY = ('aerobic_decoupling',)
+# fetched again to work it out. The same for watts at each heart rate when no minute counts.
+SAVED_WHEN_EMPTY = ('aerobic_decoupling', 'power_at_heart_rate')
 
 
 def save_timeline_records(ride, records, consent_at):
     """Keeps records worked out from a ride's own samples (power and heart-rate zone seconds, lowest W′
-    balance, aerobic decoupling, repeatability) for comparisons with later rides. Only rides already analysed are touched (not a provider's
+    balance, aerobic decoupling, repeatability, watts at each heart rate) for comparisons with later rides. Only rides already analysed are touched (not a provider's
     unavailable or denied marker), so an unanalysed ride stays queued. Empty records are skipped, a zone
     record without zoned time too, and nothing is saved when health-data consent changed since
     `consent_at` (the consent the samples were fetched under)."""
