@@ -1,0 +1,20 @@
+.season-compare-chart{display:block;width:100%;max-width:640px;height:auto;margin:10px 0 0;cursor:pointer}
+.season-compare-axis{fill:#828d9d;font-size:11.5px;font-variant-numeric:tabular-nums}
+.season-compare-title{fill:#c7cedb;font-weight:600}
+.season-compare-grid{stroke:#252e3e;stroke-width:1}
+.season-compare-selected{stroke:#f5f7fb;stroke-opacity:.55;stroke-width:1}
+.season-compare-legend{display:flex;flex-wrap:wrap;gap:6px 14px;margin:10px 0 0;padding:0;list-style:none;color:#c7cedb;font-size:13px}
+.season-compare-legend li{display:flex;align-items:center;gap:6px}
+.training-analysis-panel p.season-compare-note{color:#828d9d;font-size:13px}
+/* Lines up with the plot, which starts 34 of the chart's 360 units in. */
+.season-compare-slider{display:block;box-sizing:border-box;max-width:640px;padding-left:min(8%,51px);margin-top:8px;color:#c7cedb;font-size:13px}
+.season-compare-slider input{display:block;width:100%;min-height:32px;margin:0;padding:0;accent-color:#8ecbff}
+.season-compare-detail{box-sizing:border-box;max-width:640px;margin-top:6px;padding:10px 12px;border:1px solid #252e3e;border-radius:10px}
+.season-compare table{width:100%;border-collapse:collapse;color:#c7cedb;font-size:13px;font-variant-numeric:tabular-nums}
+.season-compare caption{padding-bottom:4px;text-align:left;color:#c7cedb;font-size:13px}
+.season-compare th,.season-compare td{padding:4px 6px;text-align:right;border-bottom:1px solid #202837}
+.season-compare tbody th{text-align:left;font-weight:400}
+.season-compare-table{margin-top:10px;color:#c7cedb;font-size:13px}
+.season-compare-table summary{cursor:pointer;color:#8ecbff}
+.season-compare-scroll{overflow-x:auto}
+.season-compare-scroll th,.season-compare-scroll td{white-space:nowrap}

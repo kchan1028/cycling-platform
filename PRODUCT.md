@@ -478,9 +478,33 @@ Work out a ride's interval results (time below, within and above each target) wh
 
 Riders can give a ride marked as a race, and an event, a race type: road race, criterium, time trial, gravel, mountain bike, track or other. The race type is suggested from the Strava ride type and the event where the app can tell, and the rider can change it. Lab's race demands comparison filters by race type, and pacing and event pages show it. Rides marked as races before this have no type until the rider sets one, and comparisons say how many races are untyped.
 
-### Riders can see how heat and altitude affect them (deferred)
+### Riders can see how heat and altitude affect them
 
-Save each ride's average temperature and altitude when it is analysed, from the recording, and fill Lab's Environment card with Efficiency Factor and power at the same heart rate against temperature and against altitude, on steady rides only. Say plainly that it shows a pattern in the rider's own rides, not cause and effect, and say when too few rides cover a range. Deferred until the items above ship.
+Save each ride's average temperature and altitude when it is analysed, from the recording, and fill Lab's Environment card with Efficiency Factor and power at the same heart rate against temperature and against altitude, on steady rides only. Say plainly that it shows a pattern in the rider's own rides, not cause and effect, and say when too few rides cover a range.
+
+## Season progress and riding style
+
+Start with the season comparison, then the Variability Index trend, because both use values the app already saves. Power at the same heart rate, heat and altitude, and torque against cadence each need something new saved from a ride's recording, so build them on one backfill: fetching older rides from Strava is rate-limited. Weight and energy come last, because they need the rider to log weight more often than a profile change.
+
+### Riders can see whether they are ahead of last season
+
+Draw this season over last season by week: fitness, riding hours, best 5 and 20-minute power and Efficiency Factor on steady rides. Pair each week with the one exactly 52 weeks earlier, and compare today with the same weekday, so a part-finished week is never judged against a full one. Title the chart with the finding ("Fitness is 62, 7 above this point last season"). Say when the rider's history starts too late for a fair comparison, leave gaps where too few rides support a value, and give every value in a table. It reads at 360 px, and an active coach sees it with the athlete's training data consent. Lining the seasons up by weeks to the A race can follow; it needs an A race recorded in both.
+
+### Riders can see how evenly they ride
+
+Chart each ride's Variability Index (normalized power ÷ average power) over time for rides of endurance intensity, with races shown apart. Choose rides by intensity alone: the steady-ride rule already leaves out uneven rides, which are the ones this is meant to show. Say that hills, traffic and group riding raise it too.
+
+### Riders can see their power at the same heart rate
+
+Show the rider's average watts inside fixed heart-rate bands, month by month over 6 to 12 months, so progress reads in plain numbers ("At 140 bpm you went from 195 W to 218 W"). Heart rate lags power, so leave out warm-ups, coasting and short surges. Keep indoor and outdoor rides apart, and leave a gap where a month has too little time in a band.
+
+### Riders can see how they produce their power
+
+Plot pedal torque (N·m) against cadence for a ride or a block, split into four quadrants around the rider's threshold power at their usual cadence. Show the share of pedalling time in each. Describe what the rider did, such as high-torque climbing or high-cadence riding; it does not prove a limiter.
+
+### Riders can see weight and energy beside recovery
+
+Let the rider add an optional weight to the daily check-in, treated as health data under the same consent. Chart it with W/kg and weekly work in kilojoules, beside HRV, sleep and soreness. Weekly work is energy spent on the bike only, so the chart must not claim to show under-fueling, and it never suggests losing weight.
 
 ## Monitoring, invite-only launch and rule review
 

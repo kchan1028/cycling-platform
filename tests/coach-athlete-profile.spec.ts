@@ -387,7 +387,8 @@ test('coach messages stay in their conversation and an announcement requires tea
  expect(calls).toHaveLength(1);
  await expect(page.getByText('Send this announcement to all your active athletes?')).toBeVisible();
  await page.getByRole('button', {name: 'Send to team'}).click();
- await expect(page.getByText('Meet at the park Saturday.', {exact: true})).toBeVisible();
+ // In the list, not anywhere on the page: the text box already holds the same words before the request goes out.
+ await expect(page.getByRole('list', {name: 'Team announcements'}).getByText('Meet at the park Saturday.', {exact: true})).toBeVisible();
  expect(calls[1].path).toBe('/api/messages/announcements/');
 
  await expect(page.getByRole('link', {name: 'Notification settings'})).toHaveAttribute('href', '/profile#notifications');

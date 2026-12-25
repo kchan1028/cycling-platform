@@ -126,6 +126,13 @@ export function getBlockResponse(athleteId: string | undefined, rideType: Cyclin
  return apiFetch(`${API_BASE}${path}${rideType === 'all' ? '' : `?ride_type=${rideType}`}`, {signal}).then(response => response.json());
 }
 
+// This season's weekly fitness, hours, best power and Efficiency Factor beside the same weeks last season, for the
+// rider or a coached athlete (athleteId).
+export function getSeasonComparison(athleteId: string | undefined, rideType: CyclingRideType, signal?: AbortSignal): Promise<unknown> {
+ const path = athleteId ? `/coach/athletes/${encodeURIComponent(athleteId)}/season-comparison/` : '/performance/season-comparison/';
+ return apiFetch(`${API_BASE}${path}${rideType === 'all' ? '' : `?ride_type=${rideType}`}`, {signal}).then(response => response.json());
+}
+
 export interface MonthlyRecap {
  month: string; start: string; end: string; complete: boolean;
  rides: number; hours: number; distance_km: number; elevation_m: number | null; previous_hours: number;

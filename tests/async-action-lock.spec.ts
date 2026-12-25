@@ -278,6 +278,8 @@ test('marking a workout complete locks that control until the save settles', asy
  await mark.click();
  await expect(mark).toBeDisabled();
  await expect(mark).toHaveAttribute('aria-busy', 'true');
+ // The button locks before the browser sends the save, so wait for it to arrive before checking a second click adds none.
+ await expect.poll(() => patches.length).toBe(1);
  await mark.click({force: true});
  expect(patches).toEqual([{status: 'completed'}]);
 

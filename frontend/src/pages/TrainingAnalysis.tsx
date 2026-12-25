@@ -8,6 +8,7 @@ import TrainingConsistency from '../components/TrainingConsistency';
 import type {Consistency} from '../utils/trainingConsistency';
 import AerobicProgress from '../components/AerobicProgress';
 import BlockResponse from '../components/BlockResponse';
+import SeasonComparison from '../components/SeasonComparison';
 import type {AerobicProgress as AerobicProgressData} from '../utils/aerobicProgress';
 import {API_BASE, apiFetch} from '../api';
 import RideTypeSelect from '../components/RideTypeSelect';
@@ -191,6 +192,7 @@ function TrainingAnalysisPage({athleteId}: {athleteId?: string}) {
   </div>}
   {analysis && <>
    <LoadChart load={analysis.load} today={analysis.today}/>
+   <SeasonComparison athleteId={athleteId} rideType={rideType}/>
    {analysis.consistency && <TrainingConsistency consistency={analysis.consistency} today={analysis.today}/>}
    {analysis.threshold_trend && <ThresholdTrend trend={analysis.threshold_trend} isCoach={Boolean(athleteId)}/>}
    <PowerModel model={analysis.power_model} isCoach={Boolean(athleteId)}/>
