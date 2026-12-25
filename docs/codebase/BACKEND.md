@@ -15,7 +15,7 @@ push subscriptions) and `models/climbs.py` (`Climb`, `ClimbEffort`) hold the res
 | `PerformanceGoal`, `GoalWatch`, `GoalNotice`, `CoachExplanation` (`models/goals.py`) | The rider's goal, what the notice job last saw, queued notices, and a coach's note on the goal or limiter |
 | `TrainingWeek`, `Workout` | Planned weeks and sessions; `Workout.is_draft`, `assigned_by`, `completed_activity`, `interval_result` (cached time-in-target) |
 | `WorkoutTemplate`, `WorkoutTemplateGroup(Item)`, `SavedWorkout` | Workout library and plan templates |
-| `DailyState`, `DailyCheckIn` | Fitness/fatigue state and daily check-ins |
+| `DailyState`, `DailyCheckIn` | Fitness/fatigue state and daily check-ins (with an optional weight, for the recovery chart only) |
 | `CoachAthlete` | Coach link (invitation state); messages hang off it |
 | `MessageRead` | Per-person cursor for one private coaching thread or the announcements feed |
 | `Event`, `RaceCourse`, `EventParticipant`, `Challenge*` | Calendar events, race courses, challenges |

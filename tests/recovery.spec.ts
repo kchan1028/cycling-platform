@@ -1,6 +1,8 @@
 // @covers frontend/src/components/Recovery.tsx
 // @covers frontend/src/components/recovery.css
 // @covers frontend/src/utils/recovery.ts
+// @covers frontend/src/components/DailyCheckIn.tsx
+// @covers frontend/src/utils/weight.ts
 // @covers frontend/src/api/performance.ts
 // @covers frontend/src/pages/Lab.tsx
 // @covers frontend/src/pages/CoachAthleteCalendar.tsx
@@ -37,11 +39,16 @@ function recoveryDays() {
    flag_line: index < 40 ? {...empty, sleep_hours: 6, soreness: 4} : {resting_hr: 53, hrv_ms: 68, sleep_hours: 6, soreness: 4},
    flags: ago === 1 ? [flag] : [],
    load: ago >= 4 && ago <= 10 ? 120 : ago % 3 === 0 ? 40 : 0, form: -10 + (ago % 5),
+   weight_kg: ago % 14 === 0 ? 72 - ago / 70 : null, w_per_kg: ago % 14 === 0 ? 3.9 : null,
   };
  });
 }
 
-const recovery = {today: daysAgo(0), days: recoveryDays(), check_ins: 0, current_flags: [flag], rules};
+// 12 weeks of work: one before the first ride (unknown), one without rides, the latest with a ride that had no power meter.
+const weeks = Array.from({length: 12}, (_, index) => ({date: daysAgo(83 - index * 7), end: daysAgo(77 - index * 7),
+ work_kj: index === 0 ? null : index === 5 ? 0 : 2000 + index * 200, rides: index === 0 || index === 5 ? 0 : 4, without_power: index === 11 ? 1 : 0}));
+
+const recovery = {today: daysAgo(0), days: recoveryDays(), weeks, weight_unit: 'kg', check_ins: 0, current_flags: [flag], rules};
 recovery.check_ins = recovery.days.filter(day => day.checked_in).length;
 
 let devServer: ChildProcess | undefined;
@@ -134,7 +141,7 @@ test('Lab charts 12 weeks of check-ins against the usual range beside load and f
 
  // Every day is in the table, newest first; a day without a check-in is a gap, not a zero.
  await card.getByText('View days (84)').click();
- const rows = card.getByRole('table').getByRole('row');
+ const rows = card.getByRole('table', {name: /each day/}).getByRole('row');
  await expect(rows).toHaveCount(85);
  await expect(rows.nth(1)).toContainText('55 (48)');
  await expect(rows.nth(2)).toContainText(flag.message);
@@ -165,12 +172,12 @@ test('a failed load says so without breaking Lab, and tries again', async ({page
 });
 
 test('a rider without check-ins is sent to Today and still sees load and form', async ({page}) => {
- const days = recoveryDays().map(day => ({...day, ...empty, checked_in: false, status: null, flags: [], usual: empty}));
+ const days = recoveryDays().map(day => ({...day, ...empty, weight_kg: null, w_per_kg: null, checked_in: false, status: null, flags: [], usual: empty}));
  await install(page, 'athlete', {reply: {...recovery, days, check_ins: 0, current_flags: []}});
  await page.goto(baseURL + '/lab');
  const card = page.getByRole('article', {name: 'Recovery/readiness', exact: true});
  await expect(card.getByRole('heading', {level: 4})).toHaveText('No check-ins in the last 12 weeks');
- await expect(card.getByRole('link', {name: 'Log resting heart rate, HRV, sleep and soreness on Today'})).toHaveAttribute('href', '/today');
+ await expect(card.getByRole('link', {name: 'Log resting heart rate, HRV, sleep, soreness and weight on Today'})).toHaveAttribute('href', '/today');
  await expect(card.getByRole('img', {name: /^Daily load: /})).toBeVisible();
  await expect(card.getByRole('img', {name: /^Resting heart rate/})).toHaveCount(0);
 });
@@ -206,11 +213,11 @@ test('form shows its sign, and a lone form value on the day of a first ride is s
  const card = page.getByRole('article', {name: 'Recovery/readiness', exact: true});
  await expect(card.getByRole('img', {name: /^Form \(fitness minus fatigue\): latest -8 on .*, lowest -8 on /})).toBeVisible();
  await card.getByText('View days (84)').click();
- const rows = card.getByRole('table').getByRole('row');
- await expect(rows.nth(1).getByRole('cell').nth(6)).toHaveText('-8');
- await expect(rows.nth(2).getByRole('cell').nth(6)).toHaveText('0');
- await expect(rows.nth(3).getByRole('cell').nth(6)).toHaveText('+20');
- await expect(rows.nth(4).getByRole('cell').nth(6)).toHaveText('–');
+ const rows = card.getByRole('table', {name: /each day/}).getByRole('row');
+ await expect(rows.nth(1).getByRole('cell').nth(8)).toHaveText('-8');
+ await expect(rows.nth(2).getByRole('cell').nth(8)).toHaveText('0');
+ await expect(rows.nth(3).getByRole('cell').nth(8)).toHaveText('+20');
+ await expect(rows.nth(4).getByRole('cell').nth(8)).toHaveText('–');
 
  const lone = recoveryDays().map((day, index) => ({...day, load: index === 83 ? 60 : null, form: index === 83 ? 12 : null}));
  await install(page, 'athlete', {reply: {...recovery, days: lone}});
@@ -232,4 +239,59 @@ test('a usual level first known today is still drawn', async ({page}) => {
  await expect(usual).toHaveCount(1);
  expect((await usual.getAttribute('points'))!.split(' ')).toHaveLength(2);
  await expect(chart.locator('polyline.recovery-flag-line')).toHaveCount(1);
+});
+
+test('weight, W/kg and weekly work sit beside the check-ins without judging them, on a 360 px phone', async ({page}) => {
+ await page.setViewportSize({width: 360, height: 800});
+ await install(page, 'athlete', {reply: {...recovery, weight_unit: 'lb'}});
+ await page.goto(baseURL + '/lab');
+ const card = page.getByRole('article', {name: 'Recovery/readiness', exact: true});
+ await expect(card.getByRole('img', {name: /^Weight: 6 readings, lowest 156\.5 lb on .*, highest 158\.7 lb on .*, latest 158\.7 lb/})).toBeVisible();
+ await expect(card.getByRole('img', {name: /^FTP for each kilogram: 6 readings, .*latest 3\.90 W\/kg/})).toBeVisible();
+ await expect(card.getByRole('img', {name: /^Work on the bike each week: most 4,200 kJ in the 7 days to .*, latest 4,200 kJ\.$/})).toBeVisible();
+ await expect(card.getByText('Energy spent on the bike only. It doesn’t show what was eaten, or whether it was enough. 1 ride without a power meter isn’t counted.')).toBeVisible();
+ await expect(card).not.toContainText(/lose weight|under-?fuel|lighter/i);
+ await card.getByText('View weeks (12)').click();
+ const rows = card.getByRole('table', {name: /each 7 days/}).getByRole('row');
+ await expect(rows).toHaveCount(13);
+ await expect(rows.nth(1).getByRole('cell')).toHaveText(['4,200', '4', '1']);
+ await expect(rows.nth(7).getByRole('cell').first()).toHaveText('0');
+ await expect(rows.nth(12).getByRole('cell').first()).toHaveText('–');
+ expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(0);
+});
+
+test('without a logged weight, confirmed FTP or power meter each says what is missing', async ({page}) => {
+ const days = recoveryDays().map(day => ({...day, w_per_kg: null}));
+ await install(page, 'athlete', {reply: {...recovery, days, weeks: weeks.map(week => ({...week, work_kj: null}))}});
+ await page.goto(baseURL + '/lab');
+ const card = page.getByRole('article', {name: 'Recovery/readiness', exact: true});
+ await expect(card.getByText('W/kg appears once you confirm your FTP in your profile.')).toBeVisible();
+ await expect(card.getByText('No rides with a power meter in the last 12 weeks')).toBeVisible();
+ await install(page, 'athlete', {reply: {...recovery, days: days.map(day => ({...day, weight_kg: null}))}});
+ await page.reload();
+ await expect(card.getByText('No weight logged in the last 12 weeks. It’s optional.')).toBeVisible();
+});
+
+test('the daily check-in takes an optional weight in the rider’s unit and shows it back unchanged', async ({page}) => {
+ await install(page, 'athlete');
+ const saves: Record<string, unknown>[] = [];
+ await page.route('http://localhost:8000/**/dashboard/', route => route.fulfill({contentType: 'application/json', body: JSON.stringify({
+  athlete, state: {readiness: 76, acute_load: 78, chronic_load: 68, form: -10}, upcoming: [], announcements: [],
+  recommendation: {workout: {name: 'Aerobic Endurance', workout_type: 'Endurance', duration_minutes: 75, target_intensity: 0.68, notes: ''}, reasons: []},
+ })}));
+ await page.route('http://localhost:8000/**/check-ins/**', async route => {
+  const json = (body: unknown) => route.fulfill({contentType: 'application/json', body: JSON.stringify(body)});
+  if (route.request().method() !== 'PUT') return json({today: daysAgo(0), weight_unit: 'lb', check_ins: []});
+  saves.push(route.request().postDataJSON());
+  return json({...saves.at(-1), date: daysAgo(0), updated_at: 'now'});
+ });
+ await page.goto(baseURL + '/today');
+ const form = page.getByRole('region', {name: 'Daily check-in'});
+ await expect(form.getByLabel('Weight (lb)')).toHaveAccessibleDescription(/doesn’t change the weight in My profile/);
+ await form.getByLabel('Weight (lb)').fill('150.3');
+ await form.getByRole('button', {name: 'Save check-in'}).click();
+ await expect(form.getByRole('row').nth(1)).toContainText('150.3');
+ await form.getByLabel('Weight (lb)').fill('');
+ await form.getByRole('button', {name: 'Save check-in'}).click();
+ await expect.poll(() => saves.map(save => save.weight_kg)).toEqual([68.17, null]);
 });

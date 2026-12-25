@@ -1,4 +1,4 @@
-"""The rider's daily check-in: resting heart rate, HRV, sleep, soreness, and
+"""The rider's daily check-in: resting heart rate, HRV, sleep, soreness, weight, and
 whether they are well, sick or injured. Health data, so every endpoint needs
 the rider's health-data consent."""
 from datetime import date, timedelta
@@ -27,6 +27,7 @@ class CheckInInput(serializers.Serializer):
     hrv_ms = _ranged(serializers.IntegerField, DailyCheckIn.HRV_RANGE)
     sleep_hours = _ranged(serializers.DecimalField, DailyCheckIn.SLEEP_HOURS_RANGE, max_digits=3, decimal_places=1)
     soreness = _ranged(serializers.IntegerField, DailyCheckIn.SORENESS_RANGE)
+    weight_kg = _ranged(serializers.DecimalField, DailyCheckIn.WEIGHT_KG_RANGE, max_digits=5, decimal_places=2)
     status = serializers.ChoiceField(choices=[c[0] for c in DailyCheckIn.STATUSES], required=False, default='well')
     note = serializers.CharField(max_length=500, allow_blank=True, required=False, default='')
 
@@ -35,7 +36,9 @@ def check_in_json(check_in):
     return {
         'date': check_in.date.isoformat(), 'resting_hr': check_in.resting_hr, 'hrv_ms': check_in.hrv_ms,
         'sleep_hours': float(check_in.sleep_hours) if check_in.sleep_hours is not None else None,
-        'soreness': check_in.soreness, 'status': check_in.status, 'note': check_in.note,
+        'soreness': check_in.soreness,
+        'weight_kg': float(check_in.weight_kg) if check_in.weight_kg is not None else None,
+        'status': check_in.status, 'note': check_in.note,
         # The version a client sends back as expected_updated_at, so a stale form can't overwrite a newer save.
         'updated_at': check_in.updated_at.isoformat(),
     }
@@ -60,7 +63,8 @@ def check_ins(request):
         return Response({'detail': f'days must be between 1 and {HISTORY_DAYS}.'}, status=400)
     today = athlete_today(athlete)
     rows = athlete.check_ins.filter(date__gt=today - timedelta(days=days), date__lte=today)
-    return Response({'today': today.isoformat(), 'check_ins': [check_in_json(row) for row in rows]})
+    return Response({'today': today.isoformat(), 'weight_unit': athlete.weight_unit,
+                     'check_ins': [check_in_json(row) for row in rows]})
 
 
 @api_view(['PUT', 'DELETE'])

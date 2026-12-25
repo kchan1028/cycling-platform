@@ -13,12 +13,12 @@ function days(): RecoveryDay[] {
   date: new Date(Date.UTC(2026, 11, 17 - 83 + index)).toISOString().slice(0, 10),
   checked_in: false, status: null, ...empty,
   usual: {...empty, resting_hr: 48, hrv_ms: 80}, flag_line: {resting_hr: 53, hrv_ms: 68, sleep_hours: 6, soreness: 4},
-  flags: [], load: 20, form: -5,
+  flags: [], load: 20, form: -5, weight_kg: null, w_per_kg: null,
  }));
 }
 
 function data(list: RecoveryDay[], current: RecoveryData['current_flags'] = []): RecoveryData {
- return {today: '2026-12-17', days: list, check_ins: list.filter(day => day.checked_in).length, current_flags: current, rules};
+ return {today: '2026-12-17', days: list, weeks: [], weight_unit: 'kg', check_ins: list.filter(day => day.checked_in).length, current_flags: current, rules};
 }
 
 const log = (list: RecoveryDay[], daysAgo: number, fields: Partial<RecoveryDay>) => {

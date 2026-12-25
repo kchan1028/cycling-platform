@@ -27,4 +27,5 @@ def recovery_view(request, athlete_id=None):
         if not athlete.has_health_consent:
             return Response({'detail': 'This athlete hasn’t given training data consent, so their check-ins aren’t '
                                        'shared.'}, status=403)
-    return Response(recovery_trends(athlete, timezone.now()))
+    # Weights are shown in the viewer's own unit.
+    return Response({**recovery_trends(athlete, timezone.now()), 'weight_unit': current_athlete(request).weight_unit})

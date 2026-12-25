@@ -309,7 +309,7 @@ export default function Lab({perfData}: {perfData: Performance | null}) {
       cat: 'readiness',
       question: 'Recovery/readiness',
       finding: recoveryTitle(recovery),
-      sub: 'Resting heart rate, HRV, sleep and soreness against your usual range over 12 weeks, beside training load and form',
+      sub: 'Resting heart rate, HRV, sleep and soreness against your usual range over 12 weeks, beside weight, training load, form and weekly work',
       tag: '❤️ Recovery',
       tagBg: 'rgba(156,255,120,0.15)',
       tagColor: '#9cff78',
