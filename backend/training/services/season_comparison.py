@@ -28,7 +28,8 @@ def season_comparison(athlete, today, now, zone, ride_type='all'):
     first = week_start_of(date(today.year, 1, 1))
     current = (week_start_of(today) - first).days // 7
     last_first = first - YEAR_BACK
-    begin = datetime.combine(last_first, time.min, zone)
+    # In some years the first paired Monday is after 1 January, where last season's total starts.
+    begin = datetime.combine(min(last_first, date(today.year - 1, 1, 1)), time.min, zone)
     ridden, powered, steady = read_rides(athlete, begin, now, zone, ride_type)
     setting = efficiency_setting(steady, begin, ride_type)
     first_ride = cycling_rides(athlete, ride_type).filter(started_at__lte=now).order_by('started_at').values_list(
@@ -62,8 +63,9 @@ def season_comparison(athlete, today, now, zone, ride_type='all'):
                 'ef': rolling_efficiency(steady[setting], end - EF_WINDOW, end)[0]}
 
     def to_date(year, day):
-        """Hours from 1 January of `year` to `day` (never past that year), and fitness that day; None where the rides, or the training
-        load, don't reach back far enough for a fair comparison. A first ride in the first week counts as a full season."""
+        """Hours from 1 January of `year` to `day` (never past that year), and fitness that day; None where the
+        rides, or the training load, don't reach back far enough for a fair comparison. A first ride in the first
+        week counts as a full season."""
         start = date(year, 1, 1)
         return {'date': day.isoformat(),
                 'hours': hours(start, min(day, date(year, 12, 31)))

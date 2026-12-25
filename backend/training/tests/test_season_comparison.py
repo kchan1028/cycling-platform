@@ -98,6 +98,25 @@ class SeasonComparisonTests(TestCase):
         to_date = self.result(datetime(2026, 12, 31, 18, tzinfo=dt_timezone.utc))['to_date']
         self.assertEqual((to_date['this']['hours'], to_date['last']['hours']), (1, 3))
 
+    def test_every_day_counts_around_each_new_year(self):
+        """An hour a day for years: each total must equal its days, whichever weekday 1 January falls on."""
+        start = datetime(2025, 1, 1, 9, tzinfo=dt_timezone.utc)
+        Activity.objects.bulk_create(Activity(
+            athlete=self.rider, name='Ride', started_at=start + timedelta(days=index), duration_seconds=3600)
+            for index in range((datetime(2034, 1, 10, tzinfo=dt_timezone.utc) - start).days))
+        for year in range(2027, 2034):   # 1 January on every weekday, leap years included
+            for month, day in ((1, 1), (1, 2), (1, 9), (3, 1), (12, 30), (12, 31)):
+                now = datetime(year, month, day, 18, tzinfo=dt_timezone.utc)
+                with self.subTest(now=now.date()):
+                    result = self.result(now)
+                    paired = min((now - YEAR).date(), now.date().replace(year=year - 1, month=12, day=31))
+                    self.assertEqual(result['to_date']['this']['hours'], now.timetuple().tm_yday)
+                    self.assertEqual(result['to_date']['last']['hours'], paired.timetuple().tm_yday)
+                    self.assertTrue(all(week['last']['hours'] == 7 for index, week in enumerate(result['weeks'])
+                                        if index != result['current']))
+                    pair = result['weeks'][result['current']]
+                    self.assertEqual((pair['this']['hours'], pair['last']['hours']), (now.weekday() + 1,) * 2)
+
     def test_no_rides(self):
         result = self.result()
         self.assertIsNone(result['rides_from'])
