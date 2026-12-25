@@ -62,6 +62,32 @@ def rides_lacking_zone_records(athlete, now, before=None):
             and not any(key in ride.best_efforts for key in ZONE_KEYS)]
 
 
+def rides_lacking_season_zones(athlete, now, before=None):
+    """Analysed Strava rides older than REFRESH_DAYS that the season comparison could count towards Efficiency Factor
+    if their power zones were saved, newest first; only those started before `before` when given. Rides that fail
+    another part of the steady-ride rule aren't worth a Strava request, and rides with sensor exclusions get their
+    zones from their corrected analysis, never from the raw streams."""
+    from datetime import timedelta
+    from .aerobic_progress import lacks_only_zones
+    from .block_response import EF_WINDOW
+    from .ride_zones import ride_ftp
+    from .season_analysis import rider_zone
+    from .season_comparison import compared_from
+    zone = rider_zone(athlete)
+    rows = cycling_rides(athlete, 'all').filter(
+        source='strava', strava_id__isnull=False, best_efforts__has_key='power',
+        started_at__gte=compared_from(now.astimezone(zone).date(), zone) - EF_WINDOW,
+        started_at__lt=now - timedelta(days=REFRESH_DAYS),
+    ).exclude(best_efforts__has_key=ZONES_REFRESHED).exclude(best_efforts__has_key=ZONES_DENIED).exclude(
+        best_efforts__has_key='corrected_sensors').exclude(
+        best_efforts__has_key='sensor_refresh_pending').order_by('-started_at', '-id')
+    if before is not None:
+        rows = rows.filter(started_at__lt=before)
+    return [ride for ride in rows if lacks_only_zones(
+        ride.duration_seconds, ride.avg_power, ride.normalized_power, ride.avg_hr, ride.avg_power_source,
+        ride.best_efforts, ride_ftp(athlete, ride.started_at)[0])]
+
+
 # Analysed rides this recent are refreshed for the aerobic progress chart's decoupling, which covers a year.
 DECOUPLING_DAYS = 365
 # Set when a refresh found no recording to work decoupling out from (Strava no longer has it, or it has no power),

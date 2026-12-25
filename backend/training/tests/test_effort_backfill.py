@@ -1,4 +1,4 @@
-from datetime import timedelta
+from datetime import datetime, timedelta, timezone as dt_timezone
 from io import StringIO
 from unittest.mock import patch
 
@@ -12,7 +12,7 @@ from django.utils import timezone
 from training.management.commands.backfill_best_efforts import LOCK_KEY
 from training.models import Activity, Athlete
 from training.services.best_efforts import DENIED, UNAVAILABLE
-from training.services.effort_backfill import ZONES_REFRESHED
+from training.services.effort_backfill import ZONES_DENIED, ZONES_REFRESHED
 from training.services.strava import StravaStreamError
 
 STREAMS = {'time': {'data': [0, 5, 10, 15, 20]}, 'watts': {'data': [100, 200, 300, 400, 500]}}
@@ -264,7 +264,7 @@ class ZoneRefreshTests(TestCase):
         self.assertNotIn(ZONES_REFRESHED, other.best_efforts)
 
     def test_a_refused_refresh_is_tried_again_after_reconnecting_and_before_limits_it(self, streams, sleep):
-        from training.services.effort_backfill import ZONES_DENIED, rides_lacking_zone_records
+        from training.services.effort_backfill import rides_lacking_zone_records
         ride = self.ride(3, 10, {'power': {}})
         older = self.ride(20, 11, {'power': {}})
         streams.side_effect = StravaStreamError('no access', 422, denied=True)
@@ -274,6 +274,66 @@ class ZoneRefreshTests(TestCase):
         self.assertNotIn(ZONES_DENIED, ride.best_efforts)
         self.assertTrue(older.best_efforts[ZONES_DENIED])
         self.assertEqual([r.pk for r in rides_lacking_zone_records(self.athlete, timezone.now())], [ride.pk])
+
+
+@patch('training.management.commands.backfill_best_efforts.time.sleep')
+@patch('training.services.effort_backfill.get_activity_streams')
+class SeasonZoneBackfillTests(TestCase):
+    """Last season's rides that only lack power zones to count towards Efficiency Factor are fetched once for them."""
+    TODAY = datetime(2026, 12, 25, 12, tzinfo=dt_timezone.utc)
+    # With a repeatability result, so only the zones are missing.
+    EFFORTS = {'power': {'5': {'value': 200, 'offset_seconds': 0}}, 'repeatability': {}}
+
+    def setUp(self):
+        user = get_user_model().objects.create_user('season-rider', email='rider@example.com')
+        self.athlete = Athlete.objects.create(user=user, name='Rider', health_data_consent_at=NOW, ftp=200,
+                                              performance_data_confirmed=True, strava_refresh_token='refresh')
+
+    def ride(self, day, strava_id, efforts=None, **fields):
+        fields = {'duration_seconds': 3600, 'avg_power': 130, 'normalized_power': 135, 'avg_hr': 135,
+                  'avg_power_source': 'measured', **fields}
+        return Activity.objects.create(
+            athlete=self.athlete, started_at=datetime.fromisoformat(f'{day}T12:00:00+00:00'), source='strava',
+            strava_id=strava_id, climbs_checked=True, best_efforts={**self.EFFORTS, **(efforts or {})}, **fields)
+
+    def lacking(self, before=None):
+        from training.services.effort_backfill import rides_lacking_season_zones
+        return [ride.strava_id for ride in rides_lacking_season_zones(self.athlete, self.TODAY, before)]
+
+    def test_lists_only_rides_that_zones_could_make_count(self, streams, sleep):
+        self.ride('2025-08-10', 1)
+        self.ride('2025-03-23', 2)
+        self.ride('2024-12-05', 3)                              # in the 28 days before last season's first week
+        self.ride('2024-11-20', 4)                              # before them
+        self.ride('2026-12-01', 5)                              # recent: the zone refresh has it
+        self.ride('2025-08-11', 6, normalized_power=160)        # uneven
+        self.ride('2025-08-12', 7, avg_power=180, normalized_power=185)   # too hard
+        self.ride('2025-08-13', 8, avg_power=90, normalized_power=95)     # too easy
+        self.ride('2025-08-14', 9, duration_seconds=1800)       # too short
+        self.ride('2025-08-15', 10, avg_hr=None)
+        self.ride('2025-08-16', 11, avg_power_source='estimated')
+        self.ride('2025-08-17', 12, {'power_zones': {'ftp': 200, 'seconds': [0, 9, 0, 0, 0, 0]}})
+        for number, marker in enumerate((ZONES_REFRESHED, ZONES_DENIED, 'corrected_sensors', 'sensor_refresh_pending')):
+            self.ride('2025-08-18', 20 + number, {marker: True})
+        self.assertEqual(self.lacking(), [1, 2, 3])
+        self.assertEqual(self.lacking(datetime(2025, 5, 1, tzinfo=dt_timezone.utc)), [2, 3])
+        Athlete.objects.filter(pk=self.athlete.pk).update(performance_data_confirmed=False)
+        self.athlete.refresh_from_db()
+        self.assertEqual(self.lacking(), [])                    # no FTP to zone against
+
+    def test_the_backfill_fetches_one_once_and_it_then_counts(self, streams, sleep):
+        from training.services.aerobic_progress import steady_reason
+        streams.return_value = {'time': {'data': [0, 2, 4]}, 'watts': {'data': [130, 130, 130]},
+                                'heartrate': {'data': [135, 135, 135]}}
+        ride = self.ride('2025-08-10', 1)
+        with patch('django.utils.timezone.now', return_value=self.TODAY):
+            self.assertIn('1 refreshed', run())
+            self.assertIn('nothing to analyse', run())
+        self.assertEqual([call.args[1] for call in streams.call_args_list], [1])
+        ride.refresh_from_db()
+        self.assertEqual(ride.best_efforts['power'], self.EFFORTS['power'])
+        self.assertIsNone(steady_reason(ride.duration_seconds, ride.avg_power, ride.normalized_power, ride.avg_hr,
+                                        ride.avg_power_source, ride.best_efforts))
 
 
 @patch('training.management.commands.backfill_best_efforts.time.sleep')
