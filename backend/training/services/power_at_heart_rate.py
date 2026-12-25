@@ -143,9 +143,13 @@ def ride_outcome(ride):
     if KEY in efforts:
         return 'counted' if record else 'no_minutes'
     missing = why_missing(ride, POWER_AT_HEART_RATE_UNAVAILABLE)
-    # An excluded sensor left no power or heart rate to work it out from, unless the corrected ride is still to be read.
-    if missing == 'waiting' and excludes_power_or_heart_rate(efforts) and not efforts.get('sensor_refresh_pending'):
-        return 'unavailable'
+    if missing == 'waiting' and not efforts.get('sensor_refresh_pending'):
+        # An excluded sensor left no power or heart rate to work it out from.
+        if excludes_power_or_heart_rate(efforts):
+            return 'unavailable'
+        # Analysed, and its recording had no power (the ride's average came from the import), so fetching it again won't help.
+        if efforts and 'power' not in efforts:
+            return 'no_power_or_heart_rate'
     return missing
 
 

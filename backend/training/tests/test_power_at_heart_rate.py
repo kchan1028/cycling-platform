@@ -216,6 +216,14 @@ class MonthsTests(TestCase):
         self.assertEqual(data['rides'], 1)
         self.assertEqual(data['left_out'], {'no_power_or_heart_rate': 3, 'waiting': 2, 'denied': 3, 'unavailable': 4, 'no_minutes': 1})
 
+    def test_a_ride_analysed_without_a_power_recording_isnt_waiting(self):
+        # The import gave it an average power, but its recording had none, so opening it again can't add it.
+        for day, efforts in (('2026-03-01', {'distance': {}}), ('2026-03-02', {'zones_refreshed': True}),
+                             ('2026-03-03', {'distance': {}, 'sensor_refresh_pending': True})):
+            Activity.objects.filter(pk=self.ride(day).pk).update(best_efforts=efforts)
+        left_out = self.months()['left_out']
+        self.assertEqual((left_out['no_power_or_heart_rate'], left_out['waiting']), (2, 1))   # a pending refresh still can
+
     def test_copies_starting_a_little_apart_or_confirmed_by_the_rider_are_one_ride(self):
         def copy(seconds, record, **fields):
             ride = self.ride('2026-03-01', record, source='fit', strava_id=None, **fields)

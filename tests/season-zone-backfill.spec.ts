@@ -426,3 +426,22 @@ test('recent rides missing watts at each heart rate are fetched once, and the ch
  expect(again.ids).toEqual([]);
  expect(again.stdout).toContain('nothing to analyse');
 });
+
+test('a ride analysed without a power recording is left out, and one awaiting a sensor refresh can still be added @smoke', async () => {
+ const rider = await register('Gia');
+ connectStrava(rider.email);
+ // Replace the usual analysed efforts so the power curve is absent. The import still stored an average.
+ seedRides(rider.email, [
+  {...ride(utcDay(10), 89201), best_efforts: {distance: {}}},
+  {...ride(utcDay(11), 89202), best_efforts: {zones_refreshed: true}},
+  {...ride(utcDay(12), 89203), best_efforts: {distance: {}, sensor_refresh_pending: true}},
+ ]);
+
+ const chart = await read(await rider.ctx.get('/api/performance/power-at-heart-rate/'));
+ expect(chart.status, chart.text).toBe(200);
+ expect(chart.body.rides).toBe(0);
+ expect(chart.body.series).toEqual([]);
+ expect(chart.body.left_out).toEqual({
+  no_power_or_heart_rate: 2, waiting: 1, denied: 0, unavailable: 0, no_minutes: 0,
+ });
+});
