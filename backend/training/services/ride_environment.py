@@ -12,7 +12,7 @@ from datetime import timedelta
 from . import analysis_rules as rules
 from .aerobic_progress import steady_reason
 from .best_efforts import RIDE_CONDITIONS
-from .power_at_heart_rate import KEY, band_of, copy_rank, one_copy_of_each, ride_outcome, ride_setting, why_missing
+from .power_at_heart_rate import KEY, band_of, copies_of_each, copy_rank, ride_outcome, ride_setting, why_missing
 from .trends import cycling_rides
 
 MEASURES = ('watts', 'efficiency')
@@ -37,10 +37,15 @@ def _bands(record):
 
 
 def _common_band(rides):
-    """The heart-rate band that the most rides spent enough minutes in, then the most minutes; None without one."""
+    """The heart-rate band that the most rides, each given as its comparable copies, spent enough minutes in, then the
+    most minutes; None without one."""
     totals = defaultdict(lambda: [0, 0])
-    for bands in rides:
-        for bpm, (minutes, _) in bands.items():
+    for copies in rides:
+        longest = defaultdict(int)   # so a ride counts once in a band, however many of its copies reach it
+        for copy in copies:
+            for bpm, (minutes, _) in _bands(copy.best_efforts.get(KEY)).items():
+                longest[bpm] = max(longest[bpm], minutes)
+        for bpm, minutes in longest.items():
             if minutes >= rules.ENVIRONMENT_MIN_MINUTES:
                 totals[bpm][0] += 1
                 totals[bpm][1] += minutes
@@ -105,13 +110,12 @@ def _efficiency(ride):
     return ride.normalized_power / ride.avg_hr if steady else None
 
 
-def _copy_rank(ride, band=None):
+def _copy_rank(ride, band):
     """A copy with temperature or altitude comes first, then one with more of the measures, then the usual order.
-    Its power counts with enough minutes in `band`, or in any band before the compared one is chosen."""
+    Its power counts with enough minutes in the compared band."""
     if _reason(ride):
         return 1, 0, *copy_rank(ride)
-    enough = any(minutes >= rules.ENVIRONMENT_MIN_MINUTES for bpm, (minutes, _) in _bands(ride.best_efforts.get(KEY)).items()
-                 if band in (None, bpm))
+    enough = _bands(ride.best_efforts.get(KEY))[band][0] >= rules.ENVIRONMENT_MIN_MINUTES
     return 0, -(enough + (_efficiency(ride) is not None)), *copy_rank(ride)
 
 
@@ -129,16 +133,14 @@ def ride_environment(athlete, now, zone):
     records = athlete.activities.filter(
         started_at__gte=start - timedelta(days=1), started_at__lte=now + timedelta(days=1),
     ).order_by('started_at', 'pk').values_list('pk', 'duplicate_of', 'started_at', 'sport_type', named=True)
-    rows, records = list(rows), list(records)
-    # The copies that can be compared settle the band, then the band settles which copy speaks for each ride.
-    band = _common_band(_bands(ride.best_efforts.get(KEY)) for ride in one_copy_of_each(rows, records, _copy_rank)
-                        if ride_setting(ride) == 'outdoor' and not _reason(ride))
-    counts, considered, indoor, found = defaultdict(int), 0, 0, []
-    for ride in one_copy_of_each(rows, records, lambda ride: _copy_rank(ride, band)):
-        if ride_setting(ride) == 'indoor':
-            indoor += 1
-            continue
-        considered += 1
+    groups = copies_of_each(rows.iterator(), records.iterator())
+    # A ride is indoor when any copy says so: a FIT file of a virtual ride may not.
+    outdoor = [copies for copies in groups if all(ride_setting(copy) == 'outdoor' for copy in copies)]
+    indoor = len(groups) - len(outdoor)
+    band = _common_band([copy for copy in copies if not _reason(copy)] for copies in outdoor)
+    counts, found = defaultdict(int), []
+    for copies in outdoor:
+        ride = min(copies, key=lambda copy: _copy_rank(copy, band))
         reason = _reason(ride)
         if reason:
             counts[reason] += 1
@@ -164,7 +166,7 @@ def ride_environment(athlete, now, zone):
                       **shown, 'watts': None if values['watts'] is None else round(values['watts']),
                       'efficiency': None if efficiency is None else round(efficiency, 2)})
     return {
-        'today': today.isoformat(), 'considered': considered, 'indoor': indoor, 'rides': rides,
+        'today': today.isoformat(), 'considered': len(outdoor), 'indoor': indoor, 'rides': rides,
         'band': None if band is None else {'low': band - rules.HR_POWER_BAND_BPM // 2,
                                            'high': band + (rules.HR_POWER_BAND_BPM - 1) // 2},
         'patterns': {condition: {

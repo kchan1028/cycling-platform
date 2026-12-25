@@ -160,8 +160,8 @@ def copy_rank(ride):
     return COPY_PREFERENCE.index(outcome), -minutes
 
 
-def one_copy_of_each(rides, records, rank=copy_rank):
-    """Each of `rides` once: of the copies of one ride (Strava and a FIT file, say), the one `rank` puts first.
+def copies_of_each(rides, records):
+    """`rides` grouped so each list holds the copies of one ride (from Strava and a FIT file, say).
     `records` are all the rider's records around then, in start order, with the duplicates they confirmed: two are
     copies when they match as on import or the rider confirmed it, also through another copy."""
     parent = {}
@@ -183,7 +183,12 @@ def one_copy_of_each(rides, records, rank=copy_rank):
     copies = defaultdict(list)
     for ride in rides:
         copies[root(ride.pk)].append(ride)
-    return [min(group, key=rank) for group in copies.values()]
+    return list(copies.values())
+
+
+def one_copy_of_each(rides, records):
+    """Each of `rides` once: of the copies of one ride, the one that can tell most."""
+    return [min(group, key=copy_rank) for group in copies_of_each(rides, records)]
 
 
 def power_at_heart_rate_months(athlete, now, zone, ride_type='all'):
