@@ -488,6 +488,7 @@ frontend/src/public/pages/Hubs.tsx=tests/rpe-cycling-guide.spec.ts
 frontend/src/public/pages/Hubs.tsx=tests/time-off-cycling-guide.spec.ts
 frontend/src/public/pages/Trust.tsx=tests/fit-upload.spec.ts
 frontend/src/public/pages/guides/HeartRateZones.tsx=tests/rpe-cycling-guide.spec.ts
+frontend/src/public/pages/guides/OverUnderIntervals.tsx=tests/over-under-progression.spec.ts
 frontend/src/public/pages/guides/Recovery.tsx=tests/rpe-cycling-guide.spec.ts
 frontend/src/public/pages/guides/Recovery.tsx=tests/time-off-cycling-guide.spec.ts
 frontend/src/public/pages/guides/RpeCycling.tsx=tests/rpe-cycling-guide.spec.ts
