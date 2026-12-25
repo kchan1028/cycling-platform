@@ -17,7 +17,7 @@ test.use({locale: 'en-US', timezoneId: 'America/Los_Angeles'});
 const frontendDir = path.resolve(process.cwd(), 'frontend');
 const athlete = (role: string) => ({id: 1, name: 'The owner', ftp: 280, weight_kg: 72, weekly_hours: 10, primary_goal: 'Criterium', role});
 const KEYS = ['power_profile', 'ramp_band', 'limiter_sessions', 'suggested_goal', 'polarization', 'rpe_drift',
- 'aerobic_progress', 'block_response', 'durability_retention', 'repeatability', 'fueling_fade', 'interval_execution'];
+ 'aerobic_progress', 'block_response', 'durability_retention', 'repeatability', 'power_at_heart_rate', 'fueling_fade', 'interval_execution'];
 
 type Rule = {key: string; values: {name: string; value: string}[]; fingerprint: string; confirmed: boolean;
  confirmation: {id: number; by: string; at: string; current: boolean} | null};
@@ -103,7 +103,7 @@ test('the owner reads every rule in the doc’s words and confirms one, then wit
  await page.goto(baseURL + '/admin/rules');
  await expect(page.getByRole('heading', {level: 1, name: 'Analysis rules'})).toBeVisible();
  const overview = page.getByRole('table');
- await expect(overview.getByRole('row')).toHaveCount(13);
+ await expect(overview.getByRole('row')).toHaveCount(14);
  await expect(overview.getByRole('rowheader', {name: 'Fitness ramp band'})).toBeVisible();
  await expect(overview.getByRole('row', {name: /Interval execution/})).toContainText('Working estimate');
 

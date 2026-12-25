@@ -14,9 +14,10 @@ from training.services.analysis_queue import ACTIVE_KEY as QUEUE_ACTIVE_KEY
 from training.services.effort_backfill import (
     DECOUPLING_DAYS, INTERVAL_RESULT_DAYS, REFRESH_DAYS, BackfillStopped, analyse_ride, refresh_interval_result,
     refresh_zone_records, rides_lacking_climbs, rides_lacking_decoupling, rides_lacking_interval_results,
-    rides_lacking_repeatability, rides_lacking_season_zones, rides_lacking_zone_records, scan_climbs, unanalysed_rides,
+    rides_lacking_power_at_heart_rate, rides_lacking_repeatability, rides_lacking_season_zones, rides_lacking_zone_records, scan_climbs,
+    unanalysed_rides,
 )
-from training.services.analysis_rules import REPEATABILITY_DAYS
+from training.services.analysis_rules import HR_POWER_MONTHS, REPEATABILITY_DAYS
 
 # Strava's default read limits are 100 requests per 15 minutes and 1,000 a day.
 DEFAULT_INTERVAL = 10  # seconds between rides: 90 per 15 minutes
@@ -35,6 +36,8 @@ class Command(BaseCommand):
             f"refreshes the zone records of analysed rides from the last {REFRESH_DAYS} days that lack them, "
             "and of older ones the season comparison could count towards Efficiency Factor, "
             f"works out aerobic decoupling for analysed rides from the last {DECOUPLING_DAYS} days saved without it, "
+            f"works out watts at each heart rate for analysed rides from the last {HR_POWER_MONTHS} calendar months saved "
+            "without them, "
             f"works out hard efforts and time to exhaustion for analysed rides from the last {REPEATABILITY_DAYS} days "
             "saved without them, "
             f"works out the interval results of rides from the last {INTERVAL_RESULT_DAYS} days that completed a "
@@ -82,11 +85,11 @@ class Command(BaseCommand):
         # Then older rides that only need zones to count towards the season comparison's Efficiency Factor. The two
         # lists never overlap: these are older than REFRESH_DAYS.
         refresh += rides_lacking_season_zones(athlete, now, cutoff)
-        # Then analysed rides from the last year without their aerobic decoupling (the aerobic progress chart) or their
-        # hard efforts and time to exhaustion (Lab's repeatability card). The same refresh saves all of them, so a ride
+        # Then analysed rides from the last year without their aerobic decoupling (the aerobic progress chart), their
+        # watts at each heart rate (the power at the same heart rate chart) or their hard efforts and time to exhaustion (Lab's repeatability card). The same refresh saves all of them, so a ride
         # is listed once.
         listed = {ride.pk for ride in refresh}
-        for lacking in (rides_lacking_decoupling, rides_lacking_repeatability):
+        for lacking in (rides_lacking_decoupling, rides_lacking_power_at_heart_rate, rides_lacking_repeatability):
             for ride in lacking(athlete, timezone.now(), cutoff):
                 if ride.pk not in listed:
                     listed.add(ride.pk)
@@ -146,6 +149,7 @@ class Command(BaseCommand):
         refresh_left = len({ride.pk for ride in rides_lacking_zone_records(athlete, now)}
                            | {ride.pk for ride in rides_lacking_season_zones(athlete, now)}
                            | set(rides_lacking_decoupling(athlete, now).values_list('pk', flat=True))
+                           | set(rides_lacking_power_at_heart_rate(athlete, now).values_list('pk', flat=True))
                            | {ride.pk for ride in rides_lacking_repeatability(athlete, now)}
                            | {ride.pk for ride in rides_lacking_interval_results(athlete, now)})
         climb_summary = ', '.join(f'{climb_counts[key]} {key}' for key in

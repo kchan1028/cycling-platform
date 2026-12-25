@@ -13,7 +13,7 @@ from training.models import Activity, Athlete, Workout
 
 from . import interval_results
 from .analysis_rules import INTERVAL_EXECUTION_DAYS
-from .best_efforts import DECOUPLING, DENIED, REPEATABILITY, UNAVAILABLE, strava_efforts
+from .best_efforts import DECOUPLING, DENIED, POWER_AT_HEART_RATE, REPEATABILITY, UNAVAILABLE, strava_efforts
 from .strava import StravaStreamError, get_activity_streams
 from .trends import cycling_rides
 
@@ -108,6 +108,30 @@ def rides_lacking_decoupling(athlete, now, before=None):
         started_at__lte=now,
     ).exclude(best_efforts__has_key=DECOUPLING).exclude(best_efforts__has_key=DECOUPLING_UNAVAILABLE).exclude(
         best_efforts__has_key=ZONES_DENIED).exclude(
+        best_efforts__has_key='corrected_sensors').exclude(best_efforts__has_key='sensor_refresh_pending').exclude(
+        avg_power_source='estimated').order_by('-started_at', '-id')
+    return rows.filter(started_at__lt=before) if before is not None else rows
+
+
+# Set when a refresh found no recording with power and heart rate to work watts at each heart rate out from, so the ride
+# isn't fetched again for it.
+POWER_AT_HEART_RATE_UNAVAILABLE = 'power_at_heart_rate_unavailable'
+
+
+def rides_lacking_power_at_heart_rate(athlete, now, before=None):
+    """Analysed Strava rides with power and heart rate from the months the power at the same heart rate chart covers,
+    newest first, whose watts at each heart rate were never worked out (analysed before they were saved); only those
+    started before `before` when given. Rides Strava refused wait for a reconnect; rides with sensor exclusions get it
+    from their corrected analysis, never from the raw streams."""
+    from datetime import datetime, time
+    from .power_at_heart_rate import first_day
+    from .season_analysis import rider_zone
+    zone = rider_zone(athlete)
+    rows = cycling_rides(athlete, 'all').filter(
+        source='strava', strava_id__isnull=False, best_efforts__has_key='power', avg_hr__isnull=False,
+        started_at__gte=datetime.combine(first_day(now.astimezone(zone).date()), time.min, zone), started_at__lte=now,
+    ).exclude(best_efforts__has_key=POWER_AT_HEART_RATE).exclude(
+        best_efforts__has_key=POWER_AT_HEART_RATE_UNAVAILABLE).exclude(best_efforts__has_key=ZONES_DENIED).exclude(
         best_efforts__has_key='corrected_sensors').exclude(best_efforts__has_key='sensor_refresh_pending').exclude(
         avg_power_source='estimated').order_by('-started_at', '-id')
     return rows.filter(started_at__lt=before) if before is not None else rows
@@ -254,10 +278,10 @@ def analyse_ride(ride):
 
 def refresh_zone_records(ride):
     """Fetch an analysed ride's streams again and add its power and heart-rate zone records, its aerobic decoupling
-    (None when it has no steady hour) and its repeatability (hard efforts and time to exhaustion), leaving its saved
-    efforts, and any saved decoupling or repeatability, as they are. A ride whose recording can't give decoupling (gone
-    from Strava, or without power) is marked DECOUPLING_UNAVAILABLE, and one that can't give repeatability
-    REPEATABILITY_UNAVAILABLE. Returns 'refreshed', 'no_data' (nothing zoned), 'unavailable',
+    (None when it has no steady hour), its watts at each heart rate and its repeatability (hard efforts and time to
+    exhaustion), leaving its saved efforts, and any of those already saved, as they are. A ride whose recording can't give decoupling (gone
+    from Strava, or without power) is marked DECOUPLING_UNAVAILABLE, one that can't give watts at each heart rate
+    POWER_AT_HEART_RATE_UNAVAILABLE, and one that can't give repeatability REPEATABILITY_UNAVAILABLE. Returns 'refreshed', 'no_data' (nothing zoned), 'unavailable',
     'denied', 'failed' or 'skipped' (its analysis changed meanwhile); raises BackfillStopped like
     analyse_ride. Every outcome except 'failed' and 'skipped' marks the ride so it isn't fetched again;
     a denial's marker is cleared when the rider reconnects Strava."""
@@ -284,6 +308,12 @@ def refresh_zone_records(ride):
                 records[DECOUPLING] = efforts[DECOUPLING]
             else:
                 records[DECOUPLING_UNAVAILABLE] = True
+        # The same for its watts at each heart rate.
+        if efforts != DENIED and POWER_AT_HEART_RATE not in current and not current.get('corrected_sensors'):
+            if efforts.get(POWER_AT_HEART_RATE) is not None:
+                records[POWER_AT_HEART_RATE] = efforts[POWER_AT_HEART_RATE]
+            else:
+                records[POWER_AT_HEART_RATE_UNAVAILABLE] = True
         # A result saved without critical power is replaced by one with it, and kept otherwise: the ride is listed
         # again only once critical power covers its date.
         if (efforts != DENIED and current.get('power') is not None and not current.get('corrected_sensors')
@@ -301,7 +331,7 @@ def refresh_zone_records(ride):
         match.update(best_efforts={**current, **records, marker: True})
     if outcome in ('unavailable', 'denied'):
         return outcome
-    return 'refreshed' if zones or records.get(DECOUPLING) or REPEATABILITY in records else 'no_data'
+    return 'refreshed' if zones or records.get(DECOUPLING) or records.get(POWER_AT_HEART_RATE) or REPEATABILITY in records else 'no_data'
 
 
 # Rides this recent that completed a structured workout get its interval result (time below, within and above each

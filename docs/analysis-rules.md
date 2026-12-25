@@ -125,6 +125,21 @@ Used by `services/repeatability.py` when a ride is analysed; shown on Lab's repe
 | `REPEATABILITY_DAYS` | 365 days | The days the card charts and the backfill fills in. |
 | `REPEATABILITY_RECENT_DAYS` | 42 days | The latest days the card's titles compare with the rest of the season. |
 
+## Power at the same heart rate (`power_at_heart_rate`)
+
+Used by `services/power_at_heart_rate.py`; shown on Training Analysis and the coach's view of it. The first three values apply when a ride is analysed and its watts at each heart rate are saved, so changing one applies to rides analysed after the change. On ten of the owner's rides, a minute's average power sat within about 23 W of the overall trend against heart rate under these values, against 45 W with every minute after the warm-up counted.
+
+| Value | Current | What it does |
+| --- | --- | --- |
+| `HR_POWER_WARMUP_MINUTES` | 10 minutes | The start of each ride that doesn't count, while heart rate is still rising to match the effort. |
+| `HR_POWER_WINDOW_MINUTES` | 3 minutes | Heart rate follows power late, so each minute's heart rate is paired with the average power of this many minutes: itself and those just before it. This also evens out short surges. |
+| `HR_POWER_MAX_COASTING_SECONDS` | 15 seconds | A minute doesn't count when the rider coasted (0 W) for longer than this in those minutes. |
+| `HR_POWER_BAND_BPM` | 10 bpm | The width of a heart-rate band: the 140 bpm band is 135 to 144. |
+| `HR_POWER_MIN_MINUTES` | 20 minutes | Time a month needs in a band before its average watts are shown; with less the line has a gap. |
+| `HR_POWER_MIN_RIDES` | 2 rides | Rides that time has to come from, so one unusual day can't set a month. |
+| `HR_POWER_CHANGE_PCT` | 5% | A change this large between the first and latest month is named as more or less power; a smaller one as about the same. |
+| `HR_POWER_MONTHS` | 12 months | Calendar months, this one included, that the chart covers and the backfill fills in. |
+
 ## Fueling and late-ride fade (`fueling_fade`)
 
 Used by `services/fueling_fade.py`; shown in the Fueling card on Lab.

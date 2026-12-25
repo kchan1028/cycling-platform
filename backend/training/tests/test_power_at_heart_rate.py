@@ -1,0 +1,199 @@
+"""Average watts at the same heart rate: which minutes of a ride count, and the monthly chart built from them."""
+from datetime import datetime, timezone as dt_timezone
+from io import StringIO
+from unittest.mock import patch
+from zoneinfo import ZoneInfo
+
+from django.contrib.auth import get_user_model
+from django.core.management import call_command
+from django.test import SimpleTestCase, TestCase
+
+from training.models import Activity, Athlete, CoachAthlete
+from training.services.best_efforts import calculate_efforts, merge_efforts, strava_efforts
+from training.services.effort_backfill import POWER_AT_HEART_RATE_UNAVAILABLE, rides_lacking_power_at_heart_rate
+from training.services.power_at_heart_rate import band_of, first_day, power_at_heart_rate, power_at_heart_rate_months
+from training.services.strava import StravaStreamError
+
+UTC = ZoneInfo('UTC')
+NOW = datetime(2026, 12, 25, 12, tzinfo=dt_timezone.utc)
+
+
+def recording(minutes, watts=lambda second: 200, bpm=lambda second: 140, step=1):
+    return [(second, watts(second), bpm(second)) for second in range(0, minutes * 60 + 1, step)]
+
+
+class CountedMinutesTests(SimpleTestCase):
+    def test_minutes_after_the_warm_up_count(self):
+        self.assertEqual(power_at_heart_rate(recording(30)), {'140': [20, 200.0]})
+        self.assertEqual(power_at_heart_rate(recording(30, step=4)), {'140': [20, 200.0]})   # sparse recordings too
+        self.assertEqual(power_at_heart_rate(recording(9)), {})
+
+    def test_heart_rate_is_paired_with_the_power_leading_up_to_it(self):
+        # Power steps up at 20 minutes and heart rate follows a minute later.
+        found = power_at_heart_rate(recording(21, watts=lambda s: 260 if s >= 1200 else 200))
+        self.assertEqual(found, {'140': [11, round((10 * 200 + 220) / 11, 1)]})
+
+    def test_minutes_after_much_coasting_do_not_count(self):
+        def coasting(seconds):
+            return power_at_heart_rate(recording(30, watts=lambda s: 0 if 1200 <= s < 1200 + seconds else 200))
+        self.assertEqual(coasting(15)['140'][0], 20)
+        self.assertEqual(coasting(16)['140'][0], 17)   # that minute and the two after it
+
+    def test_pauses_gaps_and_missing_or_impossible_readings_break_the_minutes(self):
+        samples = recording(30)
+        self.assertEqual(power_at_heart_rate(samples, [(1200, 1230)])['140'][0], 17)
+        self.assertEqual(power_at_heart_rate([row for row in samples if not 1200 < row[0] < 1230])['140'][0], 17)
+        self.assertEqual(power_at_heart_rate(recording(30, bpm=lambda s: None if 1200 <= s < 1230 else 140))['140'][0], 17)
+        self.assertEqual(power_at_heart_rate(recording(30, bpm=lambda s: 250 if 1200 <= s < 1230 else 140))['140'][0], 17)
+        self.assertIsNone(power_at_heart_rate(recording(30, bpm=lambda s: None)))
+        self.assertIsNone(power_at_heart_rate(recording(30, watts=lambda s: None)))
+        self.assertIsNone(power_at_heart_rate([]))
+
+    def test_it_is_saved_with_a_rides_efforts(self):
+        rows = [(second, watts, 90, None, bpm) for second, watts, bpm in recording(30)]
+        self.assertEqual(calculate_efforts(rows)['power_at_heart_rate'], {'140': [20, 200.0]})
+        self.assertNotIn('power_at_heart_rate', calculate_efforts([row[:4] for row in rows]))
+        streams = {'time': {'data': [row[0] for row in rows]}, 'watts': {'data': [200] * len(rows)},
+                   'heartrate': {'data': [140] * len(rows)}, 'moving': {'data': [not 1200 <= row[0] < 1230 for row in rows]}}
+        self.assertEqual(strava_efforts(streams)['power_at_heart_rate'], {'140': [17, 200.0]})
+        self.assertEqual(merge_efforts({'power': {}, 'power_at_heart_rate': {}}, {'power_at_heart_rate': {'140': [1, 2]}})
+                         ['power_at_heart_rate'], {'140': [1, 2]})
+
+    def test_bands_and_months(self):
+        self.assertEqual([band_of(bpm) for bpm in (134, 135, 144, 145)], [130, 140, 140, 150])
+        self.assertEqual([str(first_day(day)) for day in (NOW.date(), datetime(2027, 1, 1).date(), datetime(2027, 11, 30).date())],
+                         ['2026-01-01', '2026-02-01', '2026-12-01'])
+
+
+class MonthsTests(TestCase):
+    def setUp(self):
+        self.user = get_user_model().objects.create_user('heart-rider', email='rider@example.com')
+        self.athlete = Athlete.objects.create(user=self.user, name='Rider', health_data_consent_at=NOW, timezone='UTC',
+                                              ftp=250, performance_data_confirmed=True, strava_refresh_token='refresh')
+        self.number = 0
+
+    def ride(self, day, record=None, hour=12, efforts=None, **fields):
+        self.number += 1
+        fields = {'sport_type': 'Ride', 'avg_power': 180, 'avg_hr': 140, 'avg_power_source': 'measured', 'source': 'strava',
+                  'strava_id': self.number, **fields}
+        saved = {'power': {'5': {'value': 300, 'offset_seconds': 0}}, **(efforts or {})}
+        if record is not None:
+            saved['power_at_heart_rate'] = record
+        return Activity.objects.create(athlete=self.athlete, started_at=datetime.fromisoformat(f'{day}T{hour:02d}:00:00+00:00'),
+                                       duration_seconds=3600, best_efforts=saved, climbs_checked=True, **fields)
+
+    def months(self, ride_type='all'):
+        return power_at_heart_rate_months(self.athlete, NOW, UTC, ride_type)
+
+    def one(self, data, setting='outdoor', bpm=140):
+        return next(item for item in data['series'] if (item['setting'], item['bpm']) == (setting, bpm))
+
+    def test_each_month_averages_its_minutes_and_the_first_and_latest_are_compared(self):
+        self.ride('2026-01-05', {'135': [10, 190.0], '144': [10, 200.0]})
+        self.ride('2026-01-20', {'140': [20, 195.0], '145': [40, 230.0]})
+        self.ride('2026-12-01', {'140': [15, 210.0]})
+        self.ride('2026-12-10', {'140': [30, 222.0]})
+        data = self.months()
+        self.assertEqual((data['months'][0], data['months'][-1], len(data['months'])), ('2026-01', '2026-12', 12))
+        band = self.one(data)
+        self.assertEqual((band['low'], band['high']), (135, 144))
+        self.assertEqual(band['months'][0], {'month': '2026-01', 'watts': 195, 'minutes': 40, 'rides': 2})
+        self.assertEqual(band['months'][-1]['watts'], 218)
+        self.assertEqual(band['change'], {'status': 'up', 'first': '2026-01', 'latest': '2026-12', 'pct': 11.8})
+        self.assertEqual(data['rides'], 4)
+        self.assertEqual([item['bpm'] for item in data['series']], [140])   # one ride isn't enough for 150
+
+    def test_a_month_with_too_few_minutes_or_rides_is_a_gap(self):
+        self.ride('2026-01-05', {'140': [60, 195.0]})                       # one ride
+        self.ride('2026-02-05', {'140': [9, 195.0]})
+        self.ride('2026-02-06', {'140': [10, 195.0]})                       # 19 minutes
+        self.ride('2026-03-05', {'140': [10, 195.0]})
+        self.ride('2026-03-06', {'140': [10, 195.0]})
+        band = self.one(self.months())
+        self.assertEqual([month['watts'] for month in band['months'][:4]], [None, None, 195, None])
+        self.assertEqual(band['months'][0]['minutes'], 60)
+        self.assertEqual(band['change'], {'status': 'too_few', 'first': '2026-03', 'latest': None, 'pct': None})
+
+    def test_a_small_change_is_flat_and_a_fall_is_down(self):
+        for watts, status in ((209.0, 'flat'), (210.0, 'up'), (190.0, 'down')):
+            Activity.objects.all().delete()
+            for day, value in (('2026-03-01', 200.0), ('2026-03-02', 200.0), ('2026-04-01', watts), ('2026-04-02', watts)):
+                self.ride(day, {'140': [10, value]})
+            self.assertEqual(self.one(self.months())['change']['status'], status, watts)
+
+    def test_indoor_and_outdoor_are_apart_and_the_ride_type_filters(self):
+        for day in ('2026-03-01', '2026-03-02'):
+            self.ride(day, {'140': [20, 200.0]})
+            self.ride(day, {'140': [20, 180.0]}, hour=18, sport_type='VirtualRide')
+        data = self.months()
+        self.assertEqual([(item['setting'], item['months'][2]['watts']) for item in data['series']], [('outdoor', 200), ('indoor', 180)])
+        self.assertEqual([item['setting'] for item in self.months('indoor')['series']], ['indoor'])
+
+    def test_rides_left_out_are_counted_by_reason_and_duplicates_count_once(self):
+        self.ride('2026-03-01', {'140': [30, 200.0]})
+        self.ride('2026-03-01', source='fit', strava_id=None)                # the same ride, imported again
+        self.ride('2026-03-02')                                             # not worked out yet
+        self.ride('2026-03-03', {})
+        self.ride('2026-03-04', avg_hr=None)
+        self.ride('2026-03-05', {'140': [30, 200.0]}, avg_power_source='estimated')
+        self.ride('2026-03-06', efforts={POWER_AT_HEART_RATE_UNAVAILABLE: True})
+        self.ride('2026-03-07', efforts={'corrected_sensors': ['heart_rate']})
+        self.ride('2025-12-31', {'140': [30, 200.0]})                       # before the first month
+        data = self.months()
+        self.assertEqual(data['rides'], 1)
+        self.assertEqual(data['left_out'], {'no_power_or_heart_rate': 2, 'waiting': 1, 'unavailable': 2, 'no_minutes': 1})
+
+    def test_months_follow_the_riders_time_zone(self):
+        for hour in (2, 3):
+            self.ride('2026-04-01', {'140': [20, 200.0]}, hour=hour)
+        data = power_at_heart_rate_months(self.athlete, NOW, ZoneInfo('America/Los_Angeles'))
+        self.assertEqual(self.one(data)['months'][2]['watts'], 200)          # still 31 March there
+
+    def test_the_rider_and_their_consented_coach_see_it(self):
+        coach_user = get_user_model().objects.create_user('heart-coach', email='coach@example.com')
+        coach = Athlete.objects.create(user=coach_user, name='Coach', role='coach')
+        path = f'/api/coach/athletes/{self.athlete.pk}/power-at-heart-rate/'
+        self.client.force_login(self.user)
+        own = self.client.get('/api/performance/power-at-heart-rate/')
+        self.assertEqual(own.status_code, 200)
+        self.assertEqual(self.client.get('/api/performance/power-at-heart-rate/?ride_type=run').status_code, 400)
+        self.assertEqual(self.client.get(path).status_code, 403)
+        self.client.force_login(coach_user)
+        self.assertEqual(self.client.get(path).status_code, 404)
+        CoachAthlete.objects.create(coach=coach, athlete=self.athlete, status='active')
+        self.assertEqual(self.client.get(path).json(), own.json())
+        Athlete.objects.filter(pk=self.athlete.pk).update(health_data_consent_at=None)
+        self.assertEqual(self.client.get(path).status_code, 403)
+
+    def test_the_backfill_works_it_out_once_for_older_rides(self):
+        # Everything else is already saved, so only the watts at each heart rate can be missing.
+        done = {'aerobic_decoupling': None, 'repeatability': {}, 'zones_refreshed': True}
+        ride = self.ride('2026-03-01', efforts=done)
+        gone = self.ride('2026-02-01', efforts=done)
+        self.ride('2025-12-31', efforts=done)
+        self.ride('2026-03-02', {}, efforts=done)
+        self.ride('2026-03-03', efforts=done, avg_hr=None)
+        self.ride('2026-03-04', efforts=done, avg_power_source='estimated')
+        self.ride('2026-03-05', efforts={**done, 'corrected_sensors': ['power']})
+        self.ride('2026-03-06', efforts={**done, 'zones_refresh_denied': True})
+        self.assertEqual([item.pk for item in rides_lacking_power_at_heart_rate(self.athlete, NOW)], [ride.pk, gone.pk])
+        self.assertEqual([item.pk for item in rides_lacking_power_at_heart_rate(
+            self.athlete, NOW, datetime(2026, 2, 15, tzinfo=dt_timezone.utc))], [gone.pk])
+        seconds = list(range(1801))
+        streams = {'time': {'data': seconds}, 'watts': {'data': [200] * 1801}, 'heartrate': {'data': [140] * 1801}}
+        with patch('training.services.effort_backfill.get_activity_streams',
+                   side_effect=[streams, StravaStreamError('gone', 422, unavailable=True)]) as fetch, \
+                patch('training.management.commands.backfill_best_efforts.time.sleep'), \
+                patch('django.utils.timezone.now', return_value=NOW):
+            out = StringIO()
+            call_command('backfill_best_efforts', email='rider@example.com', stdout=out)
+            self.assertIn('1 refreshed, 1 unavailable', out.getvalue())
+            self.assertIn('0 rides left to refresh', out.getvalue())
+            call_command('backfill_best_efforts', email='rider@example.com', stdout=out)
+        self.assertEqual(fetch.call_count, 2)
+        ride.refresh_from_db()
+        gone.refresh_from_db()
+        self.assertEqual(ride.best_efforts['power_at_heart_rate'], {'140': [20, 200.0]})
+        self.assertEqual(ride.best_efforts['power']['5']['value'], 300)      # saved efforts untouched
+        self.assertNotIn('power_at_heart_rate', gone.best_efforts)
+        self.assertTrue(gone.best_efforts[POWER_AT_HEART_RATE_UNAVAILABLE])

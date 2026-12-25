@@ -17,6 +17,9 @@ DURABILITY_DURATIONS = (300, 1200, 3600)
 DECOUPLING = 'aerobic_decoupling'
 # The ride's hard efforts and time to exhaustion (services/repeatability.py), saved with its efforts.
 REPEATABILITY = 'repeatability'
+# The ride's minutes and average watts at each heart rate (services/power_at_heart_rate.py), saved with its efforts:
+# {} when it was worked out and no minute counts.
+POWER_AT_HEART_RATE = 'power_at_heart_rate'
 
 
 # Set on efforts saved before durability when a new analysis can never add it
@@ -45,7 +48,7 @@ def merge_efforts(previous, new):
                 winners[duration] = effort
         if winners:
             merged[metric] = winners
-    for key in ('after_kj', DECOUPLING):
+    for key in ('after_kj', DECOUPLING, POWER_AT_HEART_RATE):
         if key in new:
             merged[key] = new[key]
     if REPEATABILITY in new:
@@ -125,8 +128,8 @@ def calculate_efforts(samples, pauses=(), zone_ftp=None, hr_zones=None, power_mo
     under 'power_zones' with that FTP, so the ride can be compared with later ones. With `hr_zones`
     (the rider's saved heart-rate zones) and a fifth sample column of heart rate (bpm), seconds in each
     heart-rate zone are saved under 'heart_rate_zones' the same way. With power and heart rate recorded, the
-    ride's aerobic decoupling is saved under 'aerobic_decoupling' (None when it has no steady hour to measure). With
-    power, the ride's hard efforts and time to exhaustion are saved under 'repeatability', against `zone_ftp` and
+    ride's aerobic decoupling is saved under 'aerobic_decoupling' (None when it has no steady hour to measure) and its
+    watts at each heart rate under 'power_at_heart_rate'. With power, the ride's hard efforts and time to exhaustion are saved under 'repeatability', against `zone_ftp` and
     `power_model` (the CP and W′ in force).
     """
     paused = pause_check(pauses)
@@ -180,6 +183,8 @@ def calculate_efforts(samples, pauses=(), zone_ftp=None, hr_zones=None, power_mo
         if any(len(row) > 4 and _number(row[4]) and row[4] > 0 for row in samples):
             # Worked out once here, with the efforts, so the aerobic progress chart never fetches streams.
             results[DECOUPLING] = ride_decoupling(samples, pauses)
+            from .power_at_heart_rate import power_at_heart_rate
+            results[POWER_AT_HEART_RATE] = power_at_heart_rate([(row[0], row[1], row[4]) for row in samples], pauses)
         from .repeatability import repeatability_record
         results[REPEATABILITY] = repeatability_record(power_spans, zone_ftp, power_model)
         if zone_ftp:

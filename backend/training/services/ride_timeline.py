@@ -15,6 +15,7 @@ from .ride_distance import distance_trace
 from .ride_highlights import ride_highlights
 from .ride_route import RideRoute, route_position
 from .ride_zones import ride_ftp, time_in_zones
+from .power_at_heart_rate import power_at_heart_rate
 from .repeatability import repeatability_record
 from .season_analysis import modeled_balance, power_spans, ride_power_model
 from .sensor_corrections import MAX_ELAPSED, canonical_recording, correction_recording_token, correction_revision, recording_key
@@ -195,6 +196,10 @@ def build_timeline(ride, workout, data=None, workout_start=None):
         'w_prime_balance': balance,
         'w_prime_balance_reason': balance_reason,
         '_repeatability': repeatability,
+        # Saved the same way, for the power at the same heart rate chart.
+        '_power_at_heart_rate': power_at_heart_rate(
+            [(second, values[METRICS.index('power')], values[METRICS.index('heart_rate')])
+             for second, values in complete_samples], pauses),
         'aerobic_decoupling': aerobic_decoupling(complete_samples, pauses, elapsed),
     }
 

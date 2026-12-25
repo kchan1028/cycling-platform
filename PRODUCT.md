@@ -484,7 +484,7 @@ Save each ride's average temperature and altitude when it is analysed, from the 
 
 ## Season progress and riding style
 
-Start with the season comparison, then the Variability Index trend, because both use values the app already saves. Power at the same heart rate, heat and altitude, and torque against cadence each need something new saved from a ride's recording, so build them on one backfill: fetching older rides from Strava is rate-limited. Weight and energy come last, because they need the rider to log weight more often than a profile change.
+Start with the season comparison, then the Variability Index trend, because both use values the app already saves. Power at the same heart rate came next, on its own backfill of about a year of rides, because it answers what Efficiency Factor can't for a rider with few steady rides. Heat and altitude, and torque against cadence, each need something new saved from a ride's recording, so build those two on one backfill: fetching older rides from Strava is rate-limited. Weight and energy come last, because they need the rider to log weight more often than a profile change.
 
 ### Riders can see whether they are ahead of last season
 
@@ -496,7 +496,7 @@ Chart each ride's Variability Index (normalized power ÷ average power) over tim
 
 ### Riders can see their power at the same heart rate
 
-Show the rider's average watts inside fixed heart-rate bands, month by month over 6 to 12 months, so progress reads in plain numbers ("At 140 bpm you went from 195 W to 218 W"). Heart rate lags power, so leave out warm-ups, coasting and short surges. Keep indoor and outdoor rides apart, and leave a gap where a month has too little time in a band.
+Show the rider's average watts inside fixed heart-rate bands, month by month over 6 to 12 months, so progress reads in plain numbers ("At 140 bpm you went from 195 W to 218 W"). Heart rate lags power, so leave out warm-ups, coasting and short surges. Whole rides don't have to be steady: every ride with power and heart rate can add its usable minutes. Keep indoor and outdoor rides apart, and leave a gap where a month has too little time in a band.
 
 ### Riders can see how they produce their power
 

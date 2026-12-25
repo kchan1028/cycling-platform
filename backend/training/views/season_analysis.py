@@ -5,6 +5,7 @@ from rest_framework.response import Response
 from training.auth import current_athlete
 from training.services.aerobic_progress import aerobic_progress
 from training.services.block_response import block_response
+from training.services.power_at_heart_rate import power_at_heart_rate_months
 from training.services.trends import RIDE_TYPES
 from training.services.season_analysis import estimates, rider_zone, season_load
 from training.services.season_comparison import season_comparison
@@ -73,3 +74,12 @@ def season_comparison_view(request, athlete_id=None):
     now = timezone.now()
     zone = rider_zone(athlete)
     return Response(season_comparison(athlete, now.astimezone(zone).date(), now, zone, ride_type))
+
+
+@api_view(['GET'])
+def power_at_heart_rate_view(request, athlete_id=None):
+    """Average watts in each heart-rate band, month by month, indoor and outdoor apart."""
+    athlete, ride_type, error = _analysed(request, athlete_id)
+    if error:
+        return error
+    return Response(power_at_heart_rate_months(athlete, timezone.now(), rider_zone(athlete), ride_type))

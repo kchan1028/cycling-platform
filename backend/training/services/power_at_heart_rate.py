@@ -1,0 +1,142 @@
+"""Average watts at the same heart rate, month by month, so progress reads in plain numbers.
+
+Each ride's minutes and average watts at each heart rate are worked out when it is analysed and saved under
+best_efforts['power_at_heart_rate'], so the chart never fetches recordings. Heart rate follows power late, so each
+minute's heart rate is paired with the average power of the minutes leading up to it, which also evens out short
+surges; minutes after much coasting, and the warm-up, don't count. The values live in analysis_rules.py.
+"""
+from collections import defaultdict
+from datetime import date, datetime, time
+
+from . import analysis_rules as rules
+from .best_efforts import MAX_SAMPLE_GAP, POWER_AT_HEART_RATE as KEY, _number, pause_check
+from .trends import cycling_rides
+
+SETTINGS = ('outdoor', 'indoor')
+# Seconds of a minute that must be recorded for it to count.
+MIN_RECORDED_SECONDS = 55
+# Heart rates outside this range are sensor errors.
+BPM_RANGE = (40, 230)
+
+
+def power_at_heart_rate(samples, pauses=()):
+    """{bpm: [minutes, average watts]} from (second, watts, bpm) samples, with the bpm as text (a JSON key). {} when no
+    minute counts, and None when the recording never has power and heart rate together."""
+    paused = pause_check(pauses)
+    minutes = defaultdict(lambda: [0.0, 0.0, 0.0, 0.0])   # minute: [seconds, joules, beats x 60, coasting seconds]
+    for (start, watts, bpm), (end, _, _) in zip(samples, samples[1:]):
+        if (not 0 < end - start <= MAX_SAMPLE_GAP or not _number(watts) or not _number(bpm)
+                or not BPM_RANGE[0] <= bpm <= BPM_RANGE[1] or paused(start, end)):
+            continue
+        while start < end:
+            minute = int(start // 60)
+            seconds = min(end, (minute + 1) * 60) - start
+            total = minutes[minute]
+            total[0] += seconds
+            total[1] += watts * seconds
+            total[2] += bpm * seconds
+            total[3] += seconds if watts == 0 else 0
+            start += seconds
+    if not minutes:
+        return None
+    found = defaultdict(list)
+    for minute in sorted(minutes):
+        window = [minutes.get(minute - back) for back in range(rules.HR_POWER_WINDOW_MINUTES)]
+        if (minute < rules.HR_POWER_WARMUP_MINUTES or any(not row or row[0] < MIN_RECORDED_SECONDS for row in window)
+                or sum(row[3] for row in window) > rules.HR_POWER_MAX_COASTING_SECONDS):
+            continue
+        seconds, _, beats, _ = window[0]
+        found[int(beats / seconds + 0.5)].append(sum(row[1] for row in window) / sum(row[0] for row in window))
+    return {str(bpm): [len(watts), round(sum(watts) / len(watts), 1)] for bpm, watts in sorted(found.items())}
+
+
+def first_day(today):
+    """The first of the HR_POWER_MONTHS calendar months that end with today's."""
+    months = today.year * 12 + today.month - rules.HR_POWER_MONTHS
+    return date(months // 12, months % 12 + 1, 1)
+
+
+def band_of(bpm):
+    """The middle of the band a whole heart rate falls in: 135 to 144 bpm is the 140 band."""
+    width = rules.HR_POWER_BAND_BPM
+    return (bpm + width // 2) // width * width
+
+
+def _change(months):
+    """How the first and latest months with a value compare."""
+    known = [month for month in months if month['watts'] is not None]
+    if len(known) < 2:
+        return {'status': 'too_few', 'first': known[0]['month'] if known else None, 'latest': None, 'pct': None}
+    first, latest = known[0], known[-1]
+    pct = round((latest['watts'] - first['watts']) / first['watts'] * 100, 1)
+    status = 'up' if pct >= rules.HR_POWER_CHANGE_PCT else 'down' if pct <= -rules.HR_POWER_CHANGE_PCT else 'flat'
+    return {'status': status, 'first': first['month'], 'latest': latest['month'], 'pct': pct}
+
+
+def power_at_heart_rate_months(athlete, now, zone, ride_type='all'):
+    """Average watts in each heart-rate band for each of the last HR_POWER_MONTHS calendar months, indoor and outdoor
+    apart, how the first and latest months compare, and how many rides were left out and why."""
+    from .effort_backfill import POWER_AT_HEART_RATE_UNAVAILABLE
+    today = now.astimezone(zone).date()
+    begin = first_day(today)
+    names = [f'{(begin.year * 12 + begin.month - 1 + index) // 12}-{(begin.month - 1 + index) % 12 + 1:02d}'
+             for index in range(rules.HR_POWER_MONTHS)]
+    rows = cycling_rides(athlete, ride_type).filter(
+        started_at__gte=datetime.combine(begin, time.min, zone), started_at__lte=now,
+    ).order_by('started_at', 'pk').values_list(
+        'started_at', 'sport_type', 'is_indoor', 'avg_power', 'avg_hr', 'avg_power_source', 'best_efforts')
+    # A ride imported twice (Strava and a FIT file) counts once, from the copy that has its record.
+    rides = {}
+    for row in rows.iterator():
+        efforts = row[-1] if isinstance(row[-1], dict) else {}
+        if row[0] not in rides or (KEY in efforts and KEY not in rides[row[0]][-1]):
+            rides[row[0]] = (*row[:-1], efforts)
+    totals = defaultdict(lambda: [0, 0.0, 0])   # (setting, band, month): [minutes, watts x minutes, rides]
+    left_out = {'no_power_or_heart_rate': 0, 'waiting': 0, 'unavailable': 0, 'no_minutes': 0}
+    counted = 0
+    for started, sport, is_indoor, power, heart, source, efforts in rides.values():
+        if source == 'estimated' or (KEY not in efforts and not (_number(power) and power and _number(heart) and heart)):
+            left_out['no_power_or_heart_rate'] += 1
+            continue
+        record = efforts.get(KEY)
+        if KEY not in efforts:
+            # A ride whose excluded sensor left no power or heart rate has nothing to wait for either.
+            gone = efforts.get(POWER_AT_HEART_RATE_UNAVAILABLE) or (
+                efforts.get('corrected_sensors') and not efforts.get('sensor_refresh_pending'))
+            left_out['unavailable' if gone else 'waiting'] += 1
+            continue
+        if not record:
+            left_out['no_minutes'] += 1
+            continue
+        counted += 1
+        setting = 'indoor' if sport == 'VirtualRide' or is_indoor else 'outdoor'
+        month = started.astimezone(zone).strftime('%Y-%m')
+        bands = defaultdict(lambda: [0, 0.0])
+        for bpm, (minutes, watts) in record.items():
+            band = bands[band_of(int(bpm))]
+            band[0] += minutes
+            band[1] += minutes * watts
+        for bpm, (minutes, work) in bands.items():
+            total = totals[setting, bpm, month]
+            total[0] += minutes
+            total[1] += work
+            total[2] += 1
+
+    def month_value(setting, bpm, month):
+        minutes, work, ridden = totals.get((setting, bpm, month), (0, 0.0, 0))
+        enough = minutes >= rules.HR_POWER_MIN_MINUTES and ridden >= rules.HR_POWER_MIN_RIDES
+        return {'month': month, 'watts': round(work / minutes) if enough else None, 'minutes': minutes, 'rides': ridden}
+
+    series = []
+    for setting in SETTINGS:
+        for bpm in sorted({band for kept, band, _ in totals if kept == setting}):
+            months = [month_value(setting, bpm, month) for month in names]
+            if any(month['watts'] is not None for month in months):
+                series.append({'setting': setting, 'bpm': bpm, 'low': bpm - rules.HR_POWER_BAND_BPM // 2,
+                               'high': bpm + (rules.HR_POWER_BAND_BPM - 1) // 2, 'months': months,
+                               'change': _change(months)})
+    return {'today': today.isoformat(), 'months': names, 'series': series, 'rides': counted, 'left_out': left_out,
+            'rule_confirmed': rules.confirmed('power_at_heart_rate'),
+            'rule': {'warmup_minutes': rules.HR_POWER_WARMUP_MINUTES, 'window_minutes': rules.HR_POWER_WINDOW_MINUTES,
+                     'max_coasting_seconds': rules.HR_POWER_MAX_COASTING_SECONDS, 'min_minutes': rules.HR_POWER_MIN_MINUTES,
+                     'min_rides': rules.HR_POWER_MIN_RIDES, 'change_pct': rules.HR_POWER_CHANGE_PCT}}

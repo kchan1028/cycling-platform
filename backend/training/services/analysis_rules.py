@@ -127,6 +127,22 @@ TTE_MIN_MINUTES = 5
 # compares with the rest of them.
 REPEATABILITY_DAYS = 365
 REPEATABILITY_RECENT_DAYS = 42
+# ------------------------------------------------------------ power at the same heart rate
+# Minutes at the start of a ride that don't count: heart rate is still rising to match the effort.
+HR_POWER_WARMUP_MINUTES = 10
+# Each minute's heart rate is paired with the average power of this many minutes, itself and those just before it...
+HR_POWER_WINDOW_MINUTES = 3
+# ...and doesn't count when the rider coasted for longer than this (seconds) in them.
+HR_POWER_MAX_COASTING_SECONDS = 15
+# Width of a heart-rate band (bpm): the 140 band is 135 to 144.
+HR_POWER_BAND_BPM = 10
+# Minutes, and rides, a month needs in a band before its average watts are shown; fewer leaves a gap.
+HR_POWER_MIN_MINUTES = 20
+HR_POWER_MIN_RIDES = 2
+# A change this large (percent) between the first and latest month is named as more or less power.
+HR_POWER_CHANGE_PCT = 5
+# Calendar months, this one included, the chart covers and the backfill fills in.
+HR_POWER_MONTHS = 12
 # ------------------------------------------------------------ fueling and late-ride fade
 # Logged long rides each side of the carbohydrate split (more, and less, an hour) before the average fade of each
 # side is compared; fewer says there are too few rides to see a pattern.
@@ -164,6 +180,9 @@ RULE_VALUES = {
     'repeatability': ('MATCH_W_PRIME_DROP', 'MATCH_CP_SHARE', 'MATCH_MIN_SECONDS', 'MATCH_MIN_GAP_SECONDS',
                       'FADE_EFFORT', 'TTE_SHARE', 'TTE_MAX_DIP_SECONDS', 'TTE_MIN_MINUTES', 'REPEATABILITY_DAYS',
                       'REPEATABILITY_RECENT_DAYS'),
+    'power_at_heart_rate': ('HR_POWER_WARMUP_MINUTES', 'HR_POWER_WINDOW_MINUTES', 'HR_POWER_MAX_COASTING_SECONDS',
+                            'HR_POWER_BAND_BPM', 'HR_POWER_MIN_MINUTES', 'HR_POWER_MIN_RIDES', 'HR_POWER_CHANGE_PCT',
+                            'HR_POWER_MONTHS'),
     'fueling_fade': ('FUELING_MIN_RIDES_PER_SIDE', 'FUELING_FADE_SECONDS'),
     'interval_execution': ('INTERVAL_EXECUTION_DAYS', 'INTERVAL_EXECUTION_RECENT_DAYS',
                            'interval_results.MIN_WORK_COVERAGE', 'interval_results.MIN_WORK_SECONDS'),
