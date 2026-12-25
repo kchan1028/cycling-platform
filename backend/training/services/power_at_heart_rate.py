@@ -9,7 +9,7 @@ from collections import defaultdict
 from datetime import date, datetime, time
 
 from . import analysis_rules as rules
-from .activity_matching import same_ride
+from .activity_matching import DUPLICATE_WINDOW, same_ride
 from .best_efforts import (
     DENIED, MAX_SAMPLE_GAP, POWER_AT_HEART_RATE as KEY, UNAVAILABLE, _number, best_windows, pause_check,
 )
@@ -116,26 +116,34 @@ def _efforts(ride):
 
 
 def _one_copy_of_each(rows):
-    """Each ride once, from rows in start order: of the copies of one ride (Strava and a FIT file, say), matched as on
-    import or confirmed by the rider, the one that can tell most."""
-    copies = []       # one list of rows for each ride
-    copies_of = {}    # an original's pk: its list, whichever copy comes first
+    """Each ride once, from rows in start order: of the copies of one ride (Strava and a FIT file, say), the one that can
+    tell most. Rows are copies when they match as on import or the rider confirmed it, and so are rows linked through
+    another copy."""
+    rows = list(rows)
+    parent = {row.pk: row.pk for row in rows}
+
+    def root(pk):
+        while parent.setdefault(pk, pk) != pk:
+            pk = parent[pk]
+        return pk
+
+    recent = []   # earlier rows that could still match the next one
     for row in rows:
-        original = row.duplicate_of or row.pk
-        group = copies_of.get(original)
-        if group is None and copies and same_ride(copies[-1][0], row.started_at, row.sport_type):
-            group = copies[-1]
-        if group is None:
-            group = []
-            copies.append(group)
-        copies_of[original] = group
-        group.append(row)
+        recent = [other for other in recent if row.started_at - other.started_at <= DUPLICATE_WINDOW]
+        linked = [other.pk for other in recent if same_ride(other, row.started_at, row.sport_type)]
+        for pk in (*linked, row.duplicate_of):
+            if pk is not None:
+                parent[root(pk)] = root(row.pk)
+        recent.append(row)
+    copies = defaultdict(list)
+    for row in rows:
+        copies[root(row.pk)].append(row)
 
     def usefulness(row):
         """Measured power first, then the most minutes that count, then having been worked out."""
         record = _efforts(row).get(KEY) or {}
         return row.avg_power_source != 'estimated', sum(minutes for minutes, _ in record.values()), KEY in _efforts(row)
-    return [max(group, key=usefulness) for group in copies]
+    return [max(group, key=usefulness) for group in copies.values()]
 
 
 def power_at_heart_rate_months(athlete, now, zone, ride_type='all'):

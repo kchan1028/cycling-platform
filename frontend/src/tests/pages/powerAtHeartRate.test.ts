@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import {test} from 'node:test';
 import {
- bandChoices, bandSeries, defaultBand, heartRateFinding, isPowerAtHeartRate, leftOutNotes, seriesSentence, wattRange,
+ bandChoices, bandSeries, defaultBand, heartRateFinding, isPowerAtHeartRate, leftOutNotes, monthName, seriesSentence, wattRange,
  type BandChange, type BandSeries, type PowerAtHeartRate, type Setting,
 } from '../../utils/powerAtHeartRate';
 
@@ -19,11 +19,11 @@ const data = (...items: BandSeries[]): PowerAtHeartRate => ({
 const up = series('outdoor', 140, [195, null, 205, 218], change('up', '2026-01', '2026-04'));
 
 test('the heading names the heart rate, the watts and both months', () => {
- assert.equal(heartRateFinding(data(up), 140), 'At 140 bpm outdoors, power went up from 195 W in January 2026 to 218 W in April 2026');
+ assert.equal(heartRateFinding(data(up), 140), `At 140 bpm outdoors, power went up from 195 W in ${monthName('2026-01')} to 218 W in ${monthName('2026-04')}`);
  assert.equal(seriesSentence(series('indoor', 150, [200, 204, null, null], change('flat', '2026-01', '2026-02'))),
-  'At 150 bpm indoors, power is about the same: 200 W in January 2026, 204 W in February 2026');
+  `At 150 bpm indoors, power is about the same: 200 W in ${monthName('2026-01')}, 204 W in ${monthName('2026-02')}`);
  assert.equal(seriesSentence(series('outdoor', 150, [null, 200, null, null], change('too_few', '2026-02', null))),
-  'At 150 bpm outdoors: 200 W in February 2026, the only month with enough riding so far');
+  `At 150 bpm outdoors: 200 W in ${monthName('2026-02')}, the only month with enough riding so far`);
 });
 
 test('the band with the most months, then the most minutes, is shown first', () => {
@@ -51,6 +51,7 @@ test('the axis is at least 40 W tall and holds every value', () => {
  assert.deepEqual(wattRange([up]), [180, 240]);
  const [low, high] = wattRange([series('outdoor', 140, [207, 208, null, null], change('flat', '2026-01', '2026-02'))]);
  assert.ok(high - low >= 40 && low < 207 && high > 208);
+ assert.deepEqual(wattRange([series('outdoor', 90, [10, 12, null, null], change('up', '2026-01', '2026-02'))]), [0, 40]);
 });
 
 test('a response missing what the chart reads is refused', () => {

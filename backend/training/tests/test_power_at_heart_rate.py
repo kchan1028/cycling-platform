@@ -235,6 +235,23 @@ class MonthsTests(TestCase):
             Activity.objects.filter(pk=other.pk).update(duplicate_of=original)
             self.assertEqual(self.months()['rides'], 1)
 
+    def test_copies_linked_through_another_copy_are_one_ride(self):
+        original = self.ride('2026-03-01', {'140': [30, 200.0]}, hour=10)
+        def later(minutes, **fields):
+            ride = self.ride('2026-03-01', {'140': [25, 200.0]}, hour=10, source='fit', strava_id=None, **fields)
+            Activity.objects.filter(pk=ride.pk).update(started_at=ride.started_at + timedelta(minutes=minutes))
+            return ride
+        confirmed = later(10)
+        later(10)                                                              # imported once more, matched to it by time
+        Activity.objects.filter(pk=confirmed.pk).update(duplicate_of=original)
+        self.assertEqual(self.months()['rides'], 1)
+        # The same with the confirmed copy starting before its original.
+        Activity.objects.filter(pk=confirmed.pk).update(duplicate_of=None)
+        Activity.objects.filter(pk=original.pk).update(duplicate_of=confirmed)
+        self.assertEqual(self.months()['rides'], 1)
+        later(20)
+        self.assertEqual(self.months()['rides'], 2)                            # a ride of its own
+
     def test_excluding_cadence_alone_leaves_a_ride_usable(self):
         done = {'aerobic_decoupling': None, 'repeatability': {}, 'zones_refreshed': True}
         cadence = self.ride('2026-03-01', efforts={**done, 'corrected_sensors': ['cadence']})

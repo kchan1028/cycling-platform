@@ -97,8 +97,7 @@ export function leftOutNotes({left_out: out}: PowerAtHeartRate): string[] {
 /** The chart's watt range in steps of 20 W, at least 40 W tall so a small change doesn't look like a big one. */
 export function wattRange(series: BandSeries[]): [number, number] {
  const watts = series.flatMap(item => shown(item).map(month => month.watts!));
- let low = Math.floor((Math.min(...watts) - 5) / 20) * 20;
- let high = Math.ceil((Math.max(...watts) + 5) / 20) * 20;
- if (high - low < 40) { low -= 20; high = Math.max(high, low + 40); }
- return [Math.max(0, low), high];
+ const high = Math.ceil((Math.max(...watts) + 5) / 20) * 20;
+ const low = Math.max(0, Math.min(Math.floor((Math.min(...watts) - 5) / 20) * 20, high - 40));
+ return [low, Math.max(high, low + 40)];
 }
