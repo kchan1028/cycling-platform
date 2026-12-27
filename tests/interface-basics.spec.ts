@@ -169,3 +169,24 @@ test('Profile refuses a weight no rider has', async ({page}) => {
  await expect.poll(() => saved.length).toBe(1);
  expect(saved[0]).toMatchObject({weight_kg: 62.5});
 });
+
+for (const unit of ['kg', 'lb'] as const) {
+ test(`a weight in ${unit} saved before the limits doesn't block other profile changes`, async ({page}) => {
+  const saved = await stub(page);
+  await page.route('http://localhost:8000/api/athletes/', route => route.fulfill({json: [{...athlete, weight_kg: 20, weight_unit: unit}]}));
+  await page.goto(baseURL + '/profile');
+  const weight = page.getByLabel(`Weight (${unit})`);
+  // A new weight outside the limits is still refused; the saved one left alone is not.
+  const original = await weight.inputValue();
+  await weight.fill('5');
+  await page.getByRole('button', {name: 'Save changes'}).click();
+  expect(await weight.evaluate((input: HTMLInputElement) => input.validity.rangeUnderflow)).toBe(true);
+  expect(saved).toHaveLength(0);
+  await page.reload();
+  await expect(weight).toHaveValue(original);
+  await page.getByLabel('Primary goal').fill('Hill climb');
+  await page.getByRole('button', {name: 'Save changes'}).click();
+  await expect.poll(() => saved.length).toBe(1);
+  expect(saved[0]).toMatchObject({weight_kg: 20, primary_goal: 'Hill climb'});
+ });
+}

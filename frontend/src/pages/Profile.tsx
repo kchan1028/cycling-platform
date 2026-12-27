@@ -37,6 +37,9 @@ export default function Profile({onSaved, onActivities}: {onSaved: (athlete: Ath
   timeZoneOptions().then(setZones).catch(() => setZonesError(true));
  };
 
+ // The limits apply to a new weight only: one saved before they existed must not block other profile changes.
+ const weightEdited = weightKg !== (profile?.weight_kg ?? null);
+
  function loadWeight(athlete: Athlete) {
   const unit = athlete.weight_unit ?? 'kg';
   const kilograms = athlete.weight_kg ?? null;
@@ -104,7 +107,8 @@ export default function Profile({onSaved, onActivities}: {onSaved: (athlete: Ath
    gender: fields.get('gender'),
    performance_data_confirmed: fields.get('performance_data_confirmed') === 'on',
    ftp: Number(fields.get('ftp')),
-   weight_kg: weightKg === null ? null : Math.min(MAX_WEIGHT_KG, Math.max(MIN_WEIGHT_KG, weightKg)),
+   // Pounds shown to two decimals can land just outside a limit, so an edited weight is held to it.
+   weight_kg: weightKg === null || !weightEdited ? weightKg : Math.min(MAX_WEIGHT_KG, Math.max(MIN_WEIGHT_KG, weightKg)),
    weight_unit: weightUnit,
    weekly_hours: Number(fields.get('weekly_hours')),
    primary_goal: String(fields.get('primary_goal') || '').trim(),
@@ -162,7 +166,8 @@ export default function Profile({onSaved, onActivities}: {onSaved: (athlete: Ath
        <option value="lb">Pounds (lb)</option>
       </select></label>
       <label>Weight ({weightUnit})<input type="number" value={weightInput} required
-       min={displayWeight(MIN_WEIGHT_KG, weightUnit)} max={displayWeight(MAX_WEIGHT_KG, weightUnit)} step="any"
+       min={weightEdited ? displayWeight(MIN_WEIGHT_KG, weightUnit) : undefined}
+       max={weightEdited ? displayWeight(MAX_WEIGHT_KG, weightUnit) : undefined} step="any"
        onChange={event => {
         setWeightInput(event.target.value);
         const value = event.target.valueAsNumber;
