@@ -152,6 +152,10 @@ function plannedPowers(body: any): string[] {
   .map((session: {guidance?: {power?: string}}) => session.guidance?.power ?? '');
 }
 
+function powersByDay(body: any): {date: string; power: string}[] {
+ return body.week.days.flatMap((day: {date: string}) => plannedPowers({week: {days: [day]}}).map(power => ({date: day.date, power})));
+}
+
 function expectPowers(body: any, phrase: string) {
  const powers = plannedPowers(body);
  expect(powers.length).toBeGreaterThan(0);
@@ -430,12 +434,13 @@ test('opening This Week catches a plan up to a confirmed Profile FTP, ahead of S
  // This week: sessions from today on follow the new FTP, and days already gone keep the target they had.
  const thisWeekNow = await weekStarting(rider, thisWeek);
  expect(thisWeekNow.week.analysis.targets).toMatchObject({ftp: 240, ftp_source: 'profile'});
- const {days} = thisWeekNow.week;
- for (const power of plannedPowers({week: {days: days.filter((day: {date: string}) => day.date >= today)}})) {
-  expect(power, power).toContain('from your Profile FTP of 240 W');
- }
- for (const power of plannedPowers({week: {days: days.filter((day: {date: string}) => day.date < today)}})) {
-  expect(power, power).toContain('from your Strava FTP of 275 W');
+ // Compared with the sessions planned before the change, so one that lost its target can't go unnoticed.
+ const before = powersByDay(current.body);
+ const after = powersByDay(thisWeekNow);
+ expect(before.length).toBeGreaterThan(0);
+ expect(after.map(({date}) => date)).toEqual(before.map(({date}) => date));
+ for (const {date, power} of after) {
+  expect(power, `${date}: ${power}`).toContain(date >= today ? 'from your Profile FTP of 240 W' : 'from your Strava FTP of 275 W');
  }
 });
 
