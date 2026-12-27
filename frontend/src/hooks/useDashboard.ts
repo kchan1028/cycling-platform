@@ -11,7 +11,8 @@ export function useDashboard(fallback: Dashboard) {
  const [dashboardStale, setDashboardStale] = useState(false);
  const [activities, setActivities] = useState<Ride[]>([]);
  const [activitiesStatus, setActivitiesStatus] = useState<LoadStatus>('loading');
-
+ // Stays true once any load has worked: until then an empty list doesn't mean the rider has no rides.
+ const [activitiesLoaded, setActivitiesLoaded] = useState(false);
  const zoneAsked = useRef(false);
 
  const fetchDashboard = () => {
@@ -38,7 +39,7 @@ export function useDashboard(fallback: Dashboard) {
   getActivities()
    .then(rides => {
     setActivities(rides);
-    setActivitiesStatus('ready');
+    setActivitiesStatus('ready'); setActivitiesLoaded(true);
    })
    .catch(() => setActivitiesStatus('error'));
  };
@@ -47,5 +48,5 @@ export function useDashboard(fallback: Dashboard) {
   loadDashboard();
  }, []);
 
- return {data, setData, dashboardStatus, dashboardStale, activities, activitiesStatus, loadDashboard};
+ return {data, setData, dashboardStatus, dashboardStale, activities, activitiesStatus, activitiesLoaded, loadDashboard};
 }

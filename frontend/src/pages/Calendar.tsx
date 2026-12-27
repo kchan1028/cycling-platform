@@ -61,7 +61,7 @@ const GARMIN_NOTE: Record<string, string> = {
 export default function CalendarPage({
  athleteId, calendarDate, setCalendarDate, workouts, setWorkouts, workoutsStatus, deviceSyncStatus, setDeviceSyncStatus,
  newWorkout, setNewWorkout, showAddModal, setShowAddModal,
- loadWorkouts, loadDashboard, loadPerformance, onRideMatch, rides = [], ridesStatus,
+ loadWorkouts, loadDashboard, loadPerformance, onRideMatch, rides = [], ridesStatus, ridesLoaded,
 }: {
  athleteId: number;
  calendarDate: Date;
@@ -70,6 +70,7 @@ export default function CalendarPage({
  setWorkouts: React.Dispatch<React.SetStateAction<Workout[]>>;
  workoutsStatus: LoadStatus;
  ridesStatus: LoadStatus;
+ ridesLoaded: boolean;
  deviceSyncStatus: string;
  setDeviceSyncStatus: (status: string) => void;
  newWorkout: NewWorkoutDraft;
@@ -472,7 +473,6 @@ export default function CalendarPage({
 
  // An empty list only means "nothing here" once it has loaded.
  const workoutsKnown = workoutsStatus === 'ready' || workouts.length > 0;
- const ridesKnown = ridesStatus === 'ready' || rides.length > 0;
 
  return (
   <>
@@ -529,11 +529,11 @@ export default function CalendarPage({
    {workoutsStatus === 'error' && <LoadError onRetry={loadWorkouts}
     message={workouts.length ? 'Your workouts couldn’t be refreshed, so this calendar may be out of date.' : 'Your workouts couldn’t be loaded, so they’re missing from this calendar.'}/>}
    {ridesStatus === 'error' && <LoadError onRetry={loadDashboard}
-    message={rides.length ? 'Your rides couldn’t be refreshed, so this calendar may be out of date.' : 'Your rides couldn’t be loaded, so they’re missing from this calendar.'}/>}
-   <TrainingCalendar workoutsKnown={workoutsKnown} openDaysKnown={workoutsKnown && ridesKnown} date={calendarDate} onDateChange={setCalendarDate} workouts={workouts} events={events}
+    message={ridesLoaded ? 'Your rides couldn’t be refreshed, so this calendar may be out of date.' : 'Your rides couldn’t be loaded, so they’re missing from this calendar.'}/>}
+   <TrainingCalendar workoutsKnown={workoutsKnown} openDaysKnown={workoutsKnown && ridesLoaded} date={calendarDate} onDateChange={setCalendarDate} workouts={workouts} events={events}
     onAdd={date => {setNewWorkout(prev => ({...prev, scheduled_date: date})); setShowAddModal(true);}}
     onOpen={setExportModalWorkout} onToggle={handleToggleWorkoutStatus} onReschedule={handleRescheduleWorkout}
-    onOpenEvent={setViewEvent} rides={ridesKnown ? rides : undefined} onOpenRide={setViewRide} availability={availability}/>
+    onOpenEvent={setViewEvent} rides={ridesLoaded ? rides : undefined} onOpenRide={setViewRide} availability={availability}/>
 
    {showBlockDialog && (
     <WorkoutBlockDialog calendarDate={calendarDate} onClose={() => setShowBlockDialog(false)} onApplied={result => {

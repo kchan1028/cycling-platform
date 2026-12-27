@@ -26,9 +26,10 @@ const typeLabel = (type: string) => type.replace(/([A-Z])([A-Z][a-z])/g, '$1 $2'
 
 interface StravaStatus {connected: boolean; loading: boolean; syncing: boolean; msg: string}
 
-export default function Activities({activities, activitiesStatus, workouts, onRideMatch, onActivitiesChange, strava, stravaHistory, fitArchive, onConnectStrava, onSyncStrava, onDisconnectStrava}: {
+export default function Activities({activities, activitiesStatus, loaded, workouts, onRideMatch, onActivitiesChange, strava, stravaHistory, fitArchive, onConnectStrava, onSyncStrava, onDisconnectStrava}: {
  activities: Ride[];
  activitiesStatus: LoadStatus;
+ loaded: boolean;
  workouts: Workout[];
  onRideMatch: (rideId: number, workoutId: number | null) => Promise<void>;
  onActivitiesChange: () => void;
@@ -160,8 +161,6 @@ export default function Activities({activities, activitiesStatus, workouts, onRi
   setPage(1);
  };
 
- // With nothing loaded, zero rides isn't a fact yet, so no totals or "none synced" are shown.
- const known = activities.length > 0 || activitiesStatus === 'ready';
  const totalDist = filteredActivities.reduce((acc, a) => acc + (a.distance_km || 0), 0);
  const sources = [strava.connected ? 'Strava' : '', hasWahooRides ? 'Wahoo' : '', 'FIT'].filter(Boolean).join(' + ');
  const totalTSS = filteredActivities.reduce((acc, a) => acc + (a.training_load || 0), 0);
@@ -169,8 +168,8 @@ export default function Activities({activities, activitiesStatus, workouts, onRi
  return (
   <>
    {activitiesStatus === 'error' && <LoadError onRetry={onActivitiesChange}
-    message={activities.length ? 'Your activities couldn’t be refreshed, so this list may be out of date.' : 'Your activities couldn’t be loaded.'}/>}
-   {known && <section className="stats" aria-label="Activity summary" style={{margin:'0 0 25px'}}>
+    message={loaded ? 'Your activities couldn’t be refreshed, so this list may be out of date.' : 'Your activities couldn’t be loaded.'}/>}
+   {loaded && <section className="stats" aria-label="Activity summary" style={{margin:'0 0 25px'}}>
     <Card label="Total Rides" value={filteredActivities.length} sub="Synced activities"/>
     <Card label="Total Distance" value={formatDistance(totalDist, distanceUnit, 0)} sub="Cumulative distance"/>
     <Card label="Total Load" value={`${Math.round(totalTSS)} TSS`} sub="Cumulative load"/>
@@ -274,7 +273,7 @@ export default function Activities({activities, activitiesStatus, workouts, onRi
      {hasFilters && <button type="button" className="outline" onClick={clearFilters}>Clear filters</button>}
     </div>
 
-    {!known ? activitiesStatus === 'loading' && <p role="status">Loading your activities…</p> : filteredActivities.length === 0 ? (
+    {!loaded ? activitiesStatus === 'loading' && <p>Loading your activities…</p> : filteredActivities.length === 0 ? (
      <div className="activity-log-empty">
       <Activity size={32} aria-hidden="true"/>
       <p>{activities.length ? 'No activities match these filters.' : 'No activities synced yet.'}</p>

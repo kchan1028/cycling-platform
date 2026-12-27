@@ -49,7 +49,7 @@ interface StravaStatus {connected: boolean; loading: boolean; syncing: boolean; 
 // Props are grouped by the hook they came from (see App.tsx) rather than
 // flattened, so it's clear at a glance which slice of state each page needs.
 export default function AppRoutes({
- data, setData, dashboardStatus, dashboardStale, activities, activitiesStatus,
+ data, setData, dashboardStatus, dashboardStale, activities, activitiesStatus, activitiesLoaded,
  loadDashboard, loadPerformance, loadWorkouts,
  perfData, performanceError, workouts, setWorkouts, workoutsStatus,
  strava, stravaHistory, fitArchive, onConnectStrava, onSyncStrava, onDisconnectStrava,
@@ -61,6 +61,7 @@ export default function AppRoutes({
  dashboardStale: boolean;
  activities: Ride[];
  activitiesStatus: LoadStatus;
+ activitiesLoaded: boolean;
  loadDashboard: () => void;
  loadPerformance: () => void;
  loadWorkouts: () => void;
@@ -160,7 +161,7 @@ export default function AppRoutes({
    <Route path="/learn/:slug" element={<LearnGuide progress={guideProgress} />} />
 
    <Route path="/activities" element={
-    <Activities activities={activities} activitiesStatus={activitiesStatus} workouts={workouts} onRideMatch={handleRideMatch} onActivitiesChange={loadDashboard} strava={strava} stravaHistory={stravaHistory} fitArchive={fitArchive} onConnectStrava={onConnectStrava} onSyncStrava={onSyncStrava} onDisconnectStrava={onDisconnectStrava} />
+    <Activities activities={activities} activitiesStatus={activitiesStatus} loaded={activitiesLoaded} workouts={workouts} onRideMatch={handleRideMatch} onActivitiesChange={loadDashboard} strava={strava} stravaHistory={stravaHistory} fitArchive={fitArchive} onConnectStrava={onConnectStrava} onSyncStrava={onSyncStrava} onDisconnectStrava={onDisconnectStrava} />
    } />
 
    <Route path="/activities/:rideId" element={<RideAnalysis />} />
@@ -175,7 +176,7 @@ export default function AppRoutes({
      newWorkout={newWorkout} setNewWorkout={setNewWorkout}
      showAddModal={showAddModal} setShowAddModal={setShowAddModal}
      loadWorkouts={loadWorkouts} loadDashboard={loadDashboard} loadPerformance={loadPerformance}
-     rides={activities} ridesStatus={activitiesStatus} onRideMatch={handleRideMatch}
+     rides={activities} ridesStatus={activitiesStatus} ridesLoaded={activitiesLoaded} onRideMatch={handleRideMatch}
     />
    } />
 
