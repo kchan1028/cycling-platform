@@ -19,7 +19,8 @@ from .ride_conditions import ALTITUDE_RANGE, TEMPERATURE_RANGE
 
 STEP_M = 25                # the track is compared every this many metres
 SAME_ROAD_M = 30           # the two directions of one road, GPS error included, lie within this distance
-LOOK_M = 100               # how far each side of a turn the road is checked
+LOOK_M = 100               # a stretch long enough to tell the rider's direction from GPS error, or a stray from leaving
+TURN_LOOK_M = 50           # a turn compares two stretches this long each side: any leg _shared_road can't absorb is seen
 REVERSED = -0.9            # cosine between the directions into and out of a turn: at most this
 ENDS_SECONDS = 3           # speed and altitude at a pass's ends are read over this long each side of the end
 STANDARD_KELVIN = 288.15   # the temperature race_pacing.air_density assumes
@@ -30,7 +31,7 @@ MAX_WATTS = 2500           # so is more power than this
 CDA_RANGE = (0.1, 1.0)     # no rider is outside this (m²), so an answer that is comes from wrong data
 MAX_TRACK_METRES = 1_000_000   # no ride is longer: bounds the memory a corrupt recording can use
 SAME_LENGTH_SHARE = 0.05   # the two passes' ridden lengths, and each one's and its GPS track's, may differ by this much of the longer
-ATTEMPT_SHARE = 0.5        # a road this share of the shortest pass was meant as one, when it's part of a test
+ATTEMPT_SHARE = 0.5        # a short pass in a test is mentioned from this share of the shortest usable one
 SPIKE = 3                  # an altitude (m) or speed (m/s) this far above or below both readings beside it is false
 WATTS_SPIKE = 500          # so is power this far above both
 STOPPED_MS = 1             # slower than this is standing at the turn, not riding through it
@@ -117,7 +118,7 @@ def _at(distances, values, metres):
 
 def _turns(points):
     """Indexes of `points` (one every STEP_M) where the rider turned round and rode back along the same road."""
-    look = LOOK_M // STEP_M
+    look = TURN_LOOK_M // STEP_M
     # Loose, as a missed turn would shift every later pair: GPS error adds to a wide road, and a turn half way between two
     # points puts the places compared further apart. _shared_road then checks that it is one road.
     limit = 2 * SAME_ROAD_M
@@ -281,8 +282,8 @@ def _stopped_seconds(samples, times, start, end, paused):
 
 
 def _test_road(points, turn, first, last):
-    """The road ridden both ways at a turn, as ((far, near) of the way out, (near, far) of the way back, where the shared
-    road ends) in indexes of `points`; None at an ordinary turn. It may still be too short to use (_too_short)."""
+    """The road ridden both ways at a turn, as ((far, near) of the way out, (near, far) of the way back, (where the shared
+    road starts, where it ends)) in indexes of `points`; None without one. It may be too short to use (_too_short)."""
     clear = rules.DRAG_TURN_METRES // STEP_M
     shared = _shared_road(points, turn, first, last)
     if not shared:
@@ -296,9 +297,9 @@ def _test_road(points, turn, first, last):
     # held to the limits as well, it would refuse every long road whose speeds add up to a metre more.
     shared = [(out, back) for out, back in shared
               if max(shared[0][0] - out, back - shared[0][1]) * STEP_M <= rules.DRAG_MAX_PASS_METRES]
-    if not shared or min(turn - far_out, road_end - turn) * STEP_M < ATTEMPT_SHARE * rules.DRAG_MIN_PASS_METRES:
-        return None
-    return (shared[-1][0], shared[0][0]), (shared[0][1], shared[-1][1]), road_end
+    if not shared:   # nothing is left between the ends
+        return (far_out, turn), (turn, road_end), (far_out, road_end)
+    return (shared[-1][0], shared[0][0]), (shared[0][1], shared[-1][1]), (far_out, road_end)
 
 
 def _too_short(road):
@@ -331,35 +332,39 @@ def drag_runs(samples, pauses=()):
 
     whole = [_test_road(points, turn, *between(number)) for number, turn in enumerate(turns)]
 
-    def chain(number, step):
-        """The roads of the turns that follow one another from this one, forwards or backwards: the passes of one test."""
-        while 0 <= number < len(turns) and whole[number]:
+    def joined(number):
+        """Whether the whole way back from a turn is retraced after the next one, so both turns belong to one test."""
+        return bool(0 <= number < len(turns) - 1 and whole[number] and whole[number + 1]
+                    and whole[number + 1][2][0] <= whole[number][2][1])
+
+    def chain(number):
+        """The roads of this turn and those joined to it one after another: each has the next pass as its way back."""
+        yield whole[number]
+        while joined(number):
+            number += 1
             yield whole[number]
-            number += step
+
+    def in_a_test(number):
+        """Whether a turn, or one it is joined to, has a road long enough for a test."""
+        while joined(number - 1):
+            number -= 1
+        return not all(map(_too_short, chain(number)))
 
     def rode_to_the_start(number):
         """Whether a slow or short first pass was the ride to the start of a test, not a failed first pass of one. The passes
         after it tell: they pair up on their own after a ride to the start. The ride home, a last one like it, isn't
         counted."""
-        after = [*chain(number, 1)]
+        after = [*chain(number)]
         home = _too_short(after[-1]) or measured(after[-1][1])[2] == 'slow'
         return (len(after) - home) % 2 == 0
-
-    def leg_end(number, road_end):
-        """Where the way back from a turn is used up: at the next turn when the rider then retraces it into this road, as
-        when they overran the start; else where the shared road ends, as the rest may lead to another test."""
-        if number + 1 == len(turns):
-            return road_end
-        shared = _shared_road(points, turns[number + 1], *between(number + 1))
-        return turns[number + 1] if shared and shared[-1][0] <= road_end else road_end
 
     runs, used = [], 0
     for number, turn in enumerate(turns):
         before, after = between(number)
         road = _test_road(points, turn, max(before, used), after)
-        if road is None or all(map(_too_short, (*chain(number, 1), *chain(number, -1)))):
+        if road is None or not in_a_test(number):
             continue   # an ordinary turn, or a short stretch that isn't part of a test
-        (far_out, near_out), (near_back, far_back), road_end = road
+        (far_out, near_out), (near_back, far_back), (road_start, road_end) = road
         out_from, out_to, out = measured((far_out, near_out))
         back_from, back_to, back = measured((near_back, far_back))
         short = _too_short(road)
@@ -378,13 +383,16 @@ def drag_runs(samples, pauses=()):
             problem = 'no_altitude'
         if problem is None and abs(out['rise'] - back['rise']) / (out['metres'] + back['metres']) * 100 > rules.DRAG_MAX_GRADE_PCT:
             problem = 'hilly'
-        runs.append({'start_seconds': round(out_from), 'end_seconds': round(back_to), 'problem': problem,
-                     **({} if problem else {'out': out, 'back': back})})
+        # A turn after a few metres is only used up, not mentioned.
+        if not short or min(turn - road_start, road_end - turn) * STEP_M >= ATTEMPT_SHARE * rules.DRAG_MIN_PASS_METRES:
+            runs.append({'start_seconds': round(out_from), 'end_seconds': round(back_to), 'problem': problem,
+                         **({} if problem else {'out': out, 'back': back})})
         # Both passes are spent even when they can't be used, or every later pair would join the back of one test to the
-        # out of the next. All of the road is, past the longest pass too. Only the ride to the start leaves its way back
-        # to be the first pass of a test.
+        # out of the next: all of the road, and the rest of the way back when the rider retraces it, as after overrunning
+        # the start. A way back that leads elsewhere may be the first pass of another test. Only the ride to the start
+        # leaves its way back to be the first pass of a test.
         if used or not (short or out == 'slow') or not rode_to_the_start(number):
-            used = leg_end(number, road_end)
+            used = turns[number + 1] if joined(number) else road_end
     return runs
 
 

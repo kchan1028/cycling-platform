@@ -296,6 +296,12 @@ class DragTestTests(TestCase):
         runs = drag_runs(along(1200, 0, 1000, -200, 1000, -200))
         self.assertEqual([run['problem'] for run in runs], [None, 'short', None])
         self.assertGreaterEqual(runs[2]['start_seconds'], 460)
+        # However early it turned, even by a few metres past the start.
+        for short in range(20, 1100, 20):
+            with self.subTest(short=short):
+                runs = [run for run in drag_runs(along(1200, 0, short, short - 1200, short, short - 1200)) if not run['problem']]
+                self.assertEqual(len(runs), 2)
+                self.assertGreaterEqual(runs[1]['start_seconds'], 240 + short / 10 + 120)
         # As a failed first pass, and as a short ride to the start.
         self.assertEqual([run['problem'] for run in drag_runs(along(1000, -200, 1000, -200))], ['short', None])
         found = drag_runs(along(600, -900, 600, -900, 600))
