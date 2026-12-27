@@ -22,7 +22,7 @@ def compute_pmc_for_athlete(athlete, end_date=None, also_on=()):
     """Fitness, fatigue and form on end_date (the rider's today by default), counting each activity on the day it
     started in the rider's time zone. `also_on` dates (on or before end_date) get their form
     recorded under 'form_on' (ISO date -> form) during the same pass, so a comparison needs no second one;
-    without `also_on` the result has no 'form_on'."""
+    without `also_on` the result has no 'form_on'. 'has_rides' says whether any activity up to end_date counted."""
     if end_date is None:
         end_date = athlete_today(athlete)
 
@@ -34,6 +34,7 @@ def compute_pmc_for_athlete(athlete, end_date=None, also_on=()):
             'chronic_load': 0.0,
             'form': 0.0,
             'readiness': 80,
+            'has_rides': False,
             **({'form_on': {day.isoformat(): 0.0 for day in also_on}} if also_on else {}),
         }
 
@@ -68,6 +69,7 @@ def compute_pmc_for_athlete(athlete, end_date=None, also_on=()):
         'chronic_load': round(ctl, 1),
         'form': round(form, 1),
         'readiness': readiness,
+        'has_rides': min(daily_tss) <= end_date,
         # Only when asked for, so other callers see the same result as before.
         **({'form_on': form_on} if also_on else {}),
     }

@@ -32,6 +32,23 @@ class DashboardRealDataTests(TestCase):
         self.assertEqual(data['recommendation']['workout']['workout_type'], 'Endurance')
         self.assertIn('no rides here yet', data['recommendation']['reasons'][0])
 
+    def test_a_ride_dated_after_today_is_no_ride_yet(self):
+        self.ride(datetime(2026, 12, 28, 18, tzinfo=dt_timezone.utc))
+        with patch('django.utils.timezone.now', return_value=EVENING):
+            data = self.dashboard()
+            self.assertFalse(data['state']['has_rides'])
+            self.assertIn('no rides here yet', data['recommendation']['reasons'][0])
+            self.ride(datetime(2026, 12, 27, 0, 10, tzinfo=dt_timezone.utc))
+            self.assertTrue(self.dashboard()['state']['has_rides'])
+
+    def test_a_ride_imported_after_the_numbers_were_worked_out_waits_for_the_next_visit(self):
+        def import_after(*args, **kwargs):
+            metrics = compute_pmc_for_athlete(*args, **kwargs)
+            self.ride(datetime(2026, 12, 20, 18, tzinfo=dt_timezone.utc))
+            return metrics
+        with patch('training.views.compute_pmc_for_athlete', side_effect=import_after):
+            self.assertFalse(self.dashboard()['state']['has_rides'])
+
     def test_deleting_every_workout_leaves_the_calendar_empty(self):
         workout = Workout.objects.create(athlete=self.athlete, scheduled_date='2026-12-26', name='Mine', workout_type='Endurance')
         self.dashboard()

@@ -645,7 +645,7 @@ def dashboard(request):
         athlete=athlete, date=today,
         defaults={key: pmc[key] for key in ('acute_load', 'chronic_load', 'form', 'readiness')},
     )
-    has_rides = athlete.activities.exists()
+    has_rides = pmc['has_rides']   # from the same rides as the numbers, so the two can't disagree
     rec = recommendation(state, athlete, has_rides=has_rides)
 
     upcoming_fields = [field.attname for field in Workout._meta.concrete_fields if field.name != 'race_pacing_snapshot']
