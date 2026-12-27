@@ -26,11 +26,14 @@ const typeLabel = (type: string) => type.replace(/([A-Z])([A-Z][a-z])/g, '$1 $2'
 
 interface StravaStatus {connected: boolean; loading: boolean; syncing: boolean; msg: string}
 
-export default function Activities({activities, activitiesStatus, loaded, workouts, onRideMatch, onActivitiesChange, strava, stravaHistory, fitArchive, onConnectStrava, onSyncStrava, onDisconnectStrava}: {
+export default function Activities({activities, activitiesStatus, loaded, workouts, workoutsStatus, workoutsLoaded, loadWorkouts, onRideMatch, onActivitiesChange, strava, stravaHistory, fitArchive, onConnectStrava, onSyncStrava, onDisconnectStrava}: {
  activities: Ride[];
  activitiesStatus: LoadStatus;
  loaded: boolean;
  workouts: Workout[];
+ workoutsStatus: LoadStatus;
+ workoutsLoaded: boolean;
+ loadWorkouts: () => void;
  onRideMatch: (rideId: number, workoutId: number | null) => Promise<void>;
  onActivitiesChange: () => void;
  strava: StravaStatus;
@@ -337,7 +340,7 @@ export default function Activities({activities, activitiesStatus, loaded, workou
    </section>
 
    {selectedActivity && (
-    <RideDetailModal key={selectedActivity.id} ride={selectedActivity} workouts={workouts}
+    <RideDetailModal key={selectedActivity.id} ride={selectedActivity} workouts={workouts} workoutsStatus={workoutsStatus} workoutsLoaded={workoutsLoaded} onRetryWorkouts={loadWorkouts}
      onMatch={workoutId => onRideMatch(selectedActivity.id, workoutId)} onClose={() => setSelectedActivityId(null)}/>
    )}
   </>

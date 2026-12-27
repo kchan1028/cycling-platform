@@ -27,9 +27,10 @@ export function useDashboard(fallback: Dashboard) {
     setData(d); setDashboardStatus('ready'); setDashboardStale(false);
     // First visit: take the browser's time zone, so "today" is right before the
     // rider ever opens Profile. These numbers were counted in the default zone, so load them again.
+    // If saving the zone fails, the next load tries again.
     if (d.athlete?.id && !d.athlete.timezone && !zoneAsked.current) {
      zoneAsked.current = true;
-     ensureTimeZone().then(({timezone}) => { if (timezone) fetchDashboard(); });
+     ensureTimeZone().then(({timezone}) => { if (timezone) fetchDashboard(); else zoneAsked.current = false; });
     }
    })
    .catch(() => {

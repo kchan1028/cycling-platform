@@ -246,3 +246,61 @@ test('Calendar keeps the ridden time but no planned totals when only workouts fa
  await expect(page.getByText('Scheduled:')).toBeVisible();
  await expect(ridden).toBeVisible();
 });
+
+test('a ride’s details say the workouts could not load instead of offering an empty match', async ({page}) => {
+ const failing = new Set<Endpoint>(['workouts']);
+ await stub(page, failing, {rides: [ride]});
+ await page.goto(baseURL + '/activities');
+ await page.getByRole('button', {name: /^View ride details: Ridge loop/}).click();
+ const dialog = page.getByRole('dialog', {name: 'Ridge loop'});
+ const alert = dialog.getByRole('alert').filter({hasText: 'Your workouts couldn’t be loaded, so this ride can’t be matched to one yet.'});
+ await expect(alert).toBeVisible();
+ await expect(dialog.getByText('No available workouts on this date')).toHaveCount(0);
+ await expect(dialog.getByText('Nothing was planned for this day.')).toHaveCount(0);
+
+ failing.clear();
+ await alert.getByRole('button', {name: 'Try again'}).click();
+ await expect(alert).toHaveCount(0);
+ await expect(dialog.getByLabel('Cycling workout')).toBeVisible();
+ await expect(dialog.getByText('Nothing was planned for this day.')).toBeVisible();
+});
+
+test('a time zone that could not be saved is tried again on the next refresh', async ({page}) => {
+ await stub(page, new Set());
+ let zone = '';
+ let saves = 0;
+ let reads = 0;
+ await page.route('http://localhost:8000/api/account/timezone/default/', route => {
+  saves += 1;
+  if (saves === 1) return route.fulfill({status: 500, json: {detail: 'Server error'}});
+  zone = 'UTC';
+  return route.fulfill({json: {timezone: zone, today: '2026-12-26'}});
+ });
+ await page.route('http://localhost:8000/api/dashboard/', route => {
+  reads += 1;
+  const body = dashboard('athlete');
+  return route.fulfill({json: {...body, athlete: {...body.athlete, timezone: zone}}});
+ });
+ await page.goto(baseURL + '/today');
+ await expect(page.getByText('64/100')).toBeVisible();
+ await expect.poll(() => saves).toBe(1);
+ // A failed save doesn't keep asking by itself.
+ await page.waitForTimeout(300);
+ expect([saves, reads]).toEqual([1, 1]);
+
+ await page.getByLabel('Ride FIT file').setInputFiles({name: 'ride.fit', mimeType: 'application/octet-stream', buffer: Buffer.from('fit')});
+ // The upload's refresh, then one more once the zone is saved.
+ await expect.poll(() => [saves, reads]).toEqual([2, 3]);
+});
+
+test.describe('greeting', () => {
+ test.use({timezoneId: 'Asia/Tokyo'});
+ for (const [utc, words] of [['2026-12-26T00:30:00Z', 'Good morning'], ['2026-12-26T05:00:00Z', 'Good afternoon'], ['2026-12-26T12:00:00Z', 'Good evening']]) {
+  test(`Today says ${words} by the rider's own clock`, async ({page}) => {
+   await page.clock.setFixedTime(new Date(utc));
+   await stub(page, new Set());
+   await page.goto(baseURL + '/today');
+   await expect(page.getByRole('heading', {name: `${words}, Sam.`, exact: true})).toBeVisible();
+  });
+ }
+});

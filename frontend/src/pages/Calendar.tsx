@@ -553,7 +553,7 @@ export default function CalendarPage({
    )}
 
    {viewRide && (
-    <RideDetailModal ride={viewRide} workouts={workouts} onClose={() => setViewRide(null)}
+    <RideDetailModal ride={viewRide} workouts={workouts} workoutsStatus={workoutsStatus} workoutsLoaded={workoutsLoaded} onRetryWorkouts={loadWorkouts} onClose={() => setViewRide(null)}
      onMatch={workoutId => onRideMatch(viewRide.id, workoutId)} />
    )}
 

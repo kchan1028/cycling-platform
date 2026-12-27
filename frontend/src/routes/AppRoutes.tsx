@@ -163,7 +163,7 @@ export default function AppRoutes({
    <Route path="/learn/:slug" element={<LearnGuide progress={guideProgress} />} />
 
    <Route path="/activities" element={
-    <Activities activities={activities} activitiesStatus={activitiesStatus} loaded={activitiesLoaded} workouts={workouts} onRideMatch={handleRideMatch} onActivitiesChange={loadDashboard} strava={strava} stravaHistory={stravaHistory} fitArchive={fitArchive} onConnectStrava={onConnectStrava} onSyncStrava={onSyncStrava} onDisconnectStrava={onDisconnectStrava} />
+    <Activities activities={activities} activitiesStatus={activitiesStatus} loaded={activitiesLoaded} workouts={workouts} workoutsStatus={workoutsStatus} workoutsLoaded={workoutsLoaded} loadWorkouts={loadWorkouts} onRideMatch={handleRideMatch} onActivitiesChange={loadDashboard} strava={strava} stravaHistory={stravaHistory} fitArchive={fitArchive} onConnectStrava={onConnectStrava} onSyncStrava={onSyncStrava} onDisconnectStrava={onDisconnectStrava} />
    } />
 
    <Route path="/activities/:rideId" element={<RideAnalysis />} />
