@@ -1,0 +1,56 @@
+from datetime import datetime, timezone as dt_timezone
+from unittest.mock import patch
+
+from django.contrib.auth import get_user_model
+from django.test import TestCase
+
+from training.models import Activity, Athlete, DailyState, Workout
+from training.services.training import compute_pmc_for_athlete
+
+EVENING = datetime(2026, 12, 27, 0, 54, tzinfo=dt_timezone.utc)   # 4:54 pm on Dec 26 in Los Angeles
+
+
+class DashboardRealDataTests(TestCase):
+    def setUp(self):
+        user = get_user_model().objects.create_user('rider', password='password')
+        self.athlete = Athlete.objects.create(user=user, name='Rider', timezone='America/Los_Angeles')
+        self.client.force_login(user)
+
+    def dashboard(self):
+        return self.client.get('/api/dashboard/').json()
+
+    def ride(self, started_at, load=100):
+        return Activity.objects.create(athlete=self.athlete, name='Ride', started_at=started_at, duration_seconds=3600,
+                                       training_load=load)
+
+    def test_a_new_rider_gets_no_invented_load_or_workouts(self):
+        data = self.dashboard()
+        state = data['state']
+        self.assertEqual((state['has_rides'], state['acute_load'], state['chronic_load'], state['form']), (False, 0, 0, 0))
+        self.assertEqual((data['upcoming'], Workout.objects.count()), ([], 0))
+        # Zero form is no sign of being rested, so the first suggestion isn't a hard session.
+        self.assertEqual(data['recommendation']['workout']['workout_type'], 'Endurance')
+        self.assertIn('no rides here yet', data['recommendation']['reasons'][0])
+
+    def test_deleting_every_workout_leaves_the_calendar_empty(self):
+        workout = Workout.objects.create(athlete=self.athlete, scheduled_date='2026-12-26', name='Mine', workout_type='Endurance')
+        self.dashboard()
+        self.client.delete(f'/api/workouts/{workout.pk}/')
+        self.dashboard()
+        self.assertFalse(Workout.objects.exists())
+
+    def test_the_day_is_the_riders_not_utc(self):
+        self.ride(datetime(2026, 12, 20, 18, tzinfo=dt_timezone.utc))
+        self.ride(datetime(2026, 12, 27, 0, 10, tzinfo=dt_timezone.utc))      # 4:10 pm on the 26th for the rider
+        with patch('django.utils.timezone.now', return_value=EVENING):
+            state = self.dashboard()['state']
+            metrics = compute_pmc_for_athlete(self.athlete)
+        self.assertEqual(state['date'], '2026-12-26')
+        self.assertEqual(state['form'], metrics['form'])
+        # Today's ride counts today, with nothing worn off yet: 100/42 and 100/7 on top of the earlier ride.
+        self.assertEqual(state['acute_load'], round(100 / 7 * (6 / 7) ** 6 + 100 / 7, 1))
+
+    def test_a_row_saved_with_invented_numbers_is_replaced(self):
+        with patch('django.utils.timezone.now', return_value=EVENING):
+            DailyState.objects.create(athlete=self.athlete, date='2026-12-26', acute_load=78, chronic_load=68, form=-10)
+            self.assertEqual(self.dashboard()['state']['chronic_load'], 0)

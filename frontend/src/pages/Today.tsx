@@ -148,9 +148,11 @@ export default function Today({
   }
  };
 
+ const noRides = state.has_rides === false;
+
  return (
   <>
-   <header><div><span className="kicker">{AI_COACH_ENABLED ? 'Adaptive cycling coach' : 'Adaptive training'}</span><h1>Good morning, {athlete.name.split(' ')[0]}.</h1><p>Here’s what your training data says you should do today.</p></div><span className="api">{api}</span></header>
+   <header><div><span className="kicker">{AI_COACH_ENABLED ? 'Adaptive cycling coach' : 'Adaptive training'}</span><h1>Good morning, {athlete.name.split(' ')[0]}.</h1><p>{noRides ? 'Import your rides and this page fits itself to your training.' : 'Here’s what your training data says you should do today.'}</p></div><span className="api">{api}</span></header>
    <section className="grid today-recommendation">
     <article className="today"><div className="row"><div><span className="kicker">Today’s recommendation</span><h2>{recommendation.workout.name}</h2></div><div className="score">{Math.round(recommendation.workout.target_intensity*100)}<small>% FTP</small></div></div><div className="meta"><span>{recommendation.workout.duration_minutes} min</span><span>{recommendation.workout.workout_type}</span></div><div style={{margin:'20px 0'}}>{recommendation.workout.structure ? <WorkoutStepChart structure={recommendation.workout.structure} compact/> : null}</div><button onClick={openWorkoutPreview}>Start workout <ChevronRight size={18}/></button></article>
     <article className="coach">{AI_COACH_ENABLED && <BrainCircuit/>}<span className="kicker">{AI_COACH_ENABLED ? 'AI coach' : 'Recommendation insight'}</span><h3>Why this workout?</h3>{recommendation.reasons.map(x=><p key={x}>{x}</p>)}{AI_COACH_ENABLED && <div className="prompt">Ask: “Can I go harder today?”</div>}</article>
@@ -160,7 +162,7 @@ export default function Today({
    <WeeklySummaryCard/>
    <BikeServiceCard/>
 
-   <section className="stats today-readiness"><Card label="Readiness" value={`${state.readiness}/100`} sub="Ready to train"/><Card label="FTP" value={`${athlete.ftp} W`} sub="Current threshold"/><Card label="Fitness" value={state.chronic_load} sub="Chronic load"/><Card label="Form" value={state.form} sub="Fitness − fatigue"/></section>
+   <section className="stats today-readiness"><Card label="Readiness" value={noRides ? '—' : `${state.readiness}/100`} sub={noRides ? 'Needs your rides' : 'From fitness and fatigue'}/><Card label="FTP" value={`${athlete.ftp} W`} sub="Current threshold"/><Card label="Fitness" value={noRides ? '—' : state.chronic_load} sub="Chronic load"/><Card label="Form" value={noRides ? '—' : state.form} sub="Fitness − fatigue"/></section>
    <DailyCheckIn/>
 
    {EVENTS_ENABLED && announcements.length > 0 && (
@@ -256,7 +258,7 @@ export default function Today({
    )}
 
    <section className="lower">
-    <article aria-label="Training load"><span className="kicker">Training load</span><h3>{formFinding(state.chronic_load, state.acute_load, state.form)}</h3><div className="load"><div><strong>{state.chronic_load}</strong><span>Fitness</span></div><div><strong>{state.acute_load}</strong><span>Fatigue</span></div><div><strong>{state.form}</strong><span>Form</span></div></div></article>
+    <article aria-label="Training load"><span className="kicker">Training load</span><h3>{noRides ? 'No rides yet to work out your load' : formFinding(state.chronic_load, state.acute_load, state.form)}</h3><div className="load"><div><strong>{noRides ? '—' : state.chronic_load}</strong><span>Fitness</span></div><div><strong>{noRides ? '—' : state.acute_load}</strong><span>Fatigue</span></div><div><strong>{noRides ? '—' : state.form}</strong><span>Form</span></div></div></article>
     <article>
      <span className="kicker">Connections</span>
      <h3>Connect your training data</h3>

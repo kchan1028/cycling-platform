@@ -47,7 +47,7 @@ from training.services.events import matched_announcements_for
 from training.services.fit_import import ConsentRequired, FitImportError, import_activity
 from training.services.gamification import training_progress
 from training.services.interval_analysis import IntervalAnalysisError, compare_fit, compare_strava
-from training.services.challenges import athlete_zone
+from training.services.challenges import athlete_today, athlete_zone
 from training.services.performance import COMPARISON_DAYS, period_comparison, power_profile
 from training.services.fueling_fade import fueling_fade
 from training.services.race_types import RACE_TYPE_KEYS, suggested_race_type
@@ -638,65 +638,20 @@ class WorkoutViewSet(OwnedViewSet):
 def dashboard(request):
     athlete = current_athlete(request)
 
-    today_date = django_timezone.now().date()
-    pmc = compute_pmc_for_athlete(athlete, end_date=today_date)
-
-    state, created = DailyState.objects.get_or_create(
-        athlete=athlete,
-        date=today_date,
-        defaults={
-            'acute_load': pmc['acute_load'] or 78,
-            'chronic_load': pmc['chronic_load'] or 68,
-            'form': pmc['form'] if pmc['form'] != 0 else -10,
-            'readiness': pmc['readiness'] or 76,
-            'workout_completion': .92
-        }
+    pmc = compute_pmc_for_athlete(athlete)
+    # Worked out again on every visit, so a day's row never keeps numbers from before a ride was added or removed.
+    state, _ = DailyState.objects.update_or_create(
+        athlete=athlete, date=athlete_today(athlete),
+        defaults={key: pmc[key] for key in ('acute_load', 'chronic_load', 'form', 'readiness')},
     )
-    if not created and athlete.activities.exists():
-        state.acute_load = pmc['acute_load']
-        state.chronic_load = pmc['chronic_load']
-        state.form = pmc['form']
-        state.readiness = pmc['readiness']
-        state.save()
-
-    rec=recommendation(state,athlete)
-
-    # Seed sample weekly workouts if none exist
-    if not Workout.objects.filter(athlete=athlete).exists():
-        from datetime import timedelta
-        sample_plan = [
-            # Notes are written in step syntax so each sample is a structured workout.
-            {'offset': -2, 'name': 'Sweet Spot 3x12 min', 'type': 'Sweet Spot', 'dur': 71, 'intensity': 0.88, 'status': 'completed', 'notes': '10 min warmup 50-65%\n3x: 12 min 88-92% / 5 min easy 55%\n10 min cooldown <60%'},
-            {'offset': -1, 'name': 'Recovery Spin', 'type': 'Recovery', 'dur': 45, 'intensity': 0.50, 'status': 'completed', 'notes': '45 min easy spin <55% 90 rpm'},
-            {'offset': 0, 'name': rec['workout']['name'], 'type': rec['workout']['workout_type'], 'dur': rec['workout']['duration_minutes'], 'intensity': rec['workout']['target_intensity'], 'status': 'planned', 'notes': rec['workout'].get('notes') or 'Recommended based on daily readiness'},
-            {'offset': 1, 'name': 'VO2max 5x4 min Intervals', 'type': 'VO2', 'dur': 65, 'intensity': 1.12, 'status': 'planned', 'notes': '15 min warmup 50-65%\n5x: 4 min 110-120% / 4 min easy 50%\n10 min cooldown <60%'},
-            {'offset': 2, 'name': 'Zone 2 Endurance Ride', 'type': 'Endurance', 'dur': 90, 'intensity': 0.65, 'status': 'planned', 'notes': '90 min Z2 60-70%'},
-            {'offset': 3, 'name': 'Rest & Recovery Day', 'type': 'Rest', 'dur': 0, 'intensity': 0.0, 'status': 'planned', 'notes': 'Stretching & nutrition'},
-            {'offset': 4, 'name': 'Over-Under Threshold 4x10 min', 'type': 'Threshold', 'dur': 75, 'intensity': 0.95, 'status': 'planned', 'notes': '10 min warmup 50-65%\n5x: 1 min under 95% / 1 min over 105%\n5 min easy 55%\n5x: 1 min under 95% / 1 min over 105%\n5 min easy 55%\n5x: 1 min under 95% / 1 min over 105%\n5 min easy 55%\n5x: 1 min under 95% / 1 min over 105%\n10 min cooldown <60%'},
-            {'offset': 5, 'name': 'Weekend Long Endurance Ride', 'type': 'Endurance', 'dur': 150, 'intensity': 0.68, 'status': 'planned', 'notes': '150 min Z2 60-70%'},
-        ]
-        for w in sample_plan:
-            structure = structure_of(normalize(name=w['name'], workout_type=w['type'], notes=w['notes'],
-                                               duration_minutes=w['dur']))
-            if w['offset'] == 0 and rec['workout'].get('structure'):
-                structure = rec['workout']['structure']
-            Workout.objects.create(
-                structure=structure,
-                athlete=athlete,
-                scheduled_date=today_date + timedelta(days=w['offset']),
-                name=w['name'],
-                workout_type=w['type'],
-                duration_minutes=w['dur'],
-                target_intensity=w['intensity'],
-                status=w['status'],
-                notes=w['notes']
-            )
+    has_rides = athlete.activities.exists()
+    rec = recommendation(state, athlete, has_rides=has_rides)
 
     upcoming_fields = [field.attname for field in Workout._meta.concrete_fields if field.name != 'race_pacing_snapshot']
     upcoming = list(Workout.objects.filter(athlete=athlete, is_draft=False).order_by('scheduled_date')[:7]
                     .values(*upcoming_fields))
     announcements=EventSerializer(matched_announcements_for(athlete), many=True, context={'athlete': athlete}).data
-    return Response({'athlete':AthleteSerializer(athlete).data,'state':DailyStateSerializer(state).data,'recommendation':rec,'upcoming':upcoming,'announcements':announcements})
+    return Response({'athlete':AthleteSerializer(athlete).data,'state':{**DailyStateSerializer(state).data,'has_rides':has_rides},'recommendation':rec,'upcoming':upcoming,'announcements':announcements})
 
 FIT_UPLOAD_MAX_BYTES=10*1024*1024
 HEALTH_CONSENT_REQUIRED={'detail': 'Turn on consent for training and heart-rate data in Profile before connecting Strava.'}
@@ -935,7 +890,7 @@ def performance_metrics(request):
     if ride_type not in RIDE_TYPES:
         return Response({'detail': 'Unknown ride type.'}, status=400)
 
-    today_date = django_timezone.now().date()
+    today_date = athlete_today(athlete)
     # Form now and COMPARISON_DAYS ago, from one pass over the rider's history.
     compared_day = today_date - timedelta(days=COMPARISON_DAYS)
     pmc = compute_pmc_for_athlete(athlete, end_date=today_date, also_on=(compared_day,))

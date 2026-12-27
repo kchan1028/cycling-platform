@@ -231,7 +231,8 @@ export interface RideFeedbackNote {id: number; coach_id?: number; coach_name: st
  body: string; created_at: string; updated_at: string}
 export interface Dashboard {
  athlete: Athlete;
- state: {readiness: number; acute_load: number; chronic_load: number; form: number};
+ // has_rides false: nothing to work the numbers out from, so they aren't shown.
+ state: {readiness: number; acute_load: number; chronic_load: number; form: number; has_rides?: boolean};
  recommendation: {workout: Pick<Workout, 'name' | 'workout_type' | 'duration_minutes' | 'target_intensity' | 'notes' | 'structure'>; reasons: string[]};
  upcoming: Workout[];
  announcements: CalendarEvent[];

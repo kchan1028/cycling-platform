@@ -1,9 +1,8 @@
 from datetime import date, timedelta
 
-from django.utils import timezone
-
 from ..models import WorkoutTemplate
 from .activity_load import unique_activity_loads
+from .challenges import athlete_today, athlete_zone
 from .workout_structure import normalize, normalize_template, structure_of
 
 # Only used if the tagged template row is missing from the DB (e.g. a fresh
@@ -20,11 +19,12 @@ FALLBACK_WORKOUTS = {
 
 
 def compute_pmc_for_athlete(athlete, end_date=None, also_on=()):
-    """Fitness, fatigue and form on end_date. `also_on` dates (on or before end_date) get their form
+    """Fitness, fatigue and form on end_date (the rider's today by default), counting each activity on the day it
+    started in the rider's time zone. `also_on` dates (on or before end_date) get their form
     recorded under 'form_on' (ISO date -> form) during the same pass, so a comparison needs no second one;
     without `also_on` the result has no 'form_on'."""
     if end_date is None:
-        end_date = timezone.now().date()
+        end_date = athlete_today(athlete)
 
     rows = athlete.activities.filter(duplicate_of__isnull=True).values_list('started_at', 'training_load')   # a confirmed duplicate counts once
     loads = unique_activity_loads(rows.iterator())
@@ -38,9 +38,10 @@ def compute_pmc_for_athlete(athlete, end_date=None, also_on=()):
         }
 
     # Map dates to total TSS for that day
+    zone = athlete_zone(athlete)
     daily_tss = {}
     for started, load in loads:
-        act_date = started.date()
+        act_date = started.astimezone(zone).date()
         daily_tss[act_date] = daily_tss.get(act_date, 0.0) + (load or 0.0)
     start_date = min(min(daily_tss), end_date - timedelta(days=90))
 
@@ -72,9 +73,13 @@ def compute_pmc_for_athlete(athlete, end_date=None, also_on=()):
     }
 
 
-def recommendation(state, athlete):
+def recommendation(state, athlete, has_rides=True):
     reasons = []
-    if state.readiness < 55 or state.form < -25:
+    if not has_rides:
+        # No load to judge from, so nothing hard: a new rider's zero form isn't a rested rider's.
+        tag = 'default'
+        reasons.append('You have no rides here yet, so this starts you with easy endurance riding.')
+    elif state.readiness < 55 or state.form < -25:
         tag = 'recovery'
         reasons.append('Readiness and fatigue suggest reducing intensity today.')
     elif state.workout_completion < .8:
