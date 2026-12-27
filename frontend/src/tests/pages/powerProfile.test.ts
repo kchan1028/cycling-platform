@@ -1,6 +1,8 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import type {PowerProfileData, PowerProfilePeriod} from '../../api/performance';
+// Dates follow the reader's locale, so expected text is built with the same helper.
+import {formatDay} from '../../utils/calendarDates';
 import {limiterNote, limiterRuleText, notJudgedReason, powerProfileFinding, profileChange, profileGapNote, profileHow, relativeLabel, teamProfileLine} from '../../utils/powerProfile';
 
 const durations = [
@@ -36,23 +38,23 @@ test('says what is missing instead of judging', () => {
 test('the change compares with the latest earlier block that could be judged', () => {
  const skipped = period({judged: false, reason: 'few_rides'});
  assert.equal(profileChange(data(sprinter, skipped, allRounder)),
-  'Since the 90 days to Sep 17, 2026: All-rounder to sprinter, 5 s went from near your average to relative strength and 20 min went from near your average to relative limiter.');
- assert.equal(profileChange(data(allRounder, allRounder)), 'Same shape as the 90 days to Sep 17, 2026 (all-rounder).');
+  `Since the 90 days to ${formatDay('2026-09-17')}: All-rounder to sprinter, 5 s went from near your average to relative strength and 20 min went from near your average to relative limiter.`);
+ assert.equal(profileChange(data(allRounder, allRounder)), `Same shape as the 90 days to ${formatDay('2026-09-17')} (all-rounder).`);
  assert.equal(profileChange(data(sprinter, skipped)), null);
  assert.equal(relativeLabel(60, sprinter), 'Near your average');
  // A duration missing from either block never counts as a change.
  const noSprint = {...allRounder, relative: {'60': 100, '300': 100, '1200': 100}};
  assert.equal(profileChange(data({...sprinter, strengths: [], limiters: [1200], type: 'time_trial', type_label: 'Time trial or climbing'}, noSprint)),
-  'Since the 90 days to Sep 17, 2026: All-rounder to time trial or climbing and 20 min went from near your average to relative limiter.');
+  `Since the 90 days to ${formatDay('2026-09-17')}: All-rounder to time trial or climbing and 20 min went from near your average to relative limiter.`);
  // Same memberships but a new strongest duration still reports the new type.
  const ttStrengths = period({end: '2026-09-17', relative: {'5': 112, '60': 100, '300': 115, '1200': 90}, strengths: [5, 300], limiters: [], type: 'time_trial', type_label: 'Time trial or climbing'});
  const spStrengths = {...ttStrengths, end: '2026-12-16', relative: {'5': 118, '60': 100, '300': 111, '1200': 88}, type: 'sprinter' as const, type_label: 'Sprinter'};
- assert.equal(profileChange(data(spStrengths, ttStrengths)), 'Since the 90 days to Sep 17, 2026: Time trial or climbing to sprinter.');
+ assert.equal(profileChange(data(spStrengths, ttStrengths)), `Since the 90 days to ${formatDay('2026-09-17')}: Time trial or climbing to sprinter.`);
  assert.equal(relativeLabel(5, noSprint), 'No best');
 });
 
 test('the coach note lists only limiters', () => {
- assert.equal(limiterNote(data(sprinter)), 'Power profile, 90 days to Dec 16, 2026: 20 min (threshold) relatively weak against their other durations.');
+ assert.equal(limiterNote(data(sprinter)), `Power profile, 90 days to ${formatDay('2026-12-16')}: 20 min (threshold) relatively weak against their other durations.`);
  assert.equal(limiterNote(data(allRounder)), '');
  assert.equal(limiterNote(data(period({judged: false}))), '');
 });
