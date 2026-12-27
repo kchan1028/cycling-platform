@@ -1,0 +1,53 @@
+.drag-test { color: #c8d3e2; }
+.drag-test h2 { overflow-wrap: anywhere; }
+.drag-test details { margin-top: 10px; }
+.drag-test summary, .drag-unusable summary { cursor: pointer; min-height: 24px; }
+.drag-test a { color: #8ecbff; }
+.drag-table { overflow-x: auto; margin: 0 0 10px; }
+.drag-table table { width: 100%; border-collapse: collapse; font-size: 14px; font-variant-numeric: tabular-nums; }
+.drag-table caption { padding: 6px 0; text-align: left; color: #aeb9c9; font-size: 13px; }
+.drag-table th, .drag-table td { padding: 8px 6px 8px 0; border-bottom: 1px solid #293446; text-align: left; }
+.drag-table tbody th { min-width: 90px; font-weight: 600; overflow-wrap: anywhere; }
+.drag-comparisons { margin: 0 0 18px; padding-inline-start: 18px; overflow-wrap: anywhere; }
+.drag-steps { margin: 8px 0 0; padding-inline-start: 20px; font-size: 14px; line-height: 1.5; }
+
+.drag-pairs { display: grid; gap: 12px; margin: 0; padding: 0; list-style: none; }
+.drag-pairs li {
+ display: grid;
+ grid-template-columns: repeat(auto-fit, minmax(min(100%, 220px), 1fr));
+ gap: 12px;
+ padding: 12px 14px;
+ border: 1px solid #2a3344;
+ border-radius: 10px;
+}
+.drag-pairs li > div { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 12px; }
+.drag-cda { font-weight: 700; font-variant-numeric: tabular-nums; }
+.drag-note { flex-basis: 100%; font-size: 14px; color: #aeb9c9; }
+.drag-inputs { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 220px), 1fr)); gap: 12px; }
+.drag-pairs label, .drag-inputs label { display: grid; gap: 6px; font-size: 14px; font-weight: 600; }
+.drag-pairs input, .drag-inputs input {
+ width: 100%;
+ min-height: 44px;
+ padding: 10px 12px;
+ border: 1px solid #4a5870;
+ border-radius: 10px;
+ background: #0c1017;
+ color: #f5f7fb;
+ font: inherit;
+ font-size: 16px;
+ color-scheme: dark;
+}
+.drag-pairs input::placeholder { color: #828d9d; }
+.drag-inputs input[aria-invalid="true"] { border-color: #ff8f5a; }
+.drag-pairs button.drag-time {
+ min-height: 24px;
+ padding: 0;
+ border: 0;
+ background: none;
+ color: #8ecbff;
+ font: inherit;
+ font-size: 14px;
+ font-variant-numeric: tabular-nums;
+ text-decoration: underline;
+ cursor: pointer;
+}

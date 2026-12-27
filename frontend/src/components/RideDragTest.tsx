@@ -1,0 +1,136 @@
+import React, {useEffect, useId, useRef, useState} from 'react';
+import {Link} from 'react-router-dom';
+import {getDragTest, removeDragTest, saveDragTest, type DragResult} from '../api/dragTest';
+import {cdaText, dragFinding, PROBLEMS, windText} from '../utils/dragTest';
+import {useDistanceUnit} from '../utils/distance';
+import {elapsedTime} from '../utils/rideFormat';
+import BusyButton from './BusyButton';
+import DragPositions from './DragPositions';
+import RuleNote from './RuleNote';
+import './sessionFeel.css';
+import './dragTest.css';
+
+type Draft = {bike: string; crr: string; names: Record<number, string>};
+const draftOf = (result: DragResult): Draft => ({
+ bike: String(result.inputs.bike_kg), crr: String(result.inputs.crr),
+ names: Object.fromEntries(result.pairs.map(pair => [pair.start_seconds, pair.setup ?? ''])),
+});
+const inside = (text: string, low: number, high: number) => text.trim() !== '' && Number(text) >= low && Number(text) <= high;
+
+// Out-and-back passes found on the rider's own ride: they name the position used on each pair, and see the drag area.
+// `recording` changes each time the ride is analysed, which is when its passes are found.
+export default function RideDragTest({rideId, recording, onFocus}: {
+ rideId: string; recording: object; onFocus: (start: number, duration: number) => void;
+}) {
+ const id = useId();
+ const unit = useDistanceUnit();
+ const [result, setResult] = useState<DragResult | null>(null);
+ const [draft, setDraft] = useState<Draft>({bike: '', crr: '', names: {}});
+ const [busy, setBusy] = useState<'' | 'save' | 'remove'>('');
+ const [status, setStatus] = useState('');
+ const [loadError, setLoadError] = useState(false);
+ const [attempt, setAttempt] = useState(0);
+ const edited = useRef(false);   // what the rider typed isn't replaced when the ride is analysed again
+
+ useEffect(() => {
+  const controller = new AbortController();
+  setLoadError(false);
+  getDragTest(rideId, controller.signal).then(loaded => {
+   if (controller.signal.aborted) return;
+   if (!Array.isArray(loaded?.pairs)) { setResult(null); return; }
+   setResult(loaded);
+   setDraft(current => edited.current ? {...current, names: {...draftOf(loaded).names, ...current.names}} : draftOf(loaded));
+  }).catch(() => { if (!controller.signal.aborted) setLoadError(true); });
+  return () => controller.abort();
+ }, [rideId, recording, attempt]);
+
+ if (loadError) return <section className="ride-analysis-panel" aria-label="Drag test">
+  <p role="alert">Couldn’t check this ride for a drag test.</p>
+  <button type="button" className="outline" onClick={() => setAttempt(value => value + 1)}>Try again</button>
+ </section>;
+ if (!result || (!result.pairs.length && !result.saved)) return null;
+
+ const {pairs, positions, comparisons, inputs, rule} = result;
+ const usable = pairs.filter(pair => pair.problem === null || pair.problem === 'windy' || pair.problem === 'impossible');
+ // An ordinary ride that happened to turn round: nothing to name, so only a closed note.
+ if (!usable.length && !result.saved) return <details className="ride-analysis-panel drag-unusable">
+  <summary>Out-and-back passes: none can be used for a drag test</summary>
+  <ul>{pairs.map(pair => <li key={pair.start_seconds}>
+   {elapsedTime(pair.start_seconds)}–{elapsedTime(pair.end_seconds)}: {PROBLEMS[pair.problem!]}</li>)}</ul>
+ </details>;
+
+ const bikeValid = inside(draft.bike, 4, 30), crrValid = inside(draft.crr, 0.002, 0.015);
+ const saved = draftOf(result);
+ const changed = draft.bike !== saved.bike || draft.crr !== saved.crr
+  || usable.some(pair => (draft.names[pair.start_seconds] ?? '').trim() !== (pair.setup ?? ''));
+ const names = [...new Set(usable.map(pair => (draft.names[pair.start_seconds] ?? '').trim()).filter(Boolean))];
+
+ const edit = (change: Partial<Draft>) => { edited.current = true; setStatus(''); setDraft({...draft, ...change}); };
+
+ async function act(kind: 'save' | 'remove', work: () => Promise<DragResult>, done: string) {
+  setBusy(kind); setStatus('');
+  try {
+   const next = await work();
+   edited.current = false;
+   setResult(next); setDraft(draftOf(next)); setStatus(done);
+  } catch (error) { setStatus(error.message); } finally { setBusy(''); }
+ }
+ const save = (event: React.FormEvent) => {
+  event.preventDefault();
+  if (!bikeValid || !crrValid) return;
+  void act('save', () => saveDragTest(rideId, {bike_kg: Number(draft.bike), crr: Number(draft.crr),
+   setups: usable.map(pair => ({start_seconds: pair.start_seconds, name: (draft.names[pair.start_seconds] ?? '').trim()}))}), 'Saved.');
+ };
+
+ return <section className="ride-analysis-panel session-feel drag-test" aria-labelledby={`${id}-title`}>
+  <h2 id={`${id}-title`}>{(inputs.rider_kg && dragFinding(positions, comparisons)) || 'Drag test'}</h2>
+  <p className="session-feel-hint">You rode the same road both ways, so your drag area (CdA) can be worked out. Name the position
+   or equipment used on each pair to compare them. Lower is faster.</p>
+  {!inputs.rider_kg && <p role="note">Drag needs your weight. <Link to="/profile">Confirm your weight in My profile</Link>, then reopen this ride.</p>}
+  {positions.length > 0 && <DragPositions positions={positions} comparisons={comparisons} minPairs={rule.min_pairs}
+   heading={dragFinding(positions, comparisons)}/>}
+  <form onSubmit={save}>
+   <fieldset disabled={!!busy} className="session-feel-fields">
+    <datalist id={`${id}-names`}>{names.map(name => <option key={name} value={name}/>)}</datalist>
+    <ol className="drag-pairs">{pairs.map((pair, index) => <li key={pair.start_seconds}>
+     <div>
+      <strong>Pair {index + 1}</strong>
+      {pair.cda !== null && <span className="drag-cda">CdA {cdaText(pair.cda)} m²</span>}
+      <button type="button" className="drag-time" aria-label={`${elapsedTime(pair.start_seconds)}–${elapsedTime(pair.end_seconds)}, show pair ${index + 1} on the timeline`}
+       onClick={() => onFocus(pair.start_seconds, pair.end_seconds - pair.start_seconds)}>
+       {elapsedTime(pair.start_seconds)}–{elapsedTime(pair.end_seconds)}</button>
+      {pair.problem && <span className="drag-note">{PROBLEMS[pair.problem]}</span>}
+      {pair.wind_ms !== null && <span className="drag-note">{windText(pair.wind_ms, unit)}</span>}
+     </div>
+     {usable.includes(pair) && <label><span>Position on pair {index + 1}</span>
+      <input type="text" maxLength={40} list={`${id}-names`} placeholder="Such as Hoods" value={draft.names[pair.start_seconds] ?? ''}
+       onChange={event => edit({names: {...draft.names, [pair.start_seconds]: event.target.value}})}/></label>}
+    </li>)}</ol>
+    <div className="drag-inputs">
+     <label><span>Bike, kit and bottles (kg)</span>
+      <input inputMode="decimal" value={draft.bike} aria-invalid={!bikeValid} aria-describedby={bikeValid ? undefined : `${id}-bike`}
+       onChange={event => edit({bike: event.target.value})}/></label>
+     <label><span>Rolling resistance (Crr)</span>
+      <input inputMode="decimal" value={draft.crr} aria-invalid={!crrValid} aria-describedby={crrValid ? undefined : `${id}-crr`}
+       onChange={event => edit({crr: event.target.value})}/></label>
+    </div>
+    {!bikeValid && <p id={`${id}-bike`} className="ride-fueling-error">Enter 4 to 30 kg.</p>}
+    {!crrValid && <p id={`${id}-crr`} className="ride-fueling-error">Enter 0.002 to 0.015. A road tyre is about 0.005.</p>}
+    <div className="session-feel-actions">
+     <BusyButton type="submit" aria-busy={busy === 'save'} disabled={!changed || !bikeValid || !crrValid || !usable.length}>Save</BusyButton>
+     {result.saved && <button type="button" className="session-feel-clear"
+      onClick={() => void act('remove', () => removeDragTest(rideId), 'Names removed.')}>Remove names</button>}
+     <p aria-live="polite">{status}</p>
+    </div>
+   </fieldset>
+  </form>
+  <RuleNote confirmed={result.rule_confirmed}>
+   <p>Going out and back cancels a slope, and a steady wind that slows one way helps the other, so both can be taken out.
+    What’s left of your power after tyres ({inputs.crr} Crr) and{inputs.rider_kg ? ` the ${inputs.rider_kg} kg you weighed that day plus` : ''} {inputs.bike_kg} kg
+    of bike is spent on the air. Each way needs {rule.min_pass_metres} m of road at {rule.min_speed_kmh} km/h or more.</p>
+   <p>A position is called lower only with {rule.min_pairs} or more pairs each, a difference of {rule.change_pct}% or more, and pairs
+    that agree well enough that chance would rarely explain it. More pairs make a small difference easier to see.</p>
+   <p>It’s an estimate: side wind, passing traffic and riding behind someone can’t be seen in the data.</p>
+  </RuleNote>
+ </section>;
+}

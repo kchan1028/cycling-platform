@@ -1,0 +1,244 @@
+// @covers frontend/src/components/RideDragTest.tsx
+// @covers frontend/src/components/Aerodynamics.tsx
+// @covers frontend/src/components/DragPositions.tsx
+// @covers frontend/src/components/dragTest.css
+// @covers frontend/src/api/dragTest.ts
+// @covers frontend/src/utils/dragTest.ts
+import {expect, test, type Page} from '@playwright/test';
+import {spawn, type ChildProcess} from 'node:child_process';
+import net from 'node:net';
+import path from 'node:path';
+
+const frontendDir = path.resolve(process.cwd(), 'frontend');
+const user = {email: 'rider@example.com', username: 'rider', email_verified: true};
+const dashboard = {
+ athlete: {id: 7, name: 'Demo Athlete', ftp: 250, weekly_hours: 8, primary_goal: 'Time trial', role: 'athlete'},
+ state: {readiness: 76, acute_load: 78, chronic_load: 68, form: -10}, recommendation: null, upcoming: [], announcements: [],
+};
+const ride = {
+ id: 31, name: 'Drag test', source: 'strava', strava_id: 31, sport_type: 'Ride', started_at: '2026-12-13T18:11:22Z',
+ duration_seconds: 2400, distance_km: 20, avg_power: 220, training_load: 40, rpe: null, rider_comment: '', coach_feedback: [], feedback: [],
+};
+const timeline = {
+ elapsed_seconds: 2400, bucket_seconds: 1200, intervals: [], best_efforts: {}, route: [],
+ series: {power: [{average: 220, low: 200, high: 240}, {average: 221, low: 200, high: 240}]},
+};
+const rule = {min_pass_metres: 800, min_speed_kmh: 25, max_wind_ms: 4, min_pairs: 2, change_pct: 2};
+type Pair = {start_seconds: number; end_seconds: number; setup: string | null; cda: number | null; wind_ms: number | null; problem: string | null};
+const pair = (index: number, cda: number | null, problem: string | null = null): Pair => ({
+ start_seconds: index * 600 + 20, end_seconds: index * 600 + 580, setup: null, cda, wind_ms: cda === null ? null : 1.5, problem});
+const result = (changes: object = {}) => ({
+ saved: false, inputs: {rider_kg: 71, bike_kg: 9, crr: 0.005} as {rider_kg: number | null; bike_kg: number; crr: number},
+ pairs: [pair(0, 0.331), pair(1, 0.301), pair(2, 0.333), pair(3, null, 'uneven')], positions: [], comparisons: [],
+ rule_confirmed: false, rule, ...changes});
+const positions = [{name: 'Aero bars', pairs: 2, cda: 0.301, low: 0.3, high: 0.302}, {name: 'Hoods', pairs: 2, cda: 0.332, low: 0.331, high: 0.333}];
+const comparisons = [{lower: 'Aero bars', higher: 'Hoods', cda: 0.031, pct: 9.3, status: 'lower'}];
+
+let devServer: ChildProcess | undefined;
+let baseURL = '';
+
+function freePort(): Promise<number> {
+ return new Promise((resolve, reject) => {
+  const server = net.createServer();
+  server.once('error', reject);
+  server.listen(0, '127.0.0.1', () => {
+   const address = server.address();
+   if (!address || typeof address === 'string') {
+    server.close();
+    reject(new Error('Could not reserve a port for the dev server'));
+    return;
+   }
+   const {port} = address;
+   server.close(error => error ? reject(error) : resolve(port));
+  });
+ });
+}
+
+async function startVite(): Promise<void> {
+ const port = await freePort();
+ const url = `http://127.0.0.1:${port}`;
+ let log = '';
+ const child = spawn(process.execPath, [
+  path.join(frontendDir, 'node_modules/vite/bin/vite.js'),
+  '--host', '127.0.0.1',
+  '--port', String(port),
+  '--strictPort',
+ ], {
+  cwd: frontendDir,
+  stdio: ['ignore', 'pipe', 'pipe'],
+  env: {...process.env, BROWSER: 'none'},
+ });
+ child.stdout?.on('data', chunk => { log += chunk; });
+ child.stderr?.on('data', chunk => { log += chunk; });
+ try {
+  const deadline = Date.now() + 20_000;
+  while (Date.now() < deadline) {
+   if (child.exitCode != null) throw new Error(`Vite exited early\n${log}`);
+   try {
+    const response = await fetch(url);
+    if (response.ok) {
+     devServer = child;
+     baseURL = url;
+     return;
+    }
+   } catch {
+    // The server is not accepting connections yet.
+   }
+   await new Promise(resolve => setTimeout(resolve, 200));
+  }
+  throw new Error(`Vite did not start\n${log}`);
+ } catch (error) {
+  child.kill('SIGTERM');
+  throw error;
+ }
+}
+
+type Reply = {status?: number; json: unknown};
+
+async function stub(page: Page, drag: (method: string, body: any) => Reply, tests: Reply = {json: {tests: [], rule_confirmed: false}}) {
+ await page.route('http://localhost:8000/**', async route => {
+  const request = route.request();
+  const pathname = new URL(request.url()).pathname;
+  const reply: Reply = pathname.endsWith('/activities/31/drag-test/') ? drag(request.method(), request.postDataJSON())
+   : pathname.endsWith('/performance/drag-tests/') ? tests
+   : pathname.endsWith('/performance/') ? {status: 500, json: {detail: 'Not needed here.'}}
+   : {json: pathname.includes('/auth/session/') ? {user, csrf_token: 'test'}
+    : pathname.endsWith('/timeline/') ? timeline : pathname.endsWith('/activities/31/') ? ride
+    : pathname.includes('/dashboard/') ? dashboard
+    : pathname.includes('/activities/') || pathname.includes('/workouts/') ? []
+    : pathname.includes('/strava/status/') ? {connected: true} : {}};
+  await route.fulfill({status: reply.status ?? 200, json: reply.json});
+ });
+}
+
+test.use({locale: 'en-US', timezoneId: 'America/Los_Angeles'});
+test.beforeAll(async () => { await startVite(); });
+test.afterAll(() => { devServer?.kill('SIGTERM'); });
+
+test('the rider names the position on each pair and sees which had less drag @smoke', async ({page}, testInfo) => {
+ const saves: any[] = [];
+ await stub(page, (method, body) => {
+  if (method === 'PUT') { saves.push(body); return {json: result({saved: true, positions, comparisons,
+   pairs: result().pairs.map((item, index) => ({...item, setup: ['Hoods', 'Aero bars', 'Hoods', null][index]}))})}; }
+  return {json: result()};
+ });
+ await page.goto(baseURL + '/activities/31');
+ const card = page.getByRole('region', {name: 'Drag test'});
+ await expect(card.getByText('CdA 0.331 m²')).toBeVisible();
+ await expect(card.getByText('Wind 5 km/h against you on the way out')).toHaveCount(3);
+ await expect(card.getByText('Slowed down or coasted too much, as for traffic.')).toBeVisible();
+ await expect(card.getByRole('combobox', {name: 'Position on pair 4'})).toHaveCount(0);
+ const save = card.getByRole('button', {name: 'Save'});
+ await expect(save).toBeDisabled();
+ await card.getByRole('combobox', {name: 'Position on pair 1'}).fill('Hoods');
+ await card.getByRole('combobox', {name: 'Position on pair 2'}).fill(' Aero bars ');
+ await card.getByRole('combobox', {name: 'Position on pair 3'}).fill('Hoods');
+ await save.click();
+ const named = page.getByRole('region', {name: 'Aero bars had 9.3% less drag than Hoods'});
+ await expect(named.getByText('Saved.')).toBeVisible();
+ await expect(named.getByText('Aero bars had 9.3% less drag than Hoods')).toHaveCount(1);   // said once, in the heading
+ await expect(named.getByRole('row', {name: /Aero bars/})).toContainText('0.301');
+ await expect(named.getByRole('row', {name: /Aero bars/})).toContainText('0.300–0.302');
+ await expect(named.getByRole('button', {name: 'Save'})).toBeDisabled();
+ expect(saves).toEqual([{bike_kg: 9, crr: 0.005, setups: [{start_seconds: 20, name: 'Hoods'}, {start_seconds: 620, name: 'Aero bars'},
+  {start_seconds: 1220, name: 'Hoods'}]}]);
+ await named.screenshot({path: testInfo.outputPath('drag-test.png')});
+});
+
+test('wrong bike weight or tyres are explained and not sent, and a failed save keeps what was typed', async ({page}) => {
+ let puts = 0;
+ await stub(page, method => {
+  if (method === 'PUT') { puts += 1; return {status: 400, json: {detail: 'Reload the page and try again.'}}; }
+  return {json: result()};
+ });
+ await page.goto(baseURL + '/activities/31');
+ const card = page.getByRole('region', {name: 'Drag test'});
+ const bike = card.getByRole('textbox', {name: 'Bike, kit and bottles (kg)'});
+ await bike.fill('90');
+ await expect(card.getByText('Enter 4 to 30 kg.')).toBeVisible();
+ await expect(card.getByRole('button', {name: 'Save'})).toBeDisabled();
+ await bike.fill('8.5');
+ await card.getByRole('combobox', {name: 'Position on pair 1'}).fill('Hoods');
+ await card.getByRole('button', {name: 'Save'}).click();
+ await expect(card.getByText('Reload the page and try again.')).toBeVisible();
+ await expect(bike).toHaveValue('8.5');
+ await expect(card.getByRole('combobox', {name: 'Position on pair 1'})).toHaveValue('Hoods');
+ expect(puts).toBe(1);
+});
+
+test('names can be removed', async ({page}) => {
+ await stub(page, method => ({json: method === 'DELETE' ? result() : result({saved: true, positions, comparisons,
+  pairs: [{...pair(0, 0.331), setup: 'Hoods'}]})}));
+ await page.goto(baseURL + '/activities/31');
+ await page.getByRole('button', {name: 'Remove names'}).click();
+ const card = page.getByRole('region', {name: 'Drag test'});
+ await expect(card.getByText('Names removed.')).toBeVisible();
+ await expect(card.getByRole('combobox', {name: 'Position on pair 1'})).toHaveValue('');
+});
+
+test('a ride without a confirmed weight says so instead of giving a drag area', async ({page}) => {
+ await stub(page, () => ({json: result({inputs: {rider_kg: null, bike_kg: 9, crr: 0.005},
+  pairs: [{...pair(0, null), wind_ms: null}]})}));
+ await page.goto(baseURL + '/activities/31');
+ const card = page.getByRole('region', {name: 'Drag test'});
+ await expect(card.getByRole('link', {name: 'Confirm your weight in My profile'})).toHaveAttribute('href', '/profile');
+ await expect(card.getByText(/^CdA/)).toHaveCount(0);
+});
+
+test('an ordinary ride shows no drag test, and one that only turned round a closed note', async ({page}) => {
+ let pairs: Pair[] = [];
+ await stub(page, () => ({json: result({pairs})}));
+ await page.goto(baseURL + '/activities/31');
+ await expect(page.getByRole('heading', {name: 'Best efforts'})).toBeVisible();
+ await expect(page.getByText(/drag test/i)).toHaveCount(1);   // the ride's own name
+ pairs = [pair(0, null, 'slow')];
+ await page.reload();
+ const note = page.getByText('Out-and-back passes: none can be used for a drag test');
+ await expect(note).toBeVisible();
+ await expect(page.getByText('Too slow: air drag wasn’t most of the work.')).toBeHidden();
+ await note.click();
+ await expect(page.getByText('Too slow: air drag wasn’t most of the work.')).toBeVisible();
+});
+
+test('a failed check can be tried again', async ({page}) => {
+ let fail = true;
+ await stub(page, () => fail ? {status: 500, json: {detail: 'Down.'}} : {json: result()});
+ await page.goto(baseURL + '/activities/31');
+ await expect(page.getByText('Couldn’t check this ride for a drag test.')).toBeVisible();
+ fail = false;
+ await page.getByRole('region', {name: 'Drag test'}).getByRole('button', {name: 'Try again'}).click();
+ await expect(page.getByText('CdA 0.331 m²')).toBeVisible();
+});
+
+test('Lab shows the latest test, earlier ones, and how to do one, on a phone too @smoke', async ({page}, testInfo) => {
+ const long = 'Aero bars with the narrow elbow pads up';
+ const tests = [{ride: 31, name: 'Drag test', started_at: '2026-12-13T18:11:22Z',
+  positions: [{...positions[0], name: long}, positions[1]], comparisons: [{...comparisons[0], lower: long}]},
+ {ride: 12, name: '', started_at: '2026-11-01T18:00:00Z', positions: [positions[1]], comparisons: []}];
+ await stub(page, () => ({json: result()}), {json: {tests, rule_confirmed: false}});
+ await page.setViewportSize({width: 360, height: 800});
+ await page.goto(baseURL + '/lab');
+ const card = page.getByRole('article', {name: 'Aerodynamics'});
+ await expect(card.getByRole('heading', {name: `${long} had 9.3% less drag than Hoods`})).toBeVisible();
+ await expect(card.getByRole('link', {name: 'Drag test'})).toHaveAttribute('href', '/activities/31');
+ await expect(card).toContainText('Dec 13, 2026');
+ await card.getByText('Earlier tests (1)').click();
+ await expect(card.getByRole('region', {name: 'Drag test Nov 1, 2026'})).toContainText('0.332');
+ await card.getByText('How to do a test').click();
+ await expect(card.getByText('Ride it out and back at a steady effort')).toBeVisible();
+ expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
+ await card.screenshot({path: testInfo.outputPath('drag-lab-phone.png')});
+});
+
+test('Lab without a test explains how to do one, and a failed load can be tried again', async ({page}) => {
+ await stub(page, () => ({json: result()}));
+ await page.goto(baseURL + '/lab');
+ const card = page.getByRole('article', {name: 'Aerodynamics'});
+ await expect(card.getByRole('heading', {name: 'No drag test yet'})).toBeVisible();
+ await expect(card.getByRole('listitem')).toHaveCount(4);
+ await page.unrouteAll();
+ await stub(page, () => ({json: result()}), {status: 500, json: {detail: 'Down.'}});
+ await page.reload();
+ await expect(card.getByRole('status')).toContainText('Couldn’t load your drag tests.');
+ await expect(card.getByRole('button', {name: 'Try again'})).toBeVisible();
+});
