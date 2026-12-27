@@ -1,11 +1,16 @@
 // @covers frontend/src/hooks/useDashboard.ts
 // @covers frontend/src/hooks/useWorkouts.ts
 // @covers frontend/src/components/LoadError.tsx
+// @covers frontend/src/components/DashboardProblem.tsx
+// @covers frontend/src/components/RideDetailModal.tsx
 // @covers frontend/src/routes/AppRoutes.tsx
 // @covers frontend/src/pages/Today.tsx
 // @covers frontend/src/pages/Activities.tsx
 // @covers frontend/src/pages/Calendar.tsx
+// @covers frontend/src/pages/Learn.tsx
+// @covers frontend/src/pages/AdminJobs.tsx
 // @covers frontend/src/sections/TrainingCalendar.tsx
+// @covers frontend/src/utils/greeting.ts
 import {expect, test, type Page} from '@playwright/test';
 import {spawn, type ChildProcess} from 'node:child_process';
 import net from 'node:net';
@@ -408,4 +413,117 @@ test.describe('greeting', () => {
    await expect(page.getByRole('heading', {name: `${words}, Sam.`, exact: true})).toBeVisible();
   });
  }
+});
+
+test('Today hides the load numbers when no ride has counted yet @smoke', async ({page}) => {
+ await stub(page, new Set());
+ const body = dashboard('athlete');
+ // The old stand-in numbers, sent anyway: the page must not treat them as this rider's load.
+ await page.route('http://localhost:8000/api/dashboard/', route => route.fulfill({json: {
+  ...body,
+  state: {...body.state, has_load: false, readiness: 76, acute_load: 78, chronic_load: 68, form: -10},
+ }}));
+ await page.goto(baseURL + '/today');
+ await expect(page.getByRole('heading', {name: /^Good (morning|afternoon|evening), Sam\.$/})).toBeVisible();
+ await expect(page.getByText('Once your rides have a training load, this page fits itself to your training.')).toBeVisible();
+ await expect(page.getByText('Here’s what your training data says you should do today.')).toHaveCount(0);
+
+ const card = (label: string) => page.locator('article.card').filter({has: page.locator('span', {hasText: new RegExp(`^${label}$`)})});
+ await expect(card('Readiness').locator('strong')).toHaveText('—');
+ await expect(card('Readiness').locator('small')).toHaveText('Needs training load');
+ await expect(card('Fitness').locator('strong')).toHaveText('—');
+ await expect(card('Form').locator('strong')).toHaveText('—');
+ await expect(card('FTP').locator('strong')).toHaveText('241 W');
+
+ const trainingLoad = page.getByRole('article', {name: 'Training load'});
+ await expect(trainingLoad.getByRole('heading', {name: 'No training load from your rides yet'})).toBeVisible();
+ await expect(trainingLoad.locator('.load strong')).toHaveText(['—', '—', '—']);
+ await expect(page.getByText('76/100')).toHaveCount(0);
+ await expect(page.getByText('Form -10, with fitness 68 and fatigue 78')).toHaveCount(0);
+ await expect(page.getByRole('heading', {name: 'Tempo builder'})).toBeVisible();
+});
+
+test('Today leaves the name off the greeting when the rider has none', async ({page}) => {
+ await stub(page, new Set());
+ const body = dashboard('athlete');
+ await page.route('http://localhost:8000/api/dashboard/', route => route.fulfill({json: {
+  ...body, athlete: {...body.athlete, name: '   '},
+ }}));
+ await page.goto(baseURL + '/today');
+ await expect(page.getByRole('heading', {name: /^Good (morning|afternoon|evening)\.$/})).toBeVisible();
+ await expect(page.getByRole('heading', {name: /Sam/})).toHaveCount(0);
+});
+
+test('Activities keeps the ride list when a refresh fails', async ({page}) => {
+ const failing = new Set<Endpoint>();
+ await stub(page, failing, {rides: [ride]});
+ await page.goto(baseURL + '/activities');
+ await expect(page.getByRole('link', {name: 'Ridge loop'})).toBeVisible();
+ await expect(page.getByLabel('Activity summary')).toBeVisible();
+
+ failing.add('activities');
+ const app = page.getByRole('navigation', {name: 'App'});
+ await app.getByRole('link', {name: 'Today', exact: true}).click();
+ await expect(page.getByText('64/100')).toBeVisible();
+ const refreshed = page.waitForResponse(response => response.url().endsWith('/api/activities/') && response.status() === 500);
+ await upload(page);
+ await refreshed;
+ await app.getByRole('link', {name: /^Activities/}).click();
+
+ const alert = page.getByRole('alert').filter({hasText: 'Your activities couldn’t be refreshed, so this list may be out of date.'});
+ await expect(alert).toBeVisible();
+ await expect(page.getByRole('link', {name: 'Ridge loop'})).toBeVisible();
+ await expect(page.getByLabel('Activity summary')).toBeVisible();
+ await expect(page.getByText('No activities synced yet.')).toHaveCount(0);
+
+ failing.clear();
+ await alert.getByRole('button', {name: 'Try again'}).click();
+ await expect(alert).toHaveCount(0);
+ await expect(page.getByRole('link', {name: 'Ridge loop'})).toBeVisible();
+});
+
+test('a ride’s details keep the match when a workout refresh fails', async ({page}) => {
+ const failing = new Set<Endpoint>();
+ await stub(page, failing, {rides: [ride]});
+ await page.goto(baseURL + '/activities');
+ await page.getByRole('button', {name: /^View ride details: Ridge loop/}).click();
+ const dialog = page.getByRole('dialog', {name: 'Ridge loop'});
+ await expect(dialog.getByText('Nothing was planned for this day.')).toBeVisible();
+ await dialog.getByRole('button', {name: 'Close'}).click();
+
+ failing.add('workouts');
+ const app = page.getByRole('navigation', {name: 'App'});
+ await app.getByRole('link', {name: 'Today', exact: true}).click();
+ const failed = page.waitForResponse(response => response.url().endsWith('/api/workouts/') && response.status() === 500);
+ await app.getByRole('link', {name: /^Activities/}).click();
+ await failed;
+ await page.getByRole('button', {name: /^View ride details: Ridge loop/}).click();
+ const again = page.getByRole('dialog', {name: 'Ridge loop'});
+ const alert = again.getByRole('alert').filter({hasText: 'Your workouts couldn’t be refreshed, so the ones here may be out of date.'});
+ await expect(alert).toBeVisible();
+ await expect(again.getByText('Nothing was planned for this day.')).toBeVisible();
+ await expect(again.getByText('Your workouts couldn’t be loaded, so this ride can’t be matched to one yet.')).toHaveCount(0);
+
+ failing.clear();
+ await alert.getByRole('button', {name: 'Try again'}).click();
+ await expect(alert).toHaveCount(0);
+ await expect(again.getByText('Nothing was planned for this day.')).toBeVisible();
+});
+
+test('admin tools wait until the account has loaded', async ({page}) => {
+ const failing = new Set<Endpoint>(['dashboard']);
+ await stub(page, failing, {role: 'admin'});
+ await page.route('http://localhost:8000/api/admin/jobs/**', route => route.fulfill({
+  json: {jobs: [], runs: [], owner_email_set: true, keep_runs_days: 30},
+ }));
+ await page.goto(baseURL + '/admin/jobs');
+ const alert = page.getByRole('alert').filter({hasText: 'Your training data couldn’t be loaded.'});
+ await expect(alert).toBeVisible();
+ await expect(page.getByRole('heading', {name: 'Background jobs'})).toHaveCount(0);
+ await expect(page.getByRole('heading', {name: 'Page not found'})).toHaveCount(0);
+
+ failing.clear();
+ await alert.getByRole('button', {name: 'Try again'}).click();
+ await expect(page.getByRole('heading', {name: 'Background jobs'})).toBeVisible();
+ await expect(alert).toHaveCount(0);
 });
