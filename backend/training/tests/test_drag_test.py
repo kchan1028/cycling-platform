@@ -174,6 +174,23 @@ class DragTestTests(TestCase):
         self.assertEqual([run['problem'] for run in runs], ['slow', None, None])
         self.assertGreater(runs[1]['start_seconds'], last[0])
 
+    def test_a_slow_pass_in_the_middle_does_not_shift_the_pairs_after_it(self):
+        fast, slow = ride(), ride(watts=90)
+        # Pass 3 of 6 is slow: pass 4 stays with it instead of joining pass 5, which may be in another position.
+        middle = [row for row in slow if row[1] < 2500] + [
+            (row[0] + 1000, *row[1:]) for row in fast if row[1] >= 2500]
+        parts, samples = (fast, middle, fast), []
+        for part in parts:
+            second, metres = (samples[-1][0] + 1, samples[-1][1] + 3) if samples else (0, 0)
+            for row in part:
+                samples.append((second + row[0], metres + row[1], *row[2:]))
+        samples = [(index, *row[1:]) for index, row in enumerate(samples)]
+        runs = drag_runs(samples)
+        self.assertEqual([run['problem'] for run in runs], [None, 'slow', None])
+        whole = drag_runs(ride())[0]
+        self.assertAlmostEqual(runs[2]['end_seconds'] - runs[2]['start_seconds'],
+                               whole['end_seconds'] - whole['start_seconds'], delta=3)
+
     def test_a_slower_recording_gives_the_same_answer(self):
         for every in (2, 3, 5):
             for offset in range(every):

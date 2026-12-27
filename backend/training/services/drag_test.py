@@ -238,9 +238,9 @@ def drag_runs(samples, pauses=()):
         runs.append({'start_seconds': round(out_from), 'end_seconds': round(back_to), 'problem': problem,
                      **({} if problem else {'out': out, 'back': back})})
         # Both passes are spent even when they can't be used, or every later pair would join the back of one test to the
-        # out of the next. All of the road is, past the longest pass too. Only a first pass too slow to be a test, such as
-        # rolling down the road to the start, leaves its way back to be the first pass of a real one.
-        if out != 'slow':
+        # out of the next. All of the road is, past the longest pass too. Only before the first real pass does one too slow
+        # to be a test, such as rolling down the road to the start, leave its way back to be that first pass.
+        if used or out != 'slow':
             used = road_end
     return runs
 
