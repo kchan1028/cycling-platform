@@ -14,7 +14,7 @@ from . import analysis_rules as rules
 from .best_efforts import MAX_SAMPLE_GAP, _number, pause_check
 from .power_at_heart_rate import ride_setting
 from .race_pacing import DRIVETRAIN_EFFICIENCY, GRAVITY, air_density
-from .ride_conditions import TEMPERATURE_RANGE
+from .ride_conditions import ALTITUDE_RANGE, TEMPERATURE_RANGE
 
 STEP_M = 25                # the track is compared every this many metres
 SAME_ROAD_M = 30           # the two directions of one road, GPS error included, lie within this distance
@@ -24,7 +24,9 @@ ENDS_SECONDS = 3           # speed and altitude at a pass's ends are averaged ov
 STANDARD_KELVIN = 288.15   # the temperature race_pacing.air_density assumes
 FREEZING_KELVIN = 273.15
 METRES_PER_DEGREE = 111_320
-MAX_SPEED_MS = 40          # recorded distance that grows faster than this is a sensor error
+MAX_SPEED_MS = 40          # a faster speed, or distance that grows faster, is a sensor error
+MAX_WATTS = 2500           # so is more power than this
+CDA_RANGE = (0.1, 1.0)     # no rider is outside this (m²), so an answer that is comes from wrong data
 MAX_TRACK_METRES = 1_000_000   # no ride is longer: bounds the memory a corrupt recording can use
 SAME_LENGTH_SHARE = 0.05   # the two passes' ridden lengths may differ by this much of the longer one
 STOPPED_MS = 1             # slower than this is standing at the turn, not riding through it
@@ -112,6 +114,10 @@ def _shared_road(points, turn, first, last):
     return pairs
 
 
+def _within(value, limits):
+    return type(value) in (int, float) and limits[0] <= value <= limits[1]
+
+
 def _pass(samples, times, start, end, paused):
     """The sums one pass needs, or the reason it can't be used."""
     # From the last sample before the pass to the first after it, so a gap across either end is seen.
@@ -130,7 +136,9 @@ def _pass(samples, times, start, end, paused):
             located = row[0]
         if held <= 0:
             continue
-        if held > MAX_SAMPLE_GAP or paused(since, row[0]) or not (_number(watts) and _number(speed)):
+        if held > MAX_SAMPLE_GAP or paused(since, row[0]):
+            return 'gaps'
+        if not (_within(watts, (0, MAX_WATTS)) and _within(speed, (0, MAX_SPEED_MS))):
             return 'gaps'
         seconds += held
         metres += speed * held
@@ -139,9 +147,9 @@ def _pass(samples, times, start, end, paused):
         joules += watts * held
         coasting += held if watts == 0 else 0
         slowest = speed if slowest is None else min(slowest, speed)
-        if type(altitude) in (int, float):
+        if _within(altitude, ALTITUDE_RANGE):
             heights.append(altitude)
-        if type(temperature) in (int, float) and TEMPERATURE_RANGE[0] <= temperature <= TEMPERATURE_RANGE[1]:
+        if _within(temperature, TEMPERATURE_RANGE):
             temperatures.append(temperature)
     if not metres or rows[-1][0] - located > MAX_SAMPLE_GAP:
         return 'gaps'
@@ -151,15 +159,18 @@ def _pass(samples, times, start, end, paused):
     if coasting > rules.DRAG_MAX_COASTING_SHARE * seconds or slowest < rules.DRAG_SLOWEST_SHARE * average:
         return 'uneven'
 
-    def change(column, amount=lambda value: value):
+    def change(column, limits, amount=lambda value: value):
         """How much a reading changed from the pass's first seconds to its last; None without a reading in both."""
-        first = [row[column] for row in rows if row[0] <= rows[0][0] + ENDS_SECONDS and type(row[column]) in (int, float)]
-        last = [row[column] for row in rows if row[0] >= rows[-1][0] - ENDS_SECONDS and type(row[column]) in (int, float)]
+        first = [row[column] for row in rows if row[0] <= rows[0][0] + ENDS_SECONDS and _within(row[column], limits)]
+        last = [row[column] for row in rows if row[0] >= rows[-1][0] - ENDS_SECONDS and _within(row[column], limits)]
         return amount(sum(last) / len(last)) - amount(sum(first) / len(first)) if first and last else None
 
-    rise = change(4)
+    speed_change = change(3, (0, MAX_SPEED_MS), lambda speed: speed ** 2)
+    if speed_change is None:
+        return 'gaps'
+    rise = change(4, ALTITUDE_RANGE) if heights else None
     return {'seconds': round(seconds, 1), 'metres': round(metres, 1), 'joules': round(joules),
-            'square': round(square, 1), 'cube': round(cube, 1), 'speed_change': round(change(3, lambda speed: speed ** 2), 3),
+            'square': round(square, 1), 'cube': round(cube, 1), 'speed_change': round(speed_change, 3),
             'rise': None if rise is None else round(rise, 2),
             'altitude': round(sum(heights) / len(heights), 1) if heights else None,
             'temperature': round(sum(temperatures) / len(temperatures), 1) if temperatures else None}
@@ -167,9 +178,9 @@ def _pass(samples, times, start, end, paused):
 
 def _stopped_seconds(samples, times, start, end, paused):
     """How long the rider stood still between two moments; a pause or a gap in the recording counts as standing."""
-    rows = samples[bisect_left(times, start):bisect_right(times, end)]
-    ridden = sum(row[0] - before[0] for before, row in zip(rows, rows[1:])
-                 if row[0] - before[0] <= MAX_SAMPLE_GAP and not paused(before[0], row[0])
+    rows = samples[max(0, bisect_right(times, start) - 1):bisect_left(times, end) + 1]
+    ridden = sum(max(0, min(row[0], end) - max(before[0], start)) for before, row in zip(rows, rows[1:])
+                 if 0 < row[0] - before[0] <= MAX_SAMPLE_GAP and not paused(before[0], row[0])
                  and _number(before[3]) and before[3] >= STOPPED_MS)
     return end - start - ridden
 
@@ -256,6 +267,9 @@ def drag_area(run, mass_kg, crr):
         return {'cda': None, 'wind_ms': None, 'problem': 'impossible'}
     wind = 2 * c / (-b + sqrt(inside))   # b is always negative
     pushed = out['cube'] + 2 * wind * out['square'] + wind ** 2 * out['metres']
-    cda = 2 * first / (run_density(run) * pushed)
-    windy = abs(wind) > rules.DRAG_MAX_WIND_MS
-    return {'cda': None if windy else cda, 'wind_ms': wind, 'problem': 'windy' if windy else None}
+    cda = 2 * first / (run_density(run) * pushed) if pushed > 0 else 0
+    if abs(wind) > rules.DRAG_MAX_WIND_MS:
+        return {'cda': None, 'wind_ms': wind, 'problem': 'windy'}
+    if not CDA_RANGE[0] <= cda <= CDA_RANGE[1]:
+        return {'cda': None, 'wind_ms': None, 'problem': 'impossible'}
+    return {'cda': cda, 'wind_ms': wind, 'problem': None}

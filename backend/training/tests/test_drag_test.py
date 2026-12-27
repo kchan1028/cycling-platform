@@ -108,7 +108,7 @@ class DragTestTests(TestCase):
 
     def test_only_standing_still_counts_toward_the_longest_stop(self):
         limit = rules.DRAG_MAX_TURN_SECONDS
-        for stop, problem in ((limit - 5, None), (limit + 5, 'long_stop')):
+        for stop, problem in ((limit - 2, None), (limit + 2, 'long_stop')):
             with self.subTest(stop=stop):
                 run, = drag_runs(ride(turn_stop=stop))
                 self.assertEqual(run['problem'], problem)
@@ -170,6 +170,26 @@ class DragTestTests(TestCase):
                      lambda second: second < 3 or abs(second - turned) < 30 or second > samples[-1][0] - 3, ['gaps'])):
                 with self.subTest(name, part=part):
                     self.assertEqual([run['problem'] for run in drag_runs(placed(keep, column))], problems)
+
+    def test_damaged_recordings_never_fail(self):
+        """Opening the ride page works this out, so no recording may raise: readings missing, repeated, late or absurd."""
+        random = Random(7)
+        clean = ride(road=1300)
+        for attempt in range(150):
+            samples = [list(row) for row in clean[::random.choice((1, 1, 3, 5))]]
+            for _ in range(random.choice((1, 3, 40))):
+                row = random.choice(samples)
+                row[random.randrange(1, 7)] = None
+            if attempt % 3 == 0:
+                random.choice(samples)[random.choice((1, 2, 3, 4, 6))] = random.choice((0, 1e9, -5))
+            if attempt % 4 == 0:
+                samples[random.randrange(1, len(samples))][0] -= random.choice((1, 5, 60))
+            if attempt % 5 == 0:
+                samples[-1][3] = None
+            with self.subTest(attempt=attempt):
+                for run in drag_runs([tuple(row) for row in samples], [(80, 90)] if attempt % 7 == 0 else ()):
+                    if run['problem'] is None:
+                        self.assertIn('cda', drag_area(run, MASS, CRR))
 
     def test_a_corrupt_distance_neither_exhausts_memory_nor_hides_the_test(self):
         clean = drag_runs(ride())
