@@ -642,7 +642,8 @@ test('accepting the suggested FTP with a coach leaves targets until the coach ap
 test('raising the plan FTP updates watt targets and leaves rest, strength and a matched ride @smoke', async () => {
  test.setTimeout(60_000);
  const rider = await register('athlete', 'Gus');
- const start = openWeek(rider.email, true);
+ // Next week, so that every session is still ahead: on a Sunday this week has only one left.
+ const start = addDays(openWeek(rider.email, true), 7);
  const generated = await send(rider.ctx, '/api/training-week/generate/', {start, preferences: {strength_per_week: 1}});
  expect(generated.status, generated.text).toBe(200);
  const rests = offBike(generated.body).filter(session => session.session_type === 'rest');
