@@ -295,7 +295,9 @@ def _stopped_seconds(samples, times, start, end, pauses, usual):
         held = until - since
         if held <= 0:
             continue
-        paused = sum(max(0, min(restart, until) - max(stop, since)) for stop, restart in pauses)
+        # `pauses` are in order and never overlap, so the ones within reach are found without reading them all.
+        near = pauses[bisect_right(pauses, since, key=lambda pause: pause[1]):bisect_left(pauses, until, key=lambda pause: pause[0])]
+        paused = sum(min(restart, until) - max(stop, since) for stop, restart in near)
         gap = held - usual if row[0] - before[0] > MAX_SAMPLE_GAP else 0
         # Some devices hold the last speed through a stop, so the distance has to move on as well.
         still = (not _number(before[3]) or before[3] < STOPPED_MS or not _number(before[1]) or not _number(row[1])
@@ -372,6 +374,7 @@ def drag_runs(samples, pauses=()):
     samples = _without_peaks(samples)
     times = [sample[0] for sample in samples]
     usual = median(after - before for before, after in zip(times, times[1:]))
+    pauses = sorted(pauses)
     paused = pause_check(pauses)
 
     def between(number):

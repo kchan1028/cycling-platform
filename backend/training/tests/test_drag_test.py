@@ -387,6 +387,17 @@ class DragTestTests(TestCase):
                 with self.subTest(road=road, share=share):
                     self.assertEqual([run['problem'] for run in drag_runs(samples)], [problem])
 
+    def test_thousands_of_pauses_are_read_quickly(self):
+        whole = ride()
+        turned = next(index for index, row in enumerate(whole) if row[1] >= 2500)
+        at, long = whole[turned], 20_000
+        samples = (whole[:turned] + [(at[0] + second, *at[1:]) for second in range(long)]
+                   + [(row[0] + long, *row[1:]) for row in whole[turned:]])
+        started = perf_counter()
+        run, = drag_runs(samples, [(at[0] + second, at[0] + second + 1) for second in range(0, long, 2)])
+        self.assertEqual(run['problem'], 'long_stop')
+        self.assertLess(perf_counter() - started, 5)
+
     def test_thousands_of_turns_are_read_quickly(self):
         samples = along(*[300 * (number % 2 == 0) for number in range(2000)])
         started = perf_counter()
