@@ -191,6 +191,16 @@ test('a value in code the doc does not describe is shown, and the rule cannot be
  await expect(ramp.getByRole('button', {name: 'Confirm these values'})).toBeDisabled();
 });
 
+test('the drag test rule shows how straight a pass must be @smoke', async ({page}) => {
+ await install(page);
+ await page.goto(baseURL + '/admin/rules');
+ const section = page.getByRole('region', {name: 'Out-and-back drag test'});
+ await expect(section.getByText('DRAG_MIN_STRAIGHT_SHARE', {exact: true})).toBeVisible();
+ await expect(section).toContainText('98%');
+ await expect(section).toContainText('How straight each pass must be: the distance between its ends, as a share of its length.');
+ await expect(section.getByRole('button', {name: 'Confirm these values'})).toBeEnabled();
+});
+
 test('only admin accounts get the page and its link', async ({page}) => {
  await install(page);
  await page.goto(baseURL + '/today');

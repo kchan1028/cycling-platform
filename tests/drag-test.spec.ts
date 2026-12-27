@@ -24,7 +24,7 @@ const stalePair = {...analysed, drag_runs: [{problem: 'slow'}]};
 type Account = {ctx: APIRequestContext; email: string};
 type Read = {status: number; text: string; body: any};
 type RideFields = {sport_type?: string; is_indoor?: boolean | null; avg_power_source?: string};
-type SeedRide = {sim?: Record<string, number>; fields?: RideFields; efforts?: unknown};
+type SeedRide = {sim?: Record<string, number>; fields?: RideFields; efforts?: unknown; scene?: string; args?: Record<string, number>};
 type Seeded = {ride: number; fit: Buffer};
 type Saved = {best_efforts: any; answer: {cda: number | null; wind_ms: number | null; problem: string | null} | null};
 
@@ -86,15 +86,90 @@ function seedRides(email: string, rides: SeedRide[]): Seeded[] {
   'import base64, hashlib, json, os',
   'from django.contrib.auth import get_user_model',
   'from training.models import Activity',
-  'from training.tests.test_drag_test import ride as simulate',
+  'from math import cos, radians, sin',
+  'from training.services import analysis_rules as rules',
+  'from training.tests.test_drag_test import LAT, LNG, along, ride as simulate',
   'from training.tests.test_fit_import import START',
   'from training.tests.test_interval_analysis import recording',
   'def semicircles(degrees):',
   '    return round(degrees * 2 ** 31 / 180)',
+  'def build(item):',
+  '    name, args = item.get("scene"), item.get("args") or {}',
+  '    stops, starts = [], []',
+  '    if name == "bend":',
+  '        sweep = args["sweep"]',
+  '        samples = []',
+  '        for row in along(2500, 0):',
+  '            place = round((row[5][0] - LAT) * 111_320)',
+  '            turn = radians(sweep) * place / 2500',
+  '            radius = 2500 / radians(sweep) if sweep else 0',
+  '            x = radius * sin(turn) if sweep else place',
+  '            y = radius * (1 - cos(turn)) if sweep else 0',
+  '            point = [LAT + x / 111_320, LNG + y / (111_320 * cos(radians(LAT)))]',
+  '            samples.append((*row[:5], point, row[6]))',
+  '    elif name == "zigzag":',
+  '        advance, swing_every = args["advance"], args["swing"]',
+  '        side = (1 - advance ** 2) ** 0.5',
+  '        samples = []',
+  '        for row in along(2500, 0):',
+  '            place = round((row[5][0] - LAT) * 111_320)',
+  '            across = side * abs((place + swing_every / 2) % swing_every - swing_every / 2)',
+  '            point = [LAT + advance * place / 111_320, LNG + across / (111_320 * cos(radians(LAT)))]',
+  '            samples.append((*row[:5], point, row[6]))',
+  '    elif name == "opposite":',
+  '        whole = simulate()',
+  '        turned = next(index for index, row in enumerate(whole) if row[1] >= 2500)',
+  '        share, column = args["share"], int(args["column"])',
+  '        samples, metres = [], 0',
+  '        for index, row in enumerate(whole):',
+  '            scale = 1 + share if index < turned else 1 - share',
+  '            metres += (row[1] - whole[index - 1][1]) * scale if index else 0',
+  '            samples.append((row[0], metres, *row[2:]) if column == 1 else (*row[:3], row[3] * scale, *row[4:]))',
+  '    elif name == "split_scale":',
+  '        share = args["share"]',
+  '        samples = [(row[0], row[1] * share, row[2], row[3] * (1 + share) / 2, *row[4:]) for row in simulate()]',
+  '    elif name == "high_distance":',
+  '        samples = [(row[0], row[1] * args["share"], *row[2:]) for row in simulate()]',
+  '    elif name == "turn_stop":',
+  '        every, extra = int(args["every"]), int(args["extra"])',
+  '        whole = simulate(turn_stop=rules.DRAG_MAX_TURN_SECONDS + extra)',
+  '        turned = next(index for index, pair in enumerate(zip(whole, whole[1:])) if pair[1][0] - pair[0][0] > 5)',
+  '        samples = whole[turned::-every][::-1] + whole[turned + 1::every]',
+  '    elif name == "held":',
+  '        seconds = int(args["seconds"])',
+  '        whole = simulate()',
+  '        turned = next(index for index, row in enumerate(whole) if row[1] >= 2500)',
+  '        at = whole[turned]',
+  '        still = [(at[0] + second, *at[1:]) for second in range(seconds)]',
+  '        samples = whole[:turned] + still + [(row[0] + seconds, *row[1:]) for row in whole[turned:]]',
+  '    elif name == "gap":',
+  '        seconds = int(args["seconds"])',
+  '        whole = [row for row in simulate() if row[0] % 5 == 0]',
+  '        turned = next(index for index, row in enumerate(whole) if row[1] >= 2500)',
+  '        samples = whole[:turned + 1] + [(row[0] + seconds, *row[1:]) for row in whole[turned:]]',
+  '    elif name == "pause":',
+  '        seconds, every = int(args["seconds"]), int(args["every"])',
+  '        whole = [row for row in simulate() if row[0] % every == 0]',
+  '        turned = next(index for index, row in enumerate(whole) if row[1] >= 2500)',
+  '        stop = whole[turned][0]',
+  '        samples = whole[:turned + 1] + [(row[0] + seconds, *row[1:]) for row in whole[turned + 1:]]',
+  '        stops, starts = [stop], [stop + seconds]',
+  '    elif name == "speed_limit":',
+  '        speed, road = int(args["mm"]) / 1000, args["road"]',
+  '        samples, metres = [], 0.0',
+  '        while metres <= 2 * road:',
+  '            place = metres if metres < road else 2 * road - metres',
+  '            samples.append((len(samples), metres, 120, speed, 100, [LAT + place / 111_320, LNG], 15))',
+  '            metres += speed',
+  '    elif name == "shared":',
+  '        samples = along(int(args["turn"]), int(args["finish"]))',
+  '    else:',
+  '        samples = simulate(**(item.get("sim") or {}))',
+  '    return samples, stops, starts',
   'user = get_user_model().objects.get(email=os.environ["SEED_EMAIL"])',
   'seeded = []',
   'for item in json.loads(os.environ["RIDES"]):',
-  '    samples = simulate(**item.get("sim") or {})',
+  '    samples, stops, starts = build(item)',
   '    records = []',
   '    for second, metres, watts, speed, altitude, point, temperature in samples:',
   '        lat, lng = point',
@@ -105,7 +180,7 @@ function seedRides(email: string, rides: SeedRide[]): Seeded[] {
   '            "position_lat": semicircles(lat), "position_long": semicircles(lng),',
   '        }))',
   '    elapsed = int(samples[-1][0]) + 1',
-  '    data = recording(*records, start=START, elapsed=elapsed)',
+  '    data = recording(*records, start=START, elapsed=elapsed, timer_stops=tuple(stops), timer_starts=tuple(starts))',
   '    digest = hashlib.sha256(data).hexdigest()',
   '    fields = item.get("fields") or {}',
   '    activity = Activity.objects.create(',
@@ -357,4 +432,76 @@ test('excluding power drops the passes, and excluding cadence keeps them @smoke'
  const refreshed = savedEfforts(rider.email)[String(cadenceRide.ride)];
  expectUsablePair(refreshed);
  expect(refreshed.best_efforts.corrected_sensors).toEqual(['cadence']);
+});
+
+function expectReason(saved: Saved, problem: string | null, name: string) {
+ const runs = saved.best_efforts.drag_runs;
+ expect(runs, name).toHaveLength(1);
+ const run = runs[0];
+ expect(run.problem, name).toBe(problem);
+ expect(run.start_seconds, name).toBeLessThan(run.end_seconds);
+ if (problem) {
+  expect(run.out, name).toBeUndefined();
+  expect(run.back, name).toBeUndefined();
+ } else {
+  expect(run.out.metres, name).toBeGreaterThanOrEqual(800);
+  expect(run.back.metres, name).toBeGreaterThanOrEqual(800);
+  expect(run.out.joules, name).toBeGreaterThan(0);
+  expect(run.back.joules, name).toBeGreaterThan(0);
+ }
+ expect(saved.best_efforts.power['5'], name).toEqual({value: 220, offset_seconds: 0});
+}
+
+async function openScenes(account: Account, cases: {name: string; ride: SeedRide; problem?: string | null; absent?: boolean}[]) {
+ const seeded = seedRides(account.email, cases.map(item => item.ride));
+ for (let index = 0; index < cases.length; index += 1) {
+  const opened = await openTimeline(account, seeded[index]);
+  expect(opened.status, `${cases[index].name}\n${opened.text}`).toBe(200);
+  expect(opened.body.drag_runs, cases[index].name).toBeUndefined();
+  expect(opened.body._drag_runs, cases[index].name).toBeUndefined();
+ }
+ const saved = savedEfforts(account.email);
+ for (let index = 0; index < cases.length; index += 1) {
+  const item = cases[index];
+  const efforts = saved[String(seeded[index].ride)];
+  if (item.absent) {
+   expect(efforts.best_efforts.drag_runs, item.name).toBeUndefined();
+   expect(efforts.best_efforts.power['5'], item.name).toEqual({value: 220, offset_seconds: 0});
+  } else {
+   expectReason(efforts, item.problem ?? null, item.name);
+  }
+ }
+}
+
+test('a bend, disagreeing lengths, and a stop at the limit are saved with the reason @smoke', async () => {
+ test.setTimeout(180_000);
+ const rider = await register('Eve');
+ await openScenes(rider, [
+  {name: 'straight', ride: {scene: 'bend', args: {sweep: 0}, efforts: analysed}, problem: null},
+  {name: 'hairpin', ride: {scene: 'bend', args: {sweep: 180}, efforts: analysed}, problem: 'bends'},
+  {name: 'lengths', ride: {scene: 'opposite', args: {share: 0.04, column: 3}, efforts: analysed}, problem: 'lengths'},
+  {name: 'close lengths', ride: {scene: 'opposite', args: {share: 0.01, column: 3}, efforts: analysed}, problem: null},
+  {name: 'exact stop', ride: {scene: 'turn_stop', args: {every: 1, extra: 0}, efforts: analysed}, problem: null},
+  {name: 'long stop', ride: {scene: 'turn_stop', args: {every: 1, extra: 2}, efforts: analysed}, problem: 'long_stop'},
+ ]);
+});
+
+test('standing still, a bent road, and the shared road are saved from the recording', async () => {
+ test.setTimeout(240_000);
+ const rider = await register('Fran');
+ await openScenes(rider, [
+  {name: 'swing within 100 m', ride: {scene: 'zigzag', args: {advance: 0.96, swing: 100}, efforts: analysed}, problem: 'bends'},
+  {name: 'wheel a little high', ride: {scene: 'high_distance', args: {share: 1.03}, efforts: analysed}, problem: null},
+  {name: 'speed and distance disagree', ride: {scene: 'split_scale', args: {share: 0.9}, efforts: analysed}, problem: 'lengths'},
+  {name: 'held speed under the limit', ride: {scene: 'held', args: {seconds: 200}, efforts: analysed}, problem: null},
+  {name: 'held speed over the limit', ride: {scene: 'held', args: {seconds: 400}, efforts: analysed}, problem: 'long_stop'},
+  {name: 'gap under the limit', ride: {scene: 'gap', args: {seconds: 300}, efforts: analysed}, problem: null},
+  {name: 'gap over the limit', ride: {scene: 'gap', args: {seconds: 304}, efforts: analysed}, problem: 'long_stop'},
+  {name: 'pause under the limit', ride: {scene: 'pause', args: {seconds: 300, every: 1}, efforts: analysed}, problem: null},
+  {name: 'pause over the limit', ride: {scene: 'pause', args: {seconds: 305, every: 1}, efforts: analysed}, problem: 'long_stop'},
+  {name: 'shared road', ride: {scene: 'shared', args: {turn: 2000, finish: -80}, efforts: analysed}, problem: null},
+  {name: 'short of a test', ride: {scene: 'shared', args: {turn: 1000, finish: 80}, efforts: stalePair}, absent: true},
+  {name: 'slowest stored speed', ride: {scene: 'speed_limit', args: {mm: 6945, road: 2000}, efforts: analysed}, problem: null},
+  {name: 'just under the slowest speed', ride: {scene: 'speed_limit', args: {mm: 6944, road: 2000}, efforts: analysed}, problem: 'slow'},
+ ]);
 });
