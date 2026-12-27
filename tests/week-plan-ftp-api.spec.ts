@@ -158,15 +158,17 @@ function expectPowers(body: any, phrase: string) {
  for (const power of powers) expect(power, power).toContain(phrase);
 }
 
-// Monday of the rider's current week, so opening This Week will refresh that plan.
-function currentWeek(email: string): string {
+// Monday of the rider's next week. A change of FTP rebuilds this week and later ones, but only the sessions
+// from today on, so a plan for this week would keep its earlier days and fail late in the week.
+function nextWeek(email: string): string {
  const out = runManage(djangoPython(), ['shell', '-c', [
   'import os',
   'from django.contrib.auth import get_user_model',
+  'from datetime import timedelta',
   'from training.services.challenges import athlete_today',
   'from training.services.coaching.persist import week_start_for',
   'user = get_user_model().objects.get(email=os.environ["RIDER_EMAIL"])',
-  'print("WEEK " + week_start_for(athlete_today(user.athlete)).isoformat())',
+  'print("WEEK " + (week_start_for(athlete_today(user.athlete)) + timedelta(days=7)).isoformat())',
  ].join('\n')], {...serverEnv, RIDER_EMAIL: email});
  const match = out.match(/WEEK (\d{4}-\d{2}-\d{2})/);
  if (!match) throw new Error(`No week start in shell output\n${out}`);
@@ -400,7 +402,7 @@ test('opening This Week catches a plan up to a confirmed Profile FTP, ahead of S
   'athlete.training_zones = {"source": "strava", "ftp": 275, "ftp_is_estimated": False}',
  ]);
  seedRide(rider.email);
- const start = currentWeek(rider.email);
+ const start = nextWeek(rider.email);
  const generated = await send(rider.ctx, '/api/training-week/generate/', {start});
  expect(generated.status, generated.text).toBe(200);
  expect(generated.body.ftp).toBeNull();
@@ -431,7 +433,7 @@ test('opening This Week renames the FTP source when the watts already match', as
   'athlete.training_zones = {"source": "strava", "ftp": 250, "ftp_is_estimated": True}',
  ]);
  seedRide(rider.email);
- const start = currentWeek(rider.email);
+ const start = nextWeek(rider.email);
  const generated = await send(rider.ctx, '/api/training-week/generate/', {start});
  expect(generated.status, generated.text).toBe(200);
  expect(generated.body.ftp_in_use).toEqual({watts: 250, source: 'strava'});
@@ -452,7 +454,7 @@ test('a Profile save replaces the This Week FTP only when the usable Profile FTP
   'athlete.training_zones = {"source": "strava", "ftp": 275, "ftp_is_estimated": False}',
  ]);
  seedRide(rider.email);
- const start = currentWeek(rider.email);
+ const start = nextWeek(rider.email);
  const generated = await send(rider.ctx, '/api/training-week/generate/', {start, ftp: 225});
  expect(generated.status, generated.text).toBe(200);
  expect(generated.body.ftp).toBe(225);
