@@ -172,6 +172,24 @@ test('the rider rates effort on a 1 to 10 scale, comments, saves, and can clear 
  expect(await style(other)).toBe('1px solid none');
  await card.getByRole('textbox', {name: 'Comment for your coach'}).fill('Legs heavy on the second set');
  await expect(card.getByText('28/500')).toBeVisible();
+ // The counter and the placeholder are small text, so they need 4.5:1 against the box behind them.
+ const contrast = await card.getByRole('textbox', {name: 'Comment for your coach'}).evaluate(box => {
+  const luminance = (color: string) => {
+   const [r, g, b] = color.match(/[\d.]+/g)!.slice(0, 3).map(Number).map(value => {
+    const channel = value / 255;
+    return channel <= 0.04045 ? channel / 12.92 : ((channel + 0.055) / 1.055) ** 2.4;
+   });
+   return 0.2126 * r + 0.7152 * g + 0.0722 * b;
+  };
+  const behind = luminance(getComputedStyle(box).backgroundColor);
+  const ratio = (color: string) => (luminance(color) + 0.05) / (behind + 0.05);
+  return {
+   counter: ratio(getComputedStyle(document.querySelector('.session-feel-count')!).color),
+   placeholder: ratio(getComputedStyle(box, '::placeholder').color),
+  };
+ });
+ expect(contrast.counter).toBeGreaterThanOrEqual(4.5);
+ expect(contrast.placeholder).toBeGreaterThanOrEqual(4.5);
  await page.screenshot({path: testInfo.outputPath('session-feel-desktop.png'), fullPage: true, animations: 'disabled'});
  await save.click();
  await expect(card.getByText('Saved.')).toBeVisible();
