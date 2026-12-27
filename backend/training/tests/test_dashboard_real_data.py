@@ -94,6 +94,17 @@ class DashboardRealDataTests(TestCase):
             self.dashboard()
         self.assertEqual(steps[:2], [('lock', True), ('work out', True)])
 
+    def test_a_time_zone_saved_while_waiting_for_the_lock_is_used(self):
+        real = QuerySet.select_for_update
+        def zone_changes_then_lock(queryset, *args, **kwargs):
+            Athlete.objects.filter(pk=self.athlete.pk).update(timezone='Asia/Tokyo')
+            return real(queryset, *args, **kwargs)
+        with patch('django.utils.timezone.now', return_value=EVENING), \
+                patch.object(QuerySet, 'select_for_update', autospec=True, side_effect=zone_changes_then_lock):
+            data = self.dashboard()
+        self.assertEqual((data['state']['date'], data['athlete']['timezone']), ('2026-12-27', 'Asia/Tokyo'))
+        self.assertEqual(DailyState.objects.get().date, date(2026, 12, 27))
+
     def test_a_request_over_midnight_saves_one_day(self):
         self.ride(datetime(2026, 12, 20, 18, tzinfo=dt_timezone.utc))
         days = [date(2026, 12, 26), date(2026, 12, 27)]

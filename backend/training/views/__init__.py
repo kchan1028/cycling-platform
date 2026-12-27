@@ -638,10 +638,11 @@ class WorkoutViewSet(OwnedViewSet):
 def dashboard(request):
     athlete = current_athlete(request)
 
-    today = athlete_today(athlete)   # read once, so a request over midnight can't save one day's numbers under the next
     with transaction.atomic():
-        # Worked out and saved under the athlete row's lock, so a slow request can't save older numbers over newer ones.
-        Athlete.objects.select_for_update().filter(pk=athlete.pk).first()
+        # Worked out and saved under the athlete row's lock and from that row, so a slow request can't save older numbers,
+        # or ones counted in an earlier time zone, over newer ones.
+        athlete = Athlete.objects.select_for_update().filter(pk=athlete.pk).first() or athlete
+        today = athlete_today(athlete)   # read once, so a request over midnight can't save one day's numbers under the next
         pmc = compute_pmc_for_athlete(athlete, end_date=today)
         metrics = {key: pmc[key] for key in ('acute_load', 'chronic_load', 'form', 'readiness')}
         if athlete.timezone:
