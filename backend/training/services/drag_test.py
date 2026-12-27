@@ -29,7 +29,7 @@ MAX_SPEED_MS = 40          # a faster speed, or distance that grows faster, is a
 MAX_WATTS = 2500           # so is more power than this
 CDA_RANGE = (0.1, 1.0)     # no rider is outside this (m²), so an answer that is comes from wrong data
 MAX_TRACK_METRES = 1_000_000   # no ride is longer: bounds the memory a corrupt recording can use
-SAME_LENGTH_SHARE = 0.05   # the two passes' ridden lengths may differ by this much of the longer one
+SAME_LENGTH_SHARE = 0.05   # the two passes' ridden lengths, and each one's and its GPS track's, may differ by this much of the longer
 STOPPED_MS = 1             # slower than this is standing at the turn, not riding through it
 
 
@@ -115,6 +115,16 @@ def _shared_road(points, turn, first, last):
         back = nearest
         pairs.append((out, back))
     return pairs
+
+
+def _gps_metres(points, first, last):
+    """The length of the track between two points, in LOOK_M hops so GPS error adds little."""
+    stops = [*points[first:last:LOOK_M // STEP_M], points[last]]
+    return sum(hypot(bx - ax, by - ay) for (ax, ay), (bx, by) in zip(stops, stops[1:]))
+
+
+def _same_length(first, second):
+    return abs(first - second) <= SAME_LENGTH_SHARE * max(first, second)
 
 
 def _within(value, limits):
@@ -240,7 +250,10 @@ def drag_runs(samples, pauses=()):
         problem = next((result for result in (out, back) if isinstance(result, str)), None)
         if problem is None and not (_placed_throughout(placed, out_from, out_to) and _placed_throughout(placed, back_from, back_to)):
             problem = 'gaps'
-        if problem is None and abs(out['metres'] - back['metres']) > SAME_LENGTH_SHARE * max(out['metres'], back['metres']):
+        # Against the GPS track too: a wheel sensor set to the wrong size is as wrong both ways.
+        if problem is None and not (_same_length(out['metres'], back['metres'])
+                                    and _same_length(out['metres'], _gps_metres(points, far_out, near_out))
+                                    and _same_length(back['metres'], _gps_metres(points, near_back, far_back))):
             problem = 'lengths'
         if problem is None and _stopped_seconds(samples, times, out_to, back_from, paused) > rules.DRAG_MAX_TURN_SECONDS:
             problem = 'long_stop'

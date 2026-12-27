@@ -184,6 +184,14 @@ class DragTestTests(TestCase):
                 self.assertEqual([run['problem'] for run in drag_runs(recorded(steep))], ['hilly'])
                 self.assertEqual([run['problem'] for run in drag_runs(recorded(allowed))], [None])
 
+    def test_a_speed_sensor_wrong_by_the_same_share_both_ways_is_refused(self):
+        for share in (0.9, 1.1):
+            speed_only = [(*row[:3], row[3] * share, *row[4:]) for row in ride()]
+            wheel_size = [(row[0], row[1] * share, row[2], row[3] * share, *row[4:]) for row in ride()]
+            for name, samples in (('speed', speed_only), ('speed and distance', wheel_size)):
+                with self.subTest(share=share, wrong=name):
+                    self.assertEqual([run['problem'] for run in drag_runs(samples)], ['lengths'])
+
     def test_two_samples_in_the_same_second_do_not_crash(self):
         samples = ride()
         first = drag_runs(samples)[0]['start_seconds']
