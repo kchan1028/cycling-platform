@@ -415,6 +415,15 @@ class DragTestTests(TestCase):
         self.assertEqual(drag_runs(samples), [])
         self.assertLess(perf_counter() - started, 10)
 
+    def test_the_shared_road_is_measured_exactly_wherever_each_way_ends(self):
+        needed = rules.DRAG_MIN_PASS_METRES + 2 * rules.DRAG_TURN_METRES
+        for turn in range(needed - 20, needed + 90, 10):
+            for finish in range(-80, 100, 10):   # past the start, or short of it
+                shared = turn - max(0, finish + 10)   # the last sample is 10 m before the finish
+                with self.subTest(turn=turn, finish=finish):
+                    found = [run['problem'] for run in drag_runs(along(turn, finish))]
+                    self.assertEqual(found, [None] if shared >= needed else [])
+
     def test_a_short_out_and_back_on_its_own_is_not_a_test(self):
         self.assertEqual(drag_runs(along(700, 0, 700, 0)), [])
 

@@ -331,17 +331,23 @@ def _test_road(points, place, turn, first, last):
     if not shared:
         return None
 
+    def apart(one, other):
+        (ax, ay), (bx, by) = place(one), place(other)
+        return hypot(ax - bx, ay - by)
+
     def closest(index, low, high, other):
         """The index near this one, between the limits, where the track comes closest to another place."""
-        x, y = place(other)
-        choices = [min(high, max(low, index + tenth / 10)) for tenth in range(-10, 11)]
-        return min(choices, key=lambda choice: hypot(place(choice)[0] - x, place(choice)[1] - y))
+        return min((min(high, max(low, index + tenth / 10)) for tenth in range(-20, 21)), key=lambda choice: apart(choice, other))
 
-    road_start, road_end = shared[-1]
-    if road_start - first < 1:
-        road_start = first
-    road_end = closest(road_end, turn, last, road_start)
-    road_start = closest(road_start, first, turn, road_end)
+    # Either way may be the one that ends the shared road, and where the track itself ends is known exactly.
+    start, end = shared[-1]
+    ends = [(start, closest(end, turn, last, start))]
+    if start - first < 2:
+        ends.append((first, closest(end, turn, last, first)))
+    if last - end < 2:
+        ends.append((closest(start, first, turn, last), last))
+    nearest = min(apart(*pair) for pair in ends)
+    road_start, road_end = max((pair for pair in ends if apart(*pair) <= nearest + STEP_M / 10), key=lambda pair: pair[1] - pair[0])
     # The rider changes speed at the turn, and where the shared road ends: at another turn, a stop or a junction.
     clear, longest = rules.DRAG_TURN_METRES / STEP_M, rules.DRAG_MAX_PASS_METRES / STEP_M
     out, back = turn - road_start - 2 * clear, road_end - turn - 2 * clear
