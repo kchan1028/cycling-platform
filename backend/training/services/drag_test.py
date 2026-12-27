@@ -181,8 +181,8 @@ def _straight(place, first, last):
     return not _over(rules.DRAG_MIN_STRAIGHT_SHARE * _gps_metres(place, first, last), hypot(bx - ax, by - ay))
 
 
-def _same_length(first, second):
-    return not _over(abs(first - second), SAME_LENGTH_SHARE * max(first, second))
+def _same_length(*lengths):
+    return not _over(max(lengths) - min(lengths), SAME_LENGTH_SHARE * max(lengths))
 
 
 def _within(value, limits):
@@ -287,7 +287,7 @@ def _placed_throughout(placed, start, end):
 
 def _stopped_seconds(samples, times, start, end, pauses, usual):
     """How long the rider stood still between two moments: paused, or not getting any further. A gap in the recording counts
-    as standing too, less the `usual` seconds between two samples, which pass without a stop as well."""
+    as standing too, less the time it took to ride how far they got, up to the `usual` seconds between two samples."""
     rows = samples[max(0, bisect_right(times, start) - 1):bisect_left(times, end) + 1]
     stood = 0
     for before, row in zip(rows, rows[1:]):
@@ -298,11 +298,14 @@ def _stopped_seconds(samples, times, start, end, pauses, usual):
         # `pauses` are in order and never overlap, so the ones within reach are found without reading them all.
         near = pauses[bisect_right(pauses, since, key=lambda pause: pause[1]):bisect_left(pauses, until, key=lambda pause: pause[0])]
         paused = sum(min(restart, until) - max(stop, since) for stop, restart in near)
-        gap = held - usual if row[0] - before[0] > MAX_SAMPLE_GAP else 0
-        # Some devices hold the last speed through a stop, so the distance has to move on as well.
-        still = (not _number(before[3]) or before[3] < STOPPED_MS or not _number(before[1]) or not _number(row[1])
-                 or row[1] - before[1] < STOPPED_MS * (row[0] - before[0]) / 2)
-        stood += max(paused, gap, held if still and not gap else 0)
+        moved = row[1] - before[1] if _number(before[1]) and _number(row[1]) else 0
+        speed = before[3] if _number(before[3]) else 0
+        if row[0] - before[0] > MAX_SAMPLE_GAP:
+            still = held - min(usual, max(0, moved) / max(speed, STOPPED_MS))
+        else:
+            # Some devices hold the last speed through a stop, so the distance has to move on as well.
+            still = held if speed < STOPPED_MS or moved < STOPPED_MS * (row[0] - before[0]) / 2 else 0
+        stood += max(paused, still)
     return stood
 
 
@@ -433,8 +436,8 @@ def drag_runs(samples, pauses=()):
         # Against the GPS track too, as a wheel sensor set to the wrong size is as wrong both ways, and against the recorded
         # distance, which the limits on a pass go by.
         if problem is None and not (_same_length(out['metres'], back['metres']) and all(
-                _same_length(item['metres'], length) for item, start, end in ((out, far_out, near_out), (back, near_back, far_back))
-                for length in (_gps_metres(place, start, end), (end - start) * STEP_M))):
+                _same_length(item['metres'], _gps_metres(place, start, end), (end - start) * STEP_M)
+                for item, start, end in ((out, far_out, near_out), (back, near_back, far_back)))):
             problem = 'lengths'
         if problem is None and not (_straight(place, far_out, near_out) and _straight(place, near_back, far_back)):
             problem = 'bends'

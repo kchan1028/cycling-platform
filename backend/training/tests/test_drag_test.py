@@ -200,8 +200,10 @@ class DragTestTests(TestCase):
         for share in (0.9, 1.1):
             speed_only = [(*row[:3], row[3] * share, *row[4:]) for row in ride()]
             wheel_size = [(row[0], row[1] * share, row[2], row[3] * share, *row[4:]) for row in ride()]
+            both = [(row[0], row[1] * share, row[2], row[3] * (1 + share) / 2, *row[4:]) for row in ride()]
             distance_only = [(row[0], row[1] * share, *row[2:]) for row in ride()]
-            for name, samples in (('speed', speed_only), ('speed and distance', wheel_size), ('distance', distance_only)):
+            for name, samples in (('speed', speed_only), ('speed and distance', wheel_size), ('distance', distance_only),
+                                  ('both, by different shares', both)):
                 with self.subTest(share=share, wrong=name):
                     self.assertEqual([run['problem'] for run in drag_runs(samples)], ['lengths'])
 
@@ -351,6 +353,15 @@ class DragTestTests(TestCase):
             still = [(at[0] + second, *at[1:]) for second in range(seconds)]
             samples = whole[:turned] + still + [(row[0] + seconds, *row[1:]) for row in whole[turned:]]
             with self.subTest(seconds=seconds):
+                self.assertEqual([run['problem'] for run in drag_runs(samples)], [problem])
+
+    def test_a_gap_without_moving_is_all_standing(self):
+        whole = [row for row in ride() if row[0] % 5 == 0]
+        turned = next(index for index, row in enumerate(whole) if row[1] >= 2500)
+        at = whole[turned]
+        for seconds, problem in ((300, None), (304, 'long_stop')):
+            samples = whole[:turned + 1] + [(row[0] + seconds, *row[1:]) for row in whole[turned:]]
+            with self.subTest(seconds=seconds, at=at[0]):
                 self.assertEqual([run['problem'] for run in drag_runs(samples)], [problem])
 
     def test_a_recorded_pause_counts_in_full_across_a_gap(self):
