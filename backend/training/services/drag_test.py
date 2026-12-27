@@ -21,6 +21,7 @@ STEP_M = 25                # the track is compared every this many metres
 SAME_ROAD_M = 30           # the two directions of one road, GPS error included, lie within this distance
 LOOK_M = 100               # a stretch long enough to tell the rider's direction from GPS error, or a stray from leaving
 TURN_LOOK_M = 50           # a turn compares two stretches this long each side: any leg _shared_road can't absorb is seen
+BEND_M = 50                # how straight a road is, is measured in hops this long
 REVERSED = -0.9            # cosine between the directions into and out of a turn: at most this
 ENDS_SECONDS = 3           # speed and altitude at a pass's ends are read over this long each side of the end
 STANDARD_KELVIN = 288.15   # the temperature race_pacing.air_density assumes
@@ -163,9 +164,9 @@ def _shared_road(points, turn, first, last):
     return pairs[:len(pairs) - strays]
 
 
-def _gps_metres(place, first, last):
-    """The length of the track between two points, in LOOK_M hops so GPS error adds little."""
-    hop = LOOK_M / STEP_M
+def _gps_metres(place, first, last, hop_metres=LOOK_M):
+    """The length of the track between two points, in hops long enough for GPS error to add little."""
+    hop = hop_metres / STEP_M
     stops = [place(first + hop * count) for count in range(ceil((last - first) / hop))] + [place(last)]
     return sum(hypot(bx - ax, by - ay) for (ax, ay), (bx, by) in zip(stops, stops[1:]))
 
@@ -176,9 +177,11 @@ def _over(value, limit):
 
 
 def _straight(place, first, last):
-    """Whether a pass runs straight enough for one wind along the road: where it bends, the wind changes with the heading."""
+    """Whether a pass runs straight enough for one wind along the road: where it bends, the wind changes with the heading.
+    Shorter hops see a bend that swings out and back within 100 m, and are as short as GPS error allows. The recorded distance
+    isn't used: a wheel sensor reading a little high would make every straight road look bent."""
     (ax, ay), (bx, by) = place(first), place(last)
-    return not _over(rules.DRAG_MIN_STRAIGHT_SHARE * _gps_metres(place, first, last), hypot(bx - ax, by - ay))
+    return not _over(rules.DRAG_MIN_STRAIGHT_SHARE * _gps_metres(place, first, last, BEND_M), hypot(bx - ax, by - ay))
 
 
 def _same_length(*lengths):

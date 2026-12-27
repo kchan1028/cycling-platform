@@ -386,6 +386,24 @@ class DragTestTests(TestCase):
             with self.subTest(sweep=sweep):
                 self.assertEqual([run['problem'] for run in drag_runs(samples)], [problem])
 
+    def test_a_road_that_swings_out_and_back_within_a_hundred_metres_is_not_straight(self):
+        def zigzag(advance, swing_every):
+            """A road that gains `advance` of each metre ridden, swinging from side to side."""
+            samples, side = [], (1 - advance ** 2) ** 0.5
+            for row in along(2500, 0):
+                place = round((row[5][0] - LAT) * 111_320)
+                across = side * abs((place + swing_every / 2) % swing_every - swing_every / 2)
+                samples.append((*row[:5], [LAT + advance * place / 111_320, LNG + across / (111_320 * cos(radians(LAT)))], row[6]))
+            return samples
+        for swing_every in (100, 200, 400):
+            for advance, problem in ((0.96, 'bends'), (0.99, None)):
+                with self.subTest(swing_every=swing_every, advance=advance):
+                    self.assertEqual([run['problem'] for run in drag_runs(zigzag(advance, swing_every))], [problem])
+
+    def test_a_distance_a_little_high_does_not_make_a_straight_road_bend(self):
+        samples = [(row[0], row[1] * 1.03, *row[2:]) for row in ride()]
+        self.assertEqual([run['problem'] for run in drag_runs(samples)], [None])
+
     def test_exactly_the_slowest_speed_allowed_is_fast_enough(self):
         speed = rules.DRAG_MIN_SPEED_KMH / 3.6
         for road in (1500, 2000, 2500):
