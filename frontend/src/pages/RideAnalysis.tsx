@@ -65,6 +65,7 @@ function RideAnalysisPage({rideId, athleteId, back, askedForFit}: {rideId: strin
  const unit = useDistanceUnit();
  const [ride, setRide] = useState<Ride | null>(null);
  const [rideError, setRideError] = useState('');
+ const [rideMissing, setRideMissing] = useState(false);
  const [attempt, setAttempt] = useState(0);
  const [file, setFile] = useState<File | null>(null);
  const [recording, setRecording] = useState<{data: RideTimelineData; input: RecordingInput}>();
@@ -94,7 +95,10 @@ function RideAnalysisPage({rideId, athleteId, back, askedForFit}: {rideId: strin
   getRide(rideId, controller.signal, athleteId).then(data => {
    if (!controller.signal.aborted) setRide(data);
   }).catch(error => {
-   if (!controller.signal.aborted) setRideError(error.message);
+   if (controller.signal.aborted) return;
+   setRideMissing(error.status === 404);
+   setRideError(error.status === 404
+    ? 'We couldn’t find this ride. It may have been deleted, or the link may be wrong.' : error.message);
   });
   return () => controller.abort();
  }, [rideId, athleteId, attempt]);
@@ -244,7 +248,7 @@ function RideAnalysisPage({rideId, athleteId, back, askedForFit}: {rideId: strin
   </Link>
   {rideError && <div>
    <p role="alert">{rideError}</p>
-   <button type="button" className="outline" onClick={() => {setRideError(''); setAttempt(previous => previous + 1);}}>Try again</button>
+   {!rideMissing && <button type="button" className="outline" onClick={() => {setRideError(''); setAttempt(previous => previous + 1);}}>Try again</button>}
   </div>}
   {!ride && !rideError && <p role="status">Loading ride…</p>}
   {ride && <>

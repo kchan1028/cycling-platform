@@ -161,6 +161,26 @@ test('a rider sees dose under fitness with blocks, gaps and a table, at phone wi
  await expect.poll(() => paths).toContain('/api/performance/block-response/?ride_type=indoor');
 });
 
+test('week buttons answer Enter and Space without scrolling the page', async ({page}) => {
+ await page.setViewportSize({width: 390, height: 700});
+ await install(page, 'athlete', route => route.fulfill({contentType: 'application/json', body: JSON.stringify(blockData)}));
+ await page.goto(`${baseURL}/performance/analysis`);
+ const weeks = page.locator('.block-week');
+ await weeks.nth(0).focus();
+ await expect(weeks.nth(0)).toHaveAttribute('aria-pressed', 'true');
+ await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
+ const before = await page.evaluate(() => window.scrollY);
+ await page.keyboard.press('Space');
+ await page.waitForTimeout(400); // Long enough for a smooth page scroll to show.
+ expect(await page.evaluate(() => window.scrollY)).toBe(before);
+ // Focus already selects a week, so send the keys to weeks that are not focused to prove the keys select too.
+ await weeks.nth(5).dispatchEvent('keydown', {key: 'Enter'});
+ await expect(weeks.nth(5)).toHaveAttribute('aria-pressed', 'true');
+ await weeks.nth(6).dispatchEvent('keydown', {key: ' '});
+ await expect(weeks.nth(6)).toHaveAttribute('aria-pressed', 'true');
+ await expect(weeks.nth(5)).toHaveAttribute('aria-pressed', 'false');
+});
+
 test('a coach sees the athlete’s timeline without ride links, and a failure can be retried', async ({page}) => {
  let fail = true;
  const paths = await install(page, 'coach', route => fail

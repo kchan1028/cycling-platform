@@ -112,26 +112,26 @@ export default function Lab({perfData}: {perfData: Performance | null}) {
      <div style={{display:'flex', flexDirection:'column', gap:'14px'}}>
       <div>
        <div style={{display:'flex', justifyContent:'space-between', marginBottom:'4px'}}>
-        <label style={{fontSize:'12px', color:'#828d9d'}}>FTP (Threshold Power)</label>
+        <label htmlFor="lab-ftp" style={{fontSize:'12px', color:'#828d9d'}}>FTP (Threshold Power)</label>
         <strong style={{color:'#9cff78', fontSize:'13px'}}>{simFtp} W</strong>
        </div>
-       <input type="range" min="150" max="450" step="5" value={simFtp} onChange={e=>setSimFtp(Number(e.target.value))} style={{width:'100%', accentColor:'#9cff78', cursor:'pointer'}}/>
+       <input id="lab-ftp" type="range" min="150" max="450" step="5" value={simFtp} onChange={e=>setSimFtp(Number(e.target.value))} style={{width:'100%', accentColor:'#9cff78', cursor:'pointer'}}/>
       </div>
 
       <div>
        <div style={{display:'flex', justifyContent:'space-between', marginBottom:'4px'}}>
-        <label style={{fontSize:'12px', color:'#828d9d'}}>Athlete Weight</label>
+        <label htmlFor="lab-weight" style={{fontSize:'12px', color:'#828d9d'}}>Athlete Weight</label>
         <strong style={{color:'#8ecbff', fontSize:'13px'}}>{simWeight} kg</strong>
        </div>
-       <input type="range" min="50" max="110" step="0.5" value={simWeight} onChange={e=>setSimWeight(Number(e.target.value))} style={{width:'100%', accentColor:'#8ecbff', cursor:'pointer'}}/>
+       <input id="lab-weight" type="range" min="50" max="110" step="0.5" value={simWeight} onChange={e=>setSimWeight(Number(e.target.value))} style={{width:'100%', accentColor:'#8ecbff', cursor:'pointer'}}/>
       </div>
 
       <div>
        <div style={{display:'flex', justifyContent:'space-between', marginBottom:'4px'}}>
-        <label style={{fontSize:'12px', color:'#828d9d'}}>Weekly Training Availability</label>
+        <label htmlFor="lab-hours" style={{fontSize:'12px', color:'#828d9d'}}>Weekly Training Availability</label>
         <strong style={{color:'#ffb84d', fontSize:'13px'}}>{simWeeklyHours} Hours/wk</strong>
        </div>
-       <input type="range" min="3" max="25" step="1" value={simWeeklyHours} onChange={e=>setSimWeeklyHours(Number(e.target.value))} style={{width:'100%', accentColor:'#ffb84d', cursor:'pointer'}}/>
+       <input id="lab-hours" type="range" min="3" max="25" step="1" value={simWeeklyHours} onChange={e=>setSimWeeklyHours(Number(e.target.value))} style={{width:'100%', accentColor:'#ffb84d', cursor:'pointer'}}/>
       </div>
      </div>
 
@@ -157,18 +157,18 @@ export default function Lab({perfData}: {perfData: Performance | null}) {
      <div style={{display:'flex', flexDirection:'column', gap:'14px'}}>
       <div>
        <div style={{display:'flex', justifyContent:'space-between', marginBottom:'4px'}}>
-        <label style={{fontSize:'12px', color:'#828d9d'}}>Ride Duration</label>
+        <label htmlFor="lab-duration" style={{fontSize:'12px', color:'#828d9d'}}>Ride Duration</label>
         <strong style={{color:'#8ecbff', fontSize:'13px'}}>{simRideDuration} mins ({ (simRideDuration / 60).toFixed(1) } hrs)</strong>
        </div>
-       <input type="range" min="15" max="360" step="15" value={simRideDuration} onChange={e=>setSimRideDuration(Number(e.target.value))} style={{width:'100%', accentColor:'#8ecbff', cursor:'pointer'}}/>
+       <input id="lab-duration" type="range" min="15" max="360" step="15" value={simRideDuration} onChange={e=>setSimRideDuration(Number(e.target.value))} style={{width:'100%', accentColor:'#8ecbff', cursor:'pointer'}}/>
       </div>
 
       <div>
        <div style={{display:'flex', justifyContent:'space-between', marginBottom:'4px'}}>
-        <label style={{fontSize:'12px', color:'#828d9d'}}>Average / Normalized Power</label>
+        <label htmlFor="lab-power" style={{fontSize:'12px', color:'#828d9d'}}>Average / Normalized Power</label>
         <strong style={{color:'#9cff78', fontSize:'13px'}}>{simAvgPower} W ({ Math.round((simAvgPower / (simFtp || 1)) * 100) }% FTP)</strong>
        </div>
-       <input type="range" min="100" max="400" step="5" value={simAvgPower} onChange={e=>setSimAvgPower(Number(e.target.value))} style={{width:'100%', accentColor:'#9cff78', cursor:'pointer'}}/>
+       <input id="lab-power" type="range" min="100" max="400" step="5" value={simAvgPower} onChange={e=>setSimAvgPower(Number(e.target.value))} style={{width:'100%', accentColor:'#9cff78', cursor:'pointer'}}/>
       </div>
      </div>
 

@@ -21,7 +21,7 @@ const calendarDay = (iso: string) =>
  new Date(iso + 'T12:00:00').toLocaleDateString(undefined, {weekday: 'short', day: 'numeric', month: 'short'});
 
 const buttonStyle = (ready: boolean): React.CSSProperties => ({
- background:'#1d2636', border:'1px solid #252e3e', color: ready ? '#9cff78' : '#5f6b7c', padding:'10px 14px', borderRadius:'10px',
+ background:'#1d2636', border:'1px solid #252e3e', color: ready ? '#9cff78' : '#8f9bad', padding:'10px 14px', borderRadius:'10px',
  fontWeight:600, cursor: ready ? 'pointer' : 'not-allowed', display:'flex', alignItems:'center', gap:'6px', fontSize:'13px',
 });
 
@@ -169,7 +169,7 @@ export default function BikeComputerPanel({workoutId, onEdit}: {workoutId: numbe
    {message && <p role="status" style={{color:'#c7cedb', fontSize:'12px', margin:'10px 0 0'}}>{message}</p>}
 
    {info.unavailable.length > 0 && (
-    <p style={{color:'#5f6b7c', fontSize:'11px', margin:'10px 0 0', display:'flex', gap:'6px', lineHeight:1.5}}>
+    <p style={{color:'#8f9bad', fontSize:'11px', margin:'10px 0 0', display:'flex', gap:'6px', lineHeight:1.5}}>
      <Info size={13} style={{flexShrink:0, marginTop:'2px'}}/>
      Sending directly to {info.unavailable.map(p => p.label.replace('Send to ', '')).join(' or ')} isn’t available yet; downloading a file never sends it to an account.
     </p>

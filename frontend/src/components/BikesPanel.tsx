@@ -1,3 +1,4 @@
+import {formatDay} from '../utils/calendarDates';
 import React, {useEffect, useRef, useState} from 'react';
 import {useLocation} from 'react-router-dom';
 import {
@@ -92,7 +93,7 @@ function BikeCard({bike, gear, busy, act}: {bike: Bike; gear: StravaGear[]; busy
    {bike.parts.length > 0 && <ul className="bike-parts">
     {bike.parts.map(part => (
      <li key={part.id} id={`bike-part-${part.id}`} tabIndex={-1} className={`bike-part is-${part.status}`}>
-      <span><strong>{kindLabel(part.kind)}{part.name ? ` · ${part.name}` : ''}</strong> since {part.installed_on}: {wear(part)}.
+      <span><strong>{kindLabel(part.kind)}{part.name ? ` · ${part.name}` : ''}</strong> since {formatDay(part.installed_on)}: {wear(part)}.
        {' '}<em>{STATUS[part.status]}</em></span>
       <span>
        <button type="button" className="outline" disabled={busy} onClick={() => act(() => replacePart(bike.id, part.id))}>Replaced today</button>
@@ -109,7 +110,7 @@ function BikeCard({bike, gear, busy, act}: {bike: Bike; gear: StravaGear[]; busy
    </ul>}
    {bike.replaced.length > 0 && <details><summary>Replaced parts ({bike.replaced.length})</summary>
     <ul className="bike-parts">{bike.replaced.map(part => <li key={part.id}>
-     {kindLabel(part.kind)}{part.name ? ` · ${part.name}` : ''}: {part.installed_on} to {part.removed_on}, {part.used_km} km · {part.used_hours} h</li>)}</ul>
+     {kindLabel(part.kind)}{part.name ? ` · ${part.name}` : ''}: {formatDay(part.installed_on)} to {formatDay(part.removed_on)}, {part.used_km} km · {part.used_hours} h</li>)}</ul>
    </details>}
    <PartForm busy={busy} onAdd={part => act(() => addPart(bike.id, part))}/>
   </article>
@@ -191,7 +192,7 @@ export default function BikesPanel() {
     event.preventDefault();
     if (await act(() => addBike({name: name.trim()}))) setName('');
    }}>
-    <label>New bike<input required maxLength={80} value={name} disabled={busy} onChange={e => setName(e.target.value)} placeholder="Road bike"/></label>
+    <label className="bike-add-name">New bike<input required maxLength={80} value={name} disabled={busy} onChange={e => setName(e.target.value)} placeholder="Road bike"/></label>
     <button type="submit" disabled={busy || !name.trim()}>Add bike</button>
    </form>
    {error && <p className="profile-error" role="alert">{error}</p>}

@@ -19,7 +19,8 @@ def estimate_category(athlete):
         'bands': [],
     }
     if athlete.gender not in BANDS:
-        return {**result, 'reason': 'No comparison benchmark is available for your selected gender.'}
+        return {**result, 'reason': 'No gender is chosen, so there are no comparison bands to show.' if not athlete.gender
+                else 'No comparison benchmark is available for your selected gender.'}
     bands = BANDS[athlete.gender]
     result['bands'] = [{'category': label, 'min_watts_per_kg': lower} for label, lower in bands]
     if not athlete.performance_data_confirmed:

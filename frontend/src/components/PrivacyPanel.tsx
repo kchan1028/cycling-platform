@@ -1,4 +1,4 @@
-import React, {useEffect, useState} from 'react';
+import React, {useEffect, useRef, useState} from 'react';
 import {apiFetch, API_BASE} from '../api';
 import PersonalAccessPanel from './PersonalAccessPanel';
 
@@ -19,6 +19,13 @@ export default function PrivacyPanel({account, onChanged}: {account: Account; on
  // A fresh account from the server (a refresh, another device's change) replaces it.
  useEffect(() => setSavedSharing(undefined), [account]);
  const sharing = savedSharing ?? account?.coach_route_sharing ?? false;
+
+ // Pages that need consent link to /profile#data-privacy; the panel only exists once the profile loads.
+ const section = useRef<HTMLElement>(null);
+ const loaded = account !== null;
+ useEffect(() => {
+  if (loaded && window.location.hash === '#data-privacy') section.current?.scrollIntoView();
+ }, [loaded]);
 
  async function run(task: () => Promise<string | void>) {
   setBusy(true); setError(''); setMessage('');
@@ -67,7 +74,7 @@ export default function PrivacyPanel({account, onChanged}: {account: Account; on
   });
  };
 
- return <section className="profile-panel" aria-labelledby="privacy-heading"><h2 id="privacy-heading">Privacy &amp; data</h2>
+ return <section id="data-privacy" ref={section} className="profile-panel" aria-labelledby="privacy-heading"><h2 id="privacy-heading">Privacy &amp; data</h2>
   {account?.email && <>
    <p>Email address: <strong>{account.email_verified ? 'confirmed' : 'not confirmed yet'}</strong></p>
    {!account.email_verified && <button type="button" className="outline" disabled={busy} onClick={resend}>Resend confirmation email</button>}

@@ -1,6 +1,8 @@
 // @covers frontend/src/components/CoachRoster.tsx
+// @covers frontend/src/components/AssignPlanControl.tsx
 // @covers frontend/src/pages/Coaching.tsx
 // @covers frontend/src/api/coach.ts
+// @covers frontend/src/utils/calendarDates.ts
 import {expect, test, type Page} from '@playwright/test';
 import {spawn, type ChildProcess} from 'node:child_process';
 import net from 'node:net';
@@ -409,11 +411,16 @@ test('reloads the week after a plan is assigned @smoke', async ({page}) => {
  await page.getByText('Easy weeks').click();
  await expect(page.getByRole('heading', {name: 'Assign "Base block"'})).toBeVisible();
  const startDate = await page.locator('input[type="date"]').inputValue();
+ const dayLabel = (day: Date) => day.toLocaleDateString('en-US', {month: 'short', day: 'numeric', year: 'numeric'});
+ const start = new Date(`${startDate}T12:00:00`);
+ const end = new Date(start);
+ end.setDate(start.getDate() + 6);
+ await expect(page.getByText(`Runs ${dayLabel(start)} through ${dayLabel(end)}.`)).toBeVisible();
  const again = page.waitForResponse(response => response.url().includes('/coach/roster/'));
  await page.getByRole('button', {name: 'Assign Plan', exact: true}).click();
  await again;
 
- await expect(page.getByText(`Added 1 draft workouts to Ann's calendar, starting ${startDate}.`)).toBeVisible();
+ await expect(page.getByText(`Added 1 draft workouts to Ann's calendar, starting ${new Date(`${startDate}T12:00:00`).toLocaleDateString('en-US', {month: 'short', day: 'numeric', year: 'numeric'})}.`)).toBeVisible();
  await expect(annCard).toContainText('0 done · 0 missed · 0 to come · 1 draft');
  await expect(annCard.getByRole('listitem')).toHaveText(['DraftDec 12 · Tempo · 1h 15m']);
  await expect(annCard).not.toContainText('Nothing scheduled this week.');
