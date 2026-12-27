@@ -1,7 +1,7 @@
 import BusyButton from '../components/BusyButton';
 import AsyncButton from '../components/AsyncButton';
 import {formatDistance} from '../utils/distance';
-import type {Athlete, CalendarEvent, Dashboard, LoadStatus, Ride, Workout} from '../types/types';
+import type {Athlete, CalendarEvent, Dashboard, DashboardWarning, LoadStatus, Ride, Workout} from '../types/types';
 import React, {useRef, useState} from 'react';
 import {greeting} from '../utils/greeting';
 import {formFinding} from '../utils/chartFindings';
@@ -14,7 +14,7 @@ import {uploadFitActivity} from '../api/dashboard';
 import {AI_COACH_ENABLED, EVENTS_ENABLED} from '../features';
 import WorkoutStepChart from '../components/workout/WorkoutStepChart';
 import DeviceConnection from '../components/DeviceConnection';
-import LoadError from '../components/LoadError';
+import DashboardProblem from '../components/DashboardProblem';
 import WeeklyRideSummary from '../components/WeeklyRideSummary';
 import BikeServiceCard from '../components/BikeServiceCard';
 import WeeklySummaryCard from '../components/WeeklySummaryCard';
@@ -28,14 +28,14 @@ interface StravaStatus {connected: boolean; loading: boolean; syncing: boolean; 
 const EVENT_TYPE_LABEL: Record<string, string> = {race: 'Bike Race', run: 'Running Event', club: 'Club Event', other: 'Other'};
 
 export default function Today({
- athlete, state, recommendation, stale, activities, activitiesStatus, strava, announcements,
+ athlete, state, recommendation, warning, activities, activitiesStatus, strava, announcements,
  onConnectStrava, onSyncStrava, onDisconnectStrava,
  setWorkouts, setCalendarDate, setDeviceSyncStatus, loadDashboard, onAnnouncementChange,
 }: {
  athlete: Athlete;
  state: Dashboard['state'];
  recommendation: Dashboard['recommendation'];
- stale: boolean;
+ warning: DashboardWarning;
  activities: Ride[];
  activitiesStatus: LoadStatus;
  strava: StravaStatus;
@@ -155,7 +155,7 @@ export default function Today({
  return (
   <>
    <header><div><span className="kicker">{AI_COACH_ENABLED ? 'Adaptive cycling coach' : 'Adaptive training'}</span><h1>{greeting(athlete.name)}</h1><p>{noRides ? 'Import your rides and this page fits itself to your training.' : 'Here’s what your training data says you should do today.'}</p></div></header>
-   {stale && <LoadError message="Your training data couldn’t be refreshed, so these numbers may be out of date." onRetry={loadDashboard}/>}
+   <DashboardProblem warning={warning} stale="Your training data couldn’t be refreshed, so these numbers may be out of date." onRetry={loadDashboard}/>
    <section className="grid today-recommendation">
     <article className="today"><div className="row"><div><span className="kicker">Today’s recommendation</span><h2>{recommendation.workout.name}</h2></div><div className="score">{Math.round(recommendation.workout.target_intensity*100)}<small>% FTP</small></div></div><div className="meta"><span>{recommendation.workout.duration_minutes} min</span><span>{recommendation.workout.workout_type}</span></div><div style={{margin:'20px 0'}}>{recommendation.workout.structure ? <WorkoutStepChart structure={recommendation.workout.structure} compact/> : null}</div><button onClick={openWorkoutPreview}>Start workout <ChevronRight size={18}/></button></article>
     <article className="coach">{AI_COACH_ENABLED && <BrainCircuit/>}<span className="kicker">{AI_COACH_ENABLED ? 'AI coach' : 'Recommendation insight'}</span><h3>Why this workout?</h3>{recommendation.reasons.map(x=><p key={x}>{x}</p>)}{AI_COACH_ENABLED && <div className="prompt">Ask: “Can I go harder today?”</div>}</article>

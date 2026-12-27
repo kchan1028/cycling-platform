@@ -40,7 +40,8 @@
 `ApiRequestError` with status). One file per area in `api/`; stateful wrappers in
 `hooks/` (`useWorkouts.ts`, `useWorkoutScheduler.ts`, `useStrava.ts`,
 `usePerformance*.ts`, `useDashboard.ts`). `useDashboard` and `useWorkouts` return a
-`LoadStatus`; a failed load shows `components/LoadError.tsx`, never stand-in data.
+`LoadStatus`; a failed load shows `components/LoadError.tsx`, never stand-in data. Once loaded, data stays on screen and a warning
+(`DashboardWarning`, `components/DashboardProblem.tsx`) shows until a refresh works.
 `routes/AppRoutes.tsx` holds `/today`, `/coaching` and `/admin/*` until the dashboard is ready.
 See `tests/load-failures.spec.ts`.
 

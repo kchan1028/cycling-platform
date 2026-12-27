@@ -14,13 +14,16 @@ export function useWorkouts() {
  const [workoutsLoaded, setWorkoutsLoaded] = useState(false);
  // Only the latest request counts, so a slow older reply can't replace a newer list.
  const latestRequest = useRef(0);
+ const everLoaded = useRef(false);
 
  const loadWorkouts = () => {
-  setWorkoutsStatus(previous => previous === 'ready' ? previous : 'loading');
+  // Once loaded, a warning that the list may be out of date stays until a refresh works.
+  if (!everLoaded.current) setWorkoutsStatus('loading');
   const request = ++latestRequest.current;
   getWorkouts()
    .then(loaded => {
     if (request !== latestRequest.current) return;
+    everLoaded.current = true;
     setWorkouts(loaded);
     setWorkoutsStatus('ready'); setWorkoutsLoaded(true);
    })

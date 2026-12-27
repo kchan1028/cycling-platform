@@ -1,61 +1,64 @@
 import {useEffect, useRef, useState} from 'react';
-import type {Dashboard, LoadStatus, Ride} from '../types/types';
+import type {Dashboard, DashboardWarning, LoadStatus, Ride} from '../types/types';
 import {getDashboard, getActivities} from '../api/dashboard';
 import {ensureTimeZone} from '../utils/timeZone';
 
+// The rider's dashboard, counted in their own time zone. A rider with none saved yet takes the browser's first, then
+// the dashboard is read again: until then "today" may be the wrong day.
+async function fetchInRidersZone(): Promise<{dashboard: Dashboard; warning: DashboardWarning}> {
+ const dashboard = await getDashboard();
+ if (dashboard.athlete?.timezone !== '') return {dashboard, warning: null};
+ const {timezone} = await ensureTimeZone();
+ return timezone ? {dashboard: await getDashboard(), warning: null} : {dashboard, warning: 'zone'};
+}
+
+// Once a load has worked, the rider's real data stays on screen: a refresh that fails warns that it may be out of date,
+// and the warning stays until a refresh works.
 export function useDashboard(fallback: Dashboard) {
  const [data, setData] = useState<Dashboard>(fallback);
- // Error only until the first success. A later refresh that fails keeps the rider's real numbers and sets
- // dashboardStale, so the page can say they may be out of date.
  const [dashboardStatus, setDashboardStatus] = useState<LoadStatus>('loading');
- const [dashboardStale, setDashboardStale] = useState(false);
+ const [dashboardWarning, setDashboardWarning] = useState<DashboardWarning>(null);
  const [activities, setActivities] = useState<Ride[]>([]);
  const [activitiesStatus, setActivitiesStatus] = useState<LoadStatus>('loading');
- // Stays true once any load has worked: until then an empty list doesn't mean the rider has no rides.
+ // Until a load has worked, an empty list doesn't mean the rider has no rides.
  const [activitiesLoaded, setActivitiesLoaded] = useState(false);
- const zoneAsked = useRef(false);
+ const everLoaded = useRef({dashboard: false, activities: false});
  // Only the latest request of each kind counts, so a slow older reply can't replace newer numbers.
- const dashboardRequest = useRef(0);
- const activitiesRequest = useRef(0);
+ const latest = useRef({dashboard: 0, activities: 0});
 
  const fetchDashboard = () => {
-  setDashboardStatus(previous => previous === 'ready' ? previous : 'loading');
-  const request = ++dashboardRequest.current;
-  getDashboard()
-   .then(d => {
-    if (request !== dashboardRequest.current) return;
-    setData(d); setDashboardStatus('ready'); setDashboardStale(false);
-    // First visit: take the browser's time zone, so "today" is right before the
-    // rider ever opens Profile. These numbers were counted in the default zone, so load them again.
-    // If saving the zone fails, the next load tries again.
-    if (d.athlete?.id && !d.athlete.timezone && !zoneAsked.current) {
-     zoneAsked.current = true;
-     ensureTimeZone().then(({timezone}) => { if (timezone) fetchDashboard(); else zoneAsked.current = false; });
-    }
-   })
-   .catch(() => {
-    if (request !== dashboardRequest.current) return;
-    setDashboardStatus(previous => previous === 'ready' ? previous : 'error');
-    setDashboardStale(true);
-   });
+  if (!everLoaded.current.dashboard) setDashboardStatus('loading');
+  const request = ++latest.current.dashboard;
+  fetchInRidersZone().then(({dashboard, warning}) => {
+   if (request !== latest.current.dashboard) return;
+   everLoaded.current.dashboard = true;
+   setData(dashboard); setDashboardStatus('ready'); setDashboardWarning(warning);
+  }).catch(() => {
+   if (request !== latest.current.dashboard) return;
+   if (everLoaded.current.dashboard) setDashboardWarning('stale');
+   else setDashboardStatus('error');
+  });
+ };
+
+ const fetchActivities = () => {
+  // An ordinary refresh shows as loading; after a failed one the warning stays until this works.
+  setActivitiesStatus(previous => previous === 'error' && everLoaded.current.activities ? previous : 'loading');
+  const request = ++latest.current.activities;
+  getActivities().then(rides => {
+   if (request !== latest.current.activities) return;
+   everLoaded.current.activities = true;
+   setActivities(rides); setActivitiesStatus('ready'); setActivitiesLoaded(true);
+  }).catch(() => { if (request === latest.current.activities) setActivitiesStatus('error'); });
  };
 
  const loadDashboard = () => {
   fetchDashboard();
-  setActivitiesStatus('loading');
-  const request = ++activitiesRequest.current;
-  getActivities()
-   .then(rides => {
-    if (request !== activitiesRequest.current) return;
-    setActivities(rides);
-    setActivitiesStatus('ready'); setActivitiesLoaded(true);
-   })
-   .catch(() => { if (request === activitiesRequest.current) setActivitiesStatus('error'); });
+  fetchActivities();
  };
 
  useEffect(() => {
   loadDashboard();
  }, []);
 
- return {data, setData, dashboardStatus, dashboardStale, activities, activitiesStatus, activitiesLoaded, loadDashboard};
+ return {data, setData, dashboardStatus, dashboardWarning, activities, activitiesStatus, activitiesLoaded, loadDashboard};
 }

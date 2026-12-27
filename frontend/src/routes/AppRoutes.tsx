@@ -1,7 +1,7 @@
 import type React from 'react';
 import {lazy, Suspense} from 'react';
 import {Link, Navigate, Outlet, Route, Routes, useNavigate} from 'react-router-dom';
-import type {Athlete, Dashboard, LoadStatus, Performance, Ride, Workout} from '../types/types';
+import type {Athlete, Dashboard, DashboardWarning, LoadStatus, Performance, Ride, Workout} from '../types/types';
 import type {WorkoutScheduler} from '../hooks/useWorkoutScheduler';
 import {dateKey} from '../utils/calendarDates';
 import {defaultStructure} from '../components/workout/StructuredWorkoutEditor';
@@ -50,7 +50,7 @@ interface StravaStatus {connected: boolean; loading: boolean; syncing: boolean; 
 // Props are grouped by the hook they came from (see App.tsx) rather than
 // flattened, so it's clear at a glance which slice of state each page needs.
 export default function AppRoutes({
- data, setData, dashboardStatus, dashboardStale, activities, activitiesStatus, activitiesLoaded,
+ data, setData, dashboardStatus, dashboardWarning, activities, activitiesStatus, activitiesLoaded,
  loadDashboard, loadPerformance, loadWorkouts,
  perfData, performanceError, workouts, setWorkouts, workoutsStatus, workoutsLoaded,
  strava, stravaHistory, fitArchive, onConnectStrava, onSyncStrava, onDisconnectStrava,
@@ -59,7 +59,7 @@ export default function AppRoutes({
  data: Dashboard;
  setData: React.Dispatch<React.SetStateAction<Dashboard>>;
  dashboardStatus: LoadStatus;
- dashboardStale: boolean;
+ dashboardWarning: DashboardWarning;
  activities: Ride[];
  activitiesStatus: LoadStatus;
  activitiesLoaded: boolean;
@@ -130,7 +130,7 @@ export default function AppRoutes({
 
    <Route path="/today" element={dashboardPending ??
     <Today
-     athlete={athlete} state={state} recommendation={recommendation} stale={dashboardStale}
+     athlete={athlete} state={state} recommendation={recommendation} warning={dashboardWarning}
      activities={activities} activitiesStatus={activitiesStatus} strava={strava} announcements={data.announcements}
      onConnectStrava={onConnectStrava} onSyncStrava={onSyncStrava} onDisconnectStrava={onDisconnectStrava}
      setWorkouts={setWorkouts} setCalendarDate={setCalendarDate} setDeviceSyncStatus={setDeviceSyncStatus}
@@ -159,7 +159,7 @@ export default function AppRoutes({
 
    <Route path="/plan" element={<WeeklyPlan />} />
 
-   <Route path="/learn" element={<Learn athlete={athlete} state={state} progress={guideProgress} loadFailed={dashboardStatus === 'error'} stale={dashboardStale} onRetry={loadDashboard} />} />
+   <Route path="/learn" element={<Learn athlete={athlete} state={state} progress={guideProgress} loadFailed={dashboardStatus === 'error'} warning={dashboardWarning} onRetry={loadDashboard} />} />
    <Route path="/learn/:slug" element={<LearnGuide progress={guideProgress} />} />
 
    <Route path="/activities" element={

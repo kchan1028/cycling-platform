@@ -186,30 +186,59 @@ test('Calendar reports missing workouts and rides instead of open days @smoke', 
  await expect(rides).toHaveCount(0);
 });
 
-test('a slow older dashboard reply does not replace the numbers loaded after an upload', async ({page}) => {
- await stub(page, new Set());
- // No zone saved: the dashboard loads, the browser's zone is stored, and the dashboard loads again (held here).
- const reply = (readiness: number, timezone: string) => ({...dashboard('athlete'),
-  athlete: {...dashboard('athlete').athlete, timezone}, state: {...dashboard('athlete').state, readiness}});
- let reads = 0;
+const upload = (page: Page) => page.getByLabel('Ride FIT file')
+ .setInputFiles({name: 'ride.fit', mimeType: 'application/octet-stream', buffer: Buffer.from('fit')});
+const reply = (readiness: number, timezone: string) => {
+ const body = dashboard('athlete');
+ return {...body, athlete: {...body.athlete, timezone}, state: {...body.state, readiness}};
+};
+// A promise a test settles itself, to hold a reply back.
+function hold() {
  let release = () => {};
  const held = new Promise<void>(resolve => { release = resolve; });
- await page.route('http://localhost:8000/api/account/timezone/default/', route => route.fulfill({json: {timezone: 'UTC', today: '2026-12-26'}}));
+ return {held, release};
+}
+
+test('a slow older dashboard reply does not replace the numbers loaded after an upload', async ({page}) => {
+ await stub(page, new Set());
+ let reads = 0;
+ const slow = hold();
  await page.route('http://localhost:8000/api/dashboard/', async route => {
   reads += 1;
-  if (reads === 1) return route.fulfill({json: reply(64, '')});
-  if (reads === 2) { await held; return route.fulfill({json: reply(65, 'UTC')}); }
+  if (reads === 1) return route.fulfill({json: reply(64, 'UTC')});
+  if (reads === 2) { await slow.held; return route.fulfill({json: reply(65, 'UTC')}); }
   return route.fulfill({json: reply(71, 'UTC')});
  });
  await page.goto(baseURL + '/today');
  await expect(page.getByText('64/100')).toBeVisible();
+ await upload(page);
  await expect.poll(() => reads).toBe(2);
- await page.getByLabel('Ride FIT file').setInputFiles({name: 'ride.fit', mimeType: 'application/octet-stream', buffer: Buffer.from('fit')});
+ await upload(page);
  await expect(page.getByText('71/100')).toBeVisible();
  const late = page.waitForResponse('http://localhost:8000/api/dashboard/');
- release();
+ slow.release();
  await (await late).finished();
  await page.evaluate(() => new Promise(resolve => setTimeout(resolve, 100)));
+ await expect(page.getByText('71/100')).toBeVisible();
+});
+
+test('a first visit waits for the time zone, so numbers for the wrong day never show @smoke', async ({page}) => {
+ await stub(page, new Set());
+ const saving = hold();
+ let zone = '';
+ await page.route('http://localhost:8000/api/account/timezone/default/', async route => {
+  await saving.held;
+  zone = 'UTC';
+  return route.fulfill({json: {timezone: zone, today: '2026-12-26'}});
+ });
+ await page.route('http://localhost:8000/api/dashboard/', route => route.fulfill({json: reply(zone ? 71 : 64, zone)}));
+ const asked = page.waitForRequest('http://localhost:8000/api/account/timezone/default/');
+ await page.goto(baseURL + '/today');
+ await asked;
+ await expect(page.getByText('Loading your training data…')).toBeVisible();
+ await expect(page.getByText('64/100')).toHaveCount(0);
+ await expect(page.getByRole('button', {name: 'Start workout'})).toHaveCount(0);
+ saving.release();
  await expect(page.getByText('71/100')).toBeVisible();
 });
 
@@ -265,7 +294,7 @@ test('a ride’s details say the workouts could not load instead of offering an 
  await expect(dialog.getByText('Nothing was planned for this day.')).toBeVisible();
 });
 
-test('a time zone that could not be saved is tried again on the next refresh', async ({page}) => {
+test('a time zone that could not be saved is said, and tried again on request', async ({page}) => {
  await stub(page, new Set());
  let zone = '';
  let saves = 0;
@@ -276,21 +305,53 @@ test('a time zone that could not be saved is tried again on the next refresh', a
   zone = 'UTC';
   return route.fulfill({json: {timezone: zone, today: '2026-12-26'}});
  });
- await page.route('http://localhost:8000/api/dashboard/', route => {
-  reads += 1;
-  const body = dashboard('athlete');
-  return route.fulfill({json: {...body, athlete: {...body.athlete, timezone: zone}}});
- });
+ await page.route('http://localhost:8000/api/dashboard/', route => { reads += 1; return route.fulfill({json: reply(zone ? 71 : 64, zone)}); });
  await page.goto(baseURL + '/today');
+ const alert = page.getByRole('alert').filter({hasText: 'Your time zone couldn’t be saved, so today’s numbers may be for the wrong day.'});
+ await expect(alert).toBeVisible();
  await expect(page.getByText('64/100')).toBeVisible();
- await expect.poll(() => saves).toBe(1);
  // A failed save doesn't keep asking by itself.
  await page.waitForTimeout(300);
  expect([saves, reads]).toEqual([1, 1]);
 
- await page.getByLabel('Ride FIT file').setInputFiles({name: 'ride.fit', mimeType: 'application/octet-stream', buffer: Buffer.from('fit')});
- // The upload's refresh, then one more once the zone is saved.
- await expect.poll(() => [saves, reads]).toEqual([2, 3]);
+ await alert.getByRole('button', {name: 'Try again'}).click();
+ await expect(page.getByText('71/100')).toBeVisible();
+ await expect(alert).toHaveCount(0);
+ expect([saves, reads]).toEqual([2, 3]);
+});
+
+test('out-of-date warnings stay while a retry is under way', async ({page}) => {
+ const failing = new Set<Endpoint>();
+ await stub(page, failing, {rides: [ride]});
+ await page.goto(baseURL + '/calendar');
+ await expect(page.getByText('Estimated load:')).toBeVisible();
+ await expect(page.getByText('Ridden:')).toBeVisible();
+ // Leaving and coming back reads the workouts again; an upload reads the rides again.
+ failing.add('workouts').add('activities');
+ const app = page.getByRole('navigation', {name: 'App'});
+ await app.getByRole('link', {name: 'Today', exact: true}).click();
+ const refreshed = page.waitForResponse('http://localhost:8000/api/activities/');
+ await upload(page);
+ await refreshed;
+ await app.getByRole('link', {name: 'Calendar', exact: true}).click();
+ const workouts = page.getByRole('alert').filter({hasText: 'Your workouts couldn’t be refreshed'});
+ const rides = page.getByRole('alert').filter({hasText: 'Your rides couldn’t be refreshed'});
+ await expect(workouts).toBeVisible();
+ await expect(rides).toBeVisible();
+
+ failing.clear();
+ const slow = hold();
+ for (const endpoint of ['workouts', 'activities']) await page.route(`http://localhost:8000/api/${endpoint}/`, async route => { await slow.held; await route.fallback(); });
+ for (const [alert, endpoint] of [[workouts, 'workouts'], [rides, 'activities']] as const) {
+  const retried = page.waitForRequest(`http://localhost:8000/api/${endpoint}/`);
+  await alert.getByRole('button', {name: 'Try again'}).click();
+  await retried;
+ }
+ await expect(workouts).toBeVisible();
+ await expect(rides).toBeVisible();
+ slow.release();
+ await expect(workouts).toHaveCount(0);
+ await expect(rides).toHaveCount(0);
 });
 
 test.describe('greeting', () => {
