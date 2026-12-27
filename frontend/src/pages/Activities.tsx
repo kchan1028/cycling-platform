@@ -1,9 +1,10 @@
 import AsyncButton from '../components/AsyncButton';
-import type {Ride, Workout} from '../types/types';
+import type {LoadStatus, Ride, Workout} from '../types/types';
 import React, {useCallback, useEffect, useRef, useState} from 'react';
 import {Activity, Heart, RefreshCw, Zap} from 'lucide-react';
 import {Link} from 'react-router-dom';
 import {isCyclingRide} from '../utils/rideFormat';
+import LoadError from '../components/LoadError';
 import RideDetailModal from '../components/RideDetailModal';
 import DeviceConnection from '../components/DeviceConnection';
 import DuplicateReview from '../components/DuplicateReview';
@@ -25,9 +26,14 @@ const typeLabel = (type: string) => type.replace(/([A-Z])([A-Z][a-z])/g, '$1 $2'
 
 interface StravaStatus {connected: boolean; loading: boolean; syncing: boolean; msg: string}
 
-export default function Activities({activities, workouts, onRideMatch, onActivitiesChange, strava, stravaHistory, fitArchive, onConnectStrava, onSyncStrava, onDisconnectStrava}: {
+export default function Activities({activities, activitiesStatus, loaded, workouts, workoutsStatus, workoutsLoaded, loadWorkouts, onRideMatch, onActivitiesChange, strava, stravaHistory, fitArchive, onConnectStrava, onSyncStrava, onDisconnectStrava}: {
  activities: Ride[];
+ activitiesStatus: LoadStatus;
+ loaded: boolean;
  workouts: Workout[];
+ workoutsStatus: LoadStatus;
+ workoutsLoaded: boolean;
+ loadWorkouts: () => void;
  onRideMatch: (rideId: number, workoutId: number | null) => Promise<void>;
  onActivitiesChange: () => void;
  strava: StravaStatus;
@@ -164,12 +170,14 @@ export default function Activities({activities, workouts, onRideMatch, onActivit
 
  return (
   <>
-   <section className="stats" aria-label="Activity summary" style={{margin:'0 0 25px'}}>
+   {activitiesStatus === 'error' && <LoadError onRetry={onActivitiesChange}
+    message={loaded ? 'Your activities couldn’t be refreshed, so this list may be out of date.' : 'Your activities couldn’t be loaded.'}/>}
+   {loaded && <section className="stats" aria-label="Activity summary" style={{margin:'0 0 25px'}}>
     <Card label="Total Rides" value={filteredActivities.length} sub="Synced activities"/>
     <Card label="Total Distance" value={formatDistance(totalDist, distanceUnit, 0)} sub="Cumulative distance"/>
     <Card label="Total Load" value={`${Math.round(totalTSS)} TSS`} sub="Cumulative load"/>
     <Card label="Sources" value={sources !== 'FIT' ? sources : activities.length ? 'FIT only' : 'None yet'} sub="Connected integrations"/>
-   </section>
+   </section>}
    <div className="activities-sync" role="group" aria-label="Strava connection">
      {strava.connected ? (
       <>
@@ -268,7 +276,7 @@ export default function Activities({activities, workouts, onRideMatch, onActivit
      {hasFilters && <button type="button" className="outline" onClick={clearFilters}>Clear filters</button>}
     </div>
 
-    {filteredActivities.length === 0 ? (
+    {!loaded ? activitiesStatus === 'loading' && <p>Loading your activities…</p> : filteredActivities.length === 0 ? (
      <div className="activity-log-empty">
       <Activity size={32} aria-hidden="true"/>
       <p>{activities.length ? 'No activities match these filters.' : 'No activities synced yet.'}</p>
@@ -332,7 +340,7 @@ export default function Activities({activities, workouts, onRideMatch, onActivit
    </section>
 
    {selectedActivity && (
-    <RideDetailModal key={selectedActivity.id} ride={selectedActivity} workouts={workouts}
+    <RideDetailModal key={selectedActivity.id} ride={selectedActivity} workouts={workouts} workoutsStatus={workoutsStatus} workoutsLoaded={workoutsLoaded} onRetryWorkouts={loadWorkouts}
      onMatch={workoutId => onRideMatch(selectedActivity.id, workoutId)} onClose={() => setSelectedActivityId(null)}/>
    )}
   </>

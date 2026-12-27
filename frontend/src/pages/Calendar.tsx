@@ -1,8 +1,9 @@
 import BusyButton from '../components/BusyButton';
 import AsyncButton from '../components/AsyncButton';
-import type {CalendarEvent, CanonicalStructure, Ride, Workout, WorkoutTemplate, WorkoutTemplateGroup} from '../types/types';
+import type {CalendarEvent, CanonicalStructure, LoadStatus, Ride, Workout, WorkoutTemplate, WorkoutTemplateGroup} from '../types/types';
 import React, {useEffect, useState} from 'react';
 import {BookOpen, CalendarPlus, CopyPlus, Download, Plus, Sliders, SlidersHorizontal, Trash2, XCircle} from 'lucide-react';
+import LoadError from '../components/LoadError';
 import TrainingCalendar from '../sections/TrainingCalendar';
 import CalendarFeedPanel from '../components/CalendarFeedPanel';
 import CalendarImport from '../components/workout/CalendarImport';
@@ -58,15 +59,19 @@ const GARMIN_NOTE: Record<string, string> = {
 };
 
 export default function CalendarPage({
- athleteId, calendarDate, setCalendarDate, workouts, setWorkouts, deviceSyncStatus, setDeviceSyncStatus,
+ athleteId, calendarDate, setCalendarDate, workouts, setWorkouts, workoutsStatus, workoutsLoaded, deviceSyncStatus, setDeviceSyncStatus,
  newWorkout, setNewWorkout, showAddModal, setShowAddModal,
- loadWorkouts, loadDashboard, loadPerformance, onRideMatch, rides = [],
+ loadWorkouts, loadDashboard, loadPerformance, onRideMatch, rides = [], ridesStatus, ridesLoaded,
 }: {
  athleteId: number;
  calendarDate: Date;
  setCalendarDate: (date: Date) => void;
  workouts: Workout[];
  setWorkouts: React.Dispatch<React.SetStateAction<Workout[]>>;
+ workoutsStatus: LoadStatus;
+ workoutsLoaded: boolean;
+ ridesStatus: LoadStatus;
+ ridesLoaded: boolean;
  deviceSyncStatus: string;
  setDeviceSyncStatus: (status: string) => void;
  newWorkout: NewWorkoutDraft;
@@ -442,7 +447,6 @@ export default function CalendarPage({
   }
  };
 
-
  // Rides are always built from structured steps; Strength and Rest have no
  // bike-computer workout, so they keep a duration/notes form.
  const isStrengthWorkout = newWorkout.workout_type === 'Strength';
@@ -519,10 +523,14 @@ export default function CalendarPage({
    }}/>}
 
    <CalendarFeedPanel/>
-   <TrainingCalendar date={calendarDate} onDateChange={setCalendarDate} workouts={workouts} events={events}
+   {workoutsStatus === 'error' && <LoadError onRetry={loadWorkouts}
+    message={workoutsLoaded ? 'Your workouts couldn’t be refreshed, so this calendar may be out of date.' : 'Your workouts couldn’t be loaded, so they’re missing from this calendar.'}/>}
+   {ridesStatus === 'error' && <LoadError onRetry={loadDashboard}
+    message={ridesLoaded ? 'Your rides couldn’t be refreshed, so this calendar may be out of date.' : 'Your rides couldn’t be loaded, so they’re missing from this calendar.'}/>}
+   <TrainingCalendar workoutsKnown={workoutsLoaded} openDaysKnown={workoutsLoaded && ridesLoaded} date={calendarDate} onDateChange={setCalendarDate} workouts={workouts} events={events}
     onAdd={date => {setNewWorkout(prev => ({...prev, scheduled_date: date})); setShowAddModal(true);}}
     onOpen={setExportModalWorkout} onToggle={handleToggleWorkoutStatus} onReschedule={handleRescheduleWorkout}
-    onOpenEvent={setViewEvent} rides={rides} onOpenRide={setViewRide} availability={availability}/>
+    onOpenEvent={setViewEvent} rides={ridesLoaded ? rides : undefined} onOpenRide={setViewRide} availability={availability}/>
 
    {showBlockDialog && (
     <WorkoutBlockDialog calendarDate={calendarDate} onClose={() => setShowBlockDialog(false)} onApplied={result => {
@@ -545,7 +553,7 @@ export default function CalendarPage({
    )}
 
    {viewRide && (
-    <RideDetailModal ride={viewRide} workouts={workouts} onClose={() => setViewRide(null)}
+    <RideDetailModal ride={viewRide} workouts={workouts} workoutsStatus={workoutsStatus} workoutsLoaded={workoutsLoaded} onRetryWorkouts={loadWorkouts} onClose={() => setViewRide(null)}
      onMatch={workoutId => onRideMatch(viewRide.id, workoutId)} />
    )}
 
