@@ -2,6 +2,8 @@ from datetime import date, datetime, timezone as dt_timezone
 from unittest.mock import patch
 
 from django.contrib.auth import get_user_model
+from django.db import connection
+from django.db.models import QuerySet
 from django.test import TestCase
 
 from training.models import Activity, Athlete, DailyState, Workout
@@ -78,6 +80,19 @@ class DashboardRealDataTests(TestCase):
             self.client.post('/api/account/timezone/default/', {'timezone': 'America/Los_Angeles'}, content_type='application/json')
             self.dashboard()
         self.assertEqual([day.isoformat() for day in DailyState.objects.values_list('date', flat=True)], ['2026-12-26'])
+
+    def test_the_numbers_are_worked_out_after_the_athlete_is_locked(self):
+        steps = []
+        outside = len(connection.savepoint_ids)   # the test's own transaction
+        def note(name, result):
+            def step(*args, **kwargs):
+                steps.append((name, len(connection.savepoint_ids) > outside))
+                return result(*args, **kwargs)
+            return step
+        with patch.object(QuerySet, 'select_for_update', autospec=True, side_effect=note('lock', QuerySet.select_for_update)), \
+                patch('training.views.compute_pmc_for_athlete', side_effect=note('work out', compute_pmc_for_athlete)):
+            self.dashboard()
+        self.assertEqual(steps[:2], [('lock', True), ('work out', True)])
 
     def test_a_request_over_midnight_saves_one_day(self):
         self.ride(datetime(2026, 12, 20, 18, tzinfo=dt_timezone.utc))

@@ -305,7 +305,11 @@ test('a time zone that could not be saved is said, and tried again on request', 
   zone = 'UTC';
   return route.fulfill({json: {timezone: zone, today: '2026-12-26'}});
  });
- await page.route('http://localhost:8000/api/dashboard/', route => { reads += 1; return route.fulfill({json: reply(zone ? 71 : 64, zone)}); });
+ await page.route('http://localhost:8000/api/dashboard/', route => {
+  reads += 1;
+  if (reads === 2) return route.fulfill({status: 500, json: {detail: 'Server error'}});
+  return route.fulfill({json: reply(zone ? 71 : 64, zone)});
+ });
  await page.goto(baseURL + '/today');
  const alert = page.getByRole('alert').filter({hasText: 'Your time zone couldn’t be saved, so today’s numbers may be for the wrong day.'});
  await expect(alert).toBeVisible();
@@ -314,10 +318,15 @@ test('a time zone that could not be saved is said, and tried again on request', 
  await page.waitForTimeout(300);
  expect([saves, reads]).toEqual([1, 1]);
 
+ // The next refresh fails outright: both problems are said, as the time zone is still not saved.
+ await alert.getByRole('button', {name: 'Try again'}).click();
+ await expect(alert).toContainText('Your training data couldn’t be refreshed, so these numbers may be out of date.');
+ await expect(alert).toContainText('Your time zone couldn’t be saved');
+
  await alert.getByRole('button', {name: 'Try again'}).click();
  await expect(page.getByText('71/100')).toBeVisible();
  await expect(alert).toHaveCount(0);
- expect([saves, reads]).toEqual([2, 3]);
+ expect([saves, reads]).toEqual([2, 4]);
 });
 
 test('out-of-date warnings stay while a retry is under way', async ({page}) => {

@@ -525,5 +525,6 @@ export interface SeasonWeek {
 export interface SeasonPlan {race: {title: string; date: string} | null; weeks: SeasonWeek[]; truncated: boolean}
 
 export type LoadStatus = 'loading' | 'ready' | 'error';
-// Why the dashboard on screen may be wrong: the last refresh failed, or the rider's time zone couldn't be saved.
-export type DashboardWarning = 'stale' | 'zone' | null;
+// Why the dashboard on screen may be wrong: the last refresh failed, or it was counted before the rider's time zone
+// could be saved. Both can be true.
+export interface DashboardWarning {stale: boolean; zone: boolean}

@@ -5,11 +5,11 @@ import {ensureTimeZone} from '../utils/timeZone';
 
 // The rider's dashboard, counted in their own time zone. A rider with none saved yet takes the browser's first, then
 // the dashboard is read again: until then "today" may be the wrong day.
-async function fetchInRidersZone(): Promise<{dashboard: Dashboard; warning: DashboardWarning}> {
+async function fetchInRidersZone(): Promise<{dashboard: Dashboard; zoneMissing: boolean}> {
  const dashboard = await getDashboard();
- if (dashboard.athlete?.timezone !== '') return {dashboard, warning: null};
+ if (dashboard.athlete?.timezone !== '') return {dashboard, zoneMissing: false};
  const {timezone} = await ensureTimeZone();
- return timezone ? {dashboard: await getDashboard(), warning: null} : {dashboard, warning: 'zone'};
+ return timezone ? {dashboard: await getDashboard(), zoneMissing: false} : {dashboard, zoneMissing: true};
 }
 
 // Once a load has worked, the rider's real data stays on screen: a refresh that fails warns that it may be out of date,
@@ -17,7 +17,7 @@ async function fetchInRidersZone(): Promise<{dashboard: Dashboard; warning: Dash
 export function useDashboard(fallback: Dashboard) {
  const [data, setData] = useState<Dashboard>(fallback);
  const [dashboardStatus, setDashboardStatus] = useState<LoadStatus>('loading');
- const [dashboardWarning, setDashboardWarning] = useState<DashboardWarning>(null);
+ const [dashboardWarning, setDashboardWarning] = useState<DashboardWarning>({stale: false, zone: false});
  const [activities, setActivities] = useState<Ride[]>([]);
  const [activitiesStatus, setActivitiesStatus] = useState<LoadStatus>('loading');
  // Until a load has worked, an empty list doesn't mean the rider has no rides.
@@ -29,13 +29,13 @@ export function useDashboard(fallback: Dashboard) {
  const fetchDashboard = () => {
   if (!everLoaded.current.dashboard) setDashboardStatus('loading');
   const request = ++latest.current.dashboard;
-  fetchInRidersZone().then(({dashboard, warning}) => {
+  fetchInRidersZone().then(({dashboard, zoneMissing}) => {
    if (request !== latest.current.dashboard) return;
    everLoaded.current.dashboard = true;
-   setData(dashboard); setDashboardStatus('ready'); setDashboardWarning(warning);
+   setData(dashboard); setDashboardStatus('ready'); setDashboardWarning({stale: false, zone: zoneMissing});
   }).catch(() => {
    if (request !== latest.current.dashboard) return;
-   if (everLoaded.current.dashboard) setDashboardWarning('stale');
+   if (everLoaded.current.dashboard) setDashboardWarning(previous => ({...previous, stale: true}));
    else setDashboardStatus('error');
   });
  };
