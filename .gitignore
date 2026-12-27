@@ -14,3 +14,6 @@ playwright-report/
 # Python bytecode
 __pycache__/
 *.pyc
+
+# Local preview launch settings
+.claude/launch.json
