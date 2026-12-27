@@ -502,6 +502,10 @@ Show the rider's average watts inside fixed heart-rate bands, month by month ove
 
 Plot pedal torque (N·m) against cadence for a ride or a block, split into four quadrants around the rider's threshold power at their usual cadence. Show the share of pedalling time in each. Describe what the rider did, such as high-torque climbing or high-cadence riding; it does not prove a limiter.
 
+### Riders can test their drag area
+
+Let a rider work out their drag area (CdA) from an out-and-back test: the same stretch of road ridden both ways at a steady effort. One direction can't tell drag from wind or a slight slope; two can, because the slope cancels and a steady wind helps one pass as it holds back the other. Find the passes in the recording, let the rider name the position or equipment used on each pair, and compare them with the spread between pairs, so a difference smaller than that spread is never called faster. Say why a pair can't be used (too slow, too windy, traffic, a hill). Don't estimate drag from ordinary rides: without wind data, a trend can't tell a better position from a calm day. Drafting and side winds can't be seen in the data, so the result says it is an estimate.
+
 ### Riders can see weight and energy beside recovery
 
 Let the rider add an optional weight to the daily check-in, treated as health data under the same consent. Chart it with W/kg and weekly work in kilojoules, beside HRV, sleep and soreness. Weekly work is energy spent on the bike only, so the chart must not claim to show under-fueling, and it never suggests losing weight.

@@ -17,7 +17,7 @@ test.use({locale: 'en-US', timezoneId: 'America/Los_Angeles'});
 const frontendDir = path.resolve(process.cwd(), 'frontend');
 const athlete = (role: string) => ({id: 1, name: 'The owner', ftp: 280, weight_kg: 72, weekly_hours: 10, primary_goal: 'Criterium', role});
 const KEYS = ['power_profile', 'ramp_band', 'limiter_sessions', 'suggested_goal', 'polarization', 'rpe_drift',
- 'aerobic_progress', 'variability', 'block_response', 'durability_retention', 'repeatability', 'power_at_heart_rate', 'fueling_fade', 'ride_environment', 'interval_execution'];
+ 'aerobic_progress', 'variability', 'block_response', 'durability_retention', 'repeatability', 'power_at_heart_rate', 'fueling_fade', 'ride_environment', 'drag_test', 'interval_execution'];
 
 type Rule = {key: string; values: {name: string; value: string}[]; fingerprint: string; confirmed: boolean;
  confirmation: {id: number; by: string; at: string; current: boolean} | null};
@@ -189,6 +189,16 @@ test('a value in code the doc does not describe is shown, and the rule cannot be
  await expect(ramp.getByText('RAMP_BAND_NEW', {exact: true})).toBeVisible();
  await expect(ramp).toContainText('RAMP_BAND_NEW isn’t described in docs/analysis-rules.md yet');
  await expect(ramp.getByRole('button', {name: 'Confirm these values'})).toBeDisabled();
+});
+
+test('the drag test rule shows how straight a pass must be @smoke', async ({page}) => {
+ await install(page);
+ await page.goto(baseURL + '/admin/rules');
+ const section = page.getByRole('region', {name: 'Out-and-back drag test'});
+ await expect(section.getByText('DRAG_MIN_STRAIGHT_SHARE', {exact: true})).toBeVisible();
+ await expect(section).toContainText('98%');
+ await expect(section).toContainText('How straight each pass must be: the distance between its ends, as a share of its length.');
+ await expect(section.getByRole('button', {name: 'Confirm these values'})).toBeEnabled();
 });
 
 test('only admin accounts get the page and its link', async ({page}) => {

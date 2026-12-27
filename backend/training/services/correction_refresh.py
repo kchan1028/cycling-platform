@@ -79,6 +79,7 @@ def refresh_corrected_strava(ride):
         'power_at_heart_rate': timeline.get('_power_at_heart_rate'),
         'ride_conditions': timeline.get('_ride_conditions'),
         'pedalling': timeline.get('_pedalling'),
+        'drag_runs': timeline.get('_drag_runs'),
     }
     analysis = timeline.get('_correction_analysis')
     saved = bool(analysis and save_corrected_analysis(ride, analysis, records))
