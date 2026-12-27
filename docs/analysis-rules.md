@@ -188,8 +188,8 @@ Used by `services/drag_test.py`. The same road ridden both ways gives a drag are
 
 | Value | Current | What it does |
 | --- | --- | --- |
-| `DRAG_MIN_PASS_METRES` | 800 m | How much of the same road each pass must cover, both ways. |
-| `DRAG_MAX_PASS_METRES` | 5,000 m | The most of the road used; anything further from the turn is left out. |
+| `DRAG_MIN_PASS_METRES` | 800 m | How much of the same road each pass must cover, both ways, by the ride's recorded distance. |
+| `DRAG_MAX_PASS_METRES` | 5,000 m | The most of the road used, by the ride's recorded distance; anything further from the turn is left out, so a longer road is never refused. |
 | `DRAG_TURN_METRES` | 150 m | Road left out each side of a turn, and at the far end of the road both passes share, where the rider brakes and speeds up. |
 | `DRAG_MAX_TURN_SECONDS` | 300 seconds | The longest stop between the two passes. After more, the wind may have changed. |
 | `DRAG_MIN_SPEED_KMH` | 25 km/h | The average speed each pass needs, so that air drag is most of the work. |

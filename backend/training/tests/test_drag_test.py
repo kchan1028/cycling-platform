@@ -213,6 +213,14 @@ class DragTestTests(TestCase):
                 with self.subTest(index=index, false=false):
                     self.assert_cda(spiked, 0.30, 0, within=0.01)
 
+    def test_a_long_road_is_cut_to_the_longest_pass_not_refused(self):
+        for share in (0.98, 1.02):   # speeds that add up to a little less or more than the recorded distance
+            samples = [(*row[:3], row[3] * share, *row[4:]) for row in ride(road=7000)]
+            with self.subTest(share=share):
+                run, = drag_runs(samples)
+                self.assertIsNone(run['problem'])
+                self.assertAlmostEqual(run['out']['metres'], rules.DRAG_MAX_PASS_METRES * share, delta=40)
+
     def test_two_samples_in_the_same_second_do_not_crash(self):
         samples = ride()
         first = drag_runs(samples)[0]['start_seconds']

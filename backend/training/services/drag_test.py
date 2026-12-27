@@ -262,7 +262,9 @@ def _test_road(points, turn, first, last):
     # The rider changes speed at the turn, and where the shared road ends: at another turn, a stop or a junction.
     shared = [(out, back) for out, back in shared if turn - out >= clear and back - turn >= clear
               and out - far_out >= clear and road_end - back >= clear]
-    # Both ways are measured: the way back can be recorded shorter or longer than the way out.
+    # Both ways are measured: the way back can be recorded shorter or longer than the way out. The limits choose the road
+    # by its recorded distance. The length ridden at the recorded speeds is only checked to agree with it (SAME_LENGTH_SHARE):
+    # held to the limits as well, it would refuse every long road whose speeds add up to a metre more.
     shared = [(out, back) for out, back in shared
               if max(shared[0][0] - out, back - shared[0][1]) * STEP_M <= rules.DRAG_MAX_PASS_METRES]
     if not shared or min(shared[0][0] - shared[-1][0], shared[-1][1] - shared[0][1]) * STEP_M < rules.DRAG_MIN_PASS_METRES:
