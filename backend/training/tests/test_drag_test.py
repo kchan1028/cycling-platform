@@ -1,6 +1,7 @@
 """The out-and-back drag test, checked on simulated rides whose drag area and wind are known."""
 from math import cos, radians
 from random import Random
+from time import perf_counter
 from unittest import TestCase
 from unittest.mock import patch
 
@@ -320,6 +321,21 @@ class DragTestTests(TestCase):
             samples.append((last[0] + 1, last[1] + 10, *last[2:5], [LAT, LNG], 15))
             with self.subTest(road=road):
                 self.assertEqual([run['problem'] for run in drag_runs(samples)], [None] if road >= needed else [])
+
+    def test_the_longest_stop_allowed_is_allowed_exactly(self):
+        for every in (1, 5):
+            for extra, problem in ((0, None), (every + 1, 'long_stop')):
+                samples = ride(turn_stop=rules.DRAG_MAX_TURN_SECONDS + extra)
+                turned = next(index for index, (before, row) in enumerate(zip(samples, samples[1:])) if row[0] - before[0] > 5)
+                kept = samples[turned::-every][::-1] + samples[turned + 1::every]
+                with self.subTest(every=every, extra=extra):
+                    self.assertEqual([run['problem'] for run in drag_runs(kept)], [problem])
+
+    def test_thousands_of_turns_are_read_quickly(self):
+        samples = along(*[300 * (number % 2 == 0) for number in range(2000)])
+        started = perf_counter()
+        self.assertEqual(drag_runs(samples), [])
+        self.assertLess(perf_counter() - started, 10)
 
     def test_a_short_out_and_back_on_its_own_is_not_a_test(self):
         self.assertEqual(drag_runs(along(700, 0, 700, 0)), [])

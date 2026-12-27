@@ -273,12 +273,19 @@ def _placed_throughout(placed, start, end):
         after - before <= MAX_SAMPLE_GAP for before, after in zip(placed[first:last], placed[first + 1:last + 1]))
 
 
-def _stopped_seconds(samples, times, start, end, paused):
-    """How long the rider stood still between two moments; a pause or a gap in the recording counts as standing."""
+def _stopped_seconds(samples, times, start, end, paused, usual):
+    """How long the rider stood still between two moments. A pause or a gap in the recording counts as standing, less the
+    `usual` seconds between two samples, which pass without a stop as well."""
     rows = samples[max(0, bisect_right(times, start) - 1):bisect_left(times, end) + 1]
-    ridden = sum(max(0, min(row[0], end) - max(before[0], start)) for before, row in zip(rows, rows[1:])
-                 if 0 < row[0] - before[0] <= MAX_SAMPLE_GAP and not paused(before[0], row[0])
-                 and _number(before[3]) and before[3] >= STOPPED_MS)
+    ridden = 0
+    for before, row in zip(rows, rows[1:]):
+        held = min(row[0], end) - max(before[0], start)
+        if held <= 0:
+            continue
+        if row[0] - before[0] > MAX_SAMPLE_GAP or paused(before[0], row[0]):
+            ridden += min(held, usual)
+        elif _number(before[3]) and before[3] >= STOPPED_MS:
+            ridden += held
     return end - start - ridden
 
 
@@ -349,6 +356,7 @@ def drag_runs(samples, pauses=()):
     turns = sorted({_exact_turn(track, points, turn) for turn in _turns(points)})
     samples = _without_peaks(samples)
     times = [sample[0] for sample in samples]
+    usual = median(after - before for before, after in zip(times, times[1:]))
     paused = pause_check(pauses)
 
     def between(number):
@@ -374,12 +382,6 @@ def drag_runs(samples, pauses=()):
             number += 1
             yield whole[number]
 
-    def in_a_test(number):
-        """Whether a turn, or one it is joined to, has a road long enough for a test."""
-        while joined(number - 1):
-            number -= 1
-        return not all(map(_too_short, chain(number)))
-
     def rode_to_the_start(number):
         """Whether a slow or short first pass was the ride to the start of a test, not a failed first pass of one. The passes
         after it tell: they pair up on their own after a ride to the start. The ride home, a last one like it, isn't
@@ -388,11 +390,20 @@ def drag_runs(samples, pauses=()):
         home = _too_short(after[-1]) or measured(after[-1][1])[2] == 'slow'
         return (len(after) - home) % 2 == 0
 
+    # Whether each turn, or one it is joined to, has a road long enough for a test.
+    in_a_test = []
+    while len(in_a_test) < len(turns):
+        if whole[len(in_a_test)] is None:
+            in_a_test.append(False)
+        else:
+            roads = [*chain(len(in_a_test))]
+            in_a_test += [not all(map(_too_short, roads))] * len(roads)
+
     runs, used = [], 0
     for number, turn in enumerate(turns):
         before, after = between(number)
         road = _test_road(points, place, turn, max(before, used), after)
-        if road is None or not in_a_test(number):
+        if road is None or not in_a_test[number]:
             continue   # an ordinary turn, or a short stretch that isn't part of a test
         (far_out, near_out), (near_back, far_back), (road_start, road_end) = road
         out_from, out_to, out = measured((far_out, near_out))
@@ -407,7 +418,7 @@ def drag_runs(samples, pauses=()):
                 _same_length(item['metres'], length) for item, start, end in ((out, far_out, near_out), (back, near_back, far_back))
                 for length in (_gps_metres(place, start, end), (end - start) * STEP_M))):
             problem = 'lengths'
-        if problem is None and _stopped_seconds(samples, times, out_to, back_from, paused) > rules.DRAG_MAX_TURN_SECONDS:
+        if problem is None and _stopped_seconds(samples, times, out_to, back_from, paused, usual) > rules.DRAG_MAX_TURN_SECONDS:
             problem = 'long_stop'
         if problem is None and (out['rise'] is None or back['rise'] is None):
             problem = 'no_altitude'
