@@ -14,11 +14,16 @@ export function useDashboard(fallback: Dashboard) {
  // Stays true once any load has worked: until then an empty list doesn't mean the rider has no rides.
  const [activitiesLoaded, setActivitiesLoaded] = useState(false);
  const zoneAsked = useRef(false);
+ // Only the latest request of each kind counts, so a slow older reply can't replace newer numbers.
+ const dashboardRequest = useRef(0);
+ const activitiesRequest = useRef(0);
 
  const fetchDashboard = () => {
   setDashboardStatus(previous => previous === 'ready' ? previous : 'loading');
+  const request = ++dashboardRequest.current;
   getDashboard()
    .then(d => {
+    if (request !== dashboardRequest.current) return;
     setData(d); setDashboardStatus('ready'); setDashboardStale(false);
     // First visit: take the browser's time zone, so "today" is right before the
     // rider ever opens Profile. These numbers were counted in the default zone, so load them again.
@@ -28,6 +33,7 @@ export function useDashboard(fallback: Dashboard) {
     }
    })
    .catch(() => {
+    if (request !== dashboardRequest.current) return;
     setDashboardStatus(previous => previous === 'ready' ? previous : 'error');
     setDashboardStale(true);
    });
@@ -36,12 +42,14 @@ export function useDashboard(fallback: Dashboard) {
  const loadDashboard = () => {
   fetchDashboard();
   setActivitiesStatus('loading');
+  const request = ++activitiesRequest.current;
   getActivities()
    .then(rides => {
+    if (request !== activitiesRequest.current) return;
     setActivities(rides);
     setActivitiesStatus('ready'); setActivitiesLoaded(true);
    })
-   .catch(() => setActivitiesStatus('error'));
+   .catch(() => { if (request === activitiesRequest.current) setActivitiesStatus('error'); });
  };
 
  useEffect(() => {

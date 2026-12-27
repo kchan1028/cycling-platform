@@ -23,7 +23,7 @@ export default function App() {
  React.useEffect(startErrorReporting, []);
  const {data, setData, dashboardStatus, dashboardStale, activities, activitiesStatus, activitiesLoaded, loadDashboard} = useDashboard(emptyDashboard);
  const {perfData, performanceError, loadPerformance} = usePerformance();
- const {workouts, setWorkouts, workoutsStatus, loadWorkouts} = useWorkouts();
+ const {workouts, setWorkouts, workoutsStatus, workoutsLoaded, loadWorkouts} = useWorkouts();
  const scheduler = useWorkoutScheduler();
  const {strava, history, handleConnectStrava, handleSyncStrava, handleDisconnectStrava} =
   useStrava({loadDashboard, loadPerformance});
@@ -38,7 +38,7 @@ export default function App() {
    <AppRoutes
     data={data} setData={setData} dashboardStatus={dashboardStatus} dashboardStale={dashboardStale} activities={activities} activitiesStatus={activitiesStatus} activitiesLoaded={activitiesLoaded}
     loadDashboard={loadDashboard} loadPerformance={loadPerformance} loadWorkouts={loadWorkouts}
-    perfData={perfData} performanceError={performanceError} workouts={workouts} setWorkouts={setWorkouts} workoutsStatus={workoutsStatus}
+    perfData={perfData} performanceError={performanceError} workouts={workouts} setWorkouts={setWorkouts} workoutsStatus={workoutsStatus} workoutsLoaded={workoutsLoaded}
     strava={strava} stravaHistory={history} fitArchive={fitArchive} onConnectStrava={handleConnectStrava} onSyncStrava={handleSyncStrava} onDisconnectStrava={handleDisconnectStrava}
     scheduler={scheduler} guideProgress={guideProgress}
    />

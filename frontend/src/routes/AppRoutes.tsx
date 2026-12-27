@@ -51,7 +51,7 @@ interface StravaStatus {connected: boolean; loading: boolean; syncing: boolean; 
 export default function AppRoutes({
  data, setData, dashboardStatus, dashboardStale, activities, activitiesStatus, activitiesLoaded,
  loadDashboard, loadPerformance, loadWorkouts,
- perfData, performanceError, workouts, setWorkouts, workoutsStatus,
+ perfData, performanceError, workouts, setWorkouts, workoutsStatus, workoutsLoaded,
  strava, stravaHistory, fitArchive, onConnectStrava, onSyncStrava, onDisconnectStrava,
  scheduler, guideProgress,
 }: {
@@ -70,6 +70,7 @@ export default function AppRoutes({
  workouts: Workout[];
  setWorkouts: React.Dispatch<React.SetStateAction<Workout[]>>;
  workoutsStatus: LoadStatus;
+ workoutsLoaded: boolean;
  strava: StravaStatus;
  stravaHistory: StravaHistoryControls;
  fitArchive: FitArchiveControls;
@@ -171,7 +172,7 @@ export default function AppRoutes({
     <CalendarPage
      athleteId={athleteId}
      calendarDate={calendarDate} setCalendarDate={setCalendarDate}
-     workouts={workouts} setWorkouts={setWorkouts} workoutsStatus={workoutsStatus}
+     workouts={workouts} setWorkouts={setWorkouts} workoutsStatus={workoutsStatus} workoutsLoaded={workoutsLoaded}
      deviceSyncStatus={deviceSyncStatus} setDeviceSyncStatus={setDeviceSyncStatus}
      newWorkout={newWorkout} setNewWorkout={setNewWorkout}
      showAddModal={showAddModal} setShowAddModal={setShowAddModal}

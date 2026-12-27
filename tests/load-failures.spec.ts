@@ -168,6 +168,33 @@ test('Calendar reports missing workouts and rides instead of open days @smoke', 
  await expect(rides).toHaveCount(0);
 });
 
+test('a slow older dashboard reply does not replace the numbers loaded after an upload', async ({page}) => {
+ await stub(page, new Set());
+ // No zone saved: the dashboard loads, the browser's zone is stored, and the dashboard loads again (held here).
+ const reply = (readiness: number, timezone: string) => ({...dashboard('athlete'),
+  athlete: {...dashboard('athlete').athlete, timezone}, state: {...dashboard('athlete').state, readiness}});
+ let reads = 0;
+ let release = () => {};
+ const held = new Promise<void>(resolve => { release = resolve; });
+ await page.route('http://localhost:8000/api/account/timezone/default/', route => route.fulfill({json: {timezone: 'UTC', today: '2026-12-26'}}));
+ await page.route('http://localhost:8000/api/dashboard/', async route => {
+  reads += 1;
+  if (reads === 1) return route.fulfill({json: reply(64, '')});
+  if (reads === 2) { await held; return route.fulfill({json: reply(65, 'UTC')}); }
+  return route.fulfill({json: reply(71, 'UTC')});
+ });
+ await page.goto(baseURL + '/today');
+ await expect(page.getByText('64/100')).toBeVisible();
+ await expect.poll(() => reads).toBe(2);
+ await page.getByLabel('Ride FIT file').setInputFiles({name: 'ride.fit', mimeType: 'application/octet-stream', buffer: Buffer.from('fit')});
+ await expect(page.getByText('71/100')).toBeVisible();
+ const late = page.waitForResponse('http://localhost:8000/api/dashboard/');
+ release();
+ await (await late).finished();
+ await page.evaluate(() => new Promise(resolve => setTimeout(resolve, 100)));
+ await expect(page.getByText('71/100')).toBeVisible();
+});
+
 test('Calendar loads its workouts on an address with a trailing slash', async ({page}) => {
  await stub(page, new Set());
  await page.goto(baseURL + '/calendar/');
