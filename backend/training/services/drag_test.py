@@ -30,6 +30,7 @@ MAX_WATTS = 2500           # so is more power than this
 CDA_RANGE = (0.1, 1.0)     # no rider is outside this (m²), so an answer that is comes from wrong data
 MAX_TRACK_METRES = 1_000_000   # no ride is longer: bounds the memory a corrupt recording can use
 SAME_LENGTH_SHARE = 0.05   # the two passes' ridden lengths, and each one's and its GPS track's, may differ by this much of the longer
+SPIKE = 5                  # an altitude (m) or speed (m/s) this far above or below both readings beside it is false
 STOPPED_MS = 1             # slower than this is standing at the turn, not riding through it
 
 
@@ -44,7 +45,7 @@ def _track(samples):
     """(distances, seconds, x, y) of the samples with a position and a distance that moves on, in metres from the first.
     A distance that jumps or goes back adds nothing, and the ride carries on from there."""
     distances, seconds, xs, ys = [], [], [], []
-    origin, last, travelled = None, None, 0.0
+    origin, last, travelled, place = None, None, 0.0, None
     for second, metres, _, _, _, point, _ in samples:
         if point is None or not _number(metres):
             continue
@@ -59,11 +60,42 @@ def _track(samples):
             if travelled > MAX_TRACK_METRES:
                 break
         last = second, metres
+        if point == place:   # the GPS has frozen: the rider moved on
+            continue
+        place = point
         distances.append(travelled)
         seconds.append(second)
         xs.append((point[1] - origin[0][1]) * origin[1])
         ys.append((point[0] - origin[0][0]) * METRES_PER_DEGREE)
-    return distances, seconds, xs, ys
+    return _with_hidden_turns(distances, seconds, xs, ys)
+
+
+def _with_hidden_turns(distances, seconds, xs, ys):
+    """The track with a point added where the rider must have turned round while no position was recorded: they came back
+    along the road they left on, further than the gap is wide. Missing that turn would shift every later pair by a pass."""
+    added = []
+    for index in range(1, len(distances)):
+        gone = distances[index] - distances[index - 1]
+        if gone <= LOOK_M:
+            continue
+        before = max(0, bisect_right(distances, distances[index - 1] - LOOK_M) - 1)
+        after = min(len(distances) - 1, bisect_left(distances, distances[index] + LOOK_M))
+        inward = xs[index - 1] - xs[before], ys[index - 1] - ys[before]
+        outward = xs[after] - xs[index], ys[after] - ys[index]
+        lengths = hypot(*inward) * hypot(*outward)
+        if not lengths or (inward[0] * outward[0] + inward[1] * outward[1]) / lengths > REVERSED:
+            continue
+        way = inward[0] / hypot(*inward), inward[1] / hypot(*inward)
+        across = xs[index] - xs[index - 1], ys[index] - ys[index - 1]
+        ahead = across[0] * way[0] + across[1] * way[1]
+        beyond = (gone + ahead) / 2   # out this far, then back to where the position returns
+        if abs(across[0] * way[1] - across[1] * way[0]) <= SAME_ROAD_M and 0 < beyond < gone:
+            added.append((distances[index - 1] + beyond,
+                          seconds[index - 1] + (seconds[index] - seconds[index - 1]) * beyond / gone,
+                          xs[index - 1] + way[0] * beyond, ys[index - 1] + way[1] * beyond))
+    if not added:
+        return distances, seconds, xs, ys
+    return tuple(list(column) for column in zip(*sorted([*zip(distances, seconds, xs, ys), *added])))
 
 
 def _at(distances, values, metres):
@@ -134,8 +166,13 @@ def _within(value, limits):
 def _reading(samples, times, moment, column, limits):
     """A reading at a moment: the median of the seconds evenly around it, so a steady climb isn't measured short and one
     false reading is ignored. None without a believable reading close by on both sides."""
-    rows = samples[bisect_left(times, moment - MAX_SAMPLE_GAP):bisect_right(times, moment + MAX_SAMPLE_GAP)]
+    near = 3 * MAX_SAMPLE_GAP   # wide enough for a spike's neighbours in a slow recording
+    rows = samples[bisect_left(times, moment - near):bisect_right(times, moment + near)]
     rows = [(row[0], row[column]) for row in rows if _within(row[column], limits)]
+    rows = [row for before, row, after in zip([None, *rows], rows, [*rows[1:], None])
+            if before is None or after is None
+            or not (min(before[1], after[1]) - row[1] > SPIKE or row[1] - max(before[1], after[1]) > SPIKE)]
+    rows = [row for row in rows if abs(row[0] - moment) <= 2 * MAX_SAMPLE_GAP]
     if not rows or not rows[0][0] <= moment <= rows[-1][0]:
         return None
     if len(rows) == 1:
@@ -245,7 +282,13 @@ def drag_runs(samples, pauses=()):
               for step in range(int(distances[-1] // STEP_M) + 1)]
     turns = _turns(points)
     times = [sample[0] for sample in samples]
-    placed = [sample[0] for sample in samples if sample[5] is not None and _number(sample[1])]
+    placed, place = [], None
+    for second, metres, _, _, _, point, _ in samples:
+        if point is None or not _number(metres):
+            continue
+        if place is None or point != place[0] or metres == place[1]:   # not frozen while the rider moved on
+            placed.append(second)
+            place = point, metres
     paused = pause_check(pauses)
 
     def between(number):

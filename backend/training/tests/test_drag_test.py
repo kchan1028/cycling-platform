@@ -192,6 +192,27 @@ class DragTestTests(TestCase):
                 with self.subTest(share=share, wrong=name):
                     self.assertEqual([run['problem'] for run in drag_runs(samples)], ['lengths'])
 
+    def test_a_turn_missed_by_the_gps_does_not_shift_the_pairs_after_it(self):
+        for lost in (120, 250, 600):   # metres each side of the first turn
+            for frozen in (False, True):
+                samples, held = [], None
+                for row in ride(passes=4):
+                    missing = abs(row[1] - 2500) < lost
+                    held = held if missing else row[5]
+                    samples.append((*row[:5], (held if frozen else None) if missing else row[5], row[6]))
+                with self.subTest(lost=lost, frozen=frozen):
+                    # Inside the road left out at a turn, the dropout does no harm.
+                    self.assertEqual([run['problem'] for run in drag_runs(samples)], [None if lost < 150 else 'gaps', None])
+
+    def test_a_false_altitude_in_a_slow_recording_is_ignored(self):
+        samples = [row for row in ride() if row[0] % 5 == 0]
+        for index in range(1, len(samples) - 1):
+            for false in (0, 900):
+                spiked = [*samples]
+                spiked[index] = (*samples[index][:4], false, *samples[index][5:])
+                with self.subTest(index=index, false=false):
+                    self.assert_cda(spiked, 0.30, 0, within=0.01)
+
     def test_two_samples_in_the_same_second_do_not_crash(self):
         samples = ride()
         first = drag_runs(samples)[0]['start_seconds']
