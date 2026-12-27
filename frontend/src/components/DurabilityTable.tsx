@@ -1,3 +1,4 @@
+import {formatDay} from '../utils/calendarDates';
 import React from 'react';
 import {Link} from 'react-router-dom';
 import type {Durability} from '../types/types';
@@ -46,7 +47,7 @@ export default function DurabilityTable({durability, windowDays}: {durability: D
     <ul style={{margin:'6px 0 0', paddingLeft:'18px'}}>
      {durability.levels.flatMap(level => durations.flatMap(([seconds, label]) => {
       const effort = level.efforts.find(e => e.seconds === seconds);
-      return effort ? [<li key={`${level.kj}-${seconds}`}>{label} after {level.kj.toLocaleString()} kJ: {effort.ride} · {effort.date}</li>] : [];
+      return effort ? [<li key={`${level.kj}-${seconds}`}>{label} after {level.kj.toLocaleString()} kJ: {effort.ride} · {formatDay(effort.date)}</li>] : [];
      }))}
     </ul>
    </details>

@@ -6,6 +6,7 @@ import type {WorkoutScheduler} from '../hooks/useWorkoutScheduler';
 import {dateKey} from '../utils/calendarDates';
 import {defaultStructure} from '../components/workout/StructuredWorkoutEditor';
 import {DistanceUnitContext} from '../utils/distance';
+import PageNotFound from '../pages/PageNotFound';
 import Profile from '../pages/Profile';
 import Today from '../pages/Today';
 import RideAnalysis from '../pages/RideAnalysis';
@@ -184,6 +185,7 @@ export default function AppRoutes({
    {athlete.role === 'admin' && <Route path="/admin/jobs" element={<AdminJobs />} />}
    {athlete.role === 'admin' && <Route path="/admin/invites" element={<AdminInvites />} />}
    {athlete.role === 'admin' && <Route path="/admin/rules" element={<Suspense fallback={<p style={{color: '#828d9d'}}>Loading…</p>}><AdminRules /></Suspense>} />}
+   <Route path="*" element={<PageNotFound />} />
   </Routes>
   </DistanceUnitContext.Provider>
  );

@@ -13,6 +13,9 @@ from training.services.gamification import TRACKS
 from training.services.workout_structure import StructureError, summary, validate_structure
 from training.services.workout_compliance import compliance
 
+# A rider's plausible weight; anything outside is a typo (frontend/src/utils/weight.ts uses the same range).
+MIN_WEIGHT_KG, MAX_WEIGHT_KG = 25, 300
+
 
 class AthleteSerializer(serializers.ModelSerializer):
     category_estimate = serializers.SerializerMethodField()
@@ -55,7 +58,7 @@ class AthleteSerializer(serializers.ModelSerializer):
         if self.instance and value != self.instance.ftp and self.instance.coaches.filter(status='active').exists():
             raise serializers.ValidationError('Your coach approves FTP changes: send the new FTP from This Week.')
         return value
-    weight_kg = serializers.FloatField(min_value=1, max_value=500, required=False)
+    weight_kg = serializers.FloatField(min_value=MIN_WEIGHT_KG, max_value=MAX_WEIGHT_KG, required=False)
     weekly_hours = serializers.FloatField(min_value=0, max_value=168, required=False)
 
     def validate(self, attrs):

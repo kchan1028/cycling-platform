@@ -67,12 +67,12 @@ function RideFeedbackItem({athleteId, ride, viewerId, onChange}: {
 
  return (
   <details aria-label={ride.name} style={{borderTop:'1px solid #252e3e', padding:'10px 0'}}>
-   <summary style={{cursor:'pointer', color:'#c7cedb', fontSize:'14px'}}>
+   <summary style={{cursor:'pointer', color:'#c7cedb', fontSize:'14px', overflowWrap:'anywhere'}}>
     <strong style={{color:'#f5f7fb'}}>{ride.name}</strong> · {started.toLocaleDateString(undefined, {weekday: 'short', day: 'numeric', month: 'short'})}
     {' '}· {formatRideDuration(ride.duration_seconds)}{ride.distance_km ? ` · ${ride.distance_km.toFixed(1)} km` : ''}{power ? ` · ${Math.round(power)} W` : ''}
     {ride.feedback.length > 0 && <span style={{color:'#ffb84d'}}> · {ride.feedback.length} note{ride.feedback.length === 1 ? '' : 's'}</span>}
    </summary>
-   <div style={{display:'grid', gap:'8px', marginTop:'10px'}}>
+   <div style={{display:'grid', gridTemplateColumns:'minmax(0,1fr)', overflowWrap:'anywhere', gap:'8px', marginTop:'10px'}}>
     {ride.has_page && <Link to={`/coaching/${athleteId}/rides/${ride.id}`} style={{fontSize:'13px', justifySelf:'start'}}>
      Open ride page<span className="sr-only"> for {ride.name}</span></Link>}
     {ride.feedback.map(note => editing?.id === note.id ? (

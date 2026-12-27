@@ -928,6 +928,11 @@ def strava_disconnect(request):
     purge_strava_data(athlete)
     return Response({'status': 'disconnected'})
 
+def day_text(day):
+    """A date as the app writes it, e.g. 'Dec 6, 2026' (frontend utils/calendarDates.ts:formatDay)."""
+    return f'{day:%b} {day.day}, {day.year}'
+
+
 @api_view(['GET'])
 def performance_metrics(request):
     athlete = current_athlete(request)
@@ -967,7 +972,7 @@ def performance_metrics(request):
     peak_performances = [
         {'title': f"Peak {peak['duration']} {peak['label']}", 'value': f"{peak['watts']} W",
          'sub': f"{peak['w_kg']} W/kg" if peak['w_kg'] else peak['ride'],
-         'detail': f"{peak['ride']} · {peak['date']}", 'tag': 'All-Time Best'}
+         'detail': f"{peak['ride']} · {day_text(datetime.fromisoformat(peak['date']))}", 'tag': 'All-Time Best'}
         for peak in profile['peaks']
     ]
     best_np_act = activities.filter(normalized_power__gt=0).order_by('-normalized_power').first()
@@ -975,16 +980,16 @@ def performance_metrics(request):
     longest_dist_act = activities.filter(distance_km__gt=0).order_by('-distance_km').first()
     if best_np_act:
         peak_performances.append({'title': 'Highest NP Activity', 'value': f"{int(best_np_act.normalized_power)} W",
-                                  'sub': best_np_act.name, 'detail': best_np_act.started_at.astimezone(zone).strftime('%b %d, %Y'),
+                                  'sub': best_np_act.name, 'detail': day_text(best_np_act.started_at.astimezone(zone)),
                                   'tag': 'Ride Record'})
     if best_tss_act:
         peak_performances.append({'title': 'Max Training Load', 'value': f"{round(best_tss_act.training_load)} TSS",
-                                  'sub': best_tss_act.name, 'detail': best_tss_act.started_at.astimezone(zone).strftime('%b %d, %Y'),
+                                  'sub': best_tss_act.name, 'detail': day_text(best_tss_act.started_at.astimezone(zone)),
                                   'tag': 'Highest Load'})
     if longest_dist_act:
         peak_performances.append({'title': 'Longest Ride', 'value': f"{longest_dist_act.distance_km} km",
                                   'sub': longest_dist_act.name,
-                                  'detail': longest_dist_act.started_at.astimezone(zone).strftime('%b %d, %Y'), 'tag': 'Max Distance'})
+                                  'detail': day_text(longest_dist_act.started_at.astimezone(zone)), 'tag': 'Max Distance'})
 
     return Response({
         'athlete': AthleteSerializer(athlete).data,

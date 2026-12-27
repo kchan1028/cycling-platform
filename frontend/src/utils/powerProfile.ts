@@ -1,3 +1,4 @@
+import {formatDay} from './calendarDates';
 import type {PowerProfileData, PowerProfilePeriod} from '../api/performance';
 import type {TeamPowerProfile} from '../api/coach';
 import type {PowerProfileGap} from '../api/guides';
@@ -54,7 +55,7 @@ export function profileChange(data: PowerProfileData) {
  const measured = data.durations.filter(({seconds}) => relativeLabel(seconds, current) !== 'No best' && relativeLabel(seconds, previous) !== 'No best');
  const moved = measured.filter(({seconds}) => relativeLabel(seconds, current) !== relativeLabel(seconds, previous))
   .map(({seconds, duration}) => `${duration} went from ${relativeLabel(seconds, previous).toLowerCase()} to ${relativeLabel(seconds, current).toLowerCase()}`);
- const since = `the 90 days to ${previous.end}`;
+ const since = `the 90 days to ${formatDay(previous.end)}`;
  const type = current.type === previous.type ? '' : `${previous.type_label} to ${current.type_label?.toLowerCase()}`;
  if (!moved.length && !type) return `Same shape as ${since} (${previous.type_label?.toLowerCase()}).`;
  return `Since ${since}: ${join([type, ...moved].filter(Boolean))}.`;
@@ -68,7 +69,7 @@ export function limiterNote(data: PowerProfileData) {
   const duration = data.durations.find(d => d.seconds === value);
   return duration ? `${duration.duration} (${duration.tests})` : `${value} s`;
  }));
- return `Power profile, 90 days to ${current.end}: ${limiters} relatively weak against their other durations.`;
+ return `Power profile, 90 days to ${formatDay(current.end)}: ${limiters} relatively weak against their other durations.`;
 }
 
 // "How this is worked out" for the latest block: the method with the profile's values, then each duration's

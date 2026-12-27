@@ -6,7 +6,7 @@ import React, {useRef, useState} from 'react';
 import {formFinding} from '../utils/chartFindings';
 import {Link, useNavigate} from 'react-router-dom';
 import {BrainCircuit, CalendarDays, ChevronRight, Megaphone, RefreshCw, Upload, Users, XCircle, Zap} from 'lucide-react';
-import {dateKey} from '../utils/calendarDates';
+import {dateKey, formatDay} from '../utils/calendarDates';
 import {apiFetch, API_BASE} from '../api';
 import {joinEvent, leaveEvent} from '../api/events';
 import {uploadFitActivity} from '../api/dashboard';
@@ -271,7 +271,7 @@ export default function Today({
         <button onClick={onDisconnectStrava} disabled={strava.syncing} style={{background:'transparent', color:'#ff6b6b', border:'1px solid #3b2228', padding:'8px 14px', borderRadius:'10px', fontSize:'13px', cursor:'pointer'}}>Disconnect</button>
        </>
       ) : (
-       <AsyncButton onClick={onConnectStrava} style={{background:'#fc4c02', color:'#fff', border:'none', padding:'10px 16px', borderRadius:'10px', fontWeight:600, cursor:'pointer', display:'flex', alignItems:'center', gap:'6px'}}>
+       <AsyncButton onClick={onConnectStrava} style={{background:'#cc3d00', color:'#fff', border:'none', padding:'10px 16px', borderRadius:'10px', fontWeight:600, cursor:'pointer', display:'flex', alignItems:'center', gap:'6px'}}>
         <Zap size={17}/> Connect Strava
        </AsyncButton>
       )}
@@ -315,7 +315,7 @@ export default function Today({
             <strong>{act.name || `Activity #${act.id}`}</strong>}
            <span style={{fontSize:'10px', textTransform:'uppercase', background: act.source==='strava'?'rgba(252,76,2,0.2)':'rgba(142,203,255,0.2)', color: act.source==='strava'?'#fc4c02':'#8ecbff', padding:'2px 6px', borderRadius:'4px', fontWeight:700}}>{act.source}</span>
           </div>
-          <small style={{color:'#828d9d'}}>{new Date(act.started_at).toLocaleDateString()} • {Math.round(act.duration_seconds/60)} mins • {formatDistance(act.distance_km, athlete.distance_unit, 2)}</small>
+          <small style={{color:'#828d9d'}}>{formatDay(act.started_at)} • {Math.round(act.duration_seconds/60)} mins • {formatDistance(act.distance_km, athlete.distance_unit, 2)}</small>
          </div>
          <div className="today-activity-metrics">
           <div><small style={{color:'#828d9d', display:'block'}}>Avg Power</small><strong>{act.avg_power ? `${Math.round(act.avg_power)} W` : '—'}</strong></div>

@@ -102,7 +102,7 @@ export default function AdminRules() {
     <>
      <section aria-labelledby="rules-heading">
       <h2 id="rules-heading">Rules</h2>
-      <div className="jobs-scroll">
+      <div className="jobs-scroll" role="region" aria-label="Rules table" tabIndex={0}>
        <table>
         <caption className="sr-only">{rules.filter(rule => rule.confirmed).length} of {rules.length} rules confirmed.</caption>
         <thead><tr><th scope="col">Rule</th><th scope="col">State</th><th scope="col">Confirmed by</th><th scope="col">Confirmed on</th></tr></thead>

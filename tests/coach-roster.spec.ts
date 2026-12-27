@@ -413,7 +413,7 @@ test('reloads the week after a plan is assigned @smoke', async ({page}) => {
  await page.getByRole('button', {name: 'Assign Plan', exact: true}).click();
  await again;
 
- await expect(page.getByText(`Added 1 draft workouts to Ann's calendar, starting ${startDate}.`)).toBeVisible();
+ await expect(page.getByText(`Added 1 draft workouts to Ann's calendar, starting ${new Date(`${startDate}T12:00:00`).toLocaleDateString('en-US', {month: 'short', day: 'numeric', year: 'numeric'})}.`)).toBeVisible();
  await expect(annCard).toContainText('0 done · 0 missed · 0 to come · 1 draft');
  await expect(annCard.getByRole('listitem')).toHaveText(['DraftDec 12 · Tempo · 1h 15m']);
  await expect(annCard).not.toContainText('Nothing scheduled this week.');

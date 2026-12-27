@@ -301,7 +301,7 @@ test('a ride that starts on the next UTC day is labeled with the rider\'s local 
  await expect(page.getByRole('alert')).toHaveCount(0);
  await expect(page.getByRole('heading', {name: 'Synced Activities (1)'})).toBeVisible();
  await expect(page.getByRole('link', {name: NIGHT, exact: true})).toBeVisible();
- await expect(page.getByText('6/14/2026 • 60 mins • 28.5 km')).toBeVisible();
+ await expect(page.getByText('Jun 14, 2026 • 60 mins • 28.5 km')).toBeVisible();
  await expect(page.locator('.api')).toHaveText('Live API');
  expect(api.uploads).toHaveLength(1);
  expect(api.uploads[0]).toMatchObject({method: 'POST', path: '/api/fit/upload/'});

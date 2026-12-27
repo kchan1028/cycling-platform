@@ -76,7 +76,7 @@ function Timeline({data, selected, onSelect}: {data: Data; selected: number; onS
  const scale = (strip: {top: number; height: number}, low: number, high: number) =>
   (value: number) => strip.top + strip.height - (value - low) / (high - low) * strip.height;
  const last = weeks.length - 1;
- return <svg className="block-chart" viewBox={`0 0 ${WIDTH} ${HEIGHT}`} role="img"
+ return <svg className="block-chart" viewBox={`0 0 ${WIDTH} ${HEIGHT}`} role="group"
   aria-label="Training dose and fitness by week; the table under the chart lists every value">
   <defs>
    <pattern id={`${prefix}-recovery`} width={5} height={5} patternUnits="userSpaceOnUse" patternTransform="rotate(45)">
@@ -111,7 +111,7 @@ function Timeline({data, selected, onSelect}: {data: Data; selected: number; onS
   <Bars values={weeks.map(week => week.hours)} strip={HOURS} x={x} slot={slot} color="#758092" step={1} unit=" h"/>
   <Bars values={weeks.map(week => week.load)} strip={LOAD} x={x} slot={slot} color="#8ecbff" step={50}/>
   <Bars values={weeks.map(week => week.high_pct ?? 0)} strip={HIGH} x={x} slot={slot} color="#ff7070" step={10} unit="%"/>
-  {weeks.map((week, index) => <g key={week.start} className="block-week" tabIndex={0}
+  {weeks.map((week, index) => <g key={week.start} className="block-week" role="button" tabIndex={0} aria-pressed={index === selected}
    aria-label={`${index === last ? 'This week' : `Week of ${shortDate(week.start)}`}: ${hoursText(week.hours)}, load ${week.load}`}
    onClick={() => onSelect(index)} onFocus={() => onSelect(index)}>
    <rect x={LEFT + slot * index} y={PLAN.top + PLAN.height} width={slot} height={HEIGHT - PLAN.height - 20}

@@ -1,0 +1,25 @@
+from django.contrib.auth import get_user_model
+from django.test import TestCase
+
+from training.models import Athlete
+from training.services.category import estimate_category
+
+
+class ProfileLimitTests(TestCase):
+    def setUp(self):
+        user = get_user_model().objects.create_user('rider', password='password')
+        self.athlete = Athlete.objects.create(user=user, name='Rider', weight_kg=70)
+        self.client.force_login(user)
+
+    def save_weight(self, weight_kg):
+        return self.client.patch(f'/api/athletes/{self.athlete.pk}/', {'weight_kg': weight_kg},
+                                 content_type='application/json').status_code
+
+    def test_a_weight_no_rider_has_is_refused(self):
+        self.assertEqual([self.save_weight(kg) for kg in (5, 24.9, 25, 300, 301)], [400, 400, 200, 200, 400])
+
+    def test_no_gender_chosen_reads_differently_from_one_without_bands(self):
+        self.assertEqual(estimate_category(self.athlete)['reason'], 'No gender is chosen, so there are no comparison bands to show.')
+        self.athlete.gender = 'nonbinary'
+        self.assertEqual(estimate_category(self.athlete)['reason'],
+                         'No comparison benchmark is available for your selected gender.')

@@ -1,3 +1,4 @@
+import {formatDay} from '../utils/calendarDates';
 import AsyncButton from '../components/AsyncButton';
 import type {Athlete, WorkoutTemplateGroup} from '../types/types';
 import React, {useEffect, useState} from 'react';
@@ -99,7 +100,7 @@ export default function CoachingTemplates() {
           athletes={athletes}
           onAssigned={(created, startDate, athleteName) => {
            setError('');
-           setMessage(`Added ${created.length} draft workouts to ${athleteName}'s calendar, starting ${startDate}. They're hidden from ${athleteName} until you review and publish from their Calendar page.`);
+           setMessage(`Added ${created.length} draft workouts to ${athleteName}'s calendar, starting ${formatDay(startDate)}. They're hidden from ${athleteName} until you review and publish from their Calendar page.`);
           }}
          />
          {group.created_by ? (

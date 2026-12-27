@@ -47,8 +47,8 @@ const twentyLine = 'Your 20 min best, 300 W, is what the others are divided by; 
 const sprinterFinding = 'Sprinter shape: 5 s is your relative strength; 20 min is your relative limiter';
 const timeTrialFinding = 'Time trial or climbing shape: 5 min and 20 min are your relative strengths; 5 s is your relative limiter';
 const notJudgedFinding = 'Not enough measured efforts to judge your power profile yet';
-const limiterNote = 'Power profile, 90 days to 2026-12-16: 20 min (threshold) relatively weak against their other durations.';
-const changeSentence = 'Since the 90 days to 2026-06-19: All-rounder to sprinter, 5 s went from near your average to relative strength and 20 min went from near your average to relative limiter.';
+const limiterNote = 'Power profile, 90 days to Dec 16, 2026: 20 min (threshold) relatively weak against their other durations.';
+const changeSentence = 'Since the 90 days to Jun 19, 2026: All-rounder to sprinter, 5 s went from near your average to relative strength and 20 min went from near your average to relative limiter.';
 
 const sprinterProfile = {
  ...shell,
@@ -336,7 +336,7 @@ test('an even profile names only the durations that have a best', async ({page})
  const bars = profile.getByRole('list', {name: 'Each duration against the rider’s own average'}).getByRole('listitem');
  await expect(bars).toHaveCount(4);
  await expect(bars.nth(1)).toContainText('No best in this period');
- await expect(profile.locator('.power-profile-change')).toHaveText('Same shape as the 90 days to 2026-09-17 (all-rounder).');
+ await expect(profile.locator('.power-profile-change')).toHaveText('Same shape as the 90 days to Sep 17, 2026 (all-rounder).');
  await expect(profile.locator('.power-profile-history')).toContainText('All-rounder: 5 s 100, 5 min 100, 20 min 100');
  await expect(profile.locator('.power-profile-history')).not.toContainText('1 min');
 });
@@ -397,7 +397,7 @@ test('names only the strength, and a duration that moved while the type stayed',
  const bars = profile.getByRole('list', {name: 'Each duration against the rider’s own average'}).getByRole('listitem');
  await expect(bars.nth(0)).toHaveAttribute('data-kind', 'strength');
  await expect(bars.nth(3)).toHaveAttribute('data-kind', 'even');
- await expect(profile.locator('.power-profile-change')).toHaveText('Since the 90 days to 2026-09-17: 20 min went from relative limiter to near your average.');
+ await expect(profile.locator('.power-profile-change')).toHaveText('Since the 90 days to Sep 17, 2026: 20 min went from relative limiter to near your average.');
 });
 
 test('shows a status line when the profile reply has no periods', async ({page}) => {
