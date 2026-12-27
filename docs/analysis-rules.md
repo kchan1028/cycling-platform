@@ -199,7 +199,7 @@ Used by `services/drag_test.py`. The same road ridden both ways gives a drag are
 | `DRAG_MAX_WIND_MS` | 4 m/s (14 km/h) | The strongest wind along the road a result is given for. |
 | `DRAG_MIN_STRAIGHT_SHARE` | 98% | How straight each pass must be: the distance between its ends, as a share of its length. A steady bend of about 40° in all is the most this allows. On a bending road the wind along it changes with the heading. |
 
-The two passes' recorded lengths must also agree within 5%, with each other, the GPS track and the recorded distance, so a wheel sensor set to the wrong size isn't believed. The rest is physics, shared with race pacing: 97.5% drivetrain efficiency, and air density from the ride's altitude and, when recorded, its temperature. A side wind and drafting can't be detected, so the result is an estimate for that day's road and air.
+The lengths of both passes, each by its speeds, its GPS track and its recorded distance, must also all agree within 5%, so a wheel sensor set to the wrong size isn't believed. The rest is physics, shared with race pacing: 97.5% drivetrain efficiency, and air density from the ride's altitude and, when recorded, its temperature. A side wind and drafting can't be detected, so the result is an estimate for that day's road and air.
 
 ## Interval execution (`interval_execution`)
 

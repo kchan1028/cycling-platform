@@ -386,6 +386,19 @@ class DragTestTests(TestCase):
             with self.subTest(sweep=sweep):
                 self.assertEqual([run['problem'] for run in drag_runs(samples)], [problem])
 
+    def test_each_way_off_in_the_opposite_direction_is_refused(self):
+        whole = ride()
+        turned = next(index for index, row in enumerate(whole) if row[1] >= 2500)
+        for column, name in ((1, 'distance'), (3, 'speed')):
+            for share, problem in ((0.04, 'lengths'), (0.01, None)):
+                samples, metres = [], 0
+                for index, row in enumerate(whole):
+                    scale = 1 + share if index < turned else 1 - share
+                    metres += (row[1] - whole[index - 1][1]) * scale if index else 0
+                    samples.append((row[0], metres, *row[2:]) if column == 1 else (*row[:3], row[3] * scale, *row[4:]))
+                with self.subTest(wrong=name, share=share):
+                    self.assertEqual([run['problem'] for run in drag_runs(samples)], [problem])
+
     def test_a_road_that_swings_out_and_back_within_a_hundred_metres_is_not_straight(self):
         def zigzag(advance, swing_every):
             """A road that gains `advance` of each metre ridden, swinging from side to side."""

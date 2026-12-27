@@ -31,7 +31,7 @@ MAX_SPEED_MS = 40          # a faster speed, or distance that grows faster, is a
 MAX_WATTS = 2500           # so is more power than this
 CDA_RANGE = (0.1, 1.0)     # no rider is outside this (m²), so an answer that is comes from wrong data
 MAX_TRACK_METRES = 1_000_000   # no ride is longer: bounds the memory a corrupt recording can use
-SAME_LENGTH_SHARE = 0.05   # the two passes' ridden lengths, and each one's and its GPS track's, may differ by this much of the longer
+SAME_LENGTH_SHARE = 0.05   # the lengths of both passes, by speed, GPS and recorded distance, may differ by this much
 ATTEMPT_SHARE = 0.5        # a short pass in a test is mentioned from this share of the shortest usable one
 SPIKE = 3                  # an altitude (m) or speed (m/s) this far above or below both readings beside it is false
 WATTS_SPIKE = 500          # so is power this far above both
@@ -442,11 +442,11 @@ def drag_runs(samples, pauses=()):
         problem = 'short' if short else next((result for result in (out, back) if isinstance(result, str)), None)
         if problem is None and not (_placed_throughout(placed, out_from, out_to) and _placed_throughout(placed, back_from, back_to)):
             problem = 'gaps'
-        # Against the GPS track too, as a wheel sensor set to the wrong size is as wrong both ways, and against the recorded
-        # distance, which the limits on a pass go by.
-        if problem is None and not (_same_length(out['metres'], back['metres']) and all(
-                _same_length(item['metres'], _gps_metres(place, start, end), (end - start) * STEP_M)
-                for item, start, end in ((out, far_out, near_out), (back, near_back, far_back)))):
+        # Both passes, each by its speeds, its GPS track and its recorded distance, all against each other: a wheel sensor set
+        # to the wrong size is as wrong both ways, and the limits on a pass go by the recorded distance.
+        if problem is None and not _same_length(*(
+                length for item, start, end in ((out, far_out, near_out), (back, near_back, far_back))
+                for length in (item['metres'], _gps_metres(place, start, end), (end - start) * STEP_M))):
             problem = 'lengths'
         if problem is None and not (_straight(place, far_out, near_out) and _straight(place, near_back, far_back)):
             problem = 'bends'
