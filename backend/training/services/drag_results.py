@@ -112,7 +112,8 @@ def drag_result(ride, test, weight_on=None, confirmed=None):
 
 
 def drag_tests(athlete):
-    """The rider's tests with a named position, newest first. Each is judged on its own: another day's wind, road and
+    """The rider's tests with a named pair, newest first, including those with no drag area to show (no confirmed weight,
+    or no usable pair), whose `positions` are empty. Each is judged on its own: another day's wind, road and
     clothes differ, so tests aren't compared with each other."""
     from training.models import DragTest
     weight_on, confirmed = effort_weight(athlete), rules.confirmed('drag_test')
@@ -121,7 +122,7 @@ def drag_tests(athlete):
     found = []
     for test in tests:
         result = drag_result(test.activity, test, weight_on, confirmed)
-        if result['positions']:
+        if any(pair['setup'] for pair in result['pairs']):
             found.append({'ride': test.activity_id, 'name': test.activity.name, 'started_at': test.activity.started_at,
                           'positions': result['positions'], 'comparisons': result['comparisons']})
     return {'tests': found, 'rule_confirmed': confirmed}

@@ -74,7 +74,8 @@ class DragTestApiTests(TestCase):
 
     def put(self, names=('Hoods', 'Aero', 'hoods', 'Aero'), activity=None, **fields):
         body = {'bike_kg': 9, 'crr': 0.005, 'setups': [
-            {'start_seconds': run['start_seconds'], 'name': name} for run, name in zip(self.runs, names)], **fields}
+            {'start_seconds': run['start_seconds'], 'end_seconds': run['end_seconds'], 'name': name}
+            for run, name in zip(self.runs, names)], **fields}
         return self.client.put(self.url(activity), body, content_type='application/json')
 
     def test_a_ride_shows_its_pairs_before_anything_is_named(self):
@@ -114,6 +115,13 @@ class DragTestApiTests(TestCase):
         Activity.objects.filter(pk=self.activity.pk).update(best_efforts={'drag_runs': [*split, *joined, self.runs[3]]})
         self.assertEqual([pair['setup'] for pair in self.client.get(self.url()).json()['pairs']], [None, None, None, 'Aero'])
 
+    def test_an_old_page_cannot_name_a_pair_that_now_ends_elsewhere(self):
+        first = self.runs[0]
+        shorter = {**first, 'end_seconds': (first['start_seconds'] + first['end_seconds']) // 2}
+        Activity.objects.filter(pk=self.activity.pk).update(best_efforts={'drag_runs': [shorter, *self.runs[1:]]})
+        self.assertEqual(self.put().status_code, 400)
+        self.assertFalse(DragTest.objects.exists())
+
     def test_heavier_tyres_drag_leaves_less_for_the_air(self):
         light, heavy = self.put(crr=0.004).json(), self.put(crr=0.006).json()
         self.assertGreater(light['pairs'][0]['cda'], heavy['pairs'][0]['cda'])
@@ -129,9 +137,11 @@ class DragTestApiTests(TestCase):
         self.assertTrue(all(pair['cda'] is None for pair in result['pairs']))
 
     def test_refuses_what_makes_no_sense(self):
-        for fields in ({'bike_kg': 3}, {'bike_kg': 'NaN'}, {'crr': 0.05}, {'setups': [{'start_seconds': 1, 'name': 'Aero'}]},
-                       {'setups': [{'start_seconds': self.runs[0]['start_seconds'], 'name': 'x' * 41}]},
-                       {'setups': [{'start_seconds': self.runs[0]['start_seconds'], 'name': name} for name in 'ab']}):
+        first = {key: self.runs[0][key] for key in ('start_seconds', 'end_seconds')}
+        for fields in ({'bike_kg': 3}, {'bike_kg': 'NaN'}, {'crr': 0.05}, {'setups': [{**first, 'start_seconds': 1, 'name': 'Aero'}]},
+                       {'setups': [{'start_seconds': first['start_seconds'], 'name': 'Aero'}]},
+                       {'setups': [{**first, 'name': 'x' * 41}]},
+                       {'setups': [{**first, 'name': name} for name in 'ab']}):
             with self.subTest(fields=fields):
                 self.assertEqual(self.put(**fields).status_code, 400)
         self.assertEqual(self.put(activity=self.ride(runs=[]), setups=[]).status_code, 400)
@@ -181,6 +191,16 @@ class DragTestApiTests(TestCase):
         DragTest.objects.exclude(activity=self.activity).delete()
         with self.assertNumQueries(len(three)):   # no more reads for more tests
             self.client.get('/api/performance/drag-tests/')
+
+    def test_a_named_test_is_listed_when_no_drag_area_can_be_given(self):
+        self.put()
+        unusable = self.ride(runs=[{**run, 'problem': 'uneven'} for run in self.runs], days=1)
+        self.put(activity=unusable)
+        found = self.client.get('/api/performance/drag-tests/').json()['tests']
+        self.assertEqual([(test['ride'], len(test['positions'])) for test in found], [(self.activity.pk, 2), (unusable.pk, 0)])
+        Athlete.objects.update(performance_data_confirmed=False)
+        found = self.client.get('/api/performance/drag-tests/').json()['tests']
+        self.assertEqual([(test['ride'], test['positions']) for test in found], [(self.activity.pk, []), (unusable.pk, [])])
 
     def test_withdrawing_consent_deletes_it_and_the_export_has_it(self):
         from training.services.account_export import download_account_data
