@@ -5,6 +5,7 @@
 // @covers frontend/src/pages/RideAnalysis.tsx
 // @covers frontend/src/pages/Lab.tsx
 // @covers frontend/src/pages/Profile.tsx
+// @covers frontend/src/pages/AdminJobs.tsx
 import {expect, test, type Page} from '@playwright/test';
 import {spawn, type ChildProcess} from 'node:child_process';
 import net from 'node:net';
@@ -60,7 +61,9 @@ async function startVite(): Promise<void> {
 }
 
 // `refusals` answers a path with an error; everything else loads.
-async function stub(page: Page, refusals: Record<string, {status: number; detail: string}> = {}) {
+async function stub(page: Page, refusals: Record<string, {status: number; detail: string}> = {}, role = athlete.role) {
+ const who = {...athlete, role};
+ const home = {...dashboard, athlete: who};
  const saved: Record<string, unknown>[] = [];
  await page.route('http://localhost:8000/**', async route => {
   const {pathname} = new URL(route.request().url());
@@ -72,12 +75,12 @@ async function stub(page: Page, refusals: Record<string, {status: number; detail
   }
   if (route.request().method() === 'PATCH') saved.push(route.request().postDataJSON());
   const body = pathname.includes('/auth/session/') ? {user: signedInUser, csrf_token: 'test'}
-   : pathname === '/api/dashboard/' ? dashboard
+   : pathname === '/api/dashboard/' ? home
    : pathname.includes('/notifications/') ? {health_consent: false}
    : pathname.includes('/my-coaches/') ? {invitations: [], coaches: []}
    : pathname.includes('/messages/') ? {threads: [], announcements_unread: 0, can_announce: false}
-   : pathname === '/api/athletes/' ? [athlete]
-   : pathname === '/api/athletes/7/' ? athlete
+   : pathname === '/api/athletes/' ? [who]
+   : pathname === '/api/athletes/7/' ? who
    : pathname === '/api/account/' ? signedInUser
    : pathname === '/api/account/timezones/' ? ['UTC']
    : pathname.includes('/strava/status/') ? {connected: false}
@@ -164,6 +167,10 @@ test('Profile refuses a weight no rider has', async ({page}) => {
  await page.getByRole('button', {name: 'Save changes'}).click();
  expect(await weight.evaluate((input: HTMLInputElement) => input.validity.rangeUnderflow)).toBe(true);
  expect(saved).toHaveLength(0);
+ await weight.fill('400');
+ await page.getByRole('button', {name: 'Save changes'}).click();
+ expect(await weight.evaluate((input: HTMLInputElement) => input.validity.rangeOverflow)).toBe(true);
+ expect(saved).toHaveLength(0);
  await weight.fill('62.5');
  await page.getByRole('button', {name: 'Save changes'}).click();
  await expect.poll(() => saved.length).toBe(1);
@@ -190,3 +197,30 @@ for (const unit of ['kg', 'lb'] as const) {
   expect(saved[0]).toMatchObject({weight_kg: 20, primary_goal: 'Hill climb'});
  });
 }
+
+test('an admin can focus the jobs tables to scroll them sideways @smoke', async ({page}) => {
+ await page.setViewportSize({width: 360, height: 800});
+ await stub(page, {}, 'admin');
+ await page.route(/\/api\/admin\/jobs/, route => route.fulfill({json: {
+  owner_email_set: true,
+  keep_runs_days: 30,
+  jobs: [{
+   name: 'plan_week', command: 'plan_week', schedule: 'Every day at 08:00', why: 'Builds the next training week',
+   enabled: true, last_run: null, last_success: null, last_failure: null,
+   running: false, cut_off: false, never_run: true, overdue: false, next_run_at: '2026-12-27T08:00:00Z',
+  }],
+  runs: [{
+   id: 1, job: 'plan_week', started_at: '2026-12-26T08:00:00Z', finished_at: '2026-12-26T08:01:00Z',
+   outcome: 'succeeded', output: 'ok', error: '', alerted: false,
+  }],
+ }}));
+ await page.goto(baseURL + '/admin/jobs');
+ await expect(page.getByRole('heading', {name: 'Background jobs'})).toBeVisible();
+ for (const name of ['Jobs table', 'Recent runs table']) {
+  const region = page.getByRole('region', {name});
+  await expect(region.getByRole('table')).toBeVisible();
+  expect(await region.evaluate(el => el.scrollWidth - el.clientWidth)).toBeGreaterThan(0);
+  await region.focus();
+  await expect(region).toBeFocused();
+ }
+});

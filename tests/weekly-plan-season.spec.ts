@@ -3,6 +3,7 @@
 // @covers frontend/src/components/RideIntervalAnalysis.tsx
 // @covers frontend/src/api/trainingWeek.ts
 // @covers frontend/src/pages/WeeklyPlan.tsx
+// @covers frontend/src/utils/calendarDates.ts
 // @covers frontend/src/components/week/WeekSuggestions.tsx
 // @covers frontend/src/components/week/SessionCard.tsx
 // @covers frontend/src/components/workout/WorkoutStepChart.tsx
@@ -197,6 +198,8 @@ test('a week the block did not choose keeps the block and says which goal overro
   block: 'build', label: 'Build', weeks_to_race: 7, purpose: 'raise threshold with structured hard sessions', applied: false,
  }, 'Recovery');
  await expect(glance).toBeVisible();
+ const generated = await page.evaluate(iso => new Date(iso).toLocaleDateString(undefined, {month: 'short', day: 'numeric', year: 'numeric'}), '2026-12-07T15:00:00Z');
+ await expect(page.getByText(`generated ${generated}`)).toBeVisible();
  await expect(glance.locator('.wk-goal strong')).toHaveText('Recovery');
  const season = seasonStat(glance);
  await expect(season.locator('strong')).toHaveText('Build block');
