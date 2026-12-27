@@ -113,7 +113,13 @@ function Timeline({data, selected, onSelect}: {data: Data; selected: number; onS
   <Bars values={weeks.map(week => week.high_pct ?? 0)} strip={HIGH} x={x} slot={slot} color="#ff7070" step={10} unit="%"/>
   {weeks.map((week, index) => <g key={week.start} className="block-week" role="button" tabIndex={0} aria-pressed={index === selected}
    aria-label={`${index === last ? 'This week' : `Week of ${shortDate(week.start)}`}: ${hoursText(week.hours)}, load ${week.load}`}
-   onClick={() => onSelect(index)} onFocus={() => onSelect(index)}>
+   onClick={() => onSelect(index)} onFocus={() => onSelect(index)}
+   onKeyDown={event => {
+    // SVG groups have no built-in button keys, and Space would scroll the page.
+    if (event.key !== 'Enter' && event.key !== ' ') return;
+    event.preventDefault();
+    onSelect(index);
+   }}>
    <rect x={LEFT + slot * index} y={PLAN.top + PLAN.height} width={slot} height={HEIGHT - PLAN.height - 20}
     className={index === selected ? 'block-hit block-selected' : 'block-hit'}/>
    {(index === last || (index % 4 === 0 && last - index > 3)) && <text x={index === last ? WIDTH - RIGHT : x(index)} y={HEIGHT - 6}
