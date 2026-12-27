@@ -121,8 +121,13 @@ def _pass(samples, times, start, end, paused):
     seconds = metres = joules = square = cube = coasting = 0.0
     slowest = None
     heights, temperatures = [], []
+    located = rows[0][0]   # the last second the rider's place on the road was recorded
     for (since, _, watts, speed, altitude, _, temperature), row in zip(rows, rows[1:]):
         held = row[0] - since
+        if row[5] is not None and _number(row[1]):
+            if row[0] - located > MAX_SAMPLE_GAP:
+                return 'gaps'
+            located = row[0]
         if held <= 0:
             continue
         if held > MAX_SAMPLE_GAP or paused(since, row[0]) or not (_number(watts) and _number(speed)):
@@ -138,7 +143,7 @@ def _pass(samples, times, start, end, paused):
             heights.append(altitude)
         if type(temperature) in (int, float) and TEMPERATURE_RANGE[0] <= temperature <= TEMPERATURE_RANGE[1]:
             temperatures.append(temperature)
-    if not metres:
+    if not metres or rows[-1][0] - located > MAX_SAMPLE_GAP:
         return 'gaps'
     average = metres / seconds
     if average * 3.6 < rules.DRAG_MIN_SPEED_KMH:
@@ -188,6 +193,7 @@ def drag_runs(samples, pauses=()):
         before = turns[number - 1] if number else 0
         after = turns[number + 1] if number + 1 < len(turns) else len(points) - 1
         shared = _shared_road(points, turn, max(before, used), after)
+        road_end = shared[-1][1] if shared else turn
         # The rider changes speed at the turn, and where the shared road ends: at another turn, a stop or a junction.
         shared = [(out, back) for out, back in shared if turn - out >= clear and back - turn >= clear
                   and out - shared[-1][0] >= clear and shared[-1][1] - back >= clear]
@@ -212,7 +218,7 @@ def drag_runs(samples, pauses=()):
         runs.append({'start_seconds': round(out_from), 'end_seconds': round(back_to), 'problem': problem,
                      **({} if problem else {'out': out, 'back': back})})
         if problem is None:
-            used = far_back
+            used = road_end   # all of it, past the longest pass too: the rest of this way back isn't the next way out
     return runs
 
 

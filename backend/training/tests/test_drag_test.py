@@ -149,6 +149,28 @@ class DragTestTests(TestCase):
         for item in ('out', 'back'):
             self.assertLessEqual(longest[item]['metres'], rules.DRAG_MAX_PASS_METRES + 50)
 
+    def test_the_rest_of_a_long_way_back_is_not_the_next_way_out(self):
+        runs = drag_runs(ride(road=7000, passes=4))
+        self.assertEqual([run['problem'] for run in runs], [None, None])
+        self.assertAlmostEqual(runs[1]['start_seconds'] - runs[0]['start_seconds'], runs[1]['end_seconds'] - runs[0]['end_seconds'],
+                               delta=2)   # the same part of the road both times
+
+    def test_the_road_must_be_recorded_all_the_way(self):
+        samples = ride()
+        turned = next(row[0] for row, after in zip(samples, samples[1:]) if row[5][1] > LNG > after[5][1])
+
+        def placed(keep, column):
+            return [tuple(None if index == column and not keep(row[0]) else value for index, value in enumerate(row))
+                    for row in samples]
+        for name, column in (('position', 5), ('distance', 1)):
+            for part, keep, problems in (
+                    ('dropout', lambda second: not 100 <= second < 115, ['gaps']),
+                    ('short dropout', lambda second: not 100 <= second < 103, [None]),
+                    ('start, turn and finish only',
+                     lambda second: second < 3 or abs(second - turned) < 30 or second > samples[-1][0] - 3, ['gaps'])):
+                with self.subTest(name, part=part):
+                    self.assertEqual([run['problem'] for run in drag_runs(placed(keep, column))], problems)
+
     def test_a_corrupt_distance_neither_exhausts_memory_nor_hides_the_test(self):
         clean = drag_runs(ride())
         for name, jump in (('spike', 1e12), ('reset', -1500)):
