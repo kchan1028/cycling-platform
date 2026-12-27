@@ -533,7 +533,7 @@ export default function CalendarPage({
    <TrainingCalendar workoutsKnown={workoutsKnown} openDaysKnown={workoutsKnown && ridesKnown} date={calendarDate} onDateChange={setCalendarDate} workouts={workouts} events={events}
     onAdd={date => {setNewWorkout(prev => ({...prev, scheduled_date: date})); setShowAddModal(true);}}
     onOpen={setExportModalWorkout} onToggle={handleToggleWorkoutStatus} onReschedule={handleRescheduleWorkout}
-    onOpenEvent={setViewEvent} rides={rides} onOpenRide={setViewRide} availability={availability}/>
+    onOpenEvent={setViewEvent} rides={ridesKnown ? rides : undefined} onOpenRide={setViewRide} availability={availability}/>
 
    {showBlockDialog && (
     <WorkoutBlockDialog calendarDate={calendarDate} onClose={() => setShowBlockDialog(false)} onApplied={result => {

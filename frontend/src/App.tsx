@@ -21,7 +21,7 @@ const emptyDashboard: Dashboard = {athlete: {name: '', ftp: 0, weekly_hours: 0, 
 // and AppRoutes itself rely on router context (useLocation/useNavigate/Routes).
 export default function App() {
  React.useEffect(startErrorReporting, []);
- const {data, setData, dashboardStatus, activities, activitiesStatus, loadDashboard} = useDashboard(emptyDashboard);
+ const {data, setData, dashboardStatus, dashboardStale, activities, activitiesStatus, loadDashboard} = useDashboard(emptyDashboard);
  const {perfData, performanceError, loadPerformance} = usePerformance();
  const {workouts, setWorkouts, workoutsStatus, loadWorkouts} = useWorkouts();
  const scheduler = useWorkoutScheduler();
@@ -36,7 +36,7 @@ export default function App() {
    athleteRole={data.athlete.role} guideStepsLeft={guideProgress.remaining}
   >
    <AppRoutes
-    data={data} setData={setData} dashboardStatus={dashboardStatus} activities={activities} activitiesStatus={activitiesStatus}
+    data={data} setData={setData} dashboardStatus={dashboardStatus} dashboardStale={dashboardStale} activities={activities} activitiesStatus={activitiesStatus}
     loadDashboard={loadDashboard} loadPerformance={loadPerformance} loadWorkouts={loadWorkouts}
     perfData={perfData} performanceError={performanceError} workouts={workouts} setWorkouts={setWorkouts} workoutsStatus={workoutsStatus}
     strava={strava} stravaHistory={history} fitArchive={fitArchive} onConnectStrava={handleConnectStrava} onSyncStrava={handleSyncStrava} onDisconnectStrava={handleDisconnectStrava}

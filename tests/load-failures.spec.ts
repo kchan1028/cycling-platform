@@ -76,6 +76,7 @@ async function stub(page: Page, failing: Set<Endpoint>, {role = 'athlete', rides
    : endpoint === 'dashboard' ? dashboard(role)
    : endpoint === 'activities' ? rides
    : endpoint === 'workouts' ? []
+   : pathname.includes('/fit/upload/') ? {status: 'imported', activity: ride}
    : pathname.includes('/strava/status/') ? {connected: false}
    : pathname.includes('/data-status/') ? {rides: {}, waiting_to_import: 0}
    : /\/(events|availability|training-plans|workout-templates|templates|workout-library)\//.test(pathname) ? []
@@ -102,6 +103,25 @@ test('Today says it could not load instead of showing made-up numbers, then reco
  await expect(page.getByRole('heading', {name: /^Good (morning|afternoon|evening), Sam\.$/})).toBeVisible();
  await expect(page.getByText('64/100')).toBeVisible();
  await expect(alert).toHaveCount(0);
+});
+
+test('Today keeps its numbers but says so when a refresh fails @smoke', async ({page}) => {
+ const failing = new Set<Endpoint>();
+ await stub(page, failing);
+ await page.goto(baseURL + '/today');
+ await expect(page.getByText('64/100')).toBeVisible();
+
+ // Uploading a ride refreshes the dashboard.
+ failing.add('dashboard');
+ await page.getByLabel('Ride FIT file').setInputFiles({name: 'ride.fit', mimeType: 'application/octet-stream', buffer: Buffer.from('fit')});
+ const alert = page.getByRole('alert').filter({hasText: 'Your training data couldn’t be refreshed, so these numbers may be out of date.'});
+ await expect(alert).toBeVisible();
+ await expect(page.getByText('64/100')).toBeVisible();
+
+ failing.clear();
+ await alert.getByRole('button', {name: 'Try again'}).click();
+ await expect(alert).toHaveCount(0);
+ await expect(page.getByText('64/100')).toBeVisible();
 });
 
 test('Coaching waits for the account instead of refusing a coach', async ({page}) => {
@@ -146,4 +166,14 @@ test('Calendar reports missing workouts and rides instead of open days @smoke', 
  await expect(page.getByText('Estimated load:')).toBeVisible();
  await expect(workouts).toHaveCount(0);
  await expect(rides).toHaveCount(0);
+});
+
+test('Calendar keeps planned totals but no ridden time when only rides fail', async ({page}) => {
+ const failing = new Set<Endpoint>(['activities']);
+ await stub(page, failing);
+ await page.goto(baseURL + '/calendar');
+ await expect(page.getByRole('alert').filter({hasText: 'Your rides couldn’t be loaded'})).toBeVisible();
+ await expect(page.getByText('Estimated load:')).toBeVisible();
+ await expect(page.getByText('Ridden:')).toHaveCount(0);
+ await expect(page.getByText('Rest / Open day')).toHaveCount(0);
 });
