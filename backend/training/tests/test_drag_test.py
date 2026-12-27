@@ -155,6 +155,32 @@ class DragTestTests(TestCase):
         self.assertAlmostEqual(runs[1]['start_seconds'] - runs[0]['start_seconds'], runs[1]['end_seconds'] - runs[0]['end_seconds'],
                                delta=2)   # the same part of the road both times
 
+    def test_a_pair_that_cannot_be_used_does_not_shift_the_later_ones(self):
+        samples = ride(passes=6)
+        whole = drag_runs(samples)
+        # A power dropout in the first pass, then in the way back of the second pair.
+        for second, problems in ((100, ['gaps', None, None]), (whole[1]['end_seconds'] - 50, [None, 'gaps', None])):
+            with self.subTest(second=second):
+                runs = drag_runs([(*row[:2], None if row[0] == second else row[2], *row[3:]) for row in samples])
+                self.assertEqual([run['problem'] for run in runs], problems)
+                self.assertEqual([run['start_seconds'] for run in runs], [run['start_seconds'] for run in whole])
+
+    def test_rolling_slowly_to_the_start_does_not_pair_with_the_first_pass(self):
+        easy, test = ride(passes=1, watts=70), ride(passes=4)
+        # Down the road to the start, turning round there: the test's own passes then run the other way.
+        flipped = [(*row[:5], [2 * LAT + 2500 / 111_320 - row[5][0], row[5][1]], row[6]) for row in test]
+        last = easy[-1]
+        runs = drag_runs(easy + [(row[0] + last[0] + 1, row[1] + last[1] + 3, *row[2:]) for row in flipped])
+        self.assertEqual([run['problem'] for run in runs], ['slow', None, None])
+        self.assertGreater(runs[1]['start_seconds'], last[0])
+
+    def test_a_dropout_across_the_end_of_a_pass_is_measured_whole(self):
+        samples = ride()
+        run, = drag_runs(samples)
+        start = run['start_seconds']
+        broken = [(*row[:5], None if start - 8 <= row[0] <= start + 3 else row[5], row[6]) for row in samples]
+        self.assertEqual([item['problem'] for item in drag_runs(broken)], ['gaps'])
+
     def test_the_road_must_be_recorded_all_the_way(self):
         samples = ride()
         turned = next(row[0] for row, after in zip(samples, samples[1:]) if row[5][1] > LNG > after[5][1])

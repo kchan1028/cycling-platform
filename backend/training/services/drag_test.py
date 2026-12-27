@@ -127,13 +127,8 @@ def _pass(samples, times, start, end, paused):
     seconds = metres = joules = square = cube = coasting = 0.0
     slowest = None
     heights, temperatures = [], []
-    located = rows[0][0]   # the last second the rider's place on the road was recorded
     for (since, _, watts, speed, altitude, _, temperature), row in zip(rows, rows[1:]):
         held = row[0] - since
-        if row[5] is not None and _number(row[1]):
-            if row[0] - located > MAX_SAMPLE_GAP:
-                return 'gaps'
-            located = row[0]
         if held <= 0:
             continue
         if held > MAX_SAMPLE_GAP or paused(since, row[0]):
@@ -151,7 +146,7 @@ def _pass(samples, times, start, end, paused):
             heights.append(altitude)
         if _within(temperature, TEMPERATURE_RANGE):
             temperatures.append(temperature)
-    if not metres or rows[-1][0] - located > MAX_SAMPLE_GAP:
+    if not metres:
         return 'gaps'
     average = metres / seconds
     if average * 3.6 < rules.DRAG_MIN_SPEED_KMH:
@@ -176,6 +171,14 @@ def _pass(samples, times, start, end, paused):
             'temperature': round(sum(temperatures) / len(temperatures), 1) if temperatures else None}
 
 
+def _placed_throughout(placed, start, end):
+    """Whether the rider's place was recorded all through a pass. `placed`: the seconds of every sample with a position and
+    a distance; the ones just outside the pass count, so a dropout across either end is measured whole."""
+    first, last = bisect_right(placed, start) - 1, bisect_left(placed, end)
+    return first >= 0 and last < len(placed) and all(
+        after - before <= MAX_SAMPLE_GAP for before, after in zip(placed[first:last], placed[first + 1:last + 1]))
+
+
 def _stopped_seconds(samples, times, start, end, paused):
     """How long the rider stood still between two moments; a pause or a gap in the recording counts as standing."""
     rows = samples[max(0, bisect_right(times, start) - 1):bisect_left(times, end) + 1]
@@ -189,7 +192,7 @@ def drag_runs(samples, pauses=()):
     """The out-and-back pairs in a ride, in order, from (second, metres, watts, m/s, altitude, [lat, lng], °C) samples.
 
     Each is {'start_seconds', 'end_seconds', 'problem', 'out', 'back'}: 'problem' is None and the passes hold their sums, or
-    it says why the pair can't be used and there are no passes. No pass belongs to two usable pairs."""
+    it says why the pair can't be used and there are no passes. Passes are paired in the order they were ridden."""
     distances, seconds, xs, ys = _track(samples)
     if len(distances) < 2:
         return []
@@ -197,6 +200,7 @@ def drag_runs(samples, pauses=()):
               for step in range(int(distances[-1] // STEP_M) + 1)]
     turns = _turns(points)
     times = [sample[0] for sample in samples]
+    placed = [sample[0] for sample in samples if sample[5] is not None and _number(sample[1])]
     paused = pause_check(pauses)
     clear = rules.DRAG_TURN_METRES // STEP_M
     runs, used = [], 0
@@ -218,6 +222,8 @@ def drag_runs(samples, pauses=()):
             _at(distances, seconds, index * STEP_M) for index in (far_out, near_out, near_back, far_back))
         out, back = _pass(samples, times, out_from, out_to, paused), _pass(samples, times, back_from, back_to, paused)
         problem = next((result for result in (out, back) if isinstance(result, str)), None)
+        if problem is None and not (_placed_throughout(placed, out_from, out_to) and _placed_throughout(placed, back_from, back_to)):
+            problem = 'gaps'
         if problem is None and abs(out['metres'] - back['metres']) > SAME_LENGTH_SHARE * max(out['metres'], back['metres']):
             problem = 'lengths'
         if problem is None and _stopped_seconds(samples, times, out_to, back_from, paused) > rules.DRAG_MAX_TURN_SECONDS:
@@ -228,8 +234,11 @@ def drag_runs(samples, pauses=()):
             problem = 'hilly'
         runs.append({'start_seconds': round(out_from), 'end_seconds': round(back_to), 'problem': problem,
                      **({} if problem else {'out': out, 'back': back})})
-        if problem is None:
-            used = road_end   # all of it, past the longest pass too: the rest of this way back isn't the next way out
+        # Both passes are spent even when they can't be used, or every later pair would join the back of one test to the
+        # out of the next. All of the road is, past the longest pass too. Only a first pass too slow to be a test, such as
+        # rolling down the road to the start, leaves its way back to be the first pass of a real one.
+        if out != 'slow':
+            used = road_end
     return runs
 
 
