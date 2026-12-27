@@ -307,6 +307,15 @@ class DragTestTests(TestCase):
         found = drag_runs(along(600, -900, 600, -900, 600))
         self.assertEqual([run['problem'] for run in found], ['short', None, None])
 
+    def test_a_road_just_long_enough_is_never_lost(self):
+        needed = rules.DRAG_MIN_PASS_METRES + 2 * rules.DRAG_TURN_METRES
+        for road in range(needed - 60, needed + 200, 10):
+            samples = along(road, 0)
+            last = samples[-1]
+            samples.append((last[0] + 1, last[1] + 10, *last[2:5], [LAT, LNG], 15))
+            with self.subTest(road=road):
+                self.assertEqual([run['problem'] for run in drag_runs(samples)], [None] if road >= needed else [])
+
     def test_a_short_out_and_back_on_its_own_is_not_a_test(self):
         self.assertEqual(drag_runs(along(700, 0, 700, 0)), [])
 

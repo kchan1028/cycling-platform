@@ -8,7 +8,7 @@ don't depend on the rider's weight, tyres or bike, and without any position. The
 so correcting a weight never fetches the recording again. The values live in analysis_rules.py.
 """
 from bisect import bisect_left, bisect_right
-from math import cos, hypot, radians, sqrt
+from math import ceil, cos, hypot, radians, sqrt
 from statistics import median
 
 from . import analysis_rules as rules
@@ -163,9 +163,10 @@ def _shared_road(points, turn, first, last):
     return pairs[:len(pairs) - strays]
 
 
-def _gps_metres(points, first, last):
+def _gps_metres(place, first, last):
     """The length of the track between two points, in LOOK_M hops so GPS error adds little."""
-    stops = [*points[first:last:LOOK_M // STEP_M], points[last]]
+    hop = LOOK_M / STEP_M
+    stops = [place(first + hop * count) for count in range(ceil((last - first) / hop))] + [place(last)]
     return sum(hypot(bx - ax, by - ay) for (ax, ay), (bx, by) in zip(stops, stops[1:]))
 
 
@@ -281,29 +282,53 @@ def _stopped_seconds(samples, times, start, end, paused):
     return end - start - ridden
 
 
-def _test_road(points, turn, first, last):
+def _exact_turn(track, points, turn):
+    """Where a turn is between two points: the recorded place near it that is farthest from the road leading there and back,
+    as an index of `points` with a fraction."""
+    distances, _, xs, ys = track
+    look = LOOK_M // STEP_M
+    (ax, ay), (bx, by) = points[max(0, turn - look)], points[min(len(points) - 1, turn + look)]
+    x, y = (ax + bx) / 2, (ay + by) / 2
+    near = range(bisect_left(distances, (turn - 2) * STEP_M), bisect_right(distances, (turn + 2) * STEP_M))
+    farthest = max(near, key=lambda index: hypot(xs[index] - x, ys[index] - y), default=None)
+    return float(turn) if farthest is None else distances[farthest] / STEP_M
+
+
+def _test_road(points, place, turn, first, last):
     """The road ridden both ways at a turn, as ((far, near) of the way out, (near, far) of the way back, (where the shared
-    road starts, where it ends)) in indexes of `points`; None without one. It may be too short to use (_too_short)."""
-    clear = rules.DRAG_TURN_METRES // STEP_M
-    shared = _shared_road(points, turn, first, last)
+    road starts, where it ends)) in indexes of `points`, with fractions so that no road is lost to their spacing; None
+    without one. `place` gives the position at an index. It may be too short to use (_too_short)."""
+    if first >= turn:
+        return None
+    shared = _shared_road(points, round(turn), ceil(first), int(last))
     if not shared:
         return None
-    far_out, road_end = shared[-1]
+
+    def closest(index, low, high, other):
+        """The index near this one, between the limits, where the track comes closest to another place."""
+        x, y = place(other)
+        choices = [min(high, max(low, index + tenth / 10)) for tenth in range(-10, 11)]
+        return min(choices, key=lambda choice: hypot(place(choice)[0] - x, place(choice)[1] - y))
+
+    road_start, road_end = shared[-1]
+    if road_start - first < 1:
+        road_start = first
+    road_end = closest(road_end, turn, last, road_start)
+    road_start = closest(road_start, first, turn, road_end)
     # The rider changes speed at the turn, and where the shared road ends: at another turn, a stop or a junction.
-    shared = [(out, back) for out, back in shared if turn - out >= clear and back - turn >= clear
-              and out - far_out >= clear and road_end - back >= clear]
+    clear, longest = rules.DRAG_TURN_METRES / STEP_M, rules.DRAG_MAX_PASS_METRES / STEP_M
+    out, back = turn - road_start - 2 * clear, road_end - turn - 2 * clear
+    if min(out, back) <= 0:   # nothing is left between the ends
+        return (road_start, turn), (turn, road_end), (road_start, road_end)
     # Both ways are measured: the way back can be recorded shorter or longer than the way out. The limits choose the road
     # by its recorded distance. The length ridden at the recorded speeds is only checked to agree with it (SAME_LENGTH_SHARE):
     # held to the limits as well, it would refuse every long road whose speeds add up to a metre more.
-    shared = [(out, back) for out, back in shared
-              if max(shared[0][0] - out, back - shared[0][1]) * STEP_M <= rules.DRAG_MAX_PASS_METRES]
-    if not shared:   # nothing is left between the ends
-        return (far_out, turn), (turn, road_end), (far_out, road_end)
-    return (shared[-1][0], shared[0][0]), (shared[0][1], shared[-1][1]), (far_out, road_end)
+    kept = min(1, longest / max(out, back))
+    return ((turn - clear - out * kept, turn - clear), (turn + clear, turn + clear + back * kept), (road_start, road_end))
 
 
 def _too_short(road):
-    return min(end - start for start, end in road[:2]) * STEP_M < rules.DRAG_MIN_PASS_METRES
+    return round(min(end - start for start, end in road[:2]) * STEP_M, 1) < rules.DRAG_MIN_PASS_METRES
 
 
 def drag_runs(samples, pauses=()):
@@ -311,26 +336,31 @@ def drag_runs(samples, pauses=()):
 
     Each is {'start_seconds', 'end_seconds', 'problem', 'out', 'back'}: 'problem' is None and the passes hold their sums, or
     it says why the pair can't be used and there are no passes. Passes are paired in the order they were ridden."""
-    (distances, seconds, xs, ys), placed = _track(samples)
+    track, placed = _track(samples)
+    distances, seconds, xs, ys = track
     if len(distances) < 2:
         return []
-    points = [(_at(distances, xs, step * STEP_M), _at(distances, ys, step * STEP_M))
-              for step in range(int(distances[-1] // STEP_M) + 1)]
-    turns = _turns(points)
+
+    def place(index):
+        """The position at an index of `points`, which may have a fraction."""
+        return _at(distances, xs, index * STEP_M), _at(distances, ys, index * STEP_M)
+
+    points = [place(step) for step in range(int(distances[-1] // STEP_M) + 1)]
+    turns = sorted({_exact_turn(track, points, turn) for turn in _turns(points)})
     samples = _without_peaks(samples)
     times = [sample[0] for sample in samples]
     paused = pause_check(pauses)
 
     def between(number):
         """The points a turn's road can use: from the turn before it to the turn after it."""
-        return turns[number - 1] if number else 0, turns[number + 1] if number + 1 < len(turns) else len(points) - 1
+        return turns[number - 1] if number else 0, turns[number + 1] if number + 1 < len(turns) else distances[-1] / STEP_M
 
     def measured(road):
         """When a pass (its two indexes of `points`) was ridden, and its sums or problem."""
         start, end = (_at(distances, seconds, index * STEP_M) for index in road)
         return start, end, _pass(samples, times, start, end, paused)
 
-    whole = [_test_road(points, turn, *between(number)) for number, turn in enumerate(turns)]
+    whole = [_test_road(points, place, turn, *between(number)) for number, turn in enumerate(turns)]
 
     def joined(number):
         """Whether the whole way back from a turn is retraced after the next one, so both turns belong to one test."""
@@ -361,7 +391,7 @@ def drag_runs(samples, pauses=()):
     runs, used = [], 0
     for number, turn in enumerate(turns):
         before, after = between(number)
-        road = _test_road(points, turn, max(before, used), after)
+        road = _test_road(points, place, turn, max(before, used), after)
         if road is None or not in_a_test(number):
             continue   # an ordinary turn, or a short stretch that isn't part of a test
         (far_out, near_out), (near_back, far_back), (road_start, road_end) = road
@@ -375,7 +405,7 @@ def drag_runs(samples, pauses=()):
         # distance, which the limits on a pass go by.
         if problem is None and not (_same_length(out['metres'], back['metres']) and all(
                 _same_length(item['metres'], length) for item, start, end in ((out, far_out, near_out), (back, near_back, far_back))
-                for length in (_gps_metres(points, start, end), (end - start) * STEP_M))):
+                for length in (_gps_metres(place, start, end), (end - start) * STEP_M))):
             problem = 'lengths'
         if problem is None and _stopped_seconds(samples, times, out_to, back_from, paused) > rules.DRAG_MAX_TURN_SECONDS:
             problem = 'long_stop'
