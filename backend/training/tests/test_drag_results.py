@@ -105,6 +105,15 @@ class DragTestApiTests(TestCase):
         # Names can't be sent for passes the ride no longer has.
         self.assertEqual(self.put().status_code, 400)
 
+    def test_a_name_never_goes_to_two_pairs(self):
+        self.put(names=('Hoods', 'Aero', 'Hoods', 'Aero'))
+        first = self.runs[0]
+        middle = (first['start_seconds'] + first['end_seconds']) // 2
+        split = [{**first, 'end_seconds': middle}, {**first, 'start_seconds': middle}]
+        joined = [{**self.runs[1], 'end_seconds': self.runs[2]['end_seconds']}]
+        Activity.objects.filter(pk=self.activity.pk).update(best_efforts={'drag_runs': [*split, *joined, self.runs[3]]})
+        self.assertEqual([pair['setup'] for pair in self.client.get(self.url()).json()['pairs']], [None, None, None, 'Aero'])
+
     def test_heavier_tyres_drag_leaves_less_for_the_air(self):
         light, heavy = self.put(crr=0.004).json(), self.put(crr=0.006).json()
         self.assertGreater(light['pairs'][0]['cda'], heavy['pairs'][0]['cda'])
