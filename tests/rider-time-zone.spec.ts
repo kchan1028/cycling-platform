@@ -355,6 +355,7 @@ test('challenge dates and requests use the rider’s saved zone, not a browser q
  await expect(rules).toContainText('Your profile time zone decides your registration date and whether an event is still open');
  await expect(rules).toContainText('points come from the dates of your completed workouts');
  await expect(rules).not.toContainText('UTC');
+ await expect(page.getByRole('heading', {name: 'Winter base'})).toBeVisible();
  const winter = page.getByRole('article').filter({has: page.getByRole('heading', {name: 'Winter base'})});
  await expect(winter).toContainText('Dec 1, 2026 – Dec 20, 2026');
  await expect(winter).not.toContainText('2026-12-01');

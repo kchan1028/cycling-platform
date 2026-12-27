@@ -220,7 +220,13 @@ test('an admin can focus the jobs tables to scroll them sideways @smoke', async 
   const region = page.getByRole('region', {name});
   await expect(region.getByRole('table')).toBeVisible();
   expect(await region.evaluate(el => el.scrollWidth - el.clientWidth)).toBeGreaterThan(0);
+  // Step off and Tab back on, so the region is proved to be in the keyboard order.
   await region.focus();
+  await page.keyboard.press('Shift+Tab');
+  await expect(region).not.toBeFocused();
+  await page.keyboard.press('Tab');
   await expect(region).toBeFocused();
+  await page.keyboard.press('ArrowRight');
+  await expect.poll(() => region.evaluate(el => el.scrollLeft)).toBeGreaterThan(0);
  }
 });
