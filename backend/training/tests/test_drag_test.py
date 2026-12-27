@@ -49,6 +49,17 @@ def ride(cda=0.30, wind=0.0, grade=0.0, passes=2, road=2500, watts=220, noise=0.
     return samples
 
 
+def along(*turns):
+    """A steady ride at 10 m/s along one straight road, turning at each of `turns` (metres)."""
+    place, second, metres, samples = 0, 0, 0, []
+    for turn in turns:
+        way = 1 if turn > place else -1
+        while place != turn:
+            samples.append((second, metres, 220, 10.0, 100, [LAT + place / 111_320, LNG], 15))
+            place, second, metres = place + 10 * way, second + 1, metres + 10
+    return samples
+
+
 def solve(samples, pauses=()):
     runs = drag_runs(samples, pauses)
     return runs, [drag_area(run, MASS, CRR) for run in runs if run['problem'] is None]
@@ -233,15 +244,6 @@ class DragTestTests(TestCase):
                         self.assert_cda(peaked, 0.30, 0, within=0.01)
 
     def test_riding_past_the_start_does_not_give_passes_to_two_pairs(self):
-        def along(*turns):
-            """A steady ride at 10 m/s along one straight road, turning at each of `turns` (metres)."""
-            place, second, metres, samples = 0, 0, 0, []
-            for turn in turns:
-                way = 1 if turn > place else -1
-                while place != turn:
-                    samples.append((second, metres, 220, 10.0, 100, [LAT + place / 111_320, LNG], 15))
-                    place, second, metres = place + 10 * way, second + 1, metres + 10
-            return samples
         runs = drag_runs(along(1500, -1500, 1500, -1500))
         self.assertEqual(len(runs), 2)
         self.assertGreaterEqual(runs[1]['start_seconds'], 450)   # the third pass, not what was left of the second
@@ -288,6 +290,24 @@ class DragTestTests(TestCase):
                     samples.append((*row[:5], [row[5][0], row[5][1] + side], row[6]))
                 with self.subTest(wide=wide, extra=extra):
                     self.assert_cda(samples, 0.30, 0)
+
+    def test_a_pass_that_turned_back_early_does_not_shift_the_pairs_after_it(self):
+        # Legs of 1200, 1200, 1000, 1200, 1200 and 1200 m at 10 m/s: the third turns too soon.
+        runs = drag_runs(along(1200, 0, 1000, -200, 1000, -200))
+        self.assertEqual([run['problem'] for run in runs], [None, 'short', None])
+        self.assertGreaterEqual(runs[2]['start_seconds'], 460)
+        # As a failed first pass, and as a short ride to the start.
+        self.assertEqual([run['problem'] for run in drag_runs(along(1000, -200, 1000, -200))], ['short', None])
+        found = drag_runs(along(600, -900, 600, -900, 600))
+        self.assertEqual([run['problem'] for run in found], ['short', None, None])
+
+    def test_a_short_out_and_back_on_its_own_is_not_a_test(self):
+        self.assertEqual(drag_runs(along(700, 0, 700, 0)), [])
+
+    def test_a_distance_that_freezes_while_moving_is_a_gap(self):
+        samples = [(row[0], 800, *row[2:]) if 80 <= row[0] < 140 else row for row in along(2500, 0)]
+        run, = drag_runs(samples)
+        self.assertEqual(run['problem'], 'gaps')
 
     def test_two_samples_in_the_same_second_do_not_crash(self):
         samples = ride()
