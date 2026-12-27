@@ -640,11 +640,13 @@ def dashboard(request):
 
     today = athlete_today(athlete)   # read once, so a request over midnight can't save one day's numbers under the next
     pmc = compute_pmc_for_athlete(athlete, end_date=today)
-    # Worked out again on every visit, so a day's row never keeps numbers from before a ride was added or removed.
-    state, _ = DailyState.objects.update_or_create(
-        athlete=athlete, date=today,
-        defaults={key: pmc[key] for key in ('acute_load', 'chronic_load', 'form', 'readiness')},
-    )
+    metrics = {key: pmc[key] for key in ('acute_load', 'chronic_load', 'form', 'readiness')}
+    if athlete.timezone:
+        # Worked out again on every visit, so a day's row never keeps numbers from before a ride was added or removed.
+        state, _ = DailyState.objects.update_or_create(athlete=athlete, date=today, defaults=metrics)
+    else:
+        # Which day it is for the rider isn't known yet, so nothing is saved under a day that may be wrong.
+        state = DailyState(athlete=athlete, date=today, **metrics)
     has_rides = pmc['has_rides']   # from the same rides as the numbers, so the two can't disagree
     rec = recommendation(state, athlete, has_rides=has_rides)
 

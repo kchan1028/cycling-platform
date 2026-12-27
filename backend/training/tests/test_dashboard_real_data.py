@@ -67,6 +67,18 @@ class DashboardRealDataTests(TestCase):
         # Today's ride counts today, with nothing worn off yet: 100/42 and 100/7 on top of the earlier ride.
         self.assertEqual(state['acute_load'], round(100 / 7 * (6 / 7) ** 6 + 100 / 7, 1))
 
+    def test_nothing_is_saved_until_the_riders_time_zone_is_known(self):
+        Athlete.objects.filter(pk=self.athlete.pk).update(timezone='')
+        self.ride(datetime(2026, 12, 20, 18, tzinfo=dt_timezone.utc))
+        with patch('django.utils.timezone.now', return_value=EVENING):
+            state = self.dashboard()['state']
+            self.assertTrue(state['has_rides'])
+            self.assertGreater(state['acute_load'], 0)
+            self.assertFalse(DailyState.objects.exists())
+            self.client.post('/api/account/timezone/default/', {'timezone': 'America/Los_Angeles'}, content_type='application/json')
+            self.dashboard()
+        self.assertEqual([day.isoformat() for day in DailyState.objects.values_list('date', flat=True)], ['2026-12-26'])
+
     def test_a_request_over_midnight_saves_one_day(self):
         self.ride(datetime(2026, 12, 20, 18, tzinfo=dt_timezone.utc))
         days = [date(2026, 12, 26), date(2026, 12, 27)]
