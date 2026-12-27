@@ -1,4 +1,4 @@
-from datetime import datetime, timezone as dt_timezone
+from datetime import date, datetime, timezone as dt_timezone
 from unittest.mock import patch
 
 from django.contrib.auth import get_user_model
@@ -49,6 +49,15 @@ class DashboardRealDataTests(TestCase):
         self.assertEqual(state['form'], metrics['form'])
         # Today's ride counts today, with nothing worn off yet: 100/42 and 100/7 on top of the earlier ride.
         self.assertEqual(state['acute_load'], round(100 / 7 * (6 / 7) ** 6 + 100 / 7, 1))
+
+    def test_a_request_over_midnight_saves_one_day(self):
+        self.ride(datetime(2026, 12, 20, 18, tzinfo=dt_timezone.utc))
+        days = [date(2026, 12, 26), date(2026, 12, 27)]
+        with patch('training.views.athlete_today', side_effect=days):
+            self.dashboard()
+        state = DailyState.objects.get(athlete=self.athlete)
+        self.assertEqual(state.date, days[0])
+        self.assertEqual(state.form, compute_pmc_for_athlete(self.athlete, end_date=days[0])['form'])
 
     def test_a_row_saved_with_invented_numbers_is_replaced(self):
         with patch('django.utils.timezone.now', return_value=EVENING):

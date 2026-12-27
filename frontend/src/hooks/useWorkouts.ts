@@ -1,5 +1,5 @@
 import {useEffect, useState} from 'react';
-import {useLocation} from 'react-router-dom';
+import {matchPath, useLocation} from 'react-router-dom';
 import type {LoadStatus, Workout} from '../types/types';
 import {getWorkouts} from '../api/workouts';
 
@@ -22,7 +22,8 @@ export function useWorkouts() {
  };
 
  useEffect(() => {
-  if (pathname === '/calendar' || pathname === '/activities') loadWorkouts();
+  // Matched as the router does, so /calendar/ loads them too.
+  if (['/calendar', '/activities'].some(route => matchPath(route, pathname))) loadWorkouts();
  }, [pathname]);
 
  return {workouts, setWorkouts, workoutsStatus, loadWorkouts};

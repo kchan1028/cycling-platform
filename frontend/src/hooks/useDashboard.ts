@@ -1,4 +1,4 @@
-import {useEffect, useState} from 'react';
+import {useEffect, useRef, useState} from 'react';
 import type {Dashboard, LoadStatus, Ride} from '../types/types';
 import {getDashboard, getActivities} from '../api/dashboard';
 import {ensureTimeZone} from '../utils/timeZone';
@@ -12,20 +12,28 @@ export function useDashboard(fallback: Dashboard) {
  const [activities, setActivities] = useState<Ride[]>([]);
  const [activitiesStatus, setActivitiesStatus] = useState<LoadStatus>('loading');
 
- const loadDashboard = () => {
+ const zoneAsked = useRef(false);
+
+ const fetchDashboard = () => {
   setDashboardStatus(previous => previous === 'ready' ? previous : 'loading');
   getDashboard()
    .then(d => {
     setData(d); setDashboardStatus('ready'); setDashboardStale(false);
     // First visit: take the browser's time zone, so "today" is right before the
-    // rider ever opens Profile.
-    if (d.athlete?.id && !d.athlete.timezone) ensureTimeZone();
+    // rider ever opens Profile. These numbers were counted in the default zone, so load them again.
+    if (d.athlete?.id && !d.athlete.timezone && !zoneAsked.current) {
+     zoneAsked.current = true;
+     ensureTimeZone().then(({timezone}) => { if (timezone) fetchDashboard(); });
+    }
    })
    .catch(() => {
     setDashboardStatus(previous => previous === 'ready' ? previous : 'error');
     setDashboardStale(true);
    });
+ };
 
+ const loadDashboard = () => {
+  fetchDashboard();
   setActivitiesStatus('loading');
   getActivities()
    .then(rides => {

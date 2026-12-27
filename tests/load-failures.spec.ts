@@ -168,6 +168,13 @@ test('Calendar reports missing workouts and rides instead of open days @smoke', 
  await expect(rides).toHaveCount(0);
 });
 
+test('Calendar loads its workouts on an address with a trailing slash', async ({page}) => {
+ await stub(page, new Set());
+ await page.goto(baseURL + '/calendar/');
+ await expect(page.getByText('Estimated load:')).toBeVisible();
+ await expect(page.getByText('Rest / Open day')).toHaveCount(7);
+});
+
 test('Calendar keeps planned totals but no ridden time when only rides fail', async ({page}) => {
  const failing = new Set<Endpoint>(['activities']);
  await stub(page, failing);

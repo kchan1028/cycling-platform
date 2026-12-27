@@ -638,10 +638,11 @@ class WorkoutViewSet(OwnedViewSet):
 def dashboard(request):
     athlete = current_athlete(request)
 
-    pmc = compute_pmc_for_athlete(athlete)
+    today = athlete_today(athlete)   # read once, so a request over midnight can't save one day's numbers under the next
+    pmc = compute_pmc_for_athlete(athlete, end_date=today)
     # Worked out again on every visit, so a day's row never keeps numbers from before a ride was added or removed.
     state, _ = DailyState.objects.update_or_create(
-        athlete=athlete, date=athlete_today(athlete),
+        athlete=athlete, date=today,
         defaults={key: pmc[key] for key in ('acute_load', 'chronic_load', 'form', 'readiness')},
     )
     has_rides = athlete.activities.exists()
