@@ -135,6 +135,9 @@ def _pass(samples, times, start, end, paused):
             return 'gaps'
         if not (_within(watts, (0, MAX_WATTS)) and _within(speed, (0, MAX_SPEED_MS))):
             return 'gaps'
+        held = min(row[0], end) - max(since, start)   # only the part of it inside the pass
+        if held <= 0:
+            continue
         seconds += held
         metres += speed * held
         square += speed ** 2 * held
@@ -156,8 +159,8 @@ def _pass(samples, times, start, end, paused):
 
     def change(column, limits, amount=lambda value: value):
         """How much a reading changed from the pass's first seconds to its last; None without a reading in both."""
-        first = [row[column] for row in rows if row[0] <= rows[0][0] + ENDS_SECONDS and _within(row[column], limits)]
-        last = [row[column] for row in rows if row[0] >= rows[-1][0] - ENDS_SECONDS and _within(row[column], limits)]
+        first = [row[column] for row in rows if row[0] <= start + ENDS_SECONDS and _within(row[column], limits)]
+        last = [row[column] for row in rows if row[0] >= end - ENDS_SECONDS and _within(row[column], limits)]
         return amount(sum(last) / len(last)) - amount(sum(first) / len(first)) if first and last else None
 
     speed_change = change(3, (0, MAX_SPEED_MS), lambda speed: speed ** 2)

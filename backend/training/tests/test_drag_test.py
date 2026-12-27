@@ -174,6 +174,17 @@ class DragTestTests(TestCase):
         self.assertEqual([run['problem'] for run in runs], ['slow', None, None])
         self.assertGreater(runs[1]['start_seconds'], last[0])
 
+    def test_a_slower_recording_gives_the_same_answer(self):
+        for every in (2, 3, 5):
+            for offset in range(every):
+                for road in (1300, 2500):
+                    with self.subTest(every=every, offset=offset, road=road):
+                        runs, answers = solve(ride(road=road, wind=1)[offset::every])
+                        self.assertEqual([run['problem'] for run in runs], [None])
+                        self.assertAlmostEqual(answers[0]['cda'], 0.30, delta=0.01)
+                        self.assertAlmostEqual(runs[0]['out']['metres'], runs[0]['back']['metres'],
+                                               delta=0.02 * runs[0]['out']['metres'])
+
     def test_a_dropout_across_the_end_of_a_pass_is_measured_whole(self):
         samples = ride()
         run, = drag_runs(samples)
