@@ -2,7 +2,9 @@
 from datetime import timedelta
 
 from django.contrib.auth import get_user_model
+from django.db import connection
 from django.test import TestCase
+from django.test.utils import CaptureQueriesContext
 from django.utils import timezone
 
 from training.models import Activity, Athlete, CoachAthlete, DragTest
@@ -39,6 +41,11 @@ class CompareTests(TestCase):
     def test_one_pair_is_too_few_and_one_position_has_nothing_to_compare(self):
         self.assertEqual([item['status'] for item in compared(hoods=[0.33, 0.33], aero=[0.30])], ['too_few'])
         self.assertEqual(compared(hoods=[0.33, 0.33]), [])
+
+    def test_one_low_pair_does_not_hide_a_difference_between_the_others(self):
+        found = compared(tuck=[0.28], aero=[0.30, 0.301], hoods=[0.33, 0.331])
+        self.assertEqual([(item['lower'], item['higher'], item['status']) for item in found],
+                         [('tuck', 'aero', 'too_few'), ('aero', 'hoods', 'lower')])
 
     def test_every_position_is_compared_with_the_lowest(self):
         found = compared(tops=[0.36, 0.361], drops=[0.33, 0.331], aero=[0.30, 0.301])
@@ -121,6 +128,15 @@ class DragTestApiTests(TestCase):
         self.assertEqual(self.put(activity=self.ride(runs=[]), setups=[]).status_code, 400)
         self.assertFalse(DragTest.objects.exists())
 
+    def test_a_ride_corrected_to_indoor_or_e_bike_is_no_longer_a_test(self):
+        self.put()
+        for sport in ('VirtualRide', 'EBikeRide'):
+            Activity.objects.filter(pk=self.activity.pk).update(sport_type=sport)
+            with self.subTest(sport=sport):
+                self.assertEqual(self.client.get(self.url()).json()['pairs'], [])
+                self.assertEqual(self.client.get('/api/performance/drag-tests/').json()['tests'], [])
+                self.assertEqual(self.put().status_code, 400)
+
     def test_deleting_what_was_entered_keeps_the_passes(self):
         self.put()
         result = self.client.delete(self.url()).json()
@@ -148,10 +164,14 @@ class DragTestApiTests(TestCase):
         self.put(activity=older)
         self.put()
         self.put(activity=self.ride(days=1), names=('', '', '', ''))   # nothing named: not a test
-        found = self.client.get('/api/performance/drag-tests/').json()
+        with CaptureQueriesContext(connection) as three:
+            found = self.client.get('/api/performance/drag-tests/').json()
         self.assertEqual([test['ride'] for test in found['tests']], [self.activity.pk, older.pk])
         self.assertEqual(len(found['tests'][0]['positions']), 2)
         self.assertFalse(found['rule_confirmed'])
+        DragTest.objects.exclude(activity=self.activity).delete()
+        with self.assertNumQueries(len(three)):   # no more reads for more tests
+            self.client.get('/api/performance/drag-tests/')
 
     def test_withdrawing_consent_deletes_it_and_the_export_has_it(self):
         from training.services.account_export import download_account_data

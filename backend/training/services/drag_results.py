@@ -7,7 +7,7 @@ from math import sqrt
 from training.models.drag_test import DEFAULT_BIKE_KG, DEFAULT_CRR
 
 from . import analysis_rules as rules
-from .drag_test import drag_area
+from .drag_test import can_test_drag, drag_area
 from .performance import effort_weight
 
 # Student's t, two-sided 95%, by degrees of freedom. More pairs than this use the last value, which is a little strict.
@@ -15,7 +15,10 @@ T_95 = {2: 4.303, 3: 3.182, 4: 2.776, 5: 2.571, 6: 2.447, 7: 2.365, 8: 2.306, 9:
 
 
 def saved_runs(ride):
-    """The out-and-back pairs saved with a ride; [] when none were found or its page was never opened."""
+    """The out-and-back pairs saved with a ride; [] when none were found, its page was never opened, or the ride has since
+    been corrected to one that can't be a test, such as an indoor ride."""
+    if not can_test_drag(ride):
+        return []
     return (ride.best_efforts or {}).get('drag_runs') or [] if isinstance(ride.best_efforts, dict) else []
 
 
@@ -36,19 +39,24 @@ def _positions(pairs):
 
 
 def _compare(positions):
-    """The lowest position against each other one. A difference is 'lower' only when chance would seldom make one as large
+    """The lowest position with enough pairs against each other one. A difference is 'lower' only when chance would seldom make one as large
     with this spread between pairs, and it is large enough to matter; otherwise 'unclear', or 'too_few' pairs to tell."""
     if len(positions) < 2:
         return []
-    lowest, comparisons = positions[0], []
-    for other in positions[1:]:
+    # One lucky pair mustn't keep the well-measured positions from being compared with each other.
+    base = next((position for position in positions if len(position['values']) >= rules.DRAG_MIN_PAIRS), positions[0])
+    comparisons = []
+    for position in positions:
+        if position is base:
+            continue
+        lowest, other = sorted((base, position), key=lambda item: item['cda'])
         first, second = lowest['values'], other['values']
         difference = other['cda'] - lowest['cda']
         pct = 100 * difference / other['cda']
         status = 'too_few'
         if min(len(first), len(second)) >= rules.DRAG_MIN_PAIRS:
             freedom = len(first) + len(second) - 2
-            spread = sum((value - position['cda']) ** 2 for position in (lowest, other) for value in position['values'])
+            spread = sum((value - item['cda']) ** 2 for item in (lowest, other) for value in item['values'])
             error = sqrt(spread / freedom * (1 / len(first) + 1 / len(second)))
             clear = difference > T_95[min(freedom, max(T_95))] * error and pct >= rules.DRAG_CHANGE_PCT
             status = 'lower' if clear else 'unclear'
@@ -65,8 +73,9 @@ def previous_inputs(ride):
     return {'bike_kg': test.bike_kg if test else DEFAULT_BIKE_KG, 'crr': test.crr if test else DEFAULT_CRR}
 
 
-def drag_result(ride, test, weight_on=None):
-    """A ride's drag test. `test`: what the rider entered (a DragTest), or None before they did."""
+def drag_result(ride, test, weight_on=None, confirmed=None):
+    """A ride's drag test. `test`: what the rider entered (a DragTest), or None before they did. `weight_on` and
+    `confirmed` are passed when many tests are read, so each isn't looked up again for every test."""
     rider_kg = (weight_on or effort_weight(ride.athlete))(ride.started_at)
     inputs = {'bike_kg': test.bike_kg, 'crr': test.crr} if test else previous_inputs(ride)
     pairs = []
@@ -88,7 +97,7 @@ def drag_result(ride, test, weight_on=None):
                        'low': round(min(position['values']), 3), 'high': round(max(position['values']), 3)}
                       for position in positions],
         'comparisons': _compare(positions),
-        'rule_confirmed': rules.confirmed('drag_test'),
+        'rule_confirmed': rules.confirmed('drag_test') if confirmed is None else confirmed,
         'rule': {'min_pass_metres': rules.DRAG_MIN_PASS_METRES, 'min_speed_kmh': rules.DRAG_MIN_SPEED_KMH,
                  'max_wind_ms': rules.DRAG_MAX_WIND_MS, 'min_pairs': rules.DRAG_MIN_PAIRS,
                  'change_pct': rules.DRAG_CHANGE_PCT},
@@ -99,13 +108,13 @@ def drag_tests(athlete):
     """The rider's tests with a named position, newest first. Each is judged on its own: another day's wind, road and
     clothes differ, so tests aren't compared with each other."""
     from training.models import DragTest
-    weight_on = effort_weight(athlete)
+    weight_on, confirmed = effort_weight(athlete), rules.confirmed('drag_test')
     tests = DragTest.objects.filter(activity__athlete=athlete).select_related('activity__athlete').order_by(
         '-activity__started_at', '-pk')
     found = []
     for test in tests:
-        result = drag_result(test.activity, test, weight_on)
+        result = drag_result(test.activity, test, weight_on, confirmed)
         if result['positions']:
             found.append({'ride': test.activity_id, 'name': test.activity.name, 'started_at': test.activity.started_at,
                           'positions': result['positions'], 'comparisons': result['comparisons']})
-    return {'tests': found, 'rule_confirmed': rules.confirmed('drag_test')}
+    return {'tests': found, 'rule_confirmed': confirmed}
