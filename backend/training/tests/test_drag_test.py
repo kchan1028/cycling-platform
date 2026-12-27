@@ -1,0 +1,163 @@
+"""The out-and-back drag test, checked on simulated rides whose drag area and wind are known."""
+from math import cos, radians
+from random import Random
+from unittest import TestCase
+from unittest.mock import patch
+
+from django.contrib.auth import get_user_model
+from django.test import TestCase as DatabaseTestCase
+from django.utils import timezone
+
+from training.models import Activity, Athlete
+from training.services import analysis_rules as rules
+from training.services.drag_test import drag_area, drag_runs, run_density
+from training.services.race_pacing import DRIVETRAIN_EFFICIENCY, GRAVITY, air_density
+from training.services.sensor_corrections import CACHE_KEYS
+
+MASS, CRR = 80, 0.005
+LAT, LNG = 37.0, -122.0
+
+
+def ride(cda=0.30, wind=0.0, grade=0.0, passes=2, road=2500, watts=220, noise=0.0, temperature=15.0, start=0,
+         turn_stop=0, slow_at=None, coast=0.0, climb_drift=0.0, positions=True):
+    """Samples, one a second, of `passes` of one straight road, starting and ending each at walking pace. `wind` (m/s) blows
+    against the outward passes; `grade` is the road's slope outward."""
+    random = Random(1)
+    density = air_density(100) * 288.15 / (273.15 + temperature)
+    samples, second, metres = [], start, 0.0
+    for number in range(passes):
+        way = 1 if number % 2 == 0 else -1
+        along, speed = 0.0, 3.0
+        while along < road:
+            power = 0 if coast and along % 500 > 500 * (1 - coast) else watts + 20 * random.uniform(-1, 1) * bool(noise)
+            braking = slow_at is not None and number == 0 and slow_at < along < slow_at + 40
+            air = speed + way * wind
+            force = (power * DRIVETRAIN_EFFICIENCY / speed - 0.5 * density * cda * air * abs(air)
+                     - MASS * GRAVITY * (CRR + way * grade))
+            place = along if way == 1 else road - along
+            shift = [random.gauss(0, noise), random.gauss(0, noise)] if noise else [0, 0]
+            side = 3 * way   # each direction keeps to its own side of the road
+            samples.append((second, metres, power, speed, 100 + place * grade + climb_drift * second / 3600,
+                            [LAT + (place + shift[0]) / 111_320, LNG + (side + shift[1]) / (111_320 * cos(radians(LAT)))]
+                            if positions else None, temperature))
+            along += speed
+            metres += speed
+            # The last 60 m brake for the turn.
+            speed = max(3.0, speed - 1.5) if road - along < 60 or braking else speed + force / MASS
+            second += 1
+        second += turn_stop
+    return samples
+
+
+def solve(samples, pauses=()):
+    runs = drag_runs(samples, pauses)
+    return runs, [drag_area(run, MASS, CRR) for run in runs if run['problem'] is None]
+
+
+class DragTestTests(TestCase):
+    def assert_cda(self, samples, cda, wind, within=0.005):
+        runs, answers = solve(samples)
+        self.assertEqual([run['problem'] for run in runs], [None])
+        self.assertAlmostEqual(answers[0]['cda'], cda, delta=within)
+        self.assertAlmostEqual(answers[0]['wind_ms'], wind, delta=0.15)
+
+    def test_finds_the_drag_area_and_the_wind(self):
+        for cda, wind in ((0.30, 0), (0.24, 0), (0.36, 2), (0.30, -2), (0.28, 3.5)):
+            with self.subTest(cda=cda, wind=wind):
+                self.assert_cda(ride(cda=cda, wind=wind), cda, wind)
+
+    def test_a_slope_and_a_drifting_altimeter_cancel(self):
+        self.assert_cda(ride(grade=0.008, wind=1), 0.30, 1)
+        self.assert_cda(ride(grade=0.004, climb_drift=20), 0.30, 0, within=0.008)
+
+    def test_gps_error_and_uneven_power_barely_move_it(self):
+        self.assert_cda(ride(wind=1.5, noise=3), 0.30, 1.5, within=0.008)
+
+    def test_warm_air_is_thinner_and_is_allowed_for(self):
+        self.assert_cda(ride(temperature=35), 0.30, 0)
+        warm, = drag_runs(ride(temperature=35))
+        cold, = drag_runs(ride(temperature=5))
+        self.assertLess(run_density(warm), run_density(cold))
+        for item in ('out', 'back'):
+            warm[item]['temperature'] = None
+        self.assertAlmostEqual(run_density(warm), air_density(100), places=3)
+
+    def test_each_pass_counts_in_one_pair_only(self):
+        runs, answers = solve(ride(passes=6))
+        self.assertEqual(len(runs), 3)
+        for before, after in zip(runs, runs[1:]):
+            self.assertGreaterEqual(after['start_seconds'], before['end_seconds'])
+        self.assertTrue(all(abs(answer['cda'] - 0.30) < 0.005 for answer in answers))
+
+    def test_says_why_a_pair_cannot_be_used(self):
+        stopped = ride(turn_stop=rules.DRAG_MAX_TURN_SECONDS + 60)
+        gap = [row for row in ride() if not 60 <= row[0] < 75]
+        no_power = [(*row[:2], None if row[0] == 80 else row[2], *row[3:]) for row in ride()]
+        flat_less = [(*row[:4], None, *row[5:]) for row in ride()]
+        for name, samples, problem in (
+                ('slow', ride(watts=90), 'slow'), ('traffic', ride(slow_at=1200), 'uneven'),
+                ('coasting', ride(coast=0.2), 'uneven'), ('hilly', ride(grade=0.025, watts=420), 'hilly'),
+                ('long stop', stopped, 'long_stop'), ('gap', gap, 'gaps'), ('power dropout', no_power, 'gaps'),
+                ('no altitude', flat_less, 'no_altitude')):
+            with self.subTest(name):
+                run, = drag_runs(samples)
+                self.assertEqual(run['problem'], problem)
+                self.assertNotIn('out', run)
+        run, = drag_runs(ride(), [(60, 62)])
+        self.assertEqual(run['problem'], 'gaps')
+
+    def test_no_answer_in_a_strong_wind_or_with_impossible_numbers(self):
+        run, = drag_runs(ride(wind=5, watts=300))
+        answer = drag_area(run, MASS, CRR)
+        self.assertEqual((answer['cda'], answer['problem']), (None, 'windy'))
+        self.assertAlmostEqual(answer['wind_ms'], 5, delta=0.2)
+        run, = drag_runs(ride())
+        self.assertEqual(drag_area(run, MASS, 0.05), {'cda': None, 'wind_ms': None, 'problem': 'impossible'})
+
+    def test_other_rides_have_no_pairs(self):
+        self.assertEqual(drag_runs([]), [])
+        self.assertEqual(drag_runs(ride(passes=1)), [])
+        self.assertEqual(drag_runs(ride(road=900)), [])   # under 800 m once the turn is left out
+        self.assertEqual(drag_runs(ride(positions=False)), [])
+
+    def test_nothing_saved_says_where_the_ride_was(self):
+        run, = drag_runs(ride())
+        self.assertEqual(set(run), {'start_seconds', 'end_seconds', 'problem', 'out', 'back'})
+        self.assertEqual(set(run['out']), {'seconds', 'metres', 'joules', 'square', 'cube', 'speed_change', 'rise', 'altitude',
+                                           'temperature'})
+
+
+@patch('training.services.interval_analysis.get_activity_streams')
+class SavedWithTheRideTests(DatabaseTestCase):
+    def setUp(self):
+        user = get_user_model().objects.create_user('tester')
+        self.client.force_login(user)
+        self.athlete = Athlete.objects.create(user=user, name='Tester', health_data_consent_at=timezone.now())
+
+    def open_ride(self, fetch, samples, efforts=None, **fields):
+        """Opens the ride page on a Strava ride with these samples and returns what was saved, and the reply."""
+        activity = Activity.objects.create(**{
+            'athlete': self.athlete, 'source': 'strava', 'strava_id': Activity.objects.count() + 1, 'sport_type': 'Ride',
+            'started_at': timezone.now(), 'duration_seconds': 700, 'best_efforts': efforts or {'power': {}}, **fields})
+        names = ('time', 'distance', 'watts', 'velocity_smooth', 'altitude', 'latlng', 'temp')
+        fetch.return_value = {name: {'data': list(values)} for name, values in zip(names, zip(*samples))}
+        reply = self.client.post(f'/api/activities/{activity.pk}/timeline/', {'source': 'strava'})
+        self.assertEqual(reply.status_code, 200, reply.content)
+        activity.refresh_from_db()
+        return activity.best_efforts, reply.json()
+
+    def test_opening_the_ride_saves_its_passes(self, fetch):
+        saved, reply = self.open_ride(fetch, ride(cda=0.27, wind=1))
+        run, = saved['drag_runs']
+        self.assertAlmostEqual(drag_area(run, MASS, CRR)['cda'], 0.27, delta=0.005)
+        self.assertNotIn('_drag_runs', reply)
+
+    def test_indoor_and_estimated_power_rides_and_rides_without_pairs_save_none(self, fetch):
+        for name, samples, fields in (('indoor', ride(), {'is_indoor': True}), ('virtual', ride(), {'sport_type': 'VirtualRide'}),
+                                      ('estimated', ride(), {'avg_power_source': 'estimated'}), ('one way', ride(passes=1), {})):
+            with self.subTest(name):
+                saved, _ = self.open_ride(fetch, samples, {'power': {}, 'drag_runs': [{'problem': 'slow'}]}, **fields)
+                self.assertNotIn('drag_runs', saved)
+
+    def test_excluding_power_drops_the_passes(self, fetch):
+        self.assertEqual([sensor for sensor, keys in CACHE_KEYS.items() if 'drag_runs' in keys], ['power'])

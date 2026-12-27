@@ -175,6 +175,23 @@ ENVIRONMENT_MIN_ALTITUDE_GAP = 300
 # The difference between the sides (percent) that is named; a smaller one is about the same.
 ENVIRONMENT_CHANGE_PCT = 3
 
+# ------------------------------------------------------------ out-and-back drag test
+# Metres of the same road a pass must cover each way; more than the most is left off the far end.
+DRAG_MIN_PASS_METRES = 800
+DRAG_MAX_PASS_METRES = 5000
+# Metres left out each side of a turn, and where the shared road ends, as the rider brakes and speeds up there.
+DRAG_TURN_METRES = 150
+# The longest stop (seconds) between the two passes: the wind may have changed after more.
+DRAG_MAX_TURN_SECONDS = 300
+# The average speed (km/h) each pass needs, so that air drag is most of the work.
+DRAG_MIN_SPEED_KMH = 25
+# A pass can't be used when more than this share of it was coasted, or its speed fell below this share of its average.
+DRAG_MAX_COASTING_SHARE = 0.05
+DRAG_SLOWEST_SHARE = 0.6
+# The steepest average gradient (percent) and the strongest wind along the road (m/s) a result is given for.
+DRAG_MAX_GRADE_PCT = 2
+DRAG_MAX_WIND_MS = 4
+
 # ------------------------------------------------------------ interval execution
 # Days of key sessions Lab's interval execution card charts (and the backfill works interval results out for), and the
 # most recent days its headline compares with the rest of them.
@@ -213,6 +230,9 @@ RULE_VALUES = {
     'fueling_fade': ('FUELING_MIN_RIDES_PER_SIDE', 'FUELING_FADE_SECONDS'),
     'ride_environment': ('ENVIRONMENT_DAYS', 'ENVIRONMENT_MIN_MINUTES', 'ENVIRONMENT_MIN_RIDES_PER_SIDE',
                          'ENVIRONMENT_MIN_TEMPERATURE_GAP', 'ENVIRONMENT_MIN_ALTITUDE_GAP', 'ENVIRONMENT_CHANGE_PCT'),
+    'drag_test': ('DRAG_MIN_PASS_METRES', 'DRAG_MAX_PASS_METRES', 'DRAG_TURN_METRES', 'DRAG_MAX_TURN_SECONDS',
+                  'DRAG_MIN_SPEED_KMH', 'DRAG_MAX_COASTING_SHARE', 'DRAG_SLOWEST_SHARE', 'DRAG_MAX_GRADE_PCT',
+                  'DRAG_MAX_WIND_MS'),
     'interval_execution': ('INTERVAL_EXECUTION_DAYS', 'INTERVAL_EXECUTION_RECENT_DAYS',
                            'interval_results.MIN_WORK_COVERAGE', 'interval_results.MIN_WORK_SECONDS'),
 }

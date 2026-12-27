@@ -131,7 +131,8 @@ def timeline_response(ride, data=None, workout_start=None):
                     'repeatability': timeline.pop('_repeatability', None),
                     'power_at_heart_rate': timeline.pop('_power_at_heart_rate', None),
                     'ride_conditions': timeline.pop('_ride_conditions', None),
-                    'pedalling': timeline.pop('_pedalling', None)}
+                    'pedalling': timeline.pop('_pedalling', None),
+                    'drag_runs': timeline.pop('_drag_runs', None)}
     correction_analysis = timeline.pop('_correction_analysis', None)
     if correction_analysis:
         if not save_corrected_analysis(ride, correction_analysis, zone_records):
