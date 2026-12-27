@@ -80,3 +80,13 @@ class DashboardRealDataTests(TestCase):
         with patch('django.utils.timezone.now', return_value=EVENING):
             DailyState.objects.create(athlete=self.athlete, date='2026-12-26', acute_load=78, chronic_load=68, form=-10)
             self.assertEqual(self.dashboard()['state']['chronic_load'], 0)
+
+    def test_a_completion_number_nobody_measured_changes_nothing(self):
+        self.ride(datetime(2026, 12, 20, 18, tzinfo=dt_timezone.utc))
+        with patch('django.utils.timezone.now', return_value=EVENING):
+            before = self.dashboard()
+            for invented in (0.92, 0.1):
+                DailyState.objects.update(workout_completion=invented)
+                data = self.dashboard()
+                self.assertEqual(data['recommendation'], before['recommendation'])
+                self.assertNotIn('workout_completion', data['state'])

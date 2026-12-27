@@ -12,7 +12,6 @@ from .workout_structure import normalize, normalize_template, structure_of
 # behavior stays the same either way.
 FALLBACK_WORKOUTS = {
     'recovery': {'name': 'Recovery Spin', 'workout_type': 'Recovery', 'duration_minutes': 45, 'target_intensity': 0.50, 'notes': '45 min easy spin 50% FTP'},
-    'low_completion': {'name': 'Endurance Reset', 'workout_type': 'Endurance', 'duration_minutes': 60, 'target_intensity': 0.62, 'notes': '10 min Z2 55-62% FTP\n45 min Z2 60-65% FTP\n5 min cooldown 50%'},
     'high_readiness': {'name': 'VO2 5 x 4 min', 'workout_type': 'VO2', 'duration_minutes': 75, 'target_intensity': 1.15, 'notes': '15 min Z2 55-70% FTP\n5x: 4 min 110-120% / 4 min easy\n20 min cooldown 50%'},
     'default': {'name': 'Aerobic Endurance', 'workout_type': 'Endurance', 'duration_minutes': 75, 'target_intensity': 0.68, 'notes': '10 min Z2 55-65% FTP\n55 min Z2 65-72% FTP\n10 min cooldown 50%'},
 }
@@ -84,9 +83,6 @@ def recommendation(state, athlete, has_rides=True):
     elif state.readiness < 55 or state.form < -25:
         tag = 'recovery'
         reasons.append('Readiness and fatigue suggest reducing intensity today.')
-    elif state.workout_completion < .8:
-        tag = 'low_completion'
-        reasons.append('Recent workout completion was below 80%, so today prioritizes aerobic work.')
     elif state.readiness >= 80 and state.form > -10:
         tag = 'high_readiness'
         reasons.append('Readiness is high and fatigue is controlled, making today suitable for quality intensity.')

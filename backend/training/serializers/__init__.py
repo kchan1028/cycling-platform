@@ -214,7 +214,8 @@ def apply_structure_summary(attrs):
 class DailyStateSerializer(serializers.ModelSerializer):
     class Meta:
         model=DailyState
-        fields='__all__'
+        # Never measured: every row was saved with the same made-up number, so it's neither shown nor used.
+        exclude=['workout_completion']
         read_only_fields=['athlete']
 
 
