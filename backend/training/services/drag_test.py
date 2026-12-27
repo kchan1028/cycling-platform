@@ -175,6 +175,12 @@ def _over(value, limit):
     return value > limit + 1e-6 * abs(limit)
 
 
+def _straight(place, first, last):
+    """Whether a pass runs straight enough for one wind along the road: where it bends, the wind changes with the heading."""
+    (ax, ay), (bx, by) = place(first), place(last)
+    return not _over(rules.DRAG_MIN_STRAIGHT_SHARE * _gps_metres(place, first, last), hypot(bx - ax, by - ay))
+
+
 def _same_length(first, second):
     return not _over(abs(first - second), SAME_LENGTH_SHARE * max(first, second))
 
@@ -279,20 +285,23 @@ def _placed_throughout(placed, start, end):
         after - before <= MAX_SAMPLE_GAP for before, after in zip(placed[first:last], placed[first + 1:last + 1]))
 
 
-def _stopped_seconds(samples, times, start, end, paused, usual):
-    """How long the rider stood still between two moments. A pause counts as standing, and so does a gap in the recording,
-    less the `usual` seconds between two samples, which pass without a stop as well."""
+def _stopped_seconds(samples, times, start, end, pauses, usual):
+    """How long the rider stood still between two moments: paused, or not getting any further. A gap in the recording counts
+    as standing too, less the `usual` seconds between two samples, which pass without a stop as well."""
     rows = samples[max(0, bisect_right(times, start) - 1):bisect_left(times, end) + 1]
-    ridden = 0
+    stood = 0
     for before, row in zip(rows, rows[1:]):
-        held = min(row[0], end) - max(before[0], start)
+        since, until = max(before[0], start), min(row[0], end)
+        held = until - since
         if held <= 0:
             continue
-        if row[0] - before[0] > MAX_SAMPLE_GAP:
-            ridden += min(held, usual)
-        elif not paused(before[0], row[0]) and _number(before[3]) and before[3] >= STOPPED_MS:
-            ridden += held
-    return end - start - ridden
+        paused = sum(max(0, min(restart, until) - max(stop, since)) for stop, restart in pauses)
+        gap = held - usual if row[0] - before[0] > MAX_SAMPLE_GAP else 0
+        # Some devices hold the last speed through a stop, so the distance has to move on as well.
+        still = (not _number(before[3]) or before[3] < STOPPED_MS or not _number(before[1]) or not _number(row[1])
+                 or row[1] - before[1] < STOPPED_MS * (row[0] - before[0]) / 2)
+        stood += max(paused, gap, held if still and not gap else 0)
+    return stood
 
 
 def _exact_turn(track, points, turn):
@@ -424,7 +433,9 @@ def drag_runs(samples, pauses=()):
                 _same_length(item['metres'], length) for item, start, end in ((out, far_out, near_out), (back, near_back, far_back))
                 for length in (_gps_metres(place, start, end), (end - start) * STEP_M))):
             problem = 'lengths'
-        if problem is None and _over(_stopped_seconds(samples, times, out_to, back_from, paused, usual), rules.DRAG_MAX_TURN_SECONDS):
+        if problem is None and not (_straight(place, far_out, near_out) and _straight(place, near_back, far_back)):
+            problem = 'bends'
+        if problem is None and _over(_stopped_seconds(samples, times, out_to, back_from, pauses, usual), rules.DRAG_MAX_TURN_SECONDS):
             problem = 'long_stop'
         if problem is None and (out['rise'] is None or back['rise'] is None):
             problem = 'no_altitude'

@@ -191,6 +191,9 @@ DRAG_SLOWEST_SHARE = 0.6
 # The steepest average gradient (percent) and the strongest wind along the road (m/s) a result is given for.
 DRAG_MAX_GRADE_PCT = 2
 DRAG_MAX_WIND_MS = 4
+# How straight each pass must be: the distance between its ends, as a share of its length. Where a road bends, the wind along
+# it changes with the heading, so one wind can't be solved for the whole pass.
+DRAG_MIN_STRAIGHT_SHARE = 0.98
 
 # ------------------------------------------------------------ interval execution
 # Days of key sessions Lab's interval execution card charts (and the backfill works interval results out for), and the
@@ -232,7 +235,7 @@ RULE_VALUES = {
                          'ENVIRONMENT_MIN_TEMPERATURE_GAP', 'ENVIRONMENT_MIN_ALTITUDE_GAP', 'ENVIRONMENT_CHANGE_PCT'),
     'drag_test': ('DRAG_MIN_PASS_METRES', 'DRAG_MAX_PASS_METRES', 'DRAG_TURN_METRES', 'DRAG_MAX_TURN_SECONDS',
                   'DRAG_MIN_SPEED_KMH', 'DRAG_MAX_COASTING_SHARE', 'DRAG_SLOWEST_SHARE', 'DRAG_MAX_GRADE_PCT',
-                  'DRAG_MAX_WIND_MS'),
+                  'DRAG_MAX_WIND_MS', 'DRAG_MIN_STRAIGHT_SHARE'),
     'interval_execution': ('INTERVAL_EXECUTION_DAYS', 'INTERVAL_EXECUTION_RECENT_DAYS',
                            'interval_results.MIN_WORK_COVERAGE', 'interval_results.MIN_WORK_SECONDS'),
 }

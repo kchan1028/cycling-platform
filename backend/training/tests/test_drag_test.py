@@ -1,5 +1,5 @@
 """The out-and-back drag test, checked on simulated rides whose drag area and wind are known."""
-from math import cos, radians
+from math import cos, radians, sin
 from random import Random
 from time import perf_counter
 from unittest import TestCase
@@ -341,6 +341,39 @@ class DragTestTests(TestCase):
             with self.subTest(seconds=seconds):
                 run, = drag_runs(samples, [(at[0], at[0] + seconds)])
                 self.assertEqual(run['problem'], problem)
+
+    def test_a_stop_is_measured_by_what_moved_not_only_by_the_speed(self):
+        whole = ride()
+        turned = next(index for index, row in enumerate(whole) if row[1] >= 2500)
+        at = whole[turned]
+        for seconds, problem in ((200, None), (400, 'long_stop')):
+            # Standing with the last speed held, and no pause recorded.
+            still = [(at[0] + second, *at[1:]) for second in range(seconds)]
+            samples = whole[:turned] + still + [(row[0] + seconds, *row[1:]) for row in whole[turned:]]
+            with self.subTest(seconds=seconds):
+                self.assertEqual([run['problem'] for run in drag_runs(samples)], [problem])
+
+    def test_a_recorded_pause_counts_in_full_across_a_gap(self):
+        for every in (1, 5):
+            for seconds, problem in ((300, None), (305, 'long_stop')):
+                whole = [row for row in ride() if row[0] % every == 0]
+                turned = next(index for index, row in enumerate(whole) if row[1] >= 2500)
+                stop = whole[turned][0]
+                samples = whole[:turned + 1] + [(row[0] + seconds, *row[1:]) for row in whole[turned + 1:]]
+                with self.subTest(every=every, seconds=seconds):
+                    run, = drag_runs(samples, [(stop, stop + seconds)])
+                    self.assertEqual(run['problem'], problem)
+
+    def test_a_road_that_bends_is_refused_as_the_wind_changes_along_it(self):
+        for sweep, problem in ((0, None), (30, None), (60, 'bends'), (180, 'bends')):   # degrees turned over 2.5 km
+            samples = []
+            for row in along(2500, 0):
+                place = round((row[5][0] - LAT) * 111_320)
+                turn = radians(sweep) * place / 2500
+                x, y = (2500 / radians(sweep) * sin(turn), 2500 / radians(sweep) * (1 - cos(turn))) if sweep else (place, 0)
+                samples.append((*row[:5], [LAT + x / 111_320, LNG + y / (111_320 * cos(radians(LAT)))], row[6]))
+            with self.subTest(sweep=sweep):
+                self.assertEqual([run['problem'] for run in drag_runs(samples)], [problem])
 
     def test_exactly_the_slowest_speed_allowed_is_fast_enough(self):
         speed = rules.DRAG_MIN_SPEED_KMH / 3.6
