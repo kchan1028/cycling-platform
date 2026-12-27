@@ -331,6 +331,29 @@ class DragTestTests(TestCase):
                 with self.subTest(every=every, extra=extra):
                     self.assertEqual([run['problem'] for run in drag_runs(kept)], [problem])
 
+    def test_a_long_pause_with_the_recording_running_is_a_long_stop(self):
+        whole = ride()
+        turned = next(index for index, row in enumerate(whole) if row[1] >= 2500)
+        for seconds, problem in ((200, None), (400, 'long_stop')):
+            at = whole[turned]
+            still = [(at[0] + second, *at[1:]) for second in range(seconds)]   # the last speed is held, as some devices do
+            samples = whole[:turned] + still + [(row[0] + seconds, *row[1:]) for row in whole[turned:]]
+            with self.subTest(seconds=seconds):
+                run, = drag_runs(samples, [(at[0], at[0] + seconds)])
+                self.assertEqual(run['problem'], problem)
+
+    def test_exactly_the_slowest_speed_allowed_is_fast_enough(self):
+        speed = rules.DRAG_MIN_SPEED_KMH / 3.6
+        for road in (1500, 2000, 2500):
+            for share, problem in ((1, None), (0.99, 'slow')):
+                samples, metres = [], 0.0
+                while metres <= 2 * road:
+                    place = metres if metres < road else 2 * road - metres
+                    samples.append((len(samples), metres, 120, speed * share, 100, [LAT + place / 111_320, LNG], 15))
+                    metres += speed * share
+                with self.subTest(road=road, share=share):
+                    self.assertEqual([run['problem'] for run in drag_runs(samples)], [problem])
+
     def test_thousands_of_turns_are_read_quickly(self):
         samples = along(*[300 * (number % 2 == 0) for number in range(2000)])
         started = perf_counter()

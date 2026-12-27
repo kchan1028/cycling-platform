@@ -170,8 +170,13 @@ def _gps_metres(place, first, last):
     return sum(hypot(bx - ax, by - ay) for (ax, ay), (bx, by) in zip(stops, stops[1:]))
 
 
+def _over(value, limit):
+    """Whether a value is past a limit by more than rounding adds, so one exactly at the limit is allowed."""
+    return value > limit + 1e-6 * abs(limit)
+
+
 def _same_length(first, second):
-    return abs(first - second) <= SAME_LENGTH_SHARE * max(first, second)
+    return not _over(abs(first - second), SAME_LENGTH_SHARE * max(first, second))
 
 
 def _within(value, limits):
@@ -248,10 +253,10 @@ def _pass(samples, times, start, end, paused):
     if not metres:
         return 'gaps'
     average = metres / seconds
-    if average * 3.6 < rules.DRAG_MIN_SPEED_KMH:
+    if _over(rules.DRAG_MIN_SPEED_KMH, average * 3.6):
         return 'slow'
-    if (coasting > rules.DRAG_MAX_COASTING_SHARE * seconds or slowest < rules.DRAG_SLOWEST_SHARE * average
-            or average < rules.DRAG_SLOWEST_SHARE * fastest):
+    if (_over(coasting, rules.DRAG_MAX_COASTING_SHARE * seconds) or _over(rules.DRAG_SLOWEST_SHARE * average, slowest)
+            or _over(rules.DRAG_SLOWEST_SHARE * fastest, average)):
         return 'uneven'
 
     first_speed, last_speed = (_reading(samples, times, moment, 3, (0, MAX_SPEED_MS)) for moment in (start, end))
@@ -267,24 +272,25 @@ def _pass(samples, times, start, end, paused):
 
 
 def _placed_throughout(placed, start, end):
-    """Whether the rider's place was recorded all through a pass. `placed`: the seconds it is known at (_track); the ones just outside the pass count, so a dropout across either end is measured whole."""
+    """Whether the rider's place was recorded all through a pass. `placed`: the seconds it is known at
+    (_track); the ones just outside the pass count, so a dropout across either end is measured whole."""
     first, last = bisect_right(placed, start) - 1, bisect_left(placed, end)
     return first >= 0 and last < len(placed) and all(
         after - before <= MAX_SAMPLE_GAP for before, after in zip(placed[first:last], placed[first + 1:last + 1]))
 
 
 def _stopped_seconds(samples, times, start, end, paused, usual):
-    """How long the rider stood still between two moments. A pause or a gap in the recording counts as standing, less the
-    `usual` seconds between two samples, which pass without a stop as well."""
+    """How long the rider stood still between two moments. A pause counts as standing, and so does a gap in the recording,
+    less the `usual` seconds between two samples, which pass without a stop as well."""
     rows = samples[max(0, bisect_right(times, start) - 1):bisect_left(times, end) + 1]
     ridden = 0
     for before, row in zip(rows, rows[1:]):
         held = min(row[0], end) - max(before[0], start)
         if held <= 0:
             continue
-        if row[0] - before[0] > MAX_SAMPLE_GAP or paused(before[0], row[0]):
+        if row[0] - before[0] > MAX_SAMPLE_GAP:
             ridden += min(held, usual)
-        elif _number(before[3]) and before[3] >= STOPPED_MS:
+        elif not paused(before[0], row[0]) and _number(before[3]) and before[3] >= STOPPED_MS:
             ridden += held
     return end - start - ridden
 
@@ -418,11 +424,11 @@ def drag_runs(samples, pauses=()):
                 _same_length(item['metres'], length) for item, start, end in ((out, far_out, near_out), (back, near_back, far_back))
                 for length in (_gps_metres(place, start, end), (end - start) * STEP_M))):
             problem = 'lengths'
-        if problem is None and _stopped_seconds(samples, times, out_to, back_from, paused, usual) > rules.DRAG_MAX_TURN_SECONDS:
+        if problem is None and _over(_stopped_seconds(samples, times, out_to, back_from, paused, usual), rules.DRAG_MAX_TURN_SECONDS):
             problem = 'long_stop'
         if problem is None and (out['rise'] is None or back['rise'] is None):
             problem = 'no_altitude'
-        if problem is None and abs(out['rise'] - back['rise']) / (out['metres'] + back['metres']) * 100 > rules.DRAG_MAX_GRADE_PCT:
+        if problem is None and _over(abs(out['rise'] - back['rise']) / (out['metres'] + back['metres']) * 100, rules.DRAG_MAX_GRADE_PCT):
             problem = 'hilly'
         # A turn after a few metres is only used up, not mentioned.
         if not short or min(turn - road_start, road_end - turn) * STEP_M >= ATTEMPT_SHARE * rules.DRAG_MIN_PASS_METRES:
@@ -472,7 +478,7 @@ def drag_area(run, mass_kg, crr):
     wind = 2 * c / (-b + sqrt(inside))   # b is always negative
     pushed = out['cube'] + 2 * wind * out['square'] + wind ** 2 * out['metres']
     cda = 2 * first / (run_density(run) * pushed) if pushed > 0 else 0
-    if abs(wind) > rules.DRAG_MAX_WIND_MS:
+    if _over(abs(wind), rules.DRAG_MAX_WIND_MS):
         return {'cda': None, 'wind_ms': wind, 'problem': 'windy'}
     if not CDA_RANGE[0] <= cda <= CDA_RANGE[1]:
         return {'cda': None, 'wind_ms': None, 'problem': 'impossible'}
