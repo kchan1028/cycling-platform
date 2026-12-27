@@ -1,3 +1,4 @@
+import {formatDay} from '../utils/calendarDates';
 import {useEffect, useState, type FormEvent} from 'react';
 import {apiFetch, API_BASE} from '../api';
 
@@ -63,7 +64,7 @@ export default function PersonalAccessPanel() {
    <p>Send an <code>Authorization: Bearer YOUR_TOKEN</code> header with a GET request to{' '}
     <code style={{overflowWrap: 'anywhere'}}>{API_BASE}/account/personal-data/</code>.</p>
    <p role="status">{status.expires_at
-    ? `Token expires ${new Date(status.expires_at).toLocaleDateString()}.`
+    ? `Token expires ${formatDay(status.expires_at)}.`
     : 'No active token.'}</p>
    <form onSubmit={create}>
     <fieldset disabled={busy} className="profile-fields">

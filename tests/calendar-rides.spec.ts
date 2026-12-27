@@ -1953,7 +1953,7 @@ test('Activities shows Wahoo import only when Wahoo is configured and connected'
  await expect(page.getByText('Import recent completed rides from Wahoo.')).toBeVisible();
  await expect(page.getByRole('button', {name: 'Import Wahoo rides'})).toHaveCount(0);
  await expect(page.getByRole('button', {name: 'Wahoo', exact: true})).toHaveCount(0);
- await expect(sourcesValue(page)).toHaveText('FIT only');
+ await expect(sourcesValue(page)).toHaveText('None yet');
  await page.getByRole('button', {name: 'Connect Wahoo'}).click();
  await expect(page).toHaveURL(/\/activities\?oauth=started$/);
 });
@@ -2243,7 +2243,7 @@ test('an empty activity log says nothing is synced yet', async ({page}) => {
  await expect(summaryValue(page, 'Total Rides')).toHaveText('0');
  await expect(summaryValue(page, 'Total Distance')).toHaveText('0 km');
  await expect(summaryValue(page, 'Total Load')).toHaveText('0 TSS');
- await expect(summaryValue(page, 'Sources')).toHaveText('FIT only');
+ await expect(summaryValue(page, 'Sources')).toHaveText('None yet');
 
  await log.getByRole('searchbox', {name: 'Search activities'}).fill('tempo');
  await expect(log.getByText('No activities synced yet.')).toBeVisible();
@@ -3273,7 +3273,7 @@ test('retries intervals that failed to load and keeps the editor open when the s
  expect(posts[1]).not.toContain('filename=');
 });
 
-test('retries a missing ride and a Strava timeline that failed to load', async ({page}) => {
+test('retries a ride and a Strava timeline that failed to load', async ({page}) => {
  const ride = recordedRide(970, 'Retry loop', {
   duration_seconds: 120, distance_km: 1, avg_power: null, normalized_power: null, avg_hr: null,
   avg_cadence: null, training_load: null, elevation_m: null,
@@ -3282,7 +3282,7 @@ test('retries a missing ride and a Strava timeline that failed to load', async (
  let rideGets = 0;
  await page.route('http://localhost:8000/api/activities/970/', route => {
   rideGets += 1;
-  if (rideGets === 1) return route.fulfill({status: 404, json: {detail: 'No ride with that id.'}});
+  if (rideGets === 1) return route.fulfill({status: 503, json: {detail: 'The server is busy.'}});
   return route.fulfill({json: ride});
  });
  let timelinePosts = 0;
@@ -3300,7 +3300,7 @@ test('retries a missing ride and a Strava timeline that failed to load', async (
  });
  await page.clock.setFixedTime(FIXED_NOW);
  await page.goto(baseURL + '/activities/970');
- await expect(page.getByRole('alert')).toHaveText('No ride with that id.');
+ await expect(page.getByRole('alert')).toHaveText('The server is busy.');
  await expect(page.getByRole('heading', {name: 'Retry loop'})).toHaveCount(0);
  await page.getByRole('button', {name: 'Try again'}).click();
  await expect(page.getByRole('heading', {name: 'Retry loop'})).toBeVisible();

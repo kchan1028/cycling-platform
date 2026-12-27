@@ -2,7 +2,7 @@ import BusyButton from './BusyButton';
 import type {Athlete, WorkoutTemplateGroup, Workout} from '../types/types';
 import React, {useState} from 'react';
 import {X} from 'lucide-react';
-import {dateKey, parseDateKey, shiftDays, weekDays} from '../utils/calendarDates';
+import {dateKey, formatDay, parseDateKey, shiftDays, weekDays} from '../utils/calendarDates';
 import {assignTrainingPlan} from '../api/coach';
 import SearchableSelect from './SearchableSelect';
 
@@ -115,7 +115,7 @@ export default function AssignPlanControl(props: AssignPlanControlProps) {
       />
       {assignStartDate && (
        <p style={{color:'#828d9d', fontSize:'13px', margin:'10px 0 0'}}>
-        Runs <strong style={{color:'#8ecbff'}}>{assignStartDate}</strong> through <strong style={{color:'#8ecbff'}}>{dateKey(shiftDays(parseDateKey(assignStartDate), 6))}</strong>. Picking any day snaps to that week's Monday, since each plan's schedule assumes a Monday start.
+        Runs <strong style={{color:'#8ecbff'}}>{formatDay(assignStartDate)}</strong> through <strong style={{color:'#8ecbff'}}>{formatDay(dateKey(shiftDays(parseDateKey(assignStartDate), 6)))}</strong>. Picking any day snaps to that week's Monday, since each plan's schedule assumes a Monday start.
        </p>
       )}
 

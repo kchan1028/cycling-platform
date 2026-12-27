@@ -2,6 +2,8 @@
 // @covers frontend/src/components/BikesPanel.tsx
 // @covers frontend/src/pages/Today.tsx
 // @covers frontend/src/api/bikes.ts
+// @covers frontend/src/utils/calendarDates.ts
+// @covers frontend/src/styles.css
 import {expect, test, type Page} from '@playwright/test';
 import {spawn, type ChildProcess} from 'node:child_process';
 import net from 'node:net';
@@ -161,8 +163,16 @@ test('Today shows service due and soon, and the part link opens Profile to edit 
  await expect(page).toHaveURL(/\/profile#bike-part-4$/);
  await expect(page.getByRole('heading', {name: 'Bikes and parts'})).toBeVisible();
  const part = page.locator('#bike-part-4');
+ const installed = await page.evaluate(day => new Date(`${day}T12:00:00`).toLocaleDateString(undefined, {month: 'short', day: 'numeric', year: 'numeric'}), chain.installed_on);
+ await expect(part).toContainText(`since ${installed}`);
+ await expect(part).not.toContainText(chain.installed_on);
  await expect(part).toContainText('3200 of 3000 km');
  await expect(part).toContainText('Past its limit');
+ const nameField = page.getByLabel('New bike');
+ await nameField.scrollIntoViewIfNeeded();
+ const labelBox = (await page.locator('label.bike-add-name').boundingBox())!;
+ const fieldBox = (await nameField.boundingBox())!;
+ expect(fieldBox.y).toBeGreaterThan(labelBox.y + 8);
 
  await part.getByRole('button', {name: 'Edit limits'}).click();
  const form = page.getByRole('form', {name: 'Edit service limits for Chain'});

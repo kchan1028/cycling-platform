@@ -3,6 +3,7 @@
 // @covers frontend/src/utils/timeZone.ts
 // @covers frontend/src/hooks/useDashboard.ts
 // @covers frontend/src/types/types.ts
+// @covers frontend/src/utils/calendarDates.ts
 import {expect, test, type Page} from '@playwright/test';
 import {spawn, type ChildProcess} from 'node:child_process';
 import net from 'node:net';
@@ -362,6 +363,9 @@ test('challenge dates and requests use the rider’s saved zone, not a browser q
  await expect(rules).toContainText('points come from the dates of your completed workouts');
  await expect(rules).not.toContainText('UTC');
  await expect(page.getByRole('heading', {name: 'Winter base'})).toBeVisible();
+ const winter = page.getByRole('article').filter({has: page.getByRole('heading', {name: 'Winter base'})});
+ await expect(winter).toContainText('Dec 1, 2026 – Dec 20, 2026');
+ await expect(winter).not.toContainText('2026-12-01');
  expect(current.challengeUrls.some(url => url.includes('/api/challenges/'))).toBe(true);
  expect(current.challengeUrls.every(url => !new URL(url).searchParams.has('timezone'))).toBe(true);
 

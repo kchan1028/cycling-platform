@@ -22,7 +22,7 @@ import StructuredWorkoutEditor, {defaultStructure} from '../components/workout/S
 import {downloadTrainingPlanFitZip, downloadWorkoutsFitZip} from '../api/deviceExport';
 import {EVENTS_ENABLED} from '../features';
 import {useDialog} from '../hooks/useDialog';
-import {dateKey, parseDateKey, weekDays} from '../utils/calendarDates';
+import {dateKey, formatDay, parseDateKey, weekDays} from '../utils/calendarDates';
 import {apiFetch, API_BASE} from '../api';
 import {importSavedWorkouts, saveLibraryDraft, saveWorkoutToLibrary, type SavedWorkout, type WorkoutImportResult} from '../api/workouts';
 import {createTrainingPlan, deleteTrainingPlan, getMyTrainingPlans} from '../api/trainingPlans';
@@ -182,7 +182,7 @@ export default function CalendarPage({
    setWorkouts(previous => previous.map(item => item.id === updated.id ? updated : item));
    loadDashboard();
    loadPerformance();
-   setDeviceSyncStatus(`Moved "${workout.name}" to ${newDate}.` + (GARMIN_NOTE[updated.garmin_sync] || ''));
+   setDeviceSyncStatus(`Moved "${workout.name}" to ${formatDay(newDate)}.` + (GARMIN_NOTE[updated.garmin_sync] || ''));
   } catch (error) {
    setDeviceSyncStatus('Unable to reschedule workout: ' + error.message);
   }

@@ -1,3 +1,4 @@
+import {formatDay} from '../utils/calendarDates';
 import type {Performance as PerformanceData, PeriodComparison, PeriodValue} from '../types/types';
 import React, {useEffect, useState} from 'react';
 import RideTypeSelect from '../components/RideTypeSelect';
@@ -77,7 +78,7 @@ function PerformanceMetrics({perfData, rideType, onEditProfile}: {
     <Card label="FTP / Threshold" value={profileConfirmed ? `${perfData.athlete.ftp} W` : '—'} sub={!profileConfirmed ? 'Confirm your FTP in Profile' : perfData.athlete.weight_kg ? `Watts @ ${perfData.athlete.weight_kg} kg` : 'No weight saved in Profile'}/>
     <Card label="Power-to-Weight" value={perfData.w_kg === null ? '—' : `${perfData.w_kg} W/kg`} sub={!profileConfirmed ? 'Confirm your FTP and weight in Profile' : perfData.w_kg === null ? 'Add your weight in Profile' : 'FTP relative to body weight'}/>
     <Card label="Form (TSB)" value={signed(perfData.training_load.tsb)} sub={`Fitness ${perfData.training_load.ctl} · Fatigue ${perfData.training_load.atl}`}/>
-    <Card label={`Best 20 min (${perfData.power_curve_window_days} days)`} value={best20 ? `${best20.watts} W` : '—'} sub={best20 ? `${best20.ride} · ${best20.date}` : 'No 20-minute power effort saved yet'}/>
+    <Card label={`Best 20 min (${perfData.power_curve_window_days} days)`} value={best20 ? `${best20.watts} W` : '—'} sub={best20 ? `${best20.ride} · ${formatDay(best20.date)}` : 'No 20-minute power effort saved yet'}/>
    </section>
 
    <div style={{marginBottom:'20px'}}>
@@ -106,7 +107,7 @@ function PerformanceMetrics({perfData, rideType, onEditProfile}: {
        <strong style={{display:'block', fontSize:'26px', color:'#f5f7fb', margin:'6px 0'}}>{pt.watts} W</strong>
        {pt.w_kg !== null && <span style={{background:'#202837', color:'#9cff78', padding:'3px 8px', borderRadius:'6px', fontSize:'12px', fontWeight:600}}>{pt.w_kg} W/kg</span>}
        {pt.w_kg !== null && pt.weight_kg != null && <small style={{display:'block', color:'#828d9d', fontSize:'11px', marginTop:'4px'}}>at {pt.weight_kg} kg that day</small>}
-       <small style={{display:'block', color:'#828d9d', fontSize:'11px', marginTop:'8px'}}>{pt.ride} · {pt.date}</small>
+       <small style={{display:'block', color:'#828d9d', fontSize:'11px', marginTop:'8px'}}>{pt.ride} · {formatDay(pt.date)}</small>
       </div>
      ))}
     </div>

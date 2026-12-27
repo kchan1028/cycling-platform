@@ -96,7 +96,7 @@ export default function TeamReport({reloadKey}: {reloadKey: string}) {
          const p = row.performance;
          return (
           <tr key={row.athlete.id}>
-           <th scope="row" style={{...cell, textAlign:'left', color:'#f5f7fb', whiteSpace:'normal', overflowWrap:'anywhere'}}>{row.athlete.label}</th>
+           <th scope="row" style={{...cell, textAlign:'left', color:'#f5f7fb', whiteSpace:'normal', overflowWrap:'anywhere', minWidth:'140px'}}>{row.athlete.label}</th>
            <td style={cell}>{compliance(row.compliance)}</td>
            <td style={{...cell, whiteSpace:'normal', minWidth:'190px'}}>
             <WorkoutQuality quality={row.workout_quality} athleteId={row.athlete.id}/>

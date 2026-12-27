@@ -1,3 +1,4 @@
+import {formatDay} from '../../utils/calendarDates';
 import BusyButton from '../BusyButton';
 import type {DayKind, PlanFocus, PlanPreferences, TrainingWeekResponse} from '../../types/types';
 import React, {useState} from 'react';
@@ -207,7 +208,7 @@ export default function PlanInputs({data, busy, onSubmit, onCancel}: {
 
    {goal ? (
     <div className="wk-field" data-testid="goal-race">Target race
-     <strong>{goal.title} · {goal.date}</strong>
+     <strong>{goal.title} · {formatDay(goal.date)}</strong>
      <small>The next A race on your calendar. {note || 'The plan counts back from it in base, build, peak and taper blocks.'} Change a race's rank on the calendar.</small>
     </div>
    ) : (
