@@ -19,9 +19,9 @@ LAT, LNG = 37.0, -122.0
 
 
 def ride(cda=0.30, wind=0.0, grade=0.0, passes=2, road=2500, watts=220, noise=0.0, temperature=15.0, start=0,
-         turn_stop=0, slow_at=None, coast=0.0, climb_drift=0.0, positions=True):
+         turn_stop=0, slow_at=None, coast=0.0, climb_drift=0.0, positions=True, slow=()):
     """Samples, one a second, of `passes` of one straight road, starting and ending each at walking pace. `wind` (m/s) blows
-    against the outward passes; `grade` is the road's slope outward."""
+    against the outward passes; `grade` is the road's slope outward, and `slow` numbers the passes ridden easily."""
     random = Random(1)
     density = air_density(100) * 288.15 / (273.15 + temperature)
     samples, second, metres = [], start, 0.0
@@ -29,7 +29,7 @@ def ride(cda=0.30, wind=0.0, grade=0.0, passes=2, road=2500, watts=220, noise=0.
         way = 1 if number % 2 == 0 else -1
         along, speed = 0.0, 3.0
         while along < road:
-            power = 0 if coast and along % 500 > 500 * (1 - coast) else watts + 20 * random.uniform(-1, 1) * bool(noise)
+            power = 0 if coast and along % 500 > 500 * (1 - coast) else (90 if number in slow else watts) + 20 * random.uniform(-1, 1) * bool(noise)
             braking = slow_at is not None and number == 0 and slow_at < along < slow_at + 40
             air = speed + way * wind
             force = (power * DRIVETRAIN_EFFICIENCY / speed - 0.5 * density * cda * air * abs(air)
@@ -208,22 +208,22 @@ class DragTestTests(TestCase):
             with self.subTest(second=second):
                 self.assert_cda([(*row[:4], 0, *row[5:]) if row[0] == second else row for row in samples], 0.30, 0)
 
-    def test_a_slow_pass_in_the_middle_does_not_shift_the_pairs_after_it(self):
-        fast, slow = ride(), ride(watts=90)
-        # Pass 3 of 6 is slow: pass 4 stays with it instead of joining pass 5, which may be in another position.
-        middle = [row for row in slow if row[1] < 2500] + [
-            (row[0] + 1000, *row[1:]) for row in fast if row[1] >= 2500]
-        parts, samples = (fast, middle, fast), []
-        for part in parts:
-            second, metres = (samples[-1][0] + 1, samples[-1][1] + 3) if samples else (0, 0)
-            for row in part:
-                samples.append((second + row[0], metres + row[1], *row[2:]))
-        samples = [(index, *row[1:]) for index, row in enumerate(samples)]
-        runs = drag_runs(samples)
-        self.assertEqual([run['problem'] for run in runs], [None, 'slow', None])
-        whole = drag_runs(ride())[0]
-        self.assertAlmostEqual(runs[2]['end_seconds'] - runs[2]['start_seconds'],
-                               whole['end_seconds'] - whole['start_seconds'], delta=3)
+    def test_slow_passes_never_shift_the_pairs_of_a_test(self):
+        # (passes, the slow ones, the passes each usable pair should be made of), counting passes from 0.
+        for passes, slow, expected in (
+                (6, (2,), [(0, 1), (4, 5)]),            # a slow one in the middle
+                (4, (0,), [(2, 3)]),                    # a failed first pass: 1 isn't joined to 2
+                (6, (0,), [(2, 3), (4, 5)]),
+                (5, (0,), [(1, 2), (3, 4)]),            # the ride to the start
+                (6, (0, 5), [(1, 2), (3, 4)]),          # and the ride home
+                (4, (0, 1), [(2, 3)]),
+                (5, (0, 1, 2), [(3, 4)])):
+            with self.subTest(passes=passes, slow=slow):
+                samples = ride(passes=passes, slow=slow)
+                starts = [row[0] for before, row in zip([(0, -1)] + samples, samples) if row[1] // 2500 > before[1] // 2500]
+                found = [tuple(sum(start <= second for start in starts) - 1 for second in (run['start_seconds'], run['end_seconds']))
+                         for run in drag_runs(samples) if run['problem'] is None]
+                self.assertEqual(found, expected)
 
     def test_a_slower_recording_gives_the_same_answer(self):
         for every in (2, 3, 5):
