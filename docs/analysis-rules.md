@@ -194,7 +194,7 @@ Used by `services/drag_test.py`. The same road ridden both ways gives a drag are
 | `DRAG_MAX_TURN_SECONDS` | 300 seconds | The longest stop between the two passes. After more, the wind may have changed. |
 | `DRAG_MIN_SPEED_KMH` | 25 km/h | The average speed each pass needs, so that air drag is most of the work. |
 | `DRAG_MAX_COASTING_SHARE` | 5% | A pass can't be used when more of it than this was coasted. |
-| `DRAG_SLOWEST_SHARE` | 60% | A pass can't be used when its speed fell below this share of its average, as when braking for traffic. |
+| `DRAG_SLOWEST_SHARE` | 60% | A pass can't be used when its speed fell below this share of its average, as when braking for traffic, or its average is below this share of its top speed. |
 | `DRAG_MAX_GRADE_PCT` | 2% | The steepest average gradient a result is given for. |
 | `DRAG_MAX_WIND_MS` | 4 m/s (14 km/h) | The strongest wind along the road a result is given for. |
 

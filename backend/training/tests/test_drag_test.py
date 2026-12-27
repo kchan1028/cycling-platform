@@ -221,6 +221,40 @@ class DragTestTests(TestCase):
                 self.assertIsNone(run['problem'])
                 self.assertAlmostEqual(run['out']['metres'], rules.DRAG_MAX_PASS_METRES * share, delta=40)
 
+    def test_a_false_peak_in_speed_or_power_is_ignored(self):
+        for every in (1, 5):
+            samples = [row for row in ride(road=1300) if row[0] % every == 0]
+            for column, false in ((3, 35), (2, 2400)):
+                for index in range(1, len(samples) - 1):
+                    row = samples[index]
+                    peaked = [*samples[:index], (*row[:column], false, *row[column + 1:]), *samples[index + 1:]]
+                    with self.subTest(every=every, column=column, index=index):
+                        self.assert_cda(peaked, 0.30, 0, within=0.01)
+
+    def test_riding_past_the_start_does_not_give_passes_to_two_pairs(self):
+        def along(*turns):
+            """A steady ride at 10 m/s along one straight road, turning at each of `turns` (metres)."""
+            place, second, metres, samples = 0, 0, 0, []
+            for turn in turns:
+                way = 1 if turn > place else -1
+                while place != turn:
+                    samples.append((second, metres, 220, 10.0, 100, [LAT + place / 111_320, LNG], 15))
+                    place, second, metres = place + 10 * way, second + 1, metres + 10
+            return samples
+        runs = drag_runs(along(1500, -1500, 1500, -1500))
+        self.assertEqual(len(runs), 2)
+        self.assertGreaterEqual(runs[1]['start_seconds'], 450)   # the third pass, not what was left of the second
+
+    def test_a_second_road_reached_without_turning_keeps_its_first_pass(self):
+        first, samples = ride(passes=2), []
+        side = [(row[0], row[1], *row[2:5], [LAT, LNG - (10 + 20 * number) / (111_320 * cos(radians(LAT)))], row[6])
+                for number, row in enumerate(ride(passes=1)[:100])]
+        west = 2010 / (111_320 * cos(radians(LAT)))
+        for part, shift in ((first, 0), (side, 0), (ride(passes=4), west)):
+            second, metres = (samples[-1][0] + 1, samples[-1][1] + 10) if samples else (0, 0)
+            samples += [(second + row[0], metres + row[1], *row[2:5], [row[5][0], row[5][1] - shift], row[6]) for row in part]
+        self.assertEqual([run['problem'] for run in drag_runs(samples)], [None, None, None])
+
     def test_two_samples_in_the_same_second_do_not_crash(self):
         samples = ride()
         first = drag_runs(samples)[0]['start_seconds']

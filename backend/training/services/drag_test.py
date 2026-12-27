@@ -30,7 +30,8 @@ MAX_WATTS = 2500           # so is more power than this
 CDA_RANGE = (0.1, 1.0)     # no rider is outside this (m²), so an answer that is comes from wrong data
 MAX_TRACK_METRES = 1_000_000   # no ride is longer: bounds the memory a corrupt recording can use
 SAME_LENGTH_SHARE = 0.05   # the two passes' ridden lengths, and each one's and its GPS track's, may differ by this much of the longer
-SPIKE = 5                  # an altitude (m) or speed (m/s) this far above or below both readings beside it is false
+SPIKE = 3                  # an altitude (m) or speed (m/s) this far above or below both readings beside it is false
+WATTS_SPIKE = 500          # so is power this far above both
 STOPPED_MS = 1             # slower than this is standing at the turn, not riding through it
 
 
@@ -171,7 +172,7 @@ def _reading(samples, times, moment, column, limits):
     rows = [(row[0], row[column]) for row in rows if _within(row[column], limits)]
     rows = [row for before, row, after in zip([None, *rows], rows, [*rows[1:], None])
             if before is None or after is None
-            or not (min(before[1], after[1]) - row[1] > SPIKE or row[1] - max(before[1], after[1]) > SPIKE)]
+            or min(before[1], after[1]) - row[1] <= SPIKE and row[1] - max(before[1], after[1]) <= SPIKE]
     rows = [row for row in rows if abs(row[0] - moment) <= 2 * MAX_SAMPLE_GAP]
     if not rows or not rows[0][0] <= moment <= rows[-1][0]:
         return None
@@ -183,6 +184,21 @@ def _reading(samples, times, moment, column, limits):
                   for step in range(-ENDS_SECONDS, ENDS_SECONDS + 1))
 
 
+def _without_peaks(samples):
+    """The samples with an isolated false peak in power or speed replaced by the readings beside it: speed counts cubed, so
+    one would change the answer. A dip stays, as it may be real braking; the pass is then too uneven to use."""
+    cleaned = [*samples]
+    for index in range(1, len(samples) - 1):
+        row = [*samples[index]]
+        for column, limit, spike in ((2, MAX_WATTS, WATTS_SPIKE), (3, MAX_SPEED_MS, SPIKE)):
+            before, value, after = (samples[place][column] for place in (index - 1, index, index + 1))
+            if all(_within(item, (0, limit)) for item in (before, value, after)) and value - max(before, after) > spike:
+                row[column] = (before + after) / 2
+        if row != [*samples[index]]:
+            cleaned[index] = tuple(row)
+    return cleaned
+
+
 def _pass(samples, times, start, end, paused):
     """The sums one pass needs, or the reason it can't be used."""
     # From the last sample before the pass to the first after it, so a gap across either end is seen.
@@ -190,7 +206,7 @@ def _pass(samples, times, start, end, paused):
     if len(rows) < 2:
         return 'gaps'
     seconds = metres = joules = square = cube = coasting = 0.0
-    slowest = None
+    slowest = fastest = None
     heights, temperatures = [], []
     for (since, _, watts, speed, altitude, _, temperature), row in zip(rows, rows[1:]):
         held = row[0] - since
@@ -210,6 +226,7 @@ def _pass(samples, times, start, end, paused):
         joules += watts * held
         coasting += held if watts == 0 else 0
         slowest = speed if slowest is None else min(slowest, speed)
+        fastest = speed if fastest is None else max(fastest, speed)
         if _within(altitude, ALTITUDE_RANGE):
             heights.append(altitude)
         if _within(temperature, TEMPERATURE_RANGE):
@@ -219,7 +236,8 @@ def _pass(samples, times, start, end, paused):
     average = metres / seconds
     if average * 3.6 < rules.DRAG_MIN_SPEED_KMH:
         return 'slow'
-    if coasting > rules.DRAG_MAX_COASTING_SHARE * seconds or slowest < rules.DRAG_SLOWEST_SHARE * average:
+    if (coasting > rules.DRAG_MAX_COASTING_SHARE * seconds or slowest < rules.DRAG_SLOWEST_SHARE * average
+            or average < rules.DRAG_SLOWEST_SHARE * fastest):
         return 'uneven'
 
     first_speed, last_speed = (_reading(samples, times, moment, 3, (0, MAX_SPEED_MS)) for moment in (start, end))
@@ -283,6 +301,7 @@ def drag_runs(samples, pauses=()):
     points = [(_at(distances, xs, step * STEP_M), _at(distances, ys, step * STEP_M))
               for step in range(int(distances[-1] // STEP_M) + 1)]
     turns = _turns(points)
+    samples = _without_peaks(samples)
     times = [sample[0] for sample in samples]
     placed, place = [], None
     for second, metres, _, _, _, point, _ in samples:
@@ -310,6 +329,14 @@ def drag_runs(samples, pauses=()):
             after.append(road[1])
             number += 1
         return (len(after) - (measured(after[-1])[2] == 'slow')) % 2 == 0
+
+    def leg_end(number, road_end):
+        """Where the way back from a turn is used up: at the next turn when the rider then retraces it into this road, as
+        when they overran the start; else where the shared road ends, as the rest may lead to another test."""
+        if number + 1 == len(turns):
+            return road_end
+        shared = _shared_road(points, turns[number + 1], *between(number + 1))
+        return turns[number + 1] if shared and shared[-1][0] <= road_end else road_end
 
     runs, used = [], 0
     for number, turn in enumerate(turns):
@@ -340,7 +367,7 @@ def drag_runs(samples, pauses=()):
         # out of the next. All of the road is, past the longest pass too. Only the ride to the start leaves its way back
         # to be the first pass of a test.
         if used or out != 'slow' or not rode_to_the_start(number):
-            used = road_end
+            used = leg_end(number, road_end)
     return runs
 
 
