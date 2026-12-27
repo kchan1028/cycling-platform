@@ -9,6 +9,7 @@ so correcting a weight never fetches the recording again. The values live in ana
 """
 from bisect import bisect_left, bisect_right
 from math import cos, hypot, radians, sqrt
+from statistics import median
 
 from . import analysis_rules as rules
 from .best_efforts import MAX_SAMPLE_GAP, _number, pause_check
@@ -20,7 +21,7 @@ STEP_M = 25                # the track is compared every this many metres
 SAME_ROAD_M = 30           # the two directions of one road, GPS error included, lie within this distance
 LOOK_M = 100               # how far each side of a turn the road is checked
 REVERSED = -0.9            # cosine between the directions into and out of a turn: at most this
-ENDS_SECONDS = 3           # speed and altitude at a pass's ends are averaged over this long
+ENDS_SECONDS = 3           # speed and altitude at a pass's ends are read over this long each side of the end
 STANDARD_KELVIN = 288.15   # the temperature race_pacing.air_density assumes
 FREEZING_KELVIN = 273.15
 METRES_PER_DEGREE = 111_320
@@ -66,9 +67,11 @@ def _track(samples):
 
 
 def _at(distances, values, metres):
-    """`values` at a distance, read between the two samples around it."""
+    """`values` at a distance (or at a moment, given seconds), read between the two samples around it."""
     index = min(max(bisect_left(distances, metres), 1), len(distances) - 1)
     before, after = distances[index - 1], distances[index]
+    if before == after:   # two samples in the same second
+        return values[index]
     share = min(1.0, max(0.0, (metres - before) / (after - before)))
     return values[index - 1] + share * (values[index] - values[index - 1])
 
@@ -118,6 +121,21 @@ def _within(value, limits):
     return type(value) in (int, float) and limits[0] <= value <= limits[1]
 
 
+def _reading(samples, times, moment, column, limits):
+    """A reading at a moment: the median of the seconds evenly around it, so a steady climb isn't measured short and one
+    false reading is ignored. None without a believable reading close by on both sides."""
+    rows = samples[bisect_left(times, moment - MAX_SAMPLE_GAP):bisect_right(times, moment + MAX_SAMPLE_GAP)]
+    rows = [(row[0], row[column]) for row in rows if _within(row[column], limits)]
+    if not rows or not rows[0][0] <= moment <= rows[-1][0]:
+        return None
+    if len(rows) == 1:
+        return rows[0][1]
+    seconds, values = zip(*rows)
+    reach = min(ENDS_SECONDS, moment - seconds[0], seconds[-1] - moment)
+    return median(_at(seconds, values, moment + reach * step / ENDS_SECONDS)
+                  for step in range(-ENDS_SECONDS, ENDS_SECONDS + 1))
+
+
 def _pass(samples, times, start, end, paused):
     """The sums one pass needs, or the reason it can't be used."""
     # From the last sample before the pass to the first after it, so a gap across either end is seen.
@@ -157,18 +175,13 @@ def _pass(samples, times, start, end, paused):
     if coasting > rules.DRAG_MAX_COASTING_SHARE * seconds or slowest < rules.DRAG_SLOWEST_SHARE * average:
         return 'uneven'
 
-    def change(column, limits, amount=lambda value: value):
-        """How much a reading changed from the pass's first seconds to its last; None without a reading in both."""
-        first = [row[column] for row in rows if row[0] <= start + ENDS_SECONDS and _within(row[column], limits)]
-        last = [row[column] for row in rows if row[0] >= end - ENDS_SECONDS and _within(row[column], limits)]
-        return amount(sum(last) / len(last)) - amount(sum(first) / len(first)) if first and last else None
-
-    speed_change = change(3, (0, MAX_SPEED_MS), lambda speed: speed ** 2)
-    if speed_change is None:
+    first_speed, last_speed = (_reading(samples, times, moment, 3, (0, MAX_SPEED_MS)) for moment in (start, end))
+    if first_speed is None or last_speed is None:
         return 'gaps'
-    rise = change(4, ALTITUDE_RANGE) if heights else None
+    bottom, top = (_reading(samples, times, moment, 4, ALTITUDE_RANGE) for moment in (start, end))
+    rise = top - bottom if heights and None not in (bottom, top) else None
     return {'seconds': round(seconds, 1), 'metres': round(metres, 1), 'joules': round(joules),
-            'square': round(square, 1), 'cube': round(cube, 1), 'speed_change': round(speed_change, 3),
+            'square': round(square, 1), 'cube': round(cube, 1), 'speed_change': round(last_speed ** 2 - first_speed ** 2, 3),
             'rise': None if rise is None else round(rise, 2),
             'altitude': round(sum(heights) / len(heights), 1) if heights else None,
             'temperature': round(sum(temperatures) / len(temperatures), 1) if temperatures else None}

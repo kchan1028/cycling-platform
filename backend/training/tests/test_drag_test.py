@@ -174,6 +174,32 @@ class DragTestTests(TestCase):
         self.assertEqual([run['problem'] for run in runs], ['slow', None, None])
         self.assertGreater(runs[1]['start_seconds'], last[0])
 
+    def test_a_steady_climb_is_measured_over_the_whole_pass(self):
+        # A hair over the steepest slope allowed: averaging only inside the pass would measure it short and let it through.
+        steep, allowed = rules.DRAG_MAX_GRADE_PCT * 1.01 / 100, rules.DRAG_MAX_GRADE_PCT * 0.99 / 100
+        for every in (1, 5):
+            with self.subTest(every=every):
+                def recorded(grade):
+                    return [row for row in ride(road=1300, grade=grade, watts=420) if row[0] % every == 0]
+                self.assertEqual([run['problem'] for run in drag_runs(recorded(steep))], ['hilly'])
+                self.assertEqual([run['problem'] for run in drag_runs(recorded(allowed))], [None])
+
+    def test_two_samples_in_the_same_second_do_not_crash(self):
+        samples = ride()
+        first = drag_runs(samples)[0]['start_seconds']
+        for index in range(first - 8, first + 8):
+            copy = [*samples]
+            copy[index] = (copy[index - 1][0], *copy[index][1:])
+            self.assertEqual(len(drag_runs(copy)), 1)
+
+    def test_one_false_altitude_at_the_end_of_a_pass_is_ignored(self):
+        samples = ride()
+        whole, = drag_runs(samples)
+        first = whole['start_seconds']
+        for second in range(first - 4, first + 5):
+            with self.subTest(second=second):
+                self.assert_cda([(*row[:4], 0, *row[5:]) if row[0] == second else row for row in samples], 0.30, 0)
+
     def test_a_slow_pass_in_the_middle_does_not_shift_the_pairs_after_it(self):
         fast, slow = ride(), ride(watts=90)
         # Pass 3 of 6 is slow: pass 4 stays with it instead of joining pass 5, which may be in another position.
