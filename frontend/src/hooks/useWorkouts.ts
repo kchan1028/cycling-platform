@@ -1,6 +1,6 @@
 import {useEffect, useState} from 'react';
 import {useLocation} from 'react-router-dom';
-import type {Workout} from '../types/types';
+import type {LoadStatus, Workout} from '../types/types';
 import {getWorkouts} from '../api/workouts';
 
 // Fetches the workout list for Calendar and the ride details on Activities.
@@ -9,16 +9,21 @@ import {getWorkouts} from '../api/workouts';
 export function useWorkouts() {
  const {pathname} = useLocation();
  const [workouts, setWorkouts] = useState<Workout[]>([]);
+ const [workoutsStatus, setWorkoutsStatus] = useState<LoadStatus>('loading');
 
  const loadWorkouts = () => {
+  setWorkoutsStatus(previous => previous === 'ready' ? previous : 'loading');
   getWorkouts()
-   .then(setWorkouts)
-   .catch(() => setWorkouts([]));
+   .then(loaded => {
+    setWorkouts(loaded);
+    setWorkoutsStatus('ready');
+   })
+   .catch(() => setWorkoutsStatus('error'));
  };
 
  useEffect(() => {
   if (pathname === '/calendar' || pathname === '/activities') loadWorkouts();
  }, [pathname]);
 
- return {workouts, setWorkouts, loadWorkouts};
+ return {workouts, setWorkouts, workoutsStatus, loadWorkouts};
 }

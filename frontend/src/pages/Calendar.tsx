@@ -1,8 +1,9 @@
 import BusyButton from '../components/BusyButton';
 import AsyncButton from '../components/AsyncButton';
-import type {CalendarEvent, CanonicalStructure, Ride, Workout, WorkoutTemplate, WorkoutTemplateGroup} from '../types/types';
+import type {CalendarEvent, CanonicalStructure, LoadStatus, Ride, Workout, WorkoutTemplate, WorkoutTemplateGroup} from '../types/types';
 import React, {useEffect, useState} from 'react';
 import {BookOpen, CalendarPlus, CopyPlus, Download, Plus, Sliders, SlidersHorizontal, Trash2, XCircle} from 'lucide-react';
+import LoadError from '../components/LoadError';
 import TrainingCalendar from '../sections/TrainingCalendar';
 import CalendarFeedPanel from '../components/CalendarFeedPanel';
 import CalendarImport from '../components/workout/CalendarImport';
@@ -58,15 +59,17 @@ const GARMIN_NOTE: Record<string, string> = {
 };
 
 export default function CalendarPage({
- athleteId, calendarDate, setCalendarDate, workouts, setWorkouts, deviceSyncStatus, setDeviceSyncStatus,
+ athleteId, calendarDate, setCalendarDate, workouts, setWorkouts, workoutsStatus, deviceSyncStatus, setDeviceSyncStatus,
  newWorkout, setNewWorkout, showAddModal, setShowAddModal,
- loadWorkouts, loadDashboard, loadPerformance, onRideMatch, rides = [],
+ loadWorkouts, loadDashboard, loadPerformance, onRideMatch, rides = [], ridesStatus,
 }: {
  athleteId: number;
  calendarDate: Date;
  setCalendarDate: (date: Date) => void;
  workouts: Workout[];
  setWorkouts: React.Dispatch<React.SetStateAction<Workout[]>>;
+ workoutsStatus: LoadStatus;
+ ridesStatus: LoadStatus;
  deviceSyncStatus: string;
  setDeviceSyncStatus: (status: string) => void;
  newWorkout: NewWorkoutDraft;
@@ -467,6 +470,10 @@ export default function CalendarPage({
   }
  };
 
+ // An empty list only means "nothing here" once it has loaded.
+ const workoutsKnown = workoutsStatus === 'ready' || workouts.length > 0;
+ const ridesKnown = ridesStatus === 'ready' || rides.length > 0;
+
  return (
   <>
    <header>
@@ -519,7 +526,11 @@ export default function CalendarPage({
    }}/>}
 
    <CalendarFeedPanel/>
-   <TrainingCalendar date={calendarDate} onDateChange={setCalendarDate} workouts={workouts} events={events}
+   {workoutsStatus === 'error' && <LoadError onRetry={loadWorkouts}
+    message={workouts.length ? 'Your workouts couldn’t be refreshed, so this calendar may be out of date.' : 'Your workouts couldn’t be loaded, so they’re missing from this calendar.'}/>}
+   {ridesStatus === 'error' && <LoadError onRetry={loadDashboard}
+    message={rides.length ? 'Your rides couldn’t be refreshed, so this calendar may be out of date.' : 'Your rides couldn’t be loaded, so they’re missing from this calendar.'}/>}
+   <TrainingCalendar workoutsKnown={workoutsKnown} openDaysKnown={workoutsKnown && ridesKnown} date={calendarDate} onDateChange={setCalendarDate} workouts={workouts} events={events}
     onAdd={date => {setNewWorkout(prev => ({...prev, scheduled_date: date})); setShowAddModal(true);}}
     onOpen={setExportModalWorkout} onToggle={handleToggleWorkoutStatus} onReschedule={handleRescheduleWorkout}
     onOpenEvent={setViewEvent} rides={rides} onOpenRide={setViewRide} availability={availability}/>

@@ -151,7 +151,7 @@ test.afterAll(() => {
 test('Today shows service due and soon, and the part link opens Profile to edit the limit @smoke', async ({page}) => {
  const {limitPatches} = await stubApp(page);
  await page.goto(baseURL + '/today');
- await expect(page.getByRole('heading', {name: 'Good morning, Demo.'})).toBeVisible();
+ await expect(page.getByRole('heading', {name: /^Good (morning|afternoon|evening), Demo\.$/})).toBeVisible();
  const service = page.getByRole('region', {name: 'Bike service'});
  await expect(service.getByRole('link', {name: 'Road bike · Chain'})).toBeVisible();
  await expect(service).toContainText('Road bike · Chain · Service due (3200 of 3000 km)');

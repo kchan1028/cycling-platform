@@ -35,7 +35,7 @@ export const rideSummary = (ride: Ride, distanceUnit?: DistanceUnit) => [
  ride.avg_power != null ? `${Math.round(ride.avg_power)} W` : '',
 ].filter(Boolean).join(' · ');
 
-export default function TrainingCalendar({date, onDateChange, workouts, events, rides, onOpenRide, onAdd, onOpen, onToggle, onDeleteDraft, onReschedule, onOpenEvent, readOnly, availability = []}: {date: Date; onDateChange: (date: Date) => void; workouts: Workout[]; events?: CalendarEvent[]; rides?: Ride[]; onOpenRide?: (ride: Ride) => void; onAdd?: (date: string) => void; onOpen?: (workout: Workout) => void; onToggle?: (workout: Workout) => Promise<void>; onDeleteDraft?: (workout: Workout) => Promise<void>; onReschedule?: (workout: Workout, newDate: string) => void; onOpenEvent?: (event: CalendarEvent) => void; readOnly?: boolean; availability?: DateException[]}) {
+export default function TrainingCalendar({date, onDateChange, workouts, events, rides, onOpenRide, onAdd, onOpen, onToggle, onDeleteDraft, onReschedule, onOpenEvent, readOnly, availability = [], workoutsKnown = true, openDaysKnown = true}: {date: Date; onDateChange: (date: Date) => void; workouts: Workout[]; events?: CalendarEvent[]; rides?: Ride[]; onOpenRide?: (ride: Ride) => void; onAdd?: (date: string) => void; onOpen?: (workout: Workout) => void; onToggle?: (workout: Workout) => Promise<void>; onDeleteDraft?: (workout: Workout) => Promise<void>; onReschedule?: (workout: Workout, newDate: string) => void; onOpenEvent?: (event: CalendarEvent) => void; readOnly?: boolean; availability?: DateException[]; workoutsKnown?: boolean; openDaysKnown?: boolean}) {
  const distanceUnit = useDistanceUnit();
  const location = useLocation();
  const [view, setView] = useState<CalendarView>('week');
@@ -127,7 +127,8 @@ export default function TrainingCalendar({date, onDateChange, workouts, events, 
     </select>
    </label>
   </div>
-  <div className="calendar-summary" aria-live="polite"><span>Scheduled: <strong>{Math.floor(minutes / 60)}h {minutes % 60}m</strong></span><span>Estimated load: <strong>{selected.reduce((sum, workout) => sum + tss(workout), 0)} TSS</strong></span><span>Completed: <strong>{selected.filter(workout => workout.status === 'completed').length} / {selected.length}</strong></span>{rides && <span>Ridden: <strong>{splitMinutes(riddenSeconds)[0]}h {splitMinutes(riddenSeconds)[1]}m</strong></span>}</div>
+  {/* Totals and open days are only shown once the workouts and rides behind them have loaded. */}
+  {workoutsKnown && <div className="calendar-summary" aria-live="polite"><span>Scheduled: <strong>{Math.floor(minutes / 60)}h {minutes % 60}m</strong></span><span>Estimated load: <strong>{selected.reduce((sum, workout) => sum + tss(workout), 0)} TSS</strong></span><span>Completed: <strong>{selected.filter(workout => workout.status === 'completed').length} / {selected.length}</strong></span>{rides && <span>Ridden: <strong>{splitMinutes(riddenSeconds)[0]}h {splitMinutes(riddenSeconds)[1]}m</strong></span>}</div>}
   <div className="calendar-scroll">
    <div className={'calendar-grid calendar-' + view}>
     {days.map(day => {
@@ -188,7 +189,7 @@ export default function TrainingCalendar({date, onDateChange, workouts, events, 
        </div>
       )}
       <div className="calendar-workouts">
-       {daily.length === 0 && dailyEvents.length === 0 && dailyRides.length === 0 && <p className="calendar-empty">Rest / Open day</p>}
+       {daily.length === 0 && dailyEvents.length === 0 && dailyRides.length === 0 && openDaysKnown && <p className="calendar-empty">Rest / Open day</p>}
        {daily.map(workout => <article key={workout.id} id={`calendar-workout-${workout.id}`} tabIndex={-1} className={'calendar-workout' + (workout.compliance ? ` compliance-${workout.compliance.state}` : '') + (draggedWorkoutId === workout.id ? ' calendar-dragging' : '')} style={workout.is_draft ? {borderStyle:'dashed', borderColor:'#ffb84d'} : undefined}
         draggable={draggable}
         onDragStart={draggable ? e => { setDraggedWorkoutId(workout.id); e.dataTransfer.effectAllowed = 'move'; e.dataTransfer.setData('text/plain', String(workout.id)); } : undefined}

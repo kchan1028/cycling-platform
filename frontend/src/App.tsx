@@ -11,7 +11,9 @@ import {useWorkoutScheduler} from './hooks/useWorkoutScheduler';
 import {useGuideProgress} from './hooks/useGuideProgress';
 import {startErrorReporting} from './errorReporting';
 
-const fallback: Dashboard={athlete:{name:'Demo Athlete',ftp:250,weekly_hours:8,primary_goal:'Criterium'},state:{readiness:76,acute_load:78,chronic_load:68,form:-10},recommendation:{workout:{name:'Aerobic Endurance',workout_type:'Endurance',duration_minutes:75,target_intensity:.68,notes:'10 min Z2 55-65% FTP\n55 min Z2 65-72% FTP\n10 min cooldown 50%'},reasons:['Current load supports productive endurance without adding excessive fatigue.']},upcoming:[],announcements:[]};
+// Holds the shape until the rider's own dashboard loads. No page shows these values:
+// AppRoutes waits for the 'ready' status first.
+const emptyDashboard: Dashboard = {athlete: {name: '', ftp: 0, weekly_hours: 0, primary_goal: ''}, state: {readiness: 0, acute_load: 0, chronic_load: 0, form: 0}, recommendation: {workout: {name: '', workout_type: '', duration_minutes: 0, target_intensity: 0, notes: ''}, reasons: []}, upcoming: [], announcements: []};
 
 // The application's composition root: wires the data-loading hooks together
 // and renders the persistent shell (sidebar) around whichever route is active.
@@ -19,14 +21,14 @@ const fallback: Dashboard={athlete:{name:'Demo Athlete',ftp:250,weekly_hours:8,p
 // and AppRoutes itself rely on router context (useLocation/useNavigate/Routes).
 export default function App() {
  React.useEffect(startErrorReporting, []);
- const {data, setData, api, activities, activitiesStatus, loadDashboard} = useDashboard(fallback);
+ const {data, setData, dashboardStatus, activities, activitiesStatus, loadDashboard} = useDashboard(emptyDashboard);
  const {perfData, performanceError, loadPerformance} = usePerformance();
- const {workouts, setWorkouts, loadWorkouts} = useWorkouts();
+ const {workouts, setWorkouts, workoutsStatus, loadWorkouts} = useWorkouts();
  const scheduler = useWorkoutScheduler();
  const {strava, history, handleConnectStrava, handleSyncStrava, handleDisconnectStrava} =
   useStrava({loadDashboard, loadPerformance});
  const fitArchive = useFitArchiveImport({onRidesChanged: loadDashboard});
- const guideProgress = useGuideProgress({athlete: data.athlete, loaded: api === 'Live API', stravaConnected: strava.connected, ridesCount: activities.length, workouts, upcoming: data.upcoming});
+ const guideProgress = useGuideProgress({athlete: data.athlete, loaded: dashboardStatus === 'ready', stravaConnected: strava.connected, ridesCount: activities.length, workouts, upcoming: data.upcoming});
 
  return (
   <AppShell
@@ -34,9 +36,9 @@ export default function App() {
    athleteRole={data.athlete.role} guideStepsLeft={guideProgress.remaining}
   >
    <AppRoutes
-    data={data} setData={setData} api={api} activities={activities} activitiesStatus={activitiesStatus}
+    data={data} setData={setData} dashboardStatus={dashboardStatus} activities={activities} activitiesStatus={activitiesStatus}
     loadDashboard={loadDashboard} loadPerformance={loadPerformance} loadWorkouts={loadWorkouts}
-    perfData={perfData} performanceError={performanceError} workouts={workouts} setWorkouts={setWorkouts}
+    perfData={perfData} performanceError={performanceError} workouts={workouts} setWorkouts={setWorkouts} workoutsStatus={workoutsStatus}
     strava={strava} stravaHistory={history} fitArchive={fitArchive} onConnectStrava={handleConnectStrava} onSyncStrava={handleSyncStrava} onDisconnectStrava={handleDisconnectStrava}
     scheduler={scheduler} guideProgress={guideProgress}
    />

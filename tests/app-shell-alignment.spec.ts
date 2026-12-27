@@ -174,8 +174,7 @@ test('signed-in app pages pin the main column to the top of the shell @smoke', a
  await stubSignedIn(page);
  await page.setViewportSize({width: 1280, height: 800});
  await page.goto(baseURL + '/today');
- await expect(page.getByRole('heading', {name: 'Good morning, Demo.'})).toBeVisible();
- await expect(page.locator('.api')).toHaveText('Live API');
+ await expect(page.getByRole('heading', {name: /^Good (morning|afternoon|evening), Demo\.$/})).toBeVisible();
  await expectMainFlushWithShellTop(page);
 
  await page.goto(baseURL + '/activities');
@@ -188,7 +187,7 @@ test('a narrow signed-in page still starts at the top of the shell @smoke', asyn
  await stubSignedIn(page);
  await page.setViewportSize({width: 390, height: 800});
  await page.goto(baseURL + '/today');
- await expect(page.getByRole('heading', {name: 'Good morning, Demo.'})).toBeVisible();
+ await expect(page.getByRole('heading', {name: /^Good (morning|afternoon|evening), Demo\.$/})).toBeVisible();
  await expect(page.getByRole('button', {name: 'Menu'})).toBeVisible();
  await expectMainFlushWithShellTop(page);
 });
@@ -197,7 +196,7 @@ test('wide page content does not widen the main column on a phone @smoke', async
  await stubSignedIn(page);
  await page.setViewportSize({width: 390, height: 800});
  await page.goto(baseURL + '/today');
- await expect(page.getByRole('heading', {name: 'Good morning, Demo.'})).toBeVisible();
+ await expect(page.getByRole('heading', {name: /^Good (morning|afternoon|evening), Demo\.$/})).toBeVisible();
  await expectWideContentDoesNotWidenMain(page);
 });
 
@@ -305,7 +304,7 @@ test('shows each training track after the progression page loads @smoke', async 
  });
  await page.setViewportSize({width: 1280, height: 800});
  await page.goto(baseURL + '/today');
- await expect(page.getByRole('heading', {name: 'Good morning, Demo.'})).toBeVisible();
+ await expect(page.getByRole('heading', {name: /^Good (morning|afternoon|evening), Demo\.$/})).toBeVisible();
  expect(calls).toBe(0);
 
  await page.getByRole('navigation', {name: 'App'}).getByRole('link', {name: 'Training Progression'}).click();

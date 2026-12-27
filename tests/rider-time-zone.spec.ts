@@ -325,7 +325,7 @@ test('asks the browser for a zone on the first signed-in page when none is saved
  const current = state();
  await install(page, current);
  await page.goto(baseURL + '/today');
- await expect(page.locator('.api')).toHaveText('Live API');
+ await expect(page.getByRole('heading', {name: /^Good (morning|afternoon|evening)/})).toBeVisible();
  await expect.poll(() => current.fills).toEqual([{timezone: BROWSER_ZONE}]);
 });
 
@@ -333,7 +333,7 @@ test('does not replace a zone that is already saved when Today loads', async ({p
  const current = state({athlete: {timezone: 'Asia/Tokyo'}});
  await install(page, current);
  await page.goto(baseURL + '/today');
- await expect(page.locator('.api')).toHaveText('Live API');
+ await expect(page.getByRole('heading', {name: /^Good (morning|afternoon|evening)/})).toBeVisible();
  expect(current.fills).toEqual([]);
 });
 

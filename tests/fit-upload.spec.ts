@@ -151,8 +151,7 @@ async function stubApp(page: Page, onUpload: (request: Request, index: number) =
 
 async function openToday(page: Page) {
  await page.goto(baseURL + '/today');
- await expect(page.locator('.api')).toHaveText('Live API');
- await expect(page.getByRole('heading', {name: 'Good morning, Demo.'})).toBeVisible();
+ await expect(page.getByRole('heading', {name: /^Good (morning|afternoon|evening), Demo\.$/})).toBeVisible();
  await expect(page.getByRole('button', {name: 'Upload FIT file'})).toBeEnabled();
 }
 
@@ -302,7 +301,7 @@ test('a ride that starts on the next UTC day is labeled with the rider\'s local 
  await expect(page.getByRole('heading', {name: 'Synced Activities (1)'})).toBeVisible();
  await expect(page.getByRole('link', {name: NIGHT, exact: true})).toBeVisible();
  await expect(page.getByText('6/14/2026 • 60 mins • 28.5 km')).toBeVisible();
- await expect(page.locator('.api')).toHaveText('Live API');
+ await expect(page.getByRole('heading', {name: /^Good (morning|afternoon|evening)/})).toBeVisible();
  expect(api.uploads).toHaveLength(1);
  expect(api.uploads[0]).toMatchObject({method: 'POST', path: '/api/fit/upload/'});
  expect(api.uploads[0].body).toContain('filename="night-ride.fit"');

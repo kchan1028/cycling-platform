@@ -1,0 +1,149 @@
+// @covers frontend/src/hooks/useDashboard.ts
+// @covers frontend/src/hooks/useWorkouts.ts
+// @covers frontend/src/components/LoadError.tsx
+// @covers frontend/src/routes/AppRoutes.tsx
+// @covers frontend/src/pages/Today.tsx
+// @covers frontend/src/pages/Activities.tsx
+// @covers frontend/src/pages/Calendar.tsx
+// @covers frontend/src/sections/TrainingCalendar.tsx
+import {expect, test, type Page} from '@playwright/test';
+import {spawn, type ChildProcess} from 'node:child_process';
+import net from 'node:net';
+import path from 'node:path';
+
+const frontendDir = path.resolve(process.cwd(), 'frontend');
+const signedInUser = {email: 'rider@example.com', username: 'rider', email_verified: true};
+const dashboard = (role: string) => ({
+ athlete: {id: 7, name: 'Sam Rider', ftp: 241, weekly_hours: 8, primary_goal: 'Gran fondo', role},
+ state: {readiness: 64, acute_load: 41, chronic_load: 37, form: -4, has_rides: true},
+ recommendation: {workout: {name: 'Tempo builder', workout_type: 'Tempo', duration_minutes: 60, target_intensity: 0.8, notes: ''}, reasons: ['Your load is steady.']},
+ upcoming: [], announcements: [],
+});
+const ride = {id: 5, name: 'Ridge loop', source: 'strava', sport_type: 'Ride', started_at: new Date().toISOString(),
+ duration_seconds: 3600, distance_km: 30, training_load: 55, avg_power: 180, normalized_power: 190, avg_cadence: 88};
+
+let devServer: ChildProcess | undefined;
+let baseURL = '';
+
+function freePort(): Promise<number> {
+ return new Promise((resolve, reject) => {
+  const server = net.createServer();
+  server.once('error', reject);
+  server.listen(0, '127.0.0.1', () => {
+   const address = server.address();
+   if (!address || typeof address === 'string') { server.close(); reject(new Error('No port')); return; }
+   const {port} = address;
+   server.close(error => error ? reject(error) : resolve(port));
+  });
+ });
+}
+
+async function startVite(): Promise<void> {
+ const port = await freePort();
+ const url = `http://127.0.0.1:${port}`;
+ let log = '';
+ const child = spawn(process.execPath, [path.join(frontendDir, 'node_modules/vite/bin/vite.js'),
+  '--host', '127.0.0.1', '--port', String(port), '--strictPort'],
+ {cwd: frontendDir, stdio: ['ignore', 'pipe', 'pipe'], env: {...process.env, BROWSER: 'none'}});
+ child.stdout?.on('data', chunk => { log += chunk; });
+ child.stderr?.on('data', chunk => { log += chunk; });
+ const deadline = Date.now() + 20_000;
+ while (Date.now() < deadline) {
+  if (child.exitCode != null) throw new Error(`Vite exited early\n${log}`);
+  try {
+   if ((await fetch(url)).ok) { devServer = child; baseURL = url; return; }
+  } catch {
+   // Not accepting connections yet.
+  }
+  await new Promise(resolve => setTimeout(resolve, 200));
+ }
+ child.kill('SIGTERM');
+ throw new Error(`Vite did not start\n${log}`);
+}
+
+type Endpoint = 'dashboard' | 'activities' | 'workouts';
+
+// Endpoints in `failing` answer 500 until removed from the set.
+async function stub(page: Page, failing: Set<Endpoint>, {role = 'athlete', rides = [] as unknown[]} = {}) {
+ await page.route('http://localhost:8000/**', async route => {
+  const {pathname} = new URL(route.request().url());
+  const endpoint = (['dashboard', 'activities', 'workouts'] as const).find(name => pathname === `/api/${name}/`);
+  if (endpoint && failing.has(endpoint)) {
+   await route.fulfill({status: 500, contentType: 'application/json', body: '{"detail": "Server error"}'});
+   return;
+  }
+  const body = pathname.includes('/auth/session/') ? {user: signedInUser, csrf_token: 'test'}
+   : endpoint === 'dashboard' ? dashboard(role)
+   : endpoint === 'activities' ? rides
+   : endpoint === 'workouts' ? []
+   : pathname.includes('/strava/status/') ? {connected: false}
+   : pathname.includes('/data-status/') ? {rides: {}, waiting_to_import: 0}
+   : /\/(events|availability|training-plans|workout-templates|templates|workout-library)\//.test(pathname) ? []
+   : {};
+  await route.fulfill({status: 200, contentType: 'application/json', body: JSON.stringify(body)});
+ });
+}
+
+test.beforeAll(async () => { await startVite(); });
+test.afterAll(() => { devServer?.kill('SIGTERM'); });
+
+test('Today says it could not load instead of showing made-up numbers, then recovers @smoke', async ({page}) => {
+ const failing = new Set<Endpoint>(['dashboard']);
+ await stub(page, failing);
+ await page.goto(baseURL + '/today');
+ const alert = page.getByRole('main').getByRole('alert').filter({hasText: 'Your training data couldn’t be loaded.'});
+ await expect(alert).toBeVisible();
+ await expect(page.getByText(/Demo/)).toHaveCount(0);
+ await expect(page.getByText('Readiness')).toHaveCount(0);
+ await expect(page.getByText('Today’s recommendation')).toHaveCount(0);
+
+ failing.clear();
+ await alert.getByRole('button', {name: 'Try again'}).click();
+ await expect(page.getByRole('heading', {name: /^Good (morning|afternoon|evening), Sam\.$/})).toBeVisible();
+ await expect(page.getByText('64/100')).toBeVisible();
+ await expect(alert).toHaveCount(0);
+});
+
+test('Coaching waits for the account instead of refusing a coach', async ({page}) => {
+ const failing = new Set<Endpoint>(['dashboard']);
+ await stub(page, failing, {role: 'coach'});
+ await page.goto(baseURL + '/coaching');
+ await expect(page.getByText('Your training data couldn’t be loaded.')).toBeVisible();
+ await expect(page.getByText('Coach account required')).toHaveCount(0);
+});
+
+test('Activities reports a failed load without claiming there are no rides @smoke', async ({page}) => {
+ const failing = new Set<Endpoint>(['activities']);
+ await stub(page, failing, {rides: [ride]});
+ await page.goto(baseURL + '/activities');
+ const alert = page.getByRole('alert').filter({hasText: 'Your activities couldn’t be loaded.'});
+ await expect(alert).toBeVisible();
+ await expect(page.getByText('No activities synced yet.')).toHaveCount(0);
+ await expect(page.getByLabel('Activity summary')).toHaveCount(0);
+
+ failing.clear();
+ await alert.getByRole('button', {name: 'Try again'}).click();
+ await expect(page.getByRole('link', {name: 'Ridge loop'})).toBeVisible();
+ await expect(page.getByLabel('Activity summary')).toBeVisible();
+ await expect(alert).toHaveCount(0);
+});
+
+test('Calendar reports missing workouts and rides instead of open days @smoke', async ({page}) => {
+ const failing = new Set<Endpoint>(['workouts', 'activities']);
+ await stub(page, failing);
+ await page.goto(baseURL + '/calendar');
+ const workouts = page.getByRole('alert').filter({hasText: 'Your workouts couldn’t be loaded'});
+ const rides = page.getByRole('alert').filter({hasText: 'Your rides couldn’t be loaded'});
+ await expect(workouts).toBeVisible();
+ await expect(rides).toBeVisible();
+ await expect(page.getByText('Rest / Open day')).toHaveCount(0);
+ await expect(page.getByText('Estimated load:')).toHaveCount(0);
+
+ failing.clear();
+ await workouts.getByRole('button', {name: 'Try again'}).click();
+ await rides.getByRole('button', {name: 'Try again'}).click();
+ await expect(page.getByText('Rest / Open day')).toHaveCount(7);
+ await expect(page.getByText('Estimated load:')).toBeVisible();
+ await expect(workouts).toHaveCount(0);
+ await expect(rides).toHaveCount(0);
+});

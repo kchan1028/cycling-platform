@@ -523,3 +523,5 @@ export interface SeasonWeek {
  races: {title: string; priority: string; date: string}[]; camps: {title: string; kind: string}[];
 }
 export interface SeasonPlan {race: {title: string; date: string} | null; weeks: SeasonWeek[]; truncated: boolean}
+
+export type LoadStatus = 'loading' | 'ready' | 'error';
