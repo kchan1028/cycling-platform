@@ -54,6 +54,8 @@ def _track(samples):
             origin = point, METRES_PER_DEGREE * cos(radians(point[0]))
         else:
             step, held = metres - last[1], second - last[0]
+            if step == 0:   # standing still, or the distance has frozen: it catches up over all of that time
+                continue
             last = second, metres
             if not 0 < step <= MAX_SPEED_MS * held:
                 continue
@@ -304,12 +306,13 @@ def drag_runs(samples, pauses=()):
     samples = _without_peaks(samples)
     times = [sample[0] for sample in samples]
     placed, place = [], None
-    for second, metres, _, _, _, point, _ in samples:
+    for second, metres, _, speed, _, point, _ in samples:
         if point is None or not _number(metres):
             continue
-        if place is None or point != place[0] or metres == place[1]:   # not frozen while the rider moved on
+        # The same place again is a rider standing still, or a frozen GPS. The distance can freeze with it, so speed tells.
+        if point != place or _number(speed) and speed < STOPPED_MS:
             placed.append(second)
-            place = point, metres
+            place = point
     paused = pause_check(pauses)
 
     def between(number):

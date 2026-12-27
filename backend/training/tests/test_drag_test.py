@@ -255,6 +255,29 @@ class DragTestTests(TestCase):
             samples += [(second + row[0], metres + row[1], *row[2:5], [row[5][0], row[5][1] - shift], row[6]) for row in part]
         self.assertEqual([run['problem'] for run in drag_runs(samples)], [None, None, None])
 
+    def test_a_frozen_place_during_a_pass_is_a_gap_even_when_the_distance_freezes_too(self):
+        for columns in ((5,), (1, 5)):
+            for lasting in (4, 10, 40):
+                samples, held = [], None
+                for row in ride():
+                    held = row if row[0] <= 80 or held is None else held
+                    frozen = 80 < row[0] < 80 + lasting
+                    samples.append(tuple(held[index] if frozen and index in columns else value for index, value in enumerate(row)))
+                with self.subTest(columns=columns, lasting=lasting):
+                    run, = drag_runs(samples)
+                    self.assertEqual(run['problem'], None if lasting == 4 else 'gaps')
+
+    def test_a_freeze_of_place_and_distance_does_not_shift_the_pairs_after_it(self):
+        whole = ride(passes=4)
+        turn = next(row[0] for row in whole if row[1] >= 2500)
+        for start in (turn - 60, turn - 30, turn - 10, turn + 5, turn + 40):
+            held = next(row for row in whole if row[0] == start)
+            samples = [(row[0], held[1], *row[2:5], held[5], row[6]) if start < row[0] < start + 30 else row for row in whole]
+            with self.subTest(start=start - turn):
+                runs = drag_runs(samples)
+                self.assertEqual(len(runs), 2)
+                self.assertIsNone(runs[1]['problem'])
+
     def test_two_samples_in_the_same_second_do_not_crash(self):
         samples = ride()
         first = drag_runs(samples)[0]['start_seconds']
