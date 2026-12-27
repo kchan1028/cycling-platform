@@ -124,6 +124,24 @@ test('Today keeps its numbers but says so when a refresh fails @smoke', async ({
  await expect(page.getByText('64/100')).toBeVisible();
 });
 
+test('Learn says its numbers may be out of date after a failed refresh, with a retry', async ({page}) => {
+ const failing = new Set<Endpoint>();
+ await stub(page, failing);
+ await page.goto(baseURL + '/today');
+ await expect(page.getByText('64/100')).toBeVisible();
+ failing.add('dashboard');
+ await page.getByLabel('Ride FIT file').setInputFiles({name: 'ride.fit', mimeType: 'application/octet-stream', buffer: Buffer.from('fit')});
+ await expect(page.getByRole('alert').filter({hasText: 'Your training data couldn’t be refreshed'})).toBeVisible();
+
+ await page.getByRole('link', {name: /^Guides/}).click();
+ await expect(page).toHaveURL(/\/learn$/);
+ const alert = page.getByRole('alert').filter({hasText: 'Your account couldn’t be refreshed, so your progress and numbers here may be out of date.'});
+ await expect(alert).toBeVisible();
+ failing.clear();
+ await alert.getByRole('button', {name: 'Try again'}).click();
+ await expect(alert).toHaveCount(0);
+});
+
 test('Coaching waits for the account instead of refusing a coach', async ({page}) => {
  const failing = new Set<Endpoint>(['dashboard']);
  await stub(page, failing, {role: 'coach'});
@@ -210,4 +228,21 @@ test('Calendar keeps planned totals but no ridden time when only rides fail', as
  await expect(page.getByText('Estimated load:')).toBeVisible();
  await expect(page.getByText('Ridden:')).toHaveCount(0);
  await expect(page.getByText('Rest / Open day')).toHaveCount(0);
+});
+
+test('Calendar keeps the ridden time but no planned totals when only workouts fail', async ({page}) => {
+ const failing = new Set<Endpoint>(['workouts']);
+ await stub(page, failing, {rides: [{...ride, started_at: new Date().toISOString()}]});
+ await page.goto(baseURL + '/calendar');
+ await expect(page.getByRole('alert').filter({hasText: 'Your workouts couldn’t be loaded'})).toBeVisible();
+ const ridden = page.locator('.calendar-summary span', {hasText: 'Ridden:'}).locator('strong');
+ await expect(ridden).toHaveText(`${Math.floor(ride.duration_seconds / 3600)}h ${Math.round(ride.duration_seconds % 3600 / 60)}m`);
+ await expect(page.getByText('Scheduled:')).toHaveCount(0);
+ await expect(page.getByText('Estimated load:')).toHaveCount(0);
+ await expect(page.getByText('Completed:')).toHaveCount(0);
+
+ failing.clear();
+ await page.getByRole('button', {name: 'Try again'}).click();
+ await expect(page.getByText('Scheduled:')).toBeVisible();
+ await expect(ridden).toBeVisible();
 });

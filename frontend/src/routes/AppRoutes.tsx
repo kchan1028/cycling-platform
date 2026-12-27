@@ -159,7 +159,7 @@ export default function AppRoutes({
 
    <Route path="/plan" element={<WeeklyPlan />} />
 
-   <Route path="/learn" element={<Learn athlete={athlete} state={state} progress={guideProgress} loadFailed={dashboardStatus === 'error'} onRetry={loadDashboard} />} />
+   <Route path="/learn" element={<Learn athlete={athlete} state={state} progress={guideProgress} loadFailed={dashboardStatus === 'error'} stale={dashboardStale} onRetry={loadDashboard} />} />
    <Route path="/learn/:slug" element={<LearnGuide progress={guideProgress} />} />
 
    <Route path="/activities" element={

@@ -127,8 +127,8 @@ export default function TrainingCalendar({date, onDateChange, workouts, events, 
     </select>
    </label>
   </div>
-  {/* Totals and open days are only shown once the workouts and rides behind them have loaded. */}
-  {workoutsKnown && <div className="calendar-summary" aria-live="polite"><span>Scheduled: <strong>{Math.floor(minutes / 60)}h {minutes % 60}m</strong></span><span>Estimated load: <strong>{selected.reduce((sum, workout) => sum + tss(workout), 0)} TSS</strong></span><span>Completed: <strong>{selected.filter(workout => workout.status === 'completed').length} / {selected.length}</strong></span>{rides && <span>Ridden: <strong>{splitMinutes(riddenSeconds)[0]}h {splitMinutes(riddenSeconds)[1]}m</strong></span>}</div>}
+  {/* Each total and the open days are only shown once the workouts or rides behind them have loaded. */}
+  {(workoutsKnown || rides) && <div className="calendar-summary" aria-live="polite">{workoutsKnown && <><span>Scheduled: <strong>{Math.floor(minutes / 60)}h {minutes % 60}m</strong></span><span>Estimated load: <strong>{selected.reduce((sum, workout) => sum + tss(workout), 0)} TSS</strong></span><span>Completed: <strong>{selected.filter(workout => workout.status === 'completed').length} / {selected.length}</strong></span></>}{rides && <span>Ridden: <strong>{splitMinutes(riddenSeconds)[0]}h {splitMinutes(riddenSeconds)[1]}m</strong></span>}</div>}
   <div className="calendar-scroll">
    <div className={'calendar-grid calendar-' + view}>
     {days.map(day => {
