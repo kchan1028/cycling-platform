@@ -109,11 +109,13 @@ class DragTestApiTests(TestCase):
     def test_a_name_never_goes_to_two_pairs(self):
         self.put(names=('Hoods', 'Aero', 'Hoods', 'Aero'))
         first = self.runs[0]
-        middle = (first['start_seconds'] + first['end_seconds']) // 2
-        split = [{**first, 'end_seconds': middle}, {**first, 'start_seconds': middle}]
         joined = [{**self.runs[1], 'end_seconds': self.runs[2]['end_seconds']}]
-        Activity.objects.filter(pk=self.activity.pk).update(best_efforts={'drag_runs': [*split, *joined, self.runs[3]]})
-        self.assertEqual([pair['setup'] for pair in self.client.get(self.url()).json()['pairs']], [None, None, None, 'Aero'])
+        for share in (0.1, 0.5, 0.9):   # where the first pair is split
+            cut = round(first['start_seconds'] + share * (first['end_seconds'] - first['start_seconds']))
+            split = [{**first, 'end_seconds': cut}, {**first, 'start_seconds': cut}]
+            Activity.objects.filter(pk=self.activity.pk).update(best_efforts={'drag_runs': [*split, *joined, self.runs[3]]})
+            with self.subTest(share=share):
+                self.assertEqual([pair['setup'] for pair in self.client.get(self.url()).json()['pairs']], [None, None, None, 'Aero'])
 
     def test_an_old_page_cannot_name_a_pair_that_now_ends_elsewhere(self):
         first = self.runs[0]

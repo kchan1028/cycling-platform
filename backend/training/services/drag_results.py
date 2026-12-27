@@ -13,7 +13,7 @@ from .performance import effort_weight
 # Student's t, two-sided 95%, by degrees of freedom. More pairs than this use the last value, which is a little strict.
 T_95 = {2: 4.303, 3: 3.182, 4: 2.776, 5: 2.571, 6: 2.447, 7: 2.365, 8: 2.306, 9: 2.262, 10: 2.228}
 
-SAME_PAIR_SHARE = 0.75   # a pair found again starts and ends within seconds of where it did; half a pair is another one
+SAME_PAIR_SECONDS = 15   # a pair found again starts and ends within seconds of where it did; no pass is this short
 
 
 def saved_runs(ride):
@@ -25,12 +25,11 @@ def saved_runs(ride):
 
 
 def _name(run, setups):
-    """The name of the saved pair ridden at the same time as this one. The two must share most of the time either of
-    them covers, which only one pair can, so a pair that a new analysis splits or joins loses its name."""
+    """The name of the saved pair ridden at the same time as this one. Both its start and its end must be where they were,
+    give or take a few seconds, which only one pair can match, so a pair that a new analysis splits or joins, however
+    unevenly, loses its name."""
     for setup in setups:
-        shared = min(run['end_seconds'], setup['end_seconds']) - max(run['start_seconds'], setup['start_seconds'])
-        either = max(run['end_seconds'], setup['end_seconds']) - min(run['start_seconds'], setup['start_seconds'])
-        if shared > SAME_PAIR_SHARE * either:
+        if all(abs(run[end] - setup[end]) <= SAME_PAIR_SECONDS for end in ('start_seconds', 'end_seconds')):
             return setup['name']
     return None
 
