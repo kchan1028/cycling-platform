@@ -106,6 +106,31 @@ class DragTestTests(TestCase):
         run, = drag_runs(ride(), [(60, 62)])
         self.assertEqual(run['problem'], 'gaps')
 
+    def test_only_standing_still_counts_toward_the_longest_stop(self):
+        limit = rules.DRAG_MAX_TURN_SECONDS
+        for stop, problem in ((limit - 5, None), (limit + 5, 'long_stop')):
+            with self.subTest(stop=stop):
+                run, = drag_runs(ride(turn_stop=stop))
+                self.assertEqual(run['problem'], problem)
+
+    def test_altitude_is_needed_at_both_ends_of_each_pass(self):
+        samples = ride(grade=0.025, watts=420)
+        only = lambda keep: [(*row[:4], row[4] if keep(row[0]) else None, *row[5:]) for row in samples]
+        for name, keep in (('one reading', lambda second: second == 100), ('the first half only', lambda second: second < 100)):
+            with self.subTest(name):
+                run, = drag_runs(only(keep))
+                self.assertEqual(run['problem'], 'no_altitude')
+
+    def test_a_corrupt_distance_neither_exhausts_memory_nor_hides_the_test(self):
+        clean = drag_runs(ride())
+        for name, jump in (('spike', 1e12), ('reset', -1500)):
+            with self.subTest(name):
+                # The distance jumps at the turn and stays off by that much.
+                broken = [(row[0], max(0, row[1] + jump) if row[1] > 2500 else row[1], *row[2:]) for row in ride()]
+                self.assertEqual([run['problem'] for run in drag_runs(broken)], [run['problem'] for run in clean])
+        steady = [(second, second * 39.0, 200, 39.0, 0, [LAT, LNG], 15) for second in range(0, 200_000, 100)]
+        self.assertEqual(drag_runs(steady), [])   # 7,800 km: read only as far as a ride could go
+
     def test_no_answer_in_a_strong_wind_or_with_impossible_numbers(self):
         run, = drag_runs(ride(wind=5, watts=300))
         answer = drag_area(run, MASS, CRR)

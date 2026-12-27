@@ -23,18 +23,31 @@ ENDS_SECONDS = 3           # speed and altitude at a pass's ends are averaged ov
 STANDARD_KELVIN = 288.15   # the temperature race_pacing.air_density assumes
 FREEZING_KELVIN = 273.15
 METRES_PER_DEGREE = 111_320
+MAX_SPEED_MS = 40          # recorded distance that grows faster than this is a sensor error
+MAX_TRACK_METRES = 1_000_000   # no ride is longer: bounds the memory a corrupt recording can use
+STOPPED_MS = 1             # slower than this is standing at the turn, not riding through it
 
 
 def _track(samples):
-    """(distances, seconds, x, y) of the samples with a position and a distance that moves on, in metres from the first."""
+    """(distances, seconds, x, y) of the samples with a position and a distance that moves on, in metres from the first.
+    A distance that jumps or goes back adds nothing, and the ride carries on from there."""
     distances, seconds, xs, ys = [], [], [], []
-    origin = None
+    origin, last, travelled = None, None, 0.0
     for second, metres, _, _, _, point, _ in samples:
-        if point is None or not _number(metres) or distances and metres <= distances[-1]:
+        if point is None or not _number(metres):
             continue
         if origin is None:
             origin = point, METRES_PER_DEGREE * cos(radians(point[0]))
-        distances.append(metres)
+        else:
+            step, held = metres - last[1], second - last[0]
+            last = second, metres
+            if not 0 < step <= MAX_SPEED_MS * held:
+                continue
+            travelled += step
+            if travelled > MAX_TRACK_METRES:
+                break
+        last = second, metres
+        distances.append(travelled)
         seconds.append(second)
         xs.append((point[1] - origin[0][1]) * origin[1])
         ys.append((point[0] - origin[0][0]) * METRES_PER_DEGREE)
@@ -112,7 +125,7 @@ def _pass(samples, times, start, end, paused):
         coasting += held if watts == 0 else 0
         slowest = speed if slowest is None else min(slowest, speed)
         if type(altitude) in (int, float):
-            heights.append((since, altitude))
+            heights.append(altitude)
         if type(temperature) in (int, float) and TEMPERATURE_RANGE[0] <= temperature <= TEMPERATURE_RANGE[1]:
             temperatures.append(temperature)
     if not metres:
@@ -123,18 +136,27 @@ def _pass(samples, times, start, end, paused):
     if coasting > rules.DRAG_MAX_COASTING_SHARE * seconds or slowest < rules.DRAG_SLOWEST_SHARE * average:
         return 'uneven'
 
-    def ends(values):
-        first = [value for second, value in values if second <= values[0][0] + ENDS_SECONDS]
-        last = [value for second, value in values if second >= values[-1][0] - ENDS_SECONDS]
-        return sum(first) / len(first), sum(last) / len(last)
+    def change(column, amount=lambda value: value):
+        """How much a reading changed from the pass's first seconds to its last; None without a reading in both."""
+        first = [row[column] for row in rows if row[0] <= rows[0][0] + ENDS_SECONDS and type(row[column]) in (int, float)]
+        last = [row[column] for row in rows if row[0] >= rows[-1][0] - ENDS_SECONDS and type(row[column]) in (int, float)]
+        return amount(sum(last) / len(last)) - amount(sum(first) / len(first)) if first and last else None
 
-    entry, leaving = ends([(row[0], row[3]) for row in rows if _number(row[3])])
-    low_high = ends(heights) if heights else None
+    rise = change(4)
     return {'seconds': round(seconds, 1), 'metres': round(metres, 1), 'joules': round(joules),
-            'square': round(square, 1), 'cube': round(cube, 1), 'speed_change': round(leaving ** 2 - entry ** 2, 3),
-            'rise': round(low_high[1] - low_high[0], 2) if low_high else None,
-            'altitude': round(sum(height for _, height in heights) / len(heights), 1) if heights else None,
+            'square': round(square, 1), 'cube': round(cube, 1), 'speed_change': round(change(3, lambda speed: speed ** 2), 3),
+            'rise': None if rise is None else round(rise, 2),
+            'altitude': round(sum(heights) / len(heights), 1) if heights else None,
             'temperature': round(sum(temperatures) / len(temperatures), 1) if temperatures else None}
+
+
+def _stopped_seconds(samples, times, start, end, paused):
+    """How long the rider stood still between two moments; a pause or a gap in the recording counts as standing."""
+    rows = samples[bisect_left(times, start):bisect_right(times, end)]
+    ridden = sum(row[0] - before[0] for before, row in zip(rows, rows[1:])
+                 if row[0] - before[0] <= MAX_SAMPLE_GAP and not paused(before[0], row[0])
+                 and _number(before[3]) and before[3] >= STOPPED_MS)
+    return end - start - ridden
 
 
 def drag_runs(samples, pauses=()):
@@ -145,9 +167,8 @@ def drag_runs(samples, pauses=()):
     distances, seconds, xs, ys = _track(samples)
     if len(distances) < 2:
         return []
-    start = distances[0]
-    points = [(_at(distances, xs, start + step * STEP_M), _at(distances, ys, start + step * STEP_M))
-              for step in range(int((distances[-1] - start) // STEP_M) + 1)]
+    points = [(_at(distances, xs, step * STEP_M), _at(distances, ys, step * STEP_M))
+              for step in range(int(distances[-1] // STEP_M) + 1)]
     turns = _turns(points)
     times = [sample[0] for sample in samples]
     paused = pause_check(pauses)
@@ -165,10 +186,10 @@ def drag_runs(samples, pauses=()):
             continue   # an ordinary turn, not a test
         (near_out, near_back), (far_out, far_back) = shared[0], shared[-1]
         out_from, out_to, back_from, back_to = (
-            _at(distances, seconds, start + index * STEP_M) for index in (far_out, near_out, near_back, far_back))
+            _at(distances, seconds, index * STEP_M) for index in (far_out, near_out, near_back, far_back))
         out, back = _pass(samples, times, out_from, out_to, paused), _pass(samples, times, back_from, back_to, paused)
         problem = next((result for result in (out, back) if isinstance(result, str)), None)
-        if problem is None and back_from - out_to > rules.DRAG_MAX_TURN_SECONDS:
+        if problem is None and _stopped_seconds(samples, times, out_to, back_from, paused) > rules.DRAG_MAX_TURN_SECONDS:
             problem = 'long_stop'
         if problem is None and (out['rise'] is None or back['rise'] is None):
             problem = 'no_altitude'
