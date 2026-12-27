@@ -1,6 +1,12 @@
 // @covers frontend/src/styles.css
 // @covers frontend/src/pages/PageNotFound.tsx
 // @covers frontend/src/components/LoadProblem.tsx
+// @covers frontend/src/pages/Climbs.tsx
+// @covers frontend/src/pages/Benchmarks.tsx
+// @covers frontend/src/pages/MonthlyRecap.tsx
+// @covers frontend/src/routes/AppRoutes.tsx
+// @covers frontend/src/utils/calendarDates.ts
+// @covers frontend/src/utils/weight.ts
 // @covers frontend/src/components/PrivacyPanel.tsx
 // @covers frontend/src/pages/RideAnalysis.tsx
 // @covers frontend/src/pages/Lab.tsx
@@ -144,6 +150,30 @@ test('a load that failed for another reason still offers a retry', async ({page}
  await expect(page.getByRole('link', {name: 'Open consent settings in My profile'})).toHaveCount(0);
 });
 
+test.describe('climb dates west of UTC', () => {
+ test.use({timezoneId: 'America/Los_Angeles', locale: 'en-US'});
+
+ test('retry restores the best and latest ride dates in the list and detail @smoke', async ({page}) => {
+  await stub(page, {'/api/climbs/': {status: 500, detail: 'Server error'}});
+  await page.goto(baseURL + '/performance/climbs');
+  await expect(page.getByRole('alert')).toBeVisible();
+
+  const best = {id: 1, ride_id: 11, ride_name: 'Hill repeats', date: '2026-12-06', seconds: 600,
+   avg_power: null, watts_per_kg: null, vam: 900, start_seconds: 0, end_seconds: 600};
+  const latest = {...best, id: 2, ride_id: 12, ride_name: 'Sunday loop', date: '2027-01-03', seconds: 675, end_seconds: 675, vam: 800};
+  const climb = {id: 4, distance_m: 2500, gain_m: 150, avg_grade: 6, efforts: 2, best, latest, change: {seconds: 75, avg_power: null}};
+  await page.route('**/api/climbs/', route => route.fulfill({json: {climbs: [climb]}}));
+  await page.route('**/api/climbs/4/', route => route.fulfill({json: {climb, efforts: [latest, best]}}));
+  await page.getByRole('button', {name: 'Try again'}).click();
+  await expect(page.getByText(/Best .* on Dec 6, 2026 · Latest .* on Jan 3, 2027/)).toBeVisible();
+  await expect(page.getByRole('alert')).toHaveCount(0);
+  await page.getByRole('heading', {level: 2, name: /150 m/}).getByRole('link').click();
+  const efforts = page.getByRole('listitem');
+  await expect(efforts.filter({hasText: 'Hill repeats'})).toContainText('Dec 6, 2026');
+  await expect(efforts.filter({hasText: 'Sunday loop'})).toContainText('Jan 3, 2027');
+ });
+});
+
 test('a ride that is gone says so in plain words, without a retry', async ({page}) => {
  await stub(page, {'/api/activities/999/': {status: 404, detail: 'No Activity matches the given query.'}});
  await page.goto(baseURL + '/activities/999');
@@ -175,6 +205,23 @@ test('Profile refuses a weight no rider has', async ({page}) => {
  await page.getByRole('button', {name: 'Save changes'}).click();
  await expect.poll(() => saved.length).toBe(1);
  expect(saved[0]).toMatchObject({weight_kg: 62.5});
+});
+
+test('Profile saves the rounded upper limit in pounds as exactly 300 kg @smoke', async ({page}) => {
+ const saved = await stub(page);
+ await page.goto(baseURL + '/profile');
+ await page.getByLabel('Weight units').selectOption('lb');
+ const weight = page.getByLabel('Weight (lb)');
+ const save = page.getByRole('button', {name: 'Save changes'});
+ await weight.fill('661.40');
+ await save.click();
+ expect(await weight.evaluate((input: HTMLInputElement) => input.validity.rangeOverflow)).toBe(true);
+ expect(saved).toHaveLength(0);
+ // 661.39 lb converts to just over 300 kg before the profile clamps it.
+ await weight.fill('661.39');
+ await save.click();
+ await expect.poll(() => saved.length).toBe(1);
+ expect(saved[0]).toMatchObject({weight_unit: 'lb', weight_kg: 300});
 });
 
 for (const unit of ['kg', 'lb'] as const) {
