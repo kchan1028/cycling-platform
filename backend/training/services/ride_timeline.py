@@ -3,7 +3,7 @@ from math import ceil
 
 from .aerobic_decoupling import aerobic_decoupling
 from .best_efforts import MAX_SAMPLE_GAP, best_windows, calculate_efforts, pause_check, pause_intervals
-from .drag_test import drag_runs
+from .drag_test import can_test_drag, drag_runs
 from .fit_import import MAX_LAP_STARTS, FitImportError
 from .interval_analysis import (
     IntervalAnalysisError, _sample_number, _timed_steps, read_fit_samples, read_strava_samples,
@@ -18,7 +18,7 @@ from .ride_highlights import ride_highlights
 from .ride_route import RideRoute, route_position
 from .ride_zones import ride_ftp, time_in_zones
 from .pedalling import pedalling
-from .power_at_heart_rate import power_at_heart_rate, ride_setting
+from .power_at_heart_rate import power_at_heart_rate
 from .repeatability import repeatability_record
 from .season_analysis import modeled_balance, power_spans, ride_power_model
 from .sensor_corrections import MAX_ELAPSED, canonical_recording, correction_recording_token, correction_revision, recording_key
@@ -215,10 +215,7 @@ def build_timeline(ride, workout, data=None, workout_start=None):
         '_ride_conditions': ride_conditions(condition_samples, pauses),
         '_pedalling': pedalling([(second, values[METRICS.index('power')], values[METRICS.index('cadence')])
                                  for second, values in complete_samples], pauses),
-        # And its out-and-back passes, for a drag test. Indoors there is no air to push through, and estimated power was
-        # itself worked out from an assumed drag.
-        '_drag_runs': [] if ride_setting(ride) == 'indoor' or ride.avg_power_source == 'estimated'
-                      else drag_runs(drag_samples, pauses),
+        '_drag_runs': drag_runs(drag_samples, pauses) if can_test_drag(ride) else [],   # and its out-and-back passes
         'aerobic_decoupling': aerobic_decoupling(complete_samples, pauses, elapsed),
     }
 

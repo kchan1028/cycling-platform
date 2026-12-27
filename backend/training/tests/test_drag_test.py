@@ -121,6 +121,34 @@ class DragTestTests(TestCase):
                 run, = drag_runs(only(keep))
                 self.assertEqual(run['problem'], 'no_altitude')
 
+    def test_a_gap_across_either_end_of_a_pass_is_seen(self):
+        samples = ride()
+        run, = drag_runs(samples)
+        seconds = [row[0] for row in samples]
+        turned = next(row[0] for row, after in zip(samples, samples[1:]) if row[5][1] > LNG > after[5][1])
+        # Both ends of both passes: the ride's own ends, and either side of the turn.
+        for edge in (run['start_seconds'], turned - 20, turned + 20, run['end_seconds']):
+            with self.subTest(edge=edge):
+                self.assertIn(edge, seconds)
+                broken = [row for row in samples if not edge - 12 <= row[0] <= edge + 12]
+                self.assertEqual([run['problem'] for run in drag_runs(broken)], ['gaps'])
+
+    def test_both_ways_must_be_long_enough_and_alike(self):
+        samples = ride(road=1300)   # 1,000 m each way once the ends are left out
+        turned = next(index for index, (row, after) in enumerate(zip(samples, samples[1:])) if row[5][1] > LNG > after[5][1])
+        middle = samples[turned][1]
+
+        def way_back(scale):
+            """The same ride with the way back recorded `scale` times as long as the way out."""
+            return [(second, metres if metres <= middle else middle + (metres - middle) * scale, watts,
+                     speed if metres <= middle else speed * scale, *rest) for second, metres, watts, speed, *rest in samples]
+        self.assertEqual([run['problem'] for run in drag_runs(way_back(1))], [None])
+        self.assertEqual([run['problem'] for run in drag_runs(way_back(1.1))], ['lengths'])
+        self.assertEqual(drag_runs(way_back(0.75)), [])   # under 800 m on the way back only
+        longest, = drag_runs(ride(road=7000))
+        for item in ('out', 'back'):
+            self.assertLessEqual(longest[item]['metres'], rules.DRAG_MAX_PASS_METRES + 50)
+
     def test_a_corrupt_distance_neither_exhausts_memory_nor_hides_the_test(self):
         clean = drag_runs(ride())
         for name, jump in (('spike', 1e12), ('reset', -1500)):
@@ -177,9 +205,10 @@ class SavedWithTheRideTests(DatabaseTestCase):
         self.assertAlmostEqual(drag_area(run, MASS, CRR)['cda'], 0.27, delta=0.005)
         self.assertNotIn('_drag_runs', reply)
 
-    def test_indoor_and_estimated_power_rides_and_rides_without_pairs_save_none(self, fetch):
+    def test_rides_whose_power_says_nothing_about_drag_and_rides_without_pairs_save_none(self, fetch):
         for name, samples, fields in (('indoor', ride(), {'is_indoor': True}), ('virtual', ride(), {'sport_type': 'VirtualRide'}),
-                                      ('estimated', ride(), {'avg_power_source': 'estimated'}), ('one way', ride(passes=1), {})):
+                                      ('estimated', ride(), {'avg_power_source': 'estimated'}),
+                                      ('e-bike', ride(), {'sport_type': 'EBikeRide'}), ('one way', ride(passes=1), {})):
             with self.subTest(name):
                 saved, _ = self.open_ride(fetch, samples, {'power': {}, 'drag_runs': [{'problem': 'slow'}]}, **fields)
                 self.assertNotIn('drag_runs', saved)

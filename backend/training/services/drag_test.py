@@ -12,6 +12,7 @@ from math import cos, hypot, radians, sqrt
 
 from . import analysis_rules as rules
 from .best_efforts import MAX_SAMPLE_GAP, _number, pause_check
+from .power_at_heart_rate import ride_setting
 from .race_pacing import DRIVETRAIN_EFFICIENCY, GRAVITY, air_density
 from .ride_conditions import TEMPERATURE_RANGE
 
@@ -25,7 +26,15 @@ FREEZING_KELVIN = 273.15
 METRES_PER_DEGREE = 111_320
 MAX_SPEED_MS = 40          # recorded distance that grows faster than this is a sensor error
 MAX_TRACK_METRES = 1_000_000   # no ride is longer: bounds the memory a corrupt recording can use
+SAME_LENGTH_SHARE = 0.05   # the two passes' ridden lengths may differ by this much of the longer one
 STOPPED_MS = 1             # slower than this is standing at the turn, not riding through it
+
+
+def can_test_drag(ride):
+    """Whether the ride's power is what pushed it through the air: not indoors, not on an e-bike (its motor's share isn't
+    recorded), and not estimated power, which was itself worked out from an assumed drag."""
+    return (ride_setting(ride) == 'outdoor' and ride.avg_power_source != 'estimated'
+            and ride.sport_type not in ('EBikeRide', 'EMountainBikeRide'))
 
 
 def _track(samples):
@@ -105,7 +114,8 @@ def _shared_road(points, turn, first, last):
 
 def _pass(samples, times, start, end, paused):
     """The sums one pass needs, or the reason it can't be used."""
-    rows = samples[bisect_left(times, start):bisect_right(times, end)]
+    # From the last sample before the pass to the first after it, so a gap across either end is seen.
+    rows = samples[max(0, bisect_right(times, start) - 1):bisect_left(times, end) + 1]
     if len(rows) < 2:
         return 'gaps'
     seconds = metres = joules = square = cube = coasting = 0.0
@@ -181,14 +191,18 @@ def drag_runs(samples, pauses=()):
         # The rider changes speed at the turn, and where the shared road ends: at another turn, a stop or a junction.
         shared = [(out, back) for out, back in shared if turn - out >= clear and back - turn >= clear
                   and out - shared[-1][0] >= clear and shared[-1][1] - back >= clear]
-        shared = [pair for pair in shared if (shared[0][0] - pair[0]) * STEP_M <= rules.DRAG_MAX_PASS_METRES]
-        if len(shared) < 2 or (shared[0][0] - shared[-1][0]) * STEP_M < rules.DRAG_MIN_PASS_METRES:
+        # Both ways are measured: the way back can be recorded shorter or longer than the way out.
+        shared = [(out, back) for out, back in shared
+                  if max(shared[0][0] - out, back - shared[0][1]) * STEP_M <= rules.DRAG_MAX_PASS_METRES]
+        if not shared or min(shared[0][0] - shared[-1][0], shared[-1][1] - shared[0][1]) * STEP_M < rules.DRAG_MIN_PASS_METRES:
             continue   # an ordinary turn, not a test
         (near_out, near_back), (far_out, far_back) = shared[0], shared[-1]
         out_from, out_to, back_from, back_to = (
             _at(distances, seconds, index * STEP_M) for index in (far_out, near_out, near_back, far_back))
         out, back = _pass(samples, times, out_from, out_to, paused), _pass(samples, times, back_from, back_to, paused)
         problem = next((result for result in (out, back) if isinstance(result, str)), None)
+        if problem is None and abs(out['metres'] - back['metres']) > SAME_LENGTH_SHARE * max(out['metres'], back['metres']):
+            problem = 'lengths'
         if problem is None and _stopped_seconds(samples, times, out_to, back_from, paused) > rules.DRAG_MAX_TURN_SECONDS:
             problem = 'long_stop'
         if problem is None and (out['rise'] is None or back['rise'] is None):
