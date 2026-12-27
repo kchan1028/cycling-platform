@@ -150,11 +150,11 @@ export default function Today({
   }
  };
 
- const noRides = state.has_rides === false;
+ const noLoad = state.has_load === false;
 
  return (
   <>
-   <header><div><span className="kicker">{AI_COACH_ENABLED ? 'Adaptive cycling coach' : 'Adaptive training'}</span><h1>{greeting(athlete.name)}</h1><p>{noRides ? 'Import your rides and this page fits itself to your training.' : 'Here’s what your training data says you should do today.'}</p></div></header>
+   <header><div><span className="kicker">{AI_COACH_ENABLED ? 'Adaptive cycling coach' : 'Adaptive training'}</span><h1>{greeting(athlete.name)}</h1><p>{noLoad ? 'Once your rides have a training load, this page fits itself to your training.' : 'Here’s what your training data says you should do today.'}</p></div></header>
    <DashboardProblem warning={warning} stale="Your training data couldn’t be refreshed, so these numbers may be out of date." onRetry={loadDashboard}/>
    <section className="grid today-recommendation">
     <article className="today"><div className="row"><div><span className="kicker">Today’s recommendation</span><h2>{recommendation.workout.name}</h2></div><div className="score">{Math.round(recommendation.workout.target_intensity*100)}<small>% FTP</small></div></div><div className="meta"><span>{recommendation.workout.duration_minutes} min</span><span>{recommendation.workout.workout_type}</span></div><div style={{margin:'20px 0'}}>{recommendation.workout.structure ? <WorkoutStepChart structure={recommendation.workout.structure} compact/> : null}</div><button onClick={openWorkoutPreview}>Start workout <ChevronRight size={18}/></button></article>
@@ -165,7 +165,7 @@ export default function Today({
    <WeeklySummaryCard/>
    <BikeServiceCard/>
 
-   <section className="stats today-readiness"><Card label="Readiness" value={noRides ? '—' : `${state.readiness}/100`} sub={noRides ? 'Needs your rides' : 'From fitness and fatigue'}/><Card label="FTP" value={`${athlete.ftp} W`} sub="Current threshold"/><Card label="Fitness" value={noRides ? '—' : state.chronic_load} sub="Chronic load"/><Card label="Form" value={noRides ? '—' : state.form} sub="Fitness − fatigue"/></section>
+   <section className="stats today-readiness"><Card label="Readiness" value={noLoad ? '—' : `${state.readiness}/100`} sub={noLoad ? 'Needs training load' : 'From fitness and fatigue'}/><Card label="FTP" value={`${athlete.ftp} W`} sub="Current threshold"/><Card label="Fitness" value={noLoad ? '—' : state.chronic_load} sub="Chronic load"/><Card label="Form" value={noLoad ? '—' : state.form} sub="Fitness − fatigue"/></section>
    <DailyCheckIn/>
 
    {EVENTS_ENABLED && announcements.length > 0 && (
@@ -258,7 +258,7 @@ export default function Today({
    )}
 
    <section className="lower">
-    <article aria-label="Training load"><span className="kicker">Training load</span><h3>{noRides ? 'No rides yet to work out your load' : formFinding(state.chronic_load, state.acute_load, state.form)}</h3><div className="load"><div><strong>{noRides ? '—' : state.chronic_load}</strong><span>Fitness</span></div><div><strong>{noRides ? '—' : state.acute_load}</strong><span>Fatigue</span></div><div><strong>{noRides ? '—' : state.form}</strong><span>Form</span></div></div></article>
+    <article aria-label="Training load"><span className="kicker">Training load</span><h3>{noLoad ? 'No training load from your rides yet' : formFinding(state.chronic_load, state.acute_load, state.form)}</h3><div className="load"><div><strong>{noLoad ? '—' : state.chronic_load}</strong><span>Fitness</span></div><div><strong>{noLoad ? '—' : state.acute_load}</strong><span>Fatigue</span></div><div><strong>{noLoad ? '—' : state.form}</strong><span>Form</span></div></div></article>
     <article>
      <span className="kicker">Connections</span>
      <h3>Connect your training data</h3>

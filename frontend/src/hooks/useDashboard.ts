@@ -1,4 +1,4 @@
-import {useEffect, useRef, useState} from 'react';
+import {useEffect, useRef, useState, type SetStateAction} from 'react';
 import type {Dashboard, DashboardWarning, LoadStatus, Ride} from '../types/types';
 import {getDashboard, getActivities} from '../api/dashboard';
 import {ensureTimeZone} from '../utils/timeZone';
@@ -25,19 +25,29 @@ export function useDashboard(fallback: Dashboard) {
  const everLoaded = useRef({dashboard: false, activities: false});
  // Only the latest request of each kind counts, so a slow older reply can't replace newer numbers.
  const latest = useRef({dashboard: 0, activities: 0});
+ const refreshing = useRef(false);
 
  const fetchDashboard = () => {
   if (!everLoaded.current.dashboard) setDashboardStatus('loading');
   const request = ++latest.current.dashboard;
+  refreshing.current = true;
   fetchInRidersZone().then(({dashboard, zoneMissing}) => {
    if (request !== latest.current.dashboard) return;
+   refreshing.current = false;
    everLoaded.current.dashboard = true;
    setData(dashboard); setDashboardStatus('ready'); setDashboardWarning({stale: false, zone: zoneMissing});
   }).catch(() => {
    if (request !== latest.current.dashboard) return;
+   refreshing.current = false;
    if (everLoaded.current.dashboard) setDashboardWarning(previous => ({...previous, stale: true}));
    else setDashboardStatus('error');
   });
+ };
+
+ // For a change the server has already saved. A refresh under way may have been read before it, so it starts again.
+ const changeData = (change: SetStateAction<Dashboard>) => {
+  setData(change);
+  if (refreshing.current) fetchDashboard();
  };
 
  const fetchActivities = () => {
@@ -60,5 +70,5 @@ export function useDashboard(fallback: Dashboard) {
   loadDashboard();
  }, []);
 
- return {data, setData, dashboardStatus, dashboardWarning, activities, activitiesStatus, activitiesLoaded, loadDashboard};
+ return {data, setData: changeData, dashboardStatus, dashboardWarning, activities, activitiesStatus, activitiesLoaded, loadDashboard};
 }

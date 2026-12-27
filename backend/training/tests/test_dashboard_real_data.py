@@ -28,20 +28,20 @@ class DashboardRealDataTests(TestCase):
     def test_a_new_rider_gets_no_invented_load_or_workouts(self):
         data = self.dashboard()
         state = data['state']
-        self.assertEqual((state['has_rides'], state['acute_load'], state['chronic_load'], state['form']), (False, 0, 0, 0))
+        self.assertEqual((state['has_load'], state['acute_load'], state['chronic_load'], state['form']), (False, 0, 0, 0))
         self.assertEqual((data['upcoming'], Workout.objects.count()), ([], 0))
         # Zero form is no sign of being rested, so the first suggestion isn't a hard session.
         self.assertEqual(data['recommendation']['workout']['workout_type'], 'Endurance')
-        self.assertIn('no rides here yet', data['recommendation']['reasons'][0])
+        self.assertIn('no training load from your rides yet', data['recommendation']['reasons'][0])
 
     def test_a_ride_dated_after_today_is_no_ride_yet(self):
         self.ride(datetime(2026, 12, 28, 18, tzinfo=dt_timezone.utc))
         with patch('django.utils.timezone.now', return_value=EVENING):
             data = self.dashboard()
-            self.assertFalse(data['state']['has_rides'])
-            self.assertIn('no rides here yet', data['recommendation']['reasons'][0])
+            self.assertFalse(data['state']['has_load'])
+            self.assertIn('no training load from your rides yet', data['recommendation']['reasons'][0])
             self.ride(datetime(2026, 12, 27, 0, 10, tzinfo=dt_timezone.utc))
-            self.assertTrue(self.dashboard()['state']['has_rides'])
+            self.assertTrue(self.dashboard()['state']['has_load'])
 
     def test_a_ride_imported_after_the_numbers_were_worked_out_waits_for_the_next_visit(self):
         def import_after(*args, **kwargs):
@@ -49,7 +49,16 @@ class DashboardRealDataTests(TestCase):
             self.ride(datetime(2026, 12, 20, 18, tzinfo=dt_timezone.utc))
             return metrics
         with patch('training.views.compute_pmc_for_athlete', side_effect=import_after):
-            self.assertFalse(self.dashboard()['state']['has_rides'])
+            self.assertFalse(self.dashboard()['state']['has_load'])
+
+    def test_rides_without_a_load_are_nothing_to_judge_from(self):
+        when = datetime(2026, 12, 20, 18, tzinfo=dt_timezone.utc)
+        self.ride(when, load=0)
+        data = self.dashboard()
+        self.assertFalse(data['state']['has_load'])
+        self.assertEqual(data['recommendation']['workout']['workout_type'], 'Endurance')
+        self.ride(when.replace(day=21), load=40)
+        self.assertTrue(self.dashboard()['state']['has_load'])
 
     def test_deleting_every_workout_leaves_the_calendar_empty(self):
         workout = Workout.objects.create(athlete=self.athlete, scheduled_date='2026-12-26', name='Mine', workout_type='Endurance')
@@ -74,7 +83,7 @@ class DashboardRealDataTests(TestCase):
         self.ride(datetime(2026, 12, 20, 18, tzinfo=dt_timezone.utc))
         with patch('django.utils.timezone.now', return_value=EVENING):
             state = self.dashboard()['state']
-            self.assertTrue(state['has_rides'])
+            self.assertTrue(state['has_load'])
             self.assertGreater(state['acute_load'], 0)
             self.assertFalse(DailyState.objects.exists())
             self.client.post('/api/account/timezone/default/', {'timezone': 'America/Los_Angeles'}, content_type='application/json')

@@ -1,4 +1,4 @@
-import {useEffect, useRef, useState} from 'react';
+import {useEffect, useRef, useState, type SetStateAction} from 'react';
 import {matchPath, useLocation} from 'react-router-dom';
 import type {LoadStatus, Workout} from '../types/types';
 import {getWorkouts} from '../api/workouts';
@@ -15,19 +15,32 @@ export function useWorkouts() {
  // Only the latest request counts, so a slow older reply can't replace a newer list.
  const latestRequest = useRef(0);
  const everLoaded = useRef(false);
+ const refreshing = useRef(false);
 
  const loadWorkouts = () => {
   // Once loaded, a warning that the list may be out of date stays until a refresh works.
   if (!everLoaded.current) setWorkoutsStatus('loading');
   const request = ++latestRequest.current;
+  refreshing.current = true;
   getWorkouts()
    .then(loaded => {
     if (request !== latestRequest.current) return;
+    refreshing.current = false;
     everLoaded.current = true;
     setWorkouts(loaded);
     setWorkoutsStatus('ready'); setWorkoutsLoaded(true);
    })
-   .catch(() => { if (request === latestRequest.current) setWorkoutsStatus('error'); });
+   .catch(() => {
+    if (request !== latestRequest.current) return;
+    refreshing.current = false;
+    setWorkoutsStatus('error');
+   });
+ };
+
+ // For a change the server has already saved. A refresh under way may have been read before it, so it starts again.
+ const changeWorkouts = (change: SetStateAction<Workout[]>) => {
+  setWorkouts(change);
+  if (refreshing.current) loadWorkouts();
  };
 
  useEffect(() => {
@@ -35,5 +48,5 @@ export function useWorkouts() {
   if (['/calendar', '/activities'].some(route => matchPath(route, pathname))) loadWorkouts();
  }, [pathname]);
 
- return {workouts, setWorkouts, workoutsStatus, workoutsLoaded, loadWorkouts};
+ return {workouts, setWorkouts: changeWorkouts, workoutsStatus, workoutsLoaded, loadWorkouts};
 }

@@ -651,14 +651,14 @@ def dashboard(request):
         else:
             # Which day it is for the rider isn't known yet, so nothing is saved under a day that may be wrong.
             state = DailyState(athlete=athlete, date=today, **metrics)
-    has_rides = pmc['has_rides']   # from the same rides as the numbers, so the two can't disagree
-    rec = recommendation(state, athlete, has_rides=has_rides)
+    has_load = pmc['has_load']   # from the same rides as the numbers, so the two can't disagree
+    rec = recommendation(state, athlete, has_load=has_load)
 
     upcoming_fields = [field.attname for field in Workout._meta.concrete_fields if field.name != 'race_pacing_snapshot']
     upcoming = list(Workout.objects.filter(athlete=athlete, is_draft=False).order_by('scheduled_date')[:7]
                     .values(*upcoming_fields))
     announcements=EventSerializer(matched_announcements_for(athlete), many=True, context={'athlete': athlete}).data
-    return Response({'athlete':AthleteSerializer(athlete).data,'state':{**DailyStateSerializer(state).data,'has_rides':has_rides},'recommendation':rec,'upcoming':upcoming,'announcements':announcements})
+    return Response({'athlete':AthleteSerializer(athlete).data,'state':{**DailyStateSerializer(state).data,'has_load':has_load},'recommendation':rec,'upcoming':upcoming,'announcements':announcements})
 
 FIT_UPLOAD_MAX_BYTES=10*1024*1024
 HEALTH_CONSENT_REQUIRED={'detail': 'Turn on consent for training and heart-rate data in Profile before connecting Strava.'}

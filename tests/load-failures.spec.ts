@@ -15,7 +15,7 @@ const frontendDir = path.resolve(process.cwd(), 'frontend');
 const signedInUser = {email: 'rider@example.com', username: 'rider', email_verified: true};
 const dashboard = (role: string) => ({
  athlete: {id: 7, name: 'Sam Rider', ftp: 241, weekly_hours: 8, primary_goal: 'Gran fondo', role},
- state: {readiness: 64, acute_load: 41, chronic_load: 37, form: -4, has_rides: true},
+ state: {readiness: 64, acute_load: 41, chronic_load: 37, form: -4, has_load: true},
  recommendation: {workout: {name: 'Tempo builder', workout_type: 'Tempo', duration_minutes: 60, target_intensity: 0.8, notes: ''}, reasons: ['Your load is steady.']},
  upcoming: [], announcements: [],
 });
@@ -361,6 +361,41 @@ test('out-of-date warnings stay while a retry is under way', async ({page}) => {
  slow.release();
  await expect(workouts).toHaveCount(0);
  await expect(rides).toHaveCount(0);
+});
+
+test('a refresh started before an edit does not bring the old workout back', async ({page}) => {
+ await stub(page, new Set());
+ const today = new Date();
+ const day = `${today.getFullYear()}-${String(today.getMonth() + 1).padStart(2, '0')}-${String(today.getDate()).padStart(2, '0')}`;
+ const workout = {id: 31, name: 'Tempo hour', workout_type: 'Tempo', scheduled_date: day, duration_minutes: 60, target_intensity: 0.8,
+  status: 'planned', notes: '', is_draft: false, completed_activity: null, structure: null};
+ let saved = workout;
+ let reads = 0;
+ const slow = hold();
+ await page.route('http://localhost:8000/api/workouts/31/', route => {
+  saved = {...saved, ...route.request().postDataJSON()};
+  return route.fulfill({json: saved});
+ });
+ await page.route('http://localhost:8000/api/workouts/', async route => {
+  reads += 1;
+  const body = [saved];   // read now, so a held reply is older than an edit made meanwhile
+  if (reads === 2) await slow.held;
+  return route.fulfill({json: body});
+ });
+ await page.goto(baseURL + '/calendar');
+ const completed = page.locator('.calendar-summary span', {hasText: 'Completed:'}).locator('strong');
+ await expect(completed).toHaveText('0 / 1');
+ // Leaving and coming back starts a refresh, held here while the workout is marked done.
+ const app = page.getByRole('navigation', {name: 'App'});
+ await app.getByRole('link', {name: 'Today', exact: true}).click();
+ await app.getByRole('link', {name: 'Calendar', exact: true}).click();
+ await expect.poll(() => reads).toBe(2);
+ await page.getByRole('button', {name: 'Mark completed: Tempo hour'}).click();
+ await expect(completed).toHaveText('1 / 1');
+ slow.release();
+ await expect.poll(() => reads).toBe(3);
+ await page.waitForTimeout(200);
+ await expect(completed).toHaveText('1 / 1');
 });
 
 test.describe('greeting', () => {

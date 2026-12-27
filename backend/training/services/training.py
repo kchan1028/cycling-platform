@@ -21,7 +21,7 @@ def compute_pmc_for_athlete(athlete, end_date=None, also_on=()):
     """Fitness, fatigue and form on end_date (the rider's today by default), counting each activity on the day it
     started in the rider's time zone. `also_on` dates (on or before end_date) get their form
     recorded under 'form_on' (ISO date -> form) during the same pass, so a comparison needs no second one;
-    without `also_on` the result has no 'form_on'. 'has_rides' says whether any activity up to end_date counted."""
+    without `also_on` the result has no 'form_on'. 'has_load' says whether any activity up to end_date had a load."""
     if end_date is None:
         end_date = athlete_today(athlete)
 
@@ -33,7 +33,7 @@ def compute_pmc_for_athlete(athlete, end_date=None, also_on=()):
             'chronic_load': 0.0,
             'form': 0.0,
             'readiness': 80,
-            'has_rides': False,
+            'has_load': False,
             **({'form_on': {day.isoformat(): 0.0 for day in also_on}} if also_on else {}),
         }
 
@@ -68,18 +68,18 @@ def compute_pmc_for_athlete(athlete, end_date=None, also_on=()):
         'chronic_load': round(ctl, 1),
         'form': round(form, 1),
         'readiness': readiness,
-        'has_rides': min(daily_tss) <= end_date,
+        'has_load': any(load > 0 and day <= end_date for day, load in daily_tss.items()),
         # Only when asked for, so other callers see the same result as before.
         **({'form_on': form_on} if also_on else {}),
     }
 
 
-def recommendation(state, athlete, has_rides=True):
+def recommendation(state, athlete, has_load=True):
     reasons = []
-    if not has_rides:
+    if not has_load:
         # No load to judge from, so nothing hard: a new rider's zero form isn't a rested rider's.
         tag = 'default'
-        reasons.append('You have no rides here yet, so this starts you with easy endurance riding.')
+        reasons.append('There’s no training load from your rides yet, so this starts you with easy endurance riding.')
     elif state.readiness < 55 or state.form < -25:
         tag = 'recovery'
         reasons.append('Readiness and fatigue suggest reducing intensity today.')
