@@ -76,7 +76,7 @@
  color-scheme: dark;
  transition: border-color 150ms ease-out;
 }
-.session-feel-comment textarea::placeholder { color: #6f7b8d; }
+.session-feel-comment textarea::placeholder { color: #828d9d; }
 .session-feel-comment textarea:hover { border-color: #4a5870; }
 .session-feel-count {
  position: absolute;
@@ -84,7 +84,7 @@
  bottom: 8px;
  font-size: 12px;
  font-weight: 500;
- color: #6f7b8d;
+ color: #828d9d;
  font-variant-numeric: tabular-nums;
  pointer-events: none;
 }
