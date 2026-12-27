@@ -248,15 +248,20 @@ class DragTestTests(TestCase):
         self.assertEqual(len(runs), 2)
         self.assertGreaterEqual(runs[1]['start_seconds'], 450)   # the third pass, not what was left of the second
 
-    def test_a_second_road_reached_without_turning_keeps_its_first_pass(self):
-        first, samples = ride(passes=2), []
+    def test_a_second_road_is_a_test_of_its_own(self):
+        west = 2010 / (111_320 * cos(radians(LAT)))
         side = [(row[0], row[1], *row[2:5], [LAT, LNG - (10 + 20 * number) / (111_320 * cos(radians(LAT)))], row[6])
                 for number, row in enumerate(ride(passes=1)[:100])]
-        west = 2010 / (111_320 * cos(radians(LAT)))
-        for part, shift in ((first, 0), (side, 0), (ride(passes=4), west)):
-            second, metres = (samples[-1][0] + 1, samples[-1][1] + 10) if samples else (0, 0)
-            samples += [(second + row[0], metres + row[1], *row[2:5], [row[5][0], row[5][1] - shift], row[6]) for row in part]
-        self.assertEqual([run['problem'] for run in drag_runs(samples)], [None, None, None])
+        for second_test, expected in (
+                (ride(passes=4), [None, None]),                       # its first pass counts
+                (ride(passes=5, slow=(0,)), ['slow', None, None]),    # unless it was the ride to its start
+                (ride(passes=4, slow=(0,)), ['slow', None])):         # or a failed first pass
+            samples = []
+            for part, shift in ((ride(passes=2), 0), (side, 0), (second_test, west)):
+                second, metres = (samples[-1][0] + 1, samples[-1][1] + 10) if samples else (0, 0)
+                samples += [(second + row[0], metres + row[1], *row[2:5], [row[5][0], row[5][1] - shift], row[6]) for row in part]
+            with self.subTest(expected=expected):
+                self.assertEqual([run['problem'] for run in drag_runs(samples)], [None, *expected])
 
     def test_a_frozen_place_during_a_pass_is_a_gap_even_when_the_distance_freezes_too(self):
         for columns in ((5,), (1, 5)):

@@ -420,8 +420,8 @@ def drag_runs(samples, pauses=()):
         # Both passes are spent even when they can't be used, or every later pair would join the back of one test to the
         # out of the next: all of the road, and the rest of the way back when the rider retraces it, as after overrunning
         # the start. A way back that leads elsewhere may be the first pass of another test. Only the ride to the start
-        # leaves its way back to be the first pass of a test.
-        if used or not (short or out == 'slow') or not rode_to_the_start(number):
+        # of each test leaves its way back to be the first pass of a test.
+        if joined(number - 1) or not (short or out == 'slow') or not rode_to_the_start(number):
             used = turns[number + 1] if joined(number) else road_end
     return runs
 
