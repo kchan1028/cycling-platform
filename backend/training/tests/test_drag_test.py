@@ -188,7 +188,8 @@ class DragTestTests(TestCase):
         for share in (0.9, 1.1):
             speed_only = [(*row[:3], row[3] * share, *row[4:]) for row in ride()]
             wheel_size = [(row[0], row[1] * share, row[2], row[3] * share, *row[4:]) for row in ride()]
-            for name, samples in (('speed', speed_only), ('speed and distance', wheel_size)):
+            distance_only = [(row[0], row[1] * share, *row[2:]) for row in ride()]
+            for name, samples in (('speed', speed_only), ('speed and distance', wheel_size), ('distance', distance_only)):
                 with self.subTest(share=share, wrong=name):
                     self.assertEqual([run['problem'] for run in drag_runs(samples)], ['lengths'])
 
@@ -277,6 +278,16 @@ class DragTestTests(TestCase):
                 runs = drag_runs(samples)
                 self.assertEqual(len(runs), 2)
                 self.assertIsNone(runs[1]['problem'])
+
+    def test_a_turn_is_found_wherever_it_falls_and_however_wide_the_road(self):
+        for wide in (6, 18, 28):   # metres between the two directions
+            for extra in range(0, 26, 3):
+                samples = []
+                for row in ride(road=1500 + extra):
+                    side = (wide / 2 - 3) * (1 if row[5][1] > LNG else -1) / (111_320 * cos(radians(LAT)))
+                    samples.append((*row[:5], [row[5][0], row[5][1] + side], row[6]))
+                with self.subTest(wide=wide, extra=extra):
+                    self.assert_cda(samples, 0.30, 0)
 
     def test_two_samples_in_the_same_second_do_not_crash(self):
         samples = ride()

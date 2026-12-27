@@ -114,6 +114,9 @@ def _at(distances, values, metres):
 def _turns(points):
     """Indexes of `points` (one every STEP_M) where the rider turned round and rode back along the same road."""
     look = LOOK_M // STEP_M
+    # Loose, as a missed turn would shift every later pair: GPS error adds to a wide road, and a turn half way between two
+    # points puts the places compared further apart. _shared_road then checks that it is one road.
+    limit = 2 * SAME_ROAD_M
     found, group = [], []
 
     def close():
@@ -126,7 +129,7 @@ def _turns(points):
         (cx, cy), (dx, dy) = points[index + look], points[index + 2 * look]
         lengths = hypot(bx - ax, by - ay) * hypot(dx - cx, dy - cy)
         apart = max(hypot(cx - bx, cy - by), hypot(dx - ax, dy - ay))
-        if (lengths and apart <= SAME_ROAD_M
+        if (lengths and apart <= limit
                 and ((bx - ax) * (dx - cx) + (by - ay) * (dy - cy)) / lengths <= REVERSED):
             group.append((apart, index))
         else:
@@ -137,19 +140,22 @@ def _turns(points):
 
 def _shared_road(points, turn, first, last):
     """[(index out, index back)] of the same places either side of a turn, nearest the turn first, for as long as the two
-    ways stay on one road. The way back is matched by position, so the two ways may differ a little in recorded length."""
-    pairs, back = [], turn
+    ways stay on one road: a stray of under LOOK_M is GPS error. The way back is matched by position, so the two ways may
+    differ a little in recorded length."""
+    limit = hypot(SAME_ROAD_M, STEP_M / 2)   # the nearest point may be half a step further along
+    pairs, back, strays = [], turn, 0
     for out in range(turn - 1, first - 1, -1):
         x, y = points[out]
         choices = range(back, min(back + 4, last + 1))
         if not choices:
             break
         apart, nearest = min((hypot(points[index][0] - x, points[index][1] - y), index) for index in choices)
-        if apart > SAME_ROAD_M:
-            break
+        strays = strays + 1 if apart > limit else 0
         back = nearest
         pairs.append((out, back))
-    return pairs
+        if strays * STEP_M >= LOOK_M:
+            break
+    return pairs[:len(pairs) - strays]
 
 
 def _gps_metres(points, first, last):
@@ -353,10 +359,11 @@ def drag_runs(samples, pauses=()):
         problem = next((result for result in (out, back) if isinstance(result, str)), None)
         if problem is None and not (_placed_throughout(placed, out_from, out_to) and _placed_throughout(placed, back_from, back_to)):
             problem = 'gaps'
-        # Against the GPS track too: a wheel sensor set to the wrong size is as wrong both ways.
-        if problem is None and not (_same_length(out['metres'], back['metres'])
-                                    and _same_length(out['metres'], _gps_metres(points, far_out, near_out))
-                                    and _same_length(back['metres'], _gps_metres(points, near_back, far_back))):
+        # Against the GPS track too, as a wheel sensor set to the wrong size is as wrong both ways, and against the recorded
+        # distance, which the limits on a pass go by.
+        if problem is None and not (_same_length(out['metres'], back['metres']) and all(
+                _same_length(item['metres'], length) for item, start, end in ((out, far_out, near_out), (back, near_back, far_back))
+                for length in (_gps_metres(points, start, end), (end - start) * STEP_M))):
             problem = 'lengths'
         if problem is None and _stopped_seconds(samples, times, out_to, back_from, paused) > rules.DRAG_MAX_TURN_SECONDS:
             problem = 'long_stop'
