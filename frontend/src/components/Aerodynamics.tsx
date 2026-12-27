@@ -1,6 +1,6 @@
 import React, {useEffect, useState} from 'react';
 import {Link} from 'react-router-dom';
-import {getDragTests, type DragTests} from '../api/dragTest';
+import {getDragTests, type DragTests, type DragTestSummary} from '../api/dragTest';
 import {dragFinding} from '../utils/dragTest';
 import DragPositions from './DragPositions';
 import RuleNote from './RuleNote';
@@ -26,9 +26,17 @@ export function useDragTests(): DragTestsState {
 }
 
 export const aerodynamicsTitle = ({data}: DragTestsState) => !data ? undefined
- : data.tests.length ? dragFinding(data.tests[0].positions, data.tests[0].comparisons) : 'No drag test yet';
+ : data.tests.length ? dragFinding(data.tests[0].positions, data.tests[0].comparisons) ?? 'No drag area from your latest test'
+ : 'No drag test yet';
 
 const day = (moment: string) => new Date(moment).toLocaleDateString(undefined, {day: 'numeric', month: 'short', year: 'numeric'});
+
+// A named test can have no drag area: no confirmed weight, or none of its pairs could be used.
+function TestResult({test, heading}: {test: DragTestSummary; heading?: string}) {
+ return test.positions.length
+  ? <DragPositions positions={test.positions} comparisons={test.comparisons} heading={heading}/>
+  : <p>No drag area could be worked out. Open the ride to see why.</p>;
+}
 
 function HowToTest() {
  return <ol className="drag-steps">
@@ -50,12 +58,12 @@ export default function Aerodynamics({state}: {state: DragTestsState}) {
  if (!latest) return <div className="drag-test"><p>An out-and-back ride with a power meter shows your drag area (CdA), and which position is faster.</p><HowToTest/></div>;
  return <div className="drag-test">
   <p>Latest test: <Link to={`/activities/${latest.ride}`}>{latest.name || 'Ride'}</Link>, {day(latest.started_at)}</p>
-  <DragPositions positions={latest.positions} comparisons={latest.comparisons} heading={aerodynamicsTitle(state)}/>
+  <TestResult test={latest} heading={aerodynamicsTitle(state)}/>
   {earlier.length > 0 && <details><summary>Earlier tests ({earlier.length})</summary>
    <p>Each day has its own wind, road and clothing, so compare positions within a test, not between tests.</p>
    {earlier.map(test => <section key={test.ride} aria-label={`Drag test ${day(test.started_at)}`}>
     <p><Link to={`/activities/${test.ride}`}>{test.name || 'Ride'}</Link>, {day(test.started_at)}</p>
-    <DragPositions positions={test.positions} comparisons={test.comparisons}/>
+    <TestResult test={test}/>
    </section>)}
   </details>}
   <details><summary>How to do a test</summary><HowToTest/></details>

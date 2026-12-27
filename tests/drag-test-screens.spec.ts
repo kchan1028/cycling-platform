@@ -140,8 +140,8 @@ test('the rider names the position on each pair and sees which had less drag @sm
  await expect(named.getByRole('row', {name: /Aero bars/})).toContainText('0.301');
  await expect(named.getByRole('row', {name: /Aero bars/})).toContainText('0.300–0.302');
  await expect(named.getByRole('button', {name: 'Save'})).toBeDisabled();
- expect(saves).toEqual([{bike_kg: 9, crr: 0.005, setups: [{start_seconds: 20, name: 'Hoods'}, {start_seconds: 620, name: 'Aero bars'},
-  {start_seconds: 1220, name: 'Hoods'}]}]);
+ expect(saves).toEqual([{bike_kg: 9, crr: 0.005, setups: [{start_seconds: 20, end_seconds: 580, name: 'Hoods'}, {start_seconds: 620, end_seconds: 1180, name: 'Aero bars'},
+  {start_seconds: 1220, end_seconds: 1780, name: 'Hoods'}]}]);
  await named.screenshot({path: testInfo.outputPath('drag-test.png')});
 });
 
@@ -228,6 +228,17 @@ test('Lab shows the latest test, earlier ones, and how to do one, on a phone too
  await expect(card.getByText('Ride it out and back at a steady effort')).toBeVisible();
  expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
  await card.screenshot({path: testInfo.outputPath('drag-lab-phone.png')});
+});
+
+test('Lab lists a named test that has no drag area', async ({page}) => {
+ const tests = [{ride: 31, name: 'Drag test', started_at: '2026-12-13T18:11:22Z', positions: [], comparisons: []}];
+ await stub(page, () => ({json: result()}), {json: {tests, rule_confirmed: false}});
+ await page.goto(baseURL + '/lab');
+ const card = page.getByRole('article', {name: 'Aerodynamics'});
+ await expect(card.getByRole('heading', {name: 'No drag area from your latest test'})).toBeVisible();
+ await expect(card.getByRole('link', {name: 'Drag test'})).toHaveAttribute('href', '/activities/31');
+ await expect(card.getByText('No drag area could be worked out. Open the ride to see why.')).toBeVisible();
+ await expect(card.getByRole('table')).toHaveCount(0);
 });
 
 test('Lab without a test explains how to do one, and a failed load can be tried again', async ({page}) => {

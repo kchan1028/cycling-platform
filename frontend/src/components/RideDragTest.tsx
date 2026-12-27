@@ -1,6 +1,6 @@
 import React, {useEffect, useId, useRef, useState} from 'react';
 import {Link} from 'react-router-dom';
-import {getDragTest, removeDragTest, saveDragTest, type DragResult} from '../api/dragTest';
+import {getDragTest, removeDragTest, saveDragTest, type DragPair, type DragResult} from '../api/dragTest';
 import {cdaText, dragFinding, PROBLEMS, windText} from '../utils/dragTest';
 import {useDistanceUnit} from '../utils/distance';
 import {elapsedTime} from '../utils/rideFormat';
@@ -10,10 +10,12 @@ import RuleNote from './RuleNote';
 import './sessionFeel.css';
 import './dragTest.css';
 
-type Draft = {bike: string; crr: string; names: Record<number, string>};
+type Draft = {bike: string; crr: string; names: Record<string, string>};
+// Both times: a new analysis can keep a pair's start and move its end, and a typed name mustn't follow it to that other pair.
+const pairKey = (pair: DragPair) => `${pair.start_seconds}-${pair.end_seconds}`;
 const draftOf = (result: DragResult): Draft => ({
  bike: String(result.inputs.bike_kg), crr: String(result.inputs.crr),
- names: Object.fromEntries(result.pairs.map(pair => [pair.start_seconds, pair.setup ?? ''])),
+ names: Object.fromEntries(result.pairs.map(pair => [pairKey(pair), pair.setup ?? ''])),
 });
 const inside = (text: string, low: number, high: number) => text.trim() !== '' && Number(text) >= low && Number(text) <= high;
 
@@ -62,8 +64,8 @@ export default function RideDragTest({rideId, recording, onFocus}: {
  const bikeValid = inside(draft.bike, 4, 30), crrValid = inside(draft.crr, 0.002, 0.015);
  const saved = draftOf(result);
  const changed = draft.bike !== saved.bike || draft.crr !== saved.crr
-  || usable.some(pair => (draft.names[pair.start_seconds] ?? '').trim() !== (pair.setup ?? ''));
- const names = [...new Set(usable.map(pair => (draft.names[pair.start_seconds] ?? '').trim()).filter(Boolean))];
+  || usable.some(pair => (draft.names[pairKey(pair)] ?? '').trim() !== (pair.setup ?? ''));
+ const names = [...new Set(usable.map(pair => (draft.names[pairKey(pair)] ?? '').trim()).filter(Boolean))];
 
  const edit = (change: Partial<Draft>) => { edited.current = true; setStatus(''); setDraft({...draft, ...change}); };
 
@@ -79,7 +81,7 @@ export default function RideDragTest({rideId, recording, onFocus}: {
   event.preventDefault();
   if (!bikeValid || !crrValid) return;
   void act('save', () => saveDragTest(rideId, {bike_kg: Number(draft.bike), crr: Number(draft.crr),
-   setups: usable.map(pair => ({start_seconds: pair.start_seconds, name: (draft.names[pair.start_seconds] ?? '').trim()}))}), 'Saved.');
+   setups: usable.map(pair => ({start_seconds: pair.start_seconds, end_seconds: pair.end_seconds, name: (draft.names[pairKey(pair)] ?? '').trim()}))}), 'Saved.');
  };
 
  return <section className="ride-analysis-panel session-feel drag-test" aria-labelledby={`${id}-title`}>
@@ -103,8 +105,8 @@ export default function RideDragTest({rideId, recording, onFocus}: {
       {pair.wind_ms !== null && <span className="drag-note">{windText(pair.wind_ms, unit)}</span>}
      </div>
      {usable.includes(pair) && <label><span>Position on pair {index + 1}</span>
-      <input type="text" maxLength={40} list={`${id}-names`} placeholder="Such as Hoods" value={draft.names[pair.start_seconds] ?? ''}
-       onChange={event => edit({names: {...draft.names, [pair.start_seconds]: event.target.value}})}/></label>}
+      <input type="text" maxLength={40} list={`${id}-names`} placeholder="Such as Hoods" value={draft.names[pairKey(pair)] ?? ''}
+       onChange={event => edit({names: {...draft.names, [pairKey(pair)]: event.target.value}})}/></label>}
     </li>)}</ol>
     <div className="drag-inputs">
      <label><span>Bike, kit and bottles (kg)</span>

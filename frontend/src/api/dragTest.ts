@@ -19,7 +19,7 @@ export interface DragTestSummary {
  ride: number; name: string; started_at: string; positions: DragPosition[]; comparisons: DragComparison[];
 }
 export interface DragTests {tests: DragTestSummary[]; rule_confirmed: boolean}
-export interface DragEntry {bike_kg: number; crr: number; setups: {start_seconds: number; name: string}[]}
+export interface DragEntry {bike_kg: number; crr: number; setups: {start_seconds: number; end_seconds: number; name: string}[]}
 
 const path = (rideId: string) => `${API_BASE}/activities/${rideId}/drag-test/`;
 
