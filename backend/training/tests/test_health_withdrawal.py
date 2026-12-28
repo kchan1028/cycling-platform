@@ -16,7 +16,7 @@ from training.models import Activity, Athlete, PastGoal, SavedWorkout, WeeklySum
 from training.services.challenges import athlete_today
 from training.services.coaching.persist import generate, week_start_for
 from training.services.coaching.sessions import RPE, SESSION_TYPES, _instruction, build
-from training.services.health_withdrawal import STEP_FIGURES, SUMMARY_FIGURE, _by_feel, _notes_without_figures, _reasons_from_rides, _summary_beside_its_target, content_version, holds_performance
+from training.services.health_withdrawal import STEP_FIGURES, SUMMARY_FIGURE, _by_feel, _holds_any, _notes_without_figures, _reasons_from_rides, _summary_beside_its_target, content_version, holds_performance
 from training.services.workout_block import copy_fields
 
 HR_ZONES = [[0, 121], [121, 147], [147, 163], [163, 179], [179, None]]
@@ -240,6 +240,10 @@ class HealthWithdrawalTests(TestCase):
             self.assertIn('Ride home from CP with Sam', clean(f'{self.PACING.replace(old, new)}\n{typed}'))
         self.assertEqual(clean('Ride home from CP with Sam'), 'Ride home from CP with Sam')
         self.assertEqual(clean(self.PACING + '\nAim for 200 W average\nMeet at 9'), 'Aim for 200 W average\nMeet at 9')
+        whole = self.PACING.replace('19.4 kJ', '19.0 kJ')
+        for copy in ('My W prime: 19.0', "W' 19", 'W′ is about 19'):
+            self.assertEqual(clean(f'{whole}\n{copy}\nEat early'), 'Eat early', copy)
+        self.assertEqual(clean(f'{whole}\nMeet at 19'), 'Meet at 19')
         for typed in ('Ride 281.5 km', 'Lap 2810', 'Meet at 9.30, 2 bottles'):   # other numbers
             self.assertEqual(clean(f'{self.PACING}\n{typed}'), typed)
         for copy in ('CP 281 W, W′ 19.4 kJ', 'CP 281.', 'W′ of 19.4kJ', 'W′ was 19.4 kilojoules', 'My W prime: 19.4', 'Hold 266 watts',
@@ -561,6 +565,17 @@ class HealthWithdrawalTests(TestCase):
         self.assertEqual(copy.structure['steps'], [{'kind': 'repeat', 'count': 3, 'steps': [
             {'kind': 'work', 'label': '', 'instruction': 'Smooth', 'target': {'type': 'none'}},
             {'kind': 'recovery', 'label': 'Easy 5', 'instruction': '', 'target': {'type': 'none'}}]}])
+
+    def test_nothing_but_what_steps_are_made_of_stays_in_old_ones(self):
+        inner = {'kind': 'work', 'label': 'Climb', 'target': {'type': 'power_watts', 'low': 270, 'high': 280}}
+        steps = {'version': 1, 'note': '293 W', 'steps': [
+            {'kind': 'work', 'label': 'Main', 'ramp': False, 'steps': [{**inner, 'steps': [inner]}], 'power': 293, 'target': {'type': 'power_zone', 'zone': 3, 'watts': 270}}]}
+        plan = {'session_type': 'tempo', 'params': {}, 'guidance': {'summary': 'Tempo'}}
+        Workout.objects.create(athlete=self.athlete, scheduled_date=self.today - timedelta(days=3), name='Old', structure=steps, plan=plan)
+        self.assertTrue(_holds_any(self.athlete.workouts.get()))
+        self.withdraw()
+        self.assertEqual(self.athlete.workouts.get().structure, {'version': 1, 'steps': [
+            {'kind': 'work', 'label': 'Main', 'ramp': False, 'instruction': '', 'target': {'type': 'power_zone', 'zone': 3}}]})
 
     def test_reasons_taken_from_rides_are_found_and_others_are_not(self):
         self.athlete.activities.all().delete()

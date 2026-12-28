@@ -363,6 +363,10 @@ def _object(value):
     return value if isinstance(value, dict) else {}
 
 
+def _only(item, *keys):
+    return {key: item[key] for key in keys if key in item}
+
+
 def _holds_figures(notes, structure):
     """Whether notes or steps have the rider's figures in the app's own words, or the planner's steps with targets
     in the rider's own numbers."""
@@ -381,8 +385,12 @@ def _summary_beside_its_target(notes, structure):
 
 
 def _targets(structure):
-    steps = _objects(_object(structure).get('steps'))   # repeats go one level deep
-    return [_object(step.get('target')) for outer in steps for step in (outer, *_objects(outer.get('steps')))]
+    targets, left = [], _objects(_object(structure).get('steps'))
+    while left:   # a repeat has steps, and before they were checked any step could
+        step = left.pop()
+        targets.append(_object(step.get('target')))
+        left += _objects(step.get('steps'))
+    return targets
 
 
 def _notes_without_figures(notes, plan):
@@ -434,7 +442,8 @@ def _without_plan_text(notes, plan):
         typed = _plain_numbers(cleaned)
         repeated = any(re.search(rf'(?<![\d.]){value}(?![\d.]*\d)', typed) for value in watts) or any(
             re.search(rf'(?<![\d.]){re.escape(value)}' + (r'(?!\d)' if '.' in value else r'\s*(?:kj|kilojoule)'), typed, re.IGNORECASE)
-            for value in energy)   # a whole number may be anything without its unit
+            for value in energy) or any(   # a whole number may be anything without its unit or name
+            re.search(rf"\bW\s*(?:[′'’`]|prime\b)\D{{0,40}}(?<![\d.]){value}(?![\d.]*\d)", typed, re.IGNORECASE) for value in energy)
         return (cleaned if found and not repeated else _lines_without_numbers(cleaned)).strip()
     if not plan.get('session_type'):
         return notes
@@ -465,7 +474,8 @@ def _guidance(plan):
 
 
 def _without_own_numbers(structure):
-    """The steps without the rider's numbers. Anything in them that isn't a step can't be checked, so it goes."""
+    """The steps without the rider's numbers. Only what steps are made of now stays (workout_structure.py:validate_structure):
+    in old ones anything else can hold them."""
     if not structure:
         return structure
     if not isinstance(structure, dict):
@@ -473,15 +483,14 @@ def _without_own_numbers(structure):
 
     def clean(step):
         if step.get('kind') == 'repeat':
-            # Only what a repeat is made of: an old one can have a target or an instruction of its own.
-            return {**{key: step[key] for key in ('kind', 'count') if key in step},
-                    'steps': [clean(child) for child in _objects(step.get('steps'))]}
-        target, instruction = _object(step.get('target')), step.get('instruction')
+            return {**_only(step, 'kind', 'count'), 'steps': [clean(child) for child in _objects(step.get('steps'))]}
+        target, instruction = _only(_object(step.get('target')), 'type', 'low', 'high', 'zone'), step.get('instruction')
+        step = _only(step, 'kind', 'label', 'duration', 'cadence', 'ramp')
         if LABEL_FIGURE.search(str(step.get('label') or '')):
             step = {**step, 'label': ''}
         return {**step, 'instruction': _by_feel(instruction) if isinstance(instruction, str) else '',
                 'target': {'type': 'none'} if target.get('type', 'none') in (*OWN_NUMBERS, 'none') else target}
-    return {**structure, 'steps': [clean(step) for step in _objects(structure.get('steps'))]}
+    return {**_only(structure, 'version'), 'steps': [clean(step) for step in _objects(structure.get('steps'))]}
 
 
 def _by_feel(instruction):
