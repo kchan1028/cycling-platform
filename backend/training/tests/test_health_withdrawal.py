@@ -2,10 +2,12 @@
 import json
 from datetime import timedelta
 from importlib import import_module
+from io import StringIO
 from unittest.mock import patch
 
 from django.apps import apps
 from django.contrib.auth import get_user_model
+from django.core.management import call_command
 from django.test import TestCase
 from django.utils import timezone
 
@@ -223,6 +225,7 @@ class HealthWithdrawalTests(TestCase):
             self.assertNotRegex(clean(f'{self.PACING.replace(old, new)}\n{typed}'), r'\d', new)
             self.assertIn('Ride home from CP with Sam', clean(f'{self.PACING.replace(old, new)}\n{typed}'))
         self.assertEqual(clean('Ride home from CP with Sam'), 'Ride home from CP with Sam')
+        self.assertEqual(clean(self.PACING + '\nAim for 200 W average\nMeet at 9'), 'Aim for 200 W average\nMeet at 9')
         # An edited copy of the sentence beside the one as written.
         for old, new in ((' at 266 W', ' at 266'), ('Pacing plan for Hill: ', 'Plan: '), ('from CP', 'with CP')):
             self.assertEqual(clean(f'{self.PACING}\n{self.PACING.replace(old, new)}\nEat early'), 'Eat early')
@@ -330,6 +333,16 @@ class HealthWithdrawalTests(TestCase):
                 self.assertNotRegex(json.dumps(saved.json()), r'bpm|293|\d W')
                 self.assertIn('Bring a jacket', saved.json()['notes'])
                 self.assertFalse(saved.json()['from_plan'])
+        # Only a target inside the repeat gives this one away.
+        inner = json.loads(json.dumps(draft['structure']))
+        for end in (inner['steps'][0], inner['steps'][-1]):
+            end.update(target={'type': 'none'}, ramp=False)
+        inner['steps'][1:-1] = [{'kind': 'repeat', 'count': 2, 'steps': [
+            {'kind': 'work', 'label': 'Climb', 'instruction': 'Hold it', 'cadence': None, 'ramp': False,
+             'duration': {'type': 'time', 'seconds': 300}, 'target': {'type': 'hr_bpm', 'low': 147, 'high': 163}}]}]
+        saved = self.post('/api/workouts/', {'name': 'Climbs', 'workout_type': 'Tempo', 'structure': inner, **day})
+        self.assertEqual(saved.status_code, 201, saved.json())
+        self.assertNotIn('hr_bpm', json.dumps(saved.json()['structure']))
         # An edit of the plan's own session or of a copy: refused from a form opened before, kept in full from a fresh one.
         for pk, version in opened.items():
             def edit(**fields):
@@ -367,6 +380,23 @@ class HealthWithdrawalTests(TestCase):
         for item in built:
             item.refresh_from_db()
             self.assertEqual((item.notes, item.structure), ('Hold 270 W, 150 bpm', steps))
+
+    def test_the_command_cleans_riders_without_consent_only_when_told_to(self):
+        def run(*args):
+            out = StringIO()
+            call_command('clean_accounts_without_consent', *args, stdout=out)
+            return out.getvalue()
+        WeeklySummary.objects.create(athlete=self.athlete, week_start=self.start, content={'ridden_minutes': 412})
+        self.assertIn('0 riders', run('--execute'))   # consent given: nothing to do
+        Athlete.objects.filter(pk=self.athlete.pk).update(health_data_consent_at=None)   # as an earlier withdrawal left it
+        self.assertIn('1 riders without consent have figures to delete (dry run)', run())
+        self.athlete.refresh_from_db()
+        self.assertEqual((self.athlete.ftp, self.athlete.weekly_summaries.count()), (293, 1))
+        run('--execute')
+        self.athlete.refresh_from_db()
+        self.assertEqual((self.athlete.ftp, self.athlete.weight_kg, self.athlete.settings_history.count(), self.athlete.weekly_summaries.count()),
+                         (250, 75, 0, 0))
+        self.assertIn('0 riders', run())
 
     def test_ftp_and_weight_need_consent_to_be_saved_again(self):
         self.withdraw()

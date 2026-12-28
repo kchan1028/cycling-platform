@@ -38,7 +38,7 @@ ROAD = re.compile(r'[+-][\d.]+% for [\d.]+ km')
 NOTE_FIGURES = re.compile(r'bpm \(from your heart-rate zones\)|from your (?:Profile|This Week|Strava) FTP of \d+ W|'
                           + PACING_SENTENCE.pattern)
 # Parts of those sentences that only they have, which an edited one still in a note after cleaning gives away.
-NOTE_FRAGMENT = re.compile(r'from your heart-rate zones|from your (?:Profile|This Week|Strava) FTP|Pacing plan for|\bW average\b|\bfrom CP \d|'
+NOTE_FRAGMENT = re.compile(r'from your heart-rate zones|from your (?:Profile|This Week|Strava) FTP|Pacing plan for|\bW average\b.*\bfrom CP \d|'
                            r'of W′ for the finish', re.IGNORECASE)
 STEP_FIGURES = re.compile(r'\bRPE [^".]+\. (?:HR (?:<|\d+–)\d+ bpm\.|Power (?:<|\d+–)\d+ W \([^)]*% FTP\))|' + PACING_STEP.pattern)
 STEP_FIELDS = ('structure', 'workout_type', 'duration_minutes', 'target_intensity')   # what rebuilding a session's steps sets
@@ -186,7 +186,8 @@ def _holds_figures(notes, structure):
     in the rider's own numbers."""
     steps = (structure or {}).get('steps') or []
     planned = [step.get('instruction') for step in steps[:1] + steps[-1:]] == [lib.WARMUP_TEXT, lib.COOLDOWN_TEXT]
-    own = {(step.get('target') or {}).get('type') for step in steps[:1] + steps[-1:]} & set(OWN_NUMBERS)
+    every = [child for step in steps for child in (step.get('steps') or [step])]   # repeats go one level deep
+    own = any((step.get('target') or {}).get('type') in OWN_NUMBERS for step in every)
     return bool(NOTE_FIGURES.search(notes) or STEP_FIGURES.search(json.dumps(steps, ensure_ascii=False)) or (planned and own))
 
 
