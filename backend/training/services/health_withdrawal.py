@@ -19,13 +19,15 @@ OWN_NUMBERS = ('hr_bpm', 'power_watts')
 # The same numbers as an interval's instruction words them (coaching/sessions.py:_instruction).
 OWN_NUMBERS_TEXT = re.compile(r'\s*(?:HR [^ ]+ bpm|Power [^ ]+ W \([^)]*\)(?: if it agrees with HR)?)\.')
 
-# The same in the notes the plan wrote (coaching/sessions.py:guidance), for a line the rider has since edited.
-NOTE_FIGURES = re.compile(r'\s*\((?:<|\d+–)\d+ W\)|\s*from your [\w ]*?FTP of \d+ W'
-                          r'|(?:<|\d+–)\d+ (?:bpm(?: \(from your heart-rate zones\))?|W\b)')
-# What race pacing writes (views/events.py:race_pacing_workout), whole or with words added inside it.
-PACING_FIGURES = re.compile(r'Pacing plan for .*?: about \d+ min at \d+ W average, from CP \d+ W and W′ [\d.]+ kJ, '
-                            r'keeping [\d.]+ kJ of W′ for the finish\.'
-                            r'|(?:at )?\d+ W average,?|(?:from )?CP \d+ W(?: and W′ [\d.]+ kJ)?,?|keeping [\d.]+ kJ of W′ for the finish')
+# The same in a session's guidance (coaching/sessions.py:guidance): with the words around them, then on their own.
+GUIDANCE_FIGURES = (re.compile(r' \((?:<|\d+–)\d+ W\)| from your [\w ]*?FTP of \d+ W|(?:<|\d+–)\d+ bpm \(from your heart-rate zones\)'),
+                    re.compile(r'(?:<|\d+–)?\d+ (?:bpm|W)\b'))
+# What race pacing writes (views/events.py:race_pacing_workout). Its figures are matched one by one when the sentence
+# was edited; only the first average on its line is the plan's.
+PACING_SENTENCE = re.compile(r'Pacing plan for .*?: about \d+ min at \d+ W average, from CP \d+ W and W′ [\d.]+ kJ, '
+                             r'keeping [\d.]+ kJ of W′ for the finish\.')
+PACING_AVERAGE = re.compile(r'(Pacing plan for .*?)\d+ W average')
+PACING_MODEL = re.compile(r'\bCP \d+ W\b|W′ [\d.]+ kJ|\b[\d.]+ kJ of W′')
 
 
 def forget_performance(athlete):
@@ -90,18 +92,21 @@ def _forget_sessions(athlete, notes):
 
 
 def _notes_without_figures(notes, plan):
-    """The notes with what the plan wrote put by feel. Works phrase by phrase, so what the rider or a coach added
-    stays wherever it is, and a line they edited still loses the figures."""
+    """The notes with what the plan wrote put by feel. Only the plan's own figures go, wherever they now stand, so an
+    edited line loses them and whatever the rider or a coach typed stays."""
     if plan.get('race_pacing_event'):
-        return PACING_FIGURES.sub('', notes).strip()
+        notes = PACING_AVERAGE.sub(r'\1', PACING_SENTENCE.sub('', notes))
+        return PACING_MODEL.sub('', notes).strip()
     if not plan.get('session_type'):
         return notes
     old, by_feel = plan.get('guidance') or {}, _guidance(plan)
-    for key in ('summary', 'hr', 'power'):
-        if old.get(key):
-            notes = notes.replace(old[key], by_feel.get(key, ''))
-    return '\n'.join(NOTE_FIGURES.sub('', line) if line.startswith(('HR:', 'Power:')) or ' · ' in line else line
-                     for line in notes.split('\n'))
+    changed = [key for key in ('summary', 'hr', 'power') if old.get(key) and old[key] != by_feel.get(key)]
+    for key in changed:
+        notes = notes.replace(old[key], by_feel.get(key, ''))
+    for pattern in GUIDANCE_FIGURES:
+        for figure in {match for key in changed for match in pattern.findall(old[key])}:
+            notes = re.sub(rf'(?<![\d–]){re.escape(figure)}', '', notes)
+    return notes
 
 
 def _guidance(plan):
