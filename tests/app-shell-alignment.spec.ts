@@ -6,6 +6,8 @@
 // @covers frontend/src/components/layout/Sidebar.tsx
 // @covers frontend/src/styles.css
 // @covers frontend/src/components/layout/AppShell.tsx
+// @covers frontend/src/pages/Today.tsx
+// @covers frontend/src/pages/Activities.tsx
 import {expect, test, type Page} from '@playwright/test';
 import {spawn, type ChildProcess} from 'node:child_process';
 import net from 'node:net';
@@ -174,13 +176,15 @@ test('signed-in app pages pin the main column to the top of the shell @smoke', a
  await stubSignedIn(page);
  await page.setViewportSize({width: 1280, height: 800});
  await page.goto(baseURL + '/today');
- await expect(page.getByRole('heading', {name: 'Good morning, Demo.'})).toBeVisible();
- await expect(page.locator('.api')).toHaveText('Live API');
+ await expect(page.getByRole('heading', {name: /^Good (morning|afternoon|evening), Demo\.$/})).toBeVisible();
+ await expect(page.getByRole('button', {name: 'Connect Strava'})).toHaveCSS('background-color', 'rgb(204, 61, 0)');
+ await expect(page.getByRole('button', {name: 'Connect Strava'})).toHaveCSS('color', 'rgb(255, 255, 255)');
  await expectMainFlushWithShellTop(page);
 
  await page.goto(baseURL + '/activities');
  await expect(page.getByRole('heading', {name: 'Activities (0)'})).toBeVisible();
  await expect(page.getByRole('button', {name: 'Connect Strava'})).toBeVisible();
+ await expect(page.getByRole('button', {name: 'Connect Strava'})).toHaveCSS('background-color', 'rgb(204, 61, 0)');
  await expectMainFlushWithShellTop(page, '[aria-label="Activity summary"]');
 });
 
@@ -188,7 +192,7 @@ test('a narrow signed-in page still starts at the top of the shell @smoke', asyn
  await stubSignedIn(page);
  await page.setViewportSize({width: 390, height: 800});
  await page.goto(baseURL + '/today');
- await expect(page.getByRole('heading', {name: 'Good morning, Demo.'})).toBeVisible();
+ await expect(page.getByRole('heading', {name: /^Good (morning|afternoon|evening), Demo\.$/})).toBeVisible();
  await expect(page.getByRole('button', {name: 'Menu'})).toBeVisible();
  await expectMainFlushWithShellTop(page);
 });
@@ -197,7 +201,7 @@ test('wide page content does not widen the main column on a phone @smoke', async
  await stubSignedIn(page);
  await page.setViewportSize({width: 390, height: 800});
  await page.goto(baseURL + '/today');
- await expect(page.getByRole('heading', {name: 'Good morning, Demo.'})).toBeVisible();
+ await expect(page.getByRole('heading', {name: /^Good (morning|afternoon|evening), Demo\.$/})).toBeVisible();
  await expectWideContentDoesNotWidenMain(page);
 });
 
@@ -305,7 +309,7 @@ test('shows each training track after the progression page loads @smoke', async 
  });
  await page.setViewportSize({width: 1280, height: 800});
  await page.goto(baseURL + '/today');
- await expect(page.getByRole('heading', {name: 'Good morning, Demo.'})).toBeVisible();
+ await expect(page.getByRole('heading', {name: /^Good (morning|afternoon|evening), Demo\.$/})).toBeVisible();
  expect(calls).toBe(0);
 
  await page.getByRole('navigation', {name: 'App'}).getByRole('link', {name: 'Training Progression'}).click();

@@ -1,9 +1,8 @@
 from datetime import date, timedelta
 
-from django.utils import timezone
-
 from ..models import WorkoutTemplate
 from .activity_load import unique_activity_loads
+from .challenges import athlete_today, athlete_zone
 from .workout_structure import normalize, normalize_template, structure_of
 
 # Only used if the tagged template row is missing from the DB (e.g. a fresh
@@ -13,18 +12,18 @@ from .workout_structure import normalize, normalize_template, structure_of
 # behavior stays the same either way.
 FALLBACK_WORKOUTS = {
     'recovery': {'name': 'Recovery Spin', 'workout_type': 'Recovery', 'duration_minutes': 45, 'target_intensity': 0.50, 'notes': '45 min easy spin 50% FTP'},
-    'low_completion': {'name': 'Endurance Reset', 'workout_type': 'Endurance', 'duration_minutes': 60, 'target_intensity': 0.62, 'notes': '10 min Z2 55-62% FTP\n45 min Z2 60-65% FTP\n5 min cooldown 50%'},
     'high_readiness': {'name': 'VO2 5 x 4 min', 'workout_type': 'VO2', 'duration_minutes': 75, 'target_intensity': 1.15, 'notes': '15 min Z2 55-70% FTP\n5x: 4 min 110-120% / 4 min easy\n20 min cooldown 50%'},
     'default': {'name': 'Aerobic Endurance', 'workout_type': 'Endurance', 'duration_minutes': 75, 'target_intensity': 0.68, 'notes': '10 min Z2 55-65% FTP\n55 min Z2 65-72% FTP\n10 min cooldown 50%'},
 }
 
 
 def compute_pmc_for_athlete(athlete, end_date=None, also_on=()):
-    """Fitness, fatigue and form on end_date. `also_on` dates (on or before end_date) get their form
+    """Fitness, fatigue and form on end_date (the rider's today by default), counting each activity on the day it
+    started in the rider's time zone. `also_on` dates (on or before end_date) get their form
     recorded under 'form_on' (ISO date -> form) during the same pass, so a comparison needs no second one;
-    without `also_on` the result has no 'form_on'."""
+    without `also_on` the result has no 'form_on'. 'has_load' says whether any activity up to end_date had a load."""
     if end_date is None:
-        end_date = timezone.now().date()
+        end_date = athlete_today(athlete)
 
     rows = athlete.activities.filter(duplicate_of__isnull=True).values_list('started_at', 'training_load')   # a confirmed duplicate counts once
     loads = unique_activity_loads(rows.iterator())
@@ -34,13 +33,15 @@ def compute_pmc_for_athlete(athlete, end_date=None, also_on=()):
             'chronic_load': 0.0,
             'form': 0.0,
             'readiness': 80,
+            'has_load': False,
             **({'form_on': {day.isoformat(): 0.0 for day in also_on}} if also_on else {}),
         }
 
     # Map dates to total TSS for that day
+    zone = athlete_zone(athlete)
     daily_tss = {}
     for started, load in loads:
-        act_date = started.date()
+        act_date = started.astimezone(zone).date()
         daily_tss[act_date] = daily_tss.get(act_date, 0.0) + (load or 0.0)
     start_date = min(min(daily_tss), end_date - timedelta(days=90))
 
@@ -67,19 +68,21 @@ def compute_pmc_for_athlete(athlete, end_date=None, also_on=()):
         'chronic_load': round(ctl, 1),
         'form': round(form, 1),
         'readiness': readiness,
+        'has_load': any(load > 0 and day <= end_date for day, load in daily_tss.items()),
         # Only when asked for, so other callers see the same result as before.
         **({'form_on': form_on} if also_on else {}),
     }
 
 
-def recommendation(state, athlete):
+def recommendation(state, athlete, has_load=True):
     reasons = []
-    if state.readiness < 55 or state.form < -25:
+    if not has_load:
+        # No load to judge from, so nothing hard: a new rider's zero form isn't a rested rider's.
+        tag = 'default'
+        reasons.append('There’s no training load from your rides yet, so this starts you with easy endurance riding.')
+    elif state.readiness < 55 or state.form < -25:
         tag = 'recovery'
         reasons.append('Readiness and fatigue suggest reducing intensity today.')
-    elif state.workout_completion < .8:
-        tag = 'low_completion'
-        reasons.append('Recent workout completion was below 80%, so today prioritizes aerobic work.')
     elif state.readiness >= 80 and state.form > -10:
         tag = 'high_readiness'
         reasons.append('Readiness is high and fatigue is controlled, making today suitable for quality intensity.')

@@ -193,6 +193,27 @@ Used by `services/ride_environment.py`; shown in the Environment card on Lab. Ou
 
 The split is the one that divides the rides most evenly. Which minutes count, and the 10 bpm bands, come from power at the same heart rate; Efficiency Factor counts only rides that pass the aerobic progress steady-ride rule. Indoor rides are left out.
 
+## Out-and-back drag test (`drag_test`)
+
+Used by `services/drag_test.py` and `services/drag_results.py`. The same road ridden both ways gives a drag area (CdA): the slope cancels between the two passes, and a steady wind along the road is solved from the difference between them.
+
+| Value | Current | What it does |
+| --- | --- | --- |
+| `DRAG_MIN_PASS_METRES` | 800 m | How much of the same road each pass must cover, both ways, by the ride's recorded distance. |
+| `DRAG_MAX_PASS_METRES` | 5,000 m | The most of the road used, by the ride's recorded distance; anything further from the turn is left out, so a longer road is never refused. |
+| `DRAG_TURN_METRES` | 150 m | Road left out each side of a turn, and at the far end of the road both passes share, where the rider brakes and speeds up. |
+| `DRAG_MAX_TURN_SECONDS` | 300 seconds | The longest stop between the two passes. After more, the wind may have changed. |
+| `DRAG_MIN_SPEED_KMH` | 25 km/h | The average speed each pass needs, so that air drag is most of the work. |
+| `DRAG_MAX_COASTING_SHARE` | 5% | A pass can't be used when more of it than this was coasted. |
+| `DRAG_SLOWEST_SHARE` | 60% | A pass can't be used when its speed fell below this share of its average, as when braking for traffic, or its average is below this share of its top speed. |
+| `DRAG_MAX_GRADE_PCT` | 2% | The steepest average gradient a result is given for. |
+| `DRAG_MAX_WIND_MS` | 4 m/s (14 km/h) | The strongest wind along the road a result is given for. |
+| `DRAG_MIN_STRAIGHT_SHARE` | 98% | How straight each pass must be: the distance between its ends, as a share of its length. A steady bend of about 40° in all is the most this allows. On a bending road the wind along it changes with the heading. |
+| `DRAG_MIN_PAIRS` | 2 pairs | Usable out-and-back pairs each position needs before two positions are compared. |
+| `DRAG_CHANGE_PCT` | 2% | The smallest difference between positions worth naming. It must also be larger than the spread between pairs would give by chance 1 time in 20 (Student's t), so a position with uneven pairs needs more of them. |
+
+The lengths of both passes, each by its speeds, its GPS track and its recorded distance, must also all agree within 5%, so a wheel sensor set to the wrong size isn't believed. The rest is physics, shared with race pacing: 97.5% drivetrain efficiency, and air density from the ride's altitude and, when recorded, its temperature. A side wind and drafting can't be detected, so the result is an estimate for that day's road and air.
+
 ## Interval execution (`interval_execution`)
 
 Used by `services/interval_execution.py`; shown in the Interval execution card on Lab. Each key session's time in target is its saved interval result (`services/interval_results.py`), worked out when its ride is analysed.

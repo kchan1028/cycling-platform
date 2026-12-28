@@ -1,3 +1,4 @@
+import {formatDay} from '../utils/calendarDates';
 import BusyButton from './BusyButton';
 import React, {useEffect, useId, useState} from 'react';
 import {ApiRequestError} from '../api';
@@ -159,7 +160,7 @@ export default function DailyCheckIn() {
        <tbody>
         {history.map(entry => (
          <tr key={entry.date}>
-          <th scope="row">{entry.date}</th>
+          <th scope="row">{formatDay(entry.date)}</th>
           <td>{entry.resting_hr ?? '—'}</td>
           <td>{entry.hrv_ms ?? '—'}</td>
           <td>{entry.sleep_hours ?? '—'}</td>

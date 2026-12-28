@@ -1,11 +1,13 @@
 import type React from 'react';
 import {lazy, Suspense} from 'react';
 import {Link, Navigate, Outlet, Route, Routes, useNavigate} from 'react-router-dom';
-import type {Athlete, Dashboard, Performance, Ride, Workout} from '../types/types';
+import type {Athlete, Dashboard, DashboardWarning, LoadStatus, Performance, Ride, Workout} from '../types/types';
 import type {WorkoutScheduler} from '../hooks/useWorkoutScheduler';
 import {dateKey} from '../utils/calendarDates';
 import {defaultStructure} from '../components/workout/StructuredWorkoutEditor';
 import {DistanceUnitContext} from '../utils/distance';
+import LoadError from '../components/LoadError';
+import PageNotFound from '../pages/PageNotFound';
 import Profile from '../pages/Profile';
 import Today from '../pages/Today';
 import RideAnalysis from '../pages/RideAnalysis';
@@ -48,17 +50,19 @@ interface StravaStatus {connected: boolean; loading: boolean; syncing: boolean; 
 // Props are grouped by the hook they came from (see App.tsx) rather than
 // flattened, so it's clear at a glance which slice of state each page needs.
 export default function AppRoutes({
- data, setData, api, activities, activitiesStatus,
+ data, setData, dashboardStatus, dashboardWarning, activities, activitiesStatus, activitiesLoaded,
  loadDashboard, loadPerformance, loadWorkouts,
- perfData, performanceError, workouts, setWorkouts,
+ perfData, performanceError, workouts, setWorkouts, workoutsStatus, workoutsLoaded,
  strava, stravaHistory, fitArchive, onConnectStrava, onSyncStrava, onDisconnectStrava,
  scheduler, guideProgress,
 }: {
  data: Dashboard;
  setData: React.Dispatch<React.SetStateAction<Dashboard>>;
- api: string;
+ dashboardStatus: LoadStatus;
+ dashboardWarning: DashboardWarning;
  activities: Ride[];
- activitiesStatus: 'loading' | 'ready' | 'error';
+ activitiesStatus: LoadStatus;
+ activitiesLoaded: boolean;
  loadDashboard: () => void;
  loadPerformance: () => void;
  loadWorkouts: () => void;
@@ -66,6 +70,8 @@ export default function AppRoutes({
  performanceError: boolean;
  workouts: Workout[];
  setWorkouts: React.Dispatch<React.SetStateAction<Workout[]>>;
+ workoutsStatus: LoadStatus;
+ workoutsLoaded: boolean;
  strava: StravaStatus;
  stravaHistory: StravaHistoryControls;
  fitArchive: FitArchiveControls;
@@ -105,6 +111,12 @@ export default function AppRoutes({
   navigate('/calendar');
  };
 
+ // The rider's name, role and numbers come from the dashboard, so pages built on them wait for it.
+ const dashboardPending = dashboardStatus === 'ready' ? null
+  : dashboardStatus === 'error'
+   ? <LoadError message="Your training data couldn’t be loaded." onRetry={loadDashboard}/>
+   : <p role="status">Loading your training data…</p>;
+
  return (
   <DistanceUnitContext.Provider value={athlete.distance_unit ?? 'km'}>
   <Routes>
@@ -116,9 +128,9 @@ export default function AppRoutes({
 
    <Route path="/profile" element={<Profile onSaved={handleProfileSaved} onActivities={() => navigate('/activities')} />} />
 
-   <Route path="/today" element={
+   <Route path="/today" element={dashboardPending ??
     <Today
-     athlete={athlete} state={state} recommendation={recommendation} api={api}
+     athlete={athlete} state={state} recommendation={recommendation} warning={dashboardWarning}
      activities={activities} activitiesStatus={activitiesStatus} strava={strava} announcements={data.announcements}
      onConnectStrava={onConnectStrava} onSyncStrava={onSyncStrava} onDisconnectStrava={onDisconnectStrava}
      setWorkouts={setWorkouts} setCalendarDate={setCalendarDate} setDeviceSyncStatus={setDeviceSyncStatus}
@@ -147,11 +159,11 @@ export default function AppRoutes({
 
    <Route path="/plan" element={<WeeklyPlan />} />
 
-   <Route path="/learn" element={<Learn athlete={athlete} state={state} progress={guideProgress} loadFailed={api === 'Demo data'} onRetry={loadDashboard} />} />
+   <Route path="/learn" element={<Learn athlete={athlete} state={state} progress={guideProgress} loadFailed={dashboardStatus === 'error'} warning={dashboardWarning} onRetry={loadDashboard} />} />
    <Route path="/learn/:slug" element={<LearnGuide progress={guideProgress} />} />
 
    <Route path="/activities" element={
-    <Activities activities={activities} workouts={workouts} onRideMatch={handleRideMatch} onActivitiesChange={loadDashboard} strava={strava} stravaHistory={stravaHistory} fitArchive={fitArchive} onConnectStrava={onConnectStrava} onSyncStrava={onSyncStrava} onDisconnectStrava={onDisconnectStrava} />
+    <Activities activities={activities} activitiesStatus={activitiesStatus} loaded={activitiesLoaded} workouts={workouts} workoutsStatus={workoutsStatus} workoutsLoaded={workoutsLoaded} loadWorkouts={loadWorkouts} onRideMatch={handleRideMatch} onActivitiesChange={loadDashboard} strava={strava} stravaHistory={stravaHistory} fitArchive={fitArchive} onConnectStrava={onConnectStrava} onSyncStrava={onSyncStrava} onDisconnectStrava={onDisconnectStrava} />
    } />
 
    <Route path="/activities/:rideId" element={<RideAnalysis />} />
@@ -161,18 +173,18 @@ export default function AppRoutes({
     <CalendarPage
      athleteId={athleteId}
      calendarDate={calendarDate} setCalendarDate={setCalendarDate}
-     workouts={workouts} setWorkouts={setWorkouts}
+     workouts={workouts} setWorkouts={setWorkouts} workoutsStatus={workoutsStatus} workoutsLoaded={workoutsLoaded}
      deviceSyncStatus={deviceSyncStatus} setDeviceSyncStatus={setDeviceSyncStatus}
      newWorkout={newWorkout} setNewWorkout={setNewWorkout}
      showAddModal={showAddModal} setShowAddModal={setShowAddModal}
      loadWorkouts={loadWorkouts} loadDashboard={loadDashboard} loadPerformance={loadPerformance}
-     rides={activities} onRideMatch={handleRideMatch}
+     rides={activities} ridesStatus={activitiesStatus} ridesLoaded={activitiesLoaded} onRideMatch={handleRideMatch}
     />
    } />
 
    {AI_COACH_ENABLED && <Route path="/coach" element={<Coach onReturnToday={() => navigate('/today')} />} />}
 
-   <Route path="/coaching" element={athlete.role === 'coach' ? <Outlet /> : <CoachingAccessMessage />}>
+   <Route path="/coaching" element={dashboardPending ?? (athlete.role === 'coach' ? <Outlet /> : <CoachingAccessMessage />)}>
     <Route index element={<Coaching />} />
     <Route path="templates" element={<CoachingTemplates />} />
     <Route path=":athleteId" element={<CoachAthleteCalendar viewerAthleteId={athleteId} />} />
@@ -180,10 +192,12 @@ export default function AppRoutes({
     <Route path=":athleteId/climbs" element={<Climbs />} />
     <Route path=":athleteId/rides/:rideId" element={<RideAnalysis />} />
    </Route>
+   {dashboardPending && <Route path="/admin/*" element={dashboardPending} />}
    {EVENTS_ENABLED && athlete.role === 'admin' && <Route path="/admin/announcements" element={<AdminAnnouncements />} />}
    {athlete.role === 'admin' && <Route path="/admin/jobs" element={<AdminJobs />} />}
    {athlete.role === 'admin' && <Route path="/admin/invites" element={<AdminInvites />} />}
    {athlete.role === 'admin' && <Route path="/admin/rules" element={<Suspense fallback={<p style={{color: '#828d9d'}}>Loading…</p>}><AdminRules /></Suspense>} />}
+   <Route path="*" element={<PageNotFound />} />
   </Routes>
   </DistanceUnitContext.Provider>
  );

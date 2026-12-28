@@ -181,6 +181,30 @@ QUADRANT_CADENCE_DAYS = 90
 # ...and needs at least this many rides, so a ride is never judged only against itself.
 QUADRANT_CADENCE_MIN_RIDES = 5
 
+# ------------------------------------------------------------ out-and-back drag test
+# Metres of the same road a pass must cover each way; more than the most is left off the far end.
+DRAG_MIN_PASS_METRES = 800
+DRAG_MAX_PASS_METRES = 5000
+# Metres left out each side of a turn, and where the shared road ends, as the rider brakes and speeds up there.
+DRAG_TURN_METRES = 150
+# The longest stop (seconds) between the two passes: the wind may have changed after more.
+DRAG_MAX_TURN_SECONDS = 300
+# The average speed (km/h) each pass needs, so that air drag is most of the work.
+DRAG_MIN_SPEED_KMH = 25
+# A pass can't be used when more than this share of it was coasted, or its speed fell below this share of its average.
+DRAG_MAX_COASTING_SHARE = 0.05
+DRAG_SLOWEST_SHARE = 0.6
+# The steepest average gradient (percent) and the strongest wind along the road (m/s) a result is given for.
+DRAG_MAX_GRADE_PCT = 2
+DRAG_MAX_WIND_MS = 4
+# How straight each pass must be: the distance between its ends, as a share of its length. Where a road bends, the wind along
+# it changes with the heading, so one wind can't be solved for the whole pass.
+DRAG_MIN_STRAIGHT_SHARE = 0.98
+# Usable pairs each position needs before two positions are compared...
+DRAG_MIN_PAIRS = 2
+# ...and the smallest difference (percent) worth naming, once the spread between pairs shows it isn't chance.
+DRAG_CHANGE_PCT = 2
+
 # ------------------------------------------------------------ interval execution
 # Days of key sessions Lab's interval execution card charts (and the backfill works interval results out for), and the
 # most recent days its headline compares with the rest of them.
@@ -220,6 +244,10 @@ RULE_VALUES = {
     'pedal_quadrants': ('QUADRANT_CADENCE_DAYS', 'QUADRANT_CADENCE_MIN_RIDES'),
     'ride_environment': ('ENVIRONMENT_DAYS', 'ENVIRONMENT_MIN_MINUTES', 'ENVIRONMENT_MIN_RIDES_PER_SIDE',
                          'ENVIRONMENT_MIN_TEMPERATURE_GAP', 'ENVIRONMENT_MIN_ALTITUDE_GAP', 'ENVIRONMENT_CHANGE_PCT'),
+    'drag_test': ('DRAG_MIN_PASS_METRES', 'DRAG_MAX_PASS_METRES', 'DRAG_TURN_METRES', 'DRAG_MAX_TURN_SECONDS',
+                  'DRAG_MIN_SPEED_KMH', 'DRAG_MAX_COASTING_SHARE', 'DRAG_SLOWEST_SHARE', 'DRAG_MAX_GRADE_PCT',
+                  'DRAG_MAX_WIND_MS', 'DRAG_MIN_STRAIGHT_SHARE', 'DRAG_MIN_PAIRS',
+                  'DRAG_CHANGE_PCT'),
     'interval_execution': ('INTERVAL_EXECUTION_DAYS', 'INTERVAL_EXECUTION_RECENT_DAYS',
                            'interval_results.MIN_WORK_COVERAGE', 'interval_results.MIN_WORK_SECONDS'),
 }

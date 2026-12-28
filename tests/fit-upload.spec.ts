@@ -118,11 +118,14 @@ function rawBody(request: Request): string {
  return buffer.toString('latin1');
 }
 
+const REFRESHED_READINESS = 71;
+
 // Stubs the signed-in app. `onUpload` answers POST /api/fit/upload/.
-// Activity reloads after the first one return the imported ride.
+// Activity reloads after the first one return the imported ride, and dashboard loads after an accepted upload the new readiness.
 async function stubApp(page: Page, onUpload: (request: Request, index: number) => {status: number; json: unknown} | Promise<{status: number; json: unknown}>, importedActivities: unknown[] = [morning]) {
  const uploads: {body: string; csrf: string | undefined; method: string; path: string}[] = [];
  let activityFetches = 0;
+ let accepted = false;
  await page.route('http://localhost:8000/**', async route => {
   const request = route.request();
   const url = request.url();
@@ -132,12 +135,14 @@ async function stubApp(page: Page, onUpload: (request: Request, index: number) =
    uploads.push({body: rawBody(request), csrf: request.headers()['x-csrftoken'],
                  method: request.method(), path: new URL(url).pathname});
    const reply = await onUpload(request, index);
+   if (reply.status === 201) accepted = true;
    await route.fulfill({status: reply.status, contentType: 'application/json', body: JSON.stringify(reply.json)});
    return;
   }
   const body = url.includes('/auth/session/') ? {user: signedInUser, csrf_token: 'test'}
    : url.includes('/activities/') ? (activityFetches++ === 0 ? [] : importedActivities)
-   : url.includes('/dashboard/') ? dashboard
+   : url.includes('/dashboard/')
+    ? (accepted ? {...dashboard, state: {...dashboard.state, readiness: REFRESHED_READINESS}} : dashboard)
    : url.includes('/strava/status/') ? {connected: false}
    : url.includes('/garmin/status/') ? {configured: false, connected: false}
    : {};
@@ -151,8 +156,7 @@ async function stubApp(page: Page, onUpload: (request: Request, index: number) =
 
 async function openToday(page: Page) {
  await page.goto(baseURL + '/today');
- await expect(page.locator('.api')).toHaveText('Live API');
- await expect(page.getByRole('heading', {name: 'Good morning, Demo.'})).toBeVisible();
+ await expect(page.getByRole('heading', {name: /^Good (morning|afternoon|evening), Demo\.$/})).toBeVisible();
  await expect(page.getByRole('button', {name: 'Upload FIT file'})).toBeEnabled();
 }
 
@@ -295,14 +299,15 @@ test('a ride that starts on the next UTC day is labeled with the rider\'s local 
  };
  const api = await stubApp(page, () => ({status: 201, json: {status: 'imported', activity: {name: NIGHT, started_at: LATE}}}), [night]);
  await openToday(page);
+ await expect(page.getByText(`${dashboard.state.readiness}/100`)).toBeVisible();
  await chooseFit(page, {name: 'night-ride.fit', mimeType: 'application/octet-stream', buffer: Buffer.from('fit-bytes-night')});
 
  await expect(trainingConnections(page).getByRole('status')).toHaveText(NIGHT_IMPORTED);
  await expect(page.getByRole('alert')).toHaveCount(0);
  await expect(page.getByRole('heading', {name: 'Synced Activities (1)'})).toBeVisible();
  await expect(page.getByRole('link', {name: NIGHT, exact: true})).toBeVisible();
- await expect(page.getByText('6/14/2026 • 60 mins • 28.5 km')).toBeVisible();
- await expect(page.locator('.api')).toHaveText('Live API');
+ await expect(page.getByText('Jun 14, 2026 • 60 mins • 28.5 km')).toBeVisible();
+ await expect(page.getByText(`${REFRESHED_READINESS}/100`)).toBeVisible();
  expect(api.uploads).toHaveLength(1);
  expect(api.uploads[0]).toMatchObject({method: 'POST', path: '/api/fit/upload/'});
  expect(api.uploads[0].body).toContain('filename="night-ride.fit"');

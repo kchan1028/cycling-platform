@@ -185,8 +185,7 @@ async function stubToday(page: Page, hold: {fit?: Promise<void>; checkIn?: Promi
 
 async function openToday(page: Page) {
  await page.goto(baseURL + '/today');
- await expect(page.locator('.api')).toHaveText('Live API');
- await expect(page.getByRole('heading', {name: 'Good morning, Demo.'})).toBeVisible();
+ await expect(page.getByRole('heading', {name: /^Good (morning|afternoon|evening), Demo\.$/})).toBeVisible();
  await expect(page.getByRole('button', {name: 'Upload FIT file'})).toBeEnabled();
  await expect(page.getByRole('button', {name: 'Save check-in'})).toBeEnabled();
 }

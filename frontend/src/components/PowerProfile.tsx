@@ -1,3 +1,4 @@
+import {formatDay} from '../utils/calendarDates';
 import {useEffect, useId, useState} from 'react';
 import {Link} from 'react-router-dom';
 import {getPowerProfile, setTrainLimiter, type PowerProfileData, type PowerProfilePeriod} from '../api/performance';
@@ -87,7 +88,7 @@ function Profile({data, titleId, ridePath, coached}: {
     {current.efforts.map(effort => <li key={effort.seconds}>
      <strong>{effort.duration}: {effort.watts} W</strong>
      {effort.w_kg !== null && <> · {effort.w_kg} W/kg at {effort.weight_kg} kg that day</>}
-     {' · '}<Link to={ridePath(effort.ride_id)}>{effort.ride || 'Cycling ride'}</Link> · {effort.date}
+     {' · '}<Link to={ridePath(effort.ride_id)}>{effort.ride || 'Cycling ride'}</Link> · {formatDay(effort.date)}
     </li>)}
    </ul>
   </>}
@@ -96,7 +97,7 @@ function Profile({data, titleId, ridePath, coached}: {
   {change && <p className="power-profile-change">{change}</p>}
   <ol className="power-profile-history">
    {data.periods.map(period => <li key={period.end}>
-    <strong>{period.start} to {period.end}</strong>
+    <strong>{formatDay(period.start)} to {formatDay(period.end)}</strong>
     {' '}<PeriodSummary period={period} data={data}/>
    </li>)}
   </ol>

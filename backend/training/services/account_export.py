@@ -6,8 +6,8 @@ from django.db.models import DateTimeField, Q
 from django.http import HttpResponse
 from django.utils import timezone
 
-from training.models import (BikePart, ChallengeRegistration, ClimbEffort, CoachNote, PerformanceGoal, RaceCourse, RecordedInterval,
-                             RideFeedback, SavedRecording)
+from training.models import (BikePart, ChallengeRegistration, ClimbEffort, CoachNote, DragTest, PerformanceGoal, RaceCourse,
+                             RecordedInterval, RideFeedback, SavedRecording)
 from training.services.messaging import announcements_for, links_for
 
 # Connection credentials are never part of an account archive.
@@ -42,6 +42,7 @@ def download_account_data(athlete):
         'wahoo_connected': bool(athlete.wahoo_access_token),
         'activities': _rows(athlete.activities.all()),
         'recorded_intervals': _rows(RecordedInterval.objects.filter(activity__athlete=athlete)),
+        'drag_tests': _rows(DragTest.objects.filter(activity__athlete=athlete)),
         # The kept FIT files' details; each file itself downloads from its ride.
         'climbs': _rows(athlete.climbs.all()),
         'climb_efforts': _rows(ClimbEffort.objects.filter(climb__athlete=athlete)),

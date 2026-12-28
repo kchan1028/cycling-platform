@@ -231,7 +231,8 @@ export interface RideFeedbackNote {id: number; coach_id?: number; coach_name: st
  body: string; created_at: string; updated_at: string}
 export interface Dashboard {
  athlete: Athlete;
- state: {readiness: number; acute_load: number; chronic_load: number; form: number};
+ // has_load false: no ride with a training load, so nothing to work the numbers out from, so they aren't shown.
+ state: {readiness: number; acute_load: number; chronic_load: number; form: number; has_load?: boolean};
  recommendation: {workout: Pick<Workout, 'name' | 'workout_type' | 'duration_minutes' | 'target_intensity' | 'notes' | 'structure'>; reasons: string[]};
  upcoming: Workout[];
  announcements: CalendarEvent[];
@@ -522,3 +523,8 @@ export interface SeasonWeek {
  races: {title: string; priority: string; date: string}[]; camps: {title: string; kind: string}[];
 }
 export interface SeasonPlan {race: {title: string; date: string} | null; weeks: SeasonWeek[]; truncated: boolean}
+
+export type LoadStatus = 'loading' | 'ready' | 'error';
+// Why the dashboard on screen may be wrong: the last refresh failed, or it was counted before the rider's time zone
+// could be saved. Both can be true.
+export interface DashboardWarning {stale: boolean; zone: boolean}

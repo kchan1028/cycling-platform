@@ -1,5 +1,5 @@
 import {formatDistance, useDistanceUnit} from '../utils/distance';
-import type {Ride, Workout} from '../types/types';
+import type {LoadStatus, Ride, Workout} from '../types/types';
 import React, {useEffect, useState} from 'react';
 import {Link, useLocation} from 'react-router-dom';
 import {isCyclingRide} from '../utils/rideFormat';
@@ -7,14 +7,18 @@ import {XCircle} from 'lucide-react';
 import {useDialog} from '../hooks/useDialog';
 import {dateKey} from '../utils/calendarDates';
 import {formatRideDuration} from '../sections/TrainingCalendar';
+import LoadError from './LoadError';
 import RideIntervalAnalysis from './RideIntervalAnalysis';
 import './rideDetails.css';
 
 // Details of an imported ride, opened from the calendar. Values come straight
 // from the import. Only an explicit activity link qualifies for comparison.
-export default function RideDetailModal({ride, workouts, onMatch, onClose}: {
+export default function RideDetailModal({ride, workouts, workoutsStatus, workoutsLoaded, onRetryWorkouts, onMatch, onClose}: {
  ride: Ride;
  workouts: Workout[];
+ workoutsStatus: LoadStatus;
+ workoutsLoaded: boolean;
+ onRetryWorkouts: () => void;
  onMatch: (workoutId: number | null) => Promise<void>;
  onClose: () => void;
 }) {
@@ -115,7 +119,12 @@ export default function RideDetailModal({ride, workouts, onMatch, onClose}: {
       </section>
      )}
 
-     <details className="ride-detail-disclosure" open={!matchedWorkout}>
+     {/* Until the workouts load, an empty list doesn't mean nothing was planned. */}
+     {workoutsStatus === 'error' && <LoadError onRetry={onRetryWorkouts}
+      message={workoutsLoaded ? 'Your workouts couldn’t be refreshed, so the ones here may be out of date.' : 'Your workouts couldn’t be loaded, so this ride can’t be matched to one yet.'}/>}
+     {!workoutsLoaded && workoutsStatus === 'loading' && <p role="status">Loading your workouts…</p>}
+
+     {workoutsLoaded && <details className="ride-detail-disclosure" open={!matchedWorkout}>
       <summary tabIndex={0}>{matchedWorkout ? 'Edit workout match' : 'Workout match'}</summary>
       <form onSubmit={event => {
        event.preventDefault();
@@ -145,11 +154,11 @@ export default function RideDetailModal({ride, workouts, onMatch, onClose}: {
         )}
        </div>
       </form>
-     </details>
+     </details>}
 
      {matchedWorkout && <RideIntervalAnalysis key={matchedWorkout.id} rideId={ride.id} workoutId={matchedWorkout.id} canAnalyzeStrava={ride.source === 'strava' || !!ride.strava_id}/>}
 
-     {(!matchedWorkout || otherPlanned.length > 0) && (
+     {workoutsLoaded && (!matchedWorkout || otherPlanned.length > 0) && (
       <div style={{marginTop:'16px', borderTop:'1px solid #252e3e', paddingTop:'14px'}}>
        <span style={{fontSize:'11px', color:'#828d9d', textTransform:'uppercase', fontWeight:700}}>{matchedWorkout ? 'Also planned that day' : 'Planned that day'}</span>
        {otherPlanned.length === 0

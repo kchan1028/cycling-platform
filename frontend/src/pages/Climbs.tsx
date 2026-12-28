@@ -4,10 +4,10 @@ import {getClimb, getClimbs, type Climb, type ClimbEffort} from '../api/climbs';
 import {useDistanceUnit} from '../utils/distance';
 import {elapsedTime} from '../utils/rideFormat';
 import {changeText, climbFacts, effortFacts} from '../utils/climbFormat';
+import LoadProblem from '../components/LoadProblem';
+import {formatDay} from '../utils/calendarDates';
 import './monthlyRecap.css';
 import './climbs.css';
-
-const shortDay = (day: string) => new Date(`${day}T12:00:00`).toLocaleDateString(undefined, {month: 'short', day: 'numeric', year: 'numeric'});
 
 // The rider's own climbs, or (with athleteId) a coach's read-only view of a coached athlete's.
 interface View {athleteId?: string; path: string}
@@ -23,8 +23,8 @@ function ClimbList({climbs, view}: {climbs: Climb[]; view: View}) {
   elevation and GPS (from Strava or a FIT file) when a ride is uploaded or first opened.</p>;
  return <ul className="climb-list">{climbs.map(climb => <li key={climb.id} className="recap-panel">
   <h2><Link to={`${view.path}?climb=${climb.id}`}>{climbFacts(climb, unit)}</Link></h2>
-  <p>{climb.efforts} effort{climb.efforts === 1 ? '' : 's'} · Best <strong>{elapsedTime(climb.best.seconds)}</strong> on {shortDay(climb.best.date)}
-   {climb.efforts > 1 && <> · Latest <strong>{elapsedTime(climb.latest.seconds)}</strong> on {shortDay(climb.latest.date)}</>}</p>
+  <p>{climb.efforts} effort{climb.efforts === 1 ? '' : 's'} · Best <strong>{elapsedTime(climb.best.seconds)}</strong> on {formatDay(climb.best.date)}
+   {climb.efforts > 1 && <> · Latest <strong>{elapsedTime(climb.latest.seconds)}</strong> on {formatDay(climb.latest.date)}</>}</p>
   {climb.change && <p className="climb-change">{changeText(climb.change)}.</p>}
   <p>Latest: <EffortLink effort={climb.latest} from={view.path} view={view}/></p>
  </li>)}</ul>;
@@ -48,7 +48,7 @@ function ClimbDetail({id, view}: {id: number; view: View}) {
   {data.climb.change && <p className="climb-change">{changeText(data.climb.change)}.</p>}
   <ol className="climb-efforts">{data.efforts.map(effort => <li key={effort.id}>
    <strong>{elapsedTime(effort.seconds)}</strong>{effort.id === data.climb.best.id && <span className="climb-best"> Best</span>}
-   {' '}· {shortDay(effort.date)} · <EffortLink effort={effort} from={from} view={view}/>
+   {' '}· {formatDay(effort.date)} · <EffortLink effort={effort} from={from} view={view}/>
    <br/><small>{effortFacts(effort)}</small>
   </li>)}</ol>
   <p>Open a ride to see the climb on its timeline.</p>
@@ -88,8 +88,7 @@ function ClimbsView({view}: {view: View}) {
     {view.athleteId && athleteName && <p>{athleteName}</p>}
     <p>{view.athleteId ? 'The athlete’s' : 'Your'} times on climbs found on outdoor rides, newest first. The same climb counts across rides
     when it starts and ends in the same places.</p></header>
-   {error && <div><p role="alert">{error}</p>
-    <button type="button" className="outline" onClick={() => setAttempt(previous => previous + 1)}>Try again</button></div>}
+   {error && <LoadProblem message={error} onRetry={() => setAttempt(previous => previous + 1)}/>}
    {!climbs && !error && <p role="status">Loading {view.athleteId ? 'the athlete’s' : 'your'} climbs…</p>}
    {climbs && <ClimbList climbs={climbs} view={view}/>}
   </>}

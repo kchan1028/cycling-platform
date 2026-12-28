@@ -17,7 +17,7 @@ test.use({locale: 'en-US', timezoneId: 'America/Los_Angeles'});
 const frontendDir = path.resolve(process.cwd(), 'frontend');
 const athlete = (role: string) => ({id: 1, name: 'The owner', ftp: 280, weight_kg: 72, weekly_hours: 10, primary_goal: 'Criterium', role});
 const KEYS = ['power_profile', 'ramp_band', 'limiter_sessions', 'suggested_goal', 'polarization', 'rpe_drift',
- 'aerobic_progress', 'variability', 'block_response', 'durability_retention', 'repeatability', 'power_at_heart_rate', 'fueling_fade', 'pedal_quadrants', 'ride_environment', 'interval_execution'];
+ 'aerobic_progress', 'variability', 'block_response', 'durability_retention', 'repeatability', 'power_at_heart_rate', 'fueling_fade', 'pedal_quadrants', 'ride_environment', 'drag_test', 'interval_execution'];
 
 type Rule = {key: string; values: {name: string; value: string}[]; fingerprint: string; confirmed: boolean;
  confirmation: {id: number; by: string; at: string; current: boolean} | null};
@@ -151,6 +151,23 @@ test('the owner reads every rule in the doc’s words and confirms one, then wit
  expect(overflow).toBeLessThanOrEqual(0);
 });
 
+test('the rules table can be focused so the keyboard can scroll it sideways @smoke', async ({page}) => {
+ await page.setViewportSize({width: 360, height: 800});
+ await install(page);
+ await page.goto(baseURL + '/admin/rules');
+ const region = page.getByRole('region', {name: 'Rules table'});
+ await expect(region.getByRole('table')).toBeVisible();
+ expect(await region.evaluate(el => el.scrollWidth - el.clientWidth)).toBeGreaterThan(0);
+ // Step off and Tab back on, so the region is proved to be in the keyboard order.
+ await region.focus();
+ await page.keyboard.press('Shift+Tab');
+ await expect(region).not.toBeFocused();
+ await page.keyboard.press('Tab');
+ await expect(region).toBeFocused();
+ await page.keyboard.press('ArrowRight');
+ await expect.poll(() => region.evaluate(el => el.scrollLeft)).toBeGreaterThan(0);
+});
+
 test('a confirmation of values that have since changed asks for the new values, and a refused confirm says why', async ({page}) => {
  const list = rules().map(rule => rule.key === 'repeatability'
   ? {...rule, confirmation: {id: 40, by: 'The owner', at: '2026-12-01T18:00:00Z', current: false}} : rule);
@@ -172,6 +189,16 @@ test('a value in code the doc does not describe is shown, and the rule cannot be
  await expect(ramp.getByText('RAMP_BAND_NEW', {exact: true})).toBeVisible();
  await expect(ramp).toContainText('RAMP_BAND_NEW isn’t described in docs/analysis-rules.md yet');
  await expect(ramp.getByRole('button', {name: 'Confirm these values'})).toBeDisabled();
+});
+
+test('the drag test rule shows how straight a pass must be @smoke', async ({page}) => {
+ await install(page);
+ await page.goto(baseURL + '/admin/rules');
+ const section = page.getByRole('region', {name: 'Out-and-back drag test'});
+ await expect(section.getByText('DRAG_MIN_STRAIGHT_SHARE', {exact: true})).toBeVisible();
+ await expect(section).toContainText('98%');
+ await expect(section).toContainText('How straight each pass must be: the distance between its ends, as a share of its length.');
+ await expect(section.getByRole('button', {name: 'Confirm these values'})).toBeEnabled();
 });
 
 test('only admin accounts get the page and its link', async ({page}) => {

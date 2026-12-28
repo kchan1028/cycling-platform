@@ -1,3 +1,4 @@
+import {formatDay} from '../utils/calendarDates';
 import AsyncButton from '../components/AsyncButton';
 import type {PlanPreferences, SourcedValue, TrainingWeek, TrainingWeekResponse, WeekLoad} from '../types/types';
 import React, {useEffect, useState} from 'react';
@@ -249,7 +250,7 @@ export default function WeeklyPlan() {
     <div>
      <span className="kicker">This week</span>
      <h1>{weekRange(data.week_start, addDays(data.week_start, 6))}</h1>
-     <p>{week ? `Planned from your Strava data · generated ${new Date(week.generated_at).toLocaleDateString()}${week.reviewed ? ' · coach-reviewed' : ''}` : 'No plan for this week yet.'}</p>
+     <p>{week ? `Planned from your Strava data · generated ${formatDay(week.generated_at)}${week.reviewed ? ' · coach-reviewed' : ''}` : 'No plan for this week yet.'}</p>
     </div>
     <div className="wk-toolbar">
      <button type="button" className="outline" aria-label="Previous week" disabled={busy} onClick={() => go(-1)}><ChevronLeft size={16}/></button>

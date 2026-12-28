@@ -40,6 +40,7 @@ from training.views.season_analysis import (
 from training.views.repeatability import repeatability_view
 from training.views.interval_execution import interval_execution_view
 from training.views.ride_environment import ride_environment_view
+from training.views.drag_test import drag_tests_view, ride_drag_test
 from training.views.recovery import recovery_view
 from training.views.profile_shape import power_profile_view, rider_profile_view
 from training.views.trends import (
@@ -164,6 +165,7 @@ urlpatterns=[
     path('performance/repeatability/', repeatability_view),
     path('performance/interval-execution/', interval_execution_view),
     path('performance/environment/', ride_environment_view),
+    path('performance/drag-tests/', drag_tests_view),
     path('coach/athletes/<int:athlete_id>/repeatability/', repeatability_view),
     path('performance/recovery/', recovery_view),
     path('coach/athletes/<int:athlete_id>/recovery/', recovery_view),
@@ -239,6 +241,7 @@ urlpatterns=[
     path('bikes/<int:bike_id>/parts/<int:part_id>/', equipment.part_detail),
     path('bikes/<int:bike_id>/parts/<int:part_id>/replace/', equipment.replace_part),
     path('activities/<int:activity_id>/bike/', equipment.ride_bike),
+    path('activities/<int:activity_id>/drag-test/', ride_drag_test),
     path('messages/', messaging.inbox),
     path('messages/threads/<int:link_id>/read/', messaging.thread_read),
     path('messages/threads/<int:link_id>/', messaging.thread),

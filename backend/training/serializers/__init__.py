@@ -13,6 +13,9 @@ from training.services.gamification import TRACKS
 from training.services.workout_structure import StructureError, summary, validate_structure
 from training.services.workout_compliance import compliance
 
+# A rider's plausible weight; anything outside is a typo (frontend/src/utils/weight.ts uses the same range).
+MIN_WEIGHT_KG, MAX_WEIGHT_KG = 25, 300
+
 
 class AthleteSerializer(serializers.ModelSerializer):
     category_estimate = serializers.SerializerMethodField()
@@ -55,7 +58,16 @@ class AthleteSerializer(serializers.ModelSerializer):
         if self.instance and value != self.instance.ftp and self.instance.coaches.filter(status='active').exists():
             raise serializers.ValidationError('Your coach approves FTP changes: send the new FTP from This Week.')
         return value
-    weight_kg = serializers.FloatField(min_value=1, max_value=500, required=False)
+    weight_kg = serializers.FloatField(required=False)
+
+    def validate_weight_kg(self, value):
+        # A weight saved before these limits may stay as it is, so it never blocks other profile changes.
+        if self.instance and value == self.instance.weight_kg:
+            return value
+        if not MIN_WEIGHT_KG <= value <= MAX_WEIGHT_KG:
+            raise serializers.ValidationError(f'Enter a weight from {MIN_WEIGHT_KG} to {MAX_WEIGHT_KG} kg.')
+        return value
+
     weekly_hours = serializers.FloatField(min_value=0, max_value=168, required=False)
 
     def validate(self, attrs):
@@ -202,7 +214,8 @@ def apply_structure_summary(attrs):
 class DailyStateSerializer(serializers.ModelSerializer):
     class Meta:
         model=DailyState
-        fields='__all__'
+        # Never measured: every row was saved with the same made-up number, so it's neither shown nor used.
+        exclude=['workout_completion']
         read_only_fields=['athlete']
 
 

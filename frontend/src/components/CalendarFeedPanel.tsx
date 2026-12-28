@@ -1,3 +1,4 @@
+import {formatDay} from '../utils/calendarDates';
 import React, {useEffect, useState} from 'react';
 import {getCalendarFeed, makeCalendarFeed, removeCalendarFeed, type CalendarFeedStatus} from '../api/calendarFeed';
 
@@ -40,7 +41,7 @@ export default function CalendarFeedPanel({athleteId}: {athleteId?: number}) {
      <button type="button" className="outline" onClick={() => void copy(status.url!)}>{copied ? 'Copied' : 'Copy link'}</button>
      {status.webcal_url && <a href={status.webcal_url}>Open in calendar app</a>}
     </div>
-   ) : status.active ? <p>A link is active{status.created_at ? ` (made ${new Date(status.created_at).toLocaleDateString()})` : ''}.
+   ) : status.active ? <p>A link is active{status.created_at ? ` (made ${formatDay(status.created_at)})` : ''}.
     Replace it if you’ve lost it or shared it by mistake.</p> : null}
    <div className="calendar-feed-actions">
     <button type="button" disabled={busy} onClick={() => void change(() => makeCalendarFeed(athleteId))}>
