@@ -198,8 +198,9 @@ DRAG_SLOWEST_SHARE = 0.6
 DRAG_MAX_GRADE_PCT = 2
 DRAG_MAX_WIND_MS = 4
 # How straight each pass must be: the distance between its ends, as a share of its length. Where a road bends, the wind along
-# it changes with the heading, so one wind can't be solved for the whole pass.
-DRAG_MIN_STRAIGHT_SHARE = 0.98
+# it changes with the heading. Down to this share that adds about 1% to the drag area's error in the strongest wind allowed
+# (worked out in test_drag_test.py); below it, one wind is less and less true of the whole pass.
+DRAG_MIN_STRAIGHT_SHARE = 0.8
 # Usable pairs each position needs before two positions are compared...
 DRAG_MIN_PAIRS = 2
 # ...and the smallest difference (percent) worth naming, once the spread between pairs shows it isn't chance.

@@ -1,5 +1,5 @@
 """The out-and-back drag test, checked on simulated rides whose drag area and wind are known."""
-from math import cos, radians, sin
+from math import cos, pi, radians, sin
 from random import Random
 from time import perf_counter
 from unittest import TestCase
@@ -375,8 +375,8 @@ class DragTestTests(TestCase):
                     run, = drag_runs(samples, [(stop, stop + seconds)])
                     self.assertEqual(run['problem'], problem)
 
-    def test_a_road_that_bends_is_refused_as_the_wind_changes_along_it(self):
-        for sweep, problem in ((0, None), (30, None), (60, 'bends'), (180, 'bends')):   # degrees turned over 2.5 km
+    def test_a_road_that_bends_too_much_is_refused_as_the_wind_changes_along_it(self):
+        for sweep, problem in ((0, None), (60, None), (120, None), (160, 'bends'), (180, 'bends')):   # degrees turned over 2.5 km, 150 m of it left out at each end
             samples = []
             for row in along(2500, 0):
                 place = round((row[5][0] - LAT) * 111_320)
@@ -399,7 +399,7 @@ class DragTestTests(TestCase):
                 with self.subTest(wrong=name, share=share):
                     self.assertEqual([run['problem'] for run in drag_runs(samples)], [problem])
 
-    def test_a_road_that_swings_out_and_back_within_a_hundred_metres_is_not_straight(self):
+    def test_a_road_that_swings_from_side_to_side_too_much_is_refused(self):
         def zigzag(advance, swing_every):
             """A road that gains `advance` of each metre ridden, swinging from side to side."""
             samples, side = [], (1 - advance ** 2) ** 0.5
@@ -408,10 +408,35 @@ class DragTestTests(TestCase):
                 across = side * abs((place + swing_every / 2) % swing_every - swing_every / 2)
                 samples.append((*row[:5], [LAT + advance * place / 111_320, LNG + across / (111_320 * cos(radians(LAT)))], row[6]))
             return samples
-        for swing_every in (100, 200, 400):
-            for advance, problem in ((0.96, 'bends'), (0.99, None)):
-                with self.subTest(swing_every=swing_every, advance=advance):
-                    self.assertEqual([run['problem'] for run in drag_runs(zigzag(advance, swing_every))], [problem])
+        # Tight swings cut across by the GPS hops show up as lengths that disagree; wide ones as a road that bends.
+        for swing_every, advance, problem in ((100, 0.96, None), (100, 0.92, 'lengths'), (200, 0.92, 'lengths'),
+                                              (400, 0.92, None), (1000, 0.82, None), (1000, 0.78, 'bends')):
+            with self.subTest(swing_every=swing_every, advance=advance):
+                self.assertEqual([run['problem'] for run in drag_runs(zigzag(advance, swing_every))], [problem])
+
+    def test_the_most_a_road_may_bend_hardly_changes_the_drag_area(self):
+        cda, mass, crr, hop, sweep = 0.28, 80, 0.005, 90, radians(130)   # an arc about 80% as straight as it is long
+        air = {'altitude': 0, 'temperature': 15}
+        density = run_density({'out': air, 'back': air})
+
+        def ridden(headings, wind_from):
+            """A pass at 240 W, each hop at the speed its own share of a 4 m/s wind allows."""
+            seconds = square = cube = 0
+            for heading in headings:
+                wind = rules.DRAG_MAX_WIND_MS * cos(heading - wind_from)
+                low, high = 1, 30
+                for _ in range(40):
+                    speed = (low + high) / 2
+                    watts = speed * (density * cda * (speed + wind) ** 2 / 2 + crr * mass * GRAVITY) / DRIVETRAIN_EFFICIENCY
+                    low, high = (speed, high) if watts < 240 else (low, speed)
+                seconds, square, cube = seconds + hop / speed, square + speed * hop, cube + speed ** 2 * hop
+            return {'seconds': seconds, 'metres': hop * len(headings), 'joules': 240 * seconds, 'square': square,
+                    'cube': cube, 'speed_change': 0, 'rise': 0, **air}
+        out = [sweep * (step / 49 - 0.5) for step in range(50)]
+        for wind_from in range(0, 360, 30):
+            run = {'out': ridden(out, radians(wind_from)), 'back': ridden([heading + pi for heading in reversed(out)], radians(wind_from))}
+            with self.subTest(wind_from=wind_from):
+                self.assertAlmostEqual(drag_area(run, mass, crr)['cda'] / cda, 1, delta=0.015)
 
     def test_a_distance_a_little_high_does_not_make_a_straight_road_bend(self):
         samples = [(row[0], row[1] * 1.03, *row[2:]) for row in ride()]
