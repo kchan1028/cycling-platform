@@ -370,6 +370,42 @@ test('a saved name is not given to two pairs when one is split and two are joine
  }
 });
 
+test('a pair that matches two saved names keeps the one entered last', async () => {
+ test.setTimeout(60_000);
+ const rider = await register('Nia');
+ const [seeded] = seedRides(rider.email, [{passes: 8}]);
+ const first = seeded.runs[0];
+ const at = (seconds: number) => ({
+  start_seconds: first.start_seconds + seconds, end_seconds: first.end_seconds + seconds,
+ });
+ const place = (seconds: number) => {
+  const moved = {...first, ...at(seconds)};
+  patchRide(rider.email, seeded.ride, {runs: [moved, ...seeded.runs.slice(1)]});
+ };
+ const setup = async () => {
+  const opened = await read(await rider.ctx.get(dragUrl(seeded.ride)));
+  expect(opened.status, opened.text).toBe(200);
+  return opened.body.pairs[0].setup as string | null;
+ };
+ const save = async (seconds: number, name: string) => {
+  const saved = await send(rider.ctx, dragUrl(seeded.ride), {setups: [{...at(seconds), name}]}, 'put');
+  expect(saved.status, saved.text).toBe(200);
+ };
+
+ place(0);
+ await save(0, 'Hoods');
+ place(20);
+ expect(await setup()).toBeNull();
+ await save(20, 'Aero');
+ place(10);   // within a few seconds of both saved names
+ expect(await setup()).toBe('Aero');
+ await save(10, '');   // clears both, so the older name can't come back
+ for (const seconds of [10, 0, 20]) {
+  place(seconds);
+  expect(await setup()).toBeNull();
+ }
+});
+
 test('one low pair does not hide a difference between the well-measured positions', async () => {
  test.setTimeout(60_000);
  const rider = await register('Eve');

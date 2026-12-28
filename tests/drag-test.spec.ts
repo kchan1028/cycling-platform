@@ -6,6 +6,8 @@
 // @covers backend/training/services/analysis_rules.py
 // @covers backend/training/views/__init__.py
 // @covers backend/training/views/sensor_corrections.py
+// @covers backend/training/services/drag_results.py
+// @covers backend/training/views/drag_test.py
 import {expect, request, test, type APIRequestContext, type APIResponse} from '@playwright/test';
 import {spawn, spawnSync, type ChildProcess} from 'node:child_process';
 import {createHash} from 'node:crypto';
@@ -252,6 +254,10 @@ async function openTimeline(account: Account, seeded: Seeded): Promise<Read> {
  }));
 }
 
+async function dragResult(account: Account, ride: number): Promise<Read> {
+ return read(await account.ctx.get(`/api/activities/${ride}/drag-test/`));
+}
+
 function expectUsablePair(saved: Saved) {
  const run = saved.best_efforts.drag_runs[0];
  expect(saved.best_efforts.drag_runs).toHaveLength(1);
@@ -337,6 +343,11 @@ test('opening an outdoor ride saves its out-and-back passes and leaves them off 
  const saved = savedEfforts(rider.email)[String(seeded.ride)];
  expect(saved.best_efforts.power['5']).toEqual({value: 220, offset_seconds: 0});
  expectUsablePair(saved);
+ expect(opened.body.drag_waiting).toBe(false);
+ const drag = await dragResult(rider, seeded.ride);
+ expect(drag.status, drag.text).toBe(200);
+ expect(opened.body.drag_analysis).toEqual(expect.any(String));
+ expect(drag.body.analysis).toBe(opened.body.drag_analysis);
 });
 
 test('a ride whose power is not the rider\'s, or that has no pair, keeps no passes @smoke', async () => {
@@ -355,6 +366,18 @@ test('a ride whose power is not the rider\'s, or that has no pair, keeps no pass
   const opened = await openTimeline(rider, seeded[index]);
   expect(opened.status, `${cases[index].name}\n${opened.text}`).toBe(200);
   expect(opened.body.drag_runs, cases[index].name).toBeUndefined();
+  if (cases[index].unanalysed) {
+   expect(opened.body.drag_analysis, cases[index].name).toBeNull();
+   expect(opened.body.drag_waiting, cases[index].name).toBe(true);
+  }
+  if (cases[index].name === 'one way') {
+   expect(opened.body.drag_waiting, cases[index].name).toBe(false);
+   const drag = await dragResult(rider, seeded[index].ride);
+   expect(drag.status, drag.text).toBe(200);
+   expect(drag.body.pairs, cases[index].name).toEqual([]);
+   expect(opened.body.drag_analysis, cases[index].name).toEqual(expect.any(String));
+   expect(drag.body.analysis, cases[index].name).toBe(opened.body.drag_analysis);
+  }
  }
  const saved = savedEfforts(rider.email);
  for (let index = 0; index < cases.length; index += 1) {
@@ -384,7 +407,7 @@ test('a pass that was too slow is saved with the reason and without the sums', a
 });
 
 test('excluding power drops the passes, and excluding cadence keeps them @smoke', async () => {
- test.setTimeout(120_000);
+ test.setTimeout(180_000);
  const rider = await register('Dina');
  const [powerRide, cadenceRide] = seedRides(rider.email, [
   {sim: {cda: 0.3, wind: 0}, efforts: analysed},
@@ -393,7 +416,11 @@ test('excluding power drops the passes, and excluding cadence keeps them @smoke'
 
  const powerOpened = await openTimeline(rider, powerRide);
  expect(powerOpened.status, powerOpened.text).toBe(200);
- expectUsablePair(savedEfforts(rider.email)[String(powerRide.ride)]);
+ expect(powerOpened.body.drag_waiting).toBe(false);
+ const powerBefore = savedEfforts(rider.email)[String(powerRide.ride)];
+ expectUsablePair(powerBefore);
+ const powerDrag = await dragResult(rider, powerRide.ride);
+ expect(powerDrag.body.analysis).toBe(powerOpened.body.drag_analysis);
  const excludedPower = await read(await rider.ctx.post(`/api/activities/${powerRide.ride}/sensor-corrections/`, {
   headers: await headers(rider.ctx),
   data: {
@@ -408,9 +435,21 @@ test('excluding power drops the passes, and excluding cadence keeps them @smoke'
  expect(afterPower.power).toBeUndefined();
  expect(afterPower.corrected_sensors).toEqual(['power']);
  expect(afterPower.sensor_refresh_pending).toBe(true);
+ const powerAgain = await openTimeline(rider, powerRide);
+ expect(powerAgain.status, powerAgain.text).toBe(200);
+ expect(powerAgain.body.drag_waiting).toBe(false);
+ expect(powerAgain.body.drag_analysis).not.toBe(powerOpened.body.drag_analysis);
+ const powerAfter = await dragResult(rider, powerRide.ride);
+ expect(powerAfter.status, powerAfter.text).toBe(200);
+ expect(powerAfter.body.analysis).toBe(powerAgain.body.drag_analysis);
+ expect(powerAfter.body.pairs).toHaveLength(1);
+ expect(powerAfter.body.pairs[0].problem).toBe('gaps');
+ expect(powerAfter.body.pairs[0].start_seconds).toBe(powerBefore.best_efforts.drag_runs[0].start_seconds);
+ expect(powerAfter.body.pairs[0].end_seconds).toBe(powerBefore.best_efforts.drag_runs[0].end_seconds);
 
  const cadenceOpened = await openTimeline(rider, cadenceRide);
  expect(cadenceOpened.status, cadenceOpened.text).toBe(200);
+ expect(cadenceOpened.body.drag_waiting).toBe(false);
  const beforeCadence = savedEfforts(rider.email)[String(cadenceRide.ride)];
  expectUsablePair(beforeCadence);
  const excludedCadence = await read(await rider.ctx.post(`/api/activities/${cadenceRide.ride}/sensor-corrections/`, {
@@ -429,6 +468,10 @@ test('excluding power drops the passes, and excluding cadence keeps them @smoke'
  const reopened = await openTimeline(rider, cadenceRide);
  expect(reopened.status, reopened.text).toBe(200);
  expect(reopened.body._drag_runs).toBeUndefined();
+ expect(reopened.body.drag_waiting).toBe(false);
+ expect(reopened.body.drag_analysis).toBe(cadenceOpened.body.drag_analysis);
+ const cadenceDrag = await dragResult(rider, cadenceRide.ride);
+ expect(cadenceDrag.body.analysis).toBe(reopened.body.drag_analysis);
  const refreshed = savedEfforts(rider.email)[String(cadenceRide.ride)];
  expectUsablePair(refreshed);
  expect(refreshed.best_efforts.corrected_sensors).toEqual(['cadence']);
