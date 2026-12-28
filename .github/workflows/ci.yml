@@ -49,8 +49,13 @@ jobs:
       - run: npm run typecheck
       - run: npm test
 
+  # Two jobs side by side, each running half of the test files, so neither comes near its time limit.
   e2e:
-    name: Playwright
+    name: Browser tests (${{ matrix.shard }} of 2)
+    strategy:
+      fail-fast: false   # a failure in one half still shows what the other half finds
+      matrix:
+        shard: [1, 2]
     # Pinned: ubuntu-latest moved to 26.04, which @playwright/test 1.56 can't install browsers on.
     runs-on: ubuntu-24.04
     timeout-minutes: 20
@@ -67,10 +72,22 @@ jobs:
         working-directory: frontend
       - run: npm ci
       - run: npx playwright install --with-deps chromium
-      - run: npx playwright test
+      - run: npx playwright test --shard=${{ matrix.shard }}/2
       - uses: actions/upload-artifact@v4
         if: failure()
         with:
-          name: playwright-report
+          name: playwright-report-${{ matrix.shard }}
           path: test-results/
           retention-days: 7
+
+  # The check main requires. It must always run and fail unless both halves passed: GitHub counts a skipped check as passed.
+  playwright:
+    name: Playwright
+    needs: e2e
+    if: always()
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - run: test "$RESULT" = success
+        env:
+          RESULT: ${{ needs.e2e.result }}
