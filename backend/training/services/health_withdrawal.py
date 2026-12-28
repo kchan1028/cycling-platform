@@ -44,7 +44,7 @@ PLAN_SUMMARY = re.compile(SUMMARY_FIGURE.pattern + r'|^\s*(?:<|\d{1,3}–)\d{1,3
 NOTE_FIGURES = re.compile(r'bpm \(from your (?:heart-rate|Strava HR) zones\)|from your (?:Profile|This Week|Strava) FTP of \d+ W|'
                           + PACING_SENTENCE.pattern)
 # Parts of those sentences that only they have, which an edited one still in a note after cleaning gives away.
-NOTE_FRAGMENT = re.compile(r'from your (?:heart-rate|Strava HR) zones|from your (?:Profile|This Week|Strava) FTP|Pacing plan for|\bW average\b.*\bfrom CP \d|'
+NOTE_FRAGMENT = re.compile(r'from your (?:heart-rate|Strava HR) zones|from your (?:Profile|This Week|Strava) FTP|Pacing plan for[^\n]*\d\s*(?:W\b|watts?\b|min at\b)|\bW average\b.*\bfrom CP \d|'
                            r'of W′ for the finish', re.IGNORECASE)
 # How the planner says to ride a step, which comes before the effort and the figure (coaching/sessions.py:build). A rider
 # may write those two alone.
@@ -121,8 +121,9 @@ def holds_performance(athlete):
 def _held_by_version(workout, version):
     """Whether the notes and the steps of a plan workout, as published or as sent to Wahoo, hold figures, as a pair.
     Notes may be edited, so any number in them counts (see _notes_without_figures).
-    What is the same as in the workout now is judged there: in one cleaned before, it was typed since and is theirs."""
-    if not version or not written_by_plan(workout):
+    What is the same as in the workout now is judged there. A workout cleaned before was cleaned with its versions, and
+    any later one is taken from what was typed since: putting figures back clears figures_removed."""
+    if not version or workout.figures_removed or not written_by_plan(workout):
         return False, False
     notes, structure = version.get('notes') or '', version.get('structure')
     return (notes != (workout.notes or '') and bool(re.search(r'\d', notes)),
@@ -174,6 +175,13 @@ def _forget_sessions(athlete, held):
         plan = dict(workout.plan or {})
         before = (workout.structure, workout.notes)
         old, cleaned_notes = held[workout.pk]
+        if old.figures_removed:   # what was typed since is theirs; putting the figures back clears this (on_edit, _rebuild)
+            if not workout.figures_removed or before != (old.structure, old.notes) or workout.plan != old.plan:   # rebuilt above
+                for field in (*STEP_FIELDS, 'notes', 'plan'):
+                    setattr(workout, field, getattr(old, field))
+                workout.figures_removed = True
+                workout.save(update_fields=[*STEP_FIELDS, 'notes', 'plan', 'figures_removed'])
+            continue
         if plan.get('session_type'):
             if not _steps_as_planned(old):   # steps someone changed stay theirs; the rebuild wrote over them
                 for field in STEP_FIELDS:
@@ -183,9 +191,6 @@ def _forget_sessions(athlete, held):
             if plan.get('original'):
                 plan['original'] = {**plan['original'], 'why': ''}
             workout.figures_removed = True
-        elif workout.figures_removed:   # what was typed since is theirs; putting the figures back clears this (on_edit)
-            _clean_kept_versions(workout, today)
-            continue
         elif plan.get('race_pacing_event'):
             workout.notes, workout.structure = cleaned_notes, _without_own_numbers(workout.structure)
             workout.figures_removed = True
@@ -207,22 +212,6 @@ def _forget_sessions(athlete, held):
             garmin.mark_needs_sync(workout.pk)
             changed.append(workout)
     transaction.on_commit(lambda: [garmin.sync_change(workout) for workout in changed])
-
-
-def _clean_kept_versions(workout, today):
-    """The published and sent versions of a workout cleaned before, which can still hold what it lost."""
-    fields = []
-    in_notes, in_steps = _held_by_version(workout, workout.assigned_snapshot)
-    if in_notes or in_steps:
-        old = workout.assigned_snapshot
-        workout.assigned_snapshot = {**old, **({'notes': _lines_without_numbers(old['notes'])} if in_notes else {}),
-                                     **({'structure': _without_own_numbers(old['structure'])} if in_steps else {})}
-        fields.append('assigned_snapshot')
-    if any(_held_by_version(workout, workout.wahoo_sent_snapshot)):
-        workout.wahoo_sent_snapshot = {} if workout.scheduled_date >= today else None   # as in _forget_sessions
-        fields.append('wahoo_sent_snapshot')
-    if fields:
-        workout.save(update_fields=fields)
 
 
 def _steps_as_planned(workout):

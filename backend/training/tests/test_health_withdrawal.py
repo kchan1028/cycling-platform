@@ -552,6 +552,8 @@ class HealthWithdrawalTests(TestCase):
                              (week, {'analysis': planned, 'reviewed': True})):
             if item is session:
                 change = {**change, 'figures_removed': False, 'plan': {**session.plan, 'guidance': {}}}
+            elif 'assigned_snapshot' in change or 'wahoo_sent_snapshot' in change:   # never been through a withdrawal
+                change = {**change, 'figures_removed': False}
             type(item).objects.filter(pk=item.pk).update(**change)
             self.assertIn('1 riders', run(), change)
             run('--execute')
@@ -593,35 +595,41 @@ class HealthWithdrawalTests(TestCase):
             self.assertEqual((kept['notes'], kept['structure']), ('Meet at 9', steps))
             self.post('/api/account/health-consent/', {'consent': True})
 
-    def test_a_cleaned_copys_published_and_sent_versions_are_cleaned_too(self):
-        steps = {'version': 1, 'steps': [{'kind': 'work', 'instruction': 'Hold 293 watts', 'target': {'type': 'power_watts', 'low': 280, 'high': 295}}]}
-        old = {'notes': '2 × 20 min @ 147–163 bpm\nBring a jacket', 'structure': {**steps, 'steps': [
-            {**steps['steps'][0], 'target': {'type': 'power_watts', 'low': 265, 'high': 275}}]}}
-        typed = {'notes': 'Hold 240 W', 'structure': steps}
-        fields = {'athlete': self.athlete, 'workout_type': 'Tempo', 'scheduled_date': self.today, 'figures_removed': True, **typed}
-        copy = Workout.objects.create(name='Copy', from_plan=True, assigned_snapshot=old, wahoo_sent_snapshot=old, **fields)
-        pacing = Workout.objects.create(name='Pacing', plan={'race_pacing_event': 5}, assigned_snapshot=old, wahoo_sent_snapshot=old, **fields)
-        since = Workout.objects.create(name='Since', from_plan=True, assigned_snapshot=typed, wahoo_sent_snapshot=typed, **fields)
+    def test_a_cleaned_workouts_versions_and_notes_are_left_alone_until_the_figures_are_back(self):
+        generate(self.athlete, self.start + timedelta(days=7))
+        session = self.athlete.workouts.filter(notes__contains='bpm (from your heart-rate zones)').first()
+        published = {'date': session.scheduled_date.isoformat(), 'notes': 'Sam starts at 9', 'structure': session.structure}
+        Workout.objects.filter(pk=session.pk).update(assigned_snapshot=published)
         self.withdraw()
-        for workout in (copy, pacing, since):
-            workout.refresh_from_db()
-            self.assertEqual((workout.notes, workout.structure), ('Hold 240 W', steps))   # typed since the first withdrawal
-        for workout in (copy, pacing):
-            self.assertEqual(workout.assigned_snapshot['notes'], 'Bring a jacket')
-            self.assertEqual(workout.assigned_snapshot['structure']['steps'][0]['target'], {'type': 'none'})
-            self.assertEqual(workout.wahoo_sent_snapshot, {})
-        # Notes alone, in the rider's or coach's words, and a version of which only the notes differ from what was typed since.
-        for version in ({'notes': 'CP 281 W\nBring a jacket', 'structure': None}, {'notes': 'FTP: 293\nBring a jacket', 'structure': steps},
-                        {'notes': 'Hold 293\nBring a jacket', 'structure': steps}):
-            Workout.objects.filter(pk__in=(copy.pk, pacing.pk)).update(assigned_snapshot=version, wahoo_sent_snapshot=version)
-            self.assertTrue(holds_performance(self.athlete))
-            self.withdraw()
-            for workout in (copy, pacing):
-                workout.refresh_from_db()
-                self.assertEqual((workout.assigned_snapshot, workout.wahoo_sent_snapshot), ({**version, 'notes': 'Bring a jacket'}, {}))
-            self.assertFalse(holds_performance(self.athlete))
-        self.assertEqual((since.assigned_snapshot, since.wahoo_sent_snapshot), (typed, typed))
+        session.refresh_from_db()
+        self.assertEqual(session.assigned_snapshot['notes'], '')   # not the notes as they were, so what the plan wrote isn't known
+        # Published and sent since, then changed by the rider.
+        published = {**session.assigned_snapshot, 'notes': 'Sam starts at 9'}
+        Workout.objects.filter(pk=session.pk).update(notes='Sam starts at 10', assigned_snapshot=published, wahoo_sent_snapshot=published)
+        self.assertFalse(holds_performance(Athlete.objects.get(pk=self.athlete.pk)))
+        self.post('/api/account/health-consent/', {'consent': True})
+        self.withdraw()
+        session.refresh_from_db()
+        self.assertEqual((session.notes, session.assigned_snapshot, session.wahoo_sent_snapshot), ('Sam starts at 10', published, published))
+        # The planner writes figures into it again: all of it is cleaned again.
+        self.post('/api/account/health-consent/', {'consent': True})
+        stamp = self.client.get(f'/api/athletes/{self.athlete.pk}/').json()['consent_stamp']
+        self.client.patch(f'/api/athletes/{self.athlete.pk}/', {'threshold_hr': 165, 'consent_stamp': stamp}, content_type='application/json')
+        session.refresh_from_db()
+        self.assertFalse(session.figures_removed)
+        self.assertRegex(session.notes, r'\d bpm')
+        Workout.objects.filter(pk=session.pk).update(assigned_snapshot={**published, 'notes': session.notes, 'structure': session.structure})
+        self.withdraw()
+        session.refresh_from_db()
+        self.assertTrue(session.figures_removed)
+        for text in (session.notes, json.dumps(session.structure), json.dumps(session.assigned_snapshot)):
+            self.assertNotRegex(text, r'\d bpm|hr_bpm')
         self.assertFalse(holds_performance(self.athlete))
+
+    def test_words_about_a_pacing_plan_without_figures_cost_nothing(self):
+        plan = {'session_type': 'tempo', 'params': {}, 'guidance': {'summary': '2 × 12 min @ 76–90% FTP', 'hr': 'No heart-rate zones'}}
+        for typed in ('Pacing plan for Saturday\nMeet at 9', 'Pacing plan for Saturday 9 am\nMeet at 9'):
+            self.assertEqual(_notes_without_figures(typed, plan), typed)
 
     def test_a_rider_who_never_withdrew_edits_a_plan_without_a_version(self):
         Athlete.objects.filter(pk=self.athlete.pk).update(health_data_consent_at=None, performance_data_confirmed=False, training_zones=None)
