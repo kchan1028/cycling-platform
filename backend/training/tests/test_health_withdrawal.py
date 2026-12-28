@@ -240,6 +240,8 @@ class HealthWithdrawalTests(TestCase):
             self.assertIn('Ride home from CP with Sam', clean(f'{self.PACING.replace(old, new)}\n{typed}'))
         self.assertEqual(clean('Ride home from CP with Sam'), 'Ride home from CP with Sam')
         self.assertEqual(clean(self.PACING + '\nAim for 200 W average\nMeet at 9'), 'Aim for 200 W average\nMeet at 9')
+        for copy in ('CP 281 W, W′ 19.4 kJ', 'CP 281.', 'W′ of 19.4kJ', 'Hold 266 watts'):   # a shortened copy beside it
+            self.assertEqual(clean(f'{self.PACING}\n{copy}\nEat early'), 'Eat early', copy)
         # An edited copy of the sentence beside the one as written.
         for old, new in ((' at 266 W', ' at 266'), ('Pacing plan for Hill: ', 'Plan: '), ('from CP', 'with CP')):
             self.assertEqual(clean(f'{self.PACING}\n{self.PACING.replace(old, new)}\nEat early'), 'Eat early')
@@ -590,7 +592,8 @@ class HealthWithdrawalTests(TestCase):
 
     def test_a_cleaned_copys_published_and_sent_versions_are_cleaned_too(self):
         steps = {'version': 1, 'steps': [{'kind': 'work', 'instruction': 'Hold 293 watts', 'target': {'type': 'power_watts', 'low': 280, 'high': 295}}]}
-        old = {'notes': '2 × 20 min @ 147–163 bpm\nBring a jacket', 'structure': steps}
+        old = {'notes': '2 × 20 min @ 147–163 bpm\nBring a jacket', 'structure': {**steps, 'steps': [
+            {**steps['steps'][0], 'target': {'type': 'power_watts', 'low': 265, 'high': 275}}]}}
         typed = {'notes': 'Hold 240 W', 'structure': steps}
         fields = {'athlete': self.athlete, 'workout_type': 'Tempo', 'scheduled_date': self.today, 'figures_removed': True, **typed}
         copy = Workout.objects.create(name='Copy', from_plan=True, assigned_snapshot=old, wahoo_sent_snapshot=old, **fields)
@@ -604,6 +607,15 @@ class HealthWithdrawalTests(TestCase):
             self.assertEqual(workout.assigned_snapshot['notes'], 'Bring a jacket')
             self.assertEqual(workout.assigned_snapshot['structure']['steps'][0]['target'], {'type': 'none'})
             self.assertEqual(workout.wahoo_sent_snapshot, {})
+        # Notes alone, in the rider's or coach's words, and a version of which only the notes differ from what was typed since.
+        for version in ({'notes': 'CP 281 W\nBring a jacket', 'structure': None}, {'notes': 'FTP: 293\nBring a jacket', 'structure': steps}):
+            Workout.objects.filter(pk__in=(copy.pk, pacing.pk)).update(assigned_snapshot=version, wahoo_sent_snapshot=version)
+            self.assertTrue(holds_performance(self.athlete))
+            self.withdraw()
+            for workout in (copy, pacing):
+                workout.refresh_from_db()
+                self.assertEqual((workout.assigned_snapshot, workout.wahoo_sent_snapshot), ({**version, 'notes': 'Bring a jacket'}, {}))
+            self.assertFalse(holds_performance(self.athlete))
         self.assertEqual((since.assigned_snapshot, since.wahoo_sent_snapshot), (typed, typed))
         self.assertFalse(holds_performance(self.athlete))
 

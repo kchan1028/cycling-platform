@@ -58,6 +58,8 @@ PLANNER_ENDS = [('warmup', 'Warm-up', lib.WARMUP_TEXT), ('cooldown', 'Cool-down'
 # rides or heart-rate zones add to its coach notes. Their objective compares with last week: '(n/a)' without rides.
 RIDELESS_REASON = re.compile(r'There are no rides in the last 8 weeks|Your target race is in \d+ days|Your B race, ')
 RIDDEN_NOTE = re.compile(r'\bbpm\b|heart rate for a given power|\d% vs last week')
+# Any heart rate, power or energy, for text whose numbers all go if it has one.
+ANY_FIGURE = re.compile(r'\d\s*(?:bpm|w|watts?|kj)\b|\b(?:CP|FTP|W′)\D{0,8}\d', re.IGNORECASE)
 STEP_FIELDS = ('structure', 'workout_type', 'duration_minutes', 'target_intensity')   # what rebuilding a session's steps sets
 
 
@@ -99,7 +101,7 @@ def holds_performance(athlete):
     for workout in athlete.workouts.all():
         plan = workout.plan or {}
         # A session rebuilt by feel can still have them as a coach published it or as it went to Wahoo.
-        if any(_kept_version_holds(workout, version) for version in (workout.assigned_snapshot, workout.wahoo_sent_snapshot)):
+        if any(any(_held_by_version(workout, version)) for version in (workout.assigned_snapshot, workout.wahoo_sent_snapshot)):
             return True
         if workout.interval_result or workout.race_pacing_snapshot:
             return True
@@ -116,15 +118,14 @@ def holds_performance(athlete):
     return False
 
 
-def _kept_version_holds(workout, version):
-    """Whether a plan workout as published or as sent to Wahoo holds figures. In one cleaned before, what is the same
-    as the workout now was typed since, and is theirs."""
+def _held_by_version(workout, version):
+    """Whether the notes and the steps of a plan workout, as published or as sent to Wahoo, hold figures, as a pair.
+    What is the same as in the workout now is judged there: in one cleaned before, it was typed since and is theirs."""
     if not version or not written_by_plan(workout):
-        return False
+        return False, False
     notes, structure = version.get('notes') or '', version.get('structure')
-    if workout.figures_removed and (notes, structure) == (workout.notes or '', workout.structure):
-        return False
-    return bool(_holds_figures(notes, structure) or SUMMARY_FIGURE.search(notes) or _without_own_numbers(structure) != structure)
+    return (notes != (workout.notes or '') and bool(ANY_FIGURE.search(notes)),
+            structure != workout.structure and _without_own_numbers(structure) != structure)
 
 
 def _holds_any(session):
@@ -210,12 +211,13 @@ def _forget_sessions(athlete, held):
 def _clean_kept_versions(workout, today):
     """The published and sent versions of a workout cleaned before, which can still hold what it lost."""
     fields = []
-    if _kept_version_holds(workout, workout.assigned_snapshot):
+    in_notes, in_steps = _held_by_version(workout, workout.assigned_snapshot)
+    if in_notes or in_steps:
         old = workout.assigned_snapshot
-        workout.assigned_snapshot = {**old, 'notes': _lines_without_numbers(old.get('notes') or ''),
-                                     'structure': _without_own_numbers(old.get('structure'))}
+        workout.assigned_snapshot = {**old, **({'notes': _lines_without_numbers(old['notes'])} if in_notes else {}),
+                                     **({'structure': _without_own_numbers(old['structure'])} if in_steps else {})}
         fields.append('assigned_snapshot')
-    if _kept_version_holds(workout, workout.wahoo_sent_snapshot):
+    if any(_held_by_version(workout, workout.wahoo_sent_snapshot)):
         workout.wahoo_sent_snapshot = {} if workout.scheduled_date >= today else None   # as in _forget_sessions
         fields.append('wahoo_sent_snapshot')
     if fields:
@@ -368,7 +370,12 @@ def _repeats_guidance(notes, plan):
 def _without_plan_text(notes, plan):
     if plan.get('race_pacing_event'):
         cleaned, found = PACING_SENTENCE.subn('', notes)
-        return (cleaned if found else _lines_without_numbers(notes)).strip()
+        # A shortened copy beside it is known by the numbers.
+        watts = {value for sentence in PACING_SENTENCE.finditer(notes) for value in re.findall(r'(\d+) W\b', sentence[0])}
+        energy = {value for sentence in PACING_SENTENCE.finditer(notes) for value in re.findall(r'([\d.]+) kJ', sentence[0])}
+        repeated = any(re.search(rf'(?<![\d.]){value}(?![\d.]*\d)', cleaned) for value in watts) or any(
+            re.search(rf'(?<![\d.]){re.escape(value)}\s*kJ', cleaned) for value in energy)
+        return (cleaned if found and not repeated else _lines_without_numbers(cleaned)).strip()
     if not plan.get('session_type'):
         return notes
     old, by_feel = plan.get('guidance') or {}, _guidance(plan)
