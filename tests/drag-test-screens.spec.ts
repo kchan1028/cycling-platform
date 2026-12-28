@@ -154,7 +154,7 @@ test('the rider names the position on each pair and sees which had less drag @sm
  await expect(table.getByRole('columnheader', {name: 'Pairs'})).toBeVisible();
  await expect(table.getByRole('row', {name: /Hoods/}).getByRole('cell').last()).toHaveText('2');
  await expect(named.getByRole('button', {name: 'Save'})).toBeDisabled();
- expect(saves).toEqual([{bike_kg: 9, crr: 0.005, setups: [{start_seconds: 20, end_seconds: 580, name: 'Hoods'}, {start_seconds: 620, end_seconds: 1180, name: 'Aero bars'},
+ expect(saves).toEqual([{setups: [{start_seconds: 20, end_seconds: 580, name: 'Hoods'}, {start_seconds: 620, end_seconds: 1180, name: 'Aero bars'},
   {start_seconds: 1220, end_seconds: 1780, name: 'Hoods'}]}]);
  await named.screenshot({path: testInfo.outputPath('drag-test.png')});
 });
@@ -234,8 +234,7 @@ test('after a new analysis, a field the rider left alone shows what was saved el
  await expect(card.getByRole('textbox', {name: 'Bike, kit and bottles (kg)'})).toHaveValue('8.5');
  await card.getByRole('button', {name: 'Save'}).click();
  await expect(card.getByText('Saved.')).toBeVisible();
- expect(saves).toEqual([{bike_kg: 8.5, crr: 0.004, setups: [{start_seconds: 20, end_seconds: 580, name: 'Hoods'},
-  {start_seconds: 620, end_seconds: 1180, name: 'Aero bars'}]}]);
+ expect(saves).toEqual([{bike_kg: 8.5, setups: []}]);   // only what the rider changed is sent
 });
 
 test('the same number typed another way is not a change, and gives way to a newer weight', async ({page}) => {
@@ -328,7 +327,11 @@ test('a named pair that can no longer be used keeps its name when something else
  await card.getByRole('textbox', {name: 'Bike, kit and bottles (kg)'}).fill('8.5');
  await card.getByRole('button', {name: 'Save'}).click();
  await expect(card.getByText('Saved.')).toBeVisible();
- expect(saves[0].setups.map((setup: {name: string}) => setup.name)).toEqual(['Hoods', 'Aero bars']);
+ expect(saves).toEqual([{bike_kg: 8.5, setups: []}]);   // names left out are kept by the server
+ await card.getByRole('combobox', {name: 'Position on pair 2'}).fill('');
+ await card.getByRole('button', {name: 'Save'}).click();
+ await expect.poll(() => saves.length).toBe(2);
+ expect(saves[1]).toEqual({setups: [{start_seconds: 620, end_seconds: 1180, name: ''}]});
 });
 
 test('names and bike details can be removed', async ({page}) => {
@@ -583,9 +586,7 @@ test('an impossible pair can still be named, and wind behind you or none is said
  await third.fill('Aero bars');
  await card.getByRole('button', {name: 'Save'}).click();
  await expect(card.getByText('Saved.')).toBeVisible();
- expect(saves).toEqual([{bike_kg: 9, crr: 0.005, setups: [
-  {start_seconds: 20, end_seconds: 580, name: ''},
-  {start_seconds: 620, end_seconds: 1180, name: ''},
+ expect(saves).toEqual([{setups: [
   {start_seconds: 1220, end_seconds: 1780, name: 'Aero bars'},
  ]}]);
  await card.getByRole('textbox', {name: 'Bike, kit and bottles (kg)'}).fill('8.5');

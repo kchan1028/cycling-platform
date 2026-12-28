@@ -129,6 +129,20 @@ class DragTestApiTests(TestCase):
         names = [pair['setup'] for pair in self.client.get(self.url()).json()['pairs']]
         self.assertEqual(names, [None, 'Tops', 'hoods', 'Aero'])
 
+    def test_whatever_is_left_out_keeps_its_saved_value(self):
+        self.put(bike_kg=8.2, crr=0.004)
+        first = {key: self.runs[0][key] for key in ('start_seconds', 'end_seconds')}
+        for body, inputs, name in (({'setups': [{**first, 'name': 'Tops'}]}, (8.2, 0.004), 'Tops'),
+                                   ({'bike_kg': 9.5, 'setups': []}, (9.5, 0.004), 'Tops')):
+            result = self.client.put(self.url(), body, content_type='application/json').json()
+            self.assertEqual((result['inputs']['bike_kg'], result['inputs']['crr']), inputs)
+            self.assertEqual([pair['setup'] for pair in result['pairs']], [name, 'Aero', 'hoods', 'Aero'])
+        # A first save without them starts from the last bike, as the page shows.
+        DragTest.objects.update(crr=0.0045)
+        other = self.ride(days=-1)
+        result = self.client.put(self.url(other), {'setups': [{**first, 'name': 'Tops'}]}, content_type='application/json').json()
+        self.assertEqual((result['inputs']['bike_kg'], result['inputs']['crr']), (9.5, 0.0045))
+
     def test_an_old_page_cannot_name_a_pair_that_now_ends_elsewhere(self):
         first = self.runs[0]
         shorter = {**first, 'end_seconds': (first['start_seconds'] + first['end_seconds']) // 2}

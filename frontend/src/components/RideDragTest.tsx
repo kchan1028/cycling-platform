@@ -68,7 +68,7 @@ export default function RideDragTest({rideId, recording, outdated, onFocus}: {
  if (!result || (!result.pairs.length && !result.saved)) return null;
 
  const {pairs, positions, comparisons, inputs, rule} = result;
- // Pairs that count, or would with other bike details, and any already named: saving mustn't drop a name it doesn't show.
+ // Pairs that count, or would with other bike details, and any already named, so its name can be seen and changed.
  const nameable = pairs.filter(pair => pair.setup || pair.problem === null || pair.problem === 'windy' || pair.problem === 'impossible');
  // An ordinary ride that happened to turn round: nothing to name, so only a closed note.
  if (!nameable.length && !result.saved) return <details className="ride-analysis-panel drag-unusable">
@@ -80,7 +80,8 @@ export default function RideDragTest({rideId, recording, outdated, onFocus}: {
  const saved = savedFields(result);
  const draft: Fields = {...saved, ...Object.fromEntries(Object.entries(edits).map(([field, {text}]) => [field, text]))};
  const bikeValid = inside(draft.bike, 4, 30), crrValid = inside(draft.crr, 0.002, 0.015);
- const changed = ['bike', 'crr', ...nameable.map(pairKey)].some(field => !same(field, draft[field], saved[field]));
+ const isChanged = (field: string) => !same(field, draft[field], saved[field]);
+ const changed = ['bike', 'crr', ...nameable.map(pairKey)].some(isChanged);
  const names = [...new Set(nameable.map(pair => draft[pairKey(pair)].trim()).filter(Boolean))];
 
  const edit = (field: string, value: string) => {
@@ -105,8 +106,10 @@ export default function RideDragTest({rideId, recording, outdated, onFocus}: {
  const save = (event: React.FormEvent) => {
   event.preventDefault();
   if (!bikeValid || !crrValid) return;
-  void act('save', () => saveDragTest(rideId, {bike_kg: Number(draft.bike), crr: Number(draft.crr),
-   setups: nameable.map(pair => ({start_seconds: pair.start_seconds, end_seconds: pair.end_seconds, name: draft[pairKey(pair)].trim()}))}), 'Saved.');
+  // Only what changed, so this page can't undo a change saved from another one.
+  void act('save', () => saveDragTest(rideId, {
+   ...(isChanged('bike') && {bike_kg: Number(draft.bike)}), ...(isChanged('crr') && {crr: Number(draft.crr)}),
+   setups: nameable.filter(pair => isChanged(pairKey(pair))).map(pair => ({start_seconds: pair.start_seconds, end_seconds: pair.end_seconds, name: draft[pairKey(pair)].trim()}))}), 'Saved.');
  };
 
  const finding = inputs.rider_kg ? dragFinding(positions, comparisons) : undefined;   // no drag area without a weight

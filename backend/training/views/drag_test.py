@@ -9,7 +9,7 @@ from rest_framework.response import Response
 
 from training.auth import current_athlete
 from training.models import DragTest
-from training.services.drag_results import drag_result, drag_tests, saved_runs, with_names
+from training.services.drag_results import drag_result, drag_tests, previous_inputs, saved_runs, with_names
 from training.views.recorded_intervals import lock_ride, own_ride
 
 MAX_NAME = 40
@@ -22,13 +22,13 @@ class SetupInput(serializers.Serializer):
 
 
 class DragTestInput(serializers.Serializer):
-    # The same limits as a race course's pacing inputs.
-    bike_kg = serializers.FloatField(min_value=4, max_value=30)
-    crr = serializers.FloatField(min_value=0.002, max_value=0.015)
+    # The same limits as a race course's pacing inputs. One left out keeps its saved value.
+    bike_kg = serializers.FloatField(min_value=4, max_value=30, required=False)
+    crr = serializers.FloatField(min_value=0.002, max_value=0.015, required=False)
     setups = SetupInput(many=True)
 
     def validate(self, attrs):
-        if not all(isfinite(attrs[key]) for key in ('bike_kg', 'crr')):   # NaN passes the limits above
+        if not all(isfinite(attrs[key]) for key in ('bike_kg', 'crr') if key in attrs):   # NaN passes the limits above
             raise ValidationError('Send bike_kg and crr as numbers.')
         starts = [setup['start_seconds'] for setup in attrs['setups']]
         if len(starts) != len(set(starts)):
@@ -38,8 +38,9 @@ class DragTestInput(serializers.Serializer):
 
 @api_view(['GET', 'PUT', 'DELETE'])
 def ride_drag_test(request, activity_id):
-    """GET the ride's out-and-back pairs and result. PUT the position on each pair (blank for none; a pair left out
-    keeps its name), bike weight and tyres. DELETE what was entered."""
+    """GET the ride's out-and-back pairs and result. PUT what changed: the position on a pair (blank for none), bike
+    weight or tyres; whatever is left out keeps its saved value, so an old page can't undo another's change. DELETE what
+    was entered."""
     ride = own_ride(request, activity_id)
     if request.method == 'GET':
         return Response(drag_result(ride, DragTest.objects.filter(activity=ride).first()))
@@ -60,9 +61,10 @@ def ride_drag_test(request, activity_id):
         if any((setup['start_seconds'], setup['end_seconds']) not in runs for setup in fields['setups']):
             raise ValidationError('The ride was analysed again and its passes changed. Reload the page and try again.')
         before = DragTest.objects.filter(activity=locked).first()
-        setups = with_names(before.setups if before else [], fields['setups'])
+        inputs = {'bike_kg': before.bike_kg, 'crr': before.crr} if before else previous_inputs(locked)
+        inputs.update({key: fields[key] for key in inputs if key in fields})
         test, _ = DragTest.objects.update_or_create(
-            activity=locked, defaults={'bike_kg': fields['bike_kg'], 'crr': fields['crr'], 'setups': setups})
+            activity=locked, defaults={**inputs, 'setups': with_names(before.setups if before else [], fields['setups'])})
     return Response(drag_result(locked, test))
 
 
